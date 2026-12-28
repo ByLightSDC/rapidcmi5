@@ -118,6 +118,58 @@ test('another window cannot save, and the page in use still can', async ({
   expect(saved(profile)).toBe('second');
 });
 
+test('another window cannot send requests, export or start programs', async ({
+  profile,
+}) => {
+  const server = await startServer('answered');
+  try {
+    const app = await profile.launch();
+    const calls = [
+      `electronAPI.fetch({ url: 'http://127.0.0.1:${server.port}/' })`,
+      `ipc.testInPlayer('{}', 'http://localhost:4201/index.html')`,
+      `ipc.cmi5Build('/localFileSystem/${projectId}', 'course', 'name')`,
+      ...['claudeApi', 'codexApi', 'terminalApi'].flatMap((api) => [
+        `${api}.start()`,
+        `${api}.input('any', 'text')`,
+        `${api}.resize('any', 80, 30)`,
+        `${api}.stop('any')`,
+      ]),
+    ];
+    const answers = await app.evaluate(
+      async ({ app, BrowserWindow }, calls) => {
+        const [own] = BrowserWindow.getAllWindows();
+        const other = new BrowserWindow({
+          show: false,
+          webPreferences: { preload: `${app.getAppPath()}/main.preload.js` },
+        });
+        await other.loadURL(own.webContents.getURL());
+        const ask = (call: string) =>
+          other.webContents.executeJavaScript(
+            `window.${call}.then(() => 'done', (error) => error.message)`,
+          );
+        return Promise.all(calls.map(ask));
+      },
+      calls,
+    );
+
+    for (const answer of answers) expect(answer).toContain('no longer in use');
+    const own = await app.firstWindow();
+    const { status } = await own.evaluate(
+      (url) =>
+        // The preload script of the app adds this member to the page.
+        (
+          window as unknown as {
+            electronAPI: { fetch(o: object): Promise<{ status: number }> };
+          }
+        ).electronAPI.fetch({ url }),
+      `http://127.0.0.1:${server.port}/`,
+    );
+    expect(status).toBe(200);
+  } finally {
+    server.close();
+  }
+});
+
 test('a page of another server on this computer cannot save', async ({
   profile,
 }) => {

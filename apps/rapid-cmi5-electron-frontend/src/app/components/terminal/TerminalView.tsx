@@ -4,9 +4,6 @@ import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 
 export interface PtyStartOptions {
-  cwd?: string;
-  args?: string[];
-  command?: string;
   cols?: number;
   rows?: number;
 }

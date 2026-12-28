@@ -1,0 +1,74 @@
+import { expect } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+import { runInTerminal, test } from './app-profile';
+
+test.skip(process.platform === 'win32', 'The commands are those of a shell.');
+
+const env = { SHELL: '/bin/bash' };
+
+test('the Terminal runs what the author types and follows the size of the window', async ({
+  profile,
+}) => {
+  const app = await profile.launch({ ...env, HOME: profile.folder });
+  const window = await app.firstWindow();
+  const terminal = window.locator('.xterm-screen');
+  const typed = async (command: string) => {
+    await terminal.click();
+    await window.keyboard.type(command);
+    await window.keyboard.press('Enter');
+  };
+  /** The columns of the terminal, as the shell knows them. */
+  const columns = async () => {
+    const file = path.join(profile.folder, 'size.txt');
+    fs.rmSync(file, { force: true });
+    await typed(`stty size > '${file}'`);
+    await expect
+      .poll(() => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''))
+      .toMatch(/^\d+ \d+\n$/);
+    return Number(fs.readFileSync(file, 'utf8').split(' ')[1]);
+  };
+
+  await window.getByRole('button', { name: 'Open Terminal' }).click();
+  await typed('basename "$PWD" | tr a-z A-Z');
+  await expect(terminal).toContainText('LOCALFILESYSTEM');
+
+  const before = await columns();
+  await app.evaluate(({ BrowserWindow }) => {
+    const [window] = BrowserWindow.getAllWindows();
+    const [width, height] = window.getSize();
+    window.setSize(width - 300, height);
+  });
+  await expect.poll(columns).toBeLessThan(before);
+
+  await window.getByRole('button', { name: 'Hide' }).click();
+  await window.getByRole('button', { name: 'Open Terminal' }).click();
+  await typed('exit 3');
+  await expect(terminal).toContainText('[process exited: 3]');
+});
+
+test('the Terminal and the settings work after the page is loaded again', async ({
+  profile,
+}) => {
+  const app = await profile.launch({ ...env, HOME: profile.folder });
+  const window = await app.firstWindow();
+  await window.reload();
+
+  const file = path.join(profile.folder, 'typed.txt');
+  await runInTerminal(window, ['/usr/bin/touch', file]);
+  await expect.poll(() => fs.existsSync(file)).toBe(true);
+
+  const author = { authorName: 'Author', authorEmail: 'author@example.com' };
+  const saved = await window.evaluate(async (author) => {
+    // The preload script of the app adds this member to the page.
+    const { userSettingsApi } = window as unknown as {
+      userSettingsApi: {
+        setGitUserConfig(author: object): Promise<void>;
+        getGitUserConfig(): Promise<object>;
+      };
+    };
+    await userSettingsApi.setGitUserConfig(author);
+    return userSettingsApi.getGitUserConfig();
+  }, author);
+  expect(saved).toEqual(author);
+});

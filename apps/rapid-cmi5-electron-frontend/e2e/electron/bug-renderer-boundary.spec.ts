@@ -3,15 +3,26 @@ import {
   test as base,
   type ElectronApplication,
 } from '@playwright/test';
+import { mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { electronTestArgs, electronTestEnv } from '../e2e-utils.';
 
 const test = base.extend<{ app: ElectronApplication }>({
   app: async ({ playwright }, runTest, info) => {
+    // The app writes the lesson for the player into the folder it runs in, so
+    // it runs beside its profile and the lesson of a developer stays.
+    const cwd = info.outputPath('checkout');
+    mkdirSync(cwd, { recursive: true });
     const app = await playwright._electron.launch({
       args: [
-        ...electronTestArgs(),
+        ...electronTestArgs().map((arg) =>
+          arg.startsWith('./') ? resolve(arg) : arg,
+        ),
         `--user-data-dir=${info.outputPath('profile')}`,
       ],
+      cwd,
       env: electronTestEnv(),
     });
     await runTest(app);
@@ -127,15 +138,31 @@ test('the editor tells the author when the browser cannot open a link', async ({
   expect(await errors.jsonValue()).toEqual(['Could not open the link']);
 });
 
-function preparePlayer(app: ElectronApplication, address: string) {
+/** Calls the main process from the page, and gives the answer or the text of the refusal. */
+function callFromPage(app: ElectronApplication, call: string) {
   return app.evaluate(
-    ({ BrowserWindow }, { address, config }) =>
+    ({ BrowserWindow }, call) =>
       BrowserWindow.getAllWindows()[0].webContents.executeJavaScript(
-        `window.ipc.testInPlayer('{}', ${JSON.stringify(address)}, ${JSON.stringify(config)})`,
+        `window.${call}.catch((error) => error.message)`,
       ),
-    { address, config: test.info().outputPath('config.json') },
+    call,
   );
 }
+
+function preparePlayer(app: ElectronApplication, address: string, other = '') {
+  const sent = ['{"auName":"Now"}', address, other];
+  return callFromPage(
+    app,
+    `ipc.testInPlayer(${sent.map((value) => JSON.stringify(value)).join()})`,
+  );
+}
+
+/** Where the player reads the lesson, below the folder the app runs in. */
+const playerLesson = () =>
+  join(
+    test.info().outputPath('checkout'),
+    'apps/cc-cmi5-player/src/test/au/config.json',
+  );
 
 test('the player opens once when the final link is ready', async ({ app }) => {
   const { page, opened } = await captureLinks(app);
@@ -150,11 +177,63 @@ test('the player opens once when the final link is ready', async ({ app }) => {
   expect(await opened.jsonValue()).toEqual([player]);
 });
 
+test('the lesson for the player leaves every other file as it is', async ({
+  app,
+}) => {
+  await captureLinks(app);
+  const other = test.info().outputPath('notes.json');
+  writeFileSync(other, 'mine');
+
+  const player = 'http://localhost:4201/index.html';
+  expect(await preparePlayer(app, player, other)).toEqual({ success: true });
+
+  expect(readFileSync(other, 'utf8')).toBe('mine');
+  expect(readFileSync(playerLesson(), 'utf8')).toBe('{"auName":"Now"}');
+});
+
+test('the app sends requests only to web addresses', async ({ app }) => {
+  await captureLinks(app);
+  const note = test.info().outputPath('note.txt');
+  writeFileSync(note, 'a private note');
+  const file = pathToFileURL(note).href;
+  const server = createServer((request, response) => {
+    if (request.url === '/moved')
+      response.writeHead(302, { location: file }).end();
+    else response.end('answered');
+  });
+  await new Promise<void>((done) =>
+    server.listen(0, '127.0.0.1', () => done()),
+  );
+  const bound = server.address();
+  if (!bound || typeof bound === 'string')
+    throw new Error('The server has no port.');
+  const site = `http://127.0.0.1:${bound.port}`;
+  const send = (url: string) =>
+    callFromPage(app, `electronAPI.fetch(${JSON.stringify({ url })})`);
+  try {
+    expect(await send(`${site}/`)).toMatchObject({
+      status: 200,
+      body: 'answered',
+    });
+    for (const address of [file, 'data:text/plain,text', 'about:blank'])
+      expect(await send(address)).toContain(
+        'The app sends requests only to HTTP and HTTPS addresses.',
+      );
+    expect(JSON.stringify(await send(`${site}/moved`))).not.toContain(
+      'a private note',
+    );
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
 test('a player address must be a web link', async ({ app }) => {
   const { opened } = await captureLinks(app);
   const result = await preparePlayer(app, 'about:blank');
   expect(await opened.jsonValue()).toEqual([]);
   expect(result).toMatchObject({ success: false });
+  expect(existsSync(playerLesson())).toBe(false);
 });
 
 test('the editor reloads on its start page and after a route change', async ({
@@ -210,7 +289,7 @@ test('a terminal link opens only after the author confirms its address', async (
     ipcMain.removeHandler('terminal:start');
     ipcMain.handle('terminal:start', () => ({ sessionId: 'lesson' }));
     ipcMain.removeHandler('terminal:resize');
-    ipcMain.handle('terminal:resize', ({ sender }, sessionId) => {
+    ipcMain.handle('terminal:resize', ({ sender }, _page, sessionId) => {
       sender.send('terminal:data', {
         sessionId,
         stream: 'stdout',

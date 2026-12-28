@@ -675,7 +675,10 @@ export async function rememberFile(
   };
 }
 
-/** Copies a file over another, which holds its old bytes until then. */
+/**
+ * Copies a file over another, which holds its old bytes until then. A new file
+ * gets the permissions of the source, unless the options name others.
+ */
 export async function replaceWithCopy(
   source: string,
   target: string,
@@ -683,7 +686,7 @@ export async function replaceWithCopy(
 ): Promise<void> {
   const { mode } = await fs.promises.stat(source);
   await replaceInTurn(target, contentOfFile(source, target), {
-    ...options,
     mode,
+    ...options,
   });
 }
