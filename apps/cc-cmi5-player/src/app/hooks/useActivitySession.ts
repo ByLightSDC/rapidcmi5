@@ -4,6 +4,7 @@ import {
   CTFStateKey,
   QuizState,
 } from '@rapid-cmi5/cmi5-build-common';
+import { useRef } from 'react';
 import { debugLogError } from '../debug';
 import { useDispatch } from 'react-redux';
 import { RootState, store } from '../redux/store';
@@ -30,6 +31,8 @@ import {
 
 export const useActivitySession = (isTestMode: boolean) => {
   const dispatch = useDispatch();
+  /** The quiz answers that the LRS has not confirmed, to send them again. */
+  const unsavedAnswers = useRef(new Map<string, QuizState['answers']>());
 
   const handleGetCTFProgress = async (state: CTFStateKey) => {
     const cacheKey = `${state.slideNumber}/${state.ctfId}`;
@@ -72,12 +75,18 @@ export const useActivitySession = (isTestMode: boolean) => {
     const cachedResult = currentState.activitySession.quizCache[quizKey];
 
     if (cachedResult) {
+      if (unsavedAnswers.current.has(quizKey)) {
+        handleSetQuizProgress({ ...cachedResult, ...quizState });
+      }
       return cachedResult;
     }
 
     try {
-      const response = await getQuizProgress(quizState);
-      // The learner can answer while a slow read is open. Those answers are newer.
+      const response = await getQuizProgress(quizState, {
+        rejectFailure: true,
+      });
+      // A slow read can end after the learner has opened the slide again and
+      // answered. Those answers are newer.
       const newer = (store.getState() as RootState).activitySession.quizCache[
         quizKey
       ]?.answers;
@@ -87,6 +96,8 @@ export const useActivitySession = (isTestMode: boolean) => {
       return response;
     } catch (e) {
       debugLogError('Could not get quiz content', { status: httpStatus(e) });
+      // A test launch stores nothing, so it always begins without answers.
+      if (!isTestMode) throw e;
       return quizState;
     }
   };
@@ -95,8 +106,10 @@ export const useActivitySession = (isTestMode: boolean) => {
     const quizKey = `${quizState.slideNumber}/${quizState.quizId}`;
 
     // update redux first
-    if (quizState.answers) {
-      dispatch(setQuizAnswers({ key: quizKey, answers: quizState.answers }));
+    const { answers } = quizState;
+    if (answers) {
+      dispatch(setQuizAnswers({ key: quizKey, answers }));
+      unsavedAnswers.current.set(quizKey, answers);
     }
     if (quizState.currentQuestion !== undefined) {
       dispatch(
@@ -109,6 +122,9 @@ export const useActivitySession = (isTestMode: boolean) => {
     // update the LRS
     try {
       await setQuizProgress(quizState);
+      if (answers && unsavedAnswers.current.get(quizKey) === answers) {
+        unsavedAnswers.current.delete(quizKey);
+      }
     } catch (e) {
       debugLogError('Could not set quiz content', { status: httpStatus(e) });
     }

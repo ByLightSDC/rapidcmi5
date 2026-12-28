@@ -98,10 +98,6 @@ export function usePersistQuizProgress({
   }, [activeTab, allAnswers, changes, quizId, readyToPersist]);
 
   useEffect(() => {
-    // A read that is still open can bring answers for the questions that the learner
-    // has not answered, so only the save with the usual wait goes on meanwhile.
-    if (!readyToPersist.current) return;
-
     // Moving between questions is an explicit save point. Cancel any pending
     // answer-only write and persist the complete latest state immediately.
     pendingAnswerSave.current?.cancel();

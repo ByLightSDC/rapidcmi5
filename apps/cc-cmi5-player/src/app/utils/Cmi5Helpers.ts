@@ -716,8 +716,17 @@ function restoreAnswer(
   return selections;
 }
 
+interface ReadOptions {
+  /**
+   * Rejects when it is unknown what is stored. Without it, such a read looks like
+   * a quiz that was never answered.
+   */
+  rejectFailure?: boolean;
+}
+
 export async function getQuizProgress(
   quizState: QuizState,
+  { rejectFailure = false }: ReadOptions = {},
 ): Promise<QuizState> {
   const xapi = cmi5Instance.xapi;
   if (!xapi) {
@@ -735,41 +744,38 @@ export async function getQuizProgress(
     quizState,
   );
 
-  try {
-    const [currentQuestion, answersResult] = await Promise.all([
-      // Answers can be stored without a question number. The quiz then decides
-      // whether it can show them.
-      (
-        xapi.getState({
-          agent: actor,
-          activityId,
-          stateId: currentQuestionId,
-        }) as AxiosPromise<{ currentQuestion?: number }>
-      ).then(
-        ({ data }) => data?.currentQuestion,
-        () => undefined,
-      ),
-      xapi.getState({
-        agent: actor,
-        activityId,
-        stateId: currentAnswersId,
-      }) as AxiosPromise<{
-        answers: (AnswerType | Record<string, string>)[];
-      }>,
-    ]);
+  // Answers can be stored without a question number, and a question number without
+  // answers. The quiz then decides what it can show.
+  const place = (
+    xapi.getState({
+      agent: actor,
+      activityId,
+      stateId: currentQuestionId,
+    }) as AxiosPromise<{ currentQuestion?: number }>
+  ).then(
+    ({ data }) => data?.currentQuestion,
+    () => undefined,
+  );
 
-    return {
-      ...quizState,
-      currentQuestion,
-      answers: answersResult.data.answers.map(restoreAnswer),
-    };
+  try {
+    const { data } = await (xapi.getState({
+      agent: actor,
+      activityId,
+      stateId: currentAnswersId,
+    }) as AxiosPromise<{
+      answers: (AnswerType | Record<string, string>)[];
+    }>);
+    const answers = data.answers.map(restoreAnswer);
+
+    return { ...quizState, currentQuestion: await place, answers };
   } catch (error) {
     logger.warn(
       'Quiz progress state was unavailable',
       { status: httpStatus(error) },
       'auManager',
     );
-    return { ...quizState, currentQuestion: 0, answers: [] };
+    if (rejectFailure && httpStatus(error) !== 404) throw error;
+    return { ...quizState, currentQuestion: (await place) ?? 0, answers: [] };
   }
 }
 
@@ -819,5 +825,6 @@ export async function setQuizProgress(newState: QuizState): Promise<void> {
       { status: httpStatus(error) },
       'auManager',
     );
+    throw error;
   }
 }

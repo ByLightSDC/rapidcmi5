@@ -52,10 +52,12 @@ const matching = [
 class Learner {
   saves: Partial<QuizState>[] = [];
   scores: ActivityScore[] = [];
-  private saved: Partial<QuizState> | null = null;
   private close: (() => void) | null = null;
 
-  constructor(private readonly content: QuizContent) {}
+  constructor(
+    private readonly content: QuizContent,
+    private saved: Partial<QuizState> | null = null,
+  ) {}
 
   private readonly save: SetActivityCacheHandler = async (_type, state) => {
     const progress: Partial<QuizState> = JSON.parse(JSON.stringify(state));
@@ -82,15 +84,22 @@ class Learner {
     ).unmount;
     await screen.findByText(/^Q \d+ \/ \d+$/);
   }
+
+  leave() {
+    this.close?.();
+    this.close = null;
+  }
 }
 
+const quizOf = (questions: QuizQuestion[]): QuizContent => ({
+  cmi5QuizId: 'lakes',
+  passingScore: 80,
+  moveOnCriteria: MoveOnCriteriaEnum.Completed,
+  questions,
+});
+
 const learnerWith = (...questions: QuizQuestion[]) =>
-  new Learner({
-    cmi5QuizId: 'lakes',
-    passingScore: 80,
-    moveOnCriteria: MoveOnCriteriaEnum.Completed,
-    questions,
-  });
+  new Learner(quizOf(questions));
 
 const type = (value: string) =>
   fireEvent.change(screen.getByPlaceholderText('Your Answer...'), {
@@ -361,5 +370,58 @@ describe('a second submission of a quiz that is opened again', () => {
     expect(place()).toBe('Q 1 / 2');
     expect(left()).toBe('2 left to answer');
     expect(screen.queryByDisplayValue('Como')).toBeNull();
+  });
+});
+
+describe('answers that were stored without a question number', () => {
+  const choices = (text: string, ...names: string[]) =>
+    question(text, QuestionResponse.SelectAll, {
+      options: names.map((name) => ({ text: name, correct: true })),
+      shuffleAnswers: true,
+    });
+  const lakes = question('Lake?', QuestionResponse.MultipleChoice, { options });
+
+  it('stay with their question when the next one has more choices', async () => {
+    const learner = new Learner(
+      quizOf([
+        choices('North?', 'Como', 'Garda'),
+        choices('South?', 'Bolsena', 'Bracciano', 'Vico'),
+      ]),
+      { answers: [[0], [2]] },
+    );
+    await learner.launch();
+    next();
+    expect(place()).toBe('Q 2 / 2');
+    expect(screen.getByText('Vico').className).toContain('bg-blue-600');
+    expect(screen.getByText('Bolsena').className).not.toContain('bg-blue-600');
+  });
+
+  it('show the number zero', async () => {
+    const learner = new Learner(
+      quizOf([question('Lakes?', QuestionResponse.Number)]),
+      { answers: [0] },
+    );
+    await learner.launch();
+    expect(screen.getByDisplayValue('0')).toBeTruthy();
+    expect(left()).toBe('none left');
+  });
+
+  it.each<[string, () => void]>([
+    ['chosen again', () => pick('Lake Geneva')],
+    [
+      'opened again in the list',
+      () => {
+        press('find unanswered');
+        fireEvent.click(screen.getByText('Q1'));
+      },
+    ],
+  ])('are not saved when the same one is %s', async (_name, act) => {
+    const learner = new Learner(quizOf([lakes, plain('Second lake?')]), {
+      answers: [1, null],
+    });
+    await learner.launch();
+    act();
+    learner.leave();
+    expect(learner.saves).toEqual([]);
   });
 });

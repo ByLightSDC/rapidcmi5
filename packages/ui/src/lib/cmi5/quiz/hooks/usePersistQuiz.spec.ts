@@ -203,6 +203,38 @@ describe('usePersistQuizProgress', () => {
     expect(setActivityCache).not.toHaveBeenCalled();
   });
 
+  it('saves new answers at a question change also when the stored ones were not shown', () => {
+    const setActivityCache = jest.fn();
+    const changes = changedBy([]);
+    const readyToPersist = { current: false };
+    const { rerender } = renderHook(
+      ({ currentQuestion, allAnswers }: HookProps) =>
+        usePersistQuizProgress({
+          readyToPersist,
+          changes,
+          setActivityCache,
+          currentQuestion,
+          allAnswers,
+          quizId: 'quiz-id',
+          activeTab: 3,
+        }),
+      { initialProps: { currentQuestion: 0, allAnswers: [null, null] } },
+    );
+    changes.current = { answers: new Set([0]), hasMoved: true };
+    rerender({ currentQuestion: 1, allAnswers: ['Como', null] });
+    expect(setActivityCache.mock.calls).toEqual([
+      [
+        RC5ActivityTypeEnum.quiz,
+        {
+          currentQuestion: 1,
+          answers: ['Como', null],
+          quizId: 'quiz-id',
+          slideNumber: 3,
+        },
+      ],
+    ]);
+  });
+
   it('saves nothing when the learner has changed nothing', () => {
     const changes = changedBy([]);
     const readyToPersist = { current: true };

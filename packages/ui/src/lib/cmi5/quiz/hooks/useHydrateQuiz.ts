@@ -24,9 +24,6 @@ type UseHydrateQuizOptions = {
   questions: QuizQuestion[];
 };
 
-/** After this time the learner can go on, also when nothing was read yet. */
-const longestWaitMs = 10_000;
-
 const isIndex = (value: unknown, count: number) =>
   Number.isInteger(value) && Number(value) >= 0 && Number(value) < count;
 
@@ -58,7 +55,12 @@ function fitsQuestion(
     case QuestionResponse.TrueFalse:
       return answer === 'true' || answer === 'false';
     case QuestionResponse.Number:
-      return typeof answer === 'number' || typeof answer === 'string';
+      // An empty text would count as the number zero.
+      return (
+        !Array.isArray(answer) &&
+        String(answer).trim() !== '' &&
+        Number.isFinite(Number(answer))
+      );
     default:
       return typeof answer === 'string';
   }
@@ -67,19 +69,19 @@ function fitsQuestion(
 /**
  * Finds the question to open with the stored answers, or null when it is not sure
  * that they belong to these questions. Without a question number each answer has to
- * fit the question at its place.
+ * fit the question at its place. The learner can also have moved without an answer.
  */
 function findPlace(
   { answers, currentQuestion }: QuizState,
   questions: QuizQuestion[],
 ): number | null {
-  if (answers?.length !== questions.length) return null;
-  if (
-    currentQuestion !== undefined &&
-    isIndex(currentQuestion, questions.length)
-  ) {
-    return currentQuestion;
-  }
+  const place =
+    currentQuestion !== undefined && isIndex(currentQuestion, questions.length)
+      ? currentQuestion
+      : null;
+  if (!answers?.length) return place ?? 0;
+  if (answers.length !== questions.length) return null;
+  if (place !== null) return place;
   return questions.every((question, index) =>
     fitsQuestion(question, answers[index]),
   )
@@ -98,78 +100,52 @@ export function useHydrateQuiz({
   setIsLoading,
   questions,
 }: UseHydrateQuizOptions): void {
-  const hasStore = Boolean(getActivityCache);
-  useEffect(() => {
-    if (!hasStore || !readyToHydrate || activeTab === undefined) return;
-    const timer = setTimeout(() => setIsLoading(false), longestWaitMs);
-    return () => clearTimeout(timer);
-  }, [activeTab, hasStore, quizId, readyToHydrate, setIsLoading]);
-
-  const openRead = useRef<Pick<
-    UseHydrateQuizOptions,
-    'activeTab' | 'questions' | 'quizId'
-  > | null>(null);
-  useEffect(
-    () => () => {
-      openRead.current = null;
-    },
-    [],
-  );
+  // The lesson passes a new handler whenever it is drawn. The open read goes on,
+  // because a slow one would never end if each drawing started it again.
+  const latestGetter = useRef(getActivityCache);
+  latestGetter.current = getActivityCache;
+  const hasCache = Boolean(getActivityCache);
 
   useEffect(() => {
-    if (!getActivityCache) {
+    if (!hasCache) {
       readyToPersist.current = true;
       setIsLoading(false);
       return;
     }
     if (!readyToHydrate || activeTab === undefined) return;
 
-    // The lesson passes a new handler whenever it is drawn. The open read goes on,
-    // because a slow one would never end if each drawing started it again.
-    const open = openRead.current;
-    if (
-      open?.activeTab === activeTab &&
-      open.questions === questions &&
-      open.quizId === quizId
-    ) {
-      return;
-    }
-
-    const thisRead = { activeTab, questions, quizId };
-    openRead.current = thisRead;
-    const isCancelled = () => openRead.current !== thisRead;
+    let cancelled = false;
     readyToPersist.current = false;
 
     const hydrate = async () => {
       try {
-        const progress = (await getActivityCache(RC5ActivityTypeEnum.quiz, {
-          quizId,
-          slideNumber: activeTab,
-        })) as QuizState | null;
-        if (isCancelled()) return;
+        const progress = (await latestGetter.current?.(
+          RC5ActivityTypeEnum.quiz,
+          { quizId, slideNumber: activeTab },
+        )) as QuizState | null;
+        if (cancelled) return;
 
-        const answers = progress?.answers ?? [];
-        const place = progress && findPlace(progress, questions);
+        const place = progress ? findPlace(progress, questions) : 0;
         if (place !== null) {
-          setAllAnswers(answers);
+          if (progress?.answers?.length) setAllAnswers(progress.answers);
           setCurrentQuestion(place);
         }
         // A new place would make answers that were not shown look like valid ones.
-        readyToPersist.current = place !== null || answers.length === 0;
+        readyToPersist.current = place !== null;
       } catch (error) {
-        if (!isCancelled()) debugLogError(`Could not get quiz state: ${error}`);
+        if (!cancelled) debugLogError(`Could not get quiz state: ${error}`);
       } finally {
-        if (!isCancelled()) {
-          openRead.current = null;
-          setIsLoading(false);
-        }
+        if (!cancelled) setIsLoading(false);
       }
     };
 
     void hydrate();
+    return () => {
+      cancelled = true;
+    };
   }, [
     activeTab,
-    getActivityCache,
+    hasCache,
     questions,
     quizId,
     readyToHydrate,

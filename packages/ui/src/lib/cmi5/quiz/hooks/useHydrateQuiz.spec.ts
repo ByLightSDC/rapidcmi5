@@ -134,20 +134,36 @@ describe('useHydrateQuiz', () => {
     expect(options.readyToPersist.current).toBe(false);
   });
 
-  it('ends the loading after ten seconds without an answer to the read', () => {
+  it('goes on loading for as long as the read takes', () => {
     jest.useFakeTimers();
     try {
       const options = baseOptions();
       options.getActivityCache.mockReturnValue(new Promise(() => undefined));
       renderHook(() => useHydrateQuiz(options));
-      jest.advanceTimersByTime(9_999);
+      jest.advanceTimersByTime(60_000);
       expect(options.setIsLoading).not.toHaveBeenCalled();
-      jest.advanceTimersByTime(1);
-      expect(options.setIsLoading).toHaveBeenCalledWith(false);
       expect(options.readyToPersist.current).toBe(false);
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('opens the question where the learner was when no answer is stored', async () => {
+    const options = baseOptions();
+    options.getActivityCache.mockResolvedValue({
+      quizId: 'quiz-id',
+      slideNumber: 2,
+      currentQuestion: 1,
+      answers: [],
+    });
+
+    renderHook(() => useHydrateQuiz(options));
+
+    await waitFor(() =>
+      expect(options.setCurrentQuestion).toHaveBeenCalledWith(1),
+    );
+    expect(options.setAllAnswers).not.toHaveBeenCalled();
+    expect(options.readyToPersist.current).toBe(true);
   });
 });
 
@@ -185,6 +201,7 @@ describe('answers that are stored without a question number', () => {
   it.each<[string, QuizQuestion, AnswerType]>([
     ['a text', question(), 'Como'],
     ['a typed number', number, '0'],
+    ['a number', number, 0],
     ['the first choice', choice, 0],
     ['a choice of a shuffled question', shuffled, 1],
     ['several choices', several, [1, 0]],
@@ -201,6 +218,9 @@ describe('answers that are stored without a question number', () => {
   it.each<[string, QuizQuestion, AnswerType]>([
     ['a choice for a text', question(), 1],
     ['a list for a number', number, [1]],
+    ['a text for a number', number, 'Garda'],
+    ['an empty text for a number', number, ' '],
+    ['an endless number', number, 'Infinity'],
     ['a choice that is not there', choice, 2],
     ['a text for a choice', choice, 'Como'],
     ['one of the choices that is not there', several, [0, 2]],

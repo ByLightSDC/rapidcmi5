@@ -111,27 +111,6 @@ export function AuQuiz({
   const readyToPersist = useRef(false);
   const changes = useRef<QuizChanges>({ answers: new Set(), hasMoved: false });
 
-  // A slow read can end after the learner has started. It then fills only the
-  // questions that are still untouched, and leaves the learner where they are.
-  const shown = useRef({ allAnswers, currentQuestion });
-  shown.current = { allAnswers, currentQuestion };
-  const [restoredCount, setRestoredCount] = useState(0);
-  const restoreAnswers = useCallback((stored: AnswerType[]) => {
-    const { allAnswers, currentQuestion } = shown.current;
-    const restored = stored.map((answer, index) =>
-      changes.current.answers.has(index) ? allAnswers[index] : answer,
-    );
-    setAllAnswers(restored);
-    // Some questions read their answer only when they are drawn for the first time.
-    if (!isEqual(restored[currentQuestion], allAnswers[currentQuestion])) {
-      setRestoredCount((count) => count + 1);
-    }
-  }, []);
-  const restorePlace = useCallback((place: number) => {
-    const { answers, hasMoved } = changes.current;
-    if (!hasMoved && answers.size === 0) setCurrentQuestion(place);
-  }, []);
-
   usePersistQuizProgress({
     readyToPersist,
     changes,
@@ -147,8 +126,8 @@ export function AuQuiz({
     getActivityCache,
     quizId: content.cmi5QuizId,
     activeTab,
-    setAllAnswers: restoreAnswers,
-    setCurrentQuestion: restorePlace,
+    setAllAnswers,
+    setCurrentQuestion,
     readyToPersist,
     setIsLoading,
     questions: content.questions,
@@ -156,9 +135,9 @@ export function AuQuiz({
 
   const [isSubmitted, setIsSubmitted] = useState(false);
 
-  const [activeQuestion, setActiveQuestion] = useState<QuizQuestion | null>(
-    null,
-  );
+  // The question and its answer have to change together, because the answer of one
+  // question can be out of the range of another.
+  const activeQuestion = content.questions[currentQuestion];
   const [score, setScore] = useState(0);
   const [showScore, setShowScore] = useState(false);
   const [showQuestion, setShowQuestion] = useState(true);
@@ -172,7 +151,7 @@ export function AuQuiz({
   );
 
   const moveTo = (index: number) => {
-    changes.current.hasMoved = true;
+    if (index !== currentQuestion) changes.current.hasMoved = true;
     setCurrentQuestion(index);
   };
 
@@ -260,8 +239,15 @@ export function AuQuiz({
   };
 
   const handlePickAnswer = (answer: AnswerType) => {
-    changes.current.answers.add(currentQuestion);
     const qtype = content.questions[currentQuestion].type;
+    // Each click on one of several choices changes the answer.
+    if (
+      qtype !== QuestionResponse.SelectAll &&
+      isEqual(answer, allAnswers[currentQuestion])
+    ) {
+      return;
+    }
+    changes.current.answers.add(currentQuestion);
 
     if (qtype === QuestionResponse.SelectAll) {
       const answerIndex = answer as number;
@@ -320,17 +306,6 @@ export function AuQuiz({
     }
   }, [isSubmitted]);
 
-  useEffect(() => {
-    if (
-      currentQuestion >= 0 &&
-      content?.questions &&
-      currentQuestion < content.questions.length
-    ) {
-      setActiveQuestion(content?.questions[currentQuestion]);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentQuestion, content.questions]);
-
   return (
     <Box
       data-testid="activity-quiz"
@@ -374,7 +349,6 @@ export function AuQuiz({
             {showQuestion && (
               <>
                 <AuQuizQuestion
-                  key={restoredCount}
                   question={activeQuestion}
                   currentQuestion={currentQuestion}
                   numQuestions={content.questions.length}
