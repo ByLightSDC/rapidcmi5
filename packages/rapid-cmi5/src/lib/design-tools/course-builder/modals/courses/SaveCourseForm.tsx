@@ -26,6 +26,7 @@ import {
   currentRepoAccessObjectSel,
   fsType,
 } from '../../../../state/store/repoManagerReducer';
+import { SavedCourseHiddenError } from '../../../../services/course/authorError';
 import { getFsInstance } from '../../../../services/storage/gitFsInstance';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { GitContext } from '../../../../state/session/GitContext';
@@ -85,16 +86,18 @@ export function SaveCourseForm({
   const [isSaving, setIsSaving] = useState(false);
   // A save reports its files only once, so they are kept until they are staged.
   const filesToStage = useRef<string[]>([]);
+  // The author was told that another discard closes the course.
+  const canCloseCourse = useRef(false);
   // Saving clears the operations before a retry, even if the author cleared the message.
   const hadChangeList = useRef(false);
   const isOpen = modalObj.type === modalId;
   useEffect(() => {
     // Another project can be open the next time that the form is shown.
-    if (!isOpen) {
-      filesToStage.current = [];
-      hadChangeList.current = false;
-      setSaveError(null);
-    }
+    if (isOpen) return;
+    filesToStage.current = [];
+    canCloseCourse.current = false;
+    hadChangeList.current = false;
+    setSaveError(null);
   }, [isOpen]);
 
   const handleFormChanges = (data: SuperSaveFormType) => {
@@ -132,8 +135,9 @@ export function SaveCourseForm({
     if (whichButton === 0) {
       setIsSaving(true);
       try {
-        await discardLessonChanges();
+        await discardLessonChanges(canCloseCourse.current);
       } catch (e) {
+        canCloseCourse.current = e instanceof SavedCourseHiddenError;
         setSaveError([
           e instanceof Error ? e.message : 'Unable to discard the changes.',
         ]);

@@ -11,7 +11,7 @@ import {
 import { Buffer } from 'buffer';
 
 import { dirname, join } from 'path-browserify';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector, useStore } from 'react-redux';
 import {
   CourseData,
   DirMeta,
@@ -52,13 +52,20 @@ import { useGitRepoStatus } from './useGitRepoStatus';
 import { useGitOperations } from './useGitOperations';
 import {
   courseCreatedNotStagedMessage,
-  courseNotReadMessage,
   courseRenamedNotStagedMessage,
   gitStatusNotReadMessage,
   gitStatusNotReadTitle,
   statusNotReadAfterCommitMessage,
   statusNotReadAgainMessage,
+  unfinishedSaveMessage,
 } from './constants';
+import {
+  runFilesChange,
+  runPull,
+  runUpload,
+} from '../../services/course/exclusiveSave';
+import { unsavedTextMessage } from '../../services/course/messages';
+import { hasUnsavedText } from '../../services/storage/unsavedText';
 import { sandBoxName, sandBoxSetupName } from '../../services/course/messages';
 import { AuthorError } from '../../services/course/authorError';
 import { FileRenameError } from '../../services/course/partialSaveError';
@@ -92,6 +99,8 @@ import {
   setRepoViewScrollTop,
   changeViewMode,
   currentViewMode,
+  hasUnfinishedSave,
+  setIsChangingFiles,
 } from '../store/courseBuilderReducer';
 import {
   RepoAccessObject,
@@ -147,6 +156,7 @@ interface IGitContext {
   handleChangeFileSystem: (fsType: fsType) => void;
   handleChangeRepoName: (name: string) => void;
   handleLoadCourse: (coursePath: string) => Promise<void>;
+  handleDiscardChanges: (canClose: boolean) => Promise<void>;
   handlePathExists: (path: string) => Promise<boolean>;
   handleBlobImageFile: (
     r: RepoAccessObject,
@@ -170,7 +180,10 @@ interface IGitContext {
     req: DownloadCmi5Type,
     reportMissingSlide?: (message: string) => void,
   ) => Promise<DownloadCmi5Outcome>;
-  syncCurrentCourseWithGit: (courseData: CourseData) => Promise<string[]>;
+  syncCurrentCourseWithGit: (
+    courseData: CourseData,
+    hasTypedText?: () => boolean,
+  ) => Promise<string[]>;
   handleCloneRepo: (req: CreateCloneType) => Promise<void>;
   handleDeleteCurrentRepo: () => Promise<void>;
   handleDeleteCourse: (courseName: string) => Promise<void>;
@@ -302,6 +315,7 @@ const defaultGitContext: IGitContext = {
   handleCommit: async () => {},
   handleResolveMerge: async () => {},
   handleLoadCourse: async (): Promise<void> => {},
+  handleDiscardChanges: async (): Promise<void> => {},
   handleCheckoutBranch: async () => {},
   handlePull: async (): Promise<void> => {},
   handleDownloadCmi5Zip: async () => 'canceled',
@@ -412,6 +426,7 @@ export const GitContextProvider = (props: tProviderProps) => {
   const isElectron = gitFs.isElectron;
 
   const dispatch = useDispatch<AppDispatch>();
+  const store = useStore<RootState>();
   const displayToaster = useToaster();
   const viewMode = useSelector(currentViewMode);
 
@@ -458,6 +473,12 @@ export const GitContextProvider = (props: tProviderProps) => {
     (...args: A) =>
       runProjectWork(repoAccessObject, () => action(...args));
 
+  // A change in Course Files cannot run beside an action that replaces files.
+  const inCourseFiles =
+    <A extends unknown[], T>(change: (...args: A) => Promise<T>) =>
+    (...args: A) =>
+      runUpload(() => change(...args));
+
   const isFsLoaded = useMemo(() => {
     if (fileSystemType === fsType.inBrowser) return browserFileSystemLoaded;
     if (fileSystemType === fsType.localFileSystem) return localFileSystemLoaded;
@@ -500,8 +521,10 @@ export const GitContextProvider = (props: tProviderProps) => {
   } = useGitRepoStatus(repoAccessObject, isGitLoaded, gitFs);
 
   const {
-    assertCourseCanBeReplaced,
-    loadCourse,
+    openChosenCourse,
+    discardChanges,
+    rereadOpenCourse,
+    showSelectedCourse,
     isCourseInEditor,
     handleAutoSelectCourse,
     getCourseData,
@@ -571,24 +594,13 @@ export const GitContextProvider = (props: tProviderProps) => {
 
       const path = coursePath ?? (await getFirstCoursePath(r))?.basePath;
       if (cancelled) return;
-      let courseData: CourseData | null = null;
       if (path !== undefined) {
-        await loadCourse(path, r, () => !cancelled);
-        if (cancelled) return;
-        courseData = await getCourseData(r, path);
+        await showSelectedCourse(r, path, () => !cancelled);
+      } else {
+        dispatch(openCourse({ courseData: defaultCourseData, source: null }));
       }
-
       if (cancelled) return;
       void dispatch(recalculateFileTree(r));
-      dispatch(
-        openCourse({
-          courseData: courseData ?? defaultCourseData,
-          source:
-            path !== undefined && courseData
-              ? { repoPath: getRepoPath(r), basePath: path }
-              : null,
-        }),
-      );
       dispatch(setIsLessonMounted(false));
     }
 
@@ -601,11 +613,10 @@ export const GitContextProvider = (props: tProviderProps) => {
   }, [
     coursePath,
     dispatch,
-    getCourseData,
     getFirstCoursePath,
     isCourseInEditor,
-    loadCourse,
     repoAccessObject,
+    showSelectedCourse,
   ]);
 
   const handleDeleteCurrentRepo = async () => {
@@ -688,12 +699,59 @@ export const GitContextProvider = (props: tProviderProps) => {
     setCanCommit(false);
   };
 
+  /**
+   * Fails while there is work that the files do not hold. The course is read
+   * again after an action has changed its files, which would drop that work.
+   */
+  const assertNothingUnsaved = () => {
+    if (hasUnfinishedSave(store.getState())) {
+      throw new AuthorError(unfinishedSaveMessage);
+    }
+    if (hasUnsavedText()) throw new AuthorError(unsavedTextMessage);
+  };
+
+  const showNotice = (message: string | null) => {
+    if (!message) return;
+    displayToaster({ message, severity: 'warning', autoHideDuration: 10000 });
+  };
+
+  /**
+   * Runs an action that replaces files of the project, and reads the open
+   * course and file again before anything can be saved. That also follows an
+   * action that failed, because it can have changed a part of the files.
+   */
+  const changeFiles = async <T,>(
+    r: RepoAccessObject,
+    change: () => Promise<T>,
+    runAlone: typeof runPull = runFilesChange,
+  ): Promise<T> => {
+    let notice: string | null = null;
+    try {
+      return await runAlone(async () => {
+        // The author can type until the other work has ended.
+        assertNothingUnsaved();
+        dispatch(setIsChangingFiles(true));
+        try {
+          return await change();
+        } finally {
+          try {
+            notice = await rereadOpenCourse(r);
+            await dispatch(recalculateFileTree(r));
+          } finally {
+            dispatch(setIsChangingFiles(false));
+          }
+        }
+      });
+    } finally {
+      showNotice(notice);
+    }
+  };
+
   const handleRevertFile = async (filepath: string) => {
     const r = getRepoAccess(repoAccessObject);
 
-    await revertFile(filepath);
+    await changeFiles(r, () => revertFile(filepath));
     await resolveFile(r, filepath);
-    void dispatch(recalculateFileTree(r));
   };
 
   const handleGetDiff = async (filepath: string) => {
@@ -706,11 +764,12 @@ export const GitContextProvider = (props: tProviderProps) => {
   };
 
   const handleLoadCourse = async (coursePath: string) => {
+    await openChosenCourse(coursePath, getRepoAccess(repoAccessObject));
+  };
+
+  const handleDiscardChanges = async (canClose: boolean) => {
     const r = getRepoAccess(repoAccessObject);
-    assertCourseCanBeReplaced();
-    if (!(await loadCourse(coursePath, r))) {
-      throw new AuthorError(courseNotReadMessage);
-    }
+    showNotice(await discardChanges(r, canClose));
   };
 
   const attemptGlobalGitConfigOverride = (
@@ -975,9 +1034,8 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleRemoveFile = async (filepath: string) => {
     const r = getRepoAccess(repoAccessObject);
 
-    await gitFs.deleteFile(r, filepath);
+    await changeFiles(r, () => gitFs.deleteFile(r, filepath));
     await resolveFile(r, filepath);
-    await dispatch(recalculateFileTree(r));
     await assertDeleted(r, filepath);
   };
 
@@ -1009,11 +1067,16 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handlePull = async (req: PullType) => {
     const r = getRepoAccess(repoAccessObject);
 
+    assertNothingUnsaved();
     let contact: { at: number; fetched: string } | undefined;
     try {
-      await pullRepo(req, (fetched) => {
-        contact = { at: Date.now(), fetched };
-      });
+      await pullRepo(
+        req,
+        (change) => changeFiles(r, change, runPull),
+        (fetched) => {
+          contact = { at: Date.now(), fetched };
+        },
+      );
     } finally {
       await resolveGitRepoStatus(r);
       await resolvePushStatus(r, contact);
@@ -1195,11 +1258,13 @@ export const GitContextProvider = (props: tProviderProps) => {
 
     if (!currentBranch) return;
 
-    await gitOperator.completeMerge(
-      r,
-      currentGitConfig.authorName,
-      currentGitConfig.authorEmail,
-      currentBranch,
+    await changeFiles(r, () =>
+      gitOperator.completeMerge(
+        r,
+        currentGitConfig.authorName,
+        currentGitConfig.authorEmail,
+        currentBranch,
+      ),
     );
     await resolveGitRepoStatus(r);
     await resolvePushStatus(r);
@@ -1227,7 +1292,7 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleGitCommitReset = async (filepath: string) => {
     const r = getRepoAccess(repoAccessObject);
 
-    await gitCommitReset(filepath);
+    await changeFiles(r, () => gitCommitReset(filepath));
     await resolveGitRepoStatus(r);
     await resolvePushStatus(r);
   };
@@ -1265,9 +1330,8 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleGitStashPopChanges = async () => {
     const r = getRepoAccess(repoAccessObject);
 
-    await stashPopChanges();
+    await changeFiles(r, stashPopChanges);
     await resolveGitRepoStatus(r);
-    void dispatch(recalculateFileTree(r));
   };
 
   const handleGitSetConfig = async (req: GitConfigType) => {
@@ -1491,20 +1555,22 @@ export const GitContextProvider = (props: tProviderProps) => {
         handleCheckoutBranch: onOpenProject(handleCheckoutBranch),
         handleUnStageFile: onOpenProject(handleUnStageFile),
         handleRevertFile: onOpenProject(handleRevertFile),
-        handleCreateFile: onOpenProject(handleCreateFile),
-        handleUpdateFile: onOpenProject(handleUpdateFile),
-        handleDeleteFile: onOpenProject(handleDeleteFile),
+        handleCreateFile: onOpenProject(inCourseFiles(handleCreateFile)),
+        handleUpdateFile: onOpenProject(inCourseFiles(handleUpdateFile)),
+        handleDeleteFile: onOpenProject(inCourseFiles(handleDeleteFile)),
         handleGetFileContents,
-        handleCopyFile: onOpenProject(handleCopyFile),
-        handleRenameFile: onOpenProject(handleRenameFile),
+        handleCopyFile: onOpenProject(inCourseFiles(handleCopyFile)),
+        handleRenameFile: onOpenProject(inCourseFiles(handleRenameFile)),
         handleGitCommitReset: onOpenProject(handleGitCommitReset),
         handlePushRepo: onOpenProject(handlePushRepo),
-        syncCurrentCourseWithGit: onOpenProject((course: CourseData) =>
-          recordSave(getRepoAccess(repoAccessObject), () =>
-            syncCurrentCourseWithGit(course),
-          ),
+        syncCurrentCourseWithGit: onOpenProject(
+          (course: CourseData, hasTypedText?: () => boolean) =>
+            recordSave(getRepoAccess(repoAccessObject), () =>
+              syncCurrentCourseWithGit(course, hasTypedText),
+            ),
         ),
         handleLoadCourse: onOpenProject(handleLoadCourse),
+        handleDiscardChanges: onOpenProject(handleDiscardChanges),
         currentRepo,
         availableRepos,
         handleChangeFileSystem,

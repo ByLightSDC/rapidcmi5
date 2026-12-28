@@ -213,6 +213,8 @@ export interface fsApi {
   ) => Promise<PullOutcome>;
   /** Whether a merge waits for the author to finish it. */
   isInMerge: (dir: string) => Promise<boolean>;
+  /** The files that have to be fixed and staged before a merge is finished. */
+  findUnresolved: (dir: string) => Promise<string[]>;
   /** Commits the merge that a pull left open. */
   completeMerge: (
     dir: string,

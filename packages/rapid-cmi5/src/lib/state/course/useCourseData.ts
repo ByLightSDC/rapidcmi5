@@ -1,6 +1,7 @@
 import { debugLog, debugLogError, defaultTheme } from '@rapid-cmi5/ui';
 import {
   addCourseOperation,
+  courseClosedMessage,
   courseDataCache,
   currentAu,
   currentBlock,
@@ -46,6 +47,7 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
   const { currentCourse, syncCurrentCourseWithGit } = useContext(GitContext);
 
   const repoAccessObject = useSelector(currentRepoAccessObjectSel);
+  const isCourseClosed = useSelector(courseClosedMessage) !== undefined;
 
   const { lessonSlides, saveSlide, getMarkdownData } = useContext(RC5Context);
   const getAuName = () => {
@@ -296,7 +298,9 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
   // it will either make an entry, use an entry, or clear an entry.
   // The user then will either return to the last AU and slide they were working,
   // or will be brought to the first AU and slide.
+  // While the course is closed, its last slide cannot be found, so it is kept.
   useEffect(() => {
+    if (isCourseClosed) return;
     if (repoAccessObject !== null && currentCourse && currentCourse?.basePath) {
       dispatch(
         handleCacheChange({
@@ -305,7 +309,7 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
         }),
       );
     }
-  }, [repoAccessObject, currentCourse, dispatch]);
+  }, [repoAccessObject, currentCourse, isCourseClosed, dispatch]);
 
   return {
     getAuName,

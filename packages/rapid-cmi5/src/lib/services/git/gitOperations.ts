@@ -21,6 +21,7 @@ import {
 import { SaveNotConfirmedError } from '../storage/browserStore';
 import { GitFS, statIfExists } from '../storage/fileSystem';
 import {
+  getFailedMergePath,
   getGitDirectory,
   isGitMetadataPath,
   isUnfinishedSave,
@@ -38,8 +39,11 @@ import {
   commitStaged,
   isRefusedCall,
   fetchIncoming,
+  findConflicts,
   finishMerge,
   type Incoming,
+  markUnmerged,
+  markUnmergedFile,
   type PullOutcome,
   readOpenMerge,
   stageTogether,
@@ -389,6 +393,50 @@ export class GitOperations {
       ? window.fsApi.isInMerge(getRepoPath(r))
       : (await readOpenMerge(this.pullProject(r))).length > 0;
 
+  /**
+   * Whether a changed file holds the marks that Git puts around a conflict, or
+   * null when it could not be read.
+   */
+  hasConflictMarks = async (
+    r: RepoAccessObject,
+    { name, status }: ModifiedFile,
+  ): Promise<boolean | null> => {
+    if (status !== 'staged_with_changes' && status !== 'modified') return false;
+    const file = await this.gitFs.getFileContent(r, name);
+    return file && /^<{7}[\s\S]*?={7}[\s\S]*?>{7}/m.test(file.content);
+  };
+
+  /**
+   * Whether a file in this folder has a conflict to fix. An older version noted
+   * only that a merge had failed, so its conflicts are looked for in the
+   * changed files. Fails when it could not look at all of them.
+   */
+  hasConflictIn = async (
+    r: RepoAccessObject,
+    folder: string,
+  ): Promise<boolean> => {
+    const isInFolder = (file: string) =>
+      folder === '.' || file.startsWith(`${folder}/`);
+    const files = this.gitFs.isElectron
+      ? await window.fsApi.findUnresolved(getRepoPath(r))
+      : await findConflicts(this.pullProject(r), () =>
+          this.readStatusRows(r, [folder]),
+        );
+    if (files.some(isInFolder)) return true;
+    const olderNote = join(
+      getRepoPath(r),
+      getFailedMergePath(this.gitFs.isElectron),
+    );
+    if (!(await statIfExists(this.gitFs.fs, olderNote))) return false;
+    for (const file of await this.gitRepoStatus(r, [folder])) {
+      if (!isInFolder(file.name)) continue;
+      const hasMarks = await this.hasConflictMarks(r, file);
+      if (hasMarks) return true;
+      if (hasMarks === null) throw new Error(`Could not read ${file.name}`);
+    }
+    return false;
+  };
+
   completeMerge = async (
     r: RepoAccessObject,
     authorName: string,
@@ -420,7 +468,8 @@ export class GitOperations {
 
   /**
    * Pulls the branch and returns what happened, also when it did not go ahead.
-   * The commit that the remote holds is passed on as soon as it is fetched.
+   * @param replaceFiles Runs the part that changes the project.
+   * @param onFetched Gets the commit that the remote holds once it is fetched.
    */
   gitPull = async (
     r: RepoAccessObject,
@@ -428,6 +477,7 @@ export class GitOperations {
     username: string,
     password: string,
     attemptMerge: boolean,
+    replaceFiles = runPull,
     onFetched?: (commit: string) => void,
   ): Promise<PullOutcome> => {
     const dir = getRepoPath(r);
@@ -445,7 +495,7 @@ export class GitOperations {
     onFetched?.(incoming.commit);
     // The remote may never answer, so saves are refused only from here on. The
     // project is checked in this part, also for what was saved in between.
-    return runPull(() =>
+    return replaceFiles(() =>
       isElectron
         ? window.fsApi.applyIncoming(dir, incoming, branch, attemptMerge)
         : this.applyInBrowser(r, incoming, branch, attemptMerge),
@@ -523,6 +573,8 @@ export class GitOperations {
     }
 
     if (!status) throw new Error('Could not read repository status');
+    if (!this.gitFs.isElectron)
+      status = await markUnmerged(this.pullProject(r), status);
 
     // The browser writes the files of a save into a picked folder. One counts
     // only once it was committed.
@@ -598,14 +650,12 @@ export class GitOperations {
     if (this.gitFs.isElectron) {
       status = await window.fsApi.gitResolveFile(dir, filepath);
     } else {
-      status = await git.status({
-        fs: this.gitFs.getFs(),
-        gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-        dir,
+      const project = this.pullProject(r);
+      status = await markUnmergedFile(
+        project,
         filepath,
-        cache: {},
-        refresh: false,
-      });
+        await git.status({ ...project, filepath, cache: {}, refresh: false }),
+      );
     }
 
     const res: ModifiedFile = {
