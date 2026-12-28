@@ -2231,8 +2231,9 @@ export class GitFS {
     await this.assertShownName(destPath);
     if (this.isElectron) {
       // The desktop app copies on disk and makes the folder, so a large file
-      // is never loaded here.
-      await window.fsApi.copyFile(srcPath, destPath);
+      // is never loaded here. The copy is an ordinary new file, so that the
+      // author can edit it also when its source is read only.
+      await window.fsApi.copyFile(srcPath, destPath, true);
       return;
     }
     const content = await this.fs.promises.readFile(srcPath);

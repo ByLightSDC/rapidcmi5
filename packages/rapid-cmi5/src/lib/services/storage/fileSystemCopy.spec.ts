@@ -28,9 +28,11 @@ const desktopApi = {
   mkdir: (path: string, recursive: boolean) => disk.mkdir(path, { recursive }),
   readFile: jest.fn((path: string) => disk.readFile(path)),
   writeFile: (path: string, data: Uint8Array) => disk.writeFile(path, data),
-  copyFile: async (src: string, dest: string) => {
+  copyFile: async (src: string, dest: string, isOrdinary = false) => {
     await disk.mkdir(dirname(dest), { recursive: true });
     await disk.writeFile(dest, await disk.readFile(src));
+    if (!isOrdinary)
+      await disk.chmod(dest, Number((await disk.stat(src)).mode));
   },
 };
 
@@ -85,6 +87,18 @@ describe.each(['browser', 'desktop'])('copyToDir (%s)', (app) => {
 
     expect(await read('dest/new/img.png')).toEqual(Array.from(image));
     expect(await read('assets/img.png')).toEqual(Array.from(image));
+  });
+
+  it('makes an ordinary file from one that is read only', async () => {
+    const mode = (file: string) =>
+      Number(vol.statSync(`${repoPath}/${file}`).mode) & 0o777;
+    const ordinary = mode('assets/img.png');
+    vol.chmodSync(`${repoPath}/assets/img.png`, 0o444);
+
+    await instance.copyToDir(r, 'assets/img.png', 'dest');
+
+    expect(mode('dest/img.png')).toBe(ordinary);
+    expect(mode('assets/img.png')).toBe(0o444);
   });
 
   it('copies the content without the folder itself', async () => {

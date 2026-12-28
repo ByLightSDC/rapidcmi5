@@ -66,8 +66,8 @@ export const fsApi = {
   readFile: (path: string) => invokeOwned('fs:readFile', path),
   stat: (path: string) => invokeOwned('fs:stat', path),
   exists: (path: string) => invokeOwned('fs:exists', path),
-  copyFile: (src: string, dest: string) =>
-    invokeOwned('fs:copyFile', src, dest),
+  copyFile: (src: string, dest: string, isOrdinary = false) =>
+    invokeOwned('fs:copyFile', src, dest, isOrdinary),
   rm: (path: string, recursive = false) =>
     invokeOwned('fs:rm', path, recursive),
   rename: (oldpath: string, newpath: string) =>

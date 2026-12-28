@@ -115,6 +115,48 @@ describe('ElectronFsHandler.stat', () => {
     );
   });
 
+  // Windows has no such permissions.
+  const itWithModes = process.platform === 'win32' ? it.skip : it;
+  const fullPath = (file: string) => path.join(mockUserData, 'RapidCMI5', file);
+  const modeOf = (file: string) => fs.statSync(fullPath(file)).mode & 0o777;
+
+  itWithModes('makes a new file from a file that is read only', async () => {
+    await handler.writeFile('new/a.md', 'template');
+    const ordinary = modeOf('new/a.md');
+    fs.chmodSync(fullPath('new/a.md'), 0o444);
+
+    await handler.copyFile('new/a.md', 'new/copy/a.md', true);
+    await handler.writeFile('new/copy/a.md', 'draft');
+
+    expect(String(await handler.readFile('new/copy/a.md'))).toBe('draft');
+    expect(modeOf('new/copy/a.md')).toBe(ordinary);
+    expect(String(await handler.readFile('new/a.md'))).toBe('template');
+    expect(modeOf('new/a.md')).toBe(0o444);
+  });
+
+  itWithModes(
+    'keeps the permissions of a file in a copied folder',
+    async () => {
+      await handler.writeFile('kept/a.md', 'template');
+      fs.chmodSync(fullPath('kept/a.md'), 0o444);
+
+      await handler.copyFile('kept/a.md', 'kept/copy/a.md');
+
+      expect(modeOf('kept/copy/a.md')).toBe(0o444);
+    },
+  );
+
+  itWithModes('keeps the permissions of a file that it replaces', async () => {
+    await handler.writeFile('over/a.md', 'new');
+    await handler.writeFile('over/b.md', 'old');
+    fs.chmodSync(fullPath('over/b.md'), 0o600);
+
+    await handler.copyFile('over/a.md', 'over/b.md', true);
+
+    expect(String(await handler.readFile('over/b.md'))).toBe('new');
+    expect(modeOf('over/b.md')).toBe(0o600);
+  });
+
   it('returns only a project-relative path in file metadata', async () => {
     await handler.writeFile(manifest, 'title: course');
     expect((await handler.stat(manifest))?.path).toBe('course/RC5.yaml');

@@ -692,14 +692,17 @@ handleOwned(
 );
 
 // File System Operations (continued)
-handleOwned('fs:copyFile', async (_e, src: string, dest: string) => {
-  try {
-    return await getFsHandler().copyFile(src, dest);
-  } catch (error) {
-    console.error('Error copying file:', error);
-    throw error;
-  }
-});
+handleOwned(
+  'fs:copyFile',
+  async (_e, src: string, dest: string, isOrdinary: boolean) => {
+    try {
+      return await getFsHandler().copyFile(src, dest, isOrdinary);
+    } catch (error) {
+      console.error('Error copying file:', error);
+      throw error;
+    }
+  },
+);
 
 handleOwned('fs:rm', async (_e, filePath: string, recursive: boolean) => {
   try {
