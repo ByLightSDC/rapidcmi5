@@ -63,6 +63,11 @@ export interface ReplaceOptions {
    * for the disk to store it.
    */
   isRestorable?: boolean;
+  /**
+   * Is told once the new file is in place. A replace that fails after that
+   * could not have the disk store the name of the file.
+   */
+  onPlaced?: () => void;
   /** The time to wait that is left, shared by all replaces of one call. */
   busyTime?: BusyTime;
   /** Git uses the lock itself as the temporary file. */
@@ -552,6 +557,7 @@ async function replaceNow(
       finish,
     );
   }
+  options.onPlaced?.();
   if (!isRestorable) await flushFolder(folder, onDiskLimit);
 }
 
