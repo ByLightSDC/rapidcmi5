@@ -981,3 +981,44 @@ describe('Reading a lesson', () => {
     await moveOn();
   });
 });
+
+describe('A lesson whose token changes', () => {
+  const { ResizeObserver } = window;
+  beforeEach(() => {
+    // jsdom lays nothing out, so there is no size to report.
+    window.ResizeObserver = class {
+      observe = () => undefined;
+      unobserve = () => undefined;
+      disconnect = () => undefined;
+    };
+  });
+  afterEach(() => {
+    window.ResizeObserver = ResizeObserver;
+  });
+
+  it('keeps an answer that was not submitted', async () => {
+    player.setToken('first');
+    lesson = {
+      auName: 'Lakes',
+      dirPath: 'lakes',
+      slides: [{ slideTitle: 'Page', content: quiz, filepath: '0.md' }],
+    };
+    close = player.mount(container, undefined, player.MenuLayout);
+    const answer = () =>
+      container.querySelector<HTMLInputElement>('input[type="radio"]');
+    await waitFor(() => expect(answer()).toBeTruthy());
+    answer()?.click();
+    await waitFor(() => expect(answer()?.checked).toBe(true));
+    const chosen = answer();
+
+    // The layout reads the token whenever it renders, as when the menu closes.
+    player.setToken('second');
+    const named = (name: string) =>
+      container.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`);
+    named('Collapse Navigation')?.click();
+    await waitFor(() => expect(named('Open Navigation')).toBeTruthy());
+
+    expect(answer()).toBe(chosen);
+    expect(answer()?.checked).toBe(true);
+  });
+});
