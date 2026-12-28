@@ -5,9 +5,8 @@ import {
   type Page,
 } from '@playwright/test';
 import JSZip from 'jszip';
-import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { basename, dirname, join, relative } from 'node:path';
 import {
   createRepo,
   electronTestArgs,
@@ -26,27 +25,30 @@ const player = {
   'favicon.ico': 'icon',
 };
 
-/** The app on a thrown away profile, with a player to export. */
+/** A copy of the built app on a thrown away profile, with a player to export. */
 const test = base.extend<{ app: ElectronApplication }>({
   app: async ({ playwright }, runTest, info) => {
+    // The player goes into a copy, so that no other run or build meets it. The
+    // copy stays inside the repository, where the app finds its packages.
+    const args = electronTestArgs();
+    const main = args.pop() ?? '';
+    const copy = info.outputPath('app');
+    await cp(dirname(main), copy, { recursive: true });
+    const folder = join(copy, 'assets', 'cc-cmi5-player-dist');
+    await mkdir(folder, { recursive: true });
+    for (const [name, content] of Object.entries(player))
+      await writeFile(join(folder, name), content);
+
     const app = await playwright._electron.launch({
       args: [
         `--user-data-dir=${info.outputPath('profile')}`,
-        ...electronTestArgs(),
+        ...args,
+        join(copy, basename(main)),
       ],
       env: electronTestEnv(),
     });
-    const appPath = await app.evaluate(({ app }) => app.getAppPath());
-    const folder = join(appPath, 'assets', 'cc-cmi5-player-dist');
-    const standIn = !existsSync(folder);
-    if (standIn) {
-      await mkdir(folder, { recursive: true });
-      for (const [name, content] of Object.entries(player))
-        await writeFile(join(folder, name), content);
-    }
     await runTest(app);
     await app.close();
-    if (standIn) await rm(folder, { recursive: true });
   },
 });
 
