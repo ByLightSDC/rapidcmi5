@@ -19,6 +19,7 @@ import {
 } from '../../../../state/session/GitContext';
 import { createNewFsInstance } from '../../../../services/storage/gitFsInstance';
 import { fsType } from '../../../../services/storage/repository';
+import { SavedCourseHiddenError } from '../../../../services/course/authorError';
 import { RC5Context } from '../../../../state/course/RC5Context';
 import { saveCourseFileModalId } from '../../../../state/dialogs/constants';
 import { getFsInstance } from '../../../../services/storage/gitFsInstance';
@@ -108,6 +109,24 @@ it('discards the changes when the files match the last save', async () => {
   expect(discard).toHaveBeenCalled();
   expect(handleModalAction).toHaveBeenCalled();
   expect(store.getState().courseBuilder.dirtyDisplay).toBe(0);
+});
+
+it('asks before it closes a course that cannot be shown', async () => {
+  const discard = jest
+    .fn()
+    .mockRejectedValueOnce(new SavedCourseHiddenError('Discard again.'))
+    .mockResolvedValue(undefined);
+  const { handleModalAction } = renderForm(createStore(), discard);
+
+  await act(async () => fireEvent.click(discardButton()));
+  expect(discard).toHaveBeenLastCalledWith(false);
+  expect(screen.getByText('Discard again.')).toBeTruthy();
+  expect(handleModalAction).not.toHaveBeenCalled();
+
+  await act(async () => fireEvent.click(discardButton()));
+  expect(discard).toHaveBeenLastCalledWith(true);
+  expect(screen.queryByText('Discard again.')).toBeNull();
+  expect(handleModalAction).toHaveBeenCalled();
 });
 
 it('does not offer Discard after a save that stopped part way', () => {
