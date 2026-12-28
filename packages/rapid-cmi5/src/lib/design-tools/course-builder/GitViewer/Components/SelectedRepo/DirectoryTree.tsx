@@ -26,6 +26,7 @@ import {
   setFileContent,
 } from '../../../../../state/store/repoManagerReducer';
 import { useToaster } from '@rapid-cmi5/ui';
+import { useFileStep } from '../../../../../app/leaveStep';
 import { GitContext } from '../../../../../state/session/GitContext';
 
 const textColor = 'text.hint';
@@ -51,6 +52,7 @@ function DirectoryTree({
   const expandedFileTreeNodesSel = useSelector(expandedFileTreeNodes) || {};
   const currentExpandedFileTreeNodes = useRef<string[]>([]);
   const displayToaster = useToaster();
+  const ask = useFileStep();
   const pendingFile = useRef(0);
   const { handleGetFileContents } = useContext(GitContext);
 
@@ -71,9 +73,9 @@ function DirectoryTree({
       dispatch(setLastSelectedPath(filePath));
       dispatch(setCurrentWorkingDir(filePath));
       return;
-    } else {
-      dispatch(setCurrentWorkingDir(parentPath));
     }
+    if (!(await ask('navigate'))) return;
+    dispatch(setCurrentWorkingDir(parentPath));
 
     const request = ++pendingFile.current;
     dispatch(setFileContent({ content: null, type: null }));
@@ -100,7 +102,7 @@ function DirectoryTree({
     isSelected,
     isBranch,
   }: ITreeViewOnNodeSelectProps) => {
-    void handleFileClick(element, isBranch);
+    return handleFileClick(element, isBranch);
   };
 
   /**

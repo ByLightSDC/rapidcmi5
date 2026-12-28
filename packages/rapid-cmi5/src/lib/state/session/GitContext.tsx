@@ -72,9 +72,13 @@ import {
 import {
   sandBoxName,
   sandboxBlockedMessage,
+  unsavedFileMessage,
   unsavedTextMessage,
 } from '../../services/course/messages';
-import { hasUnsavedText } from '../../services/storage/unsavedText';
+import {
+  hasUnsavedText,
+  unsavedFile,
+} from '../../services/storage/unsavedText';
 import { AuthorError } from '../../services/course/authorError';
 import { FileRenameError } from '../../services/course/partialSaveError';
 import { useCourseOperations } from './useCourseOperations';
@@ -541,6 +545,7 @@ export const GitContextProvider = (props: tProviderProps) => {
   } = useGitRepoStatus(repoAccessObject, isGitLoaded, gitFs);
 
   const {
+    updateFile,
     openChosenCourse,
     discardChanges,
     rereadOpenCourse,
@@ -727,6 +732,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     if (hasUnfinishedSave(store.getState())) {
       throw new AuthorError(unfinishedSaveMessage);
     }
+    if (unsavedFile()) throw new AuthorError(unsavedFileMessage);
     if (hasUnsavedText()) throw new AuthorError(unsavedTextMessage);
   };
 
@@ -1145,6 +1151,8 @@ export const GitContextProvider = (props: tProviderProps) => {
 
   const handleNavToFile = async (filePath: string) => {
     const r = getRepoAccess(repoAccessObject);
+    dispatch(setFileContent({ content: null, type: null }));
+    dispatch(setSelectedFile(filePath));
     dispatch(changeViewMode(ViewModeEnum.CodeEditor));
     const fileContent = await gitFs
       .getFileContent(r, filePath)
@@ -1154,9 +1162,16 @@ export const GitContextProvider = (props: tProviderProps) => {
           severity: 'error',
         });
       });
+    const { repoManager, courseBuilder } = store.getState();
+    if (
+      courseBuilder.viewMode !== ViewModeEnum.CodeEditor ||
+      repoManager.repoAccessObject !== r ||
+      repoManager.fileState.selectedFile !== filePath ||
+      repoManager.fileState.fileType
+    )
+      return;
     if (fileContent) {
       dispatch(setFileContent(fileContent));
-      dispatch(setSelectedFile(filePath));
       dispatch(setLastSelectedPath(filePath));
     }
   };
@@ -1221,10 +1236,13 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleUpdateFile = async (filePath: string, data: string) => {
     const r = getRepoAccess(repoAccessObject);
 
-    await gitFs.updateFile(r, filePath, data);
-    await resolveFile(r, filePath);
-
-    await dispatch(recalculateFileTree(r));
+    const notice = await updateFile(r, filePath, data);
+    try {
+      await resolveFile(r, filePath);
+    } finally {
+      await dispatch(recalculateFileTree(r));
+      showNotice(notice);
+    }
   };
 
   const handleDeleteFile = async (filePath: string, isDir: boolean) => {
