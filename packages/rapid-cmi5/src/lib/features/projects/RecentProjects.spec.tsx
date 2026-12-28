@@ -517,7 +517,7 @@ describe('opening', () => {
       onOpen: { tutorial: { kind: 'hang' } },
     });
     await user.click(button('Open RapidCMI5 tutorial'));
-    expect(screen.getByText('Creating the tutorial…')).toBeTruthy();
+    expect(screen.getByText('Opening…')).toBeTruthy();
     for (const name of [
       'New project',
       'Open folder',
@@ -923,5 +923,275 @@ describe('what the browser cannot do', () => {
     expect(onDownloadBackup).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'Ideas' }),
     );
+  });
+});
+
+const notFound: FixtureOptions['onOpen'] = {
+  Networks: { kind: 'failed', error: { reason: 'not-found' } },
+};
+
+describe('what the app leaves out', () => {
+  const desktop = { kind: 'desktop' } as const;
+
+  it('shows no Open backup without its action', async () => {
+    await renderScreen(two, { onOpenBackup: undefined });
+    expect(button('Clone')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Open backup' })).toBeNull();
+  });
+
+  it('offers no tutorial when the app has none', async () => {
+    await renderScreen({}, { offerTutorial: false });
+    expect(screen.queryByRole('button', { name: /tutorial/ })).toBeNull();
+    expect(screen.queryByText('Sample project')).toBeNull();
+    expect(screen.queryByText(/tutorial/)).toBeNull();
+    expect(button('New project')).toBeTruthy();
+  });
+
+  it('offers Try again and Locate folder after a folder was not found', async () => {
+    const { user } = await renderScreen({ ...two, onOpen: notFound });
+    await user.click(button('Open Networks'));
+    expect(await screen.findByText(/^Not found/)).toBeTruthy();
+    expect(button('Try again to open Networks')).toBeTruthy();
+    expect(button('Locate folder… for Networks')).toBeTruthy();
+    expect(button('Remove from list: Networks')).toBeTruthy();
+  });
+
+  it('offers no Locate folder when the app cannot locate one', async () => {
+    const { user, host } = await renderScreen(
+      { recent: [desktopEntry('Networks')], onOpen: notFound },
+      { environment: desktop, canLocate: false },
+    );
+    await user.click(button('Open Networks'));
+    expect(await screen.findByText(/^Not found/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Locate/ })).toBeNull();
+    await user.click(button('Project options for Networks'));
+    expect(screen.queryByRole('menuitem', { name: /^Locate/ })).toBeNull();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+
+    await user.click(button('Try again to open Networks'));
+    await waitFor(() =>
+      expect(host.calls).toEqual([
+        'open desktop:Networks',
+        'open desktop:Networks',
+      ]),
+    );
+  });
+
+  it('turns New project and Clone off without a folder picker when they need one', async () => {
+    await renderScreen(two, {
+      environment: { ...browser, canPickFolder: false },
+      newProjectNeedsFolder: true,
+    });
+    for (const name of ['New project', 'Clone', 'Open folder']) {
+      expect(isOff(name)).toBe(true);
+    }
+    expect(screen.getByText('Needs Chrome or Edge on a computer')).toBeTruthy();
+    expect(isOff('Open RapidCMI5 tutorial')).toBe(false);
+    expect(screen.queryByText(/can't save projects/)).toBeNull();
+  });
+
+  it.each([
+    [true, 'Try the tutorial'],
+    [false, 'No projects yet'],
+  ])(
+    'offers no new project on a first visit that cannot make one, tutorial: %p',
+    async (offerTutorial, text) => {
+      await renderScreen(
+        {},
+        {
+          environment: { ...browser, canPickFolder: false },
+          newProjectNeedsFolder: true,
+          offerTutorial,
+        },
+      );
+      expect(isOff('New project')).toBe(true);
+      expect(screen.queryByText(/start a new|create your first/i)).toBeNull();
+      expect(
+        screen.getByText(text, { ignore: '[role="status"]' }),
+      ).toBeTruthy();
+      await waitFor(() =>
+        expect(screen.getByRole('status').textContent).toBe(text),
+      );
+    },
+  );
+
+  it('leaves New project and Clone on when a folder can be picked', async () => {
+    await renderScreen(two, { newProjectNeedsFolder: true });
+    expect(isOff('New project')).toBe(false);
+    expect(isOff('Clone')).toBe(false);
+  });
+
+  it('removes a desktop project that only the shortcuts list, and says that its folder stays', async () => {
+    const { user, host } = await renderScreen(
+      { recent: [desktopEntry('Networks')] },
+      { environment: desktop },
+    );
+    await user.click(button('Project options for Networks'));
+    const item = screen.getByRole('menuitem', { name: /^Remove from list/ });
+    expect(item.textContent).toContain('The project folder stays');
+    expect(screen.queryByRole('menuitem', { name: /^Locate/ })).toBeNull();
+    await user.click(item);
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: 'Open Networks' }),
+      ).toBeNull(),
+    );
+    expect(host.calls).toEqual(['forget desktop:Networks']);
+  });
+
+  it('is a section of the page and leaves the main landmark to the app', async () => {
+    await renderScreen(two);
+    expect(screen.queryByRole('main')).toBeNull();
+    expect(
+      screen.getByRole('region', { name: 'Recent projects' }),
+    ).toBeTruthy();
+  });
+});
+
+describe('when an open cannot be stopped', () => {
+  const stillOpening =
+    'Another project is still being opened. Try again when that has ended.';
+  /** The sentence on the screen, and not the copy for screen readers. */
+  const notice = () =>
+    screen.queryByText(stillOpening, { ignore: '[role="status"]' });
+  const held = async (
+    props: Partial<RecentProjectsProps> = {},
+    onOpen?: FixtureOptions['onOpen'],
+  ) => {
+    const view = await renderScreen(
+      { ...two, onOpen },
+      { whileOpening: 'refuse', ...props },
+    );
+    const { open } = view.host;
+    const answer = hold();
+    view.host.open = async (...call) => {
+      const outcome = await open(...call);
+      await answer.released;
+      return outcome;
+    };
+    await view.user.click(button('Open Networks'));
+    return { ...view, release: answer.release };
+  };
+
+  it('goes on with the first project and says so on the second', async () => {
+    const { user, host, onOpened, release } = await held();
+    await user.click(button('Open Security'));
+    expect(notice()).toBeTruthy();
+    expect(screen.getByText('Opening…')).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe(stillOpening),
+    );
+    expect(host.calls).toEqual(['open folder:Networks']);
+
+    await act(async () => release());
+    await waitFor(() =>
+      expect(onOpened).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Networks' }),
+      ),
+    );
+    expect(host.calls).toEqual(['open folder:Networks']);
+    expect(notice()).toBeNull();
+    await user.click(button('Open Security'));
+    await waitFor(() => expect(host.calls).toContain('open folder:Security'));
+  });
+
+  describe('and fails while a search hides its row', () => {
+    const reason = "Couldn't open Networks: it was not found";
+    const failed = () =>
+      screen.queryByText(reason, { ignore: '[role="status"]' });
+    const failHidden = async (typed = 'security{Enter}') => {
+      const view = await held({}, notFound);
+      await view.user.type(search(), typed);
+      await act(async () => view.release());
+      await waitFor(() => expect(failed()).toBeTruthy());
+      return view;
+    };
+
+    it.each(['security{Enter}', 'nothing like it'])(
+      'names the project and the reason above the results of "%s"',
+      async (typed) => {
+        const { host } = await failHidden(typed);
+        expect(search().value).toBe(typed.replace('{Enter}', ''));
+        expect(document.activeElement).toBe(search());
+        await waitFor(() =>
+          expect(screen.getByRole('status').textContent).toBe(reason),
+        );
+        expect(notice()).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Open Networks' })).toBe(
+          null,
+        );
+        expect(host.calls).toEqual(['open folder:Networks']);
+      },
+    );
+
+    it('leads to the row on request', async () => {
+      const { user } = await failHidden();
+      await user.click(button('Show Networks'));
+      expect(search().value).toBe('');
+      expect(failed()).toBeNull();
+      expect(document.activeElement?.textContent).toMatch(/^Not found/);
+    });
+
+    it('leaves the message to the row once another search shows it', async () => {
+      const { user } = await failHidden();
+      await user.clear(search());
+      expect(failed()).toBeNull();
+      expect(screen.getByText(/^Not found/)).toBeTruthy();
+      await user.type(search(), 'security');
+      expect(failed()).toBeNull();
+    });
+  });
+
+  it('says nothing when the same project is chosen again', async () => {
+    const { user, host } = await held();
+    await user.click(button('Open Networks'));
+    expect(notice()).toBeNull();
+    expect(host.calls).toEqual(['open folder:Networks']);
+  });
+
+  it.each([
+    [
+      'Enter in the search',
+      async (user: ReturnType<typeof userEvent.setup>) =>
+        user.type(search(), 'security{Enter}'),
+    ],
+    [
+      'Open folder',
+      async (user: ReturnType<typeof userEvent.setup>) =>
+        user.click(button('Open folder')),
+    ],
+    [
+      'the tutorial',
+      async (user: ReturnType<typeof userEvent.setup>) =>
+        user.click(button('Open RapidCMI5 tutorial')),
+    ],
+    [
+      'Locate folder',
+      async (user: ReturnType<typeof userEvent.setup>) => {
+        await user.click(button('Project options for Security'));
+        await user.click(
+          screen.getByRole('menuitem', { name: 'Locate folder…' }),
+        );
+      },
+    ],
+  ])('refuses %s meanwhile', async (_what, choose) => {
+    const { user, host } = await held();
+    await choose(user);
+    expect(notice()).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe(stillOpening),
+    );
+    expect(host.calls).toEqual(['open folder:Networks']);
+  });
+
+  it('turns the other ways to start off until the open has ended', async () => {
+    const { release } = await held();
+    for (const name of ['New project', 'Clone', 'Open backup']) {
+      expect(isOff(name)).toBe(true);
+    }
+    await act(async () => release());
+    await waitFor(() => expect(isOff('New project')).toBe(false));
+    expect(isOff('Clone')).toBe(false);
   });
 });

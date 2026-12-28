@@ -1,3 +1,4 @@
+import { fireEvent } from '@testing-library/react';
 import { createFsFromVolume, Volume } from 'memfs';
 import {
   addBrowserGaps,
@@ -132,8 +133,10 @@ function slide() {
 
 /** Types at the end of the slide and leaves the cursor inside the new text. */
 const type = (text: string) =>
-  run(() =>
-    slide().editor.update(
+  run(() => {
+    const { element, editor } = slide();
+    fireEvent.keyDown(element);
+    editor.update(
       () => {
         const paragraph = app.$getRoot().getLastChild();
         if (!app.$isElementNode(paragraph)) throw new Error('No paragraph');
@@ -144,8 +147,8 @@ const type = (text: string) =>
         selection.focus.offset -= 3;
       },
       { discrete: true },
-    ),
-  );
+    );
+  });
 
 const cursor = () =>
   slide()

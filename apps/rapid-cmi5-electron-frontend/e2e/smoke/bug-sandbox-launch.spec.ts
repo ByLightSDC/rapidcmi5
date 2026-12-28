@@ -1,14 +1,13 @@
 import { expect, Page, test } from '@playwright/test';
+import { openTutorial, tutorialButton } from '../screens';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
-  await expect(
-    page.getByRole('button', { name: 'Launch Sandbox' }),
-  ).toBeVisible();
+  await expect(tutorialButton(page)).toBeVisible();
 });
 
 async function launchSandbox(page: Page) {
-  await page.getByRole('button', { name: 'Launch Sandbox' }).click();
+  await openTutorial(page);
   // The save button replaces its spinner once Git has loaded the project.
   await expect(
     page.getByRole('button', { name: 'Save Files', exact: true }),
