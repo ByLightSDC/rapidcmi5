@@ -1,6 +1,6 @@
 import CssBaseline from '@mui/material/CssBaseline';
-import { ThemeProvider, useTheme } from '@mui/material/styles';
-import { playerDarkTheme, playerLightTheme } from '../../../styles/playerTheme';
+import { useTheme } from '@mui/material/styles';
+import { CoursePresentationProvider } from '@rapid-cmi5/ui';
 import { LabDemo, machine, service, type LabDemoProps } from './LabDemo';
 import type { LabConnection } from './labTypes';
 
@@ -8,10 +8,10 @@ import type { LabConnection } from './labTypes';
 function Story(props: LabDemoProps) {
   const { mode } = useTheme().palette;
   return (
-    <ThemeProvider theme={mode === 'dark' ? playerDarkTheme : playerLightTheme}>
+    <CoursePresentationProvider themeMode={mode}>
       <CssBaseline />
       <LabDemo {...props} />
-    </ThemeProvider>
+    </CoursePresentationProvider>
   );
 }
 
