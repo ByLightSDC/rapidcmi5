@@ -97,19 +97,20 @@ export const QuotesContainerEditor: React.FC<
       : QUOTE_PRESETS[0];
   }, [mdastNode?.attributes?.preset]);
 
-  /** Current Avatar */
-  const firstChild = mdastNode.children[0];
-  const firstAvatar = firstChild?.attributes?.avatar;
-  const currentAvatar = useMemo(
-    () => (firstChild?.name === 'quoteContent' ? firstAvatar : undefined),
-    [firstChild?.name, firstAvatar],
-  );
-  const [selectedAvatar, setSelectedAvatar] = useState(currentAvatar);
-
-  /** Carousel index
+  /** The first quote, which text can come before. The settings hold its photo.
    * FUTURE handle multiple quotes in the container
    */
-  const [carouselIndex, setCarouselIndex] = useState<number>(0);
+  const quoteIndex = mdastNode.children.findIndex(
+    (child) => child.name === 'quoteContent',
+  );
+  const currentAvatar = mdastNode.children[quoteIndex]?.attributes?.avatar;
+
+  // Undo can bring a quote back in the list before it is back in the block, so
+  // the photo of a removed quote is kept.
+  const photos = useRef(new Map<string, string | undefined>()).current;
+  mdastNode.children.forEach(({ attributes, data }) => {
+    if (data?.quoteKey) photos.set(data.quoteKey, attributes?.avatar);
+  });
 
   /**
    * Reverts changes and closes modal
@@ -119,9 +120,7 @@ export const QuotesContainerEditor: React.FC<
   };
 
   /**
-   * Saves preset to this container node
-   * Sets avatar in the quotes context so the child content can update itself
-   * this is a work around for how nested lexical editors batch & resolves changes
+   * Saves preset to this container node, and the avatar to the quote in it
    */
   const handleApply = useCallback(
     async (newPreset: QuotePreset, newAvatar: string) => {
@@ -138,7 +137,7 @@ export const QuotesContainerEditor: React.FC<
           preset: newPreset.id,
         },
         children: mdastNode.children.map((child, i) =>
-          i === carouselIndex
+          i === quoteIndex && newAvatar !== (currentAvatar ?? '')
             ? {
                 ...child,
                 attributes: { ...child.attributes, avatar: newAvatar },
@@ -146,9 +145,8 @@ export const QuotesContainerEditor: React.FC<
             : child,
         ) as any,
       });
-      setSelectedAvatar(newAvatar);
     },
-    [mdastNode, updateMdastNode],
+    [currentAvatar, mdastNode, quoteIndex, updateMdastNode],
   );
 
   /**
@@ -228,9 +226,9 @@ export const QuotesContainerEditor: React.FC<
             }}
           >
             <QuotesContextProvider
-              carouselIndex={carouselIndex}
               preset={currentPreset.id}
-              avatar={selectedAvatar}
+              avatar={currentAvatar}
+              photos={photos}
             >
               <RC5NestedLexicalEditor<ContainerDirective>
                 ownsBlock
@@ -326,7 +324,7 @@ export const QuotesContainerEditor: React.FC<
 
       {isConfiguring && (
         <QuotesSettings
-          currentAvatar={selectedAvatar || currentAvatar}
+          currentAvatar={currentAvatar}
           currentPreset={currentPreset}
           handleCancel={handleCancel}
           handleSubmit={handleApply}

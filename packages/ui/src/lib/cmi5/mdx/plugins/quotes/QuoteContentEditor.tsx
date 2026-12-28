@@ -3,7 +3,15 @@ import {
   syntaxExtensions$,
   useCellValues,
 } from '@mdxeditor/editor';
-import { useContext, useMemo, useRef, useState } from 'react';
+import { $getNodeByKey, HISTORIC_TAG, SKIP_DOM_SELECTION_TAG } from 'lexical';
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { ContainerDirective } from 'mdast-util-directive';
 import { QuoteContentDirectiveNode } from './types';
 import { Alert, Box, Stack, Typography } from '@mui/material';
@@ -28,8 +36,33 @@ export const QuoteContentEditor: React.FC<
     syntaxExtensions,
   );
   const [cellIndex, setCellIndex] = useState(-1);
-  const { avatar, carouselIndex, imageSource, preset } =
-    useContext(QuotesContext);
+  const { imageSource, photos, preset } = useContext(QuotesContext);
+
+  // The list of quotes takes over the nodes of the block when it loads, so this
+  // names the quote in both. A pasted quote gets a name of its own.
+  const quoteKey = lexicalNode.getKey();
+  useLayoutEffect(() => {
+    mdastNode.data = { ...mdastNode.data, quoteKey };
+  }, [mdastNode, quoteKey]);
+
+  // The block holds the photo, and Undo changes it there. The list of quotes
+  // loads only once, so its quote takes the photo here, before it is written
+  // back. Undo has a step for the block already and gets none for this.
+  const isPhotoKnown = photos?.has(quoteKey);
+  const avatar = photos?.get(quoteKey);
+  useEffect(() => {
+    if (!isPhotoKnown || avatar === mdastNode.attributes.avatar) return;
+    parentEditor.update(
+      () => {
+        const node = $getNodeByKey<typeof lexicalNode>(quoteKey);
+        node?.setMdastNode({
+          ...mdastNode,
+          attributes: { ...mdastNode.attributes, avatar },
+        });
+      },
+      { tag: [HISTORIC_TAG, SKIP_DOM_SELECTION_TAG] },
+    );
+  }, [avatar, isPhotoKnown, mdastNode, parentEditor, quoteKey]);
 
   //#region Styles
   const { rc5Theme } = useCoursePresentation();
@@ -112,23 +145,12 @@ export const QuoteContentEditor: React.FC<
     <RC5NestedLexicalEditor<QuoteContentDirectiveNode>
       getContent={authorField.getContent}
       getUpdatedMdastNode={(node, paragraphChildren, refuse) => {
-        const { author, avatar: savedAvatar } = node.attributes;
-        const nextAuthor = authorField.serialize(paragraphChildren, refuse);
-        if (nextAuthor === undefined) return node;
-        const nextAvatar =
-          cellIndex === carouselIndex ? (avatar ?? savedAvatar) : savedAvatar;
-        if (nextAuthor === (author ?? '') && nextAvatar === savedAvatar) {
+        const author = authorField.serialize(paragraphChildren, refuse);
+        if (author === undefined || author === (node.attributes.author ?? '')) {
           return node;
         }
 
-        return {
-          ...node,
-          attributes: {
-            ...node.attributes,
-            author: nextAuthor,
-            avatar: nextAvatar,
-          },
-        };
+        return { ...node, attributes: { ...node.attributes, author } };
       }}
       contentEditableProps={{
         className: scopedAuthorClass,

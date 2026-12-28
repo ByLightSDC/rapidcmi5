@@ -166,9 +166,26 @@ test('a new quote photo is saved after leaving only the body', async ({
   await pickAvatar(page);
   await blurField(page, body);
   const saved = await saveWithMarker(page);
-  // Leaving the quote body puts the previous photo back in the slide, so the author loses the new one on save.
-  test.fail(true, 'Leaving the quote body saves the previous photo.');
   expect(saved).toBe(quoteSlide(false, newAvatar, 'Outro paragraph' + marker));
+});
+
+test('the old photo stays when the new one is undone and the author is left', async ({
+  page,
+}) => {
+  await openQuote(page, false);
+  await pickAvatar(page);
+  await outro(page).click();
+  await expect(async () => {
+    await page.keyboard.press('ControlOrMeta+Z');
+    await expect(
+      editor(page)
+        .getByAltText('Author Headshot')
+        .and(page.locator('[src^="blob:"]')),
+    ).toHaveCount(0, { timeout: 500 });
+  }).toPass();
+  await blurField(page, 'Author Name');
+  const saved = await saveWithMarker(page);
+  expect(saved).toBe(quoteSlide(false, oldAvatar, 'Outro paragraph' + marker));
 });
 
 test('a new quote photo is saved when text comes before the quote', async ({
@@ -179,8 +196,6 @@ test('a new quote photo is saved when text comes before the quote', async ({
   await blurField(page, body);
   await blurField(page, 'Author Name');
   const saved = await saveWithMarker(page);
-  // With a paragraph before the quote the new photo never reaches the quote, so the author loses it on save.
-  test.fail(true, 'A paragraph before the quote receives the new photo.');
   expect(saved).toBe(quoteSlide(true, newAvatar, 'Outro paragraph' + marker));
 });
 
