@@ -1,3 +1,4 @@
+import { fireEvent } from '@testing-library/dom';
 import { configureStore } from '@reduxjs/toolkit';
 import { createFsFromVolume, Volume } from 'memfs';
 import {
@@ -296,6 +297,8 @@ const clearOpenSlide = async () => {
   const slideEditor = root?.__lexicalEditor;
   expect(slideEditor).toBeDefined();
   await editor.act(async () => {
+    // An edit counts only after an action of the author, such as this key.
+    if (root) fireEvent.keyDown(root, { key: 'Control' });
     slideEditor?.update(() => editor.$getRoot().clear(), { discrete: true });
   });
   expect(lessons.getMarkdownData()).toBe('');

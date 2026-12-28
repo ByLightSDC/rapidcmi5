@@ -1,9 +1,10 @@
 import { expect, Page, test } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
+import { openTutorial, showTool } from '../screens';
 
 async function launchSandbox(page: Page) {
-  await page.getByRole('button', { name: 'Launch Sandbox' }).click();
+  await openTutorial(page);
   await expect(
     page.getByRole('button', { name: 'Save Files', exact: true }),
   ).toBeVisible({ timeout: 30_000 });
@@ -150,7 +151,7 @@ test('the storage warning gives the author a clear way to make room', async ({
 });
 
 async function openFiles(page: Page) {
-  await page.getByRole('button', { name: 'select-files' }).click();
+  await showTool(page, 'files');
   const tree = page.getByRole('tree');
   const folder = tree.getByText('sandbox', { exact: true });
   await folder.click();

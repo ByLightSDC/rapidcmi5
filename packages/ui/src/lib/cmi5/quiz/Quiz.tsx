@@ -45,6 +45,21 @@ import {
   useLessonThemeStyles,
 } from '../hooks/useLessonThemeStyles';
 
+/** Says whether an answer counts, so that the quiz can be submitted. */
+function hasAnswer(question: QuizQuestion, answer?: AnswerType): boolean {
+  if (answer === undefined || answer === null) return false;
+  switch (question.type) {
+    case QuestionResponse.SelectAll:
+      return Array.isArray(answer) && answer.length > 0;
+    case QuestionResponse.MultipleChoice:
+      return typeof answer === 'number' && answer >= 0;
+    case QuestionResponse.Number:
+      return true;
+    default:
+      return Boolean(answer);
+  }
+}
+
 export function AuQuiz({
   auProps,
   content,
@@ -125,11 +140,11 @@ export function AuQuiz({
   const [showQuestionNav, setShowQuestionNav] = useState(false);
   const [showReviewAnswers, setShowReviewAnswers] = useState(false);
 
-  const [unansweredQuestions, setUnansweredQuestions] = useState<
-    null | number[]
-  >(null);
-  const [currentQuestionHasAnswer, setCurrentQuestionHasAnswer] =
-    useState(false);
+  // The numbers of the questions without an answer. They follow from the answers, so
+  // answers that come back from an earlier launch count as well.
+  const unansweredQuestions = content.questions.flatMap((question, index) =>
+    hasAnswer(question, allAnswers[index]) ? [] : [index + 1],
+  );
 
   const handleNextQuestion = () => {
     setCurrentQuestion(currentQuestion + 1);
@@ -181,21 +196,6 @@ export function AuQuiz({
     handleShowScore();
   };
 
-  const findUnansweredQuestions = () => {
-    const unanswered = content.questions
-      .map((_question, index) => {
-        const answer = allAnswers[index]?.toString() || null;
-        if (answer) {
-          return null;
-        } else {
-          return index + 1;
-        }
-      })
-      .filter((text) => text !== null) as number[];
-
-    return unanswered;
-  };
-
   const handleShowScore = () => {
     setShowScore(true);
     setShowReviewAnswers(false);
@@ -212,7 +212,6 @@ export function AuQuiz({
   const handleReset = () => {
     debugLog('[Quiz] reset');
     setCurrentQuestion(0);
-    setUnansweredQuestions(null);
     setIsSubmitted(false);
     setShowScore(false);
     setShowReviewAnswers(false);
@@ -270,36 +269,8 @@ export function AuQuiz({
     setShowQuestionNav(!showQuestionNav);
   }, [showQuestionNav]);
 
-  const updateUnanswered = useCallback(() => {
-    if (!unansweredQuestions) {
-      setUnansweredQuestions(findUnansweredQuestions());
-      return;
-    }
-
-    if (currentQuestionHasAnswer) {
-      if (unansweredQuestions.includes(currentQuestion + 1)) {
-        const index = unansweredQuestions.indexOf(currentQuestion + 1);
-        if (index >= 0) {
-          const arr = [...unansweredQuestions];
-          arr.splice(index, 1);
-          setUnansweredQuestions(arr);
-        }
-      }
-    } else {
-      if (!unansweredQuestions.includes(currentQuestion + 1)) {
-        const arr = [...unansweredQuestions];
-        arr.push(currentQuestion + 1);
-        setUnansweredQuestions(arr);
-      }
-    }
-  }, [currentQuestionHasAnswer, unansweredQuestions, currentQuestion]);
-
-  const isSubmitEnabled: boolean =
-    !showReviewAnswers &&
-    unansweredQuestions &&
-    unansweredQuestions.length === 0
-      ? true
-      : false;
+  const isSubmitEnabled =
+    !showReviewAnswers && unansweredQuestions.length === 0;
 
   useEffect(() => {
     handleReset();
@@ -321,47 +292,6 @@ export function AuQuiz({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentQuestion, content.questions]);
-
-  useEffect(() => {
-    //REF console.log('arr', unansweredQuestions);
-  }, [unansweredQuestions]);
-
-  useEffect(() => {
-    let hasAnswer = false;
-    if (content.questions.length > 0) {
-      const qtype = content.questions[currentQuestion]?.type;
-      if (
-        typeof allAnswers[currentQuestion] !== 'undefined' &&
-        allAnswers[currentQuestion] !== null
-      ) {
-        switch (qtype) {
-          case QuestionResponse.SelectAll:
-            // eslint-disable-next-line no-case-declarations
-            const theCorrectAnswers = allAnswers[currentQuestion] as number[];
-            hasAnswer = theCorrectAnswers.length > 0;
-            break;
-          case QuestionResponse.MultipleChoice:
-            // eslint-disable-next-line no-case-declarations
-            const theCorrectAnswerIndex = allAnswers[currentQuestion] as number;
-            hasAnswer = theCorrectAnswerIndex >= 0;
-            break;
-          case QuestionResponse.Number:
-            // eslint-disable-next-line no-case-declarations
-            hasAnswer = true;
-            break;
-          default:
-            hasAnswer = allAnswers[currentQuestion] ? true : false; //chars
-            break;
-        }
-      }
-
-      setCurrentQuestionHasAnswer(hasAnswer);
-    }
-  }, [allAnswers, currentQuestion]);
-
-  useEffect(() => {
-    updateUnanswered();
-  }, [currentQuestionHasAnswer, currentQuestion, updateUnanswered]);
 
   return (
     <Box
@@ -510,16 +440,15 @@ export function AuQuiz({
                     >
                       {/* Submit stays disabled until every question has an answer.
                           Say how many are left, so a grey button is not a mystery. */}
-                      {unansweredQuestions &&
-                        unansweredQuestions.length > 0 && (
-                          <Typography
-                            variant="caption"
-                            color="text.secondary"
-                            role="status"
-                          >
-                            {unansweredQuestions.length} left to answer
-                          </Typography>
-                        )}
+                      {unansweredQuestions.length > 0 && (
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          role="status"
+                        >
+                          {unansweredQuestions.length} left to answer
+                        </Typography>
+                      )}
                       <ButtonMainUi
                         disabled={!isSubmitEnabled}
                         sxProps={{ maxWidth: '180px' }}
