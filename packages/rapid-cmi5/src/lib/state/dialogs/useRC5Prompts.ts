@@ -36,11 +36,11 @@ export const useRC5Prompts = () => {
   const { hasUnsavedField, sendMessage } = useContext(RC5Context);
 
   /**
-   * Goes on to an action that closes the open slide of a saved course. A save
-   * cannot keep the text that a field holds and its block refuses, so the
-   * author chooses between that text and leaving.
+   * Goes on to an action that closes the open slide when there is nothing to
+   * save, or no save is possible. A save cannot keep the text that a field holds
+   * and its block refuses, so the author chooses between that text and leaving.
    */
-  const leaveSavedCourse = (notify: MessageType, meta?: Message['meta']) => {
+  const leaveWithoutSave = (notify: MessageType, meta?: Message['meta']) => {
     if (!hasUnsavedField()) {
       sendMessage({ type: notify, meta });
       return;
@@ -112,7 +112,7 @@ export const useRC5Prompts = () => {
         saveCourseFileBeforeModalId,
       );
     } else {
-      leaveSavedCourse(MessageType.changeCourse, { coursePath });
+      leaveWithoutSave(MessageType.changeCourse, { coursePath });
     }
   };
 
@@ -184,7 +184,7 @@ export const useRC5Prompts = () => {
         saveCourseFileBeforeModalId,
       );
     } else {
-      leaveSavedCourse(MessageType.createCourse);
+      leaveWithoutSave(MessageType.createCourse);
     }
   };
 
@@ -305,14 +305,18 @@ export const useRC5Prompts = () => {
     );
   };
 
-  const promptNavAway = (destination: ViewModeEnum) => {
-    if (hasFilesToSave()) {
+  /**
+   * Leaves the open slide for another view.
+   * @param canSave Whether a save of the course can still reach its files.
+   */
+  const promptNavAway = (destination: ViewModeEnum, canSave = true) => {
+    if (canSave && hasFilesToSave()) {
       promptSaveCourseFile('Save Changes First?', remindFileSystem, {
         notify: MessageType.navigate,
         meta: { destination },
       });
     } else {
-      leaveSavedCourse(MessageType.navigate, { meta: { destination } });
+      leaveWithoutSave(MessageType.navigate, { meta: { destination } });
     }
   };
 

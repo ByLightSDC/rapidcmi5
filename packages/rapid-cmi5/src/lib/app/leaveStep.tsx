@@ -139,11 +139,13 @@ export function useLeaveStep() {
     if (view === destination) return;
     if (view === ViewModeEnum.Designer) {
       if (!saveSlide()) return;
-      if (destination !== ViewModeEnum.RepoSelector || storageEnd !== 'lost') {
-        promptNavAway(destination);
-        return;
-      }
-    } else if (!(await ask('navigate'))) return;
+      // A lost store takes no save, so the way to Projects does not offer one.
+      const canSave =
+        destination !== ViewModeEnum.RepoSelector || storageEnd !== 'lost';
+      promptNavAway(destination, canSave);
+      return;
+    }
+    if (!(await ask('navigate'))) return;
     dispatch(changeViewMode(destination));
   };
 }

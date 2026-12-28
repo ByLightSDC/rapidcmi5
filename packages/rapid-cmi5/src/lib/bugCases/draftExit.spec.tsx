@@ -372,6 +372,7 @@ async function openSlideWith(content: string, anotherCourse = false) {
   Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
   fsInstance = app.createNewFsInstance(false);
   fsInstance.fs = createFsFromVolume(new Volume());
+  jest.spyOn(fsInstance, 'onStoreLost');
   await writeCourse(fsInstance, content, anotherCourse);
   store = createStore();
   store.dispatch(app.changeViewMode(app.ViewModeEnum.Designer));
@@ -1055,5 +1056,52 @@ describe.each([
     await leave();
     await waitUntil(hasLeft);
     expect(document.body.textContent).not.toContain(unsavedField);
+  }, 30_000);
+});
+
+/** Tells the page that another page took the browser storage. */
+const loseStorage = async () => {
+  await run(() =>
+    jest
+      .mocked(fsInstance.onStoreLost)
+      .mock.calls.forEach(([tellLoss]) => tellLoss('browser-store')),
+  );
+  expect(git.storageEnd).toBe('lost');
+};
+
+describe.each([
+  ['a saved course', async () => undefined],
+  ['a course with changes', renameDownload],
+])('All Projects after the storage of %s was lost', (_name, prepare) => {
+  const openLost = async (change?: () => Promise<void>) => {
+    await openSlideWith([quote, block('download', downloads)].join('\n\n'));
+    await waitUntil(() => find('[name="files[1].name"]'));
+    await prepare();
+    await change?.();
+    await loseStorage();
+  };
+
+  it('asks about a field whose text its block refuses', async () => {
+    await openLost(() => typeIn('Author Name', 'Second line', true));
+
+    await clickLabel('repo-selection-button');
+    expect(store.getState().commonApp.modal.type).toBe(leaveFieldModalId);
+    await answerFieldQuestion('Stay');
+    expect(editor().viewMode).toBe(app.ViewModeEnum.Designer);
+    expect(find('[aria-label="Author Name"]').textContent).toContain(
+      'Second line',
+    );
+    expect(app.hasUnsavedText()).toBe(true);
+
+    await clickLabel('repo-selection-button');
+    await answerFieldQuestion('Leave without saving');
+    expect(editor().viewMode).toBe(app.ViewModeEnum.RepoSelector);
+  }, 30_000);
+
+  it('opens Projects at once when no field holds refused text', async () => {
+    await openLost();
+    await clickLabel('repo-selection-button');
+    expect(editor().viewMode).toBe(app.ViewModeEnum.RepoSelector);
+    expect(store.getState().commonApp.modal.type).toBe('');
   }, 30_000);
 });
