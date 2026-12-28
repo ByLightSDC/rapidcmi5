@@ -1,7 +1,11 @@
 import { DirectiveEditorProps, NestedLexicalEditor } from '@mdxeditor/editor';
 import { ContainerDirective } from 'mdast-util-directive';
 import React, { useMemo, useRef } from 'react';
-import { parseStyleString, resolveBlockMaxWidth } from '@rapid-cmi5/ui';
+import {
+  parseStyleString,
+  plainStyle,
+  resolveBlockMaxWidth,
+} from '@rapid-cmi5/ui';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 
 export const GridContainerPlayback: React.FC<
@@ -23,7 +27,7 @@ export const GridContainerPlayback: React.FC<
 
     const styleAttr = mdastNode.attributes?.style as string | undefined;
     if (styleAttr) {
-      Object.assign(styles, parseStyleString(styleAttr));
+      Object.assign(styles, plainStyle(parseStyleString(styleAttr)));
     }
 
     const bgColor = mdastNode.attributes?.backgroundColor as string | undefined;

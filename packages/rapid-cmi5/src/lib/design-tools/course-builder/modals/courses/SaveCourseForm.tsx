@@ -22,6 +22,10 @@ import {
   cacheWarning,
   saveCourseFileModalId,
 } from '../../../../state/dialogs/constants';
+import {
+  currentRepoAccessObjectSel,
+  fsType,
+} from '../../../../state/store/repoManagerReducer';
 import { getFsInstance } from '../../../../services/storage/gitFsInstance';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { GitContext } from '../../../../state/session/GitContext';
@@ -67,6 +71,7 @@ export function SaveCourseForm({
 
   const displayToaster = useToaster();
   const dispatch = useDispatch();
+  const repo = useSelector(currentRepoAccessObjectSel);
   const courseOperationsSet = useSelector(courseOperations);
   const isDiscardBlocked = useSelector(hasUnfinishedSave);
   const isSaveRefused = useSelector(hasRefusedSave);
@@ -156,22 +161,27 @@ export function SaveCourseForm({
       // The save clears the list of changed slides that this message needs.
       const unsavedPartMessage = getUnsavedPartMessage();
       try {
-        await waitFor(getFsInstance().runningSaves);
+        const fs = getFsInstance();
+        const browserProject =
+          !fs.isElectron && repo?.fileSystemType === fsType.inBrowser;
+        if (browserProject) await waitFor(fs.runningSaves);
         setSaveProgressMessage('Saving Course Files...');
 
         const changedFiles = await saveCourseFile();
         console.timeEnd('saveCourseFile');
 
-        setSaveProgressMessage('Updating Modified Files...');
-        // @Aaron My Attempt to fix a bug where all files do not get staged
-
-        // Stage
-        await waitFor(getFsInstance().runningGitWork);
         setSaveProgressMessage('Staging Files...');
         filesToStage.current = [
           ...new Set([...filesToStage.current, ...changedFiles]),
         ];
 
+        // A fetch can hold the browser Git queue indefinitely. Leave staging
+        // for an explicit retry so closing the dialog cannot commit later.
+        if (browserProject && fs.runningGitWork) {
+          throw new Error(
+            'Your files are saved. Git is still busy in this browser. Choose Save again when it finishes to stage your changes.',
+          );
+        }
         try {
           await handleStageAll(false, filesToStage.current);
         } catch (error) {
