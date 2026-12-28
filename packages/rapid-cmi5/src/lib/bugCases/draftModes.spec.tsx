@@ -254,7 +254,9 @@ function removeRow(fieldName: string) {
   let row = find(`[name="${fieldName}"]`).parentElement;
   const deletes = () =>
     Array.from(
-      row?.querySelectorAll('[aria-label="Delete Item From Array"]') ?? [],
+      row?.querySelectorAll(
+        '[aria-label="Delete Item From Array"], [aria-label^="Remove option"]',
+      ) ?? [],
     );
   while (row && deletes().length !== 1) row = row.parentElement;
   const [button] = deletes();
@@ -330,7 +332,6 @@ async function openFormsSlide() {
   });
   await clickLabel('Next Slide');
   await waitUntil(() => find('[name="title"]'));
-  await click('[data-testid="array-expand"]');
   await waitUntil(() => {
     expect(editor().currentSlideIndex).toBe(1);
     find(`[name="${option(2)}"]`);

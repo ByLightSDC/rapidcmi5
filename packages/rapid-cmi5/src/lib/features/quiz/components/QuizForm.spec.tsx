@@ -15,7 +15,6 @@ import {
   defaultQuizContent,
   FormCrudType,
   lightTheme,
-  setExpanded,
 } from '@rapid-cmi5/ui';
 import {
   act,
@@ -53,8 +52,6 @@ const optionsQuestion = (correct: boolean, overrides = {}, text = 'Two') => ({
 const openQuiz = async (content: QuizContent) => {
   const onSave = jest.fn();
   const store = configureStore({ reducer: { commonApp: commonAppReducer } });
-  // The question list starts collapsed, so it is expanded for the tests.
-  store.dispatch(setExpanded({ key: 'questions', value: true }));
   await act(async () => {
     render(
       <Provider store={store}>
@@ -236,8 +233,8 @@ describe('QuizForm malformed option list', () => {
   it.each([
     ['an empty string', '', 'You must specify at least one'],
     ['null', null, 'You must specify at least one'],
-    ['text', 'One', 'Field is required'],
-    ['a number', 5, 'Field is required'],
+    ['text', 'One', 'You must specify at least one'],
+    ['a number', 5, 'You must specify at least one'],
   ])(
     'opens a question whose options are %s and shows an error',
     async (_name, options, error) => {
@@ -281,7 +278,7 @@ describe('QuizForm malformed option list', () => {
 describe('QuizForm question list', () => {
   const noQuestions = 'You must specify at least one';
   const addQuestion = () =>
-    screen.getByRole<HTMLButtonElement>('button', { name: 'Add' });
+    screen.getByRole<HTMLButtonElement>('button', { name: 'Add question' });
 
   it.each([
     ['empty', []],

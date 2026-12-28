@@ -1,0 +1,835 @@
+/**
+ * @jest-environment jsdom
+ */
+import { configureStore } from '@reduxjs/toolkit';
+import { ThemeProvider } from '@mui/material';
+import {
+  MoveOnCriteriaEnum,
+  QuestionResponse,
+  RC5ActivityTypeEnum,
+} from '@rapid-cmi5/cmi5-build-common';
+import {
+  commonAppReducer,
+  defaultQuizContent,
+  FormCrudType,
+  lightTheme,
+} from '@rapid-cmi5/ui';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { Provider } from 'react-redux';
+import { QuizForm } from './QuizForm';
+
+let mockIsBankEnabled = false;
+const mockAddToBank = jest.fn();
+const mockBankAnswer = jest.fn();
+jest.mock('@rapid-cmi5/ui', () => ({
+  ...jest.requireActual('@rapid-cmi5/ui'),
+  useQuizBankApi: () => ({ isQuizBankEnabled: mockIsBankEnabled }),
+}));
+jest.mock('../../quizBank/components/AddToQuizBankModal', () => ({
+  __esModule: true,
+  default: ({ question }: { question: unknown }) => {
+    mockAddToBank(question);
+    return null;
+  },
+}));
+jest.mock('../../quizBank/components/SearchQuizBankModal', () => ({
+  __esModule: true,
+  default: ({ submitForm }: { submitForm: (chosen: unknown) => void }) => (
+    <button onClick={() => submitForm(mockBankAnswer())}>Use the chosen</button>
+  ),
+}));
+
+const question = (text: string, type = 'freeResponse', attributes = {}) => ({
+  question: text,
+  type,
+  typeAttributes: {
+    correctAnswer: text.toLowerCase(),
+    grading: 'exact',
+    ...attributes,
+  },
+  cmi5QuestionId: `own-${text}`,
+  note: text,
+});
+const options = (...marks: boolean[]) =>
+  marks.map((correct, index) => ({ text: `o${index}`, correct }));
+const abc = [question('A'), question('B'), question('C')];
+const quiz = (questions: unknown) => ({
+  cmi5QuizId: 'lakes',
+  title: 'Lakes',
+  passingScore: 80,
+  completionRequired: 'passed',
+  moveOnCriteria: 'passed',
+  questions,
+  rc5id: 'fixed',
+});
+
+const onSave = jest.fn();
+
+const open = async (content: object, crudType = FormCrudType.edit) => {
+  const store = configureStore({ reducer: { commonApp: commonAppReducer } });
+  await act(async () => {
+    render(
+      <Provider store={store}>
+        <ThemeProvider theme={lightTheme}>
+          <QuizForm
+            activityType={RC5ActivityTypeEnum.quiz}
+            crudType={crudType}
+            defaultFormData={{
+              ...defaultQuizContent,
+              title: undefined,
+              cmi5QuizId: '',
+              passingScore: 0,
+              moveOnCriteria: MoveOnCriteriaEnum.Passed,
+              ...content,
+            }}
+            onSave={onSave}
+          />
+        </ThemeProvider>
+      </Provider>,
+    );
+  });
+};
+const openQuestions = (...questions: unknown[]) => open(quiz(questions));
+
+/** The questions of the next save, as the text that the slide would hold. */
+const savedQuestions = async () => {
+  await waitFor(() => expect(onSave).toHaveBeenCalled(), { timeout: 3000 });
+  return JSON.stringify(onSave.mock.lastCall?.[1].questions);
+};
+const button = (name: string) =>
+  screen.getByRole<HTMLButtonElement>('button', { name });
+const press = (name: string) =>
+  act(async () => {
+    const element = button(name);
+    element.focus();
+    fireEvent.click(element);
+  });
+const field = (name: string) =>
+  screen.getByTestId<HTMLInputElement>(`field-${name}`);
+const type = (name: string, value: string) =>
+  act(async () => {
+    fireEvent.change(field(name), { target: { value } });
+  });
+const mark = (role: 'checkbox' | 'radio', name: string) =>
+  act(async () => {
+    fireEvent.click(screen.getByRole(role, { name }));
+  });
+const choose = async (label: string, option: string) => {
+  await act(async () => {
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: label }));
+  });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('option', { name: option }));
+  });
+};
+const jumpTo = async (position: string, text: string) => {
+  await press(position);
+  await act(async () => {
+    fireEvent.click(screen.getByRole('menuitem', { name: text }));
+  });
+};
+const focused = () => document.activeElement?.getAttribute('name');
+
+beforeEach(() => {
+  mockIsBankEnabled = false;
+  jest.clearAllMocks();
+});
+
+describe('the place in the quiz', () => {
+  it('shows the first question without a click', async () => {
+    await openQuestions(...abc);
+
+    expect(field('questions[0].question').value).toBe('A');
+    expect(screen.getByRole('status').textContent).toBe('Question 1 of 3');
+  });
+
+  it('goes to the previous and the next question and keeps the focus', async () => {
+    await openQuestions(question('A'), question('B'));
+    expect(button('Previous question').disabled).toBe(true);
+
+    await press('Next question');
+    expect(field('questions[1].question').value).toBe('B');
+    expect(screen.getByRole('status').textContent).toBe('Question 2 of 2');
+    // Next is off at the end, so its focus goes to the other button.
+    expect(button('Next question').disabled).toBe(true);
+    expect(focused()).toBe('previous-question');
+
+    await press('Previous question');
+    expect(field('questions[0].question').value).toBe('A');
+    expect(focused()).toBe('next-question');
+  });
+
+  it('names every question in the jump list and marks unfinished ones', async () => {
+    await openQuestions(
+      question('A'),
+      question(''),
+      question('C', 'multipleChoice', { options: options(false, false) }),
+      question('D', 'trueFalse', { correctAnswer: 'maybe' }),
+      question('E', 'trueFalse', { correctAnswer: false }),
+    );
+
+    await press('Question 1 of 5');
+
+    expect(
+      screen.getAllByRole('menuitem').map((entry) => entry.textContent),
+    ).toEqual([
+      '1. A',
+      '2. No text yetNeeds attention',
+      '3. CNeeds attention',
+      '4. DNeeds attention',
+      '5. E',
+    ]);
+  });
+
+  it('opens the chosen question with the focus in its text', async () => {
+    await openQuestions(...abc);
+
+    await jumpTo('Question 1 of 3', '3. C');
+
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(focused()).toBe('questions[2].question');
+  });
+
+  it('does not write anything by looking at every question', async () => {
+    jest.useFakeTimers();
+    try {
+      await openQuestions(
+        question('A', 'trueFalse', { correctAnswer: undefined }),
+        question('', 'matching'),
+        question('C', 'multipleChoice', { options: [null] }),
+      );
+      await press('Next question');
+      await press('Next question');
+      await act(async () => {
+        jest.advanceTimersByTime(2000);
+      });
+      expect(onSave).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+
+// The expected text of these cases was recorded from the version before the
+// card, with the same edit.
+describe('the card writes what the release wrote', () => {
+  const places = async () =>
+    JSON.parse(await savedQuestions()).map(
+      (entry: { cmi5QuestionId: string; note: string }) =>
+        `${entry.cmi5QuestionId} ${entry.note}`,
+    );
+
+  it.each([
+    [0, ['later'], ['lakes_q1 B', 'lakes_q2 A', 'lakes_q3 C']],
+    [1, ['earlier'], ['lakes_q1 B', 'lakes_q2 A', 'lakes_q3 C']],
+    [0, ['later', 'later'], ['lakes_q1 B', 'lakes_q2 C', 'lakes_q3 A']],
+    [2, ['earlier', 'earlier'], ['lakes_q1 C', 'lakes_q2 A', 'lakes_q3 B']],
+  ])('when question %s is moved %s', async (from, moves, expected) => {
+    await openQuestions(...abc);
+    for (let index = 0; index < from; index++) await press('Next question');
+
+    let place = from + 1;
+    for (const direction of moves) {
+      await press(`Move question ${place} ${direction}`);
+      place += direction === 'later' ? 1 : -1;
+    }
+
+    expect(await places()).toEqual(expected);
+    expect(screen.getByRole('status').textContent).toBe(
+      `Question ${place} of 3`,
+    );
+  });
+
+  it('when a question is removed', async () => {
+    await openQuestions(...abc);
+    await press('Next question');
+
+    await press('Remove question 2');
+
+    expect(await places()).toEqual(['lakes_q1 A', 'lakes_q2 C']);
+    expect(focused()).toBe('questions[1].question');
+    expect(field('questions[1].question').value).toBe('C');
+  });
+
+  it('when a question is added, which goes to the end and is opened', async () => {
+    await openQuestions(question(''), question('B'));
+
+    await press('Add question');
+
+    expect(screen.getByRole('status').textContent).toBe('Question 3 of 3');
+    expect(focused()).toBe('questions[2].question');
+    expect(JSON.stringify(JSON.parse(await savedQuestions())[2])).toBe(
+      '{"question":"","type":"freeResponse","typeAttributes":{"correctAnswer":"","grading":"exact"},"cmi5QuestionId":"lakes_q3"}',
+    );
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['null', null],
+  ])(
+    'when the title of a quiz changes whose list is %s',
+    async (_name, list) => {
+      const { questions: _list, rc5id: _id, ...rest } = quiz([]);
+      await open(list === null ? { ...rest, questions: null } : rest);
+      await type('title', 'New');
+
+      expect(await savedQuestions()).toBe('[]');
+    },
+  );
+
+  const choice = {
+    ...question('A', 'multipleChoice'),
+    typeAttributes: {
+      grading: 'exact',
+      options: options(true, false, false),
+    },
+  };
+  it('when the type changes, which keeps the fields of the other types', async () => {
+    await openQuestions(choice);
+    const kept =
+      '"options":[{"text":"o0","correct":true},{"text":"o1","correct":false},{"text":"o2","correct":false}],"correctAnswer":"True"';
+
+    for (const [label, name, added] of [
+      ['True False', 'trueFalse', ''],
+      ['Free Response', 'freeResponse', ''],
+      ['Matching', 'matching', ',"matching":[]'],
+      ['Multiple Choice', 'multipleChoice', ',"matching":[]'],
+    ]) {
+      onSave.mockClear();
+      await choose('Question Type', label);
+      const [saved] = JSON.parse(await savedQuestions());
+      expect(saved.type).toBe(name);
+      expect(JSON.stringify(saved.typeAttributes)).toContain(`${kept}${added}`);
+    }
+  });
+
+  const newQuestion = async (label: string) => {
+    await open(quiz([]));
+    await press('Add question');
+    await type('questions[0].question', 'Q?');
+    if (label !== 'Free Response') await choose('Question Type', label);
+  };
+  const stored = (name: string, attributes: string) =>
+    `[{"question":"Q?","type":"${name}","typeAttributes":{"correctAnswer":${attributes}},"cmi5QuestionId":"lakes_q1"}]`;
+
+  it.each(['Exact', 'None'])(
+    'for a new free response and number, response type %s',
+    async (grading) => {
+      for (const [label, name, answer] of [
+        ['Free Response', 'freeResponse', 'Como'],
+        ['Number', 'number', '42'],
+      ]) {
+        document.body.innerHTML = '';
+        onSave.mockClear();
+        await newQuestion(label);
+        await type('questions[0].typeAttributes.correctAnswer', answer);
+        if (grading === 'None') await choose('Response Type', 'None');
+        await waitFor(
+          async () =>
+            expect(await savedQuestions()).toBe(
+              stored(name, `"${answer}","grading":"${grading.toLowerCase()}"`),
+            ),
+          { timeout: 3000 },
+        );
+      }
+    },
+  );
+
+  it.each([
+    [
+      'Multiple Choice',
+      'multipleChoice',
+      [1],
+      '"","grading":"exact","options":[{"text":"o0","correct":false},{"text":"o1","correct":true}],"shuffleAnswers":true',
+    ],
+    [
+      'Select All',
+      'selectAll',
+      // New options start as correct, so this takes the mark off.
+      [1],
+      '"","grading":"exact","options":[{"text":"o0","correct":true},{"text":"o1","correct":false}],"shuffleAnswers":true',
+    ],
+  ])('for a new %s', async (label, name, clicked, attributes) => {
+    await newQuestion(label);
+    for (const index of [0, 1]) {
+      await press('Add option');
+      const text = `questions[0].typeAttributes.options[${index}].text`;
+      expect(focused()).toBe(text);
+      // As in the release, one unfinished option at a time.
+      expect(button('Add option').disabled).toBe(true);
+      await type(text, `o${index}`);
+    }
+    for (const index of clicked) {
+      await mark('checkbox', `Option ${index + 1} is correct`);
+    }
+    await mark('checkbox', 'Shuffle Answer Order');
+
+    await waitFor(
+      async () => expect(await savedQuestions()).toBe(stored(name, attributes)),
+      { timeout: 3000 },
+    );
+  });
+
+  it('for a new matching question, whose response type is fixed', async () => {
+    await newQuestion('Matching');
+    expect(
+      screen
+        .getByRole('combobox', { name: 'Response Type' })
+        .getAttribute('aria-disabled'),
+    ).toBe('true');
+    for (const index of [0, 1]) {
+      await press('Add pair');
+      const pair = `questions[0].typeAttributes.matching[${index}]`;
+      expect(focused()).toBe(`${pair}.option`);
+      await type(`${pair}.option`, `o${index}`);
+      await type(`${pair}.response`, `r${index}`);
+    }
+
+    await waitFor(
+      async () =>
+        expect(await savedQuestions()).toBe(
+          stored(
+            'matching',
+            '"","grading":"exact","matching":[{"option":"o0","response":"r0"},{"option":"o1","response":"r1"}]',
+          ),
+        ),
+      { timeout: 3000 },
+    );
+  });
+
+  it('for a new true or false question, which starts as True', async () => {
+    await newQuestion('True False');
+
+    expect(
+      screen.getByRole<HTMLInputElement>('radio', { name: 'True' }).checked,
+    ).toBe(true);
+    await waitFor(
+      async () =>
+        expect(await savedQuestions()).toBe(
+          stored('trueFalse', '"True","grading":"exact"'),
+        ),
+      { timeout: 3000 },
+    );
+  });
+});
+
+describe('the options of a question', () => {
+  const several = question('A', 'multipleChoice', {
+    options: options(true, true, false),
+  });
+  const marks = async () =>
+    JSON.parse(await savedQuestions())[0].typeAttributes.options.map(
+      ({ correct }: { correct: boolean }) => correct,
+    );
+
+  it('keeps several stored marks of a multiple choice until one is added', async () => {
+    await openQuestions(several);
+
+    await mark('checkbox', 'Option 3 is correct');
+
+    expect(await marks()).toEqual([false, false, true]);
+  });
+
+  it('takes off one mark, and asks for one when none is left', async () => {
+    await openQuestions(several);
+
+    await mark('checkbox', 'Option 1 is correct');
+    expect(await marks()).toEqual([false, true, false]);
+    expect(
+      screen.queryByText('Mark at least one option as correct'),
+    ).toBeNull();
+
+    await mark('checkbox', 'Option 2 is correct');
+    expect(
+      screen.getByText('Mark at least one option as correct'),
+    ).toBeTruthy();
+  });
+
+  it('marks several options of a select all question', async () => {
+    await openQuestions({ ...several, type: 'selectAll' });
+
+    await mark('checkbox', 'Option 3 is correct');
+
+    expect(await marks()).toEqual([true, true, true]);
+  });
+
+  it('moves the focus to the entry that took the place of a removed one', async () => {
+    await openQuestions(several);
+    const text = (index: number) =>
+      `questions[0].typeAttributes.options[${index}].text`;
+
+    await press('Remove option 1');
+    expect(focused()).toBe(text(0));
+    expect(field(text(0)).value).toBe('o1');
+    await press('Remove option 2');
+    expect(focused()).toBe(text(0));
+    await press('Remove option 1');
+    expect(focused()).toBe('add-option');
+    expect(screen.getByText('You must specify at least one')).toBeTruthy();
+  });
+
+  it('fills an empty entry only when its question is edited', async () => {
+    const holed = [null, { text: 'B', correct: true }];
+    await openQuestions(question('A', 'multipleChoice', { options: holed }));
+    await type('title', 'New');
+    expect(
+      JSON.parse(await savedQuestions())[0].typeAttributes.options,
+    ).toEqual(holed);
+
+    onSave.mockClear();
+    await type('questions[0].question', 'Changed');
+    expect(
+      JSON.parse(await savedQuestions())[0].typeAttributes.options[0],
+    ).toEqual({ text: null, correct: null });
+  });
+});
+
+describe('at most 50 entries', () => {
+  const fifty = Array.from({ length: 50 }, (_entry, index) => index);
+
+  it('cannot add the 51st question and says why', async () => {
+    await openQuestions(...fifty.map((index) => question(`Q${index}`)));
+
+    expect(button('Add question').disabled).toBe(true);
+    expect(
+      screen.getByText('A quiz can have at most 50 questions.'),
+    ).toBeTruthy();
+  });
+
+  it.each([
+    [
+      'option',
+      question('A', 'selectAll', { options: options(...fifty.map(Boolean)) }),
+    ],
+    [
+      'pair',
+      question('A', 'matching', {
+        matching: fifty.map(() => ({ option: 'a', response: 'b' })),
+      }),
+    ],
+  ])('cannot add the 51st %s and says why', async (name, full) => {
+    await openQuestions(full);
+
+    expect(button(`Add ${name}`).disabled).toBe(true);
+    expect(
+      screen.getByText(`A question can have at most 50 ${name}s.`),
+    ).toBeTruthy();
+  });
+});
+
+describe('a stored true or false answer', () => {
+  const answered = (correctAnswer: unknown) =>
+    question('A', 'trueFalse', { correctAnswer });
+  const checked = () =>
+    screen
+      .getAllByRole<HTMLInputElement>('radio')
+      .filter((circle) => circle.checked)
+      .map((circle) => circle.closest('label')?.textContent);
+  const savedAnswer = async () =>
+    JSON.parse(await savedQuestions())[0].typeAttributes.correctAnswer;
+
+  it.each([[undefined], [''], ['maybe'], [null]])(
+    'that is %j has no circle marked and stays until one is picked',
+    async (stored) => {
+      await openQuestions(answered(stored));
+      expect(checked()).toEqual([]);
+      expect(screen.getByText('Choose the correct answer')).toBeTruthy();
+
+      await type('title', 'New');
+      expect(await savedAnswer()).toEqual(stored);
+
+      onSave.mockClear();
+      await type('questions[0].question', 'Changed');
+      expect(await savedAnswer()).toEqual(stored);
+
+      onSave.mockClear();
+      await mark('radio', 'False');
+      expect(await savedAnswer()).toBe('False');
+      expect(checked()).toEqual(['False']);
+      expect(screen.queryByText('Choose the correct answer')).toBeNull();
+    },
+  );
+
+  it.each([
+    [false, 'False'],
+    ['false', 'False'],
+    [true, 'True'],
+    [' TRUE ', 'True'],
+  ])(
+    'that is %j shows as the player reads it and stays until its question is edited',
+    async (stored, shown) => {
+      await openQuestions(answered(stored));
+      expect(checked()).toEqual([shown]);
+      expect(screen.queryByText('Choose the correct answer')).toBeNull();
+
+      await type('title', 'New');
+      expect(await savedAnswer()).toBe(stored);
+
+      onSave.mockClear();
+      await type('questions[0].question', 'Changed');
+      expect(await savedAnswer()).toBe(shown);
+    },
+  );
+});
+
+describe('other stored values', () => {
+  it('stay in the questions that an edit does not touch', async () => {
+    const others = [
+      question('A', 'trueFalse', { correctAnswer: false }),
+      question('', 'matching', { matching: [null] }),
+      question('C', 'multipleChoice', { options: [null] }),
+    ];
+    await openQuestions(...others, question('D'));
+    await jumpTo('Question 1 of 4', '4. D');
+    await type('questions[3].question', 'Changed');
+
+    const saved = JSON.parse(await savedQuestions());
+    expect(saved[3].question).toBe('Changed');
+    expect(saved.slice(0, 3)).toEqual(
+      others.map((other, index) => ({
+        ...other,
+        cmi5QuestionId: `lakes_q${index + 1}`,
+      })),
+    );
+  });
+
+  it.each([
+    [
+      'Add option',
+      'multipleChoice',
+      'options',
+      { text: 'Keep', correct: true, note: 'n' },
+      { text: '', correct: false },
+    ],
+    [
+      'Add pair',
+      'matching',
+      'matching',
+      { option: 'Keep', response: 'Yes', note: 'n' },
+      { option: '', response: '' },
+    ],
+  ])(
+    '%s keeps an entry that is not in a list',
+    async (add, kind, list, entry, added) => {
+      await openQuestions(question('A', kind, { [list]: entry }));
+      await press(add);
+      expect(
+        JSON.parse(await savedQuestions())[0].typeAttributes[list],
+      ).toEqual([entry, added]);
+    },
+  );
+
+  it('leaves an empty question out, as the release does', async () => {
+    await openQuestions(question('A'), null, question('B'));
+    expect(button('Question 1 of 2')).toBeTruthy();
+
+    await type('title', 'New');
+    expect(JSON.parse(await savedQuestions())[1]).toBeNull();
+
+    onSave.mockClear();
+    await press('Add question');
+    expect(
+      JSON.parse(await savedQuestions()).map(
+        (saved: ReturnType<typeof question>) => [
+          saved.question,
+          saved.cmi5QuestionId,
+        ],
+      ),
+    ).toEqual([
+      ['A', 'lakes_q1'],
+      ['B', 'lakes_q2'],
+      ['', 'lakes_q3'],
+    ]);
+  });
+
+  it.each([
+    question('A', 'number', { correctAnswer: 42 }),
+    { ...question('A'), question: 42 },
+    question('A', 'multipleChoice', { options: [{ text: 42, correct: true }] }),
+    question('A', 'matching', { matching: [{ option: 'a', response: 42 }] }),
+  ])(
+    'opens with the bank and a number in place of a text %#',
+    async (stored) => {
+      mockIsBankEnabled = true;
+      await openQuestions(stored);
+      expect(button('Question 1 of 1')).toBeTruthy();
+    },
+  );
+
+  it('stores a number as text only once it is typed', async () => {
+    await openQuestions(question('A', 'number', { correctAnswer: 42 }));
+    const answer = 'questions[0].typeAttributes.correctAnswer';
+    expect(field(answer).value).toBe('42');
+
+    await type('questions[0].question', 'Changed');
+    expect(
+      JSON.parse(await savedQuestions())[0].typeAttributes.correctAnswer,
+    ).toBe(42);
+
+    onSave.mockClear();
+    await type(answer, '43');
+    expect(
+      JSON.parse(await savedQuestions())[0].typeAttributes.correctAnswer,
+    ).toBe('43');
+  });
+
+  it('shows and keeps a type and a response type that it does not know', async () => {
+    await openQuestions(question('A', 'essay', { grading: 'any' }));
+    expect(
+      screen.getByRole('combobox', { name: 'Question Type' }).textContent,
+    ).toBe('essay');
+    expect(
+      screen.getByRole('combobox', { name: 'Response Type' }).textContent,
+    ).toBe('any');
+
+    await type('questions[0].typeAttributes.correctAnswer', 'x');
+
+    const [saved] = JSON.parse(await savedQuestions());
+    expect([saved.type, saved.typeAttributes.grading]).toEqual([
+      'essay',
+      'any',
+    ]);
+  });
+
+  it('offers a text for matching and writes it with an edit of that question', async () => {
+    await openQuestions(question('', 'matching', { matching: [] }));
+    expect(field('questions[0].question').value).toBe('');
+    expect(field('questions[0].question').placeholder).toBe(
+      'Match the following:',
+    );
+
+    await type('title', 'New');
+    expect(JSON.parse(await savedQuestions())[0].question).toBe('');
+
+    onSave.mockClear();
+    await press('Add pair');
+    expect(JSON.parse(await savedQuestions())[0].question).toBe(
+      'Match the following:',
+    );
+  });
+});
+
+describe('the menu of the card', () => {
+  const removeAll = async (answer: string) => {
+    await press('More question actions');
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('menuitem', { name: 'Remove all questions' }),
+      );
+    });
+    await act(async () => {
+      fireEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', {
+          name: answer,
+        }),
+      );
+    });
+  };
+
+  it('asks before it removes all questions', async () => {
+    await openQuestions(...abc);
+
+    await removeAll('Cancel');
+    expect(screen.getByRole('status').textContent).toBe('Question 1 of 3');
+    expect(focused()).toBe('more-question-actions');
+
+    await removeAll('Delete');
+    expect(await savedQuestions()).toBe('[]');
+    expect(screen.getByText('No questions yet')).toBeTruthy();
+    expect(focused()).toBe('add-question');
+  });
+
+  it('adds only a complete question to the bank', async () => {
+    mockIsBankEnabled = true;
+    await openQuestions(question('A', 'trueFalse', { correctAnswer: 'maybe' }));
+    const bankEntry = () =>
+      screen.getByRole('menuitem', { name: /^Add to Quiz Bank/ });
+
+    await press('More question actions');
+    expect(bankEntry().getAttribute('aria-disabled')).toBe('true');
+    fireEvent.keyDown(bankEntry(), { key: 'Escape' });
+
+    await mark('radio', 'True');
+    await press('More question actions');
+    await act(async () => {
+      fireEvent.click(bankEntry());
+    });
+    expect(mockAddToBank.mock.lastCall?.[0]).toMatchObject({
+      question: 'A',
+      typeAttributes: { correctAnswer: 'True' },
+    });
+  });
+
+  it('adds questions of the bank at the end', async () => {
+    mockIsBankEnabled = true;
+    mockBankAnswer.mockReturnValue([
+      {
+        uuid: 'made-up',
+        quizQuestion: {
+          question: 'From the bank',
+          type: QuestionResponse.FreeResponse,
+          typeAttributes: { correctAnswer: 'x', grading: 'exact' },
+        },
+      },
+    ]);
+    await openQuestions(question('A'));
+
+    await press('Quiz Bank');
+    await press('Use the chosen');
+
+    const saved = JSON.parse(await savedQuestions());
+    expect(
+      saved.map((entry: { cmi5QuestionId: string }) => entry.cmi5QuestionId),
+    ).toEqual(['lakes_q1', 'lakes_q2']);
+    expect(saved[0].question).toBe('A');
+  });
+});
+
+it('offers no change of a quiz that is read only', async () => {
+  await open(
+    quiz([
+      question('A', 'multipleChoice', { options: options(true) }),
+      question('B', 'matching', {
+        matching: [{ option: 'a', response: 'b' }],
+      }),
+    ]),
+    FormCrudType.view,
+  );
+  const offered = () =>
+    within(screen.getByRole('group', { name: 'Questions' }))
+      .getAllByRole('button')
+      .map(
+        (element) => element.getAttribute('aria-label') ?? element.textContent,
+      );
+  const enabledFields = () =>
+    Array.from(
+      screen
+        .getByRole('group', { name: 'Questions' })
+        .querySelectorAll('input:not(:disabled), textarea:not(:disabled)'),
+    ).filter((element) => element.getAttribute('aria-hidden') !== 'true');
+
+  expect(enabledFields()).toEqual([]);
+  expect(offered()).toEqual([
+    'Previous question',
+    'Question 1 of 2',
+    'Next question',
+  ]);
+  await jumpTo('Question 1 of 2', '2. B');
+  expect(field('questions[1].question').value).toBe('B');
+  expect(enabledFields()).toEqual([]);
+});
+
+it('says what a new activity id does to the attempts of learners', async () => {
+  await openQuestions(question('A'));
+
+  expect(
+    screen.getByText("Changing this id starts learners' attempts again."),
+  ).toBeTruthy();
+});

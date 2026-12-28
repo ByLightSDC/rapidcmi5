@@ -298,7 +298,9 @@ function removeRow(fieldName: string) {
   let row = find(`[name="${fieldName}"]`).parentElement;
   const deletes = () =>
     Array.from(
-      row?.querySelectorAll('[aria-label="Delete Item From Array"]') ?? [],
+      row?.querySelectorAll(
+        '[aria-label="Delete Item From Array"], [aria-label^="Remove option"]',
+      ) ?? [],
     );
   while (row && deletes().length !== 1) row = row.parentElement;
   const [button] = deletes();
@@ -447,7 +449,6 @@ async function openSlideWith(content: string, anotherCourse = false) {
 async function openFormsSlide(anotherCourse = false) {
   await openSlideWith(formsSlide, anotherCourse);
   await waitUntil(() => find('[name="title"]'));
-  await click('[data-testid="array-expand"]');
   await waitUntil(() => {
     find(`[name="${option(2)}"]`);
     find('[name="files[1].name"]');
@@ -500,7 +501,7 @@ async function leaveByNext(form: Form, delay: number) {
   return saved[form].read();
 }
 
-// The quiz saves an edit 500 ms after it was made, the downloads after 1,000 ms.
+// The quiz saves a removed option at once, the downloads after 1,000 ms.
 describe.each([
   ['quiz', 0],
   ['quiz', 499],

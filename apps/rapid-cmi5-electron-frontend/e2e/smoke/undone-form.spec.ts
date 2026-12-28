@@ -1,16 +1,12 @@
 import { expect, Page, test } from '@playwright/test';
-import {
-  createFirstCourse,
-  openProject,
-  readProjectFile,
-} from './support/project';
+import { readProjectFile } from './support/project';
+import { block, field, openBlock, stored } from './support/quiz';
 import {
   richText,
   save,
   saveButton,
   slidePath,
   typeAfter,
-  writeFiles,
 } from './support/slides';
 
 const question = (text: string) => ({
@@ -30,36 +26,8 @@ const quiz = {
   questions: [question('Is it deep?')],
   rc5id: 'fixed',
 };
-// The editor writes the JSON of a block with this indent.
-const block = (name: string, content: object) =>
-  `:::${name}{#q1 data-note="keep"}\n\`\`\`json\n${JSON.stringify(content, null, 1)}\n\`\`\`\n:::`;
-
-const field = (page: Page, name: string) =>
-  page.getByTestId(`field-${name}`).first();
 const undo = (page: Page) => page.keyboard.press('ControlOrMeta+z');
 const redo = (page: Page) => page.keyboard.press('ControlOrMeta+Shift+z');
-
-/** Opens a slide with the block between two paragraphs. */
-async function openBlock(page: Page, text: string) {
-  await createFirstCourse(page);
-  await writeFiles(page, { [slidePath(1)]: `Intro\n\n${text}\n\nOutro\n` });
-  await openProject(page);
-  await expect(richText(page)).toContainText('Outro');
-}
-
-/** The content of the block in the slide, before any save to the project. */
-const stored = (page: Page) =>
-  richText(page).evaluate((element) => {
-    const { _nodeMap: nodes } = Reflect.get(
-      element,
-      '__lexicalEditor',
-    ).getEditorState();
-    for (const node of nodes.values()) {
-      if (node.__type === 'directive') {
-        return JSON.parse(node.__mdastNode.children[0].value);
-      }
-    }
-  });
 
 /** Types over a field and waits for the form to save it in the slide. */
 async function edit(page: Page, name: string, value: string) {
@@ -253,7 +221,6 @@ test('the questions follow Undo with the cursor in one of them', async ({
       questions: [question('Is it deep?'), question('Is it cold?')],
     }),
   );
-  await page.getByTestId('array-expand').first().click();
   const text = field(page, 'questions[0].question');
   await edit(page, 'questions[0].question', 'Is it wide?');
   await edit(page, 'questions[0].question', 'Is it long?');
@@ -263,7 +230,7 @@ test('the questions follow Undo with the cursor in one of them', async ({
   await undo(page);
   await expect(text).toHaveValue('Is it deep?');
 
-  await page.getByRole('button', { name: 'Delete Item From Array' }).click();
+  await page.getByRole('button', { name: 'Remove question 1' }).click();
   await expect.poll(async () => (await stored(page)).questions).toHaveLength(1);
   await expect(text).toHaveValue('Is it cold?');
   await richText(page).getByText('Intro', { exact: true }).click();

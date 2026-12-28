@@ -273,7 +273,7 @@ async function open(
         )?.textContent ?? '',
       saved: ref.current?.getMarkdown(),
       title: container.querySelector('h2')?.textContent,
-      canAddQuestion: !!container.querySelector('button[aria-label="Add"]'),
+      canAddQuestion: !!container.querySelector('button[name="add-question"]'),
       settings: !!container.querySelector('[aria-label="Edit Steps Settings"]'),
     };
   } finally {
