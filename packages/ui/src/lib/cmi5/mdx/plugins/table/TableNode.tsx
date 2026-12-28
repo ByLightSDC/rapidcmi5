@@ -31,6 +31,52 @@ const EMPTY_CELL: Mdast.TableCell = {
   children: [] as Mdast.PhrasingContent[],
 };
 
+type TextAlign = 'left' | 'center' | 'right';
+
+const getTextAlign = (cell: Mdast.TableCell) =>
+  cell.data?.hProperties?.['data-text-align'];
+
+/** Returns a copy of the cell with this alignment, or without one. */
+function withTextAlign(
+  cell: Mdast.TableCell,
+  align?: TextAlign,
+): Mdast.TableCell {
+  const hProperties = { ...cell.data?.hProperties };
+  delete hProperties['data-text-align'];
+  if (align) hProperties['data-text-align'] = align;
+  return { ...cell, data: { ...cell.data, hProperties } };
+}
+
+const getColumnCells = (rows: Mdast.TableRow[], colIndex: number) =>
+  rows.flatMap(({ children }) => children[colIndex] ?? []);
+
+/**
+ * Returns the alignment of a column. The file holds it only as the alignment of
+ * each cell, and a cell that is aligned to the left is an exception to it.
+ */
+function getColumnAlign(rows: Mdast.TableRow[], colIndex: number) {
+  const [first, ...others] = getColumnCells(rows, colIndex)
+    .map(getTextAlign)
+    .filter((align) => align !== 'left');
+  return (first === 'center' || first === 'right') &&
+    others.every((align) => align === first)
+    ? first
+    : undefined;
+}
+
+/**
+ * Returns the alignments that the editor shows for whole columns. A column has
+ * one only if all of its cells share it, because it would cover other ones.
+ */
+const getSharedAligns = (rows: Mdast.TableRow[]) =>
+  (rows[0]?.children ?? []).map((_, colIndex): Mdast.AlignType => {
+    const [first, ...others] = getColumnCells(rows, colIndex).map(getTextAlign);
+    return (first === 'left' || first === 'center' || first === 'right') &&
+      others.every((align) => align === first)
+      ? first
+      : null;
+  });
+
 type CoordinatesSubscription = (
   coords: [colIndex: number, rowIndex: number],
 ) => void;
@@ -175,32 +221,34 @@ export class TableNode extends DecoratorNode<JSX.Element> {
   updateCellTextAlign(
     colIndex: number,
     rowIndex: number,
-    align: 'left' | 'center' | 'right',
+    align: TextAlign,
   ): void {
-    const self = this.getWritable();
-    const table = self.__mdastNode;
-    const row = table.children[rowIndex];
-    const cells = row.children;
-    const cell = cells[colIndex];
-    const cellsClone = Array.from(cells);
-    const cellClone = {
-      ...cell,
-      data: {
-        ...cell.data,
-        hProperties: {
-          ...cell.data?.hProperties,
-          ...(align === 'left'
-            ? { 'data-text-align': undefined }
-            : { 'data-text-align': align }),
-        },
-      },
-    };
-    if (align === 'left' && cellClone.data?.hProperties) {
-      delete (cellClone.data.hProperties as any)['data-text-align'];
-    }
-    const rowClone = { ...row, children: cellsClone };
-    cellsClone[colIndex] = cellClone;
-    table.children[rowIndex] = rowClone;
+    this.alignCells(colIndex, align, rowIndex);
+  }
+
+  /** Aligns the cell of a column in one row or in every row. */
+  private alignCells(
+    colIndex: number,
+    align: TextAlign | undefined,
+    onlyRow?: number,
+  ): void {
+    const table = this.getWritable().__mdastNode;
+    // Cells are on the left by default, so only a centred column needs it written.
+    const isWritten =
+      align !== 'left' || getColumnAlign(table.children, colIndex) === 'center';
+    table.children = table.children.map((row, rowIndex) =>
+      onlyRow !== undefined && onlyRow !== rowIndex
+        ? row
+        : {
+            ...row,
+            children: row.children.map((cell, index) =>
+              index === colIndex
+                ? withTextAlign(cell, isWritten ? align : undefined)
+                : cell,
+            ),
+          },
+    );
+    table.align = getSharedAligns(table.children);
   }
 
   /**
@@ -306,10 +354,7 @@ export class TableNode extends DecoratorNode<JSX.Element> {
       cellsClone.splice(colIndex, 0, structuredClone(EMPTY_CELL));
       table.children[rowIndex] = rowClone;
     }
-
-    if (table.align && table.align.length > 0) {
-      table.align.splice(colIndex, 0, 'left');
-    }
+    table.align = getSharedAligns(table.children);
   }
 
   deleteColumnAt(colIndex: number): void {
@@ -323,6 +368,7 @@ export class TableNode extends DecoratorNode<JSX.Element> {
       cellsClone.splice(colIndex, 1);
       table.children[rowIndex] = rowClone;
     }
+    table.align = getSharedAligns(table.children);
   }
 
   insertRowAt(y: number): void {
@@ -330,9 +376,15 @@ export class TableNode extends DecoratorNode<JSX.Element> {
     const table = self.__mdastNode;
     const newRow: Mdast.TableRow = {
       type: 'tableRow',
-      children: Array.from({ length: this.getColCount() }, () =>
-        structuredClone(EMPTY_CELL),
-      ),
+      children: Array.from({ length: this.getColCount() }, (_, colIndex) => {
+        const cell = structuredClone(EMPTY_CELL);
+        // A heading alone does not show how the author wants the rows below it.
+        const align =
+          table.children.length > 1
+            ? getColumnAlign(table.children, colIndex)
+            : undefined;
+        return align ? withTextAlign(cell, align) : cell;
+      }),
     };
     table.children.splice(y, 0, newRow);
   }
@@ -354,13 +406,9 @@ export class TableNode extends DecoratorNode<JSX.Element> {
     this.insertColumnAt(this.getColCount());
   }
 
-  setColumnAlign(colIndex: number, align: Mdast.AlignType) {
-    const self = this.getWritable();
-    const table = self.__mdastNode;
-    if (table.align == null) {
-      table.align = [];
-    }
-    table.align[colIndex] = align;
+  /** The column menu gives an empty value when its chosen button is pressed again. */
+  setColumnAlign(colIndex: number, align: Mdast.AlignType | '') {
+    this.alignCells(colIndex, align || undefined);
   }
 
   /** @internal */
@@ -404,7 +452,21 @@ export function $isTableNode(
  * @group Table
  */
 export function $createTableNode(mdastNode: Mdast.Table): TableNode {
-  return new TableNode(mdastNode);
+  // Markdown aligns whole columns, but HTML and the player align each cell.
+  const children = mdastNode.children.map((row) => ({
+    ...row,
+    children: row.children.map((cell, colIndex) => {
+      const align = mdastNode.align?.[colIndex];
+      return (align === 'center' || align === 'right') && !getTextAlign(cell)
+        ? withTextAlign(cell, align)
+        : cell;
+    }),
+  }));
+  return new TableNode({
+    ...mdastNode,
+    children,
+    align: getSharedAligns(children),
+  });
 }
 
 /**

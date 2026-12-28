@@ -6,6 +6,29 @@ import type { TableRow, TableCell } from 'mdast';
 
 import type { MdxJsxFlowElement, MdxJsxTextElement } from 'mdast-util-mdx';
 import { normalizeTableCellChildren } from '../../util/mdastHelpers';
+import {
+  cellContentsFromBlocks,
+  createCellLineBreak,
+  isJsxElement,
+} from './cellContents';
+
+declare module 'mdast' {
+  interface TableData {
+    caption?: TableCaption;
+  }
+}
+
+/** The caption of a table, which holds the same content as a cell. */
+export interface TableCaption {
+  style?: string;
+  children: Mdast.PhrasingContent[];
+}
+
+/**
+ * Puts text on one line. A table is one line of the slide, and the start of a
+ * second line could be read as Markdown or end the block around the table.
+ */
+export const joinLines = (text: string) => text.replace(/[\r\n]+[ \t]*/g, ' ');
 
 function isMdxTag(node: any, tagName: string): boolean {
   return (
@@ -90,6 +113,46 @@ export function extractRows(
   return rows;
 }
 
+/** A cell holds one line of content, so a line break separates the blocks. */
+const blocksToLines = (blocks: MdxJsxFlowElement['children']) =>
+  blocks.flatMap((block, index) => {
+    const content: Mdast.Paragraph | MdxJsxFlowElement =
+      block.type === 'paragraph' || block.type === 'mdxJsxFlowElement'
+        ? block
+        : { type: 'paragraph', children: cellContentsFromBlocks([block]) };
+    const line = normalizeTableCellChildren([content]);
+    return index > 0 ? [createCellLineBreak(), ...line] : line;
+  });
+
+type TableChild = (MdxJsxFlowElement | MdxJsxTextElement)['children'][number];
+
+/** Returns the caption, which is in a paragraph if it has a line of its own. */
+export function extractCaption(
+  children: TableChild[],
+): TableCaption | undefined {
+  for (const child of children) {
+    if (child.type === 'paragraph') {
+      const caption = extractCaption(child.children);
+      if (caption) return caption;
+    }
+    if (isJsxElement(child) && child.name === 'caption') {
+      const style = child.attributes.find(
+        (attribute) =>
+          attribute.type === 'mdxJsxAttribute' && attribute.name === 'style',
+      )?.value;
+      return {
+        style: typeof style === 'string' ? style : undefined,
+        children: blocksToLines(
+          child.type === 'mdxJsxFlowElement'
+            ? child.children
+            : [{ type: 'paragraph', children: child.children }],
+        ),
+      };
+    }
+  }
+  return undefined;
+}
+
 /** Return mdast table content from table row */
 function extractRowContent(
   trNode: MdxJsxFlowElement | Mdast.Paragraph,
@@ -120,7 +183,11 @@ function extractRowContent(
             .trim();
           const hProperties: Record<string, string> = {};
           if (strippedStyle) hProperties['style'] = strippedStyle;
-          if (textAlign && textAlign !== 'left')
+          // A later alignment in the same style overrules a left one.
+          if (
+            textAlign &&
+            (textAlign !== 'left' || !/text-align:/i.test(strippedStyle))
+          )
             hProperties['data-text-align'] = textAlign;
           data = { hProperties };
         }
