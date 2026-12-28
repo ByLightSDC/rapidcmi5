@@ -1,6 +1,7 @@
 import { BrowserWindow, dialog, shell, screen, nativeImage } from 'electron';
 import { rendererAppName } from './constants';
 import { editorAddress, isEditorPage } from './editorPage';
+import { isEditorNavigation, outsideLink } from './editorLinks';
 import { isWaitingForUpdate } from './instanceLock';
 import { setOwnWindow } from './rendererOwner';
 import { environment } from '../environments/environment';
@@ -57,12 +58,22 @@ export default class App {
     install?.();
   }
 
-  private static onRedirect(event: any, url: string) {
-    if (url !== App.mainWindow.webContents.getURL()) {
-      // this is a normal external redirect, open it in a new browser window
-      event.preventDefault();
-      shell.openExternal(url);
+  private static openLink(address: string) {
+    if (!address || address === 'about:blank') return;
+    const link = outsideLink(address);
+    if (!link) {
+      dialog.showErrorBox(
+        'Could not open the link',
+        'This kind of link cannot be opened.',
+      );
+      return;
     }
+    shell.openExternal(link).catch(() => {
+      dialog.showErrorBox(
+        'Could not open the link',
+        'Check your default browser or mail program.',
+      );
+    });
   }
 
   private static onReady() {
@@ -167,11 +178,22 @@ export default class App {
     // You can expose dev tools with this
     // App.mainWindow.webContents.openDevTools({ mode: 'detach' });
 
-    // handle all external redirects in a new browser window
-    // App.mainWindow.webContents.on('will-navigate', App.onRedirect);
-    // App.mainWindow.webContents.on('new-window', (event, url, frameName, disposition, options) => {
-    //     App.onRedirect(event, url);
-    // });
+    const { webContents } = App.mainWindow;
+    const staysInEditor = (url: string) =>
+      isEditorNavigation(url, webContents.getURL(), App.application.isPackaged);
+    webContents.on('will-navigate', (event) => {
+      if (staysInEditor(event.url)) return;
+      event.preventDefault();
+      App.openLink(event.url);
+    });
+    webContents.on('will-redirect', (event) => {
+      if (event.isMainFrame && !staysInEditor(event.url))
+        event.preventDefault();
+    });
+    webContents.setWindowOpenHandler(({ url, postBody }) => {
+      if (!postBody && !staysInEditor(url)) App.openLink(url);
+      return { action: 'deny' };
+    });
 
     // Emitted when the window is closed.
     App.mainWindow.on('closed', () => {
