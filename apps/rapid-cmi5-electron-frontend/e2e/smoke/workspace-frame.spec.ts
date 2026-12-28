@@ -276,14 +276,15 @@ test('a notice leaves room for the frame in a low window', async ({
   await other.goto('/assets/plugins.json');
   await other.evaluate(
     () =>
-      new Promise<void>((resolve) => {
+      new Promise<void>((resolve, reject) => {
         navigator.locks
           .request('rapidcmi5:browser-store', { steal: true }, () => {
             resolve();
             // The lock is held until this page closes.
             return new Promise(() => undefined);
           })
-          .catch(() => undefined);
+          // A refused request fails the setup. A later loss changes nothing.
+          .catch(reject);
       }),
   );
   await page.bringToFront();
