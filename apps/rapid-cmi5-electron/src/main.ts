@@ -24,12 +24,9 @@ import {
 import {
   decryptCredentials,
   encryptCredentials,
-  decryptToken,
-  encryptToken,
-  logoutSSO,
+  signIn,
+  signOut,
   store,
-  loginWithRefreshOrRedirect,
-  loginSSORedirect,
 } from './app/api/userSettings/sso';
 import { signInColoursFrom } from './app/api/userSettings/loginPortal';
 import { productTokens } from '@rapid-cmi5/ui/tokens';
@@ -756,38 +753,11 @@ ipcMain.handle('userSettingsApi:setSSOConfig', (_e, config: SSOConfig) => {
 // The sign-in window takes its colours from the product tokens in both appearances.
 const signInColours = signInColoursFrom(productTokens);
 
-ipcMain.handle('userSettingsApi:loginSSO', async (_e, refresh = true) => {
-  if (refresh) {
-    const enc = store.get('refreshToken');
-    const storedRefreshToken = enc ? decryptToken(enc) : null;
-    const tokens = await loginWithRefreshOrRedirect(
-      storedRefreshToken,
-      signInColours,
-    );
-    store.set('refreshToken', encryptToken(tokens.refresh_token));
-    return tokens;
-  } else {
-    const tokens = await loginSSORedirect(signInColours);
-    return tokens;
-  }
-});
+ipcMain.handle('userSettingsApi:loginSSO', (_e, refresh = true) =>
+  signIn(refresh, signInColours),
+);
 
-ipcMain.handle('userSettingsApi:logoutSSO', async () => {
-  const enc = store.get('refreshToken');
-  const refreshToken = enc ? decryptToken(enc) : null;
-
-  if (refreshToken) {
-    try {
-      await logoutSSO(refreshToken);
-    } catch (err) {
-      console.error('SSO logout failed:', err);
-    }
-  }
-
-  // Clean up stored tokens regardless of whether the server logout succeeded
-  store.delete('refreshToken');
-  store.delete('ssoCredentials');
-});
+ipcMain.handle('userSettingsApi:logoutSSO', () => signOut());
 
 ipcMain.handle(
   'userSettingsApi:setGitCredentials',

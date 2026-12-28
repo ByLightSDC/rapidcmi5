@@ -26,19 +26,25 @@ const typed = 'Typed before signing out';
 let electronApp: ElectronApplication | undefined;
 
 /**
- * Signs a made up author in once. A later sign-in ends as if it was closed,
- * unless the case renews it. The app then asks for a new token a few seconds
+ * How a later sign-in ends. It is cancelled as if its window was closed, or it
+ * works, or it is a renewal: the app then asks for a new token a few seconds
  * after it got the last one, and waits until the case answers.
+ */
+type LaterSignIn = 'cancelled' | 'works' | 'renewal';
+
+/**
+ * Signs a made up author in once. When a later sign-in works, the service also
+ * takes until the case answers to end the session at a sign-out.
  */
 async function stubSignIn(
   app: ElectronApplication,
-  renews: boolean,
+  later: LaterSignIn,
 ): Promise<void> {
-  await app.evaluate(({ ipcMain }, renews) => {
+  await app.evaluate(({ ipcMain }, later) => {
     const encode = (part: object) =>
       Buffer.from(JSON.stringify(part)).toString('base64');
     // The app renews a token one minute before it ends.
-    const lifetime = renews ? 63 : 3600;
+    const lifetime = later === 'renewal' ? 63 : 3600;
     const newToken = () =>
       [
         encode({ alg: 'none' }),
@@ -50,7 +56,7 @@ async function stubSignIn(
         '',
       ].join('.');
     let signedInBefore = false;
-    let renewals = 0;
+    let laterSignIns = 0;
 
     for (const channel of ['getSSOConfig', 'loginSSO', 'logoutSSO']) {
       ipcMain.removeHandler(`userSettingsApi:${channel}`);
@@ -60,9 +66,10 @@ async function stubSignIn(
     }));
     ipcMain.handle('userSettingsApi:loginSSO', () => {
       if (signedInBefore) {
-        if (!renews) throw new Error('Login cancelled');
-        renewals += 1;
-        process.env['TEST_RENEWALS'] = String(renewals);
+        if (later === 'cancelled') throw new Error('Login cancelled');
+        laterSignIns += 1;
+        process.env['TEST_LATER_SIGN_INS'] = String(laterSignIns);
+        if (later === 'works') return { access_token: newToken() };
         return new Promise((resolve) => {
           ipcMain.once('test:renew', () =>
             resolve({ access_token: newToken() }),
@@ -72,13 +79,20 @@ async function stubSignIn(
       signedInBefore = true;
       return { access_token: newToken() };
     });
-    ipcMain.handle('userSettingsApi:logoutSSO', () => undefined);
-  }, renews);
+    ipcMain.handle('userSettingsApi:logoutSSO', () => {
+      if (later !== 'works') return undefined;
+      return new Promise<void>((resolve) => {
+        ipcMain.once('test:signed-out', () => resolve());
+      });
+    });
+  }, later);
 }
 
-/** Counts how often the app has asked for a new token. */
-async function renewals(): Promise<number> {
-  const count = await electronApp?.evaluate(() => process.env['TEST_RENEWALS']);
+/** Counts how often the app has signed in again or asked for a new token. */
+async function laterSignIns(): Promise<number> {
+  const count = await electronApp?.evaluate(
+    () => process.env['TEST_LATER_SIGN_INS'],
+  );
   return Number(count ?? 0);
 }
 
@@ -98,7 +112,7 @@ function settingsMenu(window: Page) {
 }
 
 /** Opens the app with an author signed in. */
-async function openSignedIn(renews = false): Promise<Page> {
+async function openSignedIn(later: LaterSignIn = 'cancelled'): Promise<Page> {
   electronApp = await electron.launch({
     // The profile is thrown away, so the settings of this computer stay as they are.
     args: [
@@ -108,7 +122,7 @@ async function openSignedIn(renews = false): Promise<Page> {
     env: electronTestEnv(),
   });
   const window = await electronApp.firstWindow();
-  await stubSignIn(electronApp, renews);
+  await stubSignIn(electronApp, later);
   // The app asks for the session when it loads, so it loads again with the stub.
   await window.reload();
   // The closed settings menu stays in the page and offers Logout once signed in.
@@ -117,8 +131,8 @@ async function openSignedIn(renews = false): Promise<Page> {
 }
 
 /** Opens the app with an author signed in and an edit that is not saved. */
-async function openWithUnsavedEdit({ renews = false } = {}): Promise<Page> {
-  const window = await openSignedIn(renews);
+async function openWithUnsavedEdit(later?: LaterSignIn): Promise<Page> {
+  const window = await openSignedIn(later);
   await createRepo(window, 'e2e-sign-out', 'main', 'test', 'test@example.com');
   await selectFirstTreeNodeInDesigner(window);
   const saveButton = window.getByRole('button', {
@@ -196,6 +210,23 @@ test('a new project does not propose the author who signed out', async () => {
   expect(await proposedAuthor(window)).toBe('');
 });
 
+test('Logout signs nobody in again until Login is chosen', async () => {
+  const window = await openSignedIn('works');
+
+  await chooseSetting(window, 'Logout');
+  await expect(settingsMenu(window).getByText('Login')).toBeAttached();
+  expect(await proposedAuthor(window)).toBe('');
+  await electronApp?.evaluate(({ ipcMain }) => {
+    ipcMain.emit('test:signed-out');
+  });
+  expect(await proposedAuthor(window)).toBe('');
+  expect(await laterSignIns()).toBe(0);
+
+  await chooseSetting(window, 'Login');
+  await expect(settingsMenu(window).getByText('Logout')).toBeAttached();
+  expect(await proposedAuthor(window)).toBe('test author');
+});
+
 test('signing out keeps an unsaved edit, which can then be saved', async () => {
   const window = await openWithUnsavedEdit();
   const before = await slideEditor(window).allInnerTexts();
@@ -213,14 +244,14 @@ test('signing out keeps an unsaved edit, which can then be saved', async () => {
 });
 
 test('a renewed sign-in keeps an unsaved edit', async () => {
-  const window = await openWithUnsavedEdit({ renews: true });
+  const window = await openWithUnsavedEdit('renewal');
   const before = await slideEditor(window).allInnerTexts();
   expect(before).toHaveLength(1);
 
   // The app asks for the next token only after it has taken over this one.
-  await expect.poll(renewals).toBe(1);
+  await expect.poll(laterSignIns).toBe(1);
   await answerRenewal();
-  await expect.poll(renewals).toBe(2);
+  await expect.poll(laterSignIns).toBe(2);
 
   await expect(settingsMenu(window).getByText('Logout')).toBeAttached();
   expect(await slideEditor(window).allInnerTexts()).toEqual(before);

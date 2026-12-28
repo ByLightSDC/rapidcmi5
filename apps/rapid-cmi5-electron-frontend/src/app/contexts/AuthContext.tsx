@@ -14,6 +14,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from 'react';
 import { detectIsElectron } from '../utils/appType';
@@ -88,6 +89,10 @@ export default function Auth(props: AuthProps) {
   const [electronIsAuthenticated, setElectronIsAuthenticated] = useState(false);
   const [electronParsedUserToken, setElectronParsedUserToken] = useState<any>();
 
+  // Identifies the desktop session that a sign-in belongs to. It is empty after
+  // a sign-out until the person signs in again, and no earlier answer matches it.
+  const electronSession = useRef<object | undefined>({});
+
   // Web auth state (from Redux/Keycloak)
   const webAppToken = useSelector(authToken);
   const webAppIdToken = useSelector(authIdToken);
@@ -155,8 +160,10 @@ export default function Auth(props: AuthProps) {
   // Login for the web app is taken care of through another library
   const login = useCallback(async () => {
     if (isElectron) {
+      const session = (electronSession.current ??= {});
       try {
         const tokenResponse = await window.userSettingsApi.loginSSO();
+        if (electronSession.current !== session) return;
         processTokenResponse(tokenResponse);
         toaster({
           message: 'SSO Login Success',
@@ -164,6 +171,7 @@ export default function Auth(props: AuthProps) {
           autoHideDuration: 4,
         });
       } catch (err: any) {
+        if (electronSession.current !== session) return;
         setElectronError({ error: err?.message ?? String(err), id: '0' });
         setElectronIsAuthenticated(false);
         toaster({
@@ -179,6 +187,7 @@ export default function Auth(props: AuthProps) {
 
   const logout = useCallback(() => {
     if (isElectron) {
+      electronSession.current = undefined;
       clearElectronAuth();
       window.userSettingsApi.logoutSSO();
     } else {
@@ -202,6 +211,8 @@ export default function Auth(props: AuthProps) {
     };
 
     if (!isElectron || !ssoConfig?.ssoEnabled) return;
+    // Who signed out signs in again only by choice.
+    if (!electronSession.current) return;
 
     const needsLogin = () => {
       if (!electronToken) return true;
@@ -234,11 +245,14 @@ export default function Auth(props: AuthProps) {
       if (expiresInMs <= 0) return;
 
       const refreshIn = Math.max(expiresInMs - 60_000, 0);
+      const session = electronSession.current;
       const timeout = setTimeout(async () => {
         try {
           const tokenResponse = await window.userSettingsApi.loginSSO(true);
+          if (electronSession.current !== session) return;
           processTokenResponse(tokenResponse);
         } catch (err) {
+          if (electronSession.current !== session) return;
           throw Error(`SSO Login Failed ${err}`);
         }
       }, refreshIn);

@@ -49,7 +49,10 @@ const typed = { authorName: 'Pen Name', authorEmail: 'pen@example.com' };
 
 /** The desktop process keeps the general Git default and signs people in. */
 let stored = { authorName: '', authorEmail: '' };
-let person: string | undefined;
+let person: string;
+/** How the desktop process answers a sign-in and a sign-out. */
+let answerSignIn: () => Promise<{ access_token: string }>;
+let answerSignOut: () => Promise<void>;
 let session: React.ContextType<typeof AuthContext>;
 
 function Session() {
@@ -59,9 +62,21 @@ function Session() {
 
 const encode = (part: object) => btoa(JSON.stringify(part));
 
+/** A token for the person, which the app renews one minute before its end. */
+function tokenFor(name: string, lifetime = 3600) {
+  const claims = {
+    name,
+    email: `${name.split(' ')[0]}@example.com`,
+    exp: Date.now() / 1000 + lifetime,
+  };
+  return { access_token: `${encode({})}.${encode(claims)}.` };
+}
+
 beforeEach(async () => {
   stored = { authorName: '', authorEmail: '' };
   person = 'Ann Author';
+  answerSignIn = async () => tokenFor(person);
+  answerSignOut = async () => undefined;
   Object.defineProperty(window, 'fsApi', { configurable: true, value: {} });
   Object.defineProperty(window, 'userSettingsApi', {
     configurable: true,
@@ -73,16 +88,8 @@ beforeEach(async () => {
       getGitCredentials: async () => undefined,
       getSSOConfig: async () => ({ ssoEnabled: true }),
       listCerts: async () => [],
-      loginSSO: async () => {
-        if (!person) throw new Error('Login cancelled');
-        const claims = {
-          name: person,
-          email: `${person.split(' ')[0]}@example.com`,
-          exp: Date.now() / 1000 + 3600,
-        };
-        return { access_token: `${encode({})}.${encode(claims)}.` };
-      },
-      logoutSSO: async () => undefined,
+      loginSSO: () => answerSignIn(),
+      logoutSSO: () => answerSignOut(),
     },
   });
   const store = configureStore({
@@ -125,9 +132,26 @@ function expectDefaults(author: typeof stored, apiUser?: string) {
 }
 
 async function signOut() {
-  person = undefined;
   await act(async () => session.logout());
   expect(session.isAuthenticated).toBe(false);
+}
+
+/** Signs Ann in with a token that is renewed at once, and holds the answer. */
+async function startRenewal() {
+  let resolve: (token: { access_token: string }) => void = () => undefined;
+  let reject: (error: Error) => void = () => undefined;
+  const held = new Promise<{ access_token: string }>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  const asked = jest.fn(() => held);
+  answerSignIn = async () => {
+    answerSignIn = asked;
+    return tokenFor('Ann Author', 60);
+  };
+  await act(async () => session.login());
+  await waitFor(() => expect(asked).toHaveBeenCalled());
+  return { resolve, reject };
 }
 
 const createProject = (author: typeof stored) =>
@@ -138,6 +162,44 @@ const nobody = { authorName: '', authorEmail: '' };
 it('names nobody as the author after a sign-out', async () => {
   await signOut();
   expectDefaults(nobody);
+});
+
+it('stays signed out while the service has not ended the session yet', async () => {
+  answerSignOut = () => new Promise(() => undefined);
+  await signOut();
+  expectDefaults(nobody);
+});
+
+it.each(['succeeds', 'fails'])(
+  'stays signed out when a renewal from before %s',
+  async (result) => {
+    const renewal = await startRenewal();
+    await signOut();
+
+    await act(async () =>
+      result === 'succeeds'
+        ? renewal.resolve(tokenFor('Ann Author'))
+        : renewal.reject(new Error('The service does not answer')),
+    );
+
+    expect(session.isAuthenticated).toBe(false);
+    expect(session.authError).toBeUndefined();
+    expectDefaults(nobody);
+  },
+);
+
+it('keeps the next person when an earlier renewal is answered', async () => {
+  const renewal = await startRenewal();
+  await signOut();
+  answerSignIn = async () => tokenFor('Ben Builder');
+  await act(async () => session.login());
+
+  await act(async () => renewal.resolve(tokenFor('Ann Author')));
+
+  expectDefaults(
+    { authorName: 'ben builder', authorEmail: 'ben@example.com' },
+    'ben@example.com',
+  );
 });
 
 it('names the next person who signs in', async () => {
