@@ -308,7 +308,9 @@ function GitAccounts({ isDesktop }: { isDesktop: boolean }) {
       ? [
           {
             origin: null,
-            text: 'A saved token has no server yet. Choose the server it belongs to.',
+            text: keptAfterRestart
+              ? 'A saved token has no server yet. Choose the server it belongs to.'
+              : 'A saved token has no server yet. The server you choose is used until the app closes.',
             detail: undefined,
             action: 'Choose server',
             task: { kind: 'bind' } as const,
@@ -415,7 +417,11 @@ function GitAccounts({ isDesktop }: { isDesktop: boolean }) {
       {task && (
         <GitAccountDialog
           task={task}
-          consent={storageText(isDesktop, keptAfterRestart)}
+          consent={
+            task.kind === 'bind' && !keptAfterRestart
+              ? 'This computer has no secure storage, so this server is used until the app closes. The token stays saved as it is.'
+              : storageText(isDesktop, keptAfterRestart)
+          }
           onClose={() => setTask(undefined)}
           onSaved={(origin) => {
             setTask(undefined);

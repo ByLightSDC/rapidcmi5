@@ -132,6 +132,7 @@ export function saveGitAccount(value: unknown): SavedGitAccounts {
 function keepGitAccount(
   origin: string,
   credentials: Credentials,
+  /** What is stored in the same write, once the sign-in itself is stored. */
   alsoStore: { gitCredentials?: null } = {},
 ) {
   const { [origin]: _replaced, ...others } = store.get('gitAccounts') ?? {};
@@ -145,12 +146,16 @@ function keepGitAccount(
     });
     sessionAccounts.delete(origin);
   } else {
-    store.set({ ...alsoStore, gitAccounts: others });
+    store.set({ gitAccounts: others });
     sessionAccounts.set(origin, credentials);
   }
 }
 
-/** Gives the sign-in of an earlier version to the server that the author names. */
+/**
+ * Gives the sign-in of an earlier version to the server that the author names.
+ * Where it cannot be stored for that server, it stays saved as it is and the
+ * author names the server again after the next start.
+ */
 export function bindGitAccount(server: unknown): SavedGitAccounts {
   const old = store.get('gitCredentials');
   const credentials = old ? decryptCredentials(old) : null;

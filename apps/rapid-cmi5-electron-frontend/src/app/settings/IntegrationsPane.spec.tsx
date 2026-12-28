@@ -614,6 +614,21 @@ describe('a Git account on the desktop', () => {
     expect(host().userAuth?.gitAccounts).toEqual([account]);
     expect(screen.queryByText(/has no server yet/)).toBeNull();
   });
+
+  it('of an earlier version says when its server is for the session only', async () => {
+    const { data } = createDesktop();
+    Object.assign(data, { hasOld: true, keptAfterRestart: false });
+    await start();
+    expect(
+      screen.getByText(/The server you choose is used until the app closes/),
+    ).toBeInTheDocument();
+    await press('Choose server');
+    const dialog = screen.getByRole('dialog', { name: 'Choose server' });
+    expect(dialog).toHaveTextContent(
+      /no secure storage, so this server is used until the app closes\. The token stays saved as it is/,
+    );
+    expect(dialog).not.toHaveTextContent(/are gone/);
+  });
 });
 
 describe('the desktop sign-in', () => {
