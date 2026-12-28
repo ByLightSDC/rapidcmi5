@@ -10,7 +10,6 @@ import {
 } from '../../../../../state/store/repoManagerReducer';
 import { RootState, AppDispatch } from '../../../../../state/store/store';
 import { useAskBeforeUnload } from '../../../../../services/storage/useAskBeforeUnload';
-import { courseReadError } from '../../../../../state/store/courseBuilderReducer';
 import { useFileStep } from '../../../../../app/leaveStep';
 import { registerUnsavedText } from '../../../../../services/storage/unsavedText';
 import { ButtonModalCancelUi } from '@rapid-cmi5/ui';
@@ -34,6 +33,9 @@ export default function ViewFile() {
 }
 
 function OpenFile({ fileState }: Pick<RepoState, 'fileState'>) {
+  const isChangingFiles = useSelector(
+    (state: RootState) => state.courseBuilder.isChangingFiles,
+  );
   const { handleUpdateFile } = useContext(GitContext);
 
   const dispatch = useDispatch<AppDispatch>();
@@ -43,10 +45,11 @@ function OpenFile({ fileState }: Pick<RepoState, 'fileState'>) {
   );
 
   const ask = useFileStep();
-  const readError = useSelector(courseReadError);
   const { selectedFile, fileContent, fileType } = fileState;
   const [draft, setDraft] = useState<string>();
   const saved = typeof fileContent === 'string' ? fileContent : '';
+  // A text that is in the file is not a draft, also when a step after its save failed.
+  if (draft === saved) setDraft(undefined);
   const editorContent = draft ?? saved;
   const isSavable = draft !== undefined;
   const [numberOfErrors, setNumberOfErrors] = useState(0);
@@ -129,25 +132,11 @@ function OpenFile({ fileState }: Pick<RepoState, 'fileState'>) {
       isUnsaved: () => isSavable,
       texts: () => [{ name: selectedFile, text: editorContent, isOpen: true }],
       file: {
-        savedMessage: editorContent === saved ? readError : undefined,
         discard: () => setDraft(undefined),
-        save: async () => {
-          await handleUpdateFile(selectedFile, editorContent);
-          setDraft((current) =>
-            current === editorContent ? undefined : current,
-          );
-        },
+        save: () => handleUpdateFile(selectedFile, editorContent),
       },
     });
-  }, [
-    editorContent,
-    fileType,
-    handleUpdateFile,
-    isSavable,
-    readError,
-    saved,
-    selectedFile,
-  ]);
+  }, [editorContent, fileType, handleUpdateFile, isSavable, selectedFile]);
 
   const handleCancel = async () => {
     if (!(await ask('navigate'))) return;
@@ -239,9 +228,11 @@ function OpenFile({ fileState }: Pick<RepoState, 'fileState'>) {
                 setMonacoRef(monacoInstance);
                 decorationsRef.current = editor.createDecorationsCollection([]);
               }}
+              options={{ readOnly: isChangingFiles }}
               onChange={(newContent: string | undefined) => {
-                const content = newContent ?? '';
-                setDraft(content === saved ? undefined : content);
+                // A text that is replaced while read-only is reported as typed.
+                if (isChangingFiles) return;
+                setDraft(newContent ?? '');
               }}
             />
           </Box>

@@ -525,9 +525,213 @@ describe('with a remote', () => {
   it('pushes the edit when Commit and Push are both chosen', async () => {
     const dialog = await openSaveDialog();
     await click(within(dialog).getByRole('button', { name: 'Save' }));
-    expect(await outcome()).toBe('Files Saved & Pushed to Remote');
+    expect(await outcome()).toBe('Files Saved, Committed & Pushed to Remote');
     expect(await remoteHead()).toBe(await head());
     expect(await pushed()).toBe(draft);
+  });
+
+  it('names the saved files before the steps skipped after a staging refusal', async () => {
+    const before = await remoteHead();
+    const dialog = await openSaveDialog();
+    const write = disk.promises.writeFile.bind(disk.promises);
+    jest
+      .spyOn(disk.promises, 'writeFile')
+      .mockImplementation(async (...args) => {
+        if (args[0] === gitdir + '/index') throw new Error('Write denied');
+        return write(...args);
+      });
+    await click(within(dialog).getByRole('button', { name: 'Save' }));
+    const alert = await within(dialog).findByRole(
+      'alert',
+      {},
+      { timeout: 5000 },
+    );
+    expect(written()).toBe(draft);
+    expect(await head()).toBe(before);
+    expect(await remoteHead()).toBe(before);
+    expect(alert.textContent).toMatch(
+      /^Your files are saved, but not staged in Git.*Commit did not run.*Push did not run/i,
+    );
+  });
+
+  it('keeps the save and tells the author that a refused commit stopped the push', async () => {
+    const before = await remoteHead();
+    const dialog = await openSaveDialog();
+    const write = disk.promises.writeFile.bind(disk.promises);
+    jest
+      .spyOn(disk.promises, 'writeFile')
+      .mockImplementation(async (...args) => {
+        if (args[0] === gitdir + '/refs/heads/main')
+          throw new Error('Write denied');
+        return write(...args);
+      });
+    await click(within(dialog).getByRole('button', { name: 'Save' }));
+    const alert = await within(dialog).findByRole(
+      'alert',
+      {},
+      { timeout: 5000 },
+    );
+    expect(written()).toBe(draft);
+    expect(await head()).toBe(before);
+    expect(await remoteHead()).toBe(before);
+    expect(alert.textContent).toMatch(
+      /saved and staged.*confirm the commit.*push did not run/i,
+    );
+  });
+
+  it('names the completed work when the remote refuses a push', async () => {
+    const before = await remoteHead();
+    Object.defineProperty(globalThis, 'fetch', {
+      configurable: true,
+      value: async (url: string) => ({
+        ...(await remoteFetch(url)),
+        status: 403,
+        statusText: 'Forbidden',
+      }),
+    });
+    const dialog = await openSaveDialog();
+    await click(within(dialog).getByRole('button', { name: 'Save' }));
+    const alert = await within(dialog).findByRole(
+      'alert',
+      {},
+      { timeout: 5000 },
+    );
+    expect(await committed()).toBe(draft);
+    expect(await remoteHead()).toBe(before);
+    expect(alert.textContent).toMatch(
+      /saved and committed locally.*authorization has failed/i,
+    );
+  });
+
+  it('reports delivery when only the local tracking write fails', async () => {
+    const before = await remoteHead();
+    const dialog = await openSaveDialog();
+    const write = disk.promises.writeFile.bind(disk.promises);
+    jest
+      .spyOn(disk.promises, 'writeFile')
+      .mockImplementation(async (...args) => {
+        if (args[0] === gitdir + '/refs/remotes/origin/main')
+          throw new Error('Write denied');
+        return write(...args);
+      });
+    await click(within(dialog).getByRole('button', { name: 'Save' }));
+    await screen.findByText(/Pushed.*couldn't check/i, {}, { timeout: 5000 });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), {
+      timeout: 5000,
+    });
+    expect(await pushed()).toBe(draft);
+    expect(
+      await git.resolveRef({
+        fs: disk,
+        gitdir,
+        ref: 'refs/remotes/origin/main',
+      }),
+    ).toBe(before);
+    expect(gitView.readProjectFacts().unpushed.kind).toBe('unknown');
+    const receipt = gitView.readProjectFacts().pushed;
+    expect(receipt).toMatchObject({ kind: 'known', value: true });
+    await act(() => gitView.handleReadStatus());
+    expect(gitView.readProjectFacts().pushed).toEqual(receipt);
+  });
+
+  it('keeps the times of the save and push when status is checked again', async () => {
+    const dialog = await openSaveDialog();
+    expect(gitView.readProjectFacts().unsaved).toMatchObject({ value: true });
+    await click(within(dialog).getByRole('button', { name: 'Save' }));
+    await outcome();
+    const facts = gitView.readProjectFacts();
+    expect(facts).toMatchObject({
+      saved: {
+        kind: 'known',
+        value: { project: 'sandbox', storage: 'browser' },
+        at: expect.any(Number),
+      },
+      committed: { kind: 'known', value: await head() },
+      unpushed: { kind: 'known', value: 0 },
+      pushed: { kind: 'known', value: true, at: expect.any(Number) },
+    });
+    await act(() => gitView.handleReadStatus());
+    expect(gitView.readProjectFacts().pushed).toEqual(facts.pushed);
+    expect(gitView.readProjectFacts().saved).toEqual(facts.saved);
+  });
+
+  it('keeps the commit and names it when the network goes away', async () => {
+    const before = await remoteHead();
+    Object.defineProperty(globalThis, 'fetch', {
+      configurable: true,
+      value: async () => {
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    const dialog = await openSaveDialog();
+    await click(within(dialog).getByRole('button', { name: 'Save' }));
+    const alert = await within(dialog).findByRole(
+      'alert',
+      {},
+      { timeout: 5000 },
+    );
+    expect(await committed()).toBe(draft);
+    expect(await remoteHead()).toBe(before);
+    expect(alert.textContent).toMatch(
+      /saved and committed locally.*couldn't confirm.*push/i,
+    );
+  });
+
+  it('pushes again after the connection was cut behind an accepted push', async () => {
+    Object.defineProperty(globalThis, 'fetch', {
+      configurable: true,
+      value: async (url: string, init: { body?: Uint8Array }) => {
+        const reply = await remoteFetch(url, init);
+        if (init.body) throw new TypeError('Failed to fetch');
+        return reply;
+      },
+    });
+    const dialog = await openSaveDialog();
+    await click(within(dialog).getByRole('button', { name: 'Save' }));
+    const alert = await within(dialog).findByRole(
+      'alert',
+      {},
+      { timeout: 5000 },
+    );
+    expect(await pushed()).toBe(draft);
+    expect(alert.textContent).toMatch(
+      /saved and committed locally.*couldn't confirm the push/i,
+    );
+    expect(gitView.unpushedCommits).toBe(1);
+    expect(gitView.canPush).toBe(true);
+
+    Object.defineProperty(globalThis, 'fetch', {
+      configurable: true,
+      value: remoteFetch,
+    });
+    await act(() =>
+      gitView.handlePushRepo({
+        repoUsername: 'author',
+        repoPassword: 'token',
+        force: false,
+      }),
+    );
+    expect(await remoteHead()).toBe(await head());
+    expect(gitView.unpushedCommits).toBe(0);
+  });
+
+  it('reports the push even if the next status read fails', async () => {
+    Object.defineProperty(globalThis, 'fetch', {
+      configurable: true,
+      value: async (url: string, init: { body?: Uint8Array }) => {
+        const reply = await remoteFetch(url, init);
+        if (init.body) disk.writeFileSync(gitdir + '/index', 'broken');
+        return reply;
+      },
+    });
+    const dialog = await openSaveDialog();
+    await click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(gitView.isStatusStale).toBe(true), {
+      timeout: 5000,
+    });
+    expect(await pushed()).toBe(draft);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText(/Pushed.*couldn't check/i)).toBeTruthy();
   });
 
   describe('when only Push to Remote is chosen', () => {
@@ -546,9 +750,31 @@ describe('with a remote', () => {
       expect(await pushed()).toBe(original);
     });
 
-    // The author is told that edits were pushed that never left the browser.
-    it.failing('says that the edits stayed local', () => {
-      expect(message).toBe('Files Saved Locally');
+    it('says that the edits stayed local', () => {
+      expect(message).toBe(
+        'Files Saved Locally. Only earlier commits were pushed. These edits are not committed',
+      );
     });
   });
+});
+
+it('reports an unreadable comparison and recovers without changing the local commit', async () => {
+  await createProject(true);
+  const file = gitdir + '/refs/remotes/origin/main';
+  const before = await remoteHead();
+  disk.writeFileSync(file, 'broken');
+  await act(() => gitView.handleReadStatus());
+  expect(gitView.unpushedCommits).toBeNull();
+  expect(gitView.checkError).toMatch(/remote branch could not be read/);
+  expect(gitView.readProjectFacts()).toMatchObject({
+    committed: { kind: 'known', value: before },
+    unpushed: { kind: 'unknown' },
+    pushed: { kind: 'unknown' },
+  });
+  disk.writeFileSync(file, before + '\n');
+  await act(() => gitView.handleReadStatus());
+  expect(gitView.unpushedCommits).toBe(0);
+  expect(gitView.checkError).toBeNull();
+  expect(gitView.readProjectFacts().pushed.kind).toBe('unknown');
+  expect(await head()).toBe(before);
 });

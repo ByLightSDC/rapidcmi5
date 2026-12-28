@@ -1,10 +1,16 @@
-import { useContext } from 'react';
-import { useSelector } from 'react-redux';
+import { useContext, useRef } from 'react';
+import { useSelector, useStore } from 'react-redux';
 import type { CourseData } from '@rapid-cmi5/cmi5-build-common';
 
 import { GitContext } from '../state/session/GitContext';
 import { RC5Context } from '../state/course/RC5Context';
-import { currentCourse } from '../state/store/courseBuilderReducer';
+import {
+  courseRevision,
+  currentCourse,
+  openSlidePath,
+} from '../state/store/courseBuilderReducer';
+import type { RootState } from '../state/store/store';
+import { slideChangedMessage } from '../services/course/messages';
 import { AuthorError } from '../services/course/authorError';
 import { useElectronEvent } from './useElectronEvents';
 import {
@@ -36,6 +42,18 @@ export const ElectronEventsBridge = () => {
   const currentCourseName = useSelector(currentCourse);
   const repoAccessObject = useSelector(currentRepoAccessObjectSel);
   const fsInstance = getFsInstance();
+  const store = useStore<RootState>();
+
+  // The slide that the assistant has read, as it is identified in the store.
+  const slideRead = useRef<string | null>(null);
+  const slideNow = () => {
+    const state = store.getState();
+    return JSON.stringify([
+      courseRevision(state),
+      currentCourse(state),
+      openSlidePath(state),
+    ]);
+  };
 
   const sendError = (
     channel: string,
@@ -127,6 +145,7 @@ export const ElectronEventsBridge = () => {
             noEditorMessage(),
           );
         }
+        slideRead.current = slideNow();
         window.electronEvents?.send('slide:readCurrent:done', {
           requestId: data.requestId,
           ok: true,
@@ -166,6 +185,11 @@ export const ElectronEventsBridge = () => {
             data.requestId,
             noEditorMessage(),
           );
+        }
+
+        // An answer to an older text would replace what is there now.
+        if (slideRead.current !== null && slideRead.current !== slideNow()) {
+          throw new AuthorError(slideChangedMessage);
         }
 
         const saved = saveMarkdownToCurrentSlide(data.markdown);

@@ -15,9 +15,15 @@ import {
 
 import {
   applyIncoming,
+  readGitFacts,
+  pushBranch,
+  pushRefusal,
   commitStaged,
   fetchIncoming,
+  findConflicts,
   finishMerge,
+  markUnmerged,
+  markUnmergedFile,
   GitRefusedError,
   type MergeOutcome,
   type Incoming,
@@ -671,7 +677,8 @@ export class ElectronFsHandler {
         if (n) childItems.push(n);
       }
     } catch (error: any) {
-      if (followLinks) throw error;
+      // Without this, a file that could not be read looks like a deleted one.
+      if (getContents) throw error;
       // Only log unexpected errors (ENOENT is expected when checking if directories exist)
       if (error?.code !== 'ENOENT') {
         console.error(`Error reading directory: ${dir}`, error);
@@ -842,8 +849,11 @@ export class ElectronFsHandler {
   async getStatus(p: string): Promise<any[]> {
     // Reading the status must not write the index, so its stat cache is left
     // as it is.
-    return this.withProjectPath(p, 'read status for', (dir) =>
-      git.statusMatrix({ fs: this.gitFs, dir, refresh: false }),
+    return this.withProjectPath(p, 'read status for', async (dir) =>
+      markUnmerged(
+        this.pullProject(dir),
+        await git.statusMatrix({ fs: this.gitFs, dir, refresh: false }),
+      ),
     );
   }
 
@@ -853,14 +863,9 @@ export class ElectronFsHandler {
     await git.init({ fs: this.gitFs, dir: fullPath, defaultBranch });
   }
 
-  async gitResolveRef(p: string, branch: string) {
-    const fullPath = await this.getFullPath(p);
-
-    return await git.resolveRef({
-      fs,
-      dir: fullPath,
-      ref: `refs/remotes/origin/${branch}`,
-    });
+  async gitFacts(p: string) {
+    assertTexts(p);
+    return readGitFacts(this.pullProject(await this.getGitProjectPath(p)));
   }
 
   async gitLog(p: string): Promise<any[]> {
@@ -913,10 +918,8 @@ export class ElectronFsHandler {
     const fullPath = await this.getGitProjectPath(p);
 
     try {
-      await git.push({
-        fs: this.gitFs,
+      return await pushBranch(this.pullProject(fullPath), {
         http,
-        dir: fullPath,
         onAuth: () => ({ username, password }),
       });
     } catch (error: any) {
@@ -933,7 +936,7 @@ export class ElectronFsHandler {
 
       if (error?.message === 'Failed to fetch') {
         throw Error(
-          'Push failed because it could not reach the remote URL. Please check that your network connection is stable and that the remote URL is correct.',
+          "Couldn't confirm the push. Check the network connection and the remote URL.",
         );
       }
 
@@ -945,7 +948,12 @@ export class ElectronFsHandler {
         throw Error(AuthorizationErrorMessage);
       }
 
-      throw error;
+      if (error instanceof git.Errors.GitPushError)
+        throw Error(pushRefusal(error.data.result));
+      if (error instanceof GitRefusedError) throw error;
+      throw Error(
+        "Couldn't confirm the push. Check the network connection and the remote before trying again.",
+      );
     }
   }
 
@@ -1021,6 +1029,12 @@ export class ElectronFsHandler {
     return (await readOpenMerge(project)).length > 0;
   }
 
+  /** The files that have to be fixed and staged before a merge is finished. */
+  async findUnresolved(p: string): Promise<string[]> {
+    const project = this.pullProject(await this.getGitProjectPath(p));
+    return findConflicts(project, () => this.getStatus(p));
+  }
+
   /** Commits the merge that a pull left open. */
   async completeMerge(
     p: string,
@@ -1059,8 +1073,12 @@ export class ElectronFsHandler {
   }
 
   async gitResolveFile(p: string, filepath: string) {
-    return this.withProjectPath(p, 'read file status for', (dir) =>
-      git.status({ fs, dir, filepath, refresh: false }),
+    return this.withProjectPath(p, 'read file status for', async (dir) =>
+      markUnmergedFile(
+        this.pullProject(dir),
+        filepath,
+        await git.status({ fs, dir, filepath, refresh: false }),
+      ),
     );
   }
 

@@ -15,10 +15,10 @@ export interface UnsavedTextSource {
   isUnsaved: () => boolean;
   /** The text of the open document and of every other changed one. */
   texts: () => UnsavedText[];
+  /** What can be done with the text of a file that is open in Course Files. */
   file?: {
     save: () => Promise<void>;
     discard: () => void;
-    savedMessage?: string;
   };
 }
 
@@ -36,6 +36,10 @@ export const hasUnsavedText = () =>
 
 export const unsavedFile = () =>
   [...sources].find((source) => source.file && source.isUnsaved())?.file;
+
+/** Tells whether the course in the editor has text that is not in its files. */
+export const hasUnsavedSlides = () =>
+  [...sources].some((source) => !source.file && source.isUnsaved());
 
 const readTexts = () => [...sources].flatMap((source) => source.texts());
 

@@ -40,7 +40,8 @@ export const NavViewMenu = ({
 }) => {
   const dispatch = useDispatch();
   const viewMode = useSelector(currentViewMode);
-  const { isRepoConnectedToRemote, unpushedCommits } = useContext(GitContext);
+  const { isRepoConnectedToRemote, noPushConfirmed, unpushedCommits } =
+    useContext(GitContext);
   const leave = useLeaveStep();
   const [isToggleTooltipShowing, setIsToggleTooltipShowing] = useState(false);
   const theme = useTheme();
@@ -84,6 +85,10 @@ export const NavViewMenu = ({
    * Indicates files changed, files staged, and unpushed commits
    */
   const gitBadgeIndicator = useMemo(() => {
+    const count = noPushConfirmed ? '↑' : unpushedCommits;
+    if (isRepoConnectedToRemote === null || count === null) {
+      return <Typography aria-label="Couldn't check Git status">?</Typography>;
+    }
     if (!isRepoConnectedToRemote) {
       return null;
     }
@@ -93,7 +98,7 @@ export const NavViewMenu = ({
         direction="column"
         sx={{ position: 'absolute', right: -10, top: -4 }}
       >
-        {unpushedCommits > 0 && (
+        {count !== 0 && (
           <Box
             sx={{
               backgroundColor: 'primary.main',
@@ -108,13 +113,13 @@ export const NavViewMenu = ({
                 fontSize: '12px',
               }}
             >
-              {unpushedCommits > 99 ? '99+' : unpushedCommits}
+              {Number(count) > 99 ? '99+' : count}
             </Typography>
           </Box>
         )}
       </Stack>
     );
-  }, [isRepoConnectedToRemote, unpushedCommits]);
+  }, [isRepoConnectedToRemote, noPushConfirmed, unpushedCommits]);
 
   /**
    * Ensure tooltip is hiding before transition starts
@@ -214,9 +219,13 @@ export const NavViewMenu = ({
             arrow
             placement="right"
             title={
-              isRepoConnectedToRemote
-                ? 'Version Control'
-                : 'No remote repository configured. Click the settings ⚙️ icon to add a remote.'
+              noPushConfirmed
+                ? 'Version Control. No push confirmed yet.'
+                : isRepoConnectedToRemote === null || unpushedCommits === null
+                  ? "Couldn't check Git status. Open Version Control to try again."
+                  : isRepoConnectedToRemote
+                    ? 'Version Control'
+                    : 'No remote repository configured. Click the settings ⚙️ icon to add a remote.'
             }
           >
             <Stack direction="row">
@@ -228,7 +237,7 @@ export const NavViewMenu = ({
                 />
                 {viewMode !== ViewModeEnum.GitEditor && gitBadgeIndicator}
               </Box>
-              {!isRepoConnectedToRemote && (
+              {isRepoConnectedToRemote === false && (
                 <TriangleAlert
                   color={palette.warning.main}
                   size={9}

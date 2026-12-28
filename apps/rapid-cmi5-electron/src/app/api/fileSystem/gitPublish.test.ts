@@ -341,7 +341,7 @@ describe('an index that cannot be read', () => {
 /** The refusal of a change while a lock is on the project's Git data. */
 const heldBy = (file: string) =>
   expect.objectContaining({
-    message: `Another Git program is working on this project, or an interrupted save left its lock, ${file}. Wait for Git to finish and try again. If the lock is still there, close every program that uses Git in this project, delete that file and try again.`,
+    message: `Another Git program is working on this project, or an interrupted save left its lock, ${file}. Wait for Git to finish and try again.`,
     reason: 'gitHeld',
     file,
   });
@@ -1004,6 +1004,64 @@ describe('pulling on desktop', () => {
     });
   });
 
+  it('gives the reason of the remote for a refused push', async () => {
+    await write(slide, savedText);
+    await handler.gitAdd(project, slide);
+    await commit();
+
+    expect(
+      await failureOf(() => handler.pushRepo(project, '', '')),
+    ).toMatchObject({
+      message: 'The remote refused the push: branch is currently checked out',
+    });
+  });
+
+  it.each([
+    [
+      'the reason of a hook',
+      'unpack ok',
+      'Changes to this branch need a review.',
+      'The remote refused the push: Changes to this branch need a review.',
+    ],
+    [
+      'a reason without its credentials',
+      'unpack ok',
+      'See https://ann:hidden@example.com/a?access_token=hidden with Bearer hidden',
+      'The remote refused the push: See https://example.com/a with Bearer [removed]',
+    ],
+    [
+      'no text of a failed unpack',
+      'unpack https://ann:hidden@example.com/a?access_token=hidden Bearer hidden',
+      '',
+      'The remote refused the push.',
+    ],
+  ])('shows %s', async (_name, unpack, reason, message) => {
+    await write(slide, savedText);
+    await handler.gitAdd(project, slide);
+    await commit();
+    const line = (text: string) =>
+      (Buffer.byteLength(text) + 4).toString(16).padStart(4, '0') + text;
+    const report = [unpack, ...(reason ? [`ng refs/heads/work ${reason}`] : [])]
+      .map((text) => line(`${text}\n`))
+      .join('');
+    const answer = Buffer.from(`${line(`\u0001${report}0000`)}0000`);
+    mockRequest = async (request) => {
+      const reply = await serveRemote(request);
+      return request.body
+        ? {
+            ...reply,
+            body: (async function* () {
+              yield new Uint8Array(answer);
+            })(),
+          }
+        : reply;
+    };
+
+    expect(
+      await failureOf(() => handler.pushRepo(project, '', '')),
+    ).toMatchObject({ message });
+  });
+
   describe('a branch that is only behind', () => {
     let remoteTip: string;
 
@@ -1154,6 +1212,41 @@ describe('pulling on desktop', () => {
     ]);
   });
 
+  it('does not wait for a file that the author deletes again after the pull', async () => {
+    const extra = 'extra.md';
+    commitRemote(extra, 'Base');
+    expect(await pull()).toEqual({ status: 'pulled' });
+    commitRemote(extra, 'Remote text');
+    fs.unlinkSync(path.join(dir, extra));
+    await handler.gitRemove(project, extra);
+    await commit();
+    expect(await pull(true)).toMatchObject({ status: 'conflicts' });
+    expect(await handler.findUnresolved(project)).toEqual([extra]);
+
+    fs.unlinkSync(path.join(dir, extra));
+
+    expect(await handler.findUnresolved(project)).toEqual([]);
+  });
+
+  it('shows a file that both sides added as changed until it is staged', async () => {
+    const added = 'added.md';
+    const rowOf = async () =>
+      (await handler.getStatus(project)).find(([file]) => file === added);
+    commitRemote(added, 'Remote text');
+    await write(added, savedText);
+    await handler.gitAdd(project, added);
+    await commit();
+    expect(await pull(true)).toMatchObject({ status: 'conflicts' });
+    await write(added, savedText);
+
+    expect(await rowOf()).toEqual([added, 1, 1, 3]);
+    expect(await handler.gitResolveFile(project, added)).toBe('*unmodified');
+
+    await handler.gitAdd(project, added);
+    expect(await rowOf()).toEqual([added, 1, 1, 1]);
+    expect(await handler.gitResolveFile(project, added)).toBe('unmodified');
+  });
+
   describe('that stops at a conflict', () => {
     let own: string;
     let merged: string;
@@ -1174,6 +1267,39 @@ describe('pulling on desktop', () => {
       own = await branchTip();
       expect(await pull(true)).toEqual({ status: 'conflicts', files: [slide] });
     });
+
+    it.each([
+      ['with its conflict', undefined],
+      ['with the text from before both changes', 'The first text'],
+    ])('waits for a file %s until it is staged', async (_name, text) => {
+      if (text) await write(slide, text);
+      expect(await handler.findUnresolved(project)).toEqual([slide]);
+      expect(await finish()).toMatchObject({ files: [slide] });
+      await handler.gitAdd(project, slide);
+      expect(await handler.findUnresolved(project)).toEqual([]);
+      expect(await finish()).toEqual({ status: 'merged' });
+      await write(slide, 'A later text');
+      expect(await handler.findUnresolved(project)).toEqual([]);
+    });
+
+    it('still names the file when nothing notes the merge', async () => {
+      fs.unlinkSync(path.join(gitdir, 'MERGE_HEAD'));
+
+      expect(await handler.findUnresolved(project)).toEqual([slide]);
+      await resolve();
+      expect(await handler.findUnresolved(project)).toEqual([]);
+    });
+
+    it.each(['MERGE_HEAD', 'index'])(
+      'names no file when %s cannot be read',
+      async (name) => {
+        const file = path.join(gitdir, name);
+        fs.unlinkSync(file);
+        fs.mkdirSync(file);
+
+        await expect(handler.findUnresolved(project)).rejects.toThrow();
+      },
+    );
 
     it('joins the two commits that were merged', async () => {
       await resolve();

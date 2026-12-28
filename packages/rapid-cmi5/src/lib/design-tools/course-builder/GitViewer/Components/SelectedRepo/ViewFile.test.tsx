@@ -1,0 +1,159 @@
+import { useContext } from 'react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { createTheme, ThemeProvider } from '@mui/material';
+import { configureStore } from '@reduxjs/toolkit';
+
+import { Provider } from 'react-redux';
+
+import { FileStepProvider } from '../../../../../app/leaveStep';
+import {
+  runFilesChange,
+  runUpload,
+} from '../../../../../services/course/exclusiveSave';
+import { filesChangingMessage } from '../../../../../services/course/messages';
+import { hasUnsavedText } from '../../../../../services/storage/unsavedText';
+import { GitContext } from '../../../../../state/session/GitContext';
+import courseBuilder, {
+  setIsChangingFiles,
+} from '../../../../../state/store/courseBuilderReducer';
+import repoManager, {
+  setFileContent,
+  setSelectedFile,
+} from '../../../../../state/store/repoManagerReducer';
+import ViewFile from './ViewFile';
+
+interface MockEditorProps {
+  value: string;
+  options: { readOnly?: boolean };
+  onChange: (value: string) => void;
+}
+
+jest.mock('monaco-editor', () => ({}));
+// The code editor cannot be drawn here. Like the real one, this reports a text
+// that is replaced while it is read-only as if the author had typed it.
+jest.mock('@monaco-editor/react', () => {
+  const { useEffect, useRef } = jest.requireActual('react');
+  const Editor = ({ value, options, onChange }: MockEditorProps) => {
+    const shown = useRef(value);
+    const report = useRef(onChange);
+    useEffect(() => {
+      if (value !== shown.current && options.readOnly) report.current(value);
+      shown.current = value;
+    }, [value]);
+    useEffect(() => {
+      report.current = onChange;
+    });
+    return (
+      <textarea
+        value={value}
+        readOnly={options.readOnly}
+        onChange={({ target }) => onChange(target.value)}
+      />
+    );
+  };
+  return { Editor };
+});
+
+/** Writes nothing, but is refused as the save of the project is. */
+const save = jest.fn(() => runUpload(async () => undefined));
+
+const Project = ({ children }: { children: JSX.Element }) => (
+  <GitContext.Provider
+    value={{ ...useContext(GitContext), handleUpdateFile: save }}
+  >
+    {children}
+  </GitContext.Provider>
+);
+
+const openFile = async () => {
+  const store = configureStore({ reducer: { courseBuilder, repoManager } });
+  store.dispatch(setSelectedFile('course/slide.md'));
+  store.dispatch(setFileContent({ content: 'First', type: 'string' }));
+  render(
+    <Provider store={store}>
+      <ThemeProvider theme={createTheme()}>
+        <Project>
+          <FileStepProvider>
+            <ViewFile />
+          </FileStepProvider>
+        </Project>
+      </ThemeProvider>
+    </Provider>,
+  );
+  await waitFor(() =>
+    expect(screen.getByRole('textbox')).toHaveProperty('value', 'First'),
+  );
+  return store;
+};
+const saveButton = () => screen.getByRole('button', { name: 'Save' });
+
+it('does not count the text that a pull brings as unsaved', async () => {
+  const store = await openFile();
+
+  act(() => {
+    store.dispatch(setIsChangingFiles(true));
+  });
+  act(() => {
+    store.dispatch(setFileContent({ content: 'Remote', type: 'string' }));
+  });
+  act(() => {
+    store.dispatch(setIsChangingFiles(false));
+  });
+
+  expect(screen.getByRole('textbox')).toHaveProperty('value', 'Remote');
+  expect(hasUnsavedText()).toBe(false);
+  expect(saveButton()).toHaveProperty('disabled', true);
+});
+
+it('keeps a text as unsaved when its save is refused', async () => {
+  const store = await openFile();
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Typed' } });
+
+  await act(() =>
+    runFilesChange(async () => {
+      fireEvent.click(saveButton());
+    }),
+  );
+
+  expect(screen.getByRole('alert').textContent).toBe(filesChangingMessage);
+  expect(store.getState().repoManager.fileState.fileContent).toBe('First');
+  expect(hasUnsavedText()).toBe(true);
+  fireEvent.click(screen.getByText('Cancel'));
+  expect(screen.getByRole('textbox')).toHaveProperty('value', 'Typed');
+  expect(saveButton()).toHaveProperty('disabled', false);
+});
+
+it('cannot be edited while files of the project change', async () => {
+  const store = await openFile();
+  const isReadOnly = () =>
+    screen.getByRole<HTMLTextAreaElement>('textbox').readOnly;
+
+  expect(isReadOnly()).toBe(false);
+  act(() => {
+    store.dispatch(setIsChangingFiles(true));
+  });
+  expect(isReadOnly()).toBe(true);
+});
+
+it('does not count a text as unsaved once the file holds it', async () => {
+  const store = await openFile();
+  const field = screen.getByRole('textbox');
+  fireEvent.change(field, { target: { value: 'Typed' } });
+  expect(hasUnsavedText()).toBe(true);
+
+  act(() => {
+    store.dispatch(setFileContent({ content: 'Typed', type: 'string' }));
+  });
+  expect(hasUnsavedText()).toBe(false);
+
+  act(() => {
+    store.dispatch(setFileContent({ content: 'Remote', type: 'string' }));
+  });
+  expect(field).toHaveProperty('value', 'Remote');
+});
