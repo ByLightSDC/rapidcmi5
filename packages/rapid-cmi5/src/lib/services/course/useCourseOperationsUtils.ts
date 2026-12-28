@@ -18,6 +18,7 @@ import {
 } from '@rapid-cmi5/cmi5-build-common';
 import {
   courseNameInUseMessage,
+  courseTitleMissingMessage,
   nameInProjectMessage,
   outsideCourseMessage,
   projectNotListedMessage,
@@ -1309,6 +1310,8 @@ export const createNewCourseFS = async (options: CreateNewCourseFSOptions) =>
   runExclusiveSave(async () => {
     const { course, r } = options;
     const folder = slugifyPath(course.courseTitle);
+    // Without a name the files would go to the top of the project.
+    if (!folder) throw new AuthorError(courseTitleMissingMessage);
     return options.fsInstance.inOneSave(getRepoPath(r), async (fsInstance) => {
       // This comes before the look at the folder that decides about a removal,
       // so a folder that another program makes in between is never removed.

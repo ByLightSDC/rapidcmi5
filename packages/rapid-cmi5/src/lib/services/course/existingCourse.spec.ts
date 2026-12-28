@@ -244,6 +244,7 @@ const inUse = (name: string) =>
   `"${name}" already exists in this project. Choose another name.`;
 const unreadable =
   'The project could not be read, so the course was not created. Try again.';
+const untitled = 'The course needs a title.';
 
 describe.each([
   ['browser storage', browserProject],
@@ -290,6 +291,12 @@ describe.each([
   it('leaves a folder as it is when only the letter case differs', async () => {
     await project.put('Training/intro/start.md', '# My draft');
     await expectRefusal('training', inUse('Training'));
+  });
+
+  it('needs a title, also when a course is at the top of the project', async () => {
+    await project.put('RC5.yaml', 'courseTitle: My course\n');
+    await project.put('intro/start.md', '# My draft');
+    await expectRefusal('', untitled);
   });
 
   it('is stored completely beside other work', async () => {
