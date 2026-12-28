@@ -1198,6 +1198,28 @@ describe.each([
     expect(readProjectFile('course/RC5.yaml')).toContain('Remote title');
   });
 
+  it('checks what is pushed after the course was read again', async () => {
+    commitRemote(slides[0], incomingText);
+    const { gitFacts } = GitOperations.prototype;
+    const shown: [string, boolean][] = [];
+    jest
+      .spyOn(GitOperations.prototype, 'gitFacts')
+      .mockImplementation(function (this: GitOperations, r) {
+        shown.push([openSlide().content, editor().isChangingFiles]);
+        return gitFacts.call(this, r);
+      });
+    const before = Date.now();
+
+    expect(await pull()).toBeNull();
+
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown).toEqual(shown.map(() => [incomingText, false]));
+    const { committed, pushed } = git.readProjectFacts();
+    expect(committed).toMatchObject({ value: remoteGit('rev-parse', 'work') });
+    expect(pushed).toMatchObject({ kind: 'known', value: true });
+    expect(pushed.kind === 'known' && pushed.at).toBeGreaterThanOrEqual(before);
+  });
+
   it('leaves the conflicts of a pull alone in a save', async () => {
     commitRemote(slides[0], incomingText);
     await run(() => commitOwn(slides[0], ownText));
