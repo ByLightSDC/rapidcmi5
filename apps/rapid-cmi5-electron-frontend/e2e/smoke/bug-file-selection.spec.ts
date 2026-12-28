@@ -24,11 +24,12 @@ async function createProject(page: Page) {
 
 const draft = 'Unfinished';
 
-async function editFile(page: Page) {
-  await createProject(page);
+async function createCourse(page: Page, name: string) {
   await page.getByRole('button', { name: 'create new course' }).click();
-  await page.getByTestId('field-courseName').fill('Maps');
-  await page.getByTestId('field-courseId').fill('https://example.com/maps');
+  await page.getByTestId('field-courseName').fill(name);
+  await page
+    .getByTestId('field-courseId')
+    .fill(`https://example.com/${name.toLowerCase()}`);
   await page
     .getByRole('dialog')
     .getByRole('button', { name: 'Create', exact: true })
@@ -36,6 +37,24 @@ async function editFile(page: Page) {
   await expect(
     page.getByRole('textbox', { name: 'editable markdown' }),
   ).toBeVisible();
+  await expect(
+    page.getByRole('combobox', { name: 'Course Directory' }),
+  ).toHaveValue(name.toLowerCase());
+}
+
+async function editFile(page: Page, withSecondCourse = false) {
+  await createProject(page);
+  if (withSecondCourse) await createCourse(page, 'Coast');
+  await createCourse(page, 'Maps');
+  if (withSecondCourse) {
+    await page.getByRole('textbox', { name: 'editable markdown' }).click();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.type(' Atlas');
+    await button(page, 'Save Files').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog).toBeHidden();
+  }
   // Load the installed editor before opening Files so that its workers also use this origin.
   await page.context().route('**/vs/**', async (route) => {
     const file = new URL(route.request().url()).pathname.split('/vs/')[1];
@@ -473,10 +492,8 @@ test('a slide save preserves the text saved in Project Files', async ({
   expect(await readFile(page, slidePath)).toContain(draft + 'InDesigner');
 });
 
-test('an unreadable course explains how to resume editing after a file save', async ({
-  page,
-}) => {
-  const { tree } = await editFile(page);
+async function saveInvalidCourse(page: Page, withSecondCourse = false) {
+  const { tree } = await editFile(page, withSecondCourse);
   const path = 'maps/RC5.yaml';
   const original = await readFile(page, path);
   if (!original) throw new Error('Missing course file');
@@ -492,7 +509,52 @@ test('an unreadable course explains how to resume editing after a file save', as
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('alert')).toContainText(/file was saved/i);
   await dialog.getByText('Cancel').click();
+  return { path, original, lines, dialog };
+}
+
+test('Version Control can revert a file that blocked Designer', async ({
+  page,
+}) => {
+  const { path, original } = await saveInvalidCourse(page, true);
+  await button(page, 'select-git').click();
+  await question(page).getByText('Discard').click();
+  const row = page.getByRole('row').filter({ hasText: 'maps/RC5.yaml' });
+  await expect(row).toContainText(/modified/i);
+  await row.getByRole('button', { name: 'Revert' }).click();
+  await expect.poll(() => readFile(page, path)).toBe(original);
   await button(page, 'select-design').click();
+  await expect(
+    page.getByRole('textbox', { name: 'editable markdown' }),
+  ).toContainText('Atlas');
+});
+
+test('the course picker opens another course when the current one cannot be read', async ({
+  page,
+}) => {
+  await saveInvalidCourse(page, true);
+  await button(page, 'select-design').click();
+  await question(page).getByText('Discard').click();
+  const alert = page.getByRole('alert').filter({ hasText: 'RC5.yaml' });
+  await expect(alert).toBeVisible();
+  const picker = page.getByRole('combobox', { name: 'Course Directory' });
+  await expect(picker).toBeVisible();
+  await picker.click();
+  await page.getByRole('option', { name: 'coast', exact: true }).click();
+  await expect(picker).toHaveValue('coast');
+  await expect(alert).toBeHidden();
+  await expect(
+    page.getByRole('textbox', { name: 'editable markdown' }),
+  ).toContainText('Slide');
+});
+
+test('an unreadable course explains how to resume editing after a file save', async ({
+  page,
+}) => {
+  const { path, original, lines, dialog } = await saveInvalidCourse(page);
+  await button(page, 'select-design').click();
+  await expect(question(page)).toContainText(
+    /file was saved, but Designer could not read/i,
+  );
   await question(page).getByText('Discard').click();
   await expect(
     page.getByRole('alert').filter({ hasText: 'RC5.yaml' }),

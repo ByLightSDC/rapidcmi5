@@ -320,8 +320,8 @@ function Editor() {
               </Stack>
             </Stack>
 
-            {viewMode === ViewModeEnum.Designer && !readError && (
-              <LessonDrawer />
+            {viewMode === ViewModeEnum.Designer && (
+              <LessonDrawer pickerOnly={!!readError} />
             )}
             {viewMode === ViewModeEnum.CodeEditor && <FileDrawer />}
             {viewMode === ViewModeEnum.GitEditor && <GitDrawer />}

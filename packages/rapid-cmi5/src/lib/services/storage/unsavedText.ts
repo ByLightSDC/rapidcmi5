@@ -15,7 +15,11 @@ export interface UnsavedTextSource {
   isUnsaved: () => boolean;
   /** The text of the open document and of every other changed one. */
   texts: () => UnsavedText[];
-  file?: { save: () => Promise<void>; discard: () => void };
+  file?: {
+    save: () => Promise<void>;
+    discard: () => void;
+    savedMessage?: string;
+  };
 }
 
 const sources = new Set<UnsavedTextSource>();

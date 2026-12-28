@@ -1,5 +1,5 @@
 // hooks/useCourseLoader.ts
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 import {
   setCourseList,
@@ -16,6 +16,7 @@ import {
 import {
   openCourse,
   blockUnreadCourse,
+  courseReadError,
   isDisplayDirty,
   updateCourseData,
   setIsLessonMounted,
@@ -32,6 +33,7 @@ import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
 import { CourseData, RC5_FILENAME } from '@rapid-cmi5/cmi5-build-common';
 import { CreateCourseType } from '../dialogs/CourseBuilderApiTypes';
 import {
+  courseNotReadMessage,
   deleteCourseFailMessage,
   gitStatusNotReadMessage,
   gitStatusNotReadTitle,
@@ -198,6 +200,55 @@ export const useCourseOperations = (
     return !!selectedCourse && selectedCourse === openedCourse.current;
   }, [store]);
 
+  const readError = useSelector(courseReadError);
+  const rereadCourse = useCallback(
+    async (r: RepoAccessObject, selected: Course, isWanted: () => boolean) => {
+      const course = selected.basePath;
+      const meta = await readRC5Meta(r, fsInstance, join(course, RC5_FILENAME));
+      const courseData = meta && (await getCourseData(r, course));
+      if (
+        !isWanted() ||
+        store.getState().repoManager.fileState.selectedCourse !== selected
+      )
+        return;
+      if (!courseData) throw new AuthorError(courseNotReadMessage);
+
+      const selection = { courseData, basePath: course };
+      openedCourse.current = selection;
+      dispatch(selectCourse(selection));
+      dispatch(
+        openCourse({
+          courseData,
+          source: { repoPath: getRepoPath(r), basePath: course },
+          keepPlace: true,
+        }),
+      );
+      dispatch(setIsLessonMounted(false));
+    },
+    [dispatch, fsInstance, getCourseData, store],
+  );
+
+  // A revert or an external repair may have made the course readable again.
+  useEffect(() => {
+    if (
+      !readError ||
+      viewMode !== ViewModeEnum.Designer ||
+      !repoAccessObject ||
+      !currentCourse
+    )
+      return;
+    let cancelled = false;
+    rereadCourse(repoAccessObject, currentCourse, () => !cancelled).catch(
+      (error) => {
+        // Keep the explanation and the course picker visible until a read succeeds.
+        if (!cancelled) debugLogError(String(error));
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [currentCourse, readError, repoAccessObject, rereadCourse, viewMode]);
+
   /** Reloads the saved files before the Designer can write the course again. */
   const updateFile = async (
     r: RepoAccessObject,
@@ -224,44 +275,17 @@ export const useCourseOperations = (
 
     await runExclusiveSave(async () => {
       await write();
-      const stillOpen = () =>
-        store.getState().repoManager.fileState.selectedCourse ===
-        selectedCourse;
-      if (!stillOpen()) return;
-      const message =
-        'The file was saved, but Designer could not read the course. Check RC5.yaml and the course files in Project Files, then save again or reopen the project.';
       try {
-        const meta = await readRC5Meta(
-          r,
-          fsInstance,
-          join(course, RC5_FILENAME),
-        );
-        const courseData = meta && (await getCourseData(r, course));
-        if (!stillOpen()) return;
-        if (
-          !courseData ||
-          !courseData.blocks.length ||
-          courseData.blocks.some(
-            (block) =>
-              !block.aus.length || block.aus.some((au) => !au.slides.length),
-          )
-        ) {
-          throw new AuthorError(message);
-        }
-        const selection = { courseData, basePath: course };
-        openedCourse.current = selection;
-        dispatch(selectCourse(selection));
-        dispatch(
-          openCourse({
-            courseData,
-            source: { repoPath: getRepoPath(r), basePath: course },
-            keepPlace: true,
-          }),
-        );
-        dispatch(setIsLessonMounted(false));
+        await rereadCourse(r, selectedCourse, () => true);
       } catch (error) {
-        if (!stillOpen()) return;
+        if (
+          store.getState().repoManager.fileState.selectedCourse !==
+          selectedCourse
+        )
+          return;
         debugLogError(String(error));
+        const message =
+          'The file was saved, but Designer could not read the course. Check RC5.yaml and the course files in Project Files, then save again or reopen the project.';
         dispatch(blockUnreadCourse(message));
         throw new AuthorError(message);
       }

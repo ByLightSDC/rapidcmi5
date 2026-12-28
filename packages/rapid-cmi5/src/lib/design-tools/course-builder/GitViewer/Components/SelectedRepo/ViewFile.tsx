@@ -9,6 +9,7 @@ import {
   setSelectedFile,
 } from '../../../../../state/store/repoManagerReducer';
 import { RootState, AppDispatch } from '../../../../../state/store/store';
+import { courseReadError } from '../../../../../state/store/courseBuilderReducer';
 import { useFileStep } from '../../../../../app/leaveStep';
 import { registerUnsavedText } from '../../../../../services/storage/unsavedText';
 import { ButtonModalCancelUi } from '@rapid-cmi5/ui';
@@ -41,6 +42,7 @@ function OpenFile({ fileState }: Pick<RepoState, 'fileState'>) {
   );
 
   const ask = useFileStep();
+  const readError = useSelector(courseReadError);
   const { selectedFile, fileContent, fileType } = fileState;
   const [draft, setDraft] = useState<string>();
   const saved = typeof fileContent === 'string' ? fileContent : '';
@@ -125,6 +127,7 @@ function OpenFile({ fileState }: Pick<RepoState, 'fileState'>) {
       isUnsaved: () => isSavable,
       texts: () => [{ name: selectedFile, text: editorContent, isOpen: true }],
       file: {
+        savedMessage: editorContent === saved ? readError : undefined,
         discard: () => setDraft(undefined),
         save: async () => {
           await handleUpdateFile(selectedFile, editorContent);
@@ -134,7 +137,15 @@ function OpenFile({ fileState }: Pick<RepoState, 'fileState'>) {
         },
       },
     });
-  }, [editorContent, fileType, handleUpdateFile, isSavable, selectedFile]);
+  }, [
+    editorContent,
+    fileType,
+    handleUpdateFile,
+    isSavable,
+    readError,
+    saved,
+    selectedFile,
+  ]);
 
   const handleCancel = async () => {
     if (!(await ask('navigate'))) return;

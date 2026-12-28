@@ -58,7 +58,11 @@ export enum CourseActionEnum {
  * Displays course and lesson tree (TODO)
  * @returns
  */
-export const LessonDrawer = () => {
+export const LessonDrawer = ({
+  pickerOnly = false,
+}: {
+  pickerOnly?: boolean;
+}) => {
   const { availableCourses, currentCourse, currentRepo } =
     useContext(GitContext);
 
@@ -196,6 +200,20 @@ export const LessonDrawer = () => {
     }
   };
 
+  const picker = (
+    <CourseSelector
+      currentCoursePath={currentCourse?.basePath || undefined}
+      currentRepo={currentRepo || undefined}
+      availableCourses={availableCourses}
+      disabled={!availableCourses || availableCourses?.length === 0}
+      onSelect={(coursePath: string) => {
+        if (!saveSlide()) return;
+        promptChangeCourse(coursePath);
+      }}
+    />
+  );
+  if (pickerOnly) return picker;
+
   return (
     <Stack
       spacing={1}
@@ -229,16 +247,7 @@ export const LessonDrawer = () => {
             gap: 1,
           }}
         >
-          <CourseSelector
-            currentCoursePath={currentCourse?.basePath || undefined}
-            currentRepo={currentRepo || undefined}
-            availableCourses={availableCourses}
-            disabled={!availableCourses || availableCourses?.length === 0}
-            onSelect={(coursePath: string) => {
-              if (!saveSlide()) return;
-              promptChangeCourse(coursePath);
-            }}
-          />
+          {picker}
           <Tooltip
             title={
               currentRepo ? 'Create Course' : 'Select a repo to create a course'

@@ -83,7 +83,7 @@ export function FileStepProvider({ children }: { children: ReactNode }) {
     const answer = new Promise<boolean>((resolve) => {
       pending.current = { file, resolve, action };
     });
-    setError('');
+    setError(file.savedMessage ?? '');
     setOpen(true);
     if (action === 'save') await choose(2);
     return answer;

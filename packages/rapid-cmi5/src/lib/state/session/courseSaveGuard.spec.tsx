@@ -544,6 +544,68 @@ describe('saving a file in Project Files', () => {
     expect(file(path)).toBe('file edit');
   });
 
+  it.each(['blocks', 'lessons', 'slides'])(
+    'keeps a readable course with no %s in the selection',
+    async (level) => {
+      const course: CourseData = YAML.parse(file('voyage/RC5.yaml'));
+      if (level === 'blocks') course.blocks = [];
+      if (level === 'lessons') course.blocks[0].aus = [];
+      if (level === 'slides') course.blocks[0].aus[1].slides = [];
+      await edit('voyage/RC5.yaml', YAML.stringify(course));
+      expect(editor().courseSource?.basePath).toBe('voyage');
+      expect(editor().currentBlockIndex).toBe(0);
+      expect(editor().currentAuIndex).toBe(level === 'slides' ? 1 : 0);
+      expect(editor().currentSlideIndex).toBe(0);
+      if (level === 'slides')
+        expect(lessons()[0].slides[0].content).toBe('text of voyage/map');
+    },
+  );
+
+  it.each(['readable', 'damaged'])(
+    'refreshes the tree and reports the course read error with a %s Git index',
+    async (index) => {
+      const meta = 'voyage/RC5.yaml';
+      const git = new GitOperations(fs);
+      await git.gitAddAllModified(repo, await git.gitRepoStatus(repo));
+      await git.gitCommit(repo, 'First', 'author@example.com', 'Author');
+      if (index === 'damaged')
+        volume.writeFileSync(disk + '.rapid-git/index', 'invalid index');
+      await fs.createFile(repo, 'extra.txt', 'added outside the editor');
+      await act(async () => {
+        await expect(project.handleUpdateFile(meta, '[')).rejects.toThrow(
+          /file was saved, but Designer could not read/i,
+        );
+      });
+      expect(file(meta)).toBe('[');
+      if (index === 'readable')
+        expect(project.modifiedFiles.map(({ name }) => name)).toContain(meta);
+      expect(
+        store
+          .getState()
+          .repoManager.fileState.directoryTree.map(({ id }) => id),
+      ).toContain('extra.txt');
+    },
+  );
+
+  it('reads a repaired course on returning to Designer', async () => {
+    const meta = 'voyage/RC5.yaml';
+    const original = file(meta);
+    await act(async () => {
+      await expect(project.handleUpdateFile(meta, '[')).rejects.toThrow(
+        /file was saved/i,
+      );
+    });
+    expect(editor().courseSource).toBeNull();
+    await fs.updateFile(repo, meta, original);
+    await fs.updateFile(repo, path, 'recovered text');
+    act(() => {
+      store.dispatch(changeViewMode(ViewModeEnum.Designer));
+    });
+    await waitFor(() => expect(editor().courseSource?.basePath).toBe('voyage'));
+    expect(editor().currentAuIndex).toBe(1);
+    expect(shownTexts()[1]).toBe('recovered text');
+  });
+
   it('prevents a stale save after a read failure until a successful reread', async () => {
     const read = fs.fs.promises.readFile;
     jest
