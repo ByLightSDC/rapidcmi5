@@ -668,7 +668,7 @@ describe('the stored answers of a quiz', () => {
     async (_name, record) => {
       keep(['Como', record], 0, 'match');
       await show([lakeAndMatch]);
-      expect(screen.queryByText(/left to answer$/)).toBeNull();
+      expect(screen.getByText('1 left to answer')).toBeTruthy();
       await show(null);
       expect(stored('match')).toEqual({
         answers: ['Como', ['', '', '', 'Orta']],
