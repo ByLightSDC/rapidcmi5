@@ -1,11 +1,43 @@
 import * as Mdast from 'mdast';
 import { TableNode, $isTableNode } from './TableNode';
 import { cellToHastOptions } from './cellContents';
+import { joinLines, type TableCaption } from './methods';
 import { LexicalExportVisitor } from '@mdxeditor/editor';
 import { toHast } from 'mdast-util-to-hast';
-import { toHtml } from 'hast-util-to-html';
-import type { Element } from 'hast';
+import { toHtml, type Options } from 'hast-util-to-html';
+import type { Element, ElementContent } from 'hast';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
+
+const toHtmlOptions: Options = {
+  allowDangerousHtml: true,
+  // The MDX parser cannot read `<br>` or `<img>` without the slash.
+  closeSelfClosing: true,
+};
+
+/** Converts the content of a cell or a caption. */
+const contentToHast = (content: Mdast.PhrasingContent[]) =>
+  content
+    .flatMap((child) => {
+      const result = toHast(child, cellToHastOptions);
+      // A handler that returns text and character references produces a root.
+      return result.type === 'root' ? result.children : [result];
+    })
+    .filter((child) => child.type !== 'doctype' && child.type !== 'mdxjsEsm');
+
+const captionToHast = ({ style, children }: TableCaption): ElementContent => ({
+  type: 'raw',
+  value: joinLines(
+    toHtml(
+      {
+        type: 'element',
+        tagName: 'caption',
+        properties: { style },
+        children: contentToHast(children),
+      },
+      toHtmlOptions,
+    ),
+  ),
+});
 
 /**
  * Manually converts a Table Row Mdast node to a HAST <tr> element
@@ -37,7 +69,8 @@ function rowToHast(row: Mdast.TableRow, tagName: 'td' | 'th'): Element {
       // Merge text-align into the style string so it round-trips through HTML
       const styleWithAlign = [
         style,
-        textAlign && textAlign !== 'left'
+        // The import reads no other alignment.
+        textAlign && /^(left|center|right)$/i.test(textAlign)
           ? `text-align: ${textAlign}`
           : undefined,
       ]
@@ -48,22 +81,12 @@ function rowToHast(row: Mdast.TableRow, tagName: 'td' | 'th'): Element {
         properties.style = styleWithAlign;
       }
 
-      // A handler that returns text and character references produces a root.
-      const validChildren = cell.children
-        .flatMap((child) => {
-          const result = toHast(child, cellToHastOptions);
-          return result.type === 'root' ? result.children : [result];
-        })
-        .filter(
-          (child) => child.type !== 'doctype' && child.type !== 'mdxjsEsm',
-        );
-
       // 3. Create the TH/TD element
       return {
         type: 'element',
         tagName: tagName,
         properties: properties,
-        children: validChildren,
+        children: contentToHast(cell.children),
       };
     }),
   };
@@ -80,7 +103,10 @@ export const LexicalTableVisitor: LexicalExportVisitor<TableNode, Mdast.HTML> =
 
       // --- MANUAL HAST CONSTRUCTION ---
 
-      const tableChildren: Element[] = [];
+      const tableChildren: ElementContent[] = [];
+
+      const caption = mdastNode.data?.caption;
+      if (caption) tableChildren.push(captionToHast(caption));
 
       // 1. Handle Header (First Row)
       if (rows.length > 0) {
@@ -146,11 +172,7 @@ export const LexicalTableVisitor: LexicalExportVisitor<TableNode, Mdast.HTML> =
       };
 
       // 5. Convert HAST to HTML String
-      const htmlString = toHtml(tableHast, {
-        allowDangerousHtml: true,
-        // The MDX parser cannot read `<br>` or `<img>` without the slash.
-        closeSelfClosing: true,
-      });
+      const htmlString = toHtml(tableHast, toHtmlOptions);
 
       // 6. Append as an HTML node
       actions.appendToParent(mdastParent, {

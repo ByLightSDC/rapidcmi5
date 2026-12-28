@@ -7,7 +7,10 @@ import { MdastImportVisitor } from '@mdxeditor/editor';
 import { MdxJsxTextElement, MdxJsxFlowElement } from 'mdast-util-mdx';
 import { RootNode } from 'lexical';
 import { $createTableNode } from './TableNode';
-import { extractRows } from './methods';
+import { extractCaption, extractRows, joinLines } from './methods';
+
+/** Links use the id of a table and screen readers use its label. */
+const keptAttributes = ['id', 'aria-label'];
 
 export const MdastJsxTableVisitor: MdastImportVisitor<
   MdxJsxFlowElement | MdxJsxTextElement
@@ -54,6 +57,12 @@ export const MdastJsxTableVisitor: MdastImportVisitor<
           typeof attribute.value === 'string'
         ) {
           hProperties[attribute.name] = attribute.value;
+        } else if (
+          attribute.type === 'mdxJsxAttribute' &&
+          keptAttributes.includes(attribute.name) &&
+          typeof attribute.value === 'string'
+        ) {
+          hProperties[attribute.name] = joinLines(attribute.value);
         }
       }
 
@@ -62,11 +71,13 @@ export const MdastJsxTableVisitor: MdastImportVisitor<
       }
     }
 
+    const caption = extractCaption(mdastNode.children);
+
     const tableNode: Mdast.Table = {
       type: 'table',
       align: [],
       children: rows,
-      data: { ...mdastNode.data, ...data }, // Pass data to node
+      data: { ...mdastNode.data, ...data, ...(caption && { caption }) }, // Pass data to node
     };
 
     const table = $createTableNode(tableNode);
