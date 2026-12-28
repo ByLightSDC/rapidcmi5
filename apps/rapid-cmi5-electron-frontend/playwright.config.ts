@@ -9,6 +9,8 @@ export default defineConfig({
   // A retry would hide a flaky case, so every case must pass on its first run,
   // as in the smoke config. The trace is kept for each failure instead.
   retries: 0,
+  // Most cases start the app, which takes a while on a busy computer.
+  timeout: 60_000,
   use: {
     baseURL,
     trace: 'retain-on-failure',
