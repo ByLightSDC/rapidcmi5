@@ -224,22 +224,19 @@ function editorsAround(editor: LexicalEditor): LexicalEditor[] {
 function passToSlide(field: LexicalEditor) {
   const editors = editorsAround(field);
   const options: EditorUpdateOptions = { tag: [HISTORIC_TAG, PASS_ON_TAG] };
-  // The update of the slide waits for the ones inside it, so it holds them all.
-  // Only this one has to be written at once. A table can appear while a block
-  // around it is still showing what it loaded, and Lexical refuses it there.
-  editors[editors.length - 1].update(
-    () => {
-      editors.slice(1).forEach((outer, index) => {
-        outer.update(() => {
-          editors[index].dispatchCommand(
-            NESTED_EDITOR_UPDATED_COMMAND,
-            undefined,
-          );
-        }, options);
-      });
-    },
-    { ...options, discrete: true },
-  );
+  // Each editor writes itself into the one around it, the innermost first. That
+  // one tells the next at once, so an update of every editor further out holds
+  // what arrives there. Without it Lexical refuses the change in a section that
+  // is inside another section.
+  editors.slice(0, -1).forEach((inner, index) => {
+    const pass = editors.slice(index + 1).reduce(
+      (change, outer) => () => outer.update(change, options),
+      () => {
+        inner.dispatchCommand(NESTED_EDITOR_UPDATED_COMMAND, undefined);
+      },
+    );
+    pass();
+  });
 }
 
 export interface TableEditorProps {

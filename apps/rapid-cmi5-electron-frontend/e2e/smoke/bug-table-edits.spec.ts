@@ -1,4 +1,4 @@
-import { expect, Page } from '@playwright/test';
+import { expect, Locator, Page } from '@playwright/test';
 import {
   append,
   button,
@@ -63,6 +63,25 @@ const everyPlace = {
   'in quotes': section('quotes{preset="1"}', 'quoteContent', '{author="Ann"}'),
   'in a grid': section('gridContainer', 'grid', '{size="6"}'),
 };
+/** The blocks that hold their text in sections. */
+const sections = {
+  tabs: ['tabs', 'tabContent', '{title="Tab"}'],
+  steps: ['steps', 'stepContent', '{title="Step"}'],
+  accordion: ['accordion', 'accordionContent', '{title="Fold"}'],
+  quotes: ['quotes{preset="1"}', 'quoteContent', '{author="Ann"}'],
+  grid: ['gridContainer', 'grid', '{size="6"}'],
+} as const;
+type Section = keyof typeof sections;
+const kinds = Object.keys(sections) as Section[];
+/** Puts content in a block with one section, whose marks are the colons. */
+const inSection = (kind: Section, content: string, colons: string) => {
+  const [block, part, attributes] = sections[kind];
+  return `${colons}:${block}\n${colons}${part}${attributes}\n${content}\n${colons}\n${colons}:`;
+};
+const inTabs = (content: string, colons: string) =>
+  inSection('tabs', content, colons);
+const inGrid = (content: string, colons: string) =>
+  inSection('grid', content, colons);
 /** Blocks inside a block that keeps an Undo history of its own. */
 const nestedPlaces = {
   'in a tip in tabs': (content: string) =>
@@ -81,6 +100,10 @@ const nestedPlaces = {
       ':::::anim{#anim_a}\n::::tabs\n:::tabContent{title="Visit"}\n' +
         `Inside\n\n${content}\n:::\n::::\n:::::`,
     ),
+  'in a grid in tabs': (content: string) =>
+    plain(inTabs(inGrid(`Inside\n\n${content}`, ':::'), ':::::')),
+  'in a tip in a grid in tabs': (content: string) =>
+    plain(inTabs(inGrid(tip(content), '::::'), '::::::')),
 };
 
 /** The slide as it is stored, without the key that the editor gives a node. */
@@ -211,6 +234,72 @@ for (const [place, write] of Object.entries(nestedPlaces)) {
   });
 }
 
+for (const outer of kinds) {
+  test(`a table in any section inside ${outer} is shown, edited and previewed`, async ({
+    page,
+  }) => {
+    const errors: Error[] = [];
+    page.on('pageerror', (error) => errors.push(error));
+    const rowsOf = (inner: Section) =>
+      ['one', 'two', 'three'].map((depth) => [`${inner} ${depth}`]);
+    const write = (tableOf: (inner: Section) => string[][]) =>
+      plain(
+        inSection(
+          outer,
+          kinds
+            .map((inner) =>
+              inSection(inner, table([['Lake'], ...tableOf(inner)]), ':::'),
+            )
+            .join('\n\n'),
+          ':::::',
+        ),
+      );
+    /** Opens what starts closed, the outer block first. */
+    const unfold = async (view: Locator) => {
+      const folds = view.getByRole('button', { name: 'Fold', exact: true });
+      const count = outer === 'accordion' ? 2 : 1;
+      for (let index = 0; index < count; index += 1) {
+        await expect(folds.nth(index)).toBeVisible();
+        if ((await folds.nth(index).getAttribute('aria-expanded')) !== 'true') {
+          await folds.nth(index).click();
+        }
+      }
+    };
+    const expectRows = async (view: Locator, rows: string[][][]) => {
+      await expect(view.getByText('An error was thrown')).toHaveCount(0);
+      for (const [text] of rows.flat()) {
+        await expect(view.getByText(text, { exact: true })).toBeVisible();
+      }
+    };
+
+    await openSlide(page, write(rowsOf));
+    const view = editor(page).first();
+    await unfold(view);
+    await expectRows(view, kinds.map(rowsOf));
+    // The mark for an edit follows after a second. Opening is not an edit.
+    await page.waitForTimeout(1_500);
+    await expect(button(page, 'Save Files')).toBeDisabled();
+
+    const kept = (inner: Section) =>
+      rowsOf(inner).filter(([text]) => !text.endsWith('two'));
+    for (const inner of kinds) {
+      await choose(page, `${inner} two`, 'Row', 'Delete this row');
+      await expect(view.getByText(`${inner} two`, { exact: true })).toHaveCount(
+        0,
+      );
+    }
+    await save(page);
+    await expectStored(page, write(kept));
+    await expectRows(view, kinds.map(kept));
+
+    await button(page, 'Preview').click();
+    await expect(button(page, 'Preview')).toBeDisabled();
+    await unfold(page.locator('body'));
+    await expectRows(page.locator('body'), kinds.map(kept));
+    expect(errors).toEqual([]);
+  });
+}
+
 test('the settings and the removal of a table in a tip are saved at once', async ({
   page,
 }) => {
@@ -295,6 +384,19 @@ for (const place of [
   }
 }
 
+/** Types in the block, saves, and checks that the whole table is still there. */
+async function expectKeptAfterTyping(
+  page: Page,
+  write: (content: string) => string,
+) {
+  // Leaving the block writes all of it to the slide.
+  await append(page, 'Inside', ' now');
+  await editor(page).getByText('Outro', { exact: true }).click();
+  await save(page);
+  await expectStored(page, write(table(lakes)).replace('Inside', 'Inside now'));
+  await expectShown(page, lakes);
+}
+
 for (const place of [
   'in a tip',
   'in a layout box',
@@ -306,25 +408,37 @@ for (const place of [
   'in steps',
   'in quotes',
   'in a grid',
+  'in a tip in tabs',
+  'in a layout box in steps',
+  'in a tip in a grid in tabs',
 ] as const) {
   test(`Undo brings a removed table ${place} back for good`, async ({
     page,
   }) => {
-    const write = everyPlace[place];
+    const write = { ...everyPlace, ...nestedPlaces }[place];
     await openLakes(page, place, write);
     await removeTable(page);
     await expectShown(page, []);
     await pressUntilShown(page, 'Undo', lakes);
+    await expectKeptAfterTyping(page, write);
+  });
+}
 
-    // Leaving the block writes all of it to the slide.
-    await append(page, 'Inside', ' now');
-    await editor(page).getByText('Outro', { exact: true }).click();
+for (const place of [
+  'in a tip in tabs',
+  'in a layout box in steps',
+  'in a tip in a grid in tabs',
+] as const) {
+  test(`Undo brings a deleted column ${place} back after a save`, async ({
+    page,
+  }) => {
+    const write = nestedPlaces[place];
+    await openLakes(page, place, write);
+    await deleteDepth(page);
     await save(page);
-    await expectStored(
-      page,
-      write(table(lakes)).replace('Inside', 'Inside now'),
-    );
-    await expectShown(page, lakes);
+    await expectStored(page, write(table(namesOf(lakes))));
+    await pressUntilShown(page, 'Undo', lakes);
+    await expectKeptAfterTyping(page, write);
   });
 }
 
