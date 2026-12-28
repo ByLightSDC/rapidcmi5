@@ -25,8 +25,14 @@ const stories = [
 const widths = [390, 768, 920, 1280];
 const modes = ['light', 'dark'];
 
-async function openStory(page: Page, story: string, width: number, mode = '') {
-  await page.setViewportSize({ width, height: 800 });
+async function openStory(
+  page: Page,
+  story: string,
+  width: number,
+  mode = '',
+  height = 800,
+) {
+  await page.setViewportSize({ width, height });
   // The browser reads the build from disk, so nothing has to serve it.
   await page.route(`${origin}/**`, (route) =>
     route.fulfill({
@@ -158,6 +164,46 @@ for (const width of [768, 1280]) {
         path: path.join(pictureDir, `long-lesson-list-${width}.png`),
       });
     }
+  });
+}
+
+// A window of 1280 x 1024 at 400 % zoom, and a low window that keeps the list beside the slide.
+const lowWindows = [
+  { story: 'in-progress', width: 320, height: 256 },
+  { story: 'long-lesson', width: 920, height: 250 },
+];
+
+for (const { story, width, height } of lowWindows) {
+  test(`two rows of the list and Exit can be reached at ${width} x ${height}`, async ({
+    page,
+  }) => {
+    await openStory(page, story, width, '', height);
+    if (width < 920) {
+      await page.getByRole('button', { name: 'Course navigation' }).click();
+    }
+    const nav = page.getByRole('navigation');
+    const list = nav.getByRole('list').locator('..');
+    // A row is at least 46 px high.
+    await expect
+      .poll(async () => (await list.boundingBox())?.height)
+      .toBeGreaterThanOrEqual(2 * 46);
+    await list.evaluate((element) =>
+      element.scrollIntoView({ block: 'nearest' }),
+    );
+    await expect.poll(() => isInside(list, nav)).toBe(true);
+    if (pictureDir) {
+      await page.waitForTimeout(400);
+      await page.screenshot({
+        path: path.join(pictureDir, `low-window-list-${width}x${height}.png`),
+      });
+    }
+    const exit = nav.getByRole('button', { name: 'Exit' });
+    await exit.scrollIntoViewIfNeeded();
+    await expect(exit).toBeInViewport({ ratio: 1 });
+    await exit.click();
+    await expect(
+      page.getByRole('heading', { name: 'You have reached the end' }),
+    ).toBeVisible();
   });
 }
 

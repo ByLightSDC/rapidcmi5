@@ -129,6 +129,7 @@ export default function ContentsList({
         flexDirection: 'column',
         flex: 1,
         minHeight: 0,
+        overflowY: 'auto',
         typography: 'body2',
         color: nav.deselectedTabText,
         backgroundColor: nav.tabPanel,
@@ -163,9 +164,10 @@ export default function ContentsList({
           }}
         />
       </Box>
+      {/* The list keeps room for two rows. In a very low window the whole panel scrolls. */}
       <Box
         ref={listRef}
-        sx={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '6px 12px' }}
+        sx={{ flex: 1, minHeight: 112, overflowY: 'auto', padding: '6px 12px' }}
       >
         <Typography
           component="h2"

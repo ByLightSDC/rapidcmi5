@@ -126,6 +126,13 @@ describe('the slide list', () => {
     expect(row('Exit').getAttribute('aria-current')).toBe('page');
   });
 
+  it('tells that a locked slide is not available', () => {
+    render(<Subject />);
+
+    expect(row(/^Summary, locked/).getAttribute('aria-disabled')).toBe('true');
+    expect(row('Practice').getAttribute('aria-disabled')).toBeNull();
+  });
+
   it('gives the progress as a whole percentage', () => {
     render(<Subject />);
 
