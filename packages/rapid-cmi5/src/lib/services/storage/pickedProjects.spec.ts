@@ -45,6 +45,9 @@ jest.mock('idb-keyval', () => ({
   del: async (key: string) => {
     mockSaved.delete(key);
   },
+  delMany: async (keys: string[]) => {
+    for (const key of keys) mockSaved.delete(key);
+  },
 }));
 
 const pageLocks = navigator.locks;

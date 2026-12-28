@@ -276,8 +276,7 @@ const openCourse = async (lessonList: Lesson[]) => {
     expect(lessons.getMarkdownData()).toBe(firstText(lessonList)),
   );
 };
-const firstText = (lessonList: Lesson[]) =>
-  lessonList[0].slides[0].text.replace(/\n$/, '');
+const firstText = (lessonList: Lesson[]) => lessonList[0].slides[0].text;
 
 /** Lets the editor apply the work that a click queued, as a browser does before the next event. */
 const settle = () =>
@@ -615,6 +614,9 @@ describe('deleting work while a scenario edit waits for its autosave', () => {
         },
       ]);
       await scenarioForm();
+    });
+
+    beforeEach(async () => {
       await openActivities();
       expect(canInsertScenario()).toBe(true);
       holdTimers();

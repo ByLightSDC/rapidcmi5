@@ -10,7 +10,10 @@ import {
   editor,
   entry,
   expectKept,
+  expectOpen,
+  openAnimation,
   openSlide,
+  press,
   read,
   readable,
   readableWords,
@@ -279,11 +282,13 @@ for (const testCase of clearCases) {
       await expect(remove.first()).toBeDisabled();
       return;
     }
-    await library
-      .getByLabel(/\(unwrap content\)/)
-      .getByRole('button')
-      .first()
-      .click({ timeout: 15_000 });
+    await expectOpen(library);
+    await press(
+      library
+        .getByLabel(/\(unwrap content\)/)
+        .getByRole('button')
+        .first(),
+    );
     // A change would be reported to the slide a moment later.
     await page.waitForTimeout(1000);
     if (kept) {
@@ -339,6 +344,46 @@ test('clearing a second animation at once after the first clears both', async ({
     fields,
     body: `Harbour\n\nPier\n\n${animated('c', 'Bridge')}\n\nOutro`,
   });
+});
+
+test('an animation is cleared and moved with the cursor in its text', async ({
+  page,
+}) => {
+  const [pier, bridge] = [animated('b', 'Pier'), animated('c', 'Bridge')];
+  await openSlide(
+    page,
+    slide(['a', 'b', 'c'], [animated('a', 'Harbour'), pier, bridge, 'Outro']),
+  );
+  const inText = page.getByText('Selected elements already animated');
+  const row = await openAnimation(page, 1);
+  await append(page, 'Harbour', ' walk');
+  await expect(inText).toBeVisible();
+  await press(
+    row.getByLabel('Clear Animation (unwrap content)').getByRole('button'),
+  );
+  await expect(animations(page)).toHaveCount(2);
+  expect(await saved(page)).toEqual({
+    fields: read(slide(['b', 'c'], [])).fields,
+    body: `Harbour walk\n\n${pier}\n\n${bridge}\n\nOutro`,
+  });
+
+  await openAnimation(page, 1);
+  await append(page, 'Pier', ' east');
+  await expect(inText).toBeVisible();
+  await press(button(page, 'Move Down'));
+  await expect(editor(page).getByTitle(/anim_b \(Order: 2\)/)).toBeVisible();
+});
+
+test('the closed animation library shows no notice', async ({ page }) => {
+  await openSlide(page, slide([], ['Outro']));
+  const library = page.locator('#animation-library');
+  await expect(library).toBeAttached();
+  await expect(library).toBeHidden();
+  // The message about the opened project is an alert too, and it goes by itself.
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  await button(page, 'Animation Library').click();
+  await expect(library.getByRole('alert')).toBeVisible();
 });
 
 test('clearing animated text keeps the text in its sentence', async ({

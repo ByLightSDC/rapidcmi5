@@ -1,4 +1,6 @@
 import { renderHook } from '@testing-library/react';
+import { runPull } from '../../services/course/exclusiveSave';
+import { pullRunningMessage } from '../../services/course/messages';
 import {
   CurrentLessonAssetsContextProvider,
   findAvailableAssetName,
@@ -118,4 +120,29 @@ it('saves concurrent uploads separately and stages the paths it returns', async 
   expect(mockStageFile).toHaveBeenCalledWith(
     'lesson/Assets/Images/image-1.png',
   );
+});
+
+it('refuses an upload during a pull and stores nothing', async () => {
+  const { result } = renderAssets();
+  const bytes = new Uint8Array([1]);
+
+  await runPull(async () => {
+    await expect(
+      result.current.uploadAsset('image', 'late.png', bytes),
+    ).rejects.toThrow(pullRunningMessage);
+  });
+
+  expect(mockFiles.size).toBe(0);
+  expect(mockStageFile).not.toHaveBeenCalled();
+});
+
+it('stages a running upload before a pull starts', async () => {
+  const { result } = renderAssets();
+  const bytes = new Uint8Array([1]);
+  const upload = result.current.uploadAsset('image', 'early.png', bytes);
+
+  const staged = await runPull(async () => mockStageFile.mock.calls.length);
+
+  expect(staged).toBe(1);
+  await upload;
 });

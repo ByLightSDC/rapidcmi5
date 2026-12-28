@@ -9,6 +9,7 @@ import {
 import { waitingPanel } from './support/project';
 import JSZip from 'jszip';
 import { readFile } from 'node:fs/promises';
+import { openTutorial } from '../screens';
 
 declare global {
   interface FileSystemDirectoryHandle {
@@ -68,7 +69,7 @@ async function playerPackage() {
 
 async function launchSandbox(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Launch Sandbox' }).click();
+  await openTutorial(page);
   // The save button replaces its spinner once Git has loaded the project.
   await expect(
     page.getByRole('button', { name: 'Save Files', exact: true }),
@@ -286,7 +287,7 @@ test('opening a second tab during an export keeps the archive complete', async (
   const release = await startHeldExport(page);
   const other = await context.newPage();
   await other.goto('/');
-  await other.getByRole('button', { name: 'Launch Sandbox' }).click();
+  await openTutorial(other);
   await expect(waitingPanel(other)).toBeVisible();
   const { files, error } = await finishExport(page, release);
 

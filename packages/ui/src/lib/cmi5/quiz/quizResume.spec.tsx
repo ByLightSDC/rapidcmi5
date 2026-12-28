@@ -1,0 +1,332 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import {
+  MoveOnCriteriaEnum,
+  QuestionGrading,
+  QuestionResponse,
+  type ActivityScore,
+  type GetActivityCacheHandler,
+  type QuizContent,
+  type QuizQuestion,
+  type QuizState,
+  type SetActivityCacheHandler,
+} from '@rapid-cmi5/cmi5-build-common';
+import { AuQuiz } from './Quiz';
+
+// The shared setup has no Markdown component. Plain question texts need none.
+jest.mock('react-markdown', () => ({
+  __esModule: true,
+  Cell: jest.fn(),
+  Action: jest.fn(),
+  Signal: jest.fn(),
+  default: ({ children }: { children: string }) => <p>{children}</p>,
+}));
+
+const question = (
+  text: string,
+  type: QuestionResponse,
+  attributes: Partial<QuizQuestion['typeAttributes']> = {},
+): QuizQuestion => ({
+  question: text,
+  type,
+  cmi5QuestionId: text,
+  typeAttributes: {
+    correctAnswer: 'Como',
+    grading: QuestionGrading.Exact,
+    ...attributes,
+  },
+});
+
+const plain = (text: string) => question(text, QuestionResponse.FreeResponse);
+
+const options = [
+  { text: 'Lake Como', correct: true },
+  { text: 'Lake Geneva', correct: false },
+];
+
+const matching = [
+  { option: 'Italy', response: 'Lake Garda' },
+  { option: 'Hungary', response: 'Lake Balaton' },
+];
+
+/** Keeps the progress of one learner between two launches, as the player does. */
+class Learner {
+  saves: Partial<QuizState>[] = [];
+  scores: ActivityScore[] = [];
+  private saved: Partial<QuizState> | null = null;
+  private close: (() => void) | null = null;
+
+  constructor(private readonly content: QuizContent) {}
+
+  private readonly save: SetActivityCacheHandler = async (_type, state) => {
+    const progress: Partial<QuizState> = JSON.parse(JSON.stringify(state));
+    this.saves.push(progress);
+    this.saved = { ...this.saved, ...progress };
+  };
+
+  private readonly load: GetActivityCacheHandler = async () =>
+    JSON.parse(JSON.stringify(this.saved));
+
+  async launch() {
+    this.close?.();
+    this.close = render(
+      <AuQuiz
+        auProps={{
+          activeTab: 1,
+          isAuthenticated: true,
+          getActivityCache: this.load,
+          setActivityCache: this.save,
+          submitScore: (score) => this.scores.push(score),
+        }}
+        content={this.content}
+      />,
+    ).unmount;
+    await screen.findByText(/^Q \d+ \/ \d+$/);
+  }
+}
+
+const learnerWith = (...questions: QuizQuestion[]) =>
+  new Learner({
+    cmi5QuizId: 'lakes',
+    passingScore: 80,
+    moveOnCriteria: MoveOnCriteriaEnum.Completed,
+    questions,
+  });
+
+const type = (value: string) =>
+  fireEvent.change(screen.getByPlaceholderText('Your Answer...'), {
+    target: { value },
+  });
+const pick = (text: string) => fireEvent.click(screen.getByText(text));
+const match = (row: number, response: string) => {
+  fireEvent.mouseDown(screen.getAllByRole('combobox')[row]);
+  fireEvent.click(
+    within(screen.getByRole('listbox')).getByText(response, { exact: true }),
+  );
+};
+const next = () => fireEvent.click(screen.getAllByTestId('minor-button')[1]);
+
+const place = () => screen.getByText(/^Q \d+ \/ \d+$/).textContent;
+const left = () =>
+  screen.queryByText(/left to answer$/)?.textContent ?? 'none left';
+const canSubmit = () =>
+  !screen.getByRole('button', { name: 'Submit' }).hasAttribute('disabled');
+const press = (name: string) =>
+  fireEvent.click(screen.getByRole('button', { name }));
+
+describe('a quiz that is opened again partway through', () => {
+  it('counts the answers given before and can be submitted after the last one', async () => {
+    const learner = learnerWith(plain('First lake?'), plain('Second lake?'));
+    await learner.launch();
+    expect(left()).toBe('2 left to answer');
+    type('Como');
+    next();
+    expect(left()).toBe('1 left to answer');
+
+    await learner.launch();
+    expect(place()).toBe('Q 2 / 2');
+    expect(left()).toBe('1 left to answer');
+    expect(canSubmit()).toBe(false);
+
+    type('Como');
+    expect(left()).toBe('none left');
+    expect(canSubmit()).toBe(true);
+  });
+
+  it.each<[string, QuizQuestion, () => void]>([
+    ['a free response', plain('Lake?'), () => type('Como')],
+    [
+      'a number of zero',
+      question('Lakes?', QuestionResponse.Number),
+      () => type('0'),
+    ],
+    [
+      'the first choice',
+      question('Lake?', QuestionResponse.MultipleChoice, { options }),
+      () => pick('Lake Como'),
+    ],
+    [
+      'the first choice of a shuffled question',
+      question('Lake?', QuestionResponse.MultipleChoice, {
+        options,
+        shuffleAnswers: true,
+      }),
+      () => pick('Lake Como'),
+    ],
+    [
+      'false',
+      question('Lake?', QuestionResponse.TrueFalse),
+      () => pick('False'),
+    ],
+    [
+      'one of several choices',
+      question('Lakes?', QuestionResponse.SelectAll, { options }),
+      () => pick('Lake Como'),
+    ],
+    [
+      'a full match',
+      question('Match', QuestionResponse.Matching, { matching }),
+      () => {
+        match(0, 'Lake Garda');
+        match(1, 'Lake Balaton');
+      },
+    ],
+    [
+      'a partial match',
+      question('Match', QuestionResponse.Matching, { matching }),
+      () => match(1, 'Lake Balaton'),
+    ],
+  ])('counts %s as it did before', async (_name, first, answer) => {
+    const learner = learnerWith(first, plain('Second lake?'));
+    await learner.launch();
+    answer();
+    next();
+    expect(left()).toBe('1 left to answer');
+
+    await learner.launch();
+    expect(place()).toBe('Q 2 / 2');
+    expect(left()).toBe('1 left to answer');
+    type('Como');
+    expect(left()).toBe('none left');
+    expect(canSubmit()).toBe(true);
+  });
+
+  it('still counts and names the questions without an answer', async () => {
+    const learner = learnerWith(
+      plain('First lake?'),
+      question('Lakes?', QuestionResponse.SelectAll, { options }),
+      plain('Third lake?'),
+      plain('Fourth lake?'),
+    );
+    await learner.launch();
+    type('Como');
+    next();
+    pick('Lake Como');
+    pick('Lake Como');
+    next();
+    next();
+
+    await learner.launch();
+    expect(left()).toBe('3 left to answer');
+    type('Como');
+    expect(left()).toBe('2 left to answer');
+    expect(canSubmit()).toBe(false);
+
+    press('find unanswered');
+    expect(screen.getByText('2 Questions Unanswered...')).toBeTruthy();
+    expect(screen.getAllByTestId('WarningAmberIcon')).toHaveLength(2);
+  });
+
+  it('counts an answer that is taken away again', async () => {
+    const learner = learnerWith(plain('First lake?'), plain('Second lake?'));
+    await learner.launch();
+    type('Como');
+    next();
+    await learner.launch();
+    type('Como');
+    expect(canSubmit()).toBe(true);
+    type('');
+    expect(left()).toBe('1 left to answer');
+    expect(canSubmit()).toBe(false);
+  });
+});
+
+describe('a quiz that was submitted', () => {
+  const submitted = async () => {
+    const learner = learnerWith(plain('First lake?'), plain('Second lake?'));
+    await learner.launch();
+    type('Como');
+    next();
+    type('Como');
+    press('Submit');
+    return learner;
+  };
+
+  it.each(['Try Again', 'Retake'])(
+    'starts with no answers after "%s", also when it is opened again',
+    async (button) => {
+      const learner = await submitted();
+      if (button === 'Retake') press('Review Answers');
+      press(button);
+      expect(place()).toBe('Q 1 / 2');
+      expect(left()).toBe('2 left to answer');
+      expect(canSubmit()).toBe(false);
+
+      await learner.launch();
+      expect(place()).toBe('Q 1 / 2');
+      expect(left()).toBe('2 left to answer');
+      expect(canSubmit()).toBe(false);
+    },
+  );
+
+  it('comes back at its last question with the answers and no score', async () => {
+    const learner = await submitted();
+    await learner.launch();
+    expect(place()).toBe('Q 2 / 2');
+    expect(screen.getByDisplayValue('Como')).toBeTruthy();
+    expect(screen.queryByText(/Your score/)).toBeNull();
+    expect(learner.scores).toHaveLength(1);
+  });
+});
+
+describe('what is sent for a quiz that is opened again', () => {
+  const at = { quizId: 'lakes', slideNumber: 1 };
+  const partway = async () => {
+    const learner = learnerWith(plain('First lake?'), plain('Second lake?'));
+    await learner.launch();
+    type('Como');
+    next();
+    await learner.launch();
+    return learner;
+  };
+
+  it('is the place and the answers as they were', async () => {
+    const learner = await partway();
+    const place = { ...at, currentQuestion: 1, answers: ['Como', null] };
+    // Going on, closing and opening again each save the same progress.
+    expect(learner.saves).toEqual([place, place, place]);
+  });
+
+  it('is every answer once the quiz is submitted', async () => {
+    const learner = await partway();
+    type(' Garda ');
+    press('Submit');
+    expect(learner.saves).toHaveLength(3);
+    expect(learner.scores.map((score) => score.scoreData)).toEqual([
+      { allAnswers: ['Como', 'Garda'] },
+    ]);
+  });
+});
+
+describe('a second submission of a quiz that is opened again', () => {
+  const reopened = async () => {
+    const learner = learnerWith(plain('First lake?'), plain('Second lake?'));
+    await learner.launch();
+    type('Como');
+    next();
+    type('Como');
+    press('Submit');
+    await learner.launch();
+    return learner;
+  };
+
+  it('can be sent at once and is the same as the first one', async () => {
+    const learner = await reopened();
+    expect(left()).toBe('none left');
+    expect(canSubmit()).toBe(true);
+    press('Submit');
+    expect(learner.scores).toHaveLength(2);
+    expect(learner.scores[1]).toEqual(learner.scores[0]);
+  });
+
+  it('shows the score and the marks, and Retake starts empty', async () => {
+    await reopened();
+    press('Submit');
+    expect(screen.getByText(/Your score/).textContent).toContain('100');
+    press('Review Answers');
+    expect(screen.getByText('Your Answer is Correct')).toBeTruthy();
+    press('Retake');
+    expect(place()).toBe('Q 1 / 2');
+    expect(left()).toBe('2 left to answer');
+    expect(screen.queryByDisplayValue('Como')).toBeNull();
+  });
+});

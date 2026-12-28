@@ -14,8 +14,6 @@ import * as yup from 'yup';
 
 import Grid from '@mui/material/Grid2';
 
-import { Typography } from '@mui/material';
-
 import { UseFormReturn } from 'react-hook-form';
 import { useContext } from 'react';
 import { gitPullModalId } from '../../../../state/dialogs/constants';
@@ -71,11 +69,6 @@ export function PullForm({
     const { errors } = formState;
     return (
       <>
-        <Grid size={11}>
-          <Typography>
-            Staged changes will be commited before the repo is pulled.
-          </Typography>
-        </Grid>
         <Grid size={6}>
           <FormControlTextField
             control={control}

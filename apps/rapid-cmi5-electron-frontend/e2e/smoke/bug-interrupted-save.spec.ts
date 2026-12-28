@@ -9,6 +9,7 @@ import {
   saveFiles,
   submitCourse,
 } from './support/project';
+import { openTutorial, toRecentProjects } from '../screens';
 
 async function readSlide(page: Page) {
   const editor = page.getByRole('textbox', { name: 'editable markdown' });
@@ -171,8 +172,8 @@ async function switchProject(page: Page, late: boolean) {
     await gate.resume();
     await expect(courseDirectory(page)).toHaveValue('renamed');
   }
-  await page.getByTestId('repo-selection-button').click();
-  await page.getByRole('button', { name: 'Launch Sandbox' }).click();
+  await toRecentProjects(page);
+  await openTutorial(page);
   await expect(courseDirectory(page)).toHaveValue('sandbox');
   await expect(
     page.getByRole('textbox', { name: 'editable markdown' }),

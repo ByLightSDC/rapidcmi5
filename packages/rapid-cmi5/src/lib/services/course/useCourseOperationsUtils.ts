@@ -1,7 +1,8 @@
 // These are used to separate the react / redux logic from the actual operations
 
 import { SaveNotConfirmedError } from '../storage/browserStore';
-import { Course, RepoAccessObject } from '../storage/repository';
+import { getGitDirectory } from '../git/gitMetadata';
+import { Course, fsType, RepoAccessObject } from '../storage/repository';
 
 import YAML from 'yaml';
 import {
@@ -120,8 +121,9 @@ const assertNoCourseIn = async (
 type CourseOrigin = Pick<CourseData, 'remoteGitUrl' | 'gitBranch'>;
 
 /**
- * Reads the remote and the branch that a course is stored with. Git can hold
- * its files for as long as a pull takes, so a save must not read them itself.
+ * Read the remote and branch from the same draft as the manifest. Read HEAD
+ * directly there because a Git writer may hold the ref lock while it waits
+ * for the save to finish.
  */
 const readCourseOrigin = async ({
   r,
@@ -129,9 +131,19 @@ const readCourseOrigin = async ({
 }: FsContextOptions): Promise<CourseOrigin> => {
   const gitOps = new GitOperations(fsInstance);
   const remotes = await gitOps.listRepoRemotes(r);
+  let gitBranch: string | undefined;
+  if (!fsInstance.isElectron && r.fileSystemType === fsType.inBrowser) {
+    const head = join(getGitDirectory(getRepoPath(r)), 'HEAD');
+    if (await statIfExists(fsInstance.fs, head)) {
+      const ref = await fsInstance.fs.promises.readFile(head, 'utf8');
+      gitBranch = /^ref: refs\/heads\/(.+)$/.exec(String(ref).trim())?.[1];
+    }
+  } else {
+    gitBranch = (await gitOps.getCurrentGitBranch(r)) ?? undefined;
+  }
   return {
     remoteGitUrl: remotes.find((rem) => rem.remote === 'origin')?.url,
-    gitBranch: (await gitOps.getCurrentGitBranch(r)) ?? undefined,
+    gitBranch,
   };
 };
 
@@ -313,7 +325,6 @@ const writeCourse = async ({
   }
 
   if (!zipFile) {
-    const origin = await readCourseOrigin({ r, fsInstance });
     return removeNewFolderOnError(
       { r, fsInstance },
       coursePath,
@@ -327,7 +338,6 @@ const writeCourse = async ({
           courseAu,
           courseDescription,
           courseId,
-          origin,
         });
         if (!course.courseData) throw Error(courseNotCreatedMessage);
         return course;
@@ -935,10 +945,12 @@ export const computeCourseFromJsonFs = async (
 ): Promise<SavedCourse> => {
   const { r, course, fsInstance, earlierChangedFiles, pendingMove } = options;
   const repoPath = getRepoPath(r);
-  const origin = await readCourseOrigin(options);
   try {
-    return await fsInstance.inOneSave(repoPath, (files) =>
-      writeCourseFiles({ ...options, fsInstance: files }, origin),
+    return await fsInstance.inOneSave(repoPath, async (files) =>
+      writeCourseFiles(
+        { ...options, fsInstance: files },
+        await readCourseOrigin({ r, fsInstance: files }),
+      ),
     );
   } catch (error) {
     if (
@@ -1295,15 +1307,17 @@ const assertNameIsFree = async (
  */
 export const createNewCourseFS = async (options: CreateNewCourseFSOptions) =>
   runExclusiveSave(async () => {
-    const origin = await readCourseOrigin(options);
     const { course, r } = options;
     const folder = slugifyPath(course.courseTitle);
     return options.fsInstance.inOneSave(getRepoPath(r), async (fsInstance) => {
       // This comes before the look at the folder that decides about a removal,
       // so a folder that another program makes in between is never removed.
       await assertNameIsFree({ r, fsInstance }, folder);
-      return removeNewFolderOnError({ r, fsInstance }, folder, (files) =>
-        writeNewCourse({ course, r, fsInstance: files }, origin),
+      return removeNewFolderOnError({ r, fsInstance }, folder, async (files) =>
+        writeNewCourse(
+          { course, r, fsInstance: files },
+          await readCourseOrigin({ r, fsInstance: files }),
+        ),
       );
     });
   });
