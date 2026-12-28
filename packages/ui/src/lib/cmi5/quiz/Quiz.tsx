@@ -129,6 +129,7 @@ export function AuQuiz({
     setAllAnswers,
     setCurrentQuestion,
     readyToPersist,
+    changes,
     setIsLoading,
     questions: content.questions,
   });

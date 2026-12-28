@@ -11,6 +11,7 @@ import type {
 } from '@rapid-cmi5/cmi5-build-common';
 import type { MutableRefObject } from 'react';
 import { debugLogError } from '../../../utility/logger';
+import type { QuizChanges } from './usePersistQuiz';
 
 type UseHydrateQuizOptions = {
   readyToHydrate: boolean;
@@ -20,6 +21,7 @@ type UseHydrateQuizOptions = {
   setAllAnswers: (answers: AnswerType[]) => void;
   setCurrentQuestion: (question: number) => void;
   readyToPersist: MutableRefObject<boolean>;
+  changes: MutableRefObject<QuizChanges>;
   setIsLoading: (loading: boolean) => void;
   questions: QuizQuestion[];
 };
@@ -116,6 +118,7 @@ export function useHydrateQuiz({
   setAllAnswers,
   setCurrentQuestion,
   readyToPersist,
+  changes,
   setIsLoading,
   questions,
 }: UseHydrateQuizOptions): void {
@@ -146,6 +149,10 @@ export function useHydrateQuiz({
 
         const place = progress ? findPlace(progress, questions) : 0;
         if (place !== null) {
+          // Unsaved answers count as changed, so the quiz saves them like new ones.
+          if (progress?.isUnsaved) {
+            changes.current.answers = new Set(questions.keys());
+          }
           if (progress?.answers?.length) {
             setAllAnswers(
               progress.answers.map((answer, index) =>
@@ -170,6 +177,7 @@ export function useHydrateQuiz({
     };
   }, [
     activeTab,
+    changes,
     hasCache,
     questions,
     quizId,

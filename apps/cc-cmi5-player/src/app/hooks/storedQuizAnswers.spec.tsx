@@ -447,6 +447,78 @@ describe('the stored answers of a quiz', () => {
     expect(lms.documents.get(placeOf('three'))).toEqual({ currentQuestion: 1 });
   });
 
+  it.each([1, 2])(
+    'are saved again when the learner leaves the quiz after %s refused saves, and then no more',
+    async (refusals) => {
+      await show([three]);
+      await type('Como');
+      lms.refusesWrites = () => true;
+      for (let visit = 0; visit < refusals; visit += 1) {
+        await show([three]);
+        await show(null);
+      }
+      lms.refusesWrites = () => false;
+      store.dispatch(setActiveTab(2));
+      await clock.settle();
+      expect(lms.writes).toEqual([]);
+
+      await show([three]);
+      expect(fields()).toEqual(['Como']);
+      await show(null);
+      expect(stored('three')).toEqual({ answers: ['Como', null, null] });
+      expect(lms.documents.get(placeOf('three'))).toEqual({
+        currentQuestion: 0,
+      });
+      const sent = lms.writes.length;
+      await show([three]);
+      await show(null);
+      expect(lms.writes).toHaveLength(sent);
+    },
+  );
+
+  it('are saved as they are on the page when the learner changes them after a refused save', async () => {
+    await show([three]);
+    await type('Como');
+    lms.refusesWrites = () => true;
+    await show(null);
+    lms.refusesWrites = () => false;
+    await show([three]);
+    await type('Orta');
+    await show(null);
+    expect(stored('three')).toEqual({ answers: ['Orta', null, null] });
+  });
+
+  it('are saved again with the question number when only that was refused', async () => {
+    await show([three]);
+    await type('Como');
+    lms.refusesWrites = (id) => id === placeOf('three');
+    await step('on');
+    await show(null);
+    expect(lms.documents.has(placeOf('three'))).toBe(false);
+    lms.refusesWrites = () => false;
+    await show([three]);
+    await show(null);
+    expect(lms.documents.get(placeOf('three'))).toEqual({ currentQuestion: 1 });
+  });
+
+  it('are saved again at the next visit when an older save ended last', async () => {
+    await show([three]);
+    await type('Como');
+    lms.holdsWrites = true;
+    await show(null);
+    lms.holdsWrites = false;
+    await show([three]);
+    await type('Orta');
+    await show(null);
+    for (const goOn of lms.held) goOn();
+    await clock.settle();
+
+    await show([three]);
+    expect(fields()).toEqual(['Orta']);
+    await show(null);
+    expect(stored('three')).toEqual({ answers: ['Orta', null, null] });
+  });
+
   it('get no question number when only the new answers are refused, and the quiz opens again', async () => {
     keep([[2]], undefined, 'choices');
     const isChosen = (text: string) =>

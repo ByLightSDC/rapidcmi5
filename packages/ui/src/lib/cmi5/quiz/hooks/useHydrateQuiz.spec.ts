@@ -35,6 +35,7 @@ function baseOptions() {
     setAllAnswers: jest.fn(),
     setCurrentQuestion: jest.fn(),
     readyToPersist: { current: false },
+    changes: { current: { answers: new Set<number>(), hasMoved: false } },
     setIsLoading: jest.fn(),
     questions: [question(), question()],
   };
