@@ -1786,4 +1786,238 @@ describe('pulling on desktop', () => {
       else expect(outcome).toEqual({ status: 'pulled' });
     });
   });
+
+  describe('that fails while other changes are under way', () => {
+    /** Files that the remote has changed and that the disk is slow to replace. */
+    const slow = ['late-1.md', 'late-2.md', 'late-3.md'];
+    const refused = 'refused.md';
+    afterEach(() => jest.useRealTimers());
+
+    const files = [
+      ...slow,
+      refused,
+      ...Array.from({ length: 30 }, (_, at) => `many/${at}.md`),
+    ];
+    const pause = (time: number) =>
+      new Promise((resolve) => setTimeout(resolve, time));
+    const ioError = (text: string) =>
+      Object.assign(new Error(text), { code: 'EIO' });
+
+    /**
+     * Holds one kind of call for some paths of the project until the test lets
+     * them go on, and refuses it for another path once all of them have started.
+     */
+    const holdCalls = (
+      name: 'rename' | 'unlink' | 'mkdir',
+      held: string[],
+      refusedPath: string,
+      { failsLater = false } = {},
+    ) => {
+      const missing = new Set(held.map(inProject));
+      const calls: Promise<unknown>[] = [];
+      let release = () => undefined as void;
+      const released = new Promise<void>((resolve) => (release = resolve));
+      let reach = () => undefined as void;
+      const reached = new Promise<void>((resolve) => (reach = resolve));
+      const hold = async <T>(target: unknown, run: () => Promise<T>) => {
+        if (target === inProject(refusedPath)) {
+          await reached;
+          throw ioError('the first failure');
+        }
+        if (!held.map(inProject).includes(String(target))) return run();
+        missing.delete(String(target));
+        if (!missing.size) reach();
+        const call = released.then(() => {
+          if (failsLater) throw ioError('a later failure');
+          return run();
+        });
+        calls.push(call);
+        return call;
+      };
+      const { rename, unlink, mkdir } = fs.promises;
+      const spy = {
+        rename: () =>
+          jest
+            .spyOn(fs.promises, 'rename')
+            .mockImplementation((from, to) => hold(to, () => rename(from, to))),
+        unlink: () =>
+          jest
+            .spyOn(fs.promises, 'unlink')
+            .mockImplementation((file) => hold(file, () => unlink(file))),
+        mkdir: () =>
+          jest
+            .spyOn(fs.promises, 'mkdir')
+            .mockImplementation((made, options) =>
+              hold(made, () => mkdir(made, options)),
+            ),
+      };
+      spy[name]();
+      return {
+        reached,
+        release,
+        /** Ends when nothing that the pull has asked for can change the disk. */
+        landed: async () => {
+          await Promise.allSettled(calls);
+          await pause(200);
+        },
+      };
+    };
+
+    /** Pulls, and lets the held calls go on when a failure had time to show. */
+    const failPull = async (held: ReturnType<typeof holdCalls>) => {
+      const pulling = pull(true).catch((error: unknown) => error);
+      await held.reached;
+      setTimeout(held.release, 300);
+      return pulling;
+    };
+    const firstFailure = {
+      code: 'EIO',
+      original: { message: 'the first failure' },
+    };
+
+    describe('in a merge with a conflict', () => {
+      const all = (text: string) =>
+        Object.fromEntries(files.map((file) => [file, text]));
+
+      beforeEach(async () => {
+        commitRemoteFiles(all('shared'));
+        await pull();
+        await commitOwn(slide, savedText);
+        commitRemoteFiles({ ...all('changed'), [slide]: 'Of the remote' });
+      });
+
+      it('changes no file once it has reported the one that was refused', async () => {
+        const held = holdCalls('rename', slow, refused);
+
+        expect(await failPull(held)).toMatchObject(firstFailure);
+        const reported = everything();
+        await held.landed();
+
+        expect(everything()).toEqual(reported);
+      });
+
+      it('leaves a file deleted that the author deletes right after', async () => {
+        const held = holdCalls('rename', slow, refused);
+
+        await failPull(held);
+        await handler.rm(`${project}/${slow[0]}`);
+        await held.landed();
+
+        expect(fs.readdirSync(dir)).not.toContain(slow[0]);
+      });
+
+      it('leaves only the new name of a file that is renamed right after', async () => {
+        const held = holdCalls('rename', slow, refused);
+
+        await failPull(held);
+        await handler.rename(`${project}/${slow[0]}`, `${project}/own.md`);
+        await held.landed();
+
+        expect(fs.readdirSync(dir)).not.toContain(slow[0]);
+        expect(fs.readdirSync(dir)).toContain('own.md');
+      });
+
+      // The page refuses saves for as long as this call of the app goes on.
+      it('goes on until its last write has ended', async () => {
+        const held = holdCalls('rename', slow, refused);
+        let isOver = false;
+        const pulling = failureOf(() => pull(true)).finally(() => {
+          isOver = true;
+        });
+
+        await held.reached;
+        await pause(300);
+        const wasOver = isOver;
+        held.release();
+        await held.landed();
+
+        expect(await pulling).toMatchObject(firstFailure);
+        expect(wasOver).toBe(false);
+      });
+
+      it('reports the first failure when a later write fails too', async () => {
+        const held = holdCalls('rename', slow, refused, { failsLater: true });
+
+        const failure = await failPull(held);
+        await held.landed();
+
+        expect(failure).toMatchObject(firstFailure);
+      });
+
+      it('waits a minute at most for a write that never answers', async () => {
+        jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const held = holdCalls('rename', slow.slice(0, 1), refused);
+        const { setTimeout: startTimer } = globalThis;
+        /** Gives the real disk time for all that it does answer. */
+        const settle = () => new Promise((resolve) => startTimer(resolve, 300));
+        jest.useFakeTimers({
+          doNotFake: [
+            'Date',
+            'hrtime',
+            'nextTick',
+            'queueMicrotask',
+            'setImmediate',
+            'clearImmediate',
+          ],
+        });
+        try {
+          let isOver = false;
+          const pulling = failureOf(() => pull(true)).finally(() => {
+            isOver = true;
+          });
+          await held.reached;
+          await settle();
+          await jest.advanceTimersByTimeAsync(59_000);
+          await settle();
+          const wasOver = isOver;
+          await jest.advanceTimersByTimeAsync(1_000);
+          await settle();
+
+          expect([wasOver, isOver]).toEqual([false, true]);
+          expect(await pulling).toMatchObject(firstFailure);
+        } finally {
+          jest.useRealTimers();
+          held.release();
+          await held.landed();
+        }
+      }, 20_000);
+    });
+
+    const checkouts = ways.slice(0, 2);
+    it.each(checkouts)(
+      'removes no file once it has reported a failure in %s',
+      async (_name, prepare) => {
+        commitRemoteFiles({ 'gone-1.md': 'a', 'gone-2.md': 'b' });
+        await pull();
+        await prepare();
+        commitRemoteFiles({ 'gone-1.md': null, 'gone-2.md': null });
+        const held = holdCalls('unlink', ['gone-2.md'], 'gone-1.md');
+
+        expect(await failPull(held)).toMatchObject({
+          message: 'the first failure',
+        });
+        const reported = everything();
+        await held.landed();
+
+        expect(everything()).toEqual(reported);
+      },
+    );
+
+    it.each(checkouts)(
+      'makes no folder once it has reported a failure in %s',
+      async (_name, prepare) => {
+        await prepare();
+        commitRemoteFiles({ 'new-1/a.md': 'a', 'new-2/a.md': 'b' });
+        const held = holdCalls('mkdir', ['new-2'], 'new-1');
+
+        expect(await failPull(held)).toMatchObject({
+          message: 'the first failure',
+        });
+        const reported = everything();
+        await held.landed();
+
+        expect(everything()).toEqual(reported);
+      },
+    );
+  });
 });

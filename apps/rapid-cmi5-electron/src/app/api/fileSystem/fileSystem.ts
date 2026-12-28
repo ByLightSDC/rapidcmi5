@@ -70,6 +70,13 @@ const AuthorizationErrorMessage =
   'The credentials provided do not have proper access; authorization has failed. Please give the personal access token proper repository access.';
 const fsp = fs.promises;
 
+/**
+ * How long a failed pull waits while none of its changes ends, as long as a
+ * picked folder waits for a change. The system can leave a call without any
+ * answer, and the project would be held until the app is closed.
+ */
+const pullChangeLimit = 60_000;
+
 function toPosix(p: string) {
   return path.posix.normalize(p.replace(/\\/g, '/'));
 }
@@ -992,6 +999,7 @@ export class ElectronFsHandler {
       applyIncoming(
         {
           ...project,
+          changeLimit: pullChangeLimit,
           filesOf: (commit) =>
             this.getWorkingFs(project.dir, async () => commit, true),
           readStatus: () => this.getStatus(p),

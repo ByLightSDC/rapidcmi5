@@ -1,4 +1,5 @@
 import type * as Git from 'isomorphic-git';
+import { withTimeout } from '../storage/withTimeout';
 import { stageTogether } from './gitIndex';
 
 export * from './gitIndex';
@@ -76,6 +77,11 @@ export interface PullProject {
   fs: PullFs;
   dir: string;
   gitdir: string;
+  /**
+   * How many milliseconds a failed pull waits while none of its changes ends.
+   * A host whose file system ends every change itself needs no limit here.
+   */
+  changeLimit?: number;
 }
 
 /** What the remote holds, once it is in the project's Git data. */
@@ -163,17 +169,75 @@ export async function fetchIncoming(
   }
 }
 
+const changingCalls = new Set<PropertyKey>([
+  'writeFile',
+  'mkdir',
+  'unlink',
+  'rmdir',
+  'rm',
+  'symlink',
+]);
+
+/**
+ * Runs a Git call that fails only once the changes it has started are over. Git
+ * makes many of them at once and fails at the first refusal, so the others
+ * would go on while the author already works on the files again. A change that
+ * it asks for after its failure, such as a second try, is refused.
+ */
+async function endWithChanges<T>(
+  { fs, changeLimit }: Pick<PullProject, 'fs' | 'changeLimit'>,
+  run: (fs: PullFs) => Promise<T>,
+): Promise<T> {
+  const running = new Set<Promise<unknown>>();
+  let hasFailed = false;
+  let lastEnd = 0;
+  const promises = new Proxy(fs.promises, {
+    get(target, method) {
+      const original = Reflect.get(target, method);
+      if (!changingCalls.has(method)) return original;
+      return async (...args: unknown[]) => {
+        if (hasFailed) throw new Error('This part of the pull has failed.');
+        const change = Promise.resolve(Reflect.apply(original, target, args));
+        running.add(change);
+        const ended = () => {
+          running.delete(change);
+          lastEnd = performance.now();
+        };
+        change.then(ended, ended);
+        return change;
+      };
+    },
+  });
+  try {
+    return await run({ promises });
+  } catch (error) {
+    hasFailed = true;
+    const ends = Promise.allSettled(running);
+    if (changeLimit === undefined) await ends;
+    else
+      await withTimeout(
+        'the last changes of a failed pull',
+        ends,
+        changeLimit,
+        () => lastEnd,
+      ).catch((stalled: unknown) => {
+        // The first failure is the one that the author can do something about.
+        console.error('A failed pull has left a change behind:', stalled);
+      });
+    throw error;
+  }
+}
+
 /**
  * Gives a project the files of a commit and then moves its branch there. When
  * the files cannot be written, the branch still tells what the author has, so
  * the next commit does not take the work of the remote out again.
  */
-async function moveTo(
-  { git, fs, dir, gitdir }: PullProject,
-  branch: string,
-  commit: string,
-) {
-  await git.checkout({ fs, dir, gitdir, ref: commit, noUpdateHead: true });
+async function moveTo(project: PullProject, branch: string, commit: string) {
+  const { git, fs, dir, gitdir } = project;
+  await endWithChanges(project, (files) =>
+    git.checkout({ fs: files, dir, gitdir, ref: commit, noUpdateHead: true }),
+  );
   await git.writeRef({
     fs,
     dir,
@@ -525,15 +589,17 @@ export async function applyIncoming(
     return { status: 'pulled' };
   }
   const merge = (abortOnConflict: boolean, files = fs) =>
-    git.merge({
-      ...repo,
-      fs: files,
-      ours: ref,
-      theirs: commit,
-      message: `Merge ${description}`,
-      noUpdateBranch: true,
-      abortOnConflict,
-    });
+    endWithChanges({ ...project, fs: files }, (watched) =>
+      git.merge({
+        ...repo,
+        fs: watched,
+        ours: ref,
+        theirs: commit,
+        message: `Merge ${description}`,
+        noUpdateBranch: true,
+        abortOnConflict,
+      }),
+    );
   try {
     // A merge that can stop at conflicts puts the merged files in the index
     // only. The checkout would take them for changes of the author and leave
