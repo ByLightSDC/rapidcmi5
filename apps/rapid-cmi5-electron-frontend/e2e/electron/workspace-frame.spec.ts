@@ -92,9 +92,10 @@ test('the project says that it is on this computer, and in which folder', async 
 }) => {
   await newProject(page);
   await page.getByRole('button', { name: /^On this computer/ }).click();
-  await expect(page.getByRole('dialog')).toContainText(
-    /localFileSystem.desk-project/,
-  );
+  const popover = page.getByRole('dialog');
+  await expect(popover).toContainText(/localFileSystem.desk-project/);
+  // The popover tells where the project is. It knows nothing of unsaved text.
+  await expect(popover).not.toContainText(/saved/i);
 });
 
 test('cfg.json can be opened again after a failed read, and keeps its change', async ({

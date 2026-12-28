@@ -40,11 +40,11 @@ const places: Record<
   folder: (folderName) => ({
     chipText: `Folder · ${folderName}`,
     sentence:
-      'Saved to the folder you chose. The browser asks for permission again in a new session.',
+      'This project is in a folder you chose. The browser asks for permission again in a new session.',
   }),
   desktop: (folderName) => ({
     chipText: `On this computer · ${folderName}`,
-    sentence: `Saved in your RapidCMI5 folder as ${folderName}.`,
+    sentence: `This project is in your RapidCMI5 folder as ${folderName}.`,
   }),
 };
 

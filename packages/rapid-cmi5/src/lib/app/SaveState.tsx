@@ -171,7 +171,7 @@ const actionLabels: [keyof SaveActions, string][] = [
 ];
 
 /**
- * The shell of the save popover. It says where the project is saved and offers
+ * The shell of the save popover. It says where the project is kept and offers
  * the actions it is given. The save flow itself is wired in later.
  */
 export function SavePopover({
@@ -217,7 +217,7 @@ export function SavePopover({
           variant="body1"
           sx={{ fontWeight: 'fontWeightBold' }}
         >
-          {save ? saveStatusText(save.status) : 'Where this project is saved'}
+          {save ? saveStatusText(save.status) : 'Where this project is kept'}
         </Typography>
         {save?.detail && <Typography variant="body2">{save.detail}</Typography>}
         <Typography variant="body2">{sentence}</Typography>

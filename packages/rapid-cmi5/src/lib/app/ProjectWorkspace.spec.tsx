@@ -378,6 +378,32 @@ describe('where the project is', () => {
     expect(popover).not.toHaveTextContent(/backup/i);
   });
 
+  it.each([
+    ['folder', false, /Folder · network/, /in a folder you chose/],
+    [
+      'computer',
+      true,
+      /On this computer · network/,
+      /in your RapidCMI5 folder/,
+    ],
+  ])(
+    'describes the %s without saying that the text is saved',
+    async (_place, desktop, chip, sentence) => {
+      // The app tells that it runs on the desktop by its file system bridge.
+      if (desktop) {
+        Reflect.set(window, 'fsApi', {
+          projectLocation: () => new Promise(() => undefined),
+        });
+      }
+      open({ host }, folderRepo);
+      act(isDirty);
+      await press(control(chip));
+      const popover = await screen.findByRole('dialog');
+      expect(popover).toHaveTextContent(sentence);
+      expect(popover).not.toHaveTextContent(/saved/i);
+    },
+  );
+
   it('is the chosen folder', () => {
     open({ host }, folderRepo);
     expect(control(/Folder · network/)).toBeInTheDocument();
