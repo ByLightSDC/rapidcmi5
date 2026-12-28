@@ -30,6 +30,8 @@ export default function RC5LinkEditor({
 }) {
   const theme = useTheme();
   const displayToaster = useToaster();
+  // A mail link that opened in this window would ask the author to leave it.
+  const opensOutside = urlIsExternal || /^mailto:/i.test(url);
 
   return (
     <Popper
@@ -60,7 +62,7 @@ export default function RC5LinkEditor({
       >
         <a
           href={url}
-          {...(urlIsExternal ? { target: '_blank', rel: 'noreferrer' } : {})}
+          {...(opensOutside ? { target: '_blank', rel: 'noreferrer' } : {})}
           title=""
         >
           <span>{url}</span>

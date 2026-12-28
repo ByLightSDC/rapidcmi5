@@ -9,6 +9,7 @@ import {
 import {
   clickModalButton,
   createRepo,
+  closeTestApp,
   electronTestArgs,
   electronTestEnv,
   openSaveModal,
@@ -161,7 +162,7 @@ async function cancelQuestion(window: Page): Promise<void> {
 }
 
 test.afterEach(async () => {
-  await electronApp?.close();
+  if (electronApp) await closeTestApp(electronApp);
   electronApp = undefined;
 });
 

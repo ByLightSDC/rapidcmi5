@@ -40,6 +40,7 @@ type Bundle = typeof Editor &
     slide: (
       ref: React.RefObject<Editor.MDXEditorMethods>,
     ) => React.ReactElement;
+    guard: (root: Lexical.LexicalEditor) => React.ReactElement;
   };
 
 // Jest substitutes the editor, so bundle the browser modules together outside jsdom.
@@ -55,6 +56,7 @@ function loadEditor(): Bundle {
         import { store } from '../../../../state/store/store';
         import { ActivityDirectiveDescriptor } from './ActivityDirectiveDescriptor';
         import { LayoutBoxDirectiveDescriptor } from './layout-box/LayoutBoxDirectiveDescriptor';
+        import { useAskBeforeUnload } from '../../../../services/storage/useAskBeforeUnload';
         export { FootnoteReferenceNode } from '../../../../../../../ui/src/lib/cmi5/mdx/plugins/footnote/FootnoteReferenceNode';
         export * from '@mdxeditor/editor';
         export { $createParagraphNode, $createTextNode, $getRoot, $isElementNode, $isTextNode, getNearestEditorFromDOMNode, KEY_BACKSPACE_COMMAND, KEY_DELETE_COMMAND, REDO_COMMAND, UNDO_COMMAND } from 'lexical';
@@ -67,6 +69,11 @@ function loadEditor(): Bundle {
           LayoutBoxDirectiveDescriptor,
           ...Object.entries(ui).filter(([key]) => key.endsWith('DirectiveDescriptor')).map(([, value]) => value)
         ];
+        function Guard({ root }) {
+          useAskBeforeUnload(ui.useHasFieldDrafts(root));
+          return null;
+        }
+        export const guard = (root) => <Guard root={root} />;
         export let setPreview;
         export function slide(ref) {
           const edit = realmPlugin({ init: realm => {
@@ -1067,6 +1074,55 @@ describe('a draft whose form closed when the slide changed', () => {
     expect(editor.getFieldDrafts(slideEditor())).toEqual([draft]);
     await capture();
     expect(ref.current?.getMarkdown()).toContain('"title": "Mountain"');
+  });
+});
+
+describe('the question before the page closes', () => {
+  let closeGuard: () => Promise<void>;
+  /** Opens a tip and guards the page as the toolbar of the slide does. */
+  async function openGuarded() {
+    await open(tip);
+    const root = editor.createRoot(document.createElement('div'));
+    const lexical = slideEditor();
+    await editor.act(async () => root.render(editor.guard(lexical)));
+    closeGuard = () => editor.act(async () => root.unmount());
+  }
+  afterEach(() => closeGuard());
+
+  const asks = () =>
+    !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+
+  /** Adds a paragraph, which a title of one line does not accept. */
+  const pressEnterInTitle = () =>
+    editor.act(async () => {
+      nestedEditor('Admonition Title').update(
+        () => {
+          editor.$getRoot().append(editor.$createParagraphNode());
+        },
+        { discrete: true },
+      );
+    });
+
+  it('ends once a title that was not accepted has closed', async () => {
+    await openGuarded();
+    expect(asks()).toBe(false);
+    await pressEnterInTitle();
+    await expect(capture()).rejects.toThrow('holds one paragraph');
+    expect(asks()).toBe(true);
+
+    await editor.act(async () => ref.current?.setMarkdown('Next slide'));
+    expect(asks()).toBe(false);
+  });
+
+  it('returns when the author edits the title of the next tip', async () => {
+    await openGuarded();
+    await pressEnterInTitle();
+    const next = tip.replace('Note', 'Map');
+    await editor.act(async () => ref.current?.setMarkdown(next));
+    expect(asks()).toBe(false);
+
+    await typeInNested('Admonition Title', ' two');
+    expect(asks()).toBe(true);
   });
 });
 
