@@ -70,7 +70,7 @@ export {
   useFieldVerifier,
 } from './lib/forms/autoSave';
 export type { FieldDraft, FieldVerifier } from './lib/forms/autoSave';
-export { useNestedFieldCapture } from './lib/cmi5/mdx/plugins/shared/useNestedFieldCapture';
+export { RC5NestedLexicalEditor } from './lib/cmi5/mdx/plugins/shared/RC5NestedLexicalEditor';
 export { useUnwrapBlock } from './lib/cmi5/mdx/plugins/shared/useUnwrapBlock';
 export { holdsOneParagraph } from './lib/cmi5/mdx/plugins/shared/useNestedFieldCapture';
 export * from './lib/forms/FormControlCheckboxField';

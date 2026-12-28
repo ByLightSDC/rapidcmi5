@@ -42,6 +42,7 @@ import { useCellValues, usePublisher, useRealm } from '@mdxeditor/gurx';
 import { exportLexicalTreeToMdast } from '../../util/exportMarkdownFromLexical';
 import { importMdastTreeToLexical } from '../../util/importMarkdownToLexical';
 import { RC5SharedHistoryPlugin } from '../history/RC5SharedHistoryPlugin';
+import { SlideHistoryPlugin } from '../history/SlideHistoryPlugin';
 import { useEffect, useState } from 'react';
 import { useNestedFieldCapture } from './useNestedFieldCapture';
 
@@ -89,12 +90,27 @@ export const RC5NestedLexicalEditor = function <
    * Whether or not the editor edits blocks (multiple paragraphs)
    */
   block?: boolean;
+
+  /**
+   * Whether the field belongs to a block that the author adds and removes as a
+   * whole, and not to a section inside one. It then shares the Undo history of
+   * the slide, and Backspace in the empty field removes the block.
+   */
+  ownsBlock?: boolean;
+
+  /**
+   * Tells the fields of such a block apart in the text that waits to be saved.
+   * A field without a name only holds the sections, which have fields of their own.
+   */
+  name?: string;
 }) {
   const {
     getContent,
     getUpdatedMdastNode,
     contentEditableProps,
     block = false,
+    ownsBlock = false,
+    name,
   } = props;
   const { mdastNode, lexicalNode, focusEmitter, parentEditor } =
     useNestedEditorContext<T>();
@@ -133,36 +149,19 @@ export const RC5NestedLexicalEditor = function <
     const editor = createEditor({
       nodes: usedLexicalNodes,
       theme: realm.getValue(lexicalTheme$),
+      // Nodes paste as they are only between editors of the same name. The
+      // slide has another name than the fields of its blocks.
+      namespace: ownsBlock ? 'NestedEditor' : undefined,
     });
     return editor;
   });
-
-  /**
-   * Handles delete & backspace key events occuring in nested lexical editor content
-   * Blocks the event from bubbling if the content is empty
-   * @param payload
-   * @param editor
-   * @returns
-   */
-  const onCheckDelete = (payload: KeyboardEvent, editor: any) => {
-    const editorElement = editor.getRootElement();
-    // the innerText here is actually the text before backspace takes effect.
-    if (editorElement?.innerText === '\n') {
-      //REF removeNode();
-      // never remove this nested lexical node, even if the text string is empty
-      // if we discover use cases where we want to retain this, we can add a flag
-      // but the current use case for this component is that it is holding a place for text
-      return true; // trap this event
-    }
-    return false; // dont trap this event
-  };
 
   // The text of this editor is a field of its block, which a capture of the
   // document passes to the parent editor even while it still has focus.
   const { track } = useNestedFieldCapture<T>({
     lexicalNode,
     parentEditor,
-    name: editor.getKey(),
+    name: ownsBlock ? name : editor.getKey(),
     block,
     getUpdatedMdastNode,
     editor,
@@ -219,6 +218,30 @@ export const RC5NestedLexicalEditor = function <
         return content;
       });
     }
+
+    /**
+     * Handles delete & backspace key events occuring in nested lexical editor content
+     * Blocks the event from bubbling if the content is empty
+     * @param payload
+     * @param editor
+     * @returns
+     */
+    const onCheckDelete = (payload: KeyboardEvent, editor: any) => {
+      const editorElement = editor.getRootElement();
+      // the innerText here is actually the text before backspace takes effect.
+      if (editorElement?.innerText === '\n') {
+        if (ownsBlock) {
+          removeNode();
+          return true;
+        }
+        //REF removeNode();
+        // never remove this nested lexical node, even if the text string is empty
+        // if we discover use cases where we want to retain this, we can add a flag
+        // but the current use case for this component is that it is holding a place for text
+        return true; // trap this event
+      }
+      return false; // dont trap this event
+    };
 
     function updateParentNode() {
       updateMdastNode(track(structuredClone(mdastNode), readContent()));
@@ -280,7 +303,7 @@ export const RC5NestedLexicalEditor = function <
       ),
       editor.registerCommand(
         KEY_DELETE_COMMAND,
-        onCheckDelete,
+        ownsBlock ? () => false : onCheckDelete,
         COMMAND_PRIORITY_CRITICAL,
       ),
     );
@@ -288,6 +311,7 @@ export const RC5NestedLexicalEditor = function <
     block,
     editor,
     exportVisitors,
+    ownsBlock,
     track,
     jsxComponentDescriptors,
     jsxIsAvailable,
@@ -306,7 +330,8 @@ export const RC5NestedLexicalEditor = function <
           <ContentEditable
             {...contentEditableProps}
             className={classNames(
-              styles['nestedEditor'],
+              // The app styles the fields on the slide by the class of the editor.
+              ownsBlock ? '_nestedEditor_1e2ox_961' : styles['nestedEditor'],
               contentEditableProps?.className,
             )}
           />
@@ -314,7 +339,7 @@ export const RC5NestedLexicalEditor = function <
         placeholder={null}
         ErrorBoundary={LexicalErrorBoundary}
       />
-      <RC5SharedHistoryPlugin />
+      {ownsBlock ? <SlideHistoryPlugin /> : <RC5SharedHistoryPlugin />}
       {nestedEditorChildren.map((Child, index) => (
         <Child key={index} />
       ))}

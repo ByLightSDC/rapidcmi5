@@ -1,6 +1,5 @@
 import {
   DirectiveEditorProps,
-  NestedLexicalEditor,
   readOnly$,
   useCellValues,
 } from '@mdxeditor/editor';
@@ -69,6 +68,7 @@ import { useGutterRight } from '../shared/useGutterRight';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import { BackgroundColorTrigger } from '../../../../colors/BackgroundColorTrigger';
 import { useBackgroundColors } from '../../../../hooks/useBackgroundColors';
+import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 
 /**
  * Steps Editor for steps directive
@@ -518,7 +518,8 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
                   </Typography>
                 </Box>
 
-                <NestedLexicalEditor<ContainerDirective>
+                <RC5NestedLexicalEditor<ContainerDirective>
+                  ownsBlock
                   block={true}
                   getContent={(node) => {
                     return node.children;

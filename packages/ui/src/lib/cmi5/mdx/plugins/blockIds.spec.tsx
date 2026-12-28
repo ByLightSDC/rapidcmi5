@@ -23,28 +23,30 @@ const mockEditorProps = (mdastNode: ContainerDirective, index = 0) =>
     parentEditor: { update: (apply: () => void) => apply() },
   }) as unknown as DirectiveEditorProps<ContainerDirective>;
 
+jest.mock('@mdxeditor/editor', () => ({
+  MockBlock: jest.requireActual('react').createContext(undefined),
+  useCellValues: () => [false, false, []],
+  useMdastNodeUpdater: () => jest.fn(),
+}));
 // The nested editor of a block shows an editor for each of its sections.
-jest.mock('@mdxeditor/editor', () => {
-  const { createContext, useContext } = jest.requireActual('react');
-  const Block = createContext(undefined);
+jest.mock('./shared/RC5NestedLexicalEditor', () => {
+  const { useContext } = jest.requireActual('react');
+  const { MockBlock: Block } = jest.requireMock('@mdxeditor/editor');
   return {
-    MockBlock: Block,
-    NestedLexicalEditor: () =>
-      useContext(Block)?.children.map(
+    RC5NestedLexicalEditor: ({ ownsBlock }: { ownsBlock?: boolean }) => {
+      const block = useContext(Block);
+      if (!ownsBlock) return null;
+      return block?.children.map(
         (section: ContainerDirective, index: number) => {
           const SectionEditor = mockEditors[section.name] as Editor;
           return (
             <SectionEditor key={index} {...mockEditorProps(section, index)} />
           );
         },
-      ),
-    useCellValues: () => [false, false, []],
-    useMdastNodeUpdater: () => jest.fn(),
+      );
+    },
   };
 });
-jest.mock('./shared/RC5NestedLexicalEditor', () => ({
-  RC5NestedLexicalEditor: () => null,
-}));
 jest.mock('../../../colors/BackgroundColorTrigger', () => ({
   BackgroundColorTrigger: () => null,
 }));

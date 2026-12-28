@@ -40,16 +40,20 @@ jest.mock('@mdxeditor/editor', () => ({
   Cell: () => null,
   Signal: () => null,
   realmPlugin: () => () => null,
-  NestedLexicalEditor: () => mockTabPanels,
   useCellValues: () => [true, true, []],
   useMdastNodeUpdater: () => jest.fn(),
 }));
 jest.mock('../mdx/plugins/shared/RC5NestedLexicalEditor', () => ({
   RC5NestedLexicalEditor: ({
     contentEditableProps,
+    ownsBlock,
   }: {
     contentEditableProps: { 'aria-label': string };
-  }) => mockTabBodies[contentEditableProps['aria-label']],
+    ownsBlock?: boolean;
+  }) =>
+    ownsBlock
+      ? mockTabPanels
+      : mockTabBodies[contentEditableProps['aria-label']],
 }));
 jest.mock('../mdx/plugins/shared/BlockAppearanceForm', () => ({
   BlockAppearanceForm: () => null,

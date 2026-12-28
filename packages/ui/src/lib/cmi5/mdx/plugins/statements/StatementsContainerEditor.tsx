@@ -1,6 +1,5 @@
 import {
   DirectiveEditorProps,
-  NestedLexicalEditor,
   useCellValues,
   useMdastNodeUpdater,
 } from '@mdxeditor/editor';
@@ -31,6 +30,7 @@ import { StatementsContextProvider } from './StatementsContext';
 import StatementsSettings from './StatementsSettings';
 import { BackgroundColorTrigger } from '../../../../colors/BackgroundColorTrigger';
 import { useBackgroundColors } from '../../../../hooks/useBackgroundColors';
+import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 
 /**
  * Statements Container Editor for the statements layout directive.
@@ -208,7 +208,8 @@ export const StatementsContainerEditor: React.FC<
             carouselIndex={carouselIndex}
             preset={selectedPreset.id}
           >
-            <NestedLexicalEditor<ContainerDirective>
+            <RC5NestedLexicalEditor<ContainerDirective>
+              ownsBlock
               block={true}
               getContent={(node) => node.children}
               getUpdatedMdastNode={(node, children: any) => ({

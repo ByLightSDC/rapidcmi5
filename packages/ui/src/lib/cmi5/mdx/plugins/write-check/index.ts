@@ -1,4 +1,7 @@
-import { createEmptyHistoryState } from '@lexical/react/LexicalHistoryPlugin.js';
+import {
+  createEmptyHistoryState,
+  HistoryState,
+} from '@lexical/react/LexicalHistoryPlugin.js';
 import {
   addImportVisitor$,
   createRootEditorSubscription$,
@@ -30,6 +33,7 @@ import { editError$, openedSlides$, slideTitle$ } from './vars';
 
 // The editor exports these cells, but its types leave them out.
 declare module '@mdxeditor/editor' {
+  export const historyState$: NodeRef<HistoryState>;
   export const toMarkdownExtensions$: NodeRef<ToMarkdownExtension[]>;
   export const toMarkdownOptions$: NodeRef<ToMarkdownOptions>;
 }

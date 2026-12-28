@@ -1,6 +1,5 @@
 import {
   DirectiveEditorProps,
-  NestedLexicalEditor,
   useCellValues,
   useMdastNodeUpdater,
 } from '@mdxeditor/editor';
@@ -39,6 +38,7 @@ import { useFocusWithin } from '../shared/useFocusWithin';
 import QuotesSettings from './QuotesSettings';
 import { BackgroundColorTrigger } from '../../../../colors/BackgroundColorTrigger';
 import { useBackgroundColors } from '../../../../hooks/useBackgroundColors';
+import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 
 /**
  * Quotes Container Editor for grid layout directive.
@@ -232,7 +232,8 @@ export const QuotesContainerEditor: React.FC<
               preset={currentPreset.id}
               avatar={selectedAvatar}
             >
-              <NestedLexicalEditor<ContainerDirective>
+              <RC5NestedLexicalEditor<ContainerDirective>
+                ownsBlock
                 block={true}
                 getContent={(node) => node.children}
                 getUpdatedMdastNode={(node, children: any) => ({

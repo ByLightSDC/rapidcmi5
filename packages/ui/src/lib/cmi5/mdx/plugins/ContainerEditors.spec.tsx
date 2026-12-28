@@ -6,7 +6,9 @@ import { StatementsContainerEditor } from './statements/StatementsContainerEdito
 jest.mock('@mdxeditor/editor', () => ({
   useCellValues: () => [false],
   useMdastNodeUpdater: jest.fn(),
-  NestedLexicalEditor: () => null,
+}));
+jest.mock('./shared/RC5NestedLexicalEditor', () => ({
+  RC5NestedLexicalEditor: () => null,
 }));
 jest.mock('../../../hooks/useBackgroundColors', () => ({
   useBackgroundColors: () => ({ setOverrideColor: jest.fn() }),

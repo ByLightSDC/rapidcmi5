@@ -3,7 +3,6 @@ import {
   currentSelection$,
   DirectiveEditorProps,
   editorInFocus$,
-  NestedLexicalEditor,
   syntaxExtensions$,
   useCellValues,
   useLexicalNodeRemove,
@@ -37,7 +36,6 @@ import React, {
   useState,
 } from 'react';
 import { useInlineMarkdown } from '../plugins/shared/inlineToMarkdown';
-import { useNestedFieldCapture } from '../plugins/shared/useNestedFieldCapture';
 
 import {
   getAdmonitionColor,
@@ -66,6 +64,7 @@ import { SHAPE_PRESET_COLORS } from '../constants/colors';
 import { useBackgroundColors } from '../../../hooks/useBackgroundColors';
 import EditIcon from '@mui/icons-material/Edit';
 import { BackgroundColorTrigger } from '../../../colors/BackgroundColorTrigger';
+import { RC5NestedLexicalEditor } from '../plugins/shared/RC5NestedLexicalEditor';
 
 /**
  * AdmonitionEditor
@@ -207,39 +206,6 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
   const savedTitle = getTitle(mdastNode.attributes);
   const [title, setTitle] = useState<string>(savedTitle);
   const titleField = useInlineMarkdown(savedTitle, syntaxExtensions);
-  // The title and the content are fields of this block, which a capture of
-  // the document passes to the parent editor even while they have focus.
-  const titleCapture = useNestedFieldCapture<ContainerDirective>({
-    lexicalNode,
-    parentEditor,
-    name: 'title',
-    block: false,
-    getUpdatedMdastNode: (node, paragraphChildren, refuse) => {
-      const titleStr = titleField.serialize(paragraphChildren, refuse);
-      if (titleStr === undefined || titleStr === title) {
-        return node;
-      }
-
-      setTitle(titleStr);
-
-      return {
-        ...node,
-        attributes: {
-          ...node.attributes,
-          title: titleStr,
-        },
-      };
-    },
-  });
-  const contentCapture = useNestedFieldCapture<ContainerDirective>({
-    lexicalNode,
-    parentEditor,
-    name: 'content',
-    block: true,
-    getUpdatedMdastNode: (mdastNode, containerChildren: any) => {
-      return { ...mdastNode, children: containerChildren };
-    },
-  });
 
   /**
    * update mdast node attributes when local state changes
@@ -450,12 +416,31 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
                 '--basePageBg': 'transparent',
               }}
             >
-              <NestedLexicalEditor<ContainerDirective>
+              <RC5NestedLexicalEditor<ContainerDirective>
+                ownsBlock
                 getContent={titleField.getContent}
-                getUpdatedMdastNode={titleCapture.track}
+                name="title"
+                getUpdatedMdastNode={(node, paragraphChildren, refuse) => {
+                  const titleStr = titleField.serialize(
+                    paragraphChildren,
+                    refuse,
+                  );
+                  if (titleStr === undefined || titleStr === title) {
+                    return node;
+                  }
+
+                  setTitle(titleStr);
+
+                  return {
+                    ...node,
+                    attributes: {
+                      ...node.attributes,
+                      title: titleStr,
+                    },
+                  };
+                }}
                 contentEditableProps={{
                   'aria-label': 'Admonition Title',
-                  ref: titleCapture.ref,
                 }}
               />
               {titleField.error && (
@@ -471,15 +456,18 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
               paddingTop: 0,
             }}
           >
-            <NestedLexicalEditor<ContainerDirective>
+            <RC5NestedLexicalEditor<ContainerDirective>
+              ownsBlock
               block={true}
               getContent={(node) => {
                 return node.children;
               }}
-              getUpdatedMdastNode={contentCapture.track}
+              name="content"
+              getUpdatedMdastNode={(mdastNode, containerChildren: any) => {
+                return { ...mdastNode, children: containerChildren };
+              }}
               contentEditableProps={{
                 'aria-label': 'Admonition Content',
-                ref: contentCapture.ref,
               }}
             />
           </AccordionDetails>
