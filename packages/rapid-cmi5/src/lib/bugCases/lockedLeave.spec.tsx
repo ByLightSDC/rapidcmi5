@@ -360,7 +360,7 @@ describe('while a rename writes the course', () => {
   it('asks to save before publishing and says why that save must wait', async () => {
     fireEvent.click(screen.getByLabelText('publish course'));
     expect(await screen.findByText('Save Changes First?')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
 
     expect(await screen.findByText(saveRunningMessage)).toBeTruthy();
     expect(screen.queryByText('Publish Course')).toBeNull();

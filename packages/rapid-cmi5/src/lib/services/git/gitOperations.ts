@@ -51,6 +51,8 @@ import {
   markUnmergedFile,
   type PullOutcome,
   readOpenMerge,
+  type RemoteTarget,
+  requestOptions,
   stageTogether,
 } from './pullRules';
 import type { ModifiedFile } from './types';
@@ -459,18 +461,26 @@ export class GitOperations {
     username: string,
     password: string,
     attemptMerge: boolean,
+    target: RemoteTarget,
     replaceFiles = runPull,
     onFetched?: (commit: string) => void,
   ): Promise<PullOutcome> => {
     const dir = getRepoPath(r);
     const { isElectron } = this.gitFs;
     const incoming = isElectron
-      ? await window.fsApi.fetchIncoming(dir, branch, username, password)
+      ? await window.fsApi.fetchIncoming(
+          dir,
+          branch,
+          username,
+          password,
+          target,
+        )
       : await this.gitFs.runGitWork(dir, () =>
           fetchIncoming(this.pullProject(r), this.http, {
             branch,
             username,
             password,
+            target,
           }),
         );
     if ('status' in incoming) return incoming;
@@ -1063,17 +1073,19 @@ export class GitOperations {
     username: string,
     password: string,
     force: boolean,
+    target: RemoteTarget,
   ): Promise<PushReceipt> => {
     const dir = getRepoPath(r);
     try {
       if (this.gitFs.isElectron) {
         return await window.fsApi
-          .pushRepo(dir, username, password)
+          .pushRepo(dir, username, password, target)
           .catch(reportRefusal);
       } else {
         return await this.gitFs.runGitWork(dir, () =>
           pushBranch(this.pullProject(r), {
             http: this.http,
+            ...requestOptions(target),
             force,
             onAuth: () => ({ username, password }),
             cache: this.cache,

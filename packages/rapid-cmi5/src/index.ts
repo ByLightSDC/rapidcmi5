@@ -21,6 +21,10 @@ export type {
 export { backupText } from './lib/app/projectLocationText';
 export { hasUnsavedText } from './lib/services/storage/unsavedText';
 export { BrandWordmark } from './lib/app/BrandArtwork';
+export {
+  forgetTypedAccountFor,
+  forgetTypedAccounts,
+} from './lib/services/git/typedAccounts';
 export type { AppDispatch } from './lib/state/store/store';
 export type {
   AiPanelMode,

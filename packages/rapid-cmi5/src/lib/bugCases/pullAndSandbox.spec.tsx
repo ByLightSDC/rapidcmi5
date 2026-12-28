@@ -59,6 +59,7 @@ import {
   sandBoxName,
   saveRunningMessage,
   slideGoneMessage,
+  unsavedFileMessage,
   unsavedTextMessage,
 } from '../services/course/messages';
 import { createNewCourseFS } from '../services/course/useCourseOperationsUtils';
@@ -86,9 +87,28 @@ import {
   unfinishedSaveMessage,
 } from '../state/session/constants';
 import { registerUnsavedText } from '../services/storage/unsavedText';
+import ViewFile from '../design-tools/course-builder/GitViewer/Components/SelectedRepo/ViewFile';
 
 jest.mock('../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
+}));
+
+jest.mock('monaco-editor', () => ({}));
+// The code editor cannot be drawn here, so a text field takes its place.
+jest.mock('@monaco-editor/react', () => ({
+  Editor: ({
+    value,
+    onChange,
+  }: {
+    value: string;
+    onChange: (text: string) => void;
+  }) => (
+    <textarea
+      aria-label="open file"
+      value={value}
+      onChange={({ target }) => onChange(target.value)}
+    />
+  ),
 }));
 
 // The author works in the real session on a folder in memory. The remote is a
@@ -99,6 +119,7 @@ let dir = getRepoPath(project);
 let gitdir = getGitDirectory(dir);
 const author = { name: 'Author', email: 'author@example.com' };
 const remoteUrl = 'https://fixture.test/course.git';
+const target = { url: remoteUrl };
 const slide = 'slide.md';
 const ownText = 'The text of the author';
 
@@ -652,6 +673,7 @@ describe('pulling into a cloned project', () => {
                       repoPassword: 'b',
                       allowConflicts: false,
                     }}
+                    destination={{ id: new URL(remoteUrl).origin }}
                     modalObj={{ type: gitPullModalId } as never}
                     handleCloseModal={() => undefined}
                     handleModalAction={() => undefined}
@@ -846,7 +868,7 @@ describe('pulling into a cloned project', () => {
 
     beforeEach(async () => {
       commitRemote('.gitignore', 'build.log');
-      await operations.gitPull(project, 'work', '', '', false);
+      await operations.gitPull(project, 'work', '', '', false, target);
       commitRemote('build.log', 'remote');
       await fs.createFile(project, 'build.log', ownText);
       before = await branchTip();
@@ -1029,6 +1051,7 @@ describe.each([
     const inEditor = (
       <RC5ContextProvider>
         <Editor />
+        <ViewFile />
         <ElectronEventsBridge />
       </RC5ContextProvider>
     );
@@ -1601,6 +1624,33 @@ describe.each([
 
       expect(readProjectFile(slides[0])).toBe(ownText);
     });
+  });
+
+  it.each([
+    ['a pull', () => pull()],
+    ['a revert', () => failureOf(async () => git.handleRevertFile(slides[1]))],
+    [
+      'a reset',
+      async () => {
+        const [, first] = await isomorphicGit.log({ ...repo(), depth: 2 });
+        return failureOf(() => git.handleGitCommitReset(first.oid));
+      },
+    ],
+  ])('stops %s while the open file has unsaved text', async (_action, act) => {
+    await run(() => git.handleNavToFile(slides[0]));
+    await run(() => fs.updateFile(project, slides[1], ownText));
+    const field = screen.getByLabelText('open file');
+    expect(field).toHaveProperty('value', 'First');
+    fireEvent.change(field, { target: { value: 'Typed in the file' } });
+    commitRemote(slides[0], incomingText);
+    const before = await branchTip();
+
+    expect(await act()).toEqual(new AuthorError(unsavedFileMessage));
+
+    expect(field).toHaveProperty('value', 'Typed in the file');
+    expect(await branchTip()).toBe(before);
+    expect(readProjectFile(slides[0])).toBe('First');
+    expect(readProjectFile(slides[1])).toBe(ownText);
   });
 
   describe('with text of the assistant that is not saved', () => {
@@ -2250,7 +2300,7 @@ describe('pulling in the browser', () => {
       for (const [file, text] of Object.entries(rules.shared ?? {}))
         commitRemote(file, text);
       if (rules.shared)
-        await operations.gitPull(project, 'work', '', '', false);
+        await operations.gitPull(project, 'work', '', '', false, target);
       remoteTip = remoteGit('rev-parse', 'HEAD');
       for (const [file, text] of Object.entries(rules.remote))
         remoteTip = commitRemote(file, text);
@@ -2265,7 +2315,7 @@ describe('pulling in the browser', () => {
       before = await branchTip();
       httpStatus = rules.httpStatus;
       outcome = await operations
-        .gitPull(project, 'work', '', '', rules.attemptMerge)
+        .gitPull(project, 'work', '', '', rules.attemptMerge, target)
         .catch((error: unknown) => error);
     });
 
@@ -2304,7 +2354,8 @@ it('brings a project without a commit to the commit of the remote', async () => 
     remote: 'origin',
     url: remoteUrl,
   });
-  const pullRemote = () => operations.gitPull(project, 'work', '', '', false);
+  const pullRemote = () =>
+    operations.gitPull(project, 'work', '', '', false, target);
 
   expect(await pullRemote()).toEqual({
     status: 'refused',
@@ -2340,7 +2391,9 @@ describe('finishing a merge', () => {
     await commitOwn(slide, ownText);
     own = await branchTip();
     merged = commitRemote(slide, 'The text of the remote');
-    expect(await operations.gitPull(project, 'work', '', '', true)).toEqual({
+    expect(
+      await operations.gitPull(project, 'work', '', '', true, target),
+    ).toEqual({
       status: 'conflicts',
       files: [slide],
     });
@@ -2357,14 +2410,18 @@ describe('finishing a merge', () => {
   it('keeps the other work of the remote', async () => {
     await finish();
     commitRemote('closing.md', 'The first text');
-    expect(await operations.gitPull(project, 'work', '', '', true)).toEqual({
+    expect(
+      await operations.gitPull(project, 'work', '', '', true, target),
+    ).toEqual({
       status: 'pulled',
     });
     commitRemote('added.md', 'added');
     commitRemote('closing.md', null);
     commitRemote(slide, 'The later text of the remote');
     await commitOwn(slide, 'The later text of the author');
-    expect(await operations.gitPull(project, 'work', '', '', true)).toEqual({
+    expect(
+      await operations.gitPull(project, 'work', '', '', true, target),
+    ).toEqual({
       status: 'conflicts',
       files: [slide],
     });
@@ -2598,7 +2655,7 @@ describe('opening a merge that an older version left at conflicts', () => {
     commitRemote(slide, 'The text of the remote\n');
     remoteTip = commitRemote(closing, 'The text of the remote\n');
     await operations
-      .gitPull(project, 'work', '', '', true)
+      .gitPull(project, 'work', '', '', true, target)
       .catch(() => undefined);
     // An older version left only this file, with the message of the merge.
     volume.rmSync(`${gitdir}/MERGE_HEAD`, { force: true });

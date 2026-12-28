@@ -34,6 +34,7 @@ import { alpha, Box, Divider, Stack, useTheme } from '@mui/material';
 import { useSelector } from 'react-redux';
 
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
+import { useAskBeforeUnload } from '../../../services/storage/useAskBeforeUnload';
 import { registerUnsavedText } from '../../../services/storage/unsavedText';
 import { RC5Context } from '../../../state/course/RC5Context';
 
@@ -47,6 +48,7 @@ import {
   flushPendingFields,
   getFieldDrafts,
   hasOpenFieldDraft,
+  useHasFieldDrafts,
   useCoursePresentation,
 } from '@rapid-cmi5/ui';
 
@@ -110,6 +112,7 @@ export const RapidCmi5Toolbar = ({
   const viewmode = useCellValue(viewMode$);
   const content = useSelector(displayData);
   const [editor] = useLexicalComposerContext();
+  useAskBeforeUnload(useHasFieldDrafts(editor));
   const toolbarRef = useRef<HTMLDivElement>(null);
   const extraToolbarRef = useRef<HTMLDivElement>(null);
 

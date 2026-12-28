@@ -22,6 +22,7 @@ import { SuperSaveFormType } from '../../../../state/dialogs/CourseBuilderApiTyp
 import {
   cacheWarning,
   saveCourseFileModalId,
+  unsavedFieldMessage,
 } from '../../../../state/dialogs/constants';
 import {
   currentRepoAccessObjectSel,
@@ -37,6 +38,8 @@ import {
   errorMessage,
   StagingNotConfirmedError,
 } from '../../../../services/git/gitErrors';
+import type { Destination } from '../../../../services/git/destinations';
+import { useDestination } from '../../../../services/git/savedAccounts';
 import { RC5Context } from '../../../../state/course/RC5Context';
 import {
   courseOperations,
@@ -54,12 +57,15 @@ const leavingActions: unknown[] = [
 
 export function SaveCourseForm({
   defaultData,
+  destination: openedDestination,
   modalId = saveCourseFileModalId,
   modalObj,
   handleCloseModal,
   handleModalAction,
 }: {
   defaultData: SuperSaveFormType;
+  /** Where the project goes when the dialog is opened, once that is known. */
+  destination?: Destination;
   modalId?: string;
   modalObj: CommonAppModalState;
   handleCloseModal: () => void;
@@ -71,7 +77,6 @@ export function SaveCourseForm({
   ) => void;
 }) {
   const {
-    currentGitConfig,
     handleCommit,
     handlePushRepo,
     handleStageAll,
@@ -94,6 +99,23 @@ export function SaveCourseForm({
 
   const [superSaveData, setSuperData] =
     useState<SuperSaveFormType>(defaultData);
+
+  const form = useRef<UseFormReturn>();
+  const { destinationNotice, runWithDestination } = useDestination(
+    openedDestination,
+    () => {
+      setSuperData((before) => ({
+        ...before,
+        push: { ...before.push, repoUsername: '', repoPassword: '' },
+      }));
+      // The form keeps its own values while it has an edit, and its next auto
+      // save would put the earlier sign-in back. Marked as an edit, so that the
+      // same sign-in counts as a new one when the author enters it again.
+      const edit = { shouldDirty: true };
+      form.current?.setValue('push.repoUsername', '', edit);
+      form.current?.setValue('push.repoPassword', '', edit);
+    },
+  );
 
   const [saveError, setSaveError] = useState<[string, string?] | null>(null);
   const [saveProgressMessage, setSaveProgressMessage] = useState('');
@@ -224,8 +246,11 @@ export function SaveCourseForm({
         if (push) {
           step = 'push';
           setSaveProgressMessage('Pushing to Remote...');
-          await handlePushRepo(superSaveData.push, () =>
-            unreadAfter.add('push'),
+          // Never log superSaveData.push: it carries the git password/token
+          await runWithDestination((destination) =>
+            handlePushRepo({ ...superSaveData.push, destination }, () =>
+              unreadAfter.add('push'),
+            ),
           );
           successMessage = commit
             ? 'Files Saved, Committed & Pushed to Remote'
@@ -272,7 +297,7 @@ export function SaveCourseForm({
         // A later step that read the status makes an earlier failure obsolete.
         unreadAfter.has(step) && statusNotReadAfterSaveMessage,
         unsavedPartMessage,
-        shouldStay && 'A field on the slide has a change that is not saved.',
+        shouldStay && unsavedFieldMessage,
       ]
         .filter(Boolean)
         .join(' ');
@@ -299,6 +324,7 @@ export function SaveCourseForm({
     formMethods: UseFormReturn,
     formState: FormStateType,
   ): JSX.Element => {
+    form.current = formMethods;
     const { control, getValues, watch } = formMethods;
     const { errors } = formState;
 
@@ -371,7 +397,7 @@ export function SaveCourseForm({
                   <>
                     Push commits to the linked remote repository
                     <br />
-                    <i>{currentGitConfig.remoteRepoUrl}</i>
+                    <i>{destinationNotice}</i>
                   </>
                 }
               />
@@ -474,7 +500,7 @@ export function SaveCourseForm({
           formTitle={modalObj?.meta?.title || 'Save Changes?'}
           formWidth="100%"
           getFormFields={getFormFields}
-          instructions=""
+          instructions={destinationNotice}
           isOverrideSubmitting={isSaving}
           savingButtonText={saveProgressMessage}
           submitButtonText="Save"

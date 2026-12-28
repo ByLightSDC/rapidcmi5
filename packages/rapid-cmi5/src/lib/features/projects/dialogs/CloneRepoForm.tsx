@@ -26,6 +26,8 @@ import ReportProblemIcon from '@mui/icons-material/ReportProblem';
 import { cloneRepoModalId } from '../../../state/dialogs/constants';
 import { CreateCloneType } from '../../../state/dialogs/CourseBuilderApiTypes';
 import { GitContext } from '../../../state/session/GitContext';
+import { useRapidCmi5Opts } from '../../../state/session/RapidCmi5OptsContext';
+import { useAccountOfTypedUrl } from '../../../services/git/savedAccounts';
 import {
   TypedAuthor,
   typedFields,
@@ -56,6 +58,8 @@ function CloneRepoFields({
   useProposedAuthor(formMethods, author, typedAuthor);
   const { control, getValues, setValue, watch } = formMethods;
   const { errors } = formState;
+  const { userAuth } = useRapidCmi5Opts();
+  const leaveUrl = useAccountOfTypedUrl(formMethods, userAuth?.gitAccounts);
 
   /**
    * Defaults the repo name based on a valid repo url (if not already filled in)
@@ -95,6 +99,7 @@ function CloneRepoFields({
           error={Boolean(errors?.repoRemoteUrl)}
           helperText={errors?.repoRemoteUrl?.message}
           name="repoRemoteUrl"
+          onBlur={leaveUrl}
           required
           label="Remote Repository URL"
           multiline={false}

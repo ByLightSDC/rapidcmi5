@@ -6,6 +6,7 @@ import {
   deleteCourseModalId,
   deleteLessonModalId,
   deleteRepoModalId,
+  leaveFieldModalId,
   saveCourseFileBeforeModalId,
   saveCourseFileModalId,
   warningModalId,
@@ -19,6 +20,7 @@ import {
   AuthorError,
   SavedCourseHiddenError,
 } from '../services/course/authorError';
+import { useAccountOfProject } from '../services/git/savedAccounts';
 import { useRapidCmi5Opts } from '../state/session/RapidCmi5OptsContext';
 
 import { RootState } from '../state/store/store';
@@ -27,6 +29,7 @@ import { updateDirtyDisplay } from '../state/store/courseBuilderReducer';
 import SaveCourseForm from '../design-tools/course-builder/modals/courses/SaveCourseForm';
 import { SuperSaveFormType } from '../state/dialogs/CourseBuilderApiTypes';
 import SelectGitDialogs from '../design-tools/course-builder/modals/git/SelectGitDialogs';
+import { SignInLookupDialog } from './SignInLookupDialog';
 
 export default function RC5Modals() {
   const modalObj = useSelector(modal);
@@ -38,18 +41,33 @@ export default function RC5Modals() {
   const {
     currentGitConfig,
     deletingCourse,
+    getRemoteTarget,
     handleDeleteCourse,
     handleDeleteCurrentRepo,
   } = useContext(GitContext);
   const { userAuth: currentAuth } = useRapidCmi5Opts();
+  const isSaveOpen =
+    modalObj.type === saveCourseFileModalId ||
+    modalObj.type === saveCourseFileBeforeModalId;
+  const {
+    ready: isAccountReady,
+    account,
+    destination,
+  } = useAccountOfProject(
+    isSaveOpen ? 'push' : undefined,
+    currentAuth?.gitAccounts,
+    getRemoteTarget,
+  );
 
   const { currentBranch }: RepoState = useSelector(
     (state: RootState) => state.repoManager,
   );
 
   // cache user preferences in save form data
-  const [superSaveDataCache, setSuperDataCache] =
-    useState<SuperSaveFormType | null>(null);
+  const [superSaveDataCache, setSuperDataCache] = useState<Pick<
+    SuperSaveFormType,
+    'shouldAutoCommit' | 'shouldAutoPush'
+  > | null>(null);
 
   // #region delete confirmation
   const [confirmationName, setConfirmationName] = useState('');
@@ -221,9 +239,15 @@ export default function RC5Modals() {
     shouldStay = false,
   ) => {
     if (modalId === saveCourseFileModalId) {
-      //store username and password for later
-      //console.log('setSuperDataCache', data);
-      setSuperDataCache(data ?? null);
+      // Only the switches stay here, because the form also holds a token.
+      setSuperDataCache(
+        data
+          ? {
+              shouldAutoCommit: data.shouldAutoCommit,
+              shouldAutoPush: data.shouldAutoPush,
+            }
+          : null,
+      );
     }
     handleCloseModal();
     if (modalObj.meta.notify && !shouldStay) {
@@ -245,8 +269,8 @@ export default function RC5Modals() {
         commitMessage: '',
       },
       push: {
-        repoUsername: currentAuth?.gitCredentials?.username || '',
-        repoPassword: currentAuth?.gitCredentials?.password || '',
+        repoUsername: account?.username || '',
+        repoPassword: account?.password || '',
         branch: currentBranch || 'main',
         force: false,
       },
@@ -260,8 +284,7 @@ export default function RC5Modals() {
 
     return theDefaultData;
   }, [
-    currentAuth?.gitCredentials?.username,
-    currentAuth?.gitCredentials?.password,
+    account,
     currentGitConfig?.authorEmail,
     currentGitConfig?.authorName,
     superSaveDataCache,
@@ -305,10 +328,17 @@ export default function RC5Modals() {
       {modalObj.type !== '' && (
         <>
           <SelectGitDialogs />
+          {isSaveOpen && !isAccountReady && (
+            <SignInLookupDialog
+              title={modalObj.meta?.title}
+              onCancel={handleCloseModal}
+            />
+          )}
           {/* prompt apply changes to code editor view */}
-          {modalObj.type === saveCourseFileModalId && (
+          {modalObj.type === saveCourseFileModalId && isAccountReady && (
             <SaveCourseForm
               defaultData={defaultSaveData}
+              destination={destination}
               modalObj={modalObj}
               handleCloseModal={handleCloseModal}
               handleModalAction={handleModalResponse}
@@ -316,14 +346,34 @@ export default function RC5Modals() {
           )}
 
           {/* prompt apply changes before course settings or something that   */}
-          <SaveCourseForm
-            defaultData={{
-              ...defaultSaveData,
-            }}
-            modalId={saveCourseFileBeforeModalId}
-            modalObj={modalObj}
-            handleCloseModal={handleCloseModal}
-            handleModalAction={handleModalResponse}
+          {isAccountReady && (
+            <SaveCourseForm
+              defaultData={{
+                ...defaultSaveData,
+              }}
+              destination={destination}
+              modalId={saveCourseFileBeforeModalId}
+              modalObj={modalObj}
+              handleCloseModal={handleCloseModal}
+              handleModalAction={handleModalResponse}
+            />
+          )}
+          {/* leave a field with text that its block refuses */}
+          <ModalDialog
+            testId={leaveFieldModalId}
+            buttons={['Leave without saving', 'Stay']}
+            dialogProps={{ open: modalObj.type === leaveFieldModalId }}
+            message={modalObj.meta?.message || ''}
+            title={modalObj.meta?.title || 'Warning'}
+            handleAction={(whichButton) =>
+              handleModalResponse(
+                leaveFieldModalId,
+                whichButton,
+                undefined,
+                whichButton !== 0,
+              )
+            }
+            maxWidth="xs"
           />
           {/* delete lesson */}
           <ModalDialog

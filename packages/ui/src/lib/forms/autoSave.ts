@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useSyncExternalStore,
 } from 'react';
 
 type AutoSave = {
@@ -84,7 +85,18 @@ export type FieldConnection = {
   disconnect: () => void;
 };
 
-type FieldScope = Map<string, FieldAttachment>;
+class FieldScope extends Map<string, FieldAttachment> {
+  private listeners = new Set<() => void>();
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  changed() {
+    this.listeners.forEach((listener) => listener());
+  }
+}
 
 const scopes = new WeakMap<object, FieldScope>();
 
@@ -121,12 +133,14 @@ export class FieldAttachment {
   connect(settle: Settle): FieldConnection {
     const connection: FieldConnection = {
       change: (values) => {
+        const wasOpen = this.hasOpenDraft();
         this.revision += 1;
         this.stalled = false;
         this.saved = false;
         this.draft = { key: this.key, values };
         this.owner = connection;
         this.scope.set(this.key, this);
+        if (!wasOpen) this.scope.changed();
       },
       clean: () => {
         // A save that ends after a capture gave up must not count as
@@ -139,8 +153,10 @@ export class FieldAttachment {
         if (this.owner === connection) this.writtenRevision = this.revision;
       },
       disconnect: () => {
+        const wasOpen = this.hasOpenDraft();
         this.connections.delete(connection);
         this.release();
+        if (wasOpen && !this.hasOpenDraft()) this.scope.changed();
       },
     };
     this.connections.set(connection, settle);
@@ -158,11 +174,13 @@ export class FieldAttachment {
     };
   }
 
-  /** Tells whether an open form or editor still shows a pending draft. */
+  /**
+   * Tells whether an open form or editor still shows a pending draft. A page
+   * asks this while it renders, so nothing is changed or reported here.
+   */
   hasOpenDraft(): boolean {
-    return Boolean(
-      this.pendingDraft() && this.owner && this.connections.has(this.owner),
-    );
+    if (!this.draft || (this.saved && !this.missing())) return false;
+    return this.owner !== undefined && this.connections.has(this.owner);
   }
 
   /** Removes and returns the draft once no open form or editor can save it. */
@@ -267,6 +285,7 @@ export class FieldAttachment {
     this.stalled = false;
     this.saved = false;
     this.draft = undefined;
+    this.scope.changed();
     this.owner = undefined;
     this.release();
   }
@@ -286,7 +305,7 @@ const reasonOf = (error: unknown) =>
 const scopeOf = (editor: object): FieldScope => {
   let scope = scopes.get(editor);
   if (!scope) {
-    scope = new Map();
+    scope = new FieldScope();
     scopes.set(editor, scope);
   }
   return scope;
@@ -343,6 +362,15 @@ export function useFieldAttachment(
  */
 export function useFieldVerifier(verifier: FieldVerifier): void {
   useVerifier(useContext(FieldCaptureContext), verifier);
+}
+
+/**
+ * Tracks edits in open fields that have not reached the slide yet. The author
+ * can no longer see or save the draft of a field that has closed.
+ */
+export function useHasFieldDrafts(editor: object) {
+  const scope = scopeOf(editor);
+  return useSyncExternalStore(scope.subscribe, () => hasOpenFieldDraft(editor));
 }
 
 /** Returns the raw values of every field under the editor that it may not hold. */

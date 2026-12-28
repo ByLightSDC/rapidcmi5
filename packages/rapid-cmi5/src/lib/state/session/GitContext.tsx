@@ -15,7 +15,6 @@ import { useDispatch, useSelector, useStore } from 'react-redux';
 import {
   CourseData,
   DirMeta,
-  Credentials,
   GitUserConfig,
 } from '@rapid-cmi5/cmi5-build-common';
 import {
@@ -29,10 +28,21 @@ import {
   PushType,
 } from '../dialogs/CourseBuilderApiTypes';
 import {
+  DestinationChangeError,
   errorMessage,
   StagingNotConfirmedError,
 } from '../../services/git/gitErrors';
 import type { GitConfigType } from '../../services/git/types';
+import {
+  holdTypedAccount,
+  type TypedSignIn,
+} from '../../services/git/typedAccounts';
+import { describeTarget } from '../../services/git/destinations';
+import type { RemoteAction, RemoteTarget } from '../../services/git/pullRules';
+import {
+  findRemoteTarget,
+  remoteReadTimeout,
+} from '../../services/git/remoteTargets';
 
 import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
 import {
@@ -72,9 +82,13 @@ import {
 import {
   sandBoxName,
   sandboxBlockedMessage,
+  unsavedFileMessage,
   unsavedTextMessage,
 } from '../../services/course/messages';
-import { hasUnsavedText } from '../../services/storage/unsavedText';
+import {
+  hasUnsavedText,
+  unsavedFile,
+} from '../../services/storage/unsavedText';
 import { AuthorError } from '../../services/course/authorError';
 import { FileRenameError } from '../../services/course/partialSaveError';
 import { useCourseOperations } from './useCourseOperations';
@@ -244,6 +258,8 @@ interface IGitContext {
   handleNavToFile: (filePath: string) => void;
   /** A caller with its own notice passes a function for a status not read. */
   handlePushRepo: (req: PushType, onStatusUnread?: () => void) => Promise<void>;
+  /** Reads where a pull or a push of the open project goes. */
+  getRemoteTarget: (action: RemoteAction) => Promise<RemoteTarget | undefined>;
   modifiedFiles: ModifiedFile[];
   stashFiles: ModifiedFile[];
   isInMerge: boolean;
@@ -390,6 +406,7 @@ const defaultGitContext: IGitContext = {
   syncCurrentCourseWithGit: async () => [],
   handleCreateCourse: async () => {},
   handlePushRepo: async () => {},
+  getRemoteTarget: async () => undefined,
   handleGetCourseData: async (_coursePath: string): Promise<CourseData> =>
     defaultCourseData,
   directoryTree: [],
@@ -541,6 +558,7 @@ export const GitContextProvider = (props: tProviderProps) => {
   } = useGitRepoStatus(repoAccessObject, isGitLoaded, gitFs);
 
   const {
+    updateFile,
     openChosenCourse,
     discardChanges,
     rereadOpenCourse,
@@ -727,6 +745,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     if (hasUnfinishedSave(store.getState())) {
       throw new AuthorError(unfinishedSaveMessage);
     }
+    if (unsavedFile()) throw new AuthorError(unsavedFileMessage);
     if (hasUnsavedText()) throw new AuthorError(unsavedTextMessage);
   };
 
@@ -793,32 +812,19 @@ export const GitContextProvider = (props: tProviderProps) => {
   };
 
   const attemptGlobalGitConfigOverride = (
-    authorEmail: string,
-    authorName: string,
+    config: GitUserConfig,
     typedFields?: (keyof GitUserConfig)[],
-    repoUsername?: string,
-    repoPassword?: string,
   ) => {
-    if (rapidCmi5Opts.handleOverrideGlobalGitConfig) {
-      const gitUserConfig: GitUserConfig = {
-        authorEmail: authorEmail,
-        authorName: authorName,
-      };
-
-      const creds: Credentials | undefined =
-        repoUsername && repoPassword
-          ? {
-              username: repoUsername,
-              password: repoPassword,
-            }
-          : undefined;
-      rapidCmi5Opts.handleOverrideGlobalGitConfig(
-        gitUserConfig,
-        creds,
-        typedFields,
-      );
-    }
+    rapidCmi5Opts.handleOverrideGlobalGitConfig?.(
+      config,
+      undefined,
+      typedFields,
+    );
   };
+
+  /** Holds what a dialog signs in with until its action has worked. */
+  const holdAccount = (req: TypedSignIn) =>
+    holdTypedAccount(req, rapidCmi5Opts.userAuth?.gitAccounts);
 
   /** Opens a project that was just made. When that fails, its folder stays. */
   const openNewProject = async (r: RepoAccessObject, clonedAt?: number) => {
@@ -833,6 +839,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     req: CreateCloneType,
     typedFields?: (keyof GitUserConfig)[],
   ) => {
+    const keepAccount = holdAccount(req);
     const cleanedName = slugifyPath(req.repoDirName);
     dispatch(setLoadingState(LoadingState.cloningRepo));
 
@@ -840,6 +847,7 @@ export const GitContextProvider = (props: tProviderProps) => {
       const r = await gitFs.createRepoInDir(cleanedName, ({ folderKey }) =>
         cloneRemoteRepo(req, folderKey),
       );
+      keepAccount(req.repoRemoteUrl);
 
       const clonedAt = Date.now();
       await resetRepoStatus();
@@ -867,11 +875,11 @@ export const GitContextProvider = (props: tProviderProps) => {
       setBrowserFileSystemLoaded(true);
       await openNewProject(r, clonedAt);
       attemptGlobalGitConfigOverride(
-        req.authorEmail,
-        req.authorName,
+        {
+          authorEmail: req.authorEmail,
+          authorName: req.authorName,
+        },
         typedFields,
-        req.repoUsername,
-        req.repoPassword,
       );
     } catch (error) {
       closeListedProject();
@@ -1104,17 +1112,21 @@ export const GitContextProvider = (props: tProviderProps) => {
   };
   const handlePull = async (req: PullType) => {
     const r = getRepoAccess(repoAccessObject);
+    const keepAccount = holdAccount(req);
 
     assertNothingUnsaved();
+    const target = await confirmDestination('pull', req);
     let contact: { at: number; fetched: string } | undefined;
     try {
       await pullRepo(
         req,
+        target,
         (change) => changeFiles(r, change, runPull),
         (fetched) => {
           contact = { at: Date.now(), fetched };
         },
       );
+      if (!target.proxy) keepAccount(target.url);
     } finally {
       await resolveGitRepoStatus(r);
       await resolvePushStatus(r, contact);
@@ -1130,9 +1142,12 @@ export const GitContextProvider = (props: tProviderProps) => {
       }),
   ) => {
     const r = getRepoAccess(repoAccessObject);
+    const keepAccount = holdAccount(req);
 
-    const receipt = await pushRepo(req);
+    const target = await confirmDestination('push', req);
+    const receipt = await pushRepo(req, target);
     const at = Date.now();
+    if (!target.proxy) keepAccount(target.url);
     const checked = await resolvePushStatus(r, { at, receipt });
     let statusRead = true;
     try {
@@ -1143,8 +1158,50 @@ export const GitContextProvider = (props: tProviderProps) => {
     if (!statusRead || checked === false) onStatusUnread();
   };
 
+  const getRemoteTarget = async (
+    action: RemoteAction,
+  ): Promise<RemoteTarget | undefined> =>
+    repoAccessObject
+      ? findRemoteTarget(gitFs, repoAccessObject, action, currentBranch)
+      : undefined;
+
+  /**
+   * Finds where an action goes, before a sign-in is sent there. The action
+   * stops when the author entered that sign-in for another destination or
+   * before the destination was known, and when it cannot be read in time.
+   */
+  const confirmDestination = async (
+    action: RemoteAction,
+    { destination, repoUsername, repoPassword }: PullType | PushType,
+  ): Promise<RemoteTarget> => {
+    const target = await withTimeout(
+      'reading the remote',
+      getRemoteTarget(action),
+      remoteReadTimeout,
+    ).catch((error) => {
+      debugLogError(`Could not read the remote: ${error}`);
+      throw new AuthorError(
+        'The remote of this project could not be read, so nothing was sent. Try again.',
+      );
+    });
+    if (!target) {
+      throw new AuthorError(
+        'This project has no remote repository, so nothing was sent.',
+      );
+    }
+    const current = describeTarget(target);
+    const wasKnown = destination !== undefined;
+    const isAgreed = wasKnown
+      ? destination === current.id
+      : !repoUsername && !repoPassword;
+    if (!isAgreed) throw new DestinationChangeError(current, wasKnown);
+    return target;
+  };
+
   const handleNavToFile = async (filePath: string) => {
     const r = getRepoAccess(repoAccessObject);
+    dispatch(setFileContent({ content: null, type: null }));
+    dispatch(setSelectedFile(filePath));
     dispatch(changeViewMode(ViewModeEnum.CodeEditor));
     const fileContent = await gitFs
       .getFileContent(r, filePath)
@@ -1154,9 +1211,16 @@ export const GitContextProvider = (props: tProviderProps) => {
           severity: 'error',
         });
       });
+    const { repoManager, courseBuilder } = store.getState();
+    if (
+      courseBuilder.viewMode !== ViewModeEnum.CodeEditor ||
+      repoManager.repoAccessObject !== r ||
+      repoManager.fileState.selectedFile !== filePath ||
+      repoManager.fileState.fileType
+    )
+      return;
     if (fileContent) {
       dispatch(setFileContent(fileContent));
-      dispatch(setSelectedFile(filePath));
       dispatch(setLastSelectedPath(filePath));
     }
   };
@@ -1221,10 +1285,13 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleUpdateFile = async (filePath: string, data: string) => {
     const r = getRepoAccess(repoAccessObject);
 
-    await gitFs.updateFile(r, filePath, data);
-    await resolveFile(r, filePath);
-
-    await dispatch(recalculateFileTree(r));
+    const notice = await updateFile(r, filePath, data);
+    try {
+      await resolveFile(r, filePath);
+    } finally {
+      await dispatch(recalculateFileTree(r));
+      showNotice(notice);
+    }
   };
 
   const handleDeleteFile = async (filePath: string, isDir: boolean) => {
@@ -1457,6 +1524,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     req: CreateLocalRepoType,
     typedFields?: (keyof GitUserConfig)[],
   ) => {
+    const keepAccount = holdAccount(req);
     const cleanedName = slugifyPath(req.repoDirName);
     dispatch(setLoadingState(LoadingState.creatingRepo));
 
@@ -1473,6 +1541,8 @@ export const GitContextProvider = (props: tProviderProps) => {
           authorName: req.authorName,
           remoteRepoUrl: req.repoRemoteUrl,
         });
+
+        keepAccount(req.repoRemoteUrl);
       } catch (error) {
         debugLogError('Error creating the local file system');
         throw error;
@@ -1488,11 +1558,11 @@ export const GitContextProvider = (props: tProviderProps) => {
       setBrowserFileSystemLoaded(true);
       await openNewProject(r);
       attemptGlobalGitConfigOverride(
-        req.authorEmail,
-        req.authorName,
+        {
+          authorEmail: req.authorEmail,
+          authorName: req.authorName,
+        },
         typedFields,
-        req.repoUsername,
-        req.repoPassword,
       );
     } catch (error) {
       closeListedProject();
@@ -1617,6 +1687,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         handleRenameFile: onOpenProject(inCourseFiles(handleRenameFile)),
         handleGitCommitReset: onOpenProject(handleGitCommitReset),
         handlePushRepo: onOpenProject(handlePushRepo),
+        getRemoteTarget,
         syncCurrentCourseWithGit: onOpenProject(
           (course: CourseData, hasTypedText?: () => boolean) =>
             recordSave(getRepoAccess(repoAccessObject), () =>

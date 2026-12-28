@@ -17,6 +17,7 @@ import { GitContext } from '../session/GitContext';
 import { courseNotReadMessage } from '../session/constants';
 import { AuthorError } from '../../services/course/authorError';
 import { assertCourseCanBeEdited } from '../../services/course/exclusiveSave';
+import { useAskBeforeUnload } from '../../services/storage/useAskBeforeUnload';
 import { registerUnsavedText } from '../../services/storage/unsavedText';
 
 import {
@@ -192,6 +193,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     handleRenameCourse,
     storageEnd,
   } = useContext(GitContext);
+  useAskBeforeUnload(useSelector(isDisplayDirty));
   const currentSlideIndex = useSelector(currentSlideNum);
   const courseData = useSelector(courseDataCache);
   const currentAuIndex = useSelector(currentAu);

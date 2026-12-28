@@ -57,6 +57,7 @@ type PullGit = Pick<
   | 'Errors'
   | 'fetch'
   | 'findMergeBase'
+  | 'getConfig'
   | 'isDescendent'
   | 'listFiles'
   | 'merge'
@@ -92,10 +93,79 @@ export interface Incoming {
   description: string;
 }
 
+/** Where the requests of a pull or a push go. */
+export interface RemoteTarget {
+  /** The address of the remote. */
+  url: string;
+  /** Every request goes to this server first, also the sign-in. */
+  proxy?: string;
+}
+
+/**
+ * The options that make the Git library send its requests to a target. Without
+ * them it reads the settings of the project again, which can have changed since
+ * the author agreed to the target. An empty proxy means that there is none.
+ */
+export const requestOptions = ({ url, proxy = '' }: RemoteTarget) => ({
+  url,
+  corsProxy: proxy,
+});
+
+/** What is asked of the remote of a project. */
+export type RemoteAction = 'pull' | 'push';
+
+/** Reads each file once, so that all answers come from the same text. */
+function readOnce(fs: PullFs): PullFs {
+  const texts = new Map<string, Promise<unknown>>();
+  const promises = new Proxy(fs.promises, {
+    get(target, method) {
+      const original = Reflect.get(target, method);
+      if (method !== 'readFile') return original;
+      return (...args: unknown[]) => {
+        const path = String(args[0]);
+        const text =
+          texts.get(path) ??
+          Promise.resolve(Reflect.apply(original, target, args));
+        texts.set(path, text);
+        return text;
+      };
+    },
+  });
+  return { promises };
+}
+
+/**
+ * Reads from the Git settings of a project where an action on a branch goes. A
+ * pull goes to the remote of the branch and a push always to origin. The
+ * settings are read once, also on a slow disk. Without an address there is no
+ * target.
+ */
+export async function readRemoteTarget(
+  { git, fs, dir, gitdir }: PullProject,
+  action: RemoteAction,
+  branch: string | null | undefined,
+): Promise<RemoteTarget | undefined> {
+  const settings = { fs: readOnce(fs), dir, gitdir };
+  const read = async (path: string): Promise<string | undefined> => {
+    const value: unknown = await git.getConfig({ ...settings, path });
+    return typeof value === 'string' && value ? value : undefined;
+  };
+  const urlOfPull = async () => {
+    const remote = branch && (await read(`branch.${branch}.remote`));
+    return read(`remote.${remote || 'origin'}.url`);
+  };
+  const urlOfPush = async () =>
+    (await read('remote.origin.pushurl')) ?? (await read('remote.origin.url'));
+
+  const url = await (action === 'pull' ? urlOfPull() : urlOfPush());
+  return url ? { url, proxy: await read('http.corsProxy') } : undefined;
+}
+
 interface PullRequest {
   branch: string;
   username: string;
   password: string;
+  target: RemoteTarget;
 }
 
 const isMissing = (error: unknown) =>
@@ -145,7 +215,7 @@ export async function readOpenMerge(project: PullProject): Promise<string[]> {
 export async function fetchIncoming(
   { git, fs, dir, gitdir }: PullProject,
   http: Git.HttpClient,
-  { branch, username, password }: PullRequest,
+  { branch, username, password, target }: PullRequest,
 ): Promise<Incoming | PullOutcome> {
   try {
     const { fetchHead, fetchHeadDescription } = await git.fetch({
@@ -153,6 +223,7 @@ export async function fetchIncoming(
       http,
       dir,
       gitdir,
+      ...requestOptions(target),
       ref: branch,
       singleBranch: true,
       onAuth: () => ({ username, password }),

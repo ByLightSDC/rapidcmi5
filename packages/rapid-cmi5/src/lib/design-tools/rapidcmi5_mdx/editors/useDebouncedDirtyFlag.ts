@@ -4,6 +4,7 @@ import {
   CourseBuilderState,
   updateDirtyDisplay,
 } from '../../../state/store/courseBuilderReducer';
+import { askBeforeUnload } from '../../../services/storage/useAskBeforeUnload';
 import { RootState } from '../../../state/store/store';
 
 const dirtyDelay = 1000;
@@ -18,12 +19,14 @@ const dirtyDelay = 1000;
 export function useDebouncedDirtyFlag() {
   const store = useStore<RootState>();
   const pending = useRef<{
+    stopAsking: () => void;
     timer: ReturnType<typeof setTimeout>;
     courseSource: CourseBuilderState['courseSource'];
   }>();
 
   const cancel = useCallback(() => {
     clearTimeout(pending.current?.timer);
+    pending.current?.stopAsking();
     pending.current = undefined;
   }, []);
 
@@ -39,12 +42,25 @@ export function useDebouncedDirtyFlag() {
   const schedule = useCallback(() => {
     clearTimeout(pending.current?.timer);
     pending.current = {
+      stopAsking: pending.current?.stopAsking ?? askBeforeUnload(),
       timer: setTimeout(flush, dirtyDelay),
       courseSource: store.getState().courseBuilder.courseSource,
     };
   }, [flush, store]);
 
   useEffect(() => flush, [flush]);
+  useEffect(
+    () =>
+      store.subscribe(() => {
+        if (
+          pending.current &&
+          pending.current.courseSource !==
+            store.getState().courseBuilder.courseSource
+        )
+          cancel();
+      }),
+    [cancel, store],
+  );
 
   return { schedule, flush, cancel };
 }

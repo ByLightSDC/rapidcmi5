@@ -954,6 +954,7 @@ describe('Local Git metadata', () => {
           credentials.username,
           credentials.password,
           false,
+          { url: 'https://fixture.test/course.git' },
         );
         expect(nativeGit('show', 'HEAD:lesson.md').toString()).toBe(
           'Local change',
@@ -976,6 +977,7 @@ describe('Local Git metadata', () => {
           credentials.username,
           credentials.password,
           false,
+          { url: 'https://fixture.test/course.git' },
         );
         expect(
           (await instance.getFileContent(repo, 'lesson.md'))?.content,

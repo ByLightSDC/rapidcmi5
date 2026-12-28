@@ -1,3 +1,4 @@
+import { useFileStep } from '../../../../app/leaveStep';
 import { Popover, TextField, Box, Typography, Stack } from '@mui/material';
 import {
   ButtonInfoField,
@@ -33,6 +34,7 @@ const PopupInput: React.FC<PopupInputProps> = ({
 
   const [isFileSelected, setIsFileSelected] = useState(false);
   const [isFolderSelected, setIsFolderSelected] = useState(false);
+  const ask = useFileStep();
   const displayToaster = useToaster();
 
   const [isSaving, setIsSaving] = useState(false);
@@ -57,6 +59,7 @@ const PopupInput: React.FC<PopupInputProps> = ({
     }
     setIsSaving(true);
     try {
+      if (!(await ask())) return resetState();
       if (type === 'file') {
         const data =
           isFileSelected && fileFormData

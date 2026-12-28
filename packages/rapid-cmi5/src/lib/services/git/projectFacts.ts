@@ -297,15 +297,16 @@ export function pushRefusal(result?: Partial<Git.PushResult>) {
  * If that local write fails, the server has still accepted the commit.
  */
 export async function pushBranch(
-  project: Project,
+  { git, fs, dir, gitdir }: Project,
   options: Pick<
     Parameters<typeof Git.push>[0],
-    'http' | 'onAuth' | 'force' | 'cache'
-  >,
+    'http' | 'corsProxy' | 'onAuth' | 'force' | 'cache'
+  > & {
+    /** The address that the author agreed to. The settings are not read again. */
+    url: string;
+  },
 ): Promise<PushReceipt> {
-  const { git, fs, dir, gitdir } = project;
-  const url = await readPushAddress(project);
-  const address = withoutCredentials(url);
+  const address = withoutCredentials(options.url);
   let oid = '';
   let writingTracking = false;
   const promises = new Proxy(fs.promises, {
@@ -330,7 +331,6 @@ export async function pushBranch(
     await git.push({
       ...options,
       remote: pushRemote,
-      url,
       fs: { promises },
       dir,
       gitdir,

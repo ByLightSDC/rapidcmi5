@@ -95,3 +95,19 @@ it.each(['timer', 'closing editor'])(
     expect(dirty()).toBe(0);
   },
 );
+
+it('asks while a new edit waits, including during a save of older text', () => {
+  const { schedule, cancel, dispatch, open } = setup();
+  const canLeave = () =>
+    window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+  expect(canLeave()).toBe(true);
+  schedule();
+  schedule();
+  dispatch(updateDirtyDisplay({ counter: 0 }));
+  expect(canLeave()).toBe(false);
+  cancel();
+  expect(canLeave()).toBe(true);
+  schedule();
+  open();
+  expect(canLeave()).toBe(true);
+});

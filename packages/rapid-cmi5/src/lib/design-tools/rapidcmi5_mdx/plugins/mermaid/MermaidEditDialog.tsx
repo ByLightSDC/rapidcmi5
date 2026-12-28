@@ -22,6 +22,7 @@ import {
   MermaidEditDialogProps,
   parseMermaid,
 } from '@rapid-cmi5/ui';
+import { useAskBeforeUnload } from '../../../../services/storage/useAskBeforeUnload';
 
 /** wait for a pause in typing before parsing / re-rendering the preview */
 const PREVIEW_DEBOUNCE_MS = 400;
@@ -76,6 +77,7 @@ export function MermaidEditDialog({
   }, [draft]);
 
   const isDirty = draft !== code;
+  useAskBeforeUnload(isDirty);
   const isInvalid = check.status === 'invalid';
   const showPrevious = isInvalid || check.status === 'unavailable';
 

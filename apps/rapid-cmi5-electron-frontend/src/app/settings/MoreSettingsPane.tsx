@@ -1,13 +1,9 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Stack from '@mui/material/Stack';
 import { CircleAlert } from 'lucide-react';
 import { ButtonMinorUi } from '@rapid-cmi5/ui';
-import { AuthContext } from '../contexts/AuthContext';
-import { UserConfigContext } from '../contexts/UserConfigContext';
 import { configureCertsModalId } from '../shared/modals/CertificateManagerModal';
-import { configureGlobalGitConfigModalId } from '../shared/modals/GitGlobalConfigModal';
-import { configureSSOPromptModalId } from '../shared/modals/SsoConfigModal';
 import {
   clearStoragePromptModalId,
   configureCmi5CFGModalId,
@@ -19,7 +15,6 @@ export interface MoreSettingsPaneProps {
   isDesktop: boolean;
   /** Closes Settings, which lies above the other dialogs, and opens one of them. */
   onOpenDialog: (type: string, playerConfig?: Record<string, unknown>) => void;
-  onClose: () => void;
 }
 
 /** The items of the gear menu that have no section of their own yet. */
@@ -27,10 +22,7 @@ export function MoreSettingsPane({
   open,
   isDesktop,
   onOpenDialog,
-  onClose,
 }: MoreSettingsPaneProps) {
-  const { login, logout, token } = useContext(AuthContext);
-  const { ssoConfig } = useContext(UserConfigContext);
   const [readFailed, setReadFailed] = useState(false);
   const [isReading, setIsReading] = useState(false);
   const reading = useRef<symbol>();
@@ -64,26 +56,10 @@ export function MoreSettingsPane({
     }
   };
 
-  const signInOrOut = () => {
-    if (token) logout();
-    else login();
-    onClose();
-  };
-
   return (
     <Stack sx={{ gap: 'var(--rc-row)', alignItems: 'flex-start' }}>
-      <ButtonMinorUi
-        onClick={() => onOpenDialog(configureGlobalGitConfigModalId)}
-      >
-        Git Config
-      </ButtonMinorUi>
       {isDesktop && (
         <>
-          <ButtonMinorUi
-            onClick={() => onOpenDialog(configureSSOPromptModalId)}
-          >
-            SSO Config
-          </ButtonMinorUi>
           <ButtonMinorUi onClick={openPlayerConfig} disabled={isReading}>
             {isReading ? 'Reading cfg.json…' : 'Edit cfg.json'}
           </ButtonMinorUi>
@@ -95,11 +71,6 @@ export function MoreSettingsPane({
           <ButtonMinorUi onClick={() => onOpenDialog(configureCertsModalId)}>
             TLS Certificates
           </ButtonMinorUi>
-          {ssoConfig?.ssoEnabled && (
-            <ButtonMinorUi onClick={signInOrOut}>
-              {token ? 'Logout' : 'Login'}
-            </ButtonMinorUi>
-          )}
         </>
       )}
       <ButtonMinorUi onClick={() => onOpenDialog(clearStoragePromptModalId)}>
