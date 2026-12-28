@@ -66,6 +66,7 @@ const choices: QuizContent = {
       question: 'Lakes?',
       type: QuestionResponse.SelectAll,
       typeAttributes: {
+        correctAnswer: '',
         options: ['Como', 'Garda'].map((text) => ({ text, correct: true })),
         shuffleAnswers: true,
         grading: QuestionGrading.Exact,

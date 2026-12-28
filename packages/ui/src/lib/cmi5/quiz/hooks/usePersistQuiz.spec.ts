@@ -218,7 +218,12 @@ describe('usePersistQuizProgress', () => {
           quizId: 'quiz-id',
           activeTab: 3,
         }),
-      { initialProps: { currentQuestion: 0, allAnswers: [null, null] } },
+      {
+        initialProps: {
+          currentQuestion: 0,
+          allAnswers: [null, null] as AnswerType[],
+        },
+      },
     );
     changes.current = { answers: new Set([0]), hasMoved: true };
     rerender({ currentQuestion: 1, allAnswers: ['Como', null] });
