@@ -1,5 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { build } from 'esbuild';
+import { openTutorial, showTool } from '../screens';
 
 // Git is read with a fresh file system while the editor is not loaded, so
 // the two never share the browser store.
@@ -82,7 +83,7 @@ async function readIndex(page: Page) {
 
 async function launchSandbox(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Launch Sandbox' }).click();
+  await openTutorial(page);
   // The save button replaces its spinner once Git has loaded the project.
   await expect(
     page.getByRole('button', { name: 'Save Files', exact: true }),
@@ -96,7 +97,7 @@ test('reading the Git status leaves the index of a browser project as it was', a
   const before = await changeSandbox(page);
 
   await launchSandbox(page);
-  await page.getByRole('button', { name: 'select-git' }).click();
+  await showTool(page, 'git');
   await expect(page.getByText('Calculating repository status...')).toBeHidden();
   // The header and one row for each change the author can act on.
   const rows = page.getByRole('table').getByRole('row');

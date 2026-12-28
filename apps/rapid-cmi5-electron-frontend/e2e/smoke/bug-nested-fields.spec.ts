@@ -4,6 +4,7 @@ import {
   openProject,
   readProjectFile,
 } from './support/project';
+import { recentProjects, toRecentProjects } from '../screens';
 
 // Each case edits a field inside a block on the first slide of a new course
 // in a picked folder, so the saved slide can be read back from that folder.
@@ -171,11 +172,9 @@ test.describe('undo, redo and saving around a tabs block', () => {
     await save(page);
     await edit();
     await openAndCloseBlockTypeMenu(page);
-    await button(page, 'repo-selection-button').click();
+    await toRecentProjects(page);
     const warning = page.getByText('Save Changes First?');
-    await expect(
-      warning.or(page.getByTestId('recent-projects-card')),
-    ).toBeVisible();
+    await expect(warning.or(recentProjects(page))).toBeVisible();
     return warning.isVisible();
   }
 

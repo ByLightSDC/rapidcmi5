@@ -15,14 +15,12 @@ import {
   submitCourse,
   waitingPanel,
 } from './support/project';
+import { openTutorial, toRecentProjects, tutorialButton } from '../screens';
 
 const lockName = 'rapidcmi5:browser-store';
 
 const editor = (page: Page) =>
   page.getByRole('textbox', { name: 'editable markdown' });
-
-const launchButton = (page: Page) =>
-  page.getByRole('button', { name: 'Launch Sandbox' });
 
 async function sandboxIsReady(page: Page) {
   // The save button replaces its spinner once Git has loaded the project.
@@ -34,7 +32,7 @@ async function sandboxIsReady(page: Page) {
 
 async function launchSandbox(page: Page) {
   await page.goto('/');
-  await launchButton(page).click();
+  await openTutorial(page);
   await sandboxIsReady(page);
 }
 
@@ -66,7 +64,7 @@ test('a waiting tab opens what the other tab saved once that has closed', async 
   await other.evaluate(() => {
     document.documentElement.dataset.loaded = 'once';
   });
-  await launchButton(other).click();
+  await openTutorial(other);
   await expect(waitingPanel(other)).toContainText(
     'The list of these projects is in the other tab.',
   );
@@ -159,7 +157,7 @@ test('a dialog that is being filled in keeps the project in its tab', async ({
   await page.getByTestId('field-courseName').fill('Half a name');
   const other = await context.newPage();
   await other.goto('/');
-  await launchButton(other).click();
+  await openTutorial(other);
   await askOtherTab(other);
 
   await expect(waitingPanel(other).getByRole('alert')).toContainText(
@@ -257,8 +255,8 @@ for (const [loss, cause] of Object.entries(losses)) {
     ).toBeVisible();
 
     // The author can leave without saving, and the text goes along.
-    await page.getByTestId('repo-selection-button').click();
-    await expect(launchButton(page)).toBeVisible();
+    await toRecentProjects(page);
+    await expect(tutorialButton(page)).toBeVisible();
     await expect(endNotice(page)).toContainText('This tab can no longer save');
     const kept = page.waitForEvent('download');
     await endNotice(page)
@@ -271,7 +269,7 @@ for (const [loss, cause] of Object.entries(losses)) {
     await other.close();
     // The other page can hold the lock for a moment after it has closed.
     await expect.poll(() => heldLocks(page)).not.toContain(lockName);
-    await launchButton(page).click();
+    await openTutorial(page);
     await sandboxIsReady(page);
     await expect(endNotice(page)).toBeHidden();
     // The project was opened again from storage, where nothing was written.
@@ -309,14 +307,14 @@ test('a stalled opening keeps the lock, and a retry opens the sandbox', async ({
   );
 
   await page.goto('/');
-  await launchButton(page).click();
+  await openTutorial(page);
   await expect(
     page.getByText(/Timed out after 15s waiting for: opening the browser/),
   ).toBeVisible({ timeout: 20_000 });
   expect(await heldLocks(page)).toContain(lockName);
 
   await release.evaluate((close) => close());
-  await launchButton(page).click();
+  await openTutorial(page);
   await sandboxIsReady(page);
 });
 

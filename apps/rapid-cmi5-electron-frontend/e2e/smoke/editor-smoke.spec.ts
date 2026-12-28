@@ -1,4 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
+import { openTutorial, showTool } from '../screens';
 
 // Every test gets a fresh browser context, so each one starts from an empty
 // sandbox that the editor keeps in the browser's own storage.
@@ -28,7 +29,7 @@ function slideEditor(page: Page) {
 }
 
 async function launchSandbox(page: Page) {
-  await page.getByRole('button', { name: 'Launch Sandbox' }).click();
+  await openTutorial(page);
   await expect(page.getByRole('tree', { name: 'directory tree' })).toBeVisible({
     timeout: 60_000,
   });
@@ -122,7 +123,7 @@ test('author edits a slide, sees it in Git, renames the course and reloads', asy
   });
 
   await test.step('see the saved slide in the Git view', async () => {
-    await page.getByRole('button', { name: 'select-git' }).click();
+    await showTool(page, 'git');
     const gitView = page.getByTestId('git-editor');
     await expect(gitView).toBeVisible();
     await expect(
@@ -132,7 +133,7 @@ test('author edits a slide, sees it in Git, renames the course and reloads', asy
         ),
       }),
     ).toBeVisible();
-    await page.getByRole('button', { name: 'select-design' }).click();
+    await showTool(page, 'design');
     await expect(courseDirectory(page)).toHaveValue(courseDir);
   });
 
@@ -236,7 +237,7 @@ test('a crash of the slide editor does not empty the slide', async ({
     content: '#webpack-dev-server-client-overlay { display: none; }',
   });
 
-  await page.getByRole('button', { name: 'select-files' }).click();
+  await showTool(page, 'files');
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText(
     'since you last saved or left it are lost',
@@ -244,11 +245,11 @@ test('a crash of the slide editor does not empty the slide', async ({
   await dialog.getByRole('button', { name: 'Ok', exact: true }).click();
   await expect(dialog).toBeHidden();
 
-  await page.getByRole('button', { name: 'select-files' }).click();
+  await showTool(page, 'files');
   await dialog.getByRole('checkbox').uncheck();
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await page.getByRole('button', { name: 'select-design' }).click();
+  await showTool(page, 'design');
   await expect(slideEditor(page)).toContainText(marker);
 
   // The same crash loses nothing once the text is saved, so nothing is asked.
@@ -264,7 +265,7 @@ test('a crash of the slide editor does not empty the slide', async ({
     .getByRole('button', { name: 'Edit Rich Text', exact: true })
     .click();
   await expect(page.getByText('Editor failed to load')).toBeVisible();
-  await page.getByRole('button', { name: 'select-files' }).click();
+  await showTool(page, 'files');
   await expect(page.getByText('Editor failed to load')).toBeHidden();
   await expect(dialog).toBeHidden();
 });
