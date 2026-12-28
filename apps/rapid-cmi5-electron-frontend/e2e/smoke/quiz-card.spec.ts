@@ -338,7 +338,7 @@ test('the card fits a screen of 390 pixels', async ({ page }) => {
     quiz(choice, question('B'), question('C', 'matching', { matching: [{}] })),
   );
   await page
-    .getByRole('button', { name: 'toggle-left-panel', exact: true })
+    .getByRole('button', { name: 'Course outline', exact: true })
     .click();
   await page.setViewportSize({ width: 390, height: 844 });
   for (const name of ['Add option', 'Add pair']) {
