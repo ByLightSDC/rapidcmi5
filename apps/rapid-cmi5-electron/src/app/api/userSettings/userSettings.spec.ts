@@ -430,6 +430,39 @@ describe('the sign-in settings', () => {
     });
   }
 
+  describe.each([
+    'keycloakUrl',
+    'redirectUrl',
+    'rangeRestApiUrl',
+    'quizBankApiUrl',
+  ] as const)('that change only %s', (field) => {
+    beforeEach(() => call('setSSOConfig', settings));
+
+    test.each([
+      'http://other.example.com/path',
+      'http://localhost.example.com/path',
+      'https://ada@other.example.com/path',
+      'file:///path',
+      'other.example.com/path',
+    ])('are refused for %s', async (address) => {
+      expect(
+        await call('setSSOConfig', { ...settings, [field]: address }),
+      ).toEqual({ saved: false, problems: { [field]: expect.any(String) } });
+      expect(await call('getSSOConfig')).toEqual(settings);
+    });
+
+    test.each([
+      'https://other.example.com/path',
+      'http://localhost:4100/path',
+      'http://127.0.0.1:4100/path',
+      'http://[::1]:4100/path',
+    ])('are saved for %s', async (address) => {
+      const next = { ...settings, [field]: address };
+      expect(await call('setSSOConfig', next)).toEqual({ saved: true });
+      expect(await call('getSSOConfig')).toEqual(next);
+    });
+  });
+
   test('keeps an old http address until it is changed', async () => {
     const old = {
       ...settings,
@@ -502,6 +535,13 @@ describe('signing in and out', () => {
     ['another port', 'https://app.example.com:8443/callback?code=1', false],
     ['another host', 'https://app.example.com.test/callback?code=1', false],
     ['another scheme', 'http://app.example.com/callback?code=1', false],
+    ['a user', 'https://ada@app.example.com/callback?code=1', false],
+    ['a user and a word', 'https://ada:x@app.example.com/callback?a=1', false],
+    [
+      'another host after the address as a user',
+      'https://app.example.com@other.example.com/callback?code=1',
+      false,
+    ],
   ])('takes a return to %s: %#', async (_label, url, isTaken) => {
     const { window, result } = await openWindow();
     expect(returnTo(window, url)).toBe(isTaken);

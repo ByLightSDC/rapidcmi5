@@ -191,7 +191,8 @@ export default function UserConfig({ children }: UserConfigProps) {
           case 'ssoConfig': {
             if (!isElectron) return () => undefined;
             const signIn = await window.userSettingsApi.getSSOConfig();
-            return () => setSsoConfigState(signIn ?? noSignIn);
+            // Settings of an earlier version can lack a field that came later.
+            return () => setSsoConfigState({ ...noSignIn, ...signIn });
           }
           case 'certs': {
             if (!isElectron) return () => undefined;

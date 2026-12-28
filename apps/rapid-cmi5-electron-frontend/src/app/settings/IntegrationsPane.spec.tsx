@@ -82,9 +82,9 @@ const settings: SSOConfig = {
 };
 
 /** A sign-in that ends after the given seconds. */
-const signInOf = (name: string, seconds = 3600) => ({
+const signInOf = (name: string, seconds = 3600, email?: string) => ({
   access_token: `x.${btoa(
-    JSON.stringify({ name, exp: Date.now() / 1000 + seconds }),
+    JSON.stringify({ name, email, exp: Date.now() / 1000 + seconds }),
   )}.x`,
   refresh_token: 'renew',
   expires_in: seconds,
@@ -620,6 +620,66 @@ describe('the desktop sign-in', () => {
     await settingsGone();
     expect(api.setSSOConfig).toHaveBeenCalledTimes(1);
     expect(api.setSSOConfig).toHaveBeenCalledWith(settings);
+  });
+
+  describe('with one other address', () => {
+    const next = 'https://other.example.com/path';
+    const before = { ...settings, quizBankApiUrl: 'https://quiz.example.com' };
+    const ways = {
+      typed: async (label: string) => enter(label, next),
+      imported: (_label: string, name: string) =>
+        importFile(JSON.stringify({ ...before, [name]: next })),
+    };
+
+    it.each([
+      ['Keycloak URL', 'keycloakUrl', 'typed'],
+      ['Keycloak URL', 'keycloakUrl', 'imported'],
+      ['Redirect URL', 'redirectUrl', 'typed'],
+      ['Redirect URL', 'redirectUrl', 'imported'],
+      ['Range REST API URL', 'rangeRestApiUrl', 'typed'],
+      ['Range REST API URL', 'rangeRestApiUrl', 'imported'],
+      ['Quiz Bank API URL', 'quizBankApiUrl', 'typed'],
+      ['Quiz Bank API URL', 'quizBankApiUrl', 'imported'],
+    ] as const)(
+      'shows the old and the new %s before it is saved: %s %s',
+      async (label, name, way) => {
+        const { api, data } = createDesktop();
+        data.signIn = before;
+        await start();
+        await ways[way](label, name);
+        await press('Apply settings');
+
+        const review = screen.getByRole('dialog', {
+          name: 'Use these addresses?',
+        });
+        expect(
+          within(review)
+            .getAllByRole('term')
+            .map((term) => term.textContent),
+        ).toEqual([label]);
+        expect(
+          within(review)
+            .getAllByRole('definition')
+            .map((definition) => definition.textContent),
+        ).toEqual([`New: ${next}`, `Before: ${before[name]}`]);
+        expect(api.setSSOConfig).not.toHaveBeenCalled();
+
+        await press('Use addresses');
+        await settingsGone();
+        expect(data.signIn).toEqual({ ...before, [name]: next });
+      },
+    );
+  });
+
+  it('applies to settings from before the Quiz Bank address existed', async () => {
+    const { data } = createDesktop();
+    const { quizBankApiUrl: _none, ...old } = settings;
+    data.signIn = old as SSOConfig;
+    await start();
+    enter('Realm', 'other');
+    await press('Apply settings');
+    await settingsGone();
+    expect(data.signIn).toEqual({ ...settings, keycloakRealm: 'other' });
   });
 
   it.each([
