@@ -239,8 +239,8 @@ export function AuQuiz({
   const handlePickAnswer = (answer: AnswerType) => {
     const qtype = content.questions[currentQuestion].type;
     // From here on the answers on the page replace the stored ones, also when those
-    // could not be read or shown.
-    readyToPersist.current = true;
+    // could not be read or shown. Before the quiz is connected nothing was read yet.
+    readyToPersist.current = Boolean(getActivityCache);
 
     if (qtype === QuestionResponse.SelectAll) {
       const answerIndex = answer as number;

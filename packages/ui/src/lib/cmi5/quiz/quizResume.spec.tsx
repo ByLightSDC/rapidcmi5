@@ -496,6 +496,39 @@ describe('a number that is empty or half typed', () => {
   );
 });
 
+describe('an answer typed before the quiz is connected', () => {
+  it('leaves the stored answers as they are', async () => {
+    const content = quizOf([plain('Name the lake.'), plain('Name another.')]);
+    const stored: QuizState = {
+      quizId: 'lakes',
+      slideNumber: 1,
+      answers: ['Garda', 'Iseo'],
+      currentQuestion: 0,
+    };
+    const saved: QuizState['answers'][] = [];
+    const early = { activeTab: 1, isAuthenticated: true };
+    const view = render(<AuQuiz auProps={early} content={content} />);
+    type('Como');
+
+    view.rerender(
+      <AuQuiz
+        auProps={{
+          ...early,
+          getActivityCache: async () => stored,
+          setActivityCache: async (_type, state) => {
+            saved.push((state as QuizState).answers);
+          },
+        }}
+        content={content}
+      />,
+    );
+    await screen.findByDisplayValue('Garda');
+    view.unmount();
+
+    expect(saved).toEqual([['Garda', 'Iseo']]);
+  });
+});
+
 describe('each type of question, partly answered', () => {
   const lakes = ['Como', 'Garda', 'Iseo', 'Orta'];
   /** One question of this type for each number of choices or rows. */
