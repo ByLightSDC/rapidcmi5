@@ -195,6 +195,10 @@ test('Tab still does its own work in the text of a slide', async ({ page }) => {
   await text
     .getByText('Sail', { exact: true })
     .click({ position: { x: 1, y: 8 } });
+  await page.keyboard.type('x');
+  await expect(text.getByText('xSail', { exact: true })).toBeVisible();
+  await page.keyboard.press('Backspace');
+  await expect(text.getByText('Sail', { exact: true })).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(nested).toHaveText('Sail');
   await page.keyboard.press('Shift+Tab');
