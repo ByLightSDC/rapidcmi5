@@ -28,7 +28,9 @@ import {
   COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_EDITOR,
   COMMAND_PRIORITY_LOW,
+  EditorUpdateOptions,
   FOCUS_COMMAND,
+  HISTORIC_TAG,
   HISTORY_MERGE_TAG,
   KEY_ENTER_COMMAND,
   KEY_TAB_COMMAND,
@@ -177,6 +179,63 @@ const AlignToTailwindClassMap = {
   right: styles['rightAlignedCell'],
 };
 
+/** Marks an update that only passes on what the fields of a block show. */
+const PASS_ON_TAG = 'table-pass-on';
+
+/**
+ * Gives Undo the table in a block as it is before a change. The history that a
+ * block shares with the slide can hold the slide alone by then. Changes that
+ * follow each other at once are one step, which began with the first of them.
+ */
+function keepForUndo(parentEditor: LexicalEditor) {
+  if (!parentEditor._parentEditor || parentEditor._pendingEditorState) return;
+  parentEditor.update(
+    () => {
+      $getRoot().markDirty();
+    },
+    { discrete: true, tag: HISTORY_MERGE_TAG },
+  );
+}
+
+/** Changes a table and tells the block that holds it, so that the slide has the change. */
+function updateTable(parentEditor: LexicalEditor, change: () => void) {
+  keepForUndo(parentEditor);
+  parentEditor.update(change, {
+    onUpdate: () => {
+      parentEditor.dispatchCommand(NESTED_EDITOR_UPDATED_COMMAND, undefined);
+    },
+  });
+}
+
+/** Lists the editor of a table and the editors around it, up to the slide. */
+function editorsAround(parentEditor: LexicalEditor): LexicalEditor[] {
+  const outer = parentEditor._parentEditor;
+  return outer ? [parentEditor, ...editorsAround(outer)] : [parentEditor];
+}
+
+/**
+ * Passes what the field around a table shows to the slide. The author did not
+ * change anything here, so it adds no step for Undo in any of the editors.
+ */
+function passToSlide(parentEditor: LexicalEditor) {
+  const editors = editorsAround(parentEditor);
+  const options: EditorUpdateOptions = {
+    discrete: true,
+    tag: [HISTORIC_TAG, PASS_ON_TAG],
+  };
+  // The update of the slide waits for the ones inside it, so it holds them all.
+  editors[editors.length - 1].update(() => {
+    editors.slice(1).forEach((outer, index) => {
+      outer.update(() => {
+        editors[index].dispatchCommand(
+          NESTED_EDITOR_UPDATED_COMMAND,
+          undefined,
+        );
+      }, options);
+    });
+  }, options);
+}
+
 export interface TableEditorProps {
   parentEditor: LexicalEditor;
   lexicalTable: TableNode;
@@ -293,26 +352,38 @@ export const TableEditor: React.FC<TableEditorProps> = ({
     lexicalTable.focusEmitter.subscribe(setActiveCellWithBoundaries);
   }, [lexicalTable, setActiveCellWithBoundaries]);
 
-  // A block that Undo brings back already holds the HTML of its table. Saving the
-  // cells again when they appear would add steps to the history each time, and
-  // Undo could then never get past them.
-  const hasAppeared = useRef(false);
-  const isCellSaved = React.useCallback(
-    () => !hasAppeared.current && !!mdastNode.data?.isStoredHtml,
-    [mdastNode],
-  );
-  // The effects of the cells run before this one.
+  // A block takes over the HTML of a table when the table first appears in it. A
+  // table that was read from that HTML is there already.
   React.useEffect(() => {
-    hasAppeared.current = true;
-    return () => {
-      hasAppeared.current = false;
-    };
+    if (!mdastNode.data?.isStoredHtml) passToSlide(parentEditor);
   }, []);
+
+  // Undo and Redo bring back one editor at a time, either a field or what is
+  // around it. The slide then takes what the field shows, so that both agree.
+  React.useEffect(() => {
+    const editors = editorsAround(parentEditor);
+    if (editors.length === 1) return;
+    return mergeRegister(
+      ...editors.map((editor) =>
+        editor.registerUpdateListener(({ dirtyElements, tags }) => {
+          // Undo first reports the text that it is about to replace, in which
+          // nothing changed. Only the text that comes back is passed on.
+          if (
+            dirtyElements.size > 0 &&
+            tags.has(HISTORIC_TAG) &&
+            !tags.has(PASS_ON_TAG)
+          ) {
+            passToSlide(parentEditor);
+          }
+        }),
+      ),
+    );
+  }, [parentEditor]);
 
   const addRowToBottom = React.useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault();
-      parentEditor.update(() => {
+      updateTable(parentEditor, () => {
         lexicalTable.addRowToBottom();
         setActiveCell([0, lexicalTable.getRowCount()]);
       });
@@ -324,7 +395,7 @@ export const TableEditor: React.FC<TableEditorProps> = ({
   const addColumnToRight = React.useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault();
-      parentEditor.update(() => {
+      updateTable(parentEditor, () => {
         lexicalTable.addColumnToRight();
         setActiveCell([lexicalTable.getColCount(), 0]);
       });
@@ -528,12 +599,9 @@ export const TableEditor: React.FC<TableEditorProps> = ({
               contentWidth={contentWidth}
               onContentWidthSave={(newContentWidth) => {
                 setContentWidth(newContentWidth);
-                parentEditor.update(
-                  () => {
-                    lexicalTable.setContentWidth(newContentWidth);
-                  },
-                  { discrete: true },
-                );
+                updateTable(parentEditor, () => {
+                  lexicalTable.setContentWidth(newContentWidth);
+                });
               }}
             />
             <InsertLineReturnButton
@@ -542,7 +610,7 @@ export const TableEditor: React.FC<TableEditorProps> = ({
             />
             <DeleteIconButton
               onDelete={() => {
-                parentEditor.update(() => {
+                updateTable(parentEditor, () => {
                   lexicalTable.selectNext();
                   lexicalTable.remove();
                 });
@@ -769,7 +837,6 @@ export const TableEditor: React.FC<TableEditorProps> = ({
                                 align={mdastNode.align?.[colIndex]}
                                 textAlign={cellTextAlign}
                                 cellBackgroundColor={dynamicColor}
-                                persistedBackgroundColor={explicitColor}
                                 perimeterStyle={perimeterStyle}
                                 key={getCellKey(mdastCell)}
                                 contents={mdastCell.children}
@@ -779,7 +846,6 @@ export const TableEditor: React.FC<TableEditorProps> = ({
                                   colIndex,
                                   lexicalTable,
                                   parentEditor,
-                                  isSaved: isCellSaved,
                                   activeCell: isReadOnly
                                     ? [-1, -1]
                                     : activeCell,
@@ -820,8 +886,6 @@ export const TableEditor: React.FC<TableEditorProps> = ({
 
 export interface CellProps {
   cellBackgroundColor: string;
-  /** The color actually stored in the mdast node (excludes computed stripe colors). Used to persist changes. */
-  persistedBackgroundColor: string;
   perimeterStyle?: React.CSSProperties;
   parentEditor: LexicalEditor;
   lexicalTable: TableNode;
@@ -832,12 +896,15 @@ export interface CellProps {
   textAlign: TextAlign;
   activeCell: [number, number] | null;
   setActiveCell: (cell: [number, number] | null) => void;
-  /** Whether the block of the table already holds the cell as it is saved. */
-  isSaved: () => boolean;
+  /** Tells the cell which content its editor writes to the table. */
+  onSave: (contents: Mdast.PhrasingContent[]) => void;
   focus: boolean;
 }
 
-const Cell: React.FC<Omit<CellProps, 'focus'>> = ({ align, ...props }) => {
+const Cell: React.FC<Omit<CellProps, 'focus' | 'onSave'>> = ({
+  align,
+  ...props
+}) => {
   const { activeCell, setActiveCell } = props;
   const isActive = Boolean(
     activeCell &&
@@ -870,19 +937,30 @@ const Cell: React.FC<Omit<CellProps, 'focus'>> = ({ align, ...props }) => {
 
   const handleAlignmentChange = React.useCallback(
     (value: 'left' | 'center' | 'right') => {
-      props.parentEditor.update(
-        () => {
-          props.lexicalTable.updateCellTextAlign(
-            props.colIndex,
-            props.rowIndex,
-            value,
-          );
-        },
-        { discrete: true },
-      );
+      updateTable(props.parentEditor, () => {
+        props.lexicalTable.updateCellTextAlign(
+          props.colIndex,
+          props.rowIndex,
+          value,
+        );
+      });
     },
     [props.parentEditor, props.lexicalTable, props.colIndex, props.rowIndex],
   );
+
+  // The editor of a cell reads its text once. Undo and Redo change the text of the
+  // table without it, so a new editor then takes the place of the old one.
+  const contents = JSON.stringify(props.contents);
+  const heldContents = useRef(contents);
+  const [editorVersion, setEditorVersion] = useState(0);
+  useEffect(() => {
+    if (heldContents.current === contents) return;
+    heldContents.current = contents;
+    setEditorVersion((version) => version + 1);
+  }, [contents]);
+  const onSave = React.useCallback((saved: Mdast.PhrasingContent[]) => {
+    heldContents.current = JSON.stringify(saved);
+  }, []);
 
   return (
     <CellElement
@@ -926,9 +1004,10 @@ const Cell: React.FC<Omit<CellProps, 'focus'>> = ({ align, ...props }) => {
       )}
       <CellEditor
         {...props}
+        key={editorVersion}
         focus={isActive}
         cellBackgroundColor={currentColor}
-        persistedBackgroundColor={props.persistedBackgroundColor}
+        onSave={onSave}
       />
     </CellElement>
   );
@@ -936,7 +1015,6 @@ const Cell: React.FC<Omit<CellProps, 'focus'>> = ({ align, ...props }) => {
 
 const CellEditor: React.FC<CellProps> = ({
   cellBackgroundColor = 'transparent',
-  persistedBackgroundColor = 'transparent',
   focus,
   setActiveCell,
   parentEditor,
@@ -945,7 +1023,7 @@ const CellEditor: React.FC<CellProps> = ({
   colIndex,
   rowIndex,
   textAlign,
-  isSaved,
+  onSave,
 }) => {
   const [
     importVisitors,
@@ -1029,24 +1107,6 @@ const CellEditor: React.FC<CellProps> = ({
     }),
   });
 
-  const changeColor = React.useCallback(
-    (cellBgColor: string | null, tag?: string) => {
-      editor.getEditorState().read(() => {
-        // we do not need full export for just color, but we need to trigger update
-        parentEditor.update(
-          () => {
-            lexicalTable.updateCellBg(colIndex, rowIndex, cellBgColor);
-          },
-          { discrete: true, tag },
-        );
-        parentEditor.dispatchCommand(NESTED_EDITOR_UPDATED_COMMAND, undefined);
-      });
-
-      //setActiveCell(nextCell);
-    },
-    [colIndex, editor, lexicalTable, parentEditor, rowIndex, setActiveCell],
-  );
-
   const saveAndFocus = React.useCallback(
     (nextCell: [number, number] | null) => {
       editor.getEditorState().read(() => {
@@ -1056,14 +1116,13 @@ const CellEditor: React.FC<CellProps> = ({
           visitors: exportVisitors,
           jsxIsAvailable,
         });
+        const saved = cellContentsFromBlocks(mdast.children);
+        onSave(saved);
+        keepForUndo(parentEditor);
         parentEditor.update(
           () => {
             trackCell(lexicalTable.getLatest().getMdastNode(), mdast.children);
-            lexicalTable.updateCellContents(
-              colIndex,
-              rowIndex,
-              cellContentsFromBlocks(mdast.children),
-            );
+            lexicalTable.updateCellContents(colIndex, rowIndex, saved);
           },
           { discrete: true },
         );
@@ -1079,6 +1138,7 @@ const CellEditor: React.FC<CellProps> = ({
       jsxComponentDescriptors,
       jsxIsAvailable,
       lexicalTable,
+      onSave,
       parentEditor,
       rowIndex,
       setActiveCell,
@@ -1154,19 +1214,6 @@ const CellEditor: React.FC<CellProps> = ({
     focus && editor.focus();
   }, [focus, editor]);
 
-  // Only persist the color that was explicitly set by the user — not computed stripe colors.
-  // This also saves a cell that was just added and a table that was just inserted
-  // or opened. The author did nothing here, so it is no step of its own for Undo.
-  React.useEffect(() => {
-    if (isSaved()) return;
-    changeColor(
-      persistedBackgroundColor === 'transparent'
-        ? null
-        : persistedBackgroundColor,
-      HISTORY_MERGE_TAG,
-    );
-  }, [persistedBackgroundColor]);
-
   const { scopedClass, alignmentStyles } = useScopedAlignmentStyles(
     textAlign,
     `table-cell-${rowIndex}-${colIndex}`,
@@ -1212,7 +1259,7 @@ const ColumnEditor: React.FC<ColumnEditorProps> = ({
 
   const insertColumnAt = React.useCallback(
     (colIndex: number) => {
-      parentEditor.update(() => {
+      updateTable(parentEditor, () => {
         lexicalTable.insertColumnAt(colIndex);
       });
       setActiveCellWithBoundaries([colIndex, 0]);
@@ -1222,7 +1269,7 @@ const ColumnEditor: React.FC<ColumnEditorProps> = ({
 
   const deleteColumnAt = React.useCallback(
     (colIndex: number) => {
-      parentEditor.update(() => {
+      updateTable(parentEditor, () => {
         lexicalTable.deleteColumnAt(colIndex);
       });
     },
@@ -1231,7 +1278,7 @@ const ColumnEditor: React.FC<ColumnEditorProps> = ({
 
   const setColumnAlign = React.useCallback(
     (colIndex: number, align: Mdast.AlignType) => {
-      parentEditor.update(() => {
+      updateTable(parentEditor, () => {
         lexicalTable.setColumnAlign(colIndex, align);
       });
     },
@@ -1344,7 +1391,7 @@ const RowEditor: React.FC<RowEditorProps> = ({
 
   const insertRowAt = React.useCallback(
     (rowIndex: number) => {
-      parentEditor.update(() => {
+      updateTable(parentEditor, () => {
         lexicalTable.insertRowAt(rowIndex);
       });
       setActiveCellWithBoundaries([0, rowIndex]);
@@ -1354,7 +1401,7 @@ const RowEditor: React.FC<RowEditorProps> = ({
 
   const deleteRowAt = React.useCallback(
     (rowIndex: number) => {
-      parentEditor.update(() => {
+      updateTable(parentEditor, () => {
         lexicalTable.deleteRowAt(rowIndex);
       });
     },
@@ -1432,7 +1479,7 @@ const TableSettingsButton: React.FC<{
   }, [lexicalTable, parentEditor]);
 
   const handleSetTableStyle = (newStyle: string) => {
-    parentEditor.update(() => {
+    updateTable(parentEditor, () => {
       lexicalTable.setTableStyle(newStyle);
     });
   };
@@ -1442,7 +1489,7 @@ const TableSettingsButton: React.FC<{
     oddColor: string,
     evenColor: string,
   ) => {
-    parentEditor.update(() => {
+    updateTable(parentEditor, () => {
       lexicalTable.setStripedRows(enabled, oddColor, evenColor);
     });
   };
