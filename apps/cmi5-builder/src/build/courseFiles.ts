@@ -6,10 +6,11 @@ import {
   CourseData,
   flattenFolders,
   FolderStruct,
+  getLessonFolder,
   moveToFolder,
   RC5_FILENAME,
 } from '@rapid-cmi5/cmi5-build-common';
-import { contains, resolveLinks } from '../fileSystem/outputLinks';
+import { contains } from '../fileSystem/outputLinks';
 
 function decodeEntities(value: string) {
   return value.replace(/&(?:#\d+|#x[\da-f]+|[a-z][a-z\d]+);/gi, (entity) => {
@@ -26,7 +27,8 @@ function localReferences(text: string) {
   // The Markdown parser handles escapes, nested parentheses and reference links.
   function visit(node: Nodes) {
     if (node.type === 'link' || node.type === 'image') urls.add(node.url);
-    if (node.type === 'definition') definitions.set(node.identifier, node.url);
+    if (node.type === 'definition' && !definitions.has(node.identifier))
+      definitions.set(node.identifier, node.url);
     if (node.type === 'linkReference' || node.type === 'imageReference')
       references.add(node.identifier);
     if ('children' in node) node.children.forEach(visit);
@@ -65,13 +67,11 @@ function decodePath(url: string) {
   }
 }
 
-function outside(file: string) {
-  return (
-    file === '..' || file.startsWith('../') || /^(?:[a-z]:|\/)/i.test(file)
-  );
+function isHidden(file: string) {
+  return file.split('/').some((part) => part.startsWith('.'));
 }
 
-/** Selects the source files for the player and the files to copy alongside it. */
+/** Selects the files of the course folder to copy alongside the player. */
 export async function courseFiles(
   tree: FolderStruct[],
   folder: string,
@@ -82,119 +82,145 @@ export async function courseFiles(
     (file) => !file.isBranch,
   );
   const prefix = folder ? folder + '/' : '';
-  const byName = new Map(
-    files.map((file) => [file.id.slice(prefix.length), file]),
-  );
-  const inputs = files.filter((file) => file.id === prefix + RC5_FILENAME);
+  const getName = (file: FolderStruct) => file.id.slice(prefix.length);
+  const names = new Set(files.map(getName));
   const included = new Set(['', RC5_FILENAME]);
   const root = await realpath(inputPath);
-  const lessons = course.blocks.flatMap((block) => block.aus);
   const slidePaths = new Set(
-    lessons.flatMap((au) => au.slides.map((slide) => slide.filepath)),
+    course.blocks.flatMap((block) =>
+      block.aus.flatMap((au) => au.slides.map((slide) => slide.filepath)),
+    ),
   );
 
   function include(file: string) {
-    if (!byName.has(file)) return false;
     included.add(file);
     for (let dir = posix.dirname(file); dir !== '.'; dir = posix.dirname(dir))
       included.add(dir);
-    return true;
   }
   function includeFolder(dir: string) {
-    for (const name of byName.keys()) {
-      if (
-        name.startsWith(dir + '/') &&
-        !name.split('/').some((part) => part.startsWith('.'))
-      )
+    for (const name of names) {
+      if ((dir === '.' || name.startsWith(dir + '/')) && !isHidden(name))
         include(name);
     }
   }
-  function includeSlide(file: string, lesson: string, saved = '') {
-    include(file);
-    const text = byName.get(file)?.content?.toString() ?? saved;
+  /** Finds the course file that a link of a lesson page leads to. */
+  function findLinked(page: string, url: string) {
+    const link = decodePath(url).replaceAll('\\', '/');
+    const target = posix.join(page, link);
+    if (/^(?:[a-z]:|\/)/i.test(link) || !target.startsWith(prefix)) return;
+    const name = target.slice(prefix.length);
+    return names.has(name) ? name : undefined;
+  }
+  function includeLinked(slide: string, text: string, page: string) {
     for (const url of localReferences(text)) {
       if (!url || /^(?:[a-z][\w+.-]*:|\/\/|[?#])/i.test(url)) continue;
-      const decoded = decodePath(url).replaceAll('\\', '/');
-      const asset = posix.join(lesson, decoded);
-      if (
-        /^(?:[a-z]:|\/)/i.test(decoded) ||
-        asset.split('/').some((part) => part.startsWith('.')) ||
-        !include(asset)
-      ) {
-        console.warn(`Slide "${file}" could not include "${url}".`);
-      } else if (/\.html?$/i.test(asset)) {
-        const dir = posix.dirname(asset);
-        if (dir !== '.' && dir !== lesson) includeFolder(dir);
+      const asset = findLinked(page, url);
+      if (!asset || isHidden(asset)) {
+        console.warn(`Slide "${slide}" could not include "${url}".`);
+        continue;
       }
+      include(asset);
+      const dir = posix.dirname(asset);
+      if (/\.html?$/i.test(asset) && dir !== '.' && prefix + dir !== page)
+        includeFolder(dir);
     }
   }
 
-  for (const au of lessons) {
-    const dir = au.dirPath?.replaceAll('\\', '/');
-    const lesson = dir?.startsWith(prefix)
-      ? dir.slice(prefix.length)
-      : !au.slides.length && dir?.includes('/')
-        ? dir.slice(dir.indexOf('/') + 1)
-        : dir;
-    const pages = au.slides.map((slide) => {
+  const lessons = course.blocks.flatMap(({ blockName, aus }) =>
+    aus.map((au) => ({ au, folder: String(getLessonFolder(blockName, au)) })),
+  );
+  for (const { au, folder: lessonFolder } of lessons) {
+    // The build uses the same slide files. A short path can match several files.
+    const pages = au.slides.map(({ filepath, content }) => {
       const recorded =
-        typeof slide.filepath === 'string'
-          ? slide.filepath.replaceAll('\\', '/')
-          : '';
-      const source = recorded.trim()
-        ? (files.find((node) => node.id === recorded) ??
-          files.find(
-            (node) => !slidePaths.has(node.id) && node.id.endsWith(recorded),
-          ))
-        : undefined;
-      if (source) inputs.push(source);
-      const file = source
-        ? source.id.slice(prefix.length)
-        : recorded.startsWith(prefix)
-          ? recorded.slice(prefix.length)
-          : recorded;
-      return { slide, file, source };
+        typeof filepath === 'string' ? filepath.replaceAll('\\', '/') : '';
+      const exact = files.find((file) => file.id === recorded);
+      const matches = recorded.trim()
+        ? files.filter(
+            (file) => !slidePaths.has(file.id) && file.id.endsWith(recorded),
+          )
+        : [];
+      const sources = exact
+        ? [exact]
+        : matches.filter((file, index) => !index || !isHidden(getName(file)));
+      const saved = typeof content === 'string' ? content : '';
+      const isClear = sources.length
+        ? sources.length === 1
+        : recorded.trim() !== '' &&
+          (content === undefined || content === saved);
+      return { recorded, sources, saved, isClear };
     });
-    const pageDir = posix
-      .normalize(lesson || posix.dirname(pages[0]?.file || '.'))
+
+    const holdsFiles = (dir: string) =>
+      files.some((file) => file.id.startsWith(dir + '/'));
+    const dir = posix
+      .normalize(lessonFolder.replaceAll('\\', '/'))
       .replace(/\/$/, '');
-    includeFolder(posix.join(pageDir, 'Assets'));
-    const logos = course.courseTheme?.logo;
-    for (const url of [logos?.light?.relativePath, logos?.dark?.relativePath]) {
-      if (!url || /^(?:https?:|data:)/i.test(url)) continue;
-      const decoded = decodePath(url).replaceAll('\\', '/');
-      const file = posix.join(pageDir, decoded);
-      if (
-        /^(?:[a-z]:|\/)/i.test(decoded) ||
-        outside(file) ||
-        !contains(root, await resolveLinks(path.join(root, file)))
-      ) {
-        throw new Error(`Theme logo "${url}" is outside the course folder.`);
+    // A course without slides is built under its name on disk, which the folder
+    // of the lesson does not have to start with.
+    const moved = prefix + dir.slice(dir.indexOf('/') + 1);
+    const page =
+      !pages.length && !holdsFiles(dir) && holdsFiles(moved) ? moved : dir;
+    const lesson = posix.normalize(page.slice(prefix.length));
+
+    const hasSource = pages.some(({ sources }) => sources.length > 0);
+    if (
+      !`${page}/`.startsWith(prefix) ||
+      (!holdsFiles(page) && (!au.dirPath || hasSource))
+    ) {
+      // The files of the lesson can be anywhere in the course.
+      includeFolder('.');
+    } else if (!au.dirPath || pages.some(({ isClear }) => !isClear)) {
+      includeFolder(lesson);
+    } else {
+      includeFolder(posix.join(lesson, 'Assets'));
+    }
+
+    for (const { recorded, sources, saved } of pages) {
+      for (const source of sources) {
+        include(getName(source));
+        includeLinked(source.id, source.content?.toString() ?? '', page);
       }
-      if (!include(file))
-        console.warn(`Lesson "${au.auName}" could not include logo "${url}".`);
+      if (sources.length) continue;
+      const name = posix.basename(recorded);
+      if (/^slide-\d+\.md$/i.test(name) && names.has(name)) include(name);
+      includeLinked(recorded, saved, page);
     }
     // A lesson can retain numbered pages while its navigation is empty.
     if (!pages.length) {
-      for (const file of byName.keys()) {
+      for (const file of files) {
+        const name = getName(file);
         if (
-          posix.dirname(file) === pageDir &&
-          /^slide-\d+\.md$/i.test(posix.basename(file))
-        )
-          includeSlide(file, pageDir);
+          posix.dirname(name) === lesson &&
+          /^slide-\d+\.md$/i.test(posix.basename(name))
+        ) {
+          include(name);
+          includeLinked(file.id, file.content?.toString() ?? '', page);
+        }
       }
     }
-    for (const { slide, file, source } of pages) {
-      if (!source && /^slide-\d+\.md$/i.test(posix.basename(file)))
-        include(posix.basename(file));
-      includeSlide(file, lesson ? pageDir : posix.dirname(file), slide.content);
+
+    const logos = course.courseTheme?.logo;
+    for (const value of [
+      logos?.light?.relativePath,
+      logos?.dark?.relativePath,
+    ]) {
+      if (!value || /^(?:https?:|data:|\/\/)/i.test(value)) continue;
+      const url = String(value);
+      const file = findLinked(page, url);
+      if (
+        file &&
+        (included.has(file) ||
+          contains(root, await realpath(path.join(root, file))))
+      )
+        include(file);
+      else
+        console.warn(`Lesson "${au.auName}" could not include logo "${url}".`);
     }
   }
-  const omitted = files.filter(
-    (file) => !included.has(file.id.slice(prefix.length)),
-  ).length;
+  const omitted = [...names].filter((name) => !included.has(name)).length;
   console.log(
     `${omitted} file${omitted === 1 ? '' : 's'} left out of the course package.`,
   );
-  return { inputs, included };
+  return included;
 }

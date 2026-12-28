@@ -7,7 +7,7 @@ export function contains(folder: string, entry: string): boolean {
 }
 
 /** Resolves the links of a path of which the last parts may not exist yet. */
-export async function resolveLinks(entryPath: string): Promise<string> {
+async function resolveLinks(entryPath: string): Promise<string> {
   try {
     return await fs.realpath(entryPath);
   } catch (error) {

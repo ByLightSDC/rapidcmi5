@@ -2,13 +2,14 @@ import { expect, it, vi } from 'vitest';
 import {
   mkdir,
   mkdtemp,
+  readdir,
   rm,
   writeFile,
   symlink,
   readFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import AdmZip from 'adm-zip';
 import { buildCmi5 } from '../build/buildCmi5';
 import { zipCmi5 } from '../build/outputs';
@@ -122,6 +123,30 @@ blocks:
 
 const output = (player: string) => join(player, 'compiled_course/blocks/demo');
 
+const LISTED = ['RC5.yaml', 'start/text/one.md', 'start/two.md'];
+
+/** Returns the course files of the package without those of the player. */
+async function packed(player: string) {
+  const entries = await readdir(output(player), {
+    recursive: true,
+    withFileTypes: true,
+  });
+  const added = ['config.json', 'index.html', 'cfg.json', 'favicon.ico'];
+  return entries
+    .filter((entry) => entry.isFile() && !added.includes(entry.name))
+    .map((entry) =>
+      relative(output(player), join(entry.parentPath, entry.name)),
+    )
+    .sort();
+}
+
+async function changeCourse(course: string, from: string, to: string) {
+  const file = join(course, 'RC5.yaml');
+  const text = await readFile(file, 'utf8');
+  expect(text).toContain(from);
+  await writeFile(file, text.replace(from, to));
+}
+
 it('loads a page named by its ending', async () =>
   fixture(async (course, player) => {
     const data = await buildCmi5(course, player);
@@ -160,22 +185,116 @@ it.each(['course', 'override'])(
     }),
 );
 
-it.each(['../../outside.svg', './link.svg'])(
-  'checks the course boundary for %s',
-  async (relativePath) =>
+it.each([
+  '../../outside.svg',
+  './link.svg',
+  './missing.svg',
+  './text/one.md/logo.svg',
+])('names the logo %s that it leaves out', async (relativePath) =>
+  fixture(async (course, player) => {
+    const warn = vi.spyOn(console, 'warn');
+    await writeFile(join(course, '../outside.svg'), 'example');
+    await symlink(
+      join(course, '../outside.svg'),
+      join(course, 'start/link.svg'),
+    );
+    await buildCmi5(course, player, {
+      courseTheme: { logo: { light: { relativePath }, dark: {} } },
+    });
+    expect(warn.mock.calls.flat().join(' ')).toContain(relativePath);
+    expect(await packed(player)).toEqual(LISTED);
+  }),
+);
+
+it.each([
+  ['its generated folder', 'Demo', undefined, ['start/draft.md']],
+  ['another folder', 'Intro', undefined, ['notes.txt', 'start/draft.md']],
+  ['a renamed block', 'Demo', 'Other', ['notes.txt', 'start/draft.md']],
+])(
+  'packs a lesson without a path from %s',
+  async (_, block, courseName, more) =>
     fixture(async (course, player) => {
-      await writeFile(join(course, '../outside.svg'), 'example');
-      await symlink(
-        join(course, '../outside.svg'),
-        join(course, 'start/link.svg'),
+      const warn = vi.spyOn(console, 'warn');
+      await changeCourse(course, '        dirPath: demo/start\n', '');
+      await changeCourse(course, 'blockName: Intro', `blockName: ${block}`);
+      const page = courseName || block === 'Intro' ? '../../demo/start/' : './';
+      await writeFile(
+        join(course, 'start/text/one.md'),
+        `![Map](${page}Assets/image.png)`,
       );
-      await expect(
-        buildCmi5(course, player, {
-          courseTheme: { logo: { light: { relativePath }, dark: {} } },
-        }),
-      ).rejects.toThrow(relativePath);
+      await mkdir(join(course, 'start/Assets'));
+      for (const file of [
+        'start/logo.svg',
+        'start/Assets/image.png',
+        'start/draft.md',
+        'notes.txt',
+        '.env',
+      ])
+        await writeFile(join(course, file), file);
+
+      await buildCmi5(course, player, {
+        courseName,
+        courseTheme: {
+          logo: { light: { relativePath: `${page}logo.svg` }, dark: {} },
+        },
+      });
+
+      expect(await packed(player)).toEqual(
+        [...LISTED, 'start/logo.svg', 'start/Assets/image.png', ...more].sort(),
+      );
+      expect(warn).not.toHaveBeenCalled();
     }),
 );
+
+it('packs every file that a short slide path can mean', async () =>
+  fixture(async (course, player) => {
+    await mkdir(join(course, 'archived'));
+    await writeFile(join(course, 'archived/two.md'), 'Archived page');
+    await writeFile(join(course, 'archived/notes.txt'), 'notes');
+    await writeFile(join(course, 'start/extra.png'), 'extra');
+
+    const data = await buildCmi5(course, player);
+
+    expect(await packed(player)).toEqual(
+      ['archived/two.md', ...LISTED, 'start/extra.png'].sort(),
+    );
+    expect(data?.blocks[0].aus[0].slides[1].content).toBe('Archived page');
+  }));
+
+it.each(['null', '123'])(
+  'builds a course with %s as the text of a missing slide',
+  async (content) =>
+    fixture(async (course, player) => {
+      const warn = vi.spyOn(console, 'warn');
+      await changeCourse(
+        course,
+        'filepath: two.md',
+        `filepath: demo/start/gone.md\n            content: ${content}`,
+      );
+      await writeFile(join(course, 'start/extra.png'), 'extra');
+
+      await buildCmi5(course, player);
+
+      expect(warn.mock.calls.flat().join(' ')).toContain('gone.md');
+      expect(await packed(player)).toEqual(
+        [...LISTED, 'start/extra.png'].sort(),
+      );
+    }),
+);
+
+it('uses the first of two Markdown definitions with one name', async () =>
+  fixture(async (course, player) => {
+    await writeFile(
+      join(course, 'start/text/one.md'),
+      '![p][x]\n\n[x]: first.png\n[x]: second.png',
+    );
+    for (const file of ['first.png', 'second.png'])
+      await writeFile(join(course, 'start', file), file);
+
+    await buildCmi5(course, player);
+
+    expect(await packed(player)).toEqual([...LISTED, 'start/first.png'].sort());
+  }));
 
 it.each([
   ['<img src="R&amp;D.png">', 'R&D.png'],

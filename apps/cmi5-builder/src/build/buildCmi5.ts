@@ -6,6 +6,7 @@ import {
   generateCmi5Xml,
   generateCourseDist,
   generateCourseJson,
+  moveToFolder,
   RC5_FILENAME,
 } from '@rapid-cmi5/cmi5-build-common';
 import { getFolderStructureBackend } from '../fileSystem/fileSystem';
@@ -119,17 +120,17 @@ export async function buildCmi5(
       }
       distFolderName = recorded.folder;
       distFolderPath = inputPath;
-      const selected = await courseFiles(
+      // A generated lesson folder has the overridden name of its block.
+      const { courseName, courseTheme } = overrideData ?? {};
+      included = await courseFiles(
         folderStructure,
         distFolderName,
-        {
-          ...recorded.course,
-          courseTheme: overrideData?.courseTheme ?? recorded.course.courseTheme,
-        },
+        applyOverrides(recorded.course, { courseName, courseTheme }),
         inputPath,
       );
-      included = selected.included;
-      courseData = generateCourseJson(selected.inputs);
+      courseData = generateCourseJson(
+        moveToFolder(folderStructure, distFolderName),
+      );
 
       if (courseData && overrideData) {
         const courseFile = await readCourseFile(inputPath);
