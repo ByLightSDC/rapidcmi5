@@ -54,6 +54,15 @@ const singleParagraphEditors = new WeakSet<LexicalEditor>();
 export const holdsOneParagraph = (editor: LexicalEditor) =>
   singleParagraphEditors.has(editor);
 
+const sectionEditors = new WeakSet<LexicalEditor>();
+
+/** Marks a field that keeps its Undo steps apart from those of the slide. */
+export const markSection = (editor: LexicalEditor) =>
+  sectionEditors.add(editor);
+
+/** Says whether a field keeps its Undo steps apart from those of the slide. */
+export const isSection = (editor: LexicalEditor) => sectionEditors.has(editor);
+
 /**
  * Makes the text of a nested editor a field of its block, so that a capture
  * of the document passes it to the parent editor even while it has focus.
