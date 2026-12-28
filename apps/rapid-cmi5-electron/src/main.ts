@@ -50,6 +50,7 @@ import { startCodexSession } from './app/api/codex/cli';
 import { startMcp } from './app/api/mcp/main';
 import { takeInstanceLock } from './app/instanceLock';
 import { handleOwned } from './app/rendererOwner';
+import type { Incoming } from '@rapid-cmi5/react-editor/pull-rules';
 
 function defaultShell(): string {
   if (process.platform === 'win32') {
@@ -329,7 +330,7 @@ handleOwned(
 );
 
 handleOwned(
-  'fs:pullRepo',
+  'fs:fetchIncoming',
   async (
     _e,
     repoPath: string,
@@ -338,14 +339,69 @@ handleOwned(
     password: string,
   ) => {
     try {
-      return await getFsHandler().pullRepo(
+      return await getFsHandler().fetchIncoming(
         repoPath,
         branch,
         username,
         password,
       );
     } catch (error) {
+      console.error('Error fetching repository:', error);
+      throw error;
+    }
+  },
+);
+
+handleOwned(
+  'fs:applyIncoming',
+  async (
+    _e,
+    repoPath: string,
+    incoming: Incoming,
+    branch: string,
+    attemptMerge: boolean,
+  ) => {
+    try {
+      return await getFsHandler().applyIncoming(
+        repoPath,
+        incoming,
+        branch,
+        attemptMerge,
+      );
+    } catch (error) {
       console.error('Error pulling repository:', error);
+      throw error;
+    }
+  },
+);
+
+handleOwned('fs:isInMerge', async (_e, repoPath: string) => {
+  try {
+    return await getFsHandler().isInMerge(repoPath);
+  } catch (error) {
+    console.error('Error checking for an open merge:', error);
+    throw error;
+  }
+});
+
+handleOwned(
+  'fs:completeMerge',
+  async (
+    _e,
+    repoPath: string,
+    branch: string,
+    authorName: string,
+    authorEmail: string,
+  ) => {
+    try {
+      return await getFsHandler().completeMerge(
+        repoPath,
+        branch,
+        authorName,
+        authorEmail,
+      );
+    } catch (error) {
+      console.error('Error finishing a merge:', error);
       throw error;
     }
   },
@@ -561,6 +617,18 @@ handleOwned('fs:gitAdd', async (_e, repoPath: string, filePath: string) => {
     throw error;
   }
 });
+
+handleOwned(
+  'fs:gitStage',
+  async (_e, repoPath: string, added: string[], removed: string[]) => {
+    try {
+      return await getFsHandler().gitStage(repoPath, added, removed);
+    } catch (error) {
+      console.error('Error staging files:', error);
+      throw error;
+    }
+  },
+);
 
 handleOwned('fs:gitRemove', async (_e, repoPath: string, filePath: string) => {
   try {

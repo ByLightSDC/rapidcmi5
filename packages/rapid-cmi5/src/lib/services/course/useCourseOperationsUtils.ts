@@ -1,7 +1,8 @@
 // These are used to separate the react / redux logic from the actual operations
 
 import { SaveNotConfirmedError } from '../storage/browserStore';
-import { Course, RepoAccessObject } from '../storage/repository';
+import { getGitDirectory } from '../git/gitMetadata';
+import { Course, fsType, RepoAccessObject } from '../storage/repository';
 
 import YAML from 'yaml';
 import {
@@ -115,8 +116,9 @@ const assertNoCourseIn = async (
 type CourseOrigin = Pick<CourseData, 'remoteGitUrl' | 'gitBranch'>;
 
 /**
- * Reads the remote and the branch that a course is stored with. Git can hold
- * its files for as long as a pull takes, so a save must not read them itself.
+ * Read the remote and branch from the same draft as the manifest. Read HEAD
+ * directly there because a Git writer may hold the ref lock while it waits
+ * for the save to finish.
  */
 const readCourseOrigin = async ({
   r,
@@ -124,9 +126,19 @@ const readCourseOrigin = async ({
 }: FsContextOptions): Promise<CourseOrigin> => {
   const gitOps = new GitOperations(fsInstance);
   const remotes = await gitOps.listRepoRemotes(r);
+  let gitBranch: string | undefined;
+  if (!fsInstance.isElectron && r.fileSystemType === fsType.inBrowser) {
+    const head = join(getGitDirectory(getRepoPath(r)), 'HEAD');
+    if (await statIfExists(fsInstance.fs, head)) {
+      const ref = await fsInstance.fs.promises.readFile(head, 'utf8');
+      gitBranch = /^ref: refs\/heads\/(.+)$/.exec(String(ref).trim())?.[1];
+    }
+  } else {
+    gitBranch = (await gitOps.getCurrentGitBranch(r)) ?? undefined;
+  }
   return {
     remoteGitUrl: remotes.find((rem) => rem.remote === 'origin')?.url,
-    gitBranch: (await gitOps.getCurrentGitBranch(r)) ?? undefined,
+    gitBranch,
   };
 };
 
@@ -308,7 +320,6 @@ const writeCourse = async ({
   }
 
   if (!zipFile) {
-    const origin = await readCourseOrigin({ r, fsInstance });
     return removeNewFolderOnError(
       { r, fsInstance },
       coursePath,
@@ -322,7 +333,6 @@ const writeCourse = async ({
           courseAu,
           courseDescription,
           courseId,
-          origin,
         });
         if (!course.courseData) throw Error(courseNotCreatedMessage);
         return course;
@@ -930,10 +940,12 @@ export const computeCourseFromJsonFs = async (
 ): Promise<SavedCourse> => {
   const { r, course, fsInstance, earlierChangedFiles, pendingMove } = options;
   const repoPath = getRepoPath(r);
-  const origin = await readCourseOrigin(options);
   try {
-    return await fsInstance.inOneSave(repoPath, (files) =>
-      writeCourseFiles({ ...options, fsInstance: files }, origin),
+    return await fsInstance.inOneSave(repoPath, async (files) =>
+      writeCourseFiles(
+        { ...options, fsInstance: files },
+        await readCourseOrigin({ r, fsInstance: files }),
+      ),
     );
   } catch (error) {
     if (
@@ -1267,11 +1279,14 @@ interface CreateNewCourseFSOptions extends FsContextOptions {
 /** Creates a course for a desktop client, with the same lock as the editor. */
 export const createNewCourseFS = async (options: CreateNewCourseFSOptions) =>
   runExclusiveSave(async () => {
-    const origin = await readCourseOrigin(options);
     return removeNewFolderOnError(
       options,
       slugifyPath(options.course.courseTitle),
-      (fsInstance) => writeNewCourse({ ...options, fsInstance }, origin),
+      async (fsInstance) =>
+        writeNewCourse(
+          { ...options, fsInstance },
+          await readCourseOrigin({ r: options.r, fsInstance }),
+        ),
     );
   });
 

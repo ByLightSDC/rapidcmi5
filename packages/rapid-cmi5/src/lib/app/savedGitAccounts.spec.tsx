@@ -44,14 +44,14 @@ jest.mock('../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
 }));
 const mockPush = jest.fn();
-const mockPull = jest.fn();
+const mockFetch = jest.fn();
 // Only the transfer is replaced. It leaves the project that a clone would.
 jest.mock('isomorphic-git', () => {
   const actual = jest.requireActual<typeof git>('isomorphic-git');
   return {
     ...actual,
     push: (options: unknown) => mockPush(options),
-    pull: (options: unknown) => mockPull(options),
+    fetch: (options: unknown) => mockFetch(options),
     clone: async (options: Parameters<typeof git.clone>[0]) => {
       const { fs, dir, gitdir, url = '' } = options;
       const repo = { fs, dir, gitdir };
@@ -134,7 +134,7 @@ beforeEach(async () => {
   await new GitOperations(gitFs).initGitRepo(repo);
   store = createStore();
   mockPush.mockReset().mockResolvedValue({ ok: true, refs: {} });
-  mockPull.mockReset().mockResolvedValue(undefined);
+  mockFetch.mockReset().mockResolvedValue({ fetchHead: null });
 });
 
 afterEach(() => {
@@ -236,7 +236,7 @@ describe('a dialog for the open project', () => {
   });
 
   describe.each([
-    ['Pull', gitPullModalId, mockPull],
+    ['Pull', gitPullModalId, mockFetch],
     ['Push', gitPushModalId, mockPush],
   ])('after a %s with a typed sign-in', (name, type, transfer) => {
     const send = async () => {
