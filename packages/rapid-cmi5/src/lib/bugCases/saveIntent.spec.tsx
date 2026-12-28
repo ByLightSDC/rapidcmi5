@@ -433,8 +433,8 @@ afterEach(() => {
 
 // Clicking Save moves the focus out of the form, which stores a pending change
 // of the options or the message at once, also before the form's own delay.
-// Leaving the form by keyboard from an info button skips this, and a browser
-// spec covers that route.
+// Leaving the form by keyboard from an info button skips this, so Save reads
+// what the form shows. A browser spec covers that route.
 
 describe('without a remote', () => {
   beforeEach(() => createProject(false));
@@ -813,7 +813,7 @@ describe('with a remote', () => {
     act(() => {
       expect(lessons.saveMarkdownToCurrentSlide(draft)).toBe(true);
       store.dispatch(updateDirtyDisplay({ reason: 'edit' }));
-      lessons.addEditor({ current: null, hasUnsavedField: () => true });
+      lessons.addEditor({ current: null, getUnsavedFields: () => [undefined] });
     });
     act(() => prompts.promptNavAway(ViewModeEnum.GitEditor));
     await saveDialogOpened();

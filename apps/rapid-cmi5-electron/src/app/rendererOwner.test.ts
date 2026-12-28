@@ -282,6 +282,35 @@ describe('a project named by its folder', () => {
     expect(fs.readFileSync(index, 'utf8')).toBe('damaged');
   });
 
+  test('with a slide changed by another program keeps what is staged', async () => {
+    const project = '/localFileSystem/course';
+    const slide = path.join(projects, 'course', 'a.md');
+    const index = path.join(projects, 'course', '.git', 'index');
+    const stage = (texts: unknown) =>
+      call(
+        page(contents),
+        'fs:gitStage',
+        number(),
+        project,
+        ['a.md'],
+        [],
+        texts,
+      );
+    await call(page(contents), 'fs:gitInitRepo', number(), project, 'work');
+    fs.writeFileSync(slide, 'editor é');
+    await expect(stage({ 'a.md': 'editor é' })).resolves.toBeUndefined();
+    const staged = fs.readFileSync(index);
+
+    const refused = { status: 'refused', reason: 'slideChanged', file: 'a.md' };
+    fs.writeFileSync(slide, 'other');
+    await expect(stage({ 'a.md': 'editor é' })).resolves.toEqual(refused);
+    fs.rmSync(slide);
+    await expect(stage({ 'a.md': 'editor é' })).resolves.toEqual(refused);
+    for (const texts of [null, 'a.md', { 'a.md': 1 }])
+      await expect(stage(texts)).rejects.toThrow('cannot be understood');
+    expect(fs.readFileSync(index)).toEqual(staged);
+  });
+
   test('that is locked gives its page the name of the lock', async () => {
     const project = '/localFileSystem/course';
     await call(page(contents), 'fs:gitInitRepo', number(), project, 'work');

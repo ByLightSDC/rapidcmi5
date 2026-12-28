@@ -1,9 +1,12 @@
 import { act, renderHook } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
+import { defaultCourseData } from '@rapid-cmi5/ui';
 import { ReactNode } from 'react';
 import { Provider } from 'react-redux';
 import courseBuilder, {
+  navigateSlide,
   openCourse,
+  updateCourseData,
   updateDirtyDisplay,
 } from '../../../state/store/courseBuilderReducer';
 import { useDebouncedDirtyFlag } from './useDebouncedDirtyFlag';
@@ -29,6 +32,7 @@ const setup = () => {
   return {
     ...result.current,
     dirty: () => store.getState().courseBuilder.dirtyDisplay,
+    edited: () => store.getState().courseBuilder.editedSlides,
     dispatch: store.dispatch,
     open,
     unmount,
@@ -95,6 +99,80 @@ it.each(['timer', 'closing editor'])(
     expect(dirty()).toBe(0);
   },
 );
+
+describe('the slide that was edited', () => {
+  const lesson = (folder: string) => ({
+    auName: 'Lesson',
+    dirPath: folder,
+    slides: ['one', 'two'].map((name) => ({
+      slideTitle: name,
+      filepath: `${folder}/${name}.md`,
+      content: name,
+    })),
+  });
+  const courseIn = (folder: string) => ({
+    ...defaultCourseData,
+    blocks: [{ ...defaultCourseData.blocks[0], aus: [lesson(folder)] }],
+  });
+  const setupCourse = () => {
+    const hook = setup();
+    hook.dispatch(
+      openCourse({
+        courseData: courseIn('course/lesson'),
+        source: { repoPath: 'repo', basePath: 'course' },
+      }),
+    );
+    return hook;
+  };
+
+  it('is noted by the time that the course is marked', () => {
+    const { edited, schedule } = setupCourse();
+    schedule();
+    expect(edited()).toEqual([]);
+    jest.runAllTimers();
+    expect(edited()).toEqual(['course/lesson/one.md']);
+  });
+
+  it('is still the first one when the next slide opened meanwhile', () => {
+    const { dispatch, edited, flush, schedule } = setupCourse();
+    schedule();
+    dispatch(navigateSlide(1));
+    flush();
+    expect(edited()).toEqual(['course/lesson/one.md']);
+  });
+
+  it('is noted for every slide', () => {
+    const { dispatch, edited, flush, schedule } = setupCourse();
+    schedule();
+    flush();
+    dispatch(navigateSlide(1));
+    schedule();
+    flush();
+    expect(edited()).toEqual(['course/lesson/one.md', 'course/lesson/two.md']);
+  });
+
+  it('is noted under the path that a save gave it meanwhile', () => {
+    const { dispatch, edited, flush, schedule } = setupCourse();
+    schedule();
+    dispatch(updateCourseData(courseIn('course/harbour')));
+    flush();
+    expect(edited()).toEqual(['course/harbour/one.md']);
+  });
+
+  it('is not noted when it was deleted', () => {
+    const { cancel, edited, schedule } = setupCourse();
+    schedule();
+    cancel();
+    jest.runAllTimers();
+    expect(edited()).toEqual([]);
+  });
+
+  it('is not noted when nothing was edited', () => {
+    const { edited, flush } = setupCourse();
+    flush();
+    expect(edited()).toEqual([]);
+  });
+});
 
 it('asks while a new edit waits, including during a save of older text', () => {
   const { schedule, cancel, dispatch, open } = setup();

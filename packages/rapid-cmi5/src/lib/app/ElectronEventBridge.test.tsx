@@ -6,6 +6,8 @@ import { ElectronEventsBridge } from './ElectronEventBridge';
 const mockWrite = jest.fn();
 const mockHasEditorCrashed = jest.fn();
 const mockSaveSlide = jest.fn();
+const mockToast = jest.fn();
+const mockFieldMessage = jest.fn();
 const mockEditor = { revision: 0, slide: 'one.md' };
 jest.mock('react-redux', () => ({
   useSelector: () => ({}),
@@ -16,6 +18,7 @@ jest.mock('../state/store/courseBuilderReducer', () => ({
   currentCourse: () => 'course',
   openSlidePath: () => mockEditor.slide,
 }));
+jest.mock('@rapid-cmi5/ui', () => ({ useToaster: () => mockToast }));
 jest.mock('../state/store/repoManagerReducer', () => ({ fsType: {} }));
 jest.mock('../state/session/GitContext', () => ({
   GitContext: jest.requireActual('react').createContext({}),
@@ -26,6 +29,7 @@ jest.mock('../state/course/RC5Context', () => ({
     getMarkdownData: () => mockWrite(),
     saveMarkdownToCurrentSlide: (text: string) => mockSaveSlide(text),
     hasEditorCrashed: () => mockHasEditorCrashed(),
+    getUnsavedFieldMessage: () => mockFieldMessage(),
   }),
 }));
 jest.mock('../services/storage/gitFsInstance', () => ({
@@ -73,6 +77,61 @@ it.each([
     error: expect.stringMatching(/^[^/\\]+$/),
   });
   expect(log).toHaveBeenCalledWith(expect.any(String), error);
+});
+
+it.each([
+  ['The field "Title" is not saved.', 1],
+  [undefined, 0],
+])(
+  'tells the author after a save by a desktop client: %s',
+  async (fieldMessage, count) => {
+    const send = jest.fn();
+    const on = jest.fn();
+    window.electronEvents = { send, on };
+    mockToast.mockClear();
+    mockFieldMessage.mockReturnValue(fieldMessage);
+    mockWrite.mockReturnValue(['one.md']);
+    render(<ElectronEventsBridge />);
+
+    await on.mock.calls.find(([name]) => name === 'course:saveCourse')?.[1]({
+      requestId: 'id',
+    });
+
+    expect(send).toHaveBeenCalledWith('course:saveCourse:done', {
+      requestId: 'id',
+      ok: true,
+      changedFiles: ['one.md'],
+    });
+    expect(mockToast).toHaveBeenCalledTimes(count);
+    if (count) {
+      expect(mockToast).toHaveBeenCalledWith({
+        message: `Files Saved Locally. ${fieldMessage}`,
+        severity: 'warning',
+      });
+    }
+  },
+);
+
+it('creates no course for a desktop client while a field has text that is not saved', async () => {
+  const send = jest.fn();
+  const on = jest.fn();
+  window.electronEvents = { send, on };
+  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  mockWrite.mockClear();
+  mockFieldMessage.mockReturnValue('The field "Title" is not saved.');
+  render(<ElectronEventsBridge />);
+
+  await on.mock.calls.find(([name]) => name === 'course:createCourse')?.[1]({
+    requestId: 'id',
+  });
+  mockFieldMessage.mockReset();
+
+  expect(mockWrite).not.toHaveBeenCalled();
+  expect(send).toHaveBeenCalledWith('course:createCourse:done', {
+    requestId: 'id',
+    ok: false,
+    error: expect.stringContaining('The field "Title" is not saved.'),
+  });
 });
 
 it.each(['course:saveCourse', 'course:createCourse', 'slide:updateCurrent'])(

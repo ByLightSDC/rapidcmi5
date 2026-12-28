@@ -179,6 +179,7 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
         }
         return undefined;
       }),
+    () => editor.getRootElement()?.getAttribute('aria-label') ?? undefined,
   );
 
   useEffect(() => {

@@ -1,5 +1,6 @@
 import * as git from 'isomorphic-git';
 import { createFsFromVolume, Volume } from 'memfs';
+import { win32 } from 'path';
 import { stageTogether } from './gitIndex';
 
 const dir = '/course';
@@ -62,3 +63,56 @@ it('takes a file out also when the added one is ignored', async () => {
 
   expect(await git.listFiles(repo)).toEqual([]);
 });
+
+describe.each(['C:\\course', 'C:/course'])(
+  'in the Windows folder %s',
+  (dir) => {
+    const slide = '/course/lesson/slide.md';
+    /** Takes paths with either separator, as Windows does. */
+    const windowsFs = () => ({
+      promises: new Proxy(fs.promises, {
+        get(target, method) {
+          const original = Reflect.get(target, method);
+          if (typeof original !== 'function') return original;
+          return (path: string, ...args: unknown[]) => {
+            const inFolder = win32.relative('C:\\course', path);
+            const place = ['/course', ...inFolder.split(win32.sep)].join('/');
+            return Reflect.apply(original, target, [place, ...args]);
+          };
+        },
+      }),
+    });
+    const stage = (removed: string[]) =>
+      stageTogether(
+        { git, fs: windowsFs(), dir, gitdir: win32.join(dir, '.git') },
+        {
+          added: ['lesson/slide.md'],
+          removed,
+          texts: { 'lesson/slide.md': 'The text of the editor' },
+        },
+      );
+
+    beforeEach(() => fs.mkdirSync('/course/lesson'));
+
+    it.each([[[]], [['old.md']]])(
+      'stages a slide only with the text of the editor, and takes out %j',
+      async (removed) => {
+        fs.writeFileSync(slide, 'The text of another program');
+        await expect(stage(removed)).rejects.toMatchObject({
+          reason: 'slideChanged',
+          file: 'lesson/slide.md',
+        });
+        expect(await git.listFiles(repo)).toEqual(['old.md']);
+
+        fs.unlinkSync(slide);
+        await expect(stage(removed)).rejects.toMatchObject({
+          reason: 'slideChanged',
+        });
+
+        fs.writeFileSync(slide, 'The text of the editor');
+        await stage(removed);
+        expect(await git.listFiles(repo)).toContain('lesson/slide.md');
+      },
+    );
+  },
+);

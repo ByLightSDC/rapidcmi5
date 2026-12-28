@@ -114,6 +114,7 @@ let markdown: string;
 let hasCrashed: boolean;
 let hasLostEdit: boolean;
 let isUnwritable = false;
+let unsavedFields: string[] = [];
 let scheduleMark: () => void;
 let lessons: React.ContextType<typeof RC5Context>;
 let course: ReturnType<typeof useCourseData>;
@@ -161,6 +162,7 @@ const Editor = () => {
         return hasCrashed ? null : methods;
       },
       getUnwritablePart: () => (isUnwritable ? 'slide' : null),
+      getUnsavedFields: () => unsavedFields,
       takeLostEdit: () => {
         const isLost = hasLostEdit;
         hasLostEdit = false;
@@ -561,6 +563,50 @@ describe('a project whose storage was lost', () => {
       expect(editor().viewMode).toBe(ViewModeEnum.RepoSelector);
       expect(slides()[0].content).toBe(text);
       expect(editor().dirtyDisplay).toBeGreaterThan(0);
+    },
+  );
+});
+
+describe('a project with a field whose text its block refuses', () => {
+  beforeEach(() => {
+    unsavedFields = ['Author Name'];
+    type('typed text');
+  });
+  afterEach(async () => {
+    unsavedFields = [];
+    await (await acquireWriter('browser-store')).release();
+  });
+  const refusal =
+    /^The field "Author Name" has a change that is not saved\. .*lost when you leave\.$/;
+
+  it('asks each time before a lost project is left', async () => {
+    await run(() => fs.acquireStore('browser-store'));
+    await run(() => writerLease('browser-store')?.lose());
+    for (let asked = 0; asked < 2; asked += 1) {
+      await clickText('Go to Repo Selector');
+      expect(modal().meta).toMatchObject({
+        title: 'Leave Without Saving?',
+        message: expect.stringMatching(refusal),
+      });
+      expect(editor().viewMode).toBe(ViewModeEnum.Designer);
+      await clickText('Stay');
+    }
+    unsavedFields = [];
+    await clickText('Go to Repo Selector');
+    expect(modal().type).toBe('');
+    expect(editor().viewMode).toBe(ViewModeEnum.RepoSelector);
+    expect(slides()[0].content).toBe('typed text');
+  });
+
+  it.each(['Go to Repo Selector', 'Go to Code Editor', 'Go to Git Editor'])(
+    'offers to save first when %s would leave a project that can be saved',
+    async (way) => {
+      await clickText(way);
+      expect(modal()).toMatchObject({
+        type: saveCourseFileModalId,
+        meta: { title: 'Save Changes First?' },
+      });
+      expect(editor().viewMode).toBe(ViewModeEnum.Designer);
     },
   );
 });

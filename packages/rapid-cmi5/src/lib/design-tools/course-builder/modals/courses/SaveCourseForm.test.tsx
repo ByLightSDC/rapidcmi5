@@ -19,9 +19,11 @@ import {
 } from '../../../../state/session/GitContext';
 import { createNewFsInstance } from '../../../../services/storage/gitFsInstance';
 import { fsType } from '../../../../services/storage/repository';
+import { DestinationChangeError } from '../../../../services/git/gitErrors';
 import { SavedCourseHiddenError } from '../../../../services/course/authorError';
 import { RC5Context } from '../../../../state/course/RC5Context';
 import { saveCourseFileModalId } from '../../../../state/dialogs/constants';
+import { SuperSaveFormType } from '../../../../state/dialogs/CourseBuilderApiTypes';
 import { MessageType } from '../../../../state/dialogs/CourseBuilderTypes';
 import { getFsInstance } from '../../../../services/storage/gitFsInstance';
 import { SaveCourseForm } from './SaveCourseForm';
@@ -44,14 +46,14 @@ const renderForm = (
   store: ComponentProps<typeof Provider>['store'],
   discardLessonChanges: () => Promise<void>,
   actions: {
-    currentGitConfig?: { remoteRepoUrl: string };
-    isRepoConnectedToRemote?: boolean;
+    currentGitConfig?: object;
     handleCommit?: jest.Mock;
     handlePushRepo?: jest.Mock;
     handleStageAll?: jest.Mock;
+    isRepoConnectedToRemote?: boolean;
     saveCourseFile?: jest.Mock;
     getUnsavedPartMessage?: () => string | undefined;
-    hasUnsavedField?: () => boolean;
+    getUnsavedFieldMessage?: () => string | undefined;
   } = {},
   GitProvider = ({ children }: ComponentProps<typeof GitContextProvider>) => (
     <GitContext.Provider
@@ -61,7 +63,7 @@ const renderForm = (
     </GitContext.Provider>
   ),
   notify?: MessageType,
-  options: { shouldAutoCommit?: boolean; shouldAutoPush?: boolean } = {},
+  options: Partial<SuperSaveFormType> = {},
 ) => {
   const handleCloseModal = jest.fn();
   const handleModalAction = jest.fn();
@@ -76,13 +78,17 @@ const renderForm = (
               {
                 discardLessonChanges,
                 getUnsavedPartMessage: () => undefined,
+                getUnsavedFieldMessage: () => undefined,
                 ...actions,
               } as never
             }
           >
             <SaveCourseForm
               defaultData={
-                { commit: { commitMessage: 'message' }, ...options } as never
+                {
+                  commit: { commitMessage: 'message' },
+                  ...options,
+                } as SuperSaveFormType
               }
               modalObj={
                 { type: saveCourseFileModalId, meta: { notify } } as never
@@ -291,8 +297,9 @@ it.each([
   [MessageType.downloadCourseZip, false],
   [MessageType.testInPlayer, false],
   [MessageType.remountLesson, false],
+  [undefined, false],
 ])(
-  'before %s with an unsaved field, asks to stay on the slide: %s',
+  'names an unsaved field after a save before %s, and asks to stay on the slide: %s',
   async (notify, shouldStay) => {
     const { handleModalAction } = renderForm(
       createStore(),
@@ -300,7 +307,7 @@ it.each([
       {
         handleStageAll: jest.fn().mockResolvedValue(undefined),
         saveCourseFile: jest.fn().mockResolvedValue([]),
-        hasUnsavedField: () => true,
+        getUnsavedFieldMessage: () => 'The field "Title" is not saved.',
       },
       undefined,
       notify,
@@ -313,21 +320,160 @@ it.each([
       expect.anything(),
       shouldStay,
     );
-    expect(mockToast).toHaveBeenLastCalledWith(
-      shouldStay
-        ? {
-            message: expect.stringMatching(
-              /^Files Saved.*\. A field on the slide has a change that is not saved\.$/,
-            ),
-            severity: 'warning',
-          }
-        : {
-            message: expect.stringMatching(/^Files Saved[^.]*$/),
-            severity: 'success',
-          },
-    );
+    expect(mockToast).toHaveBeenLastCalledWith({
+      message: expect.stringMatching(
+        /^Files Saved[^.]*\. The field "Title" is not saved\.$/,
+      ),
+      severity: 'warning',
+    });
   },
 );
+
+it('names an unsaved field once, when the repeated save succeeds', async () => {
+  mockToast.mockClear();
+  renderForm(createStore(), jest.fn(), {
+    handleStageAll: jest.fn().mockResolvedValue(undefined),
+    saveCourseFile: jest
+      .fn()
+      .mockRejectedValueOnce(new Error('The disk is full.'))
+      .mockResolvedValue([]),
+    getUnsavedFieldMessage: () => 'The field "Title" is not saved.',
+  });
+
+  await save();
+  expect(screen.getByText('The disk is full.')).toBeTruthy();
+  expect(mockToast).not.toHaveBeenCalled();
+  await save();
+  expect(mockToast).toHaveBeenCalledTimes(1);
+  expect(mockToast).toHaveBeenCalledWith({
+    message: expect.stringContaining('The field "Title" is not saved.'),
+    severity: 'warning',
+  });
+});
+
+const failed = (reason: string) =>
+  jest.fn().mockRejectedValue(new Error(reason));
+
+it.each([
+  ['staging', { handleStageAll: failed('The index is locked.') }],
+  ['the commit', { handleCommit: failed('The author is missing') }],
+  ['the push', { handlePushRepo: failed('The remote is gone.') }],
+])(
+  'names an unsaved field when the files are written and %s fails',
+  async (_name, failure) => {
+    mockToast.mockClear();
+    const { handleModalAction } = renderForm(
+      createStore(),
+      jest.fn(),
+      {
+        handleStageAll: jest.fn().mockResolvedValue(undefined),
+        handleCommit: jest.fn().mockResolvedValue(undefined),
+        currentGitConfig: {},
+        isRepoConnectedToRemote: true,
+        saveCourseFile: jest.fn().mockResolvedValue([]),
+        getUnsavedFieldMessage: () => 'The field "Title" is not saved.',
+        ...failure,
+      },
+      undefined,
+      undefined,
+      {
+        commit: { commitMessage: 'message' },
+        shouldAutoCommit: true,
+        shouldAutoPush: true,
+      } as SuperSaveFormType,
+    );
+
+    await save();
+    expect(screen.getByRole('alert').textContent).toMatch(
+      /(locked|missing|gone)\..* The field "Title" is not saved\.$/,
+    );
+    expect(mockToast).not.toHaveBeenCalled();
+    expect(handleModalAction).not.toHaveBeenCalled();
+  },
+);
+
+it('names an unsaved field when the project goes elsewhere, and asks for the sign-in again', async () => {
+  const destination = {
+    id: 'https://other.example.com',
+    server: 'https://other.example.com',
+  };
+  const handlePushRepo = jest
+    .fn()
+    .mockRejectedValueOnce(new DestinationChangeError(destination, true))
+    .mockResolvedValue(undefined);
+  renderForm(
+    createStore(),
+    jest.fn(),
+    {
+      handleStageAll: jest.fn().mockResolvedValue(undefined),
+      handlePushRepo,
+      isRepoConnectedToRemote: true,
+      saveCourseFile: jest.fn().mockResolvedValue([]),
+      getUnsavedFieldMessage: () => 'The field "Title" is not saved.',
+    },
+    undefined,
+    undefined,
+    {
+      push: { repoUsername: 'author', repoPassword: 'secret', force: false },
+      shouldAutoCommit: false,
+      shouldAutoPush: true,
+    },
+  );
+
+  await save();
+  expect(screen.getByRole('alert').textContent).toMatch(
+    /now goes to https:\/\/other\.example\.com\. Nothing was sent\..* The field "Title" is not saved\.$/,
+  );
+
+  await save();
+  expect(handlePushRepo).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      repoUsername: '',
+      repoPassword: '',
+      destination: destination.id,
+    }),
+    expect.any(Function),
+  );
+});
+
+it('names an unsaved field when the files are written and Git is busy', async () => {
+  const fs = createNewFsInstance(false);
+  jest.spyOn(fs, 'savesTogether').mockReturnValue(true);
+  let release: () => void = () => undefined;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const remote = fs.runGitWork('/inBrowser/project', () => pending);
+  renderForm(createStore(), jest.fn(), {
+    saveCourseFile: jest.fn().mockResolvedValue([]),
+    getUnsavedFieldMessage: () => 'The field "Title" is not saved.',
+  });
+  try {
+    await save();
+    expect(screen.getByRole('alert').textContent).toMatch(
+      /^Your files are saved\..*busy.* The field "Title" is not saved\.$/,
+    );
+  } finally {
+    await act(async () => {
+      release();
+      await remote;
+    });
+  }
+});
+
+it('does not report a save that wrote nothing as saved', async () => {
+  mockToast.mockClear();
+  renderForm(createStore(), jest.fn(), {
+    saveCourseFile: failed('The disk is full.'),
+    getUnsavedFieldMessage: () => 'The field "Title" is not saved.',
+  });
+
+  await save();
+  expect(screen.getByRole('alert').textContent).toBe(
+    "Couldn't confirm the save. The disk is full.",
+  );
+  expect(mockToast).not.toHaveBeenCalled();
+});
 
 it.each([
   [true, true, 'Files Saved, Committed & Pushed to Remote'],
@@ -353,7 +499,8 @@ it.each([
         handlePushRepo,
         handleStageAll: jest.fn().mockResolvedValue(undefined),
         saveCourseFile: jest.fn().mockResolvedValue([]),
-        hasUnsavedField: () => true,
+        getUnsavedFieldMessage: () =>
+          'A field on the slide has a change that is not saved.',
       },
       undefined,
       MessageType.navigate,
@@ -507,6 +654,7 @@ it('shows the reason that the desktop app gives when it cannot stage a file', as
     '/localFileSystem/project',
     [slide],
     [],
+    {},
   );
   expect(
     screen.getByText(
@@ -573,4 +721,97 @@ it('does not call a saved index unstaged when the status read fails', async () =
     ),
   ).toBeTruthy();
   expect(handleModalAction).not.toHaveBeenCalled();
+});
+
+describe('a choice made right before Save, without leaving the form first', () => {
+  const checkbox = (name: string) => {
+    const input = document.querySelector(`input[name="${name}"]`);
+    if (!(input instanceof HTMLInputElement)) throw new Error(`No ${name}`);
+    return input;
+  };
+  const openForm = (saveCourseFile = jest.fn().mockResolvedValue([])) => {
+    const actions = {
+      currentGitConfig: {},
+      handleCommit: jest.fn(),
+      handlePushRepo: jest.fn(),
+      handleStageAll: jest.fn(),
+      isRepoConnectedToRemote: true,
+      saveCourseFile,
+    };
+    const push = { repoUsername: 'author', repoPassword: '', force: false };
+    const { handleModalAction } = renderForm(
+      createStore(),
+      jest.fn(),
+      actions,
+      undefined,
+      undefined,
+      {
+        commit: { authorName: '', authorEmail: '', commitMessage: 'message' },
+        push,
+        shouldAutoCommit: true,
+        shouldAutoPush: true,
+      },
+    );
+    return { ...actions, handleModalAction };
+  };
+
+  it('is what the save does and what the next dialog starts with', async () => {
+    const { handleCommit, handleModalAction, handlePushRepo } = openForm();
+    const message = screen.getByRole('textbox', { name: 'Commit Message' });
+    await act(async () => fireEvent.click(checkbox('shouldAutoPush')));
+    await act(async () =>
+      fireEvent.change(message, { target: { value: 'Whole message' } }),
+    );
+    await save();
+
+    expect(handleCommit).toHaveBeenCalledWith(
+      expect.objectContaining({ commitMessage: 'Whole message' }),
+      expect.any(Function),
+    );
+    expect(handlePushRepo).not.toHaveBeenCalled();
+    expect(mockToast).toHaveBeenLastCalledWith(
+      expect.objectContaining({ message: 'Files Saved & Committed Locally' }),
+    );
+    expect(handleModalAction).toHaveBeenCalledWith(
+      saveCourseFileModalId,
+      2,
+      expect.objectContaining({
+        commit: expect.objectContaining({ commitMessage: 'Whole message' }),
+        shouldAutoCommit: true,
+        shouldAutoPush: false,
+      }),
+      false,
+    );
+  });
+
+  it('decides which steps a failed save names', async () => {
+    openForm(jest.fn().mockRejectedValue(new Error('Quota exceeded')));
+    await act(async () => fireEvent.click(checkbox('shouldAutoPush')));
+    await save();
+
+    expect(screen.getByRole('alert').textContent).toBe(
+      "Couldn't confirm the save. Commit did not run. Quota exceeded",
+    );
+  });
+
+  it('also counts when a failed save is repeated', async () => {
+    const { handleCommit, handlePushRepo } = openForm(
+      jest
+        .fn()
+        .mockRejectedValueOnce(new Error('Quota exceeded'))
+        .mockResolvedValue([]),
+    );
+    await save();
+    expect(screen.getByText('Quota exceeded')).toBeTruthy();
+
+    await act(async () => fireEvent.click(checkbox('shouldAutoCommit')));
+    await act(async () => fireEvent.click(checkbox('shouldAutoPush')));
+    await save();
+
+    expect(handleCommit).not.toHaveBeenCalled();
+    expect(handlePushRepo).not.toHaveBeenCalled();
+    expect(mockToast).toHaveBeenLastCalledWith(
+      expect.objectContaining({ message: 'Files Saved Locally' }),
+    );
+  });
 });

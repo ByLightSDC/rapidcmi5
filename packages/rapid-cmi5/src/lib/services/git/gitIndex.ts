@@ -12,6 +12,8 @@ export const gitRefusals = {
     'Git could not update its list of changes. Another program may have it open. Close it there and try again.',
   indexDamaged:
     'Git cannot read its list of staged files, so the list was left as it was. Your files are as you saved them, and you can still open them in Project Files.',
+  slideChanged:
+    '{file} was changed outside the editor, so nothing was staged. Close this dialog first. To keep the text of the editor, change the slide and save it again. To keep the text of the file, stage it in Source Control.',
 } as const;
 
 export type GitRefusal = keyof typeof gitRefusals;
@@ -20,7 +22,7 @@ export type GitRefusal = keyof typeof gitRefusals;
 export interface RefusedCall {
   status: 'refused';
   reason: GitRefusal;
-  /** The lock that is in the way, from the folder of the project. */
+  /** The lock that is in the way or the changed slide, from the folder of the project. */
   file?: string;
 }
 
@@ -128,28 +130,109 @@ function holdFirstIndex(fs: Git.PromiseFsClient, index: string) {
   };
 }
 
+/** Windows gives folders with backslashes, and Git reads with slashes. */
+const withSlashes = (path: string) => path.replace(/\\/g, '/');
+
+/**
+ * A file system that compares each file with the text that it has to hold, as
+ * Git reads it to stage it. So the text that is compared is the one that is
+ * staged, also when another program writes the file at the same moment.
+ */
+function checkTexts(
+  fs: Git.PromiseFsClient,
+  dir: string,
+  texts: Record<string, string>,
+) {
+  const expected = new Map(
+    Object.entries(texts).map(([file, text]) => [
+      withSlashes(`${dir}/${file}`),
+      { file, text },
+    ]),
+  );
+  let changed: string | undefined;
+  const promises = new Proxy(fs.promises, {
+    get(target, method) {
+      const original = Reflect.get(target, method);
+      if (typeof original !== 'function') return original;
+      return async (...args: unknown[]) => {
+        const run = () => Reflect.apply(original, target, args);
+        const slide = expected.get(withSlashes(String(args[0])));
+        if (!slide || (method !== 'readFile' && method !== 'lstat'))
+          return run();
+        const refuse = () => {
+          changed ??= slide.file;
+        };
+        let found: unknown;
+        try {
+          found = await run();
+        } catch (error) {
+          const isGone =
+            typeof error === 'object' &&
+            error !== null &&
+            'code' in error &&
+            error.code === 'ENOENT';
+          if (isGone) refuse();
+          throw error;
+        }
+        if (
+          method === 'readFile' &&
+          !(isBytes(found) && new TextDecoder().decode(found) === slide.text)
+        ) {
+          refuse();
+          throw new Error('The file has another text.');
+        }
+        return found;
+      };
+    },
+  });
+  return { fs: { promises }, changedFile: () => changed };
+}
+
 /** How often staging starts again when the index keeps changing. */
 const mostTries = 5;
+
+interface StagedProject {
+  git: Pick<typeof Git, 'add' | 'remove'>;
+  fs: Git.PromiseFsClient;
+  dir: string;
+  gitdir: string;
+}
+
+export interface StagedFiles {
+  added: string[];
+  removed: string[];
+  /** The texts that some of the added files have to hold. */
+  texts?: Record<string, string>;
+}
 
 /**
  * Stages files and takes others out of the index with one write of it, so that
  * a renamed file is never in the index under both of its names or under none.
+ * @throws {GitRefusedError} When a file does not hold the text that it has to
+ * hold. The index then stays as it was.
  */
 export async function stageTogether(
-  {
-    git,
-    fs,
-    dir,
-    gitdir,
-  }: {
-    git: Pick<typeof Git, 'add' | 'remove'>;
-    fs: Git.PromiseFsClient;
-    dir: string;
-    gitdir: string;
-  },
-  { added, removed }: { added: string[]; removed: string[] },
+  project: StagedProject,
+  { added, removed, texts = {} }: StagedFiles,
   /** Whether files that the project ignores are staged too. */
-  { force = false } = {},
+  options: { force?: boolean } = {},
+): Promise<void> {
+  const files = { added, removed };
+  if (Object.keys(texts).length === 0)
+    return changeTogether(project, files, options);
+  const checked = checkTexts(project.fs, project.dir, texts);
+  try {
+    await changeTogether({ ...project, fs: checked.fs }, files, options);
+  } catch (error) {
+    const file = checked.changedFile();
+    throw file ? new GitRefusedError('slideChanged', file) : error;
+  }
+}
+
+async function changeTogether(
+  { git, fs, dir, gitdir }: StagedProject,
+  { added, removed }: StagedFiles,
+  { force = false }: { force?: boolean },
 ): Promise<void> {
   const repo = { fs, dir, gitdir };
   if (!removed.length) {

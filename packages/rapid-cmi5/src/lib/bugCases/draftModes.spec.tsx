@@ -1,4 +1,4 @@
-import { fireEvent } from '@testing-library/dom';
+import { fireEvent, getByRole } from '@testing-library/dom';
 import { createFsFromVolume, Volume } from 'memfs';
 import YAML from 'yaml';
 import {
@@ -209,6 +209,12 @@ function GitLoaded({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** Shows a new editor when the page asks for one, as the Visual Designer does. */
+function SlideEditor() {
+  const { editorRevision } = app.useContext(app.RC5Context);
+  return app.createElement(app.RC5VisualEditor, { key: editorRevision });
+}
+
 const editor = () => store.getState().courseBuilder;
 
 /** Runs an action of the author and lets the page settle. */
@@ -312,7 +318,7 @@ async function openFormsSlide() {
       h(
         GitLoaded,
         null,
-        h(app.CurrentLessonAssetsContextProvider, null, h(app.RC5VisualEditor)),
+        h(app.CurrentLessonAssetsContextProvider, null, h(SlideEditor)),
       ),
     ),
   );
@@ -614,6 +620,14 @@ it('keeps Markdown typed after a passing score outside the allowed range', async
     }),
   );
   expect(container.textContent).toContain('There is a maximum value of 100');
+  await clickLabel('Edit Markdown');
+  const discard = getByRole(document.body, 'button', {
+    name: 'Discard this text',
+  });
+  await run(() => fireEvent.click(discard));
+  await waitUntil(() =>
+    expect(find('[name="passingScore"]')).toHaveProperty('value', '80'),
+  );
   await clickLabel('Edit Markdown');
   await waitUntil(() => find('.cm-editor'));
   const view = sourceView();

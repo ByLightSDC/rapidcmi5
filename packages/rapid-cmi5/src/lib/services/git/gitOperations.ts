@@ -8,7 +8,9 @@ import {
   errorMessage,
   gitErrorData,
   hasErrorCode,
+  isSlideChanged,
   RemoteChangeError,
+  SlideChangedError,
   stagingFailureMessage,
   StagingNotConfirmedError,
 } from './gitErrors';
@@ -55,6 +57,7 @@ import {
   requestOptions,
   stageTogether,
 } from './pullRules';
+import type { StagedFiles } from './gitIndex';
 import type { ModifiedFile } from './types';
 import * as git from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
@@ -673,18 +676,29 @@ export class GitOperations {
 
   private stage = async (
     r: RepoAccessObject,
-    files: { added: string[]; removed: string[] },
+    files: StagedFiles,
   ): Promise<void> => {
     if (this.gitFs.isElectron) {
-      await window.fsApi.gitStage(getRepoPath(r), files.added, files.removed);
+      await window.fsApi.gitStage(
+        getRepoPath(r),
+        files.added,
+        files.removed,
+        files.texts ?? {},
+      );
     } else {
       await this.changeIndex(() => stageTogether(this.pullProject(r), files));
     }
   };
 
+  /**
+   * Stages the changes of the files.
+   * @param texts The texts that some files have to hold, by their path. If one
+   * of them holds another text or is gone, nothing is staged.
+   */
   gitAddAllModified = async (
     r: RepoAccessObject,
     files: ModifiedFile[],
+    texts: Record<string, string> = {},
   ): Promise<ModifiedFile[]> => {
     const browserStorage = this.savesTogether(r);
     const status = async () => {
@@ -701,8 +715,12 @@ export class GitOperations {
       }
     };
     try {
-      await this.inOneSave(r, (scoped) => scoped.stageModified(r, files));
+      await this.inOneSave(r, (scoped) =>
+        scoped.stageModified(r, files, texts),
+      );
     } catch (error) {
+      if (isSlideChanged(error))
+        throw new SlideChangedError(errorMessage(error));
       if (error instanceof SaveNotConfirmedError) {
         throw new StagingNotConfirmedError(true);
       }
@@ -731,6 +749,7 @@ export class GitOperations {
   private stageModified = async (
     r: RepoAccessObject,
     files: ModifiedFile[],
+    texts: Record<string, string>,
   ): Promise<void> => {
     const dir = getRepoPath(r);
 
@@ -754,13 +773,19 @@ export class GitOperations {
     for (const { name } of filesToAdd)
       await this.gitFs.assertShownName(join(dir, name));
 
-    if (filesToAdd.length + filesToRemove.length === 0) return;
+    // A file with a set text is always read, because its change can be gone or
+    // the file itself, and the commit would then not hold that text.
+    const checked = new Set(Object.keys(texts));
+    const added = [
+      ...new Set([...filesToAdd.map(({ name }) => name), ...checked]),
+    ];
+    const removed = filesToRemove
+      .map(({ name }) => name)
+      .filter((name) => !checked.has(name));
+    if (added.length + removed.length === 0) return;
     // A renamed file changes its name in the index in one step, or the next
     // commit could hold it twice or not at all.
-    await this.stage(r, {
-      added: filesToAdd.map((file) => file.name),
-      removed: filesToRemove.map((file) => file.name),
-    });
+    await this.stage(r, { added, removed, texts });
   };
 
   gitRemoveAllModified = async (

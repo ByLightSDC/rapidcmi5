@@ -71,6 +71,7 @@ import {
   QuotesContentDirectiveDescriptor,
   StatementsContainerDirectiveDescriptor,
   StatementDirectiveDescriptor,
+  FieldEditContext,
   WriteCheck,
   writeCheckPlugin,
 } from '@rapid-cmi5/ui';
@@ -98,8 +99,10 @@ import {
   updateTeamScenario,
   courseDataCache,
   courseHiddenMessage,
+  markSlideEdited,
   openSlide,
   openSlideMark,
+  openSlidePath,
 } from '../../../state/store/courseBuilderReducer';
 import type { RootState } from '../../../state/store/store';
 import { currentRepoAccessObjectSel } from '../../../state/store/repoManagerReducer';
@@ -298,6 +301,12 @@ function SlideEditor() {
       // Mark slide as dirty (enables save button)
       debugLog('💾 Setting dirty flag: animation changed');
       dispatch(updateDirtyDisplay({ reason: 'animation changed' }));
+      // A setting of an animation is not in the text that the editor watches.
+      // The editor can also report animations by itself while a slide loads.
+      const slidePath = openSlidePath(store.getState());
+      if (shownTextRef.current !== null && slidePath) {
+        dispatch(markSlideEdited(slidePath));
+      }
 
       // Note: AnimationResolver will update indicators after key resolution
 
@@ -306,7 +315,7 @@ function SlideEditor() {
         animations,
       );
     },
-    [currentSlideIndex, dispatch],
+    [currentSlideIndex, dispatch, store],
   );
 
   const uploadHandlers = useAssetUploadHandlers();
@@ -642,7 +651,7 @@ function SlideEditor() {
     if (ref.current || hasCrashedRef.current) {
       addEditor({
         flushPendingFields: () => slideFieldsRef.current?.flush(),
-        hasUnsavedField: () => slideFieldsRef.current?.hasUnsaved() ?? false,
+        getUnsavedFields: () => slideFieldsRef.current?.getUnsavedNames() ?? [],
         markPendingEdit,
         cancelPendingEdit,
         hasEdit: () => editedTextRef.current !== null,
@@ -917,15 +926,17 @@ function SlideEditor() {
           themeMode={themeMode}
           courseTheme={currentCourseTheme}
         >
-          <MDXEditor
-            className={mdxTheme}
-            onChange={onChange}
-            ref={ref}
-            markdown={''}
-            plugins={thePlugins}
-            readOnly={!isEditing}
-            onError={onErrorHelper}
-          />
+          <FieldEditContext.Provider value={scheduleDirtyFlag}>
+            <MDXEditor
+              className={mdxTheme}
+              onChange={onChange}
+              ref={ref}
+              markdown={''}
+              plugins={thePlugins}
+              readOnly={!isEditing}
+              onError={onErrorHelper}
+            />
+          </FieldEditContext.Provider>
         </CoursePresentationProvider>
       </ErrorBoundary>
     </Box>

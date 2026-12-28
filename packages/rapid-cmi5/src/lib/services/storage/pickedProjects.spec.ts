@@ -403,6 +403,30 @@ const courseWithLessons = () => {
   };
 };
 
+it.each([
+  ['belongs to the save when its file has the same text', 'first', true],
+  ['stays out when another program changed its file', 'other text', false],
+])('a slide whose edit was undone %s', async (_name, onDisk, isSaved) => {
+  const { folder, r } = await project();
+  const courseData = courseWithLessons();
+  courseData.blocks[0].aus[0].slides[0].content = 'first';
+  folder.put('c/RC5.yaml', YAML.stringify(courseData));
+  folder.put('c/one/a.md', onDisk);
+  folder.put('c/two/a.md', 'second');
+
+  const { changedFiles } = await computeCourseFromJsonFs({
+    r,
+    fsInstance: instance,
+    course: { basePath: 'c', courseData },
+    courseOperationsSet: {},
+    editedSlides: ['c/one/a.md'],
+  });
+
+  expect(changedFiles.includes('c/one/a.md')).toBe(isSaved);
+  expect(changedFiles).not.toContain('c/two/a.md');
+  expect(folder.text('c/one/a.md')).toBe(onDisk);
+});
+
 describe('deleting a lesson after reopening', () => {
   let folder: TestFolder;
   let r: RepoAccessObject;

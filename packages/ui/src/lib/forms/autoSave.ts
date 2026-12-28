@@ -74,6 +74,9 @@ type Settle = (signal: AbortSignal) => Promise<void>;
  */
 export type FieldVerifier = (values: unknown) => string | undefined;
 
+/** Gives the name that the author sees at the field, if it has one. */
+export type FieldName = () => string | undefined;
+
 /** A mounted form or nested editor of a field. */
 export type FieldConnection = {
   /** Records the raw values of a change at once. */
@@ -116,7 +119,7 @@ export class FieldAttachment {
   /** Set when a capture gave up on this field, until a new change or capture. */
   private stalled = false;
   private readonly connections = new Map<FieldConnection, Settle>();
-  private readonly verifiers = new Set<FieldVerifier>();
+  private readonly verifiers = new Map<FieldVerifier, FieldName | undefined>();
 
   constructor(
     readonly key: string,
@@ -165,8 +168,8 @@ export class FieldAttachment {
   }
 
   /** Lets a block or form confirm that the parent editor holds the values. */
-  verify(verifier: FieldVerifier): () => void {
-    this.verifiers.add(verifier);
+  verify(verifier: FieldVerifier, name?: FieldName): () => void {
+    this.verifiers.set(verifier, name);
     this.scope.set(this.key, this);
     return () => {
       this.verifiers.delete(verifier);
@@ -181,6 +184,15 @@ export class FieldAttachment {
   hasOpenDraft(): boolean {
     if (!this.draft || (this.saved && !this.missing())) return false;
     return this.owner !== undefined && this.connections.has(this.owner);
+  }
+
+  /** Returns the name of the field whose check does not accept the draft. */
+  refusedName(): string | undefined {
+    for (const [verifier, name] of this.verifiers) {
+      const refused = verifier(this.draft?.values) && name?.();
+      if (refused) return refused;
+    }
+    return undefined;
   }
 
   /** Removes and returns the draft once no open form or editor can save it. */
@@ -231,7 +243,7 @@ export class FieldAttachment {
     const owner = this.owner;
     const settle = owner && this.connections.get(owner);
     if (!owner || !settle) throw this.fail(closedReason);
-    const verifiers = [...this.verifiers];
+    const verifiers = [...this.verifiers.keys()];
     try {
       await settle(signal);
     } catch (error) {
@@ -259,7 +271,7 @@ export class FieldAttachment {
   private missing(): string | undefined {
     if (this.verifiers.size === 0) return removedReason;
     const values = this.draft?.values;
-    for (const verifier of this.verifiers) {
+    for (const verifier of this.verifiers.keys()) {
       const reason = verifier(values);
       if (reason) return reason;
     }
@@ -319,17 +331,30 @@ export const FieldCaptureContext = createContext<FieldAttachment | undefined>(
   undefined,
 );
 
+/**
+ * Called when the author takes back a change of a form in a block before the
+ * form saved it. The editor gets no new text then and cannot see the edit.
+ */
+export const FieldEditContext = createContext<(() => void) | undefined>(
+  undefined,
+);
+
 /** Keeps the latest verifier in a ref and registers it while mounted. */
 function useVerifier(
   attachment: FieldAttachment | undefined,
   verifier: FieldVerifier,
+  name?: FieldName,
 ) {
-  const latest = useRef(verifier);
+  const latest = useRef({ verifier, name });
   useLayoutEffect(() => {
-    latest.current = verifier;
-  }, [verifier]);
+    latest.current = { verifier, name };
+  }, [verifier, name]);
   useLayoutEffect(
-    () => attachment?.verify((values) => latest.current(values)),
+    () =>
+      attachment?.verify(
+        (values) => latest.current.verifier(values),
+        () => latest.current.name?.(),
+      ),
     [attachment],
   );
 }
@@ -341,27 +366,32 @@ function useVerifier(
  * @param editor The root editor of the document, or nothing outside one
  * @param key The block instance and field, unique under the editor
  * @param verifier Returns why the parent editor does not hold the values
+ * @param name Returns the name that the author sees at the field
  */
 export function useFieldAttachment(
   editor: object | null | undefined,
   key: string,
   verifier: FieldVerifier,
+  name?: FieldName,
 ): FieldAttachment | undefined {
   const attachment = useMemo(() => {
     if (!editor) return undefined;
     const scope = scopeOf(editor);
     return scope.get(key) ?? new FieldAttachment(key, scope);
   }, [editor, key]);
-  useVerifier(attachment, verifier);
+  useVerifier(attachment, verifier, name);
   return attachment;
 }
 
 /**
  * Lets a form inside a block add its own check, for values that its save
- * does not pass on to the block.
+ * does not pass on to the block, with the name of the field that it checks.
  */
-export function useFieldVerifier(verifier: FieldVerifier): void {
-  useVerifier(useContext(FieldCaptureContext), verifier);
+export function useFieldVerifier(
+  verifier: FieldVerifier,
+  name?: FieldName,
+): void {
+  useVerifier(useContext(FieldCaptureContext), verifier, name);
 }
 
 /**
@@ -370,7 +400,9 @@ export function useFieldVerifier(verifier: FieldVerifier): void {
  */
 export function useHasFieldDrafts(editor: object) {
   const scope = scopeOf(editor);
-  return useSyncExternalStore(scope.subscribe, () => hasOpenFieldDraft(editor));
+  return useSyncExternalStore(scope.subscribe, () =>
+    [...scope.values()].some((field) => field.hasOpenDraft()),
+  );
 }
 
 /** Returns the raw values of every field under the editor that it may not hold. */
@@ -381,13 +413,14 @@ export function getFieldDrafts(editor: object): FieldDraft[] {
 }
 
 /**
- * Tells whether the author sees a field under the editor with a change that
+ * Lists the fields that the author sees under the editor with a change that
  * the editor does not hold, such as text that its block refuses.
+ * @returns The name of each field, or undefined for a field without a name
  */
-export function hasOpenFieldDraft(editor: object): boolean {
-  return [...(scopes.get(editor)?.values() ?? [])].some((field) =>
-    field.hasOpenDraft(),
-  );
+export function getOpenFieldNames(editor: object): (string | undefined)[] {
+  return [...(scopes.get(editor)?.values() ?? [])]
+    .filter((field) => field.hasOpenDraft())
+    .map((field) => field.refusedName());
 }
 
 /**

@@ -165,7 +165,7 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
     // We need to save the current file we are on
 
     // A reorder can store the editor text, so that text must be valid first.
-    if (!saveSlide()) return;
+    if (!saveSlide(true)) return;
     const currentSlideMarkdown = getMarkdownData();
 
     dispatch(

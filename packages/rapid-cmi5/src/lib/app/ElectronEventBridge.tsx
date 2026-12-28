@@ -1,6 +1,7 @@
 import { useContext, useRef } from 'react';
 import { useSelector, useStore } from 'react-redux';
 import type { CourseData } from '@rapid-cmi5/cmi5-build-common';
+import { useToaster } from '@rapid-cmi5/ui';
 
 import { GitContext } from '../state/session/GitContext';
 import { RC5Context } from '../state/course/RC5Context';
@@ -37,12 +38,14 @@ export const ElectronEventsBridge = () => {
     saveCourseFile,
     saveMarkdownToCurrentSlide,
     getMarkdownData,
+    getUnsavedFieldMessage,
     hasEditorCrashed,
   } = useContext(RC5Context);
   const currentCourseName = useSelector(currentCourse);
   const repoAccessObject = useSelector(currentRepoAccessObjectSel);
   const fsInstance = getFsInstance();
   const store = useStore<RootState>();
+  const displayToaster = useToaster();
 
   // The slide that the assistant has read, as it is identified in the store.
   const slideRead = useRef<string | null>(null);
@@ -99,6 +102,14 @@ export const ElectronEventsBridge = () => {
       }
       try {
         const changedFiles = await saveCourseFile();
+        // Only the author can see and correct the field.
+        const fieldMessage = getUnsavedFieldMessage();
+        if (fieldMessage) {
+          displayToaster({
+            message: `Files Saved Locally. ${fieldMessage}`,
+            severity: 'warning',
+          });
+        }
         if (data?.requestId) {
           window.electronEvents?.send('course:saveCourse:done', {
             requestId: data.requestId,
@@ -229,6 +240,9 @@ export const ElectronEventsBridge = () => {
     };
     try {
       assertCourseCanBeReplaced();
+      // The new course would close the field, and its text would go with it.
+      const fieldMessage = getUnsavedFieldMessage();
+      if (fieldMessage) throw new AuthorError(fieldMessage);
       const courseId = await createNewCourseFS({
         course: data.course,
         fsInstance,

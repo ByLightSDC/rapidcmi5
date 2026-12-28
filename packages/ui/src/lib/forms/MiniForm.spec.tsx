@@ -27,11 +27,13 @@ import { FormCrudType } from '../redux/utils/types';
 import { MiniForm } from './MiniForm';
 import {
   FieldCaptureContext,
+  FieldEditContext,
   cancelPendingAutoSaves,
   captureFields,
   flushPendingAutoSaves,
   flushPendingFields,
   getFieldDrafts,
+  getOpenFieldNames,
   useFieldAttachment,
   useHasFieldDrafts,
 } from './autoSave';
@@ -53,7 +55,7 @@ let holds: jest.Mock<string | undefined, [unknown]>;
 
 /** A block of the slide that gives the forms inside it a field. */
 function Block({ name, children }: { name: string; children: ReactNode }) {
-  const field = useFieldAttachment(editor, name, holds);
+  const field = useFieldAttachment(editor, name, holds, () => name);
   return (
     <FieldCaptureContext.Provider value={field}>
       {children}
@@ -70,38 +72,7 @@ const renderForm = (
   failToasterMessage?: string,
   block?: string,
 ) => {
-  const form = (
-    <FormControlUIProvider>
-      <MiniForm
-        dataCache={data}
-        doAction={doAction}
-        failToasterMessage={failToasterMessage}
-        getFormFields={(formMethods, { errors }) => (
-          <>
-            <output>
-              {formMethods.formState.isDirty ? 'Unsaved' : 'Saved'}
-            </output>
-            <FormControlTextField
-              control={formMethods.control}
-              name="title"
-              label="Title"
-            />
-            <FormControlIntegerField
-              {...formMethods}
-              name="passingScore"
-              label="Passing %"
-              required
-              error={Boolean(errors.passingScore)}
-              helperText={errors.passingScore?.message}
-            />
-          </>
-        )}
-        shouldAutoSave={shouldAutoSave}
-        shouldDisplaySave={false}
-        validationSchema={validationSchema}
-      />
-    </FormControlUIProvider>
-  );
+  const form = formOf(doAction, shouldAutoSave, data, failToasterMessage);
   return render(
     <ThemeProvider theme={lightTheme}>
       {block ? <Block name={block}>{form}</Block> : form}
@@ -110,6 +81,42 @@ const renderForm = (
     { wrapper: NotificationsProvider },
   );
 };
+
+const formOf = (
+  doAction: jest.Mock,
+  shouldAutoSave = true,
+  data: { title: string; passingScore?: number | string } = dataCache,
+  failToasterMessage?: string,
+) => (
+  <FormControlUIProvider>
+    <MiniForm
+      dataCache={data}
+      doAction={doAction}
+      failToasterMessage={failToasterMessage}
+      getFormFields={(formMethods, { errors }) => (
+        <>
+          <output>{formMethods.formState.isDirty ? 'Unsaved' : 'Saved'}</output>
+          <FormControlTextField
+            control={formMethods.control}
+            name="title"
+            label="Title"
+          />
+          <FormControlIntegerField
+            {...formMethods}
+            name="passingScore"
+            label="Passing %"
+            required
+            error={Boolean(errors.passingScore)}
+            helperText={errors.passingScore?.message}
+          />
+        </>
+      )}
+      shouldAutoSave={shouldAutoSave}
+      shouldDisplaySave={false}
+      validationSchema={validationSchema}
+    />
+  </FormControlUIProvider>
+);
 
 /** Let the resolver promises settle without moving the fake clock. */
 const settle = () => act(async () => undefined);
@@ -250,10 +257,16 @@ describe('MiniForm autosave', () => {
         error: 'Cannot save',
       },
     ]);
+    // The block accepts the values, so no check can name the field.
+    expect(getOpenFieldNames(editor)).toEqual([undefined]);
+    holds.mockReturnValue('Not in the slide');
+    expect(getOpenFieldNames(editor)).toEqual(['quiz']);
+    holds.mockReturnValue(undefined);
     await change('title', 'Second');
     await act(async () => flushPendingFields(editor));
     expect(screen.queryByText('Cannot save')).toBeNull();
     expect(getFieldDrafts(editor)).toEqual([]);
+    expect(getOpenFieldNames(editor)).toEqual([]);
   });
 
   it('reports a synchronous failure to the flush of the old export', async () => {
@@ -633,6 +646,77 @@ describe('MiniForm autosave', () => {
     expect(screen.getByText('Above maximum')).toBeTruthy();
     await advance(500);
     expect(doAction).toHaveBeenCalledTimes(1);
+  });
+
+  describe.each([100, 250])('a value typed back after %i ms', (delay) => {
+    const onEdit = jest.fn();
+    const quiz = (action: jest.Mock) =>
+      render(
+        <ThemeProvider theme={lightTheme}>
+          <FieldEditContext.Provider value={onEdit}>
+            <Block name="quiz">{formOf(action)}</Block>
+          </FieldEditContext.Provider>
+        </ThemeProvider>,
+        { wrapper: NotificationsProvider },
+      );
+
+    beforeEach(() => {
+      onEdit.mockClear();
+      holds.mockImplementation((values) =>
+        JSON.stringify(values) === JSON.stringify(dataCache)
+          ? undefined
+          : 'The slide has another value.',
+      );
+    });
+
+    it.each([
+      ['passingScore', '800', '80'],
+      ['title', 'Old titles', 'Old title'],
+    ])('is no open change, but an edit of %s', async (name, other, value) => {
+      quiz(doAction);
+      await settle();
+      expect(onEdit).not.toHaveBeenCalled();
+      await change(name, other);
+      await advance(delay);
+      expect(getOpenFieldNames(editor)).toEqual(['quiz']);
+      await change(name, value);
+
+      expect(getOpenFieldNames(editor)).toEqual([]);
+      expect(onEdit).toHaveBeenCalledTimes(1);
+      await advance(2000);
+      expect(getOpenFieldNames(editor)).toEqual([]);
+      expect(doAction).not.toHaveBeenCalled();
+    });
+
+    it('is not what new data from the block is', async () => {
+      const block = (data: typeof dataCache) => (
+        <ThemeProvider theme={lightTheme}>
+          <FieldEditContext.Provider value={onEdit}>
+            <Block name="quiz">{formOf(doAction, true, data)}</Block>
+          </FieldEditContext.Provider>
+        </ThemeProvider>
+      );
+      const view = render(block(dataCache), { wrapper: NotificationsProvider });
+      await settle();
+      await advance(delay);
+      view.rerender(block({ title: 'Undone title', passingScore: 70 }));
+      await advance(2000);
+      expect(screen.getByRole('textbox', { name: 'Title' })).toHaveProperty(
+        'value',
+        'Undone title',
+      );
+      expect(onEdit).not.toHaveBeenCalled();
+      expect(doAction).not.toHaveBeenCalled();
+    });
+
+    it('is not needed for an edit that the block receives', async () => {
+      quiz(doAction);
+      await settle();
+      await change('title', 'New title');
+      await advance(500 + delay);
+      expect(doAction).toHaveBeenCalledTimes(1);
+      expect(onEdit).not.toHaveBeenCalled();
+    });
   });
 
   it('publishes a raw invalid score before validation and captures it', async () => {

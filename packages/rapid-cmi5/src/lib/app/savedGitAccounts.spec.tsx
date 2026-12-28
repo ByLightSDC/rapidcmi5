@@ -572,6 +572,16 @@ describe('a dialog for the open project', () => {
     });
   });
 
+  it('sends the sign-in that is typed right before Save', async () => {
+    await showCourse(saveCourseFileModalId);
+    await enterSignIn('typed', 'typed-too');
+    await pressInDialog('Save');
+    await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(1), slow);
+    const { onAuth, url } = mockPush.mock.calls[0][0];
+    expect(url).toBe(course);
+    expect(onAuth()).toEqual({ username: 'typed', password: 'typed-too' });
+  });
+
   describe('a Save that is refused after Enter in one of its fields', () => {
     beforeEach(async () => {
       await showCourse(saveCourseFileModalId);

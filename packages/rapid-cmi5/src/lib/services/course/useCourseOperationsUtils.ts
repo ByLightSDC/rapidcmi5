@@ -927,8 +927,12 @@ export const createLesson = async ({
 export interface ComputeCourseJsonOptions extends FsContextOptions {
   course: Course;
   courseOperationsSet: Record<string, Operation>;
+  /** The slides that the author edited, also when the text ended as it was. */
+  editedSlides?: string[];
   /** Paths that earlier failed attempts changed, which are still to be staged. */
   earlierChangedFiles?: string[];
+  /** Slides that an earlier attempt found with the text of the editor, not staged yet. */
+  earlierMatchedSlides?: Record<string, string>;
   /** A move by an earlier failed attempt, which may or may not have happened. */
   pendingMove?: PendingMove;
 }
@@ -996,7 +1000,9 @@ const missingSlides = async (
 };
 
 interface SavedCourse {
+  /** Every path that has to be staged, also those of matched slides. */
   changedFiles: string[];
+  matchedSlides: Record<string, string>;
   courseData: CourseData;
   steps: SaveStep[];
   keptSlides?: string[];
@@ -1065,13 +1071,47 @@ async function checkLessonDeletions(run: SaveRun, saved: CourseData | null) {
   return kept.sort();
 }
 
+/**
+ * Finds the edited slides of which the file holds the text of the editor. An
+ * edit that was undone writes nothing, but its file can still wait to be
+ * staged. A file with another text was changed outside the app, so it stays
+ * out. If an earlier attempt already took the slide, it stays in, and staging
+ * then refuses the other text.
+ * @returns The paths to stage, and the text of every matched slide.
+ */
+const matchSlides = async (
+  r: RepoAccessObject,
+  { editor, fsInstance, progress }: SaveRun,
+  earlier: Record<string, string>,
+) => {
+  const files: string[] = [];
+  const matched = { ...earlier };
+  for (const path of progress.changedFiles) delete matched[path];
+  for (const slide of flattenSlides(editor.courseData)) {
+    const path = slide.filepath;
+    if (
+      !editor.editedSlides?.includes(path) ||
+      progress.changedFiles.includes(path)
+    )
+      continue;
+    const text = slideText(slide);
+    const file = await fsInstance.getFileContent(r, path);
+    if (file?.content !== text && matched[path] === undefined) continue;
+    files.push(path);
+    matched[path] = text;
+  }
+  return { files, matched };
+};
+
 const writeCourseFiles = async (
   {
     r,
     fsInstance,
     course,
     courseOperationsSet,
+    editedSlides,
     earlierChangedFiles = [],
+    earlierMatchedSlides = {},
     pendingMove,
   }: ComputeCourseJsonOptions,
   origin: CourseOrigin,
@@ -1107,6 +1147,7 @@ const writeCourseFiles = async (
     editor: {
       courseData: editableCourseData,
       courseOperations: { ...courseOperationsSet },
+      editedSlides,
     },
     repo: repoPath,
     fsInstance,
@@ -1202,6 +1243,8 @@ const writeCourseFiles = async (
       }
     }
     await updatePaths(run);
+    const { files, matched } = await matchSlides(r, run, earlierMatchedSlides);
+    progress.matchedSlides = matched;
 
     editableCourseData.rc5Version = RC5_VERSION;
 
@@ -1220,7 +1263,8 @@ const writeCourseFiles = async (
     if (run.leftover) throw run.leftover;
 
     return {
-      changedFiles: [...new Set(changedFiles)],
+      changedFiles: [...new Set([...changedFiles, ...files])],
+      matchedSlides: matched,
       courseData: editableCourseData,
       steps,
       keptSlides,

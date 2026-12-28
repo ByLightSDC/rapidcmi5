@@ -53,8 +53,17 @@ export type CourseBuilderState = {
   // An action replaces files of the project, so no course can be edited
   isChangingFiles?: boolean;
   courseOperations: Record<string, Operation>;
+  // The slides that the author edited since the last save, also when the text
+  // ended as it was. Their files belong to the next save.
+  editedSlides: string[];
   // Paths that a failed save already changed on disk and that are not staged yet
   unstagedSavedFiles: string[];
+  // The text of each slide that a save lists without having written it. It is
+  // compared with the file again when the slide is staged.
+  matchedSlides?: Record<string, string>;
+  // Files of a complete save that was not staged because a matched slide had
+  // changed. The next save stages them, also after its dialog was closed.
+  filesLeftToStage?: string[];
   // A move by a failed save that may or may not have happened
   pendingMove?: PendingMove;
   // Whether the last save was refused as a whole, so the text is only in this tab
@@ -119,6 +128,7 @@ export const initialStateCourseBuilder: CourseBuilderState = {
   courseSource: null,
   courseRevision: 0,
   courseOperations: {},
+  editedSlides: [],
   unstagedSavedFiles: [],
   currentSlideIndex: 0,
   openSlideMark: 0,
@@ -165,6 +175,32 @@ export const courseBuilderSlice = createSlice({
     ) => {
       const { filepath, operation } = action.payload;
       state.courseOperations[filepath] = operation;
+    },
+    markSlideEdited: (state, action: PayloadAction<string>) => {
+      addEditedSlides(state, [action.payload]);
+    },
+    /** Starts a new list when a save begins, for the edits made during it. */
+    clearEditedSlides: (state) => {
+      state.editedSlides = [];
+    },
+    /** Puts back the slides of a save that failed, for the next one. */
+    restoreEditedSlides: (state, action: PayloadAction<string[]>) => {
+      const later = state.editedSlides;
+      state.editedSlides = action.payload;
+      addEditedSlides(state, later);
+    },
+    setMatchedSlides: (
+      state,
+      action: PayloadAction<Record<string, string>>,
+    ) => {
+      state.matchedSlides = action.payload;
+    },
+    /** Leaves out the matched slides, because the author decides about those. */
+    setFilesLeftToStage: (state, action: PayloadAction<string[]>) => {
+      const { matchedSlides = {} } = state;
+      state.filesLeftToStage = action.payload.filter(
+        (path) => matchedSlides[path] === undefined,
+      );
     },
     /**
      * Shows a course that was read from disk. The pending work belonged to the
@@ -263,6 +299,7 @@ export const courseBuilderSlice = createSlice({
     recordSaveProgress: (state, action: PayloadAction<SaveProgress>) => {
       applySaveSteps(state, action.payload.steps);
       state.unstagedSavedFiles = action.payload.changedFiles;
+      state.matchedSlides = action.payload.matchedSlides ?? state.matchedSlides;
       state.pendingMove = action.payload.pendingMove;
       state.isSaveRefused = action.payload.isRefused;
       // There is still something to save, so leaving the course has to warn.
@@ -678,9 +715,17 @@ function replaceCourse(
   state.closedMessage = undefined;
   state.unsafeToSaveMessage = undefined;
   state.courseOperations = {};
+  state.editedSlides = [];
   state.unstagedSavedFiles = [];
+  state.matchedSlides = undefined;
+  state.filesLeftToStage = undefined;
   state.pendingMove = undefined;
   state.isSaveRefused = undefined;
+}
+
+/** Adds slides to the edited ones. An older stored state has no such list. */
+function addEditedSlides(state: CourseBuilderState, paths: string[]) {
+  state.editedSlides = [...new Set([...(state.editedSlides ?? []), ...paths])];
 }
 
 function editSlideOperation(filepath: string, state: CourseBuilderState) {
@@ -831,6 +876,11 @@ export const {
   resetCourseOperations,
   recordSaveProgress,
   addCourseOperation,
+  markSlideEdited,
+  clearEditedSlides,
+  restoreEditedSlides,
+  setMatchedSlides,
+  setFilesLeftToStage,
   addASlide,
   changeViewMode,
   deleteSlide,
@@ -873,6 +923,9 @@ export const courseOperations = (state: RootState) =>
  */
 export const hasUnfinishedSave = (state: RootState) =>
   state.courseBuilder.unstagedSavedFiles.length > 0;
+/** Files that the next save has to stage with its own. */
+export const filesLeftToStage = (state: RootState) =>
+  state.courseBuilder.filesLeftToStage;
 /** Tells whether the changes of a refused save are only in this tab. */
 export const hasRefusedSave = (state: RootState) =>
   Boolean(state.courseBuilder.isSaveRefused);

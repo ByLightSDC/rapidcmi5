@@ -100,8 +100,12 @@ export const fsApi = {
     invokeOwned('fs:revertFileToHEAD', path, filePath),
   gitRemove: (path: string, filePath: string) =>
     invokeOwned('fs:gitRemove', path, filePath),
-  gitStage: (path: string, added: string[], removed: string[]) =>
-    invokeOwned('fs:gitStage', path, added, removed),
+  gitStage: (
+    path: string,
+    added: string[],
+    removed: string[],
+    texts: Record<string, string>,
+  ) => invokeOwned('fs:gitStage', path, added, removed, texts),
   gitAddRemote: (path: string, remoteUrl: string) =>
     invokeOwned('fs:gitAddRemote', path, remoteUrl),
   getAllGitBranches: (path: string) =>

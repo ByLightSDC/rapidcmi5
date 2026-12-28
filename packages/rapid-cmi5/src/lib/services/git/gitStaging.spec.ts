@@ -6,7 +6,8 @@ import { AuthorError } from '../course/authorError';
 import { GitFS } from '../storage/fileSystem';
 import { getGitDirectory } from './gitMetadata';
 import { getRepoPath, GitOperations } from './gitOperations';
-import { gitRefusals, stageTogether } from './gitIndex';
+import { SlideChangedError } from './gitErrors';
+import { GitRefusedError, gitRefusals, stageTogether } from './gitIndex';
 import { readOpenMerge } from './pullRules';
 
 const repo = { repoName: 'repo', fileSystemType: fsType.localFileSystem };
@@ -37,8 +38,21 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
         getStatus: (dir: string) => git.statusMatrix({ fs, dir }),
         gitResolveFile: (dir: string, filepath: string) =>
           git.status({ fs, dir, filepath }),
-        gitStage: (dir: string, added: string[], removed: string[]) =>
-          stageTogether({ git, fs, dir, gitdir }, { added, removed }),
+        // The main process gives the window a refusal as a plain value.
+        gitStage: (
+          dir: string,
+          added: string[],
+          removed: string[],
+          texts: Record<string, string>,
+        ) =>
+          stageTogether(
+            { git, fs, dir, gitdir },
+            { added, removed, texts },
+          ).catch((error: unknown) => {
+            throw error instanceof GitRefusedError
+              ? { status: 'refused', reason: error.reason, file: error.file }
+              : error;
+          }),
         isInMerge: async (dir: string) =>
           (await readOpenMerge({ git, fs, dir, gitdir })).length > 0,
         gitCommit: async (
@@ -112,6 +126,73 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
     const changes = await operations.gitRepoStatus(repo, [filepath]);
     await operations.gitAddAllModified(repo, changes);
     expect(await git.listFiles(project)).toEqual(['keep.md']);
+  });
+
+  describe('of a slide that has to hold the text of the editor', () => {
+    const slide = `${dir}/${filepath}`;
+    const stagedText = async () => {
+      const [entry] = await git.walk({
+        fs,
+        dir,
+        gitdir,
+        trees: [git.STAGE()],
+        map: async (name, [file]) =>
+          name === filepath ? file?.oid() : undefined,
+      });
+      const { blob } = await git.readBlob({ fs, dir, gitdir, oid: entry });
+      return new TextDecoder().decode(blob);
+    };
+    const stage = async (texts: Record<string, string>) =>
+      operations.gitAddAllModified(
+        repo,
+        await operations.gitRepoStatus(repo, [filepath, 'other.md']),
+        texts,
+      );
+
+    beforeEach(async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      fs.writeFileSync(slide, 'staged before');
+      await git.add({ fs, dir, gitdir, filepath });
+      fs.writeFileSync(`${dir}/other.md`, 'other');
+    });
+
+    it('stages it when its file has that text', async () => {
+      fs.writeFileSync(slide, 'editor');
+      await stage({ [filepath]: 'editor' });
+      expect(await stagedText()).toBe('editor');
+      expect(await git.listFiles({ fs, dir, gitdir })).toContain('other.md');
+    });
+
+    it.each([
+      ['has another text', () => fs.writeFileSync(slide, 'outside')],
+      ['has the text that is staged', () => undefined],
+      ['is gone', () => fs.unlinkSync(slide)],
+    ])('stages nothing when its file %s', async (_name, change) => {
+      change();
+      const refused = stage({ [filepath]: 'editor' });
+      await expect(refused).rejects.toBeInstanceOf(SlideChangedError);
+      await expect(refused).rejects.toThrow(
+        `${filepath} was changed outside the editor`,
+      );
+      expect(await stagedText()).toBe('staged before');
+      expect(await git.listFiles({ fs, dir, gitdir })).toEqual([filepath]);
+    });
+
+    it('stages nothing when its file changes while it is staged', async () => {
+      fs.writeFileSync(slide, 'editor');
+      const { lstat } = fs.promises;
+      const files = await operations.gitRepoStatus(repo, [filepath]);
+      jest
+        .spyOn(fs.promises, 'lstat')
+        .mockImplementation(async (...args: Parameters<typeof lstat>) => {
+          if (args[0] === slide) fs.writeFileSync(slide, 'outside');
+          return Reflect.apply(lstat, fs.promises, args);
+        });
+      await expect(
+        operations.gitAddAllModified(repo, files, { [filepath]: 'editor' }),
+      ).rejects.toBeInstanceOf(SlideChangedError);
+      expect(await stagedText()).toBe('staged before');
+    });
   });
 
   it('keeps a renamed file in the next commit when it could not be read', async () => {
@@ -212,6 +293,7 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
 
       await expect(failed).rejects.toBeInstanceOf(AuthorError);
       await expect(failed).rejects.toThrow(gitRefusals.indexDamaged);
+      await expect(failed).rejects.toThrow('open them in Project Files');
     });
 
   it('rejects an unreadable status instead of reporting a clean tree', async () => {

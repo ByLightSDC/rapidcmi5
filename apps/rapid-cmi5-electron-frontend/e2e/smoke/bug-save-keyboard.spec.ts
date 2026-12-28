@@ -252,8 +252,6 @@ test.describe('Commit Changes cleared by keyboard', () => {
       clearOption('shouldAutoCommit', 0),
       [],
     );
-    // The author asked for no commit and gets one.
-    test.fail(true, 'The save commits although Commit Changes was cleared.');
     expect(after).toBe(before);
   });
 });
@@ -281,8 +279,6 @@ test.describe('Push to Remote cleared by keyboard', () => {
       [],
     );
     expect(after).not.toBe(before);
-    // The author asked to keep the commit local and it is published.
-    test.fail(true, 'The save pushes although Push to Remote was cleared.');
     expect(updates).toEqual([]);
   });
 });
@@ -311,8 +307,6 @@ test.describe('Commit message typed before leaving by keyboard', () => {
     page,
   }) => {
     const committed = await commitMessage(page, 0);
-    // The commit is saved without the last character that the author typed.
-    test.fail(true, 'The commit message lacks the last typed character.');
     expect(committed).toBe(`${subject}\n`);
   });
 });

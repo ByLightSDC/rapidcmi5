@@ -124,7 +124,7 @@ export const LessonDrawer = () => {
   );
 
   const onCreateCourse = () => {
-    if (!saveSlide()) return;
+    if (!saveSlide(true)) return;
     promptCreateCourse();
   };
 
@@ -163,7 +163,7 @@ export const LessonDrawer = () => {
 
   const publishCourse = () => {
     if (!isCourseShown()) return;
-    if (!saveSlide()) return;
+    if (!saveSlide(true)) return;
     promptDownloadCourseCMI5Zip();
   };
   const onCourseContextAction = (
@@ -247,7 +247,7 @@ export const LessonDrawer = () => {
             availableCourses={availableCourses}
             disabled={!availableCourses || availableCourses?.length === 0}
             onSelect={(coursePath: string) => {
-              if (!saveSlide()) return;
+              if (!saveSlide(true)) return;
               promptChangeCourse(coursePath);
             }}
           />

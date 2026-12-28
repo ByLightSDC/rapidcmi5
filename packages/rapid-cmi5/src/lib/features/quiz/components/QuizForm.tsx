@@ -55,6 +55,7 @@ import { QuizQuestionsFieldGroup } from './QuizQuestionsFieldGroup';
 import { questionSchema } from './quizQuestionProblems';
 import { isRecord } from './quizQuestionRules';
 
+const passingScoreName = () => 'Passing %';
 const MIN_PASSING_SCORE = 0;
 const MAX_PASSING_SCORE = 100;
 const MIN_PASSING_SCORE_ERROR = `There is a minimum value of ${MIN_PASSING_SCORE}`;
@@ -118,7 +119,7 @@ export const QuizForm = ({
         : undefined;
     const error = getPassingScoreRangeError(score);
     return error && score !== storedPassingScore.current ? error : undefined;
-  });
+  }, passingScoreName);
   /* Lesson Theme */
   const validationSchema = yup.object().shape({
     //cmi5QuizId: read-only field auto populated/updated
@@ -324,7 +325,7 @@ export const QuizForm = ({
             error={Boolean(passingScoreError)}
             helperText={passingScoreError}
             name={'passingScore'}
-            label="Passing %"
+            label={passingScoreName()}
             readOnly={crudType === FormCrudType.view}
             required
           />

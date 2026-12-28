@@ -129,11 +129,14 @@ export const useGitOperations = (
     }
   };
 
-  const stageFiles = async (modifiedFiles: ModifiedFile[]) => {
+  const stageFiles = async (
+    modifiedFiles: ModifiedFile[],
+    texts?: Record<string, string>,
+  ) => {
     try {
       setIsPerformingOperation(true);
       const r: RepoAccessObject = getRepoAccess(repoAccessObject);
-      return await gitOperator.gitAddAllModified(r, modifiedFiles);
+      return await gitOperator.gitAddAllModified(r, modifiedFiles, texts);
     } catch (error) {
       debugLogError('Could not stage files: ' + error);
       throw error;
