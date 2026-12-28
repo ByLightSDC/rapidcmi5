@@ -1,6 +1,7 @@
 {
   "name": "@rapid-cmi5/react-editor",
   "version": "0.28.0",
+  "license": "AGPL-3.0-only",
   "description": "A markdown cmi5 editor with built in git version control and made for react.",
   "publishConfig": {
     "access": "public"

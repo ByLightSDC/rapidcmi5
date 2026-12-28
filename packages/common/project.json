@@ -12,7 +12,10 @@
         "outputPath": "dist/packages/common",
         "main": "packages/common/src/index.ts",
         "tsConfig": "packages/common/tsconfig.lib.json",
-        "assets": ["packages/common/*.md"],
+        "assets": [
+          { "input": ".", "glob": "LICENSE", "output": "." },
+          "packages/common/*.md"
+        ],
         "updateBuildableProjectDepsInPackageJson": true
       }
     },

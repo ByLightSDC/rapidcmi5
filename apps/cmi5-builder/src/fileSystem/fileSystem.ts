@@ -9,7 +9,7 @@ import { FolderStruct } from '@rapid-cmi5/cmi5-build-common';
 export const getFolderStructureBackend = async (
   dir: string,
   failOnError = false,
-  checkEntry?: (entryPath: string) => Promise<void>,
+  checkEntry?: (entryPath: string) => Promise<boolean>,
 ): Promise<FolderStruct[]> => {
   const childItems: FolderStruct[] = [];
   try {
@@ -17,8 +17,8 @@ export const getFolderStructureBackend = async (
 
     for (const item of items) {
       const itemPath = `${dir}/${item}`;
+      if (checkEntry && !(await checkEntry(itemPath))) continue;
       const stat = await fs.promises.stat(itemPath);
-      await checkEntry?.(itemPath);
       const id = itemPath.split('/').slice(2).join('/');
       const node: FolderStruct = { id: id, name: item, isBranch: true };
 

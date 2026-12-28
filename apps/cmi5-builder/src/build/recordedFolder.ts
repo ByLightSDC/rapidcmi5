@@ -31,15 +31,26 @@ function isPath(value: unknown): value is string {
  * output has to use. Throws when a path is not safe or the folder is not clear.
  * The name on disk is only used in messages, so it cannot change the result.
  */
-export function getRecordedFolder(
+export function getRecordedCourse(
   folderStructure: FolderStruct[],
   nameOnDisk: string,
-): string {
+) {
   const courseFile = folderStructure.find((node) => node.name === RC5_FILENAME);
   // The build reports a missing or empty course file itself.
-  if (!courseFile?.content) return nameOnDisk;
+  if (!courseFile?.content) return;
 
   const course = YAML.parse(courseFile.content.toString()) as CourseData;
+  return {
+    course,
+    folder: getRecordedFolder(course, folderStructure, nameOnDisk),
+  };
+}
+
+function getRecordedFolder(
+  course: CourseData,
+  folderStructure: FolderStruct[],
+  nameOnDisk: string,
+) {
   const aus = course.blocks.flatMap((block) => block.aus);
   aus
     .flatMap((au) => [au.dirPath, ...au.slides.map((slide) => slide.filepath)])
