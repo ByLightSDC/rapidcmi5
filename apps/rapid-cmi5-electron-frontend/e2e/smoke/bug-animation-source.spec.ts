@@ -170,8 +170,6 @@ test('the comments of an animated slide are kept when another slide is saved as 
   const at = saved?.indexOf('animations:') ?? -1;
   expect(at).toBeGreaterThan(0);
   const head = saved?.slice(0, at);
-  // The author loses the comments and spacing of an animated slide they only looked at.
-  test.fail(true, 'Opening an animated slide rewrites its other fields.');
   expect(head).toBe(original.slice(0, original.indexOf('animations:')));
 });
 

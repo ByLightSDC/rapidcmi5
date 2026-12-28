@@ -11,6 +11,9 @@ import {
 } from '@rapid-cmi5/cmi5-build-common';
 import { join as joinPosix, relative as relativePosix } from 'path/posix';
 import path from 'path';
+import { pipeline } from 'stream/promises';
+import { codeOf, ifThere } from '../fileSystem/onDisk';
+import { replaceWithCopy } from '../fileSystem/replace';
 import { isTemporaryFile } from '../fileSystem/temporaryFiles';
 import { assertLinksCanBeCopied } from './courseLinks';
 
@@ -59,6 +62,63 @@ const fsOps: FsOperations = {
     await fs.promises.mkdir(path, options);
   },
 };
+
+/**
+ * Packs a folder into a new zip file and settles once that file is closed. A
+ * failure removes the file, and a file that was already there is left alone.
+ */
+async function packFolder(folder: string, zipPath: string) {
+  const file = await fs.promises.open(zipPath, 'wx');
+  try {
+    const archive = archiver('zip', { zlib: { level: 9 } });
+    // The archive can report more errors after the first one, which has already
+    // ended the pipeline. Without a listener they would stop the app.
+    archive.on('error', () => archive.abort());
+    // A warning means that a file is missing from the package.
+    archive.on('warning', (error) => archive.destroy(error));
+    const written = pipeline(archive, file.createWriteStream());
+    archive.directory(folder, false);
+    await Promise.all([written, archive.finalize()]);
+  } catch (error) {
+    // Windows cannot remove a file that is still open.
+    await file
+      .close()
+      .finally(() => fs.promises.rm(zipPath, { force: true }))
+      .catch((err) => {
+        console.warn('Failed to remove the unfinished package', err);
+      });
+    throw error;
+  }
+}
+
+/**
+ * Copies a finished package to the place the author chose. A package that is
+ * already there keeps its bytes until the new one is complete. A failure after
+ * that leaves the new one, because another save can have followed.
+ */
+export async function savePackage(packagePath: string, chosenPath: string) {
+  await fs.promises.mkdir(path.dirname(chosenPath), { recursive: true });
+  // A link at the chosen place keeps leading to the file that is replaced.
+  const target =
+    (await ifThere(fs.promises.realpath(chosenPath))) ?? chosenPath;
+  let isInPlace = false;
+  try {
+    await replaceWithCopy(packagePath, target, {
+      onDiskLimit: (limit) =>
+        console.warn(`The disk of the package does not support: ${limit}`),
+      onPlaced: () => {
+        isInPlace = true;
+      },
+    });
+  } catch (error) {
+    if (!isInPlace) throw error;
+    console.warn('Could not have the disk store the new package', error);
+    const code = codeOf(error);
+    throw new Error(
+      `The new package "${path.basename(target)}" is in place, but the disk did not confirm that it is stored${code && ` (${code})`}. Export it again to be sure.`,
+    );
+  }
+}
 
 export class cmi5Builder {
   public async buildZip(
@@ -118,30 +178,10 @@ export class cmi5Builder {
       await fs.promises.writeFile(cmi5Path, cmi5Xml.trim(), 'utf-8');
 
       try {
-        const archive = archiver('zip', { zlib: { level: 9 } });
-
         await fs.promises.mkdir(path.dirname(outPath), {
           recursive: true,
         });
-
-        const output = fs.createWriteStream(outPath);
-        archive.pipe(output);
-
-        archive.directory(buildPath, false);
-
-        archive.on('warning', function (err: any) {
-          if (err.code === 'ENOENT') {
-            console.warn('Warning ', err);
-          } else {
-            throw err;
-          }
-        });
-
-        archive.on('error', function (err: any) {
-          throw err;
-        });
-
-        await archive.finalize();
+        await packFolder(buildPath, outPath);
         return { tempPath: outPath, courseData, warnings };
       } catch (err: any) {
         console.error('Failed to return archive', err);

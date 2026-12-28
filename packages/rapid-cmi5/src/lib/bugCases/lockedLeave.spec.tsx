@@ -147,8 +147,10 @@ function Probe() {
 const editor = () => store.getState().courseBuilder;
 const field = () => screen.getByLabelText<HTMLTextAreaElement>('slide');
 const saved = (course: string) => disk.readFileSync(slide(course), 'utf8');
-const type = (text: string) =>
+const type = (text: string) => {
+  fireEvent.keyDown(field());
   fireEvent.change(field(), { target: { value: text } });
+};
 
 beforeEach(async () => {
   jest.mocked(saveAs).mockClear();

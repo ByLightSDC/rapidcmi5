@@ -22,6 +22,13 @@ import {
   SlideStatus,
 } from '../types/CourseAUProgress';
 import { SlideChangedStatus } from '../types/SlideState';
+import {
+  acceptedResult,
+  acceptedToStore,
+  isAccepted,
+  isNeededPassHeldBack,
+  restoreAcceptedResult,
+} from './AcceptedResult';
 import { getActivityStatus, getActivityStatusKey } from './ActivityStatusKey';
 
 type ActivityMetadataMap = Record<string, SlideActivityMetadata>;
@@ -361,7 +368,9 @@ export function calculateProgressPercentage(
     progress,
   );
   if (!total) return 0;
-  if (done === total || sessionProgress === 100) return 100;
+  if (done === total || sessionProgress === 100 || acceptedResult().passed) {
+    return 100;
+  }
 
   return Math.min(
     99,
@@ -430,10 +439,20 @@ export function getFirstIncompleteSlideIndex(
 export function isAUCompletedCheck(
   courseAUProgress: CourseAUProgress,
 ): boolean {
-  return isAUCompletedByMoveOn(courseAUProgress);
+  return (
+    isAccepted('auCompleted', courseAUProgress.courseStructure.moveOn) ||
+    isAUCompletedByMoveOn(courseAUProgress)
+  );
 }
 
 export function isAUPassed(courseAUProgress: CourseAUProgress): boolean {
+  return (
+    isAccepted('auPassed', courseAUProgress.courseStructure.moveOn) ||
+    isAUPassedByMoveOn(courseAUProgress)
+  );
+}
+
+function isAUPassedByMoveOn(courseAUProgress: CourseAUProgress): boolean {
   const moveOn = courseAUProgress.courseStructure.moveOn || DEFAULT_MOVE_ON;
   const { allCompleted, allPassed } = getAllSlidesStatus(courseAUProgress);
 
@@ -651,6 +670,9 @@ function mergeActivityStatus(
     : { ...session, ...stored, slideIndex: session.slideIndex };
 }
 
+/** The session maximum is kept outside the saved progress. */
+export type SessionAU = CourseAUProgress & { sessionProgress?: number };
+
 /** Merging the same stored record again leaves the progress unchanged. */
 export function mergeRestoredProgress(
   currentProgress: CourseAUProgress,
@@ -666,7 +688,7 @@ export function mergeRestoredProgress(
       !current.activityStatus[key] &&
       key.startsWith(getActivityStatusKey(status.slideGuid, '')),
   );
-  const merged: CourseAUProgress = {
+  const merged: SessionAU = {
     ...currentProgress,
     progress: {
       ...current,
@@ -705,7 +727,19 @@ export function mergeRestoredProgress(
       merged.progress,
     ).total;
   }
-  merged.progress.auProgress = calculateProgressPercentage(merged);
+  // A finished unit stays at 100% when content is added, unless the learner still
+  // needs a pass that was held back. Only a result that the LMS accepted shows that
+  // the unit was finished, because older players could store 100% before that.
+  const { passed, completed } = acceptedResult();
+  const staysFinished =
+    saved.auProgress === 100 &&
+    !!(passed || completed) &&
+    !isNeededPassHeldBack(merged.courseStructure.moveOn);
+  if (staysFinished) merged.sessionProgress = 100;
+  merged.progress.auProgress = calculateProgressPercentage(
+    merged,
+    staysFinished ? 100 : 0,
+  );
   merged.progress.auCompleted = isAUCompletedCheck(merged);
   merged.progress.auPassed = isAUPassed(merged);
   return merged;
@@ -979,18 +1013,31 @@ async function writeProgressDocument(
   const latestProgress =
     load.store?.getState().au.courseAUProgress ?? givenProgress;
   const { actor, activityId } = cmi5Instance.getLaunchParameters();
+  const accepted = acceptedToStore();
+  // The stored flags say what the slides show. What the LMS accepted is stored
+  // beside them, because it does not count for another enrolment or for every
+  // rule, and the unit can then still need the result.
+  const { auCompleted, auPassed } = latestProgress.progress;
+  const progress = {
+    ...latestProgress.progress,
+    auCompleted: auCompleted && isAUCompletedByMoveOn(latestProgress),
+    auPassed: auPassed && isAUPassedByMoveOn(latestProgress),
+  };
   try {
     const write = xapi.createState({
       agent: actor,
       activityId,
       stateId: getCourseProgressStateId(activityId),
       state: {
-        progress: latestProgress.progress,
+        progress,
         lastUpdated: latestProgress.lastUpdated,
         version: latestProgress.version,
+        ...accepted,
       },
     });
-    saveLine.trackSave(write, JSON.stringify(latestProgress.progress));
+    // The learner reads about completion and scores, so the accepted results do
+    // not make this save differ from an older one with the same progress.
+    saveLine.trackSave(write, JSON.stringify(progress));
     await write;
   } catch (error) {
     logger.error(
@@ -1132,6 +1179,7 @@ async function readStoredProgress(
   if (!isProgressRecord(data, load.slideGuids)) {
     throw new Error('The LRS response is not a course progress record');
   }
+  if (load === currentLoad) restoreAcceptedResult(data);
   return data;
 }
 

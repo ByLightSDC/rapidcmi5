@@ -1,4 +1,4 @@
-import { ThemeProvider } from '@mui/material/styles';
+import { Theme, ThemeProvider } from '@mui/material/styles';
 import { cleanup, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 
@@ -8,7 +8,6 @@ import {
   type UnitVisit,
 } from '../../delivery/testSupport/unitVisit';
 import { store } from '../../redux/store';
-import { playerLightTheme } from '../../styles/playerTheme';
 import ExitSlide from '../ExitSlide';
 import { SaveStatusAboveList } from '../SaveStatus';
 import LessonToolbar from './LessonToolbar';
@@ -28,6 +27,11 @@ jest.mock('@rapid-cmi5/ui', () => {
     themeColor: () => 'light',
   };
 });
+
+// The course themes are not part of the public entry, so they come from their file.
+const { courseLightTheme } = jest.requireActual<{ courseLightTheme: Theme }>(
+  '../../../../../../packages/ui/src/lib/styles/theme/courseThemes',
+);
 
 const savedAgain =
   'Saved again: your completion and scores are saved. You may have to enter your answers again.';
@@ -53,7 +57,7 @@ function openToolbar(options?: Parameters<typeof startVisit>[0]) {
   visit = startVisit(options);
   render(
     <Provider store={store}>
-      <ThemeProvider theme={playerLightTheme}>
+      <ThemeProvider theme={courseLightTheme}>
         <LessonToolbar
           isMenuDrawerOpen={false}
           isSplitPanelShown={false}
@@ -206,7 +210,7 @@ it('tells that earlier progress is not loaded, until it is', async () => {
 it('repeats the notice above the slide list for the eye only', async () => {
   openToolbar();
   render(
-    <ThemeProvider theme={playerLightTheme}>
+    <ThemeProvider theme={courseLightTheme}>
       <SaveStatusAboveList />
     </ThemeProvider>,
   );
