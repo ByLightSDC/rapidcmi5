@@ -73,6 +73,20 @@ a:where(:visited) {
   text-align: start;
 }
 
+/* The headings that an author types do not read the course theme, so they get its
+   letter spacing here. The player's rc5-styles.css sets the same values. */
+.mdxeditor-root-contenteditable h1 {
+  letter-spacing: -0.048em;
+}
+
+.mdxeditor-root-contenteditable h2,
+.mdxeditor-root-contenteditable h3,
+.mdxeditor-root-contenteditable h4,
+.mdxeditor-root-contenteditable h5,
+.mdxeditor-root-contenteditable h6 {
+  letter-spacing: -0.035em;
+}
+
 /* The link colour is close to the text colour in dark mode, so links in a slide are
    underlined, as they are in the player. */
 .mdxeditor-root-contenteditable a {

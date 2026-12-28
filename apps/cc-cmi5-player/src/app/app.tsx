@@ -8,7 +8,6 @@ import {
   CoursePresentationProvider,
   themeColor,
 } from '@rapid-cmi5/ui';
-import { playerDarkTheme, playerLightTheme } from './styles/playerTheme';
 import { useSelector } from 'react-redux';
 import { alpha, GlobalStyles, Theme } from '@mui/material';
 import { courseDataSel, orgThemeSel } from './redux/auReducer';
@@ -47,8 +46,6 @@ export function App() {
   return (
     <CoursePresentationProvider
       themeMode={themeMode}
-      baseDarkTheme={playerDarkTheme}
-      baseLightTheme={playerLightTheme}
       orgTheme={orgTheme}
       courseTheme={courseData?.courseTheme}
     >
