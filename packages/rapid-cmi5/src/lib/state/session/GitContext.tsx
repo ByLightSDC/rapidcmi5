@@ -11,7 +11,7 @@ import {
 import { Buffer } from 'buffer';
 
 import { dirname, join } from 'path-browserify';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector, useStore } from 'react-redux';
 import {
   CourseData,
   DirMeta,
@@ -402,6 +402,7 @@ export const GitContextProvider = (props: tProviderProps) => {
   const isElectron = gitFs.isElectron;
 
   const dispatch = useDispatch<AppDispatch>();
+  const store = useStore<RootState>();
   const displayToaster = useToaster();
   const viewMode = useSelector(currentViewMode);
 
@@ -487,6 +488,7 @@ export const GitContextProvider = (props: tProviderProps) => {
 
   const {
     assertCourseCanBeReplaced,
+    updateFile,
     loadCourse,
     isCourseInEditor,
     handleAutoSelectCourse,
@@ -1017,6 +1019,8 @@ export const GitContextProvider = (props: tProviderProps) => {
 
   const handleNavToFile = async (filePath: string) => {
     const r = getRepoAccess(repoAccessObject);
+    dispatch(setFileContent({ content: null, type: null }));
+    dispatch(setSelectedFile(filePath));
     dispatch(changeViewMode(ViewModeEnum.CodeEditor));
     const fileContent = await gitFs
       .getFileContent(r, filePath)
@@ -1026,9 +1030,16 @@ export const GitContextProvider = (props: tProviderProps) => {
           severity: 'error',
         });
       });
+    const { repoManager, courseBuilder } = store.getState();
+    if (
+      courseBuilder.viewMode !== ViewModeEnum.CodeEditor ||
+      repoManager.repoAccessObject !== r ||
+      repoManager.fileState.selectedFile !== filePath ||
+      repoManager.fileState.fileType
+    )
+      return;
     if (fileContent) {
       dispatch(setFileContent(fileContent));
-      dispatch(setSelectedFile(filePath));
       dispatch(setLastSelectedPath(filePath));
     }
   };
@@ -1093,10 +1104,24 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleUpdateFile = async (filePath: string, data: string) => {
     const r = getRepoAccess(repoAccessObject);
 
-    await gitFs.updateFile(r, filePath, data);
-    await resolveFile(r, filePath);
+    const refresh = async () => {
+      try {
+        await resolveFile(r, filePath);
+      } finally {
+        await dispatch(recalculateFileTree(r));
+      }
+    };
 
-    await dispatch(recalculateFileTree(r));
+    try {
+      await updateFile(r, filePath, data);
+    } catch (error) {
+      // The file can be on disk even when Designer cannot read the course.
+      await refresh().catch((refreshError) =>
+        debugLogError(`Could not refresh after the file save: ${refreshError}`),
+      );
+      throw error;
+    }
+    await refresh();
   };
 
   const handleDeleteFile = async (filePath: string, isDir: boolean) => {

@@ -10,6 +10,8 @@ import {
 } from '../../../../../state/store/repoManagerReducer';
 import { RootState, AppDispatch } from '../../../../../state/store/store';
 import { useAskBeforeUnload } from '../../../../../services/storage/useAskBeforeUnload';
+import { courseReadError } from '../../../../../state/store/courseBuilderReducer';
+import { useFileStep } from '../../../../../app/leaveStep';
 import { registerUnsavedText } from '../../../../../services/storage/unsavedText';
 import { ButtonModalCancelUi } from '@rapid-cmi5/ui';
 
@@ -27,6 +29,11 @@ export default function ViewFile() {
     (state: RootState) => state.repoManager,
   );
 
+  if (!fileState.selectedFile || !fileState.fileType) return null;
+  return <OpenFile key={fileState.selectedFile} fileState={fileState} />;
+}
+
+function OpenFile({ fileState }: Pick<RepoState, 'fileState'>) {
   const { handleUpdateFile } = useContext(GitContext);
 
   const dispatch = useDispatch<AppDispatch>();
@@ -35,8 +42,13 @@ export default function ViewFile() {
     theme.palette.mode === 'light' ? 'light' : 'vs-dark',
   );
 
-  const [editorContent, setEditorContent] = useState<string>('');
-  const [isSavable, setIsSaveable] = useState<boolean>(false);
+  const ask = useFileStep();
+  const readError = useSelector(courseReadError);
+  const { selectedFile, fileContent, fileType } = fileState;
+  const [draft, setDraft] = useState<string>();
+  const saved = typeof fileContent === 'string' ? fileContent : '';
+  const editorContent = draft ?? saved;
+  const isSavable = draft !== undefined;
   const [numberOfErrors, setNumberOfErrors] = useState(0);
   const [monacoRef, setMonacoRef] = useState<typeof monaco | null>(null);
   const [editorRef, setEditorRef] =
@@ -66,13 +78,9 @@ export default function ViewFile() {
   const decorationsRef =
     useRef<monaco.editor.IEditorDecorationsCollection | null>(null);
 
-  /**
-   * updates editor file display when content changes
-   */
   useEffect(() => {
-    setEditorContent(fileState.fileContent as string);
-    validateEditorContent(fileState.fileContent as string);
-  }, [fileState.fileContent, validateEditorContent]);
+    validateEditorContent(editorContent);
+  }, [editorContent, validateEditorContent]);
 
   /**
    * UE sets mdx theme when MUI theme changes
@@ -80,10 +88,6 @@ export default function ViewFile() {
   useEffect(() => {
     setMonacoEditorTheme(theme.palette.mode === 'light' ? 'light' : 'vs-dark');
   }, [theme]);
-
-  useEffect(() => {
-    setIsSaveable(false);
-  }, [fileState.selectedFile]);
 
   useEffect(() => {
     if (!editorRef) return;
@@ -118,57 +122,37 @@ export default function ViewFile() {
     decorationsRef.current?.set(decos);
   }, [editorRef, editorContent]);
 
-  const { selectedFile } = fileState;
-  useAskBeforeUnload(Boolean(selectedFile) && isSavable);
+  useAskBeforeUnload(isSavable);
   useEffect(() => {
-    if (!selectedFile) return undefined;
+    if (!selectedFile || !fileType || fileType === 'image') return;
     return registerUnsavedText({
       isUnsaved: () => isSavable,
       texts: () => [{ name: selectedFile, text: editorContent, isOpen: true }],
+      file: {
+        savedMessage: editorContent === saved ? readError : undefined,
+        discard: () => setDraft(undefined),
+        save: async () => {
+          await handleUpdateFile(selectedFile, editorContent);
+          setDraft((current) =>
+            current === editorContent ? undefined : current,
+          );
+        },
+      },
     });
-  }, [editorContent, isSavable, selectedFile]);
-
-  const handleSave = async () => {
-    if (!fileState.selectedFile) {
-      console.error('No selected file for save. Not a user error.');
-      return;
-    }
-
-    try {
-      dispatch(
-        setFileContent({
-          content: editorContent,
-          type: fileState.fileType as string,
-        }),
-      );
-
-      await handleUpdateFile(fileState.selectedFile, editorContent);
-
-      setIsSaveable(false);
-    } catch (error) {
-      console.error('Error saving file:', error);
-      alert('Error saving file. Check console for details.');
-    }
-  };
+  }, [
+    editorContent,
+    fileType,
+    handleUpdateFile,
+    isSavable,
+    readError,
+    saved,
+    selectedFile,
+  ]);
 
   const handleCancel = async () => {
-    if (!fileState.selectedFile) {
-      console.error('No selected file for save. Not a user error.');
-      return;
-    }
-
-    try {
-      dispatch(
-        setFileContent({
-          content: null,
-          type: null,
-        }),
-      );
-      dispatch(setSelectedFile(null));
-    } catch (error) {
-      console.error('Error saving file:', error);
-      alert('Error saving file. Check console for details.');
-    }
+    if (!(await ask('navigate'))) return;
+    dispatch(setFileContent({ content: null, type: null }));
+    dispatch(setSelectedFile(null));
   };
 
   const fileExtensionToLanguageMap: Record<string, string> = {
@@ -237,7 +221,10 @@ export default function ViewFile() {
                 <ButtonModalCancelUi onClick={handleCancel}>
                   Close
                 </ButtonModalCancelUi>
-                <ButtonModalCancelUi disabled={!isSavable} onClick={handleSave}>
+                <ButtonModalCancelUi
+                  disabled={!isSavable}
+                  onClick={() => ask('save')}
+                >
                   Save
                 </ButtonModalCancelUi>
               </Stack>
@@ -254,10 +241,7 @@ export default function ViewFile() {
               }}
               onChange={(newContent: string | undefined) => {
                 const content = newContent ?? '';
-                setEditorContent(content);
-                setIsSaveable(true);
-
-                validateEditorContent(content);
+                setDraft(content === saved ? undefined : content);
               }}
             />
           </Box>

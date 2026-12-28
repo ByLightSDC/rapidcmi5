@@ -15,6 +15,11 @@ export interface UnsavedTextSource {
   isUnsaved: () => boolean;
   /** The text of the open document and of every other changed one. */
   texts: () => UnsavedText[];
+  file?: {
+    save: () => Promise<void>;
+    discard: () => void;
+    savedMessage?: string;
+  };
 }
 
 const sources = new Set<UnsavedTextSource>();
@@ -28,6 +33,9 @@ export function registerUnsavedText(source: UnsavedTextSource): () => void {
 
 export const hasUnsavedText = () =>
   [...sources].some((source) => source.isUnsaved());
+
+export const unsavedFile = () =>
+  [...sources].find((source) => source.file && source.isUnsaved())?.file;
 
 const readTexts = () => [...sources].flatMap((source) => source.texts());
 

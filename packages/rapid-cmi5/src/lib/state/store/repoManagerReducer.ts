@@ -10,6 +10,7 @@ import {
   initFileState,
   RepoAccessObject,
 } from '../../services/storage/repository';
+import { unsavedFile } from '../../services/storage/unsavedText';
 import { getFsInstance } from '../../services/storage/gitFsInstance';
 import { resetPersistance } from '@rapid-cmi5/ui';
 import { slugifyPath } from '../../services/course/useCourseOperationsUtils';
@@ -167,13 +168,15 @@ export const repoManagerSlice = createSlice({
   },
 });
 
-export const recalculateFileTree = createAsyncThunk(
+export const recalculateFileTree = createAsyncThunk.withTypes<{
+  state: { repoManager: RepoState };
+}>()(
   'repoManager/recalculateFileTree',
   async (r: RepoAccessObject, { dispatch, getState, rejectWithValue }) => {
     try {
       const gitFs = getFsInstance();
 
-      const state = getState() as RootState;
+      const state = getState();
       const selectedFile = state.repoManager.fileState.selectedFile;
 
       const fileTree = await renderTree(r);
@@ -181,6 +184,13 @@ export const recalculateFileTree = createAsyncThunk(
       // a git pull, git stash, or git pop
       if (selectedFile) {
         const fileContent = await gitFs.getFileContent(r, selectedFile);
+        const current = getState().repoManager;
+        if (
+          current.repoAccessObject !== state.repoManager.repoAccessObject ||
+          current.fileState.selectedFile !== selectedFile ||
+          unsavedFile()
+        )
+          return fileTree;
         if (fileContent) {
           dispatch(setFileContent(fileContent));
         } else {

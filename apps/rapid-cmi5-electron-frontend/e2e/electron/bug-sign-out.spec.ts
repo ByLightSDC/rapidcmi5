@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import {
   test,
   expect,
@@ -11,7 +12,9 @@ import {
   closeTestApp,
   electronTestArgs,
   electronTestEnv,
+  openSaveModal,
   selectFirstTreeNodeInDesigner,
+  uncheckAutoCommit,
   waitForModalToClose,
 } from '../e2e-utils.';
 
@@ -23,18 +26,32 @@ const typed = 'Typed before signing out';
 
 let electronApp: ElectronApplication | undefined;
 
-/** Signs a made up author in once. A later sign-in ends as if it was closed. */
-async function stubSignIn(app: ElectronApplication): Promise<void> {
-  await app.evaluate(({ ipcMain }) => {
+/**
+ * Signs a made up author in once. A later sign-in ends as if it was closed,
+ * unless the case renews it. The app then asks for a new token a few seconds
+ * after it got the last one, and waits until the case answers.
+ */
+async function stubSignIn(
+  app: ElectronApplication,
+  renews: boolean,
+): Promise<void> {
+  await app.evaluate(({ ipcMain }, renews) => {
     const encode = (part: object) =>
       Buffer.from(JSON.stringify(part)).toString('base64');
-    const inAnHour = Math.floor(Date.now() / 1000) + 3600;
-    const unsigned = [
-      encode({ alg: 'none' }),
-      encode({ name: 'Test Author', exp: inAnHour }),
-      '',
-    ].join('.');
+    // The app renews a token one minute before it ends.
+    const lifetime = renews ? 63 : 3600;
+    const newToken = () =>
+      [
+        encode({ alg: 'none' }),
+        encode({
+          sub: 'test-author',
+          name: 'Test Author',
+          exp: Math.floor(Date.now() / 1000) + lifetime,
+        }),
+        '',
+      ].join('.');
     let signedInBefore = false;
+    let renewals = 0;
 
     for (const channel of ['getSSOConfig', 'loginSSO', 'logoutSSO']) {
       ipcMain.removeHandler(`userSettingsApi:${channel}`);
@@ -44,12 +61,32 @@ async function stubSignIn(app: ElectronApplication): Promise<void> {
     }));
     ipcMain.handle('userSettingsApi:loginSSO', () => {
       if (signedInBefore) {
-        throw new Error('Login cancelled');
+        if (!renews) throw new Error('Login cancelled');
+        renewals += 1;
+        process.env['TEST_RENEWALS'] = String(renewals);
+        return new Promise((resolve) => {
+          ipcMain.once('test:renew', () =>
+            resolve({ access_token: newToken() }),
+          );
+        });
       }
       signedInBefore = true;
-      return { access_token: unsigned };
+      return { access_token: newToken() };
     });
     ipcMain.handle('userSettingsApi:logoutSSO', () => undefined);
+  }, renews);
+}
+
+/** Counts how often the app has asked for a new token. */
+async function renewals(): Promise<number> {
+  const count = await electronApp?.evaluate(() => process.env['TEST_RENEWALS']);
+  return Number(count ?? 0);
+}
+
+/** Gives the app the new token that it is waiting for. */
+async function answerRenewal(): Promise<void> {
+  await electronApp?.evaluate(({ ipcMain }) => {
+    ipcMain.emit('test:renew');
   });
 }
 
@@ -62,7 +99,7 @@ function settingsMenu(window: Page) {
 }
 
 /** Opens the app with an author signed in and an edit that is not saved. */
-async function openWithUnsavedEdit(): Promise<Page> {
+async function openWithUnsavedEdit({ renews = false } = {}): Promise<Page> {
   electronApp = await electron.launch({
     // The profile is thrown away, so the settings of this computer stay as they are.
     args: [
@@ -72,7 +109,7 @@ async function openWithUnsavedEdit(): Promise<Page> {
     env: electronTestEnv(),
   });
   const window = await electronApp.firstWindow();
-  await stubSignIn(electronApp);
+  await stubSignIn(electronApp, renews);
   // The app asks for the session when it loads, so it loads again with the stub.
   await window.reload();
   // The closed settings menu stays in the page and offers Logout once signed in.
@@ -120,22 +157,74 @@ test('cancelling Clear Data while signed in keeps an unsaved edit', async () => 
   expect(await slideEditor(window).allInnerTexts()).toEqual(before);
 });
 
-test('cancelling Logout keeps an unsaved edit', async () => {
+/** Saves the open course and reads the slide from the disk. */
+async function saveAndReadSlide(window: Page): Promise<string> {
+  await openSaveModal(window);
+  await uncheckAutoCommit(window);
+  await clickModalButton(window, 'Save');
+  await waitForModalToClose(window);
+  const lesson = 'e2e-sign-out/introduction/introduction';
+  return readFile(
+    test
+      .info()
+      .outputPath(`profile/RapidCMI5Test/localFileSystem/${lesson}/slide-1.md`),
+    'utf8',
+  );
+}
+
+test('signing out keeps an unsaved edit, which can then be saved', async () => {
   const window = await openWithUnsavedEdit();
   const before = await slideEditor(window).allInnerTexts();
   expect(before).toHaveLength(1);
 
   await chooseSetting(window, 'Logout');
-  // Logout either asks about the edit or returns to the start page at once.
-  const question = window.getByRole('dialog');
-  const startPage = window.getByTestId('create-repo-button');
-  await expect(question.or(startPage).first()).toBeVisible();
-  if (await question.isVisible()) {
-    await cancelQuestion(window);
-  }
-  const after = await slideEditor(window).allInnerTexts();
+  await expect(settingsMenu(window).getByText('Login')).toBeAttached();
 
-  // Logout closes the project without a question, so the author loses the edit.
-  test.fail(true, 'Logout discards an unsaved edit without asking.');
-  expect(after).toEqual(before);
+  expect(await slideEditor(window).allInnerTexts()).toEqual(before);
+  expect(await saveAndReadSlide(window)).toContain(typed);
+});
+
+test('a renewed sign-in keeps an unsaved edit', async () => {
+  const window = await openWithUnsavedEdit({ renews: true });
+  const before = await slideEditor(window).allInnerTexts();
+  expect(before).toHaveLength(1);
+
+  // The app asks for the next token only after it has taken over this one.
+  await expect.poll(renewals).toBe(1);
+  await answerRenewal();
+  await expect.poll(renewals).toBe(2);
+
+  await expect(settingsMenu(window).getByText('Logout')).toBeAttached();
+  expect(await slideEditor(window).allInnerTexts()).toEqual(before);
+});
+
+test('other service addresses keep an unsaved edit', async () => {
+  const window = await openWithUnsavedEdit();
+  const before = await slideEditor(window).allInnerTexts();
+  expect(before).toHaveLength(1);
+
+  await chooseSetting(window, 'SSO Config');
+  const form = window.getByRole('dialog');
+  await form.locator('input[type="file"]').setInputFiles({
+    name: 'addresses.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(
+      JSON.stringify({
+        ssoEnabled: true,
+        keycloakUrl: 'https://sign-in.example.com/',
+        keycloakRealm: 'example',
+        keycloakClientId: 'example',
+        redirectUrl: 'https://app.example.com/callback',
+        rangeRestApiUrl: 'https://range.example.com',
+        quizBankApiUrl: 'https://questions.example.com',
+      }),
+    ),
+  });
+  await expect(form.locator('[name="rangeRestApiUrl"]')).toHaveValue(
+    'https://range.example.com',
+  );
+  await clickModalButton(window, 'Save');
+  await waitForModalToClose(window);
+
+  expect(await slideEditor(window).allInnerTexts()).toEqual(before);
 });
