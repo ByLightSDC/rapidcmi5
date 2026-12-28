@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import {
   MoveOnCriteriaEnum,
   QuestionGrading,
@@ -82,7 +88,8 @@ class Learner {
         content={this.content}
       />,
     ).unmount;
-    await screen.findByText(/^Q \d+ \/ \d+$/);
+    // The choices are drawn a moment after the heading of their question.
+    await waitFor(() => expectWholeQuestion(this.content.questions));
   }
 
   leave() {
@@ -121,6 +128,29 @@ const canSubmit = () =>
   !screen.getByRole('button', { name: 'Submit' }).hasAttribute('disabled');
 const press = (name: string) =>
   fireEvent.click(screen.getByRole('button', { name }));
+
+/** Fails until the question on the page has what a learner answers it with. */
+const expectWholeQuestion = (questions: QuizQuestion[]) => {
+  const number = Number(place()?.split(' ')[1]);
+  const { type: kind, typeAttributes } = questions[number - 1];
+  switch (kind) {
+    case QuestionResponse.MultipleChoice:
+    case QuestionResponse.SelectAll:
+      typeAttributes?.options?.forEach(({ text }) => screen.getByText(text));
+      break;
+    case QuestionResponse.TrueFalse:
+      screen.getByText('True');
+      screen.getByText('False');
+      break;
+    case QuestionResponse.Matching:
+      expect(screen.getAllByRole('combobox')).toHaveLength(
+        typeAttributes?.matching?.length ?? 0,
+      );
+      break;
+    default:
+      screen.getByPlaceholderText('Your Answer...');
+  }
+};
 
 describe('a quiz that is opened again partway through', () => {
   it('counts the answers given before and can be submitted after the last one', async () => {
