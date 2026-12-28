@@ -3,7 +3,7 @@ import Button, { type ButtonProps } from '@mui/material/Button';
 import Tooltip from '@mui/material/Tooltip';
 
 /** The brand draws interface icons at 20 pixels, and 16 beside a text. */
-export const iconSize = 20;
+const iconSize = 20;
 export const smallIconSize = 16;
 
 export type LabIcon = ComponentType<{ size?: number | string }>;

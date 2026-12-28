@@ -58,7 +58,9 @@ const region = () => screen.getByRole('region', { name: / console$/ });
 
 /** The names of the buttons above the machine bar, in their order. */
 const headerButtons = () =>
-  within(screen.getByRole('heading', { level: 2 }).parentElement as HTMLElement)
+  within(
+    screen.getByRole('heading', { level: 2 }).parentElement ?? document.body,
+  )
     .getAllByRole('button')
     .map((one) => one.getAttribute('aria-label') ?? one.textContent);
 
