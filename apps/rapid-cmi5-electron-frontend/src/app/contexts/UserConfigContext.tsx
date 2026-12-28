@@ -10,12 +10,14 @@ import {
 import { detectIsElectron } from '../utils/appType';
 import {
   checkGitAccount,
+  serverOf,
   type GitAccount,
   type GitUserConfig,
   type SavedGitAccounts,
   type SaveSSOResult,
   type SSOConfig,
 } from '@rapid-cmi5/cmi5-build-common';
+import { forgetTypedAccountFor } from '@rapid-cmi5/react-editor';
 import { config } from '@rapid-cmi5/ui';
 
 export interface CertInfo {
@@ -145,6 +147,12 @@ function readWebAuthor(): GitUserConfig {
   }
 }
 
+/** What the author chose in Settings replaces what was typed for a server. */
+function forgetTyped(server: string) {
+  const origin = serverOf(server);
+  if (origin) forgetTypedAccountFor(origin);
+}
+
 const settingNames: SettingName[] = [
   'gitUser',
   'gitAccounts',
@@ -247,11 +255,13 @@ export default function UserConfig({ children }: UserConfigProps) {
     async (account: GitAccount) => {
       if (isElectron) {
         const next = await window.userSettingsApi.saveGitAccount(account);
+        forgetTyped(account.origin);
         saved('gitAccounts', () => setGitAccountsState(next));
         return;
       }
       const checked = checkGitAccount(account);
       if ('problems' in checked) throw new Error('This sign-in is not valid.');
+      forgetTyped(account.origin);
       setGitAccountsState((before) => ({
         ...before,
         accounts: [
@@ -268,6 +278,7 @@ export default function UserConfig({ children }: UserConfigProps) {
   const bindGitAccount = useCallback(
     async (server: string) => {
       const next = await window.userSettingsApi.bindGitAccount(server);
+      forgetTyped(server);
       saved('gitAccounts', () => setGitAccountsState(next));
     },
     [saved],
@@ -277,9 +288,11 @@ export default function UserConfig({ children }: UserConfigProps) {
     async (origin: string | null) => {
       if (isElectron) {
         const next = await window.userSettingsApi.removeGitAccount(origin);
+        if (origin) forgetTyped(origin);
         saved('gitAccounts', () => setGitAccountsState(next));
         return;
       }
+      if (origin) forgetTyped(origin);
       setGitAccountsState((before) => ({
         ...before,
         accounts: before.accounts.filter(

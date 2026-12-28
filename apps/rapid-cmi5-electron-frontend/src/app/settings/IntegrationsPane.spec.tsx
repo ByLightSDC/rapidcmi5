@@ -69,13 +69,14 @@ const typedAccounts = jest.requireActual<{
     repoPassword: string;
   }) => (remoteUrl: string) => void;
   typedAccountFor: (origin: string) => unknown;
+  forgetTypedAccounts: () => void;
 }>('../../../../../packages/rapid-cmi5/src/lib/services/git/typedAccounts');
 const typedFor = 'https://git.example.com';
-const typeAccount = () =>
+const typeAccount = (origin = typedFor) =>
   typedAccounts.holdTypedAccount({
     repoUsername: 'ada',
     repoPassword: 'typed',
-  })(`${typedFor}/course.git`);
+  })(`${origin}/course.git`);
 
 const authorKey = 'rapidcmi5.gitUser';
 const author: GitUserConfig = {
@@ -419,6 +420,63 @@ describe('the commit author', () => {
         await screen.findByText(/its author was not saved for the next one/),
       ).toBeInTheDocument();
     });
+  });
+});
+
+describe('a sign-in that was typed for a Git action', () => {
+  const other = 'https://other.example.com';
+  const isHeld = (origin = typedFor) => !!typedAccounts.typedAccountFor(origin);
+  beforeEach(() => {
+    typeAccount();
+    typeAccount(other);
+  });
+  afterEach(() => typedAccounts.forgetTypedAccounts());
+
+  it.each(['web', 'desktop'])(
+    'is forgotten on the %s when its server gets a token, and stays so without it',
+    async (kind) => {
+      if (kind === 'desktop') createDesktop();
+      await start();
+      await addAccount();
+      await dialogGone('Add Git account');
+      await press(`Remove token for ${typedFor}`);
+      expect(host().userAuth?.gitAccounts).toEqual([]);
+      expect(isHeld()).toBe(false);
+      expect(isHeld(other)).toBe(true);
+    },
+  );
+
+  it.each(['web', 'desktop'])(
+    'is forgotten on the %s when the token of its server is removed',
+    async (kind) => {
+      if (kind === 'desktop') createDesktop();
+      await start();
+      await addAccount();
+      await dialogGone('Add Git account');
+      typeAccount();
+      await press(`Remove token for ${typedFor}`);
+      expect(isHeld()).toBe(false);
+      expect(isHeld(other)).toBe(true);
+    },
+  );
+
+  it('is forgotten when an earlier token gets its server', async () => {
+    createDesktop().data.hasOld = true;
+    await start();
+    await press('Choose server');
+    enter('Server address', `${typedFor}/team/course.git`);
+    await press('Save');
+    await dialogGone('Choose server');
+    await press(`Remove token for ${typedFor}`);
+    expect(isHeld()).toBe(false);
+    expect(isHeld(other)).toBe(true);
+  });
+
+  it('stays when the token was not stored', async () => {
+    createDesktop().api.saveGitAccount.mockRejectedValue(new Error('EACCES'));
+    await start();
+    await addAccount();
+    expect(isHeld()).toBe(true);
   });
 });
 

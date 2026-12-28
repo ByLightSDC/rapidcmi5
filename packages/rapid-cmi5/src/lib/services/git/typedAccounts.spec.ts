@@ -1,6 +1,10 @@
 import type { GitAccount } from '@rapid-cmi5/cmi5-build-common';
 import { accountForRemote } from './savedAccounts';
-import { forgetTypedAccounts, holdTypedAccount } from './typedAccounts';
+import {
+  forgetTypedAccountFor,
+  forgetTypedAccounts,
+  holdTypedAccount,
+} from './typedAccounts';
 
 const course = 'https://git.example.com/team/course.git';
 const origin = 'https://git.example.com';
@@ -95,4 +99,33 @@ it('keeps nothing of an action that ends after all were forgotten', () => {
   forgetTypedAccounts();
   finish(course);
   expect(accountForRemote([], course)).toBeUndefined();
+});
+
+describe('when the sign-in of one server is forgotten', () => {
+  const other = 'https://other.example.com/course.git';
+
+  it('keeps the ones of the others', () => {
+    keep(course);
+    keep(other);
+    forgetTypedAccountFor(origin);
+    expect(accountForRemote([], course)).toBeUndefined();
+    expect(accountForRemote([], other)?.password).toBe('typed');
+  });
+
+  it('keeps nothing of an action for it that ends later', () => {
+    const start = () =>
+      holdTypedAccount({
+        repoUsername: typed.username,
+        repoPassword: typed.password,
+      });
+    const [finish, finishOther] = [start(), start()];
+    forgetTypedAccountFor(origin);
+    finish(course);
+    finishOther(other);
+    expect(accountForRemote([], course)).toBeUndefined();
+    expect(accountForRemote([], other)?.password).toBe('typed');
+
+    start()(course);
+    expect(accountForRemote([], course)).toEqual(typed);
+  });
 });
