@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { saveFiles } from './support/project';
+import { readProjectFile, saveFiles } from './support/project';
 
 // The web app signs in with its real sign-in client. Only the answers of the
 // sign-in service are made up, so no account or server is used. The page clock
@@ -160,6 +160,10 @@ async function endOfLessonList(page: Page) {
   return box.y + box.height;
 }
 
+/** The author that new projects propose, as this browser keeps it. */
+const storedAuthor = (page: Page) =>
+  page.evaluate(() => localStorage.getItem('rapidcmi5.gitUser'));
+
 async function openAuthorFields(page: Page) {
   await page.getByTestId('create-repo-button').click();
   await page.getByRole('dialog').getByTestId('view-expand').click();
@@ -315,6 +319,50 @@ test('a refused renewal keeps an open dialog, and the next one names nobody', as
   const author = await openAuthorFields(page);
   await expect(author.name).toHaveValue('');
   await expect(author.email).toHaveValue('');
+});
+
+test('an open form follows the sign-in until an author is typed', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showDirectoryPicker', {
+      value: () => navigator.storage.getDirectory(),
+    });
+  });
+  const state = await signInService(page);
+  await page.clock.install();
+  await page.goto('/');
+  await signIn(page);
+  const author = await openAuthorFields(page);
+  const project = page.getByTestId('field-repoDirName');
+  await project.fill('local-project');
+  await page.getByTestId('field-repoBranch').fill('main');
+  const create = button(page, 'Create');
+  await expect(create).toBeEnabled();
+
+  state.person = 'Ann Married';
+  await endSignIn(page, state);
+  await expect(author.name).toHaveValue('ann married');
+
+  state.answer = 'refuses';
+  await endSignIn(page, state);
+  await expect(author.name).toHaveValue('');
+  await expect(author.email).toHaveValue('');
+  await expect(project).toHaveValue('local-project');
+  await expect(create).toBeDisabled();
+
+  await author.name.fill('Pen Name');
+  await author.email.fill('pen@example.com');
+  await create.click();
+  await expect(page.getByRole('dialog')).toBeHidden({ timeout: 30_000 });
+  await expect
+    .poll(() =>
+      readProjectFile(page, '.rapid-git/config', { duringSave: true }),
+    )
+    .toMatch(/name = Pen Name\s+email = pen@example\.com/);
+  expect(await storedAuthor(page)).toBe(
+    JSON.stringify({ authorName: 'Pen Name', authorEmail: 'pen@example.com' }),
+  );
 });
 
 for (const start of ['denied', 'unreachable'] as const) {

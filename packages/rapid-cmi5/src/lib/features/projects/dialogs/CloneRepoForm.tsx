@@ -16,6 +16,7 @@ import { Box } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 
 import { UseFormReturn } from 'react-hook-form';
+import { GitUserConfig } from '@rapid-cmi5/cmi5-build-common';
 
 import { GIT_URL_GROUP, NAME_GROUP } from '@rapid-cmi5/ui';
 import { useContext, useEffect } from 'react';
@@ -25,6 +26,7 @@ import ReportProblemIcon from '@mui/icons-material/ReportProblem';
 import { cloneRepoModalId } from '../../../state/dialogs/constants';
 import { CreateCloneType } from '../../../state/dialogs/CourseBuilderApiTypes';
 import { GitContext } from '../../../state/session/GitContext';
+import { useProposedAuthor } from './useProposedAuthor';
 
 const validationSchema = yup.object().shape({
   repoDirName: NAME_GROUP,
@@ -36,17 +38,16 @@ const validationSchema = yup.object().shape({
   authorEmail: NAME_GROUP,
 });
 
-function getFormFields(formMethods: UseFormReturn, formState: FormStateType) {
-  return <CloneRepoFields formMethods={formMethods} formState={formState} />;
-}
-
 function CloneRepoFields({
+  author,
   formMethods,
   formState,
 }: {
+  author: GitUserConfig;
   formMethods: UseFormReturn;
   formState: FormStateType;
 }) {
+  useProposedAuthor(formMethods, author);
   const { control, getValues, setValue, watch } = formMethods;
   const { errors } = formState;
 
@@ -240,7 +241,13 @@ export function CloneRepoForm({
           dataCache={defaultData}
           doAction={handleCloneRepo}
           formTitle="Clone Repository"
-          getFormFields={getFormFields}
+          getFormFields={(formMethods, formState) => (
+            <CloneRepoFields
+              author={defaultData}
+              formMethods={formMethods}
+              formState={formState}
+            />
+          )}
           instructions=""
           submitButtonText="Clone"
           successToasterMessage="Repository Cloned Successfully"

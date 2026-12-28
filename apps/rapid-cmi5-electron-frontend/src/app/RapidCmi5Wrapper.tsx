@@ -63,12 +63,13 @@ export function RapidCmi5Wrapper() {
   const signInName: string = parsedUserToken?.['name']?.toLowerCase() ?? '';
   const signInEmail: string = parsedUserToken?.['email']?.toLowerCase() ?? '';
 
-  // A form that was filled in before a sign-out still holds these values.
-  const lastSignIn = useRef({ name: '', email: '' });
+  // A form or a creation that began before the sign-in changed or ended still
+  // holds the values from then, so each value of this session is remembered.
+  const signInNames = useRef(new Set<string>());
+  const signInEmails = useRef(new Set<string>());
   useEffect(() => {
-    if (signInName || signInEmail) {
-      lastSignIn.current = { name: signInName, email: signInEmail };
-    }
+    if (signInName) signInNames.current.add(signInName);
+    if (signInEmail) signInEmails.current.add(signInEmail);
   }, [signInName, signInEmail]);
 
   const handleOverrideGlobalGitConfig = (
@@ -78,9 +79,10 @@ export function RapidCmi5Wrapper() {
     if (config) {
       // The general default outlives the sign-in, so it takes only what a
       // person typed and not what the sign-in filled in.
-      const { name, email } = lastSignIn.current;
-      const isName = !gitUser?.authorName && config.authorName === name;
-      const isEmail = !gitUser?.authorEmail && config.authorEmail === email;
+      const isName =
+        !gitUser?.authorName && signInNames.current.has(config.authorName);
+      const isEmail =
+        !gitUser?.authorEmail && signInEmails.current.has(config.authorEmail);
       setGitUser({
         authorName: isName ? '' : config.authorName,
         authorEmail: isEmail ? '' : config.authorEmail,

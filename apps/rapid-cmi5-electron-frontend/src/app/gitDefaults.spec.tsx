@@ -228,6 +228,16 @@ it('does not keep the name when the form was filled in before the sign-out', asy
   expect(stored).toEqual(nobody);
 });
 
+it('does not keep an earlier name of the sign-in', async () => {
+  // The creation began with the first name and ends after a renewal.
+  answerSignIn = async () => tokenFor('Ann Married');
+  await act(async () => session.login());
+  createProject(ann);
+  await signOut();
+  expectDefaults(nobody);
+  expect(stored).toEqual(nobody);
+});
+
 it('keeps an author that was typed for a project', async () => {
   createProject(typed);
   await signOut();
