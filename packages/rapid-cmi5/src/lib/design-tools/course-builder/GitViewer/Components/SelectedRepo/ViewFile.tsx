@@ -9,6 +9,8 @@ import {
   setSelectedFile,
 } from '../../../../../state/store/repoManagerReducer';
 import { RootState, AppDispatch } from '../../../../../state/store/store';
+import { AuthorError } from '../../../../../services/course/authorError';
+import { assertFilesCanBeWritten } from '../../../../../services/course/exclusiveSave';
 import { registerUnsavedText } from '../../../../../services/storage/unsavedText';
 import { ButtonModalCancelUi } from '@rapid-cmi5/ui';
 
@@ -24,6 +26,10 @@ const titleSxProps = { fontFamily: 'monospace' };
 export default function ViewFile() {
   const { fileState }: RepoState = useSelector(
     (state: RootState) => state.repoManager,
+  );
+
+  const isChangingFiles = useSelector(
+    (state: RootState) => state.courseBuilder.isChangingFiles,
   );
 
   const { handleUpdateFile } = useContext(GitContext);
@@ -133,6 +139,8 @@ export default function ViewFile() {
     }
 
     try {
+      // The text would count as saved, although it was refused.
+      assertFilesCanBeWritten();
       dispatch(
         setFileContent({
           content: editorContent,
@@ -145,7 +153,11 @@ export default function ViewFile() {
       setIsSaveable(false);
     } catch (error) {
       console.error('Error saving file:', error);
-      alert('Error saving file. Check console for details.');
+      alert(
+        error instanceof AuthorError
+          ? error.message
+          : 'Error saving file. Check console for details.',
+      );
     }
   };
 
@@ -250,7 +262,10 @@ export default function ViewFile() {
                 setMonacoRef(monacoInstance);
                 decorationsRef.current = editor.createDecorationsCollection([]);
               }}
+              options={{ readOnly: isChangingFiles }}
               onChange={(newContent: string | undefined) => {
+                // A text that is replaced while read-only is reported as typed.
+                if (isChangingFiles) return;
                 const content = newContent ?? '';
                 setEditorContent(content);
                 setIsSaveable(true);

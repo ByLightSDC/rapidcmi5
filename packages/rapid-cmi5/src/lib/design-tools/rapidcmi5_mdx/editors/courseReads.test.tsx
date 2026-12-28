@@ -1,0 +1,818 @@
+import { useContext } from 'react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { createTheme, ThemeProvider } from '@mui/material';
+import { configureStore } from '@reduxjs/toolkit';
+import {
+  commonAppReducer,
+  commonAppTransReducer,
+  defaultCourseData,
+} from '@rapid-cmi5/ui';
+import { add, commit as commitFiles, statusMatrix } from 'isomorphic-git';
+import { createFsFromVolume, Volume } from 'memfs';
+import { Provider } from 'react-redux';
+
+import courseBuilder, {
+  changeViewMode,
+  recordSaveProgress,
+  updateDirtyDisplay,
+} from '../../../state/store/courseBuilderReducer';
+import repoManager, {
+  fsType,
+  selectCourse,
+  setCurrentFileSystemType,
+  setCurrentRepo,
+} from '../../../state/store/repoManagerReducer';
+import { ViewModeEnum } from '../../../state/dialogs/CourseBuilderTypes';
+import { unfinishedSaveMessage } from '../../../state/session/constants';
+import {
+  courseConflictsMessage,
+  courseUncheckedMessage,
+  courseUnreadableMessage,
+  discardConflictsMessage,
+  discardNotReadMessage,
+  discardUncheckedMessage,
+  unsavedTextMessage,
+} from '../../../services/course/messages';
+import {
+  AuthorError,
+  SavedCourseHiddenError,
+} from '../../../services/course/authorError';
+import { getFailedMergePath } from '../../../services/git/gitMetadata';
+import type { GitFS } from '../../../services/storage/fileSystem';
+import {
+  GitContext,
+  GitContextProvider,
+} from '../../../state/session/GitContext';
+import { createNewFsInstance } from '../../../services/storage/gitFsInstance';
+import { GitOperations } from '../../../services/git/gitOperations';
+import {
+  RC5Context,
+  RC5ContextProvider,
+} from '../../../state/course/RC5Context';
+import { ElectronEventsBridge } from '../../../app/ElectronEventBridge';
+import { LessonDrawer } from '../drawers/LessonDrawer';
+import RC5VisualEditor from './RC5VisualEditor';
+
+// The real text editor does not run in Jest. A text field takes its place with
+// the same ref, and everything around it is real.
+jest.mock('@mdxeditor/editor', () => {
+  const { forwardRef, useImperativeHandle, useRef } =
+    jest.requireActual<typeof import('react')>('react');
+  const createPlugin = () => () => ({});
+  return {
+    ...Object.fromEntries(
+      [
+        'toolbarPlugin',
+        'listsPlugin',
+        'linkPlugin',
+        'thematicBreakPlugin',
+        'codeBlockPlugin',
+        'directivesPlugin',
+        'frontmatterPlugin',
+        'quotePlugin',
+      ].map((name) => [name, createPlugin()]),
+    ),
+    realmPlugin: createPlugin,
+    Cell: () => ({}),
+    Signal: () => ({}),
+    Action: () => ({}),
+    MDXEditor: forwardRef<
+      { getMarkdown: () => string },
+      { onChange: (text: string) => void }
+    >(function TextField({ onChange }, ref) {
+      const field = useRef<HTMLTextAreaElement>(null);
+      useImperativeHandle(ref, () => ({
+        getMarkdown: () => field.current?.value ?? '',
+        setMarkdown: (text: string) => {
+          if (field.current) field.current.value = text;
+        },
+        focus: () => undefined,
+      }));
+      return (
+        <textarea
+          ref={field}
+          aria-label="slide"
+          onChange={(event) => onChange(event.target.value)}
+        />
+      );
+    }),
+  };
+});
+jest.mock('@rapid-cmi5/ui', () => ({
+  ...jest.requireActual('@rapid-cmi5/ui'),
+  useToaster: () => () => undefined,
+}));
+jest.mock('../toolbar/RapidCmi5Toolbar', () => ({
+  RapidCmi5Toolbar: () => null,
+}));
+// The library of the lesson tree cannot be loaded in Jest.
+jest.mock('../drawers/components/LessonTree', () => () => null);
+jest.mock('../drawers/components/LessonTreeNode', () => ({}));
+jest.mock('../../../state/session/usePublishActions', () => ({
+  usePublishActions: () => ({}),
+}));
+
+const repo = { repoName: 'training', fileSystemType: fsType.localFileSystem };
+const folder = '/localFileSystem/training';
+const slidePath = `${folder}/first/introduction/slide-1.md`;
+const courseFile = `${folder}/first/RC5.yaml`;
+
+const createStore = () =>
+  configureStore({
+    reducer: {
+      commonApp: commonAppReducer,
+      commonAppTrans: commonAppTransReducer,
+      courseBuilder,
+      repoManager,
+    },
+    middleware: (getDefault) => getDefault({ serializableCheck: false }),
+  });
+
+let store: ReturnType<typeof createStore>;
+let volume: InstanceType<typeof Volume>;
+let fs: GitFS;
+let git: React.ContextType<typeof GitContext>;
+let lessons: React.ContextType<typeof RC5Context>;
+
+const Probe = () => {
+  git = useContext(GitContext);
+  lessons = useContext(RC5Context);
+  return null;
+};
+
+const run = async (work: () => unknown) => {
+  await act(async () => {
+    await work();
+  });
+};
+/** Gives everything that does not wait for the test the time to end. */
+const settle = () => run(() => new Promise((done) => setTimeout(done, 150)));
+
+/** How often the contents of the first course were read. */
+let reads: number;
+let release: () => void;
+/**
+ * Holds what the given read of the first course found until the test releases
+ * it, so that the read ends after the author has typed.
+ */
+const holdRead = (held?: number) => {
+  const read = fs.getFolderStructure;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  reads = 0;
+  jest.spyOn(fs, 'getFolderStructure').mockImplementation(async (...args) => {
+    const isOfCourse = args[1] === 'first';
+    if (isOfCourse) reads += 1;
+    const isHeld = isOfCourse && reads === held;
+    const found = await read(...args);
+    if (isHeld) await released;
+    return found;
+  });
+};
+const releaseRead = async () => {
+  await run(() => release());
+  await settle();
+};
+
+const createFirstCourse = async () => {
+  await run(() =>
+    git.handleCreateCourse({
+      courseName: 'first',
+      courseDescription: '',
+      courseId: 'https://example.com/first',
+      firstAuName: 'Introduction',
+    }),
+  );
+  await settle();
+};
+const savedText = () => volume.readFileSync(slidePath, 'utf8');
+const shownText = () =>
+  store.getState().courseBuilder.courseData.blocks[0].aus[0].slides[0].content;
+const type = (text: string) => {
+  const slide = screen.getByLabelText('slide');
+  // An edit counts only after an action of the author, such as this key.
+  fireEvent.keyDown(slide);
+  fireEvent.change(slide, { target: { value: text } });
+};
+/** Stores the open slide, as the Save Files button does before its dialog. */
+const openSaveDialog = () =>
+  act(() => {
+    expect(lessons.saveSlide()).toBe(true);
+  });
+const typeAndSave = async (text: string) => {
+  type(text);
+  openSaveDialog();
+  await run(() => lessons.saveCourseFile());
+  expect(savedText()).toBe(text);
+};
+const isUnsaved = () => store.getState().courseBuilder.dirtyDisplay > 0;
+const waitForUnsavedMark = () =>
+  waitFor(() => expect(isUnsaved()).toBe(true), {
+    timeout: 3000,
+  });
+
+const renderEditor = (drawer?: JSX.Element) => {
+  const theme = { ...createTheme(), nav: {}, button: {}, input: {} };
+  render(
+    <Provider store={store}>
+      <ThemeProvider theme={theme}>
+        <GitContextProvider>
+          <RC5ContextProvider>
+            {drawer}
+            <RC5VisualEditor />
+            <ElectronEventsBridge />
+            <Probe />
+          </RC5ContextProvider>
+        </GitContextProvider>
+      </ThemeProvider>
+    </Provider>,
+  );
+};
+const newStore = () => {
+  store = createStore();
+  store.dispatch(changeViewMode(ViewModeEnum.Designer));
+  store.dispatch(setCurrentFileSystemType(repo.fileSystemType));
+  store.dispatch(setCurrentRepo(repo.repoName));
+};
+
+beforeEach(async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  volume = new Volume();
+  fs = createNewFsInstance(false);
+  fs.fs = createFsFromVolume(volume);
+  jest.spyOn(fs, 'openLocalRepo').mockResolvedValue(repo);
+  await new GitOperations(fs).initGitRepo(repo, 'work');
+  newStore();
+  renderEditor();
+  await settle();
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+describe('a new course', () => {
+  // Older versions read the files again after the author could type. The third
+  // read found them as they were before that.
+  beforeEach(async () => {
+    holdRead(3);
+    await createFirstCourse();
+  });
+
+  it('keeps the text of two saves', async () => {
+    await typeAndSave('first text');
+    await releaseRead();
+
+    expect(shownText()).toBe('first text');
+    await typeAndSave('second text');
+  });
+
+  it('keeps text that is not saved, and its mark', async () => {
+    type('typed text');
+    await releaseRead();
+
+    await waitForUnsavedMark();
+    openSaveDialog();
+    await run(() => lessons.saveCourseFile());
+    expect(savedText()).toBe('typed text');
+  });
+});
+
+describe('discarding text of a course that cannot be shown', () => {
+  const discard = (canClose?: boolean) =>
+    act(() =>
+      lessons.discardLessonChanges(canClose).then(
+        () => null,
+        (error: unknown) => error,
+      ),
+    );
+  const typedText = () => screen.queryByLabelText('slide');
+
+  beforeEach(async () => {
+    await createFirstCourse();
+    type('typed text');
+    await waitForUnsavedMark();
+  });
+
+  const cases: [string, string, string, () => unknown][] = [
+    [
+      'cannot be read',
+      discardNotReadMessage,
+      courseUnreadableMessage('first'),
+      () => volume.writeFileSync(courseFile, 'blocks: ['),
+    ],
+    [
+      'cannot be checked for conflicts',
+      discardUncheckedMessage,
+      courseUncheckedMessage(
+        'first',
+        'Invalid dircache magic file number: no i',
+      ),
+      () => volume.writeFileSync(`${folder}/.rapid-git/index`, 'no index'),
+    ],
+    [
+      'has conflicts',
+      discardConflictsMessage,
+      courseConflictsMessage('first'),
+      async () => {
+        const operations = new GitOperations(fs);
+        await operations.gitCommit(repo, 'A', 'author@example.com', 'Author');
+        volume.writeFileSync(
+          slidePath,
+          '<<<<<<< HEAD\nown\n=======\nother\n>>>>>>> origin/work\n',
+        );
+        await fs.createFile(repo, getFailedMergePath(false), 'failed');
+      },
+    ],
+  ];
+  it.each(cases)(
+    'closes a course that %s once the author agrees',
+    async (_name, refusal, reason, breakCourse) => {
+      await breakCourse();
+
+      expect(await discard()).toEqual(new SavedCourseHiddenError(refusal));
+      expect(typedText()).toHaveProperty('value', 'typed text');
+      expect(isUnsaved()).toBe(true);
+
+      expect(await discard(true)).toBeNull();
+      expect(store.getState().courseBuilder.closedMessage).toBe(reason);
+      expect(typedText()).toBeNull();
+      expect(isUnsaved()).toBe(false);
+    },
+  );
+
+  describe('while the editor stays open', () => {
+    const originalEvents = window.electronEvents;
+    const failure = (work: () => Promise<unknown>) =>
+      act(() =>
+        work().then(
+          () => null,
+          (error: unknown) => error,
+        ),
+      );
+    const chooseAgain = () =>
+      failure(async () => git.handleLoadCourse('first'));
+    let saveAsAssistant: () => Promise<unknown>;
+
+    beforeEach(async () => {
+      const handlers = new Map<string, (data: unknown) => unknown>();
+      let answer: { ok?: boolean; error?: string } = {};
+      window.electronEvents = {
+        on: (channel: string, handler: (data: unknown) => unknown) => {
+          handlers.set(channel, handler);
+          return () => undefined;
+        },
+        send: (_channel: string, sent: typeof answer) => (answer = sent),
+      } as never;
+      saveAsAssistant = async () => {
+        await handlers.get('course:saveCourse')?.({ requestId: 'id' });
+        if (!answer.ok) throw new AuthorError(answer.error);
+      };
+      cleanup();
+      newStore();
+      renderEditor();
+      await settle();
+      await run(() => git.handleLoadCourse('first'));
+      await settle();
+      type('typed text');
+      await waitForUnsavedMark();
+    });
+    afterEach(() => {
+      window.electronEvents = originalEvents;
+    });
+
+    const seen: [string, () => Promise<unknown>, RegExp][] = [
+      ['the first discard', () => discard(), /If you discard again/],
+      ['a refused load', chooseAgain, /your changes cannot be saved now/],
+    ];
+    const unsafeCases = [
+      ...cases.map(
+        ([name, , reason, breakCourse]) => [name, reason, breakCourse] as const,
+      ),
+      [
+        'lost its course file',
+        undefined,
+        () => volume.unlinkSync(courseFile),
+      ] as const,
+    ];
+    describe.each(seen)('after %s', (_what, see, told) => {
+      it.each(unsafeCases)(
+        'refuses every save of a course that %s, and closes it with the next discard',
+        async (name, reason, breakCourse) => {
+          await breakCourse();
+          const files = () => volume.toJSON(`${folder}/first`);
+          const before = files();
+          expect(String(await see())).toMatch(told);
+          openSaveDialog();
+
+          for (const save of [
+            () => lessons.saveCourseFile(),
+            saveAsAssistant,
+            async () => git.handleRenameCourse('Renamed'),
+          ]) {
+            const refusal = await failure(save);
+            expect(refusal).toBeInstanceOf(AuthorError);
+            expect((refusal as Error).message).toMatch(
+              name === 'has conflicts'
+                ? /has merge conflicts, so your changes cannot be saved now/
+                : name === 'cannot be checked for conflicts'
+                  ? /could not check .* Its reason: Invalid dircache/
+                  : /could not be read, so your changes cannot be saved now/,
+            );
+          }
+          expect(files()).toEqual(before);
+          expect(volume.existsSync(`${folder}/renamed`)).toBe(false);
+          expect(typedText()).toHaveProperty('value', 'typed text');
+          expect(isUnsaved()).toBe(true);
+
+          expect(await discard(true)).toBeNull();
+          expect(store.getState().courseBuilder.closedMessage).toBe(reason);
+          expect(typedText()).toBeNull();
+        },
+      );
+
+      it('saves again once the course was read without conflicts', async () => {
+        await cases[2][3]();
+        await see();
+        volume.writeFileSync(slidePath, 'resolved');
+        openSaveDialog();
+        expect(await failure(() => lessons.saveCourseFile())).toBeInstanceOf(
+          AuthorError,
+        );
+        expect(savedText()).toBe('resolved');
+
+        await run(() => git.handleStageFile('first/introduction/slide-1.md'));
+        expect(await discard()).toBeNull();
+        await settle();
+
+        expect(shownText()).toBe('resolved');
+        await typeAndSave('next text');
+      });
+    });
+  });
+
+  it('opens no course when the files of this one are gone', async () => {
+    volume.rmSync(`${folder}/first`, { recursive: true });
+
+    expect(await discard()).toEqual(
+      new SavedCourseHiddenError(discardNotReadMessage),
+    );
+    expect(await discard(true)).toBeNull();
+
+    expect(store.getState().courseBuilder.courseSource).toBeNull();
+    expect(isUnsaved()).toBe(false);
+  });
+
+  it('keeps the text while the last save is not finished', async () => {
+    act(() => {
+      store.dispatch(
+        recordSaveProgress({ steps: [], changedFiles: ['first/RC5.yaml'] }),
+      );
+    });
+    volume.writeFileSync(courseFile, 'blocks: [');
+
+    expect(await discard(true)).toEqual(new Error(unfinishedSaveMessage));
+
+    expect(isUnsaved()).toBe(true);
+  });
+
+  it('says why when the author chooses the course again', async () => {
+    volume.writeFileSync(courseFile, 'blocks: [');
+    const chooseAgain = () =>
+      act(() => git.handleLoadCourse('first').catch((error: unknown) => error));
+
+    // The assistant can ask for the same, which must not drop the text.
+    await chooseAgain();
+    expect(typedText()).toHaveProperty('value', 'typed text');
+    expect(isUnsaved()).toBe(true);
+
+    await discard(true);
+    expect(await chooseAgain()).toEqual(
+      new Error(courseUnreadableMessage('first')),
+    );
+  });
+});
+
+it('closes the open course when the author chooses it again and it has become unreadable', async () => {
+  await createFirstCourse();
+  volume.writeFileSync(courseFile, 'blocks: [');
+
+  await run(() => git.handleLoadCourse('first').catch(() => undefined));
+
+  expect(store.getState().courseBuilder.closedMessage).toBe(
+    courseUnreadableMessage('first'),
+  );
+});
+
+it('opens a repaired course when the author chooses it in the course list', async () => {
+  await createFirstCourse();
+  const good = volume.readFileSync(courseFile, 'utf8');
+  volume.writeFileSync(courseFile, 'blocks: [');
+  cleanup();
+  newStore();
+  store.dispatch(selectCourse({ basePath: 'first' }));
+  renderEditor(<LessonDrawer />);
+  await settle();
+  const list = screen.getByRole<HTMLInputElement>('combobox', {
+    name: 'Course Directory',
+  });
+  const chooseFirst = async () => {
+    fireEvent.mouseDown(list);
+    fireEvent.click(screen.getByRole('option', { name: 'first' }));
+    fireEvent.blur(list);
+    await settle();
+  };
+  const { closedMessage } = store.getState().courseBuilder;
+  expect(closedMessage).toBe(courseUnreadableMessage('first'));
+
+  // The list also takes the choice again after one that came too early.
+  await chooseFirst();
+  expect(store.getState().commonApp.modal.meta?.message).toBe(closedMessage);
+  volume.writeFileSync(courseFile, good);
+  await chooseFirst();
+
+  expect(store.getState().courseBuilder.closedMessage).toBeUndefined();
+  expect(shownText()).toBe(savedText());
+  expect(list.value).toBe('first');
+});
+
+describe('setting up a project of which a course is selected', () => {
+  const openAgain = async () => {
+    cleanup();
+    newStore();
+    store.dispatch(selectCourse({ basePath: 'first' }));
+    holdRead();
+    renderEditor();
+    await settle();
+  };
+  beforeEach(createFirstCourse);
+
+  it('reads the contents of the course once', async () => {
+    await openAgain();
+
+    expect(reads).toBe(1);
+    expect(shownText()).toBe(savedText());
+  });
+
+  it('shows no course when it was removed', async () => {
+    volume.rmSync(`${folder}/first`, { recursive: true });
+
+    await openAgain();
+
+    expect(store.getState().courseBuilder).toMatchObject({
+      courseData: defaultCourseData,
+      courseSource: null,
+    });
+  });
+
+  it('does not take a folder that cannot be listed for a removed course', async () => {
+    const { readdir } = fs.fs.promises;
+    jest
+      .spyOn(fs.fs.promises, 'readdir')
+      .mockImplementation((...args: Parameters<typeof readdir>) =>
+        String(args[0]) === `${folder}/first`
+          ? Promise.reject(new Error('The disk failed.'))
+          : Reflect.apply(readdir, fs.fs.promises, args),
+      );
+
+    await openAgain();
+
+    expect(store.getState().courseBuilder.closedMessage).toBe(
+      courseUnreadableMessage('first'),
+    );
+    // The author can choose it again once the folder is repaired.
+    expect(
+      store.getState().repoManager.fileState.availableCourses,
+    ).toMatchObject([{ basePath: 'first' }]);
+  });
+
+  it('says that the course has conflicts', async () => {
+    await new GitOperations(fs).gitCommit(
+      repo,
+      'First',
+      'author@example.com',
+      'Author',
+    );
+    volume.writeFileSync(
+      slidePath,
+      '<<<<<<< HEAD\nown\n=======\nother\n>>>>>>> origin/work\n',
+    );
+    await fs.createFile(repo, getFailedMergePath(false), 'failed');
+
+    await openAgain();
+
+    expect(store.getState().courseBuilder.closedMessage).toBe(
+      courseConflictsMessage('first'),
+    );
+  });
+
+  it.each([
+    ['the note of an older failed merge', '.rapid-git/failedMerge.txt'],
+    ['a changed file next to such a note', 'first/notes.md'],
+  ])('keeps the course closed when %s cannot be read', async (_what, file) => {
+    const path = `${folder}/${file}`;
+    volume.writeFileSync(`${folder}/first/notes.md`, 'Before');
+    await new GitOperations(fs).gitStageFile(repo, 'first/notes.md');
+    await new GitOperations(fs).gitCommit(
+      repo,
+      'First',
+      'author@example.com',
+      'Author',
+    );
+    volume.writeFileSync(`${folder}/first/notes.md`, 'After, and longer');
+    await fs.createFile(repo, getFailedMergePath(false), 'failed');
+    const { promises } = fs.fs;
+    const { readFile, stat } = promises;
+    const failure = () => Promise.reject(new Error('The disk failed.'));
+    const isFailing = ([name]: unknown[]) => String(name) === path;
+    jest
+      .spyOn(promises, 'readFile')
+      .mockImplementation((...args: Parameters<typeof readFile>) =>
+        isFailing(args) ? failure() : Reflect.apply(readFile, promises, args),
+      );
+    if (file.endsWith('.txt'))
+      jest
+        .spyOn(promises, 'stat')
+        .mockImplementation((...args: Parameters<typeof stat>) =>
+          isFailing(args) ? failure() : Reflect.apply(stat, promises, args),
+        );
+
+    await openAgain();
+
+    expect(store.getState().courseBuilder.closedMessage).toBe(
+      courseUncheckedMessage('first', 'The disk failed'),
+    );
+  });
+
+  it('keeps the course closed when such a note leaves a file to look at that cannot be read', async () => {
+    volume.writeFileSync(`${folder}/first/notes.md`, 'Before');
+    const operations = new GitOperations(fs);
+    await operations.gitStageFile(repo, 'first/notes.md');
+    await operations.gitCommit(repo, 'A', 'author@example.com', 'Author');
+    volume.writeFileSync(`${folder}/first/notes.md`, 'After, and longer');
+    await fs.createFile(repo, getFailedMergePath(false), 'failed');
+    // Git could still compare the file, so only the search for marks fails.
+    const read = fs.getFileContent;
+    jest
+      .spyOn(fs, 'getFileContent')
+      .mockImplementation(async (...args) =>
+        args[1] === 'first/notes.md' ? null : read(...args),
+      );
+
+    await openAgain();
+
+    expect(store.getState().courseBuilder.closedMessage).toBe(
+      courseUncheckedMessage('first', 'Could not read first/notes.md'),
+    );
+  });
+
+  it('says that the course cannot be read', async () => {
+    volume.writeFileSync(courseFile, 'blocks: [');
+
+    await openAgain();
+
+    expect(store.getState().courseBuilder.closedMessage).toBe(
+      courseUnreadableMessage('first'),
+    );
+  });
+});
+
+describe('text typed before the assistant saves', () => {
+  const originalEvents = window.electronEvents;
+  const repository = () => ({
+    fs: fs.fs as never,
+    dir: folder,
+    gitdir: `${folder}/.rapid-git`,
+  });
+  const author = { name: 'Author', email: 'author@example.com' };
+  const notes = `${folder}/notes.md`;
+  let commit: string;
+  let answers: { ok?: boolean }[];
+  let saveAsAssistant: () => Promise<void>;
+
+  beforeEach(async () => {
+    const handlers = new Map<string, (data: unknown) => unknown>();
+    answers = [];
+    window.electronEvents = {
+      on: (channel: string, handler: (data: unknown) => unknown) => {
+        handlers.set(channel, handler);
+        return () => undefined;
+      },
+      send: (_channel: string, answer: { ok?: boolean }) =>
+        answers.push(answer),
+    } as never;
+    saveAsAssistant = () =>
+      run(() => handlers.get('course:saveCourse')?.({ requestId: 'id' }));
+    await createFirstCourse();
+    volume.writeFileSync(notes, 'committed');
+    for (const [filepath, , inFolder] of await statusMatrix(repository())) {
+      if (inFolder) await add({ ...repository(), filepath });
+    }
+    commit = await commitFiles({ ...repository(), author, message: 'First' });
+    volume.writeFileSync(notes, 'changed');
+    cleanup();
+    newStore();
+    renderEditor();
+    await settle();
+    await run(() => git.handleLoadCourse('first'));
+    await settle();
+  });
+  afterEach(() => {
+    window.electronEvents = originalEvents;
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    ['a revert', async () => git.handleRevertFile('notes.md')],
+    ['a reset', async () => git.handleGitCommitReset(commit)],
+    [
+      'a pull',
+      () =>
+        git.handlePull({
+          repoUsername: '',
+          repoPassword: '',
+          allowConflicts: false,
+        }),
+    ],
+  ])('stops %s, and the next save writes it', async (_action, replaceFiles) => {
+    const fileBefore = savedText();
+    type('typed text');
+    await waitForUnsavedMark();
+
+    await saveAsAssistant();
+    expect(answers).toEqual([expect.objectContaining({ ok: true })]);
+    expect(savedText()).toBe(fileBefore);
+    // The menu stores the slide before it shows another view.
+    openSaveDialog();
+    act(() => {
+      store.dispatch(changeViewMode(ViewModeEnum.GitEditor));
+    });
+    let failure: unknown;
+    await run(() =>
+      replaceFiles().catch((error: unknown) => {
+        failure = error;
+      }),
+    );
+
+    expect(failure).toEqual(new AuthorError(unsavedTextMessage));
+    expect(volume.readFileSync(notes, 'utf8')).toBe('changed');
+    expect(shownText()).toBe('typed text');
+    expect(screen.getByLabelText('slide')).toHaveProperty(
+      'value',
+      'typed text',
+    );
+
+    openSaveDialog();
+    await run(() => lessons.saveCourseFile());
+    expect(savedText()).toBe('typed text');
+    expect(isUnsaved()).toBe(false);
+  });
+
+  it('keeps the mark over every further save by the assistant', async () => {
+    type('typed text');
+    await waitForUnsavedMark();
+
+    await saveAsAssistant();
+    await saveAsAssistant();
+    expect(isUnsaved()).toBe(true);
+
+    await typeAndSave('typed text');
+    expect(isUnsaved()).toBe(false);
+    await saveAsAssistant();
+    expect(isUnsaved()).toBe(false);
+  });
+
+  describe('when the text editor spells an opened slide differently', () => {
+    // The text editor changes its own text here, which it does not report.
+    beforeEach(() => {
+      (screen.getByLabelText('slide') as HTMLTextAreaElement).value =
+        'another spelling';
+    });
+
+    it('sets no mark', async () => {
+      await saveAsAssistant();
+
+      expect(isUnsaved()).toBe(false);
+      await settle();
+      expect(isUnsaved()).toBe(false);
+    });
+
+    it('clears the mark of another change', async () => {
+      act(() => {
+        store.dispatch(updateDirtyDisplay({ reason: 'change lesson name' }));
+      });
+
+      await saveAsAssistant();
+
+      expect(isUnsaved()).toBe(false);
+    });
+  });
+});
