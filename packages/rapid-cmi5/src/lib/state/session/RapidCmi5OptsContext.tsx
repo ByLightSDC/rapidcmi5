@@ -35,12 +35,15 @@ export interface RapidCmi5Opts {
   downloadCmi5Player?: () => Promise<Pick<Response, 'blob'>>;
   fetchScenario?: (uuid: string) => Promise<ScenarioApi>;
   /**
-   * Gets the commit author of a project that was just created or cloned. The
-   * editor never passes the second value, which hosts may still name.
+   * Gets the commit author of a project that was just created or cloned.
+   * `typedFields` names the parts that the person typed. The others are what the
+   * form proposed. The editor never passes the second value, which hosts may
+   * still name.
    */
   handleOverrideGlobalGitConfig?: (
     config?: GitUserConfig,
     creds?: Credentials,
+    typedFields?: (keyof GitUserConfig)[],
   ) => void;
   apiUrls?: ApiUrls;
   onAiClick?: (mode: AiPanelMode) => void;

@@ -1,4 +1,4 @@
-import type { GitUserConfig } from '@rapid-cmi5/cmi5-build-common';
+import type { Credentials, GitUserConfig } from '@rapid-cmi5/cmi5-build-common';
 import {
   backupText,
   RapidCmi5,
@@ -14,7 +14,7 @@ import {
   themeColor,
   useToaster,
 } from '@rapid-cmi5/ui';
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { UserConfigContext } from './contexts/UserConfigContext';
 import { AuthContext } from './contexts/AuthContext';
@@ -78,26 +78,24 @@ export function RapidCmi5Wrapper() {
   const signInName = parsedUserToken?.name?.toLowerCase();
   const signInEmail = parsedUserToken?.email?.toLowerCase();
 
-  // A form that was filled in before a sign-out still holds these values.
-  const filledIn = useRef(new Set<string>());
-  useEffect(() => {
-    if (signInName) filledIn.current.add(signInName);
-    if (signInEmail) filledIn.current.add(signInEmail);
-  }, [signInName, signInEmail]);
-
   /**
    * Keeps the first author that a new or cloned project gets, and no later one.
    * This default outlives the sign-in, so it takes only the fields that the
    * author typed and not what a sign-in filled in.
    */
-  const handleOverrideGlobalGitConfig = async (config?: GitUserConfig) => {
+  const handleOverrideGlobalGitConfig = async (
+    config?: GitUserConfig,
+    _creds?: Credentials,
+    typedFields: (keyof GitUserConfig)[] = [],
+  ) => {
     // The shown name can come from the sign-in, so the saved one decides.
     const hasSavedAuthor = !!(gitUser.authorName || gitUser.authorEmail);
     if (!config || hasSavedAuthor || reads.gitUser.state !== 'loaded') return;
-    const typed = (value: string) => (filledIn.current.has(value) ? '' : value);
+    const typed = (field: keyof GitUserConfig) =>
+      typedFields.includes(field) ? config[field] : '';
     const author = {
-      authorName: typed(config.authorName),
-      authorEmail: typed(config.authorEmail),
+      authorName: typed('authorName'),
+      authorEmail: typed('authorEmail'),
     };
     if (!author.authorName && !author.authorEmail) return;
     try {

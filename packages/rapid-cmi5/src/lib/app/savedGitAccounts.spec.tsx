@@ -1012,6 +1012,8 @@ describe.each([
     await makeProject();
     expect(saveAuthor.mock.calls[0]).toEqual([
       { authorName: 'Shown Name', authorEmail: 'shown@example.com' },
+      undefined,
+      [],
     ]);
   });
 });

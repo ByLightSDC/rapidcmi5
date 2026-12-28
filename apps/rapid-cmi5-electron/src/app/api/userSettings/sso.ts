@@ -99,6 +99,9 @@ function decryptCredentials(encrypted: string): Credentials | null {
 // Sign-ins that this computer cannot store safely live here until the app ends.
 const sessionAccounts = new Map<string, Credentials>();
 let sessionRefreshToken: string | undefined;
+// The last sign-in or sign-out since the app started. It decides before the disk
+// does, so that a sign-out that could not be stored still lasts while the app runs.
+let signedOutNow: boolean | undefined;
 
 /** Lists the Git sign-ins, each with the server it belongs to. */
 export function readGitAccounts(): SavedGitAccounts {
@@ -233,6 +236,7 @@ function readRefreshToken(): string | null {
 /** Keeps what renews the sign-in, on the disk only where that is safe. */
 function keepRefreshToken(token: string | undefined) {
   sessionRefreshToken = token;
+  signedOutNow = false;
   try {
     store.set({
       refreshToken: token && canStoreSafely() ? encrypt(token) : null,
@@ -273,7 +277,7 @@ export async function signIn(
   byItself: boolean,
   colours: SignInColours,
 ): Promise<TokenResponse | null> {
-  if (byItself && store.get('signedOut')) return null;
+  if (byItself && (signedOutNow ?? store.get('signedOut'))) return null;
   if (!signingIn) {
     const started = runSignIn(colours).finally(() => {
       if (signingIn === started) signingIn = undefined;
@@ -312,6 +316,7 @@ export async function renewSignIn(): Promise<TokenResponse | null> {
 /** Signs out on this computer first, and then tells the sign-in server. */
 export async function signOut(): Promise<void> {
   const kept = readRefreshToken();
+  signedOutNow = true;
   endSignIn();
   store.set({ signedOut: true, refreshToken: null, ssoCredentials: null });
   if (!kept) return;

@@ -1,5 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
-import { saveFiles } from './support/project';
+import { openTutorial, startNewProject, tutorialButton } from '../screens';
+import { readProjectFile, saveFiles } from './support/project';
 
 // The web app signs in with its real sign-in client. Only the answers of the
 // sign-in service are made up, so no account or server is used. The page clock
@@ -16,8 +17,10 @@ interface SignInService {
   answer: Answer;
   person: string;
   /** What happens at the first sign-in. */
-  start: 'works' | 'denied' | 'unreachable';
+  start: 'works' | 'denied' | 'unreachable' | 'incomplete';
   renewals: number;
+  /** Waits before the first sign-in is answered. */
+  beforeStart?: () => Promise<void>;
 }
 
 const encode = (part: object) =>
@@ -65,7 +68,9 @@ async function signInService(
     const form = new URLSearchParams(request.postData() ?? '');
     const isRenewal = form.get('grant_type') === 'refresh_token';
     if (isRenewal) state.renewals += 1;
-    const answer = isRenewal ? state.answer : 'renews';
+    else await state.beforeStart?.();
+    const first = state.start === 'incomplete' ? 'incomplete' : 'renews';
+    const answer = isRenewal ? state.answer : first;
     if (
       answer === 'unreachable' ||
       (!isRenewal && state.start === 'unreachable')
@@ -117,11 +122,11 @@ const button = (page: Page, name: string) =>
 
 async function signIn(page: Page) {
   await signInPage(page).click();
-  await expect(button(page, 'Launch Sandbox')).toBeVisible();
+  await expect(tutorialButton(page)).toBeVisible();
 }
 
 async function openSandbox(page: Page) {
-  await button(page, 'Launch Sandbox').click();
+  await openTutorial(page);
   await expect(button(page, 'Save Files')).toBeVisible({ timeout: 60_000 });
 }
 
@@ -160,8 +165,29 @@ async function endOfLessonList(page: Page) {
   return box.y + box.height;
 }
 
+/** Makes the browser refuse to store what the sign-in client needs later. */
+async function fillStorage(page: Page) {
+  const free = await page.evaluateHandle(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith('kc-callback-')) {
+        throw new DOMException('The storage is full.', 'QuotaExceededError');
+      }
+      setItem.call(this, key, value);
+    };
+    return () => {
+      Storage.prototype.setItem = setItem;
+    };
+  });
+  return () => free.evaluate((restore) => restore());
+}
+
+/** The author that new projects propose, as this browser keeps it. */
+const storedAuthor = (page: Page) =>
+  page.evaluate(() => localStorage.getItem('rapidcmi5.gitUser'));
+
 async function openAuthorFields(page: Page) {
-  await page.getByTestId('create-repo-button').click();
+  await startNewProject(page);
   await page.getByRole('dialog').getByTestId('view-expand').click();
   return {
     name: page.getByTestId('field-authorName'),
@@ -317,6 +343,201 @@ test('a refused renewal keeps an open dialog, and the next one names nobody', as
   await expect(author.email).toHaveValue('');
 });
 
+test('an open form follows the sign-in until an author is typed', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showDirectoryPicker', {
+      value: () => navigator.storage.getDirectory(),
+    });
+  });
+  const state = await signInService(page);
+  await page.clock.install();
+  await page.goto('/');
+  await signIn(page);
+  const author = await openAuthorFields(page);
+  const project = page.getByTestId('field-repoDirName');
+  await project.fill('local-project');
+  await page.getByTestId('field-repoBranch').fill('main');
+  const create = button(page, 'Create');
+  await expect(create).toBeEnabled();
+
+  state.person = 'Ann Married';
+  await endSignIn(page, state);
+  await expect(author.name).toHaveValue('ann married');
+
+  state.answer = 'refuses';
+  await endSignIn(page, state);
+  await expect(author.name).toHaveValue('');
+  await expect(author.email).toHaveValue('');
+  await expect(project).toHaveValue('local-project');
+  await expect(create).toBeDisabled();
+
+  await author.name.fill('Pen Name');
+  await author.email.fill('pen@example.com');
+  await create.click();
+  await expect(page.getByRole('dialog')).toBeHidden({ timeout: 30_000 });
+  await expect
+    .poll(() =>
+      readProjectFile(page, '.rapid-git/config', { duringSave: true }),
+    )
+    .toMatch(/email = pen@example\.com\s+name = Pen Name/);
+  expect(await storedAuthor(page)).toBe(
+    JSON.stringify({ authorName: 'Pen Name', authorEmail: 'pen@example.com' }),
+  );
+});
+
+test('an open form keeps a typed author that the sign-in proposes later', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showDirectoryPicker', {
+      value: () => navigator.storage.getDirectory(),
+    });
+  });
+  const state = await signInService(page);
+  await page.clock.install();
+  await page.goto('/');
+  await signIn(page);
+  const author = await openAuthorFields(page);
+  await page.getByTestId('field-repoDirName').fill('local-project');
+  await page.getByTestId('field-repoBranch').fill('main');
+  await author.email.fill('ben@example.com');
+
+  state.person = 'Ben Builder';
+  await endSignIn(page, state);
+  await expect(author.name).toHaveValue('ben builder');
+  state.answer = 'refuses';
+  await endSignIn(page, state);
+  await expect(author.name).toHaveValue('');
+  await expect(author.email).toHaveValue('ben@example.com');
+
+  await author.name.fill('Pen Name');
+  await button(page, 'Create').click();
+  await expect(page.getByRole('dialog')).toBeHidden({ timeout: 30_000 });
+  await expect
+    .poll(() => storedAuthor(page))
+    .toBe(
+      JSON.stringify({
+        authorName: 'Pen Name',
+        authorEmail: 'ben@example.com',
+      }),
+    );
+});
+
+test('a slow and incomplete first sign-in signs nobody in', async ({
+  page,
+}) => {
+  const state = await signInService(page, 'incomplete');
+  await page.clock.install();
+  await page.goto('/');
+  // The client takes a sign-in for ended after more than twice its lifetime.
+  state.beforeStart = () => page.clock.fastForward('10:10');
+  await signIn(page);
+
+  await expect(notice(page)).toContainText('You are not signed in.');
+  await page.clock.fastForward('05:01');
+  const author = await openAuthorFields(page);
+  await expect(author.name).toHaveValue('');
+  await expect(page.getByText('You are not signed in.')).toBeVisible();
+  expect(state.renewals).toBe(0);
+});
+
+test('a first sign-in that stays incomplete signs nobody in later', async ({
+  page,
+}) => {
+  const state = await signInService(page, 'incomplete');
+  await page.clock.install();
+  await page.goto('/');
+  await signIn(page);
+  await expect(notice(page)).toContainText('You are not signed in.');
+
+  await page.clock.fastForward('05:01');
+  const author = await openAuthorFields(page);
+  await expect(author.name).toHaveValue('');
+  await expect(page.getByText('You are not signed in.')).toBeVisible();
+  expect(state.renewals).toBe(0);
+  await button(page, 'Cancel').click();
+
+  state.start = 'works';
+  await button(page, 'Sign in').click();
+  await signIn(page);
+  await expect(notice(page)).toBeHidden();
+});
+
+test('a sign-in page that cannot be opened is reported and can be tried again', async ({
+  page,
+}) => {
+  const state = await openWithUnsavedText(page);
+  state.answer = 'refuses';
+  await endSignIn(page, state);
+  const freeStorage = await fillStorage(page);
+
+  await button(page, 'Sign in').click();
+  await button(page, 'Sign in without saving').click();
+
+  await expect(notice(page)).toContainText(
+    'The sign-in page could not be opened.',
+  );
+  await expect(slideEditor(page)).toContainText(typed);
+
+  await freeStorage();
+  await button(page, 'Sign in').click();
+  await button(page, 'Sign in without saving').click();
+  await expect(signInPage(page)).toBeVisible();
+});
+
+test('the app opens and says so when the first sign-in page cannot be opened', async ({
+  page,
+}) => {
+  await signInService(page);
+  await page.addInitScript(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith('kc-callback-')) {
+        throw new DOMException('The storage is full.', 'QuotaExceededError');
+      }
+      setItem.call(this, key, value);
+    };
+  });
+  await page.goto('/');
+
+  await expect(notice(page)).toContainText('You are not signed in.');
+  await expect(notice(page)).toContainText(
+    'The sign-in page could not be opened.',
+  );
+  await openSandbox(page);
+});
+
+test('signing in asks first while the service may be down', async ({
+  page,
+}) => {
+  const state = await openWithUnsavedText(page);
+  await expect(await saveFiles(page)).toBeHidden();
+  state.answer = 'unreachable';
+  await endSignIn(page, state);
+  await expect(notice(page)).toContainText(
+    'Your sign-in could not be renewed.',
+  );
+
+  await button(page, 'Sign in').click();
+  const question = page.getByRole('dialog');
+  await expect(question).toContainText('The sign-in service may be down.');
+  await expect(question).not.toContainText('Text that is not saved');
+  await button(page, 'Cancel').click();
+  await expect(question).toBeHidden();
+  await slideEditor(page).click();
+  await page.keyboard.press('Control+End');
+  await typeOn(page);
+
+  // With text that is not saved, one question names both consequences.
+  await button(page, 'Sign in').click();
+  await expect(question).toContainText('The sign-in service may be down.');
+  await expect(question).toContainText('Text that is not saved is lost');
+  await button(page, 'Sign in without saving').click();
+  await expect(signInPage(page)).toBeVisible();
+});
+
 for (const start of ['denied', 'unreachable'] as const) {
   test(`the app can be used without a sign-in when the first one is ${start}`, async ({
     page,
@@ -331,6 +552,12 @@ for (const start of ['denied', 'unreachable'] as const) {
 
     state.start = 'works';
     await button(page, 'Sign in').click();
+    if (start === 'unreachable') {
+      await expect(page.getByRole('dialog')).toContainText(
+        'The sign-in service may be down.',
+      );
+      await button(page, 'Open sign-in page').click();
+    }
     await signIn(page);
     await expect(notice(page)).toBeHidden();
   });

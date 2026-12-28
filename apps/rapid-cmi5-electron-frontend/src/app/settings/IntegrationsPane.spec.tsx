@@ -340,8 +340,14 @@ describe('the commit author', () => {
 
   describe('of a new or cloned project', () => {
     const other = { authorName: 'Grace', authorEmail: 'grace@example.com' };
-    const create = () =>
-      act(async () => host().handleOverrideGlobalGitConfig?.(other));
+    /** Creates a project with this author, of which some fields were typed. */
+    const create = (
+      filled: GitUserConfig = other,
+      typed: (keyof GitUserConfig)[] = ['authorName', 'authorEmail'],
+    ) =>
+      act(async () =>
+        host().handleOverrideGlobalGitConfig?.(filled, undefined, typed),
+      );
 
     it('is saved when none was', async () => {
       launch();
@@ -376,32 +382,40 @@ describe('the commit author', () => {
       [
         'name and mail',
         { authorName: 'ada', authorEmail: 'ada@example.com' },
+        [],
         null,
       ],
       [
         'mail',
         { authorName: 'Grace', authorEmail: 'ada@example.com' },
+        ['authorName' as const],
         { authorName: 'Grace', authorEmail: '' },
       ],
       [
         'name',
         { authorName: 'ada', authorEmail: 'grace@example.com' },
+        ['authorEmail' as const],
         { authorName: '', authorEmail: 'grace@example.com' },
       ],
-    ])('is saved without the %s of the sign-in', async (_, filled, kept) => {
-      const { api, data } = createDesktop();
-      data.signIn = settings;
-      api.loginSSO.mockResolvedValue(signInOf('Ada', 3600, 'Ada@example.com'));
-      launch();
-      await waitFor(() =>
-        expect(host().userAuth).toMatchObject({
-          userName: 'ada',
-          userEmail: 'ada@example.com',
-        }),
-      );
-      await act(async () => host().handleOverrideGlobalGitConfig?.(filled));
-      expect(data.author).toEqual(kept);
-    });
+    ])(
+      'is saved without the %s of the sign-in',
+      async (_, filled, typed, kept) => {
+        const { api, data } = createDesktop();
+        data.signIn = settings;
+        api.loginSSO.mockResolvedValue(
+          signInOf('Ada', 3600, 'Ada@example.com'),
+        );
+        launch();
+        await waitFor(() =>
+          expect(host().userAuth).toMatchObject({
+            userName: 'ada',
+            userEmail: 'ada@example.com',
+          }),
+        );
+        await create(filled, typed);
+        expect(data.author).toEqual(kept);
+      },
+    );
 
     it('is not saved while the saved one could not be read', async () => {
       const { api } = createDesktop();

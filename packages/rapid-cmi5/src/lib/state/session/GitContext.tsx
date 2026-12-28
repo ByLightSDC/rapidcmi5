@@ -176,7 +176,10 @@ interface IGitContext {
     reportMissingSlide?: (message: string) => void,
   ) => Promise<DownloadCmi5Outcome>;
   syncCurrentCourseWithGit: (courseData: CourseData) => Promise<string[]>;
-  handleCloneRepo: (req: CreateCloneType) => Promise<void>;
+  handleCloneRepo: (
+    req: CreateCloneType,
+    typedFields?: (keyof GitUserConfig)[],
+  ) => Promise<void>;
   handleDeleteCurrentRepo: () => Promise<void>;
   handleDeleteCourse: (courseName: string) => Promise<void>;
   /** The course that is being deleted now, or null. */
@@ -229,7 +232,10 @@ interface IGitContext {
   handleGetCourseData: (coursePath: string) => Promise<CourseData>;
   directoryTree: INode<IFlatMetadata>[];
   handleRenameCourse: (newCourseName: string) => Promise<void>;
-  handleCreateLocalRepo: (req: CreateLocalRepoType) => Promise<void>;
+  handleCreateLocalRepo: (
+    req: CreateLocalRepoType,
+    typedFields?: (keyof GitUserConfig)[],
+  ) => Promise<void>;
   openSandbox: () => Promise<void>;
   getLocalFolders: () => Promise<DirMeta[]>;
   openLocalRepo: (
@@ -716,15 +722,25 @@ export const GitContextProvider = (props: tProviderProps) => {
     }
   };
 
-  const attemptGlobalGitConfigOverride = (config: GitUserConfig) => {
-    rapidCmi5Opts.handleOverrideGlobalGitConfig?.(config);
+  const attemptGlobalGitConfigOverride = (
+    config: GitUserConfig,
+    typedFields?: (keyof GitUserConfig)[],
+  ) => {
+    rapidCmi5Opts.handleOverrideGlobalGitConfig?.(
+      config,
+      undefined,
+      typedFields,
+    );
   };
 
   /** Holds what a dialog signs in with until its action has worked. */
   const holdAccount = (req: TypedSignIn) =>
     holdTypedAccount(req, rapidCmi5Opts.userAuth?.gitAccounts);
 
-  const handleCloneRepo = async (req: CreateCloneType) => {
+  const handleCloneRepo = async (
+    req: CreateCloneType,
+    typedFields?: (keyof GitUserConfig)[],
+  ) => {
     const keepAccount = holdAccount(req);
     const cleanedName = slugifyPath(req.repoDirName);
     dispatch(setLoadingState(LoadingState.cloningRepo));
@@ -759,10 +775,13 @@ export const GitContextProvider = (props: tProviderProps) => {
       setLocalFileSystemLoaded(true);
       setBrowserFileSystemLoaded(true);
       await resolveCurrentRepo(r);
-      attemptGlobalGitConfigOverride({
-        authorEmail: req.authorEmail,
-        authorName: req.authorName,
-      });
+      attemptGlobalGitConfigOverride(
+        {
+          authorEmail: req.authorEmail,
+          authorName: req.authorName,
+        },
+        typedFields,
+      );
     } catch (error) {
       closeListedProject();
       throw error;
@@ -1355,7 +1374,10 @@ export const GitContextProvider = (props: tProviderProps) => {
   // This function creates an environment where the user can test changes without being connected to a remote git repo
   // It needs to not use the handle functions as most of those use the current repo variable set in redux,
   // instead this function expliciltly calls filesystem functions itself to get around having to wait for redux state
-  const handleCreateLocalRepo = async (req: CreateLocalRepoType) => {
+  const handleCreateLocalRepo = async (
+    req: CreateLocalRepoType,
+    typedFields?: (keyof GitUserConfig)[],
+  ) => {
     const keepAccount = holdAccount(req);
     const cleanedName = slugifyPath(req.repoDirName);
     dispatch(setLoadingState(LoadingState.creatingRepo));
@@ -1390,10 +1412,13 @@ export const GitContextProvider = (props: tProviderProps) => {
       setLocalFileSystemLoaded(true);
       setBrowserFileSystemLoaded(true);
       await resolveCurrentRepo(r);
-      attemptGlobalGitConfigOverride({
-        authorEmail: req.authorEmail,
-        authorName: req.authorName,
-      });
+      attemptGlobalGitConfigOverride(
+        {
+          authorEmail: req.authorEmail,
+          authorName: req.authorName,
+        },
+        typedFields,
+      );
     } catch (error) {
       closeListedProject();
       throw error;

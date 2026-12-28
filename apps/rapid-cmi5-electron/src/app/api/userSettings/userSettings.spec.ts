@@ -658,6 +658,13 @@ describe('signing in and out', () => {
     await expect(call('logoutSSO')).rejects.toThrow('EACCES');
   });
 
+  test('stays signed out while the app runs when that cannot be stored', async () => {
+    refuseWrites();
+    await expect(call('logoutSSO')).rejects.toThrow('EACCES');
+    expect(await call('loginSSO', true)).toBeNull();
+    expect(mockWindows).toHaveLength(0);
+  });
+
   test('drops a renewal that answers after the sign out', async () => {
     put({ refreshToken: locked('old-renew') });
     let answer: (value: unknown) => void = () => undefined;
