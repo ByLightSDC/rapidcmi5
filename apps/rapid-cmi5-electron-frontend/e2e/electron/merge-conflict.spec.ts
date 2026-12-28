@@ -240,6 +240,8 @@ test('A save after a pull keeps what the remote changed in the open course', asy
 });
 
 test('A review that the app was killed in goes on after the next start', async () => {
+  // The case starts the app twice and writes 400 files.
+  test.setTimeout(120_000);
   const { window, dir } = await openLinkedProject();
   const names = Array.from({ length: 400 }, (_, index) => `new/${index}.md`);
   const theirs = remote.commit({

@@ -108,6 +108,8 @@ async function exportCourse(
 test('a course is exported twice, and again after the page is loaded again', async ({
   app,
 }) => {
+  // The case builds three packages.
+  test.setTimeout(90_000);
   const window = await app.firstWindow();
   // A new profile has nothing cached, so the first load can take a while.
   await window.waitForLoadState();
