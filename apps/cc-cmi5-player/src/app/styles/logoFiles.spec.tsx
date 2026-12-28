@@ -10,7 +10,6 @@ import auReducer, { initialState } from '../redux/auReducer';
 import navigationReducer from '../redux/navigationReducer';
 import { defaultCourseAuData } from '../session/constants';
 import { initializeCourseAUProgress } from '../utils/CourseAUProgressHelpers';
-import { playerDarkTheme, playerLightTheme } from './playerTheme';
 
 // The package entry loads every editor plugin, which Jest cannot parse. The theme
 // files and the way a logo is chosen are the real ones.
@@ -19,8 +18,6 @@ jest.mock('@rapid-cmi5/ui', () => {
   return {
     ...jest.requireActual(`${lib}/cmi5/mdx/contexts/PresentationContext`),
     ...jest.requireActual(`${lib}/styles/theme`),
-    lightTheme: jest.requireActual(`${lib}/styles/muiTheme`).lightTheme,
-    darkTheme: jest.requireActual(`${lib}/styles/muiThemeDark`).darkTheme,
     config: {},
   };
 });
@@ -60,8 +57,6 @@ async function showPanel(themeMode: 'light' | 'dark') {
     <Provider store={store}>
       <CoursePresentationProvider
         themeMode={themeMode}
-        baseLightTheme={playerLightTheme}
-        baseDarkTheme={playerDarkTheme}
         orgTheme={store.getState().au.orgTheme}
       >
         <TabPanel />
