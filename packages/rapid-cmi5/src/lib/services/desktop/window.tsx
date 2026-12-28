@@ -39,7 +39,11 @@ export interface UserSettingsApi {
   setSSOConfig: (data: SSOConfig) => Promise<void>;
   getSSOConfig: () => Promise<SSOConfig>;
   setSSOCredentials: (creds: Credentials) => void;
-  loginSSO: (refresh?: boolean) => Promise<TokenResponse>;
+  /** After a sign-out this answers null unless the person has chosen to sign in. */
+  loginSSO: (
+    refresh?: boolean,
+    chosen?: boolean,
+  ) => Promise<TokenResponse | null>;
   logoutSSO: () => Promise<void>;
   getGitCredentials: () => Promise<Credentials>;
   setGitCredentials: (creds: Credentials) => void;

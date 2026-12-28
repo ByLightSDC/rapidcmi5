@@ -182,8 +182,8 @@ export const userSettingsApi = {
     ipcRenderer.invoke('userSettingsApi:setGitUserConfig', data),
   getGitUserConfig: () =>
     ipcRenderer.invoke('userSettingsApi:getGitUserConfig'),
-  loginSSO: (refresh?: boolean) =>
-    ipcRenderer.invoke('userSettingsApi:loginSSO', refresh),
+  loginSSO: (refresh?: boolean, chosen?: boolean) =>
+    ipcRenderer.invoke('userSettingsApi:loginSSO', refresh, chosen),
   logoutSSO: () => ipcRenderer.invoke('userSettingsApi:logoutSSO'),
   getGitCredentials: () =>
     ipcRenderer.invoke('userSettingsApi:getGitCredentials'),

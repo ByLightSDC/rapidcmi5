@@ -88,7 +88,7 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 async function signInAs(person: string) {
   mockStored.set('refreshToken', Buffer.from('before').toString('base64'));
   mockRenew.mockResolvedValueOnce(tokensOf(person));
-  await signIn(true, colours);
+  await signIn(true, colours, true);
 }
 
 const storedToken = () => {
@@ -143,6 +143,40 @@ it('signs out here when the service cannot end the session', async () => {
 
   expect(storedToken()).toBeUndefined();
   expect(reported).toEqual([failure]);
+});
+
+it('stays signed out for a window that opens until Login is chosen', async () => {
+  await signInAs('ann');
+  const revocation = held<void>();
+  mockRevoke.mockReturnValue(revocation.promise);
+  const signedOut = signOut();
+
+  // A new window asks for the sign-in when it starts.
+  const atStart = signIn(true, colours);
+  await settle();
+  expect(mockWindows).toHaveLength(0);
+  await expect(atStart).resolves.toBeNull();
+
+  revocation.resolve();
+  await signedOut;
+  await expect(signIn(true, colours)).resolves.toBeNull();
+  expect(storedToken()).toBeUndefined();
+
+  await signInAs('ben');
+  mockRenew.mockResolvedValueOnce(tokensOf('ben'));
+  await expect(signIn(true, colours)).resolves.toEqual(tokensOf('ben'));
+});
+
+it('stays signed out when the chosen sign-in is cancelled', async () => {
+  await signOut();
+  const chosen = signIn(true, colours, true);
+  await settle();
+  const outcome = expect(chosen).rejects.toThrow('Login cancelled');
+  mockWindows[0].emit('closed');
+  await outcome;
+
+  await expect(signIn(true, colours)).resolves.toBeNull();
+  expect(mockWindows).toHaveLength(1);
 });
 
 it('does not use a renewal that is answered after a sign-out', async () => {

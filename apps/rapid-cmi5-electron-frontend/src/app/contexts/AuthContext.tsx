@@ -158,32 +158,42 @@ export default function Auth(props: AuthProps) {
   }, []);
 
   // Login for the web app is taken care of through another library
-  const login = useCallback(async () => {
-    if (isElectron) {
-      const session = (electronSession.current ??= {});
-      try {
-        const tokenResponse = await window.userSettingsApi.loginSSO();
-        if (electronSession.current !== session) return;
-        processTokenResponse(tokenResponse);
-        toaster({
-          message: 'SSO Login Success',
-          severity: 'success',
-          autoHideDuration: 4,
-        });
-      } catch (err: any) {
-        if (electronSession.current !== session) return;
-        setElectronError({ error: err?.message ?? String(err), id: '0' });
-        setElectronIsAuthenticated(false);
-        toaster({
-          message: 'SSO Login Failed',
-          severity: 'error',
-          autoHideDuration: 8,
-        });
+  const signIn = useCallback(
+    async (chosen: boolean) => {
+      if (isElectron) {
+        const session = (electronSession.current ??= {});
+        try {
+          const tokenResponse = await window.userSettingsApi.loginSSO(
+            true,
+            chosen,
+          );
+          if (electronSession.current !== session) return;
+          // The person signed out, perhaps in a window that is closed now.
+          if (!tokenResponse) return;
+          processTokenResponse(tokenResponse);
+          toaster({
+            message: 'SSO Login Success',
+            severity: 'success',
+            autoHideDuration: 4,
+          });
+        } catch (err: any) {
+          if (electronSession.current !== session) return;
+          setElectronError({ error: err?.message ?? String(err), id: '0' });
+          setElectronIsAuthenticated(false);
+          toaster({
+            message: 'SSO Login Failed',
+            severity: 'error',
+            autoHideDuration: 8,
+          });
+        }
+      } else {
+        throw Error('loginElectron called in non-Electron environment');
       }
-    } else {
-      throw Error('loginElectron called in non-Electron environment');
-    }
-  }, [isElectron, processTokenResponse]);
+    },
+    [isElectron, processTokenResponse],
+  );
+
+  const login = useCallback(() => signIn(true), [signIn]);
 
   const logout = useCallback(() => {
     if (isElectron) {
@@ -201,7 +211,7 @@ export default function Auth(props: AuthProps) {
   useEffect(() => {
     const attemptLogin = async () => {
       try {
-        await login();
+        await signIn(false);
       } catch (err) {
         toaster({
           message: 'Could not login via SSO',
@@ -230,7 +240,7 @@ export default function Auth(props: AuthProps) {
     if (needsLogin()) {
       attemptLogin();
     }
-  }, [isElectron, ssoConfig, electronToken, dispatch, login]);
+  }, [isElectron, ssoConfig, electronToken, dispatch, signIn]);
 
   // Auto-refresh before token expiry (uses stored creds, no modal).
   // Only for Electron
@@ -249,7 +259,7 @@ export default function Auth(props: AuthProps) {
       const timeout = setTimeout(async () => {
         try {
           const tokenResponse = await window.userSettingsApi.loginSSO(true);
-          if (electronSession.current !== session) return;
+          if (electronSession.current !== session || !tokenResponse) return;
           processTokenResponse(tokenResponse);
         } catch (err) {
           if (electronSession.current !== session) return;

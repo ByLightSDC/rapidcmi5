@@ -227,6 +227,136 @@ test('Logout signs nobody in again until Login is chosen', async () => {
   expect(await proposedAuthor(window)).toBe('test author');
 });
 
+/**
+ * Makes up the sign-in service for the real main process. It signs a person in
+ * without a question, and ends no session until the case lets it.
+ */
+async function stubService(app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ ipcMain, safeStorage, session }) => {
+    const service = 'https://sign-in.example.com';
+    const issuer = `${service}/realms/example`;
+    const encode = (part: object) =>
+      Buffer.from(JSON.stringify(part)).toString('base64url');
+    const answers: Record<string, () => object | Promise<object>> = {
+      '/.well-known/openid-configuration': () => ({
+        issuer,
+        authorization_endpoint: `${issuer}/auth`,
+        token_endpoint: `${issuer}/token`,
+        revocation_endpoint: `${issuer}/revoke`,
+      }),
+      '/token': () => ({
+        access_token: [
+          encode({ alg: 'none' }),
+          encode({
+            name: 'Test Author',
+            exp: Math.floor(Date.now() / 1000) + 3600,
+          }),
+          '',
+        ].join('.'),
+        refresh_token: 'made-up',
+        token_type: 'bearer',
+        expires_in: 3600,
+      }),
+      '/revoke': () =>
+        new Promise((resolve) => {
+          process.env['TEST_REVOCATION'] = 'waits';
+          ipcMain.once('test:signed-out', () => resolve({}));
+        }),
+    };
+    globalThis.fetch = async (input) => {
+      const url = input instanceof Request ? input.url : String(input);
+      const answer = answers[url.replace(issuer, '')];
+      if (!answer) throw new Error(`Unexpected request to ${url}`);
+      return Response.json(await answer());
+    };
+    // The sign-in page leads straight back, as for a person it still knows.
+    session.defaultSession.webRequest.onBeforeRequest(
+      { urls: [`${service}/*`] },
+      ({ url }, answer) => {
+        const asked = new URL(url).searchParams;
+        const count = Number(process.env['TEST_SIGN_IN_PAGES'] ?? 0);
+        process.env['TEST_SIGN_IN_PAGES'] = String(count + 1);
+        answer({
+          redirectURL: `${asked.get('redirect_uri')}?code=made-up&state=${asked.get('state')}`,
+        });
+      },
+    );
+    // A computer without a keyring could not keep the made up sign-in.
+    if (process.platform === 'linux') {
+      safeStorage.setUsePlainTextEncryption(true);
+    }
+  });
+}
+
+const readMain = (name: string) =>
+  electronApp?.evaluate((_electron, name) => process.env[name], name);
+
+/** Closes the editor window and opens it again while the app keeps running. */
+async function reopenWindow(window: Page): Promise<Page> {
+  if (!electronApp) throw new Error('The app is not running.');
+  // Only macOS keeps the app open without a window, so another one stays here.
+  await electronApp.evaluate(({ BrowserWindow }) => {
+    new BrowserWindow({ show: false });
+  });
+  await window.close();
+  const opened = electronApp.waitForEvent('window', (page) =>
+    page.url().startsWith('http://localhost'),
+  );
+  await electronApp.evaluate(({ app }) => {
+    app.emit('activate');
+  });
+  return opened;
+}
+
+test('Logout lasts when the window is closed and opened again', async () => {
+  // The case loads the whole app three times.
+  test.slow();
+  electronApp = await electron.launch({
+    args: [
+      `--user-data-dir=${test.info().outputPath('profile')}`,
+      ...electronTestArgs(),
+    ],
+    env: electronTestEnv(),
+  });
+  const first = await electronApp.firstWindow();
+  await stubService(electronApp);
+  await first.evaluate(() =>
+    window.userSettingsApi.setSSOConfig({
+      ssoEnabled: true,
+      keycloakUrl: 'https://sign-in.example.com/',
+      keycloakRealm: 'example',
+      keycloakClientId: 'example',
+      keycloakScope: 'openid',
+      redirectUrl: 'https://app.example.com/callback',
+      rangeRestApiUrl: '',
+      quizBankApiUrl: '',
+    }),
+  );
+  await first.reload();
+  await expect(settingsMenu(first).getByText('Logout')).toBeAttached();
+  expect(await readMain('TEST_SIGN_IN_PAGES')).toBe('1');
+
+  await chooseSetting(first, 'Logout');
+  await expect.poll(() => readMain('TEST_REVOCATION')).toBe('waits');
+  const second = await reopenWindow(first);
+  // A new window loads the whole app before it shows the menu.
+  await expect(settingsMenu(second).getByText(/Login|Logout/)).toBeAttached({
+    timeout: 30_000,
+  });
+  expect(await proposedAuthor(second)).toBe('');
+  expect(await readMain('TEST_SIGN_IN_PAGES')).toBe('1');
+  await expect(settingsMenu(second).getByText('Login')).toBeAttached();
+  await electronApp.evaluate(({ ipcMain }) => {
+    ipcMain.emit('test:signed-out');
+  });
+  expect(await proposedAuthor(second)).toBe('');
+  expect(await readMain('TEST_SIGN_IN_PAGES')).toBe('1');
+
+  await chooseSetting(second, 'Login');
+  await expect(settingsMenu(second).getByText('Logout')).toBeAttached();
+  expect(await proposedAuthor(second)).toBe('test author');
+});
+
 test('signing out keeps an unsaved edit, which can then be saved', async () => {
   const window = await openWithUnsavedEdit();
   const before = await slideEditor(window).allInnerTexts();

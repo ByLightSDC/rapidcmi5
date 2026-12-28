@@ -767,8 +767,10 @@ ipcMain.handle('userSettingsApi:setSSOConfig', (_e, config: SSOConfig) => {
 // The sign-in window takes its colours from the product tokens in both appearances.
 const signInColours = signInColoursFrom(productTokens);
 
-ipcMain.handle('userSettingsApi:loginSSO', (_e, refresh = true) =>
-  signIn(refresh, signInColours),
+ipcMain.handle(
+  'userSettingsApi:loginSSO',
+  (_e, refresh = true, chosen = false) =>
+    signIn(refresh, signInColours, chosen === true),
 );
 
 ipcMain.handle('userSettingsApi:logoutSSO', () => signOut());

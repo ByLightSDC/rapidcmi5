@@ -230,15 +230,26 @@ export async function refreshToken(token: string): Promise<TokenResponse> {
 /** Ends at the next sign-out, and with it every sign-in that still runs. */
 let session = new AbortController();
 
-/** Signs a person in, with the stored sign-in when `renew` is set. */
+/** Lasts from a sign-out to the next chosen sign-in, whichever window asks. */
+let isSignedOut = false;
+
+/**
+ * Signs a person in, with the stored sign-in when `renew` is set. After a
+ * sign-out only a sign-in that the person has `chosen` is made, and any other
+ * request gets null.
+ */
 export async function signIn(
   renew: boolean,
   colours: SignInColours,
-): Promise<TokenResponse> {
+  chosen = false,
+): Promise<TokenResponse | null> {
+  if (isSignedOut && !chosen) return null;
+
   const { signal } = session;
   if (!renew) {
     const tokens = await loginSSORedirect(colours, signal);
     signal.throwIfAborted();
+    isSignedOut = false;
     return tokens;
   }
 
@@ -251,6 +262,7 @@ export async function signIn(
   // An answer from before a sign-out would bring the last person back.
   signal.throwIfAborted();
   store.set('refreshToken', encryptToken(tokens.refresh_token));
+  isSignedOut = false;
   return tokens;
 }
 
@@ -259,6 +271,7 @@ export async function signIn(
  * service can take long or fail, and the next person may sign in meanwhile.
  */
 export async function signOut(): Promise<void> {
+  isSignedOut = true;
   session.abort(new Error('Signed out'));
   session = new AbortController();
 

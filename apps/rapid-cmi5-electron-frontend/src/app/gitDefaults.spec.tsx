@@ -1,5 +1,5 @@
 import { combineReducers, configureStore } from '@reduxjs/toolkit';
-import { act, render, waitFor } from '@testing-library/react';
+import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { useContext } from 'react';
 import { Provider } from 'react-redux';
 import type { RapidCmi5Opts } from '@rapid-cmi5/react-editor';
@@ -53,6 +53,8 @@ let person: string;
 /** How the desktop process answers a sign-in and a sign-out. */
 let answerSignIn: () => Promise<{ access_token: string }>;
 let answerSignOut: () => Promise<void>;
+/** Whether the desktop process waits for a chosen sign-in after a sign-out. */
+let signedOut: boolean;
 let session: React.ContextType<typeof AuthContext>;
 
 function Session() {
@@ -75,6 +77,7 @@ function tokenFor(name: string, lifetime = 3600) {
 beforeEach(async () => {
   stored = { authorName: '', authorEmail: '' };
   person = 'Ann Author';
+  signedOut = false;
   answerSignIn = async () => tokenFor(person);
   answerSignOut = async () => undefined;
   Object.defineProperty(window, 'fsApi', { configurable: true, value: {} });
@@ -88,10 +91,27 @@ beforeEach(async () => {
       getGitCredentials: async () => undefined,
       getSSOConfig: async () => ({ ssoEnabled: true }),
       listCerts: async () => [],
-      loginSSO: () => answerSignIn(),
-      logoutSSO: () => answerSignOut(),
+      loginSSO: async (_refresh?: boolean, chosen?: boolean) => {
+        if (signedOut && !chosen) return null;
+        signedOut = false;
+        return answerSignIn();
+      },
+      logoutSSO: () => {
+        signedOut = true;
+        return answerSignOut();
+      },
     },
   });
+  openWindow();
+  await waitFor(() => expectDefaults(ann, ann.authorEmail));
+});
+
+afterEach(() => {
+  Reflect.deleteProperty(window, 'fsApi');
+  Reflect.deleteProperty(window, 'userSettingsApi');
+});
+
+function openWindow() {
   const store = configureStore({
     reducer: combineReducers({
       keycloakUi: keycloakUiReducer,
@@ -115,13 +135,7 @@ beforeEach(async () => {
       </ShellThemeProvider>
     </Provider>,
   );
-  await waitFor(() => expectDefaults(ann, ann.authorEmail));
-});
-
-afterEach(() => {
-  Reflect.deleteProperty(window, 'fsApi');
-  Reflect.deleteProperty(window, 'userSettingsApi');
-});
+}
 
 function expectDefaults(author: typeof stored, apiUser?: string) {
   expect({
@@ -174,6 +188,27 @@ it('stays signed out while the service has not ended the session yet', async () 
   answerSignOut = () => new Promise(() => undefined);
   await signOut();
   expectDefaults(nobody);
+});
+
+it('stays signed out in a window that is opened again until Login is chosen', async () => {
+  answerSignOut = () => new Promise(() => undefined);
+  await signOut();
+  cleanup();
+
+  const asked = jest.spyOn(window.userSettingsApi, 'loginSSO');
+  openWindow();
+  await waitFor(() => expect(asked).toHaveBeenCalled());
+  await act(async () => undefined);
+  expect(session.isAuthenticated).toBe(false);
+  expect(session.authError).toBeUndefined();
+  expectDefaults(nobody);
+
+  person = 'Ben Builder';
+  await act(async () => session.login());
+  expectDefaults(
+    { authorName: 'ben builder', authorEmail: 'ben@example.com' },
+    'ben@example.com',
+  );
 });
 
 it.each(['succeeds', 'fails'])(
