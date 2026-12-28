@@ -344,3 +344,60 @@ test('a phone reaches every tool from the project menu by keyboard', async ({
   );
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test('a file chosen in the raised panel is not left under it', async ({
+  page,
+}) => {
+  await openCourse(page, [text]);
+  // At this width the rail is gone, and the panel lies on top of the editor.
+  await page.setViewportSize({ width: 800, height: 800 });
+  const showFiles = async () => {
+    await openProjectMenu(page);
+    await page.getByRole('menuitemcheckbox', { name: 'Project Files' }).click();
+    await expect(panelTitle(page, 'Project Files')).toBeVisible();
+  };
+  const tree = page.getByRole('tree', { name: 'directory tree' });
+  const file = tree.getByText('slide-1.md', { exact: true });
+  const editor = page.getByRole('region', { name: 'Editor' });
+
+  await showFiles();
+  await tree.getByText('first', { exact: true }).click();
+  await tree.getByText('introduction', { exact: true }).click();
+  // A folder opens in the tree, so the panel stays.
+  await expect(panelTitle(page, 'Project Files')).toBeVisible();
+  await file.click();
+  await expect(panelTitle(page, 'Project Files')).toBeHidden();
+  await expect(editor).toBeFocused();
+  await expect(editor.getByText('slide-1.md', { exact: true })).toBeVisible();
+
+  // Choosing the file that is already open uncovers it too.
+  await showFiles();
+  await file.click();
+  await expect(panelTitle(page, 'Project Files')).toBeHidden();
+  await expect(editor).toBeFocused();
+});
+
+test('the skip link passes the controls of the header', async ({ page }) => {
+  const skip = page.getByRole('link', { name: 'Skip to main content' });
+  const inHeader = page.locator('header :focus');
+  await page.goto('/');
+  await expect(tutorialButton(page)).toBeVisible();
+  const address = page.url();
+  await page.keyboard.press('Tab');
+  await expect(skip).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(inHeader).toHaveCount(0);
+  await expect(page.locator('main :focus')).toHaveCount(1);
+  expect(page.url()).toBe(address);
+
+  await openTutorial(page);
+  await expect(saveButton(page)).toBeVisible({ timeout: 30_000 });
+  await skip.focus();
+  await page.keyboard.press('Enter');
+  const editor = page.getByRole('region', { name: 'Editor' });
+  await expect(editor).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(editor.locator(':focus')).toHaveCount(1);
+  await expect(inHeader).toHaveCount(0);
+});
