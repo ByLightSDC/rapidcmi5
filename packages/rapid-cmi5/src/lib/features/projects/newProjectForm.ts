@@ -8,6 +8,7 @@ import {
   projectFolderName,
   projectNameProblem,
 } from './projectName';
+import { withUuid } from '../../shared/courseId';
 
 /** Where a new project is kept. The desktop app has one place, its own folder. */
 export type NewProjectPlace = 'folder' | 'browser' | 'desktop';
@@ -234,7 +235,7 @@ export function newProjectRequest(
         ? { kind: 'package', file: values.packageFile, courseId: 'archived' }
         : {
             kind: 'blank',
-            courseId: values.courseId.trim(),
+            courseId: withUuid(values.courseId.trim()),
             lessonName: values.lessonName.trim(),
           },
     courseName: values.courseName.trim() || cleanProjectName(values.name),

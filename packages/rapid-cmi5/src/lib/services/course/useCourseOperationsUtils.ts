@@ -55,6 +55,7 @@ import JSZip from 'jszip';
 import { errorMessage } from '../git/gitErrors';
 import { getRepoPath, GitOperations } from '../git/gitOperations';
 import slug from 'slug';
+import { newCourseId } from '../../shared/courseId';
 
 export interface FsContextOptions {
   r: RepoAccessObject;
@@ -1322,6 +1323,8 @@ const writeNewCourse = async (
     }
   }
 
+  // A client can pass the id of another course, so this one gets its own.
+  course.courseId = newCourseId(course.courseId);
   course.rc5Version = RC5_VERSION;
   Object.assign(course, origin);
   course.buildTime = new Date().toISOString();

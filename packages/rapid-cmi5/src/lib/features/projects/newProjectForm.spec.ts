@@ -13,7 +13,7 @@ const base: NewProjectValues = {
   courseName: '',
   lessonName: 'Lesson 1',
   description: '',
-  courseId: 'https://course/1',
+  courseId: 'https://course/0b5c1f8e-4a9e-4a57-9a7e-2f1d3c4b5a69',
   branch: 'main',
   authorName: '',
   authorEmail: '',
@@ -85,7 +85,7 @@ describe('newProjectRequest', () => {
       place: 'folder',
       start: {
         kind: 'blank',
-        courseId: 'https://course/1',
+        courseId: 'https://course/0b5c1f8e-4a9e-4a57-9a7e-2f1d3c4b5a69',
         lessonName: 'Lesson 1',
       },
       courseName: 'Caf\u00e9 One',
@@ -93,6 +93,17 @@ describe('newProjectRequest', () => {
       branch: 'main',
       author: undefined,
       remote: undefined,
+    });
+  });
+
+  it('adds a UUID to a course ID that the author typed without one', () => {
+    const typed = { ...base, courseId: ' https://course/mine ' };
+    expect(newProjectRequest(typed, checks).start).toEqual({
+      kind: 'blank',
+      courseId: expect.stringMatching(
+        /^https:\/\/course\/mine\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,
+      ),
+      lessonName: 'Lesson 1',
     });
   });
 

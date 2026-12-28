@@ -33,7 +33,6 @@ import {
   Operation,
   CourseAU,
   Rc5Theme,
-  CourseData,
   SlideType,
 } from '@rapid-cmi5/cmi5-build-common';
 import {
@@ -67,6 +66,7 @@ import {
   openSlide,
 } from '../store/courseBuilderReducer';
 import type { RootState } from '../store/store';
+import { newCourseId } from '../../shared/courseId';
 
 interface tProviderProps {
   isEnabled?: boolean;
@@ -631,25 +631,17 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     return true;
   };
 
-  const containsUuid = (str: string): boolean => {
-    const lastSegment = str.split('/').pop() ?? '';
-
-    const uuidRegex =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-    return uuidRegex.test(lastSegment);
-  };
-
   const onSaveCourseFile = async () => {
-    // correct old courses without uuid
-    const newCourseData: CourseData = {
-      ...courseData,
-    };
-    if (!containsUuid(courseData.courseId)) {
-      newCourseData.courseId = `${courseData.courseId ?? ''}/${crypto.randomUUID()}`;
-    }
-
-    return await syncCurrentCourseWithGit(newCourseData);
+    // The rendered course can be older than the last save, which can have
+    // given the course its id.
+    const { courseData } = store.getState().courseBuilder;
+    // A learning platform knows a course by its id, so an id is never changed.
+    // A course without one cannot have been published.
+    return await syncCurrentCourseWithGit(
+      courseData.courseId.trim()
+        ? courseData
+        : { ...courseData, courseId: newCourseId('') },
+    );
   };
 
   //#region Message Bus
