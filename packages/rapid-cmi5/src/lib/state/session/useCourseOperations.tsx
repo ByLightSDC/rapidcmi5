@@ -233,7 +233,9 @@ export const useCourseOperations = (
       use: (result: Read) => Result,
     ): Promise<Result> => {
       for (;;) {
-        await Promise.allSettled(runningFileSaves);
+        // Another save can start while this waits.
+        while (runningFileSaves.size)
+          await Promise.allSettled(runningFileSaves);
         const saveCount = fileSaveCount;
         const revision = courseRevision(store.getState());
         const result = await read();

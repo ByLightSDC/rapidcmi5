@@ -1568,6 +1568,41 @@ describe.each([
       expect(shown).toEqual([ownText]);
     });
 
+    it('waits for a save that starts while another one is being written', async () => {
+      const { promises } = fs.fs;
+      const { writeFile } = promises;
+      const release = new Map<string, () => void>();
+      jest
+        .spyOn(promises, 'writeFile')
+        .mockImplementation(async (...args: Parameters<typeof writeFile>) => {
+          if (String(args[0]) === `${dir}/${other()}`) {
+            await new Promise<void>((resolve) =>
+              release.set(String(args[1]), resolve),
+            );
+          }
+          return Reflect.apply(writeFile, promises, args);
+        });
+      const saves: Promise<void>[] = [];
+      const save = (text: string) =>
+        saves.push(git.handleUpdateFile(other(), text));
+      afterReading(other(), 'First', async () => {
+        save('Saved first');
+        setTimeout(() => {
+          save(ownText);
+          release.get('Saved first')?.();
+        }, 200);
+        // A read after the first save ends long before this write does.
+        setTimeout(() => release.get(ownText)?.(), 600);
+      });
+
+      await run(() => git.handleLoadCourse('other'));
+      await run(() => Promise.all(saves));
+
+      expect(saves).toHaveLength(2);
+      expect(readProjectFile(other())).toBe(ownText);
+      expect(shown).toEqual([ownText]);
+    });
+
     it('shows only the text of a revert', async () => {
       await run(() => fs.updateFile(project, other(), ownText));
       const isDone = afterReading(other(), ownText, async () =>
