@@ -72,12 +72,27 @@ export interface RecentProjectsProps {
   environment: ProjectsEnvironment;
   onNewProject: () => void;
   onClone: () => void;
-  onOpenBackup: () => void;
+  /** Without it the screen has no Open backup button. */
+  onOpenBackup?: () => void;
   /** Without it the screen offers no backup of a listed project. */
   onDownloadBackup?: (project: RecentEntry) => void;
   onOpened: (project: ProjectInfo) => void;
   desktopAppUrl: string;
+  /** Whether the host can ask for the folder of a project again. */
+  canLocate?: boolean;
+  /** Whether the tutorial is listed before it exists. */
+  offerTutorial?: boolean;
+  /** Whether New project and Clone start with a folder that the author picks. */
+  newProjectNeedsFolder?: boolean;
+  /**
+   * What another choice does while a project opens. A host whose calls cannot
+   * be stopped refuses it.
+   */
+  whileOpening?: 'replace' | 'refuse';
 }
+
+const stillOpening =
+  'Another project is still being opened. Try again when that has ended.';
 
 const listErrors: Record<ProjectSource, string> = {
   recent: "Couldn't read your recent projects. Your projects are not affected.",
@@ -109,9 +124,12 @@ function isKeyTaken({ target }: Event): boolean {
 
 function ProjectActions({
   canSave,
+  canStart,
+  isOpening,
   canPickFolder,
   isLocked,
   isPicking,
+  pickRefusal,
   pickProblem,
   pickWritten,
   newProjectRef,
@@ -124,9 +142,15 @@ function ProjectActions({
   onHelp,
 }: {
   canSave: boolean;
+  /** Whether a new project or a clone can start now. */
+  canStart: boolean;
+  /** Whether a project opens that nothing may replace. */
+  isOpening: boolean;
   canPickFolder: boolean;
   isLocked: boolean;
   isPicking: boolean;
+  /** Why the last choice of a folder was not taken. */
+  pickRefusal?: string;
   /** Why the last folder could not be opened. */
   pickProblem?: string;
   /** What an open that was stopped had already written. */
@@ -137,7 +161,7 @@ function ProjectActions({
   onNewProject: () => void;
   onPickFolder: () => void;
   onClone: () => void;
-  onOpenBackup: () => void;
+  onOpenBackup?: () => void;
   onHelp: (topic: HelpTopic) => void;
 }) {
   const isOff = isLocked || !canSave;
@@ -163,7 +187,7 @@ function ProjectActions({
         variant="contained"
         disableElevation
         startIcon={<Plus size={20} aria-hidden="true" />}
-        disabled={isOff}
+        disabled={isOff || !canStart}
         onClick={onNewProject}
       >
         New project
@@ -188,7 +212,7 @@ function ProjectActions({
             Needs Chrome or Edge on a computer
           </Typography>
         )}
-        {(pickProblem || pickWritten) && (
+        {(pickProblem || pickWritten || pickRefusal) && (
           // The message wraps at the width of its button instead of widening it.
           <Box sx={{ width: 0, minWidth: '100%', pt: 0.5 }}>
             {pickProblem && (
@@ -222,6 +246,15 @@ function ProjectActions({
                 </Button>
               </>
             )}
+            {pickRefusal && (
+              <Typography
+                component="div"
+                variant="body2"
+                color="text.secondary"
+              >
+                {pickRefusal}
+              </Typography>
+            )}
             {pickWritten && (
               <Typography
                 component="div"
@@ -239,21 +272,23 @@ function ProjectActions({
         <Button
           variant="outlined"
           startIcon={<GitBranch size={20} aria-hidden="true" />}
-          disabled={isOff}
+          disabled={isOff || !canStart}
           onClick={onClone}
         >
           Clone
         </Button>
         {helpButton('clone', 'Clone')}
       </Box>
-      <Button
-        variant="outlined"
-        startIcon={<PackageOpen size={20} aria-hidden="true" />}
-        disabled={isOff}
-        onClick={onOpenBackup}
-      >
-        Open backup
-      </Button>
+      {onOpenBackup && (
+        <Button
+          variant="outlined"
+          startIcon={<PackageOpen size={20} aria-hidden="true" />}
+          disabled={isOff || isOpening}
+          onClick={onOpenBackup}
+        >
+          Open backup
+        </Button>
+      )}
     </Box>
   );
 }
@@ -320,13 +355,19 @@ function RecentProjectsScreen({
   onDownloadBackup,
   onOpened,
   desktopAppUrl,
+  canLocate = true,
+  offerTutorial = true,
+  newProjectNeedsFolder = false,
+  whileOpening = 'replace',
 }: RecentProjectsProps) {
   const projects = useRecentProjects({
     host,
     environment: environment.kind,
     onOpened,
+    offerTutorial,
+    whileOpening,
   });
-  const { rows, failure, status } = projects;
+  const { rows, failure, refused, status } = projects;
   const { ref: announceRef, announce } = useLiveAnnouncer();
   const [typed, setTyped] = useState('');
   const [order, setOrder] = useState<ProjectOrder>('recent');
@@ -347,6 +388,9 @@ function RecentProjectsScreen({
   const sitesExpire = isBrowser && environment.sitesExpire;
   const canSave = canPickFolder || storageAvailable;
   const isLocked = projects.creatingTutorial;
+  // While an open cannot be replaced, nothing else starts.
+  const isOpening =
+    whileOpening === 'refuse' && projects.openingKey !== undefined;
 
   const hasProjects = rows.some(({ ref }) => ref);
   // Without a project there is no search field, so nothing is filtered either.
@@ -423,6 +467,10 @@ function RecentProjectsScreen({
     }
   }, [failure]);
 
+  useEffect(() => {
+    if (refused) announce(stillOpening);
+  }, [announce, refused]);
+
   const changeQuery = (next: string) => {
     setTyped(next);
     announce(countText(arrangeProjects(rows, next, order)));
@@ -437,9 +485,7 @@ function RecentProjectsScreen({
     isLocked || (entry.destination.kind === 'browser' && !storageAvailable);
 
   const openRow = (row: ProjectRow) => {
-    announce(
-      row.ref ? `Opening ${row.entry.name}` : `Creating ${row.entry.name}`,
-    );
+    announce(`Opening ${row.entry.name}`);
     projects.open(row);
   };
 
@@ -530,7 +576,8 @@ function RecentProjectsScreen({
       }}
     >
       <Box
-        component="main"
+        component="section"
+        aria-labelledby={`${id}-title`}
         sx={{
           display: 'flex',
           flexDirection: 'column',
@@ -560,6 +607,7 @@ function RecentProjectsScreen({
           <Box>
             <Typography
               ref={title}
+              id={`${id}-title`}
               variant="h1"
               tabIndex={-1}
               sx={{ outline: 'none' }}
@@ -569,7 +617,9 @@ function RecentProjectsScreen({
             {canSave && (
               <Typography component="div" color="text.secondary">
                 {isEmpty
-                  ? 'Start a new project or try the tutorial'
+                  ? offerTutorial
+                    ? 'Start a new project or try the tutorial'
+                    : 'Start a new project'
                   : 'Pick up where you left off'}
               </Typography>
             )}
@@ -587,9 +637,14 @@ function RecentProjectsScreen({
           <ProjectActions
             key="actions"
             canSave={canSave}
+            canStart={!isOpening && (canPickFolder || !newProjectNeedsFolder)}
+            isOpening={isOpening}
             canPickFolder={canPickFolder}
             isLocked={isLocked}
             isPicking={projects.openingKey === pickFolderKey}
+            pickRefusal={
+              refused?.key === pickFolderKey ? stillOpening : undefined
+            }
             pickProblem={
               pickError &&
               actionErrorText(
@@ -604,7 +659,7 @@ function RecentProjectsScreen({
             onNewProject={instead(onNewProject)}
             onPickFolder={projects.pickFolder}
             onClone={instead(onClone)}
-            onOpenBackup={instead(onOpenBackup)}
+            onOpenBackup={onOpenBackup && instead(onOpenBackup)}
             onHelp={setHelp}
           />
         </Box>
@@ -779,6 +834,10 @@ function RecentProjectsScreen({
                         isOpening={projects.openingKey === row.key}
                         isDisabled={isRowDisabled(row)}
                         isRemoving={projects.removing.has(row.key)}
+                        canLocate={canLocate}
+                        refusal={
+                          refused?.key === row.key ? stillOpening : undefined
+                        }
                         error={projects.errors[row.key]}
                         locateError={projects.locateErrors[row.key]}
                         removeError={projects.removeErrors[row.key]}
