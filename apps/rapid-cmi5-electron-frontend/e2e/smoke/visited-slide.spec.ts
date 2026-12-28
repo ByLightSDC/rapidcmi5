@@ -1,5 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import {
+  createFirstCourse,
   pasteImage,
   pauseCreation,
   readProjectFile,
@@ -405,6 +406,34 @@ test('a picture that arrives after another slide is opened is saved there', asyn
   await openSlide(page, 1, 'Start');
   await save(page);
   expect(await readProjectFile(page, visited)).toContain('lake.svg');
+});
+
+test('saving after deleting the character just typed commits and keeps the slide', async ({
+  page,
+}) => {
+  await createFirstCourse(page);
+  const original = await readProjectFile(page, slidePath(1));
+  expect(original).toBeTruthy();
+  await editor(page).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type('x');
+  await expect(button(page, 'Save Files')).toBeEnabled();
+  await page.keyboard.press('Backspace');
+
+  const branch = '.rapid-git/refs/heads/main';
+  const before = await readProjectFile(page, branch);
+  await button(page, 'Save Files').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('checkbox')).toBeChecked();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  const result = page.getByText(/^Files Saved/).or(dialog.getByRole('alert'));
+  await expect(result).toBeVisible({ timeout: 30_000 });
+  expect(await result.textContent()).toBe('Files Saved & Committed Locally');
+  await expect(dialog).toBeHidden();
+  const after = await readProjectFile(page, branch);
+  expect(after).toBeTruthy();
+  expect(after).not.toBe(before);
+  expect(await readProjectFile(page, slidePath(1))).toBe(original);
 });
 
 test('an edit that is undone leaves the file as it was, and redo brings it back', async ({
