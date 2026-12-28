@@ -1,5 +1,6 @@
 import { flattenTree, INode } from 'react-accessible-treeview';
 import type { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
+import { join } from 'path-browserify';
 import type { CourseData } from '@rapid-cmi5/cmi5-build-common';
 
 // this pair ensures we always know what file system type and what the repo name is
@@ -7,7 +8,17 @@ import type { CourseData } from '@rapid-cmi5/cmi5-build-common';
 export type RepoAccessObject = {
   fileSystemType: fsType;
   repoName: string;
+  /**
+   * Tells the picked folders of a browser apart, which can have the same name.
+   * It lasts while the folder is open. Other projects have none.
+   */
+  folderKey?: string;
 };
+
+/** The path of a project in the file system of the editor. */
+export const getRepoPath = (r: RepoAccessObject) =>
+  join('/', r.fileSystemType, r.folderKey ?? '', r.repoName);
+
 export interface Course {
   basePath: string;
   courseData: CourseData | null;

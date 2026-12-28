@@ -31,7 +31,7 @@ export function getActivityTitle(
 
 /**
  * Only these criteria make an activity's score decide the outcome. Anything
- * else is recorded as done the moment it is submitted, so telling the learner
+ * else counts as done the moment it is submitted, so telling the learner
  * they "passed" would overstate what happened.
  */
 function requiresPassing(metadata?: SlideActivityMetadata): boolean {
@@ -79,8 +79,8 @@ export function buildActivityToast(
       severity: 'info',
       preventDuplicate: false,
       message: scored
-        ? `${activityTypeLabel} complete\n${activityTitle} is recorded. You scored ${percent}%.`
-        : `${activityTypeLabel} complete\n${activityTitle} is recorded.`,
+        ? `${activityTypeLabel} complete\n${activityTitle} - you scored ${percent}%.`
+        : `${activityTypeLabel} complete\n${activityTitle}`,
     };
   }
 

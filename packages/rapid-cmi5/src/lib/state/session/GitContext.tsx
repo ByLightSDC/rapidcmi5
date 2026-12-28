@@ -27,6 +27,10 @@ import {
   PullType,
   PushType,
 } from '../dialogs/CourseBuilderApiTypes';
+import {
+  errorMessage,
+  StagingNotConfirmedError,
+} from '../../services/git/gitErrors';
 import type { GitConfigType } from '../../services/git/types';
 import {
   readRemoteTargets,
@@ -57,7 +61,6 @@ import {
   statusNotReadAgainMessage,
 } from './constants';
 import { sandBoxName, sandBoxSetupName } from '../../services/course/messages';
-import { StagingNotConfirmedError } from '../../services/git/gitErrors';
 import { AuthorError } from '../../services/course/authorError';
 import { FileRenameError } from '../../services/course/partialSaveError';
 import { useCourseOperations } from './useCourseOperations';
@@ -66,17 +69,22 @@ import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 import { INode } from 'react-accessible-treeview';
 import {
   FileContent,
+  OpenedRepo,
   getRepoPath,
   statIfExists,
 } from '../../services/storage/fileSystem';
 import { useGitOperator } from './useGitOperator';
 import { useStorageOwnership } from './useStorageOwnership';
-import type { StorageEnd } from './useStorageOwnership';
+import type { FolderAccess, StorageEnd } from './useStorageOwnership';
 import { withTimeout } from '../../services/storage/withTimeout';
 import type { TakeOverResult } from '../../services/storage/writerHandover';
 import { runProjectWork } from '../../services/storage/projectWork';
 import { runStorageWork } from '../../services/storage/writerLock';
 import type { StorageRoot } from '../../services/storage/writerLock';
+import type {
+  ChosenFolder,
+  FolderTrouble,
+} from '../../services/storage/pickedFolders';
 import type { RepositoryCompatibilityWarning } from '../../services/storage/repositoryCompatibility';
 
 import {
@@ -108,6 +116,7 @@ import { getFsInstance } from '../../services/storage/gitFsInstance';
 import {
   createNewCourseInFs,
   createUniquePath,
+  findAllCourses,
   slugifyPath,
 } from '../../services/course/useCourseOperationsUtils';
 
@@ -132,7 +141,7 @@ interface IGitContext {
   isRepoConnectedToRemote: boolean;
   currentGitConfig: GitConfigType;
   isElectron: boolean;
-  handleChangeRepo: (name: string) => void;
+  handleChangeRepo: (repo: RepoAccessObject | string) => void;
   handleChangeFileSystem: (fsType: fsType) => void;
   handleChangeRepoName: (name: string) => void;
   handleLoadCourse: (coursePath: string) => Promise<void>;
@@ -219,6 +228,12 @@ interface IGitContext {
     id?: string,
     onCompatibilityWarning?: RepositoryCompatibilityWarning,
   ) => Promise<void>;
+  /** Opens another folder for a recent project, once the author confirms it. */
+  locateLocalRepo: (
+    id: string,
+    confirm: (folder: ChosenFolder) => Promise<boolean>,
+    onCompatibilityWarning?: RepositoryCompatibilityWarning,
+  ) => Promise<void>;
   deleteRecentProject: (id: string) => Promise<void>;
   getDirHandle: () => Promise<FileSystemDirectoryHandle | null>;
   gettingRepoStatus: boolean;
@@ -234,6 +249,11 @@ interface IGitContext {
   acquireStore: (store: StorageRoot) => Promise<void>;
   /** Asks the other tab for a store and waits for its answer. */
   takeOverStore: (store: StorageRoot) => Promise<TakeOverResult>;
+  /** What keeps the open project from reaching its folder, if anything. */
+  folderTrouble: FolderTrouble | null;
+  folderAccess: FolderAccess;
+  /** Asks the author to allow the folder again. Call it right after a click. */
+  restoreAccess: () => Promise<void>;
 }
 
 interface tProviderProps {
@@ -341,6 +361,7 @@ const defaultGitContext: IGitContext = {
   getLocalFolders: async (): Promise<DirMeta[]> => [],
   openSandbox: async (): Promise<void> => {},
   openLocalRepo: async (): Promise<void> => {},
+  locateLocalRepo: async (): Promise<void> => {},
   deleteRecentProject: async (): Promise<void> => {},
   getDirHandle: async (): Promise<FileSystemDirectoryHandle | null> => null,
   gettingRepoStatus: false,
@@ -351,6 +372,9 @@ const defaultGitContext: IGitContext = {
   storageEnd: null,
   acquireStore: async () => {},
   takeOverStore: async () => ({ requestId: '', status: 'done' }),
+  folderTrouble: null,
+  folderAccess: 'needed',
+  restoreAccess: async () => {},
 };
 
 export const GitContext = createContext<IGitContext>(defaultGitContext);
@@ -414,6 +438,9 @@ export const GitContextProvider = (props: tProviderProps) => {
     trackOpening,
     acquireStore,
     takeOverStore,
+    folderTrouble,
+    folderAccess,
+    restoreAccess,
   } = useStorageOwnership(gitFs, () => {
     dispatch(setModal({ type: '', id: null, name: null }));
     dispatch(changeViewMode(ViewModeEnum.RepoSelector));
@@ -603,10 +630,12 @@ export const GitContextProvider = (props: tProviderProps) => {
       // this helper for functions that require real time data
       const filesForStaging: ModifiedFile[] = useCache
         ? modifiedFiles
-        : await gitOperator.gitRepoStatus(r, changedFiles).catch(() => {
+        : await gitOperator.gitRepoStatus(r, changedFiles).catch((error) => {
             throw new StagingNotConfirmedError(
               r.fileSystemType === fsType.inBrowser,
-              'Could not stage all files.',
+              error instanceof AuthorError
+                ? error.message
+                : 'Could not stage all files.',
             );
           });
 
@@ -682,20 +711,14 @@ export const GitContextProvider = (props: tProviderProps) => {
     const cleanedName = slugifyPath(req.repoDirName);
     dispatch(setLoadingState(LoadingState.cloningRepo));
 
-    const r = {
-      fileSystemType: fsType.localFileSystem,
-      repoName: cleanedName,
-    };
-
     try {
-      await gitFs.createRepoInDir(
-        cleanedName,
-        async () => await cloneRemoteRepo(req),
+      const r = await gitFs.createRepoInDir(cleanedName, ({ folderKey }) =>
+        cloneRemoteRepo(req, folderKey),
       );
 
       await resetRepoStatus();
 
-      await handleChangeRepo(cleanedName);
+      await handleChangeRepo(r);
 
       try {
         await configureNewCourse(r, {
@@ -711,7 +734,7 @@ export const GitContextProvider = (props: tProviderProps) => {
       dispatch(setCurrentFileSystemType(fsType.localFileSystem));
 
       await resetRepoStatus();
-      dispatch(setCurrentRepo(cleanedName));
+      dispatch(setCurrentRepo(r));
       setIsGitLoaded(false);
 
       setLocalFileSystemLoaded(true);
@@ -770,11 +793,11 @@ export const GitContextProvider = (props: tProviderProps) => {
     return res;
   };
 
-  const handleChangeRepo = async (name: string) => {
-    debugLog('change repo', name);
+  const handleChangeRepo = async (repo: RepoAccessObject | string) => {
+    debugLog('change repo', repo);
     // need to reset scroll immediately before async part...
     dispatch(setRepoViewScrollTop(0));
-    await changeRepo(name);
+    await changeRepo(repo);
     await resetRepoStatus();
     setIsGitLoaded(false);
   };
@@ -796,26 +819,66 @@ export const GitContextProvider = (props: tProviderProps) => {
     await resolveCurrentRepo(repo);
   };
 
-  const openLocalRepo = async (
+  const openLocalRepo = (
     id?: string,
     onCompatibilityWarning?: RepositoryCompatibilityWarning,
-  ) => {
+  ) =>
+    openFolder(() =>
+      gitFs.openLocalRepo(id, onCompatibilityWarning, openProject),
+    );
+
+  const locateLocalRepo = (
+    id: string,
+    confirm: (folder: ChosenFolder) => Promise<boolean>,
+    onCompatibilityWarning?: RepositoryCompatibilityWarning,
+  ) =>
+    openFolder(() =>
+      gitFs.locateLocalRepo(
+        id,
+        async (r) => {
+          const courses = await findAllCourses({ r, fsInstance: gitFs });
+          return confirm({
+            name: r.repoName,
+            courses: courses.map(({ basePath }) => basePath),
+          });
+        },
+        onCompatibilityWarning,
+        openProject,
+      ),
+    );
+
+  const openProject = async (r: RepoAccessObject, warnings: string[]) => {
+    dispatch(setCurrentFileSystemType(fsType.localFileSystem));
+    await resetRepoStatus();
+    dispatch(setCurrentRepo(r));
+    setIsGitLoaded(false);
+    setLocalFileSystemLoaded(true);
+    setBrowserFileSystemLoaded(true);
+    await resolveCurrentRepo(r);
+    if (warnings.length)
+      dispatch(
+        setModal({
+          type: warningModalId,
+          id: null,
+          name: null,
+          meta: { title: 'Unfinished rename', message: warnings.join('\n') },
+        }),
+      );
+  };
+
+  const openFolder = async (open: () => Promise<OpenedRepo>) => {
     dispatch(setLoadingState(LoadingState.openingRepo));
     try {
-      const dirName = await gitFs.openLocalRepo(id, onCompatibilityWarning);
+      const r = await open();
 
-      dispatch(setCurrentFileSystemType(fsType.localFileSystem));
-
-      await resetRepoStatus();
-      dispatch(setCurrentRepo(dirName));
-      setIsGitLoaded(false);
-
-      setLocalFileSystemLoaded(true);
-      setBrowserFileSystemLoaded(true);
-      await resolveCurrentRepo({
-        fileSystemType: fsType.localFileSystem,
-        repoName: dirName,
-      });
+      // Picked folders finish opening before their Recent link changes.
+      if (!r.folderKey) await openProject(r, []);
+      if (r.recentWarning)
+        displayToaster({
+          message: r.recentWarning,
+          severity: 'warning',
+          autoHideDuration: 10000,
+        });
     } catch (error) {
       closeListedProject();
       throw error;
@@ -831,12 +894,11 @@ export const GitContextProvider = (props: tProviderProps) => {
   };
 
   const getDirHandle = async () => {
-    // @ts-expect-error The DOM typings do not declare showDirectoryPicker.
-    const dirHandle = (await window.showDirectoryPicker({
+    const dirHandle = await window.showDirectoryPicker({
       // id: id,
       mode: 'readwrite',
       startIn: 'documents',
-    })) as FileSystemDirectoryHandle;
+    });
     if (!dirHandle) return null;
     return dirHandle;
   };
@@ -909,8 +971,8 @@ export const GitContextProvider = (props: tProviderProps) => {
 
   const handleChangeRepoName = async (name: string) => {
     const cleanedName = slugifyPath(name);
-    const r: RepoAccessObject = { fileSystemType, repoName: cleanedName };
-    await handleRenameCurrentRepo(r);
+    const r = getRepoAccess(repoAccessObject);
+    await handleRenameCurrentRepo({ ...r, repoName: cleanedName });
   };
   const handlePull = async (req: PullType) => {
     const r = getRepoAccess(repoAccessObject);
@@ -946,7 +1008,14 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleNavToFile = async (filePath: string) => {
     const r = getRepoAccess(repoAccessObject);
     dispatch(changeViewMode(ViewModeEnum.CodeEditor));
-    const fileContent = await gitFs.getFileContent(r, filePath);
+    const fileContent = await gitFs
+      .getFileContent(r, filePath)
+      .catch((error: unknown) => {
+        displayToaster({
+          message: errorMessage(error, 'Could not open the file.'),
+          severity: 'error',
+        });
+      });
     if (fileContent) {
       dispatch(setFileContent(fileContent));
       dispatch(setSelectedFile(filePath));
@@ -1232,7 +1301,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     // }
 
     dispatch(addRepo(r.repoName));
-    dispatch(setCurrentRepo(r.repoName));
+    dispatch(setCurrentRepo(r));
   };
 
   // This function creates an environment where the user can test changes without being connected to a remote git repo
@@ -1243,15 +1312,11 @@ export const GitContextProvider = (props: tProviderProps) => {
     dispatch(setLoadingState(LoadingState.creatingRepo));
 
     try {
-      const r: RepoAccessObject = {
-        repoName: cleanedName,
-        fileSystemType: fsType.localFileSystem,
-      };
+      let r: RepoAccessObject;
 
       try {
-        await gitFs.createRepoInDir(
-          cleanedName,
-          async () => await gitOperator.initGitRepo(r, req.repoBranch),
+        r = await gitFs.createRepoInDir(cleanedName, (place) =>
+          gitOperator.initGitRepo(place, req.repoBranch),
         );
 
         await configureNewCourse(r, {
@@ -1269,15 +1334,12 @@ export const GitContextProvider = (props: tProviderProps) => {
       dispatch(setCurrentFileSystemType(fsType.localFileSystem));
 
       await resetRepoStatus();
-      dispatch(setCurrentRepo(cleanedName));
+      dispatch(setCurrentRepo(r));
       setIsGitLoaded(false);
 
       setLocalFileSystemLoaded(true);
       setBrowserFileSystemLoaded(true);
-      await resolveCurrentRepo({
-        fileSystemType: fsType.localFileSystem,
-        repoName: cleanedName,
-      });
+      await resolveCurrentRepo(r);
       attemptGlobalGitConfigOverride({
         authorEmail: req.authorEmail,
         authorName: req.authorName,
@@ -1435,6 +1497,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         getLocalFolders,
         openSandbox: asOneStep(trackOpening(openSandbox)),
         openLocalRepo: asOneStep(trackOpening(openLocalRepo)),
+        locateLocalRepo: asOneStep(trackOpening(locateLocalRepo)),
         deleteRecentProject,
         getDirHandle,
         downloadCmi5Player: rapidCmi5Opts.downloadCmi5Player,
@@ -1443,6 +1506,9 @@ export const GitContextProvider = (props: tProviderProps) => {
         storageEnd,
         acquireStore,
         takeOverStore,
+        folderTrouble,
+        folderAccess,
+        restoreAccess,
       }}
     >
       {children}

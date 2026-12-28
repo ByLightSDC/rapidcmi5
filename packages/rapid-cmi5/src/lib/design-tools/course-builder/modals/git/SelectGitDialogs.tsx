@@ -1,5 +1,5 @@
 import { useDispatch, useSelector } from 'react-redux';
-import { modal, setModal, useToaster } from '@rapid-cmi5/ui';
+import { modal, setModal, useRangeClient, useToaster } from '@rapid-cmi5/ui';
 
 /* Branded */
 import {
@@ -82,6 +82,7 @@ export function SelectGitDialogs() {
     currentAuth?.gitAccounts,
     getRemoteTargets,
   );
+  const { session } = useRangeClient();
 
   const { sendMessage } = useContext(RC5Context);
 
@@ -287,7 +288,10 @@ export function SelectGitDialogs() {
           handleModalAction={handleModalResponse}
         />
       )}
-      {modalObj.type === testInPlayerModalId && <TestInPlayerDialog />}
+      {/* The form belongs to one person at one service, so another one starts it again. */}
+      {modalObj.type === testInPlayerModalId && (
+        <TestInPlayerDialog key={session} />
+      )}
       {/* prompt set config */}
       {modalObj.type === setGitConfigModalId && (
         <GitConfigForm

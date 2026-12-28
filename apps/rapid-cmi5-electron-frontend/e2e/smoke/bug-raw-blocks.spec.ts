@@ -53,10 +53,17 @@ async function save(page: Page) {
   await expect(button(page, 'Save Files')).toBeDisabled();
 }
 
-// The tip is shown as a title with an empty looking body, so only its title can be read.
+// The tip is shown as a title above a message, so only its title can be read.
 function tipTitle(page: Page) {
   return page.getByRole('textbox', { name: 'Admonition Title' });
 }
+
+// The tip says why its body is empty, so the message is part of the text the author sees.
+const slideWithTip =
+  'Intro firstA  b' +
+  'This content cannot be shown or edited here. It is kept as it is. ' +
+  'To change it, open the source view with Edit Markdown.' +
+  'Outro';
 
 // The tip body holds a block the editor cannot show, so none of it can be edited in rich text.
 const editorTip = [
@@ -145,7 +152,7 @@ async function saveAfterClipboard(page: Page, tip: string) {
   await expect(editor(page)).toHaveText('');
   await page.keyboard.press('ControlOrMeta+v');
   await expect(tipTitle(page)).toHaveText('A  b');
-  await expect(editor(page)).toHaveText('Intro firstA  bOutro');
+  await expect(editor(page)).toHaveText(slideWithTip);
   return saveAfter(page);
 }
 
@@ -177,7 +184,7 @@ async function saveAfterUndo(page: Page, tip: string) {
   await expect(editor(page)).toHaveText('Intro firstOutro');
   await page.keyboard.press('ControlOrMeta+z');
   await expect(tipTitle(page)).toHaveText('A  b');
-  await expect(editor(page)).toHaveText('Intro firstA  bOutro');
+  await expect(editor(page)).toHaveText(slideWithTip);
   return saveAfter(page);
 }
 

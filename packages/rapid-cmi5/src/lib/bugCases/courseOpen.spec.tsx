@@ -379,13 +379,11 @@ describe('discarding a draft', () => {
       ({ content, warning } = await discard(slide('alpha')));
     });
 
-    // Discard removes the draft even though the saved lesson is unavailable.
-    it.failing('keeps the draft', () => {
+    it('keeps the draft', () => {
       expect(content).toBe(draft);
     });
 
-    // The author gets no warning that Discard could not restore the lesson.
-    it.failing('explains the read failure', () => {
+    it('explains the read failure', () => {
       expect(warning).toMatch(/could not be read/i);
     });
   });

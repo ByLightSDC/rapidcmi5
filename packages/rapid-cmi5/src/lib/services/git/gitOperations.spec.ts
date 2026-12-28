@@ -235,6 +235,14 @@ describe('GitOperations', () => {
       await setupRepoWithConfig(ctx);
     });
 
+    it('should show a file of the author outside a picked folder, whatever its name', async () => {
+      await initializeRepo(ctx);
+      await createTestFile(ctx, 'notes.crswap', 'text');
+      expect(await ctx.gitOps.gitRepoStatus(ctx.r)).toEqual([
+        { name: 'notes.crswap', status: 'untracked' },
+      ]);
+    });
+
     it('should stage a new file', async () => {
       await createTestFile(ctx, 'test.txt', 'Hello World');
       await ctx.gitOps.gitStageFile(ctx.r, 'test.txt');

@@ -963,6 +963,7 @@ const drivers: Record<ScenarioId, Driver> = {
     const field = page.getByRole('menuitem').getByRole('textbox');
     await field.fill('Revised');
     await field.press('Enter');
+    await page.keyboard.press('Escape');
     await expect(slideItem(page, 'Revised')).toBeVisible();
     await editOpenSlide(page, scenario.written[fixturePaths.revisedSlide]);
   }, false),
@@ -1047,7 +1048,7 @@ const drivers: Record<ScenarioId, Driver> = {
       // A rename that stopped between its two moves says where the files are,
       // and browser storage says that a refused one changed nothing.
       const failed = page.getByText(
-        /did not finish|stopped halfway|nothing was saved/,
+        /did not finish|stopped halfway|nothing was saved|the disk is full/,
       );
       // The tree is refreshed before a failure is reported, so the new name
       // beside an unfinished one still has its report to come. The rename has
@@ -1331,6 +1332,7 @@ function describeMatrix(
           run.steps,
           parsePoint(name),
           backend.gitDirectory,
+          { before: run.before.entries, reopened: run.reopened },
         ),
       };
     };

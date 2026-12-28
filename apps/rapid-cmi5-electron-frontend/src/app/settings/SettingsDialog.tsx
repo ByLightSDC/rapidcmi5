@@ -18,13 +18,14 @@ import { useTheme } from '@mui/material/styles';
 import {
   Cable,
   CircleAlert,
+  Ellipsis,
   Info,
   Laptop,
   Palette,
   Pencil,
   X,
 } from 'lucide-react';
-import type { SettingsSection } from '@rapid-cmi5/react-editor';
+import type { EditorActions, SettingsSection } from '@rapid-cmi5/react-editor';
 import { ModalDialog, SelectorMainUi } from '@rapid-cmi5/ui';
 import { AboutPane } from './AboutPane';
 import { AppearancePane } from './AppearancePane';
@@ -33,6 +34,11 @@ import {
   type EditingSavingPaneProps,
 } from './EditingSavingPane';
 import { IntegrationsPane } from './IntegrationsPane';
+import { MoreSettingsDialogs } from './MoreSettingsDialogs';
+import {
+  MoreSettingsPane,
+  type MoreSettingsPaneProps,
+} from './MoreSettingsPane';
 import type { ChangedAddress } from './settingsChecks';
 import { usePreferences, type ApplyOutcome } from './usePreferences';
 
@@ -79,7 +85,12 @@ const groups: SectionGroup[] = [
       },
     ],
   },
-  { sections: [{ id: 'about', title: 'About', Icon: Info }] },
+  {
+    sections: [
+      { id: 'more', title: 'More settings', Icon: Ellipsis },
+      { id: 'about', title: 'About', Icon: Info },
+    ],
+  },
 ];
 
 /** Editing & saving is listed only when the host opened Settings there. */
@@ -97,6 +108,14 @@ export interface SettingsDialogProps extends EditingSavingPaneProps {
   initialSection: SettingsSection;
   onClose: () => void;
   isDesktop: boolean;
+  /** Says whether the open project holds text that is not saved. */
+  closeRisk?: EditorActions['closeRisk'];
+}
+
+interface OpenDialog {
+  type: string;
+  playerConfig: Record<string, unknown>;
+  unsavedText: boolean;
 }
 
 const ignoreInput = (event: SyntheticEvent) => {
@@ -108,17 +127,41 @@ const ignoreInput = (event: SyntheticEvent) => {
  * Settings of this device. A choice shows at once and is saved by Apply, while
  * Cancel, Close and Escape put back what was there before.
  */
-export function SettingsDialog(props: SettingsDialogProps) {
-  const { open } = props;
+export function SettingsDialog({ closeRisk, ...props }: SettingsDialogProps) {
+  const { open, onClose } = props;
   const [wasOpen, setWasOpen] = useState(open);
   const [opening, setOpening] = useState(0);
+  const [dialog, setDialog] = useState<OpenDialog>();
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) setOpening(opening + 1);
   }
   // Each opening is a new dialog, also while the last one is still fading out,
   // so the section, the focus and the choices always start anew.
-  return <SettingsWindow key={opening} {...props} />;
+  return (
+    <>
+      <SettingsWindow
+        key={opening}
+        {...props}
+        onOpenDialog={(type, playerConfig = {}) => {
+          onClose();
+          setDialog({
+            type,
+            playerConfig,
+            unsavedText: closeRisk ? !closeRisk().safe : false,
+          });
+        }}
+      />
+      {dialog && (
+        <MoreSettingsDialogs
+          modalObj={{ type: dialog.type, id: null, name: null }}
+          playerConfig={dialog.playerConfig}
+          unsavedText={dialog.unsavedText}
+          onClose={() => setDialog(undefined)}
+        />
+      )}
+    </>
+  );
 }
 
 function SettingsWindow({
@@ -126,8 +169,10 @@ function SettingsWindow({
   initialSection,
   onClose,
   isDesktop,
+  onOpenDialog,
   ...editingSaving
-}: SettingsDialogProps) {
+}: Omit<SettingsDialogProps, 'closeRisk'> &
+  Pick<MoreSettingsPaneProps, 'onOpenDialog'>) {
   const theme = useTheme();
   const narrow = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true });
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)', {
@@ -239,6 +284,13 @@ function SettingsWindow({
                 problems={preferences.problems}
                 fieldToFocus={fieldToFocus}
                 onFieldFocused={preferences.onFieldFocused}
+              />
+            ),
+            more: (
+              <MoreSettingsPane
+                open={open}
+                isDesktop={isDesktop}
+                onOpenDialog={onOpenDialog}
               />
             ),
             about: <AboutPane isDesktop={isDesktop} />,

@@ -12,11 +12,17 @@ import {
 
 import Grid from '@mui/material/Grid2';
 
-import { useCallback, useContext, useEffect, useState } from 'react';
+import {
+  type ComponentProps,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import { useStore } from 'react-redux';
 
-import { useDispatch, useSelector } from 'react-redux';
 import { debugLog } from '../../utility/logger';
-import { useDisplayFocus } from '../../hooks/useDisplayFocus';
 import useCTFGrader from './useCTFGrader';
 
 import {
@@ -38,19 +44,15 @@ import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import ReportIcon from '@mui/icons-material/Report';
 
 import {
-  getCTFGrades as getGrades,
-  getCTFSubmitted as getSubmitted,
-  getCTFScore as getScore,
+  getAllCTFAnswers,
   hydrateCTFActivity,
   setCurrentCTFQuestion as setCurrentQuestion,
   resetCTFActivity as resetActivity,
   setCTFScore as setScore,
   setCurrentCTFAnswer as setCurrentAnswer,
-  getAllCTFAnswers as getAllAnswers,
-  currentAnswers,
-  getCurrentQuestion,
 } from './ctfReducer';
 import { useCTFCache } from './useCTFCache';
+import { useCTFState } from './useCTFState';
 import { Box, Stack } from '@mui/material';
 import { ButtonInfoField, ButtonMainUi } from '../../utility/buttons';
 import {
@@ -64,8 +66,6 @@ import {
 
 import ScoreLabel from './ScoreLabel';
 import QuestionInput from './QuestionInput';
-import { useSignalEffect } from '@preact/signals-react';
-import { isAnswerInputEnabled$, shouldCheckAnswer$ } from './vars';
 import { FlagEffect } from './FlagEffect';
 import { useToaster } from '../../utility/useToaster';
 import { submitScoreMessage } from './constants';
@@ -81,10 +81,24 @@ const ctfButtonProps = {
 };
 
 /** Capture the Flag Activity
- * @param param0
+ * @param props
  * @returns
  */
-export function AuCTF({
+export function AuCTF(props: ComponentProps<typeof CTFActivity>) {
+  const lesson = useStore();
+  const [shown, setShown] = useState({ lesson, count: 0 });
+  if (shown.lesson !== lesson) setShown({ lesson, count: shown.count + 1 });
+
+  // Another lesson or another activity id starts a new attempt.
+  return (
+    <CTFActivity
+      key={`${shown.count}/${props.content.cmi5QuizId}`}
+      {...props}
+    />
+  );
+}
+
+function CTFActivity({
   auProps,
   content,
   innerSx,
@@ -105,15 +119,18 @@ export function AuCTF({
     submitScore,
   } = auProps;
   const ctfContent = content;
-  const dispatch = useDispatch();
-  const currentAnswersSel = useSelector(currentAnswers);
-
-  //grader
-  const currentGrades = useSelector(getGrades);
-  const currentQuestionIndex = useSelector(getCurrentQuestion);
-  const allAnswers = useSelector(getAllAnswers);
-  const hasSubmitted = useSelector(getSubmitted);
-  const savedScore = useSelector(getScore);
+  const [activityState, dispatch] = useCTFState(
+    activeTab,
+    ctfContent.cmi5QuizId,
+  );
+  const {
+    currentAnswers,
+    currentGrades,
+    currentQuestion: currentQuestionIndex,
+    score: savedScore,
+    submitted: hasSubmitted,
+  } = activityState;
+  const currentAnswer = currentAnswers[currentQuestionIndex] || '';
 
   const hydrateCache = useCallback(
     (state: CTFState) => {
@@ -124,7 +141,7 @@ export function AuCTF({
 
   useCTFCache({
     activeTab,
-    answers: currentAnswersSel,
+    answers: currentAnswers,
     ctfId: ctfContent.cmi5QuizId,
     currentQuestion: currentQuestionIndex,
     grades: currentGrades,
@@ -145,12 +162,11 @@ export function AuCTF({
     setAccuracy,
     setNumAttempted,
     setNumCorrect,
-  } = useCTFGrader(ctfContent);
+  } = useCTFGrader(ctfContent, dispatch);
 
   const [isFocused, setIsFocused] = useState(currentQuestionIndex >= 0);
   const [focused, setFocused] = useState<Element | null>(null);
-  const focusHelper = useDisplayFocus();
-  const [isInputEnabled, setIsInputEnabled] = useState(false);
+  const answerRef = useRef<HTMLInputElement>(null);
   const displayToaster = useToaster();
 
   /* Constants */
@@ -254,13 +270,12 @@ export function AuCTF({
     debugLog('no available question found');
   };
 
-  const handleNextQuestion = useCallback(() => {
-    gotoNextAvailable(currentQuestionIndex);
-  }, [currentQuestionIndex]);
+  const handleNextQuestion = () => gotoNextAvailable(currentQuestionIndex);
 
-  const handlePreviousQuestion = useCallback(() => {
-    gotoPrevAvailable(currentQuestionIndex);
-  }, [currentQuestionIndex]);
+  const handlePreviousQuestion = () => gotoPrevAvailable(currentQuestionIndex);
+
+  /** Focuses the answer of this activity, because another one can be on the page. */
+  const focusAnswer = () => answerRef.current?.focus({ preventScroll: true });
 
   /**
    * Reset Activity
@@ -268,10 +283,10 @@ export function AuCTF({
   const handleReset = useCallback(() => {
     debugLog('[CTF Activity] reset');
     setIsFocused(true);
-    focusHelper.focusOnElementById('ctf-answer');
+    focusAnswer();
     resetGrader();
     dispatch(resetActivity());
-  }, [dispatch, focusHelper, resetGrader, setIsFocused]);
+  }, [dispatch, resetGrader, setIsFocused]);
 
   /**
    * Selection Question
@@ -317,7 +332,7 @@ export function AuCTF({
       const scoreData: ActivityScore = {
         activityType: RC5ActivityTypeEnum.ctf,
         activityContent: content,
-        scoreData: { allAnswers: allAnswers },
+        scoreData: { allAnswers: getAllCTFAnswers({ auCTF: activityState }) },
       };
 
       submitScore(scoreData);
@@ -331,19 +346,12 @@ export function AuCTF({
 
   //#region UE
 
-  useEffect(() => {
-    if (ctfContent?.cmi5QuizId) {
-      handleReset();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ctfContent?.cmi5QuizId]);
-
   /**
    * UI triggers focus on input element when question index changes
    * Updates question index ref used in key event handlers
    */
   useEffect(() => {
-    focusHelper.focusOnElementById('ctf-answer');
+    focusAnswer();
   }, [currentQuestionIndex]);
 
   /**
@@ -391,13 +399,6 @@ export function AuCTF({
     />
   );
 
-  /**
-   * Listen for input enabled
-   */
-  useSignalEffect(() => {
-    setIsInputEnabled(isAnswerInputEnabled$.value);
-  });
-
   return (
     ctfContent.questions && (
       <Box
@@ -423,7 +424,8 @@ export function AuCTF({
               {ctfContent.title}
             </Typography>
           )}
-          {ctfContent.questions.length > 0 && (
+          {/* A longer activity with the same id can be past the last question. */}
+          {ctfContent.questions[currentQuestionIndex] && (
             <div
               className="w-full prose-xl"
               style={{
@@ -499,7 +501,10 @@ export function AuCTF({
               </div>
               <QuestionInput
                 display={ctfContent.display}
-                answer={currentAnswersSel[currentQuestionIndex] || ''}
+                answer={currentAnswer}
+                answerRef={answerRef}
+                currentGrades={currentGrades}
+                questionIndex={currentQuestionIndex}
                 handleAnswerChange={handleAnswerChange}
                 handleNextQuestion={handleNextQuestion}
                 handlePreviousQuestion={handlePreviousQuestion}
@@ -531,10 +536,8 @@ export function AuCTF({
                   id="ctf-submit-answer"
                   sxProps={{ ...ctfButtonProps, minWidth: 140 }}
                   startIcon={null}
-                  disabled={!isInputEnabled}
-                  onClick={() => {
-                    shouldCheckAnswer$.value = true;
-                  }}
+                  disabled={currentGrades[currentQuestionIndex] === 1}
+                  onClick={() => handleSubmitAnswer(currentAnswer)}
                 >
                   Score Answer
                 </ButtonMainUi>

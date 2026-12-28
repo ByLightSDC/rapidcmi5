@@ -120,7 +120,11 @@ beforeEach(async () => {
   // The author picks a folder of this computer here, which jsdom cannot offer.
   jest
     .spyOn(gitFs, 'createRepoInDir')
-    .mockImplementation((_name, create) => create());
+    .mockImplementation(async (repoName, create) => {
+      const made = { fileSystemType: fsType.localFileSystem, repoName };
+      await create(made);
+      return made;
+    });
   await new GitOperations(gitFs).initGitRepo(repo);
   store = createStore();
 });

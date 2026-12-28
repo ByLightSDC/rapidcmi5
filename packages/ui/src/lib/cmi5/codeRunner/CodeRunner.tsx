@@ -192,7 +192,6 @@ export function CodeRunner({
 
   return (
     <Box
-      id="code-runner-activity"
       className="paper-activity"
       sx={{
         ...outerSx,

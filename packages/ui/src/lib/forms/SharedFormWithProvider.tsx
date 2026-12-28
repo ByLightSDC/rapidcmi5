@@ -840,7 +840,7 @@ export function SharedFormWithProvider<
     return (
       <div>
         <ButtonModalCancelUi
-          id="prev-step"
+          data-testid="prev-step"
           disabled={activeStep <= 0}
           onClick={() => {
             handleStepChange(activeStep - 1);
@@ -849,7 +849,7 @@ export function SharedFormWithProvider<
           Prev
         </ButtonModalCancelUi>
         <ButtonModalCancelUi
-          id="next-step"
+          data-testid="next-step"
           disabled={steps ? activeStep >= steps.length - 1 : true}
           onClick={() => {
             handleStepChange(activeStep + 1);
@@ -955,7 +955,6 @@ export function SharedFormWithProvider<
               <>
                 {isStepperEnabled && hasStepper ? (
                   <Box
-                    id="form-buttons"
                     sx={{
                       display: 'flex',
                       justifyContent: 'space-between',
@@ -965,7 +964,7 @@ export function SharedFormWithProvider<
                     {crudType !== FormCrudType.view ? (
                       <>
                         <ButtonModalCancelUi
-                          id="cancel-button"
+                          data-testid="cancel-button"
                           disabled={
                             loadingShouldEnableCancel ? false : isLoading
                           }
@@ -986,7 +985,7 @@ export function SharedFormWithProvider<
                         </ButtonModalCancelUi>
                         <StepNavigationButtons />
                         <ButtonLoadingUi
-                          id="submit-button"
+                          data-testid="submit-button"
                           startIcon={
                             submitButtonText === 'Deploy' ? (
                               <RocketLaunch />
@@ -1012,7 +1011,7 @@ export function SharedFormWithProvider<
                         <StepNavigationButtons />
                         <div style={{ minWidth: 120 }}>
                           <ButtonModalMainUi
-                            id="close-button"
+                            data-testid="close-button"
                             startIcon={null}
                             type="button"
                             onClick={() => {
@@ -1041,7 +1040,7 @@ export function SharedFormWithProvider<
                     {crudType !== FormCrudType.view ? (
                       <>
                         <ButtonModalCancelUi
-                          id="cancel-button"
+                          data-testid="cancel-button"
                           disabled={
                             loadingShouldEnableCancel ? false : isLoading
                           }
@@ -1061,7 +1060,7 @@ export function SharedFormWithProvider<
                           Cancel
                         </ButtonModalCancelUi>
                         <ButtonLoadingUi
-                          id="submit-button"
+                          data-testid="submit-button"
                           startIcon={
                             submitButtonText === 'Deploy' ? (
                               <RocketLaunch />
@@ -1084,7 +1083,7 @@ export function SharedFormWithProvider<
                     ) : (
                       <>
                         <ButtonModalMainUi
-                          id="close-button"
+                          data-testid="close-button"
                           startIcon={null}
                           type="button"
                           onClick={() => {
