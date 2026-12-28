@@ -43,6 +43,7 @@ jest.mock('@rapid-cmi5/ui', () => ({
   useToaster: () => mockToast,
   useTimeStampUUID: () => ({ generateId: () => 'id' }),
   debugLogError: jest.fn(),
+  holdsOneParagraph: () => false,
   imageUploadHandler$: Symbol(),
 }));
 jest.mock('@mdxeditor/editor', () => ({

@@ -1,5 +1,5 @@
 import { ImagePlaceholder } from './ImagePlaceholder';
-import { $wrapNodeInElement, mergeRegister } from '@lexical/utils';
+import { mergeRegister } from '@lexical/utils';
 import {
   Action,
   Cell,
@@ -9,13 +9,10 @@ import {
   withLatestFrom,
 } from '@mdxeditor/gurx';
 import {
-  $createParagraphNode,
   $createRangeSelection,
   $getNodeByKey,
   $getSelection,
-  $insertNodes,
   $isNodeSelection,
-  $isRootOrShadowRoot,
   $setSelection,
   COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_EDITOR,
@@ -51,6 +48,7 @@ import {
 import { LexicalImageVisitor } from './LexicalImageVisitor';
 import { MdastImageVisitor, MdastJsxImageVisitor } from './MdastImageVisitor';
 import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
+import { $insertMediaNode } from '../insertMediaNode';
 import { insertUploads, MediaUpload } from '../insertUploads';
 import { imagePreviewHandler$, imageUploadHandler$ } from '@rapid-cmi5/ui';
 
@@ -146,10 +144,7 @@ const internalInsertImage$ = Signal<SrcImageParameters>((r) => {
           height: values.height,
           href: values.href,
         });
-        $insertNodes([imageNode]);
-        if ($isRootOrShadowRoot(imageNode.getParentOrThrow())) {
-          $wrapNodeInElement(imageNode, $createParagraphNode).selectEnd();
-        }
+        $insertMediaNode(imageNode);
       });
     },
   );
@@ -244,10 +239,7 @@ export const imageDialogState$ = Cell<
         INSERT_IMAGE_COMMAND,
         (payload) => {
           const imageNode = $createImageNode(payload);
-          $insertNodes([imageNode]);
-          if ($isRootOrShadowRoot(imageNode.getParentOrThrow())) {
-            $wrapNodeInElement(imageNode, $createParagraphNode).selectEnd();
-          }
+          $insertMediaNode(imageNode);
 
           return true;
         },
