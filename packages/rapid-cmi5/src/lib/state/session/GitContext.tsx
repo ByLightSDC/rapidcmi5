@@ -129,6 +129,7 @@ import {
 } from '../store/repoManagerReducer';
 import { AppDispatch, RootState } from '../store/store';
 import { getFsInstance } from '../../services/storage/gitFsInstance';
+import { newCourseId } from '../../shared/courseId';
 import {
   createNewCourseInFs,
   createUniquePath,
@@ -1414,7 +1415,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         coursePath: 'sandbox',
         courseAu: 'intro',
         courseDescription: 'A place to test CMI5 content',
-        courseId: 'https://sandbox',
+        courseId: newCourseId('https://sandbox'),
         baseSlideTitle: 'Slide 1',
         baseSlideContent: sandboxIntro,
       });

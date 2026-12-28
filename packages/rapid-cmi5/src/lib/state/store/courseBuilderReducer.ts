@@ -931,6 +931,12 @@ export const isFileTreeOpen = (state: RootState) =>
   state.courseBuilder.isFileTreeOpen;
 export const isDisplayDirty = (state: RootState) =>
   state.courseBuilder.dirtyDisplay > 0 ? true : false;
+/**
+ * Whether the open course gets its id at the first save, even without a change.
+ * It is not exported before that. An empty text is an id that can be exported.
+ */
+export const isFirstSaveNeeded = ({ courseBuilder: state }: RootState) =>
+  Boolean(state.courseSource) && state.courseData.courseId == null;
 export const repoFolderChange = (state: RootState) =>
   state.courseBuilder.repoFolderChange;
 

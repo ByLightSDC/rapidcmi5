@@ -217,6 +217,13 @@ export function readCourseForExport(
     (message) => messages.push(message),
   );
   if (!courseData) throw new Error('Course data was null');
+  // Every id in the package starts with the id of the course. An empty text is
+  // an id that a published package can have, so it is exported as it is.
+  if (courseData.courseId == null) {
+    throw new Error(
+      'Save the course first. It has no id yet, and the first save gives it one.',
+    );
+  }
 
   const slides = courseData.blocks.flatMap((block) =>
     block.aus.flatMap((au) => au.slides),
