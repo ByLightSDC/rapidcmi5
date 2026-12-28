@@ -50,8 +50,8 @@ import {
   type StartOptions,
 } from './app/api/claude/cli';
 import { startCodexSession } from './app/api/codex/cli';
-import { removeOldEntry } from './app/api/codex/oldEntry';
-import { createToolService } from './app/api/mcp/toolService';
+import { createProjectsFolder } from './app/api/codex/projectsFolder';
+import { createToolService, type ToolAccess } from './app/api/mcp/toolService';
 import { takeInstanceLock } from './app/instanceLock';
 import { handleOwned } from './app/rendererOwner';
 
@@ -146,26 +146,28 @@ detail; don't surface them to the user.
   healthcare), tag content with KSAT codes when known.
 `;
 
-let toolService: ReturnType<typeof createToolService> | undefined;
+let codexParts:
+  | {
+      tools: ReturnType<typeof createToolService>;
+      folder: ReturnType<typeof createProjectsFolder>;
+    }
+  | undefined;
 
-function getToolService() {
-  return (toolService ??= createToolService({
-    rootDir: getLocalFsBase(),
-    getMainWindow: () => App.mainWindow ?? null,
-  }));
-}
-
-/** Starts the tools, and prepares the folder of the projects for the assistants. The notes come last. */
-async function prepareAssistants(): Promise<void> {
-  const base = getLocalFsBase();
-  await fs.promises.mkdir(base, { recursive: true });
-  await getToolService().access();
-  await removeOldEntry(base);
-  await fs.promises.writeFile(
-    path.join(base, 'AGENTS.md'),
-    rapidCmi5AgentInstructions,
-    'utf-8',
-  );
+/** Prepares what Codex starts with, or waits until that is done. */
+async function prepareCodex(): Promise<ToolAccess> {
+  const rootDir = getLocalFsBase();
+  codexParts ??= {
+    tools: createToolService({
+      rootDir,
+      getMainWindow: () => App.mainWindow ?? null,
+    }),
+    folder: createProjectsFolder(rootDir, rapidCmi5AgentInstructions),
+  };
+  const [access] = await Promise.all([
+    codexParts.tools.access(),
+    codexParts.folder(),
+  ]);
+  return access;
 }
 
 const builder = new cmi5Builder();
@@ -899,7 +901,7 @@ ipcMain.handle('claude:stop', (_e, sessionId: string) => {
 // Codex CLI Handlers
 // The page chooses only the size, because Codex gets a password.
 ipcMain.handle('codex:start', async (e, { cols, rows }: StartOptions = {}) => {
-  const access = await getToolService().access();
+  const access = await prepareCodex();
   if (e.sender.isDestroyed())
     throw new Error('The window was closed before Codex started.');
   const size = { cols, rows, cwd: getLocalFsBase() };
@@ -977,9 +979,7 @@ export default class Main {
   static bootstrapServices() {
     applyCustomCerts();
     app.whenReady().then(() => {
-      prepareAssistants().catch((e) =>
-        console.error('Could not prepare the assistants:', e),
-      );
+      prepareCodex().catch((e) => console.error('Could not prepare Codex:', e));
     });
   }
 

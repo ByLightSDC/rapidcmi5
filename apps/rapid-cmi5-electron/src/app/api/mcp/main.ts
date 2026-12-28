@@ -8,14 +8,18 @@ export const SERVER_VERSION = '0.1.0';
 
 export async function startMcp(
   ctx: McpContext,
-  { password }: { password: string },
+  { password, signal }: { password: string; signal: AbortSignal },
 ): Promise<McpEndpoint> {
-  return startTransport(() => {
-    const server = new McpServer(
-      { name: SERVER_NAME, version: SERVER_VERSION },
-      { capabilities: { tools: {} } },
-    );
-    registerAllTools(server, ctx);
-    return server;
-  }, password);
+  return startTransport(
+    () => {
+      const server = new McpServer(
+        { name: SERVER_NAME, version: SERVER_VERSION },
+        { capabilities: { tools: {} } },
+      );
+      registerAllTools(server, ctx);
+      return server;
+    },
+    password,
+    signal,
+  );
 }

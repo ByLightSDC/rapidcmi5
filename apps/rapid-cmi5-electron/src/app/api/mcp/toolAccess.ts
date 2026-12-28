@@ -12,7 +12,7 @@ export function createPassword(): string {
 
 /**
  * What an assistant gets in its environment to use the tools. Its calls to the
- * service carry the password, so they go straight there and never to a proxy.
+ * service carry the password, so they go straight there and not to a proxy.
  */
 export function assistantEnvironment(password: string): Record<string, string> {
   const direct = [process.env['NO_PROXY'], process.env['no_proxy'], TOOLS_HOST]
@@ -24,3 +24,16 @@ export function assistantEnvironment(password: string): Record<string, string> {
     no_proxy: direct,
   };
 }
+
+/**
+ * The start of a command line that a login shell runs for an assistant. The
+ * login profile runs before it and can name a proxy, so the address of the
+ * service is added here again. The shell of the author may be one that does not
+ * know this syntax, so another one runs it.
+ */
+export const directCommandLine = [
+  '/bin/sh',
+  '-c',
+  `NO_PROXY="\${NO_PROXY:+$NO_PROXY,}${TOOLS_HOST}"; no_proxy="\${no_proxy:+$no_proxy,}${TOOLS_HOST}"; export NO_PROXY no_proxy; exec "$@"`,
+  'sh',
+];

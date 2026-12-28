@@ -18,10 +18,10 @@ const startFailure =
 
 /**
  * The start options that tell Codex where the tools are, for this session only.
- * They name the variable of the password and never the password. Codex hands
- * its environment to the commands it runs and saves it in a file, and the last
- * two keep the password out of both. No value needs quotes, because Codex takes
- * what is not TOML as text.
+ * They name the variable of the password and never the password. The third one
+ * replaces the password in the environment that Codex gives its commands, and
+ * only there. The last one stops Codex from saving its environment in a file.
+ * No value needs quotes, because Codex takes what is not TOML as text.
  */
 export function toolOptions(url: string): string[] {
   return [

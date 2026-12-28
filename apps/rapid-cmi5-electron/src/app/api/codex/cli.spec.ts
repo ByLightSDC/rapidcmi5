@@ -1,7 +1,10 @@
 import type { WebContents } from 'electron';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import { startPtySession, type AssistantStart } from '../claude/cli';
 import { assistantEnvironment, PASSWORD_VARIABLE } from '../mcp/toolAccess';
-import { toolOptions } from './cli';
+import { startCodexSession, toolOptions } from './cli';
 
 const url = 'http://127.0.0.1:4321/mcp';
 
@@ -35,8 +38,8 @@ describe('a program in a panel', () => {
     process.env = { ...saved };
   });
 
-  /** Runs some code of Node in a panel, and gives what the page is told until it ends. */
-  function run(code: string, assistant?: AssistantStart) {
+  /** Starts a program in a panel, and gives what the page is told until it ends. */
+  function follow(start: (page: WebContents) => unknown) {
     return new Promise<{ text: string; errors: string[] }>((resolve) => {
       let text = '';
       const errors: string[] = [];
@@ -48,14 +51,21 @@ describe('a program in a panel', () => {
           if (channel === 'codex:exit') resolve({ text, errors });
         },
       };
+      // A session uses only these two members of the page.
+      start(page as unknown as WebContents);
+    });
+  }
+
+  /** Runs some code of Node in a panel. */
+  const run = (code: string, assistant?: AssistantStart) =>
+    follow((page) =>
       startPtySession(
-        page as unknown as WebContents,
+        page,
         'codex',
         { command: process.execPath, args: ['-e', code] },
         assistant,
-      );
-    });
-  }
+      ),
+    );
 
   const printed = `console.log(JSON.stringify(['${PASSWORD_VARIABLE}', 'NO_PROXY', 'no_proxy'].map((name) => process.env[name] ?? null)))`;
 
@@ -68,6 +78,33 @@ describe('a program in a panel', () => {
     const direct = 'example.com,127.0.0.1';
     expect(JSON.parse(text)).toEqual([secret, direct, direct]);
   });
+
+  // Windows starts Codex without a login shell.
+  if (process.platform !== 'win32')
+    test('calls the tools without a proxy when the login profile sets one', async () => {
+      const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rc5-login-'));
+      fs.writeFileSync(
+        path.join(home, 'codex'),
+        `#!${process.execPath}\n${printed}`,
+        { mode: 0o755 },
+      );
+      fs.writeFileSync(
+        path.join(home, '.profile'),
+        `export PATH="${home}:$PATH" HTTP_PROXY=http://proxy.example.com NO_PROXY=localhost\nunset no_proxy\n`,
+      );
+      Object.assign(process.env, { HOME: home, SHELL: '/bin/bash' });
+
+      const { text } = await follow((page) =>
+        startCodexSession(page, {}, { url, env: assistantEnvironment(secret) }),
+      );
+
+      fs.rmSync(home, { recursive: true });
+      expect(JSON.parse(text)).toEqual([
+        secret,
+        'localhost,127.0.0.1',
+        '127.0.0.1',
+      ]);
+    });
 
   test('gets no password otherwise, also not one of an earlier run', async () => {
     const { text } = await run(printed);

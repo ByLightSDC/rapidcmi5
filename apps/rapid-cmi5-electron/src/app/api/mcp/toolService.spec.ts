@@ -300,11 +300,16 @@ describe('with the password', () => {
 
 describe('the start of the service', () => {
   /** Has the system answer the next request for a port in another way. */
-  function nextListen(answer: (server: net.Server) => void) {
+  function nextListen(
+    answer: (server: net.Server, normally: () => void) => void,
+  ) {
     const { listen: normal } = net.Server.prototype;
-    net.Server.prototype.listen = function (this: net.Server) {
+    net.Server.prototype.listen = function (
+      this: net.Server,
+      ...args: unknown[]
+    ) {
       net.Server.prototype.listen = normal;
-      answer(this);
+      answer(this, () => Reflect.apply(normal, this, args));
       return this;
     } as typeof listen;
   }
@@ -325,11 +330,32 @@ describe('the start of the service', () => {
     await client.close();
   });
 
-  test('gives no password while the service is late', async () => {
-    const service = createToolService(context, 20);
+  test('gives no password while the service is late, and starts another at the next try', async () => {
+    const service = createToolService(context, 200);
     nextListen(() => undefined);
 
     expect((await service.access()).tools).toBe('unavailable');
+
+    const client = await connect(await start(service));
+    await client.close();
+  });
+
+  test('stops a service that comes too late', async () => {
+    const service = createToolService(context, 20);
+    let comeLate: () => void = () => undefined;
+    const stopped = new Promise((resolve) => {
+      nextListen((server, normally) => {
+        comeLate = () => {
+          server.once('listening', () => server.once('close', resolve));
+          normally();
+        };
+      });
+    });
+    expect((await service.access()).tools).toBe('unavailable');
+
+    comeLate();
+
+    await stopped;
   });
 
   test('stays one service with one password for the whole run', async () => {

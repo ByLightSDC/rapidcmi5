@@ -28,6 +28,7 @@ interface Session {
 export async function startTransport(
   createServer: () => McpServer,
   password: string,
+  signal: AbortSignal,
 ): Promise<McpEndpoint> {
   const sessions = new Map<string, Session>();
 
@@ -45,7 +46,7 @@ export async function startTransport(
     });
   });
 
-  const port = await listen(httpServer, 0, TOOLS_HOST);
+  const port = await listen(httpServer, 0, TOOLS_HOST, signal);
   return {
     port,
     url: `http://${TOOLS_HOST}:${port}${MCP_ENDPOINT}`,
@@ -193,14 +194,26 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/** Waits until the server listens. One that is late is closed, also when it listens after all. */
 function listen(
   server: http.Server,
   port: number,
   host: string,
+  signal: AbortSignal,
 ): Promise<number> {
   return new Promise<number>((resolve, reject) => {
+    const giveUp = () => {
+      server.close();
+      reject(new Error('The tool service took too long to start.'));
+    };
+    signal.addEventListener('abort', giveUp, { once: true });
     server.once('error', reject);
     server.listen(port, host, () => {
+      if (signal.aborted) {
+        server.close();
+        return;
+      }
+      signal.removeEventListener('abort', giveUp);
       const addr = server.address() as AddressInfo | null;
       if (!addr) {
         reject(new Error('Failed to determine MCP server address.'));

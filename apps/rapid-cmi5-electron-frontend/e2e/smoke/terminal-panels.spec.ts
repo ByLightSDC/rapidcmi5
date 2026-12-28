@@ -62,6 +62,7 @@ async function openPanel(
   }
 }
 
+/** What openPanel recorded. The page is typed without the list, which only this spec adds to it. */
 const startedPrograms = (page: Page) =>
   page.evaluate(
     () => (window as unknown as { startedPrograms: string[] }).startedPrograms,

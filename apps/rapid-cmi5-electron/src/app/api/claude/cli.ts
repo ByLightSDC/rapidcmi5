@@ -5,7 +5,7 @@ import os from 'os';
 import path from 'path';
 import { spawnSync } from 'child_process';
 import fs from 'fs';
-import { PASSWORD_VARIABLE } from '../mcp/toolAccess';
+import { directCommandLine, PASSWORD_VARIABLE } from '../mcp/toolAccess';
 
 interface Session {
   id: string;
@@ -64,8 +64,8 @@ function existingChildBinDirs(parentDir: string): string[] {
 }
 
 /**
- * The environment of a program in a panel. Only an assistant that the app gives
- * its tools gets a password for them, and that is always the one of this run.
+ * The environment that a panel starts a program with. It holds a password only
+ * when the app gives an assistant its tools, and always the one of this run.
  */
 function buildPtyEnv(
   assistantEnv: Record<string, string> = {},
@@ -128,13 +128,18 @@ function quoteForPosixShell(value: string): string {
 function shellLaunchOptions(
   binaryName: string,
   opts: StartOptions,
+  hasTools: boolean,
 ): StartOptions {
   if (opts.command) return opts;
 
-  const args = opts.args ?? [];
-  const commandLine = ['exec', quoteForPosixShell(binaryName)]
-    .concat(args.map(quoteForPosixShell))
-    .join(' ');
+  const commandLine = [
+    'exec',
+    ...[
+      ...(hasTools ? directCommandLine : []),
+      binaryName,
+      ...(opts.args ?? []),
+    ].map(quoteForPosixShell),
+  ].join(' ');
 
   return {
     ...opts,
@@ -171,7 +176,7 @@ export function startCommandSession(
       assistant,
     );
   }
-  const shellOpts = shellLaunchOptions(binaryName, opts);
+  const shellOpts = shellLaunchOptions(binaryName, opts, !!assistant);
   return startPtySession(webContents, channelPrefix, shellOpts, assistant);
 }
 
