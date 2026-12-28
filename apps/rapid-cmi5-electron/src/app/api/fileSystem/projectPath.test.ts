@@ -81,9 +81,11 @@ const isLink = 'is a link to another place';
 const isElsewhere = 'outside the RapidCMI5 folder';
 const isLinkedProject = `The project folder "${id}" ${isLink}. Nothing was changed. Move the project into the RapidCMI5 folder, or link the whole RapidCMI5 folder instead.`;
 const hasOtherGitData = `The project folder "${id}" keeps its Git data in another place, as a linked worktree or a submodule does. Nothing was changed. Open a normal clone of the repository instead.`;
+const hasLinkInside = (part: string) =>
+  `The project folder "${id}" has a link inside its ".git" folder, at "${part}". Nothing was changed. Open a normal clone of the repository instead.`;
 
 async function commitProject(at = dir) {
-  await git.init({ fs, dir: at, defaultBranch: 'main' });
+  await git.init({ fs, dir: at, defaultBranch: 'work' });
   write(path.join(at, 'course', 'RC5.yaml'), 'title: course');
   await git.add({ fs, dir: at, filepath: 'course/RC5.yaml' });
   await git.commit({ fs, dir: at, message: 'First', author });
@@ -273,20 +275,31 @@ describe('the Git data of a project', () => {
     ['set a setting', () => handler.setGitConfig(project, 'user.name', 'A')],
     ['add a remote', () => handler.gitAddRemote(project, 'https://host/x')],
     ['write a branch', () => handler.gitWriteRef(project, 'x', 'a'.repeat(40))],
-    ['check out', () => handler.gitCheckout(project, 'main')],
+    ['check out', () => handler.gitCheckout(project, 'work')],
     ['stash', () => handler.gitStash(project, 'push')],
     ['restore a stash', () => handler.gitStash(project, 'pop')],
-    ['start a repository', () => handler.gitInitRepo(project, 'main')],
+    ['start a repository', () => handler.gitInitRepo(project, 'work')],
     ['push', () => handler.pushRepo(project, 'a', 'b')],
-    ['pull', () => handler.pullRepo(project, 'main', 'a', 'b')],
+    ['fetch', () => handler.fetchIncoming(project, 'work', 'a', 'b')],
+    [
+      'pull',
+      () =>
+        handler.applyIncoming(
+          project,
+          { commit: 'a'.repeat(40), description: '' },
+          'work',
+          false,
+        ),
+    ],
+    [
+      'finish a merge',
+      () => handler.completeMerge(project, 'work', 'A', 'a@example.com'),
+    ],
     [
       'clone',
-      () => handler.cloneRepo(project, 'https://host/x', 'main', false, '', ''),
+      () => handler.cloneRepo(project, 'https://host/x', 'work', false, '', ''),
     ],
-    [
-      'revert a file',
-      () => handler.revertFileToHEAD(project, `${project}/a.md`),
-    ],
+    ['revert a file', () => handler.revertFileToHEAD(project, 'a.md')],
   ];
 
   for (const [action, run] of changes)
@@ -324,13 +337,14 @@ describe('a project whose Git data is kept elsewhere', () => {
     fs.renameSync(path.join(dir, part), target);
     fs.symlinkSync(target, path.join(dir, part));
   };
-  const layouts: [string, () => void][] = [
+  const layouts: [string, () => void, string][] = [
     [
       'a .git file that leads outside',
       () => {
         fs.renameSync(path.join(dir, '.git'), path.join(outside, 'data'));
         write(path.join(dir, '.git'), `gitdir: ${path.join(outside, 'data')}`);
       },
+      hasOtherGitData,
     ],
     [
       'a .git file that leads into the project',
@@ -338,9 +352,15 @@ describe('a project whose Git data is kept elsewhere', () => {
         fs.renameSync(path.join(dir, '.git'), path.join(dir, 'data'));
         write(path.join(dir, '.git'), 'gitdir: data');
       },
+      hasOtherGitData,
     ],
-    ...['.git', '.git/HEAD', '.git/index', '.git/objects', '.git/refs'].map(
-      (part): [string, () => void] => [`a linked ${part}`, () => moveOut(part)],
+    ['a linked .git', () => moveOut('.git'), hasOtherGitData],
+    ...['.git/HEAD', '.git/index', '.git/objects', '.git/refs'].map(
+      (part): [string, () => void, string] => [
+        `a linked ${part}`,
+        () => moveOut(part),
+        hasLinkInside(part),
+      ],
     ),
   ];
 
@@ -366,15 +386,15 @@ describe('a project whose Git data is kept elsewhere', () => {
     expect(mockAddRecentProject).toHaveBeenCalledWith(id);
   });
 
-  for (const [layout, arrange] of layouts)
+  for (const [layout, arrange, reason] of layouts)
     test(`does not open with ${layout}, and no part of a save reaches it`, async () => {
       arrange();
 
       expect(
         await refusal(() => handler.addRecentProject(id), mockUserData),
-      ).toBe(hasOtherGitData);
+      ).toBe(reason);
       expect(mockAddRecentProject).not.toHaveBeenCalled();
-      expect(await refusal(save, mockUserData)).toContain(hasOtherGitData);
+      expect(await refusal(save, mockUserData)).toContain(reason);
       const changes: (() => Promise<unknown>)[] = [
         () => handler.writeFile(`${project}/course/new/b.md`, 'new'),
         () => handler.mkdir(`${project}/new`),
@@ -383,7 +403,7 @@ describe('a project whose Git data is kept elsewhere', () => {
         () => handler.rm(`${project}/a.md`),
       ];
       for (const change of changes)
-        expect(await refusal(change, mockUserData)).toContain(hasOtherGitData);
+        expect(await refusal(change, mockUserData)).toContain(reason);
     });
 
   test('can still be deleted, and its Git data stays', async () => {
@@ -423,11 +443,11 @@ describe('Git choosing the files it changes', () => {
     write(path.join(dir, 'media', 'image.txt'), 'other image');
     await git.add({ fs, dir, filepath: 'media/image.txt' });
     await git.commit({ fs, dir, message: 'Other', author });
-    await git.checkout({ fs, dir, ref: 'main' });
+    await git.checkout({ fs, dir, ref: 'work' });
     // The same checkout works while the folder is the project's own.
     await handler.gitCheckout(project, 'other');
     expect(read(path.join(dir, 'media', 'image.txt'))).toBe('other image');
-    await handler.gitCheckout(project, 'main');
+    await handler.gitCheckout(project, 'work');
     linkOutside('media');
 
     const before = contents(outside);
@@ -440,7 +460,7 @@ describe('Git choosing the files it changes', () => {
     });
 
     expect(contents(outside)).toEqual(before);
-    expect(await handler.getCurrentBranch(project)).toBe('main');
+    expect(await handler.getCurrentBranch(project)).toBe('work');
   });
 
   test('does not restore a stash through a link', async () => {
@@ -479,7 +499,7 @@ describe('Git choosing the files it changes', () => {
     await git.add({ fs, dir, filepath: 'deep/er/b.md' });
     await git.commit({ fs, dir, message: 'Link', author });
 
-    await handler.gitCheckout(project, 'main');
+    await handler.gitCheckout(project, 'work');
     expect(fs.existsSync(path.join(dir, 'deep', 'er', 'b.md'))).toBe(false);
     expect(fs.existsSync(path.join(dir, 'manifest'))).toBe(false);
     await handler.gitCheckout(project, 'other');
@@ -570,7 +590,7 @@ describe('opening a project', () => {
   });
 
   test('that was just made leaves Recent as it is, until the window opens it', async () => {
-    await handler.gitInitRepo(project, 'main');
+    await handler.gitInitRepo(project, 'work');
 
     expect(mockAddRecentProject).not.toHaveBeenCalled();
   });
@@ -664,7 +684,7 @@ describe('the first project of a new installation', () => {
   const make = async () => {
     await handler.makeProjectsFolder();
     await handler.openProject('first', goOn);
-    await handler.gitInitRepo('/localFileSystem/first', 'main');
+    await handler.gitInitRepo('/localFileSystem/first', 'work');
   };
   const isAway = {
     name: 'ProjectRefusedError',
@@ -677,7 +697,7 @@ describe('the first project of a new installation', () => {
     await make();
 
     expect(read(path.join(projects, 'first', '.git', 'HEAD'))).toContain(
-      'main',
+      'work',
     );
   });
 
@@ -790,11 +810,11 @@ describe.each([
   });
 
   test('a project saves, stages, commits and checks out', async () => {
-    await handler.gitInitRepo(project, 'main');
+    await handler.gitInitRepo(project, 'work');
     await handler.writeFile(`${project}/course/a.md`, 'new');
     await handler.gitAdd(project, 'course/a.md');
     await handler.gitCommit(project, 'New', author.name, author.email);
-    await handler.gitCheckout(project, 'main');
+    await handler.gitCheckout(project, 'work');
 
     expect(read(path.join(dir, 'course', 'a.md'))).toBe('new');
     const [{ oid }] = await git.log({ fs, dir });
@@ -831,7 +851,7 @@ describe.each([
     // A save puts its file in place by one of these.
     const link = jest.spyOn(fs.promises, 'link');
     const rename = jest.spyOn(fs.promises, 'rename');
-    await handler.gitInitRepo(project, 'main');
+    await handler.gitInitRepo(project, 'work');
     await handler.writeFile(`${project}/b.md`, 'b');
     await handler.gitAdd(project, 'b.md');
     await handler.writeFile('/gitfs/player/index.html', 'player');

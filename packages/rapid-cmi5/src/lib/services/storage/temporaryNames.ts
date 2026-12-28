@@ -20,19 +20,23 @@ export interface TemporaryName {
 }
 
 const TIMEOUT_MS = 10_000;
-const keyOf = (projectId: string) => `temporary-names/${projectId}`;
+/** Where the browser keeps the temporary names of a project. */
+export const temporaryNamesKey = (projectId: string) =>
+  `temporary-names/${projectId}`;
 
 export const readTemporaryNames = async (projectId: string) =>
   (await withTimeout(
     'loading temporary names (IndexedDB)',
-    get<TemporaryName[]>(keyOf(projectId)),
+    get<TemporaryName[]>(temporaryNamesKey(projectId)),
     TIMEOUT_MS,
   )) ?? [];
 
 export const saveTemporaryNames = (projectId: string, names: TemporaryName[]) =>
   withTimeout(
     'saving temporary names (IndexedDB)',
-    names.length > 0 ? set(keyOf(projectId), names) : del(keyOf(projectId)),
+    names.length > 0
+      ? set(temporaryNamesKey(projectId), names)
+      : del(temporaryNamesKey(projectId)),
     TIMEOUT_MS,
   );
 

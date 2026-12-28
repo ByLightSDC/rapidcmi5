@@ -18,8 +18,11 @@ export const projectId = 'course-project';
 export interface Profile {
   folder: string;
   projects: string;
-  /** Starts the app and waits until its page can call the main process. */
-  launch: (env?: Record<string, string>) => Promise<ElectronApplication>;
+  /** Starts the app and waits until its page can call the main process, which can load a script of the case first. */
+  launch: (
+    env?: Record<string, string>,
+    script?: string,
+  ) => Promise<ElectronApplication>;
 }
 
 export const test = base.extend<{ profile: Profile }>({
@@ -33,9 +36,13 @@ export const test = base.extend<{ profile: Profile }>({
     await use({
       folder,
       projects,
-      launch: async (env) => {
+      launch: async (env, script) => {
         const app = await playwright._electron.launch({
-          args: [mainScript, `--user-data-dir=${folder}`],
+          args: [
+            ...(script ? ['-r', script] : []),
+            mainScript,
+            `--user-data-dir=${folder}`,
+          ],
           cwd: workspaceRoot,
           env: Object.fromEntries(
             Object.entries({ ...process.env, ...env }).flatMap(
