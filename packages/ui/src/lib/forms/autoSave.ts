@@ -426,15 +426,22 @@ export function flushPendingFields(editor: object): void {
  * a form or block went away, the block did not accept the values or the
  * fields do not settle within 2 seconds. A save that ends later changes
  * nothing, neither this capture nor the form.
+ * @param options.openOnly Leaves out the drafts of fields that have closed,
+ * which no capture can save. They stay in getFieldDrafts.
  */
-export function captureFields(editor: object): Promise<void> {
+export function captureFields(
+  editor: object,
+  { openOnly = false } = {},
+): Promise<void> {
   const scope = scopes.get(editor);
   if (!scope) return Promise.resolve();
   const controller = new AbortController();
   let ended = false;
   let current: FieldAttachment | undefined;
   const pendingFields = () =>
-    [...scope.values()].filter((field) => field.pendingDraft());
+    [...scope.values()].filter((field) =>
+      openOnly ? field.hasOpenDraft() : field.pendingDraft(),
+    );
 
   const run = async () => {
     // Saving a field inside a nested editor changes that editor, so the

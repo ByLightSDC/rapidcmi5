@@ -5,7 +5,7 @@ const blocks = [
   {
     name: 'tabs',
     section: 'tabContent',
-    settings: 'Edit Tabs Settings',
+    settings: 'Rename tab',
     id: 'plan',
     className: 'wide',
   },
@@ -154,11 +154,18 @@ async function renameSections(page: Page) {
     await element.hover();
     await element.getByRole('button', { name: block.settings }).click();
     const dialog = page.getByRole('dialog');
-    const title = dialog.getByRole('textbox').first();
+    // Tabs are named in a small window, the others in a dialog.
+    const title =
+      block.name === 'tabs'
+        ? page.getByRole('textbox', { name: 'Name of the tab' })
+        : dialog.getByRole('textbox').first();
     await expect(title).toHaveValue(`${block.name} title`);
     await title.fill(`${block.name} renamed`);
-    await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
-    await expect(dialog).toBeHidden();
+    if (block.name === 'tabs') await title.press('Enter');
+    else {
+      await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
+    }
+    await expect(title).toBeHidden();
   }
 }
 

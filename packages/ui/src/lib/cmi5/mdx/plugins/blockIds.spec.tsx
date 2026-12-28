@@ -69,6 +69,9 @@ jest.mock('../../markdown/MarkDownParser', () => ({
   parseStyleString: () => ({}),
 }));
 
+// The buttons of the open tab need the document of the slide.
+jest.mock('./shared/SectionBar', () => ({ SectionBar: () => null }));
+
 Object.assign(mockEditors, {
   accordionContent: AccordionContentEditor,
   stepContent: StepContentEditor,

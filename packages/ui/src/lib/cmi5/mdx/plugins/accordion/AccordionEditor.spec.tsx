@@ -5,7 +5,6 @@ import { createEditor } from 'lexical';
 import type { ContainerDirective } from 'mdast-util-directive';
 import * as conversion from '../../util/conversion';
 import { StepsEditor } from '../steps/StepsEditor';
-import { TabsEditor } from '../tabs/TabsEditor';
 import { AccordionEditor } from './AccordionEditor';
 
 jest.mock('@mdxeditor/editor', () => ({
@@ -139,13 +138,6 @@ describe.each([
     Editor: AccordionEditor,
     edit: 'Edit Sections',
     add: 'Add Section',
-  },
-  {
-    name: 'tabs',
-    section: 'tabContent',
-    Editor: TabsEditor,
-    edit: 'Edit Tabs Settings',
-    add: 'Add Tab',
   },
   {
     name: 'steps',
