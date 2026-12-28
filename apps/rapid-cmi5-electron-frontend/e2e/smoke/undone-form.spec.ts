@@ -171,7 +171,8 @@ test('the code runner and its code follow Undo', async ({ page }) => {
   await expect(code).toHaveText('print(1)');
   await code.click();
   await page.keyboard.press('ControlOrMeta+End');
-  await page.keyboard.type(' # new');
+  // In one step, so that the case does not depend on the speed of the keys.
+  await page.keyboard.insertText(' # new');
   await expect
     .poll(async () => (await stored(page)).student)
     .toBe('print(1) # new');
