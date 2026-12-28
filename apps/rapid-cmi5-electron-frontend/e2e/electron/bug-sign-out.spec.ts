@@ -316,7 +316,9 @@ test('Logout lasts when the window is closed and opened again', async () => {
       `--user-data-dir=${test.info().outputPath('profile')}`,
       ...electronTestArgs(),
     ],
-    env: electronTestEnv(),
+    // Without a desktop name the app never asks for a keyring, so the plain text
+    // that the made up service allows also works on a computer that has none.
+    env: { ...electronTestEnv(), XDG_CURRENT_DESKTOP: '' },
   });
   const first = await electronApp.firstWindow();
   await stubService(electronApp);
