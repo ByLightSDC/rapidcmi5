@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { promisify } from 'node:util';
@@ -17,8 +18,8 @@ test('the made-up sign-on returns only to the player', async ({
   await once(other, 'listening');
   try {
     const address = other.address();
-    if (!address || typeof address === 'string')
-      throw new Error('Missing port.');
+    assert(address);
+    assert(typeof address !== 'string');
     await openLesson();
     const isAnswered = await page.evaluate(
       (url) =>
