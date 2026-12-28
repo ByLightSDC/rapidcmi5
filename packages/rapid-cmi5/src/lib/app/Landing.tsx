@@ -99,6 +99,7 @@ function Editor() {
     dispatch(changeViewMode(ViewModeEnum.RepoSelector));
   }, [dispatch]);
   const {
+    currentCourse,
     currentRepo,
     storageEnd,
     folderTrouble,
@@ -106,7 +107,9 @@ function Editor() {
     restoreAccess,
   } = useContext(GitContext);
   const { copyText, downloadText } = useKeepText();
-  const { editorRevision } = useContext(RC5Context);
+  const { editorRevision, lessonSlides } = useContext(RC5Context);
+  // Text typed without a slide would have no file to go to.
+  const hasNoSlide = !!currentCourse && lessonSlides.length === 0;
   const { promptDeleteRepo, promptGitConfig } = useRC5Prompts();
 
   const theme = useTheme();
@@ -338,12 +341,20 @@ function Editor() {
             {viewMode === ViewModeEnum.Designer && readError && (
               <Alert severity="error">{readError}</Alert>
             )}
-            {viewMode === ViewModeEnum.Designer && !readError && (
-              // Only the visual editor uses current lesson asset context
-              <CurrentLessonAssetsContextProvider>
-                <RC5VisualEditor key={editorRevision} />
-              </CurrentLessonAssetsContextProvider>
+            {viewMode === ViewModeEnum.Designer && !readError && hasNoSlide && (
+              <Alert severity="info">
+                There is no slide to edit. Add a slide, choose one in another
+                lesson or course, or check RC5.yaml in Project Files.
+              </Alert>
             )}
+            {viewMode === ViewModeEnum.Designer &&
+              !readError &&
+              !hasNoSlide && (
+                // Only the visual editor uses current lesson asset context
+                <CurrentLessonAssetsContextProvider>
+                  <RC5VisualEditor key={editorRevision} />
+                </CurrentLessonAssetsContextProvider>
+              )}
             {viewMode === ViewModeEnum.CodeEditor && <RC5FileEditor />}
             {viewMode === ViewModeEnum.GitEditor && <RC5GitEditor />}
           </Panel>
