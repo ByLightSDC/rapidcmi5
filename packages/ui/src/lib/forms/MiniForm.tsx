@@ -342,6 +342,8 @@ export function MiniForm({
    * connection lasts as long as the form, so that its draft stays its own.
    */
   const connection = useRef<FieldConnection>();
+  // Set once this form published a draft, because another form may own it.
+  const hasPublished = useRef(false);
   useLayoutEffect(() => {
     if (!shouldAutoSave || !field) return;
     const connected = field.connect((signal) => latestSettle.current(signal));
@@ -449,13 +451,19 @@ export function MiniForm({
   const takeInitialData = useCallback(() => {
     if (initialData && !hasEdits.current) {
       reset(initialData);
+      // The block refused a value that the new data replaces, so that value
+      // must not keep the slide unsaved.
+      if (hasPublished.current && field?.pendingDraft()) {
+        connection.current?.change(getValues());
+        connection.current?.clean();
+      }
       setIsLoaded(true);
       // do an initial validation for edit mode only
       if (crudType === FormCrudType.edit || crudType === FormCrudType.design) {
         trigger();
       }
     }
-  }, [crudType, initialData, reset, trigger]);
+  }, [crudType, field, getValues, initialData, reset, trigger]);
 
   /**
    * Takes later data before the browser can handle another key. A reset
@@ -463,8 +471,37 @@ export function MiniForm({
    * not know of a letter typed since the last one, so either would lose it.
    */
   const hasLoaded = useRef(false);
+  const formElement = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
-    if (hasLoaded.current) takeInitialData();
+    if (!hasLoaded.current) return;
+    const focused = document.activeElement;
+    takeInitialData();
+    if (
+      !(
+        focused instanceof HTMLInputElement ||
+        focused instanceof HTMLTextAreaElement
+      ) ||
+      !focused.name ||
+      !formElement.current?.contains(focused)
+    ) {
+      return;
+    }
+    const { name, selectionStart: caret } = focused;
+    // New data replaces the rows of a list, and with them the field that has
+    // the cursor. It is put back once the new rows are there, because the author
+    // could not press Undo again without it.
+    queueMicrotask(() => {
+      if (focused.isConnected || document.activeElement !== document.body) {
+        return;
+      }
+      const target = Array.from(
+        formElement.current?.querySelectorAll<
+          HTMLInputElement | HTMLTextAreaElement
+        >('input, textarea') ?? [],
+      ).find((element) => element.name === name);
+      target?.focus({ preventScroll: true });
+      if (caret !== null) target?.setSelectionRange(caret, caret);
+    });
   }, [takeInitialData]);
 
   /**
@@ -526,6 +563,7 @@ export function MiniForm({
     }
     // The block sees the raw values at once, before validation or the timer.
     connection.current?.change(getValues());
+    hasPublished.current = true;
     if (autoSaveDebounceTime > 0) {
       debouncer.current = setTimeout(() => {
         debouncer.current = undefined;
@@ -551,6 +589,7 @@ export function MiniForm({
     <FieldCaptureContext.Provider value={undefined}>
       {/* box so we can have vertical or horizontal stepper */}
       <Box
+        ref={formElement}
         className={className}
         sx={{
           display: 'flex',
