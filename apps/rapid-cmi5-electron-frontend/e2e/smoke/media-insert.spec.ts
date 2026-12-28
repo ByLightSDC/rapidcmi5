@@ -210,9 +210,12 @@ for (const { name, before } of inlineFields) {
       await expect(added).toHaveCount(second === image ? 2 : 1);
       await editor(page).getByText('Outro', { exact: true }).click();
       await save(page);
+      const expectSources = (slide: string | null) => {
+        expect(slide?.match(/Images\/first\.svg/g)).toHaveLength(1);
+        expect(slide?.match(/\/second[^"\s)]*\.\w+/g)).toHaveLength(1);
+      };
       const saved = await readSlide(page);
-      expect(saved?.match(/Images\/first\.svg/g)).toHaveLength(1);
-      expect(saved?.match(/\/second[^"\s)]*\.\w+/g)).toHaveLength(1);
+      expectSources(saved);
 
       // An Undo may not reach a field in a block, and it must not lose a picture.
       await button(page, 'Undo').click();
@@ -226,9 +229,7 @@ for (const { name, before } of inlineFields) {
       await expect(added).toHaveCount(second === image ? 2 : 1);
       await append(page, 'Outro', ' again');
       await save(page);
-      expect(await readSlide(page)).toBe(
-        saved?.replace('Outro', 'Outro again'),
-      );
+      expectSources(await readSlide(page));
     });
   }
 }

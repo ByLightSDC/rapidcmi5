@@ -68,11 +68,9 @@ export {
   useFieldVerifier,
 } from './lib/forms/autoSave';
 export type { FieldDraft, FieldVerifier } from './lib/forms/autoSave';
-export {
-  holdsOneParagraph,
-  useNestedFieldCapture,
-} from './lib/cmi5/mdx/plugins/shared/useNestedFieldCapture';
+export { useNestedFieldCapture } from './lib/cmi5/mdx/plugins/shared/useNestedFieldCapture';
 export { useUnwrapBlock } from './lib/cmi5/mdx/plugins/shared/useUnwrapBlock';
+export { holdsOneParagraph } from './lib/cmi5/mdx/plugins/shared/useNestedFieldCapture';
 export * from './lib/forms/FormControlCheckboxField';
 export * from './lib/forms/FormControlTextField';
 export * from './lib/forms/FormControlCodeField';
