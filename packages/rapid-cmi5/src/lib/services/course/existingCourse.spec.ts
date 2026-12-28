@@ -1,7 +1,6 @@
 import { CourseData } from '@rapid-cmi5/cmi5-build-common';
 import { createFsFromVolume, Volume } from 'memfs';
 import YAML from 'yaml';
-import type { fsApi } from '../desktop/window';
 import { GitFS } from '../storage/fileSystem';
 import { getRepoPath, fsType, RepoAccessObject } from '../storage/repository';
 import { TestFolder } from '../storage/test/folderHandle';
@@ -176,7 +175,7 @@ async function desktopProject() {
     listRepoRemotes: async () => [],
     getCurrentBranch: async () => 'work',
   };
-  window.fsApi = api as unknown as fsApi;
+  Object.assign(window, { fsApi: api });
   const project: Project = {
     r,
     storage: new GitFS(true),
