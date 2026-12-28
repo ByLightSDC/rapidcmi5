@@ -416,7 +416,7 @@ jobs:
       # Every shard runs to the end, so one red shard does not hide the others.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     env:
       SHARD_OUTPUT: dist/.playwright/known-bugs/shard-${{ matrix.shard }}
     steps:
