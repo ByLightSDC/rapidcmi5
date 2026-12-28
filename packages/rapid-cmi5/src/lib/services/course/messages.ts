@@ -40,6 +40,8 @@ export const courseUncheckedMessage = (name: string, reason: string) =>
   `The app could not check the course "${name}" for merge conflicts, so it is closed for now. The check changed no file. Its reason: ${reason}. Look at the files of the course in Course Files and at the changes in Version Control. Then choose the course again in the Visual Designer.`;
 export const courseUnreadableMessage = (name: string) =>
   `The course "${name}" could not be read, so it is closed for now. Check its files in Course Files, then choose the course again in the Visual Designer.`;
+export const courseKeptOpenMessage = (name: string) =>
+  `The course "${name}" was not opened, because the course that is open has changes. Save or discard them, then choose "${name}" again.`;
 const copyThenDiscard =
   'so your changes cannot be saved now. Copy your new text, then discard your changes.';
 /** Why the course that is still in the editor cannot be saved, by what was found. */
