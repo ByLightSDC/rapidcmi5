@@ -36,6 +36,11 @@ jest.mock('mdast-util-gfm-table', () => ({
   gfmTableToMarkdown: jest.fn(),
 }));
 
+// The menu also loads the dialog of Clear Data, which needs this one function.
+jest.mock('@rapid-cmi5/react-editor', () => ({
+  forgetTypedAccounts: jest.fn(),
+}));
+
 const darkQuery = '(prefers-color-scheme: dark)';
 const savedStateKey = 'persist:rapidCmi5FrontendRedux';
 

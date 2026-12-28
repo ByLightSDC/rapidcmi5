@@ -4,7 +4,7 @@ import { serverOf, type GitAccount } from '@rapid-cmi5/cmi5-build-common';
 import { debugLogError } from '@rapid-cmi5/ui';
 import { withTimeout } from '../storage/withTimeout';
 import type { RemoteTargets } from './remoteTargets';
-import { typedAccountFor } from './typedAccounts';
+import { hasTypedAccounts, typedAccountFor } from './typedAccounts';
 
 /** Reading the settings of a project takes this long at most before a dialog opens. */
 const targetTimeout = 2_000;
@@ -88,14 +88,18 @@ export function useAccountOfProject(
       if (!isOpen) return;
       setFound({ action, account: accountForRemote(accounts, remoteUrl) });
     };
-    withTimeout('reading the remote', readTargets(), targetTimeout).then(
-      (targets) => show(targets[action]),
-      (error: unknown) => {
-        // The author can still type a sign-in, so the dialog opens without one.
-        debugLogError(`Could not read the remote: ${error}`);
-        show();
-      },
-    );
+    if (accounts?.length || hasTypedAccounts()) {
+      withTimeout('reading the remote', readTargets(), targetTimeout).then(
+        (targets) => show(targets[action]),
+        (error: unknown) => {
+          // The author can still type a sign-in, so the dialog opens without one.
+          debugLogError(`Could not read the remote: ${error}`);
+          show();
+        },
+      );
+    } else {
+      show();
+    }
     return () => {
       isOpen = false;
       setFound(undefined);

@@ -280,6 +280,7 @@ describe('a dialog for the open project', () => {
 
   it('pushes when the remote cannot be named beforehand', async () => {
     await show(gitPushModalId, course, []);
+    await expectSignIn('', '');
     await enterSignIn('typed', 'typed-too');
     jest
       .spyOn(remoteTargets, 'readRemoteTargets')
