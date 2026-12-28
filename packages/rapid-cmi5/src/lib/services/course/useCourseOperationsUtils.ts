@@ -387,7 +387,8 @@ const writeCourse = async ({
 };
 
 /**
- * Returns a list of all courses present in a repo
+ * Returns a list of all courses present in a repo. It keeps a course of which
+ * the file cannot be read, because that can be repaired.
  *
  * @param repoName - The name of the directory where the repo exists.
  *
@@ -403,18 +404,13 @@ export const findAllCourses = async ({
 
   const rc5Nodes = flatFolder.filter((n) => n.name === RC5_FILENAME);
 
-  const courses = await Promise.all(
-    rc5Nodes.map(async (node) => {
+  return Promise.all(
+    rc5Nodes.map(async (node): Promise<Course> => {
+      const basePath = dirname(normalize(node.id));
       const rc5Meta = await readRC5Meta(r, fsInstance, node.id);
-      if (!rc5Meta) return null;
-
-      return {
-        basePath: dirname(normalize(node.id)),
-      } as Course;
+      return rc5Meta ? { basePath } : { basePath, isUnreadable: true };
     }),
   );
-
-  return courses.filter((c): c is Course => c !== null);
 };
 
 /**

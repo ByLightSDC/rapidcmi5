@@ -211,7 +211,7 @@ describe('reading the status', () => {
 
   it('warns instead of listing too little when the index cannot be read', async () => {
     await fs.deleteFile(repo, 'notes.txt');
-    refuseIndex('readFile', 1);
+    refuseIndex('readFile', Infinity);
 
     await run(() => git.openLocalRepo());
 

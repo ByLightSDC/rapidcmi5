@@ -174,7 +174,9 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
       };
       await expect(
         operations.gitCommit(repo, 'First', 'author@example.com', 'Author'),
-      ).rejects.toThrow(/its lock, \.git\/index\.lock\..*delete that file/);
+      ).rejects.toThrow(
+        /its lock, \.git\/index\.lock\. Wait for Git to finish and try again\.$/,
+      );
       expect(await git.listBranches({ fs, dir, gitdir })).toEqual([]);
     });
 
