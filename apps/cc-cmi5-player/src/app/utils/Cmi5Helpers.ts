@@ -813,11 +813,22 @@ export async function setQuizProgress(newState: QuizState): Promise<void> {
         // that the learner took away. A PUT replaces them.
         xapi
           .setState({ ...params, state: { answers: newState.answers } })
-          .catch((error) => {
-            if (![403, 405, 501].includes(httpStatus(error) ?? 0)) throw error;
-            // A proxy can refuse the method. A newer save can be stored by now.
+          .catch(async (error) => {
+            // A refused method has no status when the LMS is on another origin.
+            if (![undefined, 403, 405, 501].includes(httpStatus(error)))
+              throw error;
+            // A newer save can be stored by now.
             const answers = newestAnswers.get(currentAnswersId);
-            return xapi.createState({ ...params, state: { answers } });
+            await xapi.createState({ ...params, state: { answers } });
+            // The POST can arrive after a save that began meanwhile.
+            const newer = newestAnswers.get(currentAnswersId);
+            if (newer !== answers) {
+              await setQuizProgress({
+                ...newState,
+                currentQuestion: undefined,
+                answers: newer,
+              });
+            }
           }),
       );
     }
