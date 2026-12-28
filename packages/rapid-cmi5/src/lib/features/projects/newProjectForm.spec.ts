@@ -152,3 +152,31 @@ describe('newProjectRequest', () => {
     });
   });
 });
+
+describe('newProjectProblems with a required commit author', () => {
+  const required = (changed: Partial<NewProjectValues>) =>
+    newProjectProblems(
+      { ...base, ...changed },
+      { ...checks, requireCommitAuthor: true },
+    );
+
+  it('asks for the name and the email, also for blank ones', () => {
+    expect(required({ authorName: ' ', authorEmail: ' ' })).toEqual({
+      authorName: 'Enter your name.',
+      authorEmail: 'Enter your email.',
+    });
+  });
+
+  it('checks the form of the email', () => {
+    expect(required({ authorName: 'Ann', authorEmail: 'ann' })).toEqual({
+      authorEmail: 'Enter an email address such as name@example.com.',
+    });
+    expect(
+      required({ authorName: 'Ann', authorEmail: ' ann@example.com ' }),
+    ).toEqual({});
+  });
+
+  it('leaves the author optional when nothing asks for it', () => {
+    expect(problems({ authorName: '', authorEmail: '' })).toEqual({});
+  });
+});
