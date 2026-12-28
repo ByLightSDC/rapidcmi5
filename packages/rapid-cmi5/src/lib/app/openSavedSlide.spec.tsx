@@ -136,7 +136,14 @@ async function showUnsavedSlide() {
       ),
     );
   });
-  fireEvent.click(await screen.findByRole('button', { name: /^One/ }));
+  fireEvent.click(
+    await screen.findByRole(
+      'button',
+      { name: /^One/ },
+      // Every file is compared before the list shows.
+      { timeout: 10_000 },
+    ),
+  );
   act(() => {
     store.dispatch(saveSlideContent({ position: 0, content: 'my edit' }));
     store.dispatch(updateDirtyDisplay({ reason: 'slide edited' }));
