@@ -172,8 +172,47 @@ const run = async (work: () => unknown) => {
     await work();
   });
 };
-/** Gives everything that does not wait for the test the time to end. */
-const settle = () => run(() => new Promise((done) => setTimeout(done, 150)));
+/** How many calls of the file system have not answered yet. */
+let filesInUse: number;
+const countFilesInUse = () => {
+  const { promises } = fs.fs;
+  const count = async (answer: Promise<unknown>) => {
+    filesInUse += 1;
+    try {
+      return await answer;
+    } finally {
+      filesInUse -= 1;
+    }
+  };
+  const calls = Object.entries(promises).filter(
+    ([, call]) => typeof call === 'function',
+  );
+  expect(calls.map(([name]) => name)).toEqual(
+    expect.arrayContaining(['readFile', 'readdir', 'stat', 'writeFile']),
+  );
+  calls.forEach(([name, call]) =>
+    Object.assign(promises, {
+      [name]: (...args: unknown[]) =>
+        count(Reflect.apply(call, promises, args)),
+    }),
+  );
+};
+/**
+ * Waits until the app has ended what it does with the files, however long that
+ * takes. The next call can follow a few steps after an answer, so no call may be
+ * open for several steps in a row.
+ */
+const waitForFiles = async () => {
+  for (let quietSteps = 0; quietSteps < 10; quietSteps += 1) {
+    await run(() => new Promise((next) => setTimeout(next)));
+    if (filesInUse > 0) quietSteps = 0;
+  }
+};
+/** Waits for the files, and then for what the case expects of them. */
+const waitForResult = async (expectResult: () => void) => {
+  await waitForFiles();
+  await waitFor(expectResult);
+};
 
 /** How often the contents of the first course were read. */
 let reads: number;
@@ -197,8 +236,15 @@ const holdRead = (held?: number) => {
 };
 const releaseRead = async () => {
   await run(() => release());
-  await settle();
+  await waitForFiles();
 };
+/** The slide of the first course is in the editor and takes text. */
+const expectFirstCourse = () => {
+  expect(store.getState().courseBuilder.courseSource?.basePath).toBe('first');
+  expect(screen.getByLabelText('slide')).toHaveProperty('value', shownText());
+};
+const expectClosed = (message: string) =>
+  expect(store.getState().courseBuilder.closedMessage).toBe(message);
 
 const createFirstCourse = async () => {
   await run(() =>
@@ -209,7 +255,7 @@ const createFirstCourse = async () => {
       firstAuName: 'Introduction',
     }),
   );
-  await settle();
+  await waitForResult(expectFirstCourse);
 };
 const savedText = () => volume.readFileSync(slidePath, 'utf8');
 const shownText = () =>
@@ -272,10 +318,12 @@ beforeEach(async () => {
   fs = createNewFsInstance(false);
   fs.fs = createFsFromVolume(volume);
   jest.spyOn(fs, 'openLocalRepo').mockResolvedValue(repo);
+  filesInUse = 0;
+  countFilesInUse();
   await new GitOperations(fs).initGitRepo(repo, 'work');
   newStore();
   renderEditor();
-  await settle();
+  await waitForFiles();
 });
 
 afterEach(() => {
@@ -408,9 +456,9 @@ describe('discarding text of a course that cannot be shown', () => {
       cleanup();
       newStore();
       renderEditor();
-      await settle();
+      await waitForResult(expectFirstCourse);
       await run(() => git.handleLoadCourse('first'));
-      await settle();
+      await waitForResult(expectFirstCourse);
       type('typed text');
       await waitForUnsavedMark();
     });
@@ -480,9 +528,8 @@ describe('discarding text of a course that cannot be shown', () => {
 
         await run(() => git.handleStageFile('first/introduction/slide-1.md'));
         expect(await discard()).toBeNull();
-        await settle();
+        await waitForResult(() => expect(shownText()).toBe('resolved'));
 
-        expect(shownText()).toBe('resolved');
         await typeAndSave('next text');
       });
     });
@@ -549,24 +596,26 @@ it('opens a repaired course when the author chooses it in the course list', asyn
   newStore();
   store.dispatch(selectCourse({ basePath: 'first' }));
   renderEditor(<LessonDrawer />);
-  await settle();
+  await waitForResult(() => expectClosed(courseUnreadableMessage('first')));
   const list = screen.getByRole<HTMLInputElement>('combobox', {
     name: 'Course Directory',
   });
-  const chooseFirst = async () => {
+  const chooseFirst = () => {
     fireEvent.mouseDown(list);
     fireEvent.click(screen.getByRole('option', { name: 'first' }));
     fireEvent.blur(list);
-    await settle();
   };
-  const { closedMessage } = store.getState().courseBuilder;
-  expect(closedMessage).toBe(courseUnreadableMessage('first'));
 
   // The list also takes the choice again after one that came too early.
-  await chooseFirst();
-  expect(store.getState().commonApp.modal.meta?.message).toBe(closedMessage);
+  chooseFirst();
+  await waitForResult(() =>
+    expect(store.getState().commonApp.modal.meta?.message).toBe(
+      courseUnreadableMessage('first'),
+    ),
+  );
   volume.writeFileSync(courseFile, good);
-  await chooseFirst();
+  chooseFirst();
+  await waitForResult(expectFirstCourse);
 
   expect(store.getState().courseBuilder.closedMessage).toBeUndefined();
   expect(shownText()).toBe(savedText());
@@ -574,18 +623,18 @@ it('opens a repaired course when the author chooses it in the course list', asyn
 });
 
 describe('setting up a project of which a course is selected', () => {
-  const openAgain = async () => {
+  const openAgain = async (expectResult: () => void) => {
     cleanup();
     newStore();
     store.dispatch(selectCourse({ basePath: 'first' }));
     holdRead();
     renderEditor();
-    await settle();
+    await waitForResult(expectResult);
   };
   beforeEach(createFirstCourse);
 
   it('reads the contents of the course once', async () => {
-    await openAgain();
+    await openAgain(expectFirstCourse);
 
     expect(reads).toBe(1);
     expect(shownText()).toBe(savedText());
@@ -594,12 +643,12 @@ describe('setting up a project of which a course is selected', () => {
   it('shows no course when it was removed', async () => {
     volume.rmSync(`${folder}/first`, { recursive: true });
 
-    await openAgain();
-
-    expect(store.getState().courseBuilder).toMatchObject({
-      courseData: defaultCourseData,
-      courseSource: null,
-    });
+    await openAgain(() =>
+      expect(store.getState().courseBuilder).toMatchObject({
+        courseData: defaultCourseData,
+        courseSource: null,
+      }),
+    );
   });
 
   it('does not take a folder that cannot be listed for a removed course', async () => {
@@ -612,11 +661,7 @@ describe('setting up a project of which a course is selected', () => {
           : Reflect.apply(readdir, fs.fs.promises, args),
       );
 
-    await openAgain();
-
-    expect(store.getState().courseBuilder.closedMessage).toBe(
-      courseUnreadableMessage('first'),
-    );
+    await openAgain(() => expectClosed(courseUnreadableMessage('first')));
     // The author can choose it again once the folder is repaired.
     expect(
       store.getState().repoManager.fileState.availableCourses,
@@ -636,11 +681,7 @@ describe('setting up a project of which a course is selected', () => {
     );
     await fs.createFile(repo, getFailedMergePath(false), 'failed');
 
-    await openAgain();
-
-    expect(store.getState().courseBuilder.closedMessage).toBe(
-      courseConflictsMessage('first'),
-    );
+    await openAgain(() => expectClosed(courseConflictsMessage('first')));
   });
 
   it.each([
@@ -674,10 +715,8 @@ describe('setting up a project of which a course is selected', () => {
           isFailing(args) ? failure() : Reflect.apply(stat, promises, args),
         );
 
-    await openAgain();
-
-    expect(store.getState().courseBuilder.closedMessage).toBe(
-      courseUncheckedMessage('first', 'The disk failed'),
+    await openAgain(() =>
+      expectClosed(courseUncheckedMessage('first', 'The disk failed')),
     );
   });
 
@@ -696,21 +735,17 @@ describe('setting up a project of which a course is selected', () => {
         args[1] === 'first/notes.md' ? null : read(...args),
       );
 
-    await openAgain();
-
-    expect(store.getState().courseBuilder.closedMessage).toBe(
-      courseUncheckedMessage('first', 'Could not read first/notes.md'),
+    await openAgain(() =>
+      expectClosed(
+        courseUncheckedMessage('first', 'Could not read first/notes.md'),
+      ),
     );
   });
 
   it('says that the course cannot be read', async () => {
     volume.writeFileSync(courseFile, 'blocks: [');
 
-    await openAgain();
-
-    expect(store.getState().courseBuilder.closedMessage).toBe(
-      courseUnreadableMessage('first'),
-    );
+    await openAgain(() => expectClosed(courseUnreadableMessage('first')));
   });
 
   it.each(refusedIds)(
@@ -723,8 +758,9 @@ describe('setting up a project of which a course is selected', () => {
         courseSource: null,
       };
 
-      await openAgain();
-      expect(store.getState().courseBuilder).toMatchObject(closed);
+      await openAgain(() =>
+        expect(store.getState().courseBuilder).toMatchObject(closed),
+      );
       const refusal = await act(() =>
         git.handleLoadCourse('first').catch((error: unknown) => error),
       );
@@ -749,7 +785,7 @@ describe('setting up a project of which a course is selected', () => {
       replaceId(idLine);
 
       await run(() => git.handleLoadCourse('first'));
-      await settle();
+      await waitForResult(expectFirstCourse);
       await typeAndSave('text of the other course');
 
       const id = idIn('first');
@@ -759,12 +795,12 @@ describe('setting up a project of which a course is selected', () => {
   );
 
   const ways: [string, () => Promise<unknown>][] = [
-    ['the project is opened', openAgain],
+    ['the project is opened', () => openAgain(expectFirstCourse)],
     [
       'the author chooses it',
       async () => {
         await run(() => git.handleLoadCourse('first'));
-        await settle();
+        await waitForResult(expectFirstCourse);
       },
     ],
     [
@@ -773,7 +809,7 @@ describe('setting up a project of which a course is selected', () => {
         type('typed text');
         await waitForUnsavedMark();
         await run(() => lessons.discardLessonChanges());
-        await settle();
+        await waitForResult(expectFirstCourse);
         expect(isUnsaved()).toBe(false);
       },
     ],
@@ -844,9 +880,9 @@ describe('text typed before the assistant saves', () => {
     cleanup();
     newStore();
     renderEditor();
-    await settle();
+    await waitForResult(expectFirstCourse);
     await run(() => git.handleLoadCourse('first'));
-    await settle();
+    await waitForResult(expectFirstCourse);
   });
   afterEach(() => {
     window.electronEvents = originalEvents;
@@ -923,7 +959,7 @@ describe('text typed before the assistant saves', () => {
       await saveAsAssistant();
 
       expect(isUnsaved()).toBe(false);
-      await settle();
+      await waitForFiles();
       expect(isUnsaved()).toBe(false);
     });
 
