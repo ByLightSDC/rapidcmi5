@@ -1,0 +1,384 @@
+import { expect, Page, test } from '@playwright/test';
+import { join } from 'node:path';
+import { createGitRemote } from '../git-remote';
+import { showTool, startClone } from '../screens';
+import {
+  courseDirectory,
+  createFirstCourse,
+  readProjectFile,
+  submitCourse,
+} from './support/project';
+
+// Each case chooses a course whose files a slow disk has not given yet, and
+// does something else before they arrive.
+
+const slideOf = (course: string) => `${course}/introduction/slide-1.md`;
+const welcome = (course: string) => `Welcome to ${course}`;
+const typed = ' Typed meanwhile';
+
+const editor = (page: Page) =>
+  page.getByRole('textbox', { name: 'editable markdown' });
+const notice = (page: Page, course: string) =>
+  page
+    .getByRole('alert')
+    .filter({ hasText: `The course "${course}" was not opened` });
+
+async function typeInSlide(page: Page, text: string) {
+  await editor(page).click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type(text);
+}
+
+/** Saves the course and commits it, so that a change can be reverted. */
+async function saveCourse(page: Page) {
+  await page.getByRole('button', { name: 'Save Files', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toBeHidden();
+}
+
+async function choose(page: Page, course: string) {
+  await courseDirectory(page).click();
+  await page.getByRole('option', { name: course, exact: true }).click();
+}
+
+async function addCourse(page: Page, name: string) {
+  await submitCourse(page, name, name.toLowerCase());
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(courseDirectory(page)).toHaveValue(name.toLowerCase());
+}
+
+/** Makes these courses, each with its own text, and leaves the first one open. */
+async function createCourses(page: Page, ...others: string[]) {
+  await createFirstCourse(page);
+  await typeInSlide(page, welcome('first'));
+  await saveCourse(page);
+  for (const name of others) {
+    await addCourse(page, name);
+    await typeInSlide(page, welcome(name.toLowerCase()));
+    await saveCourse(page);
+  }
+  if (!others.length) return;
+  await choose(page, 'first');
+  await expect(courseDirectory(page)).toHaveValue('first');
+  await expect(editor(page)).toContainText(welcome('first'));
+}
+
+/**
+ * Holds the next read of a file with this text after its bytes were read, so
+ * that they are from before everything that follows.
+ */
+async function holdRead(page: Page, text: string) {
+  const end = await page.evaluateHandle((text) => {
+    const read = Blob.prototype.arrayBuffer;
+    let finish: (isRead: boolean) => void;
+    const released = new Promise<boolean>((resolve) => {
+      finish = resolve;
+    });
+    delete document.documentElement.dataset.held;
+    let isHeld = false;
+    Blob.prototype.arrayBuffer = async function () {
+      const bytes = await read.call(this);
+      if (isHeld || !new TextDecoder().decode(bytes).includes(text))
+        return bytes;
+      isHeld = true;
+      document.documentElement.dataset.held = text;
+      if (await released) return bytes;
+      throw new DOMException('The disk failed.', 'NotReadableError');
+    };
+    return (isRead: boolean) => finish(isRead);
+  }, text);
+  return {
+    wait: () => expect(page.locator('html')).toHaveAttribute('data-held', text),
+    release: (isRead = true) =>
+      end.evaluate((finish, isRead) => finish(isRead), isRead),
+  };
+}
+
+/** Chooses a course of which the text does not arrive yet. */
+async function chooseSlow(page: Page, course: string) {
+  const read = await holdRead(page, welcome(course));
+  await choose(page, course);
+  await read.wait();
+  return read;
+}
+
+async function expectFirstWithTypedText(page: Page, text = typed) {
+  await expect(courseDirectory(page)).toHaveValue('first');
+  await expect(editor(page)).toContainText(welcome('first') + text);
+}
+
+test('text typed while another course opens stays, and can be saved', async ({
+  page,
+}) => {
+  await createCourses(page, 'Second');
+  const second = await chooseSlow(page, 'second');
+  await typeInSlide(page, typed);
+  await second.release();
+
+  await expect(notice(page, 'second')).toHaveCount(1);
+  await expectFirstWithTypedText(page);
+  await expect(page.getByRole('dialog')).toBeHidden();
+  // The author can go on typing, because the notice does not take the focus.
+  await page.keyboard.type(' and after');
+  await expectFirstWithTypedText(page, typed + ' and after');
+
+  await saveCourse(page);
+  expect(await readProjectFile(page, slideOf('first'))).toContain(
+    welcome('first') + typed + ' and after',
+  );
+  await choose(page, 'second');
+  await expect(courseDirectory(page)).toHaveValue('second');
+  await expect(editor(page)).toContainText(welcome('second'));
+});
+
+test('text typed after each of two slow choices stays', async ({ page }) => {
+  await createCourses(page, 'Second', 'Third');
+  const second = await chooseSlow(page, 'second');
+  await typeInSlide(page, typed);
+  const third = await holdRead(page, welcome('third'));
+  await choose(page, 'third');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Save Changes First?');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await third.wait();
+  await typeInSlide(page, ' twice');
+  await second.release();
+  await third.release();
+
+  await expect(notice(page, 'third')).toHaveCount(1);
+  await expect(notice(page, 'second')).toHaveCount(0);
+  await expectFirstWithTypedText(page, typed + ' twice');
+  expect(await readProjectFile(page, slideOf('first'))).toContain(typed);
+});
+
+test('text typed before the other course fails to open stays', async ({
+  page,
+}) => {
+  await createCourses(page, 'Second');
+  const second = await chooseSlow(page, 'second');
+  await typeInSlide(page, typed);
+  await second.release(false);
+
+  await expect(notice(page, 'second')).toHaveCount(1);
+  await expectFirstWithTypedText(page);
+  await expect(page.getByRole('dialog')).toBeHidden();
+});
+
+test('a course created while another one opens stays open', async ({
+  page,
+}) => {
+  await createCourses(page, 'Second');
+  const second = await chooseSlow(page, 'second');
+  await addCourse(page, 'Third');
+  await typeInSlide(page, typed);
+  await second.release();
+
+  await saveCourse(page);
+  await expect(courseDirectory(page)).toHaveValue('third');
+  await expect(editor(page)).toContainText(typed.trim());
+  expect(await readProjectFile(page, slideOf('third'))).toContain(typed.trim());
+  expect(await readProjectFile(page, slideOf('second'))).not.toContain(
+    typed.trim(),
+  );
+});
+
+/** Serves the installed text editor of Project Files, which has its own host. */
+async function loadFileEditor(page: Page) {
+  await page.context().route('**/vs/**', (route) => {
+    const file = new URL(route.request().url()).pathname.split('/vs/')[1];
+    return file.includes('..')
+      ? route.abort()
+      : route.fulfill({
+          path: join('node_modules/monaco-editor/min/vs', file),
+        });
+  });
+  await page.addScriptTag({ url: '/vs/loader.js' });
+  await page.addScriptTag({
+    content: `
+      require.config({ paths: { vs: '/vs' } });
+      require(['vs/editor/editor.main'], () => {
+        document.documentElement.dataset.ready = 'true';
+      });
+    `,
+  });
+  await expect(page.locator('html')).toHaveAttribute('data-ready', 'true');
+}
+
+/** Notes every text of the slide that the page shows from now on. */
+const watchSlide = (page: Page) =>
+  page.evaluateHandle(() => {
+    const texts: string[] = [];
+    new MutationObserver(() => {
+      const slide = document.querySelector('[aria-label="editable markdown"]');
+      if (slide?.textContent) texts.push(slide.textContent);
+    }).observe(document.body, {
+      characterData: true,
+      childList: true,
+      subtree: true,
+    });
+    return texts;
+  });
+type ShownTexts = Awaited<ReturnType<typeof watchSlide>>;
+
+/** Checks that a course shows its new text and never showed the old one. */
+async function expectOnly(
+  page: Page,
+  shown: ShownTexts,
+  course: string,
+  { now, old }: { now: string; old: string },
+) {
+  await expect(courseDirectory(page)).toHaveValue(course);
+  await expect(editor(page)).toContainText(now);
+  const texts = await shown.jsonValue();
+  expect(texts.some((text) => text.includes(now))).toBe(true);
+  expect(texts.filter((text) => text.includes(old))).toEqual([]);
+}
+
+/** Checks that the next save of the course does not bring the old text back. */
+async function expectSaved(page: Page, course: string, now: string) {
+  await typeInSlide(page, typed);
+  await saveCourse(page);
+  expect(await readProjectFile(page, slideOf(course))).toContain(now + typed);
+}
+
+/** Replaces the text of the slide of a course in Project Files. */
+async function saveInFiles(page: Page, course: string, text: string) {
+  await showTool(page, 'files');
+  const tree = page.getByRole('tree');
+  await tree.getByText(course, { exact: true }).click();
+  await tree.getByText('introduction', { exact: true }).click();
+  await tree.getByText('slide-1.md', { exact: true }).click();
+  const lines = page.locator('.monaco-editor .view-lines');
+  await expect(lines).toContainText('Welcome');
+  await lines.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type(text);
+  const save = page.getByRole('button', { name: 'Save', exact: true });
+  await save.click();
+  await expect(save).toBeDisabled();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  expect(await readProjectFile(page, slideOf(course))).toBe(text);
+}
+
+test('a file saved while its course opens is what the Designer shows', async ({
+  page,
+}) => {
+  await createCourses(page, 'Second');
+  await loadFileEditor(page);
+  const shown = await watchSlide(page);
+  const second = await chooseSlow(page, 'second');
+  await saveInFiles(page, 'second', 'Saved in Files');
+  await showTool(page, 'design');
+  await second.release();
+
+  await expectOnly(page, shown, 'second', {
+    now: 'Saved in Files',
+    old: welcome('second'),
+  });
+  await expectSaved(page, 'second', 'Saved in Files');
+});
+
+test('a file reverted while its course opens is what the Designer shows', async ({
+  page,
+}) => {
+  await createCourses(page, 'Second');
+  await loadFileEditor(page);
+  await saveInFiles(page, 'second', 'Changed and not committed');
+  await showTool(page, 'design');
+  const shown = await watchSlide(page);
+  const second = await holdRead(page, 'Changed and not committed');
+  await choose(page, 'second');
+  await second.wait();
+  await showTool(page, 'git');
+  const row = page.getByRole('row').filter({ hasText: slideOf('second') });
+  await row.getByRole('button', { name: 'Revert' }).click();
+  await expect
+    .poll(() => readProjectFile(page, slideOf('second'), { duringSave: true }))
+    .toContain(welcome('second'));
+  await expect(row).toBeHidden();
+  await showTool(page, 'design');
+  await second.release();
+
+  await expectOnly(page, shown, 'second', {
+    now: welcome('second'),
+    old: 'Changed and not committed',
+  });
+  await expectSaved(page, 'second', welcome('second'));
+});
+
+const remoteUrl = 'https://git.example.org/course.git';
+const courseFile = (name: string) => `courseTitle: ${name}
+courseId: https://example.com/${name}
+blocks:
+  - blockName: ${name}
+    aus:
+      - auName: Introduction
+        dirPath: ${name}/introduction
+        slides:
+          - slideTitle: One
+            type: slide
+            filepath: ${slideOf(name)}
+`;
+
+test('a file pulled while its course opens is what the Designer shows', async ({
+  page,
+}) => {
+  const remote = createGitRemote();
+  try {
+    remote.commit({
+      'first/RC5.yaml': courseFile('first'),
+      [slideOf('first')]: welcome('first'),
+      'second/RC5.yaml': courseFile('second'),
+      [slideOf('second')]: welcome('second'),
+    });
+    await page.route(`${remoteUrl}/**`, (route) => {
+      const request = route.request();
+      const answer = remote.answer(request.url(), request.postDataBuffer());
+      return route.fulfill({
+        ...(answer ?? { status: 403 }),
+        headers: { 'access-control-allow-origin': '*' },
+      });
+    });
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'showDirectoryPicker', {
+        value: () => navigator.storage.getDirectory(),
+      });
+    });
+    await page.goto('/');
+    await startClone(page);
+    const dialog = page.getByRole('dialog');
+    await dialog.getByTestId('field-repoRemoteUrl').fill(remoteUrl);
+    await dialog.getByTestId('field-repoDirName').fill('local-project');
+    await dialog.getByTestId('field-repoBranch').fill('work');
+    await dialog.getByTestId('view-expand').click();
+    await dialog.getByTestId('field-repoUsername').fill('author');
+    await dialog.getByTestId('field-repoPassword').fill('test');
+    await dialog.getByTestId('field-authorName').fill('Smoke Author');
+    await dialog.getByTestId('field-authorEmail').fill('author@example.com');
+    await dialog.getByTestId('submit-button').click();
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
+    await showTool(page, 'design');
+    await expect(editor(page)).toContainText(welcome('first'));
+
+    const shown = await watchSlide(page);
+    const second = await chooseSlow(page, 'second');
+    await showTool(page, 'git');
+    remote.commit({ [slideOf('second')]: 'Written by another author' });
+    await page.getByRole('button', { name: 'Pull from Remote' }).click();
+    await dialog.getByTestId('field-repoUsername').fill('author');
+    await dialog.getByTestId('field-repoPassword').fill('test');
+    await dialog.getByTestId('submit-button').click();
+    await expect(dialog).toBeHidden();
+    await showTool(page, 'design');
+    await second.release();
+
+    await expectOnly(page, shown, 'second', {
+      now: 'Written by another author',
+      old: welcome('second'),
+    });
+  } finally {
+    remote.remove();
+  }
+});

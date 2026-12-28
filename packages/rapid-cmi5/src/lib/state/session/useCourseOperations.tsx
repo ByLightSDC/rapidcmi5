@@ -52,6 +52,7 @@ import {
   courseUncheckedMessage,
   courseNameInUseMessage,
   courseRemovedMessage,
+  courseKeptOpenMessage,
   courseUnreadableMessage,
   discardConflictsMessage,
   discardNotReadMessage,
@@ -290,7 +291,7 @@ export const useCourseOperations = (
   /**
    * Opens a course from disk, and tells what the read of it found.
    * @param isWanted Is asked after each read. If it returns false, the author
-   * opened something else in the meantime, and nothing changes. Without it, the
+   * did something else in the meantime, and nothing changes. Without it, the
    * course is a new choice, which a later choice replaces.
    * @param isAlwaysInEditor Puts the course in the editor in every view. The
    * project puts the selected course there itself outside of the designer.
@@ -371,11 +372,32 @@ export const useCourseOperations = (
     [dispatch, loadCourse, showWhyClosed],
   );
 
-  /** Opens the course that the author chose, or says why it stays closed. */
-  const openChosenCourse = async (basePath: string, r: RepoAccessObject) => {
+  /**
+   * Opens the course that the author chose, or fails with the reason why it
+   * stays closed. The open course stays when the author changed it since then.
+   * @returns What the author has to know, or null.
+   */
+  const openChosenCourse = async (
+    basePath: string,
+    r: RepoAccessObject,
+  ): Promise<string | null> => {
     assertCourseCanBeReplaced();
-    const course = await loadCourse(basePath, r);
-    if (course.status === 'read' || course.status === 'unwanted') return;
+    const isNewestChoice = chooseCourse();
+    // This also marks an edit of which the mark would follow a moment later.
+    const countEdits = () =>
+      hasUnsavedSlides() ? store.getState().courseBuilder.dirtyDisplay : 0;
+    const editsBefore = countEdits();
+    const isWanted = () => {
+      const edits = countEdits();
+      return isNewestChoice() && (edits === 0 || edits === editsBefore);
+    };
+    // The course goes to the editor in every view. Otherwise the author could go
+    // back to the old one and type there while the project reads this one again.
+    const course = await loadCourse(basePath, r, isWanted, true);
+    if (course.status === 'read') return null;
+    if (course.status === 'unwanted') {
+      return isNewestChoice() ? courseKeptOpenMessage(basePath) : null;
+    }
     const { selectedCourse } = store.getState().repoManager.fileState;
     if (selectedCourse?.basePath === basePath) {
       const { unsafeToSaveMessage } = store.getState().courseBuilder;
