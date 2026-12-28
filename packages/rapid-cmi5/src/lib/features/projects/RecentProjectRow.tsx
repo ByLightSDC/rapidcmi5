@@ -194,6 +194,9 @@ export function RecentProjectRow({
   const removeProblem =
     removeError && actionErrorText(`Couldn't remove ${name}`, removeError);
 
+  const hasMessage =
+    problem || locateProblem || removeProblem || kept || refusal;
+
   const opened = timeText('Opened', entry.lastOpened);
   const createdTime = timeText('Created', entry.createdAt);
   const backup =
@@ -416,120 +419,119 @@ export function RecentProjectRow({
           </Box>
         )}
       </Box>
-      {(problem || locateProblem || removeProblem || kept || refusal) &&
-        !isOpening && (
-          <Box
-            sx={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 0.5,
-              px: { xs: 1.5, sm: 'var(--rc-panel-pad)' },
-              pb: 'var(--rc-row)',
-              typography: 'body2',
-            }}
-          >
-            {problem && (
+      {hasMessage && !isOpening && (
+        <Box
+          sx={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 0.5,
+            px: { xs: 1.5, sm: 'var(--rc-panel-pad)' },
+            pb: 'var(--rc-row)',
+            typography: 'body2',
+          }}
+        >
+          {problem && (
+            <Box
+              sx={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                columnGap: 1,
+              }}
+            >
+              <RowMessage action="open" isError={Boolean(error)}>
+                {problem}
+              </RowMessage>
               <Box
                 sx={{
                   display: 'flex',
                   flexWrap: 'wrap',
-                  alignItems: 'center',
-                  columnGap: 1,
+                  position: 'relative',
                 }}
               >
-                <RowMessage action="open" isError={Boolean(error)}>
-                  {problem}
-                </RowMessage>
-                <Box
-                  sx={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    position: 'relative',
-                  }}
-                >
-                  {canRetry && (
-                    <Button
-                      size="small"
-                      aria-label={`Try again to open ${name}`}
-                      disabled={isBusy}
-                      onClick={onRetry}
-                    >
-                      Try again
-                    </Button>
-                  )}
-                  {isMissing && (
-                    <>
-                      {canLocate && (
-                        <Button
-                          size="small"
-                          aria-label={`Locate folder… for ${name}`}
-                          disabled={isBusy}
-                          onClick={onLocate}
-                        >
-                          Locate folder…
-                        </Button>
-                      )}
-                      <Button
-                        size="small"
-                        aria-label={`Remove from list: ${name}`}
-                        disabled={isBusy}
-                        onClick={onForget}
-                      >
-                        Remove from list
-                      </Button>
-                    </>
-                  )}
-                  {removeLost && (
-                    <Button
-                      size="small"
-                      aria-label={`Remove from this browser… ${name}`}
-                      disabled={isBusy}
-                      onClick={removeLost}
-                    >
-                      Remove from this browser…
-                    </Button>
-                  )}
-                </Box>
-              </Box>
-            )}
-            {refusal && <Box sx={{ color: 'text.secondary' }}>{refusal}</Box>}
-            {locateProblem && (
-              <Box
-                sx={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
-                  columnGap: 1,
-                }}
-              >
-                <RowMessage action="locate" isError>
-                  {locateProblem}
-                </RowMessage>
-                <Box sx={{ position: 'relative' }}>
+                {canRetry && (
                   <Button
                     size="small"
-                    aria-label={`Try again to locate ${name}`}
+                    aria-label={`Try again to open ${name}`}
                     disabled={isBusy}
-                    onClick={onLocate}
+                    onClick={onRetry}
                   >
                     Try again
                   </Button>
-                </Box>
+                )}
+                {isMissing && (
+                  <>
+                    {canLocate && (
+                      <Button
+                        size="small"
+                        aria-label={`Locate folder… for ${name}`}
+                        disabled={isBusy}
+                        onClick={onLocate}
+                      >
+                        Locate folder…
+                      </Button>
+                    )}
+                    <Button
+                      size="small"
+                      aria-label={`Remove from list: ${name}`}
+                      disabled={isBusy}
+                      onClick={onForget}
+                    >
+                      Remove from list
+                    </Button>
+                  </>
+                )}
+                {removeLost && (
+                  <Button
+                    size="small"
+                    aria-label={`Remove from this browser… ${name}`}
+                    disabled={isBusy}
+                    onClick={removeLost}
+                  >
+                    Remove from this browser…
+                  </Button>
+                )}
               </Box>
-            )}
-            {removeProblem && (
-              <Box sx={{ color: 'error.main', overflowWrap: 'anywhere' }}>
-                {removeProblem}
+            </Box>
+          )}
+          {refusal && <Box sx={{ color: 'text.secondary' }}>{refusal}</Box>}
+          {locateProblem && (
+            <Box
+              sx={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                columnGap: 1,
+              }}
+            >
+              <RowMessage action="locate" isError>
+                {locateProblem}
+              </RowMessage>
+              <Box sx={{ position: 'relative' }}>
+                <Button
+                  size="small"
+                  aria-label={`Try again to locate ${name}`}
+                  disabled={isBusy}
+                  onClick={onLocate}
+                >
+                  Try again
+                </Button>
               </Box>
-            )}
-            {kept && (
-              <Box sx={{ color: 'text.secondary', overflowWrap: 'anywhere' }}>
-                {created ? 'Stopped. ' : ''}
-                {createdText(kept)}
-              </Box>
-            )}
-          </Box>
-        )}
+            </Box>
+          )}
+          {removeProblem && (
+            <Box sx={{ color: 'error.main', overflowWrap: 'anywhere' }}>
+              {removeProblem}
+            </Box>
+          )}
+          {kept && (
+            <Box sx={{ color: 'text.secondary', overflowWrap: 'anywhere' }}>
+              {created ? 'Stopped. ' : ''}
+              {createdText(kept)}
+            </Box>
+          )}
+        </Box>
+      )}
     </>
   );
 }

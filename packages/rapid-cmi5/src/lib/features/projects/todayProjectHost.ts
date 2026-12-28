@@ -122,7 +122,6 @@ export function todayProjectHost(
     let isCancelled = false;
     let decline: () => void = () => undefined;
     let show: (outcome: Outcome<ProjectInfo>) => void;
-    let ended: Promise<Outcome<ProjectInfo>>;
     const next = () =>
       new Promise<Outcome<ProjectInfo>>((resolve) => {
         show = resolve;
@@ -155,7 +154,7 @@ export function todayProjectHost(
     const first = next();
     // The call starts at once, because the browser shows its folder window only
     // right after a click.
-    ended = (async () => call(ask))()
+    const ended = (async () => call(ask))()
       .then(
         (): Outcome<ProjectInfo> => ({
           ...scope,
