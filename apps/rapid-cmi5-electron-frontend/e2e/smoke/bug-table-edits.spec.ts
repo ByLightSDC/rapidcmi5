@@ -251,6 +251,7 @@ for (const place of [
   'in a tip',
   'in a layout box',
   'in a tip in a tip',
+  'in a tip in an animation',
 ] as const) {
   test(`Undo brings a removed table ${place} back for good`, async ({
     page,
