@@ -65,7 +65,7 @@ jest.mock('@monaco-editor/react', () => {
 });
 
 /** Writes nothing, but is refused as the save of the project is. */
-const save = jest.fn(() => runUpload(async () => undefined));
+const save = jest.fn((): Promise<void> => runUpload(async () => undefined));
 
 const Project = ({ children }: { children: JSX.Element }) => (
   <GitContext.Provider
