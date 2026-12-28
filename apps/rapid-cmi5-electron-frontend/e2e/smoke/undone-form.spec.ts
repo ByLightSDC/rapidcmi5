@@ -142,9 +142,11 @@ for (const name of ['quiz', 'ctf']) {
     const score = field(page, 'passingScore');
     const message = page.getByText('There is a maximum value of 100');
     const narrow = richText(page).locator('[data-block-override="true"]');
-    await score.click();
-    await page.keyboard.press('ControlOrMeta+a');
+    await score.press('End');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Backspace');
     await page.keyboard.type('101');
+    await expect(score).toHaveValue('101');
     await expect(message).toBeVisible();
     // The form saves by itself in this time.
     await page.waitForTimeout(1_000);
