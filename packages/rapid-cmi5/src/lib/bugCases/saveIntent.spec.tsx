@@ -655,6 +655,31 @@ describe('with a remote', () => {
     expect(gitView.readProjectFacts().saved).toEqual(facts.saved);
   });
 
+  it.each([
+    'remote.pushDefault',
+    'branch.main.pushRemote',
+    'branch.main.remote',
+  ])(
+    'reports a push to origin as pushed when %s names another remote',
+    async (path) => {
+      const project = { fs: disk, dir, gitdir };
+      await git.addRemote({
+        ...project,
+        remote: 'review',
+        url: 'https://git.example.org/review.git',
+      });
+      await git.setConfig({ ...project, path, value: 'review' });
+      const dialog = await openSaveDialog();
+      await click(within(dialog).getByRole('button', { name: 'Save' }));
+      expect(await outcome()).toBe('Files Saved, Committed & Pushed to Remote');
+      // The simulated network answers only for the address of origin.
+      expect(await remoteHead()).toBe(await head());
+      expect(gitView.unpushedCommits).toBe(0);
+      expect(gitView.canPush).toBe(false);
+      expect(gitView.noPushConfirmed).toBe(false);
+    },
+  );
+
   it('keeps the commit and names it when the network goes away', async () => {
     const before = await remoteHead();
     Object.defineProperty(globalThis, 'fetch', {

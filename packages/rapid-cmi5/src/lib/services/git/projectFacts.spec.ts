@@ -183,27 +183,64 @@ it('rejects a history with a missing object and reads it again after repair', as
   });
 });
 
-it('compares with the remote chosen for this branch when it differs from origin', async () => {
-  const { project, track, commit, count } = await history();
+it.each([
+  ['remote.pushDefault', false],
+  ['branch.' + branch + '.pushRemote', false],
+  ['branch.' + branch + '.remote', true],
+])(
+  'counts against origin, where a push goes, when %s names another remote',
+  async (path, separatePushRemote) => {
+    const { project, operations, track, commit } = await history();
+    const base = await commit('Base', 1);
+    const next = await commit('Next', 2, base);
+    await track(base);
+    await git.addRemote({
+      ...project,
+      remote: 'review',
+      url: 'https://example.com/review.git',
+    });
+    await git.writeRef({
+      ...project,
+      ref: 'refs/remotes/review/' + branch,
+      value: next,
+    });
+    await git.setConfig({ ...project, path, value: 'review' });
+    expect(await operations.gitFacts(repo)).toMatchObject({
+      remote: { kind: 'known', value: true },
+      unpushed: { kind: 'known', value: 1 },
+      separatePushRemote,
+    });
+  },
+);
+
+it('claims no count when the project has no origin to push to', async () => {
+  const { project, operations, commit } = await history();
   const base = await commit('Base', 1);
-  const next = await commit('Next', 2, base);
-  await track(next);
+  await git.deleteRemote({ ...project, remote: 'origin' });
   await git.addRemote({
     ...project,
-    remote: 'review',
-    url: 'https://example.com/review.git',
+    remote: 'upstream',
+    url: 'https://example.com/course.git',
   });
   await git.writeRef({
     ...project,
-    ref: 'refs/remotes/review/' + branch,
+    ref: 'refs/remotes/upstream/' + branch,
     value: base,
   });
   await git.setConfig({
     ...project,
-    path: 'branch.' + branch + '.pushRemote',
-    value: 'review',
+    path: 'branch.' + branch + '.remote',
+    value: 'upstream',
   });
-  expect(await count()).toMatchObject({ value: 1 });
+  expect(await operations.gitFacts(repo)).toMatchObject({
+    // Pull still works, so the project counts as connected.
+    remote: { kind: 'known', value: true },
+    unpushed: {
+      kind: 'unknown',
+      reason:
+        'A push goes to the remote "origin", which this project does not have.',
+    },
+  });
 });
 
 it('keeps a directory in place of the configuration from implying no remote', async () => {
