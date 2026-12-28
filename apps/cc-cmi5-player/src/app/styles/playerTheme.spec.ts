@@ -1,21 +1,21 @@
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
+import { Theme } from '@mui/material/styles';
 import { cssVariables, ProductMode, productTokens } from '@rapid-cmi5/ui';
-import { playerDarkTheme, playerLightTheme } from './playerTheme';
 
 // The package entry loads every editor plugin, which Jest cannot parse. The theme
 // files behind it are the real ones.
-jest.mock('@rapid-cmi5/ui', () => {
-  const styles = '../../../../../packages/ui/src/lib/styles';
-  return {
-    ...jest.requireActual(`${styles}/theme`),
-    lightTheme: jest.requireActual(`${styles}/muiTheme`).lightTheme,
-    darkTheme: jest.requireActual(`${styles}/muiThemeDark`).darkTheme,
-  };
-});
+jest.mock('@rapid-cmi5/ui', () =>
+  jest.requireActual('../../../../../packages/ui/src/lib/styles/theme'),
+);
+
+// The course themes are not part of the public entry, so they come from their file.
+const { courseDarkTheme, courseLightTheme } = jest.requireActual<
+  Record<'courseDarkTheme' | 'courseLightTheme', Theme>
+>('../../../../../packages/ui/src/lib/styles/theme/courseThemes');
 
 const modes: ProductMode[] = ['light', 'dark'];
-const themes = { light: playerLightTheme, dark: playerDarkTheme };
+const themes = { light: courseLightTheme, dark: courseDarkTheme };
 const source = join(__dirname, '../..');
 const read = (file: string) => readFileSync(join(source, file), 'utf8');
 
@@ -168,6 +168,51 @@ describe.each(modes)('the %s player theme', (mode) => {
     }
 
     expect(tooLow(pairs, 3)).toEqual([]);
+  });
+});
+
+const headings = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const;
+const kitSpacing = {
+  h1: '-0.048em',
+  h2: '-0.035em',
+  h3: '-0.035em',
+  h4: '-0.035em',
+  h5: '-0.035em',
+  h6: '-0.035em',
+};
+
+describe('the letter spacing of headings', () => {
+  it.each(modes)('is that of the brand kit in the %s theme', (mode) => {
+    const { typography } = themes[mode];
+    expect(
+      Object.fromEntries(headings.map((h) => [h, typography[h].letterSpacing])),
+    ).toEqual(kitSpacing);
+  });
+
+  // The style sheet of a slide wins over the theme, so it has to agree with it.
+  it('is that of the brand kit on a slide', () => {
+    // The page of the test cannot read the whole file, so it gets these rules only.
+    const css = read('app/components/player/rc5-styles.css')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .match(/[^{}]+\{[^{}]*letter-spacing:[^{}]*\}/g);
+    const style = document.createElement('style');
+    style.textContent = (css ?? []).join('\n');
+    const slide = document.createElement('div');
+    slide.className = 'mdxeditor-root-contenteditable';
+    slide.append(...headings.map((h) => document.createElement(h)));
+    document.head.append(style);
+    document.body.append(slide);
+
+    const spacing = Object.fromEntries(
+      Array.from(slide.children, (heading) => [
+        heading.localName,
+        getComputedStyle(heading).letterSpacing,
+      ]),
+    );
+    style.remove();
+    slide.remove();
+
+    expect(spacing).toEqual(kitSpacing);
   });
 });
 
