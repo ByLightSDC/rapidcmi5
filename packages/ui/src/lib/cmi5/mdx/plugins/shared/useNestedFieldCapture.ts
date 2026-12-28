@@ -132,24 +132,32 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
     latestUpdate.current = options.getUpdatedMdastNode;
   });
 
+  // The block as the parent editor holds it while this field settles.
+  const currentNode = useRef<Mdast.Nodes>();
   const track = useCallback((node: T, children: Mdast.RootContent[]) => {
     let refused: string | undefined;
-    const updated = latestUpdate.current(node, children, (reason) => {
-      refused = reason;
-    });
+    const updated = latestUpdate.current(
+      { ...node, ...currentNode.current },
+      children,
+      (reason) => {
+        refused = reason;
+      },
+    );
     written.current = { node: updated, content: children, refused };
     // The nested editor writes the node right after this returns.
     queueMicrotask(() => connection.current?.clean());
     return updated;
   }, []);
 
-  // A field exists only under the editor of a document.
+  // A field exists only under the editor of a document. The key stays the same
+  // while an edit replaces the node object.
+  const blockKey = rootEditor ? lexicalNode.getKey() : '';
   const field = useFieldAttachment(
     rootEditor,
-    rootEditor ? `${lexicalNode.getKey()}:${name}` : '',
+    rootEditor ? `${blockKey}:${name}` : '',
     (values) =>
       parentEditor.read(() => {
-        const node = $getNodeByKey(lexicalNode.getKey());
+        const node = $getNodeByKey(blockKey);
         if (!node?.isAttached()) return removedReason;
         const expected = block ? values : inlineContent(values);
         if (expected === undefined) return severalParagraphsReason;
@@ -176,8 +184,24 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
     if (!field || !editor) return;
 
     const connected = field.connect(async () => {
-      // Both nested editors pass their text to the block on this command.
-      editor.dispatchCommand(NESTED_EDITOR_UPDATED_COMMAND, undefined);
+      // A block inside this field passes its change on through the field, so
+      // the text can be written already. Writing it again would add an Undo step.
+      connected.clean();
+      if (!field.pendingDraft()) return;
+      // Another field can have written to the block since it was drawn.
+      currentNode.current = parentEditor.read(() => {
+        const node = $getNodeByKey(blockKey);
+        return node && holdsMdast(node)
+          ? structuredClone(node.getMdastNode())
+          : undefined;
+      });
+      try {
+        // Both nested editors pass their text to the block on this command.
+        editor.dispatchCommand(NESTED_EDITOR_UPDATED_COMMAND, undefined);
+      } finally {
+        currentNode.current = undefined;
+      }
+      connected.written();
     });
     connection.current = connected;
 
@@ -221,6 +245,8 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
     exportVisitors,
     jsxComponentDescriptors,
     jsxIsAvailable,
+    blockKey,
+    parentEditor,
   ]);
 
   return { ref: setElement, track };
