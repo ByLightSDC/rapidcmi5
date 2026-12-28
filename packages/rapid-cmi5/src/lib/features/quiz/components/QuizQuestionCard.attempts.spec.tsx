@@ -119,12 +119,6 @@ async function resume(content: QuizContent, answers: AnswerType[]) {
     />,
   );
   await screen.findByText(/^Q 1 \/ \d+$/);
-  // The player counts an answer of the attempt once its question was open.
-  for (let index = 1; index < content.questions.length; index++) {
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('ArrowForwardIosIcon'));
-    });
-  }
   const left = screen.queryByText(/left to answer$/);
   if (left) return left.textContent;
   await press('Submit');
