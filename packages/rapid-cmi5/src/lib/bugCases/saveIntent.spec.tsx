@@ -800,8 +800,9 @@ describe('with a remote', () => {
       lessons.addEditor({ current: null, hasUnsavedField: () => true });
     });
     act(() => prompts.promptNavAway(ViewModeEnum.GitEditor));
-    const dialog = await screen.findByRole('dialog');
-    await click(within(dialog).getByRole('button', { name: 'Save' }));
+    // Another dialog is open while the app reads where the project goes.
+    await screen.findByRole('textbox', { name: 'Commit Message' });
+    await click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), {
       timeout: 5000,
     });
@@ -816,6 +817,7 @@ describe('with a remote', () => {
         repoUsername: 'author',
         repoPassword: 'token',
         force: false,
+        destination: new URL(remoteUrl).origin,
       }),
     );
     expect(await takeNotices()).toEqual([

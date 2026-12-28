@@ -15,6 +15,7 @@ import type { GitAccount } from '@rapid-cmi5/cmi5-build-common';
 import { commonAppReducer, lightTheme, setModal } from '@rapid-cmi5/ui';
 import * as git from 'isomorphic-git';
 import { createFsFromVolume, Volume } from 'memfs';
+import { dirname } from 'path-browserify';
 import { Provider } from 'react-redux';
 import YAML from 'yaml';
 
@@ -139,6 +140,7 @@ beforeEach(async () => {
     .spyOn(gitFs, 'createRepoInDir')
     .mockImplementation(async (repoName, create) => {
       const made = { fileSystemType: fsType.localFileSystem, repoName };
+      await fs.promises.mkdir(dirname(getRepoPath(made)), { recursive: true });
       await create(made);
       return made;
     });
