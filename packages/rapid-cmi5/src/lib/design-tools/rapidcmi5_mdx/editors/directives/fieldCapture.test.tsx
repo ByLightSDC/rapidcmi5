@@ -503,6 +503,31 @@ describe('a form after Undo and Redo', () => {
     },
   );
 
+  it('keeps waiting text when another change has the tag of Undo', async () => {
+    await open(activity('quiz', questions('Is it deep?')));
+    await type('field-title', 'Mountain');
+    const slide = slideEditor();
+    await editor.act(async () => {
+      // Clearing an animation changes the block with this tag.
+      slide.update(
+        () => {
+          const [node] = editor.$getRoot().getChildren();
+          if (!editor.$isDirectiveNode(node)) throw new Error('Missing quiz');
+          node.setMdastNode({
+            ...node.getMdastNode(),
+            attributes: { class: 'plain' },
+          });
+        },
+        { discrete: true, tag: 'historic' },
+      );
+    });
+    expect(field('field-title')).toBe('Mountain');
+    await wait(600);
+    expect(field('field-title')).toBe('Mountain');
+    expect(stored().title).toBe('Mountain');
+    expect(ref.current?.getMarkdown()).toContain('plain');
+  });
+
   it('keeps the cursor in the question, so that Undo works again', async () => {
     await open(activity('quiz', questions('Is it deep?')));
     const name = 'field-questions[0].question';
