@@ -105,7 +105,14 @@ export function OpenSession(props: OpenSessionProps) {
     // The client starts once, and strict mode runs this effect twice.
     if (keycloak.didInitialize) return;
     const start = async () => {
-      keycloak.onTokenExpired = renew;
+      // A slow answer can arrive with its sign-in ended, and the client says so
+      // before anybody knows whether the answer is complete.
+      let isAccepted = false;
+      let hasEnded = false;
+      keycloak.onTokenExpired = () => {
+        if (isAccepted) renew();
+        else hasEnded = true;
+      };
       try {
         // Without `onLoad` the client does not leave the page by itself later.
         const signedIn = await keycloak.init({
@@ -114,7 +121,9 @@ export function OpenSession(props: OpenSessionProps) {
         });
         if (!mounted.current) return;
         if (signedIn && keycloak.idToken) {
+          isAccepted = true;
           takeOver();
+          if (hasEnded) renew();
           return;
         }
         if (signedIn) {

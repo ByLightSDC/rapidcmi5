@@ -19,6 +19,8 @@ interface SignInService {
   /** What happens at the first sign-in. */
   start: 'works' | 'denied' | 'unreachable' | 'incomplete';
   renewals: number;
+  /** Waits before the first sign-in is answered. */
+  beforeStart?: () => Promise<void>;
 }
 
 const encode = (part: object) =>
@@ -66,6 +68,7 @@ async function signInService(
     const form = new URLSearchParams(request.postData() ?? '');
     const isRenewal = form.get('grant_type') === 'refresh_token';
     if (isRenewal) state.renewals += 1;
+    else await state.beforeStart?.();
     const first = state.start === 'incomplete' ? 'incomplete' : 'renews';
     const answer = isRenewal ? state.answer : first;
     if (
@@ -382,6 +385,24 @@ test('an open form follows the sign-in until an author is typed', async ({
   expect(await storedAuthor(page)).toBe(
     JSON.stringify({ authorName: 'Pen Name', authorEmail: 'pen@example.com' }),
   );
+});
+
+test('a slow and incomplete first sign-in signs nobody in', async ({
+  page,
+}) => {
+  const state = await signInService(page, 'incomplete');
+  await page.clock.install();
+  await page.goto('/');
+  // The client takes a sign-in for ended after more than twice its lifetime.
+  state.beforeStart = () => page.clock.fastForward('10:10');
+  await signIn(page);
+
+  await expect(notice(page)).toContainText('You are not signed in.');
+  await page.clock.fastForward('05:01');
+  const author = await openAuthorFields(page);
+  await expect(author.name).toHaveValue('');
+  await expect(page.getByText('You are not signed in.')).toBeVisible();
+  expect(state.renewals).toBe(0);
 });
 
 test('a first sign-in that stays incomplete signs nobody in later', async ({
