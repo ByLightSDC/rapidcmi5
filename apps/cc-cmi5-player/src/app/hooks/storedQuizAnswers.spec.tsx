@@ -518,10 +518,11 @@ describe('the stored answers of a quiz', () => {
 
   /** Lets the last write go on that is held for this document and has this text. */
   const letGo = async (id: string, text = '') => {
-    const index = lms.held.findLastIndex(
-      (write) => write.id === id && write.body.includes(text),
-    );
-    lms.held.splice(index, 1)[0].goOn();
+    const last = lms.held
+      .filter((write) => write.id === id && write.body.includes(text))
+      .at(-1);
+    lms.held = lms.held.filter((write) => write !== last);
+    last?.goOn();
     await clock.settle();
   };
 
