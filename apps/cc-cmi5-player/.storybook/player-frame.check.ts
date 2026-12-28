@@ -390,6 +390,43 @@ test('a slide that fits the window counts without a scroll', async ({
   );
 });
 
+/** Opens a story in a page of an LMS on another origin that shows it 1400 px high. */
+async function openInTallLmsFrame(page: Page, args: string) {
+  await openStory(page, 'in-progress', 1280, '', 720, args);
+  const story = page.url();
+  await page.route('http://lms.test/', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<body style="margin: 0"><iframe style="display: block; border: 0; width: 100%; height: 1400px"></iframe>`,
+    }),
+  );
+  await page.goto('http://lms.test/');
+  await page
+    .locator('iframe')
+    .evaluate((frame, url) => frame.setAttribute('src', url), story);
+  const lesson = page.frameLocator('iframe');
+  await expect(lesson.getByRole('banner')).toBeVisible();
+  return lesson;
+}
+
+// The first slide is longer than the frame of the LMS, the second one fits it.
+for (const paragraphs of [40, 20]) {
+  test(`the end of a slide has to be seen in a tall LMS frame: ${paragraphs} paragraphs`, async ({
+    page,
+  }) => {
+    const lesson = await openInTallLmsFrame(page, `paragraphs:${paragraphs}`);
+    const end = lesson.getByTestId('slide-end');
+    await lesson
+      .getByTestId('player-slide-content')
+      .evaluate((slide) => slide.scrollTo(0, slide.scrollHeight));
+    await page.waitForTimeout(500);
+    await expect(end).toHaveAttribute('data-in-view', 'false');
+
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(end).toHaveAttribute('data-in-view', 'true');
+  });
+}
+
 test('Tab goes from the slide over its controls to the lab', async ({
   page,
 }) => {

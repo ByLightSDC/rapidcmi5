@@ -44,13 +44,15 @@ interface StoryArgs
 
 /** The mark after the slide. It tells whether a slide would count as read here. */
 function SlideEnd() {
-  const slide = useContext(FramePlacesContext)?.slide ?? null;
+  const frame = useContext(FramePlacesContext);
+  const slide = frame?.slide ?? null;
+  const bar = frame?.slideControls ?? null;
   const end = useRef<HTMLDivElement>(null);
   const [isInView, setIsInView] = useState(false);
   useEffect(() => {
     if (!end.current) return;
-    return watchSlideEnd(end.current, slide, setIsInView);
-  }, [slide]);
+    return watchSlideEnd(end.current, slide, bar, setIsInView);
+  }, [slide, bar]);
   return (
     <div
       ref={end}

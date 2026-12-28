@@ -35,7 +35,9 @@ export function useSlideEngagement(
   sentinelRef: RefObject<HTMLElement>,
 ) {
   const dispatch = useDispatch();
-  const scroller = useContext(FramePlacesContext)?.slide ?? null;
+  const frame = useContext(FramePlacesContext);
+  const scroller = frame?.slide ?? null;
+  const bar = frame?.slideControls ?? null;
   const auJson = useSelector(auJsonSel);
   const dwellSeconds = auJson?.slideDwellSeconds ?? DEFAULT_SLIDE_DWELL_SECONDS;
 
@@ -73,7 +75,7 @@ export function useSlideEngagement(
       const sentinel = sentinelRef.current;
       if (!sentinel || engaged) return;
 
-      stopWatching = watchSlideEnd(sentinel, scroller, (isInView) => {
+      stopWatching = watchSlideEnd(sentinel, scroller, bar, (isInView) => {
         clearTimeout(confirmTimer);
         if (isInView) {
           confirmTimer = setTimeout(
@@ -100,5 +102,6 @@ export function useSlideEngagement(
     dispatch,
     sentinelRef,
     scroller,
+    bar,
   ]);
 }

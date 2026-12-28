@@ -21,11 +21,12 @@ class Watcher {
 
 class SizeWatcher {
   static changed: (() => void) | undefined;
+  static watched: Element[] = [];
   constructor(changed: () => void) {
     SizeWatcher.changed = changed;
   }
-  observe() {
-    return undefined;
+  observe(element: Element) {
+    SizeWatcher.watched.push(element);
   }
   disconnect() {
     SizeWatcher.changed = undefined;
@@ -47,19 +48,29 @@ const set = (values: object) =>
   );
 
 const end = document.createElement('div');
+const bar = document.createElement('div');
 let slide: HTMLElement;
 let height: number;
 let seen: boolean[];
 let stops: (() => void)[] = [];
 const watch = (element: HTMLElement | null) => {
-  const stop = watchSlideEnd(end, element, (isInView) => seen.push(isInView));
+  const stop = watchSlideEnd(end, element, element && bar, (isInView) =>
+    seen.push(isInView),
+  );
   stops.push(stop);
   return stop;
 };
-const margins = () => Watcher.all.map(({ options }) => options?.rootMargin);
+const watchersOf = (element: Element) =>
+  Watcher.all.filter(({ watched }) => watched.includes(element));
+/** The browser tells about the bar soon after the watch began. */
+const showBar = (isIntersecting = true) =>
+  watchersOf(bar).forEach(({ report }) => report([{ isIntersecting }]));
+/** How far below the slide the end may lie, for each watcher of it. */
+const margins = () => watchersOf(end).map(({ options }) => options?.rootMargin);
 
 beforeEach(() => {
   Watcher.all = [];
+  SizeWatcher.watched = [];
   seen = [];
   height = 589;
   slide = document.createElement('div');
@@ -90,18 +101,37 @@ describe('the end of a slide', () => {
 
   it('may lie as far below the slide as the frame takes height from it', () => {
     watch(slide);
+    showBar();
 
-    expect(Watcher.all[0].options?.root).toBe(slide);
-    expect(margins()).toEqual(['0px 0px 131px']);
+    expect(watchersOf(end)[1].options?.root).toBe(slide);
+    expect(margins()).toEqual([undefined, '0px 0px 131px']);
+  });
+
+  it('has to be seen itself while the bar is outside the window of the LMS', () => {
+    watch(slide);
+    showBar(false);
+    expect(margins()).toEqual([undefined]);
+
+    showBar();
+    showBar(false);
+    expect(margins()).toEqual([undefined, '0px 0px 131px', undefined]);
+    expect(watchersOf(end).map(({ isStopped }) => isStopped)).toEqual([
+      true,
+      true,
+      false,
+    ]);
   });
 
   it('is measured again when a message makes the slide lower', () => {
     watch(slide);
+    showBar();
     height = 540;
     SizeWatcher.changed?.();
 
-    expect(margins()).toEqual(['0px 0px 131px', '0px 0px 180px']);
-    expect(Watcher.all.map(({ isStopped }) => isStopped)).toEqual([
+    expect(SizeWatcher.watched).toEqual([slide]);
+    expect(margins().slice(1)).toEqual(['0px 0px 131px', '0px 0px 180px']);
+    expect(watchersOf(end).map(({ isStopped }) => isStopped)).toEqual([
+      true,
       true,
       false,
     ]);
@@ -109,29 +139,37 @@ describe('the end of a slide', () => {
 
   it('is watched on without a break while the frame takes the same height', () => {
     watch(slide);
+    showBar();
     // The width of the slide changed, and then the window with the slide in it.
     SizeWatcher.changed?.();
     height += 100;
     set({ innerHeight: 820 });
     window.dispatchEvent(new Event('resize'));
 
-    expect(margins()).toEqual(['0px 0px 131px']);
+    expect(margins()).toEqual([undefined, '0px 0px 131px']);
   });
 
   it('tells when it comes into view and when it leaves', () => {
     watch(slide);
-    Watcher.all[0].report([{ isIntersecting: false }]);
-    Watcher.all[0].report([{ isIntersecting: true }]);
+    showBar();
+    watchersOf(end)[1].report([{ isIntersecting: false }]);
+    watchersOf(end)[1].report([{ isIntersecting: true }]);
 
     expect(seen).toEqual([false, true]);
   });
 
   it('is no longer watched after the slide is left', () => {
-    watch(slide)();
+    const stop = watch(slide);
+    showBar();
+    stop();
     height = 540;
     window.dispatchEvent(new Event('resize'));
 
     expect(SizeWatcher.changed).toBeUndefined();
-    expect(Watcher.all.map(({ isStopped }) => isStopped)).toEqual([true]);
+    expect(Watcher.all.map(({ isStopped }) => isStopped)).toEqual([
+      true,
+      true,
+      true,
+    ]);
   });
 });
