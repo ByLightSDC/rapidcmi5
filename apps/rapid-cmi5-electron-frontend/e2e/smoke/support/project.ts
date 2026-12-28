@@ -1,4 +1,5 @@
 import { expect, Page } from '@playwright/test';
+import { openRecent, startNewProject } from '../../screens';
 
 const project = 'local-project';
 
@@ -11,7 +12,7 @@ export async function launchProject(page: Page) {
   });
   await page.goto('/');
   const dialog = page.getByRole('dialog');
-  await page.getByTestId('create-repo-button').click();
+  await startNewProject(page);
   await page.getByTestId('field-repoDirName').fill(project);
   await page.getByTestId('field-repoBranch').fill('main');
   await dialog.getByTestId('view-expand').click();
@@ -31,10 +32,7 @@ export async function openProject(page: Page) {
 
 /** Opens the project from the recent ones on the page that is showing. */
 export async function chooseProject(page: Page) {
-  await page
-    .getByTestId('recent-projects-card')
-    .getByRole('button', { name: new RegExp('^' + project) })
-    .click();
+  await openRecent(page, project);
 }
 
 /** The message of a tab that waits because another one writes the storage. */

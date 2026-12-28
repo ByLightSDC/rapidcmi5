@@ -107,7 +107,10 @@ import {
 import type { RootState } from '../../../state/store/store';
 import { currentRepoAccessObjectSel } from '../../../state/store/repoManagerReducer';
 
-import { useAssetUploadHandlers } from '../../../state/course/useUploadFile';
+import {
+  type AssetUploadHandler,
+  useAssetUploadHandlers,
+} from '../../../state/course/useUploadFile';
 import { GitContext } from '../../../state/session/GitContext';
 
 import { directiveLinter } from './code/codeMirrorUtils';
@@ -125,6 +128,19 @@ import { draggableBlockPlugin } from '../plugins/draggable-block';
 import { gutterClickPlugin } from '../plugins/gutter-click/GutterClickPlugin';
 import { slideFocusPlugin } from '../plugins/slide-focus/slideFocusPlugin';
 import { ScenarioContent } from '@rapid-cmi5/cmi5-build-common';
+
+/** Every edit of an author begins with one of these events. */
+const authorEvents = [
+  'pointerdown',
+  'click',
+  'keydown',
+  'beforeinput',
+  'input',
+  'change',
+  'paste',
+  'cut',
+  'drop',
+];
 
 /** The height that is left below the app header and the editor toolbar. */
 const useEditorHeight = () => {
@@ -178,6 +194,10 @@ function SlideEditor() {
   const storedTextRef = useRef(content);
   // The text of the last edit since the open slide was loaded or stored.
   const editedTextRef = useRef<string | null>(null);
+  // The text that the editor gave when the author first acted on the open
+  // slide. The editor can change a text by itself after the load, and nothing
+  // counts as an edit before the author acts, which null stands for.
+  const shownTextRef = useRef<string | null>(null);
   const lastFrontmatterRef = useRef<string | null>(null);
 
   const store = useStore<RootState>();
@@ -208,6 +228,23 @@ function SlideEditor() {
     () => pluginAnimations.get(currentSlideIndex) ?? [],
     [currentSlideIndex, pluginAnimations],
   );
+
+  const noteAuthorAction = useCallback(() => {
+    shownTextRef.current ??= ref.current?.getMarkdown() ?? null;
+  }, []);
+
+  // Forms and menus open outside the editor, so the whole window is watched.
+  // These listeners run first, before the action can change the text.
+  useEffect(() => {
+    for (const name of authorEvents) {
+      window.addEventListener(name, noteAuthorAction, true);
+    }
+    return () => {
+      for (const name of authorEvents) {
+        window.removeEventListener(name, noteAuthorAction, true);
+      }
+    };
+  }, [noteAuthorAction]);
 
   const getMarkdownCb = useCallback(() => ref.current?.getMarkdown() || '', []);
 
@@ -281,11 +318,27 @@ function SlideEditor() {
     [currentSlideIndex, dispatch],
   );
 
+  const uploadHandlers = useAssetUploadHandlers();
   const {
     image: imageUploadHandler,
     video: videoUploadHandler,
     audio: audioUploadHandler,
-  } = useAssetUploadHandlers();
+  } = useMemo(() => {
+    // The author can open another slide during an upload, and the file is then
+    // put into that slide without a new action of the author.
+    const noteUpload =
+      (upload: AssetUploadHandler): AssetUploadHandler =>
+      async (file) => {
+        const path = await upload(file);
+        noteAuthorAction();
+        return path;
+      };
+    return {
+      image: noteUpload(uploadHandlers.image),
+      video: noteUpload(uploadHandlers.video),
+      audio: noteUpload(uploadHandlers.audio),
+    };
+  }, [noteAuthorAction, uploadHandlers]);
 
   // Preview handlers convert GitFS paths to blob URLs for browser display
   const imagePreviewHandler = useCallback(
@@ -532,7 +585,8 @@ function SlideEditor() {
   const onChange = (e: string) => {
     // A crashed editor reports its half loaded text once more, which is no edit.
     if (!ref.current) return;
-    editedTextRef.current = e;
+    const isEdit = shownTextRef.current !== null && e !== shownTextRef.current;
+    editedTextRef.current = isEdit ? e : null;
     hasWarnedOfEditRef.current = false;
     // Source edits must replace cached animations before the next save.
     try {
@@ -574,7 +628,7 @@ function SlideEditor() {
       );
     }
 
-    scheduleDirtyFlag();
+    if (isEdit) scheduleDirtyFlag();
   };
 
   /**
@@ -650,6 +704,16 @@ function SlideEditor() {
                   currentSlideIndex,
                   animsToPersist,
                 );
+              }
+
+              // The editor can write a text in another way than its file does,
+              // so a slide without an edit gives the text that is stored.
+              if (
+                typeof storedTextRef.current === 'string' &&
+                (shownTextRef.current === null ||
+                  shownTextRef.current === baseMarkdown)
+              ) {
+                return storedTextRef.current;
               }
 
               const markdownWithAnimations = injectAnimationsIntoFrontmatter(
@@ -743,9 +807,17 @@ function SlideEditor() {
         // Another slide can have the same text, but the editor can still show
         // or undo changes of the slide before.
         const isOtherSlide = loadedSlideMarkRef.current !== shownSlideMark;
-        if (content !== ref.current.getMarkdown() || isOtherSlide) {
+        const shownText = ref.current.getMarkdown();
+        const isLoadNeeded = content !== shownText || isOtherSlide;
+        // An edit can still arrive after the save of an earlier one, so only a
+        // new text waits for the next action of the author.
+        if (isLoadNeeded) shownTextRef.current = null;
+        else if (shownTextRef.current !== null) {
+          shownTextRef.current = shownText;
+        }
+        if (isLoadNeeded) {
           debugLog(
-            'sees content !== ref.current.getMarkdown()',
+            'sees content !== shownText',
             undefined,
             undefined,
             'editor',
