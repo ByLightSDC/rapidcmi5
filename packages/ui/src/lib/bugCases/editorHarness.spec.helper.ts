@@ -22,10 +22,13 @@ type Bundle = Pick<
   | '$setSelection'
   | 'FORMAT_TEXT_COMMAND'
   | 'getNearestEditorFromDOMNode'
+  | 'REDO_COMMAND'
+  | 'UNDO_COMMAND'
 > &
   Pick<typeof Selection, '$patchStyleText'> &
   Pick<typeof React, 'act' | 'createRef'> &
   Pick<typeof ReactDom, 'createRoot'> & {
+    CHANGE_TEXT_FX: Lexical.LexicalCommand<unknown>;
     slide: (
       ref: React.RefObject<Editor.MDXEditorMethods>,
       markdown: string,
@@ -39,6 +42,7 @@ const entry = `
   import { MDXEditor, codeBlockPlugin, directivesPlugin, linkPlugin, listsPlugin, quotePlugin, realmPlugin, thematicBreakPlugin } from '@mdxeditor/editor';
   import { configureStore } from '@reduxjs/toolkit';
   import { Provider } from 'react-redux';
+  import { AdmonitionDirectiveDescriptor } from '../cmi5/mdx/editors/AdmonitionDirectiveDescriptor';
   import { FxDirectiveDescriptor } from '../cmi5/mdx/editors/FxDirectiveDescriptor';
   import { footnotePlugin } from '../cmi5/mdx/plugins/footnote';
   import { FootnoteDefinitionDescriptor } from '../cmi5/mdx/plugins/footnote/FootnoteDefinitionDescriptor';
@@ -53,9 +57,11 @@ const entry = `
   import { commonAppReducer } from '../redux/commonAppReducer';
   export {
     $getRoot, $isElementNode, $setSelection, FORMAT_TEXT_COMMAND, getNearestEditorFromDOMNode,
+    REDO_COMMAND, UNDO_COMMAND,
   } from 'lexical';
   export { $patchStyleText } from '@lexical/selection';
   export { act, createRef } from 'react';
+  export { CHANGE_TEXT_FX } from '../cmi5/mdx/plugins/fx/vars';
   export { createRoot } from 'react-dom/client';
 
   const authoring = realmPlugin({ init: realm => realm.pub(editorInPlayback$, false) });
@@ -68,7 +74,8 @@ const entry = `
           authoring(),
           ...when('math', () => mathPlugin({ mathEditorDescriptors: [MathDescriptor] })),
           ...when('directives', () => directivesPlugin({
-            directiveDescriptors: [FxDirectiveDescriptor], escapeUnknownTextDirectives: true,
+            directiveDescriptors: [AdmonitionDirectiveDescriptor, FxDirectiveDescriptor],
+            escapeUnknownTextDirectives: true,
           })),
           ...when('footnote', () => footnotePlugin({
             footnoteDefinitionEditorDescriptors: [FootnoteDefinitionDescriptor],

@@ -3,6 +3,7 @@ import ElectronEvents from './app/events/electron.events';
 import UpdateEvents from './app/events/update.events';
 import { BrowserWindow, dialog, ipcMain, net, shell } from 'electron';
 import App from './app/app';
+import { checkPlayerAddress } from './app/editorLinks';
 import path, * as nodePath from 'path'; // Renamed to avoid conflicts
 import { pipeline } from 'stream/promises';
 import {
@@ -936,17 +937,16 @@ ipcMain.handle(
   },
 );
 
-// Test In Player Handler — writes config.json directly from in-memory AU data,
-// then opens the player dev server in the default browser. No zip build needed.
+// The editor opens the final launch link once the lesson is ready.
 ipcMain.handle(
   'cmi5:testInPlayer',
   async (_evt, auJson: string, playerUrl: string, configDestPath: string) => {
     try {
+      checkPlayerAddress(playerUrl);
       await fs.promises.mkdir(nodePath.dirname(configDestPath), {
         recursive: true,
       });
       await fs.promises.writeFile(configDestPath, auJson, 'utf-8');
-      shell.openExternal(playerUrl);
       return { success: true };
     } catch (err: any) {
       console.error('cmi5:testInPlayer failed', err);

@@ -1,25 +1,25 @@
 import {
+  $createDirectiveNode,
   DirectiveDescriptor,
   editorInFocus$,
-  insertMarkdown$,
   NestedLexicalEditor,
   $isDirectiveNode,
+  NESTED_EDITOR_UPDATED_COMMAND,
   useCellValues,
-  useLexicalNodeRemove,
   useMdastNodeUpdater,
   usePublisher,
 } from '@mdxeditor/editor';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { mergeRegister } from '@lexical/utils';
-import { COMMAND_PRIORITY_LOW } from 'lexical';
+import { $getNodeByKey, COMMAND_PRIORITY_LOW } from 'lexical';
 import { RoughNotation, types } from 'react-rough-notation';
 import { MdxJsxTextElement, MdxJsxFlowElement } from 'mdast-util-mdx';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { CHANGE_TEXT_FX, selFxNode$, showTextFx$ } from '../plugins/fx/vars';
 import { FxDirectiveAttributes, FxDirectiveNode } from '../plugins/fx/types';
-import { convertMdastToMarkdown } from '../util/conversion';
 import { useNestedFieldCapture } from '../plugins/shared/useNestedFieldCapture';
+import { useUnwrapBlock } from '../plugins/shared/useUnwrapBlock';
 
 /**
  * MDX Fx plugin using the Rough Notation library which allows you to animate circling, underlining, etc text
@@ -39,13 +39,9 @@ export const FxDirectiveDescriptor: DirectiveDescriptor<FxDirectiveNode> = {
   hasChildren: true,
   Editor: ({ mdastNode, lexicalNode, descriptor, parentEditor }) => {
     const [editor] = useLexicalComposerContext();
-    const [isFocused, setIsFocused] = useState(false); //editor focused
     const [shouldAnimate, setShouldAnimate] = useState(false); //editor focused
     const publishCurrentSelection = usePublisher(selFxNode$);
-    const delay = (ms: number) => new Promise((res) => setTimeout(res, ms));
-    const removeNode = useLexicalNodeRemove();
     const updateMdastNode = useMdastNodeUpdater();
-    const insertMarkdown = usePublisher(insertMarkdown$);
 
     const theType: types = mdastNode.attributes?.type || 'underline';
     const theColor: string = mdastNode.attributes?.color || '#0adf0dff';
@@ -68,89 +64,67 @@ export const FxDirectiveDescriptor: DirectiveDescriptor<FxDirectiveNode> = {
       }),
     });
 
+    const unwrapBlock = useUnwrapBlock({
+      lexicalNode,
+      parentEditor,
+      block: false,
+    });
+
     /**
      * removes text fx from phrasingContent, but keeps phrasingContent
      */
-    const handleClearLayout = async () => {
-      publishCurrentSelection(null);
-      const childMarkdown = convertMdastToMarkdown({
-        type: 'paragraph',
-        children: mdastNode.children,
-      });
-
-      parentEditor.update(() => {
-        lexicalNode.selectPrevious();
-      });
-
-      await delay(500);
-      insertMarkdown(childMarkdown);
-      removeNode();
+    const handleClearLayout = () => {
+      if (unwrapBlock()) publishCurrentSelection(null);
     };
 
-    const handleUpdateType = async (shape: FxDirectiveAttributes) => {
-      const childMarkdown = convertMdastToMarkdown({
-        type: 'paragraph',
-        children: mdastNode.children,
-      });
-
-      parentEditor.update(() => {
-        lexicalNode.selectPrevious();
-      });
-
-      await delay(500);
-      //wrap with new attributes
-      insertMarkdown(
-        `:fx[${childMarkdown}]{color="${shape.color}" type="${shape.type}"}`,
-      );
-      removeNode();
-    };
-
-    const onApplyShape = useCallback(
-      (shape: FxDirectiveAttributes) => {
-        if (!isFocused) {
-          return;
-        }
-
-        if (!editorInFocus) {
-          return;
-        }
-
-        if (editorInFocus?.rootNode?.getKey() !== lexicalNode.getKey()) {
-          return;
-        }
-
-        if (shape?.type !== 'none') {
-          if (shape.type !== mdastNode.attributes.type) {
-            ///limitation of rough-notation, you cant update the type, you have to create a new node
-            handleUpdateType(shape);
-          } else {
-            //you can update the other rough-notation properties
-            updateMdastNode({
-              ...mdastNode,
+    const handleUpdateType = (shape: FxDirectiveAttributes) => {
+      parentEditor.update(
+        () => {
+          const node = $getNodeByKey(lexicalNode.getKey());
+          if (!$isDirectiveNode(node)) return;
+          const mdast = node.getMdastNode();
+          node.replace(
+            $createDirectiveNode({
+              ...mdast,
               attributes: {
-                ...mdastNode.attributes,
+                ...mdast.attributes,
                 type: shape.type,
                 color: shape.color,
               },
-            });
-          }
-        } else {
-          //remove
-          handleClearLayout();
-        }
-      },
-      [isFocused],
-    );
+            }),
+          );
+        },
+        { discrete: true },
+      );
+      // An effect inside another block reaches the slide with this command.
+      parentEditor.dispatchCommand(NESTED_EDITOR_UPDATED_COMMAND, undefined);
+    };
 
-    /** Delay is required is we are showing trash and settings icon */
-    const unFocus = async () => {
-      await delay(500);
-      setIsFocused(false);
+    const onApplyShape = (shape: FxDirectiveAttributes) => {
+      if (shape?.type !== 'none') {
+        if (shape.type !== mdastNode.attributes.type) {
+          ///limitation of rough-notation, you cant update the type, you have to create a new node
+          handleUpdateType(shape);
+        } else {
+          //you can update the other rough-notation properties
+          updateMdastNode({
+            ...mdastNode,
+            attributes: {
+              ...mdastNode.attributes,
+              type: shape.type,
+              color: shape.color,
+            },
+          });
+        }
+      } else {
+        //remove
+        handleClearLayout();
+      }
     };
 
     /**
-     * UE sets a flag if this editor is focused
-     * If focused, set a flag that allows UI to display placeholder text so user can find cursor input location
+     * The effect that was focused last is the one the Text Fx panel changes.
+     * It stays so while the panel is open, although the panel takes the focus.
      */
     useEffect(() => {
       if (editorInFocus) {
@@ -158,7 +132,6 @@ export const FxDirectiveDescriptor: DirectiveDescriptor<FxDirectiveNode> = {
         if (editorInFocus?.rootNode?.getKey() === lexicalNode.getKey()) {
           //update global selection and apply method
           publishCurrentSelection({ ...mdastNode, id: kk });
-          setIsFocused(true);
         } else {
           let clearGlobalSelection = true;
           //check directive node
@@ -173,13 +146,8 @@ export const FxDirectiveDescriptor: DirectiveDescriptor<FxDirectiveNode> = {
             publishCurrentSelection(null);
           }
         }
-      } else {
-        if (isFocused) {
-          //unfocus me
-          unFocus();
-        }
       }
-    }, [editorInFocus, isFocused, lexicalNode, mdastNode]);
+    }, [editorInFocus, lexicalNode, mdastNode]);
 
     useEffect(() => {
       if (shouldAnimate) {
@@ -188,7 +156,8 @@ export const FxDirectiveDescriptor: DirectiveDescriptor<FxDirectiveNode> = {
     }, [shouldAnimate]);
 
     /**
-     * Listen for TextFx changes
+     * Listen for TextFx changes, after every render because the handler uses
+     * the latest content of the effect
      */
     useEffect(() => {
       const unregister = mergeRegister(
@@ -208,7 +177,7 @@ export const FxDirectiveDescriptor: DirectiveDescriptor<FxDirectiveNode> = {
       return () => {
         unregister();
       };
-    }, [editor, onApplyShape]);
+    });
 
     return (
       <RoughNotation
