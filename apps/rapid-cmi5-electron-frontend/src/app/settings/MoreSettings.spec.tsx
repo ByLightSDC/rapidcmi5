@@ -308,6 +308,43 @@ describe('a dialog opened from More settings', () => {
     },
   );
 
+  describe.each([
+    { item: 'Edit cfg.json', text: 'CMI5 Player Config' },
+    { item: 'TLS Certificates', text: 'No custom certificates installed.' },
+    { item: 'Clear Data', text: clearQuestion },
+  ])('after text that was not applied: $item', ({ item, text }) => {
+    it.each(['Author name', 'Realm'])(
+      'asks before it drops the %s',
+      async (label) => {
+        installDesktop();
+        await launch();
+        await openMore();
+        await userEvent.click(button('Integrations'));
+        await userEvent.type(screen.getByLabelText(label), 'Typed');
+        await userEvent.click(button('More settings'));
+
+        await userEvent.click(button(item));
+        const question = await screen.findByRole('dialog', {
+          name: 'Drop your changes?',
+        });
+        expect(screen.queryByText(text)).toBeNull();
+        await userEvent.click(
+          within(question).getByRole('button', { name: 'Keep editing' }),
+        );
+        await waitFor(() => expect(question).not.toBeInTheDocument());
+        await userEvent.click(button('Integrations'));
+        expect(screen.getByLabelText(label)).toHaveValue('Typed');
+
+        await userEvent.click(button('More settings'));
+        await userEvent.click(button(item));
+        await userEvent.click(
+          await screen.findByRole('button', { name: 'Drop changes' }),
+        );
+        expect(await dialogAfterSettings()).toHaveTextContent(text);
+      },
+    );
+  });
+
   it('drops a theme that was not applied', async () => {
     const app = await launch();
     await openMore();

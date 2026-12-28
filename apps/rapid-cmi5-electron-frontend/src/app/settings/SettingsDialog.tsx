@@ -180,6 +180,9 @@ function SettingsWindow({
   });
   const preferences = usePreferences(open);
   const [section, setSection] = useState(initialSection);
+  // The dialog that waits for the author to give up text that is not saved.
+  const [waiting, setWaiting] =
+    useState<Parameters<MoreSettingsPaneProps['onOpenDialog']>>();
   // Every field that Apply can refuse is in this section.
   const { fieldToFocus } = preferences;
   useEffect(() => {
@@ -290,7 +293,11 @@ function SettingsWindow({
               <MoreSettingsPane
                 open={open}
                 isDesktop={isDesktop}
-                onOpenDialog={onOpenDialog}
+                onOpenDialog={(...request) =>
+                  preferences.textChanged
+                    ? setWaiting(request)
+                    : onOpenDialog(...request)
+                }
               />
             ),
             about: <AboutPane isDesktop={isDesktop} />,
@@ -303,8 +310,45 @@ function SettingsWindow({
             onConfirm={() => closeWhenSaved(preferences.confirmReview())}
           />
         )}
+        {waiting && (
+          <DropQuestion
+            onCancel={() => setWaiting(undefined)}
+            onConfirm={() => {
+              setWaiting(undefined);
+              onOpenDialog(...waiting);
+            }}
+          />
+        )}
       </>
     </ModalDialog>
+  );
+}
+
+/** Asks before Settings closes for another dialog and drops what was entered. */
+function DropQuestion({
+  onCancel,
+  onConfirm,
+}: {
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const titleId = useId();
+  return (
+    <ModalDialog
+      testId="settings-drop-question"
+      title={<span id={titleId}>Drop your changes?</span>}
+      message="Settings closes to open this. What you changed in Integrations is not saved yet."
+      buttons={['Keep editing', 'Drop changes']}
+      handleAction={(index) => (index === 1 ? onConfirm() : onCancel())}
+      dialogProps={{
+        open: true,
+        'aria-labelledby': titleId,
+        sx: { zIndex: 'tooltip' },
+        onClose: (_event, reason) => {
+          if (reason === 'escapeKeyDown') onCancel();
+        },
+      }}
+    />
   );
 }
 
