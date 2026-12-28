@@ -93,6 +93,8 @@ function renderDialogs(gitAccounts: GitAccount[] | undefined = accounts) {
           userName: 'Shown Name',
           userEmail: 'shown@example.com',
           gitAccounts,
+          // It names no server, so it is never filled in.
+          gitCredentials: { username: 'any', password: 'server' },
         },
         handleOverrideGlobalGitConfig: saveAuthor,
       }}
