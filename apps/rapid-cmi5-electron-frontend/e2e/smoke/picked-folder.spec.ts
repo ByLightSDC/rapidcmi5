@@ -343,15 +343,18 @@ test('discard restores the lesson and saving its deletion keeps unlisted slides'
   expect(await readProjectFile(page, 'first/second/slide-1.md')).not.toBeNull();
 
   await remove();
+  // The notice waits for earlier ones and then goes by itself, maybe before a
+  // slow save ends, so the test looks for it from the start of the save.
+  const notice = expect(
+    page.getByText(
+      "The lesson is deleted. Its folder has slides that the course doesn't list, so they were kept: README.md.",
+    ),
+  ).toBeVisible({ timeout: 30_000 });
   await expect(await saveFiles(page)).toBeHidden();
+  await notice;
   expect(await readProjectFile(page, 'first/second/slide-1.md')).toBeNull();
   expect(await readProjectFile(page, 'first/second/README.md')).toBe(
     'Keep this text',
   );
   expect(await readProjectFile(page, 'first/RC5.yaml')).not.toContain('Second');
-  await expect(
-    page.getByText(
-      "The lesson is deleted. Its folder has slides that the course doesn't list, so they were kept: README.md.",
-    ),
-  ).toBeVisible();
 });
