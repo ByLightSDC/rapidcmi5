@@ -199,6 +199,14 @@ describe('the list', () => {
     ]);
   });
 
+  test('keeps the stored file when another one has its name', () => {
+    addCert('own.pem', first.cert);
+    expect(() => addCert('own.pem', second.cert)).toThrow(
+      'Certificate "own.pem" already exists.',
+    );
+    expect(listCerts()[0].identities).toEqual(readCert('own.pem', first.cert));
+  });
+
   test('stores only the certificates of a file', () => {
     addCert('own.pem', `Some notes\n${first.cert}\nMore notes`);
     const text = fs.readFileSync(path.join(store, 'own.pem'), 'utf8');
