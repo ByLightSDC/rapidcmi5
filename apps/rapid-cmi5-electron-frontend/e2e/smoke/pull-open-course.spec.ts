@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createGitRemote } from '../git-remote';
+import { showTool } from '../screens';
 import { readProjectFile } from './support/project';
 
 const remoteUrl = 'https://git.example.org/course.git';
@@ -53,11 +54,11 @@ test('a save after a pull keeps what the remote changed in the open course', asy
     await dialog.getByTestId('submit-button').click();
     await expect(dialog).toBeHidden({ timeout: 30_000 });
 
-    await page.getByRole('button', { name: 'select-design' }).click();
+    await showTool(page, 'design');
     const editor = page.getByRole('textbox', { name: 'editable markdown' });
     await expect(editor).toContainText('The first text');
 
-    await page.getByTestId('git-editor-button').click();
+    await showTool(page, 'git');
     remote.commit({
       'course/RC5.yaml': courseFile('Remote title'),
       [slide]: 'The text of the remote\n',
@@ -68,7 +69,7 @@ test('a save after a pull keeps what the remote changed in the open course', asy
     await dialog.getByTestId('submit-button').click();
     await expect(dialog).toBeHidden();
 
-    await page.getByRole('button', { name: 'select-design' }).click();
+    await showTool(page, 'design');
     await expect(editor).toContainText('The text of the remote');
     await editor.getByText('The text of the remote').click();
     await page.keyboard.press('End');

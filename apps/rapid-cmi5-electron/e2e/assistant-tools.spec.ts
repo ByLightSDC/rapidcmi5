@@ -68,7 +68,7 @@ test('Codex in AI Tools uses the tools, and the same program elsewhere does not'
   const app = await profile.launch(env);
   const window = await app.firstWindow();
 
-  await window.getByRole('button', { name: 'Open AI Tools' }).click();
+  await window.getByRole('button', { name: 'AI Tools', exact: true }).click();
 
   await expect
     .poll(() => read())
@@ -128,7 +128,7 @@ promises.writeFile = async (file, ...rest) => {
   const app = await profile.launch(env, slowDisk);
   const window = await app.firstWindow();
 
-  await window.getByRole('button', { name: 'Open AI Tools' }).click();
+  await window.getByRole('button', { name: 'AI Tools', exact: true }).click();
 
   // The same program, started later in the same way, has the time to report twice.
   for (const name of ['first.json', 'second.json']) {

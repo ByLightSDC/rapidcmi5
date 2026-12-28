@@ -45,7 +45,7 @@ import { GitContext } from '../../../../state/session/GitContext';
 import { addSlideFailMessage } from '../../../../state/session/constants';
 import { currentRepoAccessObjectSel } from '../../../../state/store/repoManagerReducer';
 import { slugifyPath } from '../../../../services/course/useCourseOperationsUtils';
-import { appHeaderVisible, useToaster } from '@rapid-cmi5/ui';
+import { useToaster } from '@rapid-cmi5/ui';
 import { Box } from '@mui/system';
 
 const textColor = 'text.hint';
@@ -80,7 +80,6 @@ function LessonTree({
   } = useContext(RC5Context);
 
   const repoAccessObject = useSelector(currentRepoAccessObjectSel);
-  const isAppHeaderShowing = useSelector(appHeaderVisible);
   const dispatch = useDispatch<AppDispatch>();
   const displayToaster = useToaster();
   const [treeData, setTreeData] = useState<INode<IFlatMetadata>[]>([]);
@@ -300,8 +299,10 @@ function LessonTree({
       const theLessons: number[] = [];
       const theTreeData = [];
 
+      // A course can have no id before its first save, and the tree needs one.
+      const courseNodeId = courseData.courseId ?? '';
       const theCourse = {
-        id: courseData.courseId,
+        id: courseNodeId,
         name: courseData.courseTitle,
         children: theLessons,
         parent: null,
@@ -331,7 +332,7 @@ function LessonTree({
             id: lessonId,
             name: currentAu.auName,
             children: theSlidesChildren,
-            parent: courseData.courseId,
+            parent: courseNodeId,
             isBranch: true,
             type: LessonTreeNodeType.Lesson,
             block: i,
@@ -435,15 +436,15 @@ function LessonTree({
   };
 
   return (
-    <nav aria-label="Lesson Navigation">
+    // The tree scrolls below the course controls. In a low window it keeps room
+    // for a few rows and the whole panel scrolls.
+    <Box
+      component="nav"
+      aria-label="Lesson Navigation"
+      sx={{ flex: 1, minHeight: '8rem', overflow: 'auto' }}
+    >
       <DndProvider backend={HTML5Backend}>
-        <Box
-          sx={{
-            minHeight: 0, // IMPORTANT for overflow in flex children
-            overflow: 'auto',
-            height: `calc(100vh - ${isAppHeaderShowing ? 220 : 186}px)`,
-          }}
-        >
+        <>
           {/* only show the tree when there is data to show to prevent errors while in process of switching repos - tree not yet filled in */}
           {treeData.length > 1 && (
             <div
@@ -534,9 +535,9 @@ function LessonTree({
               )}
             </div>
           )}
-        </Box>
+        </>
       </DndProvider>
-    </nav>
+    </Box>
   );
 }
 

@@ -848,23 +848,25 @@ describe('Local Git metadata', () => {
   });
 
   it('retains the original clone error if cleanup also fails', async () => {
+    volume.mkdirSync('/localFileSystem');
     const error = new Error('Original clone failure');
     const request = jest.fn().mockRejectedValue(error);
     ops = new GitOperations(instance, { request });
     jest
-      .spyOn(instance, 'deleteRepo')
+      .spyOn(fs.promises, 'unlink')
       .mockRejectedValue(new Error('Cleanup failure'));
-    await expect(
-      ops.cloneRepo(
-        'course',
-        fsType.localFileSystem,
-        'https://example.com/course.git',
-        'main',
-        '',
-        '',
-        false,
-      ),
-    ).rejects.toBe(error);
+    const outcome = ops.cloneRepo(
+      'course',
+      fsType.localFileSystem,
+      'https://example.com/course.git',
+      'work',
+      '',
+      '',
+      false,
+    );
+    await expect(outcome).rejects.toThrow(/Original clone failure.*course/);
+    await expect(outcome).rejects.toHaveProperty('cause', error);
+    expect(volume.existsSync(dir)).toBe(true);
   });
 
   it.each([fsType.localFileSystem, fsType.inBrowser])(
@@ -908,7 +910,8 @@ describe('Local Git metadata', () => {
         return serve({ url, method, body, headers });
       };
       try {
-        nativeGit('init', '-b', 'main');
+        volume.mkdirSync('/' + fileSystemType);
+        nativeGit('init', '-b', 'work');
         writeFileSync(`${fixture}/lesson.md`, 'Remote lesson');
         nativeGit('add', '.');
         nativeGit(
@@ -926,7 +929,7 @@ describe('Local Git metadata', () => {
           'course',
           fileSystemType,
           'https://fixture.test/course.git',
-          'main',
+          'work',
           credentials.username,
           credentials.password,
           false,
@@ -951,6 +954,7 @@ describe('Local Git metadata', () => {
           credentials.username,
           credentials.password,
           false,
+          { url: 'https://fixture.test/course.git' },
         );
         expect(nativeGit('show', 'HEAD:lesson.md').toString()).toBe(
           'Local change',
@@ -969,10 +973,11 @@ describe('Local Git metadata', () => {
         );
         await ops.gitPull(
           repo,
-          'main',
+          'work',
           credentials.username,
           credentials.password,
           false,
+          { url: 'https://fixture.test/course.git' },
         );
         expect(
           (await instance.getFileContent(repo, 'lesson.md'))?.content,

@@ -267,6 +267,7 @@ describe('the folders the window names from the root', () => {
 });
 
 describe('the Git data of a project', () => {
+  const target = { url: 'https://host/x' };
   const changes: [string, () => Promise<unknown>][] = [
     ['stage', () => handler.gitAdd(project, 'a.md')],
     ['stage a deletion', () => handler.gitRemove(project, 'course/RC5.yaml')],
@@ -279,8 +280,8 @@ describe('the Git data of a project', () => {
     ['stash', () => handler.gitStash(project, 'push')],
     ['restore a stash', () => handler.gitStash(project, 'pop')],
     ['start a repository', () => handler.gitInitRepo(project, 'work')],
-    ['push', () => handler.pushRepo(project, 'a', 'b')],
-    ['fetch', () => handler.fetchIncoming(project, 'work', 'a', 'b')],
+    ['push', () => handler.pushRepo(project, 'a', 'b', target)],
+    ['fetch', () => handler.fetchIncoming(project, 'work', 'a', 'b', target)],
     [
       'pull',
       () =>
@@ -590,7 +591,7 @@ describe('opening a project', () => {
   });
 
   test('that was just made leaves Recent as it is, until the window opens it', async () => {
-    await handler.gitInitRepo(project, 'work');
+    await handler.gitInitRepo('/localFileSystem/new', 'work');
 
     expect(mockAddRecentProject).not.toHaveBeenCalled();
   });
@@ -678,13 +679,73 @@ describe('opening a project', () => {
     });
 });
 
+describe('choosing a folder for a new project', () => {
+  const create = (name: string) =>
+    handler.gitInitRepo(`/localFileSystem/${name}`, 'work');
+  const clone = (name: string) =>
+    handler.cloneRepo(
+      `/localFileSystem/${name}`,
+      'https://example.com/course.git',
+      'work',
+      false,
+      '',
+      '',
+    );
+
+  for (const name of [id, id.toUpperCase(), 'Café'])
+    test(`keeps the files already under ${name}`, async () => {
+      write(path.join(projects, 'Cafe\u0301', 'old.md'), 'Original');
+      for (const operation of [create, clone]) {
+        expect(await refusal(() => operation(name), projects)).toContain(
+          'already in use',
+        );
+      }
+    });
+
+  test('stops when the projects cannot be listed', async () => {
+    const { readdir } = fs.promises;
+    jest.spyOn(fs.promises, 'readdir').mockImplementation(async (...args) => {
+      if (args[0] === projects) throw new Error('Listing failed');
+      return readdir(...args);
+    });
+    for (const operation of [create, clone]) {
+      await expect(operation('copy')).rejects.toThrow();
+      expect(fs.existsSync(path.join(projects, 'copy'))).toBe(false);
+    }
+  });
+
+  test('keeps a project that arrives after the listing', async () => {
+    const folder = path.join(projects, 'copy');
+    const { mkdir } = fs.promises;
+    jest.spyOn(fs.promises, 'mkdir').mockImplementation(async (...args) => {
+      if (args[0] === folder) write(path.join(folder, 'notes.md'), 'Original');
+      return mkdir(...args);
+    });
+    await expect(clone('copy')).rejects.toThrow('EEXIST');
+    expect(contents(folder)).toEqual({ 'notes.md': 'Original' });
+  });
+
+  test('gives a new name to one project at a time', async () => {
+    const outcomes = await Promise.allSettled([
+      create('first'),
+      create('FIRST'),
+    ]);
+    expect(
+      outcomes.filter(({ status }) => status === 'fulfilled'),
+    ).toHaveLength(1);
+    expect(
+      fs.readdirSync(projects).filter((name) => name.toLowerCase() === 'first'),
+    ).toHaveLength(1);
+  });
+});
+
 describe('the first project of a new installation', () => {
   const goOn = async () => true;
   /** The calls of the window for a new project, up to its first Git data. */
   const make = async () => {
     await handler.makeProjectsFolder();
-    await handler.openProject('first', goOn);
     await handler.gitInitRepo('/localFileSystem/first', 'work');
+    await handler.openProject('first', goOn);
   };
   const isAway = {
     name: 'ProjectRefusedError',
@@ -810,6 +871,7 @@ describe.each([
   });
 
   test('a project saves, stages, commits and checks out', async () => {
+    fs.renameSync(dir, path.join(projects, 'other-project'));
     await handler.gitInitRepo(project, 'work');
     await handler.writeFile(`${project}/course/a.md`, 'new');
     await handler.gitAdd(project, 'course/a.md');
@@ -851,6 +913,7 @@ describe.each([
     // A save puts its file in place by one of these.
     const link = jest.spyOn(fs.promises, 'link');
     const rename = jest.spyOn(fs.promises, 'rename');
+    fs.renameSync(dir, path.join(projects, 'other-project'));
     await handler.gitInitRepo(project, 'work');
     await handler.writeFile(`${project}/b.md`, 'b');
     await handler.gitAdd(project, 'b.md');

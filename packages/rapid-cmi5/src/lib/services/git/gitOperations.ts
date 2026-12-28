@@ -1,4 +1,10 @@
 import {
+  readGitFacts,
+  pushBranch,
+  pushRefusal,
+  type PushReceipt,
+} from './projectFacts';
+import {
   errorMessage,
   gitErrorData,
   hasErrorCode,
@@ -20,7 +26,12 @@ import {
   isGitMetadataPath,
   isUnfinishedSave,
 } from './gitMetadata';
-import { withTimeout } from '../storage/withTimeout';
+import {
+  checkProjectName,
+  cloneFiles,
+  makeGitProject,
+  reserveRoot,
+} from '../storage/reserveRoot';
 import { AuthorError } from '../course/authorError';
 import { runPull } from '../course/exclusiveSave';
 import {
@@ -40,6 +51,8 @@ import {
   markUnmergedFile,
   type PullOutcome,
   readOpenMerge,
+  type RemoteTarget,
+  requestOptions,
   stageTogether,
 } from './pullRules';
 import type { ModifiedFile } from './types';
@@ -47,10 +60,10 @@ import * as git from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
 import type { GitConfigType } from './types';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
-import { join } from 'path-browserify';
+import { dirname, join } from 'path-browserify';
 import { fsType, getRepoPath, RepoAccessObject } from '../storage/repository';
 import { slugifyPath } from '../course/useCourseOperationsUtils';
-import { repoNameInUseMessage, sandBoxName } from '../course/messages';
+import { sandBoxName } from '../course/messages';
 
 export { getRepoPath };
 
@@ -121,31 +134,12 @@ export class GitOperations {
   };
 
   listRepos = async (fileSystem: fsType): Promise<string[]> => {
-    try {
-      const raw = await this.gitFs.fs.promises.readdir(
-        '/' + fileSystem.toString(),
-      );
-      const repos = raw.map((repo) => repo.toString());
-      return repos;
-    } catch (error) {
-      debugLogError(`Could not list repos ${error}`);
-      return [];
-    }
+    const names = await this.gitFs.fs.promises.readdir('/' + fileSystem);
+    return names.map(String);
   };
 
-  checkSandBox = async (): Promise<boolean> => {
-    try {
-      const raw = await this.gitFs.fs.promises.readdir(
-        '/' + fsType.inBrowser.toString(),
-      );
-
-      const folders = raw.map((folder) => folder.toString());
-      return folders.some((folder) => folder === sandBoxName);
-    } catch (error) {
-      debugLogError(`Could not list repos ${error}`);
-      return false;
-    }
-  };
+  checkSandBox = async (): Promise<boolean> =>
+    (await this.listRepos(fsType.inBrowser)).includes(sandBoxName);
 
   cloneRepo = async (
     repoDirName: string,
@@ -165,10 +159,17 @@ export class GitOperations {
     };
     const dir = getRepoPath(r);
 
-    // Only a name that is known to be free is used. A folder that cannot be read
-    // may hold the work of the author.
-    if (await statIfExists(this.gitFs.fs, dir)) {
-      throw Error(repoNameInUseMessage);
+    checkProjectName([], cleanedName);
+    if (this.gitFs.isElectron) {
+      await window.fsApi.cloneRepo(
+        dir,
+        repoRemoteUrl,
+        branch,
+        shallowClone,
+        username,
+        password,
+      );
+      return r;
     }
 
     const source = {
@@ -180,48 +181,27 @@ export class GitOperations {
       onAuth: () => ({ username, password }),
     };
     if (this.savesTogether(r)) {
+      checkProjectName(await this.listRepos(fileSystemType), cleanedName);
       await this.cloneInOneSave(r, source);
       return r;
     }
 
-    const isPicked = await this.gitFs.makePickedProject(r);
-    try {
-      if (this.gitFs.isElectron) {
-        await window.fsApi.cloneRepo(
-          dir,
-          repoRemoteUrl,
-          branch,
-          shallowClone,
-          username,
-          password,
-        );
-      } else {
-        await this.gitFs.runGitWork(dir, () =>
-          git.clone({
-            ...source,
-            fs: this.gitFs.getFs(),
-            gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-            dir,
-            cache: this.cache,
-          }),
-        );
-        await this.gitFs.ignoreBrowserGitDirectory(dir);
-      }
-    } catch (err) {
-      // If there was an error lets clean up anything that was created
-      try {
-        // Bounded so a stalled cleanup can't swallow the original clone error
-        await withTimeout(
-          'cleaning up the failed clone',
-          isPicked ? this.gitFs.removeMadeProject(r) : this.gitFs.deleteRepo(r),
-          30_000,
-        );
-      } catch (cleanupError) {
-        debugLogError(String(cleanupError));
-      }
-      throw err;
+    const gitdir = getGitDirectory(dir);
+    const clone = async (fs: git.PromiseFsClient) => {
+      await git.clone({ ...source, fs, gitdir, dir, cache: this.cache });
+      await this.gitFs.ignoreBrowserGitDirectory(dir);
+    };
+    if (this.gitFs.isCreatingPickedProject(r)) {
+      await clone(cloneFiles(this.gitFs.getFs()));
+    } else {
+      await makeGitProject(
+        this.gitFs.fs.promises,
+        dir,
+        gitdir,
+        this.gitFs.getFs(),
+        clone,
+      );
     }
-
     return r;
   };
 
@@ -252,7 +232,11 @@ export class GitOperations {
         },
       );
       await this.inOneSave(r, async (scoped, files) => {
-        if (await files.dirExists(dir)) throw Error(repoNameInUseMessage);
+        await reserveRoot(
+          r.repoName,
+          () => files.fs.promises.readdir(dirname(dir)),
+          () => files.fs.promises.mkdir(dir),
+        );
         await memory.copyTo(files, gitdir);
         if (hasCommit) {
           const { cache } = scoped;
@@ -268,9 +252,15 @@ export class GitOperations {
     defaultBranch = 'main',
   ): Promise<void> => {
     if (this.savesTogether(r)) {
-      return this.inOneSave(r, (scoped) =>
-        scoped.initGitRepo(r, defaultBranch),
-      );
+      return this.inOneSave(r, async (scoped, files) => {
+        const dir = getRepoPath(r);
+        await reserveRoot(
+          r.repoName,
+          () => files.fs.promises.readdir(dirname(dir)),
+          () => files.fs.promises.mkdir(dir),
+        );
+        await scoped.initGitRepo(r, defaultBranch);
+      });
     }
     const dir = getRepoPath(r);
 
@@ -358,8 +348,11 @@ export class GitOperations {
         });
       }
     } catch (error) {
-      debugLogError(errorMessage(error));
-      return [];
+      if (hasErrorCode(error, 'NotFoundError') || this.gitFs.isElectron) {
+        const { committed } = await this.gitFacts(r);
+        if (committed.kind === 'known' && committed.value === null) return [];
+      }
+      throw error;
     }
   };
 
@@ -460,6 +453,7 @@ export class GitOperations {
   /**
    * Pulls the branch and returns what happened, also when it did not go ahead.
    * @param replaceFiles Runs the part that changes the project.
+   * @param onFetched Gets the commit that the remote holds once it is fetched.
    */
   gitPull = async (
     r: RepoAccessObject,
@@ -467,20 +461,30 @@ export class GitOperations {
     username: string,
     password: string,
     attemptMerge: boolean,
+    target: RemoteTarget,
     replaceFiles = runPull,
+    onFetched?: (commit: string) => void,
   ): Promise<PullOutcome> => {
     const dir = getRepoPath(r);
     const { isElectron } = this.gitFs;
     const incoming = isElectron
-      ? await window.fsApi.fetchIncoming(dir, branch, username, password)
+      ? await window.fsApi.fetchIncoming(
+          dir,
+          branch,
+          username,
+          password,
+          target,
+        )
       : await this.gitFs.runGitWork(dir, () =>
           fetchIncoming(this.pullProject(r), this.http, {
             branch,
             username,
             password,
+            target,
           }),
         );
     if ('status' in incoming) return incoming;
+    onFetched?.(incoming.commit);
     // The remote may never answer, so saves are refused only from here on. The
     // project is checked in this part, also for what was saved in between.
     return replaceFiles(() =>
@@ -1069,20 +1073,19 @@ export class GitOperations {
     username: string,
     password: string,
     force: boolean,
-  ): Promise<void> => {
+    target: RemoteTarget,
+  ): Promise<PushReceipt> => {
     const dir = getRepoPath(r);
     try {
       if (this.gitFs.isElectron) {
-        await window.fsApi
-          .pushRepo(dir, username, password)
+        return await window.fsApi
+          .pushRepo(dir, username, password, target)
           .catch(reportRefusal);
       } else {
-        await this.gitFs.runGitWork(dir, () =>
-          git.push({
-            fs: this.gitFs.getFs(),
-            gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+        return await this.gitFs.runGitWork(dir, () =>
+          pushBranch(this.pullProject(r), {
             http: this.http,
-            dir,
+            ...requestOptions(target),
             force,
             onAuth: () => ({ username, password }),
             cache: this.cache,
@@ -1104,7 +1107,7 @@ export class GitOperations {
 
       if (errorMessage(error, '') === 'Failed to fetch') {
         throw Error(
-          'Push failed because it could not reach the remote URL. Please check that your network connection is stable and that the remote URL is correct.',
+          "Couldn't confirm the push. Check the network connection and the remote URL.",
         );
       }
 
@@ -1116,7 +1119,12 @@ export class GitOperations {
         throw Error(signInRefusedMessages[403]);
       }
 
-      throw error;
+      if (error instanceof git.Errors.GitPushError)
+        throw Error(pushRefusal(error.data.result));
+      if (this.gitFs.isElectron || error instanceof AuthorError) throw error;
+      throw Error(
+        "Couldn't confirm the push. Check the remote before trying again.",
+      );
     }
   };
   gitCheckout = async (r: RepoAccessObject, branch: string): Promise<void> => {
@@ -1176,67 +1184,10 @@ export class GitOperations {
     }
   };
 
-  /**
-   * Whether the open branch waits for its first commit. A history that cannot
-   * be read is empty too, but its branch is there.
-   */
-  isBeforeFirstCommit = async (r: RepoAccessObject): Promise<boolean> => {
-    const branch = await this.getCurrentGitBranch(r);
-    return !!branch && !(await this.getAllGitBranches(r)).includes(branch);
-  };
-
-  // Compares the number of commits for the ref tracking origin branch compared to the ref tracking the local branch
-  async getCommitsToPushCount(r: RepoAccessObject, branch: string) {
-    const dir = getRepoPath(r);
-
-    let remoteRef;
-    try {
-      if (this.gitFs.isElectron) {
-        remoteRef = await window.fsApi.gitResolveRef(dir, branch);
-      } else {
-        remoteRef = await git.resolveRef({
-          fs: this.gitFs.getFs(),
-          gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-          dir,
-          ref: `refs/remotes/origin/${branch}`,
-        });
-      }
-    } catch (err) {
-      if (this.gitFs.isElectron) {
-        return await window.fsApi.gitLog(dir).then((log) => log.length);
-      } else {
-        return await git
-          .log({
-            fs: this.gitFs.getFs(),
-            gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-            dir,
-            ref: branch,
-            cache: this.cache,
-          })
-          .then((log) => log.length);
-      }
-    }
-
-    let localCommits;
-    if (this.gitFs.isElectron) {
-      localCommits = await window.fsApi.gitLog(dir);
-    } else {
-      localCommits = await git.log({
-        fs: this.gitFs.getFs(),
-        gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-        dir,
-        ref: 'HEAD',
-        cache: this.cache,
-      });
-    }
-
-    let count = 0;
-    for (const commit of localCommits) {
-      if (commit.oid === remoteRef) break;
-      count++;
-    }
-
-    return count;
+  gitFacts(r: RepoAccessObject) {
+    return this.gitFs.isElectron
+      ? window.fsApi.gitFacts(getRepoPath(r))
+      : readGitFacts(this.pullProject(r));
   }
 
   async gitStageFile(r: RepoAccessObject, filepath: string): Promise<void> {

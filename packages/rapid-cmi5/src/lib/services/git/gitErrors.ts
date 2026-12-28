@@ -1,5 +1,6 @@
 import { isRefusedCall, refusalMessage } from './gitIndex';
 import { AuthorError } from '../course/authorError';
+import { destinationText, type Destination } from './destinations';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -71,6 +72,21 @@ export class StagingNotConfirmedError extends AuthorError {
       ]
         .filter(Boolean)
         .join(' '),
+    );
+  }
+}
+
+/**
+ * The author did not enter the sign-in for where the project goes. The project
+ * went elsewhere then, or it was not known where it goes.
+ */
+export class DestinationChangeError extends AuthorError {
+  constructor(
+    readonly destination: Destination,
+    wasKnown: boolean,
+  ) {
+    super(
+      `${destinationText(destination, wasKnown)} Nothing was sent. Enter the sign-in for it, then try again.`,
     );
   }
 }

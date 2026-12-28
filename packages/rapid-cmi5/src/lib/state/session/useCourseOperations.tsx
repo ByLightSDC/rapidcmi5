@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 import {
   setCourseList,
+  setFileContent,
   selectCourse,
   Course,
   pushCourseList,
@@ -15,6 +16,7 @@ import {
 import { failureReason } from '../../services/git/gitErrors';
 import {
   openCourse,
+  isDisplayDirty,
   closeCourse,
   reopenCourse,
   markUnsafeToSave,
@@ -50,6 +52,7 @@ import {
   courseUncheckedMessage,
   courseNameInUseMessage,
   courseRemovedMessage,
+  courseKeptOpenMessage,
   courseUnreadableMessage,
   discardConflictsMessage,
   discardNotReadMessage,
@@ -65,7 +68,7 @@ import {
   GitFS,
   statIfExists,
 } from '../../services/storage/fileSystem';
-import { hasUnsavedText } from '../../services/storage/unsavedText';
+import { hasUnsavedSlides } from '../../services/storage/unsavedText';
 import { warningModalId } from '../dialogs/constants';
 import { defaultCourseData, setModal, useToaster } from '@rapid-cmi5/ui';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
@@ -82,6 +85,7 @@ import {
   renameCourseInFs,
   slugifyPath,
 } from '../../services/course/useCourseOperationsUtils';
+import { isInside } from '../../services/course/saveProgress';
 import {
   AuthorError,
   SavedCourseHiddenError,
@@ -100,6 +104,15 @@ import {
   StalledMoveError,
   StalledReadError,
 } from '../../services/storage/folderStore';
+
+// Counts the courses that were asked for, also by the assistant, which has its
+// own instance of this hook. A slow read must not replace a later choice.
+let newestChoice = 0;
+
+// The saves in Project Files that are still being written, and how many were
+// started. A slow read of a course can hold the text from before such a save.
+const runningFileSaves = new Set<Promise<void>>();
+let fileSaveCount = 0;
 
 /** What a read of a course found, with its data or why it cannot be shown. */
 type CourseRead =
@@ -195,7 +208,8 @@ export const useCourseOperations = (
       const courseData =
         (await readRC5Meta(r, fsInstance, metaPath)) &&
         (await getCourseData(r, basePath));
-      if (courseData?.blocks?.length) return { status: 'read', courseData };
+      // A course without a block or a slide can be read, and has nothing to edit.
+      if (courseData?.blocks) return { status: 'read', courseData };
       const isThere = await statIfExists(
         fsInstance.fs,
         join(getRepoPath(r), metaPath),
@@ -210,7 +224,8 @@ export const useCourseOperations = (
 
   /**
    * Reads files and uses the result at once. It reads them again when an action
-   * changed the project in the meantime, because a part can be from before it.
+   * or a save in Project Files changed the project in the meantime, because a
+   * part can be from before it.
    */
   const readUnchanged = useCallback(
     async <Read, Result>(
@@ -218,9 +233,17 @@ export const useCourseOperations = (
       use: (result: Read) => Result,
     ): Promise<Result> => {
       for (;;) {
+        // Another save can start while this waits.
+        while (runningFileSaves.size)
+          await Promise.allSettled(runningFileSaves);
+        const saveCount = fileSaveCount;
         const revision = courseRevision(store.getState());
         const result = await read();
-        if (courseRevision(store.getState()) === revision) return use(result);
+        if (
+          fileSaveCount === saveCount &&
+          courseRevision(store.getState()) === revision
+        )
+          return use(result);
       }
     },
     [store],
@@ -256,9 +279,22 @@ export const useCourseOperations = (
   };
 
   /**
+   * Makes a course the newest choice. The result tells whether it still is, in
+   * the project that is open now.
+   */
+  const chooseCourse = useCallback(() => {
+    const choice = ++newestChoice;
+    const project = store.getState().repoManager.repoAccessObject;
+    return () =>
+      choice === newestChoice &&
+      store.getState().repoManager.repoAccessObject === project;
+  }, [store]);
+
+  /**
    * Opens a course from disk, and tells what the read of it found.
    * @param isWanted Is asked after each read. If it returns false, the author
-   * opened something else in the meantime, and nothing changes.
+   * did something else in the meantime, and nothing changes. Without it, the
+   * course is a new choice, which a later choice replaces.
    * @param isAlwaysInEditor Puts the course in the editor in every view. The
    * project puts the selected course there itself outside of the designer.
    */
@@ -266,7 +302,7 @@ export const useCourseOperations = (
     async (
       coursePath: string,
       r: RepoAccessObject,
-      isWanted: () => boolean = () => true,
+      isWanted: () => boolean = chooseCourse(),
       isAlwaysInEditor = false,
     ): Promise<CourseRead | { status: 'unwanted' }> => {
       const read = async () => {
@@ -314,13 +350,12 @@ export const useCourseOperations = (
           return course;
         });
       } catch (error) {
-        if (isWanted()) {
-          refuseSaves(unsafeToSaveMessages.unreadable(coursePath));
-        }
+        if (!isWanted()) return { status: 'unwanted' };
+        refuseSaves(unsafeToSaveMessages.unreadable(coursePath));
         throw Error(String(error));
       }
     },
-    [dispatch, fsInstance, readCourse, readUnchanged, store],
+    [chooseCourse, dispatch, fsInstance, readCourse, readUnchanged, store],
   );
 
   /**
@@ -339,15 +374,39 @@ export const useCourseOperations = (
     [dispatch, loadCourse, showWhyClosed],
   );
 
-  /** Opens the course that the author chose, or says why it stays closed. */
-  const openChosenCourse = async (basePath: string, r: RepoAccessObject) => {
+  /**
+   * Opens the course that the author chose, or fails with the reason why it
+   * stays closed. The open course stays when the author changed it since then.
+   * @returns What the author has to know, or null.
+   */
+  const openChosenCourse = async (
+    basePath: string,
+    r: RepoAccessObject,
+  ): Promise<string | null> => {
     assertCourseCanBeReplaced();
-    const course = await loadCourse(basePath, r);
-    if (course.status === 'read') return;
+    const isNewestChoice = chooseCourse();
+    // This also marks an edit of which the mark would follow a moment later. Text
+    // in an open field of a block has no mark until the author leaves the field.
+    const countEdits = () =>
+      hasUnsavedSlides()
+        ? Math.max(store.getState().courseBuilder.dirtyDisplay, 1)
+        : 0;
+    const editsBefore = countEdits();
+    const isWanted = () => {
+      const edits = countEdits();
+      return isNewestChoice() && (edits === 0 || edits === editsBefore);
+    };
+    // The course goes to the editor in every view. Otherwise the author could go
+    // back to the old one and type there while the project reads this one again.
+    const course = await loadCourse(basePath, r, isWanted, true);
+    if (course.status === 'read') return null;
+    if (course.status === 'unwanted') {
+      return isNewestChoice() ? courseKeptOpenMessage(basePath) : null;
+    }
     const { selectedCourse } = store.getState().repoManager.fileState;
     if (selectedCourse?.basePath === basePath) {
       const { unsafeToSaveMessage } = store.getState().courseBuilder;
-      if (hasUnsavedText()) {
+      if (hasUnsavedSlides()) {
         if (unsafeToSaveMessage) throw new AuthorError(unsafeToSaveMessage);
       } else if ('message' in course) {
         throw new AuthorError(showWhyClosed(basePath, course));
@@ -378,7 +437,7 @@ export const useCourseOperations = (
       debugLogError(`Could not read ${basePath}: ${error}`);
       return { status: 'unreadable' };
     });
-    if (status === 'read') return null;
+    if (status === 'read' || status === 'unwanted') return null;
     if (canClose) return await rereadOpenCourse(r);
     throw new SavedCourseHiddenError(
       status === 'conflicts'
@@ -533,6 +592,7 @@ export const useCourseOperations = (
       courseAu: firstAuName,
     });
 
+    chooseCourse();
     // The files are the ones that were just written, so nothing has to read them
     // again. The author can already type in the new course by then.
     if (viewMode === ViewModeEnum.Designer && course.courseData) {
@@ -668,6 +728,43 @@ export const useCourseOperations = (
       );
       return courseRemovedMessage(basePath, selected()?.basePath);
     }
+  };
+
+  /**
+   * Saves a file of the project. The next save of the open course would write
+   * its old text back, so a file of that course is saved only while the editor
+   * has no other changes, and the course is read again.
+   * @returns What the author has to know, or null.
+   */
+  const updateFile = async (
+    r: RepoAccessObject,
+    path: string,
+    text: string,
+  ): Promise<string | null> => {
+    const write = async () => {
+      const save = fsInstance.updateFile(r, path, text);
+      fileSaveCount += 1;
+      runningFileSaves.add(save);
+      await save.finally(() => runningFileSaves.delete(save));
+      const { repoAccessObject, fileState } = store.getState().repoManager;
+      if (repoAccessObject === r && fileState.selectedFile === path)
+        dispatch(setFileContent({ content: text, type: fileState.fileType }));
+    };
+    const { selectedCourse } = store.getState().repoManager.fileState;
+    if (!selectedCourse || !isInside(selectedCourse.basePath, path)) {
+      await write();
+      return null;
+    }
+    assertCourseCanBeReplaced();
+    if (isDisplayDirty(store.getState())) {
+      throw new AuthorError(
+        'Copy your file text, then choose Discard when returning to the Visual Designer. Save or discard your slide changes before pasting the text back into Project Files.',
+      );
+    }
+    return runExclusiveSave(async () => {
+      await write();
+      return rereadOpenCourse(r);
+    });
   };
 
   /**
@@ -842,6 +939,7 @@ export const useCourseOperations = (
 
   return {
     assertCourseCanBeReplaced,
+    updateFile,
     loadCourse,
     openChosenCourse,
     discardChanges,

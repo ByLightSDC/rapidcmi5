@@ -81,7 +81,7 @@ export const ElectronEventsBridge = () => {
 
   const noEditorMessage = () =>
     hasEditorCrashed()
-      ? 'The slide editor has crashed. The author has to open Course Files and return to the Visual Designer to start it again.'
+      ? 'The slide editor has crashed. The author has to open Project Files and return to the Visual Designer to start it again.'
       : 'No slide is currently active in the editor.';
 
   const { assertCourseCanBeReplaced, loadCourse } = useCourseOperations(
@@ -229,7 +229,7 @@ export const ElectronEventsBridge = () => {
     };
     try {
       assertCourseCanBeReplaced();
-      await createNewCourseFS({
+      const courseId = await createNewCourseFS({
         course: data.course,
         fsInstance,
         r,
@@ -241,6 +241,7 @@ export const ElectronEventsBridge = () => {
         window.electronEvents?.send('course:createCourse:done', {
           requestId: data.requestId,
           ok: true,
+          courseId,
         });
       }
     } catch (error) {

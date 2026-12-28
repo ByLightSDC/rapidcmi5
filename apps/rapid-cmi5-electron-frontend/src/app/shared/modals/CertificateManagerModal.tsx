@@ -16,6 +16,7 @@ import UploadFileIcon from '@mui/icons-material/UploadFile';
 import SecurityIcon from '@mui/icons-material/Security';
 import { CertInfo } from '@rapid-cmi5/cmi5-build-common';
 import { UserConfigContext } from '../../contexts/UserConfigContext';
+import { ReadState } from '../../settings/ReadState';
 
 export const configureCertsModalId = 'configureCertsModalId';
 
@@ -26,7 +27,7 @@ export default function CertificateManagerModal({
   modalObj: CommonAppModalState;
   handleCloseModal: () => void;
 }) {
-  const { certs, addCert, removeCert } = useContext(UserConfigContext);
+  const { certs, reads, addCert, removeCert } = useContext(UserConfigContext);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(false);
@@ -95,7 +96,8 @@ export default function CertificateManagerModal({
           </Alert>
         )}
 
-        {certs.length > 0 ? (
+        <ReadState setting="certs" title="certificates" />
+        {reads.certs.state !== 'loaded' ? null : certs.length > 0 ? (
           <List dense>
             {certs.map((cert) => (
               <ListItem

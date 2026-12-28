@@ -1,5 +1,5 @@
-import {
-  Credentials,
+import type {
+  GitAccount,
   GitUserConfig,
   SSOConfig,
 } from '@rapid-cmi5/cmi5-build-common';
@@ -8,6 +8,8 @@ import { ownerChannel } from '../constants';
 import {
   isRefusedCall,
   type Incoming,
+  type RemoteAction,
+  type RemoteTarget,
 } from '@rapid-cmi5/react-editor/pull-rules';
 
 // This page works on the project files with the number it gets here, before its
@@ -83,8 +85,7 @@ export const fsApi = {
     invokeOwned('fs:gitStash', path, op),
   gitResetIndex: (path: string, relFilePath: string) =>
     invokeOwned('fs:gitResetIndex', path, relFilePath),
-  gitResolveRef: (path: string, branch: string) =>
-    invokeOwned('fs:gitResolveRef', path, branch),
+  gitFacts: (path: string) => invokeOwned('fs:gitFacts', path),
   getCurrentBranch: (path: string) => invokeOwned('fs:getCurrentBranch', path),
   getGitConfig: (path: string, configPath: string) =>
     invokeOwned('fs:getGitConfig', path, configPath),
@@ -134,14 +135,21 @@ export const fsApi = {
     committerName: string,
     committerEmail: string,
   ) => invokeOwned('fs:gitCommit', dir, message, committerName, committerEmail),
-  pushRepo: (dir: string, username: string, password: string) =>
-    invokeOwned('fs:pushRepo', dir, username, password),
+  pushRepo: (
+    dir: string,
+    username: string,
+    password: string,
+    target: RemoteTarget,
+  ) => invokeOwned('fs:pushRepo', dir, username, password, target),
+  getRemoteTarget: (dir: string, action: RemoteAction, branch: string) =>
+    invokeOwned('fs:getRemoteTarget', dir, action, branch),
   fetchIncoming: (
     dir: string,
     branch: string,
     username: string,
     password: string,
-  ) => invokeOwned('fs:fetchIncoming', dir, branch, username, password),
+    target: RemoteTarget,
+  ) => invokeOwned('fs:fetchIncoming', dir, branch, username, password, target),
   applyIncoming: (
     dir: string,
     incoming: Incoming,
@@ -183,15 +191,17 @@ export const userSettingsApi = {
     ipcRenderer.invoke('userSettingsApi:setGitUserConfig', data),
   getGitUserConfig: () =>
     ipcRenderer.invoke('userSettingsApi:getGitUserConfig'),
-  loginSSO: (refresh?: boolean) =>
-    ipcRenderer.invoke('userSettingsApi:loginSSO', refresh),
+  loginSSO: (byItself?: boolean) =>
+    ipcRenderer.invoke('userSettingsApi:loginSSO', byItself),
+  renewSSO: () => ipcRenderer.invoke('userSettingsApi:renewSSO'),
   logoutSSO: () => ipcRenderer.invoke('userSettingsApi:logoutSSO'),
-  getGitCredentials: () =>
-    ipcRenderer.invoke('userSettingsApi:getGitCredentials'),
-  setGitCredentials: (creds: Credentials) =>
-    ipcRenderer.invoke('userSettingsApi:setGitCredentials', creds),
-  setSSOCredentials: (creds: Credentials) =>
-    ipcRenderer.invoke('userSettingsApi:setSSOCredentials', creds),
+  getGitAccounts: () => ipcRenderer.invoke('userSettingsApi:getGitAccounts'),
+  saveGitAccount: (account: GitAccount) =>
+    ipcRenderer.invoke('userSettingsApi:saveGitAccount', account),
+  bindGitAccount: (server: string) =>
+    ipcRenderer.invoke('userSettingsApi:bindGitAccount', server),
+  removeGitAccount: (origin: string | null) =>
+    ipcRenderer.invoke('userSettingsApi:removeGitAccount', origin),
   listCerts: () => ipcRenderer.invoke('userSettingsApi:listCerts'),
   addCert: (filename: string, contents: string) =>
     ipcRenderer.invoke('userSettingsApi:addCert', filename, contents),

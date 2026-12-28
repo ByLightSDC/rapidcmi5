@@ -5,6 +5,7 @@ import type http from 'isomorphic-git/http/web';
 import os from 'os';
 import path from 'path';
 import zlib from 'zlib';
+import type { RemoteTarget } from '@rapid-cmi5/react-editor/pull-rules';
 import { ElectronFsHandler } from './fileSystem';
 
 type Request = typeof http.request;
@@ -151,6 +152,7 @@ beforeEach(async () => {
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
   fs.rmSync(base, { recursive: true, force: true });
   handler = new ElectronFsHandler(false);
+  await handler.makeProjectsFolder();
   await handler.gitInitRepo(project, 'work');
   await handler.setGitConfig(project, 'user.name', author.name);
   await handler.setGitConfig(project, 'user.email', author.email);
@@ -932,6 +934,7 @@ describe('reverting a file on desktop', () => {
 
 describe('pulling on desktop', () => {
   const remote = path.join(mockUserData, 'remote');
+  const target = { url: 'https://fixture.test/course.git' };
   /** What the remote answers with instead of its content. */
   let httpStatus: number;
   const remoteGit = (...args: string[]) =>
@@ -982,7 +985,13 @@ describe('pulling on desktop', () => {
   };
 
   const pull = async (attemptMerge = false) => {
-    const incoming = await handler.fetchIncoming(project, 'work', '', '');
+    const incoming = await handler.fetchIncoming(
+      project,
+      'work',
+      '',
+      '',
+      target,
+    );
     return 'status' in incoming
       ? incoming
       : handler.applyIncoming(project, incoming, 'work', attemptMerge);
@@ -1000,7 +1009,283 @@ describe('pulling on desktop', () => {
     await git.addRemote({
       ...repo,
       remote: 'origin',
-      url: 'https://fixture.test/course.git',
+      url: target.url,
+    });
+  });
+
+  describe.each([
+    [
+      'push',
+      'git-receive-pack',
+      (to: RemoteTarget) => handler.pushRepo(project, 'ada', 'made-up', to),
+    ],
+    [
+      'fetch',
+      'git-upload-pack',
+      (to: RemoteTarget) =>
+        handler.fetchIncoming(project, 'work', 'ada', 'made-up', to),
+    ],
+  ])('the requests of a %s', (_name, service, send) => {
+    const signIn = `Basic ${Buffer.from('ada:made-up').toString('base64')}`;
+    const proxy = 'https://proxy.example.com';
+    let requests: { url: string; signIn?: string }[];
+
+    beforeEach(() => {
+      requests = [];
+      // It asks for a sign-in as a Git server does, and then refuses it.
+      mockRequest = async ({ url, method = 'GET', headers = {} }) => {
+        requests.push({ url, signIn: headers['Authorization'] });
+        return {
+          url,
+          method,
+          statusCode: headers['Authorization'] ? 403 : 401,
+          statusMessage: 'Answer',
+          headers: {},
+        };
+      };
+    });
+
+    const expectRequests = (address: string) => {
+      const url = `${address}/info/refs?service=${service}`;
+      expect(requests).toEqual([
+        { url, signIn: undefined },
+        { url, signIn },
+      ]);
+    };
+
+    it.each([
+      ['remote.origin.url', 'https://other.example.com/course.git'],
+      ['remote.origin.pushurl', 'https://other.example.com/course.git'],
+      ['http.corsProxy', proxy],
+    ])(
+      'keep to the given address when %s is another one',
+      async (setting, value) => {
+        await git.setConfig({ ...repo, path: setting, value });
+        await failureOf(() => send(target));
+        expectRequests(target.url);
+      },
+    );
+
+    it('go through the given proxy', async () => {
+      await failureOf(() => send({ ...target, proxy }));
+      expectRequests(`${proxy}/fixture.test/course.git`);
+    });
+
+    it.each([
+      ['no address', undefined],
+      ['an empty address', { url: '' }],
+      ['a proxy that is no text', { ...target, proxy: {} }],
+    ])('are not made with %s', async (_what, to) => {
+      const args = service.includes('receive')
+        ? [project, 'ada', 'made-up', to]
+        : [project, 'work', 'ada', 'made-up', to];
+      const call = service.includes('receive')
+        ? handler.pushRepo
+        : handler.fetchIncoming;
+      await expect(Reflect.apply(call, handler, args)).rejects.toThrow(
+        'The window sent a request that cannot be understood.',
+      );
+      expect(requests).toEqual([]);
+    });
+  });
+
+  describe('where a pull and a push go', () => {
+    const upstream = 'https://upstream.example.com/course.git';
+    const write = 'https://write.example.com/course.git';
+    const proxy = 'https://proxy.example.com';
+
+    beforeEach(async () => {
+      for (const [setting, value] of [
+        ['remote.origin.pushurl', write],
+        ['remote.upstream.url', upstream],
+        ['branch.work.remote', 'upstream'],
+        ['http.corsProxy', proxy],
+      ])
+        await git.setConfig({ ...repo, path: setting, value });
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it.each([450, 2_100])(
+      'is known after one read that takes %i ms',
+      async (delay) => {
+        let reads = 0;
+        const { readFile } = fs.promises;
+        jest
+          .spyOn(fs.promises, 'readFile')
+          .mockImplementation(async (...args) => {
+            if (args[0] === path.join(gitdir, 'config')) {
+              reads++;
+              await new Promise((resolve) => setTimeout(resolve, delay));
+            }
+            return Reflect.apply(readFile, fs.promises, args);
+          });
+
+        expect(await handler.getRemoteTarget(project, 'pull', 'work')).toEqual({
+          url: upstream,
+          proxy,
+        });
+        expect(reads).toBe(1);
+        expect(await handler.getRemoteTarget(project, 'push', 'work')).toEqual({
+          url: write,
+          proxy,
+        });
+        expect(reads).toBe(2);
+      },
+      15_000,
+    );
+
+    it('is not looked up for another action', async () => {
+      await expect(
+        Reflect.apply(handler.getRemoteTarget, handler, [
+          project,
+          'clone',
+          'work',
+        ]),
+      ).rejects.toThrow('The window sent a request that cannot be understood.');
+    });
+  });
+
+  it('gives the reason of the remote for a refused push', async () => {
+    await write(slide, savedText);
+    await handler.gitAdd(project, slide);
+    await commit();
+
+    expect(
+      await failureOf(() => handler.pushRepo(project, '', '', target)),
+    ).toMatchObject({
+      message: 'The remote refused the push: branch is currently checked out',
+    });
+  });
+
+  it.each([
+    [
+      'the reason of a hook',
+      'unpack ok',
+      'Changes to this branch need a review.',
+      'The remote refused the push: Changes to this branch need a review.',
+    ],
+    [
+      'a reason without its credentials',
+      'unpack ok',
+      'See https://ann:hidden@example.com/a?access_token=hidden with Bearer hidden',
+      'The remote refused the push: See https://example.com/a with Bearer [removed]',
+    ],
+    [
+      'no text of a failed unpack',
+      'unpack https://ann:hidden@example.com/a?access_token=hidden Bearer hidden',
+      '',
+      'The remote refused the push.',
+    ],
+  ])('shows %s', async (_name, unpack, reason, message) => {
+    await write(slide, savedText);
+    await handler.gitAdd(project, slide);
+    await commit();
+    const line = (text: string) =>
+      (Buffer.byteLength(text) + 4).toString(16).padStart(4, '0') + text;
+    const report = [unpack, ...(reason ? [`ng refs/heads/work ${reason}`] : [])]
+      .map((text) => line(`${text}\n`))
+      .join('');
+    const answer = Buffer.from(`${line(`\u0001${report}0000`)}0000`);
+    mockRequest = async (request) => {
+      const reply = await serveRemote(request);
+      return request.body
+        ? {
+            ...reply,
+            body: (async function* () {
+              yield new Uint8Array(answer);
+            })(),
+          }
+        : reply;
+    };
+
+    expect(
+      await failureOf(() => handler.pushRepo(project, '', '', target)),
+    ).toMatchObject({ message });
+  });
+
+  describe('making a copy in a new folder', () => {
+    const destination = path.join(base, 'localFileSystem', 'copy');
+    const clone = () =>
+      handler.cloneRepo(
+        '/localFileSystem/copy',
+        'https://example.com/project.git',
+        'work',
+        false,
+        '',
+        '',
+      );
+
+    const failures: [string, Request][] = [
+      [
+        'offline',
+        async () => {
+          throw new Error('Offline');
+        },
+      ],
+      [
+        'sign-in',
+        async ({ url }) => ({
+          url,
+          statusCode: 401,
+          statusMessage: 'Unauthorized',
+          headers: {},
+        }),
+      ],
+    ];
+    for (const [reason, request] of failures)
+      test(`can retry the same name after ${reason}`, async () => {
+        mockRequest = request;
+        await expect(clone()).rejects.toThrow();
+        expect(fs.existsSync(destination)).toBe(false);
+        mockRequest = serveRemote;
+        await clone();
+        expect(fs.readFileSync(path.join(destination, slide), 'utf8')).toBe(
+          'The first text',
+        );
+      });
+
+    for (const name of ['notes.md', '.git/notes', '.git/config'])
+      test(`keeps ${name} added or changed during the request`, async () => {
+        const file = path.join(destination, name);
+        mockRequest = async () => {
+          fs.writeFileSync(file, 'Keep this');
+          throw new Error('Offline');
+        };
+        await expect(clone()).rejects.toThrow(/Offline.*copy/);
+        expect(fs.readFileSync(file, 'utf8')).toBe('Keep this');
+      });
+
+    test('keeps the new folder and names it when checkout stops', async () => {
+      const allow = refuseWrites(
+        (file) =>
+          file.startsWith(destination + path.sep) &&
+          !file.startsWith(path.join(destination, '.git') + path.sep),
+      );
+      try {
+        await expect(clone()).rejects.toThrow(/"copy"/);
+        expect(fs.existsSync(path.join(destination, '.git', 'HEAD'))).toBe(
+          true,
+        );
+        expect(fs.readFileSync(inProject(slide), 'utf8')).toBe(
+          'The first text',
+        );
+      } finally {
+        allow();
+      }
+    });
+
+    test('reports the folder if cleanup is refused', async () => {
+      mockRequest = async () => {
+        throw new Error('Offline');
+      };
+      const allow = refuseRemoval(path.join(destination, '.git', 'HEAD'));
+      try {
+        await expect(clone()).rejects.toThrow(/Offline.*copy/);
+        expect(fs.existsSync(destination)).toBe(true);
+      } finally {
+        allow();
+      }
     });
   });
 
@@ -1329,8 +1614,8 @@ describe('pulling on desktop', () => {
   // The window is the only one that calls this, but its page shows content
   // from other people.
   it.each([
-    ['no branch', [project, undefined, '', '']],
-    ['a password that is no text', [project, 'work', '', {}]],
+    ['no branch', [project, undefined, '', '', target]],
+    ['a password that is no text', [project, 'work', '', {}, target]],
   ])('refuses to fetch with %s', async (_name, args) => {
     const request = jest.fn(serveRemote);
     mockRequest = request;
@@ -1359,7 +1644,13 @@ describe('pulling on desktop', () => {
   it('refuses what was saved between the fetch and the change', async () => {
     commitRemote(slide, 'remote');
     const before = await branchTip();
-    const incoming = await handler.fetchIncoming(project, 'work', '', '');
+    const incoming = await handler.fetchIncoming(
+      project,
+      'work',
+      '',
+      '',
+      target,
+    );
     if ('status' in incoming) throw new Error('Nothing was fetched');
     await write(slide, savedText);
 
@@ -1773,7 +2064,13 @@ describe('pulling on desktop', () => {
         ])('changes nothing when they take %s', async (_what, isThere) => {
           await prepare();
           commitRemoteFiles({ 'added.md': 'new', ...remoteFiles });
-          const incoming = await handler.fetchIncoming(project, 'work', '', '');
+          const incoming = await handler.fetchIncoming(
+            project,
+            'work',
+            '',
+            '',
+            target,
+          );
           if ('status' in incoming) throw new Error('Nothing was fetched');
           // The names of the objects that a merge makes change with the time of
           // the commits, so either every folder for them is there or none is.

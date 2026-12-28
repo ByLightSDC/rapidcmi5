@@ -205,17 +205,46 @@ describe('opening two courses', () => {
       content = text();
     });
 
-    // A slower response takes the author back to an earlier selection.
-    it.failing('keeps the last course selected', () => {
+    it('keeps the last course selected', () => {
       expect(selected).toBe('gamma');
     });
 
-    // The earlier course replaces the text just typed in the new one.
-    it.failing('keeps the latest slide text', () => {
+    it('keeps the latest slide text', () => {
       expect(content).toBe(draft);
     });
   });
+
+  it.each([
+    ['opens', 'another course was chosen', 'gamma'],
+    ['fails', 'another course was chosen', 'gamma'],
+    ['opens', 'a new course was created', 'delta'],
+    ['fails', 'a new course was created', 'delta'],
+  ])('ignores a course that %s after %s', async (outcome, _choice, name) => {
+    mount();
+    await ready('alpha');
+    const slow = pauseSlide('beta', 1);
+    const loading = git.handleLoadCourse('beta');
+    await act(() => slow.paused);
+    await act(() =>
+      name === 'delta' ? createDelta() : git.handleLoadCourse(name),
+    );
+    edit();
+    const before = editor();
+    // The course that was asked for first cannot be read any more.
+    if (outcome === 'fails') disk.rmSync(root + 'beta', { recursive: true });
+    await slow.resume(loading);
+    expect(git.currentCourse?.basePath).toBe(name);
+    expect(editor()).toEqual(before);
+  });
 });
+
+const createDelta = () =>
+  git.handleCreateCourse({
+    courseName: 'delta',
+    courseDescription: 'delta',
+    courseId: 'delta',
+    firstAuName: 'intro',
+  });
 
 // Startup builds the file tree after it has put the course in the editor.
 function pauseStartup() {

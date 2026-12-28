@@ -176,7 +176,12 @@ describe('the rail', () => {
       '99+',
     ],
     [{ kind: 'no-remote' }, 'Source Control, no remote', '!'],
-    [{ kind: 'unavailable' }, 'Source Control, status unavailable', '!'],
+    [
+      { kind: 'no-push-confirmed' },
+      'Source Control, no push confirmed yet',
+      '↑',
+    ],
+    [{ kind: 'unavailable' }, 'Source Control, status unavailable', '?'],
   ] as const)('says the Git state %j', (git, name, badge) => {
     render(<Subject git={git} />);
     expect(screen.getByRole('button', { name })).toHaveTextContent(badge);

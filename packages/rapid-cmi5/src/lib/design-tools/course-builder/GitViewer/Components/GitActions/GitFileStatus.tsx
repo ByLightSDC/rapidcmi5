@@ -290,7 +290,9 @@ export default function GitFileStatus({
                 <Typography variant="body2" color="text.secondary">
                   {gettingRepoStatus
                     ? 'Loading changes...'
-                    : 'No changes found'}
+                    : isStatusStale
+                      ? "Couldn't check for changes."
+                      : 'No changes found'}
                 </Typography>
               </TableCell>
             </TableRow>

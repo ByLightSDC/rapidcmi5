@@ -359,7 +359,7 @@ export const VideoDialog: React.FC = () => {
                     setTitle(selectionValue.replace(/\.[^/.]+$/, '')); // removes file extension
                   }
                 }}
-                infoText={`Specify URL or choose from uploaded files. Videos that appear here can be found in Course Files. Expand the lesson folder and look for 'Assets/Videos'.`}
+                infoText={`Specify URL or choose from uploaded files. Videos that appear here can be found in Project Files. Expand the lesson folder and look for 'Assets/Videos'.`}
               />
             </Stack>
           </Paper>

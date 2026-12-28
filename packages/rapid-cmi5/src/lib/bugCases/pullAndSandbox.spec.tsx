@@ -8,8 +8,17 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
-import type { CourseAU, CourseData } from '@rapid-cmi5/cmi5-build-common';
-import { commonAppReducer, commonAppTransReducer } from '@rapid-cmi5/ui';
+import {
+  type CourseAU,
+  type CourseData,
+  parseCourseDataYaml,
+} from '@rapid-cmi5/cmi5-build-common';
+import { ThemeProvider } from '@mui/material';
+import {
+  commonAppReducer,
+  commonAppTransReducer,
+  lightTheme,
+} from '@rapid-cmi5/ui';
 import { NotificationsProvider } from '@toolpad/core';
 import * as isomorphicGit from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
@@ -49,6 +58,7 @@ import {
   sandBoxName,
   saveRunningMessage,
   slideGoneMessage,
+  unsavedFileMessage,
   unsavedTextMessage,
 } from '../services/course/messages';
 import { createNewCourseFS } from '../services/course/useCourseOperationsUtils';
@@ -59,6 +69,9 @@ import { createNewFsInstance } from '../services/storage/gitFsInstance';
 import { projectsOn } from '../services/storage/test/browserProjects';
 import { GitContext, GitContextProvider } from '../state/session/GitContext';
 import { ElectronEventsBridge } from '../app/ElectronEventBridge';
+import { gitIndicator, Rail } from '../app/Rail';
+import { useFixtureHost } from '../app/test/hostFixture';
+import { availableTools } from '../app/workspaceTools';
 import PullForm from '../design-tools/course-builder/modals/git/PullForm';
 import { RC5Context, RC5ContextProvider } from '../state/course/RC5Context';
 import { gitPullModalId } from '../state/dialogs/constants';
@@ -76,9 +89,28 @@ import {
   unfinishedSaveMessage,
 } from '../state/session/constants';
 import { registerUnsavedText } from '../services/storage/unsavedText';
+import ViewFile from '../design-tools/course-builder/GitViewer/Components/SelectedRepo/ViewFile';
 
 jest.mock('../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
+}));
+
+jest.mock('monaco-editor', () => ({}));
+// The code editor cannot be drawn here, so a text field takes its place.
+jest.mock('@monaco-editor/react', () => ({
+  Editor: ({
+    value,
+    onChange,
+  }: {
+    value: string;
+    onChange: (text: string) => void;
+  }) => (
+    <textarea
+      aria-label="open file"
+      value={value}
+      onChange={({ target }) => onChange(target.value)}
+    />
+  ),
 }));
 
 // The author works in the real session on a folder in memory. The remote is a
@@ -89,6 +121,7 @@ let dir = getRepoPath(project);
 let gitdir = getGitDirectory(dir);
 const author = { name: 'Author', email: 'author@example.com' };
 const remoteUrl = 'https://fixture.test/course.git';
+const target = { url: remoteUrl };
 const slide = 'slide.md';
 const ownText = 'The text of the author';
 
@@ -276,6 +309,8 @@ beforeEach(() => {
     writable: true,
   });
   volume = new LinkVolume();
+  volume.mkdirSync('/localFileSystem');
+  volume.mkdirSync('/inBrowser');
   fs = createNewFsInstance(false);
   fs.fs = createFsFromVolume(volume);
   operations = new GitOperations(fs);
@@ -640,6 +675,7 @@ describe('pulling into a cloned project', () => {
                       repoPassword: 'b',
                       allowConflicts: false,
                     }}
+                    destination={{ id: new URL(remoteUrl).origin }}
                     modalObj={{ type: gitPullModalId } as never}
                     handleCloseModal={() => undefined}
                     handleModalAction={() => undefined}
@@ -834,7 +870,7 @@ describe('pulling into a cloned project', () => {
 
     beforeEach(async () => {
       commitRemote('.gitignore', 'build.log');
-      await operations.gitPull(project, 'work', '', '', false);
+      await operations.gitPull(project, 'work', '', '', false, target);
       commitRemote('build.log', 'remote');
       await fs.createFile(project, 'build.log', ownText);
       before = await branchTip();
@@ -1017,6 +1053,7 @@ describe.each([
     const inEditor = (
       <RC5ContextProvider>
         <Editor />
+        <ViewFile />
         <ElectronEventsBridge />
       </RC5ContextProvider>
     );
@@ -1192,6 +1229,28 @@ describe.each([
     expect(readProjectFile('course/RC5.yaml')).toContain('Remote title');
   });
 
+  it('checks what is pushed after the course was read again', async () => {
+    commitRemote(slides[0], incomingText);
+    const { gitFacts } = GitOperations.prototype;
+    const shown: unknown[] = [];
+    jest
+      .spyOn(GitOperations.prototype, 'gitFacts')
+      .mockImplementation(function (this: GitOperations, r) {
+        shown.push([openSlide().content, editor().isChangingFiles]);
+        return gitFacts.call(this, r);
+      });
+    const before = Date.now();
+
+    expect(await pull()).toBeNull();
+
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown).toEqual(shown.map(() => [incomingText, false]));
+    const { committed, pushed } = git.readProjectFacts();
+    expect(committed).toMatchObject({ value: remoteGit('rev-parse', 'work') });
+    expect(pushed).toMatchObject({ kind: 'known', value: true });
+    expect(pushed.kind === 'known' && pushed.at).toBeGreaterThanOrEqual(before);
+  });
+
   it('leaves the conflicts of a pull alone in a save', async () => {
     commitRemote(slides[0], incomingText);
     await run(() => commitOwn(slides[0], ownText));
@@ -1224,7 +1283,7 @@ describe.each([
     expect(openSlide().content).toBe(incomingText);
   });
 
-  it('shows the new text of the file that is open in Course Files', async () => {
+  it('shows the new text of the file that is open in Project Files', async () => {
     await run(() => git.handleNavToFile(slides[0]));
     commitRemote(slides[0], incomingText);
 
@@ -1301,11 +1360,6 @@ describe.each([
 
   it.each([
     ['is damaged', () => 'blocks: ['],
-    ['has no id', (file: string) => file.replace(/^courseId: .*$/m, '')],
-    [
-      'has an id without a value',
-      (file: string) => file.replace(/^courseId: .*$/m, 'courseId:'),
-    ],
     [
       'has a number as its id',
       (file: string) => file.replace(/^courseId: .*$/m, 'courseId: 1234'),
@@ -1337,6 +1391,46 @@ describe.each([
       await run(() => git.handleUpdateFile('course/RC5.yaml', courseFile));
       await run(() => git.handleLoadCourse('course'));
       expect(openSlide().content).toBe(incomingText);
+    },
+  );
+
+  it.each([
+    ['has no id', ''],
+    ['has an id without a value', 'courseId:'],
+    ['has an empty id', "courseId: ''"],
+    ['has an id of spaces', "courseId: '  '"],
+  ])(
+    'opens a pulled course that %s, and the first save gives it one',
+    async (_name, idLine) => {
+      const savedId = () =>
+        parseCourseDataYaml(String(readProjectFile('course/RC5.yaml')))
+          .courseId;
+      const incomingFile = String(readProjectFile('course/RC5.yaml')).replace(
+        `courseId: ${savedId()}`,
+        idLine,
+      );
+      expect(incomingFile).not.toBe(readProjectFile('course/RC5.yaml'));
+      commitRemote(slides[0], incomingText);
+      commitRemote('course/RC5.yaml', incomingFile);
+
+      expect(await pull()).toBeNull();
+      expect(editor().closedMessage).toBeUndefined();
+      expect(openSlide().content).toBe(incomingText);
+      expect(readProjectFile('course/RC5.yaml')).toBe(incomingFile);
+
+      const save = async (content: string) => {
+        const position = editor().currentSlideIndex;
+        await run(() =>
+          store.dispatch(saveSlideContent({ position, content })),
+        );
+        expect(await failureOf(() => lessons.saveCourseFile())).toBeNull();
+        expect(readProjectFile(slides[0])).toBe(content);
+      };
+      await save('first text');
+      const id = savedId();
+      expect(id).toMatch(/^\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+      await save('second text');
+      expect(savedId()).toBe(id);
     },
   );
 
@@ -1457,7 +1551,131 @@ describe.each([
     });
   });
 
-  it('refuses a change in Course Files while a reset replaces the files', async () => {
+  describe('when another course is changed while it is read', () => {
+    const other = () => slides[0].replace('course/', 'other/');
+    /** Every text of the other course that the Designer had, in order. */
+    let shown: unknown[];
+    let stopWatching: () => void;
+
+    beforeEach(() => {
+      shown = [];
+      stopWatching = store.subscribe(() => {
+        const { courseSource, isChangingFiles } = editor();
+        if (courseSource?.basePath !== 'other' || isChangingFiles) return;
+        const { content } = openSlide();
+        if (shown.at(-1) !== content) shown.push(content);
+      });
+    });
+    afterEach(() => stopWatching());
+
+    /** Opens the other course, and saves it with more text of the author. */
+    const openAndSave = async (text: string) => {
+      await run(() => git.handleLoadCourse('other'));
+      expect(selected()).toBe('other');
+      expect(shown).toEqual([text]);
+      expect(await editAndSave()).toBeNull();
+      expect(readProjectFile(other())).toBe(`${text}${added}`);
+    };
+
+    it('shows only the text of a save in Project Files', async () => {
+      const isDone = afterReading(other(), 'First', () =>
+        git.handleUpdateFile(other(), ownText),
+      );
+
+      await openAndSave(ownText);
+
+      expect(isDone()).toBe(true);
+    });
+
+    it('waits for a save in Project Files that is still being written', async () => {
+      const { promises } = fs.fs;
+      const { writeFile } = promises;
+      let write: () => void = () => undefined;
+      const written = new Promise<void>((resolve) => (write = resolve));
+      jest
+        .spyOn(promises, 'writeFile')
+        .mockImplementation(async (...args: Parameters<typeof writeFile>) => {
+          if (String(args[0]) === `${dir}/${other()}`) await written;
+          return Reflect.apply(writeFile, promises, args);
+        });
+      let saving: Promise<void> | undefined;
+      afterReading(other(), 'First', async () => {
+        saving = git.handleUpdateFile(other(), ownText);
+        // The read ends long before the write does.
+        setTimeout(write, 200);
+      });
+
+      await run(() => git.handleLoadCourse('other'));
+      await run(() => saving);
+
+      expect(saving).toBeDefined();
+      expect(readProjectFile(other())).toBe(ownText);
+      expect(shown).toEqual([ownText]);
+    });
+
+    it('waits for a save that starts while another one is being written', async () => {
+      const { promises } = fs.fs;
+      const { writeFile } = promises;
+      const release = new Map<string, () => void>();
+      jest
+        .spyOn(promises, 'writeFile')
+        .mockImplementation(async (...args: Parameters<typeof writeFile>) => {
+          if (String(args[0]) === `${dir}/${other()}`) {
+            await new Promise<void>((resolve) =>
+              release.set(String(args[1]), resolve),
+            );
+          }
+          return Reflect.apply(writeFile, promises, args);
+        });
+      const saves: Promise<void>[] = [];
+      const save = (text: string) =>
+        saves.push(git.handleUpdateFile(other(), text));
+      afterReading(other(), 'First', async () => {
+        save('Saved first');
+        setTimeout(() => {
+          save(ownText);
+          release.get('Saved first')?.();
+        }, 200);
+        // A read after the first save ends long before this write does.
+        setTimeout(() => release.get(ownText)?.(), 600);
+      });
+
+      await run(() => git.handleLoadCourse('other'));
+      await run(() => Promise.all(saves));
+
+      expect(saves).toHaveLength(2);
+      expect(readProjectFile(other())).toBe(ownText);
+      expect(shown).toEqual([ownText]);
+    });
+
+    it('shows only the text of a revert', async () => {
+      await run(() => fs.updateFile(project, other(), ownText));
+      const isDone = afterReading(other(), ownText, async () =>
+        git.handleRevertFile(other()),
+      );
+
+      await openAndSave('First');
+
+      expect(isDone()).toBe(true);
+    });
+
+    it('shows only the text of a pull', async () => {
+      commitRemote(other(), incomingText);
+      const isDone = afterReading(other(), 'First', () =>
+        git.handlePull({
+          repoUsername: '',
+          repoPassword: '',
+          allowConflicts: false,
+        }),
+      );
+
+      await openAndSave(incomingText);
+
+      expect(isDone()).toBe(true);
+    });
+  });
+
+  it('refuses a change in Project Files while a reset replaces the files', async () => {
     const target = await branchTip();
     await run(() => commitOwn(slides[0], ownText));
     await run(() => git.handleLoadCourse('course'));
@@ -1532,6 +1750,33 @@ describe.each([
 
       expect(readProjectFile(slides[0])).toBe(ownText);
     });
+  });
+
+  it.each([
+    ['a pull', () => pull()],
+    ['a revert', () => failureOf(async () => git.handleRevertFile(slides[1]))],
+    [
+      'a reset',
+      async () => {
+        const [, first] = await isomorphicGit.log({ ...repo(), depth: 2 });
+        return failureOf(() => git.handleGitCommitReset(first.oid));
+      },
+    ],
+  ])('stops %s while the open file has unsaved text', async (_action, act) => {
+    await run(() => git.handleNavToFile(slides[0]));
+    await run(() => fs.updateFile(project, slides[1], ownText));
+    const field = screen.getByLabelText('open file');
+    expect(field).toHaveProperty('value', 'First');
+    fireEvent.change(field, { target: { value: 'Typed in the file' } });
+    commitRemote(slides[0], incomingText);
+    const before = await branchTip();
+
+    expect(await act()).toEqual(new AuthorError(unsavedFileMessage));
+
+    expect(field).toHaveProperty('value', 'Typed in the file');
+    expect(await branchTip()).toBe(before);
+    expect(readProjectFile(slides[0])).toBe('First');
+    expect(readProjectFile(slides[1])).toBe(ownText);
   });
 
   describe('with text of the assistant that is not saved', () => {
@@ -1998,7 +2243,7 @@ describe.each([
     expect(message).toContain(
       'The check changed no file. Its reason: Invalid dircache magic file number',
     );
-    expect(message).toContain('in Course Files');
+    expect(message).toContain('in Project Files');
     expect(message).toContain('in Version Control');
     expect(message).not.toMatch(/delet|remov|reset|\.rapid-git|\/index/i);
 
@@ -2181,7 +2426,7 @@ describe('pulling in the browser', () => {
       for (const [file, text] of Object.entries(rules.shared ?? {}))
         commitRemote(file, text);
       if (rules.shared)
-        await operations.gitPull(project, 'work', '', '', false);
+        await operations.gitPull(project, 'work', '', '', false, target);
       remoteTip = remoteGit('rev-parse', 'HEAD');
       for (const [file, text] of Object.entries(rules.remote))
         remoteTip = commitRemote(file, text);
@@ -2196,7 +2441,7 @@ describe('pulling in the browser', () => {
       before = await branchTip();
       httpStatus = rules.httpStatus;
       outcome = await operations
-        .gitPull(project, 'work', '', '', rules.attemptMerge)
+        .gitPull(project, 'work', '', '', rules.attemptMerge, target)
         .catch((error: unknown) => error);
     });
 
@@ -2235,7 +2480,8 @@ it('brings a project without a commit to the commit of the remote', async () => 
     remote: 'origin',
     url: remoteUrl,
   });
-  const pullRemote = () => operations.gitPull(project, 'work', '', '', false);
+  const pullRemote = () =>
+    operations.gitPull(project, 'work', '', '', false, target);
 
   expect(await pullRemote()).toEqual({
     status: 'refused',
@@ -2271,7 +2517,9 @@ describe('finishing a merge', () => {
     await commitOwn(slide, ownText);
     own = await branchTip();
     merged = commitRemote(slide, 'The text of the remote');
-    expect(await operations.gitPull(project, 'work', '', '', true)).toEqual({
+    expect(
+      await operations.gitPull(project, 'work', '', '', true, target),
+    ).toEqual({
       status: 'conflicts',
       files: [slide],
     });
@@ -2288,14 +2536,18 @@ describe('finishing a merge', () => {
   it('keeps the other work of the remote', async () => {
     await finish();
     commitRemote('closing.md', 'The first text');
-    expect(await operations.gitPull(project, 'work', '', '', true)).toEqual({
+    expect(
+      await operations.gitPull(project, 'work', '', '', true, target),
+    ).toEqual({
       status: 'pulled',
     });
     commitRemote('added.md', 'added');
     commitRemote('closing.md', null);
     commitRemote(slide, 'The later text of the remote');
     await commitOwn(slide, 'The later text of the author');
-    expect(await operations.gitPull(project, 'work', '', '', true)).toEqual({
+    expect(
+      await operations.gitPull(project, 'work', '', '', true, target),
+    ).toEqual({
       status: 'conflicts',
       files: [slide],
     });
@@ -2529,7 +2781,7 @@ describe('opening a merge that an older version left at conflicts', () => {
     commitRemote(slide, 'The text of the remote\n');
     remoteTip = commitRemote(closing, 'The text of the remote\n');
     await operations
-      .gitPull(project, 'work', '', '', true)
+      .gitPull(project, 'work', '', '', true, target)
       .catch(() => undefined);
     // An older version left only this file, with the message of the merge.
     volume.rmSync(`${gitdir}/MERGE_HEAD`, { force: true });
@@ -2618,6 +2870,352 @@ it('offers the stashed files of a project whose history cannot be read', async (
   expect(git.stashFiles).toEqual([{ name: slide, status: 'modified' }]);
 });
 
+describe('what the Git view says about the remote', () => {
+  const tracking = `${gitdir}/refs/remotes/origin/work`;
+  const credentials = { repoUsername: '', repoPassword: '' };
+  const push = () =>
+    failureOf(() => git.handlePushRepo({ ...credentials, force: false }));
+  const pushButton = () =>
+    screen.getByRole('button', { name: 'Push to Remote' });
+  const emptyRemote = () => {
+    rmSync(remote, { recursive: true });
+    mkdirSync(remote);
+    remoteGit('init', '--bare', '-b', 'work');
+  };
+  const cloneProject = () =>
+    operations.cloneRepo(
+      project.repoName,
+      project.fileSystemType,
+      remoteUrl,
+      'work',
+      '',
+      '',
+      false,
+    );
+
+  /** The rail of the frame, with what it says about the open project. */
+  const ToolRail = () => (
+    <Rail
+      tools={availableTools(
+        ['source-control'],
+        useFixtureHost({ desktop: false }),
+      )}
+      isPressed={() => false}
+      onTool={() => undefined}
+      onSettings={() => undefined}
+      git={gitIndicator(useContext(GitContext))}
+      aiThinking={false}
+    />
+  );
+
+  /** Opens a project with one commit whose remote is new and empty. */
+  const openNewProject = async () => {
+    emptyRemote();
+    await operations.initGitRepo(project, 'work');
+    await operations.setGitConfig(project, {
+      authorName: author.name,
+      authorEmail: author.email,
+      remoteRepoUrl: remoteUrl,
+    });
+    await commitOwn(slide, ownText);
+    await openProject(
+      <ThemeProvider theme={lightTheme}>
+        <ToolRail />
+      </ThemeProvider>,
+    );
+  };
+  const expectNoPushConfirmed = () => {
+    expect(screen.queryByText(/Couldn't check Git status/)).toBeNull();
+    expect(screen.queryByLabelText(/status unavailable/)).toBeNull();
+    expect(screen.getByText('No push confirmed yet')).toBeTruthy();
+    expect(
+      screen.getByLabelText('Source Control, no push confirmed yet'),
+    ).toBeTruthy();
+    expect(pushButton()).toHaveProperty('disabled', false);
+    expect(git.readProjectFacts().unpushed).toMatchObject({
+      kind: 'unknown',
+      code: 'noPushConfirmed',
+      reason: 'No push of this branch has been confirmed yet.',
+    });
+  };
+
+  it('says that no push to a new remote is confirmed yet', async () => {
+    await openNewProject();
+
+    expectNoPushConfirmed();
+
+    expect(await push()).toBeNull();
+    expect(remoteGit('rev-parse', 'work')).toBe(await branchTip());
+    expect(git.noPushConfirmed).toBe(false);
+    expect(git.unpushedCommits).toBe(0);
+  });
+
+  it('claims no more than it knows when the reply to the first push is lost', async () => {
+    await openNewProject();
+    Object.defineProperty(globalThis, 'fetch', {
+      value: async (...args: Parameters<typeof serveRemote>) => {
+        const reply = await serveRemote(...args);
+        if (args[1]?.body) throw new TypeError('Failed to fetch');
+        return reply;
+      },
+      configurable: true,
+    });
+
+    expect(await push()).toMatchObject({
+      message: expect.stringContaining("Couldn't confirm the push"),
+    });
+    expect(remoteGit('rev-parse', 'work')).toBe(await branchTip());
+    expectNoPushConfirmed();
+    await run(() => git.handleReadStatus());
+    expectNoPushConfirmed();
+
+    Object.defineProperty(globalThis, 'fetch', {
+      value: serveRemote,
+      configurable: true,
+    });
+    expect(await push()).toBeNull();
+    expect(screen.queryByLabelText(/No push confirmed yet/i)).toBeNull();
+    expect(git.noPushConfirmed).toBe(false);
+    expect(git.unpushedCommits).toBe(0);
+  });
+
+  it('gives the reason of the remote for a refused push', async () => {
+    await cloneProject();
+    await commitOwn(slide, ownText);
+    await openProject();
+
+    expect(await push()).toMatchObject({
+      message: 'The remote refused the push: branch is currently checked out',
+    });
+    expect(git.unpushedCommits).toBe(1);
+  });
+
+  it.each([
+    [
+      'the reason of a hook',
+      'unpack ok',
+      'Changes to this branch need a review.',
+      'The remote refused the push: Changes to this branch need a review.',
+    ],
+    [
+      'a reason without its credentials',
+      'unpack ok',
+      'See https://ann:hidden@example.com/a?access_token=hidden with Bearer hidden',
+      'The remote refused the push: See https://example.com/a with Bearer [removed]',
+    ],
+    [
+      'no text of a failed unpack',
+      'unpack https://ann:hidden@example.com/a?access_token=hidden Bearer hidden',
+      '',
+      'The remote refused the push.',
+    ],
+  ])('shows %s', async (_name, unpack, reason, message) => {
+    await cloneProject();
+    await commitOwn(slide, ownText);
+    await openProject();
+    const line = (text: string) =>
+      (Buffer.byteLength(text) + 4).toString(16).padStart(4, '0') + text;
+    const report = [unpack, ...(reason ? [`ng refs/heads/work ${reason}`] : [])]
+      .map((text) => line(`${text}\n`))
+      .join('');
+    const answer = Buffer.from(`${line(`\u0001${report}0000`)}0000`);
+    Object.defineProperty(globalThis, 'fetch', {
+      value: async (...args: Parameters<typeof serveRemote>) => {
+        const reply = await serveRemote(...args);
+        return args[1]?.body
+          ? {
+              ...reply,
+              arrayBuffer: async () => Uint8Array.from(answer).buffer,
+            }
+          : reply;
+      },
+      configurable: true,
+    });
+
+    expect(await push()).toMatchObject({ message });
+  });
+
+  it('allows a push while the remote branch cannot be compared', async () => {
+    remoteGit('config', 'receive.denyCurrentBranch', 'ignore');
+    await cloneProject();
+    await commitOwn(slide, ownText);
+    volume.writeFileSync(tracking, 'broken');
+    await openProject();
+
+    expect(git.checkError).toMatch(/could not be read/);
+    expect(pushButton()).toHaveProperty('disabled', false);
+    expect(await push()).toBeNull();
+    expect(remoteGit('rev-parse', 'work')).toBe(await branchTip());
+    expect(git.unpushedCommits).toBe(0);
+  });
+
+  it('allows the next push after an accepted one could not be noted', async () => {
+    remoteGit('config', 'receive.denyCurrentBranch', 'ignore');
+    await cloneProject();
+    await commitOwn(slide, ownText);
+    await openProject();
+    const { promises } = fs.fs;
+    const { writeFile } = promises;
+    jest
+      .spyOn(promises, 'writeFile')
+      .mockImplementation(async (...args: Parameters<typeof writeFile>) => {
+        if (args[0] === tracking) throw new Error('Write denied');
+        return Reflect.apply(writeFile, promises, args);
+      });
+
+    expect(await push()).toBeNull();
+    expect(remoteGit('rev-parse', 'work')).toBe(await branchTip());
+    expect(pushButton()).toHaveProperty('disabled', true);
+
+    await commitOwn(slide, 'The next text');
+    await run(() => git.handleReadStatus());
+    expect(pushButton()).toHaveProperty('disabled', false);
+  });
+
+  it('does not call the project pushed after a pull from an emptied remote', async () => {
+    await cloneProject();
+    await openProject();
+    emptyRemote();
+
+    expect(await pull()).toBeNull();
+
+    expect(git.readProjectFacts().pushed).toMatchObject({ kind: 'unknown' });
+  });
+
+  it('does not take a pull as contact with a separate push address', async () => {
+    await cloneProject();
+    await openProject();
+    expect(await pull()).toBeNull();
+    expect(git.readProjectFacts().pushed).toMatchObject({ value: true });
+
+    await isomorphicGit.setConfig({
+      ...repo(),
+      path: 'remote.origin.pushurl',
+      value: 'https://fixture.test/review.git',
+    });
+    const expectUnknown = () => {
+      expect(git.readProjectFacts()).toMatchObject({
+        unpushed: { kind: 'unknown' },
+        pushed: { kind: 'unknown' },
+      });
+      expect(screen.queryByText(/Couldn't check Git status/)).toBeNull();
+      expect(pushButton()).toHaveProperty('disabled', false);
+    };
+    await run(() => git.handleReadStatus());
+    expectUnknown();
+    expect(await pull()).toBeNull();
+    expectUnknown();
+  });
+
+  it.each([
+    ['another address', 'https://fixture.test/other.git', null],
+    ['an unclear address', 'https://fixture.test/review.git?to=other', null],
+    ['a user name', 'https://author@fixture.test/review.git', 0],
+  ])(
+    'keeps a push as proof only for its own address: %s',
+    async (_name, value, count) => {
+      const setPushAddress = (address: string) =>
+        isomorphicGit.setConfig({
+          ...repo(),
+          path: 'remote.origin.pushurl',
+          value: address,
+        });
+      remoteGit('config', 'receive.denyCurrentBranch', 'ignore');
+      const before = remoteGit('rev-parse', 'work');
+      await cloneProject();
+      await setPushAddress('https://fixture.test/review.git');
+      await commitOwn(slide, ownText);
+      await openProject();
+      expect(await push()).toBeNull();
+      expect(remoteGit('rev-parse', 'work')).toBe(await branchTip());
+      expect(git.unpushedCommits).toBe(0);
+
+      // The address that a pull reads never got the commit.
+      remoteGit('update-ref', 'refs/heads/work', before);
+      await setPushAddress(value);
+      const expectCount = () => {
+        expect(git.unpushedCommits).toBe(count);
+        expect(git.readProjectFacts().pushed.kind).toBe(
+          count === null ? 'unknown' : 'known',
+        );
+        expect(pushButton()).toHaveProperty('disabled', count === 0);
+      };
+      await run(() => git.handleReadStatus());
+      expectCount();
+      expect(await pull()).toBeNull();
+      expectCount();
+    },
+  );
+
+  it('keeps the time of a fetch whose commits were not taken over', async () => {
+    await cloneProject();
+    await commitOwn(slide, ownText);
+    await openProject();
+    commitRemote('remote.md', 'remote');
+    const before = Date.now();
+
+    expect(await pull()).toMatchObject({
+      message: expect.stringContaining('nothing was pulled'),
+    });
+
+    const { pushed } = git.readProjectFacts();
+    expect(pushed).toMatchObject({ kind: 'known', value: false });
+    expect(pushed.kind === 'known' && pushed.at).toBeGreaterThanOrEqual(before);
+  });
+});
+
+it('keeps a folder in the way of the sandbox and names it', async () => {
+  jest.spyOn(BrowserStore, 'open').mockResolvedValue(projectsOn(() => fs.fs));
+  volume.mkdirSync('/inBrowser/Sandbox');
+  volume.writeFileSync('/inBrowser/Sandbox/lesson.md', 'Original');
+  const before = volume.toJSON();
+  openEditor();
+  expect(await failureOf(() => git.openSandbox())).toMatchObject({
+    message: expect.stringContaining('"Sandbox"'),
+  });
+  expect(volume.toJSON()).toEqual(before);
+});
+
+// An older version could leave its setup folder behind when it was stopped.
+const leftGitData = {
+  '.rapid-git/.gitignore': '*\n',
+  '.rapid-git/HEAD': 'ref: refs/heads/old\n',
+};
+it.each([
+  ['an empty one', {}],
+  ['one with only Git data', leftGitData],
+  ['one with half a course', { ...leftGitData, 'sandbox/RC5.yaml': 'Half' }],
+])(
+  'makes the sandbox beside a left setup folder: %s',
+  async (_which, content) => {
+    jest.spyOn(BrowserStore, 'open').mockResolvedValue(projectsOn(() => fs.fs));
+    const setup = '/inBrowser/.sandbox-setup';
+    volume.mkdirSync(setup);
+    volume.fromJSON(content, setup);
+    const left = volume.toJSON(setup);
+    openEditor();
+
+    await run(() => git.openSandbox());
+
+    const sandbox = {
+      repoName: sandBoxName,
+      fileSystemType: fsType.inBrowser,
+    };
+    const sandboxDir = getRepoPath(sandbox);
+    expect(await operations.getCurrentGitBranch(sandbox)).toBe('main');
+    expect(
+      volume.readFileSync(`${sandboxDir}/sandbox/RC5.yaml`, 'utf8'),
+    ).toContain('https://sandbox');
+    expect(volume.toJSON(setup)).toEqual(left);
+
+    volume.writeFileSync(`${sandboxDir}/notes.md`, 'My text');
+    await run(() => git.openSandbox());
+    expect(volume.readFileSync(`${sandboxDir}/notes.md`, 'utf8')).toBe(
+      'My text',
+    );
+  },
+);
+
 describe('a new sandbox', () => {
   const sandbox = { repoName: sandBoxName, fileSystemType: fsType.inBrowser };
   const sandboxDir = getRepoPath(sandbox);
@@ -2645,7 +3243,9 @@ describe('a new sandbox', () => {
     const commits = await operations.gitCommits(sandbox);
     expect(commits).toHaveLength(1);
     expect(commits[0].commit.parent).toEqual([]);
-    expect(await operations.getCommitsToPushCount(sandbox, 'main')).toBe(1);
+    expect((await operations.gitFacts(sandbox)).unpushed).toMatchObject({
+      value: 1,
+    });
   });
 
   it('makes the first commit under the name that the author fills in', async () => {

@@ -1,10 +1,20 @@
 export const sandBoxName = 'sandbox';
-/** The folder that holds the sandbox until all of it is there. */
+/**
+ * The folder in which older versions built the sandbox. One that was stopped
+ * can have left it behind, unfinished.
+ */
 export const sandBoxSetupName = '.sandbox-setup';
 export const courseNameInUseMessage =
   'This course name is already in use for this repository';
+export const courseTitleMissingMessage = 'The course needs a title.';
+export const nameInProjectMessage = (name: string) =>
+  `"${name}" already exists in this project. Choose another name.`;
+export const projectNotListedMessage =
+  'The project could not be read, so the course was not created. Try again.';
 export const repoNameInUseMessage =
-  'The directory name chosen is already in use.';
+  'The directory name chosen is already in use. If that folder holds a course without Git, create a project with another name, copy the course into it and open that project again.';
+export const sandboxBlockedMessage = (folder: string) =>
+  `The folder "${folder}" is in the way of the sandbox.`;
 export const courseDeletionRunningMessage =
   'A course is being deleted. Try again when this has finished.';
 export const saveRunningMessage =
@@ -15,6 +25,8 @@ export const filesChangingMessage =
   'Files of the project are being changed. Try again when this has finished.';
 export const unsavedTextMessage =
   'You have unsaved changes. Save or discard them in the Visual Designer, then try again.';
+export const unsavedFileMessage =
+  'The open file has unsaved changes. Save or discard them in Project Files, then try again.';
 export const slideGoneMessage =
   'The slide you were on is no longer in the course.';
 export const slideChangedMessage =
@@ -23,21 +35,23 @@ export const courseRemovedMessage = (name: string, other?: string) =>
   `The files of the course "${name}" are no longer in the project, so the course was closed.` +
   (other === undefined ? '' : ` The course "${other}" is open now.`);
 export const courseConflictsMessage = (name: string) =>
-  `The course "${name}" has merge conflicts, so it is closed for now. Fix its files in Course Files and stage them in Version Control. Then choose the course again in the Visual Designer.`;
+  `The course "${name}" has merge conflicts, so it is closed for now. Fix its files in Project Files and stage them in Version Control. Then choose the course again in the Visual Designer.`;
 export const courseUncheckedMessage = (name: string, reason: string) =>
-  `The app could not check the course "${name}" for merge conflicts, so it is closed for now. The check changed no file. Its reason: ${reason}. Look at the files of the course in Course Files and at the changes in Version Control. Then choose the course again in the Visual Designer.`;
+  `The app could not check the course "${name}" for merge conflicts, so it is closed for now. The check changed no file. Its reason: ${reason}. Look at the files of the course in Project Files and at the changes in Version Control. Then choose the course again in the Visual Designer.`;
 export const courseUnreadableMessage = (name: string) =>
-  `The course "${name}" could not be read, so it is closed for now. Check its files in Course Files, then choose the course again in the Visual Designer.`;
+  `The course "${name}" could not be read, so it is closed for now. Check its files in Project Files, then choose the course again in the Visual Designer.`;
+export const courseKeptOpenMessage = (name: string) =>
+  `The course "${name}" was not opened, because the course that is open has changes. Save or discard them, then choose "${name}" again.`;
 const copyThenDiscard =
   'so your changes cannot be saved now. Copy your new text, then discard your changes.';
 /** Why the course that is still in the editor cannot be saved, by what was found. */
 export const unsafeToSaveMessages = {
   conflicts: (name: string) =>
-    `The course "${name}" has merge conflicts, ${copyThenDiscard} After that, fix the files of the course in Course Files and stage them in Version Control.`,
+    `The course "${name}" has merge conflicts, ${copyThenDiscard} After that, fix the files of the course in Project Files and stage them in Version Control.`,
   unchecked: (name: string, reason: string) =>
-    `The app could not check the course "${name}" for merge conflicts, ${copyThenDiscard} The check changed no file. Its reason: ${reason}. After the discard, look at the files of the course in Course Files and at the changes in Version Control.`,
+    `The app could not check the course "${name}" for merge conflicts, ${copyThenDiscard} The check changed no file. Its reason: ${reason}. After the discard, look at the files of the course in Project Files and at the changes in Version Control.`,
   unreadable: (name: string) =>
-    `The course "${name}" could not be read, ${copyThenDiscard} After that, check the files of the course in Course Files.`,
+    `The course "${name}" could not be read, ${copyThenDiscard} After that, check the files of the course in Project Files.`,
 };
 export const outsideCourseMessage = (path: string) =>
   `This save was stopped because "${path}" is outside this course's folder. Copy your new text, then discard your changes.`;

@@ -15,6 +15,9 @@ import {
 
 import {
   applyIncoming,
+  readGitFacts,
+  pushBranch,
+  pushRefusal,
   commitStaged,
   fetchIncoming,
   findConflicts,
@@ -22,10 +25,15 @@ import {
   markUnmerged,
   markUnmergedFile,
   GitRefusedError,
+  makeGitProject,
   type MergeOutcome,
   type Incoming,
   type PullOutcome,
   readOpenMerge,
+  readRemoteTarget,
+  type RemoteAction,
+  type RemoteTarget,
+  requestOptions,
   stageTogether,
 } from '@rapid-cmi5/react-editor/pull-rules';
 import path, { join } from 'path';
@@ -72,6 +80,28 @@ const AuthenticationErrorMessage =
 const AuthorizationErrorMessage =
   'The credentials provided do not have proper access; authorization has failed. Please give the personal access token proper repository access.';
 const fsp = fs.promises;
+
+// Keep the full file identity when checking the entries of a failed clone.
+const projectDisk = {
+  lstat: (file: string) => fsp.lstat(file, { bigint: true }),
+  readFile: (file: string) => fsp.readFile(file),
+  readdir: async (folder: string) => {
+    try {
+      return await fsp.readdir(folder);
+    } catch (error) {
+      throw safeError('Could not list the project folders', error);
+    }
+  },
+  mkdir: async (folder: string) => {
+    try {
+      await fsp.mkdir(folder);
+    } catch (error) {
+      throw safeError('Could not create the project folder', error);
+    }
+  },
+  unlink: (file: string) => fsp.unlink(file),
+  rmdir: (folder: string) => fsp.rmdir(folder),
+};
 
 function toPosix(p: string) {
   return path.posix.normalize(p.replace(/\\/g, '/'));
@@ -242,6 +272,12 @@ const commitId = /^[0-9a-f]{40}$/;
 function assertTexts(...values: unknown[]) {
   if (!values.every((value) => typeof value === 'string'))
     throw new TypeError(notUnderstood);
+}
+
+/** Without an address, the Git library would take one from the project. */
+function assertTarget(target: RemoteTarget) {
+  assertTexts(target?.url, target?.proxy ?? '');
+  if (!target.url) throw new TypeError(notUnderstood);
 }
 
 async function clearDirectory(dir: string) {
@@ -854,20 +890,28 @@ export class ElectronFsHandler {
     );
   }
 
-  async gitInitRepo(p: string, defaultBranch: string) {
-    const fullPath = await this.getGitProjectPath(p);
-
-    await git.init({ fs: this.gitFs, dir: fullPath, defaultBranch });
+  private async newProjectPath(p: string) {
+    if (!p.startsWith('/' + projectsFolder + '/'))
+      throw new ProjectPathError('Choose a project folder name.');
+    const id = p.slice(projectsFolder.length + 2);
+    return (await this.getProjectLocation(id)).path;
   }
 
-  async gitResolveRef(p: string, branch: string) {
-    const fullPath = await this.getFullPath(p);
+  async gitInitRepo(p: string, defaultBranch: string) {
+    const fullPath = await this.newProjectPath(p);
 
-    return await git.resolveRef({
-      fs,
-      dir: fullPath,
-      ref: `refs/remotes/origin/${branch}`,
-    });
+    await makeGitProject(
+      projectDisk,
+      fullPath,
+      path.join(fullPath, '.git'),
+      this.gitFs,
+      (files) => git.init({ fs: files, dir: fullPath, defaultBranch }),
+    );
+  }
+
+  async gitFacts(p: string) {
+    assertTexts(p);
+    return readGitFacts(this.pullProject(await this.getGitProjectPath(p)));
   }
 
   async gitLog(p: string): Promise<any[]> {
@@ -887,18 +931,25 @@ export class ElectronFsHandler {
     username: string,
     password: string,
   ) {
-    const fullPath = await this.getGitProjectPath(p);
-    await withFirstReason(() =>
-      git.clone({
-        fs: this.getWorkingFs(fullPath, async () => branch, true),
-        http,
-        dir: fullPath,
-        url,
-        ref: branch,
-        depth: shallowClone ? 1 : undefined,
-        singleBranch: true,
-        onAuth: () => ({ username, password }),
-      }),
+    const fullPath = await this.newProjectPath(p);
+    await makeGitProject(
+      projectDisk,
+      fullPath,
+      path.join(fullPath, '.git'),
+      this.getWorkingFs(fullPath, async () => branch, true),
+      (files) =>
+        withFirstReason(() =>
+          git.clone({
+            fs: files,
+            http,
+            dir: fullPath,
+            url,
+            ref: branch,
+            depth: shallowClone ? 1 : undefined,
+            singleBranch: true,
+            onAuth: () => ({ username, password }),
+          }),
+        ),
     );
   }
 
@@ -916,14 +967,20 @@ export class ElectronFsHandler {
     });
   }
 
-  async pushRepo(p: string, username: string, password: string) {
+  async pushRepo(
+    p: string,
+    username: string,
+    password: string,
+    target: RemoteTarget,
+  ) {
+    assertTexts(p, username, password);
+    assertTarget(target);
     const fullPath = await this.getGitProjectPath(p);
 
     try {
-      await git.push({
-        fs: this.gitFs,
+      return await pushBranch(this.pullProject(fullPath), {
         http,
-        dir: fullPath,
+        ...requestOptions(target),
         onAuth: () => ({ username, password }),
       });
     } catch (error: any) {
@@ -940,7 +997,7 @@ export class ElectronFsHandler {
 
       if (error?.message === 'Failed to fetch') {
         throw Error(
-          'Push failed because it could not reach the remote URL. Please check that your network connection is stable and that the remote URL is correct.',
+          "Couldn't confirm the push. Check the network connection and the remote URL.",
         );
       }
 
@@ -952,8 +1009,26 @@ export class ElectronFsHandler {
         throw Error(AuthorizationErrorMessage);
       }
 
-      throw error;
+      if (error instanceof git.Errors.GitPushError)
+        throw Error(pushRefusal(error.data.result));
+      if (error instanceof GitRefusedError) throw error;
+      throw Error(
+        "Couldn't confirm the push. Check the network connection and the remote before trying again.",
+      );
     }
+  }
+
+  /** Reads from the project where an action on a branch goes. */
+  async getRemoteTarget(
+    p: string,
+    action: RemoteAction,
+    branch: string,
+  ): Promise<RemoteTarget | undefined> {
+    assertTexts(p, branch);
+    if (action !== 'pull' && action !== 'push')
+      throw new TypeError(notUnderstood);
+    const project = this.pullProject(await this.getFullPath(p));
+    return readRemoteTarget({ ...project, fs }, action, branch);
   }
 
   /** Brings the commits of the remote in, and changes no project files. */
@@ -962,8 +1037,10 @@ export class ElectronFsHandler {
     branch: string,
     username: string,
     password: string,
+    target: RemoteTarget,
   ): Promise<Incoming | PullOutcome> {
     assertTexts(p, branch, username, password);
+    assertTarget(target);
     const project = this.pullProject(await this.getGitProjectPath(p));
     const held = holdFetchedBranches(project.fs, project.gitdir);
     return withRefusingFolder(async () => {
@@ -971,6 +1048,7 @@ export class ElectronFsHandler {
         branch,
         username,
         password,
+        target,
       });
       await held.writeBranches();
       return incoming;

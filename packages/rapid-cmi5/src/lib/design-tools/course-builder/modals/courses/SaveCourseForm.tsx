@@ -22,6 +22,7 @@ import { SuperSaveFormType } from '../../../../state/dialogs/CourseBuilderApiTyp
 import {
   cacheWarning,
   saveCourseFileModalId,
+  unsavedFieldMessage,
 } from '../../../../state/dialogs/constants';
 import {
   currentRepoAccessObjectSel,
@@ -31,11 +32,14 @@ import { SavedCourseHiddenError } from '../../../../services/course/authorError'
 import { getFsInstance } from '../../../../services/storage/gitFsInstance';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { GitContext } from '../../../../state/session/GitContext';
+import { statusNotReadAfterSaveMessage } from '../../../../state/session/constants';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   errorMessage,
   StagingNotConfirmedError,
 } from '../../../../services/git/gitErrors';
+import type { Destination } from '../../../../services/git/destinations';
+import { useDestination } from '../../../../services/git/savedAccounts';
 import { RC5Context } from '../../../../state/course/RC5Context';
 import {
   courseOperations,
@@ -53,12 +57,15 @@ const leavingActions: unknown[] = [
 
 export function SaveCourseForm({
   defaultData,
+  destination: openedDestination,
   modalId = saveCourseFileModalId,
   modalObj,
   handleCloseModal,
   handleModalAction,
 }: {
   defaultData: SuperSaveFormType;
+  /** Where the project goes when the dialog is opened, once that is known. */
+  destination?: Destination;
   modalId?: string;
   modalObj: CommonAppModalState;
   handleCloseModal: () => void;
@@ -70,11 +77,11 @@ export function SaveCourseForm({
   ) => void;
 }) {
   const {
-    currentGitConfig,
     handleCommit,
     handlePushRepo,
     handleStageAll,
     isRepoConnectedToRemote,
+    checkError,
   } = useContext(GitContext);
   const {
     discardLessonChanges,
@@ -93,7 +100,24 @@ export function SaveCourseForm({
   const [superSaveData, setSuperData] =
     useState<SuperSaveFormType>(defaultData);
 
-  const [saveError, setSaveErrorMessage] = useState<string | null>(null);
+  const form = useRef<UseFormReturn>();
+  const { destinationNotice, runWithDestination } = useDestination(
+    openedDestination,
+    () => {
+      setSuperData((before) => ({
+        ...before,
+        push: { ...before.push, repoUsername: '', repoPassword: '' },
+      }));
+      // The form keeps its own values while it has an edit, and its next auto
+      // save would put the earlier sign-in back. Marked as an edit, so that the
+      // same sign-in counts as a new one when the author enters it again.
+      const edit = { shouldDirty: true };
+      form.current?.setValue('push.repoUsername', '', edit);
+      form.current?.setValue('push.repoPassword', '', edit);
+    },
+  );
+
+  const [saveError, setSaveError] = useState<[string, string?] | null>(null);
   const [saveProgressMessage, setSaveProgressMessage] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   // A save reports its files only once, so they are kept until they are staged.
@@ -109,6 +133,7 @@ export function SaveCourseForm({
     filesToStage.current = [];
     canCloseCourse.current = false;
     hadChangeList.current = false;
+    setSaveError(null);
   }, [isOpen]);
 
   const handleFormChanges = (data: SuperSaveFormType) => {
@@ -141,18 +166,18 @@ export function SaveCourseForm({
   };
 
   const handleSaveFileActions = async (whichButton: number) => {
+    if (isSaving) return;
+    setSaveError(null);
     let shouldStay = false;
-    setIsSaving(false);
     if (whichButton === 0) {
       setIsSaving(true);
       try {
         await discardLessonChanges(canCloseCourse.current);
-        setSaveErrorMessage(null);
       } catch (e) {
         canCloseCourse.current = e instanceof SavedCourseHiddenError;
-        setSaveErrorMessage(
+        setSaveError([
           e instanceof Error ? e.message : 'Unable to discard the changes.',
-        );
+        ]);
         return;
       } finally {
         setIsSaving(false);
@@ -162,21 +187,13 @@ export function SaveCourseForm({
       handleCloseModal();
       return;
     } else if (whichButton === 2) {
-      console.time('saveCourseFile');
       setIsSaving(true);
-
+      const commit = superSaveData.shouldAutoCommit;
+      const push = superSaveData.shouldAutoPush && isRepoConnectedToRemote;
+      let step: 'save' | 'stage' | 'commit' | 'push' = 'save';
       let successMessage = 'Files Saved Locally';
-      if (
-        isRepoConnectedToRemote &&
-        superSaveData.shouldAutoCommit &&
-        superSaveData.shouldAutoPush
-      ) {
-        successMessage = 'Files Saved & Pushed to Remote';
-      } else if (isRepoConnectedToRemote && superSaveData.shouldAutoPush) {
-        successMessage = 'Files Saved & Pushed to Remote';
-      } else if (superSaveData.shouldAutoCommit) {
-        successMessage = 'Files Saved & Committed Locally';
-      }
+      // The steps after which the Git status could not be read.
+      const unreadAfter = new Set<string>();
       // The save clears the list of changed slides that this message needs.
       const unsavedPartMessage = getUnsavedPartMessage();
       try {
@@ -184,10 +201,10 @@ export function SaveCourseForm({
         const browserProject =
           !fs.isElectron && repo?.fileSystemType === fsType.inBrowser;
         if (browserProject) await waitFor(fs.runningSaves);
-        setSaveProgressMessage('Saving Course Files...');
+        setSaveProgressMessage('Saving Project Files...');
 
         const changedFiles = await saveCourseFile();
-        console.timeEnd('saveCourseFile');
+        step = 'stage';
 
         setSaveProgressMessage('Staging Files...');
         filesToStage.current = [
@@ -213,44 +230,80 @@ export function SaveCourseForm({
         }
         filesToStage.current = [];
 
-        //Commit
-        if (superSaveData.shouldAutoCommit) {
+        if (commit) {
+          step = 'commit';
           setSaveProgressMessage('Committing Changes...');
-          const { commit } = superSaveData;
+          const { commit: commitForm } = superSaveData;
           await handleCommit(
-            commit.commitMessage || hadChangeList.current
-              ? commit
-              : { ...commit, commitMessage: 'Save course' },
+            commitForm.commitMessage || hadChangeList.current
+              ? commitForm
+              : { ...commitForm, commitMessage: 'Save course' },
+            () => unreadAfter.add('commit'),
           );
+          successMessage = 'Files Saved & Committed Locally';
         }
 
-        //Push
-        if (superSaveData.shouldAutoPush && isRepoConnectedToRemote) {
+        if (push) {
+          step = 'push';
           setSaveProgressMessage('Pushing to Remote...');
           // Never log superSaveData.push: it carries the git password/token
-          await handlePushRepo(superSaveData.push);
+          await runWithDestination((destination) =>
+            handlePushRepo({ ...superSaveData.push, destination }, () =>
+              unreadAfter.add('push'),
+            ),
+          );
+          successMessage = commit
+            ? 'Files Saved, Committed & Pushed to Remote'
+            : 'Files Saved Locally. Only earlier commits were pushed. These edits are not committed';
         }
-
-        setIsSaving(false);
       } catch (e) {
-        setSaveErrorMessage(
-          e instanceof Error ? e.message : 'Unable to save course files.',
+        const description = {
+          save: "Couldn't confirm the save.",
+          stage: '',
+          commit:
+            "Your files are saved and staged. Couldn't confirm the commit.",
+          push: commit
+            ? 'Your files are saved and committed locally.'
+            : 'Your files are saved locally and were not committed.',
+        }[step];
+        const message = errorMessage(
+          e,
+          'The operation could not be completed.',
         );
-        setIsSaving(false);
+        const detail = [
+          description,
+          step === 'push' &&
+            !/push/i.test(message) &&
+            'Push was not confirmed.',
+          (step === 'save' || step === 'stage') &&
+            commit &&
+            'Commit did not run.',
+          step !== 'push' && push && 'Push did not run.',
+          unreadAfter.size > 0 && statusNotReadAfterSaveMessage,
+          step !== 'save' && unsavedPartMessage,
+        ]
+          .filter(Boolean)
+          .join(' ');
+        // A staging refusal already states what was saved.
+        setSaveError(step === 'stage' ? [message, detail] : [detail, message]);
         return;
+      } finally {
+        setIsSaving(false);
       }
       // The field closes with the slide, and its text would go with it.
       shouldStay =
         leavingActions.includes(modalObj.meta?.notify) && hasUnsavedField();
       const warning = [
+        // A later step that read the status makes an earlier failure obsolete.
+        unreadAfter.has(step) && statusNotReadAfterSaveMessage,
         unsavedPartMessage,
-        shouldStay && 'A field on the slide has a change that is not saved.',
+        shouldStay && unsavedFieldMessage,
       ]
         .filter(Boolean)
         .join(' ');
       displayToaster({
         message: warning ? `${successMessage}. ${warning}` : successMessage,
-        severity: warning ? 'warning' : 'success',
+        severity: warning || (push && !commit) ? 'warning' : 'success',
       });
     }
 
@@ -271,6 +324,7 @@ export function SaveCourseForm({
     formMethods: UseFormReturn,
     formState: FormStateType,
   ): JSX.Element => {
+    form.current = formMethods;
     const { control, getValues, watch } = formMethods;
     const { errors } = formState;
 
@@ -343,7 +397,7 @@ export function SaveCourseForm({
                   <>
                     Push commits to the linked remote repository
                     <br />
-                    <i>{currentGitConfig.remoteRepoUrl}</i>
+                    <i>{destinationNotice}</i>
                   </>
                 }
               />
@@ -399,16 +453,25 @@ export function SaveCourseForm({
           </Grid>
         )}
 
+        {isRepoConnectedToRemote === null && checkError && (
+          <Grid size={12}>
+            <Alert severity="warning" role="status">
+              Couldn't check the remote settings. This save will stay local.
+            </Alert>
+          </Grid>
+        )}
+
         {saveError && (
           <Grid size={12}>
             <Alert
               onClose={() => {
-                setSaveErrorMessage(null);
+                setSaveError(null);
                 setSaveProgressMessage('');
               }}
               severity="error"
             >
-              {saveError}
+              <div>{saveError[0]} </div>
+              {saveError[1] && <div>{saveError[1]}</div>}
             </Alert>
           </Grid>
         )}
@@ -437,7 +500,7 @@ export function SaveCourseForm({
           formTitle={modalObj?.meta?.title || 'Save Changes?'}
           formWidth="100%"
           getFormFields={getFormFields}
-          instructions=""
+          instructions={destinationNotice}
           isOverrideSubmitting={isSaving}
           savingButtonText={saveProgressMessage}
           submitButtonText="Save"

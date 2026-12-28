@@ -1,4 +1,4 @@
-import { Credentials, GitUserConfig } from '@rapid-cmi5/cmi5-build-common';
+import type { Credentials, GitUserConfig } from '@rapid-cmi5/cmi5-build-common';
 import {
   backupText,
   RapidCmi5,
@@ -10,6 +10,7 @@ import {
   appHeaderVisible,
   breadCrumbVisible,
   themeColor,
+  useToaster,
 } from '@rapid-cmi5/ui';
 import { useContext, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
@@ -18,14 +19,16 @@ import { AuthContext } from './contexts/AuthContext';
 import { detectIsElectron } from './utils/appType';
 import { useAppUi } from './contexts/AppUiContext';
 import { SettingsDialog } from './settings/SettingsDialog';
+import { reasonOf } from './settings/settingsChecks';
 import { useAppearance } from './styles/ShellThemeProvider';
 
 export function RapidCmi5Wrapper() {
   const isElectron = detectIsElectron();
 
   const { token, parsedUserToken } = useContext(AuthContext);
-  const { gitUser, gitCredentials, ssoConfig, setGitCredentials, setGitUser } =
+  const { gitUser, gitAccounts, ssoConfig, setGitUser, reads } =
     useContext(UserConfigContext);
+  const displayToaster = useToaster();
   const {
     openAiPanel,
     aiThinking,
@@ -52,31 +55,51 @@ export function RapidCmi5Wrapper() {
     }),
     [],
   );
+
   const [project, setProject] = useState<OpenProject | null>(null);
   const [editorActions, setEditorActions] = useState<EditorActions | null>(
     null,
   );
 
-  const quizBankURL = ssoConfig?.quizBankApiUrl;
-  const rangeURL = ssoConfig?.rangeRestApiUrl;
+  const quizBankURL = ssoConfig.quizBankApiUrl;
+  const rangeURL = ssoConfig.rangeRestApiUrl;
 
-  const handleOverrideGlobalGitConfig = (
+  const signInName = parsedUserToken?.name?.toLowerCase();
+  const signInEmail = parsedUserToken?.email?.toLowerCase();
+
+  /**
+   * Keeps the first author that a new or cloned project gets, and no later one.
+   * This default outlives the sign-in, so it takes only the fields that the
+   * author typed and not what a sign-in filled in.
+   */
+  const handleOverrideGlobalGitConfig = async (
     config?: GitUserConfig,
-    creds?: Credentials,
+    _creds?: Credentials,
+    typedFields: (keyof GitUserConfig)[] = [],
   ) => {
-    if (config) {
-      setGitUser(config);
-    }
-    if (setGitCredentials && creds) {
-      setGitCredentials(creds);
+    // The shown name can come from the sign-in, so the saved one decides.
+    const hasSavedAuthor = !!(gitUser.authorName || gitUser.authorEmail);
+    if (!config || hasSavedAuthor || reads.gitUser.state !== 'loaded') return;
+    const typed = (field: keyof GitUserConfig) =>
+      typedFields.includes(field) ? config[field] : '';
+    const author = {
+      authorName: typed('authorName'),
+      authorEmail: typed('authorEmail'),
+    };
+    if (!author.authorName && !author.authorEmail) return;
+    try {
+      await setGitUser(author);
+    } catch (error) {
+      displayToaster({
+        message: `Your project is ready, but its author was not saved for the next one. ${reasonOf(error)}`,
+        severity: 'error',
+      });
     }
   };
 
   // Git global config overrides the keycloak name and email
-  const userFullName =
-    gitUser?.authorName || parsedUserToken?.name?.toLowerCase() || '';
-  const userEmail =
-    gitUser?.authorEmail || parsedUserToken?.email?.toLowerCase() || '';
+  const userFullName = gitUser.authorName || signInName || '';
+  const userEmail = gitUser.authorEmail || signInEmail || '';
 
   return (
     <>
@@ -86,8 +109,8 @@ export function RapidCmi5Wrapper() {
           token,
           userEmail: userEmail,
           userName: userFullName,
-          gitCredentials,
-          apiUser: parsedUserToken?.email?.toLowerCase(),
+          gitAccounts: gitAccounts.accounts,
+          apiUser: signInEmail,
         }}
         downloadCmi5Player={async () => {
           const response = await fetch('/assets/cc-cmi5-player.zip');

@@ -33,6 +33,7 @@ import {
   editingAreaMinWidth,
   sidePanelDefaultShare,
   sidePanelMinWidth,
+  ShowEditorContext,
   srOnly,
   useRailHidden,
   type ControlId,
@@ -91,7 +92,8 @@ export interface WorkspaceFrameProps {
 
 type FocusRequest =
   | { to: 'heading'; tool: PanelTool }
-  | { to: 'control'; tool: PanelTool };
+  | { to: 'control'; tool: PanelTool }
+  | { to: 'editor' };
 
 const editorId = 'workspace-editor';
 
@@ -170,6 +172,18 @@ export function WorkspaceFrame({
     if (fits) onHidePanel();
   };
 
+  const raisedNow = useRef(raised);
+  useLayoutEffect(() => {
+    raisedNow.current = raised;
+  });
+  // The editing area takes focus, as it does when a slide opens in it.
+  const showEditor = useCallback(() => {
+    if (!raisedNow.current) return;
+    focusRequest.current = { to: 'editor' };
+    focusedRegion.current = null;
+    setRaisedTool(null);
+  }, []);
+
   const isPressed = (id: WorkspaceToolId) => {
     if (id === 'ai') return ai.open;
     if (id === 'terminal') return terminal.open;
@@ -192,6 +206,9 @@ export function WorkspaceFrame({
     if (request.to === 'heading') {
       if (!panelVisible || activeTool !== request.tool) return;
       headingRef.current?.focus();
+    } else if (request.to === 'editor') {
+      if (panelVisible) return;
+      document.getElementById(editorId)?.focus();
     } else {
       if (panelVisible) return;
       controlOf(request.tool)?.focus();
@@ -535,7 +552,9 @@ export function WorkspaceFrame({
                   />
                 </Box>
                 <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
-                  {panel}
+                  <ShowEditorContext.Provider value={showEditor}>
+                    {panel}
+                  </ShowEditorContext.Provider>
                 </Box>
               </Box>
             </Panel>
@@ -555,6 +574,7 @@ export function WorkspaceFrame({
             <Panel id="workspace-editing-area" order={2}>
               <Box
                 id={editorId}
+                data-skip-target
                 role="region"
                 aria-label="Editor"
                 tabIndex={-1}
@@ -563,6 +583,9 @@ export function WorkspaceFrame({
                 sx={{
                   height: '100%',
                   overflow: 'auto',
+                  // The drawers of the editor have a high layer of their own, which
+                  // must stay below the menus, dialogs and side panel.
+                  isolation: 'isolate',
                   outlineOffset: 'calc(-1 * var(--rc-focus-width))',
                   '&:focus-visible': {
                     outline: 'var(--rc-focus-width) solid var(--rc-focus)',

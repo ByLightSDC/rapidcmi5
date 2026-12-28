@@ -3,8 +3,9 @@
  * When using via an npm package this is very important.
  */
 import {
-  GitUserConfig,
   Credentials,
+  GitAccount,
+  GitUserConfig,
   ScenarioApi,
 } from '@rapid-cmi5/cmi5-build-common';
 
@@ -20,6 +21,9 @@ export type UserAuth = {
   token?: string;
   userName: string;
   userEmail: string;
+  /** Saved Git sign-ins. Each is filled in only for a remote on its origin. */
+  gitAccounts?: GitAccount[];
+  /** @deprecated It names no server, so it is not used. Pass `gitAccounts`. */
   gitCredentials?: Credentials;
   apiUser?: string;
 };
@@ -30,9 +34,16 @@ export interface RapidCmi5Opts {
   userAuth?: UserAuth;
   downloadCmi5Player?: () => Promise<Pick<Response, 'blob'>>;
   fetchScenario?: (uuid: string) => Promise<ScenarioApi>;
+  /**
+   * Gets the commit author of a project that was just created or cloned.
+   * `typedFields` names the parts that the person typed. The others are what the
+   * form proposed. The editor never passes the second value, which hosts may
+   * still name.
+   */
   handleOverrideGlobalGitConfig?: (
     config?: GitUserConfig,
     creds?: Credentials,
+    typedFields?: (keyof GitUserConfig)[],
   ) => void;
   apiUrls?: ApiUrls;
   onAiClick?: (mode: AiPanelMode) => void;

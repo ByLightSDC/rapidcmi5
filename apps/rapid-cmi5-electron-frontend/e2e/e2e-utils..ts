@@ -1,5 +1,6 @@
-import { expect, Locator, Page } from '@playwright/test';
+import { ElectronApplication, expect, Locator, Page } from '@playwright/test';
 import { join } from 'path-browserify';
+import { showTool } from './screens';
 export const PUBLIC_TEST_REPO =
   'https://github.com/aaiirr123/rapid-cmi5-test-course.git';
 
@@ -24,6 +25,24 @@ export function electronTestEnv(): Record<string, string> {
   return env;
 }
 
+// Electron handles this dialog itself. Playwright would otherwise try to
+// answer it again after the native question has closed.
+export function observeUnload(app: ElectronApplication) {
+  app.context().on('dialog', (dialog) => {
+    expect(dialog.type()).toBe('beforeunload');
+  });
+}
+
+// A case can end with edits still in its disposable project. Answer the
+// native question only during teardown so that Quit can finish unattended.
+export async function closeTestApp(app: ElectronApplication) {
+  observeUnload(app);
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBoxSync = () => 1;
+  });
+  await app.close();
+}
+
 // Playwright loads a script into every Electron app it launches that adds the
 // Chromium switch keeping passwords in plain text, so safe storage would never
 // try the keyring. A second script, loaded after it, removes that switch again.
@@ -42,11 +61,11 @@ export function electronTestArgs(): string[] {
 // ============================================================================
 
 export async function navigateToCodeEditor(window: Page): Promise<void> {
-  await window.getByTestId('code-editor-button').click();
+  await showTool(window, 'files');
 }
 
 export async function navigateToGitEditor(window: Page): Promise<void> {
-  await window.getByTestId('git-editor-button').click();
+  await showTool(window, 'git');
 }
 
 // ============================================================================
@@ -240,7 +259,9 @@ export const createCourse = async (
   const submitButton = window.getByTestId('submit-button');
   await expect(submitButton).toBeEnabled();
   await submitButton.click();
-  await waitForModalToClose(window);
+  // The dialog stays open until the new course is written and staged, which
+  // can take more than five seconds on a busy machine.
+  await expect(modal).toBeHidden({ timeout: 30_000 });
 
   // The Course Directory lists the new course. Its selected value is not read
   // here, because it stays blank after a course is made in a new project. The

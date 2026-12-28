@@ -63,7 +63,6 @@ import {
   ImageLabelDirectiveDescriptor,
   GridContainerDirectiveDescriptor,
   GridCellDirectiveDescriptor,
-  appHeaderVisible,
   ImageTextDirectiveDescriptor,
   generateLessonThemeStyleTag,
   StepsDirectiveDescriptor,
@@ -140,12 +139,6 @@ const authorEvents = [
   'drop',
 ];
 
-/** The height that is left below the app header and the editor toolbar. */
-const useEditorHeight = () => {
-  const isAppHeaderShowing = useSelector(appHeaderVisible);
-  return `calc(100vh - ${(isAppHeaderShowing ? 40 : 0) + 87}px)`;
-};
-
 /**
  * The editor of the open slide. It only exists while a course is open, because
  * its effects register the text editor and expect it to be there. Without that
@@ -164,7 +157,6 @@ function SlideEditor() {
   const [mdxTheme, setMdxTheme] = useState(
     `${themeMode}-theme ${themeMode}-editor nested-editable-${themeMode}`,
   );
-  const editorHeight = useEditorHeight();
   const content = useSelector(displayData); //CAREFUL here, retrieving from context causes inf rendering loop
   const currentAuPathSel = useSelector(currentAuPath);
   const currentRepoAccessObject = useSelector(currentRepoAccessObjectSel);
@@ -911,7 +903,7 @@ function SlideEditor() {
     // Visual editor will be able to access Images and Assets from the file system
     <Box
       className={themeClass}
-      sx={{ height: editorHeight }}
+      sx={{ height: '100%' }}
       ref={editorContainerRef}
     >
       {currentCourseTheme && <style>{lessonStyleCss}</style>}
@@ -947,13 +939,12 @@ function SlideEditor() {
 function RC5VisualEditor() {
   const { currentCourse } = useContext(GitContext);
   const hiddenMessage = useSelector(courseHiddenMessage);
-  const editorHeight = useEditorHeight();
 
   if (currentCourse && !hiddenMessage) return <SlideEditor />;
   return (
     <Box
       sx={{
-        height: editorHeight,
+        height: '100%',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',

@@ -5,11 +5,11 @@ import { expect, Page } from '@playwright/test';
 // ============================================================================
 
 export async function navigateToCodeEditor(window: Page): Promise<void> {
-  await window.getByTestId('code-editor-button').click();
+  await window.getByRole('button', { name: 'Project Files' }).click();
 }
 
 export async function navigateToGitEditor(window: Page): Promise<void> {
-  await window.getByTestId('git-editor-button').click();
+  await window.getByRole('button', { name: 'Source Control' }).click();
 }
 
 // ============================================================================

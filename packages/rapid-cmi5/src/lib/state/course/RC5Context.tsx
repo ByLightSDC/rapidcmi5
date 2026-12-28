@@ -17,6 +17,7 @@ import { GitContext } from '../session/GitContext';
 import { courseNotReadMessage } from '../session/constants';
 import { AuthorError } from '../../services/course/authorError';
 import { assertCourseCanBeEdited } from '../../services/course/exclusiveSave';
+import { useAskBeforeUnload } from '../../services/storage/useAskBeforeUnload';
 import { registerUnsavedText } from '../../services/storage/unsavedText';
 
 import {
@@ -33,7 +34,6 @@ import {
   Operation,
   CourseAU,
   Rc5Theme,
-  CourseData,
   SlideType,
 } from '@rapid-cmi5/cmi5-build-common';
 import {
@@ -67,6 +67,7 @@ import {
   openSlide,
 } from '../store/courseBuilderReducer';
 import type { RootState } from '../store/store';
+import { newCourseId } from '../../shared/courseId';
 
 interface tProviderProps {
   isEnabled?: boolean;
@@ -192,6 +193,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     handleRenameCourse,
     storageEnd,
   } = useContext(GitContext);
+  useAskBeforeUnload(useSelector(isDisplayDirty));
   const currentSlideIndex = useSelector(currentSlideNum);
   const courseData = useSelector(courseDataCache);
   const currentAuIndex = useSelector(currentAu);
@@ -646,15 +648,6 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     return true;
   };
 
-  const containsUuid = (str: string): boolean => {
-    const lastSegment = str.split('/').pop() ?? '';
-
-    const uuidRegex =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-    return uuidRegex.test(lastSegment);
-  };
-
   /**
    * Whether the author typed text that a save of the stored course leaves out.
    * The text editor can spell a slide differently without an edit, so another
@@ -670,15 +663,17 @@ export const RC5ContextProvider = (props: tProviderProps) => {
   };
 
   const onSaveCourseFile = async () => {
-    // correct old courses without uuid
-    const newCourseData: CourseData = {
-      ...courseData,
-    };
-    if (!containsUuid(courseData.courseId)) {
-      newCourseData.courseId = `${courseData.courseId ?? ''}/${crypto.randomUUID()}`;
-    }
-
-    return await syncCurrentCourseWithGit(newCourseData, hasTypedText);
+    // The rendered course can be older than the last save, which can have
+    // given the course its id.
+    const { courseData } = store.getState().courseBuilder;
+    // A learning platform can take a course with another id for a new course,
+    // so an id is never changed. Only a missing or empty one is replaced.
+    return await syncCurrentCourseWithGit(
+      courseData.courseId?.trim()
+        ? courseData
+        : { ...courseData, courseId: newCourseId('') },
+      hasTypedText,
+    );
   };
 
   //#region Message Bus

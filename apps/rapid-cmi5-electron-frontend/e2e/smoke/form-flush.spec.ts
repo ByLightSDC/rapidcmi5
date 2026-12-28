@@ -179,7 +179,7 @@ for (const [name, place, steps] of [
   }
 }
 
-test('Save on the way to Course Files stays while a field has text its block refuses', async ({
+test('Save on the way to Project Files stays while a field has text its block refuses', async ({
   page,
 }) => {
   await removeRow(
@@ -208,4 +208,17 @@ test('Save on the way to Course Files stays while a field has text its block ref
   const text = await readProjectFile(page, slidePath(1));
   expect(text).not.toContain('Answers');
   expect(text).not.toContain('Second line');
+
+  // The course is saved now, so the text of the field is all that can be lost.
+  await expect(saveButton(page)).toBeDisabled();
+  await showTool(page, 'files');
+  await expect(dialog).toContainText(
+    'A field on the slide has a change that is not saved.',
+  );
+  await dialog.getByRole('button', { name: 'Stay' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(author).toContainText('Second line');
+  await showTool(page, 'files');
+  await dialog.getByRole('button', { name: 'Leave without saving' }).click();
+  await expect(markdown(page)).toBeHidden();
 });
