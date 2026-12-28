@@ -29,7 +29,7 @@ test('the Terminal runs what the author types and follows the size of the window
     return Number(fs.readFileSync(file, 'utf8').split(' ')[1]);
   };
 
-  await window.getByRole('button', { name: 'Open Terminal' }).click();
+  await window.getByRole('button', { name: 'Terminal', exact: true }).click();
   await typed('basename "$PWD" | tr a-z A-Z');
   await expect(terminal).toContainText('LOCALFILESYSTEM');
 
@@ -42,7 +42,7 @@ test('the Terminal runs what the author types and follows the size of the window
   await expect.poll(columns).toBeLessThan(before);
 
   await window.getByRole('button', { name: 'Hide' }).click();
-  await window.getByRole('button', { name: 'Open Terminal' }).click();
+  await window.getByRole('button', { name: 'Terminal', exact: true }).click();
   await typed('exit 3');
   await expect(terminal).toContainText('[process exited: 3]');
 });
