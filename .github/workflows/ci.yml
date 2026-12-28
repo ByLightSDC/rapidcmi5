@@ -324,8 +324,10 @@ jobs:
             dist/.playwright/apps/rapid-cmi5-electron-frontend/test-output
           retention-days: 7
 
-  # The editor smoke specs are split by file across two runners, so that the suite
-  # has room to grow within the time limit of the job.
+  # The editor smoke specs are split by file across runners, so that the suite has
+  # room to grow within the time limit of the job. When a shard nears fifteen
+  # minutes, add a number to the matrix; the job name and the shard argument follow
+  # its size.
   e2e-smoke:
     name: Editor smoke test (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
     # A push to a release branch tests the merged result. It also saves the installed
@@ -340,7 +342,7 @@ jobs:
       # Every shard runs to the end, so one red shard does not hide the other.
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4, 5, 6]
     env:
       SHARD_OUTPUT: dist/.playwright/smoke/shard-${{ matrix.shard }}
     steps:
