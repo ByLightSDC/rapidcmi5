@@ -14,6 +14,7 @@ import { AuQuiz } from '@rapid-cmi5/ui';
 import { refreshLoggingConfig } from '../debug';
 import { installFakeClock } from '../delivery/testSupport/fakeClock';
 import { createStoreClient } from '../delivery/testSupport/fakeStore';
+import { setActiveTab } from '../redux/navigationReducer';
 import { store } from '../redux/store';
 import { cmi5Instance } from '../session/cmi5';
 import { useActivitySession } from './useActivitySession';
@@ -176,6 +177,8 @@ describe('the stored answers of a quiz', () => {
     redraw = () => show(onPage);
     show = async (quizzes) => {
       onPage = quizzes;
+      // The quizzes are on the second slide.
+      store.dispatch(setActiveTab(quizzes ? 1 : 0));
       page.rerender(
         <Provider store={store}>
           {isLive ? (
@@ -398,23 +401,27 @@ describe('the stored answers of a quiz', () => {
     expect(stored()).toEqual({ answers: ['Como'] });
   });
 
-  it('are sent again when the slide is opened after a refused save', async () => {
-    await show([three]);
-    await type('Como');
-    lms.refusesWrites = true;
-    await show(null);
-    expect(stored('three')).toBeUndefined();
+  it.each([1, 2])(
+    'are sent again at the next slide after %s refused saves, and then no more',
+    async (refusals) => {
+      const slides = [null, [three], null, [three], null];
+      await show([three]);
+      await type('Como');
+      lms.refusesWrites = true;
+      for (const slide of slides.slice(0, refusals)) await show(slide);
+      expect(stored('three')).toBeUndefined();
 
-    lms.refusesWrites = false;
-    await show([three]);
-    expect(fields()).toEqual(['Como']);
-    await show(null);
-    expect(stored('three')).toEqual({ answers: ['Como', null, null] });
-    const sent = lms.writes.length;
-    await show([three]);
-    await show(null);
-    expect(lms.writes).toHaveLength(sent);
-  });
+      lms.refusesWrites = false;
+      await show(slides[refusals]);
+      expect(stored('three')).toEqual({ answers: ['Como', null, null] });
+      expect(lms.documents.get(placeOf('three'))).toEqual({
+        currentQuestion: 0,
+      });
+      const sent = lms.writes.length;
+      for (const slide of slides.slice(refusals + 1)) await show(slide);
+      expect(lms.writes).toHaveLength(sent);
+    },
+  );
 
   it('are not needed to come back to the question where the learner was', async () => {
     const place = () => screen.getByText(/^Q \d+ \/ \d+$/).textContent;

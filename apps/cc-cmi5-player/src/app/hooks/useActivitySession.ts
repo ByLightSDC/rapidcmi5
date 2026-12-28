@@ -4,9 +4,9 @@ import {
   CTFStateKey,
   QuizState,
 } from '@rapid-cmi5/cmi5-build-common';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { debugLogError } from '../debug';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { RootState, store } from '../redux/store';
 import {
   setAllAutoGraderUUIDs,
@@ -15,6 +15,7 @@ import {
   setQuizAnswers,
   setQuizCurrentQuestion,
 } from '../redux/activitySessionReducer';
+import { activeTabSel } from '../redux/navigationReducer';
 import {
   getAutoGradersProgress,
   getCTFProgress,
@@ -24,6 +25,27 @@ import {
   setQuizProgress,
 } from '../utils/Cmi5Helpers';
 
+/** The quizzes whose newest answers could not be saved, by their key in the cache. */
+type UnsavedQuizzes = Map<string, QuizState>;
+
+/** Saves the progress of a quiz and notes whether its newest answers are saved. */
+async function sendQuizProgress(state: QuizState, unsaved: UnsavedQuizzes) {
+  const quizKey = `${state.slideNumber}/${state.quizId}`;
+  const hasNewestAnswers = () =>
+    state.answers !== undefined &&
+    state.answers ===
+      (store.getState() as RootState).activitySession.quizCache[quizKey]
+        ?.answers;
+
+  try {
+    await setQuizProgress(state);
+    if (hasNewestAnswers()) unsaved.delete(quizKey);
+  } catch (e) {
+    if (hasNewestAnswers()) unsaved.set(quizKey, state);
+    debugLogError('Could not set quiz content', { status: httpStatus(e) });
+  }
+}
+
 /**
  * Allows the caching of activity related information
  * A frontend layer for caching current state and a network layer for hydrating inital values
@@ -31,8 +53,20 @@ import {
 
 export const useActivitySession = (isTestMode: boolean) => {
   const dispatch = useDispatch();
-  /** The quiz answers that the LRS has not confirmed, to send them again. */
-  const unsavedAnswers = useRef(new Map<string, QuizState['answers']>());
+  const activeTab = useSelector(activeTabSel);
+  const unsavedQuizzes = useRef<UnsavedQuizzes>(new Map());
+
+  // A quiz saves only what the learner changes, so a save that failed is sent again
+  // here, whenever the learner opens another slide.
+  useEffect(() => {
+    const { quizCache } = (store.getState() as RootState).activitySession;
+    unsavedQuizzes.current.forEach(({ quizId, slideNumber }, quizKey) => {
+      sendQuizProgress(
+        { ...quizCache[quizKey], quizId, slideNumber },
+        unsavedQuizzes.current,
+      );
+    });
+  }, [activeTab]);
 
   const handleGetCTFProgress = async (state: CTFStateKey) => {
     const cacheKey = `${state.slideNumber}/${state.ctfId}`;
@@ -75,9 +109,6 @@ export const useActivitySession = (isTestMode: boolean) => {
     const cachedResult = currentState.activitySession.quizCache[quizKey];
 
     if (cachedResult) {
-      if (unsavedAnswers.current.has(quizKey)) {
-        handleSetQuizProgress({ ...cachedResult, ...quizState });
-      }
       return cachedResult;
     }
 
@@ -106,10 +137,8 @@ export const useActivitySession = (isTestMode: boolean) => {
     const quizKey = `${quizState.slideNumber}/${quizState.quizId}`;
 
     // update redux first
-    const { answers } = quizState;
-    if (answers) {
-      dispatch(setQuizAnswers({ key: quizKey, answers }));
-      unsavedAnswers.current.set(quizKey, answers);
+    if (quizState.answers) {
+      dispatch(setQuizAnswers({ key: quizKey, answers: quizState.answers }));
     }
     if (quizState.currentQuestion !== undefined) {
       dispatch(
@@ -120,14 +149,7 @@ export const useActivitySession = (isTestMode: boolean) => {
       );
     }
     // update the LRS
-    try {
-      await setQuizProgress(quizState);
-      if (answers && unsavedAnswers.current.get(quizKey) === answers) {
-        unsavedAnswers.current.delete(quizKey);
-      }
-    } catch (e) {
-      debugLogError('Could not set quiz content', { status: httpStatus(e) });
-    }
+    await sendQuizProgress(quizState, unsavedQuizzes.current);
   };
 
   // This allows us to retrieve quiz state from either redux or through
