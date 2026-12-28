@@ -2,6 +2,7 @@ import { Browser, expect, Page, test } from '@playwright/test';
 import { build } from 'esbuild';
 import { join } from 'node:path';
 import { submitCourse } from './support/project';
+import { openTutorial } from '../screens';
 
 // These tests end the page, or open a second one, around a save of a project
 // in the browser's own storage, and then check which files were stored.
@@ -11,7 +12,7 @@ const manifest = '/inBrowser/sandbox/sandbox/RC5.yaml';
 const marker = 'Written before the page ended';
 
 async function launchSandbox(page: Page) {
-  await page.getByRole('button', { name: 'Launch Sandbox' }).click();
+  await openTutorial(page);
   await expect(
     page.getByRole('button', { name: 'Save Files', exact: true }),
   ).toBeVisible({ timeout: 30_000 });

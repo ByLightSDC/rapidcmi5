@@ -1,6 +1,7 @@
 import { test, expect, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { openTutorial } from '../screens';
 
 // These tests make the browser's own database fail, below the editor and its
 // file system library, and then check what the author sees and can still open.
@@ -8,7 +9,7 @@ import { join } from 'node:path';
 const marker = 'Storage test marker text';
 
 async function launchSandbox(page: Page) {
-  await page.getByRole('button', { name: 'Launch Sandbox' }).click();
+  await openTutorial(page);
   await expect(page.getByRole('tree', { name: 'directory tree' })).toBeVisible({
     timeout: 30_000,
   });

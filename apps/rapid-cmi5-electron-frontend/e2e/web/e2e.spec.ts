@@ -17,6 +17,7 @@ import {
   verifyRepoName,
   PUBLIC_TEST_REPO,
 } from '../e2e-utils.';
+import { toRecentProjects } from '../screens';
 
 // ============================================================================
 // Test Fixtures and Setup
@@ -61,7 +62,7 @@ test.describe('Web App', () => {
 
   test('Should be able to select a recent repo', async ({ page }) => {
     await createRepo(page, 'e2e-test-repo', 'main', 'test', 'test@gmail.com');
-    await page.getByTestId('repo-selection-button').click();
+    await toRecentProjects(page);
 
     await selectRecentRepo(page, 'e2e-test-repo');
   });
