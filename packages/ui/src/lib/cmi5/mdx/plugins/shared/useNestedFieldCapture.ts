@@ -59,6 +59,15 @@ const inlineContent = (paragraphs: unknown): unknown[] | undefined => {
     : undefined;
 };
 
+const singleParagraphEditors = new WeakSet<LexicalEditor>();
+
+/**
+ * Says whether the editor is a field that saves one paragraph only, such as the
+ * title of a tip. A second paragraph in it would be lost.
+ */
+export const holdsOneParagraph = (editor: LexicalEditor) =>
+  singleParagraphEditors.has(editor);
+
 /**
  * Makes the text of a nested editor a field of its block, so that a capture
  * of the document passes it to the parent editor even while it has focus.
@@ -163,6 +172,7 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
   useEffect(() => {
     const found = getEditorPropertyFromDOMNode(element);
     const editor = givenEditor ?? (isLexicalEditor(found) ? found : undefined);
+    if (editor && !block) singleParagraphEditors.add(editor);
     if (!field || !editor) return;
 
     const connected = field.connect(async () => {
@@ -206,6 +216,7 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
   }, [
     element,
     givenEditor,
+    block,
     field,
     exportVisitors,
     jsxComponentDescriptors,

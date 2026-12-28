@@ -1,5 +1,7 @@
 import { VideoPlaceholder } from './VideoPlaceholder';
+import { $isListItemNode } from '@lexical/list';
 import { mergeRegister } from '@lexical/utils';
+import { holdsOneParagraph } from '@rapid-cmi5/ui';
 import {
   Action,
   Cell,
@@ -10,6 +12,7 @@ import {
 } from '@mdxeditor/gurx';
 import {
   $createParagraphNode,
+  $getEditor,
   $createRangeSelection,
   $getNodeByKey,
   $getSelection,
@@ -170,8 +173,12 @@ const internalInsertVideo$ = Signal<SrcVideoParameters>((r) => {
             videoNode.selectNext();
           }
           if (shouldCreateParagraph) {
-            const paragraph = $createParagraphNode();
-            if (paragraph) {
+            // A paragraph would add blank lines to a list item, and a field
+            // that saves one paragraph has no place for another.
+            if ($isListItemNode(parent) || holdsOneParagraph($getEditor())) {
+              parent?.selectEnd();
+            } else {
+              const paragraph = $createParagraphNode();
               videoNode.insertAfter(paragraph);
               paragraph.select();
             }

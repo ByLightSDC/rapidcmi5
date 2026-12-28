@@ -1,5 +1,6 @@
-import { expect, Page } from '@playwright/test';
+import { expect, Locator, Page } from '@playwright/test';
 import {
+  append,
   button,
   editor,
   openSlide,
@@ -7,7 +8,7 @@ import {
   slidePath,
   test,
 } from './support/clearAnimation';
-import { readProjectFile } from './support/project';
+import { openProject, readProjectFile } from './support/project';
 
 const picture =
   '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="teal"/></svg>';
@@ -61,13 +62,13 @@ const readSlide = (page: Page) => readProjectFile(page, slidePath);
  * of the block. An image has a layer for its labels in front of it, which takes
  * the click, so the click is forced.
  */
-async function select(page: Page, { tag }: Media) {
-  const block = editor(page).locator(tag);
+async function select(field: Locator, { tag }: Media) {
+  const block = field.locator(tag);
   await expect(async () => {
     const height = await block.evaluate((element) => element.clientHeight);
     await block.click({ position: { x: 4, y: height / 2 }, force: true });
     expect(
-      await editor(page).evaluate((element) => {
+      await field.evaluate((element) => {
         const { _editorState: state } = Reflect.get(element, '__lexicalEditor');
         return state._selection?._nodes?.size;
       }),
@@ -104,7 +105,7 @@ for (const first of media) {
     }) => {
       const before = slideWith(first.markup);
       await openSlide(page, before);
-      await select(page, first);
+      await select(editor(page), first);
       await insert(page, second);
       await expectBoth(page, first, second);
 
@@ -115,14 +116,8 @@ for (const first of media) {
   }
 }
 
-test('a picture pasted beside a selected audio keeps both', async ({
-  page,
-}) => {
-  const [image, audio] = media;
-  const before = slideWith(audio.markup);
-  await openSlide(page, before);
-  await select(page, audio);
-  await editor(page).evaluate((element, content) => {
+async function pastePicture(field: Locator) {
+  await field.evaluate((element, content) => {
     const clipboardData = new DataTransfer();
     clipboardData.items.add(
       new File([content], 'second.svg', { type: 'image/svg+xml' }),
@@ -131,6 +126,16 @@ test('a picture pasted beside a selected audio keeps both', async ({
       new ClipboardEvent('paste', { bubbles: true, clipboardData }),
     );
   }, picture);
+}
+
+test('a picture pasted beside a selected audio keeps both', async ({
+  page,
+}) => {
+  const [image, audio] = media;
+  const before = slideWith(audio.markup);
+  await openSlide(page, before);
+  await select(editor(page), audio);
+  await pastePicture(editor(page));
   await expect(editor(page).locator('img')).toBeVisible();
   await expectBoth(page, audio, image);
 
@@ -139,27 +144,91 @@ test('a picture pasted beside a selected audio keeps both', async ({
   expect(await readSlide(page)).toBe(before);
 });
 
-test('an audio beside a selected picture in a list stays in that list item', async ({
-  page,
-}) => {
-  const [image, audio] = media;
-  const before = slideWith(`* Lake\n* ${image.markup}\n* Hill`);
-  await openSlide(page, before);
-  await select(page, image);
-  await insert(page, audio);
-  await save(page);
-  const lines = (await readSlide(page))?.split('\n');
-  expect(lines).toEqual([
-    'Intro',
-    '',
-    '* Lake',
-    expect.stringMatching(/^\* <img [^>]*first[^>]*><audio [^>]*second[^>]*>/),
-    '* Hill',
-    '',
-    'Outro',
-  ]);
+for (const second of media.slice(1)) {
+  test(`${second.title} beside a selected picture in a list stays in that list item`, async ({
+    page,
+  }) => {
+    const [image] = media;
+    const before = slideWith(`* Lake\n* ${image.markup}\n* Hill`);
+    const expectList = async (intro: string) => {
+      await save(page);
+      expect((await readSlide(page))?.split('\n')).toEqual([
+        intro,
+        '',
+        '* Lake',
+        expect.stringMatching(
+          new RegExp(
+            `^\\* <img [^>]*first[^>]*><${second.tag} [^>]*second[^>]*></${second.tag}>$`,
+          ),
+        ),
+        '* Hill',
+        '',
+        'Outro',
+      ]);
+    };
+    await openSlide(page, before);
+    await select(editor(page), image);
+    await insert(page, second);
+    await expectList('Intro');
 
-  await button(page, 'Undo').click();
-  await save(page);
-  expect(await readSlide(page)).toBe(before);
-});
+    await button(page, 'Undo').click();
+    await save(page);
+    expect(await readSlide(page)).toBe(before);
+
+    await button(page, 'Redo').click();
+    await expectList('Intro');
+    await openProject(page);
+    await append(page, 'Intro', ' again');
+    await expectList('Intro again');
+  });
+}
+
+// These fields save one paragraph only.
+const inlineFields = [
+  {
+    name: 'Admonition Title',
+    before:
+      'Intro\n\n:::tip{title="Note ![pic](./Assets/Images/first.svg)"}\nBody\n:::\n\nOutro',
+  },
+  {
+    name: 'Footnote 1 definition',
+    before: `Intro[^1]\n\nOutro\n\n[^1]: Note ${media[0].markup}`,
+  },
+];
+for (const { name, before } of inlineFields) {
+  for (const second of [media[0], media[2]]) {
+    test(`${second.title} beside a selected picture in the field "${name}" keeps both`, async ({
+      page,
+    }) => {
+      const [image] = media;
+      const field = page.getByRole('textbox', { name });
+      const added = field.locator(`${second.tag}[src]`);
+      await openSlide(page, before);
+      await select(field, image);
+      if (second === image) await pastePicture(field);
+      else await insert(page, second);
+      await expect(added).toHaveCount(second === image ? 2 : 1);
+      await editor(page).getByText('Outro', { exact: true }).click();
+      await save(page);
+      const saved = await readSlide(page);
+      expect(saved?.match(/Images\/first\.svg/g)).toHaveLength(1);
+      expect(saved?.match(/\/second[^"\s)]*\.\w+/g)).toHaveLength(1);
+
+      // An Undo may not reach a field in a block, and it must not lose a picture.
+      await button(page, 'Undo').click();
+      await append(page, 'Outro', ' again');
+      await save(page);
+      const undone = (await readSlide(page))?.replace('Outro again', 'Outro');
+      expect([before, saved]).toContain(undone);
+
+      await openSlide(page, saved ?? '');
+      await expect(field.locator('img')).toHaveCount(second === image ? 2 : 1);
+      await expect(added).toHaveCount(second === image ? 2 : 1);
+      await append(page, 'Outro', ' again');
+      await save(page);
+      expect(await readSlide(page)).toBe(
+        saved?.replace('Outro', 'Outro again'),
+      );
+    });
+  }
+}
