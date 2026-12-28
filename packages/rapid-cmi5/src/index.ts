@@ -20,6 +20,7 @@ export type {
 } from './lib/app/hostOptions';
 export { backupText } from './lib/app/projectLocationText';
 export { BrandWordmark } from './lib/app/BrandArtwork';
+export { forgetTypedAccounts } from './lib/services/git/typedAccounts';
 export type { AppDispatch } from './lib/state/store/store';
 export type {
   AiPanelMode,

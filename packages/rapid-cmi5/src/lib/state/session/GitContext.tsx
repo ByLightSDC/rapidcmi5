@@ -33,6 +33,10 @@ import {
 } from '../../services/git/gitErrors';
 import type { GitConfigType } from '../../services/git/types';
 import {
+  holdTypedAccount,
+  type TypedSignIn,
+} from '../../services/git/typedAccounts';
+import {
   readRemoteTargets,
   type RemoteTargets,
 } from '../../services/git/remoteTargets';
@@ -707,7 +711,12 @@ export const GitContextProvider = (props: tProviderProps) => {
     rapidCmi5Opts.handleOverrideGlobalGitConfig?.(config);
   };
 
+  /** Holds what a dialog signs in with until its action has worked. */
+  const holdAccount = (req: TypedSignIn) =>
+    holdTypedAccount(req, rapidCmi5Opts.userAuth?.gitAccounts);
+
   const handleCloneRepo = async (req: CreateCloneType) => {
+    const keepAccount = holdAccount(req);
     const cleanedName = slugifyPath(req.repoDirName);
     dispatch(setLoadingState(LoadingState.cloningRepo));
 
@@ -715,6 +724,7 @@ export const GitContextProvider = (props: tProviderProps) => {
       const r = await gitFs.createRepoInDir(cleanedName, ({ folderKey }) =>
         cloneRemoteRepo(req, folderKey),
       );
+      keepAccount(req.repoRemoteUrl);
 
       await resetRepoStatus();
 
@@ -976,6 +986,7 @@ export const GitContextProvider = (props: tProviderProps) => {
   };
   const handlePull = async (req: PullType) => {
     const r = getRepoAccess(repoAccessObject);
+    const keepAccount = holdAccount(req);
 
     try {
       if (canCommit) {
@@ -985,7 +996,9 @@ export const GitContextProvider = (props: tProviderProps) => {
           commitMessage: 'Saving staged files for a git pull',
         });
       }
+      const { pull } = await findRemoteTargets();
       await pullRepo(req);
+      keepAccount(pull);
     } finally {
       await resolveGitRepoStatus(r);
       await resolvePushStatus(r);
@@ -994,16 +1007,26 @@ export const GitContextProvider = (props: tProviderProps) => {
 
   const handlePushRepo = async (req: PushType) => {
     const r = getRepoAccess(repoAccessObject);
+    const keepAccount = holdAccount(req);
 
+    const { push } = await findRemoteTargets();
     await pushRepo(req);
+    keepAccount(push);
     await resolveGitRepoStatus(r);
     await resolvePushStatus(r);
   };
 
-  const getRemoteTargets = async () =>
+  const getRemoteTargets = async (): Promise<RemoteTargets> =>
     repoAccessObject && currentBranch
       ? readRemoteTargets(gitFs, repoAccessObject, currentBranch)
       : {};
+
+  /** Names the remote of an action, which also runs when this cannot be read. */
+  const findRemoteTargets = (): Promise<RemoteTargets> =>
+    getRemoteTargets().catch((error) => {
+      debugLogError(`Could not read the remote: ${error}`);
+      return {};
+    });
 
   const handleNavToFile = async (filePath: string) => {
     const r = getRepoAccess(repoAccessObject);
@@ -1308,6 +1331,7 @@ export const GitContextProvider = (props: tProviderProps) => {
   // It needs to not use the handle functions as most of those use the current repo variable set in redux,
   // instead this function expliciltly calls filesystem functions itself to get around having to wait for redux state
   const handleCreateLocalRepo = async (req: CreateLocalRepoType) => {
+    const keepAccount = holdAccount(req);
     const cleanedName = slugifyPath(req.repoDirName);
     dispatch(setLoadingState(LoadingState.creatingRepo));
 
@@ -1326,6 +1350,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         });
 
         if (req.repoRemoteUrl) setIsRepoConnectedToRemote(true);
+        keepAccount(req.repoRemoteUrl);
       } catch (error) {
         debugLogError('Error creating the local file system');
         throw error;

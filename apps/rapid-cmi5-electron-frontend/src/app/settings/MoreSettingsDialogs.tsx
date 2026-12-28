@@ -1,6 +1,9 @@
 import { useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router';
-import type { AppDispatch } from '@rapid-cmi5/react-editor';
+import {
+  type AppDispatch,
+  forgetTypedAccounts,
+} from '@rapid-cmi5/react-editor';
 import {
   ModalDialog,
   resetPersistance,
@@ -73,6 +76,7 @@ function ClearDataDialog({
 
   const handleClearStorage = (buttonIndex: number) => {
     if (buttonIndex === 1) {
+      forgetTypedAccounts();
       dispatch(resetPersistance());
       navigate('/');
     }

@@ -52,6 +52,9 @@ jest.mock('mdast-util-gfm-table', () => ({
 // each render, because one render with a wrong pair would already be too many.
 let mockRenders: (RapidCmi5Opts & Partial<HostOptions>)[];
 jest.mock('@rapid-cmi5/react-editor', () => ({
+  ...jest.requireActual(
+    '../../../../../packages/rapid-cmi5/src/lib/services/git/typedAccounts',
+  ),
   RapidCmi5: (props: RapidCmi5Opts & Partial<HostOptions>) => {
     mockRenders.push(props);
     return null;
@@ -59,6 +62,20 @@ jest.mock('@rapid-cmi5/react-editor', () => ({
   BrandWordmark: () => null,
 }));
 const host = () => mockRenders[mockRenders.length - 1];
+
+const typedAccounts = jest.requireActual<{
+  holdTypedAccount: (signIn: {
+    repoUsername: string;
+    repoPassword: string;
+  }) => (remoteUrl: string) => void;
+  typedAccountFor: (origin: string) => unknown;
+}>('../../../../../packages/rapid-cmi5/src/lib/services/git/typedAccounts');
+const typedFor = 'https://git.example.com';
+const typeAccount = () =>
+  typedAccounts.holdTypedAccount({
+    repoUsername: 'ada',
+    repoPassword: 'typed',
+  })(`${typedFor}/course.git`);
 
 const authorKey = 'rapidcmi5.gitUser';
 const author: GitUserConfig = {
@@ -799,7 +816,10 @@ describe('the desktop sign-in', () => {
     expect(part).toHaveTextContent(/Sign in and Sign out act at once/);
 
     api.loginSSO.mockClear();
+    typeAccount();
+    expect(typedAccounts.typedAccountFor(typedFor)).toBeDefined();
     await press('Sign out');
+    expect(typedAccounts.typedAccountFor(typedFor)).toBeUndefined();
     expect(api.logoutSSO).toHaveBeenCalledTimes(1);
     expect(host().userAuth?.token).toBeUndefined();
     expect(screen.getByText('Signed out')).toBeInTheDocument();

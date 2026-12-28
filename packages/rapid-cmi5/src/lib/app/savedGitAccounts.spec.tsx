@@ -28,6 +28,8 @@ import { RapidCmi5OptsProvider } from '../state/session/RapidCmi5OptsContext';
 import { createNewFsInstance } from '../services/storage/gitFsInstance';
 import { getRepoPath, GitOperations } from '../services/git/gitOperations';
 import { getGitDirectory } from '../services/git/gitMetadata';
+import * as remoteTargets from '../services/git/remoteTargets';
+import { forgetTypedAccounts } from '../services/git/typedAccounts';
 import { RC5ContextProvider } from '../state/course/RC5Context';
 import {
   cloneRepoModalId,
@@ -41,11 +43,15 @@ import RC5Modals from './RC5Modals';
 jest.mock('../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
 }));
+const mockPush = jest.fn();
+const mockPull = jest.fn();
 // Only the transfer is replaced. It leaves the project that a clone would.
 jest.mock('isomorphic-git', () => {
   const actual = jest.requireActual<typeof git>('isomorphic-git');
   return {
     ...actual,
+    push: (options: unknown) => mockPush(options),
+    pull: (options: unknown) => mockPull(options),
     clone: async (options: Parameters<typeof git.clone>[0]) => {
       const { fs, dir, gitdir, url = '' } = options;
       const repo = { fs, dir, gitdir };
@@ -127,9 +133,14 @@ beforeEach(async () => {
     });
   await new GitOperations(gitFs).initGitRepo(repo);
   store = createStore();
+  mockPush.mockReset().mockResolvedValue({ ok: true, refs: {} });
+  mockPull.mockReset().mockResolvedValue(undefined);
 });
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  jest.restoreAllMocks();
+  forgetTypedAccounts();
+});
 
 const nameField = () => screen.findByRole('textbox', { name: /^User Name/ });
 const passwordField = () =>
@@ -139,6 +150,24 @@ async function expectSignIn(username: string, password: string) {
   await waitFor(async () => expect(await nameField()).toHaveValue(username));
   expect(await passwordField()).toHaveValue(password);
 }
+
+async function enterSignIn(username: string, password: string) {
+  fireEvent.change(await nameField(), { target: { value: username } });
+  fireEvent.change(await passwordField(), { target: { value: password } });
+}
+
+async function pressInDialog(name: string) {
+  const button = within(await screen.findByRole('dialog')).getByRole('button', {
+    name,
+  });
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
+}
+
+const closed = () =>
+  waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), {
+    timeout: 5000,
+  });
 
 describe('a dialog for the open project', () => {
   const show = async (type: string, url?: string, saved = accounts) => {
@@ -204,6 +233,60 @@ describe('a dialog for the open project', () => {
     });
     await show(gitPushModalId, course);
     await expectSignIn('bob', 'port');
+  });
+
+  describe.each([
+    ['Pull', gitPullModalId, mockPull],
+    ['Push', gitPushModalId, mockPush],
+  ])('after a %s with a typed sign-in', (name, type, transfer) => {
+    const send = async () => {
+      await show(type, course, []);
+      await expectSignIn('', '');
+      await enterSignIn('typed', 'typed-too');
+      await pressInDialog(name);
+      await waitFor(() => expect(transfer).toHaveBeenCalledTimes(1));
+    };
+
+    it.each([
+      ['Pull', gitPullModalId],
+      ['Push', gitPushModalId],
+      ['Save', saveCourseFileModalId],
+    ])('fills it in for the next %s', async (_next, next) => {
+      await send();
+      await closed();
+      open(next);
+      await expectSignIn('typed', 'typed-too');
+    });
+
+    it('asks again once all were forgotten', async () => {
+      await send();
+      await closed();
+      forgetTypedAccounts();
+      open(type);
+      await expectSignIn('', '');
+    });
+
+    it('does not keep it when the server refuses', async () => {
+      transfer.mockRejectedValue(new Error('Refused'));
+      await send();
+      await waitFor(() => expect(screen.getByRole('dialog')).toBeVisible());
+      act(() => {
+        store.dispatch(setModal({ type: '', id: null, name: null }));
+      });
+      open(type);
+      await expectSignIn('', '');
+    });
+  });
+
+  it('pushes when the remote cannot be named beforehand', async () => {
+    await show(gitPushModalId, course, []);
+    await enterSignIn('typed', 'typed-too');
+    jest
+      .spyOn(remoteTargets, 'readRemoteTargets')
+      .mockRejectedValue(new Error('Locked'));
+    await pressInDialog('Push');
+    await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(1));
+    await closed();
   });
 
   it('opens without a sign-in when the project cannot be read', async () => {
@@ -276,23 +359,39 @@ describe.each([
     await expectSignIn('', '');
   });
 
-  it('passes on the author and nothing of the typed sign-in', async () => {
+  const makeProject = async () => {
     await show([]);
     await enterUrl(course);
     await enter(/^Remote Branch/, 'main');
     await enter(/^New Project Name/, 'new-course');
-    await enter(/^User Name/, 'typed');
-    fireEvent.change(await passwordField(), { target: { value: 'typed-too' } });
-    const button = within(await screen.findByRole('dialog')).getByRole(
-      'button',
-      { name },
-    );
-    await waitFor(() => expect(button).toBeEnabled());
-    fireEvent.click(button);
-
+    await enterSignIn('typed', 'typed-too');
+    await pressInDialog(name);
     await waitFor(() => expect(saveAuthor).toHaveBeenCalledTimes(1), {
       timeout: 5000,
     });
+  };
+
+  it('fills in the typed sign-in for the first push', async () => {
+    await makeProject();
+    await closed();
+    open(gitPushModalId);
+    await expectSignIn('typed', 'typed-too');
+  });
+
+  it('keeps the typed sign-in out of the store, the storage and the log', async () => {
+    await makeProject();
+    await closed();
+    const written = [
+      JSON.stringify(store.getState()),
+      JSON.stringify({ ...localStorage, ...sessionStorage }),
+      JSON.stringify(jest.mocked(console.log).mock.calls),
+      JSON.stringify(jest.mocked(console.error).mock.calls),
+    ];
+    expect(written.join()).not.toContain('typed-too');
+  });
+
+  it('passes on the author and nothing of the typed sign-in', async () => {
+    await makeProject();
     expect(saveAuthor.mock.calls[0]).toEqual([
       { authorName: 'Shown Name', authorEmail: 'shown@example.com' },
     ]);

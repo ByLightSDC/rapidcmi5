@@ -53,6 +53,9 @@ let mockHost: RapidCmi5Opts & Partial<HostOptions>;
 const mockUseTheme = useTheme;
 jest.mock('@rapid-cmi5/react-editor', () => ({
   ...jest.requireActual(
+    '../../../../../packages/rapid-cmi5/src/lib/services/git/typedAccounts',
+  ),
+  ...jest.requireActual(
     '../../../../../packages/rapid-cmi5/src/lib/app/projectLocationText',
   ),
   ...jest.requireActual(

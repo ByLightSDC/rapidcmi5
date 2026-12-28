@@ -55,8 +55,10 @@ export default function RC5Modals() {
   );
 
   // cache user preferences in save form data
-  const [superSaveDataCache, setSuperDataCache] =
-    useState<SuperSaveFormType | null>(null);
+  const [superSaveDataCache, setSuperDataCache] = useState<Pick<
+    SuperSaveFormType,
+    'shouldAutoCommit' | 'shouldAutoPush'
+  > | null>(null);
 
   // #region delete confirmation
   const [confirmationName, setConfirmationName] = useState('');
@@ -224,9 +226,15 @@ export default function RC5Modals() {
     data?: SuperSaveFormType,
   ) => {
     if (modalId === saveCourseFileModalId) {
-      //store username and password for later
-      //console.log('setSuperDataCache', data);
-      setSuperDataCache(data ?? null);
+      // Only the switches stay here, because the form also holds a token.
+      setSuperDataCache(
+        data
+          ? {
+              shouldAutoCommit: data.shouldAutoCommit,
+              shouldAutoPush: data.shouldAutoPush,
+            }
+          : null,
+      );
     }
     handleCloseModal();
     if (modalObj.meta.notify) {

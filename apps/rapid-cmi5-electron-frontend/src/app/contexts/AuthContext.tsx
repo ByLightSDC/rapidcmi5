@@ -25,7 +25,10 @@ import { useDispatch, useSelector } from 'react-redux';
 import { UserConfigContext } from './UserConfigContext';
 import type { SSOConfig, TokenResponse } from '@rapid-cmi5/cmi5-build-common';
 
-import { AppDispatch } from '@rapid-cmi5/react-editor';
+import {
+  type AppDispatch,
+  forgetTypedAccounts,
+} from '@rapid-cmi5/react-editor';
 import { reasonOf } from '../settings/settingsChecks';
 
 export interface AuthProps {
@@ -200,6 +203,7 @@ export default function Auth(props: AuthProps) {
   }, [isElectron, signIn]);
 
   const logout = useCallback(async () => {
+    forgetTypedAccounts();
     if (!isElectron) {
       dispatch(setIsLoggingOut(true));
       dispatch(resetPersistance());

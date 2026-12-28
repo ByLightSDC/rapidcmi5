@@ -4,22 +4,24 @@ import { serverOf, type GitAccount } from '@rapid-cmi5/cmi5-build-common';
 import { debugLogError } from '@rapid-cmi5/ui';
 import { withTimeout } from '../storage/withTimeout';
 import type { RemoteTargets } from './remoteTargets';
+import { typedAccountFor } from './typedAccounts';
 
 /** Reading the settings of a project takes this long at most before a dialog opens. */
 const targetTimeout = 2_000;
 
 /**
- * Returns the saved sign-in that may be used for a remote, which is the one of
- * the same server. Every dialog that fills in a sign-in asks here.
+ * Returns the sign-in that may be used for a remote, which is the one typed for
+ * the same server since the app started, or else the saved one. Every dialog
+ * that fills in a sign-in asks here.
  */
 export function accountForRemote(
   accounts: GitAccount[] | undefined,
   remoteUrl: string | undefined,
 ): GitAccount | undefined {
   const origin = remoteUrl && serverOf(remoteUrl);
-  return origin
-    ? accounts?.find((account) => account.origin === origin)
-    : undefined;
+  if (!origin) return undefined;
+  const saved = accounts?.find((account) => account.origin === origin);
+  return typedAccountFor(origin, saved) ?? saved;
 }
 
 /**
@@ -59,7 +61,7 @@ export function useAccountOfTypedUrl(
 }
 
 /**
- * Finds the saved sign-in for a pull or a push of the open project each time a
+ * Finds the sign-in for a pull or a push of the open project each time a
  * dialog needs it. The dialog waits until ready, so that nothing changes under
  * the author's hands.
  */
@@ -79,7 +81,7 @@ export function useAccountOfProject(
   });
 
   useEffect(() => {
-    if (!action || !latest.current.accounts?.length) return;
+    if (!action) return;
     let isOpen = true;
     const { accounts, readTargets } = latest.current;
     const show = (remoteUrl?: string) => {
@@ -102,7 +104,7 @@ export function useAccountOfProject(
 
   const isFound = !!found && found.action === action;
   return {
-    ready: !action || !accounts?.length || isFound,
+    ready: !action || isFound,
     account: isFound ? found.account : undefined,
   };
 }

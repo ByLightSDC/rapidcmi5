@@ -47,6 +47,9 @@ let mockHost: RapidCmi5Opts & Partial<HostOptions>;
 let mockSetDraft: (text: string) => void;
 const mockUseState = useState;
 jest.mock('@rapid-cmi5/react-editor', () => ({
+  ...jest.requireActual(
+    '../../../../../packages/rapid-cmi5/src/lib/services/git/typedAccounts',
+  ),
   RapidCmi5: (props: RapidCmi5Opts & Partial<HostOptions>) => {
     const [draft, setDraft] = mockUseState('');
     mockHost = props;
@@ -433,6 +436,20 @@ describe('signing in and out in Integrations', () => {
   });
 });
 
+const typedAccounts = jest.requireActual<{
+  holdTypedAccount: (signIn: {
+    repoUsername: string;
+    repoPassword: string;
+  }) => (remoteUrl: string) => void;
+  typedAccountFor: (origin: string) => unknown;
+}>('../../../../../packages/rapid-cmi5/src/lib/services/git/typedAccounts');
+const typedFor = 'https://git.example.com';
+const typeAccount = () =>
+  typedAccounts.holdTypedAccount({
+    repoUsername: 'ada',
+    repoPassword: 'typed',
+  })(`${typedFor}/course.git`);
+
 describe('Clear Data', () => {
   it.each([
     { state: 'no project is open', risk: undefined },
@@ -468,10 +485,12 @@ describe('Clear Data', () => {
     await userEvent.click(button('Clear Data'));
     const dialog = await dialogAfterSettings();
 
+    typeAccount();
     await userEvent.click(within(dialog).getByRole('button', { name: answer }));
 
     await dialogsGone();
     expect(app.holdsData()).toBe(holds);
+    expect(!!typedAccounts.typedAccountFor(typedFor)).toBe(holds);
     expect(screen.getByLabelText('address')).toHaveTextContent(
       new RegExp(`^${address}$`),
     );
