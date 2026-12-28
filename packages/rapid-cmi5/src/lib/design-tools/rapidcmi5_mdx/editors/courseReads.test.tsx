@@ -124,6 +124,21 @@ const folder = '/localFileSystem/training';
 const slidePath = `${folder}/first/introduction/slide-1.md`;
 const courseFile = `${folder}/first/RC5.yaml`;
 
+// The save refuses a course file with one of these, so text typed into such a
+// course would be lost.
+const refusedIds = [
+  ['has no id', ''],
+  ['has an id without a value', 'courseId:'],
+  ['has a number as its id', 'courseId: 1234'],
+] as const;
+/** Puts this line in place of the id of the first course. */
+const replaceId = (idLine: string) => {
+  const good = String(volume.readFileSync(courseFile, 'utf8'));
+  const file = good.replace(/^courseId: .*$/m, idLine);
+  expect(file).not.toBe(good);
+  volume.writeFileSync(courseFile, file);
+};
+
 const createStore = () =>
   configureStore({
     reducer: {
@@ -333,6 +348,12 @@ describe('discarding text of a course that cannot be shown', () => {
         await fs.createFile(repo, getFailedMergePath(false), 'failed');
       },
     ],
+    ...refusedIds.map(([name, idLine]): (typeof cases)[number] => [
+      name,
+      discardNotReadMessage,
+      courseUnreadableMessage('first'),
+      () => replaceId(idLine),
+    ]),
   ];
   it.each(cases)(
     'closes a course that %s once the author agrees',
@@ -684,6 +705,27 @@ describe('setting up a project of which a course is selected', () => {
       courseUnreadableMessage('first'),
     );
   });
+
+  it.each(refusedIds)(
+    'keeps a course closed that %s, also when the author chooses it',
+    async (_name, idLine) => {
+      replaceId(idLine);
+      const file = volume.readFileSync(courseFile, 'utf8');
+      const closed = {
+        closedMessage: courseUnreadableMessage('first'),
+        courseSource: null,
+      };
+
+      await openAgain();
+      expect(store.getState().courseBuilder).toMatchObject(closed);
+      const refusal = await act(() =>
+        git.handleLoadCourse('first').catch((error: unknown) => error),
+      );
+      expect(refusal).toEqual(new AuthorError(closed.closedMessage));
+      expect(store.getState().courseBuilder).toMatchObject(closed);
+      expect(volume.readFileSync(courseFile, 'utf8')).toBe(file);
+    },
+  );
 });
 
 describe('text typed before the assistant saves', () => {

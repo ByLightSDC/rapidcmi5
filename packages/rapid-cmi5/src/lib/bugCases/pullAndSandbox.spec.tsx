@@ -1327,28 +1327,46 @@ describe.each([
     expect(volume.existsSync(`${dir}/${slides[0]}`)).toBe(false);
   });
 
-  it('counts a pull as done and closes the course when it cannot be read', async () => {
-    const courseFile = String(readProjectFile('course/RC5.yaml'));
-    commitRemote(slides[0], incomingText);
-    const tip = commitRemote('course/RC5.yaml', 'blocks: [');
+  it.each([
+    ['is damaged', () => 'blocks: ['],
+    ['has no id', (file: string) => file.replace(/^courseId: .*$/m, '')],
+    [
+      'has an id without a value',
+      (file: string) => file.replace(/^courseId: .*$/m, 'courseId:'),
+    ],
+    [
+      'has a number as its id',
+      (file: string) => file.replace(/^courseId: .*$/m, 'courseId: 1234'),
+    ],
+  ])(
+    'counts a pull as done and closes the course when its file %s',
+    async (_name, change) => {
+      const courseFile = String(readProjectFile('course/RC5.yaml'));
+      const incomingFile = change(courseFile);
+      expect(incomingFile).not.toBe(courseFile);
+      commitRemote(slides[0], incomingText);
+      const tip = commitRemote('course/RC5.yaml', incomingFile);
 
-    expect(await pull()).toBeNull();
+      expect(await pull()).toBeNull();
 
-    expect(await branchTip()).toBe(tip);
-    expect(editor().closedMessage).toBe(courseUnreadableMessage('course'));
-    expect(
-      await screen.findByText(courseUnreadableMessage('course')),
-    ).toBeTruthy();
-    expect(
-      await failureOf(() => git.syncCurrentCourseWithGit(editor().courseData)),
-    ).toEqual(new AuthorError(otherCourseOpenMessage));
-    expect(readProjectFile(slides[0])).toBe(incomingText);
+      expect(await branchTip()).toBe(tip);
+      expect(editor().closedMessage).toBe(courseUnreadableMessage('course'));
+      expect(
+        await screen.findByText(courseUnreadableMessage('course')),
+      ).toBeTruthy();
+      expect(
+        await failureOf(() =>
+          git.syncCurrentCourseWithGit(editor().courseData),
+        ),
+      ).toEqual(new AuthorError(otherCourseOpenMessage));
+      expect(readProjectFile(slides[0])).toBe(incomingText);
 
-    // The author corrects the file and chooses the course again.
-    await run(() => git.handleUpdateFile('course/RC5.yaml', courseFile));
-    await run(() => git.handleLoadCourse('course'));
-    expect(openSlide().content).toBe(incomingText);
-  });
+      // The author corrects the file and chooses the course again.
+      await run(() => git.handleUpdateFile('course/RC5.yaml', courseFile));
+      await run(() => git.handleLoadCourse('course'));
+      expect(openSlide().content).toBe(incomingText);
+    },
+  );
 
   if (fileSystemType === fsType.localFileSystem) {
     it('closes the course when the picked folder stalls during the reread', async () => {
