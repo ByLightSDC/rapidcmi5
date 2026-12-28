@@ -1835,6 +1835,7 @@ export class GitFS {
    *
    * @param dir - The name of the directory where the recursion will begin.
    * @param getContents - If you want the folder structure returned to have the contents of each node.
+   * It then fails when one of them cannot be read.
    * @param zip - If you want the contents of the directories to be zipped up.
    *
    */
@@ -1848,6 +1849,7 @@ export class GitFS {
     const childItems: FolderStruct[] = [];
     const entries = await this.readEntries(dir, {
       mustBeComplete: getContents || zip !== null,
+      contentBase: getContents ? baseBath : undefined,
       isArchive,
     });
     for (const { name, path: itemPath, stat } of entries) {
@@ -2021,7 +2023,11 @@ export class GitFS {
    */
   private async readEntries(
     dir: string,
-    options: { mustBeComplete: boolean; isArchive: boolean },
+    options: {
+      mustBeComplete: boolean;
+      isArchive: boolean;
+      contentBase?: string;
+    },
   ) {
     const orSkip = (path: string) => (error: unknown) => {
       if (options.mustBeComplete) throw error;
@@ -2029,11 +2035,14 @@ export class GitFS {
       console.error(`Could not read ${path}:`, error);
       return null;
     };
-    const names = await this.listWithoutUnfinished(dir, options.isArchive)
-      // A folder that is not there has no entries.
-      .catch((error) =>
-        hasErrorCode(error, 'ENOENT') ? [] : orSkip(dir)(error),
-      );
+    const names = await this.listWithoutUnfinished(
+      dir,
+      options.isArchive,
+    ).catch((error) =>
+      options.contentBase === undefined && hasErrorCode(error, 'ENOENT')
+        ? []
+        : orSkip(dir)(error),
+    );
     const entries = [];
     for (const name of (names ?? []).sort()) {
       if (isGitMetadataPath(name)) continue;
@@ -2041,6 +2050,13 @@ export class GitFS {
       // An entry can go between the two calls, as the file of a save does.
       const stat = await statIfExists(this.fs, path).catch(orSkip(path));
       if (stat) entries.push({ name, path, stat });
+      else if (
+        options.contentBase !== undefined &&
+        !(await this.fs.promises.lstat(path)).isSymbolicLink()
+      ) {
+        // Only a dangling link can be skipped without losing listed content.
+        throw new Error(`Could not read ${join(options.contentBase, name)}`);
+      }
     }
     return entries;
   }

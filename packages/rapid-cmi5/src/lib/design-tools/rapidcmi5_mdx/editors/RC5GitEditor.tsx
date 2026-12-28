@@ -250,8 +250,13 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
               handeleUnStageFile={handleUnStageFile}
               handleRevertFile={handeGitResetFile}
               handleRemoveFile={(filepath) =>
-                handleRemoveFile(filepath).catch(() =>
-                  showError(`Could not finish removing ${filepath}.`),
+                handleRemoveFile(filepath).catch((error: unknown) =>
+                  showError(
+                    errorMessage(
+                      error,
+                      `Could not finish removing ${filepath}.`,
+                    ),
+                  ),
                 )
               }
               handleGetDiff={handleGetDiff}

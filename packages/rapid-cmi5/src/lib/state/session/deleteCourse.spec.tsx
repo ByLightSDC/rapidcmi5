@@ -627,7 +627,8 @@ describe('the list of changes in a committed project', () => {
     volume.writeFileSync(`${disk}.rapid-git/index`, 'this is not an index');
     await remove('alpha');
 
-    expect(selected()).toBe('beta');
+    // Nothing tells whether the other course has conflicts, so it stays closed.
+    expect(selected()).toBeUndefined();
     expect(store.getState().commonApp.modal.meta.message).toContain(
       'Git status could not be read',
     );
