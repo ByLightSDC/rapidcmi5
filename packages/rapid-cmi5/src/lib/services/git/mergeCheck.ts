@@ -1,23 +1,37 @@
-import type { Nodes } from 'mdast';
-import { directiveFromMarkdown } from 'mdast-util-directive';
-import { fromMarkdown } from 'mdast-util-from-markdown';
-import { directive } from 'micromark-extension-directive';
 import * as YAML from 'yaml';
-import type { Snapshot } from './courseComparison';
+import { joinBuildTime } from './buildTime';
+import type { Location, Snapshot } from './courseComparison';
 import type { Choice, ReviewItem, Sources } from './mergeReview';
 
 type Side = 'mine' | 'theirs';
 type Version = 'base' | Side | 'result';
 type Kind = 'course' | 'block' | 'lesson' | 'slide';
 type Values = Record<string, unknown>;
-type Range = [number, number];
+
+/**
+ * What one answer decides on each side: the folders of the lessons (`dirPath`) and the
+ * paths of all their slides, also of those that nobody changed. A folder stands for the
+ * pictures and other files in it. A slide counts only by its own path.
+ */
+export type Covers = Record<Side, readonly string[]>;
+
+/** The question about a whole lesson, or about the two that a slide moved between. */
+export type LessonItem = Omit<ReviewItem, 'kind'> & {
+  kind: 'lesson';
+  covers: Covers;
+};
+
+/** An item with its answer. An item that decides several slides always has `covers`. */
+export type AnsweredItem = (LessonItem | (ReviewItem & { covers?: Covers })) & {
+  choice: Choice;
+};
 
 export interface MergeCheckInput {
   files: Sources['files'];
   /** The whole project as it would be after the merge, not only the changes. */
   result: Snapshot;
   /** Every item that the author was asked about, with the chosen side. */
-  choices: readonly (ReviewItem & { choice: Choice })[];
+  choices: readonly AnsweredItem[];
 }
 
 export interface Refusal {
@@ -26,6 +40,26 @@ export interface Refusal {
   lesson?: string;
   course?: string;
   message: string;
+  /** The error behind it, when the merge itself failed. */
+  cause?: unknown;
+}
+
+/** Says what stops the merge, in the words of the author, and the one way on. */
+export function refusal(
+  { kind, path, title, lesson, course }: Location,
+  problem: string,
+): Refusal {
+  const place = [
+    lesson && kind === 'slide' && `in the lesson "${lesson}"`,
+    course && kind !== 'course' && `of the course "${course}"`,
+  ].filter(Boolean);
+  const message = [
+    ...[`"${title}"`, ...place, problem],
+    'Your project is as it was before the pull.',
+    'End the pull to keep everything as it was.',
+    'The changes can be merged in Source Control.',
+  ].join(' ');
+  return { path, title, lesson, course, message };
 }
 
 /** A course, block, lesson or slide in one version. */
@@ -33,38 +67,49 @@ interface Entry {
   kind: Kind;
   /** The path of the slide, or of the course file for everything else. */
   path: string;
+  /** The path of the course file that lists it. */
+  course: string;
+  /** The path of a slide or course, the folder of a lesson, the name of a block. */
+  id: string;
   title: string;
+  /** The title without the number of a copy, and the lesson or course file that it is in. */
+  name: string;
+  place: string;
   /** Everything the course file holds for it, without its children and its slide path. */
   values: Values;
   children: Entry[];
   parent?: Entry;
   text?: string;
-  /** Tells it from its namesakes in the same version. */
-  name: string;
+  /** The text without its quiz ids, which a copy gets new. */
+  plain?: string;
+  ids?: string[];
   unit?: Unit;
+  /** The entries of other versions that it was paired with. */
+  from?: Entry[];
 }
-
-/** The same course, block, lesson or slide in all versions. */
-interface Unit extends Partial<Record<Version, Entry>> {
+/** The same course, block, lesson or slide in the versions before the merge. */
+interface Unit extends Partial<Record<'base' | Side, Entry>> {
   kind: Kind;
-  /** The answer to the question about this unit as a whole. */
-  choice?: Choice;
-  /** The author saw which versions have this unit, so no other entry joins it. */
-  shown?: boolean;
 }
-
-/** An entry that the result must have. */
-interface Need {
+/** Something to find in a version, by what is known of it. */
+interface Want {
   unit: Unit;
-  /** The version that it repeats. Without one it combines both sides. */
-  from?: Side;
+  known: Entry[];
+  /** Its text is in another file, so a title alone does not make a slide the same. */
+  isThere?: boolean;
+  found?: Entry;
+}
+/** Something that the result must have, with the edits of these sides. */
+interface Need extends Want {
+  sides: Side[];
+  item?: AnsweredItem;
   copy?: boolean;
-  fits: (entry: Entry) => boolean;
+  /** One side removed it, so it may only stay to hold something that was kept. */
+  optional?: boolean;
 }
 
 const sides: Side[] = ['mine', 'theirs'];
-const sources = ['base', 'mine', 'theirs'] as const;
-const versions: Version[] = [...sources, 'result'];
+const versions: Version[] = ['base', ...sides, 'result'];
 const other = (side: Side): Side => (side === 'mine' ? 'theirs' : 'mine');
 const layout = {
   course: { title: 'courseTitle', list: 'blocks', child: 'block' },
@@ -82,7 +127,10 @@ const own = (values: unknown, key: string) =>
 const keysOf = (...values: unknown[]) => [
   ...new Set(values.filter(isRecord).flatMap(Object.keys)),
 ];
-
+function sameBytes(a?: Uint8Array, b?: Uint8Array) {
+  if (a === b || !a || !b) return a === b;
+  return a.length === b.length && a.every((value, i) => value === b[i]);
+}
 function same(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) && Array.isArray(b))
     return a.length === b.length && a.every((value, i) => same(value, b[i]));
@@ -90,118 +138,162 @@ function same(a: unknown, b: unknown): boolean {
     return keysOf(a, b).every((key) => same(own(a, key), own(b, key)));
   return Object.is(a, b);
 }
-function sameBytes(a?: Uint8Array, b?: Uint8Array) {
-  if (a === b || !a || !b) return a === b;
-  return a.length === b.length && a.every((value, i) => value === b[i]);
-}
-/** The value that both sides agree on or that one side changed. A conflict gives nothing. */
-function combine<T>(
-  [base, mine, theirs]: T[],
-  equal: (a: T, b: T) => boolean = Object.is,
-): { value: T } | undefined {
-  if (equal(mine, theirs) || equal(theirs, base)) return { value: mine };
-  return equal(mine, base) ? { value: theirs } : undefined;
+/** The edit of a side is there: its value, or the other one when only that was changed. */
+const isKept = <T>(
+  now: T,
+  [base, value, others]: T[],
+  equal: (a: T, b: T) => boolean = same,
+) => equal(now, value) || (equal(value, base) && equal(now, others));
+
+/** Says what happened to the text or file of a side that is not kept. */
+function lossOf<T>(
+  [base, value, others]: (T | undefined)[],
+  equal: (a?: T, b?: T) => boolean = Object.is,
+) {
+  const isOnly = [base, value].some((one) => equal(one, others));
+  if (!isOnly && !equal(value, base))
+    return value && others
+      ? 'was changed on both sides, and no choice covers it.'
+      : 'was removed on one side and changed on the other.';
+  return value ? 'would be lost.' : 'was removed, or it matches no version.';
 }
 
-/** Whole numbers are read as bigint, so that long ones keep all digits. */
+/** Every byte has a letter of its own here, so equal texts are equal bytes. */
+const letters = (bytes?: Uint8Array) =>
+  bytes && new TextDecoder('latin1').decode(bytes);
+const quizId = /("cmi5QuizId"\s*:\s*)("(?:[^"\\]|\\.)*")/g;
+const idsOf = (text = '') => [...text.matchAll(quizId)].map((m) => m[2]);
+/** The title without the numbers that copies and copies of them get. */
+const bare = (title: unknown) => String(title).replace(/( \(\d+\))+$/, '');
+
+/** Tells whether the values can be compared: only texts, numbers, lists and the like. */
+function isComparable(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return true;
+  const type = Object.prototype.toString.call(value);
+  if (type !== '[object Object]' && type !== '[object Array]') return false;
+  return Object.values(value).every(isComparable);
+}
+/**
+ * Whole numbers are read as bigint, so that long ones keep all digits. A text with a date,
+ * a set or a map in it is not read.
+ */
 function parse(text?: string): unknown {
   try {
-    return text && YAML.parse(text, { intAsBigInt: true });
+    const value: unknown = text && YAML.parse(text, { intAsBigInt: true });
+    return isComparable(value) ? value : undefined;
   } catch {
     return undefined;
   }
 }
-/** Equal texts are equal bytes: bytes that are no text get a mark that no text has. */
-function decode(bytes?: Uint8Array) {
-  const options = { fatal: true, ignoreBOM: true };
-  try {
-    return bytes && new TextDecoder('utf-8', options).decode(bytes);
-  } catch {
-    return '\ud800' + new TextDecoder('latin1').decode(bytes);
-  }
-}
+/** Empty values that the app adds on its own. They count as missing, unlike any other. */
+const filledIn: Partial<Record<Kind, Values>> = {
+  lesson: { ksats: [], teamSSOEnabled: false },
+  slide: { content: '' },
+};
+const withoutEmpty = (kind: Kind, key: string, value: unknown) =>
+  same(value, own(filledIn[kind], key)) ? undefined : value;
 
-/** Reads a course file. It gives nothing when the file is no course. */
-function readCourse(files: Snapshot, path: string): Entry | undefined {
-  const names = new Map<string, number>();
+/** Lists a course and all that is in it, parents first. It gives nothing for another file. */
+function readCourse(files: Snapshot, path: string): Entry[] {
+  const list: Entry[] = [];
   let broken = false;
   function read(kind: Kind, source: unknown, parent?: Entry): Entry {
     if (!isRecord(source)) broken = true;
     const values = isRecord(source) ? { ...source } : {};
-    const { title, list, child } = layout[kind];
+    for (const key of keysOf(filledIn[kind]))
+      if (withoutEmpty(kind, key, values[key]) === undefined)
+        delete values[key];
+    const names = layout[kind];
+    const title = String(values[names.title] ?? '');
+    const id = kind === 'course' ? path : kind === 'block' ? title : '';
     const entry: Entry = {
-      ...{ kind, path, values, parent, children: [], name: '' },
-      title: String(values[title] ?? ''),
+      ...{ kind, path, course: path, id, title, name: bare(title) },
+      ...{ values, parent },
+      ...{ place: kind === 'slide' && parent ? parent.name : path },
+      children: [],
     };
+    list.push(entry);
+    if (kind === 'lesson') entry.id = String(values.dirPath ?? '');
     if (kind === 'slide' && typeof values.filepath === 'string') {
-      entry.path = values.filepath;
-      entry.text = decode(files.get(entry.path));
+      entry.path = entry.id = values.filepath;
+      entry.text = letters(files.get(entry.path));
+      entry.plain = entry.text?.replace(quizId, '$1');
+      entry.ids = idsOf(entry.text);
       delete values.filepath;
     }
-    const key = kind === 'lesson' ? values.dirPath : values.blockName;
-    const name = JSON.stringify([kind, entry.path, String(key)]);
-    names.set(name, (names.get(name) ?? 0) + 1);
-    entry.name = name + names.get(name);
-    const children = values[list];
+    const children = values[names.list];
     if (Array.isArray(children)) {
-      entry.children = children.map((value) => read(child, value, entry));
-      delete values[list];
+      entry.children = children.map((value) => read(names.child, value, entry));
+      delete values[names.list];
     }
     return entry;
   }
-  const course = read('course', parse(decode(files.get(path))));
-  return broken ? undefined : course;
+  read('course', parse(new TextDecoder().decode(files.get(path))));
+  return broken ? [] : list;
 }
 
-const inside = (entry?: Entry): Entry[] =>
-  entry ? [entry, ...entry.children.flatMap(inside)] : [];
-const above = (entry?: Entry): Entry[] =>
-  entry ? [entry, ...above(entry.parent)] : [];
-
-/** Tells whether an item shows this entry. A path is enough where it names one entry. */
-const isAt = (place: ReviewItem[Side], entry?: Entry) =>
-  !!entry &&
-  place?.kind === entry.kind &&
-  place.path === entry.path &&
-  (['slide', 'course'].includes(entry.kind) ||
-    ['', place.title].includes(entry.title));
-
-/** Finds the activities of a slide that have a quiz id, with their places in the text. */
-function readQuizzes(text = '') {
-  // The Markdown parser leaves a byte order mark out of its positions.
-  const start = text.startsWith('\ufeff') ? 1 : 0;
-  const quizzes: { id: Range; questions: Range[] }[] = [];
-  function visit(node: Nodes, parent?: Nodes) {
-    if ('children' in node) node.children.forEach((n) => visit(n, node));
-    if (node.type !== 'code' || parent?.type !== 'containerDirective') return;
-    const from = start + (node.position?.start.offset ?? 0);
-    const to = start + (node.position?.end.offset ?? 0);
-    const first = text.indexOf('\n', from) + 1;
-    const code = text.slice(first, text.lastIndexOf('\n', to - 1));
-    const json = YAML.parseDocument(code);
-    if (json.errors.length > 0 || !YAML.isMap(json.contents)) return;
-    const range = (value: unknown): Range[] =>
-      YAML.isNode(value) && value.range
-        ? [[first + value.range[0], first + value.range[1]]]
-        : [];
-    const list = json.get('questions', true);
-    const questions = YAML.isSeq(list) ? list.items.flatMap(range) : [];
-    for (const id of range(json.get('cmi5QuizId', true)))
-      quizzes.push({ id, questions });
+/** Tells how much an entry looks like a known one. What it holds was paired before it. */
+function likeness(known: Entry, entry: Entry, isSide: boolean) {
+  // What is in another course is not the same, however much it looks like it.
+  if (known.course !== entry.course) return 0;
+  let score = 0;
+  // What still has its own name tells more than what was found by its looks.
+  for (const { from, id } of entry.children) {
+    const inside = from?.filter(({ parent }) => parent === known) ?? [];
+    if (inside.length > 0) score += inside.some((e) => e.id === id) ? 3 : 2;
   }
-  const extensions = [directive()];
-  const mdastExtensions = [directiveFromMarkdown()];
-  visit(fromMarkdown(text.slice(start), { extensions, mdastExtensions }));
-  return quizzes;
+  if (known.id && known.id === entry.id) score += 1000;
+  if (known.kind === 'slide' && known.plain === entry.plain) score += 8;
+  if (known.ids?.length && same(known.ids, entry.ids)) score += 4;
+  // Only the merge gives a copy a number. In a side, another number is another title.
+  const title = isSide ? 'title' : 'name';
+  if (known[title] === entry[title]) score += 1;
+  return score > 0 && known.place === entry.place ? score + 0.5 : score;
 }
-/** Cuts the ranges out of a text: the rest, and what was in the ranges. */
-function cut(text: string, ranges: Range[]) {
-  const ends = [0, ...ranges.map(([, end]) => end)];
-  return {
-    rest: ends.map((end, i) => text.slice(end, ranges[i]?.[0])),
-    pieces: ranges.map(([start, end]) => text.slice(start, end)),
-  };
+/**
+ * Pairs what is wanted with the entries that look most like it, each only once. A wrong
+ * pair can cause a refusal but hides no loss, because every edit is compared afterwards.
+ * In a side, a title of a slide or lesson counts only when it fits one entry each way. A
+ * block without its name is known by its lessons, but only when they are all in one block.
+ */
+function pair(wants: Want[], entries: Entry[], isSide = false) {
+  for (const kind of ['slide', 'lesson', 'block', 'course'] as const) {
+    const pairs: { want: Want; entry: Entry; score: number }[] = [];
+    const free = entries.filter((entry) => entry.kind === kind);
+    for (const want of wants.filter(({ unit }) => unit.kind === kind))
+      for (const entry of free) {
+        const score = Math.max(
+          ...want.known.map((e) => likeness(e, entry, isSide)),
+        );
+        if (score > (want.isThere ? 2 : 0)) pairs.push({ want, entry, score });
+      }
+    pairs.sort((a, b) => b.score - a.score);
+    for (const { want, entry, score } of pairs) {
+      if (want.found || entry.from) continue;
+      const isRival = (one: (typeof pairs)[number]) =>
+        one.want === want
+          ? one.entry !== entry &&
+            !one.entry.from &&
+            (kind === 'block' ? one.score >= 2 : one.score === score)
+          : kind !== 'block' &&
+            one.entry === entry &&
+            !one.want.found &&
+            one.score === score;
+      const isWeak =
+        kind === 'block' ? score < 1000 : kind !== 'course' && score < 2;
+      if (isSide && isWeak && pairs.some(isRival)) continue;
+      want.found = entry;
+      entry.from = want.known;
+      entry.unit = want.unit;
+    }
+  }
 }
+
+/** Gives the item that decides, unless the answers differ. */
+const decisive = (items: AnsweredItem[]): AnsweredItem | undefined =>
+  items.every(({ choice }) => choice === items[0].choice)
+    ? items[0]
+    : undefined;
 
 /** Checks that no edit of either side is lost. The result may be written when nothing is refused. */
 export function checkMerge(input: MergeCheckInput): Refusal[] {
@@ -211,498 +303,418 @@ export function checkMerge(input: MergeCheckInput): Refusal[] {
   function refuse(what: Entry | string, problem: string) {
     const entry = typeof what === 'string' ? undefined : what;
     const path = typeof what === 'string' ? what : what.path;
-    const find = (kind: Kind) => above(entry).find((e) => e.kind === kind);
-    const [lesson, course] = [find('lesson')?.title, find('course')?.title];
+    const titles: Partial<Record<Kind, string>> = {};
+    for (let e = entry; e; e = e.parent) titles[e.kind] = e.title;
+    const { lesson, course } = titles;
+    const kind = entry?.kind ?? 'file';
     const title = entry?.title || path;
-    const place = [
-      lesson && entry?.kind === 'slide' && `in the lesson "${lesson}"`,
-      course && entry?.kind !== 'course' && `of the course "${course}"`,
-    ].filter(Boolean);
-    const message = `${[`"${title}"`, ...place].join(' ')} ${problem} End the pull to keep everything as it was.`;
-    const refusal = { path, title, lesson, course, message };
-    refusals.set(path + message, refusal);
+    const refused = refusal({ kind, path, title, lesson, course }, problem);
+    refusals.set(path + refused.message, refused);
   }
 
-  // Course files are compared by their values. One that a version cannot be
-  // read from, or that the author chose as a whole, is a file like any other.
+  // A course is compared by its values. One that a side cannot read is a file like any other.
   const entries: Record<Version, Entry[]> = {
     ...{ base: [], mine: [], theirs: [], result: [] },
   };
-  const courseFiles = new Set<string>();
+  const courses = new Set<string>();
   const paths = new Set(versions.flatMap((v) => [...files[v].keys()]));
+  const courseFolders = [...paths].flatMap(
+    (path) => /^(.*\/)RC5\.yaml$/.exec(path)?.[1] ?? [],
+  );
   for (const path of paths) {
     if (!/(^|\/)RC5\.yaml$/.test(path)) continue;
-    const whole = choices.some(
-      (item) =>
-        ['file', 'course'].includes(item.kind) &&
-        sides.every((side) => item[side]?.path === path),
-    );
     const present = versions.filter((v) => files[v].has(path));
-    const read = present.map((v) => inside(readCourse(files[v], path)));
+    const read = present.map((v) => readCourse(files[v], path));
     const unread = present.filter((_, i) => read[i].length === 0);
-    if (whole || unread.some((v) => v !== 'result')) continue;
-    courseFiles.add(path);
+    if (unread.some((v) => v !== 'result')) continue;
+    courses.add(path);
     if (unread.length > 0) refuse(path, 'could not be opened as a course.');
     present.forEach((v, i) => entries[v].push(...read[i]));
   }
 
-  // First the entries of the versions are matched with each other.
-  const units: Unit[] = [];
-  function add(version: Version, entry: Entry, unit?: Unit) {
-    if (!unit) units.push((unit = { kind: entry.kind }));
-    unit[version] = entry;
-    entry.unit = unit;
-  }
-  for (const item of choices) {
-    if (!['slide', 'removal', 'course', 'question'].includes(item.kind))
-      continue;
-    const found = sources.map((v) =>
-      entries[v].find((e) => !e.unit && isAt(item[v], e)),
-    );
-    const kind = found.find(Boolean)?.kind;
-    if (!kind) continue;
-    const choice = item.kind === 'question' ? undefined : item.choice;
-    const unit: Unit = { kind, choice, shown: true };
-    units.push(unit);
-    found.forEach((entry, i) => entry && add(sources[i], entry, unit));
-  }
-  for (const entry of entries.base) if (!entry.unit) add('base', entry);
+  /** The file of a new slide can be older than the slide. */
+  const oldText = ({ path }: Entry) => letters(files.base.get(path));
 
-  const isOpen = (unit: Unit, version: Version) =>
-    !unit[version] && (!unit.shown || version === 'result');
-  /** Joins entries to units where exactly one of each has the same key. */
-  function join(
-    version: Version,
-    kind: Kind,
-    from: Version[],
-    key: (entry: Entry) => unknown,
-    fits: (unit: Unit) => boolean = () => true,
-  ) {
-    const open = new Map<unknown, Set<Unit>>();
-    const free = new Map<unknown, Entry[]>();
-    for (const unit of units)
-      if (unit.kind === kind && isOpen(unit, version) && fits(unit))
-        for (const v of from) {
-          const entry = unit[v];
-          if (!entry || (v === 'mine' && version !== 'result' && unit.base))
-            continue;
-          const group = open.get(key(entry)) ?? new Set();
-          open.set(key(entry), group.add(unit));
-        }
-    for (const entry of entries[version])
-      if (entry.kind === kind && !entry.unit)
-        free.set(key(entry), [...(free.get(key(entry)) ?? []), entry]);
-    for (const [value, [entry, ...more]] of free) {
-      const [unit, ...others] = open.get(value) ?? [];
-      if (value !== undefined && unit && more.length + others.length === 0)
-        add(version, entry, unit);
-    }
-  }
-  /** Joins a parent to the unit that holds one of its children in another version. */
-  function joinByChildren(version: Version, kind: Kind, from: Version[]) {
-    for (const entry of entries[version])
-      for (const child of entry.children)
-        for (const v of from) {
-          const unit = child.unit?.[v]?.parent?.unit;
-          if (entry.kind !== kind || entry.unit || !unit) continue;
-          if (isOpen(unit, version)) add(version, entry, unit);
-        }
-  }
-  const parents: Kind[] = ['lesson', 'block', 'course'];
+  const textsOf = (version: Version) =>
+    new Map(entries[version].flatMap((e) => (e.text ? [[e.id, e.text]] : [])));
+  const old = textsOf('base');
+
+  // The same thing is found in the versions before the merge.
+  const units = entries.base.map((base): Unit => ({ kind: base.kind, base }));
+  for (const unit of units) if (unit.base) unit.base.unit = unit;
   for (const side of sides) {
-    // When the author saw a lesson as removed, its slides moved on only by their paths.
-    const stays = ({ base }: Unit) =>
-      !above(base?.parent).some((e) => e.unit?.shown && !e.unit[side]);
-    const from: Version[] = ['base'];
-    join(side, 'slide', from, (e) => e.name);
-    join(side, 'slide', from, (e) => JSON.stringify([e.title, e.text]), stays);
-    join(side, 'slide', from, (e) => e.text, stays);
-    join(side, 'slide', from, (e) => e.title, stays);
-    for (const kind of parents) {
-      join(side, kind, from, (e) => e.name);
-      joinByChildren(side, kind, from);
-      if (kind !== 'course') join(side, kind, from, (e) => e.title);
-    }
-  }
-  for (const entry of entries.mine) if (!entry.unit) add('mine', entry);
-  join('theirs', 'slide', ['mine'], (e) => e.name);
-  for (const kind of parents) join('theirs', kind, ['mine'], (e) => e.name);
-  for (const entry of entries.theirs) if (!entry.unit) add('theirs', entry);
-
-  /** Gives the one choice of the items that match, when they agree. */
-  function chosen(matches: (item: ReviewItem) => boolean) {
-    const [choice, ...more] = new Set(
-      choices.filter(matches).map((item) => item.choice),
-    );
-    return more.length === 0 ? choice : undefined;
-  }
-  function changed(unit: Unit, side: Side): boolean {
-    const { base, [side]: entry } = unit;
-    return (
-      !!entry &&
-      (!base ||
-        base.path !== entry.path ||
-        base.text !== entry.text ||
-        base.parent?.unit !== entry.parent?.unit ||
-        !same(base.values, entry.values) ||
-        // An entry with a question of its own does not count for its parent.
-        entry.children.some(
-          ({ unit }) => unit && !unit.choice && changed(unit, side),
-        ))
-    );
-  }
-  /** Tells whether an item shows this unit as it is in every version. */
-  function shows(item: ReviewItem, unit: Unit) {
-    return sides.every((side) => {
-      const place = item[side];
-      const entry = unit[side];
-      const values = parse(place?.text);
-      return (
-        isAt(place, entry) &&
-        keysOf(values).every((k) => same(own(values, k), own(entry?.values, k)))
-      );
-    });
-  }
-  /** Gives the choice for the unit itself, which also settles its place. */
-  const choiceOf = (unit: Unit) =>
-    unit.choice ??
-    chosen(
-      (item) =>
-        item.kind === 'field' &&
-        sides.some((side) => item.title === item[side]?.title) &&
-        shows(item, unit),
-    );
-
-  /** Puts a slide together from the answers per quiz question, when that is possible. */
-  function answered(unit: Unit) {
-    const texts = sources.map((v) => unit[v]?.text ?? '');
-    const quizzes = texts.map((text) =>
-      readQuizzes(text).flatMap((quiz) => quiz.questions),
-    );
-    const parts = texts.map((text, i) => cut(text, quizzes[i]));
-    const ids = parts.map(({ pieces }) =>
-      pieces.map((piece) => own(parse(piece), 'cmi5QuestionId')),
-    );
-    const rest = combine(
-      parts.map((part) => part.rest),
-      same,
-    )?.value;
-    if (!unit.base || !rest || !ids.every((list) => same(list, ids[0])))
-      return undefined;
-    const pieces = ids[0].map((_, i) => {
-      const [base, mine, theirs] = parts.map((part) => part.pieces[i]);
-      const agreed = combine([base, mine, theirs]);
-      if (agreed) return agreed.value;
-      const shown = { base, mine, theirs };
-      const choice = chosen(
-        (item) =>
-          item.kind === 'question' &&
-          sources.every(
-            (v) =>
-              item[v]?.path === unit[v]?.path &&
-              same(parse(item[v]?.text), parse(shown[v])),
-          ),
-      );
-      return choice && choice !== 'both' ? shown[choice] : undefined;
-    });
-    if (pieces.includes(undefined)) return undefined;
-    return rest.map((text, i) => text + (pieces[i] ?? '')).join('');
-  }
-  /** Tells whether a slide is a copy that differs only in new, unused quiz ids. */
-  function isCopy(entry: Entry, original: Entry) {
-    if (entry.text === original.text) return true;
-    if (!entry.text || !original.text) return false;
-    const [now, before] = [entry.text, original.text].map((text) =>
-      cut(
-        text,
-        readQuizzes(text).map(({ id }) => id),
+    // These texts got the file that another slide had before.
+    const renamed = new Set(
+      [...textsOf(side)].flatMap(([id, text]) =>
+        old.has(id) && old.get(id) !== text ? [text] : [],
       ),
     );
-    const fresh = now.pieces.filter((id, i) => id !== before.pieces[i]);
-    const used = versions.flatMap((v) => entries[v]).filter((e) => e !== entry);
-    return (
-      same(now.rest, before.rest) &&
-      new Set(fresh).size === fresh.length &&
-      fresh.every((id) => !used.some(({ text }) => text?.includes(id)))
-    );
-  }
-
-  /** Lists what the result must have of a unit. */
-  function needsOf(unit: Unit): Need[] {
-    const { base, mine, theirs, choice } = unit;
-    const repeat = (from: Side, copy = false): Need => ({
-      ...{ unit, from, copy },
-      fits: (entry) => entry.text === unit[from]?.text,
+    const wants = entries.base.flatMap((base): Want[] => {
+      const isThere = renamed.has(base.text ?? '');
+      return base.unit ? [{ unit: base.unit, known: [base], isThere }] : [];
     });
-    if (mine && theirs) {
-      if (choice === 'both') {
-        const fits = (entry: Entry) => isCopy(entry, theirs);
-        return [repeat('mine'), { ...repeat('theirs', true), fits }];
-      }
-      if (choice) return [repeat(choice)];
-      const agreed = base
-        ? combine([base.text, mine.text, theirs.text])
-        : mine.text === theirs.text && { value: mine.text };
-      if (!agreed && !base) return [repeat('mine'), repeat('theirs', true)];
-      const text = agreed ? agreed.value : answered(unit);
-      if (!agreed && text === undefined) {
-        refuse(mine, 'was changed on both sides, and no choice covers it.');
-        return [{ unit, fits: () => true }];
-      }
-      return [{ unit, fits: (entry) => entry.text === text }];
+    pair(wants, entries[side], true);
+    for (const { unit, found } of wants) unit[side] = found;
+    for (const entry of entries[side]) {
+      if (entry.unit) continue;
+      // Both sides added the same thing when its name and its place are the same, and its
+      // text too unless one side left an older file as it was.
+      const twin = units.find(
+        ({ base, mine, theirs }) =>
+          !base &&
+          !theirs &&
+          mine?.kind === entry.kind &&
+          mine.id === entry.id &&
+          mine.path === entry.path &&
+          (mine.text === entry.text ||
+            [mine.text, entry.text].includes(oldText(entry))) &&
+          (entry.kind === 'lesson' || mine.parent?.unit === entry.parent?.unit),
+      );
+      entry.unit = side === 'theirs' && twin ? twin : { kind: entry.kind };
+      if (entry.unit !== twin) units.push(entry.unit);
+      entry.unit[side] = entry;
     }
-    const side = mine ? 'mine' : 'theirs';
+  }
+
+  /**
+   * Tells whether a path is in a course below the folder of a lesson that the item covers.
+   * Such a course has its own questions. Another covered lesson can be further down again.
+   */
+  function isBelow({ kind, covers }: AnsweredItem, path: string) {
+    if (!covers || !['lesson', 'removal'].includes(kind)) return false;
+    const names = [...covers.mine, ...covers.theirs].map((name) => name + '/');
+    return courseFolders.some(
+      (folder) =>
+        path.startsWith(folder) &&
+        names.some((name) => name !== folder && folder.startsWith(name)) &&
+        !names.some((name) => name.startsWith(folder) && path.startsWith(name)),
+    );
+  }
+
+  /** Gives the item whose answer decides this entry of a side, by its name. */
+  function itemOf(side: Side, { kind, id, path, title, course }: Entry) {
+    const items = choices.filter((item) => {
+      const place = item[side];
+      if (['field', 'order'].includes(item.kind)) return false;
+      if (kind === 'slide' || kind === 'lesson') {
+        if (item.covers)
+          return item.covers[side].includes(id) && !isBelow(item, course);
+        // Titles can repeat, so a lesson is named only by its folder.
+        const isSlide = kind === 'slide' && place?.kind === 'slide';
+        const isWhole = ['slide', 'removal'].includes(item.kind);
+        return isSlide && isWhole && place.path === path;
+      }
+      // An answer about a course decides its blocks too, but not what is in them.
+      return (
+        place?.path === path &&
+        (['course', 'file'].includes(place.kind) ||
+          (place.kind === kind && place.title === title))
+      );
+    });
+    return decisive(items);
+  }
+  function isChanged({ base, ...unit }: Unit, side: Side) {
     const entry = unit[side];
-    if (!entry) return [];
-    const answer = above(entry).find(
-      (e) => e.unit?.choice && !e.unit[other(side)],
-    )?.unit?.choice;
-    if (answer) return answer === other(side) ? [] : [repeat(side)];
-    if (!base) return [repeat(side)];
-    // Both sides gave different slides the same path, and the other one was let go.
-    const letGo = entries[other(side)].some(
-      (e) =>
-        e.kind === 'slide' &&
-        e.text === base.text &&
-        e.title === base.title &&
-        e.unit?.shown &&
-        e.unit.choice === side,
+    return (
+      entry?.id !== base?.id ||
+      entry?.text !== base?.text ||
+      entry?.parent?.unit !== base?.parent?.unit ||
+      !same(entry?.values, base?.values) ||
+      entry?.children.some((e) => e.unit?.base?.parent?.unit !== entry.unit)
     );
-    const keepsChild = inside(entry).some(
-      (e) => e.unit?.choice === side && !e.unit[other(side)],
-    );
-    if (letGo || (keepsChild && !changed(unit, side))) return [repeat(side)];
-    if (changed(unit, side))
-      refuse(entry, 'was removed on one side and changed on the other.');
-    return [];
   }
-  const needs = units.flatMap(needsOf);
-
-  // Then the entries of the result are matched with what it must have. A new
-  // name is fine, so the best match counts and each entry is used once.
-  const found = new Map<Need, Entry>();
-  const free = new Set(entries.result.filter((e) => e.kind === 'slide'));
-  for (let score = 3; score >= 0; score--)
-    for (const need of needs) {
-      if (need.unit.kind !== 'slide' || found.has(need)) continue;
-      const known = sides.flatMap((side) => need.unit[side] ?? []);
-      const { from } = need;
-      const paths = known.filter((e) => !from || e === need.unit[from]);
-      for (const entry of free) {
-        const likeness =
-          (paths.some((e) => e.path === entry.path) ? 2 : 0) +
-          (known.some((e) => e.title === entry.title) ? 1 : 0);
-        if (likeness < score || !need.fits(entry)) continue;
-        found.set(need, entry);
-        free.delete(entry);
-        entry.unit = need.unit;
-        if (!need.copy) need.unit.result = entry;
-        break;
-      }
+  // An item says what belongs together. An edit that it does not name stands for itself.
+  for (const unit of [...units]) {
+    const { kind, mine, theirs } = unit;
+    if (!mine || !theirs) continue;
+    const choice = itemOf('mine', mine)?.choice;
+    const others = itemOf('theirs', theirs)?.choice;
+    if (choice === others) continue;
+    const side = choice ? 'theirs' : 'mine';
+    const entry = choice ? theirs : mine;
+    if ((choice ?? others) === side || isChanged(unit, side)) {
+      entry.unit = { kind, [side]: entry };
+      units.push(entry.unit);
     }
-  for (const kind of parents) {
-    join('result', kind, sides, (e) => JSON.stringify([e.name, e.title]));
-    join('result', kind, sides, (e) => e.name);
-    joinByChildren('result', kind, sides);
-    join('result', kind, sides, (e) => e.title);
+    delete unit[side];
   }
-  for (const need of needs)
-    if (need.unit.kind !== 'slide' && need.unit.result)
-      found.set(need, need.unit.result);
-  const wanted = new Set(found.values());
-  for (const entry of entries.result)
-    if (!wanted.has(entry))
-      refuse(entry, 'was removed, or it matches no version.');
 
-  /** Names the values that are not what the sides and the choices ask for. */
-  function wrongValues(
+  const needs: Need[] = [];
+  for (const unit of units) {
+    const has = sides.filter((side) => unit[side]);
+    const [side] = has;
+    const entry = unit[side];
+    if (!entry) continue;
+    const item = itemOf(side, entry);
+    const add = (from: Side[], more: Partial<Need> = {}) => {
+      const known = from.flatMap((v) => unit[v] ?? []);
+      if (known.length > 0)
+        needs.push({ unit, known, sides: from, item, ...more });
+    };
+    if (item && item.choice !== 'both') add([item.choice]);
+    else if (item)
+      for (const from of has) add([from], { copy: from === 'theirs' });
+    else if (has.length > 1 || !unit.base) add(has);
+    else if (isChanged(unit, side))
+      refuse(entry, 'was removed on one side and changed on the other.');
+    else if (unit.kind !== 'slide') add(has, { optional: true });
+  }
+  pair(needs, entries.result);
+  for (const entry of entries.result)
+    if (!entry.from) refuse(entry, 'was removed, or it matches no version.');
+
+  /** Tells whether an item shows this unit. A title of any version will do. */
+  function shows(item: AnsweredItem, unit: Unit) {
+    const known = [unit.base, unit.mine, unit.theirs];
+    return sides.some((side) => {
+      const place = item[side];
+      return (
+        place?.kind === unit.kind &&
+        known.some((entry) => entry?.path === place.path) &&
+        known.some((entry) => entry?.title === place.title)
+      );
+    });
+  }
+  /** Gives the choice about one value, or about the unit as a whole when no keys are given. */
+  function fieldChoice(unit: Unit, keys: string[] = []) {
+    const items = choices.filter((item) => {
+      if (item.kind !== 'field' || !shows(item, unit)) return false;
+      const isWhole = sides.some((side) => item[side]?.title === item.title);
+      const shown = sides.map((side) => parse(item[side]?.text));
+      if (!isWhole)
+        return (
+          keys.length > 0 &&
+          item.title.endsWith(['', ...keys].join(' / ')) &&
+          sides.every((side, i) =>
+            same(
+              withoutEmpty(unit.kind, keys.join(' / '), shown[i]),
+              keys.reduce<unknown>(own, unit[side]?.values),
+            ),
+          )
+        );
+      return (
+        keys.every((key) => keysOf(...shown).includes(key)) &&
+        sides.every((side, i) =>
+          keysOf(shown[i]).every((key) =>
+            same(
+              withoutEmpty(unit.kind, key, own(shown[i], key)),
+              own(unit[side]?.values, key),
+            ),
+          ),
+        )
+      );
+    });
+    return decisive(items)?.choice;
+  }
+  /** Names the values of a side that are gone. */
+  function lostValues(
     need: Need,
+    side: Side,
     all: unknown[],
-    value: unknown,
+    now: unknown,
     keys: string[] = [],
   ): string[] {
-    const { unit, from } = need;
-    const [, mine, theirs] = all;
-    const agreed = combine(all, same);
-    const allowed = agreed ? [agreed.value] : [];
-    if (from) allowed.push(from === 'mine' ? mine : theirs);
-    const choice = chosen(
-      (item) =>
-        item.kind === 'field' &&
-        sources.every((v, i) => {
-          const place = item[v];
-          if (!place) return all[i] === undefined;
-          if (place.kind !== unit.kind || place.path !== unit[v]?.path)
-            return false;
-          if (!sources.some((name) => place.title === unit[name]?.title))
-            return false;
-          const shown = parse(place.text);
-          if (item.title.endsWith(['', ...keys].join(' / ')))
-            return place.text === undefined || same(shown, all[i]);
-          return keys.length === 1 && same(own(shown, keys[0]), all[i]);
-        }),
-    );
-    if (!agreed && keys.length > 0 && choice)
-      allowed.splice(0, 1, choice === 'theirs' ? theirs : mine);
-    if (allowed.some((option) => same(option, value))) return [];
-    const [last] = keys;
-    if (need.copy && keys.length === 1 && last === layout[unit.kind].title) {
-      const title = String(value).replace(/ \(\d+\)$/, '');
-      if ([mine, theirs].includes(title)) return [];
+    if (isKept(now, all)) return [];
+    const { unit, copy } = need;
+    const [, value, others] = all;
+    const name = keys.join(' / ');
+    if (copy && name === 'dirPath') return [];
+    if (copy && name === layout[unit.kind].title)
+      if ([value, others].includes(String(now).replace(/ \(\d+\)$/, '')))
+        return [];
+    if (unit.kind === 'course' && name === 'buildTime') {
+      const [mine, theirs] = sides.map((v) => unit[v]?.values.buildTime);
+      if (same(now, joinBuildTime(mine, theirs))) return [];
     }
-    if (isRecord(mine) && isRecord(theirs) && isRecord(value))
-      return keysOf(...all, value).flatMap((key) =>
-        wrongValues(
-          need,
-          all.map((v) => own(v, key)),
-          own(value, key),
-          [...keys, key],
-        ),
-      );
-    return [keys.join(' / ')];
-  }
-
-  function rightPlace({ unit, from, copy }: Need, entry: Entry) {
-    const place = (v: Version) => unit[v]?.parent?.unit;
-    const kept = sides.flatMap((side) => (unit[side] ? [place(side)] : []));
-    const all = unit.base ? sources.map(place) : [undefined, ...kept];
-    const agreed = kept.length === 2 && !copy ? combine(all)?.value : undefined;
-    const choice = from ?? choiceOf(unit);
-    const settled = choice && choice !== 'both' ? place(choice) : undefined;
-    const allowed = [agreed, settled].filter(Boolean);
-    const now = entry.parent?.unit;
-    if (kept.length === 0 || unit.kind === 'course') return true;
-    // The place itself can be gone by a choice, and then the other place is right.
-    const gone = allowed.length > 0 && allowed.every((p) => !p?.result);
-    return (gone ? kept : allowed).includes(now);
+    if (name && fieldChoice(unit, keys) === other(side))
+      return same(now, others) ? [] : [name];
+    if (!isRecord(value) || !isRecord(now)) return [name];
+    return keysOf(value, now).flatMap((key) => {
+      const inner = all.map((v) => own(v, key));
+      return lostValues(need, side, inner, own(now, key), [...keys, key]);
+    });
   }
 
   for (const need of needs) {
-    const { unit, from } = need;
-    const entry = unit[from ?? 'mine'];
-    const now = found.get(need);
-    if (!entry) continue;
-    if (!now) {
-      refuse(entry, 'would be lost.');
+    const { unit, item, copy, found } = need;
+    if (!found) {
+      if (!need.optional) refuse(need.known[0], 'would be lost.');
       continue;
     }
-    if (!rightPlace(need, now)) refuse(entry, 'would be in the wrong place.');
-    const alone = !unit.mine || !unit.theirs;
-    const all = alone
-      ? sources.map(() => entry.values)
-      : sources.map((v) => unit[v]?.values);
-    const wrong = wrongValues(need, all, now.values);
-    if (wrong.length > 0)
-      refuse(entry, `would lose a value: ${wrong.join(', ')}.`);
+    if (need.optional && found.children.length === 0)
+      refuse(found, 'was removed, or it matches no version.');
+    for (const side of need.sides) {
+      const { base, [side]: entry, [other(side)]: twin = entry } = unit;
+      if (!entry || !twin) continue;
+      const old = base ? base.text : oldText(entry);
+      const texts = [old, entry.text, twin.text];
+      const hasText = item
+        ? found.text === entry.text || (copy && found.plain === entry.plain)
+        : isKept(found.text, texts);
+      if (!hasText) refuse(entry, item ? 'would be lost.' : lossOf(texts));
+      const isIn = ({ parent }: Entry) =>
+        !parent || found.parent?.from?.includes(parent);
+      const stayed = base && base.parent?.unit === entry.parent?.unit;
+      // A lesson that was chosen has the slides that it had on that side.
+      const mayMove =
+        !(item?.covers && unit.kind === 'slide') &&
+        (stayed || copy || fieldChoice(unit) === other(side));
+      if (!isIn(entry) && !(mayMove && isIn(twin)))
+        refuse(entry, 'would be in the wrong place.');
+      const values = [base, entry, twin].map((e) => e?.values);
+      const lost = lostValues(need, side, values, found.values);
+      if (lost.length > 0)
+        refuse(entry, `would lose a value: ${lost.join(', ')}.`);
+    }
   }
 
-  // The order counts between neighbours that a side knows.
-  for (const parent of entries.result) {
-    const unit = parent.unit;
-    if (!unit) continue;
-    const order = chosen(
-      (item) =>
-        item.kind === 'order' && sides.every((v) => isAt(item[v], unit[v])),
-    );
-    const list = parent.children.filter((e) => e.unit?.result === e);
-    const at = (e: Entry, v: Version) => {
-      const before = e.unit?.[v];
-      return before ? (unit[v]?.children.indexOf(before) ?? -1) : -1;
-    };
-    /** Gives 1 when a version has the entries in this order, and -1 when it has them the other way. */
-    const direction = (a: Entry, b: Entry, v: Version) =>
-      at(a, v) < 0 || at(b, v) < 0 ? 0 : Math.sign(at(b, v) - at(a, v));
-    list.forEach((first, i) => {
-      for (const second of list.slice(i + 1)) {
-        const [base, mine, theirs] = sources.map((v) =>
-          direction(first, second, v),
-        );
-        if (order && order !== 'both') {
-          if ((order === 'mine' ? mine : theirs) < 0)
-            refuse(first, 'would be in the wrong order.');
-        } else if (mine * theirs !== 0 && (mine < 0 || theirs < 0)) {
-          const settled = [first, second].flatMap(({ unit }) => {
-            const choice = unit && choiceOf(unit);
-            return choice ? [choice === 'theirs' ? theirs : mine] : [];
-          });
-          const agreed = combine([base, mine, theirs])?.value;
-          if (![agreed, ...settled].includes(1))
-            refuse(first, 'would be in the wrong order.');
-        }
-      }
-      // Only one side has this entry here, so it follows that side's neighbours.
-      const known = sides.filter((v) => at(first, v) >= 0);
-      if (known.length !== 1) return;
-      const [side] = known;
-      const near = list
-        .filter((e) => e !== first && at(e, side) >= 0)
-        .sort((a, b) => at(a, side) - at(b, side));
-      const next = near.find((e) => at(e, side) > at(first, side));
-      const last = near.filter((e) => at(e, side) < at(first, side)).pop();
-      if (!next && !last) return;
-      if (last && list.indexOf(last) < i) return;
-      if (next && list.indexOf(next) > i) return;
-      refuse(first, 'would be in the wrong order.');
+  // A slide that was renamed to the file of another one is not what a question about that
+  // one shows. When the other side still has its text, the text is in the result.
+  const now = new Set(textsOf('result').values());
+  for (const side of sides) {
+    const [texts, others] = [textsOf(side), textsOf(other(side))];
+    const known = new Set(others.values());
+    for (const entry of entries[side]) {
+      const { id, text = '' } = entry;
+      if (now.has(text) || !known.has(text) || !old.has(id)) continue;
+      const isRenamed = [...old].some(
+        ([path, before]) => before === text && texts.get(path) !== text,
+      );
+      if (isRenamed && old.get(id) !== text) refuse(entry, 'would be lost.');
+    }
+  }
+
+  // An id that a copy got anew is used nowhere, and one that it keeps is used only by it.
+  const copies = needs.filter(({ copy }) => copy);
+  const copied = new Set(copies.map(({ found }) => found));
+  const idsIn = (list: Entry[]) => new Set(list.flatMap((e) => e.ids ?? []));
+  const before = idsIn([...entries.base, ...entries.mine, ...entries.theirs]);
+  const kept = idsIn(entries.result.filter((e) => !copied.has(e)));
+  const given = new Map<string, string>();
+  for (const { known, found } of copies) {
+    const old = known[0].ids ?? [];
+    found?.ids?.forEach((id, i) => {
+      if (
+        (id === old[i] ? kept : before).has(id) ||
+        (given.get(id) ?? old[i]) !== old[i]
+      )
+        refuse(known[0], 'would share its quiz id with another slide.');
+      given.set(id, old[i]);
     });
   }
 
-  // Files that no course lists count by their path alone.
+  // Two neighbours stay in the order that a side gave them.
+  for (const { unit, sides: from, copy, found } of needs) {
+    const list = (found?.children ?? []).filter(
+      (child) => copied.has(child) === !!copy,
+    );
+    const choice = decisive(
+      choices.filter((item) => item.kind === 'order' && shows(item, unit)),
+    )?.choice;
+    const at = (child: Entry, version: 'base' | Side) =>
+      unit[version]?.children.findIndex((e) => e.unit === child.unit) ?? -1;
+    list.forEach((second, i) => {
+      for (const first of list.slice(0, i)) {
+        const [base, mine, theirs] = (['base', ...sides] as const).map((v) => {
+          const [a, b] = [at(first, v), at(second, v)];
+          return a < 0 || b < 0 ? 0 : Math.sign(b - a);
+        });
+        const agreed = mine === base ? theirs : mine;
+        const side = from.length === 1 ? from[0] : choice;
+        const order =
+          side === 'mine' ? mine : side === 'theirs' ? theirs : agreed;
+        if (order < 0 && (side || (base && mine && theirs) || mine === theirs))
+          refuse(first, 'would be in the wrong order.');
+      }
+    });
+  }
+
+  // Files that no course lists are compared by their bytes.
   const listed = Object.fromEntries(
     versions.map((v) => [v, new Set(entries[v].map((e) => e.path))]),
   );
+  /** Gives the item that names a file of a side, or else the one that names its folder. */
+  function fileItem(side: Side, path: string) {
+    const items = choices.filter(({ kind }) =>
+      ['file', 'slide', 'removal', 'lesson', 'course'].includes(kind),
+    );
+    const named = items.filter(
+      (item) =>
+        (item.covers?.[side].includes(path) && !isBelow(item, path)) ||
+        (item[side]?.path === path &&
+          ['file', 'slide', 'course'].includes(item[side].kind)),
+    );
+    const isIn = (folder: string) => path.startsWith(folder + '/');
+    // A lesson in the folder of another one keeps its files, unless the item covers it too.
+    const lesson = entries[side]
+      .filter(({ kind, id }) => kind === 'lesson' && isIn(id))
+      .sort((a, b) => b.id.length - a.id.length)[0]?.id;
+    const around = items.filter((item) =>
+      item.covers?.[side].some((name) => name === lesson),
+    );
+    return decisive(named.length > 0 ? named : around);
+  }
+  /** Gives the path that a file has in the result when its lesson was kept as a copy. */
+  function newPath(side: Side, path: string) {
+    const lesson = needs.find(
+      ({ unit, sides: from }) =>
+        unit.kind === 'lesson' &&
+        from.includes(side) &&
+        path.startsWith(unit[side]?.id + '/'),
+    );
+    const folder = lesson?.unit[side]?.id ?? '';
+    return (lesson?.found?.id ?? folder) + path.slice(folder.length);
+  }
   for (const path of paths) {
-    if (courseFiles.has(path)) continue;
+    if (courses.has(path)) continue;
     const now = result.get(path);
     const base = files.base.get(path);
     for (const side of sides) {
       const [bytes, others] = [side, other(side)].map((v) =>
         files[v].get(path),
       );
-      if (!bytes || listed[side].has(path)) continue;
-      const against = choices.some(
-        (item) =>
-          ['file', 'course', 'slide', 'removal'].includes(item.kind) &&
-          item[side]?.path === path &&
-          item.choice === other(side),
+      if (listed[side].has(path) || (!bytes && !base)) continue;
+      if (!bytes && (listed[other(side)].has(path) || listed.result.has(path)))
+        continue;
+      // The other side put a slide in the place of a file that this one left as it was.
+      const isReplaced = [other(side), 'result'].every((v) =>
+        listed[v].has(path),
       );
-      const asked = choices.some((item) => item[side]?.path === path);
-      const kept = sameBytes(bytes, base);
-      if (others && !now) refuse(path, 'would be lost.');
-      if (kept && !sameBytes(others, base)) continue;
-      if (!kept && base && !others && !asked)
-        refuse(path, 'was removed on one side and changed on the other.');
-      if (!against && !sameBytes(bytes, now)) refuse(path, 'would be lost.');
+      if (isReplaced && sameBytes(bytes, base)) continue;
+      const item = fileItem(bytes ? side : other(side), path);
+      if (item) {
+        if (!bytes || item.choice === other(side)) continue;
+        const place = item.choice === 'both' ? newPath(side, path) : path;
+        if (!sameBytes(result.get(place), bytes))
+          refuse(path, 'would be lost.');
+      } else if (!isKept(now, [base, bytes, others], sameBytes))
+        refuse(path, lossOf([base, bytes, others], sameBytes));
     }
-    if (!now || listed.result.has(path)) continue;
-    const from = sides.filter((v) => sameBytes(files[v].get(path), now));
-    const removed = sides.some((v) => !files[v].has(path));
-    if (from.length === 0 || (removed && sameBytes(base, now)))
-      if (!choices.some((item) => from.some((v) => item[v]?.path === path)))
-        refuse(path, 'was removed, or it matches no version.');
   }
 
   // Some disks do not tell capitals apart, so such names are one path there.
   const fold = (path: string) => path.normalize('NFC').toLowerCase();
-  const places = new Map<string, string[]>();
-  const uses = [...paths].filter((path) => result.has(path));
-  for (const path of uses)
-    places.set(fold(path), [...(places.get(fold(path)) ?? []), path]);
-  const count = (version: Version, path: string) =>
-    entries[version].filter((e) => e.kind === 'slide' && e.path === path)
-      .length;
-  for (const path of uses) {
-    const folders = fold(path).split('/');
-    const clashes = folders
-      .flatMap((_, i) => places.get(folders.slice(0, i + 1).join('/')) ?? [])
-      .filter((name) => name !== path);
-    const known = (name: string) =>
-      sides.some((v) => files[v].has(name) && files[v].has(path));
-    const listings = count('result', path);
-    if (
-      clashes.some((name) => !known(name)) ||
-      (listings > 1 && sides.every((v) => count(v, path) < listings))
-    )
-      refuse(path, 'would share its place with another file.');
+  const named = new Map<string, string[]>();
+  for (const path of result.keys())
+    named.set(fold(path), [...(named.get(fold(path)) ?? []), path]);
+  for (const path of result.keys()) {
+    const parts = fold(path).split('/');
+    const twins = parts.flatMap(
+      (_, i) => named.get(parts.slice(0, i + 1).join('/')) ?? [],
+    );
+    for (const twin of twins)
+      if (!sides.some((v) => files[v].has(path) && files[v].has(twin)))
+        if (twin !== path)
+          for (const name of [path, twin])
+            refuse(name, 'would share its place with another file.');
+  }
+  for (const entry of entries.result) {
+    const count = (version: Version) =>
+      entries[version].filter((e) => e.kind === entry.kind && e.id === entry.id)
+        .length;
+    if (entry.kind === 'block' || !entry.id || count('result') < 2) continue;
+    if (sides.every((side) => count(side) < count('result')))
+      refuse(entry, 'would share its place with another file.');
   }
   return [...refusals.values()];
 }

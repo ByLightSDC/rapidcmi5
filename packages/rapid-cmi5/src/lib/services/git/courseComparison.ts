@@ -51,6 +51,13 @@ export const safe = (path: string) =>
   path.split('/').every((p) => p && !/^(\.|\.\.|\.git|\.rapid-git)$/i.test(p));
 export const object = (value: unknown): value is Fields =>
   !!value && typeof value === 'object' && !Array.isArray(value);
+/** A date, a set or a map from YAML has no keys to compare, so two of them look equal. */
+const isPlain = (value: unknown): boolean =>
+  Array.isArray(value)
+    ? value.every(isPlain)
+    : !object(value) ||
+      (Object.prototype.toString.call(value) === '[object Object]' &&
+        Object.values(value).every(isPlain));
 
 // Only paths backed by actual project files can become slide destinations.
 export function outline(files: Snapshot, path: string, base?: Outline) {
@@ -60,7 +67,7 @@ export function outline(files: Snapshot, path: string, base?: Outline) {
   const folder = path.slice(0, path.lastIndexOf('/') + 1);
   try {
     const root: unknown = YAML.parse(text(bytes) ?? '');
-    if (!object(root)) return;
+    if (!object(root) || !isPlain(root)) return;
     const course =
       typeof root.courseTitle === 'string' ? root.courseTitle : path;
     const add = (
@@ -115,6 +122,35 @@ export function outline(files: Snapshot, path: string, base?: Outline) {
   }
   if (base) align(base, result);
   return result;
+}
+
+/** The empty values that the app adds to lessons and slides when it opens or saves a course. */
+const added = [
+  ['2:', 'ksats', () => []],
+  ['2:', 'teamSSOEnabled', () => false],
+  ['3:', 'content', () => ''],
+] as const;
+
+/**
+ * Gives such a value to the versions without it when another one has it. A side that only
+ * saved an older course has then changed nothing, and the merged course keeps the value.
+ */
+export function addEmptyValues(...[base, mine, theirs]: Outline[]) {
+  for (const key of paths(mine, theirs))
+    for (const [level, name, empty] of added) {
+      if (!key.startsWith(level)) continue;
+      const fieldsOf = (...maps: Outline[]) =>
+        maps.flatMap((map): Fields[] => {
+          const entry = map.get(key);
+          return entry ? [entry.fields] : [];
+        });
+      const all = fieldsOf(base, mine, theirs);
+      const isUsed =
+        fieldsOf(mine, theirs).some((fields) => name in fields) &&
+        all.some((fields) => same(fields[name], empty()));
+      for (const fields of all)
+        if (isUsed && !(name in fields)) fields[name] = empty();
+    }
 }
 
 // Each pass considers only entries left unpaired by the stronger tests.
