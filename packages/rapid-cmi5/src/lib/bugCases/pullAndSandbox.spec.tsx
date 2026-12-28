@@ -8,7 +8,11 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
-import type { CourseAU, CourseData } from '@rapid-cmi5/cmi5-build-common';
+import {
+  type CourseAU,
+  type CourseData,
+  parseCourseDataYaml,
+} from '@rapid-cmi5/cmi5-build-common';
 import { ThemeProvider } from '@mui/material';
 import {
   commonAppReducer,
@@ -1352,11 +1356,6 @@ describe.each([
 
   it.each([
     ['is damaged', () => 'blocks: ['],
-    ['has no id', (file: string) => file.replace(/^courseId: .*$/m, '')],
-    [
-      'has an id without a value',
-      (file: string) => file.replace(/^courseId: .*$/m, 'courseId:'),
-    ],
     [
       'has a number as its id',
       (file: string) => file.replace(/^courseId: .*$/m, 'courseId: 1234'),
@@ -1388,6 +1387,46 @@ describe.each([
       await run(() => git.handleUpdateFile('course/RC5.yaml', courseFile));
       await run(() => git.handleLoadCourse('course'));
       expect(openSlide().content).toBe(incomingText);
+    },
+  );
+
+  it.each([
+    ['has no id', ''],
+    ['has an id without a value', 'courseId:'],
+    ['has an empty id', "courseId: ''"],
+    ['has an id of spaces', "courseId: '  '"],
+  ])(
+    'opens a pulled course that %s, and the first save gives it one',
+    async (_name, idLine) => {
+      const savedId = () =>
+        parseCourseDataYaml(String(readProjectFile('course/RC5.yaml')))
+          .courseId;
+      const incomingFile = String(readProjectFile('course/RC5.yaml')).replace(
+        `courseId: ${savedId()}`,
+        idLine,
+      );
+      expect(incomingFile).not.toBe(readProjectFile('course/RC5.yaml'));
+      commitRemote(slides[0], incomingText);
+      commitRemote('course/RC5.yaml', incomingFile);
+
+      expect(await pull()).toBeNull();
+      expect(editor().closedMessage).toBeUndefined();
+      expect(openSlide().content).toBe(incomingText);
+      expect(readProjectFile('course/RC5.yaml')).toBe(incomingFile);
+
+      const save = async (content: string) => {
+        const position = editor().currentSlideIndex;
+        await run(() =>
+          store.dispatch(saveSlideContent({ position, content })),
+        );
+        expect(await failureOf(() => lessons.saveCourseFile())).toBeNull();
+        expect(readProjectFile(slides[0])).toBe(content);
+      };
+      await save('first text');
+      const id = savedId();
+      expect(id).toMatch(/^\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+      await save('second text');
+      expect(savedId()).toBe(id);
     },
   );
 
@@ -2917,6 +2956,46 @@ describe('what the Git view says about the remote', () => {
     expect(await pull()).toBeNull();
     expectUnknown();
   });
+
+  it.each([
+    ['another address', 'https://fixture.test/other.git', null],
+    ['an unclear address', 'https://fixture.test/review.git?to=other', null],
+    ['a user name', 'https://author@fixture.test/review.git', 0],
+  ])(
+    'keeps a push as proof only for its own address: %s',
+    async (_name, value, count) => {
+      const setPushAddress = (address: string) =>
+        isomorphicGit.setConfig({
+          ...repo(),
+          path: 'remote.origin.pushurl',
+          value: address,
+        });
+      remoteGit('config', 'receive.denyCurrentBranch', 'ignore');
+      const before = remoteGit('rev-parse', 'work');
+      await cloneProject();
+      await setPushAddress('https://fixture.test/review.git');
+      await commitOwn(slide, ownText);
+      await openProject();
+      expect(await push()).toBeNull();
+      expect(remoteGit('rev-parse', 'work')).toBe(await branchTip());
+      expect(git.unpushedCommits).toBe(0);
+
+      // The address that a pull reads never got the commit.
+      remoteGit('update-ref', 'refs/heads/work', before);
+      await setPushAddress(value);
+      const expectCount = () => {
+        expect(git.unpushedCommits).toBe(count);
+        expect(git.readProjectFacts().pushed.kind).toBe(
+          count === null ? 'unknown' : 'known',
+        );
+        expect(pushButton()).toHaveProperty('disabled', count === 0);
+      };
+      await run(() => git.handleReadStatus());
+      expectCount();
+      expect(await pull()).toBeNull();
+      expectCount();
+    },
+  );
 
   it('keeps the time of a fetch whose commits were not taken over', async () => {
     await cloneProject();
