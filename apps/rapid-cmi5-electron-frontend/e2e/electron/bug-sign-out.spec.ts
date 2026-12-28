@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { chmod, readFile } from 'node:fs/promises';
 import {
   test,
   expect,
@@ -232,7 +232,8 @@ test('Logout signs nobody in again until Login is chosen', async () => {
  * without a question, and ends no session until the case lets it.
  */
 async function stubService(app: ElectronApplication): Promise<void> {
-  await app.evaluate(({ ipcMain, safeStorage, session }) => {
+  await app.evaluate(async ({ app, ipcMain, safeStorage, session }) => {
+    await app.whenReady();
     const service = 'https://sign-in.example.com';
     const issuer = `${service}/realms/example`;
     const encode = (part: object) =>
@@ -308,19 +309,24 @@ async function reopenWindow(window: Page): Promise<Page> {
   return opened;
 }
 
-test('Logout lasts when the window is closed and opened again', async () => {
-  // The case loads the whole app three times.
-  test.slow();
+/** Starts the app with the made up service and the profile of this case. */
+async function startWithService(): Promise<Page> {
   electronApp = await electron.launch({
     args: [
       `--user-data-dir=${test.info().outputPath('profile')}`,
       ...electronTestArgs(),
     ],
-    env: electronTestEnv(),
+    // Without a desktop name the app never asks for a keyring, so the plain text
+    // that the made up service allows also works on a computer that has none.
+    env: { ...electronTestEnv(), XDG_CURRENT_DESKTOP: '' },
   });
-  const first = await electronApp.firstWindow();
   await stubService(electronApp);
-  await first.evaluate(() =>
+  return electronApp.firstWindow();
+}
+
+/** Turns single sign-on on, which signs the made up author in once. */
+async function signInWithService(page: Page): Promise<void> {
+  await page.evaluate(() =>
     window.userSettingsApi.setSSOConfig({
       ssoEnabled: true,
       keycloakUrl: 'https://sign-in.example.com/',
@@ -332,9 +338,28 @@ test('Logout lasts when the window is closed and opened again', async () => {
       quizBankApiUrl: '',
     }),
   );
-  await first.reload();
-  await expect(settingsMenu(first).getByText('Logout')).toBeAttached();
+  await page.reload();
+  await expect(settingsMenu(page).getByText('Logout')).toBeAttached();
   expect(await readMain('TEST_SIGN_IN_PAGES')).toBe('1');
+}
+
+/** Quits the app and starts it again with the settings that it has kept. */
+async function restartApp(): Promise<Page> {
+  await electronApp?.close();
+  electronApp = undefined;
+  const window = await startWithService();
+  await expect(settingsMenu(window).getByText(/Login|Logout/)).toBeAttached({
+    timeout: 30_000,
+  });
+  return window;
+}
+
+test('Logout lasts when the window is closed and opened again', async () => {
+  // The case loads the whole app three times.
+  test.slow();
+  const first = await startWithService();
+  await signInWithService(first);
+  if (!electronApp) throw new Error('The app is not running.');
 
   await chooseSetting(first, 'Logout');
   await expect.poll(() => readMain('TEST_REVOCATION')).toBe('waits');
@@ -355,6 +380,66 @@ test('Logout lasts when the window is closed and opened again', async () => {
   await chooseSetting(second, 'Login');
   await expect(settingsMenu(second).getByText('Logout')).toBeAttached();
   expect(await proposedAuthor(second)).toBe('test author');
+});
+
+test('Logout lasts when the app is quit and started again', async () => {
+  // The case loads the whole app four times.
+  test.slow();
+  const first = await startWithService();
+  await signInWithService(first);
+  await chooseSetting(first, 'Logout');
+  await expect.poll(() => readMain('TEST_REVOCATION')).toBe('waits');
+
+  const second = await restartApp();
+  expect(await proposedAuthor(second)).toBe('');
+  await expect(settingsMenu(second).getByText('Login')).toBeAttached();
+  expect(await readMain('TEST_SIGN_IN_PAGES')).toBeUndefined();
+
+  await chooseSetting(second, 'Login');
+  await expect(settingsMenu(second).getByText('Logout')).toBeAttached();
+  expect(await readMain('TEST_SIGN_IN_PAGES')).toBe('1');
+
+  // The app is only closed now, so it renews the sign-in by itself.
+  const third = await restartApp();
+  await expect(settingsMenu(third).getByText('Logout')).toBeAttached();
+  expect(await proposedAuthor(third)).toBe('test author');
+  expect(await readMain('TEST_SIGN_IN_PAGES')).toBeUndefined();
+});
+
+test('Logout says when the next start may sign in again', async () => {
+  test.skip(
+    process.platform === 'win32',
+    'Windows does not refuse new files in a folder that is read only.',
+  );
+  const window = await startWithService();
+  await signInWithService(window);
+  await electronApp?.evaluate(({ dialog }) => {
+    dialog.showMessageBox = async (...args: unknown[]) => {
+      process.env['TEST_WARNING'] = JSON.stringify(args.at(-1));
+      return { response: 0, checkboxChecked: false };
+    };
+  });
+
+  // The settings are a file in the profile, which takes no new file for now.
+  const profile = test.info().outputPath('profile');
+  await chmod(profile, 0o555);
+  try {
+    await chooseSetting(window, 'Logout');
+    await expect.poll(() => readMain('TEST_REVOCATION')).toBe('waits');
+  } finally {
+    await chmod(profile, 0o755);
+  }
+
+  expect(await readMain('TEST_WARNING')).toContain(
+    'It may sign you in again the next time it starts.',
+  );
+  await expect(settingsMenu(window).getByText('Login')).toBeAttached();
+  expect(await proposedAuthor(window)).toBe('');
+
+  // The settings still hold the last sign-in, which the service would renew.
+  await chooseSetting(window, 'Login');
+  await expect(settingsMenu(window).getByText('Logout')).toBeAttached();
+  expect(await readMain('TEST_SIGN_IN_PAGES')).toBe('2');
 });
 
 test('signing out keeps an unsaved edit, which can then be saved', async () => {
