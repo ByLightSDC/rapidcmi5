@@ -25,39 +25,57 @@ export function accountForRemote(
 }
 
 /**
- * Fills in the saved sign-in while the typed URL names its server, and takes it
- * out again when the URL changes to another one. What the author typed stays.
+ * Names where a request to a remote goes, to compare two of them. That is the
+ * server, or the whole address when no sign-in is filled in for its server. The
+ * "https://" that the Clone form starts with goes nowhere yet.
+ */
+export const destinationOf = (remoteUrl = ''): string =>
+  /^(?:https?:\/\/)?$/i.test(remoteUrl)
+    ? ''
+    : (serverOfRemote(remoteUrl) ?? remoteUrl);
+
+/**
+ * Fills in the saved sign-in while the typed URL names its server. A token
+ * belongs to the server that the URL named when it was entered, so it is taken
+ * out again when the URL changes to another one. A token that is typed before
+ * the URL gets its server when the author leaves the URL, which the returned
+ * function has to be told.
  */
 export function useAccountOfTypedUrl(
   { watch, getValues, setValue }: UseFormReturn,
   accounts: GitAccount[] | undefined,
-) {
+): () => void {
   const url: string | undefined = watch('repoRemoteUrl');
+  const password: string | undefined = watch('repoPassword');
   const filled = useRef<GitAccount>();
+  const entered = useRef<{ password?: string; destination: string }>({
+    destination: '',
+  });
 
   useEffect(() => {
     const put = (field: string, value: string) =>
       setValue(field, value, { shouldDirty: true, shouldValidate: true });
-    const account = accountForRemote(accounts, url);
-    const before = filled.current;
-    if (before && before.origin !== account?.origin) {
-      filled.current = undefined;
-      if (getValues('repoUsername') === before.username)
-        put('repoUsername', '');
-      if (getValues('repoPassword') === before.password)
-        put('repoPassword', '');
+    const destination = destinationOf(url);
+    if (password !== entered.current.password) {
+      entered.current = { password, destination };
     }
-    if (
-      account &&
-      !filled.current &&
-      !getValues('repoUsername') &&
-      !getValues('repoPassword')
-    ) {
+    const before = entered.current.destination;
+    if (password && before && before !== destination) {
+      if (getValues('repoUsername') === filled.current?.username)
+        put('repoUsername', '');
+      put('repoPassword', '');
+    }
+    const account = accountForRemote(accounts, url);
+    if (account && !getValues('repoUsername') && !getValues('repoPassword')) {
       filled.current = account;
       put('repoUsername', account.username);
       put('repoPassword', account.password);
     }
-  }, [accounts, getValues, setValue, url]);
+  }, [accounts, getValues, password, setValue, url]);
+
+  return () => {
+    entered.current.destination ||= destinationOf(getValues('repoRemoteUrl'));
+  };
 }
 
 /**

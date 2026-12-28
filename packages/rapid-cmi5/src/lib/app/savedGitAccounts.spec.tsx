@@ -357,6 +357,54 @@ describe.each([
     await expectSignIn('typed', '');
   });
 
+  const otherServers = [
+    ['port', 'https://git.example.com:8444/team/course.git'],
+    ['host', 'https://other.example.com/team/course.git'],
+    ['password in the address', 'https://ada:x@git.example.com/course.git'],
+  ];
+
+  it.each(otherServers)(
+    'takes a typed token out when the URL gets another %s',
+    async (_label, url) => {
+      await show([]);
+      await enterUrl(course);
+      await enterSignIn('typed', 'typed-too');
+      await enterUrl(url);
+      await expectSignIn('typed', '');
+    },
+  );
+
+  it.each(otherServers)(
+    'takes a changed sign-in out when the URL gets another %s',
+    async (_label, url) => {
+      await show();
+      await enterUrl(course);
+      await expectSignIn('ada', 'first');
+      fireEvent.change(await passwordField(), { target: { value: 'typed' } });
+      await enterUrl(url);
+      await expectSignIn('', '');
+    },
+  );
+
+  it('keeps a typed sign-in for another path of its server', async () => {
+    await show([]);
+    await enterUrl(course);
+    await enterSignIn('typed', 'typed-too');
+    await enterUrl('https://ada@git.example.com/team/other.git');
+    await expectSignIn('typed', 'typed-too');
+  });
+
+  it('gives a token that was typed first to the server that is typed next', async () => {
+    await show([]);
+    await enterSignIn('typed', 'typed-too');
+    await enterUrl('https://git.example.co');
+    await enterUrl(course);
+    await expectSignIn('typed', 'typed-too');
+    fireEvent.blur(await field(/^Remote Repository URL/));
+    await enterUrl('https://other.example.com/course.git');
+    await expectSignIn('typed', '');
+  });
+
   it('stays empty without a sign-in for the server', async () => {
     await show([]);
     await enterUrl(course);

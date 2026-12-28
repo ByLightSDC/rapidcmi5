@@ -52,7 +52,7 @@ function CreateLocalRepoFields({
   const { control, getValues, setValue, watch } = formMethods;
   const { errors } = formState;
   const { userAuth } = useRapidCmi5Opts();
-  useAccountOfTypedUrl(formMethods, userAuth?.gitAccounts);
+  const leaveUrl = useAccountOfTypedUrl(formMethods, userAuth?.gitAccounts);
 
   /**
    * Defaults the repo name based on a valid repo url (if not already filled in)
@@ -180,6 +180,7 @@ function CreateLocalRepoFields({
               error={Boolean(errors?.repoRemoteUrl)}
               helperText={errors?.repoRemoteUrl?.message}
               name="repoRemoteUrl"
+              onBlur={leaveUrl}
               label="Remote Repository URL"
               multiline={true}
               placeholder="https://mycourserepo.git"
