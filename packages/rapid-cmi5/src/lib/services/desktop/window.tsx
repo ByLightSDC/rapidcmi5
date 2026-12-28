@@ -164,9 +164,19 @@ export interface fsApi {
     mode: number;
   }>;
   exists: (path: string) => Promise<boolean>;
-  /** The copy has the permissions of its source, or those of any new file when it is ordinary. */
-  copyFile: (src: string, dest: string, isOrdinary?: boolean) => Promise<void>;
+  /**
+   * The copy has the permissions of its source, or those of any new file when it is ordinary.
+   * A copy that is new never replaces a file.
+   */
+  copyFile: (
+    src: string,
+    dest: string,
+    isOrdinary?: boolean,
+    isNew?: boolean,
+  ) => Promise<void>;
   rm: (path: string, recursive?: boolean) => Promise<void>;
+  /** Fails when anything is in the folder. */
+  removeEmptyFolder: (path: string) => Promise<void>;
   rename: (oldpath: string, newpath: string) => Promise<void>;
   mkdir: (path: string, recursive?: boolean) => Promise<void>;
   readdir: (path: string) => Promise<DirEntry[]>;

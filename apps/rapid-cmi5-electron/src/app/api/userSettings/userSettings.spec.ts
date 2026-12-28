@@ -1,4 +1,4 @@
-import type { IpcMainInvokeEvent } from 'electron';
+import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { EventEmitter } from 'events';
 import fs from 'fs';
 import os from 'os';
@@ -8,6 +8,7 @@ import type {
   SavedGitAccounts,
   SSOConfig,
 } from '@rapid-cmi5/cmi5-build-common';
+import { ownerChannel } from '../../constants';
 
 // The channels are the ones main.ts registers, on the real settings store in a
 // real folder. The window, the password store and the sign-in server are made here.
@@ -20,6 +21,12 @@ const mockHandlers = new Map<
   string,
   (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
 >();
+interface Asking {
+  sender: WebContents;
+  senderFrame: { url: string; parent: null };
+  returnValue?: unknown;
+}
+const mockListeners = new Map<string, (event: Asking) => void>();
 const mockSafe = {
   available: true,
   backend: 'gnome_libsecret',
@@ -89,7 +96,8 @@ jest.mock('electron', () => {
         channel: string,
         run: (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown,
       ) => mockHandlers.set(channel, run),
-      on: jest.fn(),
+      on: (channel: string, run: (event: Asking) => void) =>
+        mockListeners.set(channel, run),
     },
   };
 });
@@ -126,20 +134,21 @@ jest.mock('../cmi5Builder/build', () => ({
   getAssetPath: () => mockUserData,
 }));
 jest.mock('./certManager', () => ({ applyCustomCerts: jest.fn() }));
-jest.mock('../../events/electron.events', () => ({
-  __esModule: true,
-  default: { bootstrapElectronEvents: jest.fn() },
-}));
 jest.mock('../../events/update.events', () => ({
   __esModule: true,
   default: { initAutoUpdateService: jest.fn() },
 }));
 
-/** Calls a channel as the page does. */
+/** The page in use, and the number that it got when it asked for one. */
+let page: Asking;
+
+/** Calls a channel as the preload does, with the page's number first. */
 async function call<T = unknown>(name: string, ...args: unknown[]): Promise<T> {
   const run = mockHandlers.get(`userSettingsApi:${name}`);
   if (!run) throw new Error(`Nothing handles ${name}.`);
-  return (await run({} as IpcMainInvokeEvent, ...args)) as T;
+  // The check of the page reads only the members that Asking has.
+  const event = page as unknown as IpcMainInvokeEvent;
+  return (await run(event, page.returnValue, ...args)) as T;
 }
 
 const onDisk = () => fs.readFileSync(settingsFile, 'utf8');
@@ -154,7 +163,16 @@ async function launch() {
   jest.resetModules();
   mockHandlers.clear();
   mockWindows.length = 0;
+  const { setOwnWindow } = await import('../../rendererOwner');
   await import('../../../main');
+  // The app's window uses only the events of its page here.
+  const sender = new EventEmitter() as unknown as WebContents;
+  page = {
+    sender,
+    senderFrame: { url: 'http://localhost:4200/', parent: null },
+  };
+  setOwnWindow(sender, () => true);
+  mockListeners.get(ownerChannel)?.(page);
 }
 
 /** Makes every write of the settings fail, as a full or locked disk does. */

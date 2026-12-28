@@ -1,4 +1,4 @@
-import { join } from 'path';
+import { dirname, isAbsolute, join, relative, sep } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { rendererAppName, rendererAppPort } from './constants';
 
@@ -25,6 +25,17 @@ export function isEditorPage(address: string, isPackaged: boolean): boolean {
   if (url.protocol !== 'file:') return false;
   try {
     return fileURLToPath(url) === indexFile;
+  } catch {
+    // Node refuses an address that names no file of this computer.
+    return false;
+  }
+}
+
+/** Whether the address of a file is inside the folder of the editor in the packaged app. */
+export function isEditorFile(address: string): boolean {
+  try {
+    const path = relative(dirname(indexFile), fileURLToPath(address));
+    return path.split(sep)[0] !== '..' && !isAbsolute(path);
   } catch {
     // Node refuses an address that names no file of this computer.
     return false;

@@ -1,6 +1,14 @@
-import { BrowserWindow, dialog, shell, screen, nativeImage } from 'electron';
+import {
+  BrowserWindow,
+  dialog,
+  shell,
+  screen,
+  nativeImage,
+  session,
+} from 'electron';
 import { rendererAppName } from './constants';
 import { editorAddress, isEditorPage } from './editorPage';
+import { setEditorPolicy } from './editorPolicy';
 import { isEditorNavigation, outsideLink } from './editorLinks';
 import { isWaitingForUpdate } from './instanceLock';
 import { setOwnWindow } from './rendererOwner';
@@ -233,6 +241,10 @@ export default class App {
     App.application = app;
 
     App.application.on('window-all-closed', App.onWindowAllClosed); // Quit when all windows are closed.
+    // Every window shares this session, so one policy lasts for all of them.
+    App.application.once('ready', () =>
+      setEditorPolicy(session.defaultSession.webRequest, app.isPackaged),
+    );
     App.application.on('ready', App.onReady); // App is ready to load data
     App.application.on('activate', App.onActivate); // App is activated
     App.application.on('second-instance', App.onSecondInstance); // App is started again

@@ -632,13 +632,15 @@ export class ElectronFsHandler {
   /**
    * Copies a file on disk. The copy has the permissions of its source, or those
    * of any new file when `isOrdinary` is set. A file that is replaced keeps its own.
+   * With `isNew` no file is replaced, and the copy fails when its name is taken.
    */
-  async copyFile(src: string, dest: string, isOrdinary = false) {
+  async copyFile(src: string, dest: string, isOrdinary = false, isNew = false) {
     const fullSrc = await this.getChangeablePath(src);
     const fullDest = await this.getChangeablePath(dest);
     await fsp.mkdir(path.dirname(fullDest), { recursive: true });
     await replaceWithCopy(fullSrc, fullDest, {
       onDiskLimit: this.onDiskLimit,
+      isNew,
       ...(isOrdinary && { mode: 0o666 }),
     });
     return true;
@@ -649,6 +651,20 @@ export class ElectronFsHandler {
     await assertNotProjectsFolder(await this.getRoots(), full);
     await fsp.rm(full, { recursive, force: true });
     return true;
+  }
+
+  /** Removes a folder only while nothing is in it. */
+  async removeEmptyFolder(p: string) {
+    return this.withProjectPath(
+      p,
+      'remove',
+      async (full) => {
+        await assertNotProjectsFolder(await this.getRoots(), full);
+        await fsp.rmdir(full);
+        return true;
+      },
+      () => this.getChangeablePath(p, { atLink: true }),
+    );
   }
 
   async rename(oldPath: string, newPath: string) {

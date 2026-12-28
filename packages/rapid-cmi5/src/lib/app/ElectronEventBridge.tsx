@@ -3,7 +3,6 @@ import { useSelector, useStore } from 'react-redux';
 import type { CourseData } from '@rapid-cmi5/cmi5-build-common';
 import { useToaster } from '@rapid-cmi5/ui';
 
-import { GitContext } from '../state/session/GitContext';
 import { RC5Context } from '../state/course/RC5Context';
 import {
   courseRevision,
@@ -33,7 +32,6 @@ import { useCourseOperations } from '../state/session/useCourseOperations';
  * Especially usefull for MCP server.
  */
 export const ElectronEventsBridge = () => {
-  const { handleLoadCourse } = useContext(GitContext);
   const {
     saveCourseFile,
     saveMarkdownToCurrentSlide,
@@ -41,7 +39,6 @@ export const ElectronEventsBridge = () => {
     getUnsavedFieldMessage,
     hasEditorCrashed,
   } = useContext(RC5Context);
-  const currentCourseName = useSelector(currentCourse);
   const repoAccessObject = useSelector(currentRepoAccessObjectSel);
   const fsInstance = getFsInstance();
   const store = useStore<RootState>();
@@ -129,14 +126,6 @@ export const ElectronEventsBridge = () => {
       }
     },
   );
-
-  useElectronEvent('course:refreshFrontend', async () => {
-    try {
-      await handleLoadCourse(currentCourseName);
-    } catch (error) {
-      console.error('Failed to refresh the course.', error);
-    }
-  });
 
   useElectronEvent<{ requestId?: string }>(
     'slide:readCurrent',
