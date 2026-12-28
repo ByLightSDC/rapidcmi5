@@ -23,7 +23,8 @@ export interface StartOptions {
   rows?: number;
 }
 
-export type ClaudeStartOptions = StartOptions;
+/** The options of a program that is found by its name. */
+export type NamedStartOptions = Omit<StartOptions, 'command'>;
 
 /** How an assistant is started that the app gives its tools. */
 export interface AssistantStart {
@@ -127,11 +128,9 @@ function quoteForPosixShell(value: string): string {
 
 function shellLaunchOptions(
   binaryName: string,
-  opts: StartOptions,
+  opts: NamedStartOptions,
   hasTools: boolean,
 ): StartOptions {
-  if (opts.command) return opts;
-
   const commandLine = [
     'exec',
     ...[
@@ -150,7 +149,7 @@ function shellLaunchOptions(
 
 export function startClaudeSession(
   webContents: WebContents,
-  opts: ClaudeStartOptions = {},
+  opts: NamedStartOptions = {},
 ): { sessionId: string } {
   return startCommandSession(webContents, 'claude', 'claude', opts);
 }
@@ -159,7 +158,7 @@ export function startCommandSession(
   webContents: WebContents,
   channelPrefix: string,
   binaryName: string,
-  opts: StartOptions = {},
+  opts: NamedStartOptions = {},
   assistant?: AssistantStart,
 ): { sessionId: string } {
   if (process.platform === 'win32') {

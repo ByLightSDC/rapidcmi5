@@ -489,12 +489,17 @@ export class ElectronFsHandler {
     });
   }
 
-  async copyFile(src: string, dest: string) {
+  /**
+   * Copies a file on disk. The copy has the permissions of its source, or those
+   * of any new file when `isOrdinary` is set. A file that is replaced keeps its own.
+   */
+  async copyFile(src: string, dest: string, isOrdinary = false) {
     const fullSrc = await this.getChangeablePath(src);
     const fullDest = await this.getChangeablePath(dest);
     await fsp.mkdir(path.dirname(fullDest), { recursive: true });
     await replaceWithCopy(fullSrc, fullDest, {
       onDiskLimit: this.onDiskLimit,
+      ...(isOrdinary && { mode: 0o666 }),
     });
     return true;
   }

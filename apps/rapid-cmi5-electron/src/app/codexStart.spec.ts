@@ -2,6 +2,8 @@ import type { WebContents } from 'electron';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { ownerChannel } from './constants';
+import type { setOwnWindow as SetOwnWindow } from './rendererOwner';
 
 // The handler is the one main.ts registers, with the real folder and a real
 // program in place of Codex. The tools have a spec of their own.
@@ -9,8 +11,14 @@ import path from 'path';
 const mockUserData = fs.realpathSync(
   fs.mkdtempSync(path.join(os.tmpdir(), 'rc5-codex-')),
 );
-type Handler = (event: { sender: WebContents }) => Promise<unknown>;
+interface Sender {
+  sender: WebContents;
+  senderFrame: { url: string; parent: null };
+}
+type Handler = (event: Sender, number: unknown) => Promise<unknown>;
+type Listener = (event: Sender & { returnValue?: unknown }) => void;
 const mockHandlers = new Map<string, Handler>();
+const mockListeners = new Map<string, Listener>();
 
 jest.mock('electron', () => ({
   app: {
@@ -25,7 +33,7 @@ jest.mock('electron', () => ({
   shell: {},
   ipcMain: {
     handle: (channel: string, run: Handler) => mockHandlers.set(channel, run),
-    on: jest.fn(),
+    on: (channel: string, run: Listener) => mockListeners.set(channel, run),
   },
 }));
 jest.mock('@rapid-cmi5/cmi5-build-common', () => ({}));
@@ -67,6 +75,7 @@ const projects = path.join(mockUserData, 'RapidCMI5', 'localFileSystem');
 const notStarted = 'Codex did not start';
 const savedEnv = { ...process.env };
 const { mkdir, writeFile } = fs.promises;
+let setOwnWindow: typeof SetOwnWindow;
 
 /** Opens the panel, and gives what the program printed once it has ended. */
 function openPanel() {
@@ -74,6 +83,7 @@ function openPanel() {
     let text = '';
     const page = {
       isDestroyed: () => false,
+      on: jest.fn(),
       send(channel: string, payload: { data: string }) {
         if (channel === 'codex:data') text += payload.data;
         if (channel === 'codex:exit') resolve(text.trim());
@@ -81,8 +91,13 @@ function openPanel() {
     };
     const start = mockHandlers.get('codex:start');
     if (!start) throw new Error('Nothing handles codex:start.');
-    // A session uses only these two members of the page.
-    start({ sender: page as unknown as WebContents }).catch(reject);
+    // The app's window and a session use only these three members of the page.
+    const sender = page as unknown as WebContents;
+    const senderFrame = { url: 'http://localhost:4200/', parent: null };
+    setOwnWindow(sender, () => true);
+    const asked: Parameters<Listener>[0] = { sender, senderFrame };
+    mockListeners.get(ownerChannel)?.(asked);
+    start({ sender, senderFrame }, asked.returnValue).catch(reject);
   });
 }
 
@@ -98,6 +113,7 @@ beforeAll(async () => {
     `PATH="${programs}:$PATH"\n`,
   );
   Object.assign(process.env, { HOME: mockUserData, SHELL: '/bin/bash' });
+  ({ setOwnWindow } = await import('./rendererOwner'));
   await import('../main');
 });
 

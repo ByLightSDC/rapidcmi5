@@ -91,7 +91,6 @@ it.each([
           currentLesson: lesson,
           hasIpc: false,
           playerUrl: 'http://localhost/',
-          configPath: '',
           rebuildPlayerZip: false,
           repoAccessObject: {
             repoName: 'atlas',
@@ -194,7 +193,6 @@ describe('a course without a usual id', () => {
         currentLesson: lesson,
         hasIpc: false,
         playerUrl: 'http://localhost/',
-        configPath: '',
         rebuildPlayerZip: false,
         repoAccessObject: {
           repoName: 'atlas',

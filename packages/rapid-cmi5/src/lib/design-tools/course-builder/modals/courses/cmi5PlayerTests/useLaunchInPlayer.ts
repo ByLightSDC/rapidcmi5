@@ -25,7 +25,6 @@ export interface LaunchInPlayerOptions {
   currentLesson: CourseAU | undefined;
   hasIpc: boolean;
   playerUrl: string;
-  configPath: string;
   rebuildPlayerZip: boolean;
   repoAccessObject: RepoAccessObject | null;
   currentCourse: Course | null | undefined;
@@ -61,7 +60,6 @@ export function useLaunchInPlayer() {
       currentLesson,
       hasIpc,
       playerUrl,
-      configPath,
       rebuildPlayerZip,
       repoAccessObject,
       currentCourse,
@@ -92,7 +90,7 @@ export function useLaunchInPlayer() {
 
       if (hasIpc) {
         const auJson = JSON.stringify(currentLesson, null, 2);
-        await writeConfigViaIpc(auJson, playerUrl, configPath);
+        await writeConfigViaIpc(auJson, playerUrl);
       } else if (repoAccessObject && currentCourse?.basePath) {
         const { folder } = await fsInstance.readCourseForPackage(
           repoAccessObject,

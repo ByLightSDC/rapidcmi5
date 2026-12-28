@@ -698,14 +698,17 @@ handleOwned(
 );
 
 // File System Operations (continued)
-handleOwned('fs:copyFile', async (_e, src: string, dest: string) => {
-  try {
-    return await getFsHandler().copyFile(src, dest);
-  } catch (error) {
-    console.error('Error copying file:', error);
-    throw error;
-  }
-});
+handleOwned(
+  'fs:copyFile',
+  async (_e, src: string, dest: string, isOrdinary: boolean) => {
+    try {
+      return await getFsHandler().copyFile(src, dest, isOrdinary);
+    } catch (error) {
+      console.error('Error copying file:', error);
+      throw error;
+    }
+  },
+);
 
 handleOwned('fs:rm', async (_e, filePath: string, recursive: boolean) => {
   try {
@@ -847,10 +850,22 @@ ipcMain.handle('userSettingsApi:removeCert', (_e, id: string) => {
 // we must instead proxy through
 // main.ts
 
-ipcMain.handle(
+interface PageRequest {
+  url: string;
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string;
+}
+
+handleOwned(
   'api:request',
-  async (_event, { url, method, headers, body }) => {
-    const response = await net.fetch(url, { method, headers, body });
+  async (_event, { url, method, headers, body }: PageRequest) => {
+    const address = new URL(url);
+    if (!['http:', 'https:'].includes(address.protocol))
+      throw new Error(
+        'The app sends requests only to HTTP and HTTPS addresses.',
+      );
+    const response = await net.fetch(address.href, { method, headers, body });
     const responseHeaders: Record<string, string> = {};
     response.headers.forEach((value, key) => {
       responseHeaders[key] = value;
@@ -863,16 +878,23 @@ ipcMain.handle(
   },
 );
 
+/** Where the player reads the lesson, in the repository that a development app runs in. */
+const playerLesson = 'apps/cc-cmi5-player/src/test/au/config.json';
+
 // The editor opens the final launch link once the lesson is ready.
-ipcMain.handle(
+handleOwned(
   'cmi5:testInPlayer',
-  async (_evt, auJson: string, playerUrl: string, configDestPath: string) => {
+  async (_evt, auJson: string, playerUrl: string) => {
     try {
+      if (app.isPackaged)
+        throw new Error(
+          'Test in Player is not available in the installed app.',
+        );
       checkPlayerAddress(playerUrl);
-      await fs.promises.mkdir(nodePath.dirname(configDestPath), {
+      await fs.promises.mkdir(nodePath.dirname(playerLesson), {
         recursive: true,
       });
-      await fs.promises.writeFile(configDestPath, auJson, 'utf-8');
+      await fs.promises.writeFile(playerLesson, auJson, 'utf-8');
       return { success: true };
     } catch (err: any) {
       console.error('cmi5:testInPlayer failed', err);
@@ -882,7 +904,7 @@ ipcMain.handle(
 );
 
 // CMI5 Build Handler
-ipcMain.handle(
+handleOwned(
   'cmi5Build',
   async (
     _evt,
@@ -892,11 +914,11 @@ ipcMain.handle(
   ) => {
     const coursePath = nodePath.join(projectPath, courseFolder);
     const { tempPath, courseData, warnings } = await builder.buildZip(
-      resolveSafe(coursePath, false),
+      resolveSafe(coursePath, App.isTestMode()),
       () => getFsHandler().getExportTree(coursePath),
       projectName,
       courseFolder,
-      resolveSafe(projectPath, false),
+      resolveSafe(projectPath, App.isTestMode()),
     );
 
     try {
@@ -922,32 +944,31 @@ ipcMain.handle(
   },
 );
 
+/** What the page chooses for a program. The program and its folder are the app's own choice. */
+type PanelSize = Pick<StartOptions, 'cols' | 'rows'>;
+
 // Claude CLI Handlers
-ipcMain.handle('claude:start', (e, opts: StartOptions = {}) => {
-  return startClaudeSession(e.sender, {
-    ...opts,
-    cwd: opts.cwd ?? getLocalFsBase(),
-  });
+handleOwned('claude:start', (e, { cols, rows }: PanelSize = {}) => {
+  return startClaudeSession(e.sender, { cols, rows, cwd: getLocalFsBase() });
 });
 
-ipcMain.handle('claude:input', (_e, sessionId: string, data: string) => {
+handleOwned('claude:input', (_e, sessionId: string, data: string) => {
   inputToSession(sessionId, data);
 });
 
-ipcMain.handle(
+handleOwned(
   'claude:resize',
   (_e, sessionId: string, cols: number, rows: number) => {
     resizeSession(sessionId, cols, rows);
   },
 );
 
-ipcMain.handle('claude:stop', (_e, sessionId: string) => {
+handleOwned('claude:stop', (_e, sessionId: string) => {
   stopSession(sessionId);
 });
 
 // Codex CLI Handlers
-// The page chooses only the size, because Codex gets a password.
-ipcMain.handle('codex:start', async (e, { cols, rows }: StartOptions = {}) => {
+handleOwned('codex:start', async (e, { cols, rows }: PanelSize = {}) => {
   const access = await prepareCodex();
   if (e.sender.isDestroyed())
     throw new Error('The window was closed before Codex started.');
@@ -964,42 +985,43 @@ ipcMain.handle('codex:start', async (e, { cols, rows }: StartOptions = {}) => {
   };
 });
 
-ipcMain.handle('codex:input', (_e, sessionId: string, data: string) => {
+handleOwned('codex:input', (_e, sessionId: string, data: string) => {
   inputToSession(sessionId, data);
 });
 
-ipcMain.handle(
+handleOwned(
   'codex:resize',
   (_e, sessionId: string, cols: number, rows: number) => {
     resizeSession(sessionId, cols, rows);
   },
 );
 
-ipcMain.handle('codex:stop', (_e, sessionId: string) => {
+handleOwned('codex:stop', (_e, sessionId: string) => {
   stopSession(sessionId);
 });
 
 // Terminal Handlers (direct OS shell)
-ipcMain.handle('terminal:start', (e, opts: StartOptions = {}) => {
+handleOwned('terminal:start', (e, { cols, rows }: PanelSize = {}) => {
   return startPtySession(e.sender, 'terminal', {
-    ...opts,
-    command: opts.command ?? defaultShell(),
-    cwd: opts.cwd ?? getLocalFsBase(),
+    cols,
+    rows,
+    command: defaultShell(),
+    cwd: getLocalFsBase(),
   });
 });
 
-ipcMain.handle('terminal:input', (_e, sessionId: string, data: string) => {
+handleOwned('terminal:input', (_e, sessionId: string, data: string) => {
   inputToSession(sessionId, data);
 });
 
-ipcMain.handle(
+handleOwned(
   'terminal:resize',
   (_e, sessionId: string, cols: number, rows: number) => {
     resizeSession(sessionId, cols, rows);
   },
 );
 
-ipcMain.handle('terminal:stop', (_e, sessionId: string) => {
+handleOwned('terminal:stop', (_e, sessionId: string) => {
   stopSession(sessionId);
 });
 

@@ -17,7 +17,6 @@ export interface ipc {
   testInPlayer: (
     auJson: string,
     playerUrl: string,
-    configDestPath: string,
   ) => Promise<{ success: boolean; error?: string }>;
   cmi5Build: (
     projectPath: string,
@@ -56,9 +55,6 @@ export interface UserSettingsApi {
 }
 
 export interface PtyStartOptions {
-  cwd?: string;
-  args?: string[];
-  command?: string;
   cols?: number;
   rows?: number;
 }
@@ -139,7 +135,8 @@ export interface fsApi {
     mode: number;
   }>;
   exists: (path: string) => Promise<boolean>;
-  copyFile: (src: string, dest: string) => Promise<void>;
+  /** The copy has the permissions of its source, or those of any new file when it is ordinary. */
+  copyFile: (src: string, dest: string, isOrdinary?: boolean) => Promise<void>;
   rm: (path: string, recursive?: boolean) => Promise<void>;
   rename: (oldpath: string, newpath: string) => Promise<void>;
   mkdir: (path: string, recursive?: boolean) => Promise<void>;
