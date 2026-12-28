@@ -6,7 +6,6 @@ import {
   generateCmi5Xml,
   generateCourseDist,
   generateCourseJson,
-  moveToFolder,
   RC5_FILENAME,
 } from '@rapid-cmi5/cmi5-build-common';
 import { getFolderStructureBackend } from '../fileSystem/fileSystem';
@@ -17,7 +16,8 @@ import {
   overrideCourseFile,
 } from './courseOverrides';
 import { convertFromMkdocs } from './convertFromMkdocs';
-import { getRecordedFolder } from './recordedFolder';
+import { courseFiles } from './courseFiles';
+import { getRecordedCourse } from './recordedFolder';
 
 interface CourseFile {
   text: string;
@@ -94,6 +94,7 @@ export async function buildCmi5(
     followLinks ? await createOutputLinkCheck(outputPath) : undefined,
   );
   let courseData;
+  let included: Set<string> | undefined;
   let distFolderName = '';
   let distFolderPath;
   let stagingPath: string | undefined;
@@ -109,11 +110,20 @@ export async function buildCmi5(
       );
       distFolderPath = stagingPath;
     } else {
-      distFolderName = getRecordedFolder(folderStructure, basename(inputPath));
+      const recorded = getRecordedCourse(folderStructure, basename(inputPath));
+      if (!recorded) {
+        console.error('No course file was found');
+        return null;
+      }
+      distFolderName = recorded.folder;
       distFolderPath = inputPath;
-      courseData = generateCourseJson(
-        moveToFolder(folderStructure, distFolderName),
+      const selected = courseFiles(
+        folderStructure,
+        distFolderName,
+        recorded.course,
       );
+      included = selected.included;
+      courseData = generateCourseJson(selected.inputs);
 
       if (courseData && overrideData) {
         const courseFile = await readCourseFile(inputPath);
@@ -159,11 +169,7 @@ export async function buildCmi5(
         path: string,
         options: { recursive: boolean; force: boolean },
       ) => {
-        try {
-          await fs.rm(path, options);
-        } catch (err) {
-          if (!options.force) throw err;
-        }
+        await fs.rm(path, options);
       },
       copy: async (
         src: string,
@@ -175,6 +181,9 @@ export async function buildCmi5(
         await fs.cp(src, dest, {
           recursive: true,
           dereference: followLinks,
+          filter: (file) =>
+            included?.has(relative(src, file).split(path.sep).join('/')) ??
+            true,
         });
       },
       mkdir: async (path: string, options: { recursive: boolean }) => {

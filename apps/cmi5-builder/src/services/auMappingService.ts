@@ -128,10 +128,9 @@ export class AuMappingService {
         if (!res.data.uuid) return;
 
         return scenario.scenarioUUID;
-      } catch (error) {
+      } catch {
         console.log(
           'Could not find scenario based on UUID, will try using name instead',
-          error,
         );
       }
       // now ensure that his actually exists, if not fall back on the scenario name
@@ -189,7 +188,7 @@ export class AuMappingService {
       if (isAxiosError(error) && error.response?.status === 404) {
         console.log('mapping does not exist');
       } else {
-        console.log('General error: ', error);
+        console.error('Could not get AU mapping');
         return;
       }
     }
