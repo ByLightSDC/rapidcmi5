@@ -96,8 +96,13 @@ export default function ContentsList({
   });
 
   const mark = (isCurrent: boolean, result: SlideEntry['result']) => {
-    const fill =
-      result && (result === 'passed' ? palette.success : palette.error).main;
+    // A theme can ask for marks without the colours for passed and failed.
+    const hasColors = nav.shouldColorTabIndicator;
+    const colors = result === 'passed' ? palette.success : palette.error;
+    const fill = result && (hasColors ? colors.main : nav.deselectedTabText);
+    const onFill = hasColors
+      ? palette.background.paper
+      : palette.primary.contrastText;
     return {
       display: 'grid',
       placeItems: 'center',
@@ -111,7 +116,7 @@ export default function ContentsList({
       ...(isCurrent
         ? { color: nav.selectedTab, backgroundColor: nav.selectedTabText }
         : {
-            color: fill ? palette.background.paper : palette.text.secondary,
+            color: fill ? onFill : palette.text.secondary,
             backgroundColor: fill ?? palette.background.default,
             border: `1px solid ${fill ?? nav.deselectedTabBorder}`,
           }),
@@ -135,7 +140,11 @@ export default function ContentsList({
         backgroundColor: nav.tabPanel,
       }}
     >
-      <Box sx={{ flex: 'none', padding: '28px 24px 24px' }}>
+      <Box
+        data-testid="player-progress-bar"
+        data-progress={String(percent)}
+        sx={{ flex: 'none', padding: '28px 24px 24px' }}
+      >
         <Box
           aria-hidden="true"
           sx={{
@@ -147,7 +156,11 @@ export default function ContentsList({
           }}
         >
           <span>Slide progress</span>
-          <Box component="span" sx={{ fontWeight: 600 }}>{`${percent}%`}</Box>
+          <Box
+            component="span"
+            data-testid="player-progress-label"
+            sx={{ fontWeight: 600 }}
+          >{`${percent}%`}</Box>
         </Box>
         <LinearProgress
           variant="determinate"
@@ -187,6 +200,7 @@ export default function ContentsList({
         <Box
           component="ul"
           role="list"
+          data-testid="player-slide-nav"
           sx={{ listStyle: 'none', margin: 0, padding: 0 }}
         >
           {slides.map((slide, index) => {
@@ -199,6 +213,7 @@ export default function ContentsList({
                 <ButtonBase
                   ref={isCurrent ? currentRef : undefined}
                   disableRipple
+                  data-testid={`player-slide-tab-${index}`}
                   aria-label={rowName(slide)}
                   aria-current={isCurrent ? 'page' : undefined}
                   aria-disabled={lockedReason ? true : undefined}
@@ -246,6 +261,7 @@ export default function ContentsList({
         )}
         <ButtonBase
           disableRipple
+          data-testid="player-exit-tab"
           aria-current={isExit ? 'page' : undefined}
           onClick={() => onSelect(slides.length)}
           sx={row(isExit)}

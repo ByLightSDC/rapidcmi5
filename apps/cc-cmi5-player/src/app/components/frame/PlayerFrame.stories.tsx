@@ -1,10 +1,19 @@
-import { useState } from 'react';
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import { createPortal } from 'react-dom';
 import { Box, Button, IconButton, Paper, Typography } from '@mui/material';
 import type { Meta, StoryObj } from '@storybook/react-webpack5';
-import { CircleUserRound, Info, ListChecks } from 'lucide-react';
+import { CircleUserRound, Info, List, ListChecks } from 'lucide-react';
 import { RapidCmi5Icon, RapidCmi5Title } from '@rapid-cmi5/ui';
+import { FramePlacesContext, InFrame } from './FramePlaces';
 import PlayerFrame, { PlayerFrameProps } from './PlayerFrame';
 import SlideControlBar from '../player/SlideControlBar';
+import { watchSlideEnd } from '../player/watchSlideEnd';
 import type { SlideEntry } from './ContentsList';
 
 const noop = () => undefined;
@@ -29,6 +38,78 @@ interface StoryArgs
   hasCover?: boolean;
   /** A made-up header of a team exercise at the top of the slide. */
   hasScenario?: boolean;
+  /** The length of the slide. */
+  paragraphs: number;
+}
+
+/** The mark after the slide. It tells whether a slide would count as read here. */
+function SlideEnd() {
+  const frame = useContext(FramePlacesContext);
+  const slide = frame?.slide ?? null;
+  const bar = frame?.slideControls ?? null;
+  const end = useRef<HTMLDivElement>(null);
+  const [isInView, setIsInView] = useState(false);
+  useEffect(() => {
+    if (!end.current) return;
+    return watchSlideEnd(end.current, slide, bar, setIsInView);
+  }, [slide, bar]);
+  return (
+    <div
+      ref={end}
+      data-testid="slide-end"
+      data-in-view={isInView}
+      style={{ height: 1 }}
+    />
+  );
+}
+
+/** A made-up outline button, drawn where the real one goes. */
+function Outline() {
+  const [place, setPlace] = useState<HTMLElement | null>(null);
+  useEffect(() => setPlace(document.getElementById('toc-portal-target')), []);
+  return (
+    place &&
+    createPortal(
+      <nav aria-label="Table of Contents">
+        <IconButton
+          aria-label="Open Table of Contents"
+          sx={{ position: 'absolute', top: 16, right: 24 }}
+        >
+          <List size={20} />
+        </IconButton>
+      </nav>,
+      place,
+    )
+  );
+}
+
+/** A made-up console over the whole window. */
+function Console({ onClose }: { onClose: () => void }) {
+  const setCovered = useContext(FramePlacesContext)?.setCovered;
+  useLayoutEffect(() => {
+    setCovered?.(true);
+    return () => {
+      setCovered?.(false);
+      // The real one gives the focus back in the same step too.
+      document.getElementById('main-content')?.focus();
+    };
+  }, [setCovered]);
+  return createPortal(
+    <Box
+      role="region"
+      aria-label="Console"
+      sx={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 'modal',
+        padding: 2,
+        backgroundColor: 'background.default',
+      }}
+    >
+      <Button onClick={onClose}>Back to the lesson</Button>
+    </Box>,
+    document.body,
+  );
 }
 
 function Lesson({
@@ -36,11 +117,13 @@ function Lesson({
   hasDock,
   hasCover,
   hasScenario,
+  paragraphs,
   ...frame
 }: StoryArgs) {
   const [activeIndex, setActiveIndex] = useState(startIndex);
   const [isDockOpen, setIsDockOpen] = useState(Boolean(hasDock));
   const [isCovered, setIsCovered] = useState(Boolean(hasCover));
+  const [dock, setDock] = useState<HTMLElement | null>(null);
   const slide = frame.slides[activeIndex];
 
   return (
@@ -49,17 +132,11 @@ function Lesson({
         {...frame}
         activeIndex={activeIndex}
         onSelect={setActiveIndex}
-        isCovered={isCovered}
         logo={
           <>
             <RapidCmi5Icon />
             <RapidCmi5Title textShouldContrast />
           </>
-        }
-        tools={
-          <IconButton aria-label="Autograders">
-            <ListChecks size={20} />
-          </IconButton>
         }
         infoTools={
           <>
@@ -71,28 +148,20 @@ function Lesson({
             </IconButton>
           </>
         }
-        slideControls={
-          slide && (
-            <SlideControlBar
-              canGoPrevious={activeIndex > 0}
-              canGoNext
-              onPrevious={() => setActiveIndex(activeIndex - 1)}
-              onNext={() => setActiveIndex(activeIndex + 1)}
-              hasAnimations
-              isPaused={false}
-              isComplete={false}
-              onTogglePause={noop}
-              onReplay={noop}
-            />
-          )
-        }
         dock={{
           label: 'Lab',
           isOpen: isDockOpen,
           onOpenChange: setIsDockOpen,
-          slotRef: noop,
+          slotRef: setDock,
         }}
       >
+        <InFrame place="tools">
+          <IconButton aria-label="Autograders">
+            <ListChecks size={20} />
+          </IconButton>
+        </InFrame>
+        {dock && !isCovered && createPortal(<Button>Connect</Button>, dock)}
+        {slide && <Outline />}
         <Box
           component="main"
           id="main-content"
@@ -119,7 +188,7 @@ function Lesson({
           <Typography variant="h4" component="h1" gutterBottom>
             {slide ? slide.title : 'You have reached the end'}
           </Typography>
-          {Array.from({ length: 8 }, (_, index) => (
+          {Array.from({ length: paragraphs }, (_, index) => (
             <Typography key={index} sx={{ marginBottom: 2 }}>
               A packet carries the address of its sender and of its receiver.
               Each router on the way reads the address and picks the next hop.
@@ -129,25 +198,25 @@ function Lesson({
             <Typography gutterBottom>Which part names the network?</Typography>
             <Button variant="contained">Check answer</Button>
           </Paper>
+          <SlideEnd />
         </Box>
+        {slide && (
+          <InFrame place="slideControls">
+            <SlideControlBar
+              canGoPrevious={activeIndex > 0}
+              canGoNext
+              onPrevious={() => setActiveIndex(activeIndex - 1)}
+              onNext={() => setActiveIndex(activeIndex + 1)}
+              hasAnimations
+              isPaused={false}
+              isComplete={false}
+              onTogglePause={noop}
+              onReplay={noop}
+            />
+          </InFrame>
+        )}
+        {isCovered && <Console onClose={() => setIsCovered(false)} />}
       </PlayerFrame>
-      {isCovered && (
-        <Box
-          role="region"
-          aria-label="Console"
-          sx={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 'modal',
-            padding: 2,
-            backgroundColor: 'background.default',
-          }}
-        >
-          <Button onClick={() => setIsCovered(false)}>
-            Back to the lesson
-          </Button>
-        </Box>
-      )}
     </Box>
   );
 }
@@ -160,6 +229,7 @@ const meta: Meta<typeof Lesson> = {
     slides,
     startIndex: 2,
     progress: 33,
+    paragraphs: 8,
   },
 };
 
@@ -196,6 +266,21 @@ export const SavedAgain: Story = {
       text: 'Saved again: your completion and scores are saved. You may have to enter your answers again.',
     },
   },
+};
+
+/** The longest text that a phone has to show in full. */
+export const NotSavedLongest: Story = {
+  args: {
+    startIndex: 1,
+    saveStatus: {
+      text: 'Your earlier lesson progress is not loaded, so new work is not confirmed. You may have to repeat the work from this visit.',
+      isWarning: true,
+    },
+  },
+};
+
+export const Saving: Story = {
+  args: { startIndex: 1, saveStatus: { text: 'Saving' } },
 };
 
 export const TestMode: Story = {

@@ -1,4 +1,4 @@
-import { RefObject, useEffect } from 'react';
+import { RefObject, useContext, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { DEFAULT_SLIDE_DWELL_SECONDS } from '@rapid-cmi5/cmi5-build-common';
 
@@ -6,6 +6,8 @@ import { auJsonSel } from '../../redux/auReducer';
 import { store } from '../../redux/store';
 import { recordSlideEngagement } from '../../utils/AuUtils';
 import { logger } from '../../debug';
+import { FramePlacesContext } from '../frame/FramePlaces';
+import { watchSlideEnd } from './watchSlideEnd';
 
 /**
  * Wait this long after a slide change before watching the sentinel. The editor
@@ -33,6 +35,9 @@ export function useSlideEngagement(
   sentinelRef: RefObject<HTMLElement>,
 ) {
   const dispatch = useDispatch();
+  const frame = useContext(FramePlacesContext);
+  const scroller = frame?.slide ?? null;
+  const bar = frame?.slideControls ?? null;
   const auJson = useSelector(auJsonSel);
   const dwellSeconds = auJson?.slideDwellSeconds ?? DEFAULT_SLIDE_DWELL_SECONDS;
 
@@ -40,7 +45,7 @@ export function useSlideEngagement(
     if (!auJson?.slides?.[activeTab]) return;
 
     let engaged = false;
-    let observer: IntersectionObserver | null = null;
+    let stopWatching: (() => void) | undefined;
     let confirmTimer: ReturnType<typeof setTimeout> | undefined;
 
     const engage = (eventType: 'scroll_complete' | 'dwell_complete') => {
@@ -70,27 +75,33 @@ export function useSlideEngagement(
       const sentinel = sentinelRef.current;
       if (!sentinel || engaged) return;
 
-      // No explicit root: the viewport, clipped by every scrolling ancestor,
-      // so this works whichever element ends up being the scroller.
-      observer = new IntersectionObserver(([entry]) => {
+      stopWatching = watchSlideEnd(sentinel, scroller, bar, (isInView) => {
         clearTimeout(confirmTimer);
-        if (entry?.isIntersecting) {
+        if (isInView) {
           confirmTimer = setTimeout(
             () => engage('scroll_complete'),
             SENTINEL_CONFIRM_MS,
           );
         }
       });
-      observer.observe(sentinel);
     }, SENTINEL_ARM_DELAY_MS);
 
     function cleanup() {
       clearTimeout(dwellTimer);
       clearTimeout(armTimer);
       clearTimeout(confirmTimer);
-      observer?.disconnect();
+      stopWatching?.();
     }
 
     return cleanup;
-  }, [activeTab, slideData, auJson, dwellSeconds, dispatch, sentinelRef]);
+  }, [
+    activeTab,
+    slideData,
+    auJson,
+    dwellSeconds,
+    dispatch,
+    sentinelRef,
+    scroller,
+    bar,
+  ]);
 }
