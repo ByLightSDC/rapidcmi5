@@ -2,6 +2,7 @@ import '@mdxeditor/editor/style.css';
 
 /**MUI */
 import {
+  Alert,
   alpha,
   Box,
   Divider,
@@ -30,11 +31,13 @@ import {
   PanelGroup,
   PanelResizeHandle,
 } from 'react-resizable-panels';
+import { FileStepProvider, useFileStep } from './leaveStep';
 import { NavViewMenu } from '../design-tools/rapidcmi5_mdx/menu/NavViewMenu';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   changeViewMode,
   currentViewMode,
+  courseReadError,
 } from '../state/store/courseBuilderReducer';
 import { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
 
@@ -78,6 +81,16 @@ enum RepoActionEnum {
  * @returns
  */
 export function Landing() {
+  return (
+    <FileStepProvider>
+      <Editor />
+    </FileStepProvider>
+  );
+}
+
+function Editor() {
+  const ask = useFileStep();
+  const readError = useSelector(courseReadError);
   const viewMode = useSelector(currentViewMode);
   const themedDividerColor = useSelector(dividerColor);
 
@@ -132,14 +145,14 @@ export function Landing() {
     },
   ];
 
-  const onRepoContextAction = (whichAction: number) => {
+  const onRepoContextAction = async (whichAction: number) => {
     if (!currentRepo) {
       return;
     }
 
     switch (whichAction) {
       case RepoActionEnum.Delete:
-        promptDeleteRepo(currentRepo);
+        if (await ask()) promptDeleteRepo(currentRepo);
         break;
       case RepoActionEnum.Config:
         promptGitConfig();
@@ -307,7 +320,9 @@ export function Landing() {
               </Stack>
             </Stack>
 
-            {viewMode === ViewModeEnum.Designer && <LessonDrawer />}
+            {viewMode === ViewModeEnum.Designer && !readError && (
+              <LessonDrawer />
+            )}
             {viewMode === ViewModeEnum.CodeEditor && <FileDrawer />}
             {viewMode === ViewModeEnum.GitEditor && <GitDrawer />}
           </Panel>
@@ -320,7 +335,10 @@ export function Landing() {
             }}
           />
           <Panel>
-            {viewMode === ViewModeEnum.Designer && (
+            {viewMode === ViewModeEnum.Designer && readError && (
+              <Alert severity="error">{readError}</Alert>
+            )}
+            {viewMode === ViewModeEnum.Designer && !readError && (
               // Only the visual editor uses current lesson asset context
               <CurrentLessonAssetsContextProvider>
                 <RC5VisualEditor key={editorRevision} />

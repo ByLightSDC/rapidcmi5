@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 import {
   setCourseList,
+  setFileContent,
   selectCourse,
   Course,
   pushCourseList,
@@ -14,6 +15,8 @@ import {
 } from '../store/repoManagerReducer';
 import {
   openCourse,
+  blockUnreadCourse,
+  isDisplayDirty,
   updateCourseData,
   setIsLessonMounted,
   updateDirtyDisplay,
@@ -60,8 +63,10 @@ import {
   flattenSlides,
   getCourseDataInFs,
   renameCourseInFs,
+  readRC5Meta,
   slugifyPath,
 } from '../../services/course/useCourseOperationsUtils';
+import { isInside } from '../../services/course/saveProgress';
 import { AuthorError } from '../../services/course/authorError';
 import {
   assertNoExclusiveWork,
@@ -192,6 +197,76 @@ export const useCourseOperations = (
     const { selectedCourse } = store.getState().repoManager.fileState;
     return !!selectedCourse && selectedCourse === openedCourse.current;
   }, [store]);
+
+  /** Reloads the saved files before the Designer can write the course again. */
+  const updateFile = async (
+    r: RepoAccessObject,
+    path: string,
+    text: string,
+  ) => {
+    const { selectedCourse } = store.getState().repoManager.fileState;
+    const write = async () => {
+      await fsInstance.updateFile(r, path, text);
+      const { repoAccessObject, fileState } = store.getState().repoManager;
+      if (repoAccessObject === r && fileState.selectedFile === path)
+        dispatch(setFileContent({ content: text, type: fileState.fileType }));
+    };
+    const course = selectedCourse?.basePath;
+    if (!course || !isInside(course, path)) {
+      return write();
+    }
+    assertCourseCanBeReplaced();
+    if (isDisplayDirty(store.getState())) {
+      throw new AuthorError(
+        'Copy your file text, then choose Discard when returning to Designer. Save or discard your slide changes before pasting the text back into Project Files.',
+      );
+    }
+
+    await runExclusiveSave(async () => {
+      await write();
+      const stillOpen = () =>
+        store.getState().repoManager.fileState.selectedCourse ===
+        selectedCourse;
+      if (!stillOpen()) return;
+      const message =
+        'The file was saved, but Designer could not read the course. Check RC5.yaml and the course files in Project Files, then save again or reopen the project.';
+      try {
+        const meta = await readRC5Meta(
+          r,
+          fsInstance,
+          join(course, RC5_FILENAME),
+        );
+        const courseData = meta && (await getCourseData(r, course));
+        if (!stillOpen()) return;
+        if (
+          !courseData ||
+          !courseData.blocks.length ||
+          courseData.blocks.some(
+            (block) =>
+              !block.aus.length || block.aus.some((au) => !au.slides.length),
+          )
+        ) {
+          throw new AuthorError(message);
+        }
+        const selection = { courseData, basePath: course };
+        openedCourse.current = selection;
+        dispatch(selectCourse(selection));
+        dispatch(
+          openCourse({
+            courseData,
+            source: { repoPath: getRepoPath(r), basePath: course },
+            keepPlace: true,
+          }),
+        );
+        dispatch(setIsLessonMounted(false));
+      } catch (error) {
+        if (!stillOpen()) return;
+        debugLogError(String(error));
+        dispatch(blockUnreadCourse(message));
+        throw new AuthorError(message);
+      }
+    });
+  };
 
   const renameCourse = (r: RepoAccessObject, newCourseName: string) =>
     runExclusiveSave(async () => {
@@ -535,6 +610,7 @@ export const useCourseOperations = (
 
   return {
     assertCourseCanBeReplaced,
+    updateFile,
     loadCourse,
     isCourseInEditor,
     syncCurrentCourseWithGit,

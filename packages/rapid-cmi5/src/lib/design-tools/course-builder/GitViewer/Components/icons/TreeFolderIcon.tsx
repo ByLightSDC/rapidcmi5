@@ -1,3 +1,4 @@
+import { useFileStep } from '../../../../../app/leaveStep';
 import { DragEvent } from 'react';
 import { useToaster } from '@rapid-cmi5/ui';
 
@@ -50,9 +51,11 @@ export const TreeFolderIcon: React.FC<FolderIconProps> = ({
     handleNewFile,
   } = usePopup();
 
+  const ask = useFileStep();
   const displayToaster = useToaster();
 
   const importFiles = async (files: File[]) => {
+    if (!files.length || !(await ask())) return;
     for (const file of files) {
       try {
         const data = new Uint8Array(await file.arrayBuffer());
@@ -80,7 +83,7 @@ export const TreeFolderIcon: React.FC<FolderIconProps> = ({
     const { files } = event.dataTransfer;
     event.preventDefault();
     event.stopPropagation();
-    void importFiles(Array.from(files));
+    return importFiles(Array.from(files));
   };
 
   return (
@@ -105,7 +108,7 @@ export const TreeFolderIcon: React.FC<FolderIconProps> = ({
         onDragOver(event);
       }}
       onDrop={(event) => {
-        onDragStop(event);
+        return onDragStop(event);
       }}
     >
       <Box

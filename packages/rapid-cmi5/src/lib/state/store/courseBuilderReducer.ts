@@ -42,6 +42,7 @@ export type CourseSource = {
 export type CourseBuilderState = {
   // Where the course data was read from. Nothing is saved to another place.
   courseSource: CourseSource | null;
+  courseReadError?: string;
   courseOperations: Record<string, Operation>;
   // Paths that a failed save already changed on disk and that are not staged yet
   unstagedSavedFiles: string[];
@@ -164,14 +165,51 @@ export const courseBuilderSlice = createSlice({
       action: PayloadAction<{
         courseData: CourseData;
         source: CourseSource | null;
+        keepPlace?: boolean;
       }>,
     ) => {
+      if (action.payload.keepPlace) {
+        const { courseData } = action.payload;
+        const lesson =
+          state.courseData.blocks[state.currentBlockIndex]?.aus[
+            state.currentAuIndex
+          ];
+        const path = lesson?.slides[state.currentSlideIndex]?.filepath;
+        const nearest = (found: number, current: number, count: number) =>
+          found >= 0 ? found : Math.min(current, count - 1);
+        const indices = courseData.blocks.map((block) =>
+          block.aus.findIndex((au) => au.dirPath === lesson?.dirPath),
+        );
+        state.currentBlockIndex = nearest(
+          indices.findIndex((index) => index >= 0),
+          state.currentBlockIndex,
+          indices.length,
+        );
+        const lessons = courseData.blocks[state.currentBlockIndex].aus;
+        state.currentAuIndex = nearest(
+          indices[state.currentBlockIndex],
+          state.currentAuIndex,
+          lessons.length,
+        );
+        const slides = lessons[state.currentAuIndex].slides;
+        state.currentSlideIndex = nearest(
+          slides.findIndex((slide) => slide.filepath === path),
+          state.currentSlideIndex,
+          slides.length,
+        );
+      }
       state.courseData = action.payload.courseData;
+      if (action.payload.keepPlace) updateLastSlideAndAuPath(state);
+      state.courseReadError = undefined;
       state.courseSource = action.payload.source;
       state.courseOperations = {};
       state.unstagedSavedFiles = [];
       state.pendingMove = undefined;
       state.isSaveRefused = undefined;
+    },
+    blockUnreadCourse: (state, action: PayloadAction<string>) => {
+      state.courseSource = null;
+      state.courseReadError = action.payload;
     },
     resetCourseOperations: (state) => {
       state.courseOperations = {};
@@ -663,6 +701,7 @@ function updateLastSlideAndAuPath(state: CourseBuilderState) {
 
     state.repoCache[state.currentRepo].courses[state.currentCourse] = {
       ...state.repoCache[state.currentRepo].courses[state.currentCourse],
+      currentBlockIndex: state.currentBlockIndex,
       lastSlidePath: currentSlide.filepath,
       lastAuPath: currentAu.dirPath,
     };
@@ -728,6 +767,7 @@ function updateLastAuPath(state: CourseBuilderState) {
 // Export actions to dispatch from components
 export const {
   openCourse,
+  blockUnreadCourse,
   resetCourseOperations,
   recordSaveProgress,
   addCourseOperation,
@@ -802,6 +842,8 @@ export const openSlide = ({
 };
 export const openSlideMark = (state: RootState) =>
   state.courseBuilder.openSlideMark;
+export const courseReadError = (state: RootState) =>
+  state.courseBuilder.courseReadError;
 export const currentViewMode = (state: RootState) =>
   state.courseBuilder.viewMode;
 export const currentAu = (state: RootState) =>

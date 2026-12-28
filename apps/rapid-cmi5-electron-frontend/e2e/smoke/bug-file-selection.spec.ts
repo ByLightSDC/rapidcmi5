@@ -1,5 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { join } from 'node:path';
+import { askOtherTab, waitingPanel } from './support/project';
 
 async function createProject(page: Page) {
   await page.addInitScript(() => {
@@ -82,15 +83,7 @@ async function editFile(page: Page) {
   return { save, slide, line, tree };
 }
 
-async function slideOnDisk(page: Page) {
-  return page.evaluate(async () => {
-    let folder = await navigator.storage.getDirectory();
-    for (const name of ['workshop', 'maps', 'introduction'])
-      folder = await folder.getDirectoryHandle(name);
-    const file = await folder.getFileHandle('slide-1.md');
-    return (await file.getFile()).text();
-  });
-}
+const slideOnDisk = (page: Page) => readFile(page, slidePath);
 
 async function saveAndRefresh(page: Page, deny: boolean) {
   const { save, slide, line } = await editFile(page);
@@ -169,25 +162,14 @@ async function reopenFile(page: Page, edit: 'saved' | 'refused' | 'unsaved') {
   const { save, line } = await editFile(page);
   if (edit === 'refused') {
     const original = await slideOnDisk(page);
-    await page.evaluate(() => {
-      const proto = FileSystemFileHandle.prototype;
-      const create = proto.createWritable;
-      proto.createWritable = async function (options) {
-        if (this.name === 'slide-1.md') {
-          proto.createWritable = create;
-          document.documentElement.dataset.refused = 'true';
-          throw new DOMException('Cannot write file', 'NotAllowedError');
-        }
-        return create.call(this, options);
-      };
-    });
-    await Promise.all([
-      page
-        .waitForEvent('dialog', { timeout: 15_000 })
-        .then((warning) => warning.accept()),
-      save.click(),
-    ]);
+    await refuseWrite(page);
+    await save.click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('alert')).toContainText(
+      /write|folder|permission|access|denied/i,
+    );
     await expect(page.locator('html')).toHaveAttribute('data-refused', 'true');
+    await dialog.getByText('Cancel').click();
     expect(await slideOnDisk(page)).toBe(original);
     await expect(line).toHaveText(draft);
     await expect(save).toBeEnabled();
@@ -230,20 +212,21 @@ test('a refused edit does not appear saved on return to Files', async ({
   page,
 }) => {
   const { displayed, pending, saved } = await reopenFile(page, 'refused');
-  // The author sees unwritten text with Save disabled after returning to Files.
-  test.fail(true, 'The rejected edit looks saved.');
-  expect(
-    pending || displayed === saved,
-    JSON.stringify({ displayed, saved, pending }),
-  ).toBe(true);
+  expect(pending).toBe(true);
+  expect(displayed).toBe(draft);
+  expect(saved).not.toBe(draft);
+  await button(page, 'select-git').click();
+  await question(page).getByText('Discard').click();
+  await expect(page.getByTestId('git-editor')).toBeVisible();
+  await button(page, 'select-files').click();
+  await expect(page.locator('.view-lines')).toHaveText('# Slide');
+  await expect(button(page, 'Save')).toBeDisabled();
 });
 
 test('an author can keep an unsaved edit when switching views', async ({
   page,
 }) => {
   const { displayed } = await reopenFile(page, 'unsaved');
-  // The author loses the unsaved draft when visiting Git.
-  test.fail(true, 'Switching views discards the unsaved edit.');
   expect(displayed).toBe(draft);
 });
 
@@ -274,7 +257,329 @@ test('an author can keep an unsaved edit when changing files', async ({
   page,
 }) => {
   const text = await changeFile(page, false);
-  // The author loses the draft when opening another file.
-  test.fail(true, 'Changing files discards the unsaved edit.');
   expect(text).toBe(draft);
 });
+
+const button = (page: Page, name: string) =>
+  name === 'Close'
+    ? page.getByText('Close', { exact: true })
+    : page.getByRole('button', { name, exact: true });
+const question = (page: Page) =>
+  page.getByRole('dialog').filter({ hasText: 'Save Changes First?' });
+const slidePath = 'maps/introduction/slide-1.md';
+
+async function readFile(page: Page, path: string) {
+  return page.evaluate(async (path) => {
+    let folder = await navigator.storage.getDirectory();
+    const parts = ('workshop/' + path).split('/');
+    try {
+      for (const name of parts.slice(0, -1))
+        folder = await folder.getDirectoryHandle(name);
+      const file = await folder.getFileHandle(parts[parts.length - 1]);
+      return (await file.getFile()).text();
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'NotFoundError')
+        return null;
+      throw error;
+    }
+  }, path);
+}
+
+async function refuseWrite(page: Page) {
+  await page.evaluate(() => {
+    const proto = FileSystemFileHandle.prototype;
+    const create = proto.createWritable;
+    proto.createWritable = async function (options) {
+      if (this.name === 'slide-1.md') {
+        proto.createWritable = create;
+        document.documentElement.dataset.refused = 'true';
+        throw new DOMException('Cannot write file', 'NotAllowedError');
+      }
+      return create.call(this, options);
+    };
+  });
+}
+
+const exits = [
+  'select-design',
+  'select-git',
+  'repo-selection-button',
+  'Close',
+  'another file',
+  'create file',
+  'create folder',
+  'drop',
+  'rename file',
+  'rename folder',
+  'delete file',
+  'delete folder',
+  'paste',
+] as const;
+
+async function leave(page: Page, exit: (typeof exits)[number]) {
+  const tree = page.getByRole('tree');
+  const item = (name: string) => tree.getByText(name, { exact: true });
+  const menu = page.getByRole('menu');
+  const folder = item('introduction');
+  const slide = item('slide-1.md');
+  if (exit === 'another file') return item('RC5.yaml').click();
+  if (exit === 'drop') {
+    return folder.evaluate((element) => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File(['first'], 'one.txt'));
+      dataTransfer.items.add(new File(['second'], 'two.txt'));
+      element.dispatchEvent(
+        new DragEvent('drop', { bubbles: true, dataTransfer }),
+      );
+      dataTransfer.items.clear();
+    });
+  }
+  if (exit.startsWith('create')) {
+    const file = exit === 'create file';
+    await folder
+      .locator('../..')
+      .getByTestId(file ? 'NoteAddIcon' : 'CreateNewFolderIcon')
+      .click();
+    const input = page.getByPlaceholder(
+      file ? 'Enter file name' : 'Enter dir name',
+    );
+    await input.fill(file ? 'new.txt' : 'new');
+    return input.press('Enter');
+  }
+  if (exit === 'paste') {
+    await slide.click({ button: 'right' });
+    await menu.getByText('Copy').click();
+    await item('maps').click({ button: 'right' });
+    return menu.getByText('Paste').click();
+  }
+  if (exit.startsWith('rename') || exit.startsWith('delete')) {
+    const file = exit.endsWith('file');
+    await (file ? slide : folder).click({ button: 'right' });
+    if (exit.startsWith('delete')) {
+      await menu.getByTestId('DeleteIcon').click();
+      return menu.getByTestId('CheckIcon').click();
+    }
+    await menu.getByTestId('EditIcon').click();
+    const input = menu.getByRole('textbox');
+    await input.fill(file ? 'moved.md' : 'moved');
+    return input.press('Enter');
+  }
+  return button(page, exit).click();
+}
+
+for (const exit of exits) {
+  for (const choice of ['Discard', 'Save']) {
+    test(`${exit} continues after choosing ${choice} for the open file`, async ({
+      page,
+    }) => {
+      const { line, save } = await editFile(page);
+      const original = await readFile(page, slidePath);
+      const dialog = question(page);
+      const choose = (name: string) =>
+        dialog.getByRole('button', { name, exact: true }).click();
+      await leave(page, exit);
+      await expect(dialog).toBeVisible();
+      if (choice === 'Save') {
+        await choose('Cancel');
+        await expect(line).toHaveText(draft);
+        await expect(save).toBeEnabled();
+        await refuseWrite(page);
+        await leave(page, exit);
+        await choose('Save');
+        await expect(dialog.getByRole('alert')).toContainText(
+          /write|denied|folder|access|permission/i,
+        );
+        expect(await readFile(page, slidePath)).toBe(original);
+        await expect(page.locator('.view-lines')).toHaveText(draft);
+      }
+      await choose(choice);
+      await expect(dialog).toBeHidden();
+      const text = choice === 'Save' ? draft : original;
+      const path =
+        exit === 'rename file'
+          ? 'maps/introduction/moved.md'
+          : exit === 'rename folder'
+            ? 'maps/moved/slide-1.md'
+            : slidePath;
+      await expect
+        .poll(() => readFile(page, path))
+        .toBe(exit.startsWith('delete') ? null : text);
+      if (
+        exit === 'drop' ||
+        exit === 'create file' ||
+        exit === 'create folder'
+      ) {
+        await expect(
+          page
+            .getByRole('tree')
+            .getByText(
+              exit === 'drop'
+                ? 'two.txt'
+                : exit === 'create file'
+                  ? 'new.txt'
+                  : 'new',
+              { exact: true },
+            ),
+        ).toBeVisible();
+        if (exit === 'drop') {
+          expect(await readFile(page, 'maps/introduction/one.txt')).toBe(
+            'first',
+          );
+          expect(await readFile(page, 'maps/introduction/two.txt')).toBe(
+            'second',
+          );
+        }
+      }
+      if (exit === 'paste')
+        await expect.poll(() => readFile(page, 'maps/slide-1.md')).toBe(text);
+      if (exit === 'select-design')
+        await expect(
+          page.getByRole('textbox', { name: 'editable markdown' }),
+        ).toContainText(choice === 'Save' ? draft : 'Slide');
+      if (exit === 'select-git')
+        await expect(page.getByTestId('git-editor')).toBeVisible();
+      if (exit === 'repo-selection-button')
+        await expect(page.getByTestId('create-repo-button')).toBeVisible();
+      if (exit === 'another file')
+        await expect(line).toHaveText(/course|blocks/i);
+      if (
+        exit.startsWith('delete') ||
+        exit.startsWith('rename') ||
+        exit === 'Close'
+      )
+        await expect(button(page, 'Close')).toBeHidden();
+    });
+  }
+}
+
+test('a slide save preserves the text saved in Project Files', async ({
+  page,
+}) => {
+  const { save } = await editFile(page);
+  await save.click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(save).toBeDisabled();
+  expect(await readFile(page, slidePath)).toBe(draft);
+  await button(page, 'select-design').click();
+  const editor = page.getByRole('textbox', { name: 'editable markdown' });
+  await editor.click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type('InDesigner');
+  await button(page, 'Save Files').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('checkbox').uncheck();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(await readFile(page, slidePath)).toContain(draft + 'InDesigner');
+});
+
+test('an unreadable course explains how to resume editing after a file save', async ({
+  page,
+}) => {
+  const { tree } = await editFile(page);
+  const path = 'maps/RC5.yaml';
+  const original = await readFile(page, path);
+  if (!original) throw new Error('Missing course file');
+  const yaml = tree.getByText('RC5.yaml');
+  await yaml.click();
+  await question(page).getByText('Discard').click();
+  const lines = page.locator('.view-lines');
+  await expect(lines).toContainText(/course|blocks/);
+  await lines.click();
+  await page.keyboard.press('ControlOrMeta+Home');
+  await page.keyboard.insertText('[');
+  await button(page, 'Save').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('alert')).toContainText(/file was saved/i);
+  await dialog.getByText('Cancel').click();
+  await button(page, 'select-design').click();
+  await question(page).getByText('Discard').click();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'RC5.yaml' }),
+  ).toContainText(/reopen the project/i);
+  await expect(button(page, 'Save Files')).toBeHidden();
+  await button(page, 'select-files').click();
+  await expect(lines).toContainText('[');
+  await lines.click();
+  await page.keyboard.press('ControlOrMeta+Home');
+  await page.keyboard.press('Delete');
+  await button(page, 'Save').click();
+  await expect(dialog).toBeHidden();
+  await expect(button(page, 'Save')).toBeDisabled();
+  expect(await readFile(page, path)).toBe(original);
+  await button(page, 'select-design').click();
+  await expect(
+    page.getByRole('textbox', { name: 'editable markdown' }),
+  ).toContainText('Slide');
+});
+
+test('a second click during a slow save cannot leave early or write twice', async ({
+  page,
+}) => {
+  await editFile(page);
+  await page.evaluate(() => {
+    const proto = FileSystemFileHandle.prototype;
+    const create = proto.createWritable;
+    let count = 0;
+    proto.createWritable = async function (options) {
+      if (this.name === 'slide-1.md') {
+        document.documentElement.dataset.writes = String(++count);
+        await new Promise((resolve) =>
+          window.addEventListener('allow-write', resolve, { once: true }),
+        );
+      }
+      return create.call(this, options);
+    };
+  });
+  await button(page, 'select-design').dblclick();
+  const prompt = question(page);
+  await expect(prompt).toHaveCount(1);
+  await prompt.getByRole('button', { name: 'Save', exact: true }).dblclick();
+  await expect(page.locator('html')).toHaveAttribute('data-writes', '1');
+  await expect(prompt.getByText('Cancel')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(prompt).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('allow-write')));
+  await expect(
+    page.getByRole('textbox', { name: 'editable markdown' }),
+  ).toHaveText(draft);
+  expect(await readFile(page, slidePath)).toBe(draft);
+  await expect(page.locator('html')).toHaveAttribute('data-writes', '1');
+});
+
+test('a file draft stays in its tab when another tab asks for the project', async ({
+  page,
+}) => {
+  const { line } = await editFile(page);
+  const other = await page.context().newPage();
+  await other.goto('/');
+  await other
+    .getByTestId('recent-projects-card')
+    .getByRole('button', { name: /^workshop/ })
+    .click();
+  await askOtherTab(other);
+  await expect(waitingPanel(other).getByRole('alert')).toContainText(
+    'The other tab has unsaved changes',
+  );
+  await page.bringToFront();
+  await button(page, 'select-git').click();
+  await expect(question(page)).toBeVisible();
+  await question(page).getByText('Cancel').click();
+  await expect(line).toHaveText(draft);
+});
+
+for (const action of ['reopening the same file', 'deleting the project']) {
+  test(`the author can keep an edit before ${action}`, async ({ page }) => {
+    const { slide, line, save } = await editFile(page);
+    if (action === 'reopening the same file') await slide.click();
+    else {
+      await button(page, 'options-menu').click();
+      await page.getByText('Delete Project', { exact: true }).click();
+    }
+    await expect(question(page)).toBeVisible();
+    await question(page).getByRole('button', { name: 'Cancel' }).click();
+    await expect(line).toHaveText(draft);
+    await expect(save).toBeEnabled();
+    expect(await readFile(page, slidePath)).toBe('# Slide');
+  });
+}
