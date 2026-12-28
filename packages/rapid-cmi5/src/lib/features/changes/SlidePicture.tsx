@@ -1,0 +1,106 @@
+import { useEffect, useState } from 'react';
+import type { SlideComparisonProps, SlideVersion } from './SlideComparison';
+
+interface PictureProps {
+  slide: SlideVersion;
+  readFile: SlideComparisonProps['readFile'];
+  src: string;
+  alt: string;
+  width?: number;
+}
+
+const formats = new Map([
+  ['png', 'image/png'],
+  ['jpg', 'image/jpeg'],
+  ['jpeg', 'image/jpeg'],
+  ['gif', 'image/gif'],
+  ['webp', 'image/webp'],
+  ['avif', 'image/avif'],
+  ['bmp', 'image/bmp'],
+]);
+
+// The editor resolves local pictures from the lesson containing the slide.
+function picturePath(slide: string, src: string) {
+  if (!src.startsWith('./')) return;
+  const parts = [...slide.split('/').slice(0, -1), ...src.slice(2).split('/')];
+  if (
+    parts.some(
+      (part) =>
+        !part ||
+        part.startsWith('.') ||
+        part.trim() !== part ||
+        part.toLowerCase() === 'secrets' ||
+        /[\\:%?#\p{Cc}]/u.test(part),
+    )
+  )
+    return;
+  return parts.join('/');
+}
+
+export function SlidePicture(props: PictureProps) {
+  const { slide, src, alt } = props;
+  const path = picturePath(slide.path, src);
+  const mime = formats.get(src.split('.').pop()?.toLowerCase() ?? '');
+  if (!path || !mime) return <span>Picture unavailable · {alt || src}</span>;
+  return (
+    <LocalPicture
+      key={JSON.stringify([slide.version, path])}
+      {...props}
+      path={path}
+      mime={mime}
+    />
+  );
+}
+
+function LocalPicture({
+  slide,
+  readFile,
+  alt,
+  src,
+  width,
+  path,
+  mime,
+}: PictureProps & { path: string; mime: string }) {
+  const [url, setUrl] = useState<string | null>();
+  const { version } = slide;
+  useEffect(() => {
+    let active = true;
+    let created: string | undefined;
+    async function load() {
+      const bytes = await readFile(version, path);
+      if (!active) return;
+      if (!bytes?.length) {
+        setUrl(null);
+        return;
+      }
+      created = URL.createObjectURL(
+        new Blob([new Uint8Array(bytes)], { type: mime }),
+      );
+      setUrl(created);
+    }
+    load().catch(() => {
+      if (active) setUrl(null);
+    });
+    return () => {
+      active = false;
+      if (created) URL.revokeObjectURL(created);
+    };
+  }, [readFile, path, version, mime]);
+
+  if (!url)
+    return (
+      <span>
+        {url === null ? 'Picture unavailable' : 'Loading picture'} ·{' '}
+        {alt || src}
+      </span>
+    );
+  return (
+    <img
+      src={url}
+      alt={alt}
+      width={width}
+      style={{ maxWidth: '100%', height: 'auto' }}
+      onError={() => setUrl(null)}
+    />
+  );
+}
