@@ -730,6 +730,15 @@ export const GitContextProvider = (props: tProviderProps) => {
     }
   };
 
+  /** Opens a project that was just made. When that fails, its folder stays. */
+  const openNewProject = async (r: RepoAccessObject) => {
+    try {
+      await resolveCurrentRepo(r);
+    } catch (error) {
+      throw new UnfinishedProjectError(r.repoName, error);
+    }
+  };
+
   const handleCloneRepo = async (req: CreateCloneType) => {
     const cleanedName = slugifyPath(req.repoDirName);
     dispatch(setLoadingState(LoadingState.cloningRepo));
@@ -762,7 +771,7 @@ export const GitContextProvider = (props: tProviderProps) => {
 
       setLocalFileSystemLoaded(true);
       setBrowserFileSystemLoaded(true);
-      await resolveCurrentRepo(r);
+      await openNewProject(r);
       attemptGlobalGitConfigOverride(
         req.authorEmail,
         req.authorName,
@@ -1355,7 +1364,7 @@ export const GitContextProvider = (props: tProviderProps) => {
 
       setLocalFileSystemLoaded(true);
       setBrowserFileSystemLoaded(true);
-      await resolveCurrentRepo(r);
+      await openNewProject(r);
       attemptGlobalGitConfigOverride(
         req.authorEmail,
         req.authorName,

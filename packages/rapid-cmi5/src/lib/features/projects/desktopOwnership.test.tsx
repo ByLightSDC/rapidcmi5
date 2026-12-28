@@ -204,6 +204,16 @@ describe.each(making)('a project that is %s', (_how, method, make) => {
       'openProject made',
     ]);
   });
+
+  it('is named when it is there but cannot be read', async () => {
+    answers.getAllGitBranches = () => {
+      throw new Error('The disk is gone');
+    };
+    await expect(run(make)).rejects.toThrow(/The disk is gone.*"made"/);
+    expect(folders.has('made')).toBe(true);
+    expect(held).toBeNull();
+    expect(viewMode()).toBe(ViewModeEnum.RepoSelector);
+  });
 });
 
 it('says that the project was cloned when only the settings write failed', async () => {
