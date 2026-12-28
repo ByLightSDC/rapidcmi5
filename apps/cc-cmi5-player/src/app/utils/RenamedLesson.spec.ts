@@ -397,6 +397,24 @@ describe('in a renamed lesson', () => {
     expect(finishedSlides()).toEqual([0, 1]);
   });
 
+  it('a result that the LMS accepted stays with the slides when one is added', async () => {
+    await visitBefore(before, 0, 1, 2);
+    const facts = () =>
+      Object.entries(learner.lms.storedProgress() ?? {}).filter(([name]) =>
+        name.startsWith('accepted/'),
+      );
+    const accepted = facts();
+    expect(accepted).toHaveLength(1);
+
+    await learner.open({ ...renamed, files: [...before.files, 'more.md'] });
+    expect(percent()).toBe(100);
+    expect(finishedSlides()).toEqual([0, 1, 2]);
+    await learner.read(3);
+    expect(finishedSlides()).toEqual([0, 1, 2, 3]);
+    expect(facts()).toEqual(accepted);
+    expect(learner.results()).toEqual([]);
+  });
+
   it('progress comes back when the first read fails', async () => {
     await visitBefore(before, 0);
     learner.lms.answerAll('read', 500);
