@@ -96,6 +96,10 @@ const storedToken = () => {
   return stored && Buffer.from(String(stored), 'base64').toString();
 };
 
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
 beforeEach(() => {
   jest.resetAllMocks();
   mockWindows.length = 0;
@@ -126,13 +130,19 @@ it('forgets the sign-in before the service has ended the session', async () => {
 
 it('signs out here when the service cannot end the session', async () => {
   await signInAs('ann');
-  mockRevoke.mockRejectedValue(new Error('unreachable'));
-  const report = jest.spyOn(console, 'error').mockReturnValue();
+  const failure = new Error('unreachable');
+  mockRevoke.mockRejectedValue(failure);
+  const report = console.error;
+  const reported: unknown[] = [];
+  jest.spyOn(console, 'error').mockImplementation((...args) => {
+    if (args[0] === 'SSO logout failed:') reported.push(args[1]);
+    else report(...args);
+  });
 
   await signOut();
 
   expect(storedToken()).toBeUndefined();
-  expect(report).toHaveBeenCalledTimes(1);
+  expect(reported).toEqual([failure]);
 });
 
 it('does not use a renewal that is answered after a sign-out', async () => {
