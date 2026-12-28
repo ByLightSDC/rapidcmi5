@@ -5,6 +5,7 @@ import os from 'os';
 import path from 'path';
 import { spawnSync } from 'child_process';
 import fs from 'fs';
+import { directCommandLine, PASSWORD_VARIABLE } from '../mcp/toolAccess';
 
 interface Session {
   id: string;
@@ -23,6 +24,19 @@ export interface StartOptions {
 }
 
 export type ClaudeStartOptions = StartOptions;
+
+/** How an assistant is started that the app gives its tools. */
+export interface AssistantStart {
+  env: Record<string, string>;
+  /** What the author reads when the program ends at once with an error. */
+  startFailure: string;
+}
+
+/** A program that fails within this time did not start. */
+const START_MS = 10_000;
+
+/** What a shell answers for a program that is not installed. */
+const NOT_INSTALLED = 127;
 
 function uniquePathEntries(entries: Array<string | undefined>): string {
   const seen = new Set<string>();
@@ -49,7 +63,13 @@ function existingChildBinDirs(parentDir: string): string[] {
   }
 }
 
-function buildPtyEnv(): NodeJS.ProcessEnv {
+/**
+ * The environment that a panel starts a program with. It holds a password only
+ * when the app gives an assistant its tools, and always the one of this run.
+ */
+function buildPtyEnv(
+  assistantEnv: Record<string, string> = {},
+): NodeJS.ProcessEnv {
   const home = os.homedir();
   const existingPath = process.env.PATH;
   const nvmNodeBins = existingChildBinDirs(
@@ -84,12 +104,14 @@ function buildPtyEnv(): NodeJS.ProcessEnv {
           path.join(home, '.cargo/bin'),
         ];
 
-  return {
+  const env: NodeJS.ProcessEnv = {
     ...process.env,
     PATH: uniquePathEntries([existingPath, ...packagedAppPathAdditions]),
     FORCE_COLOR: '1',
     TERM: 'xterm-256color',
   };
+  delete env[PASSWORD_VARIABLE];
+  return { ...env, ...assistantEnv };
 }
 
 function defaultShell(): string {
@@ -106,13 +128,18 @@ function quoteForPosixShell(value: string): string {
 function shellLaunchOptions(
   binaryName: string,
   opts: StartOptions,
+  hasTools: boolean,
 ): StartOptions {
   if (opts.command) return opts;
 
-  const args = opts.args ?? [];
-  const commandLine = ['exec', quoteForPosixShell(binaryName)]
-    .concat(args.map(quoteForPosixShell))
-    .join(' ');
+  const commandLine = [
+    'exec',
+    ...[
+      ...(hasTools ? directCommandLine : []),
+      binaryName,
+      ...(opts.args ?? []),
+    ].map(quoteForPosixShell),
+  ].join(' ');
 
   return {
     ...opts,
@@ -133,6 +160,7 @@ export function startCommandSession(
   channelPrefix: string,
   binaryName: string,
   opts: StartOptions = {},
+  assistant?: AssistantStart,
 ): { sessionId: string } {
   if (process.platform === 'win32') {
     const env = buildPtyEnv();
@@ -141,16 +169,22 @@ export function startCommandSession(
       throw new Error(`${binaryName} could not be found`);
     }
     const command = result.stdout.trim().split('\n')[0].trim();
-    return startPtySession(webContents, channelPrefix, { ...opts, command });
+    return startPtySession(
+      webContents,
+      channelPrefix,
+      { ...opts, command },
+      assistant,
+    );
   }
-  const shellOpts = shellLaunchOptions(binaryName, opts);
-  return startPtySession(webContents, channelPrefix, shellOpts);
+  const shellOpts = shellLaunchOptions(binaryName, opts, !!assistant);
+  return startPtySession(webContents, channelPrefix, shellOpts, assistant);
 }
 
 export function startPtySession(
   webContents: WebContents,
   channelPrefix: string,
   opts: StartOptions = {},
+  assistant?: AssistantStart,
 ): { sessionId: string } {
   const id = randomUUID();
   const command = opts.command;
@@ -161,7 +195,8 @@ export function startPtySession(
   const cwd = opts.cwd ?? process.cwd();
   const cols = opts.cols ?? 80;
   const rows = opts.rows ?? 30;
-  const env = buildPtyEnv();
+  const env = buildPtyEnv(assistant?.env);
+  const startedAt = Date.now();
 
   const send = (suffix: string, payload: unknown) => {
     if (!webContents.isDestroyed())
@@ -195,6 +230,13 @@ export function startPtySession(
   proc.onExit(({ exitCode, signal }) => {
     sessions.delete(id);
 
+    const isFailedStart =
+      exitCode !== 0 &&
+      exitCode !== NOT_INSTALLED &&
+      !signal &&
+      Date.now() - startedAt < START_MS;
+    if (assistant && isFailedStart)
+      send('error', { sessionId: id, message: assistant.startFailure });
     send('exit', {
       sessionId: id,
       code: exitCode,
