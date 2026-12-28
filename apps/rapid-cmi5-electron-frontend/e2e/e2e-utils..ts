@@ -24,9 +24,18 @@ export function electronTestEnv(): Record<string, string> {
   return env;
 }
 
+// Electron handles this dialog itself. Playwright would otherwise try to
+// answer it again after the native question has closed.
+export function observeUnload(app: ElectronApplication) {
+  app.context().on('dialog', (dialog) => {
+    expect(dialog.type()).toBe('beforeunload');
+  });
+}
+
 // A case can end with edits still in its disposable project. Answer the
 // native question only during teardown so that Quit can finish unattended.
 export async function closeTestApp(app: ElectronApplication) {
+  observeUnload(app);
   await app.evaluate(({ dialog }) => {
     dialog.showMessageBoxSync = () => 1;
   });
