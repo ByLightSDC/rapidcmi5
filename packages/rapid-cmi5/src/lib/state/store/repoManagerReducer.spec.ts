@@ -5,6 +5,7 @@ import { getFsInstance } from '../../services/storage/gitFsInstance';
 import { fsType } from '../../services/storage/repository';
 import repoManager, {
   recalculateFileTree,
+  setCurrentRepo,
   setFileContent,
   setSelectedFile,
 } from './repoManagerReducer';
@@ -32,4 +33,26 @@ it('keeps the text of the open file when its folder does not answer', async () =
     selectedFile: 'a.md',
     fileContent: 'text',
   });
+});
+
+it('keeps the file tree while it is read again, until another project opens', async () => {
+  const r = { fileSystemType: fsType.localFileSystem, repoName: 'course' };
+  getFsInstance().fs = createFsFromVolume(
+    Volume.fromJSON({ '/localFileSystem/course/a.md': 'text' }),
+  );
+  const store = configureStore({
+    reducer: { repoManager },
+    middleware: (defaults) => defaults({ serializableCheck: false }),
+  });
+  const paths = () =>
+    store.getState().repoManager.fileState.directoryTree.map(({ id }) => id);
+  await store.dispatch(recalculateFileTree(r));
+  expect(paths()).toContain('a.md');
+
+  const reading = store.dispatch(recalculateFileTree(r));
+  expect(paths()).toContain('a.md');
+  await reading;
+
+  store.dispatch(setCurrentRepo({ ...r, repoName: 'other' }));
+  expect(paths()).not.toContain('a.md');
 });

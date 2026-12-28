@@ -112,7 +112,9 @@ it.each(['sandbox', 'my-project'])(
         'utf8',
       ) as string,
     ) as CourseData;
-    expect(meta.courseId).toBe('https://sandbox');
+    expect(meta.courseId).toMatch(
+      /^https:\/\/sandbox\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,
+    );
     const sandbox = {
       fs: fs.getFs(),
       dir: '/inBrowser/sandbox',

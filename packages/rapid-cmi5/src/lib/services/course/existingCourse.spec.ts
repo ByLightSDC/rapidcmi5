@@ -1,4 +1,4 @@
-import { CourseData } from '@rapid-cmi5/cmi5-build-common';
+import { CourseData, FolderStruct } from '@rapid-cmi5/cmi5-build-common';
 import { createFsFromVolume, Volume } from 'memfs';
 import YAML from 'yaml';
 import { GitFS } from '../storage/fileSystem';
@@ -159,8 +159,22 @@ async function desktopProject() {
   const volume = new Volume();
   const { promises: disk } = createFsFromVolume(volume);
   volume.mkdirSync(root, { recursive: true });
+  const listFolder = (folder: string, prefix: string): FolderStruct[] =>
+    volume.readdirSync(folder).map((entry) => {
+      const name = String(entry);
+      const id = `${prefix}${name}`;
+      const isBranch = volume.lstatSync(`${folder}/${name}`).isDirectory();
+      return {
+        id,
+        name,
+        isBranch,
+        children: isBranch ? listFolder(`${folder}/${name}`, `${id}/`) : [],
+      };
+    });
   // This answers like the main process of the desktop app.
   const api = {
+    getFolderStructure: async (path: string) => listFolder(path, ''),
+    readFile: (path: string, encoding: 'utf8') => disk.readFile(path, encoding),
     stat: async (path: string) => {
       const stat = await disk.stat(path).catch(() => null);
       return stat && { isFile: stat.isFile(), isDirectory: stat.isDirectory() };
@@ -477,6 +491,30 @@ describe('On the disk of the desktop app', () => {
     expect(
       project.volume.readFileSync(`${project.root}/training/RC5.yaml`, 'utf8'),
     ).toBe('courseTitle: Training\n');
+  });
+
+  it('has the given id with a UUID, unless another course uses it', async () => {
+    const courseId =
+      'https://example.com/training/0b5c1f8e-4a9e-4a57-9a7e-2f1d3c4b5a69';
+    const createPublished = (title: string) =>
+      createNewCourseFS({
+        r: project.r,
+        fsInstance: project.storage,
+        course: { ...makeCourse(title, 'New'), courseId },
+      });
+
+    expect(await createPublished('Training')).toBe(courseId);
+    const id = await createPublished('Other');
+
+    expect(id).toMatch(new RegExp(`^${courseId}/[0-9a-f-]{36}$`));
+    const idOf = (folder: string) =>
+      YAML.parse(
+        String(
+          project.volume.readFileSync(`${project.root}/${folder}/RC5.yaml`),
+        ),
+      ).courseId;
+    expect(idOf('training')).toBe(courseId);
+    expect(idOf('other')).toBe(id);
   });
 
   it('leaves a link that leads nowhere as it is', async () => {

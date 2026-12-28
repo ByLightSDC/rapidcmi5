@@ -14,7 +14,8 @@ import {
   RC5_VERSION,
   ScenarioContent,
   SlideType,
-  parseCourseDataYaml,
+  parseCourseDataYamlForEditor,
+  stringifyCourseDataYaml,
 } from '@rapid-cmi5/cmi5-build-common';
 import {
   courseNameInUseMessage,
@@ -61,6 +62,7 @@ import JSZip from 'jszip';
 import { errorMessage } from '../git/gitErrors';
 import { getRepoPath, GitOperations } from '../git/gitOperations';
 import slug from 'slug';
+import { newCourseId, withUuid } from '../../shared/courseId';
 
 export interface FsContextOptions {
   r: RepoAccessObject;
@@ -393,10 +395,15 @@ const writeCourse = async ({
  * @param repoName - The name of the directory where the repo exists.
  *
  */
-export const findAllCourses = async ({
-  r,
-  fsInstance,
-}: FsContextOptions): Promise<Course[]> => {
+export const findAllCourses = async (
+  options: FsContextOptions,
+): Promise<Course[]> =>
+  (await readCourseFiles(options)).map(({ basePath, rc5Meta }) =>
+    rc5Meta ? { basePath } : { basePath, isUnreadable: true },
+  );
+
+/** Reads every course file of a project. One that cannot be read has no data. */
+const readCourseFiles = async ({ r, fsInstance }: FsContextOptions) => {
   const repoPath = getRepoPath(r);
 
   const folderStructure = await fsInstance.getFolderStructure(repoPath, '');
@@ -405,11 +412,10 @@ export const findAllCourses = async ({
   const rc5Nodes = flatFolder.filter((n) => n.name === RC5_FILENAME);
 
   return Promise.all(
-    rc5Nodes.map(async (node): Promise<Course> => {
-      const basePath = dirname(normalize(node.id));
-      const rc5Meta = await readRC5Meta(r, fsInstance, node.id);
-      return rc5Meta ? { basePath } : { basePath, isUnreadable: true };
-    }),
+    rc5Nodes.map(async (node) => ({
+      basePath: dirname(normalize(node.id)),
+      rc5Meta: await readRC5Meta(r, fsInstance, node.id),
+    })),
   );
 };
 
@@ -430,7 +436,7 @@ export const readRC5Meta = async (
     const navContent = await fsInstance.getFileContent(r, join(metaPath));
     if (!navContent?.content) throw new Error('No content in metadata');
 
-    const courseData = parseCourseDataYaml(navContent.content);
+    const courseData = parseCourseDataYamlForEditor(navContent.content);
     return courseData;
   } catch (err) {
     rethrowStall(err);
@@ -1209,7 +1215,7 @@ const writeCourseFiles = async (
     await write(
       r,
       metaPath,
-      YAML.stringify(stripSlideContent(editableCourseData)),
+      stringifyCourseDataYaml(stripSlideContent(editableCourseData)),
     );
     if (run.leftover) throw run.leftover;
 
@@ -1320,6 +1326,7 @@ const assertNameIsFree = async (
  * The client cannot ask the author, so a name that is seen to be in use is
  * refused. On a disk, a folder that another program makes after that check can
  * still be written to, and is removed when the creation fails.
+ * @returns The id that the course got, which can differ from the given one.
  */
 export const createNewCourseFS = async (options: CreateNewCourseFSOptions) =>
   runExclusiveSave(async () => {
@@ -1347,7 +1354,7 @@ export const createNewCourseFS = async (options: CreateNewCourseFSOptions) =>
 const writeNewCourse = async (
   { course, r, fsInstance }: CreateNewCourseFSOptions,
   origin: CourseOrigin,
-) => {
+): Promise<string> => {
   const repoPath = getRepoPath(r);
   const courseSlug = slugifyPath(course.courseTitle);
 
@@ -1376,6 +1383,15 @@ const writeNewCourse = async (
     }
   }
 
+  // A client can move a published course here, which has to keep its id. It can
+  // also pass the id of a course that stays, and then this one gets its own.
+  const courseFiles = await readCourseFiles({ r, fsInstance });
+  const isIdInUse = courseFiles.some(
+    ({ rc5Meta }) => rc5Meta?.courseId === course.courseId,
+  );
+  course.courseId = isIdInUse
+    ? newCourseId(course.courseId)
+    : withUuid(course.courseId);
   course.rc5Version = RC5_VERSION;
   Object.assign(course, origin);
   course.buildTime = new Date().toISOString();
@@ -1384,8 +1400,9 @@ const writeNewCourse = async (
   await fsInstance.createFile(
     r,
     `${courseSlug}/${RC5_FILENAME}`,
-    YAML.stringify(stripSlideContent(course)),
+    stringifyCourseDataYaml(stripSlideContent(course)),
   );
+  return course.courseId;
 };
 
 export interface RenameCourseInFsOptions extends FsContextOptions {
@@ -1437,7 +1454,7 @@ export const renameCourseInFs = async ({
     await fsInstance.updateFile(
       r,
       `${oldCoursePath}/${RC5_FILENAME}`,
-      YAML.stringify(stripSlideContent(courseData)),
+      stringifyCourseDataYaml(stripSlideContent(courseData)),
     );
 
     return {
@@ -1446,7 +1463,7 @@ export const renameCourseInFs = async ({
     };
   }
 
-  const oldCourseText = YAML.stringify(stripSlideContent(courseData));
+  const oldCourseText = stringifyCourseDataYaml(stripSlideContent(courseData));
 
   // Update the course title in metadata
   courseData.courseTitle = newCourseTitle;
@@ -1477,7 +1494,7 @@ export const renameCourseInFs = async ({
   if (isInUse) throw new AuthorError(courseNameInUseMessage);
 
   const move = { from: oldCoursePath, to: cleanedCourseName };
-  const courseText = YAML.stringify(stripSlideContent(courseData));
+  const courseText = stringifyCourseDataYaml(stripSlideContent(courseData));
   let leftover: Leftover | undefined;
   try {
     // The RC5.yaml gets its new paths and title as a part of the move.
