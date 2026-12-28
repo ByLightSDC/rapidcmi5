@@ -132,3 +132,15 @@ it('turns off the actions of a list that is out of date until it is read again',
   fireEvent.click(screen.getByRole('button', { name: 'Read Status Again' }));
   expect(readStatus).toHaveBeenCalledTimes(1);
 });
+
+it('distinguishes unread changes from a clean project', () => {
+  render(
+    <GitFileStatus
+      modifiedFiles={[]}
+      gettingRepoStatus={false}
+      isStatusStale
+    />,
+  );
+  expect(screen.queryByText('No changes found')).toBeNull();
+  expect(screen.getByText(/couldn't check for changes/i)).toBeTruthy();
+});

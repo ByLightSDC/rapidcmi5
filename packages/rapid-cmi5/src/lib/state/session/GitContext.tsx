@@ -56,6 +56,8 @@ import { warningModalId } from '../dialogs/constants';
 import type { ModifiedFile } from '../../services/git/types';
 import { ReadCommitResult } from 'isomorphic-git';
 import { sandboxIntro } from '../../services/course/sandboxIntro';
+import type { ProjectFacts } from '../../services/git/projectFacts';
+import { emptyProjectFacts } from './useProjectFacts';
 import { useGitRepoStatus } from './useGitRepoStatus';
 import { useGitOperations } from './useGitOperations';
 import {
@@ -72,8 +74,14 @@ import {
   runPull,
   runUpload,
 } from '../../services/course/exclusiveSave';
-import { unsavedTextMessage } from '../../services/course/messages';
-import { hasUnsavedText } from '../../services/storage/unsavedText';
+import {
+  unsavedFileMessage,
+  unsavedTextMessage,
+} from '../../services/course/messages';
+import {
+  hasUnsavedText,
+  unsavedFile,
+} from '../../services/storage/unsavedText';
 import { sandBoxName, sandBoxSetupName } from '../../services/course/messages';
 import { AuthorError } from '../../services/course/authorError';
 import { FileRenameError } from '../../services/course/partialSaveError';
@@ -153,8 +161,11 @@ interface IGitContext {
   canPush: boolean;
   isFsLoaded: boolean;
   isGitLoaded: boolean;
-  unpushedCommits: number;
-  isRepoConnectedToRemote: boolean;
+  unpushedCommits: number | null;
+  isRepoConnectedToRemote: boolean | null;
+  noPushConfirmed: boolean;
+  checkError: string | null;
+  readProjectFacts: () => ProjectFacts;
   currentGitConfig: GitConfigType;
   isElectron: boolean;
   handleChangeRepo: (repo: RepoAccessObject | string) => void;
@@ -305,8 +316,11 @@ const defaultGitContext: IGitContext = {
   canPush: false,
   isFsLoaded: false,
   isGitLoaded: false,
-  unpushedCommits: 0,
-  isRepoConnectedToRemote: false,
+  unpushedCommits: null,
+  isRepoConnectedToRemote: null,
+  noPushConfirmed: false,
+  checkError: null,
+  readProjectFacts: emptyProjectFacts,
   currentGitConfig: {} as GitConfigType,
   gitRepoCommits: [],
   handlePathExists: async () => false,
@@ -512,12 +526,14 @@ export const GitContextProvider = (props: tProviderProps) => {
     canPop,
     numStaged,
     resolveGitRepoStatus,
-    resolveRemoteRepoStatus,
+    readProjectFacts,
+    checkError,
+    recordSave,
     resolvePushStatus,
     canPush,
     unpushedCommits,
     isRepoConnectedToRemote,
-    setIsRepoConnectedToRemote,
+    noPushConfirmed,
     isInMerge,
     hasOlderMerge,
     markStatusStale,
@@ -530,6 +546,7 @@ export const GitContextProvider = (props: tProviderProps) => {
   } = useGitRepoStatus(repoAccessObject, isGitLoaded, gitFs);
 
   const {
+    updateFile,
     openChosenCourse,
     discardChanges,
     rereadOpenCourse,
@@ -716,6 +733,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     if (hasUnfinishedSave(store.getState())) {
       throw new AuthorError(unfinishedSaveMessage);
     }
+    if (unsavedFile()) throw new AuthorError(unsavedFileMessage);
     if (hasUnsavedText()) throw new AuthorError(unsavedTextMessage);
   };
 
@@ -810,6 +828,7 @@ export const GitContextProvider = (props: tProviderProps) => {
       );
       keepAccount(req.repoRemoteUrl);
 
+      const clonedAt = Date.now();
       await resetRepoStatus();
 
       await handleChangeRepo(r);
@@ -833,7 +852,7 @@ export const GitContextProvider = (props: tProviderProps) => {
 
       setLocalFileSystemLoaded(true);
       setBrowserFileSystemLoaded(true);
-      await resolveCurrentRepo(r);
+      await resolveCurrentRepo(r, clonedAt);
       attemptGlobalGitConfigOverride(
         {
           authorEmail: req.authorEmail,
@@ -1075,13 +1094,21 @@ export const GitContextProvider = (props: tProviderProps) => {
     const keepAccount = holdAccount(req);
 
     assertNothingUnsaved();
+    const target = await confirmDestination('pull', req);
+    let contact: { at: number; fetched: string } | undefined;
     try {
-      const target = await confirmDestination('pull', req);
-      await pullRepo(req, target, (change) => changeFiles(r, change, runPull));
+      await pullRepo(
+        req,
+        target,
+        (change) => changeFiles(r, change, runPull),
+        (fetched) => {
+          contact = { at: Date.now(), fetched };
+        },
+      );
       if (!target.proxy) keepAccount(target.url);
     } finally {
       await resolveGitRepoStatus(r);
-      await resolvePushStatus(r);
+      await resolvePushStatus(r, contact);
     }
   };
 
@@ -1090,10 +1117,23 @@ export const GitContextProvider = (props: tProviderProps) => {
     const keepAccount = holdAccount(req);
 
     const target = await confirmDestination('push', req);
-    await pushRepo(req, target);
+    const receipt = await pushRepo(req, target);
+    const at = Date.now();
     if (!target.proxy) keepAccount(target.url);
-    await resolveGitRepoStatus(r);
-    await resolvePushStatus(r);
+    const checked = await resolvePushStatus(r, { at, receipt });
+    let statusRead = true;
+    try {
+      await resolveGitRepoStatus(r);
+    } catch {
+      statusRead = false;
+    }
+    if (!statusRead || checked === false) {
+      displayToaster({
+        message:
+          "Pushed to the remote. Couldn't check the Git status. Read Status Again in Source Control.",
+        severity: 'warning',
+      });
+    }
   };
 
   const getRemoteTarget = async (
@@ -1138,6 +1178,8 @@ export const GitContextProvider = (props: tProviderProps) => {
 
   const handleNavToFile = async (filePath: string) => {
     const r = getRepoAccess(repoAccessObject);
+    dispatch(setFileContent({ content: null, type: null }));
+    dispatch(setSelectedFile(filePath));
     dispatch(changeViewMode(ViewModeEnum.CodeEditor));
     const fileContent = await gitFs
       .getFileContent(r, filePath)
@@ -1147,9 +1189,16 @@ export const GitContextProvider = (props: tProviderProps) => {
           severity: 'error',
         });
       });
+    const { repoManager, courseBuilder } = store.getState();
+    if (
+      courseBuilder.viewMode !== ViewModeEnum.CodeEditor ||
+      repoManager.repoAccessObject !== r ||
+      repoManager.fileState.selectedFile !== filePath ||
+      repoManager.fileState.fileType
+    )
+      return;
     if (fileContent) {
       dispatch(setFileContent(fileContent));
-      dispatch(setSelectedFile(filePath));
       dispatch(setLastSelectedPath(filePath));
     }
   };
@@ -1214,10 +1263,13 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleUpdateFile = async (filePath: string, data: string) => {
     const r = getRepoAccess(repoAccessObject);
 
-    await gitFs.updateFile(r, filePath, data);
-    await resolveFile(r, filePath);
-
-    await dispatch(recalculateFileTree(r));
+    const notice = await updateFile(r, filePath, data);
+    try {
+      await resolveFile(r, filePath);
+    } finally {
+      await dispatch(recalculateFileTree(r));
+      showNotice(notice);
+    }
   };
 
   const handleDeleteFile = async (filePath: string, isDir: boolean) => {
@@ -1346,7 +1398,9 @@ export const GitContextProvider = (props: tProviderProps) => {
   };
 
   const handleReadStatus = async () => {
-    await resolveGitRepoStatus(getRepoAccess(repoAccessObject));
+    const r = getRepoAccess(repoAccessObject);
+    await resolvePushStatus(r);
+    await resolveGitRepoStatus(r);
   };
 
   const handleGitStashChanges = async () => {
@@ -1368,7 +1422,6 @@ export const GitContextProvider = (props: tProviderProps) => {
     const r = getRepoAccess(repoAccessObject);
 
     await setConfig(r, req);
-    if (req.remoteRepoUrl) setIsRepoConnectedToRemote(true);
     await resolvePushStatus(r);
   };
 
@@ -1456,7 +1509,6 @@ export const GitContextProvider = (props: tProviderProps) => {
           remoteRepoUrl: req.repoRemoteUrl,
         });
 
-        if (req.repoRemoteUrl) setIsRepoConnectedToRemote(true);
         keepAccount(req.repoRemoteUrl);
       } catch (error) {
         debugLogError('Error creating the local file system');
@@ -1496,13 +1548,14 @@ export const GitContextProvider = (props: tProviderProps) => {
     try {
       await gitOperator.gitCheckout(r, branch);
       dispatch(setCurrentBranch(branch));
+      await resolvePushStatus(r);
     } catch (error) {
       console.error('Could not checkout branch ', branch);
       throw error;
     }
   };
 
-  const resolveCurrentRepo = async (r: RepoAccessObject) => {
+  const resolveCurrentRepo = async (r: RepoAccessObject, clonedAt?: number) => {
     // Bounded so a stalled storage call surfaces as a named error instead of
     // an endless "Opening repository" overlay. Generous: these do real git work.
     const step = <T,>(label: string, p: Promise<T>) =>
@@ -1552,9 +1605,10 @@ export const GitContextProvider = (props: tProviderProps) => {
 
     setIsGitLoaded(true);
 
-    await step('checking remote status', resolveRemoteRepoStatus(r));
-
-    await step('checking push status', resolvePushStatus(r));
+    await step(
+      'checking push status',
+      resolvePushStatus(r, clonedAt ? { at: clonedAt } : undefined),
+    );
     await handleNavToDesigner();
   };
 
@@ -1570,6 +1624,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         isInMerge,
         hasOlderMerge,
         isRepoConnectedToRemote,
+        noPushConfirmed,
         canStage,
         currentGitConfig,
         canCommit,
@@ -1577,6 +1632,8 @@ export const GitContextProvider = (props: tProviderProps) => {
         canPop,
         canPush,
         unpushedCommits,
+        readProjectFacts,
+        checkError,
         gitRepoCommits,
         handleGetUniqueFilePath,
         handleGetUniqueDirPath,
@@ -1598,7 +1655,12 @@ export const GitContextProvider = (props: tProviderProps) => {
         handleGitCommitReset: onOpenProject(handleGitCommitReset),
         handlePushRepo: onOpenProject(handlePushRepo),
         getRemoteTarget,
-        syncCurrentCourseWithGit: onOpenProject(syncCurrentCourseWithGit),
+        syncCurrentCourseWithGit: onOpenProject(
+          (course: CourseData, hasTypedText?: () => boolean) =>
+            recordSave(getRepoAccess(repoAccessObject), () =>
+              syncCurrentCourseWithGit(course, hasTypedText),
+            ),
+        ),
         handleLoadCourse: onOpenProject(handleLoadCourse),
         handleDiscardChanges: onOpenProject(handleDiscardChanges),
         currentRepo,

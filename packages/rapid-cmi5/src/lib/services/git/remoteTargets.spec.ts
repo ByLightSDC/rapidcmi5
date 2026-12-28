@@ -201,7 +201,9 @@ describe.each([
     ).rejects.toThrow('No network in this test.');
     await expect(
       operations.gitPush(r, 'ada', 'made-up', false, push),
-    ).rejects.toThrow('No network in this test.');
+    ).rejects.toThrow(
+      isElectron ? 'No network in this test.' : "Couldn't confirm the push.",
+    );
 
     expect(urls.map((url) => url.replace(/\/info\/refs\?.*$/, ''))).toEqual([
       first,

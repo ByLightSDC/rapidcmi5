@@ -1,3 +1,4 @@
+import { useContext } from 'react';
 import '@testing-library/jest-dom';
 import {
   act,
@@ -24,7 +25,7 @@ import repoManager, {
   setCurrentRepo,
   setCurrentFileSystemType,
 } from '../state/store/repoManagerReducer';
-import { GitContextProvider } from '../state/session/GitContext';
+import { GitContext, GitContextProvider } from '../state/session/GitContext';
 import { RapidCmi5OptsProvider } from '../state/session/RapidCmi5OptsContext';
 import { createNewFsInstance } from '../services/storage/gitFsInstance';
 import { getRepoPath, GitOperations } from '../services/git/gitOperations';
@@ -78,12 +79,18 @@ const course = 'https://git.example.com/team/course.git';
 let store: ReturnType<typeof createStore>;
 let fs: ReturnType<typeof createFsFromVolume>;
 let saveAuthor: jest.Mock;
+let readStatus: () => Promise<void>;
 
 const createStore = () =>
   configureStore({
     reducer: { commonApp: commonAppReducer, courseBuilder, repoManager },
     middleware: (getDefault) => getDefault({ serializableCheck: false }),
   });
+
+function Status() {
+  readStatus = useContext(GitContext).handleReadStatus;
+  return null;
+}
 
 function renderDialogs(gitAccounts: GitAccount[] | undefined = accounts) {
   saveAuthor = jest.fn();
@@ -104,6 +111,7 @@ function renderDialogs(gitAccounts: GitAccount[] | undefined = accounts) {
         <ThemeProvider theme={lightTheme}>
           <NotificationsProvider>
             <GitContextProvider>
+              <Status />
               <RC5ContextProvider>
                 <RC5Modals />
               </RC5ContextProvider>
@@ -175,7 +183,7 @@ const closed = () =>
   waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), slow);
 
 describe('a dialog for the open project', () => {
-  const show = async (type: string, url?: string, saved = accounts) => {
+  const openProject = async (url?: string, saved = accounts) => {
     if (url) {
       await git.setConfig({
         fs,
@@ -188,6 +196,12 @@ describe('a dialog for the open project', () => {
     store.dispatch(setCurrentRepo(repo.repoName));
     store.dispatch(setCurrentBranch('main'));
     renderDialogs(saved);
+    // The app reads this when it opens a project.
+    await act(() => readStatus());
+  };
+
+  const show = async (type: string, url?: string, saved = accounts) => {
+    await openProject(url, saved);
     open(type);
   };
 
@@ -239,7 +253,7 @@ describe('a dialog for the open project', () => {
     ['Save before another action', saveCourseFileBeforeModalId],
   ])('%s, while the settings of the project are being read', (_name, type) => {
     const showSlowly = async () => {
-      await setRemote(course);
+      await openProject(course);
       const { readFile } = fs.promises;
       let release: () => void = () => undefined;
       const waiting = new Promise<void>((resolve) => {
@@ -251,7 +265,7 @@ describe('a dialog for the open project', () => {
           if (String(path).endsWith('/config')) await waiting;
           return readFile(path, ...rest);
         });
-      await show(type);
+      open(type);
       return () => act(async () => release());
     };
 
@@ -656,6 +670,8 @@ describe('a dialog for the open project', () => {
       // A save also reads the settings to stage and commit, which is not slowed
       // down here, because only the lookups have a limit.
       await reopen(type, async () => {
+        // The status is read again after the sign-in was sent.
+        if (transfer.mock.calls.length > 0) return;
         if (screen.queryByText(/^(Saving|Staging|Committing) .+\.\.\./)) return;
         slowReads++;
         await new Promise((resolve) => setTimeout(resolve, delay));

@@ -15,6 +15,9 @@ import {
 
 import {
   applyIncoming,
+  readGitFacts,
+  pushBranch,
+  pushRefusal,
   commitStaged,
   fetchIncoming,
   findConflicts,
@@ -870,14 +873,9 @@ export class ElectronFsHandler {
     await git.init({ fs: this.gitFs, dir: fullPath, defaultBranch });
   }
 
-  async gitResolveRef(p: string, branch: string) {
-    const fullPath = await this.getFullPath(p);
-
-    return await git.resolveRef({
-      fs,
-      dir: fullPath,
-      ref: `refs/remotes/origin/${branch}`,
-    });
+  async gitFacts(p: string) {
+    assertTexts(p);
+    return readGitFacts(this.pullProject(await this.getGitProjectPath(p)));
   }
 
   async gitLog(p: string): Promise<any[]> {
@@ -937,10 +935,8 @@ export class ElectronFsHandler {
     const fullPath = await this.getGitProjectPath(p);
 
     try {
-      await git.push({
-        fs: this.gitFs,
+      return await pushBranch(this.pullProject(fullPath), {
         http,
-        dir: fullPath,
         ...requestOptions(target),
         onAuth: () => ({ username, password }),
       });
@@ -958,7 +954,7 @@ export class ElectronFsHandler {
 
       if (error?.message === 'Failed to fetch') {
         throw Error(
-          'Push failed because it could not reach the remote URL. Please check that your network connection is stable and that the remote URL is correct.',
+          "Couldn't confirm the push. Check the network connection and the remote URL.",
         );
       }
 
@@ -970,7 +966,12 @@ export class ElectronFsHandler {
         throw Error(AuthorizationErrorMessage);
       }
 
-      throw error;
+      if (error instanceof git.Errors.GitPushError)
+        throw Error(pushRefusal(error.data.result));
+      if (error instanceof GitRefusedError) throw error;
+      throw Error(
+        "Couldn't confirm the push. Check the network connection and the remote before trying again.",
+      );
     }
   }
 

@@ -1,3 +1,4 @@
+import type { GitFacts, PushReceipt } from '../git/projectFacts';
 import {
   CourseData,
   FolderStruct,
@@ -202,7 +203,7 @@ export interface fsApi {
       url: string;
     }>
   >;
-  gitResolveRef: (dir: string, branch: string) => Promise<string>;
+  gitFacts: (dir: string) => Promise<GitFacts>;
   revertFileToHEAD: (dir: string, filePath: string) => Promise<string>;
   cloneRepo: (
     dir: string,
@@ -251,7 +252,7 @@ export interface fsApi {
     username: string,
     password: string,
     target: RemoteTarget,
-  ) => Promise<void>;
+  ) => Promise<PushReceipt>;
   chooseProject: () => Promise<string>;
   getRecentProjects: () => Promise<DirMeta[]>;
   removeRecentProject: (id: string) => Promise<void>;

@@ -9,8 +9,7 @@ import {
 import { ViewModeEnum } from '../../../state/dialogs/CourseBuilderTypes';
 import { setBreadCrumbVisible } from '@rapid-cmi5/ui';
 import { GitContext } from '../../../state/session/GitContext';
-import { useRC5Prompts } from '../../../state/dialogs/useRC5Prompts';
-import { RC5Context } from '../../../state/course/RC5Context';
+import { useLeaveStep } from '../../../app/leaveStep';
 
 /**
  * Icons https://lucide.dev/icons/
@@ -41,14 +40,9 @@ export const NavViewMenu = ({
 }) => {
   const dispatch = useDispatch();
   const viewMode = useSelector(currentViewMode);
-  const {
-    isRepoConnectedToRemote,
-    handleNavToDesigner,
-    storageEnd,
-    unpushedCommits,
-  } = useContext(GitContext);
-  const { saveSlide } = useContext(RC5Context);
-  const { promptNavAway } = useRC5Prompts();
+  const { isRepoConnectedToRemote, noPushConfirmed, unpushedCommits } =
+    useContext(GitContext);
+  const leave = useLeaveStep();
   const [isToggleTooltipShowing, setIsToggleTooltipShowing] = useState(false);
   const theme = useTheme();
   const { palette } = theme;
@@ -91,6 +85,10 @@ export const NavViewMenu = ({
    * Indicates files changed, files staged, and unpushed commits
    */
   const gitBadgeIndicator = useMemo(() => {
+    const count = noPushConfirmed ? '↑' : unpushedCommits;
+    if (isRepoConnectedToRemote === null || count === null) {
+      return <Typography aria-label="Couldn't check Git status">?</Typography>;
+    }
     if (!isRepoConnectedToRemote) {
       return null;
     }
@@ -100,7 +98,7 @@ export const NavViewMenu = ({
         direction="column"
         sx={{ position: 'absolute', right: -10, top: -4 }}
       >
-        {unpushedCommits > 0 && (
+        {count !== 0 && (
           <Box
             sx={{
               backgroundColor: 'primary.main',
@@ -115,13 +113,13 @@ export const NavViewMenu = ({
                 fontSize: '12px',
               }}
             >
-              {unpushedCommits > 99 ? '99+' : unpushedCommits}
+              {Number(count) > 99 ? '99+' : count}
             </Typography>
           </Box>
         )}
       </Stack>
     );
-  }, [isRepoConnectedToRemote, unpushedCommits]);
+  }, [isRepoConnectedToRemote, noPushConfirmed, unpushedCommits]);
 
   /**
    * Ensure tooltip is hiding before transition starts
@@ -166,20 +164,7 @@ export const NavViewMenu = ({
           size={iconButtonSize}
           sx={buildIconButtonSx(viewMode === ViewModeEnum.RepoSelector)}
           disableRipple
-          onClick={() => {
-            if (viewMode === ViewModeEnum.Designer) {
-              if (!saveSlide()) return;
-              // A lost project can be neither saved nor read again, so the text
-              // stays in memory and the project page offers to download it.
-              if (storageEnd === 'lost') {
-                dispatch(changeViewMode(ViewModeEnum.RepoSelector));
-              } else {
-                promptNavAway(ViewModeEnum.RepoSelector);
-              }
-            } else {
-              dispatch(changeViewMode(ViewModeEnum.RepoSelector));
-            }
-          }}
+          onClick={() => leave(ViewModeEnum.RepoSelector)}
         >
           <Tooltip arrow placement="right" title="All Projects">
             <ArrowLeft
@@ -197,9 +182,7 @@ export const NavViewMenu = ({
           size={iconButtonSize}
           sx={buildIconButtonSx(viewMode === ViewModeEnum.Designer)}
           disableRipple
-          onClick={() => {
-            handleNavToDesigner();
-          }}
+          onClick={() => leave(ViewModeEnum.Designer)}
         >
           <Tooltip arrow placement="right" title="Visual Designer">
             <PencilRuler
@@ -217,14 +200,7 @@ export const NavViewMenu = ({
           size={iconButtonSize}
           sx={buildIconButtonSx(viewMode === ViewModeEnum.CodeEditor)}
           disableRipple
-          onClick={() => {
-            if (viewMode === ViewModeEnum.Designer) {
-              if (!saveSlide()) return;
-              promptNavAway(ViewModeEnum.CodeEditor);
-            } else {
-              dispatch(changeViewMode(ViewModeEnum.CodeEditor));
-            }
-          }}
+          onClick={() => leave(ViewModeEnum.CodeEditor)}
         >
           <Tooltip arrow placement="right" title="Course Files">
             <Files color={iconColor} strokeWidth={1.15} style={navIconStyle} />
@@ -237,23 +213,19 @@ export const NavViewMenu = ({
           size={iconButtonSize}
           sx={buildIconButtonSx(viewMode === ViewModeEnum.GitEditor)}
           disableRipple
-          onClick={() => {
-            //REF was promptGitModal();
-            if (viewMode === ViewModeEnum.Designer) {
-              if (!saveSlide()) return;
-              promptNavAway(ViewModeEnum.GitEditor);
-            } else {
-              dispatch(changeViewMode(ViewModeEnum.GitEditor));
-            }
-          }}
+          onClick={() => leave(ViewModeEnum.GitEditor)}
         >
           <Tooltip
             arrow
             placement="right"
             title={
-              isRepoConnectedToRemote
-                ? 'Version Control'
-                : 'No remote repository configured. Click the settings ⚙️ icon to add a remote.'
+              noPushConfirmed
+                ? 'Version Control. No push confirmed yet.'
+                : isRepoConnectedToRemote === null || unpushedCommits === null
+                  ? "Couldn't check Git status. Open Version Control to try again."
+                  : isRepoConnectedToRemote
+                    ? 'Version Control'
+                    : 'No remote repository configured. Click the settings ⚙️ icon to add a remote.'
             }
           >
             <Stack direction="row">
@@ -265,7 +237,7 @@ export const NavViewMenu = ({
                 />
                 {viewMode !== ViewModeEnum.GitEditor && gitBadgeIndicator}
               </Box>
-              {!isRepoConnectedToRemote && (
+              {isRepoConnectedToRemote === false && (
                 <TriangleAlert
                   color={palette.warning.main}
                   size={9}

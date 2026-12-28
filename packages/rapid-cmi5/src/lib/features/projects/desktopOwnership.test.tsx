@@ -2,6 +2,7 @@ import { useContext } from 'react';
 import { act, render } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { GitContext, GitContextProvider } from '../../state/session/GitContext';
+import { known } from '../../services/git/projectFacts';
 import { createNewFsInstance } from '../../services/storage/gitFsInstance';
 import { ViewModeEnum } from '../../state/dialogs/CourseBuilderTypes';
 import { changeViewMode } from '../../state/store/courseBuilderReducer';
@@ -78,6 +79,12 @@ beforeEach(() => {
     getFolderStructure: () => [],
     getStatus: () => [],
     gitLog: () => [],
+    gitFacts: () => ({
+      branch: 'main',
+      committed: known(null),
+      remote: known(false),
+      unpushed: known(0),
+    }),
     listRepoRemotes: () => [],
     getAllGitBranches: () => ['main'],
     getCurrentBranch: () => 'main',

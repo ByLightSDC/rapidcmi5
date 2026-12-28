@@ -177,7 +177,7 @@ export const useGitOperations = (
 
   const pushRepo = async (req: PushType, target: RemoteTarget) => {
     const r: RepoAccessObject = getRepoAccess(repoAccessObject);
-    await gitOperator.gitPush(
+    return gitOperator.gitPush(
       r,
       req.repoUsername,
       req.repoPassword,
@@ -240,6 +240,7 @@ export const useGitOperations = (
     req: PullType,
     target: RemoteTarget,
     replaceFiles: typeof runPull,
+    onFetched: (commit: string) => void,
   ) => {
     if (!currentBranch) return;
     const r: RepoAccessObject = getRepoAccess(repoAccessObject);
@@ -254,6 +255,7 @@ export const useGitOperations = (
         req.allowConflicts,
         target,
         replaceFiles,
+        onFetched,
       );
       const failure = pullFailure(outcome, fsInstance.isElectron);
       if (failure) throw new Error(failure);

@@ -1,3 +1,4 @@
+import { useFileStep } from '../../../../app/leaveStep';
 import { useContext, useState } from 'react';
 import { INode } from 'react-accessible-treeview';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
@@ -20,6 +21,7 @@ import { AuthorError } from '../../../../services/course/authorError';
 
 export const useContextMenu = () => {
   const dispatch = useDispatch<AppDispatch>();
+  const ask = useFileStep();
   const displayToaster = useToaster();
 
   const { fileState }: RepoState = useSelector(
@@ -66,6 +68,7 @@ export const useContextMenu = () => {
 
   const onRename = async (newName: string, element: INode<IFlatMetadata>) => {
     if (newName.trim() && newName !== element.name) {
+      if (!(await ask())) return;
       // clean up currently expanded folders
       if (element.isBranch) {
         let currentlyExpanded =
@@ -100,6 +103,7 @@ export const useContextMenu = () => {
       console.error('Current Repo is set to null, cannot delete');
       return;
     }
+    if (!(await ask())) return;
     if (element.isBranch) {
       // clean up currently expanded folders
       let currentlyExpanded = expandedFileTreeNodesSel[currentRepo] || [];
@@ -131,7 +135,7 @@ export const useContextMenu = () => {
       console.error('Current Repo is set to null, cannot paste');
       return;
     }
-    if (!clipBoard) return;
+    if (!clipBoard || !(await ask())) return;
     try {
       await handleCopyFile(clipBoard, element.id.toString());
     } catch (error) {
