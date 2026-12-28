@@ -3,6 +3,7 @@ import { stageTogether } from './gitIndex';
 
 export * from './gitIndex';
 export { readGitFacts, pushBranch, pushRefusal } from './projectFacts';
+export { makeGitProject } from '../storage/reserveRoot';
 
 // What a pull does, and how the merge that it can leave open is finished. The
 // browser and the main process of the desktop app both run this file, so it

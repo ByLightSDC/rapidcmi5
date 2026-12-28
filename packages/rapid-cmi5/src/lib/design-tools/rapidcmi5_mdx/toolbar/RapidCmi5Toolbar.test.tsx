@@ -84,6 +84,7 @@ jest.mock('@rapid-cmi5/ui', () => ({
   toolbarRect$: {},
   maxSlideWidth$: {},
   debugLog: jest.fn(),
+  useHasFieldDrafts: () => mockCellHooks().useCellValue('drafts'),
   useCoursePresentation: () => ({ rc5Theme: undefined }),
   ButtonInfoField: () => null,
   ViewExpander: ({ children }: { children: unknown }) => children,
@@ -258,6 +259,20 @@ describe('RapidCmi5Toolbar', () => {
       unobserve = jest.fn();
       disconnect = jest.fn();
     };
+  });
+
+  it('asks before leaving while a field still holds a draft', () => {
+    const canLeave = () =>
+      window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    const toolbar = render(<RapidCmi5Toolbar />);
+    expect(canLeave()).toBe(true);
+    act(() => mockPublish('drafts', true));
+    expect(canLeave()).toBe(false);
+    act(() => mockPublish('drafts', false));
+    expect(canLeave()).toBe(true);
+    act(() => mockPublish('drafts', true));
+    toolbar.unmount();
+    expect(canLeave()).toBe(true);
   });
 
   it('shows every control while the slide is imported', () => {

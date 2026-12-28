@@ -71,8 +71,6 @@ import {
   QuotesContentDirectiveDescriptor,
   StatementsContainerDirectiveDescriptor,
   StatementDirectiveDescriptor,
-  lightTheme,
-  darkTheme,
   WriteCheck,
   writeCheckPlugin,
 } from '@rapid-cmi5/ui';
@@ -120,7 +118,7 @@ import { LayoutBoxDirectiveDescriptor } from './directives/layout-box/LayoutBoxD
 import { CoursePresentationProvider } from '@rapid-cmi5/ui';
 
 import { RC5Context } from '../../../state/course/RC5Context';
-import { RapidCmi5Toolbar } from '../toolbar/RapidCmi5Toolbar';
+import { RapidCmi5Toolbar, SlideFields } from '../toolbar/RapidCmi5Toolbar';
 import { ErrorBoundary } from './ErrorBoundary';
 import { linkDialogPlugin } from '../plugins/link-dialog';
 import { draggableBlockPlugin } from '../plugins/draggable-block';
@@ -148,6 +146,7 @@ const authorEvents = [
  */
 function SlideEditor() {
   const ref = React.useRef<MDXEditorMethods>(null);
+  const slideFieldsRef = useRef<SlideFields>(null);
   const dispatch = useDispatch();
   const { addEditor, removeEditor } = useContext(RC5Context);
 
@@ -553,7 +552,9 @@ function SlideEditor() {
         }),
         toolbarPlugin({
           toolbarClassName: 'mdxeditor-editor-toolbar',
-          toolbarContents: () => <RapidCmi5Toolbar />,
+          toolbarContents: () => (
+            <RapidCmi5Toolbar slideFieldsRef={slideFieldsRef} />
+          ),
         }),
       );
     }
@@ -640,6 +641,8 @@ function SlideEditor() {
     // A crashed editor stays registered, so that it is not taken for no editor.
     if (ref.current || hasCrashedRef.current) {
       addEditor({
+        flushPendingFields: () => slideFieldsRef.current?.flush(),
+        hasUnsavedField: () => slideFieldsRef.current?.hasUnsaved() ?? false,
         markPendingEdit,
         cancelPendingEdit,
         hasEdit: () => editedTextRef.current !== null,
@@ -913,8 +916,6 @@ function SlideEditor() {
         <CoursePresentationProvider
           themeMode={themeMode}
           courseTheme={currentCourseTheme}
-          baseLightTheme={lightTheme}
-          baseDarkTheme={darkTheme}
         >
           <MDXEditor
             className={mdxTheme}

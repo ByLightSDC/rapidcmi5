@@ -1,4 +1,4 @@
-import { expect, Locator, Page } from '@playwright/test';
+import { ElectronApplication, expect, Locator, Page } from '@playwright/test';
 import { join } from 'path-browserify';
 import { showTool } from './screens';
 export const PUBLIC_TEST_REPO =
@@ -23,6 +23,24 @@ export function electronTestEnv(): Record<string, string> {
     }
   }
   return env;
+}
+
+// Electron handles this dialog itself. Playwright would otherwise try to
+// answer it again after the native question has closed.
+export function observeUnload(app: ElectronApplication) {
+  app.context().on('dialog', (dialog) => {
+    expect(dialog.type()).toBe('beforeunload');
+  });
+}
+
+// A case can end with edits still in its disposable project. Answer the
+// native question only during teardown so that Quit can finish unattended.
+export async function closeTestApp(app: ElectronApplication) {
+  observeUnload(app);
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBoxSync = () => 1;
+  });
+  await app.close();
 }
 
 // Playwright loads a script into every Electron app it launches that adds the

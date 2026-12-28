@@ -229,7 +229,7 @@ export const ElectronEventsBridge = () => {
     };
     try {
       assertCourseCanBeReplaced();
-      await createNewCourseFS({
+      const courseId = await createNewCourseFS({
         course: data.course,
         fsInstance,
         r,
@@ -241,6 +241,7 @@ export const ElectronEventsBridge = () => {
         window.electronEvents?.send('course:createCourse:done', {
           requestId: data.requestId,
           ok: true,
+          courseId,
         });
       }
     } catch (error) {

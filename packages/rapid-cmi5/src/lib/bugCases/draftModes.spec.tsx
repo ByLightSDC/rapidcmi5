@@ -43,7 +43,7 @@ type Bundle = Pick<typeof React, 'act' | 'createElement' | 'useContext'> &
   Pick<typeof FsInstance, 'createNewFsInstance'> &
   Pick<typeof GitOps, 'GitOperations'> &
   Pick<typeof CourseOps, 'createNewCourseInFs'> &
-  Pick<typeof Lessons, 'RC5ContextProvider'> &
+  Pick<typeof Lessons, 'RC5ContextProvider' | 'RC5Context'> &
   Pick<typeof CodeMirror, 'EditorView'> &
   Pick<typeof Drawer, 'LessonDrawer'> &
   Pick<typeof Assets, 'CurrentLessonAssetsContextProvider'> & {
@@ -68,7 +68,7 @@ const entry = `
   export { createNewFsInstance } from '../services/storage/gitFsInstance';
   export { GitOperations } from '../services/git/gitOperations';
   export { createNewCourseInFs } from '../services/course/useCourseOperationsUtils';
-  export { RC5ContextProvider } from '../state/course/RC5Context';
+  export { RC5ContextProvider, RC5Context } from '../state/course/RC5Context';
   export { EditorView } from '@codemirror/view';
   export { default as RC5VisualEditor } from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor';
   export { LessonDrawer } from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer';
@@ -133,7 +133,7 @@ async function writeCourse(
   fsInstance: ReturnType<typeof FsInstance.createNewFsInstance>,
 ) {
   const r = { ...repo, fileSystemType: app.fsType.inBrowser };
-  await new app.GitOperations(fsInstance).initGitRepo(r);
+  await new app.GitOperations(fsInstance).initGitRepo(r, 'work');
   await app.createNewCourseInFs({
     r,
     fsInstance,
@@ -174,6 +174,7 @@ let fsInstance: ReturnType<typeof FsInstance.createNewFsInstance>;
 let store: ReturnType<typeof createStore>;
 let container: HTMLElement;
 let reactRoot: ReturnType<Bundle['createRoot']>;
+let lessons: React.ContextType<typeof Lessons.RC5Context>;
 let git: React.ContextType<typeof Git.GitContext>;
 
 const createStore = () =>
@@ -188,9 +189,10 @@ const createStore = () =>
       getDefault({ serializableCheck: false, immutableCheck: false }),
   });
 
-/** Gives the cases the Git context of the page. */
+/** Gives the cases the Git and course contexts of the page. */
 function Probe() {
   git = app.useContext(app.GitContext);
+  lessons = app.useContext(app.RC5Context);
   return null;
 }
 
@@ -459,8 +461,7 @@ describe('an option removed right before Preview', () => {
     choices = await previewAfter();
   }, 30_000);
 
-  // The preview shows the question with the option that the author just removed.
-  it.failing('is not in the preview', () => {
+  it('is not in the preview', () => {
     expect(choices).toEqual(savedChoices);
   });
 });
@@ -493,8 +494,7 @@ describe('an option removed right before Preview and Edit Rich Text', () => {
     shown = shownOptions();
   }, 30_000);
 
-  // Coming back from the preview brings back the option that the author removed.
-  it.failing('stays removed in the form', () => {
+  it('stays removed in the form', () => {
     expect(shown).toEqual(['Red', 'Green']);
   });
 });
@@ -517,8 +517,7 @@ describe('an option removed right before Edit Markdown', () => {
     opened = await sourceOptionsAfter();
   }, 30_000);
 
-  // The Markdown source opens with the option that the author just removed.
-  it.failing('is not in the source when it opens', () => {
+  it('is not in the source when it opens', () => {
     expect(opened).toEqual(['Red', 'Green']);
   });
 });
@@ -585,8 +584,7 @@ describe('text typed in the source right after an option was removed', () => {
     source = await typeInSource();
   }, 30_000);
 
-  // The form saves the removed option late and rebuilds the source without the text the author typed.
-  it.failing('stays in the source', () => {
+  it('stays in the source', () => {
     expect(source).toContain(typedNote);
   });
 });
@@ -605,3 +603,30 @@ describe('text typed in the source after the removed option was saved', () => {
     expect(source).toContain(typedNote);
   });
 });
+
+it('keeps Markdown typed after a passing score outside the allowed range', async () => {
+  await openFormsSlide();
+  startFakeClock();
+  await run(() =>
+    fireEvent.change(find('[name="passingScore"]'), {
+      target: { value: '150' },
+    }),
+  );
+  expect(container.textContent).toContain('There is a maximum value of 100');
+  await clickLabel('Edit Markdown');
+  await waitUntil(() => find('.cm-editor'));
+  const view = sourceView();
+  await run(() =>
+    view.dispatch({ changes: { from: 0, insert: typedNote + '\n\n' } }),
+  );
+  await settle();
+  await clickLabel('Save Files');
+  await run(() => lessons.saveCourseFile());
+  const saved = await fsInstance.fs.promises.readFile(
+    root + '/' + formsPath,
+    'utf8',
+  );
+  expect(saved).toContain(typedNote);
+  expect(saved).toMatch(/"passingScore":\s*80/);
+  expect(sourceText()).toContain(typedNote);
+}, 30_000);

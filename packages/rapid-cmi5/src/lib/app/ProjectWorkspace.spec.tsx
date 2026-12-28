@@ -17,6 +17,7 @@ import { RC5Context } from '../state/course/RC5Context';
 import { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
 import {
   deleteRepoModalId,
+  leaveFieldModalId,
   saveCourseFileModalId,
   setGitConfigModalId,
 } from '../state/dialogs/constants';
@@ -162,7 +163,7 @@ async function choose(item: string) {
   await press(await screen.findByRole('menuitem', { name: item }));
 }
 
-/** Answers the save question as its dialog does: it closes, and then it may move. */
+/** Answers a question as its dialog does: it closes, and then it may move. */
 const answerQuestion = (destination?: ViewModeEnum) =>
   act(async () => {
     store.dispatch(setModal({ type: '', id: null, name: null }));
@@ -345,6 +346,36 @@ describe('closing the project for the host', () => {
     await answerQuestion(ViewModeEnum.RepoSelector);
     expect(await second).toEqual({ closed: true });
   });
+
+  it.each([
+    ['a course that can be saved', undefined],
+    ['a course whose browser storage was lost', 'lost' as const],
+  ])(
+    'waits for the answer about a field with refused text in %s',
+    async (_name, storageEnd) => {
+      open({
+        host,
+        git: { storageEnd },
+        slides: { hasUnsavedField: () => true },
+      });
+      const results: unknown[] = [];
+      const closeAndRecord = () =>
+        act(async () => {
+          close().then((result) => results.push(result));
+        });
+
+      await closeAndRecord();
+      expect(dialog().type).toBe(leaveFieldModalId);
+      expect(results).toEqual([]);
+      await answerQuestion();
+      expect(results).toEqual([expect.objectContaining({ closed: false })]);
+      expect(screen.getByText('Slide')).toBeInTheDocument();
+
+      await closeAndRecord();
+      await answerQuestion(ViewModeEnum.RepoSelector);
+      expect(results.slice(1)).toEqual([{ closed: true }]);
+    },
+  );
 
   it('stays when the slide cannot be captured', async () => {
     open({ host, slides: { saveSlide: () => false } });

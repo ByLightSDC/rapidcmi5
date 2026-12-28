@@ -299,8 +299,10 @@ function LessonTree({
       const theLessons: number[] = [];
       const theTreeData = [];
 
+      // A course can have no id before its first save, and the tree needs one.
+      const courseNodeId = courseData.courseId ?? '';
       const theCourse = {
-        id: courseData.courseId,
+        id: courseNodeId,
         name: courseData.courseTitle,
         children: theLessons,
         parent: null,
@@ -330,7 +332,7 @@ function LessonTree({
             id: lessonId,
             name: currentAu.auName,
             children: theSlidesChildren,
-            parent: courseData.courseId,
+            parent: courseNodeId,
             isBranch: true,
             type: LessonTreeNodeType.Lesson,
             block: i,

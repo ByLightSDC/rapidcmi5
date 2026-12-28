@@ -8,6 +8,7 @@ import {
 } from '@playwright/test';
 import {
   createRepo,
+  closeTestApp,
   electronTestArgs,
   electronTestEnv,
   selectFirstTreeNodeInDesigner,
@@ -53,7 +54,7 @@ async function getElectronWindow(): Promise<Page> {
 
 async function closeElectronWindow(): Promise<void> {
   if (electronApp) {
-    await electronApp.close();
+    await closeTestApp(electronApp);
   }
 }
 

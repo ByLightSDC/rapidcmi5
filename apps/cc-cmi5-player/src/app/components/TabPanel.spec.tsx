@@ -1,11 +1,10 @@
-import { getContrastRatio, ThemeProvider } from '@mui/material/styles';
+import { getContrastRatio, Theme, ThemeProvider } from '@mui/material/styles';
 import { configureStore } from '@reduxjs/toolkit';
 import { act, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { defaultCourseAuData } from '../session/constants';
 import auReducer, { initialState } from '../redux/auReducer';
 import navigationReducer from '../redux/navigationReducer';
-import { playerDarkTheme, playerLightTheme } from '../styles/playerTheme';
 import { initializeCourseAUProgress } from '../utils/CourseAUProgressHelpers';
 import TabPanel from './TabPanel';
 
@@ -15,12 +14,15 @@ jest.mock('@rapid-cmi5/ui', () => {
   const styles = '../../../../../packages/ui/src/lib/styles';
   return {
     ...jest.requireActual(`${styles}/theme`),
-    lightTheme: jest.requireActual(`${styles}/muiTheme`).lightTheme,
-    darkTheme: jest.requireActual(`${styles}/muiThemeDark`).darkTheme,
     config: {},
     useCoursePresentation: () => ({ logoPath: undefined }),
   };
 });
+
+// The course themes are not part of the public entry, so they come from their file.
+const { courseDarkTheme, courseLightTheme } = jest.requireActual<
+  Record<'courseDarkTheme' | 'courseLightTheme', Theme>
+>('../../../../../packages/ui/src/lib/styles/theme/courseThemes');
 
 const slides = Array.from({ length: 18 }, (_, index) => ({
   ...defaultCourseAuData.slides[0],
@@ -31,10 +33,7 @@ const auJson = { ...defaultCourseAuData, slides };
 /** Reports the Exit tab at the end of the list as in or out of view. */
 let reportExitTab: (isIntersecting: boolean) => void;
 
-function renderPanel(
-  theme: typeof playerLightTheme,
-  { activeTab = 0, auProgress = 0 },
-) {
+function renderPanel(theme: Theme, { activeTab = 0, auProgress = 0 }) {
   const courseAUProgress = initializeCourseAUProgress({ auJson });
   courseAUProgress.progress.auProgress = auProgress;
   const store = configureStore({
@@ -84,8 +83,8 @@ function paintedFill(element: Element) {
 }
 
 describe.each([
-  ['light', playerLightTheme],
-  ['dark', playerDarkTheme],
+  ['light', courseLightTheme],
+  ['dark', courseDarkTheme],
 ])('the slide list in %s mode', (_, theme) => {
   const RealObserver = window.IntersectionObserver;
 

@@ -12,7 +12,10 @@ import { errorMessage } from '../services/git/gitErrors';
 import { unsavedFile } from '../services/storage/unsavedText';
 import { RC5Context } from '../state/course/RC5Context';
 import { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
-import { saveCourseFileModalId } from '../state/dialogs/constants';
+import {
+  leaveFieldModalId,
+  saveCourseFileModalId,
+} from '../state/dialogs/constants';
 import { useRC5Prompts } from '../state/dialogs/useRC5Prompts';
 import { GitContext } from '../state/session/GitContext';
 import {
@@ -130,8 +133,8 @@ export function FileStepProvider({ children }: { children: ReactNode }) {
 }
 
 /**
- * How a move began. The save dialog answers later, and the view tells then
- * whether the author left.
+ * How a move began. A dialog answers later, and the view tells then whether
+ * the author left.
  */
 type LeaveResult = 'moved' | 'asking' | 'stayed';
 
@@ -149,13 +152,15 @@ export function useLeaveStep() {
     if (view === destination) return 'moved';
     if (view === ViewModeEnum.Designer) {
       if (!saveSlide()) return 'stayed';
-      if (destination !== ViewModeEnum.RepoSelector || storageEnd !== 'lost') {
-        promptNavAway(destination);
-        return currentViewMode(store.getState()) === destination
-          ? 'moved'
-          : 'asking';
-      }
-    } else if (!(await ask('navigate'))) return 'stayed';
+      // A lost store takes no save, so the way to Projects does not offer one.
+      const canSave =
+        destination !== ViewModeEnum.RepoSelector || storageEnd !== 'lost';
+      promptNavAway(destination, canSave);
+      return currentViewMode(store.getState()) === destination
+        ? 'moved'
+        : 'asking';
+    }
+    if (!(await ask('navigate'))) return 'stayed';
     dispatch(changeViewMode(destination));
     return 'moved';
   };
@@ -173,7 +178,9 @@ const stayed: CloseProjectResult = {
 export function useCloseProject(): EditorActions['closeProject'] {
   const leave = useLeaveStep();
   const isClosed = useSelector(currentViewMode) === ViewModeEnum.RepoSelector;
-  const isAsking = useSelector(modal).type === saveCourseFileModalId;
+  const question = useSelector(modal).type;
+  const isAsking =
+    question === saveCourseFileModalId || question === leaveFieldModalId;
   const waiting = useRef<((result: CloseProjectResult) => void)[]>([]);
 
   // The dialog closes and the view changes in one step, so both are final here.

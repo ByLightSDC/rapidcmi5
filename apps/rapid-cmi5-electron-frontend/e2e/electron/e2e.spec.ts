@@ -24,6 +24,7 @@ import {
   createRepo,
   selectRecentRepo,
   PUBLIC_TEST_REPO,
+  closeTestApp,
   electronTestArgs,
   electronTestEnv,
   CLONE_TIMEOUT_MS,
@@ -160,7 +161,7 @@ async function closeElectronWindow(): Promise<void> {
     });
   }
   if (electronApp) {
-    await electronApp.close();
+    await closeTestApp(electronApp);
   }
 }
 

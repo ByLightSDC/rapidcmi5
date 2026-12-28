@@ -542,7 +542,7 @@ describe('saving a file in Project Files', () => {
     typeText('slide edit');
     await expectRefusal(
       () => project.handleUpdateFile(path, 'file edit'),
-      'Copy your file text, then choose Discard when returning to Designer. Save or discard your slide changes before pasting the text back into Project Files.',
+      'Copy your file text, then choose Discard when returning to the Visual Designer. Save or discard your slide changes before pasting the text back into Project Files.',
     );
     expect(shownTexts()[1]).toBe('slide edit');
     await edit('voyages/other/start.md', 'outside');

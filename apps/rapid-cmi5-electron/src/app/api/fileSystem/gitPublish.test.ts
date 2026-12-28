@@ -152,6 +152,7 @@ beforeEach(async () => {
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
   fs.rmSync(base, { recursive: true, force: true });
   handler = new ElectronFsHandler(false);
+  await handler.makeProjectsFolder();
   await handler.gitInitRepo(project, 'work');
   await handler.setGitConfig(project, 'user.name', author.name);
   await handler.setGitConfig(project, 'user.email', author.email);
@@ -1201,6 +1202,91 @@ describe('pulling on desktop', () => {
     expect(
       await failureOf(() => handler.pushRepo(project, '', '', target)),
     ).toMatchObject({ message });
+  });
+
+  describe('making a copy in a new folder', () => {
+    const destination = path.join(base, 'localFileSystem', 'copy');
+    const clone = () =>
+      handler.cloneRepo(
+        '/localFileSystem/copy',
+        'https://example.com/project.git',
+        'work',
+        false,
+        '',
+        '',
+      );
+
+    const failures: [string, Request][] = [
+      [
+        'offline',
+        async () => {
+          throw new Error('Offline');
+        },
+      ],
+      [
+        'sign-in',
+        async ({ url }) => ({
+          url,
+          statusCode: 401,
+          statusMessage: 'Unauthorized',
+          headers: {},
+        }),
+      ],
+    ];
+    for (const [reason, request] of failures)
+      test(`can retry the same name after ${reason}`, async () => {
+        mockRequest = request;
+        await expect(clone()).rejects.toThrow();
+        expect(fs.existsSync(destination)).toBe(false);
+        mockRequest = serveRemote;
+        await clone();
+        expect(fs.readFileSync(path.join(destination, slide), 'utf8')).toBe(
+          'The first text',
+        );
+      });
+
+    for (const name of ['notes.md', '.git/notes', '.git/config'])
+      test(`keeps ${name} added or changed during the request`, async () => {
+        const file = path.join(destination, name);
+        mockRequest = async () => {
+          fs.writeFileSync(file, 'Keep this');
+          throw new Error('Offline');
+        };
+        await expect(clone()).rejects.toThrow(/Offline.*copy/);
+        expect(fs.readFileSync(file, 'utf8')).toBe('Keep this');
+      });
+
+    test('keeps the new folder and names it when checkout stops', async () => {
+      const allow = refuseWrites(
+        (file) =>
+          file.startsWith(destination + path.sep) &&
+          !file.startsWith(path.join(destination, '.git') + path.sep),
+      );
+      try {
+        await expect(clone()).rejects.toThrow(/"copy"/);
+        expect(fs.existsSync(path.join(destination, '.git', 'HEAD'))).toBe(
+          true,
+        );
+        expect(fs.readFileSync(inProject(slide), 'utf8')).toBe(
+          'The first text',
+        );
+      } finally {
+        allow();
+      }
+    });
+
+    test('reports the folder if cleanup is refused', async () => {
+      mockRequest = async () => {
+        throw new Error('Offline');
+      };
+      const allow = refuseRemoval(path.join(destination, '.git', 'HEAD'));
+      try {
+        await expect(clone()).rejects.toThrow(/Offline.*copy/);
+        expect(fs.existsSync(destination)).toBe(true);
+      } finally {
+        allow();
+      }
+    });
   });
 
   describe('a branch that is only behind', () => {
