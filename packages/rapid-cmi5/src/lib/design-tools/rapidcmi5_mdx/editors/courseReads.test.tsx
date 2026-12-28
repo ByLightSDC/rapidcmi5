@@ -194,8 +194,12 @@ const createFirstCourse = async () => {
 const savedText = () => volume.readFileSync(slidePath, 'utf8');
 const shownText = () =>
   store.getState().courseBuilder.courseData.blocks[0].aus[0].slides[0].content;
-const type = (text: string) =>
-  fireEvent.change(screen.getByLabelText('slide'), { target: { value: text } });
+const type = (text: string) => {
+  const slide = screen.getByLabelText('slide');
+  // An edit counts only after an action of the author, such as this key.
+  fireEvent.keyDown(slide);
+  fireEvent.change(slide, { target: { value: text } });
+};
 /** Stores the open slide, as the Save Files button does before its dialog. */
 const openSaveDialog = () =>
   act(() => {
