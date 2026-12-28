@@ -41,7 +41,6 @@ import {
 } from '../../utils/accessErrors';
 
 export interface iTeamScenarioContext {
-  isContextInitialized: boolean;
   isEnabled: boolean;
   addListener: (
     listenerKey: string,
@@ -158,8 +157,6 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
     useState(0);
   const [scenarioStatusChangeCounter, setScenarioChangeCounter] = useState(0);
   const [vmStatusChangeCounter, setVmStatusChangeCounter] = useState(0);
-
-  const [isContextInitialized, setIsContextInitialized] = useState(false);
 
   const placeHolderScenarioId = ''; //used in testing
 
@@ -742,16 +739,6 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
       }
 
       theScenario.initialized[topic] = true;
-
-      //we dont need to wait for autograders, they can pop in
-      if (
-        theScenario.initialized[Topic.ResourceVM] &&
-        theScenario.initialized[Topic.ResourceContainer] &&
-        theScenario.initialized[Topic.ResourceConsole] &&
-        theScenario.initialized[Topic.ResourceAutoGrader]
-      ) {
-        setIsContextInitialized(true);
-      }
     }
 
     if (!skipCounter) {
@@ -798,7 +785,6 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
         getInitialized,
         getScenario,
         getUpdates,
-        isContextInitialized: isContextInitialized,
         isEnabled,
         loadScenario,
         registerExercise,

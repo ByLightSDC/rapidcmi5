@@ -110,7 +110,7 @@ test('a docked console that is shown again takes the keys without a click', asyn
   await expect.poll(keys).toEqual([pressedA, pressedA]);
 });
 
-test('opening an open console again changes nothing', async ({
+test('showing an open console again changes nothing', async ({
   page,
   lms,
   consoles,
@@ -118,13 +118,48 @@ test('opening an open console again changes nothing', async ({
 }) => {
   await openLesson();
   const window = await openConsole(page, 'Workstation');
-  await consoleButton(page, 'Workstation').click();
+  await openConsole(page, 'Database');
+  await expect(window).toBeHidden();
+  const button = consoleButton(page, 'Workstation');
+  await expect(button).toHaveText('Show console');
+  await button.click();
+  await expect(button).toHaveText('Close console');
+  await expect(consoleButton(page, 'Database')).toHaveText('Show console');
   await pressKey(window, 'a');
 
   await expect.poll(() => consoles.connections[0].keys).toEqual(pressedA);
-  expect(consoles.connections).toHaveLength(1);
-  expect(consoles.logins).toHaveLength(1);
-  await expectOpenings(lms, 1);
+  expect(consoles.connections.map(({ isOpen }) => isOpen)).toEqual([
+    true,
+    true,
+  ]);
+  expect(consoles.logins).toHaveLength(2);
+  await expect
+    .poll(() => lms.labEvents)
+    .toEqual([opening, { ...opening, console: 'Database' }]);
+});
+
+test('the button of a console closes it and keeps the focus', async ({
+  page,
+  consoles,
+  openLesson,
+}) => {
+  await openLesson();
+  const window = await openConsole(page, 'Workstation');
+  const second = await openConsole(page, 'Database');
+  const button = consoleButton(page, 'Database');
+  await expect(button).toHaveAccessibleName('Close console · Database');
+  await button.click();
+  await expect(second).toBeHidden();
+  await expect(button).toHaveText('Open console');
+  await expect(button).toBeFocused();
+  await expect
+    .poll(() => consoles.connections.map(({ isOpen }) => isOpen))
+    .toEqual([true, false]);
+
+  // The other console goes on in the same window.
+  await expect(consoleButton(page, 'Workstation')).toHaveText('Close console');
+  await pressKey(window, 'a');
+  await expect.poll(() => consoles.connections[0].keys).toEqual(pressedA);
 });
 
 test('closing a console ends its connection, and each opening is reported', async ({

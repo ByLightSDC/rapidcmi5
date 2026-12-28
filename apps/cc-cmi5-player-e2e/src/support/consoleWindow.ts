@@ -1,15 +1,15 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
+/** The row of a machine in the lab block. */
+export function machineRow(page: Page, machine: string) {
+  return page
+    .getByRole('listitem')
+    .filter({ has: page.getByText(machine, { exact: true }) });
+}
+
 /** The button in the lab block that opens the console of a machine. */
 export function consoleButton(page: Page, machine: string) {
-  const button = page.getByTestId('scenario-console-button');
-  // The innermost element that holds both the name and a button is the row.
-  return page
-    .locator('div')
-    .filter({ has: page.getByText(machine, { exact: true }) })
-    .filter({ has: button })
-    .last()
-    .getByTestId('scenario-console-button');
+  return machineRow(page, machine).getByTestId('scenario-console-button');
 }
 
 /** The window that shows the console of a machine. */

@@ -27,14 +27,18 @@ const scenarioGraphQueryKeys = [
 /**
  * Retrieves the deployed scenario to confirm the learner may use it, and
  * records the student id. Denials are stored as the scenario access issue,
- * which the scenario slide shows as a warning. Renders nothing.
+ * which the scenario slide shows as a warning. Tells once there is another
+ * answer than a denial, because it does not wait for the team any more then.
+ * Renders nothing.
  */
 export default function ScenarioAccessCheck({
   rangeId,
   scenarioId,
   onAccessRestored,
+  onAccessSettled,
 }: {
   onAccessRestored: () => void;
+  onAccessSettled: () => void;
   rangeId: string;
   scenarioId: string;
 }) {
@@ -56,6 +60,7 @@ export default function ScenarioAccessCheck({
           queryClient.invalidateQueries([key, scenarioId]),
         );
       }
+      onAccessSettled();
       return undefined;
     }
     if (!query.isError) {
@@ -89,6 +94,7 @@ export default function ScenarioAccessCheck({
       return undefined;
     }
 
+    onAccessSettled();
     // not an access problem: report it the way DataFetcher used to
     displayToaster({ message: formatQueryError(error), severity: 'error' });
     return undefined;

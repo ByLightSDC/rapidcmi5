@@ -56,7 +56,6 @@ jest.mock('../scenario/console/ConsoleContext', () => ({
 
 // A made-up exercise that is already open, so the block draws without a service.
 const openExercise: iTeamScenarioContext = {
-  isContextInitialized: true,
   isEnabled: true,
   addListener: () => undefined,
   getAutogradersPercentComplete: () => 0,

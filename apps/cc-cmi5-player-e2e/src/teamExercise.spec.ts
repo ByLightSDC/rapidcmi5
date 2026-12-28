@@ -1,6 +1,7 @@
 import {
   consoleWindow,
   expectConnected,
+  machineRow,
   openConsole,
   press,
   pressKey,
@@ -86,4 +87,31 @@ test('a team exercise that the learner cannot see gives a warning', async ({
   await openLesson({ kind: 'team' });
   await expect(page.getByTestId('team-scenario-access-alert')).toBeVisible();
   await expect(page.getByTestId('team-scenario-ready')).toBeHidden();
+});
+
+test('a team exercise tells only the states that are kept current', async ({
+  page,
+  labs,
+  openLesson,
+}) => {
+  const ended = {
+    ...labs.list[0],
+    name: 'Second lab',
+    status: 'Stopped' as const,
+    machines: [machine('Router', { state: 'Stopped' })],
+  };
+  labs.list.push(ended);
+  await openLesson({ kind: 'team', labs: ['Practice lab', 'Second lab'] });
+  const [first, second] = ['Practice lab', 'Second lab'].map((name) =>
+    page.getByTestId('team-scenario-ready').filter({ hasText: name }),
+  );
+  await expect(second).toContainText('Ended');
+  await expect(second).toContainText('State when this page was opened');
+  await expect(first).toBeVisible();
+  await expect(first.getByRole('status')).toHaveCount(0);
+  await expect(machineRow(page, 'Router')).toContainText('Stopped');
+
+  await expect(machineRow(page, 'Workstation')).toContainText('Ready');
+  await labs.setMachineState('Workstation', 'Stopping');
+  await expect(machineRow(page, 'Workstation')).toContainText('Stopping');
 });

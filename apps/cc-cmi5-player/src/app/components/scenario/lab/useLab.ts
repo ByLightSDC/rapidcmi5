@@ -1,11 +1,9 @@
 import { useContext } from 'react';
-import {
-  DeployedScenarioDetailStatusEnum,
-  type DeployedScenario,
-} from '@rapid-cmi5/range-api-client';
+import type { DeployedScenario } from '@rapid-cmi5/range-api-client';
 import { Topic } from '@rapid-cmi5/range-data-access';
 import { ScenarioUpdatesContext } from '../ScenarioUpdatesContext';
 import { TeamScenarioContext } from '../../team-consoles/TeamScenarioContext';
+import { scenarioState } from './labStates';
 
 /** Finds the name of a deployed scenario and whether there is nothing left to connect to. */
 export function useLab() {
@@ -15,12 +13,10 @@ export function useLab() {
     const records: Record<string, Partial<DeployedScenario>> = team
       ? team.getUpdates(scenarioId, Topic.Scenario)
       : own.getUpdates(Topic.ResourceScenario);
-    const { name = 'Lab', status } = records[scenarioId] ?? {};
+    const record = records[scenarioId] ?? {};
     return {
-      name,
-      isOver:
-        status === DeployedScenarioDetailStatusEnum.Stopped ||
-        status === DeployedScenarioDetailStatusEnum.Deleting,
+      name: record.name ?? 'Lab',
+      isOver: scenarioState(record).kind === 'ended',
     };
   };
 }

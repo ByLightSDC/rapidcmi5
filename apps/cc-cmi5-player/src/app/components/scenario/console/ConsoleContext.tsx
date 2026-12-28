@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { httpStatus } from '../../../utils/httpStatus';
-import React, { createContext, useRef, useState } from 'react';
+import React, { createContext, useCallback, useRef, useState } from 'react';
 import { ReactFlowInstance } from 'reactflow';
 import type { ConsolePopupProps } from './ConsolePopup';
 import { DeployedRangeConsoleStatusEnum } from '@rapid-cmi5/range-api-client';
@@ -25,6 +25,11 @@ export type OpenConsole = {
   popup: ConsolePopupProps;
 };
 
+export interface ConsoleWindows {
+  inSight: string[];
+  close?: (connectionId: string) => void;
+}
+
 interface iConsoleContext {
   addConsoleWindow: (
     connectionId: string,
@@ -39,6 +44,12 @@ interface iConsoleContext {
     kind?: ConsoleKind,
   ) => Promise<any>;
   removeConsoleWindow: (connectionId: string) => void;
+  /** The consoles that the learner can see now. The others are open all the same. */
+  inSight: ReadonlySet<string>;
+  /** Closes a console as the button of its window does. */
+  closeConsole: (connectionId: string) => void;
+  /** For the windows, which know what is in sight and how to close it. */
+  setWindows: (windows: ConsoleWindows) => void;
   currentZIndex: number;
   isConsoleReady: (status?: DeployedRangeConsoleStatusEnum) => boolean;
   setCurrentZIndex: (currIndex: number) => void;
@@ -75,6 +86,9 @@ export const ConsoleContext = createContext<iConsoleContext>({
     protocol: string | null,
   ) => {},
   removeConsoleWindow: (connectionId: string) => {},
+  inSight: new Set(),
+  closeConsole: () => {},
+  setWindows: () => {},
   consoles: [],
   shown: { id: '', count: 0 },
   currentZIndex: -1,
@@ -143,6 +157,26 @@ export function ConsoleProvider(props: tProviderProps) {
   const [shown, setShown] = useState({ id: '', count: 0 });
   // Also holds a console that is still opening, so a double click opens one.
   const openIds = useRef(new Set<string>());
+  const [inSight, setInSight] = useState<ReadonlySet<string>>(new Set());
+  const reported = useRef(inSight);
+  const close = useRef<ConsoleWindows['close']>();
+
+  const setWindows = useCallback((windows: ConsoleWindows) => {
+    close.current = windows.close;
+    const next = new Set(windows.inSight);
+    // The windows report after each drawing. Setting the state again for the
+    // same consoles would draw them again without an end.
+    if (
+      next.size === reported.current.size &&
+      windows.inSight.every((id) => reported.current.has(id))
+    ) {
+      return;
+    }
+    reported.current = next;
+    setInSight(next);
+  }, []);
+
+  const closeConsole = (connectionId: string) => close.current?.(connectionId);
 
   const showConsole = (id: string) =>
     setShown(({ count }) => ({ id, count: count + 1 }));
@@ -294,6 +328,9 @@ export function ConsoleProvider(props: tProviderProps) {
       value={{
         addConsoleWindow,
         removeConsoleWindow,
+        inSight,
+        closeConsole,
+        setWindows,
         currentZIndex,
         isConsoleReady,
         setCurrentZIndex,

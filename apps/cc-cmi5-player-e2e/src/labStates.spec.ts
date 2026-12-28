@@ -2,9 +2,11 @@ import type { Page } from '@playwright/test';
 import {
   consoleButton,
   expectConnected,
+  machineRow,
   openConsole,
+  press,
 } from './support/consoleWindow';
-import type { Labs } from './support/labs';
+import { machine, type Labs } from './support/labs';
 import { expect, test } from './support/test';
 
 // The player waits this long before it asks for the lab again.
@@ -36,20 +38,33 @@ test('a lab becomes ready while the learner waits', async ({
   openLesson,
 }) => {
   labs.list[0].status = 'Creating';
-  labs.list[0].machines[0].status = 'Creating';
+  labs.list[0].machines[0] = machine('Workstation', {
+    state: 'Provisioning',
+    status: 'Creating',
+  });
   await openLesson();
   await expect(labHeader(page)).toHaveAttribute(
     'data-scenario-status',
     'Creating',
   );
+  await expect(labHeader(page).getByRole('status')).toHaveText('Starting');
+  await expect(page.getByTestId('scenario-status-icon')).toBeVisible();
+  await expect(machineRow(page, 'Workstation')).toContainText('Starting');
   await expect(consoleButton(page, 'Workstation')).toBeDisabled();
+  await expect(consoleButton(page, 'Workstation')).toHaveAccessibleDescription(
+    'The console is not available.',
+  );
 
   await labs.setLabStatus('Practice lab', 'Ready');
+  await labs.setMachineState('Workstation', 'Running');
   await labs.setMachineStatus('Workstation', 'Ready');
   await expect(labHeader(page)).toHaveAttribute(
     'data-scenario-status',
     'Ready',
   );
+  await expect(labHeader(page).getByRole('status')).toHaveText('Ready');
+  await expect(page.getByTestId('scenario-status-icon')).toHaveCount(0);
+  await expect(machineRow(page, 'Workstation')).toContainText('Ready');
   await expect(consoleButton(page, 'Workstation')).toBeEnabled();
   expect(labs.startRequests).toHaveLength(1);
 });
@@ -181,7 +196,8 @@ test('an open console stays when its lab stops', async ({
     'data-scenario-status',
     'Stopped',
   );
-  await expect(consoleButton(page, 'Workstation')).toBeDisabled();
+  await expect(labHeader(page).getByRole('status')).toHaveText('Ended');
+  await expect(consoleButton(page, 'Workstation')).toHaveText('Close console');
   await expectConnected(window);
   expect(consoles.connections[0].isOpen).toBe(true);
 
@@ -192,6 +208,116 @@ test('an open console stays when its lab stops', async ({
   await page.clock.runFor(60_000);
   await expect(window.getByRole('button', { name: 'Reconnect' })).toBeHidden();
   expect(consoles.connections).toHaveLength(1);
+  await press(window, 'Close console');
+  await expect(window).toBeHidden();
+  await expect(consoleButton(page, 'Workstation')).toHaveText('Open console');
+  await expect(consoleButton(page, 'Workstation')).toBeDisabled();
+});
+
+test('a machine that stops working says so and leaves the others alone', async ({
+  page,
+  labs,
+  openLesson,
+}) => {
+  await openLesson();
+  await expect(machineRow(page, 'Workstation')).toContainText('Ready');
+  await labs.setMachineState('Workstation', 'CrashLoopBackoff', 'Made-up text');
+  await labs.setMachineStatus('Workstation', 'Error', 'No made-up display');
+  await labs.setMachineState('Database', 'Stopped');
+
+  const row = machineRow(page, 'Workstation');
+  await expect(row).toContainText('Not working');
+  await expect(row).toContainText('Made-up text');
+  await expect(consoleButton(page, 'Workstation')).toHaveAccessibleDescription(
+    'The console is not available. No made-up display',
+  );
+  await expect(machineRow(page, 'Database')).toContainText('Stopped');
+  await expect(machineRow(page, 'Server')).toContainText('Ready');
+  await expect(consoleButton(page, 'Server')).toBeEnabled();
+
+  // The lab was ready before, so it did not fail to start.
+  await labs.setLabStatus('Practice lab', 'Error', 'Made-up reason');
+  await expect(labHeader(page).getByRole('status')).toHaveText('Not working');
+  await expect(labHeader(page)).toContainText('Made-up reason');
+});
+
+test('only a lab that was seen starting is said not to have started', async ({
+  page,
+  labs,
+  openLesson,
+}) => {
+  const state = labHeader(page).getByRole('status');
+  labs.list[0].status = 'Creating';
+  labs.list[0].message = 'Made-up wait';
+  await openLesson();
+  await expect(state).toHaveText('Starting');
+  await expect(labHeader(page)).toContainText('Made-up wait');
+  await labs.setLabStatus('Practice lab', 'Error', 'Made-up reason');
+  await expect(state).toHaveText('Could not start');
+
+  // A page that opens later cannot know how the lab came to this.
+  await page.reload();
+  await expect(state).toHaveText('Not working');
+  await expect(labHeader(page)).toContainText('Made-up reason');
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true });
+
+  test('the buttons of a lab are large enough for a finger', async ({
+    page,
+    labs,
+    openLesson,
+  }) => {
+    labs.failing.add('rangeVMs');
+    await openLesson();
+    const buttons = [
+      labHeader(page).getByRole('button', { name: 'Show Clock' }),
+      consoleButton(page, 'Database'),
+      labBlock(page).getByRole('button', { name: 'Try Again' }),
+    ];
+    for (const button of buttons) {
+      // The player repeats a failed request a few times before it says so.
+      await expect(button).toBeVisible({ timeout: 20_000 });
+      const box = await button.boundingBox();
+      expect(box?.width).toBeGreaterThanOrEqual(44);
+      expect(box?.height).toBeGreaterThanOrEqual(44);
+    }
+  });
+});
+
+test('a lab and a list that fail to load can be tried again', async ({
+  page,
+  labs,
+  openLesson,
+}) => {
+  labs.failing.add('scenario').add('rangeVMs');
+  await openLesson();
+  const failure = (text: string) =>
+    labBlock(page).getByRole('alert').filter({ hasText: text });
+  // The player repeats a failed request a few times before it says so.
+  await expect(failure('Could not load the lab.')).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.getByTestId('scenario-loading')).toHaveCount(0);
+
+  labs.failing.delete('scenario');
+  await failure('Could not load the lab.')
+    .getByRole('button', { name: 'Try Again' })
+    .click();
+  await expect(labHeader(page)).toContainText('Practice lab');
+  await expect(failure('Could not load the machines.')).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(labBlock(page)).not.toContainText('No VMs Found');
+  await expect(consoleButton(page, 'Database')).toBeEnabled();
+
+  labs.failing.delete('rangeVMs');
+  await failure('Could not load the machines.')
+    .getByRole('button', { name: 'Try Again' })
+    .click();
+  await expect(consoleButton(page, 'Workstation')).toBeEnabled();
+  await expect(labBlock(page).getByRole('alert')).toHaveCount(0);
 });
 
 test('each task is saved once, when it is passed', async ({
@@ -206,7 +332,9 @@ test('each task is saved once, when it is passed', async ({
     );
   const saved = () => JSON.parse(lms.states.get(finishedTasks) ?? '{}');
   await openLesson();
-  await page.getByRole('tab', { name: 'AutoGraders' }).click();
+  const tab = page.getByRole('tab', { name: 'AutoGraders' });
+  await expect(tab).toHaveText('AutoGraders 0/2');
+  await tab.click();
   await expect(labBlock(page)).toContainText('0 of 2 complete');
 
   await labs.finishTask('Close the port', false);
@@ -218,6 +346,7 @@ test('each task is saved once, when it is passed', async ({
 
   await labs.finishTask('Close the port');
   await expect(labBlock(page)).toContainText('2 of 2 complete');
+  await expect(tab).toHaveText('AutoGraders 2/2');
   expect(saved()).toEqual({ autoGraders: ['Find the file', 'Close the port'] });
   expect(saves()).toHaveLength(2);
 });

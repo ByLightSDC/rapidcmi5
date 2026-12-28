@@ -9,6 +9,7 @@ import {
   Topic,
 } from '@rapid-cmi5/range-data-access';
 import { useQueryDetails } from '@rapid-cmi5/ui';
+import { useReportLoad } from '../lab/labLoads';
 
 /**
  * Queries graph for vm updates
@@ -23,9 +24,8 @@ export default function VMUpdates({
   rangeId: string;
   scenarioId: string;
 }) {
-  const { isContextInitialized, setInitialized, setUpdates } = useContext(
-    ScenarioUpdatesContext,
-  );
+  const { isContextInitialized, setInitialized, setLoad, setUpdates } =
+    useContext(ScenarioUpdatesContext);
 
   // VMs for given scenario
   const vmsQuery = useGetRangeResourceVmsGraph(rangeId, scenarioId);
@@ -41,6 +41,8 @@ export default function VMUpdates({
     },
     shouldDisplayToaster: false,
   });
+
+  useReportLoad(Topic.ResourceVM, vmsQuery, setLoad);
 
   // only start subscription AFTER query - even if error on full list - individuals may be ok
   return (

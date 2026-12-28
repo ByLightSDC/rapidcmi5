@@ -1,0 +1,240 @@
+import '@testing-library/jest-dom';
+import { useContext, type ComponentProps, type ReactNode } from 'react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { Topic } from '@rapid-cmi5/range-data-access';
+import { ConsoleContext } from '../console/ConsoleContext';
+import { LabMachines } from './LabMachines';
+import { useReportLoad, type LabLoad } from './labLoads';
+
+jest.mock('@rapid-cmi5/ui', () => {
+  const Button = ({
+    startIcon: _icon,
+    sxProps: _sx,
+    ...props
+  }: ComponentProps<'button'> & {
+    startIcon?: ReactNode;
+    sxProps?: object;
+  }) => <button {...props} />;
+  return { ButtonMainUi: Button, ButtonMinorUi: Button };
+});
+jest.mock('@rapid-cmi5/range-api-client', () => ({
+  DeployedRangeConsoleStatusEnum: { Ready: 'Ready' },
+}));
+jest.mock('@rapid-cmi5/range-data-access', () => ({
+  queryKeyRangeResourceVMs: 'vms',
+  queryKeyRangeResourceContainers: 'containers',
+  Topic: {
+    ResourceVM: 'vm',
+    ResourceContainer: 'container',
+    ResourceConsole: 'console',
+  },
+}));
+jest.mock('../icons/iconConstants', () => ({ getVmImageIcon: () => null }));
+
+type Props = ComponentProps<typeof LabMachines>;
+type Console = ReturnType<Props['consolesOf']>[number];
+
+const retry = jest.fn();
+const add = jest.fn();
+const close = jest.fn();
+const at = (state: LabLoad['state']): LabLoad => ({ state, retry });
+const loaded = {
+  [Topic.ResourceVM]: at('loaded'),
+  [Topic.ResourceContainer]: at('loaded'),
+};
+
+const display = (changes: Partial<Console> = {}): Console => ({
+  uuid: 'display',
+  name: 'Display',
+  protocol: 'RDP',
+  status: 'Ready',
+  url: 'https://console.example.com/',
+  details: { connectionId: 'one', connectionType: 'c' },
+  ...changes,
+});
+
+function Lab({
+  consoles = [],
+  open = [],
+  inSight = [],
+  ...props
+}: Partial<Props> & {
+  consoles?: Console[];
+  open?: string[];
+  inSight?: string[];
+}) {
+  const usual = useContext(ConsoleContext);
+  return (
+    <ConsoleContext.Provider
+      value={{
+        ...usual,
+        addConsoleWindow: add,
+        closeConsole: close,
+        isConsoleReady: (status) => status === 'Ready',
+        consoles: open.map((id) => ({
+          id,
+          name: id,
+          kind: 'machine',
+          protocol: 'RDP',
+          popup: {} as (typeof usual.consoles)[number]['popup'],
+        })),
+        inSight: new Set(inSight),
+      }}
+    >
+      <LabMachines
+        machines={[
+          { uuid: 'a', name: 'Workstation', kubevirtVmStatus: 'Running' },
+        ]}
+        containers={[]}
+        consolesOf={(owner) => (owner === 'a' ? consoles : [])}
+        loads={loaded}
+        {...props}
+      />
+    </ConsoleContext.Provider>
+  );
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  // The shared setup replaces it, and names are read through it.
+  document.getElementById = Document.prototype.getElementById;
+});
+
+describe('the lists of a lab', () => {
+  it('do not say that they are empty before the answer is here', () => {
+    const { rerender } = render(<Lab machines={[]} loads={{}} />);
+    expect(screen.getByText('Loading machines...')).toBeVisible();
+    expect(screen.getByText('Loading containers...')).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
+    rerender(<Lab machines={[]} />);
+    expect(screen.queryByText('Loading machines...')).toBeNull();
+    expect(screen.getByText('No VMs Found')).toBeVisible();
+    expect(screen.getByText('No Containers Found')).toBeVisible();
+  });
+
+  it('say when they fail, can be asked for again and keep a live row', () => {
+    const loads = {
+      [Topic.ResourceVM]: at('failed'),
+      [Topic.ResourceContainer]: at('loaded'),
+      [Topic.ResourceConsole]: at('failed'),
+    };
+    render(<Lab loads={loads} />);
+    expect(screen.getByText('Could not load the machines.')).toBeVisible();
+    expect(screen.getByText('Could not load the consoles.')).toBeVisible();
+    expect(screen.getByRole('list', { name: 'Machines' })).toHaveTextContent(
+      'Workstation',
+    );
+    screen
+      .getAllByRole('button', { name: 'Try Again' })
+      .forEach((button) => fireEvent.click(button));
+    expect(retry).toHaveBeenCalledTimes(2);
+  });
+
+  it('leave out what is being deleted', () => {
+    render(<Lab machines={[{ uuid: 'a', name: 'Old', status: 'Deleting' }]} />);
+    expect(screen.queryByText('Old')).toBeNull();
+    expect(screen.getByText('No VMs Found')).toBeVisible();
+  });
+});
+
+describe('the console button', () => {
+  it('opens, shows and closes the console by where it is', () => {
+    const consoles = [display()];
+    const press = (name: string) =>
+      fireEvent.click(screen.getByRole('button', { name }));
+    const { rerender } = render(<Lab consoles={consoles} />);
+    press('Open console · Workstation');
+    expect(add).toHaveBeenCalledTimes(1);
+    rerender(<Lab consoles={consoles} open={['one']} />);
+    press('Show console · Workstation');
+    expect(add).toHaveBeenCalledTimes(2);
+    expect(close).not.toHaveBeenCalled();
+    rerender(<Lab consoles={consoles} open={['one']} inSight={['one']} />);
+    press('Close console · Workstation');
+    expect(add).toHaveBeenCalledTimes(2);
+    expect(close.mock.calls).toEqual([['one']]);
+  });
+
+  it('ignores the second click of a double click', () => {
+    render(<Lab consoles={[display()]} open={['one']} inSight={['one']} />);
+    fireEvent.click(screen.getByRole('button'), { detail: 2 });
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Partial<Console>, string]>([
+    [
+      'the service says no',
+      { status: 'Error', message: 'Made-up reason' },
+      'The console is not available.\nMade-up reason',
+    ],
+    ['the address is missing', { url: '' }, 'The console is not available.'],
+    [
+      'the connection is missing',
+      { details: undefined },
+      'The console is not available.',
+    ],
+  ])('is off with the reason when %s', (_case, changes, reason) => {
+    render(<Lab consoles={[display(changes)]} />);
+    const button = screen.getByRole('button', { name: /^Open console/ });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription(reason);
+  });
+
+  it('shows an open console again when only its connection is known', () => {
+    const consoles = [
+      display({
+        url: '',
+        protocol: undefined,
+        details: { connectionId: 'one' },
+      }),
+    ];
+    render(<Lab consoles={consoles} open={['one']} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Show console/ }));
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(add.mock.calls[0][0]).toBe('one');
+  });
+
+  it('can still close a console that cannot be opened again', () => {
+    const consoles = [display({ status: 'Stopped' })];
+    render(<Lab consoles={consoles} open={['one']} inSight={['one']} />);
+    expect(screen.getByRole('button')).toBeEnabled();
+  });
+
+  it.each<[string, Partial<Console>, string[]]>([
+    ['their protocol', { protocol: 'SSH' }, ['(RDP)', '(SSH)']],
+    ['their name', { name: 'Second' }, ['(Display)', '(Second)']],
+  ])('tells two consoles apart by %s', (_case, changes, labels) => {
+    render(
+      <Lab consoles={[display(), display({ uuid: 'other', ...changes })]} />,
+    );
+    const row = within(screen.getByRole('listitem'));
+    expect(row.getAllByRole('button').map((one) => one.textContent)).toEqual(
+      labels.map((label) => `Open console ${label}`),
+    );
+  });
+});
+
+describe('a request of the lab', () => {
+  type Query = Parameters<typeof useReportLoad>[1];
+  const report = jest.fn();
+  const refetch = jest.fn();
+  function Asking(query: Omit<Query, 'refetch'>) {
+    useReportLoad(Topic.ResourceVM, { ...query, refetch }, report);
+    return null;
+  }
+
+  it.each<[LabLoad['state'], Omit<Query, 'refetch'>]>([
+    ['loading', { isSuccess: false, isError: false, data: undefined }],
+    ['failed', { isSuccess: false, isError: true, data: undefined }],
+    ['loaded', { isSuccess: true, isError: false, data: [] }],
+    // The list that is here stays when a later request for it fails.
+    ['loaded', { isSuccess: false, isError: true, data: [] }],
+  ])('is told as %s and can be repeated', (state, query) => {
+    render(<Asking {...query} />);
+    expect(report).toHaveBeenCalledTimes(1);
+    const [topic, load] = report.mock.calls[0];
+    expect([topic, load.state]).toEqual([Topic.ResourceVM, state]);
+    load.retry();
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+});
