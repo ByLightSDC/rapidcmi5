@@ -260,7 +260,8 @@ export async function signIn(
     return tokens;
   }
 
-  const enc = store.get('refreshToken');
+  // After a sign-out that was not kept, the last person's token is still stored.
+  const enc = isSignedOut ? null : store.get('refreshToken');
   const tokens = await loginWithRefreshOrRedirect(
     enc ? decryptToken(enc) : null,
     colours,
@@ -274,6 +275,12 @@ export async function signIn(
   });
   isSignedOut = false;
   return tokens;
+}
+
+/** Names an error without its text, which can quote the settings or a token. */
+function kindOf(err: unknown): string {
+  const { name, code }: { name?: unknown; code?: unknown } = Object(err);
+  return [name, code].filter((part) => typeof part === 'string').join(' ');
 }
 
 /**
@@ -293,7 +300,7 @@ export async function signOut(onNotKept: () => void): Promise<void> {
     // One write keeps the sign-out and forgets the person, or does neither.
     store.set({ isSignedOut: true, refreshToken: null, ssoCredentials: null });
   } catch (err) {
-    console.error('The sign-out could not be kept:', err);
+    console.error('The sign-out could not be kept:', kindOf(err));
     onNotKept();
   }
   if (!enc) return;
@@ -302,6 +309,6 @@ export async function signOut(onNotKept: () => void): Promise<void> {
     const token = decryptToken(enc);
     if (token) await oidc.tokenRevocation(await getOidcConfig(), token);
   } catch (err) {
-    console.error('SSO logout failed:', err);
+    console.error('SSO logout failed:', kindOf(err));
   }
 }

@@ -435,6 +435,11 @@ test('Logout says when the next start may sign in again', async () => {
   );
   await expect(settingsMenu(window).getByText('Login')).toBeAttached();
   expect(await proposedAuthor(window)).toBe('');
+
+  // The settings still hold the last sign-in, which the service would renew.
+  await chooseSetting(window, 'Login');
+  await expect(settingsMenu(window).getByText('Logout')).toBeAttached();
+  expect(await readMain('TEST_SIGN_IN_PAGES')).toBe('2');
 });
 
 test('signing out keeps an unsaved edit, which can then be saved', async () => {

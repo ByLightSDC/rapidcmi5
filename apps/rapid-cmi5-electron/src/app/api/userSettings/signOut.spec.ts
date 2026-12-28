@@ -17,6 +17,23 @@ jest.mock(
   () => (mockStoreModule ??= jest.requireActual<object>('electron-store')),
 );
 
+// A full disk or a folder that is read only refuses the new settings file.
+let mockCanWrite = true;
+jest.mock('fs', () => {
+  const actual = jest.requireActual<typeof import('fs')>('fs');
+  return {
+    ...actual,
+    openSync: (...args: Parameters<typeof actual.openSync>) => {
+      if (!mockCanWrite && String(args[0]).startsWith(mockFolder)) {
+        throw Object.assign(new Error(`EACCES: refused, open '${args[0]}'`), {
+          code: 'EACCES',
+        });
+      }
+      return actual.openSync(...args);
+    },
+  };
+});
+
 let signIn: typeof import('./sso').signIn;
 let signOut: typeof import('./sso').signOut;
 let store: typeof import('./sso').store;
@@ -27,7 +44,8 @@ async function startApp() {
   ({ signIn, signOut, store } = await import('./sso'));
 }
 
-const mockWindows: EventEmitter[] = [];
+/** The sign-in pages that nobody has signed in on. */
+const mockWindows: (EventEmitter & { webContents: EventEmitter })[] = [];
 
 jest.mock('electron', () => {
   const { EventEmitter: Emitter } =
@@ -57,11 +75,13 @@ jest.mock('electron', () => {
 });
 
 const mockRenew = jest.fn();
+const mockExchange = jest.fn();
 const mockRevoke = jest.fn();
 
 jest.mock('openid-client', () => ({
   discovery: async () => ({}),
   refreshTokenGrant: (_config: object, token: string) => mockRenew(token),
+  authorizationCodeGrant: () => mockExchange(),
   tokenRevocation: (_config: object, token: string) => mockRevoke(token),
   randomPKCECodeVerifier: () => 'verifier',
   calculatePKCECodeChallenge: async () => 'challenge',
@@ -102,11 +122,24 @@ const notKept = jest.fn();
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-/** Signs the person in and leaves the refresh token in the settings. */
+/** Signs the person in on the page that opened last. */
+function completePage(person: string) {
+  const page = mockWindows.pop();
+  if (!page) throw new Error('No sign-in page is open.');
+  mockExchange.mockResolvedValueOnce(tokensOf(person));
+  page.webContents.emit(
+    'will-redirect',
+    { preventDefault: () => undefined },
+    `${ssoConfig.redirectUrl}?code=made-up`,
+  );
+}
+
+/** Chooses Login, signs the person in on the page and keeps the refresh token. */
 async function signInAs(person: string) {
-  store.set('refreshToken', Buffer.from('before').toString('base64'));
-  mockRenew.mockResolvedValueOnce(tokensOf(person));
-  await signIn(true, colours, true);
+  const chosen = signIn(true, colours, true);
+  await settle();
+  completePage(person);
+  await expect(chosen).resolves.toEqual(tokensOf(person));
 }
 
 const storedToken = () => {
@@ -121,12 +154,15 @@ const ssoConfig = {
   redirectUrl: 'https://app.example.com/callback',
 };
 
-/** Collects the reports that begin with the text, and lets the others through. */
-function collectErrors(text: string) {
+const notKeptReport = 'The sign-out could not be kept:';
+const serviceReport = 'SSO logout failed:';
+
+/** Collects what a sign-out reports, and lets the other reports through. */
+function collectErrors() {
   const report = console.error;
-  const reported: unknown[] = [];
+  const reported: unknown[][] = [];
   jest.spyOn(console, 'error').mockImplementation((...args) => {
-    if (args[0] === text) reported.push(args[1]);
+    if ([notKeptReport, serviceReport].includes(args[0])) reported.push(args);
     else report(...args);
   });
   return reported;
@@ -134,13 +170,13 @@ function collectErrors(text: string) {
 
 afterEach(() => {
   jest.restoreAllMocks();
-  fs.chmodSync(mockFolder, 0o755);
   fs.rmSync(mockFolder, { recursive: true });
 });
 
 beforeEach(async () => {
   jest.resetAllMocks();
   mockWindows.length = 0;
+  mockCanWrite = true;
   mockFolder = fs.mkdtempSync(join(tmpdir(), 'sign-out-'));
   fs.writeFileSync(settingsFile(), JSON.stringify({ ssoConfig }));
   await startApp();
@@ -164,14 +200,15 @@ it('forgets the sign-in before the service has ended the session', async () => {
 
 it('signs out here when the service cannot end the session', async () => {
   await signInAs('ann');
-  const failure = new Error('unreachable');
-  mockRevoke.mockRejectedValue(failure);
-  const reported = collectErrors('SSO logout failed:');
+  // An answer of the service can quote what it was asked.
+  const failure = new TypeError('Refused: ann refresh');
+  mockRevoke.mockRejectedValue(Object.assign(failure, { code: 'REFUSED' }));
+  const reported = collectErrors();
 
   await signOut(notKept);
 
   expect(storedToken()).toBeUndefined();
-  expect(reported).toEqual([failure]);
+  expect(reported).toEqual([[serviceReport, 'TypeError REFUSED']]);
 });
 
 it('stays signed out for a window that opens until Login is chosen', async () => {
@@ -350,8 +387,8 @@ it.each([null, 'false', 0, {}])(
 
 it('signs out and says so when the settings cannot be written', async () => {
   await signInAs('ann');
-  fs.chmodSync(mockFolder, 0o555);
-  const reported = collectErrors('The sign-out could not be kept:');
+  mockCanWrite = false;
+  const reported = collectErrors();
   // The person learns it at once, also when the service takes long.
   let toldBefore = false;
   mockRevoke.mockImplementation(async () => {
@@ -361,20 +398,62 @@ it('signs out and says so when the settings cannot be written', async () => {
   await expect(signOut(notKept)).resolves.toBeUndefined();
 
   expect(notKept).toHaveBeenCalledTimes(1);
-  expect(reported).toEqual([expect.objectContaining({ code: 'EACCES' })]);
+  expect(reported).toEqual([[notKeptReport, 'Error EACCES']]);
   expect(mockRevoke).toHaveBeenCalledWith('ann refresh');
   expect(toldBefore).toBe(true);
   await expectNoSignInAtStart();
 });
 
+it.each(['still waits', 'has failed'])(
+  'opens the sign-in page for Login after a Logout that was not kept and %s',
+  async (atService) => {
+    await signInAs('ann');
+    collectErrors();
+    const revocation = held<void>();
+    mockRevoke.mockReturnValue(revocation.promise);
+    mockCanWrite = false;
+    const signedOut = signOut(notKept);
+    mockCanWrite = true;
+    if (atService === 'has failed') {
+      revocation.reject(new Error('unreachable'));
+      await signedOut;
+    }
+    // The service would still renew the sign-in that is left in the settings.
+    expect(storedToken()).toBe('ann refresh');
+    mockRenew.mockResolvedValue(tokensOf('ann'));
+
+    // A Login that is cancelled leaves everything as it was.
+    const cancelled = signIn(true, colours, true);
+    await settle();
+    expect(mockRenew).not.toHaveBeenCalled();
+    expect(mockWindows).toHaveLength(1);
+    const outcome = expect(cancelled).rejects.toThrow('Login cancelled');
+    mockWindows.pop()?.emit('closed');
+    await outcome;
+    await expectNoSignInAtStart();
+
+    await signInAs('ben');
+    expect(mockRenew).not.toHaveBeenCalled();
+    revocation.resolve();
+    await signedOut;
+    expect(storedToken()).toBe('ben refresh');
+
+    // From here on the app renews the sign-in of the person who chose Login.
+    mockRenew.mockResolvedValue(tokensOf('ben'));
+    await expect(signIn(true, colours)).resolves.toEqual(tokensOf('ben'));
+    expect(mockRenew).toHaveBeenCalledWith('ben refresh');
+  },
+);
+
 it('signs out and says so when the settings cannot be read', async () => {
   await signInAs('ann');
-  fs.writeFileSync(settingsFile(), '{');
-  const reported = collectErrors('The sign-out could not be kept:');
+  // The error of a damaged file quotes the settings around the damage.
+  fs.writeFileSync(settingsFile(), '{"gitUserConfig": ann@example.com}');
+  const reported = collectErrors();
 
   await expect(signOut(notKept)).resolves.toBeUndefined();
 
   expect(notKept).toHaveBeenCalledTimes(1);
-  expect(reported).toEqual([expect.any(SyntaxError)]);
+  expect(reported).toEqual([[notKeptReport, 'SyntaxError']]);
   await expectNoSignInAtStart();
 });
