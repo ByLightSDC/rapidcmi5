@@ -36,6 +36,10 @@ import { useCourseData } from '../state/course/useCourseData';
 import RC5Modals from '../app/RC5Modals';
 import { SaveSlideButton } from '../design-tools/rapidcmi5_mdx/toolbar/components/SaveSlideButton';
 
+// The waits below end with the state they wait for. This limit only stops a case
+// that never gets there, however little processor time it has.
+jest.setTimeout(60_000);
+
 const repo = { repoName: 'sandbox', fileSystemType: fsType.inBrowser };
 const dir = '/inBrowser/sandbox';
 const gitdir = getGitDirectory(dir);
@@ -296,6 +300,37 @@ async function createProject(withRemote: boolean) {
   expect(store.getState().courseBuilder.courseData.courseTitle).toBe('alpha');
 }
 
+/** Lets the app work, one task at a time, until it has reached the state. */
+async function until(isReached: () => boolean) {
+  while (!isReached()) {
+    await act(() => new Promise<void>((next) => setTimeout(next)));
+  }
+}
+
+const openDialogs = () => document.querySelectorAll('[role="dialog"]').length;
+
+/** Another dialog is open while the app reads where the project goes. */
+const saveDialogOpened = () =>
+  until(
+    () =>
+      openDialogs() === 1 &&
+      document.querySelector('[name="commit.commitMessage"]') !== null,
+  );
+
+/** The dialog disables its buttons from the click on Save until the save ends. */
+async function saveEnded() {
+  const save = screen.queryByRole('button', { name: 'Save' });
+  if (!(save instanceof HTMLButtonElement)) return;
+  await until(() => !save.isConnected || !save.disabled);
+}
+
+/** A save that went through closes the dialog, and a refused one explains itself. */
+async function saveClosedDialog() {
+  await saveEnded();
+  expect(document.querySelector('[role="dialog"] [role="alert"]')).toBeNull();
+  await until(() => openDialogs() === 0);
+}
+
 // The author types in the slide and opens the save dialog from the toolbar.
 async function openSaveDialog(text = draft) {
   act(() => {
@@ -305,9 +340,8 @@ async function openSaveDialog(text = draft) {
   const button = await screen.findByRole('button', { name: 'Save Files' });
   await waitFor(() => expect(button).toHaveProperty('disabled', false));
   fireEvent.click(button);
-  // Another dialog is open while the app reads where the project goes.
-  await screen.findByRole('textbox', { name: 'Commit Message' });
-  return screen.findByRole('dialog');
+  await saveDialogOpened();
+  return screen.getByRole('dialog');
 }
 
 function option(
@@ -374,10 +408,7 @@ async function saveAfter(
 }
 
 async function outcome() {
-  // Committing and pushing real Git data can take over a second on a busy machine.
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), {
-    timeout: 5000,
-  });
+  await saveClosedDialog();
   return screen.getByText(/^Files Saved/).textContent;
 }
 
@@ -464,13 +495,15 @@ describe('without a remote', () => {
       100,
     );
     const missing = /requires a "message" parameter/;
-    await within(dialog).findByText(missing);
+    await saveEnded();
+    within(dialog).getByText(missing);
     expect(await head()).toBe(before);
 
     await click(within(dialog).getByRole('button', { name: 'Close' }));
     expect(within(dialog).queryByText(missing)).toBeNull();
     await click(within(dialog).getByRole('button', { name: 'Save' }));
-    await within(dialog).findByText(missing);
+    await saveEnded();
+    within(dialog).getByText(missing);
     expect(await head()).toBe(before);
   });
 
@@ -555,11 +588,8 @@ describe('with a remote', () => {
         return write(...args);
       });
     await click(within(dialog).getByRole('button', { name: 'Save' }));
-    const alert = await within(dialog).findByRole(
-      'alert',
-      {},
-      { timeout: 5000 },
-    );
+    await saveEnded();
+    const alert = within(dialog).getByRole('alert');
     expect(written()).toBe(draft);
     expect(await head()).toBe(before);
     expect(await remoteHead()).toBe(before);
@@ -580,11 +610,8 @@ describe('with a remote', () => {
         return write(...args);
       });
     await click(within(dialog).getByRole('button', { name: 'Save' }));
-    const alert = await within(dialog).findByRole(
-      'alert',
-      {},
-      { timeout: 5000 },
-    );
+    await saveEnded();
+    const alert = within(dialog).getByRole('alert');
     expect(written()).toBe(draft);
     expect(await head()).toBe(before);
     expect(await remoteHead()).toBe(before);
@@ -605,11 +632,8 @@ describe('with a remote', () => {
     });
     const dialog = await openSaveDialog();
     await click(within(dialog).getByRole('button', { name: 'Save' }));
-    const alert = await within(dialog).findByRole(
-      'alert',
-      {},
-      { timeout: 5000 },
-    );
+    await saveEnded();
+    const alert = within(dialog).getByRole('alert');
     expect(await committed()).toBe(draft);
     expect(await remoteHead()).toBe(before);
     expect(alert.textContent).toMatch(
@@ -629,10 +653,8 @@ describe('with a remote', () => {
         return write(...args);
       });
     await click(within(dialog).getByRole('button', { name: 'Save' }));
-    await screen.findByText(/Pushed.*couldn't check/i, {}, { timeout: 5000 });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), {
-      timeout: 5000,
-    });
+    await saveClosedDialog();
+    screen.getByText(/Pushed.*couldn't check/i);
     expect(await pushed()).toBe(draft);
     expect(
       await git.resolveRef({
@@ -734,11 +756,8 @@ describe('with a remote', () => {
     });
     const dialog = await openSaveDialog();
     await click(within(dialog).getByRole('button', { name: 'Save' }));
-    const alert = await within(dialog).findByRole(
-      'alert',
-      {},
-      { timeout: 5000 },
-    );
+    await saveEnded();
+    const alert = within(dialog).getByRole('alert');
     expect(await committed()).toBe(draft);
     expect(await remoteHead()).toBe(before);
     expect(alert.textContent).toMatch(
@@ -757,11 +776,8 @@ describe('with a remote', () => {
     });
     const dialog = await openSaveDialog();
     await click(within(dialog).getByRole('button', { name: 'Save' }));
-    const alert = await within(dialog).findByRole(
-      'alert',
-      {},
-      { timeout: 5000 },
-    );
+    await saveEnded();
+    const alert = within(dialog).getByRole('alert');
     expect(await pushed()).toBe(draft);
     expect(alert.textContent).toMatch(
       /saved and committed locally.*couldn't confirm the push/i,
@@ -800,12 +816,9 @@ describe('with a remote', () => {
       lessons.addEditor({ current: null, hasUnsavedField: () => true });
     });
     act(() => prompts.promptNavAway(ViewModeEnum.GitEditor));
-    // Another dialog is open while the app reads where the project goes.
-    await screen.findByRole('textbox', { name: 'Commit Message' });
+    await saveDialogOpened();
     await click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), {
-      timeout: 5000,
-    });
+    await saveClosedDialog();
     expect(gitView.isStatusStale).toBe(true);
     expect(await pushed()).toBe(draft);
     expect(await takeNotices()).toEqual([
