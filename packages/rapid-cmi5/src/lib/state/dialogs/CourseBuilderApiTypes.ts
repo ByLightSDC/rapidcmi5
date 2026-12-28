@@ -48,7 +48,10 @@ export type CreateCommitType = {
   commitMessage: string;
 };
 
-export type PullType = {
+/** The id of where the project went when the author was asked for this sign-in. */
+type WithDestination = { destination?: string };
+
+export type PullType = WithDestination & {
   branch?: string;
   repoUsername: string;
   repoPassword: string;
@@ -62,7 +65,7 @@ export type DownloadCmi5Type = {
 /** How an export ended when it did not fail. A failed export rejects. */
 export type DownloadCmi5Outcome = 'completed' | 'canceled';
 
-export type PushType = {
+export type PushType = WithDestination & {
   branch?: string;
   repoUsername: string;
   repoPassword: string;

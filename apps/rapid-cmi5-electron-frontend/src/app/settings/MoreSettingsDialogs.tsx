@@ -1,24 +1,18 @@
-import { useContext } from 'react';
 import { useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router';
-import type { AppDispatch } from '@rapid-cmi5/react-editor';
+import {
+  type AppDispatch,
+  forgetTypedAccounts,
+} from '@rapid-cmi5/react-editor';
 import {
   ModalDialog,
   resetPersistance,
   type CommonAppModalState,
 } from '@rapid-cmi5/ui';
-import { UserConfigContext } from '../contexts/UserConfigContext';
 import CertificateManagerModal, {
   configureCertsModalId,
 } from '../shared/modals/CertificateManagerModal';
-import {
-  configureGlobalGitConfigModalId,
-  ConfigureGlobalGitConfigForm,
-} from '../shared/modals/GitGlobalConfigModal';
 import JsonFileEditorModal from '../shared/modals/JsonFileEditorModal';
-import ConfigureSSOForm, {
-  configureSSOPromptModalId,
-} from '../shared/modals/SsoConfigModal';
 
 export const clearStoragePromptModalId = 'reset-persistence';
 export const configureCmi5CFGModalId = 'configureCmi5CFGModalId';
@@ -40,15 +34,6 @@ export function MoreSettingsDialogs({
   unsavedText?: boolean;
   onClose: () => void;
 }) {
-  const {
-    setGitUser,
-    gitUser,
-    setSSOConfig,
-    ssoConfig,
-    gitCredentials,
-    setGitCredentials,
-  } = useContext(UserConfigContext);
-
   return (
     <>
       {modalObj.type === clearStoragePromptModalId && (
@@ -59,43 +44,6 @@ export function MoreSettingsDialogs({
         <CertificateManagerModal
           modalObj={modalObj}
           handleCloseModal={onClose}
-        />
-      )}
-
-      {modalObj.type === configureSSOPromptModalId && (
-        <ConfigureSSOForm
-          defaultData={
-            ssoConfig || {
-              ssoEnabled: false,
-              keycloakClientId: '',
-              keycloakRealm: '',
-              keycloakScope: '',
-              keycloakUrl: '',
-              rangeRestApiUrl: '',
-              quizBankApiUrl: '',
-              redirectUrl: '',
-            }
-          }
-          modalObj={modalObj}
-          handleCloseModal={onClose}
-          handleModalAction={onClose}
-          handleSaveSSO={setSSOConfig}
-        />
-      )}
-
-      {modalObj.type === configureGlobalGitConfigModalId && (
-        <ConfigureGlobalGitConfigForm
-          defaultData={{
-            authorEmail: gitUser?.authorEmail ?? '',
-            authorName: gitUser?.authorName ?? '',
-            password: gitCredentials?.password ?? '',
-            username: gitCredentials?.username ?? '',
-          }}
-          modalObj={modalObj}
-          handleCloseModal={onClose}
-          handleModalAction={onClose}
-          handleSaveGitConfig={setGitUser}
-          handleSaveGitCredentials={setGitCredentials}
         />
       )}
 
@@ -128,6 +76,7 @@ function ClearDataDialog({
 
   const handleClearStorage = (buttonIndex: number) => {
     if (buttonIndex === 1) {
+      forgetTypedAccounts();
       dispatch(resetPersistance());
       navigate('/');
     }

@@ -16,13 +16,13 @@ import { app } from 'electron';
 import { cmi5Builder, savePackage } from './app/api/cmi5Builder/build';
 import fs from 'fs';
 import {
-  Credentials,
-  GitUserConfig,
-  SSOConfig,
-} from '@rapid-cmi5/cmi5-build-common';
-import {
-  decryptCredentials,
-  encryptCredentials,
+  bindGitAccount,
+  readGitAccounts,
+  removeGitAccount,
+  renewSignIn,
+  saveGitAccount,
+  saveGitAuthor,
+  saveSSOConfig,
   signIn,
   signOut,
   store,
@@ -50,7 +50,11 @@ import { createProjectsFolder } from './app/api/codex/projectsFolder';
 import { createToolService, type ToolAccess } from './app/api/mcp/toolService';
 import { takeInstanceLock } from './app/instanceLock';
 import { handleOwned } from './app/rendererOwner';
-import type { Incoming } from '@rapid-cmi5/react-editor/pull-rules';
+import type {
+  Incoming,
+  RemoteAction,
+  RemoteTarget,
+} from '@rapid-cmi5/react-editor/pull-rules';
 
 function defaultShell(): string {
   if (process.platform === 'win32') {
@@ -275,6 +279,18 @@ handleOwned(
 );
 
 handleOwned(
+  'fs:getRemoteTarget',
+  async (_e, repoPath: string, action: RemoteAction, branch: string) => {
+    try {
+      return await getFsHandler().getRemoteTarget(repoPath, action, branch);
+    } catch (error) {
+      console.error('Error reading the remote:', error);
+      throw error;
+    }
+  },
+);
+
+handleOwned(
   'fs:fetchIncoming',
   async (
     _e,
@@ -282,6 +298,7 @@ handleOwned(
     branch: string,
     username: string,
     password: string,
+    target: RemoteTarget,
   ) => {
     try {
       return await getFsHandler().fetchIncoming(
@@ -289,6 +306,7 @@ handleOwned(
         branch,
         username,
         password,
+        target,
       );
     } catch (error) {
       console.error('Error fetching repository:', error);
@@ -363,9 +381,20 @@ handleOwned(
 
 handleOwned(
   'fs:pushRepo',
-  async (_e, repoPath: string, username: string, password: string) => {
+  async (
+    _e,
+    repoPath: string,
+    username: string,
+    password: string,
+    target: RemoteTarget,
+  ) => {
     try {
-      return await getFsHandler().pushRepo(repoPath, username, password);
+      return await getFsHandler().pushRepo(
+        repoPath,
+        username,
+        password,
+        target,
+      );
     } catch (error) {
       console.error('Error pushing repository:', error);
       throw error;
@@ -762,19 +791,18 @@ ipcMain.handle('userSettingsApi:getSSOConfig', () => {
   return store.get('ssoConfig');
 });
 
-ipcMain.handle('userSettingsApi:setSSOConfig', (_e, config: SSOConfig) => {
-  store.set('ssoConfig', config);
-  return true;
-});
+ipcMain.handle('userSettingsApi:setSSOConfig', (_e, config: unknown) =>
+  saveSSOConfig(config),
+);
 
 // The sign-in window takes its colours from the product tokens in both appearances.
 const signInColours = signInColoursFrom(productTokens);
 
-ipcMain.handle(
-  'userSettingsApi:loginSSO',
-  (_e, refresh = true, chosen = false) =>
-    signIn(refresh, signInColours, chosen === true),
+ipcMain.handle('userSettingsApi:loginSSO', (_e, byItself: unknown) =>
+  signIn(byItself === true, signInColours),
 );
+
+ipcMain.handle('userSettingsApi:renewSSO', () => renewSignIn());
 
 ipcMain.handle('userSettingsApi:logoutSSO', () =>
   signOut(() =>
@@ -785,43 +813,26 @@ ipcMain.handle('userSettingsApi:logoutSSO', () =>
   ),
 );
 
-ipcMain.handle(
-  'userSettingsApi:setGitCredentials',
-  async (_e, creds: Credentials) => {
-    const enc = encryptCredentials(creds);
-    store.set('gitCredentials', enc);
-  },
+ipcMain.handle('userSettingsApi:getGitAccounts', () => readGitAccounts());
+
+ipcMain.handle('userSettingsApi:saveGitAccount', (_e, account: unknown) =>
+  saveGitAccount(account),
 );
 
-ipcMain.handle('userSettingsApi:getGitCredentials', (_e) => {
-  const enc = store.get('gitCredentials');
-  if (!enc) return null;
-  return decryptCredentials(enc) ?? null;
-});
-
-ipcMain.handle(
-  'userSettingsApi:setSSOCredentials',
-  async (_e, creds: Credentials) => {
-    const enc = encryptCredentials(creds);
-    store.set('ssoCredentials', enc);
-  },
+ipcMain.handle('userSettingsApi:bindGitAccount', (_e, server: unknown) =>
+  bindGitAccount(server),
 );
 
-ipcMain.handle(
-  'userSettingsApi:setGitUserConfig',
-  (_e, config: GitUserConfig) => {
-    store.set('gitUserConfig', config);
-    return true;
-  },
+ipcMain.handle('userSettingsApi:removeGitAccount', (_e, origin: unknown) =>
+  removeGitAccount(origin),
+);
+
+ipcMain.handle('userSettingsApi:setGitUserConfig', (_e, author: unknown) =>
+  saveGitAuthor(author),
 );
 
 ipcMain.handle('userSettingsApi:getGitUserConfig', () => {
   return store.get('gitUserConfig') ?? null;
-});
-
-ipcMain.handle('userSettingsApi:clearGitCredentials', () => {
-  store.delete('gitCredentials');
-  return true;
 });
 
 // Cert Manager

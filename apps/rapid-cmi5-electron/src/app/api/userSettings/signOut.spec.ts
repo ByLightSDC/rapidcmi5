@@ -35,14 +35,18 @@ jest.mock('fs', () => {
 });
 
 let signIn: typeof import('./sso').signIn;
+let renewSignIn: typeof import('./sso').renewSignIn;
 let signOut: typeof import('./sso').signOut;
 let store: typeof import('./sso').store;
 
 /** Starts the main process again. Only the settings file is left from before. */
 async function startApp() {
   jest.resetModules();
-  ({ signIn, signOut, store } = await import('./sso'));
+  ({ signIn, renewSignIn, signOut, store } = await import('./sso'));
 }
+
+/** Whether the computer has a password store that protects what is kept. */
+let mockIsSafe = true;
 
 /** The sign-in pages that nobody has signed in on. */
 const mockWindows: (EventEmitter & { webContents: EventEmitter })[] = [];
@@ -67,12 +71,23 @@ jest.mock('electron', () => {
     ipcMain: new Emitter(),
     nativeTheme: { shouldUseDarkColors: false },
     safeStorage: {
-      isEncryptionAvailable: () => true,
+      isEncryptionAvailable: () => mockIsSafe,
+      getSelectedStorageBackend: () => 'gnome_libsecret',
       encryptString: (text: string) => Buffer.from(text),
       decryptString: (bytes: Buffer) => bytes.toString(),
     },
   };
 });
+
+// The index of this package also loads modules that Jest cannot read here.
+jest.mock('@rapid-cmi5/cmi5-build-common', () => ({
+  ...jest.requireActual(
+    '../../../../../../packages/common/src/lib/utils/accountSettings',
+  ),
+  ...jest.requireActual(
+    '../../../../../../packages/common/src/lib/utils/serverAddress',
+  ),
+}));
 
 const mockRenew = jest.fn();
 const mockExchange = jest.fn();
@@ -123,10 +138,10 @@ const notKept = jest.fn();
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 /** Signs the person in on the page that opened last. */
-function completePage(person: string) {
+function completePage(person: string, tokens: object = tokensOf(person)) {
   const page = mockWindows.pop();
   if (!page) throw new Error('No sign-in page is open.');
-  mockExchange.mockResolvedValueOnce(tokensOf(person));
+  mockExchange.mockResolvedValueOnce(tokens);
   page.webContents.emit(
     'will-redirect',
     { preventDefault: () => undefined },
@@ -136,7 +151,7 @@ function completePage(person: string) {
 
 /** Chooses Login, signs the person in on the page and keeps the refresh token. */
 async function signInAs(person: string) {
-  const chosen = signIn(true, colours, true);
+  const chosen = signIn(false, colours);
   await settle();
   completePage(person);
   await expect(chosen).resolves.toEqual(tokensOf(person));
@@ -156,13 +171,15 @@ const ssoConfig = {
 
 const notKeptReport = 'The sign-out could not be kept:';
 const serviceReport = 'SSO logout failed:';
+const signInReport = 'The sign-in could not be stored:';
 
-/** Collects what a sign-out reports, and lets the other reports through. */
+/** Collects what a sign-in or a sign-out reports, and lets the other reports through. */
 function collectErrors() {
   const report = console.error;
   const reported: unknown[][] = [];
   jest.spyOn(console, 'error').mockImplementation((...args) => {
-    if ([notKeptReport, serviceReport].includes(args[0])) reported.push(args);
+    if ([notKeptReport, serviceReport, signInReport].includes(args[0]))
+      reported.push(args);
     else report(...args);
   });
   return reported;
@@ -177,6 +194,7 @@ beforeEach(async () => {
   jest.resetAllMocks();
   mockWindows.length = 0;
   mockCanWrite = true;
+  mockIsSafe = true;
   mockFolder = fs.mkdtempSync(join(tmpdir(), 'sign-out-'));
   fs.writeFileSync(settingsFile(), JSON.stringify({ ssoConfig }));
   await startApp();
@@ -235,9 +253,9 @@ it('stays signed out for a window that opens until Login is chosen', async () =>
 
 it('stays signed out when the chosen sign-in is cancelled', async () => {
   await signOut(notKept);
-  const chosen = signIn(true, colours, true);
+  const chosen = signIn(false, colours);
   await settle();
-  const outcome = expect(chosen).rejects.toThrow('Login cancelled');
+  const outcome = expect(chosen).resolves.toBeNull();
   mockWindows[0].emit('closed');
   await outcome;
 
@@ -255,7 +273,7 @@ it('does not use a renewal that is answered after a sign-out', async () => {
 
   renewal.resolve(tokensOf('ann'));
 
-  await expect(late).rejects.toThrow('Signed out');
+  await expect(late).resolves.toBeNull();
   expect(storedToken()).toBeUndefined();
 });
 
@@ -270,7 +288,7 @@ it('opens no sign-in window for a renewal that fails after a sign-out', async ()
 
   renewal.reject(new Error('The session has ended'));
 
-  await expect(late).rejects.toThrow('Signed out');
+  await expect(late).resolves.toBeNull();
   expect(mockWindows).toHaveLength(0);
   expect(storedToken()).toBe('ben refresh');
 });
@@ -282,20 +300,23 @@ it('closes an open sign-in window at a sign-out', async () => {
   const closed = jest.fn();
   mockWindows[0].on('closed', closed);
 
-  const outcome = expect(open).rejects.toThrow('Login cancelled');
+  const outcome = expect(open).resolves.toBeNull();
   await signOut(notKept);
 
   await outcome;
   expect(closed).toHaveBeenCalledTimes(1);
 });
 
-/** Asks for the sign-in as a window does when it starts. */
-async function expectNoSignInAtStart() {
+/** Asks for the sign-in as a window does when it starts and while it is open. */
+async function expectNobodySignedIn() {
   const windows = mockWindows.length;
+  const renewals = mockRenew.mock.calls.length;
   const atStart = signIn(true, colours);
   await settle();
   expect(mockWindows).toHaveLength(windows);
   await expect(atStart).resolves.toBeNull();
+  await expect(renewSignIn()).resolves.toBeNull();
+  expect(mockRenew).toHaveBeenCalledTimes(renewals);
 }
 
 it('stays signed out when the app starts again', async () => {
@@ -307,15 +328,16 @@ it('stays signed out when the app starts again', async () => {
     ssoConfig,
     gitUserConfig: null,
     gitCredentials: null,
+    gitAccounts: {},
     refreshToken: null,
     ssoCredentials: null,
     isSignedOut: true,
   });
 
   await startApp();
-  await expectNoSignInAtStart();
+  await expectNobodySignedIn();
   await startApp();
-  await expectNoSignInAtStart();
+  await expectNobodySignedIn();
 });
 
 it('signs in by itself at the next start after Login was chosen', async () => {
@@ -333,14 +355,14 @@ it('signs in by itself at the next start after Login was chosen', async () => {
 it('stays signed out at the next start when the chosen sign-in is cancelled', async () => {
   await signOut(notKept);
   await startApp();
-  const chosen = signIn(true, colours, true);
+  const chosen = signIn(false, colours);
   await settle();
-  const outcome = expect(chosen).rejects.toThrow('Login cancelled');
+  const outcome = expect(chosen).resolves.toBeNull();
   mockWindows[0].emit('closed');
   await outcome;
 
   await startApp();
-  await expectNoSignInAtStart();
+  await expectNobodySignedIn();
 });
 
 it('signs in by itself when the app was only closed', async () => {
@@ -362,7 +384,7 @@ it('opens the sign-in page at each start after the sign-in has expired', async (
     const atStart = signIn(true, colours);
     await settle();
     expect(mockWindows).toHaveLength(windows);
-    const outcome = expect(atStart).rejects.toThrow('Login cancelled');
+    const outcome = expect(atStart).resolves.toBeNull();
     mockWindows[windows - 1].emit('closed');
     await outcome;
   }
@@ -376,7 +398,7 @@ it.each([null, 'false', 0, {}])(
       JSON.stringify({ ssoConfig, isSignedOut }),
     );
     await startApp();
-    await expectNoSignInAtStart();
+    await expectNobodySignedIn();
 
     await signInAs('ann');
     await startApp();
@@ -401,7 +423,7 @@ it('signs out and says so when the settings cannot be written', async () => {
   expect(reported).toEqual([[notKeptReport, 'Error EACCES']]);
   expect(mockRevoke).toHaveBeenCalledWith('ann refresh');
   expect(toldBefore).toBe(true);
-  await expectNoSignInAtStart();
+  await expectNobodySignedIn();
 });
 
 it.each(['still waits', 'has failed'])(
@@ -423,14 +445,14 @@ it.each(['still waits', 'has failed'])(
     mockRenew.mockResolvedValue(tokensOf('ann'));
 
     // A Login that is cancelled leaves everything as it was.
-    const cancelled = signIn(true, colours, true);
+    const cancelled = signIn(false, colours);
     await settle();
     expect(mockRenew).not.toHaveBeenCalled();
     expect(mockWindows).toHaveLength(1);
-    const outcome = expect(cancelled).rejects.toThrow('Login cancelled');
+    const outcome = expect(cancelled).resolves.toBeNull();
     mockWindows.pop()?.emit('closed');
     await outcome;
-    await expectNoSignInAtStart();
+    await expectNobodySignedIn();
 
     await signInAs('ben');
     expect(mockRenew).not.toHaveBeenCalled();
@@ -454,6 +476,100 @@ it('signs out and says so when the settings cannot be read', async () => {
   await expect(signOut(notKept)).resolves.toBeUndefined();
 
   expect(notKept).toHaveBeenCalledTimes(1);
-  expect(reported).toEqual([[notKeptReport, 'SyntaxError']]);
-  await expectNoSignInAtStart();
+  // The service cannot be told either, because its address is in the settings.
+  expect(reported).toEqual([
+    [notKeptReport, 'SyntaxError'],
+    [serviceReport, 'SyntaxError'],
+  ]);
+  await expectNobodySignedIn();
+});
+
+it('opens the sign-in page for Login when the mark is damaged and a sign-in is kept', async () => {
+  await signInAs('ann');
+  const settings = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'));
+  fs.writeFileSync(
+    settingsFile(),
+    JSON.stringify({ ...settings, isSignedOut: 'damaged' }),
+  );
+  await startApp();
+  expect(storedToken()).toBe('ann refresh');
+
+  await signInAs('ben');
+
+  expect(mockRenew).not.toHaveBeenCalled();
+  expect(storedToken()).toBe('ben refresh');
+});
+
+it('never renews the last person when the next sign-in cannot be renewed or kept', async () => {
+  await signInAs('ann');
+  collectErrors();
+  mockCanWrite = false;
+  await signOut(notKept);
+
+  const chosen = signIn(false, colours);
+  await settle();
+  completePage('ben', { access_token: 'ben access' });
+  await expect(chosen).resolves.toEqual({ access_token: 'ben access' });
+
+  expect(storedToken()).toBe('ann refresh');
+  await expect(renewSignIn()).rejects.toThrow('The session expired');
+  expect(mockRenew).not.toHaveBeenCalled();
+});
+
+it('never renews the last person when the renewal of the next one is refused', async () => {
+  await signInAs('ann');
+  collectErrors();
+  jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  mockCanWrite = false;
+  mockRevoke.mockRejectedValue(new Error('unreachable'));
+  await signOut(notKept);
+  await signInAs('ben');
+  // The service would still renew the sign-in that is left in the settings.
+  expect(storedToken()).toBe('ann refresh');
+  mockRenew.mockImplementation(async (token: string) => {
+    if (token === 'ben refresh') throw new Error('The session has ended');
+    return tokensOf('ann');
+  });
+
+  // The settings cannot forget the refused sign-in either, so this Login fails.
+  await expect(signIn(false, colours)).rejects.toThrow('EACCES');
+  await signInAs('ben');
+
+  expect(mockRenew.mock.calls).toEqual([['ben refresh']]);
+});
+
+describe('on a computer without a password store', () => {
+  beforeEach(() => {
+    mockIsSafe = false;
+  });
+
+  it('forgets the sign-in of this session at Logout and stays signed out', async () => {
+    await signInAs('ann');
+    expect(storedToken()).toBeUndefined();
+
+    await signOut(notKept);
+
+    expect(notKept).not.toHaveBeenCalled();
+    expect(mockRevoke).toHaveBeenCalledWith('ann refresh');
+    await expectNobodySignedIn();
+    await startApp();
+    await expectNobodySignedIn();
+  });
+
+  it('opens the sign-in page for Login after a Logout that was not kept', async () => {
+    await signInAs('ann');
+    collectErrors();
+    mockCanWrite = false;
+    await signOut(notKept);
+    expect(notKept).toHaveBeenCalledTimes(1);
+    await expectNobodySignedIn();
+    mockCanWrite = true;
+
+    await signInAs('ben');
+
+    expect(mockRenew).not.toHaveBeenCalled();
+    mockRenew.mockResolvedValueOnce(tokensOf('ben'));
+    await expect(renewSignIn()).resolves.toEqual(tokensOf('ben'));
+    expect(mockRenew).toHaveBeenLastCalledWith('ben refresh');
+  });
 });
