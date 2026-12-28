@@ -27,7 +27,7 @@ import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 export const TabContentEditor: React.FC<
   DirectiveEditorProps<TabContentDirectiveNode>
 > = ({ lexicalNode, mdastNode, parentEditor }) => {
-  const { tab } = useContext(TabsContext);
+  const { tab, idPrefix } = useContext(TabsContext);
   const muiTheme = useTheme();
   const updateMdastNode = useMdastNodeUpdater();
   const [isPlayback, readOnly] = useCellValues(editorInPlayback$, readOnly$);
@@ -95,8 +95,8 @@ export const TabContentEditor: React.FC<
         padding: 4,
       }}
       role="tabpanel"
-      id={`tabpanel-${tabIndex}`}
-      aria-labelledby={`tab-${tabIndex}`}
+      id={`${idPrefix}-tabpanel-${tabIndex}`}
+      aria-labelledby={`${idPrefix}-tab-${tabIndex}`}
       tabIndex={0}
     >
       {alignmentStyles}

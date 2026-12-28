@@ -4,25 +4,10 @@ import { directiveFromMarkdown } from 'mdast-util-directive';
 import { visit } from 'unist-util-visit';
 import {
   CourseData,
-  QuizContentSchemaZod,
+  isSupportedDirectiveName,
 } from '@rapid-cmi5/cmi5-build-common';
 
-import { CTFContentSchema } from './schemas/ctf';
-import { CodeRunnerContentSchema } from './schemas/codeRunner';
-import { DownloadFilesContentSchema } from './schemas/download';
-import { ScenarioContentSchema } from './schemas/scenario';
-import { TeamConsolesContentSchema } from './schemas/consoles';
-
-const DIRECTIVE_SCHEMAS = {
-  quiz: QuizContentSchemaZod,
-  ctf: CTFContentSchema,
-  codeRunner: CodeRunnerContentSchema,
-  download: DownloadFilesContentSchema,
-  scenario: ScenarioContentSchema,
-  consoles: TeamConsolesContentSchema,
-} as const;
-
-type DirectiveName = keyof typeof DIRECTIVE_SCHEMAS;
+import { desktopDirectiveSchemas } from './desktopDirectiveSchemas';
 
 export interface DirectiveError {
   directiveName: string;
@@ -53,10 +38,10 @@ export function validateDirectivesInMarkdown(
 
   visit(tree, (node) => {
     if (node.type !== 'containerDirective') return;
-    if (!(node.name in DIRECTIVE_SCHEMAS)) return;
+    if (!isSupportedDirectiveName(node.name)) return;
 
     const line = node.position?.start?.line ?? 1;
-    const schema = DIRECTIVE_SCHEMAS[node.name as DirectiveName];
+    const schema = desktopDirectiveSchemas[node.name];
 
     const child = node.children?.[0];
     let raw: string | undefined;

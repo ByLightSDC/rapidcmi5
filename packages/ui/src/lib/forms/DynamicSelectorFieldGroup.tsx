@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useId, useMemo, useRef } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 
 /* Branded */
@@ -117,7 +117,7 @@ export function DynamicSelectorFieldGroup(
     placeholder,
     propertyKey = 'value', //OBE always value refactor
     queryKey,
-    selectButtonFocusId = 'select-' + topicId + '-' + (formProps.rowIndex || 0),
+    selectButtonFocusId,
     selectionFilters,
     selectionTargetId,
     inspectorProps = {
@@ -162,6 +162,8 @@ export function DynamicSelectorFieldGroup(
   const selectionArr = useSelector(selection);
   const selectionHelper = useCurrentSelection();
   const focusHelper = useDisplayFocus();
+  const generatedId = useId();
+  const selectButtonId = selectButtonFocusId ?? generatedId;
 
   const divRef = useRef(null);
   const isVisible = useIsVisible(divRef);
@@ -297,7 +299,7 @@ export function DynamicSelectorFieldGroup(
   // this effect is for focusing on select button
   useEffect(() => {
     if (isFocused) {
-      focusHelper.focusOnElementById(selectButtonFocusId);
+      focusHelper.focusOnElementById(selectButtonId);
     }
   }, [isFocused]);
 
@@ -417,7 +419,11 @@ export function DynamicSelectorFieldGroup(
         {!readOnly && (
           <ButtonSelectUi
             aria-label={`select-${itemName}`}
-            id={selectButtonFocusId}
+            id={selectButtonId}
+            data-testid={
+              selectButtonFocusId ??
+              `select-${topicId}-${formProps.rowIndex || 0}`
+            }
             onClick={handleOpenSelection}
             sxProps={
               shouldShowButtonText

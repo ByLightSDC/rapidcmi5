@@ -72,12 +72,16 @@ it.each(['old', 'new'])(
     });
     const store = configureStore({ reducer: { courseBuilder, repoManager } });
     store.dispatch(setCurrentRepo(r.repoName));
-    const original = fs.updateFile;
-    const write = jest
-      .spyOn(fs, 'updateFile')
-      .mockImplementation(async (repo, path, data) => {
-        if (path.startsWith(folder + '/')) throw new Error('Disk full');
-        return original(repo, path, data);
+    const manifest = (name: string) => `/inBrowser/repo/${name}/RC5.yaml`;
+    const writes: string[] = [];
+    const original = fs.fs.promises.writeFile;
+    jest
+      .spyOn(fs.fs.promises, 'writeFile')
+      .mockImplementation(async (...args: unknown[]) => {
+        const path = String(args[0]);
+        if (path.endsWith('/RC5.yaml')) writes.push(path);
+        if (path === manifest(folder)) throw new Error('Disk full');
+        return Reflect.apply(original, fs.fs.promises, args);
       });
     const theme = { ...createTheme(), nav: { fill: 'white', icon: 'black' } };
     const { getByText } = render(
@@ -104,12 +108,17 @@ it.each(['old', 'new'])(
     fireEvent.click(getByText('Rename Course'));
     fireEvent.click(getByText('Apply'));
     await waitFor(() =>
-      expect(write).toHaveBeenCalledTimes(folder === 'old' ? 1 : 2),
-    );
-    await waitFor(() =>
       expect(mockToast).toHaveBeenCalledWith(
         expect.objectContaining({ severity: 'error' }),
       ),
+    );
+    expect(writes).toEqual(
+      folder === 'old'
+        ? [manifest('old')]
+        : [manifest('old'), manifest('new'), manifest('old')],
+    );
+    expect(String(await fs.fs.promises.readFile(manifest('old')))).toContain(
+      'courseTitle: Old',
     );
     expect(selected()).toBe('old');
     expect(await fs.dirExists('/inBrowser/repo/old')).toBe(true);

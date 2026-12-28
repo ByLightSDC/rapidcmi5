@@ -8,6 +8,7 @@ import {
   KEY_BACKSPACE_COMMAND,
 } from 'lexical';
 import { useEffect } from 'react';
+import { KeepUnreadContent } from './unreadContent';
 
 /**
  * Keeps a block when the author presses Backspace in one of its empty fields.
@@ -53,9 +54,13 @@ function KeepBlock() {
   return null;
 }
 
-/** Adds the Backspace handling above to the nested editors of every block. */
+/**
+ * Adds the Backspace handling above to the nested editors of every block, and
+ * keeps the content of a block that its nested editor could not read.
+ */
 export const keepBlockPlugin = realmPlugin({
   init(realm) {
     realm.pub(addNestedEditorChild$, KeepBlock);
+    realm.pub(addNestedEditorChild$, KeepUnreadContent);
   },
 });

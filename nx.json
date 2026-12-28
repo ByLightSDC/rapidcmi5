@@ -64,6 +64,7 @@
         "default",
         "^production",
         "{workspaceRoot}/vitest.shared.ts",
+        "{workspaceRoot}/scripts/ci/*.mjs",
         "{workspaceRoot}/test/**/*"
       ],
       "options": {

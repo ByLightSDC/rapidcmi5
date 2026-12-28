@@ -35,7 +35,7 @@ type Bundle = Pick<typeof React, 'act' | 'createElement' | 'useContext'> &
     typeof Ui,
     'ApiProviders' | 'commonAppReducer' | 'commonAppTransReducer'
   > &
-  Pick<typeof CourseBuilder, 'changeViewMode'> &
+  Pick<typeof CourseBuilder, 'changeViewMode' | 'navigateSlide'> &
   Pick<typeof RepoManager, 'selectCourse' | 'setCurrentRepo'> &
   Pick<typeof Repository, 'fsType'> &
   Pick<typeof Types, 'ViewModeEnum'> &
@@ -60,7 +60,7 @@ const entry = `
   export { configureStore } from '@reduxjs/toolkit';
   export { createTheme, ThemeProvider } from '@mui/material';
   export { ApiProviders, commonAppReducer, commonAppTransReducer } from '@rapid-cmi5/ui';
-  export { default as courseBuilder, changeViewMode } from '../state/store/courseBuilderReducer';
+  export { default as courseBuilder, changeViewMode, navigateSlide } from '../state/store/courseBuilderReducer';
   export { default as repoManager, selectCourse, setCurrentRepo } from '../state/store/repoManagerReducer';
   export { fsType } from '../services/storage/repository';
   export { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
@@ -610,4 +610,20 @@ describe('a download row removed 499 ms before another slide is moved', () => {
   it('stays removed in the saved slide', () => {
     expect(result).toEqual(saved.download.expected);
   });
+});
+
+describe('the text of the editor while the next slide opens', () => {
+  it('does not count as the text of that slide', async () => {
+    await openFormsSlide();
+    expect(lessons.getMarkdownData()).toContain('Forms');
+
+    let textWhileOpening: string | undefined = 'not read';
+    await app.act(async () => {
+      store.dispatch(app.navigateSlide(2));
+      expect(editor().currentSlideIndex).toBe(2);
+      textWhileOpening = lessons.getMarkdownData();
+    });
+    expect(textWhileOpening).toBeUndefined();
+    await waitUntil(() => expect(lessons.getMarkdownData()).toBe('End text'));
+  }, 30_000);
 });

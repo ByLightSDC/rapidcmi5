@@ -2,6 +2,7 @@ import './animation/styles/animations.css';
 
 export * from './animation/engine/AnimationEngine';
 export * from './animation/types/Animation.types';
+export * from './animation/parseAnimation';
 
 export * from './components/AlignmentToolbarControls';
 export * from './components/DeleteIconButton';
@@ -86,6 +87,7 @@ export * from './plugins/tabs/constants';
 export * from './plugins/tabs/TabContentDirectiveDescriptor';
 export * from './plugins/tabs/TabsDirectiveDescriptor';
 export * from './plugins/toolbar/vars';
+export * from './plugins/write-check';
 
 export * from './state/vars';
 

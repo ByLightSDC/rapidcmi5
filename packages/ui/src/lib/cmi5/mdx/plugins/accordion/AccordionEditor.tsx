@@ -271,7 +271,6 @@ export const AccordionEditor: React.FC<
   return (
     <>
       <Box
-        id="container"
         data-testid="directive-accordion"
         ref={containerRef}
         {...(backgroundColor ? { 'data-bgcolor': 'true' } : {})}
@@ -311,7 +310,6 @@ export const AccordionEditor: React.FC<
         {!isPlayback && (
           <Box
             ref={gutterRef as any}
-            id="context-menu"
             sx={{
               backgroundColor: muiTheme.palette.background.paper,
               display: 'flex',
