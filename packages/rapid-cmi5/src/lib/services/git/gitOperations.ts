@@ -13,7 +13,7 @@ import {
   stagedStatuses,
 } from './StatusMatrix';
 import { SaveNotConfirmedError } from '../storage/browserStore';
-import { GitFS } from '../storage/fileSystem';
+import { GitFS, statIfExists } from '../storage/fileSystem';
 import {
   getFailedMergePath,
   getGitDirectory,
