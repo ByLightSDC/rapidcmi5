@@ -44,7 +44,7 @@ import { importMdastTreeToLexical } from '../../util/importMarkdownToLexical';
 import { RC5SharedHistoryPlugin } from '../history/RC5SharedHistoryPlugin';
 import { SlideHistoryPlugin } from '../history/SlideHistoryPlugin';
 import { useEffect, useState } from 'react';
-import { useNestedFieldCapture } from './useNestedFieldCapture';
+import { markSection, useNestedFieldCapture } from './useNestedFieldCapture';
 
 /**
  * A nested editor React component that allows editing of the contents of complex markdown nodes that have nested markdown content (for example, custom directives or JSX elements).
@@ -153,6 +153,7 @@ export const RC5NestedLexicalEditor = function <
       // slide has another name than the fields of its blocks.
       namespace: ownsBlock ? 'NestedEditor' : undefined,
     });
+    if (!ownsBlock) markSection(editor);
     return editor;
   });
 
