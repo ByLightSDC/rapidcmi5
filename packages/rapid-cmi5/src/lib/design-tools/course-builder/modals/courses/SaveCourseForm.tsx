@@ -100,13 +100,19 @@ export function SaveCourseForm({
   const [superSaveData, setSuperData] =
     useState<SuperSaveFormType>(defaultData);
 
+  const form = useRef<UseFormReturn>();
   const { destinationNotice, runWithDestination } = useDestination(
     openedDestination,
-    () =>
+    () => {
       setSuperData((before) => ({
         ...before,
         push: { ...before.push, repoUsername: '', repoPassword: '' },
-      })),
+      }));
+      // The form keeps its own values while it has an edit, and its next auto
+      // save would put the earlier sign-in back.
+      form.current?.setValue('push.repoUsername', '');
+      form.current?.setValue('push.repoPassword', '');
+    },
   );
 
   const [saveError, setSaveError] = useState<[string, string?] | null>(null);
@@ -316,6 +322,7 @@ export function SaveCourseForm({
     formMethods: UseFormReturn,
     formState: FormStateType,
   ): JSX.Element => {
+    form.current = formMethods;
     const { control, getValues, watch } = formMethods;
     const { errors } = formState;
 
