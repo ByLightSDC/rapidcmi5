@@ -239,6 +239,7 @@ function GitAccounts({ isDesktop }: { isDesktop: boolean }) {
   const [removing, setRemoving] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const [rowToFocus, setRowToFocus] = useState<number>();
+  const untilClose = isDesktop && !keptAfterRestart;
 
   // The button that was pressed is gone with its row, so the focus goes to the
   // row that took its place, or to Add after the last one.
@@ -286,7 +287,7 @@ function GitAccounts({ isDesktop }: { isDesktop: boolean }) {
             origin: null,
             text: keptAfterRestart
               ? 'A saved token has no server yet. Choose the server it belongs to.'
-              : 'A saved token has no server yet. The server you choose is used until the app closes.',
+              : 'A token of an earlier version stays saved without a server. The server you choose for it is used until the app closes.',
             detail: undefined,
             action: 'Choose server',
             task: { kind: 'bind' } as const,
@@ -295,7 +296,9 @@ function GitAccounts({ isDesktop }: { isDesktop: boolean }) {
       : []),
     ...accounts.map(({ origin, username }) => ({
       origin,
-      text: `A token is saved for ${origin}`,
+      text: untilClose
+        ? `A token is used for ${origin} until the app closes.`
+        : `A token is saved for ${origin}`,
       detail: `User name: ${username}`,
       action: 'Replace',
       task: { kind: 'replace', origin, username } as const,
@@ -380,7 +383,11 @@ function GitAccounts({ isDesktop }: { isDesktop: boolean }) {
         Add Git account
       </ButtonMinorUi>
       <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-        {storageText(isDesktop, keptAfterRestart)} These buttons act at once.
+        {storageText(isDesktop, keptAfterRestart)}
+        {untilClose &&
+          hasUnboundAccount &&
+          ' Only the token without a server stays saved.'}{' '}
+        These buttons act at once.
       </Typography>
       <Typography
         role="status"
@@ -401,7 +408,12 @@ function GitAccounts({ isDesktop }: { isDesktop: boolean }) {
           onClose={() => setTask(undefined)}
           onSaved={(origin) => {
             setTask(undefined);
-            setMessage(`The token is saved for ${origin}.`);
+            const isBound = task.kind === 'bind';
+            setMessage(
+              untilClose
+                ? `The token is used for ${origin} until the app closes.${isBound ? ' It also stays saved without a server.' : ''}`
+                : `The token is saved for ${origin}.`,
+            );
           }}
         />
       )}

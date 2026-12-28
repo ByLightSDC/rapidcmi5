@@ -147,7 +147,8 @@ function createDesktop() {
     }),
     bindGitAccount: jest.fn(async (origin: string) => {
       put({ ...account, origin });
-      data.hasOld = false;
+      // Without secure storage, the token of an earlier version stays as it is.
+      data.hasOld = !data.keptAfterRestart;
       return saved();
     }),
     removeGitAccount: jest.fn(async (origin: string | null) => {
@@ -677,15 +678,47 @@ describe('a Git account on the desktop', () => {
     const { data } = createDesktop();
     Object.assign(data, { hasOld: true, keptAfterRestart: false });
     await start();
-    expect(
-      screen.getByText(/The server you choose is used until the app closes/),
-    ).toBeInTheDocument();
+    const original =
+      'A token of an earlier version stays saved without a server. The server you choose for it is used until the app closes.';
+    expect(screen.getByText(original)).toBeInTheDocument();
     await press('Choose server');
     const dialog = screen.getByRole('dialog', { name: 'Choose server' });
     expect(dialog).toHaveTextContent(
       /no secure storage, so this server is used until the app closes\. The token stays saved as it is/,
     );
     expect(dialog).not.toHaveTextContent(/are gone/);
+
+    enter('Server address', 'https://git.example.com');
+    await press('Save');
+    await dialogGone('Choose server');
+    expect(
+      screen.getByText(
+        'The token is used for https://git.example.com until the app closes. It also stays saved without a server.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(original)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'A token is used for https://git.example.com until the app closes.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/token is saved for/)).toBeNull();
+    expect(screen.getByText(/are gone when the app closes/)).toHaveTextContent(
+      'Only the token without a server stays saved.',
+    );
+  });
+
+  it('is said to last until the app closes when it does', async () => {
+    createDesktop().data.keptAfterRestart = false;
+    await start();
+    await addAccount();
+    await dialogGone('Add Git account');
+    expect(
+      screen.getByText(
+        'The token is used for https://git.example.com until the app closes.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/stays saved/)).toBeNull();
   });
 });
 
