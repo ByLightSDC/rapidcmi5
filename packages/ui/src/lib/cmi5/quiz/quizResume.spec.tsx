@@ -179,11 +179,6 @@ describe('a quiz that is opened again partway through', () => {
         match(1, 'Lake Balaton');
       },
     ],
-    [
-      'a partial match',
-      question('Match', QuestionResponse.Matching, { matching }),
-      () => match(1, 'Lake Balaton'),
-    ],
   ])('counts %s as it did before', async (_name, first, answer) => {
     const learner = learnerWith(first, plain('Second lake?'));
     await learner.launch();
@@ -197,6 +192,24 @@ describe('a quiz that is opened again partway through', () => {
     type('Como');
     expect(left()).toBe('none left');
     expect(canSubmit()).toBe(true);
+  });
+
+  it('counts a partial match as not answered', async () => {
+    const learner = learnerWith(
+      question('Match', QuestionResponse.Matching, { matching }),
+      plain('Second lake?'),
+    );
+    await learner.launch();
+    match(1, 'Lake Balaton');
+    next();
+    expect(left()).toBe('2 left to answer');
+
+    await learner.launch();
+    expect(place()).toBe('Q 2 / 2');
+    expect(left()).toBe('2 left to answer');
+    type('Como');
+    expect(left()).toBe('1 left to answer');
+    expect(canSubmit()).toBe(false);
   });
 
   it('still counts and names the questions without an answer', async () => {
@@ -773,7 +786,10 @@ describe('each type of question, partly answered', () => {
         currentQuestion: 2,
         answers: record as QuizState['answers'],
       });
-      const unanswered = shown.filter((text) => !/\w/.test(text)).length;
+      // The rows of a match are joined by a bar, and each of them needs an answer.
+      const unanswered = shown.filter((text) =>
+        text.split('|').includes(''),
+      ).length;
       // The second visit reads what the first one stored when it was left unchanged.
       for (let visit = 0; visit < 2; visit += 1) {
         await earlier.launch();
