@@ -692,6 +692,105 @@ export async function commitStaged(
   await clearMergeNotes(project);
 }
 
+/** The files that are not staged since a merge found conflicts in them. */
+async function findUnmerged(project: PullProject): Promise<string[]> {
+  const { git, fs, dir, gitdir } = project;
+  const index = `${gitdir}/index`;
+  if (!(await lstatIfThere(fs, index))) return [];
+  // Git takes an index that it cannot read for an empty one.
+  await fs.promises.readFile(index, { encoding: 'utf8' });
+  try {
+    // This writes nothing. It is refused with the files that are not staged.
+    await git.commit({
+      fs,
+      dir,
+      gitdir,
+      author: { name: 'Check', email: '' },
+      message: 'Check',
+      ref: 'HEAD',
+      parent: [],
+      tree: emptyTree,
+      dryRun: true,
+      noUpdateBranch: true,
+    });
+    return [];
+  } catch (error) {
+    if (!(error instanceof git.Errors.UnmergedPathsError)) throw error;
+    return error.data.filepaths;
+  }
+}
+
+/**
+ * Shows each file that waits for the author after a merge as not staged. Git
+ * compares it with one of the versions that were merged, so a file that the
+ * author put back to that version would look settled and leave the list.
+ */
+export async function markUnmerged(
+  project: PullProject,
+  rows: StatusRow[],
+): Promise<StatusRow[]> {
+  const unmerged = new Set(await findUnmerged(project));
+  return rows.map((row) => {
+    const [file, head, disk, index] = row;
+    return unmerged.has(file) && disk === index ? [file, head, disk, 3] : row;
+  });
+}
+
+type FileStatus = Awaited<ReturnType<typeof Git.status>>;
+
+/** Does the same for the status of one file, where a star means not staged. */
+export async function markUnmergedFile(
+  project: PullProject,
+  file: string,
+  status: FileStatus,
+): Promise<FileStatus> {
+  const isSettled =
+    status === 'unmodified' || status === 'modified' || status === 'added';
+  if (!isSettled || !(await findUnmerged(project)).includes(file))
+    return status;
+  return `*${status}`;
+}
+
+/**
+ * The files that an open merge cannot be finished with. The commit holds the
+ * staged files, so it would leave out what the author changed after staging
+ * them. A file that Git does not know can stay.
+ * @param readStatus Compares files of the last commit, the disk and the index.
+ */
+async function findUnresolved(
+  project: PullProject,
+  readStatus: () => Promise<StatusRow[]>,
+): Promise<string[]> {
+  const files = (await readStatus())
+    .filter(([, head, disk, index]) => (head || index) && disk !== index)
+    .map(([file]) => file);
+  // One of these can look like it did before both changes.
+  return [...new Set([...files, ...(await findUnmerged(project))])];
+}
+
+/**
+ * The files that an open merge waits for. A pull that could not note its merge
+ * leaves files with conflicts too, so those are found without the note.
+ * @param readStatus Compares files of the last commit, the disk and the index.
+ */
+export async function findConflicts(
+  project: PullProject,
+  readStatus: () => Promise<StatusRow[]>,
+): Promise<string[]> {
+  const files = (await readOpenMerge(project)).length
+    ? await findUnresolved(project, readStatus)
+    : await findUnmerged(project);
+  if (!files.length) return files;
+  // The list of changes hides a file that is neither in the last commit nor on
+  // the disk, and the next commit leaves it out, so nothing waits for it.
+  const gone = new Set(
+    (await readStatus())
+      .filter(([, head, disk]) => !head && !disk)
+      .map(([file]) => file),
+  );
+  return files.filter((file) => !gone.has(file));
+}
+
 /** Commits an open merge with the commits that were merged as its parents. */
 export async function finishMerge(
   project: PullProject,
@@ -715,11 +814,7 @@ export async function finishMerge(
     const older = await lstatIfThere(fs, oldMarker(gitdir));
     return { status: 'refused', reason: older ? 'olderMerge' : 'noMerge' };
   }
-  // The commit holds the staged files, so it would leave out what the author
-  // changed after staging them. A file that Git does not know can stay.
-  const files = (await readStatus())
-    .filter(([, head, disk, index]) => (head || index) && disk !== index)
-    .map(([file]) => file);
+  const files = await findUnresolved(project, readStatus);
   if (files.length) return { status: 'refused', reason: 'unresolved', files };
   try {
     await git.commit({

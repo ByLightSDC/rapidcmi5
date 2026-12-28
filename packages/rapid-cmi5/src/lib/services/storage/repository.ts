@@ -21,7 +21,9 @@ export const getRepoPath = (r: RepoAccessObject) =>
 
 export interface Course {
   basePath: string;
-  courseData: CourseData | null;
+  /** The file of the course is there, but cannot be read. */
+  isUnreadable?: boolean;
+  courseData?: CourseData | null;
 }
 export interface FileState {
   directoryTree: INode<IFlatMetadata>[];
