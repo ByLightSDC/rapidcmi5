@@ -183,6 +183,8 @@ async function openSaveDialog() {
   const button = await screen.findByRole('button', { name: 'Save Files' });
   await waitFor(() => expect(button).toHaveProperty('disabled', false));
   await click(button);
+  // Another dialog is open while the app reads where the project goes.
+  await screen.findByRole('textbox', { name: 'Commit Message' });
   return screen.findByRole('dialog');
 }
 
