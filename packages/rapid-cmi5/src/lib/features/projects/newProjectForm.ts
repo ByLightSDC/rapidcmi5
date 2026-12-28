@@ -1,5 +1,6 @@
 import {
   DESCRIPTION_BASE,
+  EMAIL_BASE,
   NAME_BASE,
   STARTS_WITH_HTTPS_GROUP,
 } from '@rapid-cmi5/ui';
@@ -94,6 +95,13 @@ export function optionalNameProblem(value: string): string | undefined {
     : 'Use one line of text without tabs.';
 }
 
+/** Checks the form of an email address. An empty one is not judged here. */
+export function emailProblem(email: string): string | undefined {
+  return !email || EMAIL_BASE.regex.test(email)
+    ? undefined
+    : 'Enter an email address such as name@example.com.';
+}
+
 function descriptionProblem(value: string): string | undefined {
   return value.trim().length > DESCRIPTION_BASE.maxCount
     ? `Use at most ${DESCRIPTION_BASE.maxCount} characters.`
@@ -147,11 +155,17 @@ function remoteUrlProblem(
 /** Returns every message the form has to show for these values. */
 export function newProjectProblems(
   values: NewProjectValues,
-  checks: NewProjectChecks,
+  checks: NewProjectChecks & {
+    /** Refuses an empty author while the first commit does not ask for one yet. */
+    requireCommitAuthor?: boolean;
+  },
 ): NewProjectProblems {
   const isBlank = values.start === 'blank';
   const user = values.remoteUser.trim();
   const { remotePassword } = values;
+  const authorName = values.authorName.trim();
+  const authorEmail = values.authorEmail.trim();
+  const { requireCommitAuthor } = checks;
   const all: NewProjectProblems = {
     name: projectNameProblem(values.name, checks.takenNames),
     packageFile:
@@ -167,8 +181,15 @@ export function newProjectProblems(
     branch: values.branch.trim()
       ? checks.branchProblem(values.branch.trim())
       : 'Enter a branch name.',
-    authorName: optionalNameProblem(values.authorName),
-    authorEmail: optionalNameProblem(values.authorEmail),
+    authorName:
+      requireCommitAuthor && !authorName
+        ? 'Enter your name.'
+        : optionalNameProblem(authorName),
+    authorEmail: !requireCommitAuthor
+      ? optionalNameProblem(authorEmail)
+      : authorEmail
+        ? emailProblem(authorEmail)
+        : 'Enter your email.',
     remoteUrl: remoteUrlProblem(values, checks),
     remoteUser: remotePassword && !user ? 'Enter a user name.' : undefined,
     remotePassword:

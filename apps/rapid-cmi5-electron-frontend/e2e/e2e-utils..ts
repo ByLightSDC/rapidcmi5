@@ -259,7 +259,9 @@ export const createCourse = async (
   const submitButton = window.getByTestId('submit-button');
   await expect(submitButton).toBeEnabled();
   await submitButton.click();
-  await waitForModalToClose(window);
+  // The dialog stays open until the new course is written and staged, which
+  // can take more than five seconds on a busy machine.
+  await expect(modal).toBeHidden({ timeout: 30_000 });
 
   // The Course Directory lists the new course. Its selected value is not read
   // here, because it stays blank after a course is made in a new project. The
