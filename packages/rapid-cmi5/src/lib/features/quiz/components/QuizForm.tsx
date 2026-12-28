@@ -158,8 +158,8 @@ export const QuizForm = ({
     const element = form.current;
     if (!element) return;
     // The slide acts on keys while the focus is in this form. Enter splits a
-    // paragraph, also from a button, and Tab indents it. The slide listens on
-    // an element around the form, below React.
+    // paragraph, also from a button. The slide listens on an element around
+    // the form, below React, and it leaves Tab to the browser there.
     const keepKey = (event: KeyboardEvent) => {
       const { target, key } = event;
       if (!(target instanceof HTMLElement)) return;
@@ -167,6 +167,7 @@ export const QuizForm = ({
       // The slide does Undo and Redo for the form. It ignores characters, and
       // the number field checks them.
       if (isShortcut ? /^[yz]$/i.test(key) : key.length === 1) return;
+      if (key === 'Tab') return;
       const isSelect = target.getAttribute('role') === 'combobox';
       // The arrows open a select and do nothing in the slide.
       if (isSelect && !isShortcut && /^Arrow(Up|Down)$/.test(key)) return;

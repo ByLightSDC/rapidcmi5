@@ -127,6 +127,7 @@ import { linkDialogPlugin } from '../plugins/link-dialog';
 import { draggableBlockPlugin } from '../plugins/draggable-block';
 import { gutterClickPlugin } from '../plugins/gutter-click/GutterClickPlugin';
 import { slideFocusPlugin } from '../plugins/slide-focus/slideFocusPlugin';
+import { blockTabPlugin } from '../plugins/slide-focus/blockTabPlugin';
 import { ScenarioContent } from '@rapid-cmi5/cmi5-build-common';
 
 /** Every edit of an author begins with one of these events. */
@@ -532,6 +533,7 @@ function SlideEditor() {
       thematicBreakPlugin(),
       gutterClickPlugin(),
       slideFocusPlugin(),
+      blockTabPlugin(),
       headingsPlugin({ topOffset: 112 }),
     ];
 
