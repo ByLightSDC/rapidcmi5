@@ -177,15 +177,15 @@ async function prepareCodex(): Promise<ToolAccess> {
 const builder = new cmi5Builder();
 let fsHandler: ElectronFsHandler | null = null;
 
-/** Tells the author about the disk of the projects, while the app goes on. */
-function showDiskWarning(message: string) {
+/** Tells the author about a problem, while the app goes on. */
+function showWarning(title: string, message: string) {
   dialog
-    .showMessageBox(App.mainWindow, {
-      type: 'warning',
-      title: 'The disk of your projects',
-      message,
-    })
+    .showMessageBox(App.mainWindow, { type: 'warning', title, message })
     .catch((error) => console.error(`Could not show: ${message}`, error));
+}
+
+function showDiskWarning(message: string) {
+  showWarning('The disk of your projects', message);
 }
 
 /** Asks the author whether to open a project that another RapidCMI5 has open. */
@@ -801,7 +801,14 @@ ipcMain.handle('userSettingsApi:loginSSO', (_e, byItself: unknown) =>
 
 ipcMain.handle('userSettingsApi:renewSSO', () => renewSignIn());
 
-ipcMain.handle('userSettingsApi:logoutSSO', () => signOut());
+ipcMain.handle('userSettingsApi:logoutSSO', () =>
+  signOut(() =>
+    showWarning(
+      'Sign out',
+      'You are signed out, but the app could not save this. It may sign you in again the next time it starts.',
+    ),
+  ),
+);
 
 ipcMain.handle('userSettingsApi:getGitAccounts', () => readGitAccounts());
 

@@ -36,6 +36,7 @@ interface FakeWindow extends EventEmitter {
   close: () => void;
 }
 const mockWindows: FakeWindow[] = [];
+const mockWarn = jest.fn();
 
 jest.mock('electron', () => {
   const { EventEmitter: Emitter } =
@@ -61,7 +62,10 @@ jest.mock('electron', () => {
       whenReady: () => new Promise(() => undefined),
     },
     BrowserWindow,
-    dialog: {},
+    dialog: {
+      showMessageBox: async (_window: unknown, options: { message: string }) =>
+        mockWarn(options.message),
+    },
     nativeTheme: { shouldUseDarkColors: false },
     shell: {},
     safeStorage: {
@@ -189,6 +193,7 @@ beforeEach(async () => {
     locks: true,
   });
   Object.values(mockServer).forEach((mock) => mock.mockReset());
+  mockWarn.mockReset();
   log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
   jest.spyOn(console, 'warn').mockImplementation(() => undefined);
   await launch();
@@ -649,18 +654,20 @@ describe('signing in and out', () => {
     put({ refreshToken: locked('old-renew') });
     mockServer.revoke.mockRejectedValue(new Error('No answer'));
     await call('logoutSSO');
-    expect(stored()).toMatchObject({ signedOut: true, refreshToken: null });
+    expect(stored()).toMatchObject({
+      isSignedOut: true,
+      refreshToken: null,
+    });
     expect(log).toHaveBeenCalled();
   });
 
-  test('reports a sign out that cannot be stored', async () => {
+  test('says when a sign out cannot be stored, and stays signed out while the app runs', async () => {
     refuseWrites();
-    await expect(call('logoutSSO')).rejects.toThrow('EACCES');
-  });
-
-  test('stays signed out while the app runs when that cannot be stored', async () => {
-    refuseWrites();
-    await expect(call('logoutSSO')).rejects.toThrow('EACCES');
+    await call('logoutSSO');
+    expect(mockWarn).toHaveBeenCalledTimes(1);
+    expect(mockWarn).toHaveBeenCalledWith(
+      expect.stringContaining('It may sign you in again the next time'),
+    );
     expect(await call('loginSSO', true)).toBeNull();
     expect(mockWindows).toHaveLength(0);
   });
