@@ -114,7 +114,12 @@ jobs:
         run: npm ci
 
       - name: Test packages
+        id: test-packages
         run: npx nx run-many --target=test --projects=packages/* --parallel=3
+
+      - name: Name the failed tests
+        if: failure() && steps.test-packages.outcome == 'failure'
+        run: node scripts/ci/list-failed-tests.mjs
 
       - name: Build packages
         run: npx nx run-many --target=build --projects=packages/* --parallel=3

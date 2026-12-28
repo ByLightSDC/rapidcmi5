@@ -155,12 +155,18 @@ jobs:
             nx-test-${{ runner.os }}-
 
       - name: Test (affected)
+        id: test-affected
         if: github.event_name == 'pull_request'
         run: npx nx affected --target=test --base=origin/${{ github.base_ref }} --head=HEAD --parallel=3 --coverage
 
       - name: Test (all)
+        id: test-all
         if: github.event_name != 'pull_request'
         run: npx nx run-many --target=test --all --parallel=3 --coverage
+
+      - name: Name the failed tests
+        if: failure() && (steps.test-affected.outcome == 'failure' || steps.test-all.outcome == 'failure')
+        run: node scripts/ci/list-failed-tests.mjs
 
   build:
     name: Build
@@ -318,8 +324,10 @@ jobs:
             dist/.playwright/apps/rapid-cmi5-electron-frontend/test-output
           retention-days: 7
 
+  # The editor smoke specs are split by file across two runners, so that the suite
+  # has room to grow within the time limit of the job.
   e2e-smoke:
-    name: Editor smoke test
+    name: Editor smoke test (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
     # A push to a release branch tests the merged result. It also saves the installed
     # packages where every pull request into that branch can restore them, because a
     # cache saved by a pull request is visible to that pull request only.
@@ -328,6 +336,13 @@ jobs:
     # is what ubuntu-latest now means.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      # Every shard runs to the end, so one red shard does not hide the other.
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    env:
+      SHARD_OUTPUT: dist/.playwright/smoke/shard-${{ matrix.shard }}
     steps:
       - &smoke-checkout
         uses: actions/checkout@v4
@@ -368,19 +383,25 @@ jobs:
         name: Install Chromium
         run: npx playwright install --only-shell chromium
 
+      # The config is not fully parallel, so Playwright gives each shard whole files.
+      # Each shard writes its report and results to its own folder.
       - name: Run the editor smoke suite
         env:
           SMOKE_SUITE: editor
-        run: npm run test:e2e:smoke
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ env.SHARD_OUTPUT }}/report
+        run: >-
+          npm run test:e2e:smoke --
+          --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+          --output=${{ env.SHARD_OUTPUT }}/results
 
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: editor-smoke-report
+          name: editor-smoke-report-shard-${{ matrix.shard }}
           path: |
-            dist/.playwright/smoke/report
-            dist/.playwright/smoke/results
+            ${{ env.SHARD_OUTPUT }}/report
+            ${{ env.SHARD_OUTPUT }}/results
           retention-days: 7
 
   # The known-bug specs grow with every batch, so they are split by file across

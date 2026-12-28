@@ -36,7 +36,7 @@ export type MultiSelectButtonProps = {
 /**
  * Multiselect Button launches selection view, displays selected values from cache,  and applies selection to form field
  * @param {string} [buttonText = 'Select'] Button label
- * @param {string} [id='select-multiple'] Id for button (e.g. to make unique within an array of items)
+ * @param {string} [id] The button has no id unless this is set (e.g. to make it unique within an array of items).
  * @param {boolean} [isKeyValue = false] Whether form field data is formatted in key value paairs
  * @param {UseFormReturn} formMethods React Hook form methods
  * @param {string} modalId Unique Modal Identifier
@@ -48,7 +48,7 @@ export type MultiSelectButtonProps = {
 export function MultiSelectButton({
   buttonText = 'Select',
   fieldName = 'xxx',
-  id = 'select-multiple',
+  id,
   isKeyValue = false,
   isModal = false,
   arrayMethods,
@@ -218,6 +218,7 @@ export function MultiSelectButton({
         <ButtonModalMinorUi
           aria-label="Select Multiple"
           id={id}
+          data-testid={id ?? 'select-multiple'}
           size="small"
           disabled={isDisabled}
           startIcon={<TouchAppIcon />}
@@ -233,6 +234,7 @@ export function MultiSelectButton({
         <ButtonMinorUi
           aria-label="Select Multiple"
           id={id}
+          data-testid={id ?? 'select-multiple'}
           disabled={isDisabled}
           startIcon={<TouchAppIcon />}
           onClick={(event) => {

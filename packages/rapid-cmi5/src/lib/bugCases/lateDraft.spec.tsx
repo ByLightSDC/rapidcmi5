@@ -461,11 +461,11 @@ describe('a scenario edit that waits for its autosave', () => {
   const sameText = `Same start\n\n${scenario('Lab one')}`;
 
   describe.each([
-    ['the same text', sameText, true],
-    ['other text', `Other start\n\n${scenario('Lab one')}`, false],
+    ['the same text', sameText],
+    ['other text', `Other start\n\n${scenario('Lab one')}`],
   ])(
     'when the author opens another lesson whose slide has %s',
-    (_name, labText, isSame) => {
+    (_name, labText) => {
       let shownIds: string[];
 
       beforeEach(async () => {
@@ -482,14 +482,9 @@ describe('a scenario edit that waits for its autosave', () => {
         shownIds = shownClassIds();
       });
 
-      const showsOwnScenario = () => expect(shownIds).toEqual([]);
-      if (isSame) {
-        // The form of the lesson that was left stays open with the edit, so
-        // the author sees it as the scenario of the other lesson.
-        it.failing('shows the scenario saved in that lesson', showsOwnScenario);
-      } else {
-        it('shows the scenario saved in that lesson', showsOwnScenario);
-      }
+      it('shows the scenario saved in that lesson', () => {
+        expect(shownIds).toEqual([]);
+      });
 
       describe('after the autosave delay and a save', () => {
         let labClassId: unknown;
@@ -504,17 +499,9 @@ describe('a scenario edit that waits for its autosave', () => {
           introClassId = readScenario('intro', 'one').defaultClassId;
         });
 
-        const keepsOwnClass = () => expect(labClassId).toBeUndefined();
-        if (isSame) {
-          // The edit made in the first lesson is saved into the slide of the
-          // other lesson, because the form that holds it was never closed.
-          it.failing(
-            'leaves the slide of that lesson as it was',
-            keepsOwnClass,
-          );
-        } else {
-          it('leaves the slide of that lesson as it was', keepsOwnClass);
-        }
+        it('leaves the slide of that lesson as it was', () => {
+          expect(labClassId).toBeUndefined();
+        });
 
         // The edit made just before the author left the lesson is lost.
         it.failing('keeps the edit in the slide that was left', () => {
@@ -588,14 +575,8 @@ describe.each([
       thirdFiles = fileNames('intro', 'three');
     });
 
-    const keepsBothFiles = () =>
+    it('keeps both files in the last slide', () => {
       expect(thirdFiles).toEqual(['Worksheet', 'Answers']);
-    if (isSame) {
-      // The removal made on the first slide is saved into the third slide,
-      // because the form that holds it stays open on equal text.
-      it.failing('keeps both files in the last slide', keepsBothFiles);
-    } else {
-      it('keeps both files in the last slide', keepsBothFiles);
-    }
+    });
   },
 );

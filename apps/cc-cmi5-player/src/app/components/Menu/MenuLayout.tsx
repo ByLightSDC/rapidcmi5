@@ -21,6 +21,7 @@ import {
   maxSlideWidth$,
   ApiProviders,
 } from '@rapid-cmi5/ui';
+import { SaveStatusAboveList } from '../SaveStatus';
 import LessonToolbar from './LessonToolbar';
 import SkipLink from './SkipLink';
 import { cmi5Instance } from '../../session/cmi5';
@@ -123,6 +124,7 @@ export default function MenuLayout() {
         anchor="left"
         open={isMenuDrawerOpen}
       >
+        <SaveStatusAboveList />
         <div role="navigation" aria-label="Slides">
           <TabPanel />
         </div>

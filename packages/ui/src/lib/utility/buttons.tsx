@@ -159,7 +159,6 @@ export function ButtonInfoField({
         </ButtonIcon>
       </div>
       <Popper
-        id="info-field-alert"
         open={isAlert}
         anchorEl={anchorEl}
         placement={popperPlacement}
@@ -252,7 +251,6 @@ export function ButtonMainUi(props: BrandedButtonProps) {
 
   return (
     <StyledButton
-      id={props?.id ?? 'main-button'}
       data-testid={props?.id ?? 'main-button'}
       role="button"
       type="button"
@@ -310,7 +308,6 @@ export function ButtonMinorUi(props: BrandedButtonProps) {
         <ButtonTooltip title={tooltip}>
           <span>
             <StyledButton
-              id={props?.id ?? 'minor-button'}
               data-testid={props?.id ?? 'minor-button'}
               role="button"
               type="button"
@@ -344,7 +341,6 @@ export function ButtonMinorUi(props: BrandedButtonProps) {
         </ButtonTooltip>
       ) : (
         <StyledButton
-          id={props?.id ?? 'minor-button'}
           data-testid={props?.id ?? 'minor-button'}
           role="button"
           type="button"
@@ -400,7 +396,6 @@ export function ButtonAlertUi({
 
   return (
     <Button
-      id={props?.id ?? 'modal-main-button'}
       data-testid={props?.id ?? 'modal-main-button'}
       role="button"
       type="button"
@@ -427,7 +422,6 @@ export function ButtonAlertUi({
 export function ButtonChipUi(props: BrandedChipProps) {
   return (
     <StyledChip
-      id={props?.id ?? 'chip-button'}
       data-testid={props?.id ?? 'chip-button'}
       role="button"
       variant="outlined"
@@ -449,7 +443,6 @@ export function ButtonChipUi(props: BrandedChipProps) {
 export function ButtonLoadingUi(props: BrandedButtonProps) {
   return (
     <StyledLoadingButton
-      id={props?.id ?? 'loading-button'}
       data-testid={props?.id ?? 'loading-button'}
       type={props?.type || 'submit'}
       disableElevation
@@ -518,7 +511,6 @@ export function ButtonSelectUi(props: BrandedButtonProps) {
 
   return (
     <StyledButton
-      id={props?.id ?? 'main-button'}
       data-testid={props?.id ?? 'main-button'}
       role="button"
       type="button"
@@ -785,7 +777,6 @@ export function ButtonOptions({
           MenuListProps={{
             'aria-labelledby': 'options-button',
           }}
-          id="options-menu"
           open={open}
           anchorEl={anchorEl}
           onClose={handleClose}
@@ -819,7 +810,6 @@ export function ButtonOptions({
               margin: '0px',
             },
           }}
-          id="options-menu"
           open={open}
           anchorEl={anchorEl}
           onClose={handleClose}
