@@ -202,6 +202,8 @@ export const userSettingsApi = {
   removeGitAccount: (origin: string | null) =>
     ipcRenderer.invoke('userSettingsApi:removeGitAccount', origin),
   listCerts: () => ipcRenderer.invoke('userSettingsApi:listCerts'),
+  readCert: (filename: string, contents: string) =>
+    ipcRenderer.invoke('userSettingsApi:readCert', filename, contents),
   addCert: (filename: string, contents: string) =>
     ipcRenderer.invoke('userSettingsApi:addCert', filename, contents),
   removeCert: (id: string) =>

@@ -105,7 +105,10 @@ test('cfg.json can be opened again after a failed read, and keeps its change', a
   page,
 }) => {
   await app.evaluate(({ ipcMain }) => {
-    let content = JSON.stringify({ theme: 'plain' });
+    let content = JSON.stringify({
+      colour: 'plain',
+      locations: [{ name: 'default', url: '*', config: {} }],
+    });
     let reads = 0;
     ipcMain.removeHandler('fs:readPlayerConfig');
     ipcMain.handle('fs:readPlayerConfig', () => {
@@ -114,8 +117,8 @@ test('cfg.json can be opened again after a failed read, and keeps its change', a
       return JSON.parse(content);
     });
     ipcMain.removeHandler('fs:writePlayerConfig');
-    ipcMain.handle('fs:writePlayerConfig', (_event, _call, config) => {
-      content = JSON.stringify(config);
+    ipcMain.handle('fs:writePlayerConfig', (_event, _call, text: string) => {
+      content = text;
     });
   });
   await openSettingsItem(page, 'Edit cfg.json');
@@ -129,7 +132,7 @@ test('cfg.json can be opened again after a failed read, and keeps its change', a
   await edit.press('Enter');
   const text = page.getByRole('dialog').getByRole('textbox', { name: /JSON/ });
   await expect(text).toHaveValue(/plain/);
-  await text.fill('{"theme":"bright"}');
+  await text.fill((await text.inputValue()).replace('plain', 'bright'));
   const answer = (name: string) =>
     page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
   await answer('Save');

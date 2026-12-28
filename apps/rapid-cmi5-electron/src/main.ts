@@ -32,6 +32,7 @@ import { productTokens } from '@rapid-cmi5/ui/tokens';
 import {
   applyCustomCerts,
   listCerts,
+  readCert,
   addCert,
   removeCert,
 } from './app/api/userSettings/certManager';
@@ -841,19 +842,18 @@ ipcMain.handle('userSettingsApi:listCerts', () => {
 });
 
 ipcMain.handle(
-  'userSettingsApi:addCert',
-  (_e, filename: string, contents: string) => {
-    const cert = addCert(filename, contents);
-    // Re-apply so the new cert is trusted immediately
-    applyCustomCerts();
-    return cert;
-  },
+  'userSettingsApi:readCert',
+  (_e, filename: string, contents: string) => readCert(filename, contents),
 );
 
-ipcMain.handle('userSettingsApi:removeCert', (_e, id: string) => {
-  removeCert(id);
-  applyCustomCerts();
-});
+ipcMain.handle(
+  'userSettingsApi:addCert',
+  (_e, filename: string, contents: string) => addCert(filename, contents),
+);
+
+ipcMain.handle('userSettingsApi:removeCert', (_e, id: string) =>
+  removeCert(id),
+);
 
 // Handle frontend API calls to not deal with CORS errors due to electron running on localhost
 // This should likely be solved in keycloak, but to deal with servers where we do not control keycloak

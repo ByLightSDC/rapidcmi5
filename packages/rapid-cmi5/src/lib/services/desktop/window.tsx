@@ -8,6 +8,7 @@ import {
   SaveSSOResult,
   SSOConfig,
   TokenResponse,
+  CertIdentity,
   CertInfo,
   DirMeta,
 } from '@rapid-cmi5/cmi5-build-common';
@@ -64,6 +65,8 @@ export interface UserSettingsApi {
   getGitUserConfig: () => Promise<GitUserConfig | null>;
   setGitUserConfig: (config: GitUserConfig) => Promise<GitUserConfig>;
   listCerts: () => Promise<CertInfo[]>;
+  /** Tells what a file holds, or fails with the reason why it cannot be added. */
+  readCert: (filename: string, contents: string) => Promise<CertIdentity[]>;
   addCert: (filename: string, contents: string) => Promise<CertInfo>;
   removeCert: (id: string) => Promise<void>;
 }
@@ -271,7 +274,7 @@ export interface fsApi {
   /** Shows a project's folder in the computer's file manager. */
   showProjectInFolder: (id: string) => Promise<void>;
   readPlayerConfig: () => Promise<Record<string, unknown>>;
-  writePlayerConfig: (content: string) => void;
+  writePlayerConfig: (content: string) => Promise<void>;
 }
 
 declare global {

@@ -12,6 +12,7 @@ import {
   checkGitAccount,
   serverOf,
   signInAddresses,
+  type CertInfo,
   type GitAccount,
   type GitUserConfig,
   type SavedGitAccounts,
@@ -20,13 +21,6 @@ import {
 } from '@rapid-cmi5/cmi5-build-common';
 import { forgetTypedAccountFor } from '@rapid-cmi5/react-editor';
 import { config } from '@rapid-cmi5/ui';
-
-export interface CertInfo {
-  id: string;
-  filename: string;
-  addedAt: string;
-  subject?: string;
-}
 
 /** A setting that is read on its own, so that one failure hides no other. */
 export type SettingName = 'gitUser' | 'gitAccounts' | 'ssoConfig' | 'certs';
