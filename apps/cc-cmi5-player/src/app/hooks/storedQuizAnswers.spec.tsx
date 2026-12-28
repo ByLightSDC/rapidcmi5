@@ -107,7 +107,7 @@ function createLms() {
     holdsWrites: false,
     /** Stores each write and never answers it. */
     losesReplies: false,
-    held: [] as (() => void)[],
+    held: [] as { id: string; body: string; goOn: () => void }[],
     /** Answers the reads of one document in another way than the rest. */
     replies,
     fetch: async (input: unknown, init: RequestInit = {}) => {
@@ -123,7 +123,7 @@ function createLms() {
         if (lms.refusesWrites(id)) return respond(503);
         if (lms.holdsWrites) {
           await new Promise<void>((resolve) => {
-            lms.held.push(resolve);
+            lms.held.push({ id, body: String(init.body), goOn: resolve });
           });
         }
         writes.push(id);
@@ -460,7 +460,7 @@ describe('the stored answers of a quiz', () => {
     await show([three]);
     await type('Orta');
     await step('on');
-    for (const goOn of lms.held) goOn();
+    for (const { goOn } of lms.held) goOn();
     await clock.settle();
     expect(stored('three')).toEqual({ answers: ['Orta', null, null] });
     expect(lms.documents.get(placeOf('three'))).toEqual({ currentQuestion: 1 });
@@ -516,26 +516,31 @@ describe('the stored answers of a quiz', () => {
     expect(lms.documents.get(placeOf('three'))).toEqual({ currentQuestion: 1 });
   });
 
+  /** Lets the last write go on that is held for this document and has this text. */
+  const letGo = async (id: string, text = '') => {
+    const index = lms.held.findLastIndex(
+      (write) => write.id === id && write.body.includes(text),
+    );
+    lms.held.splice(index, 1)[0].goOn();
+    await clock.settle();
+  };
+
   /**
-   * The learner answers and leaves, comes back, answers again and leaves. The first
-   * save ends last. In the end the quiz is opened once more and left unchanged.
+   * The quiz saves an answer after five seconds, then the learner changes it and
+   * leaves. The older answer is stored last, and the newer save ends last.
    */
   const crossSaves = async () => {
-    await show([three]);
-    await type('Como');
     lms.holdsWrites = true;
-    await show(null);
-    lms.holdsWrites = false;
-    await show([three]);
+    await type('Como');
+    await clock.advance(5_000);
     await type('Orta');
     await show(null);
-    for (const goOn of lms.held) goOn();
-    await clock.settle();
+    await letGo(answersOf('three'), 'Orta');
+    await letGo(answersOf('three'), 'Como');
+    await letGo(placeOf('three'));
+    await letGo(placeOf('three'));
+    lms.holdsWrites = false;
     expect(stored('three')).toEqual({ answers: ['Como', null, null] });
-
-    await show([three]);
-    expect(fields()).toEqual(['Orta']);
-    await show(null);
   };
 
   it.each<[string, () => void]>([
@@ -552,30 +557,18 @@ describe('the stored answers of a quiz', () => {
     'are saved again by an unchanged quiz after two saves crossed when %s',
     async (_name, prepare) => {
       prepare();
+      await show([three]);
       await crossSaves();
+
+      await show([three]);
+      expect(fields()).toEqual(['Orta']);
+      await show(null);
       expect(stored('three')).toEqual({ answers: ['Orta', null, null] });
       expect(lms.documents.get(placeOf('three'))).toEqual({
         currentQuestion: 0,
       });
     },
   );
-
-  it('are all saved again by an unchanged quiz when two saves on the same page crossed', async () => {
-    await show([three]);
-    await type('Como');
-    lms.holdsWrites = true;
-    await clock.advance(5_000);
-    lms.holdsWrites = false;
-    await type('Orta');
-    await show(null);
-    for (const goOn of lms.held) goOn();
-    await clock.settle();
-    expect(stored('three')).toEqual({ answers: ['Como', null, null] });
-
-    await show([three]);
-    await show(null);
-    expect(stored('three')).toEqual({ answers: ['Orta', null, null] });
-  });
 
   it('open again when only the question number of a new answer was stored', async () => {
     keep([[2]], undefined, 'choices');
