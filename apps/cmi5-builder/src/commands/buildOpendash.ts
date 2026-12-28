@@ -43,8 +43,14 @@ export function registerBuildOpendash(program: Command): void {
         try {
           const fileContents = await fs.readFile(options.courseMeta, 'utf8');
           overrideData = YAML.parse(fileContents) as CourseMeta;
-        } catch {
-          throw new Error('Failed to load override file');
+        } catch (error) {
+          const reason =
+            error instanceof Error && 'code' in error
+              ? error.code
+              : 'Invalid YAML';
+          throw new Error(
+            `Failed to load override file "${options.courseMeta}": ${reason}`,
+          );
         }
       }
       const courseData = await buildCmi5(

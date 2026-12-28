@@ -59,3 +59,48 @@ it('keeps an existing course in place', async () => {
   expect(result.output).toContain('Course already exists');
   expect(result.output).not.toContain('Successfully uploaded course');
 });
+
+it('names the metadata file and the read error', async () => {
+  const result = await runUpload(() => lookup, 'metadata');
+  expect(result.code).toBe(1);
+  expect(result.output).toMatch(/sample\.yaml.*ENOENT/);
+});
+
+it('reports the transfer status', async () => {
+  const result = await runUpload((step) =>
+    step === 'lookup' ? lookup : { status: 413, body: {} },
+  );
+  expect(result.output).toContain('Course upload failed (HTTP 413)');
+});
+
+it.each(['busy', 'disconnect', 'running'])(
+  'waits for the completed job after %s',
+  async (kind) => {
+    let polls = 0;
+    const result = await runUpload((step) => {
+      if (step === 'lookup') return lookup;
+      if (step === 'transfer') return queued;
+      if (++polls > 8) return { status: 200, body: { state: 'completed' } };
+      if (kind === 'disconnect') return 'disconnect';
+      if (kind === 'busy') return { status: 502, body: {} };
+      return { status: 200, body: { state: 'active' } };
+    }, 'clock');
+    expect(result.code).toBe(0);
+    expect(result.output).toContain('Successfully uploaded course');
+  },
+);
+
+it('asks the author to check progress after ten minutes', async () => {
+  let polls = 0;
+  const result = await runUpload((step) => {
+    if (step === 'lookup') return lookup;
+    if (step === 'transfer') return queued;
+    polls++;
+    return { status: 200, body: { state: 'active' } };
+  }, 'clock');
+  expect(result.code).toBe(1);
+  expect(result.output).toMatch(
+    /may still finish.*check.*before trying again/i,
+  );
+  expect(polls).toBe(300);
+});

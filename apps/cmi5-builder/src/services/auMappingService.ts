@@ -15,6 +15,7 @@ import {
 } from '@rapid-cmi5/range-api-client';
 
 import path from 'path';
+import { httpFailure } from './httpFailure';
 
 type Scenario = { scenarioName?: string; scenarioUUID?: string };
 
@@ -100,15 +101,19 @@ export class AuMappingService {
           return;
         }
 
-        await this.resolveAuMapping(
-          auId,
-          scenarioUUID,
-          createAuMappingName(
-            courseData.courseTitle,
-            block.blockName,
-            au.auName,
-          ),
-        );
+        try {
+          await this.resolveAuMapping(
+            auId,
+            scenarioUUID,
+            createAuMappingName(
+              courseData.courseTitle,
+              block.blockName,
+              au.auName,
+            ),
+          );
+        } catch (error) {
+          throw httpFailure(`Could not map lesson ${au.auName}`, error);
+        }
       }
     }
   }
@@ -188,8 +193,7 @@ export class AuMappingService {
       if (isAxiosError(error) && error.response?.status === 404) {
         console.log('mapping does not exist');
       } else {
-        console.error('Could not get AU mapping');
-        return;
+        throw error;
       }
     }
 

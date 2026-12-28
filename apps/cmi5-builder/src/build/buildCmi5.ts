@@ -91,7 +91,9 @@ export async function buildCmi5(
   const folderStructure = await getFolderStructureBackend(
     inputPath,
     followLinks,
-    followLinks ? await createOutputLinkCheck(outputPath) : undefined,
+    followLinks
+      ? await createOutputLinkCheck(outputPath, inputPath)
+      : undefined,
   );
   let courseData;
   let included: Set<string> | undefined;
@@ -117,10 +119,14 @@ export async function buildCmi5(
       }
       distFolderName = recorded.folder;
       distFolderPath = inputPath;
-      const selected = courseFiles(
+      const selected = await courseFiles(
         folderStructure,
         distFolderName,
-        recorded.course,
+        {
+          ...recorded.course,
+          courseTheme: overrideData?.courseTheme ?? recorded.course.courseTheme,
+        },
+        inputPath,
       );
       included = selected.included;
       courseData = generateCourseJson(selected.inputs);
