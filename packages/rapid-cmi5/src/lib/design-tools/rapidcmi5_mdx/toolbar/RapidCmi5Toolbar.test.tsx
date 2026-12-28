@@ -87,7 +87,6 @@ jest.mock('@rapid-cmi5/ui', () => ({
   useHasFieldDrafts: () => mockCellHooks().useCellValue('drafts'),
   useCoursePresentation: () => ({ rc5Theme: undefined }),
   ButtonInfoField: () => null,
-  ViewExpander: ({ children }: { children: unknown }) => children,
 }));
 jest.mock('react-redux', () => ({ useSelector: () => '' }));
 jest.mock('@lexical/react/LexicalComposerContext', () => ({
@@ -110,17 +109,8 @@ jest.mock('./components/drawers', () => ({
   drawerMode$: 'drawerMode',
   blockShowSeq$: 'blockShowSeq',
 }));
-jest.mock('./components/InsertActivities', () => ({
-  InsertActivities: mockButton('Insert Activity'),
-}));
-jest.mock('./components/InsertAdmonitions', () => ({
-  InsertAdmonitions: mockButton('Insert Admonition'),
-}));
-jest.mock('./components/InsertMermaid', () => ({
-  InsertMermaid: mockButton('Insert Mermaid'),
-}));
-jest.mock('./components/InsertYoutube', () => ({
-  InsertYoutube: mockButton('Insert Youtube'),
+jest.mock('./components/InsertList', () => ({
+  InsertList: mockButton('Insert List'),
 }));
 
 jest.mock('../menu/SlideMenu', () => ({ SlideMenu: mockButton('Slides') }));
@@ -320,12 +310,12 @@ describe('RapidCmi5Toolbar', () => {
   it('closes an open Block Library while the import has failed', async () => {
     mockCells.set('drawerMode', 'block');
     render(<BlockLibraryDrawer />);
-    expect(button('Insert Image')).toBeTruthy();
+    expect(button('Insert List')).toBeTruthy();
 
     setImportError(importError);
     await waitFor(() => expect(screen.queryAllByRole('button')).toEqual([]));
 
     setImportError(null);
-    expect(button('Insert Image')).toBeTruthy();
+    expect(button('Insert List')).toBeTruthy();
   });
 });

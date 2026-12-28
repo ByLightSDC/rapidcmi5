@@ -70,7 +70,7 @@ async function openSlideInEditor(window: Page): Promise<void> {
   await content.press('Control+End');
 }
 
-/** Open Block Library > Activities and return the SCENARIO insert button */
+/** Open the Block Library and return its entry for a scenario */
 async function getInsertScenarioButton(window: Page): Promise<Locator> {
   const drawer = window.locator('#block-library');
   if (!(await drawer.isVisible())) {
@@ -79,10 +79,6 @@ async function getInsertScenarioButton(window: Page): Promise<Locator> {
   await expect(drawer).toBeVisible();
 
   const scenarioButton = drawer.getByTestId('insert-activity-scenario');
-  if (!(await scenarioButton.isVisible())) {
-    // A collapsed section adds an ellipsis to its title.
-    await drawer.getByText('Activities...', { exact: true }).click();
-  }
   await expect(scenarioButton).toBeVisible();
   return scenarioButton;
 }
@@ -234,8 +230,7 @@ test.describe('Scenario activity form', () => {
       // Individual / Class block a second scenario
       scenarioButton = await getInsertScenarioButton(window);
       await expect(scenarioButton).toBeDisabled();
-      await scenarioButton.hover({ force: true });
-      await expect(window.getByRole('tooltip')).toHaveText(
+      await expect(scenarioButton).toContainText(
         'This lesson already has a scenario',
       );
 

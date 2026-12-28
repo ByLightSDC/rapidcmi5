@@ -10,30 +10,16 @@ import type { LexicalEditor } from 'lexical';
 import { useCellValue, useCellValues } from '@mdxeditor/gurx';
 import type { BlockContent } from 'mdast';
 import { ContainerDirective } from 'mdast-util-directive';
-import {
-  convertMarkdownToMdast,
-  DEFAULT_STEPS,
-  ButtonMinorUi,
-} from '@rapid-cmi5/ui';
-import { useTheme } from '@mui/material';
+import { convertMarkdownToMdast, DEFAULT_STEPS } from '@rapid-cmi5/ui';
 
-/**
- * Icons
- */
-import AddIcon from '@mui/icons-material/Add';
 import InputIcon from '@mui/icons-material/Input';
 import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
 import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
 
-/**
- * A toolbar button component that inserts a stepper structure into the editor.
- * @component
- * @returns A button with a tooltip labeled "Insert Stepper" and a stepper icon.
- */
-export const InsertSteps = ({ isDrawer }: { isDrawer?: boolean }) => {
+/** Gives the action that inserts a stepper at the cursor. */
+export const useInsertSteps = () => {
   const editor = useCellValue(rootEditor$) as LexicalEditor | null;
   const [syntaxExtensions] = useCellValues(syntaxExtensions$);
-  const theme = useTheme();
   const selectionHelper = useSelectionHelper();
 
   /**
@@ -78,39 +64,18 @@ export const InsertSteps = ({ isDrawer }: { isDrawer?: boolean }) => {
     });
   };
 
-  return isDrawer ? (
-    <ButtonMinorUi
-      title="Insert Steps"
-      aria-label="insert-steps"
-      startIcon={
-        <>
-          <AddIcon
-            fontSize="large"
-            sx={{
-              color: theme.palette.primary.main,
-              fill: theme.palette.primary.main,
-            }}
-          />
-          <InputIcon
-            fontSize="small"
-            sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
-          />
-        </>
-      }
-      sx={{
-        display: 'flex',
-        justifyContent: 'flex-start',
-        alignItems: 'center',
-        margin: 1,
-        padding: 1,
-      }}
-      onClick={() => {
-        insertAtSelection();
-      }}
-    >
-      Stepper
-    </ButtonMinorUi>
-  ) : (
+  return insertAtSelection;
+};
+
+/**
+ * A toolbar button component that inserts a stepper structure into the editor.
+ * @component
+ * @returns A button with a tooltip labeled "Insert Stepper" and a stepper icon.
+ */
+export const InsertSteps = () => {
+  const insertAtSelection = useInsertSteps();
+
+  return (
     <MUIButtonWithTooltip
       title="Insert Steps"
       aria-label="insert-steps"

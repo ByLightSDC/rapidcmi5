@@ -407,16 +407,12 @@ const settleUntil = async (isDone: () => boolean) => {
   expect(isDone()).toBe(true);
 };
 
-/** Tells whether the one Scenario button of the block library is enabled. */
+/** Tells whether the one entry of the block library for a scenario is enabled. */
 const canInsertScenario = () => {
-  const buttons = document.querySelectorAll<HTMLButtonElement>(
-    '#insert-activity-scenario',
-  );
-  expect(buttons).toHaveLength(1);
-  return !buttons[0].disabled;
+  const entries = document.querySelectorAll('#insert-activity-scenario');
+  expect(entries).toHaveLength(1);
+  return entries[0].getAttribute('aria-disabled') === 'false';
 };
-/** Opens the activities of the block library, where a scenario is added. */
-const openActivities = () => click(screen.getByText('Activities...'));
 
 /** Reads the JSON of the one block of a kind in a slide file. */
 const readBlock = (lesson: string, slide: string, kind: string) => {
@@ -549,7 +545,6 @@ describe('deleting work while a scenario edit waits for its autosave', () => {
         await passAutosaveDelays();
         jest.useRealTimers();
         await saveCourse();
-        await openActivities();
         expect({
           isOnDisk: volume.existsSync(slidePath('intro', 'two')),
           nextText: readSlide('intro', 'one'),
@@ -583,7 +578,6 @@ describe('deleting work while a scenario edit waits for its autosave', () => {
       await passAutosaveDelays();
       jest.useRealTimers();
       await saveCourse();
-      await openActivities();
       isOnDisk = volume.existsSync(slidePath('intro', 'one'));
       nextText = readSlide('lab', 'start');
       canAdd = canInsertScenario();
@@ -617,7 +611,6 @@ describe('deleting work while a scenario edit waits for its autosave', () => {
     });
 
     beforeEach(async () => {
-      await openActivities();
       expect(canInsertScenario()).toBe(true);
       holdTimers();
       await editScenario('class-a');
@@ -733,7 +726,6 @@ describe.each([
         { name: 'intro', slides: [{ name: 'one', text: `First\n\n${block}` }] },
       ]);
       await scenarioForm();
-      await openActivities();
       expect(canInsertScenario()).toBe(false);
       await click(deleteButtonOf(blockStart));
       expect(editorText()).toBe('First');

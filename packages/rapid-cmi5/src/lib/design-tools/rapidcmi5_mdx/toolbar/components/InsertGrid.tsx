@@ -16,13 +16,8 @@ import { convertMarkdownToMdast } from '@rapid-cmi5/ui';
 
 import type { BlockContent } from 'mdast';
 import { ContainerDirective } from 'mdast-util-directive';
-import { ButtonMinorUi, DEFAULT_GRID } from '@rapid-cmi5/ui';
+import { DEFAULT_GRID } from '@rapid-cmi5/ui';
 
-/**
- * Icons
- */
-import AddIcon from '@mui/icons-material/Add';
-import { useTheme } from '@mui/material';
 import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
 import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
 
@@ -64,15 +59,10 @@ const isInsideGrid = (editor: LexicalEditor): boolean => {
   return result;
 };
 
-/**
- * A toolbar button component that inserts a grid layout into the editor.
- * @component
- * @returns A button with a tooltip labeled "Insert Layout Grid" and a grid icon.
- */
-export const InsertGrid = ({ isDrawer }: { isDrawer?: boolean }) => {
+/** Gives the action that inserts a layout grid at the cursor. */
+export const useInsertGrid = () => {
   const editor = useCellValue(rootEditor$) as LexicalEditor | null;
   const [syntaxExtensions] = useCellValues(syntaxExtensions$);
-  const theme = useTheme();
   const selectionHelper = useSelectionHelper();
   /**
    * Inserts default Grid at the current selection.
@@ -121,40 +111,18 @@ export const InsertGrid = ({ isDrawer }: { isDrawer?: boolean }) => {
     });
   };
 
-  return isDrawer ? (
-    <ButtonMinorUi
-      title="Insert Layout Grid"
-      aria-label="insert-layout"
-      startIcon={
-        <>
-          <AddIcon
-            fontSize="large"
-            sx={{
-              color: theme.palette.primary.main,
-              fill: theme.palette.primary.main,
-            }}
-          />
+  return insertAtSelection;
+};
 
-          <GridViewIcon
-            fontSize="small"
-            sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
-          />
-        </>
-      }
-      sx={{
-        display: 'flex',
-        justifyContent: 'flex-start',
-        alignItems: 'center',
-        margin: 1,
-        padding: 1,
-      }}
-      onClick={() => {
-        insertAtSelection();
-      }}
-    >
-      Layout Grid
-    </ButtonMinorUi>
-  ) : (
+/**
+ * A toolbar button component that inserts a grid layout into the editor.
+ * @component
+ * @returns A button with a tooltip labeled "Insert Layout Grid" and a grid icon.
+ */
+export const InsertGrid = () => {
+  const insertAtSelection = useInsertGrid();
+
+  return (
     <MUIButtonWithTooltip
       title="Insert Layout Grid"
       aria-label="insert-layout-grid"

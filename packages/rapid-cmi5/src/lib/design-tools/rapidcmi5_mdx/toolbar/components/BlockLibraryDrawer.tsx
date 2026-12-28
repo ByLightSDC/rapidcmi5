@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   alpha,
-  Box,
   Drawer,
   IconButton,
   Stack,
@@ -31,27 +30,15 @@ import {
 import { useCellValue, useCellValues, usePublisher } from '@mdxeditor/gurx';
 
 import { drawerMode$, DRAWER_TYPE, blockShowSeq$ } from './drawers';
-import { ButtonInfoField, ViewExpander } from '@rapid-cmi5/ui';
+import {
+  ButtonInfoField,
+  drawerHeaderStyles,
+  drawerHeaderVariant,
+} from '@rapid-cmi5/ui';
 
-import { InsertActivities } from './InsertActivities';
-import { InsertAdmonitions } from './InsertAdmonitions';
-
-import { InsertAccordion } from './InsertAccordion';
-import { InsertGrid } from './InsertGrid';
-import { InsertTable } from './InsertTable';
-import { InsertVideo } from './InsertVideo';
-import { InsertAudio } from './InsertAudio';
-import { InsertImage } from './InsertImage';
-import { InsertYoutube } from './InsertYoutube';
-import { InsertCodeBlock } from './InsertCodeBlock';
-import { InsertMermaid } from './InsertMermaid';
-import { InsertThematicBreak } from './InsertThematicBreak';
-import { InsertFile } from './InsertFile';
-import { InsertSteps } from './InsertSteps';
-import { InsertTabs } from './InsertTabs';
+import { InsertList } from './InsertList';
 import WidgetsIcon from '@mui/icons-material/Widgets';
 import { activitiesTable } from '../../constants/toolbar';
-import { InsertQuotes } from './InsertQuotes';
 import { activeEditor$, markdownProcessingError$ } from '@mdxeditor/editor';
 import { mergeRegister } from '@lexical/utils';
 import {
@@ -60,18 +47,6 @@ import {
   insertSelectionInstructions,
   selectionRangeError,
 } from '../constants';
-import { InsertStatements } from './InsertStatements';
-import {
-  drawerHeaderStyles,
-  drawerHeaderVariant,
-  drawerTitleStyles,
-  drawerTitleVariant,
-} from '@rapid-cmi5/ui';
-
-const headerSxProps = {
-  cursor: 'pointer',
-  marginTop: 2,
-};
 
 /**
  * Blocks Library
@@ -91,6 +66,8 @@ export function BlockLibraryDrawer() {
     insertNoCursorMessage,
   );
 
+  const searchRef = useRef<HTMLInputElement>(null);
+  const shownSeqRef = useRef(showSeq);
   const theme = useTheme();
 
   // Blocks inserted while the slide failed to import would be lost, so the
@@ -111,6 +88,20 @@ export function BlockLibraryDrawer() {
     effectiveOpen,
     getDrawerSx,
   } = useDrawerAutoHide('block', isOpen, showSeq);
+
+  // The search takes the focus when the author asks for the library. A drawer
+  // that returns after an import error leaves the focus where it is. With
+  // auto-hide on, the drawer shows one update after the request, and a hidden
+  // field would refuse the focus.
+  useEffect(() => {
+    if (isOpen && !effectiveOpen) return;
+    if (isOpen && showSeq > shownSeqRef.current) {
+      // The drawer still slides in, and scrolling to it would shift the page.
+      searchRef.current?.focus({ preventScroll: true });
+      searchRef.current?.select();
+    }
+    shownSeqRef.current = showSeq;
+  }, [isOpen, effectiveOpen, showSeq]);
 
   /**
    * Listen for selection changes to determine if block insertion is allowed and to set appropriate messages.
@@ -221,121 +212,36 @@ export function BlockLibraryDrawer() {
             <CloseIcon />
           </IconButton>
         </Stack>
-        <Stack
-          direction="column"
-          sx={{
-            mt: 1,
-            height: '100%',
-            overflowY: 'auto',
-            WebkitOverflowScrolling: 'touch',
-          }}
+        <Alert
+          severity={isInsertAllowed ? 'info' : 'warning'}
+          sx={{ mx: 2, mt: 2 }}
         >
-          <Box>
-            {!isInsertAllowed ? (
-              <Alert severity="warning" sx={{ margin: 2 }}>
-                {insertMessage}
-              </Alert>
-            ) : (
-              <Alert severity="info" sx={{ margin: 2 }}>
-                {insertSelectionInstructions}
-              </Alert>
-            )}
-          </Box>
-          <Stack direction="column" spacing={2}>
-            <ViewExpander
-              title="Activities"
-              titleSxProps={drawerTitleStyles}
-              titleVariant={drawerTitleVariant}
-              defaultIsExpanded={false}
-              headerSxProps={headerSxProps}
-              rightMenuChildren={
-                <ButtonInfoField
-                  alertSxProps={{
-                    maxWidth: '640px',
-                  }}
-                  popperPlacement="auto-end"
-                  message={
-                    <Markdown
-                      remarkPlugins={[remarkGfm]}
-                      rehypePlugins={[rehypeRaw, rehypeKatex]}
-                    >
-                      {activitiesTable}
-                    </Markdown>
-                  }
-                  triggerOnClick={true}
-                />
+          {isInsertAllowed ? insertSelectionInstructions : insertMessage}
+        </Alert>
+        <InsertList
+          searchRef={searchRef}
+          onClose={() => {
+            handleClose();
+            activeEditor?.focus();
+          }}
+          help={
+            <ButtonInfoField
+              alertSxProps={{
+                maxWidth: '640px',
+              }}
+              popperPlacement="auto-end"
+              message={
+                <Markdown
+                  remarkPlugins={[remarkGfm]}
+                  rehypePlugins={[rehypeRaw, rehypeKatex]}
+                >
+                  {activitiesTable}
+                </Markdown>
               }
-              shouldStartWithDivider={true}
-              shouldEndWithDivider={true}
-            >
-              <Box sx={{ paddingLeft: 1, paddingRight: 1 }}>
-                <InsertActivities />
-              </Box>
-            </ViewExpander>
-            <ViewExpander
-              title="Admonitions"
-              titleSxProps={drawerTitleStyles}
-              titleVariant={drawerTitleVariant}
-              defaultIsExpanded={false}
-              headerSxProps={headerSxProps}
-              shouldEndWithDivider={true}
-            >
-              <Box sx={{ paddingLeft: 1, paddingRight: 1 }}>
-                <InsertAdmonitions />
-              </Box>
-            </ViewExpander>
-            <ViewExpander
-              title="Layout"
-              titleSxProps={drawerTitleStyles}
-              titleVariant={drawerTitleVariant}
-              defaultIsExpanded={true}
-              headerSxProps={headerSxProps}
-              shouldEndWithDivider={true}
-            >
-              <Stack
-                direction="column"
-                sx={{
-                  paddingLeft: 1,
-                  paddingRight: 1,
-                  display: 'flex',
-                  justifyContent: 'flex-start',
-                  alignContent: 'flex-start',
-                  alignItems: 'flex-start',
-                }}
-              >
-                <InsertAccordion isDrawer={true} />
-                <InsertGrid isDrawer={true} />
-                <InsertQuotes isDrawer={true} />
-                <InsertStatements isDrawer={true} />
-                <InsertSteps isDrawer={true} />
-                <InsertTable isDrawer={true} />
-                <InsertTabs isDrawer={true} />
-                <InsertThematicBreak isDrawer={true} />
-              </Stack>
-            </ViewExpander>
-            <ViewExpander
-              title="Media"
-              titleSxProps={drawerTitleStyles}
-              titleVariant={drawerTitleVariant}
-              defaultIsExpanded={false}
-              headerSxProps={headerSxProps}
-              shouldEndWithDivider={true}
-            >
-              <Stack
-                direction="column"
-                sx={{ paddingLeft: 1, paddingRight: 1 }}
-              >
-                <InsertAudio isDrawer={true} />
-                <InsertCodeBlock isDrawer={true} />
-                <InsertFile isDrawer={true} />
-                <InsertImage isDrawer={true} />
-                <InsertMermaid isDrawer={true} />
-                <InsertVideo isDrawer={true} />
-                <InsertYoutube isDrawer={true} />
-              </Stack>
-            </ViewExpander>
-          </Stack>
-        </Stack>
+              triggerOnClick={true}
+            />
+          }
+        />
       </Stack>
     </Drawer>
   );

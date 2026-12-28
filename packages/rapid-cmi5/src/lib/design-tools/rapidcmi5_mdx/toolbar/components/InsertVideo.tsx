@@ -1,12 +1,6 @@
 import { openNewVideoDialog$ } from '../../plugins/video';
 import { usePublisher } from '@mdxeditor/gurx';
 import VideocamIcon from '@mui/icons-material/Videocam';
-/**
- * Icons
- */
-import AddIcon from '@mui/icons-material/Add';
-import { ButtonMinorUi } from '@rapid-cmi5/ui';
-import { useTheme } from '@mui/material';
 import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
 /**
  * This toolbar button allows the user to insert a video from either a URL
@@ -16,42 +10,10 @@ import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
  * MDXEditor.
  * @group Toolbar Components
  */
-export const InsertVideo = ({ isDrawer }: { isDrawer?: boolean }) => {
+export const InsertVideo = () => {
   const openNewVideoDialog = usePublisher(openNewVideoDialog$);
-  const theme = useTheme();
 
-  return isDrawer ? (
-    <ButtonMinorUi
-      title="Insert Video"
-      aria-label="insert-video"
-      startIcon={
-        <>
-          <AddIcon
-            fontSize="large"
-            sx={{
-              color: theme.palette.primary.main,
-              fill: theme.palette.primary.main,
-            }}
-          />
-          <VideocamIcon
-            fontSize="small"
-            sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
-          />
-        </>
-      }
-      sx={{
-        display: 'flex',
-        justifyContent: 'flex-start',
-        alignItems: 'center',
-        padding: 1,
-      }}
-      onClick={() => {
-        openNewVideoDialog();
-      }}
-    >
-      Video
-    </ButtonMinorUi>
-  ) : (
+  return (
     <MUIButtonWithTooltip
       title="Insert Video"
       aria-label="insert-video"

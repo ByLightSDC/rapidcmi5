@@ -9,10 +9,7 @@ import SubjectIcon from '@mui/icons-material/Subject';
 
 import { ContainerDirective } from 'mdast-util-directive';
 
-import AddIcon from '@mui/icons-material/Add';
-import { useTheme } from '@mui/material';
 import {
-  ButtonMinorUi,
   StatementsSettings,
   StatementPreset,
   DEFAULT_STATEMENT,
@@ -21,14 +18,9 @@ import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
 import { useState } from 'react';
 import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
 
-/**
- * A toolbar button component that inserts a statements block into the editor.
- * @component
- * @returns A button with a tooltip labeled "Statements" and a subject icon.
- */
-export const InsertStatements = ({ isDrawer }: { isDrawer?: boolean }) => {
+/** Gives the action that asks for a layout and inserts statements, and its form. */
+export const useInsertStatements = () => {
   const editor = useCellValue(rootEditor$) as LexicalEditor | null;
-  const theme = useTheme();
   const selectionHelper = useSelectionHelper();
   const [isConfiguring, setIsConfiguring] = useState(false);
 
@@ -109,58 +101,36 @@ export const InsertStatements = ({ isDrawer }: { isDrawer?: boolean }) => {
     setIsConfiguring(true);
   };
 
+  const form = isConfiguring && (
+    <StatementsSettings
+      handleCancel={handleCancel}
+      handleSubmit={handleSelect}
+    />
+  );
+
+  return { selectLayout, form };
+};
+
+/**
+ * A toolbar button component that inserts a statements block into the editor.
+ * @component
+ * @returns A button with a tooltip labeled "Statements" and a subject icon.
+ */
+export const InsertStatements = () => {
+  const { selectLayout, form } = useInsertStatements();
+
   return (
     <>
-      {isDrawer ? (
-        <ButtonMinorUi
-          title="Insert Statements"
-          aria-label="insert-statements"
-          startIcon={
-            <>
-              <AddIcon
-                fontSize="large"
-                sx={{
-                  color: theme.palette.primary.main,
-                  fill: theme.palette.primary.main,
-                }}
-              />
-
-              <SubjectIcon
-                fontSize="small"
-                sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
-              />
-            </>
-          }
-          sx={{
-            display: 'flex',
-            justifyContent: 'flex-start',
-            alignItems: 'center',
-            margin: 1,
-            padding: 1,
-          }}
-          onClick={() => {
-            selectLayout();
-          }}
-        >
-          Statements
-        </ButtonMinorUi>
-      ) : (
-        <MUIButtonWithTooltip
-          title="Insert Statements"
-          aria-label="insert-statements"
-          onClick={() => {
-            selectLayout();
-          }}
-        >
-          <SubjectIcon fontSize="small" />
-        </MUIButtonWithTooltip>
-      )}
-      {isConfiguring && (
-        <StatementsSettings
-          handleCancel={handleCancel}
-          handleSubmit={handleSelect}
-        />
-      )}
+      <MUIButtonWithTooltip
+        title="Insert Statements"
+        aria-label="insert-statements"
+        onClick={() => {
+          selectLayout();
+        }}
+      >
+        <SubjectIcon fontSize="small" />
+      </MUIButtonWithTooltip>
+      {form}
     </>
   );
 };

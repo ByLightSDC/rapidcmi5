@@ -1,12 +1,6 @@
 import { openNewImageDialog$ } from '../../plugins/image';
 import { usePublisher } from '@mdxeditor/gurx';
-/**
- * Icons
- */
-import AddIcon from '@mui/icons-material/Add';
 import ImageIcon from '@mui/icons-material/Image';
-import { useTheme } from '@mui/material';
-import { ButtonMinorUi } from '@rapid-cmi5/ui';
 import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
 
 /**
@@ -20,42 +14,10 @@ import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
  * MDXEditor.
  * @group Toolbar Components
  */
-export const InsertImage = ({ isDrawer }: { isDrawer?: boolean }) => {
+export const InsertImage = () => {
   const openNewImageDialog = usePublisher(openNewImageDialog$);
-  const theme = useTheme();
 
-  return isDrawer ? (
-    <ButtonMinorUi
-      title="Insert Image"
-      aria-label="insert-image"
-      startIcon={
-        <>
-          <AddIcon
-            fontSize="large"
-            sx={{
-              color: theme.palette.primary.main,
-              fill: theme.palette.primary.main,
-            }}
-          />
-          <ImageIcon
-            fontSize="small"
-            sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
-          />
-        </>
-      }
-      sx={{
-        display: 'flex',
-        justifyContent: 'flex-start',
-        alignItems: 'center',
-        padding: 1,
-      }}
-      onClick={() => {
-        openNewImageDialog();
-      }}
-    >
-      Image
-    </ButtonMinorUi>
-  ) : (
+  return (
     <MUIButtonWithTooltip
       title="Insert Image"
       aria-label="insert-image"
