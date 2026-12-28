@@ -11,6 +11,7 @@ import {
   setAuthIdToken,
   setIsAuthenticated,
 } from './reducer';
+import { readAuth } from './read-auth';
 
 /* Blocks UI when not authenticated */
 
@@ -31,33 +32,7 @@ export function Login(props: LoginProps) {
   React.useEffect(() => {
     if (initialized) {
       if (keycloak.authenticated) {
-        // handy for inspecting all of the authenticated user's properties
-
-        let roles: string[] = [];
-        if (
-          keycloak.resourceAccess &&
-          Object.prototype.hasOwnProperty.call(
-            keycloak.resourceAccess,
-            props.clientId,
-          )
-        ) {
-          roles = keycloak.resourceAccess[props.clientId].roles;
-        }
-
-        dispatch(
-          setAuth({
-            username: keycloak.tokenParsed
-              ? ((keycloak.tokenParsed['name'] ||
-                  keycloak.tokenParsed['preferred_username']) ??
-                'Unknown')
-              : 'Unknown',
-            role: 'Infrastructure',
-            roles: roles,
-            //tokenParsed contains handy info about user like name
-            parsedUserToken: keycloak.tokenParsed,
-          }),
-        );
-
+        dispatch(setAuth(readAuth(keycloak, props.clientId)));
         dispatch(setAuthToken(keycloak.token));
         dispatch(setAuthIdToken(keycloak.idToken));
       } else {

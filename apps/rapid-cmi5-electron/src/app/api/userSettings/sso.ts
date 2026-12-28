@@ -91,11 +91,14 @@ export function decryptToken(encrypted: string): string | null {
 export async function loginWithRefreshOrRedirect(
   currentRefreshToken: string | null,
   colours: SignInColours,
+  signal: AbortSignal,
 ): Promise<TokenResponse> {
   if (currentRefreshToken) {
     try {
       return await refreshToken(currentRefreshToken);
     } catch (err) {
+      // After a sign-out nobody asked for the sign-in page.
+      signal.throwIfAborted();
       console.warn(
         'Refresh token failed, falling back to redirect login:',
         err,
@@ -104,11 +107,12 @@ export async function loginWithRefreshOrRedirect(
     }
   }
 
-  return loginSSORedirect(colours);
+  return loginSSORedirect(colours, signal);
 }
 
 export async function loginSSORedirect(
   colours: SignInColours,
+  signal: AbortSignal,
 ): Promise<TokenResponse> {
   const ssoConfig = store.get('ssoConfig') as SSOConfig | null;
 
@@ -139,6 +143,8 @@ export async function loginSSORedirect(
     code_challenge_method: 'S256',
     state,
   });
+
+  signal.throwIfAborted();
 
   // The window opens in the appearance the device asks for, like the splash page it shows.
   const palette = nativeTheme.shouldUseDarkColors
@@ -197,7 +203,11 @@ export async function loginSSORedirect(
       }
     });
 
+    const close = () => win.close();
+    signal.addEventListener('abort', close);
+
     win.on('closed', () => {
+      signal.removeEventListener('abort', close);
       if (!handled) reject(new Error('Login cancelled'));
     });
 
@@ -217,9 +227,63 @@ export async function refreshToken(token: string): Promise<TokenResponse> {
   return tokens as unknown as TokenResponse;
 }
 
-export async function logoutSSO(token: string): Promise<void> {
-  const config = await getOidcConfig();
-  await oidc.tokenRevocation(config, token);
-  store.delete('ssoCredentials');
+/** Ends at the next sign-out, and with it every sign-in that still runs. */
+let session = new AbortController();
+
+/** Lasts from a sign-out to the next chosen sign-in, whichever window asks. */
+let isSignedOut = false;
+
+/**
+ * Signs a person in, with the stored sign-in when `renew` is set. After a
+ * sign-out only a sign-in that the person has `chosen` is made, and any other
+ * request gets null.
+ */
+export async function signIn(
+  renew: boolean,
+  colours: SignInColours,
+  chosen = false,
+): Promise<TokenResponse | null> {
+  if (isSignedOut && !chosen) return null;
+
+  const { signal } = session;
+  if (!renew) {
+    const tokens = await loginSSORedirect(colours, signal);
+    signal.throwIfAborted();
+    isSignedOut = false;
+    return tokens;
+  }
+
+  const enc = store.get('refreshToken');
+  const tokens = await loginWithRefreshOrRedirect(
+    enc ? decryptToken(enc) : null,
+    colours,
+    signal,
+  );
+  // An answer from before a sign-out would bring the last person back.
+  signal.throwIfAborted();
+  store.set('refreshToken', encryptToken(tokens.refresh_token));
+  isSignedOut = false;
+  return tokens;
+}
+
+/**
+ * Forgets the person at once and then ends the session at the service. The
+ * service can take long or fail, and the next person may sign in meanwhile.
+ */
+export async function signOut(): Promise<void> {
+  isSignedOut = true;
+  session.abort(new Error('Signed out'));
+  session = new AbortController();
+
+  const enc = store.get('refreshToken');
   store.delete('refreshToken');
+  store.delete('ssoCredentials');
+  if (!enc) return;
+
+  try {
+    const token = decryptToken(enc);
+    if (token) await oidc.tokenRevocation(await getOidcConfig(), token);
+  } catch (err) {
+    console.error('SSO logout failed:', err);
+  }
 }

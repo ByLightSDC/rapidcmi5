@@ -16,15 +16,21 @@ import { Box } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 
 import { UseFormReturn } from 'react-hook-form';
+import { GitUserConfig } from '@rapid-cmi5/cmi5-build-common';
 
 import { GIT_URL_GROUP, NAME_GROUP } from '@rapid-cmi5/ui';
-import { useContext, useEffect } from 'react';
+import { MutableRefObject, useContext, useEffect, useRef } from 'react';
 
 import CheckIcon from '@mui/icons-material/Check';
 import ReportProblemIcon from '@mui/icons-material/ReportProblem';
 import { cloneRepoModalId } from '../../../state/dialogs/constants';
 import { CreateCloneType } from '../../../state/dialogs/CourseBuilderApiTypes';
 import { GitContext } from '../../../state/session/GitContext';
+import {
+  TypedAuthor,
+  typedFields,
+  useProposedAuthor,
+} from './useProposedAuthor';
 
 const validationSchema = yup.object().shape({
   repoDirName: NAME_GROUP,
@@ -36,17 +42,18 @@ const validationSchema = yup.object().shape({
   authorEmail: NAME_GROUP,
 });
 
-function getFormFields(formMethods: UseFormReturn, formState: FormStateType) {
-  return <CloneRepoFields formMethods={formMethods} formState={formState} />;
-}
-
 function CloneRepoFields({
+  author,
   formMethods,
   formState,
+  typedAuthor,
 }: {
+  author: GitUserConfig;
   formMethods: UseFormReturn;
   formState: FormStateType;
+  typedAuthor: MutableRefObject<TypedAuthor>;
 }) {
+  useProposedAuthor(formMethods, author, typedAuthor);
   const { control, getValues, setValue, watch } = formMethods;
   const { errors } = formState;
 
@@ -212,6 +219,7 @@ export function CloneRepoForm({
   ) => void;
 }) {
   const { handleCloneRepo } = useContext(GitContext);
+  const typedAuthor = useRef<TypedAuthor>({});
   const onCancel = () => {
     handleCloseModal();
   };
@@ -237,10 +245,20 @@ export function CloneRepoForm({
     >
       <FormControlUIProvider>
         <MiniForm
-          dataCache={defaultData}
-          doAction={handleCloneRepo}
+          // A form without other edits takes this again when the sign-in changes.
+          dataCache={{ ...defaultData, ...typedAuthor.current }}
+          doAction={(req: CreateCloneType) =>
+            handleCloneRepo(req, typedFields(typedAuthor.current))
+          }
           formTitle="Clone Repository"
-          getFormFields={getFormFields}
+          getFormFields={(formMethods, formState) => (
+            <CloneRepoFields
+              author={defaultData}
+              formMethods={formMethods}
+              formState={formState}
+              typedAuthor={typedAuthor}
+            />
+          )}
           instructions=""
           submitButtonText="Clone"
           successToasterMessage="Repository Cloned Successfully"
