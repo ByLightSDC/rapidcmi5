@@ -340,7 +340,7 @@ function Editor() {
             {viewMode === ViewModeEnum.Designer && hasNoSlide && (
               <Alert severity="info">
                 There is no slide to edit. Add a slide, choose one in another
-                lesson or course, or check RC5.yaml in Project Files.
+                lesson or course, or check RC5.yaml in Course Files.
               </Alert>
             )}
             {viewMode === ViewModeEnum.Designer && !hasNoSlide && (
