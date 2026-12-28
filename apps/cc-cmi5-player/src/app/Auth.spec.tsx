@@ -8,38 +8,26 @@ import { keycloakUiReducer } from '@rapid-cmi5/keycloak';
 import Auth from './Auth';
 import auReducer, { setIsConfigInitialized } from './redux/auReducer';
 
-// The setup of this project replaces the sign-in client. This spec runs the real
-// one, which ships only as an ES module, and answers its requests to the service.
+/** The renewals that the service did not grant. */
+const mockFailedRenewals: unknown[] = [];
+
 jest.mock('keycloak-js', () => {
-  const { readFileSync } =
-    jest.requireActual<typeof import('node:fs')>('node:fs');
-  const { ModuleKind, ScriptTarget, transpileModule } =
-    jest.requireActual<typeof import('typescript')>('typescript');
-  const { outputText } = transpileModule(
-    readFileSync('node_modules/keycloak-js/lib/keycloak.js', 'utf8'),
-    {
-      compilerOptions: {
-        module: ModuleKind.CommonJS,
-        target: ScriptTarget.ES2022,
-      },
-    },
-  );
-  const client: { exports: Partial<typeof import('keycloak-js')> } = {
-    exports: {},
-  };
-  new Function('module', 'exports', outputText)(client, client.exports);
-  const Keycloak = client.exports.default;
-  if (!Keycloak) throw new Error('The sign-in client did not load.');
+  const Keycloak = jest
+    .requireActual<
+      typeof import('../../../../test/signInClient')
+    >('../../../../test/signInClient')
+    .loadSignInClient();
   return {
     __esModule: true,
     default: class extends Keycloak {
       constructor(options: KeycloakConfig) {
         super(options);
-        // The provider leaves a failed renewal unhandled, which ends a Jest test.
+        // The provider leaves a failed renewal unhandled, which ends a Jest
+        // test, so each case checks the failure that is recorded here.
         const renew = this.updateToken;
         this.updateToken = (minValidity) => {
           const renewal = renew(minValidity);
-          renewal.catch(() => undefined);
+          renewal.catch((error) => mockFailedRenewals.push(error));
           return renewal;
         };
       }
@@ -132,9 +120,13 @@ beforeEach(() => {
   // The client only sets one header on it.
   Object.defineProperty(window, 'Headers', { configurable: true, value: Map });
   attemptsToLeave = 0;
-  jest.spyOn(console, 'error').mockImplementation((error) => {
-    if (String(error).includes('Not implemented: navigation')) {
+  mockFailedRenewals.length = 0;
+  const report = console.error;
+  jest.spyOn(console, 'error').mockImplementation((...args) => {
+    if (String(args[0]).includes('Not implemented: navigation')) {
       attemptsToLeave += 1;
+    } else {
+      report(...args);
     }
   });
 });
@@ -148,6 +140,9 @@ it('goes to the sign-in page when the service refuses to renew the sign-in', asy
   openLesson(400);
 
   await waitFor(() => expect(attemptsToLeave).toBe(1), { timeout: 5_000 });
+  expect(mockFailedRenewals).toEqual([
+    expect.objectContaining({ response: { ok: false, status: 400 } }),
+  ]);
   expect(screen.getByText('Lesson')).toBeInTheDocument();
 });
 
@@ -159,5 +154,8 @@ it('shows the sign-in error over the lesson when the renewal fails', async () =>
   expect(screen.getByText('Lesson')).toBeInTheDocument();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(renewals).toHaveLength(1);
+  expect(mockFailedRenewals).toEqual([
+    expect.objectContaining({ response: { ok: false, status: 500 } }),
+  ]);
   expect(attemptsToLeave).toBe(0);
 });
