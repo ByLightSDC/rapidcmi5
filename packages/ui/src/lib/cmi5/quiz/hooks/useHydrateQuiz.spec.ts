@@ -237,6 +237,12 @@ describe('stored answers', () => {
     ['one of the choices that is not there', several, [0, 2], [0]],
     ['one choice where several are possible', several, 0, null],
     ['choices for a match', pairs, [0, 1], null],
+    ['a match with a gap', pairs, [null, 'Balaton'], ['', 'Balaton']],
+    ['a match without its last row', pairs, ['Garda'], ['Garda', '']],
+    ['a match with a row too many', pairs, ['Garda', '', ''], ['Garda', '']],
+    ['a lake that is not there', pairs, ['Como', 'Balaton'], ['', 'Balaton']],
+    ['only lakes that are not there', pairs, ['Como', 'Orta'], null],
+    ['an empty match', pairs, ['', ''], null],
     ['a text for true or false', trueFalse, 'Como', null],
   ];
 

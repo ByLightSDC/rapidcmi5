@@ -28,8 +28,9 @@ const isIndex = (value: unknown, count: number) =>
   Number.isInteger(value) && Number(value) >= 0 && Number(value) < count;
 
 /**
- * Returns the answer, or null when it is none that this question can have. Choices are
- * stored by their place in the course, also when they are shuffled.
+ * Returns the answer, or null when it is none that this question can have. A part that
+ * is missing or not understood counts as not answered, and the other parts stay.
+ * Choices are stored by their place in the course, also when they are shuffled.
  */
 function understoodAnswer(
   { type, typeAttributes }: QuizQuestion,
@@ -44,11 +45,17 @@ function understoodAnswer(
       return answer.filter((choice): choice is number =>
         isIndex(choice, optionCount),
       );
-    case QuestionResponse.Matching:
-      return Array.isArray(answer) &&
-        answer.every((choice) => typeof choice === 'string')
-        ? answer
-        : null;
+    case QuestionResponse.Matching: {
+      if (!Array.isArray(answer)) return null;
+      const responses = (typeAttributes?.matching ?? []).map(
+        ({ response }) => response,
+      );
+      const rows = responses.map(
+        (_, row) =>
+          responses.find((response) => response === answer[row]) ?? '',
+      );
+      return rows.some(Boolean) ? rows : null;
+    }
     case QuestionResponse.TrueFalse:
       return answer === 'true' || answer === 'false' ? answer : null;
     case QuestionResponse.Number:
