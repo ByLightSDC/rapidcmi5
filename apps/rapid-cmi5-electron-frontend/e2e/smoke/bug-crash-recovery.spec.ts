@@ -349,8 +349,6 @@ test('a different spelling of untouched invalid Markdown still allows leaving', 
 }) => {
   // Rich text rewrites the underscores as asterisks even without an edit.
   const result = await leaveInvalidSlide(page, '__Afternoon__');
-  // The author must repair untouched Markdown or discard other edits to leave.
-  test.fail(true, 'An untouched invalid slide blocks navigation.');
   expect(result).toContain(first + edit);
 });
 
