@@ -132,6 +132,60 @@ test('text typed while another course opens stays, and can be saved', async ({
   await expect(editor(page)).toContainText(welcome('second'));
 });
 
+/** Replaces the text of the open slide in the Markdown view, and saves it. */
+async function writeSlide(page: Page, markdown: string) {
+  await page
+    .getByRole('button', { name: 'Edit Markdown', exact: true })
+    .click();
+  await page.locator('.cm-content').first().fill(markdown);
+  await page
+    .getByRole('button', { name: 'Edit Rich Text', exact: true })
+    .click();
+  await saveCourse(page);
+}
+
+// Each of these blocks has its own text editor, which passes its text to the
+// slide only when the author leaves the field.
+for (const [field, markdown] of [
+  [
+    'a tab body',
+    'Intro\n\n::::tabs\n:::tabContent{title="Visit"}\nLake\n:::\n::::\n',
+  ],
+  ['a table cell', 'Intro\n\n| Place |\n| --- |\n| Lake |\n'],
+]) {
+  test(`text typed in ${field} while another course opens stays`, async ({
+    page,
+  }) => {
+    await createCourses(page, 'Second');
+    await writeSlide(page, markdown);
+    const second = await chooseSlow(page, 'second');
+    await page.getByText('Lake', { exact: true }).click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' shore');
+    await expect(page.getByText('Lake shore', { exact: true })).toBeVisible();
+    await second.release();
+
+    await expect(notice(page, 'second')).toHaveCount(1);
+    await expect(courseDirectory(page)).toHaveValue('first');
+    // The author can go on typing, because the focus stays in the field.
+    await page.keyboard.type(' walk');
+    await expect(
+      page.getByText('Lake shore walk', { exact: true }),
+    ).toBeVisible();
+
+    // Choosing the course again leaves the field and offers to save its text.
+    await choose(page, 'second');
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Save Changes First?');
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(courseDirectory(page)).toHaveValue('second');
+    expect(await readProjectFile(page, slideOf('first'))).toContain(
+      'Lake shore walk',
+    );
+    await expect(page.getByText(welcome('second'))).toBeVisible();
+  });
+}
+
 test('text typed after each of two slow choices stays', async ({ page }) => {
   await createCourses(page, 'Second', 'Third');
   const second = await chooseSlow(page, 'second');

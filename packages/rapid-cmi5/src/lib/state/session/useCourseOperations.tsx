@@ -383,9 +383,12 @@ export const useCourseOperations = (
   ): Promise<string | null> => {
     assertCourseCanBeReplaced();
     const isNewestChoice = chooseCourse();
-    // This also marks an edit of which the mark would follow a moment later.
+    // This also marks an edit of which the mark would follow a moment later. Text
+    // in an open field of a block has no mark until the author leaves the field.
     const countEdits = () =>
-      hasUnsavedSlides() ? store.getState().courseBuilder.dirtyDisplay : 0;
+      hasUnsavedSlides()
+        ? Math.max(store.getState().courseBuilder.dirtyDisplay, 1)
+        : 0;
     const editsBefore = countEdits();
     const isWanted = () => {
       const edits = countEdits();
