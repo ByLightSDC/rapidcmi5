@@ -4,6 +4,7 @@ import path from 'path';
 import { app } from 'electron';
 import tls from 'tls';
 import type { CertIdentity, CertInfo } from '@rapid-cmi5/cmi5-build-common';
+import { codeOf } from '../fileSystem/onDisk';
 
 const CERTS_DIR = path.join(app.getPath('userData'), 'custom-certs');
 
@@ -166,7 +167,7 @@ export function addCert(filename: string, contents: string): CertInfo {
     fs.writeFileSync(destPath, certs.join(''), { flag: 'wx' });
     applyCustomCerts();
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
+    if (codeOf(error) === 'EEXIST') {
       throw new Error(`Certificate "${safeName}" already exists.`);
     }
     // What was written so far would be trusted at the next start.
