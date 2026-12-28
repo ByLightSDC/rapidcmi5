@@ -291,10 +291,6 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing write .rapid-git/index #1': {},
   },
   'new-lesson': {
-    'refusing open contract/intro/opening.md #1': {},
-    'refusing commit contract/intro/opening.md #1': {},
-    'killing after commit contract/intro/opening.md #1': {},
-    'refusing write contract/intro/opening.md #1': {},
     'refusing listing contract/second #1': {},
     'killing after listing contract/second #1': {
       'one revision': {
@@ -505,10 +501,6 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
       {},
   },
   'slide-delete': {
-    'refusing open contract/intro/opening.md #1': {},
-    'refusing commit contract/intro/opening.md #1': {},
-    'killing after commit contract/intro/opening.md #1': {},
-    'refusing write contract/intro/opening.md #1': {},
     'refusing delete contract/intro/closing.md #1': {},
     'killing after delete contract/intro/closing.md #1': {
       'one revision': {

@@ -66,15 +66,22 @@ import {
   gitStatusNotReadMessage,
   gitStatusNotReadTitle,
   statusNotReadAfterCommitMessage,
+  statusNotReadAfterSaveMessage,
   statusNotReadAgainMessage,
   unfinishedSaveMessage,
 } from './constants';
+import {
+  nameInUse,
+  UnfinishedProjectError,
+} from '../../services/storage/reserveRoot';
 import {
   runFilesChange,
   runPull,
   runUpload,
 } from '../../services/course/exclusiveSave';
 import {
+  sandBoxName,
+  sandboxBlockedMessage,
   unsavedFileMessage,
   unsavedTextMessage,
 } from '../../services/course/messages';
@@ -82,7 +89,6 @@ import {
   hasUnsavedText,
   unsavedFile,
 } from '../../services/storage/unsavedText';
-import { sandBoxName, sandBoxSetupName } from '../../services/course/messages';
 import { AuthorError } from '../../services/course/authorError';
 import { FileRenameError } from '../../services/course/partialSaveError';
 import { useCourseOperations } from './useCourseOperations';
@@ -137,6 +143,7 @@ import {
 } from '../store/repoManagerReducer';
 import { AppDispatch, RootState } from '../store/store';
 import { getFsInstance } from '../../services/storage/gitFsInstance';
+import { newCourseId } from '../../shared/courseId';
 import {
   createNewCourseInFs,
   createUniquePath,
@@ -208,7 +215,11 @@ interface IGitContext {
   handleDeleteCourse: (courseName: string) => Promise<void>;
   /** The course that is being deleted now, or null. */
   deletingCourse: string | null;
-  handleCommit: (req: CreateCommitType) => Promise<void>;
+  /** A caller with its own notice passes a function for a status not read. */
+  handleCommit: (
+    req: CreateCommitType,
+    onStatusUnread?: () => void,
+  ) => Promise<void>;
   handleCheckoutBranch: (branch: string) => Promise<void>;
   handleResolveMerge: () => Promise<void>;
   handleGitSetConfig: (req: GitConfigType) => void;
@@ -245,7 +256,8 @@ interface IGitContext {
   handleNavToDesigner: () => void;
   handleNavToGitView: () => Promise<void>;
   handleNavToFile: (filePath: string) => void;
-  handlePushRepo: (req: PushType) => Promise<void>;
+  /** A caller with its own notice passes a function for a status not read. */
+  handlePushRepo: (req: PushType, onStatusUnread?: () => void) => Promise<void>;
   /** Reads where a pull or a push of the open project goes. */
   getRemoteTarget: (action: RemoteAction) => Promise<RemoteTarget | undefined>;
   modifiedFiles: ModifiedFile[];
@@ -814,6 +826,15 @@ export const GitContextProvider = (props: tProviderProps) => {
   const holdAccount = (req: TypedSignIn) =>
     holdTypedAccount(req, rapidCmi5Opts.userAuth?.gitAccounts);
 
+  /** Opens a project that was just made. When that fails, its folder stays. */
+  const openNewProject = async (r: RepoAccessObject, clonedAt?: number) => {
+    try {
+      await resolveCurrentRepo(r, clonedAt);
+    } catch (error) {
+      throw new UnfinishedProjectError(r.repoName, error);
+    }
+  };
+
   const handleCloneRepo = async (
     req: CreateCloneType,
     typedFields?: (keyof GitUserConfig)[],
@@ -841,7 +862,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         });
       } catch {
         throw new AuthorError(
-          'The project was cloned, but its settings were not saved.',
+          `The project was cloned into "${r.repoName}", but its settings were not saved.`,
         );
       }
       dispatch(setCurrentFileSystemType(fsType.localFileSystem));
@@ -852,7 +873,7 @@ export const GitContextProvider = (props: tProviderProps) => {
 
       setLocalFileSystemLoaded(true);
       setBrowserFileSystemLoaded(true);
-      await resolveCurrentRepo(r, clonedAt);
+      await openNewProject(r, clonedAt);
       attemptGlobalGitConfigOverride(
         {
           authorEmail: req.authorEmail,
@@ -1112,7 +1133,14 @@ export const GitContextProvider = (props: tProviderProps) => {
     }
   };
 
-  const handlePushRepo = async (req: PushType) => {
+  const handlePushRepo = async (
+    req: PushType,
+    onStatusUnread = () =>
+      displayToaster({
+        message: `Pushed to the remote. ${statusNotReadAfterSaveMessage}`,
+        severity: 'warning',
+      }),
+  ) => {
     const r = getRepoAccess(repoAccessObject);
     const keepAccount = holdAccount(req);
 
@@ -1127,13 +1155,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     } catch {
       statusRead = false;
     }
-    if (!statusRead || checked === false) {
-      displayToaster({
-        message:
-          "Pushed to the remote. Couldn't check the Git status. Read Status Again in Source Control.",
-        severity: 'warning',
-      });
-    }
+    if (!statusRead || checked === false) onStatusUnread();
   };
 
   const getRemoteTarget = async (
@@ -1381,7 +1403,14 @@ export const GitContextProvider = (props: tProviderProps) => {
     await resolvePushStatus(r);
   };
 
-  const handleCommit = async (req: CreateCommitType) => {
+  const handleCommit = async (
+    req: CreateCommitType,
+    onStatusUnread = () =>
+      displayToaster({
+        message: statusNotReadAfterCommitMessage,
+        severity: 'warning',
+      }),
+  ) => {
     const r = getRepoAccess(repoAccessObject);
     await commit(req);
     // The commit is made, so a status that cannot be read only warns. The
@@ -1389,10 +1418,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     try {
       await resolveGitRepoStatus(r);
     } catch {
-      displayToaster({
-        message: statusNotReadAfterCommitMessage,
-        severity: 'warning',
-      });
+      onStatusUnread();
     }
     await resolvePushStatus(r);
   };
@@ -1439,10 +1465,14 @@ export const GitContextProvider = (props: tProviderProps) => {
   // This function creates an environment where the user can test changes without being connected to a remote git repo
   // It needs to not use the handle functions as most of those use the current repo variable set in redux,
   // instead this function expliciltly calls filesystem functions itself to get around having to wait for redux state
-  const handleCreateSandBox = async (repo: RepoAccessObject) => {
-    // Only the finished repository should be visible to checkSandBox.
-    const r = { ...repo, repoName: sandBoxSetupName };
+  const handleCreateSandBox = async (r: RepoAccessObject) => {
+    // One save stores all of it or nothing, so checkSandBox never finds a part.
     await gitOperator.inOneSave(r, async (git, files) => {
+      const names = await files.fs.promises.readdir('/' + fsType.inBrowser);
+      const blocking = nameInUse(names, sandBoxName);
+      if (blocking !== undefined)
+        throw new AuthorError(sandboxBlockedMessage(blocking));
+      await files.fs.promises.mkdir(getRepoPath(r));
       await git.initGitRepo(r);
 
       await createNewCourseInFs({
@@ -1452,16 +1482,15 @@ export const GitContextProvider = (props: tProviderProps) => {
         coursePath: 'sandbox',
         courseAu: 'intro',
         courseDescription: 'A place to test CMI5 content',
-        courseId: 'https://sandbox',
+        courseId: newCourseId('https://sandbox'),
         baseSlideTitle: 'Slide 1',
         baseSlideContent: sandboxIntro,
       });
 
       // The sandbox files wait in the index for the author's first commit.
       await git.gitAddAllModified(r, await git.gitRepoStatus(r));
-      await files.fs.promises.rename(getRepoPath(r), getRepoPath(repo));
     });
-    await configureNewCourse(repo);
+    await configureNewCourse(r);
   };
 
   const configureNewCourse = async (
@@ -1474,7 +1503,11 @@ export const GitContextProvider = (props: tProviderProps) => {
       authorName: currentGitConfig.authorName,
       remoteRepoUrl: '',
     };
-    await setConfig(r, config || defaultConfig);
+    try {
+      await setConfig(r, config || defaultConfig);
+    } catch (error) {
+      throw new UnfinishedProjectError(r.repoName, error);
+    }
 
     // if (!gitFs.isElectron) {
     //   await gitFs.writeModifiedFiles(r, []);
@@ -1523,7 +1556,7 @@ export const GitContextProvider = (props: tProviderProps) => {
 
       setLocalFileSystemLoaded(true);
       setBrowserFileSystemLoaded(true);
-      await resolveCurrentRepo(r);
+      await openNewProject(r);
       attemptGlobalGitConfigOverride(
         {
           authorEmail: req.authorEmail,

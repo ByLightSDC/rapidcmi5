@@ -284,6 +284,27 @@ test('an author can keep an unsaved edit when changing files', async ({
   expect(text).toBe(draft);
 });
 
+test('closing the tab asks before dropping a file edit', async ({ page }) => {
+  const { line, save } = await editFile(page);
+  const close = async () => {
+    const outcome = new Promise<string>((resolve) => {
+      page.once('close', () => resolve('closed'));
+      page.once('dialog', async (dialog) => {
+        await dialog.dismiss();
+        resolve(dialog.type());
+      });
+    });
+    await page.close({ runBeforeUnload: true });
+    return outcome;
+  };
+  expect(await close()).toBe('beforeunload');
+  await expect(line).toHaveText(draft);
+  await save.click();
+  await expect(save).toBeDisabled();
+  expect(await slideOnDisk(page)).toBe(draft);
+  expect(await close()).toBe('closed');
+});
+
 const button = (page: Page, name: string) =>
   name === 'Close'
     ? page.getByText('Close', { exact: true })

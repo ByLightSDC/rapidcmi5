@@ -1,4 +1,5 @@
 import { test, expect, Dialog, Page } from '@playwright/test';
+import { openCourse, openSlide, save } from './support/slides';
 
 // Every test gets a fresh browser context, so each one starts from an empty
 // sandbox. The page clock only moves by hand once the sandbox is open, so an
@@ -118,8 +119,6 @@ for (const exit of ['reload', 'close'] as const) {
     await typeOnSlide(page);
     const outcome = await tryToLeave(page, exit);
 
-    // The author who leaves the tab right after typing loses the text without a question.
-    test.fail(true, `A ${exit} drops an edit made within the last second.`);
     expect(outcome).toBe('asked');
     await expect(slideEditor(page)).toContainText(typed);
   });
@@ -131,8 +130,6 @@ for (const exit of ['reload', 'close'] as const) {
     await expect(saveButton(page)).toBeEnabled();
     const outcome = await tryToLeave(page, exit);
 
-    // The author who leaves the tab with unsaved text loses it without a question.
-    test.fail(true, `A ${exit} drops an unsaved edit.`);
     expect(outcome).toBe('asked');
     await expect(slideEditor(page)).toContainText(typed);
   });
@@ -168,4 +165,72 @@ test('reload and close without unsaved text do not ask', async ({ page }) => {
   // it asks, so a click in the editor gives it one.
   await slideEditor(page).click();
   expect(await tryToLeave(page, 'close')).toBe('left');
+});
+
+test('reload asks while invalid source prevents a save', async ({ page }) => {
+  await launchWithPausedClock(page);
+  await page.clock.resume();
+  await page
+    .getByRole('button', { name: 'Edit Markdown', exact: true })
+    .click();
+  const source = page.locator('.cm-content').first();
+  await source.fill('---\ntitle: one: two\n---\n\nUnsaved text');
+  await expect(saveButton(page)).toBeEnabled();
+  await saveButton(page).click();
+  const warning = page.getByRole('dialog');
+  await expect(warning).toContainText('Invalid YAML Frontmatter');
+  expect(await tryToLeave(page, 'reload')).toBe('asked');
+  await expect(source).toContainText('Unsaved text');
+  await warning.getByRole('button', { name: /^Discard all/ }).click();
+  await expect(warning).toBeHidden();
+  await expect(saveButton(page)).toBeDisabled();
+  expect(await tryToLeave(page, 'reload')).toBe('left');
+});
+
+test('reload asks about a title only while the author can still see it', async ({
+  page,
+}) => {
+  await openCourse(page, ['Lake', 'Bridge', 'Tower']);
+  await page
+    .getByRole('button', { name: 'Edit Markdown', exact: true })
+    .click();
+  await page
+    .locator('.cm-content')
+    .first()
+    .fill(':::tip{title="Note"}\nLake\n:::\n');
+  await page
+    .getByRole('button', { name: 'Edit Rich Text', exact: true })
+    .click();
+  await save(page);
+  await expect(saveButton(page)).toBeDisabled();
+
+  // A title holds one paragraph, so the second one never reaches the slide.
+  await page.getByRole('textbox', { name: 'Admonition Title' }).click();
+  // Enter inside the word would shorten the title, which is an edit to save.
+  await expect
+    .poll(async () => {
+      await page.keyboard.press('End');
+      return page.evaluate(() => window.getSelection()?.focusOffset);
+    })
+    .toBe('Note'.length);
+  await page.keyboard.press('Enter');
+  expect(await tryToLeave(page, 'reload')).toBe('asked');
+
+  await openSlide(page, 2);
+  await expect(saveButton(page)).toBeDisabled();
+  expect(await tryToLeave(page, 'reload')).toBe('left');
+});
+
+test('reload does not ask about a slide that was only opened', async ({
+  page,
+}) => {
+  // The editor puts these footnotes in order by itself after the slide opens.
+  const footnotes =
+    'Intro\n\nLake[^b] and shore[^a]\n\nOutro\n\n[^a]: Sand\n\n[^b]: Water\n';
+  await openCourse(page, ['Lake', footnotes, 'Tower']);
+  await openSlide(page, 2);
+  // The browser asks only after the author has used the page.
+  await slideEditor(page).getByText('Outro', { exact: true }).click();
+  await expect(saveButton(page)).toBeDisabled();
+  expect(await tryToLeave(page, 'reload')).toBe('left');
 });

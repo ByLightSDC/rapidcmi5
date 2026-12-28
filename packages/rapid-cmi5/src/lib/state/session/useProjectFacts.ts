@@ -36,6 +36,8 @@ interface Contact {
   oid: string;
   at: number;
   trackingSaved: boolean;
+  isPush: boolean;
+  address?: string;
 }
 
 export function useProjectFacts(
@@ -139,11 +141,17 @@ export function useProjectFacts(
         trackingRef,
         oid,
         trackingSaved: receipt?.trackingSaved ?? true,
+        isPush: !!receipt,
+        address: receipt?.address,
       };
     }
+    // A push proves nothing about another address, or about one that is not clear.
     const last =
       contact.current?.branch === branch &&
-      contact.current?.trackingRef === trackingRef
+      contact.current?.trackingRef === trackingRef &&
+      (contact.current?.isPush
+        ? !!result.pushAddress && contact.current.address === result.pushAddress
+        : !result.separatePushRemote)
         ? contact.current
         : null;
     let pushed: ProjectFacts['pushed'] = noContact;
@@ -153,6 +161,17 @@ export function useProjectFacts(
       );
       if (committed.kind === 'known' && committed.value === last.oid)
         pushed = known(true, last.at);
+    } else if (
+      last?.isPush &&
+      result.separatePushRemote &&
+      result.unpushed.kind === 'unknown' &&
+      result.unpushed.code === 'noPushConfirmed' &&
+      committed.kind === 'known' &&
+      committed.value === last.oid
+    ) {
+      // The accepted push is the proof that the tracking ref cannot give.
+      result.unpushed = known(0, last.at);
+      pushed = known(true, last.at);
     }
     const { unpushed } = result;
     if (

@@ -2,7 +2,11 @@ import { createContext, ReactNode, useContext, useMemo } from 'react';
 import { deepmerge } from '@mui/utils';
 import { Rc5Theme } from '@rapid-cmi5/cmi5-build-common';
 import { ThemeMode } from '../../../redux/commonAppReducer';
-import { Theme, ThemeProvider } from '@mui/material';
+import { ThemeProvider } from '@mui/material';
+import {
+  courseDarkTheme,
+  courseLightTheme,
+} from '../../../styles/theme/courseThemes';
 
 export interface IPresentationContext {
   rc5Theme: Rc5Theme;
@@ -21,8 +25,10 @@ export function useCoursePresentation() {
 }
 
 /**
- * Provides the effective Theme (org values -> course values (highest precedence))
- * to directive editor components rendered inside the MDXEditor plugin tree.
+ * Provides the effective Theme (shared course base -> org values -> course values
+ * (highest precedence)) to the learner player and to directive editor components
+ * rendered inside the MDXEditor plugin tree. Both start from the same base, so an
+ * author sees the colours that learners get.
  *
  * Consumers see the merged `rc5Theme` plus `currentTheme` / `activityTheme`
  * (the base MUI themes blended with overrides). `orgTheme` and `courseTheme`
@@ -44,15 +50,11 @@ export function mergeThemes(
 
 export function CoursePresentationProvider({
   themeMode,
-  baseLightTheme,
-  baseDarkTheme,
   orgTheme,
   courseTheme,
   children,
 }: {
   themeMode: ThemeMode;
-  baseLightTheme: Theme;
-  baseDarkTheme: Theme;
   orgTheme?: Rc5Theme;
   courseTheme?: Rc5Theme;
   children: ReactNode;
@@ -65,13 +67,13 @@ export function CoursePresentationProvider({
         ? rc5Theme.logo?.dark?.relativePath
         : rc5Theme.logo?.light?.relativePath;
 
-    const base = themeMode === 'dark' ? baseDarkTheme : baseLightTheme;
+    const base = themeMode === 'dark' ? courseDarkTheme : courseLightTheme;
     const overrides = themeMode === 'dark' ? rc5Theme.dark : rc5Theme.light;
     const currentTheme = deepmerge(base, overrides);
     // TODO
     // I dont believe this is correct but am keeping it here for now
     // as this is how I found it
-    const activityTheme = deepmerge(baseDarkTheme, rc5Theme.dark);
+    const activityTheme = deepmerge(courseDarkTheme, rc5Theme.dark);
 
     return {
       rc5Theme,
@@ -79,7 +81,7 @@ export function CoursePresentationProvider({
       currentTheme,
       activityTheme,
     };
-  }, [courseTheme, orgTheme, themeMode, baseLightTheme, baseDarkTheme]);
+  }, [courseTheme, orgTheme, themeMode]);
 
   /**
    * There is a special MUI Theme Provider to deal with the elements within

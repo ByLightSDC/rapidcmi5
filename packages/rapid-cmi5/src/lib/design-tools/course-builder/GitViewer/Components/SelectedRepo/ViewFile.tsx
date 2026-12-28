@@ -9,6 +9,7 @@ import {
   setSelectedFile,
 } from '../../../../../state/store/repoManagerReducer';
 import { RootState, AppDispatch } from '../../../../../state/store/store';
+import { useAskBeforeUnload } from '../../../../../services/storage/useAskBeforeUnload';
 import { useFileStep } from '../../../../../app/leaveStep';
 import { registerUnsavedText } from '../../../../../services/storage/unsavedText';
 import { ButtonModalCancelUi } from '@rapid-cmi5/ui';
@@ -124,6 +125,7 @@ function OpenFile({ fileState }: Pick<RepoState, 'fileState'>) {
     decorationsRef.current?.set(decos);
   }, [editorRef, editorContent]);
 
+  useAskBeforeUnload(isSavable);
   useEffect(() => {
     if (!selectedFile || !fileType || fileType === 'image') return;
     return registerUnsavedText({

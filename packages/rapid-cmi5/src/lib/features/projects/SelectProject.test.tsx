@@ -6,6 +6,7 @@ import courseBuilder from '../../state/store/courseBuilderReducer';
 import repoManager from '../../state/store/repoManagerReducer';
 import { GitContextProvider } from '../../state/session/GitContext';
 import { GitOperations } from '../../services/git/gitOperations';
+import { GitFS } from '../../services/storage/fileSystem';
 import { createNewFsInstance } from '../../services/storage/gitFsInstance';
 import SelectProjectHomePage from './SelectProject';
 
@@ -41,12 +42,25 @@ afterEach(() => {
 
 function renderProjects() {
   const fs = createNewFsInstance(false);
-  fs.fs = createFsFromVolume(new Volume());
+  let volume = new Volume();
+  volume.mkdirSync('/inBrowser');
+  fs.fs = createFsFromVolume(volume);
+  // The browser publishes a sandbox only after all its files have been saved.
+  const saving = new GitFS();
+  fs.savesTogether = () => true;
+  fs.inOneSave = async (_, work) => {
+    const draft = Volume.fromJSON(volume.toJSON());
+    saving.fs = createFsFromVolume(draft);
+    const result = await work(saving);
+    volume = draft;
+    fs.fs = saving.fs;
+    return result;
+  };
   fs.isBrowserFsLoaded = true;
   jest.spyOn(fs, 'getRecentProjects').mockResolvedValue([]);
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
   const write = jest
-    .spyOn(fs, 'createFile')
+    .spyOn(saving, 'createFile')
     .mockRejectedValueOnce(new Error('Quota exceeded'));
   const store = configureStore({ reducer: { courseBuilder, repoManager } });
   render(
@@ -81,6 +95,7 @@ it('retries an incomplete sandbox and preserves a completed one', async () => {
   await launch();
   expect(write).toHaveBeenCalledTimes(1);
   expect(await git.checkSandBox()).toBe(false);
+  expect(await fs.fs.promises.readdir('/inBrowser')).toEqual([]);
   await launch();
   expect(await git.checkSandBox()).toBe(true);
   expect(store.getState().repoManager.fileState.selectedCourse?.basePath).toBe(

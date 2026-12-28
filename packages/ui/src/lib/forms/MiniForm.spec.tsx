@@ -10,6 +10,7 @@ import {
   act,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
 } from '@testing-library/react';
@@ -29,8 +30,10 @@ import {
   cancelPendingAutoSaves,
   captureFields,
   flushPendingAutoSaves,
+  flushPendingFields,
   getFieldDrafts,
   useFieldAttachment,
+  useHasFieldDrafts,
 } from './autoSave';
 
 const dataCache = { title: 'Old title', passingScore: 80 };
@@ -200,6 +203,59 @@ describe('MiniForm autosave', () => {
     ]);
   });
 
+  it('writes each edit once and only for the editor being saved', async () => {
+    const titles: string[] = [];
+    doAction.mockImplementation(({ title }) => {
+      titles.push(title);
+    });
+    renderForm(doAction, true, dataCache, undefined, 'quiz');
+    await settle();
+    await change('title', 'First');
+    act(() => flushPendingFields({}));
+    expect(titles).toEqual([]);
+    act(() => {
+      flushPendingFields(editor);
+      flushPendingFields(editor);
+      expect(titles).toEqual(['First']);
+    });
+    await change('title', 'Second');
+    act(() => flushPendingFields(editor));
+    await advance(1000);
+    expect(titles).toEqual(['First', 'Second']);
+    expect(getFieldDrafts(editor)).toEqual([]);
+  });
+
+  it('confirms a written edit before the form renders again', async () => {
+    renderForm(doAction, true, dataCache, undefined, 'quiz');
+    await settle();
+    await change('title', 'First');
+    expect(getFieldDrafts(editor)).toHaveLength(1);
+    act(() => {
+      flushPendingFields(editor);
+      expect(getFieldDrafts(editor)).toEqual([]);
+    });
+  });
+
+  it('keeps a failed edit and its reason until a new edit succeeds', async () => {
+    doAction.mockRejectedValueOnce(new Error('Cannot save'));
+    renderForm(doAction, true, dataCache, undefined, 'quiz');
+    await settle();
+    await change('title', 'First');
+    await act(async () => flushPendingFields(editor));
+    expect(screen.getByText('Cannot save')).toBeTruthy();
+    expect(getFieldDrafts(editor)).toEqual([
+      {
+        key: 'quiz',
+        values: { ...dataCache, title: 'First' },
+        error: 'Cannot save',
+      },
+    ]);
+    await change('title', 'Second');
+    await act(async () => flushPendingFields(editor));
+    expect(screen.queryByText('Cannot save')).toBeNull();
+    expect(getFieldDrafts(editor)).toEqual([]);
+  });
+
   it('reports a synchronous failure to the flush of the old export', async () => {
     const error = new Error('Save failed');
     doAction.mockImplementation(() => {
@@ -278,7 +334,10 @@ describe('MiniForm autosave', () => {
     const flushed = jest.fn();
     renderForm(doAction, true, dataCache, undefined, 'quiz');
     await settle();
+    const drafts = renderHook(() => useHasFieldDrafts(editor));
+    expect(drafts.result.current).toBe(false);
     await change('title', 'New title');
+    expect(drafts.result.current).toBe(true);
     expect(getFieldDrafts(editor)).toEqual([
       { key: 'quiz', values: { ...dataCache, title: 'New title' } },
     ]);
@@ -294,13 +353,31 @@ describe('MiniForm autosave', () => {
     await advance(1000);
     expect(flushed).not.toHaveBeenCalled();
     expect(holds).not.toHaveBeenCalled();
+    expect(drafts.result.current).toBe(true);
     finish();
     await act(() => pending);
     expect(flushed).toHaveBeenCalledTimes(1);
     expect(holds).toHaveBeenCalledTimes(1);
     expect(doAction).toHaveBeenCalledTimes(1);
     expect(getFieldDrafts(editor)).toEqual([]);
+    expect(drafts.result.current).toBe(false);
     expect(screen.getByText('Saved')).toBeTruthy();
+  });
+
+  it('counts an unsaved edit only while its form is open', async () => {
+    const drafts = renderHook(() => useHasFieldDrafts(editor));
+    const first = renderForm(doAction, true, dataCache, undefined, 'quiz');
+    await settle();
+    await change('title', 'New title');
+    expect(drafts.result.current).toBe(true);
+    first.unmount();
+    expect(drafts.result.current).toBe(false);
+
+    renderForm(doAction, true, dataCache, undefined, 'quiz');
+    await settle();
+    expect(drafts.result.current).toBe(false);
+    await change('title', 'Next title');
+    expect(drafts.result.current).toBe(true);
   });
 
   it('captures every autosaved form of the slide without focus and nothing else', async () => {
