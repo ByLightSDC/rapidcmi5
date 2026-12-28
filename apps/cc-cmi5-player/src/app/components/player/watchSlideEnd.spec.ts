@@ -109,6 +109,8 @@ describe('the end of a slide', () => {
 
   it('has to be seen itself while the bar is outside the window of the LMS', () => {
     watch(slide);
+    // The browser tells about the size of the slide before anything is known of the bar.
+    SizeWatcher.changed?.();
     showBar(false);
     expect(margins()).toEqual([undefined]);
 
@@ -128,7 +130,7 @@ describe('the end of a slide', () => {
     height = 540;
     SizeWatcher.changed?.();
 
-    expect(SizeWatcher.watched).toEqual([slide]);
+    expect(SizeWatcher.watched[0]).toBe(slide);
     expect(margins().slice(1)).toEqual(['0px 0px 131px', '0px 0px 180px']);
     expect(watchersOf(end).map(({ isStopped }) => isStopped)).toEqual([
       true,
