@@ -3,12 +3,17 @@ import { repoNameInUseMessage } from '../course/messages';
 
 const folded = (name: string) => name.normalize().toUpperCase().normalize();
 
+/** The entry that has the name already, perhaps in another spelling. */
+export function nameInUse(names: unknown[], name: string) {
+  const wanted = folded(name);
+  return names.map(String).find((entry) => folded(entry) === wanted);
+}
+
 /** Checks the actual names on disk, including files and empty folders. */
 export function checkProjectName(names: unknown[], name: string) {
   if (!name || name === '.' || name === '..' || /[\\/]/.test(name))
     throw new Error('Choose a project folder name.');
-  const wanted = folded(name);
-  if (names.some((entry) => folded(String(entry)) === wanted))
+  if (nameInUse(names, name) !== undefined)
     throw new Error(repoNameInUseMessage);
 }
 

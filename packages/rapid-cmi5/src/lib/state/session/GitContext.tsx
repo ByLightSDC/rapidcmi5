@@ -58,10 +58,13 @@ import {
   statusNotReadAgainMessage,
 } from './constants';
 import {
-  checkProjectName,
+  nameInUse,
   UnfinishedProjectError,
 } from '../../services/storage/reserveRoot';
-import { sandBoxName, sandBoxSetupName } from '../../services/course/messages';
+import {
+  sandBoxName,
+  sandboxBlockedMessage,
+} from '../../services/course/messages';
 import { AuthorError } from '../../services/course/authorError';
 import { FileRenameError } from '../../services/course/partialSaveError';
 import { useCourseOperations } from './useCourseOperations';
@@ -1276,13 +1279,13 @@ export const GitContextProvider = (props: tProviderProps) => {
   // This function creates an environment where the user can test changes without being connected to a remote git repo
   // It needs to not use the handle functions as most of those use the current repo variable set in redux,
   // instead this function expliciltly calls filesystem functions itself to get around having to wait for redux state
-  const handleCreateSandBox = async (repo: RepoAccessObject) => {
-    // Only the finished repository should be visible to checkSandBox.
-    const r = { ...repo, repoName: sandBoxSetupName };
+  const handleCreateSandBox = async (r: RepoAccessObject) => {
+    // One save stores all of it or nothing, so checkSandBox never finds a part.
     await gitOperator.inOneSave(r, async (git, files) => {
       const names = await files.fs.promises.readdir('/' + fsType.inBrowser);
-      checkProjectName(names, sandBoxName);
-      checkProjectName(names, sandBoxSetupName);
+      const blocking = nameInUse(names, sandBoxName);
+      if (blocking !== undefined)
+        throw new AuthorError(sandboxBlockedMessage(blocking));
       await files.fs.promises.mkdir(getRepoPath(r));
       await git.initGitRepo(r);
 
@@ -1300,9 +1303,8 @@ export const GitContextProvider = (props: tProviderProps) => {
 
       // The sandbox files wait in the index for the author's first commit.
       await git.gitAddAllModified(r, await git.gitRepoStatus(r));
-      await files.fs.promises.rename(getRepoPath(r), getRepoPath(repo));
     });
-    await configureNewCourse(repo);
+    await configureNewCourse(r);
   };
 
   const configureNewCourse = async (
