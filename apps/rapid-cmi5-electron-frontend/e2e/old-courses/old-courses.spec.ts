@@ -62,9 +62,9 @@ const imageId =
   /(?<= id=")\d{14}-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}(?=")/g;
 const newValue = '<new>';
 
-// Rich text writes these slides in another spelling although the author did not
-// change their text. The edits give exactly that spelling, in which only the values that
-// the editor makes up may vary. Every other file has to stay as it is.
+// Rich text has another spelling for these slides, which a save must not write while
+// the author did not change their text. The edits give exactly that spelling, in which
+// only the values that the editor makes up may vary. They tell it from a lost text.
 const rewritten: Record<string, { edits: Edit[]; varying?: RegExp }> = {
   ...Object.fromEntries(
     [1, 2, 3, 4, 5, 6].map((number) => [
@@ -393,6 +393,32 @@ async function openSlide(page: Page, lesson: Lesson, number: number) {
   ).toBeVisible();
 }
 
+/**
+ * Loads the code editor from the installed package, its worker included. The page
+ * uses an editor that is there already, so it asks no public server for one.
+ */
+async function loadCodeEditor(page: Page) {
+  await page.route('/vs/**', (route) => {
+    const file = new URL(route.request().url()).pathname.slice('/vs/'.length);
+    return route.fulfill({
+      path: join('node_modules/monaco-editor/min/vs', file),
+    });
+  });
+  await page.addScriptTag({ url: '/vs/loader.js' });
+  await page.addScriptTag({
+    content: `
+    require.config({ paths: { vs: '/vs' } });
+    require(['vs/editor/editor.main'], () => {
+      document.documentElement.dataset.codeEditor = 'ready';
+    });
+  `,
+  });
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-code-editor',
+    'ready',
+  );
+}
+
 /** Opens every slide and checks that it shows its text in rich text. */
 async function visitSlides(
   page: Page,
@@ -401,6 +427,11 @@ async function visitSlides(
   lesson: Lesson,
 ) {
   for (const [index, { filepath, content }] of lesson.slides.entries()) {
+    const worker = content.includes(':::codeRunner')
+      ? page.waitForEvent('requestfinished', (request) =>
+          request.url().includes('/vs/base/worker/workerMain.js'),
+        )
+      : undefined;
     await openSlide(page, lesson, index + 1);
     const { expected } =
       manifest.files[`${set}/projects/${folder}/${filepath}`];
@@ -413,6 +444,13 @@ async function visitSlides(
       if (shown) expect(shown).toEqual(known);
     } else {
       await expectStart(page, content);
+      if (worker) {
+        // Leaving the slide during the download of the worker is an error.
+        await expect(
+          richText(page).locator('.monaco-editor .view-lines').first(),
+        ).toBeVisible();
+        await worker;
+      }
     }
   }
 }
@@ -512,6 +550,7 @@ for (const [set, { courses }] of Object.entries(manifest.sets)) {
       });
 
       await test.step('every slide opens in rich text', async () => {
+        if (course === 'quizzes') await loadCodeEditor(page);
         for (const lesson of lessons)
           await visitSlides(page, set, folder, lesson);
       });
@@ -585,9 +624,7 @@ for (const [set, { courses }] of Object.entries(manifest.sets)) {
         expect(await exportCourse(page, course)).toEqual(expected);
       });
 
-      if (!changing.length) return;
-      // Slides whose text the author did not change are stored in another spelling.
-      test.fail(true, 'A save rewrites slides whose text did not change.');
+      // The author did not change the text of these slides, so they stay as they were.
       expect(pick(saved, changing)).toEqual(pick(stored, changing));
     });
   }

@@ -84,10 +84,15 @@ export function SaveCourseForm({
   const [isSaving, setIsSaving] = useState(false);
   // A save reports its files only once, so they are kept until they are staged.
   const filesToStage = useRef<string[]>([]);
+  // Saving clears the operations before a retry, even if the author cleared the message.
+  const hadChangeList = useRef(false);
   const isOpen = modalObj.type === modalId;
   useEffect(() => {
     // Another project can be open the next time that the form is shown.
-    if (!isOpen) filesToStage.current = [];
+    if (!isOpen) {
+      filesToStage.current = [];
+      hadChangeList.current = false;
+    }
   }, [isOpen]);
 
   const handleFormChanges = (data: SuperSaveFormType) => {
@@ -101,6 +106,7 @@ export function SaveCourseForm({
         'File: ' + filepath + ', Operation: ' + operation,
     );
     const defaultCommit = courseOperationsList.join('\n');
+    if (defaultCommit) hadChangeList.current = true;
 
     setSuperData((prev) => {
       if (prev.commit.commitMessage || !defaultCommit) return prev;
@@ -191,7 +197,12 @@ export function SaveCourseForm({
         //Commit
         if (superSaveData.shouldAutoCommit) {
           setSaveProgressMessage('Committing Changes...');
-          await handleCommit(superSaveData.commit);
+          const { commit } = superSaveData;
+          await handleCommit(
+            commit.commitMessage || hadChangeList.current
+              ? commit
+              : { ...commit, commitMessage: 'Save course' },
+          );
         }
 
         //Push

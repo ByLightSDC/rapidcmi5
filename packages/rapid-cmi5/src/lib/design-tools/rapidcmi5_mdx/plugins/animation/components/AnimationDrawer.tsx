@@ -197,7 +197,7 @@ export function AnimationDrawer() {
               </Typography>
             </Alert>
           )}
-          <Box sx={{ visibility: isAlreadyAnimated ? 'hidden' : 'visible' }}>
+          <Box sx={{ visibility: isAlreadyAnimated ? 'hidden' : undefined }}>
             {selectedInfo && isAnimatable ? (
               <Alert
                 severity="success"
