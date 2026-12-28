@@ -1,6 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, Locator, Page, test } from '@playwright/test';
+import {
+  openSettingsItem,
+  openTutorial,
+  showTool,
+  startNewProject,
+} from '../screens';
 
 const brandFont = resolve(
   __dirname,
@@ -9,7 +15,7 @@ const brandFont = resolve(
 
 async function launchSandbox(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Launch Sandbox' }).click();
+  await openTutorial(page);
   // The save button replaces its spinner once Git has loaded the project.
   await expect(
     page.getByRole('button', { name: 'Save Files', exact: true }),
@@ -18,7 +24,7 @@ async function launchSandbox(page: Page) {
 
 /** Opens Project Files with the folders of the sandbox showing. */
 async function openFiles(page: Page) {
-  await page.getByRole('button', { name: 'select-files' }).click();
+  await showTool(page, 'files');
   const tree = page.getByRole('tree');
   await tree.getByText('sandbox', { exact: true }).click();
   await expect(tree.getByText('intro', { exact: true })).toBeVisible();
@@ -206,7 +212,7 @@ for (const mode of ['light', 'dark'] as const) {
       }) => {
         await page.goto('/');
         await loadBrandFont(page);
-        await page.getByTestId('create-repo-button').click();
+        await startNewProject(page);
         const dialog = page.getByRole('dialog');
         await dialog.getByTestId('view-expand').click();
         const password = dialog.getByTestId('field-repoPassword');
@@ -307,7 +313,7 @@ for (const mode of ['light', 'dark'] as const) {
       await dialog.getByRole('checkbox').uncheck();
       await dialog.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(dialog).toBeHidden();
-      await page.getByRole('button', { name: 'select-git' }).click();
+      await showTool(page, 'git');
       const table = page.getByRole('table');
       await expect(table.getByRole('button').first()).toBeVisible();
       const line = `1px solid ${await themeColour(page, '--rc-divider')}`;
@@ -334,7 +340,7 @@ for (const mode of ['light', 'dark'] as const) {
         );
       const expected = { light: '#240E29', dark: '#BDE6EB' }[mode];
 
-      await page.getByRole('button', { name: 'User Settings' }).click();
+      await openSettingsItem(page);
       const menu = page.getByRole('menu');
       await expect(menu).toBeVisible();
       expect(await action(menu)).toBe(expected);

@@ -37,7 +37,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import {
   changeViewMode,
   currentViewMode,
-  courseReadError,
+  courseHiddenMessage,
 } from '../state/store/courseBuilderReducer';
 import { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
 
@@ -90,7 +90,7 @@ export function Landing() {
 
 function Editor() {
   const ask = useFileStep();
-  const readError = useSelector(courseReadError);
+  const hiddenMessage = useSelector(courseHiddenMessage);
   const viewMode = useSelector(currentViewMode);
   const themedDividerColor = useSelector(dividerColor);
 
@@ -109,7 +109,8 @@ function Editor() {
   const { copyText, downloadText } = useKeepText();
   const { editorRevision, lessonSlides } = useContext(RC5Context);
   // Text typed without a slide would have no file to go to.
-  const hasNoSlide = !!currentCourse && lessonSlides.length === 0;
+  const hasNoSlide =
+    !!currentCourse && !hiddenMessage && lessonSlides.length === 0;
   const { promptDeleteRepo, promptGitConfig } = useRC5Prompts();
 
   const theme = useTheme();
@@ -323,9 +324,7 @@ function Editor() {
               </Stack>
             </Stack>
 
-            {viewMode === ViewModeEnum.Designer && (
-              <LessonDrawer pickerOnly={!!readError} />
-            )}
+            {viewMode === ViewModeEnum.Designer && <LessonDrawer />}
             {viewMode === ViewModeEnum.CodeEditor && <FileDrawer />}
             {viewMode === ViewModeEnum.GitEditor && <GitDrawer />}
           </Panel>
@@ -338,23 +337,18 @@ function Editor() {
             }}
           />
           <Panel>
-            {viewMode === ViewModeEnum.Designer && readError && (
-              <Alert severity="error">{readError}</Alert>
-            )}
-            {viewMode === ViewModeEnum.Designer && !readError && hasNoSlide && (
+            {viewMode === ViewModeEnum.Designer && hasNoSlide && (
               <Alert severity="info">
                 There is no slide to edit. Add a slide, choose one in another
                 lesson or course, or check RC5.yaml in Project Files.
               </Alert>
             )}
-            {viewMode === ViewModeEnum.Designer &&
-              !readError &&
-              !hasNoSlide && (
-                // Only the visual editor uses current lesson asset context
-                <CurrentLessonAssetsContextProvider>
-                  <RC5VisualEditor key={editorRevision} />
-                </CurrentLessonAssetsContextProvider>
-              )}
+            {viewMode === ViewModeEnum.Designer && !hasNoSlide && (
+              // Only the visual editor uses current lesson asset context
+              <CurrentLessonAssetsContextProvider>
+                <RC5VisualEditor key={editorRevision} />
+              </CurrentLessonAssetsContextProvider>
+            )}
             {viewMode === ViewModeEnum.CodeEditor && <RC5FileEditor />}
             {viewMode === ViewModeEnum.GitEditor && <RC5GitEditor />}
           </Panel>

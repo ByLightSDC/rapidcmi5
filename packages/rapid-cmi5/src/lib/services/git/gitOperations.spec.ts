@@ -726,8 +726,8 @@ describe('GitOperations', () => {
       await commitTestFile(ctx, 'file1.txt', 'Content 1');
       await commitTestFile(ctx, 'file2.txt', 'Content 2');
 
-      const count = await ctx.gitOps.getCommitsToPushCount(ctx.r, 'main');
-      expect(count).toBe(2);
+      const { unpushed } = await ctx.gitOps.gitFacts(ctx.r);
+      expect(unpushed).toMatchObject({ value: 2 });
     });
   });
 

@@ -1,3 +1,4 @@
+import type { GitFacts, PushReceipt } from '../git/projectFacts';
 import {
   CourseData,
   FolderStruct,
@@ -8,6 +9,7 @@ import {
   CertInfo,
   DirMeta,
 } from '@rapid-cmi5/cmi5-build-common';
+import type { Incoming, MergeOutcome, PullOutcome } from '../git/pullRules';
 import type { ModifiedFile } from '../git/types';
 import { DirEntry } from '../storage/ElectronFsApi';
 import { ReadCommitResult, StatusRow } from 'isomorphic-git';
@@ -58,6 +60,14 @@ export interface PtyStartOptions {
   rows?: number;
 }
 
+export interface PtyStarted {
+  sessionId: string;
+  /** Whether an assistant has the tools of the app. A plain terminal has none to report. */
+  tools?: 'ready' | 'unavailable';
+  /** Why an assistant has no tools, in sentences for the author. */
+  problem?: string;
+}
+
 export interface PtyDataPayload {
   sessionId: string;
   data: string;
@@ -76,7 +86,7 @@ export interface PtyErrorPayload {
 }
 
 export interface PtyApi {
-  start: (opts?: PtyStartOptions) => Promise<{ sessionId: string }>;
+  start: (opts?: PtyStartOptions) => Promise<PtyStarted>;
   input: (sessionId: string, data: string) => Promise<void>;
   resize: (sessionId: string, cols: number, rows: number) => Promise<void>;
   stop: (sessionId: string) => Promise<void>;
@@ -95,6 +105,8 @@ export interface fsApi {
   gitCheckout: (path: string, branch: string) => Promise<void>;
   gitAdd: (path: string, filePath: string) => Promise<void>;
   gitRemove: (path: string, filePath: string) => Promise<void>;
+  /** Stages files and takes others out of the index with one write of it. */
+  gitStage: (path: string, added: string[], removed: string[]) => Promise<void>;
   gitAddRemote: (path: string, remoteUrl: string) => Promise<void>;
   getGitConfig: (
     path: string,
@@ -174,7 +186,7 @@ export interface fsApi {
       url: string;
     }>
   >;
-  gitResolveRef: (dir: string, branch: string) => Promise<string>;
+  gitFacts: (dir: string) => Promise<GitFacts>;
   revertFileToHEAD: (dir: string, filePath: string) => Promise<string>;
   cloneRepo: (
     dir: string,
@@ -185,14 +197,37 @@ export interface fsApi {
     password: string,
   ) => Promise<void>;
 
-  pullRepo: (
+  /** Brings the commits of the remote in, and changes no project files. */
+  fetchIncoming: (
     dir: string,
     branch: string,
     username: string,
     password: string,
-  ) => Promise<void>;
+  ) => Promise<Incoming | PullOutcome>;
+  /** Brings the project to a commit that was fetched before. */
+  applyIncoming: (
+    dir: string,
+    incoming: Incoming,
+    branch: string,
+    attemptMerge: boolean,
+  ) => Promise<PullOutcome>;
+  /** Whether a merge waits for the author to finish it. */
+  isInMerge: (dir: string) => Promise<boolean>;
+  /** The files that have to be fixed and staged before a merge is finished. */
+  findUnresolved: (dir: string) => Promise<string[]>;
+  /** Commits the merge that a pull left open. */
+  completeMerge: (
+    dir: string,
+    branch: string,
+    authorName: string,
+    authorEmail: string,
+  ) => Promise<MergeOutcome>;
 
-  pushRepo: (dir: string, username: string, password: string) => Promise<void>;
+  pushRepo: (
+    dir: string,
+    username: string,
+    password: string,
+  ) => Promise<PushReceipt>;
   chooseProject: () => Promise<string>;
   getRecentProjects: () => Promise<DirMeta[]>;
   removeRecentProject: (id: string) => Promise<void>;

@@ -1,21 +1,37 @@
-import { courseDeletionRunningMessage, saveRunningMessage } from './messages';
+import {
+  courseDeletionRunningMessage,
+  filesChangingMessage,
+  pullRunningMessage,
+  saveRunningMessage,
+} from './messages';
 import { AuthorError } from './authorError';
 import { runStorageWork } from '../storage/writerLock';
 
 // Why other work is refused now, or null when nothing is running.
 let runningMessage: string | null = null;
+const runningUploads = new Set<Promise<unknown>>();
 
-/** Fails while a save or a course deletion is running. */
+/** Fails while a save, a course deletion or a pull is running. */
 export const assertNoExclusiveWork = () => {
   if (runningMessage) throw new AuthorError(runningMessage);
 };
 
+/** Fails while an action replaces files of the project. */
+export const assertFilesCanBeWritten = () => {
+  if (
+    runningMessage === pullRunningMessage ||
+    runningMessage === filesChangingMessage
+  )
+    assertNoExclusiveWork();
+};
+
 /**
- * Fails while a course is being deleted. An edit during a save is kept, but an
- * edit of a course that is being deleted would be lost.
+ * Fails while the open course is being deleted or replaced, because an edit
+ * would be lost. An edit during a save is kept.
  */
-export const assertNoCourseDeletion = () => {
+export const assertCourseCanBeEdited = () => {
   if (runningMessage === courseDeletionRunningMessage) assertNoExclusiveWork();
+  assertFilesCanBeWritten();
 };
 
 const runExclusively = async <T>(
@@ -42,3 +58,39 @@ export const runExclusiveSave = <T>(work: () => Promise<T>) =>
 /** Deletes a course, and refuses every course action until this has settled. */
 export const runCourseDeletion = <T>(work: () => Promise<T>) =>
   runExclusively(work, courseDeletionRunningMessage);
+
+const replaceFiles = async <T>(
+  work: () => Promise<T>,
+  message: string,
+): Promise<T> => {
+  while (runningUploads.size) await Promise.allSettled(runningUploads);
+  return runExclusively(work, message);
+};
+
+/**
+ * Runs the part of a pull that changes the project. It checks the files before
+ * it replaces them, so a save between the two would be overwritten after the
+ * author was told that it was stored. Uploads that are running end first, and
+ * saves are only refused after that.
+ */
+export const runPull = <T>(work: () => Promise<T>) =>
+  replaceFiles(work, pullRunningMessage);
+
+/** Runs another action that replaces files of the project, as a pull does. */
+export const runFilesChange = <T>(work: () => Promise<T>) =>
+  replaceFiles(work, filesChangingMessage);
+
+/**
+ * Stores an upload or a change made in Course Files, which can run beside a
+ * save but not while an action replaces files of the project.
+ */
+export const runUpload = async <T>(work: () => Promise<T>): Promise<T> => {
+  assertFilesCanBeWritten();
+  const upload = work();
+  runningUploads.add(upload);
+  try {
+    return await upload;
+  } finally {
+    runningUploads.delete(upload);
+  }
+};

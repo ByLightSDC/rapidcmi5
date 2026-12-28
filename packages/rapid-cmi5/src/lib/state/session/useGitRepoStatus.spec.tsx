@@ -17,12 +17,30 @@ const mockGitOperator = {
   gitRepoStatus: jest.fn(),
   gitGetUntrackedAndDeletedFiles: jest.fn(),
   gitRemoveAllModified: jest.fn().mockResolvedValue([]),
-  listRepoRemotes: jest.fn(),
+  gitFacts: jest.fn(),
   gitCommits: jest.fn(),
   gitListStash: jest.fn().mockResolvedValue([]),
   getStashStatus: jest.fn().mockResolvedValue(undefined),
 };
 const repo = { repoName: 'course', fileSystemType: fsType.localFileSystem };
+const person = {
+  name: 'Author',
+  email: 'author@example.com',
+  timestamp: 0,
+  timezoneOffset: 0,
+};
+/** Stash actions need a commit to go back to. */
+const firstCommit = {
+  oid: 'first',
+  payload: '',
+  commit: {
+    message: 'First',
+    tree: 'tree',
+    parent: [],
+    author: person,
+    committer: person,
+  },
+};
 
 describe('staging status updates', () => {
   beforeEach(() => jest.clearAllMocks());
@@ -85,9 +103,7 @@ describe('staging status updates', () => {
     const { result } = renderHook(() =>
       useGitRepoStatus(repo, true, {} as GitFS),
     );
-    await act(async () => {
-      // An empty act lets the pending effects settle.
-    });
+    await act(async () => result.current.setGitRepoCommits([firstCommit]));
     mockGitOperator.gitListStash.mockClear();
     mockGitOperator.getStashStatus.mockClear();
     await act(async () => {
@@ -108,13 +124,19 @@ describe('staging status updates', () => {
     const lookup = new Promise<void>((resolve) => {
       finish = resolve;
     });
-    mockGitOperator.listRepoRemotes.mockReturnValueOnce(lookup.then(() => []));
+    mockGitOperator.gitFacts.mockReturnValueOnce(
+      lookup.then(() => ({
+        remote: { kind: 'known', value: false, at: 1 },
+        committed: { kind: 'known', value: null, at: 1 },
+        unpushed: { kind: 'known', value: 0, at: 1 },
+      })),
+    );
     const { result } = renderHook(() =>
       useGitRepoStatus(repo, false, {} as GitFS),
     );
     const done = jest.fn();
     await act(async () => {
-      const pending = result.current.resolveRemoteRepoStatus(repo).then(done);
+      const pending = result.current.resolvePushStatus(repo).then(done);
       await Promise.resolve();
       expect(done).not.toHaveBeenCalled();
       finish();
@@ -129,6 +151,7 @@ describe('staging status updates', () => {
     const { result } = renderHook(() =>
       useGitRepoStatus(repo, true, {} as GitFS),
     );
+    await act(async () => result.current.setGitRepoCommits([firstCommit]));
     await waitFor(() => expect(result.current.canPop).toBe(true));
 
     mockGitOperator.gitListStash.mockRejectedValueOnce(

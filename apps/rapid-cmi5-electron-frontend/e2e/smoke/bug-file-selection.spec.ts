@@ -112,9 +112,10 @@ async function saveAndRefresh(page: Page, deny: boolean) {
       const proto = FileSystemDirectoryHandle.prototype;
       const keys = proto.keys;
       proto.keys = function () {
-        if (this.name === 'workshop') {
-          proto.keys = keys;
-          document.documentElement.dataset.denied = 'true';
+        const { dataset } = document.documentElement;
+        // The courses are listed too, so every listing fails until it is allowed.
+        if (this.name === 'workshop' && !dataset.allowed) {
+          dataset.denied = 'true';
           throw new DOMException('Cannot list project', 'NotAllowedError');
         }
         return keys.call(this);
@@ -125,6 +126,8 @@ async function saveAndRefresh(page: Page, deny: boolean) {
   if (deny)
     await expect(page.locator('html')).toHaveAttribute('data-denied', 'true');
   await expect(save).toBeDisabled();
+  // The dialog of the save closes after the tree was read again.
+  await expect(page.getByRole('dialog')).toBeHidden();
   expect(await slideOnDisk(page)).toBe(draft);
   await expect(line).toHaveText(draft);
   return slide;
@@ -165,6 +168,7 @@ test('an author can retry a failed listing', async ({ page }) => {
   if (offered) {
     // A new file distinguishes a fresh listing from the previous tree.
     await page.evaluate(async () => {
+      document.documentElement.dataset.allowed = 'true';
       const root = await navigator.storage.getDirectory();
       const folder = await root.getDirectoryHandle('workshop');
       await folder.getFileHandle('added.txt', { create: true });
@@ -493,6 +497,11 @@ test('a slide save preserves the text saved in Project Files', async ({
   expect(await readFile(page, slidePath)).toContain(draft + 'InDesigner');
 });
 
+const closedNotice = (page: Page) =>
+  page.getByText(
+    'The course "maps" could not be read, so it is closed for now',
+  );
+
 async function saveInvalidCourse(page: Page, withSecondCourse = false) {
   const { tree } = await editFile(page, withSecondCourse);
   const path = 'maps/RC5.yaml';
@@ -507,10 +516,11 @@ async function saveInvalidCourse(page: Page, withSecondCourse = false) {
   await page.keyboard.press('ControlOrMeta+Home');
   await page.keyboard.insertText('[');
   await button(page, 'Save').click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('alert')).toContainText(/file was saved/i);
-  await dialog.getByText('Cancel').click();
-  return { path, original, lines, dialog };
+  await expect(closedNotice(page).first()).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(button(page, 'Save')).toBeDisabled();
+  expect(await readFile(page, path)).toBe('[' + original);
+  return { path, original, lines };
 }
 
 test('Version Control can revert a file that blocked Designer', async ({
@@ -518,7 +528,6 @@ test('Version Control can revert a file that blocked Designer', async ({
 }) => {
   const { path, original } = await saveInvalidCourse(page, true);
   await button(page, 'select-git').click();
-  await question(page).getByText('Discard').click();
   const row = page.getByRole('row').filter({ hasText: 'maps/RC5.yaml' });
   await expect(row).toContainText(/modified/i);
   await row.getByRole('button', { name: 'Revert' }).click();
@@ -534,15 +543,13 @@ test('the course picker opens another course when the current one cannot be read
 }) => {
   await saveInvalidCourse(page, true);
   await button(page, 'select-design').click();
-  await question(page).getByText('Discard').click();
-  const alert = page.getByRole('alert').filter({ hasText: 'RC5.yaml' });
-  await expect(alert).toBeVisible();
+  await expect(closedNotice(page).first()).toBeVisible();
+  await expect(visualEditor(page)).toBeHidden();
   const picker = page.getByRole('combobox', { name: 'Course Directory' });
   await expect(picker).toBeVisible();
   await picker.click();
   await page.getByRole('option', { name: 'coast', exact: true }).click();
   await expect(picker).toHaveValue('coast');
-  await expect(alert).toBeHidden();
   await expect(
     page.getByRole('textbox', { name: 'editable markdown' }),
   ).toContainText('Slide');
@@ -551,15 +558,11 @@ test('the course picker opens another course when the current one cannot be read
 test('an unreadable course explains how to resume editing after a file save', async ({
   page,
 }) => {
-  const { path, original, lines, dialog } = await saveInvalidCourse(page);
+  const { path, original, lines } = await saveInvalidCourse(page);
   await button(page, 'select-design').click();
-  await expect(question(page)).toContainText(
-    /file was saved, but Designer could not read/i,
+  await expect(closedNotice(page).first()).toContainText(
+    /check its files in course files/i,
   );
-  await question(page).getByText('Discard').click();
-  await expect(
-    page.getByRole('alert').filter({ hasText: 'RC5.yaml' }),
-  ).toContainText(/reopen the project/i);
   await expect(button(page, 'Save Files')).toBeHidden();
   await button(page, 'select-files').click();
   await expect(lines).toContainText('[');
@@ -567,7 +570,6 @@ test('an unreadable course explains how to resume editing after a file save', as
   await page.keyboard.press('ControlOrMeta+Home');
   await page.keyboard.press('Delete');
   await button(page, 'Save').click();
-  await expect(dialog).toBeHidden();
   await expect(button(page, 'Save')).toBeDisabled();
   expect(await readFile(page, path)).toBe(original);
   await button(page, 'select-design').click();

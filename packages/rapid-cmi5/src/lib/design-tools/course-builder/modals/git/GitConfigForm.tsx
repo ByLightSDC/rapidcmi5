@@ -138,7 +138,10 @@ export function GitConfigForm({
             multiline
           />
         </Grid>
-        {!isRepoConnectedToRemote && (
+        {isRepoConnectedToRemote === null && (
+          <Alert severity="warning">Couldn't check the remote settings.</Alert>
+        )}
+        {isRepoConnectedToRemote === false && (
           <Alert severity="warning">
             When adding a new remote, the repository MUST be blank. Please
             ensure there is no README file before you add the remote.

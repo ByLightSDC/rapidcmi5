@@ -1,6 +1,7 @@
 import { useContext } from 'react';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
+import { NotificationsProvider } from '@toolpad/core';
 import { Provider } from 'react-redux';
 import { createFsFromVolume, Volume } from 'memfs';
 import YAML from 'yaml';
@@ -24,9 +25,14 @@ import repoManager, {
 } from '../store/repoManagerReducer';
 import { RootState } from '../store/store';
 import { AuthorError } from '../../services/course/authorError';
+import { courseUnreadableMessage } from '../../services/course/messages';
 import { GitOperations } from '../../services/git/gitOperations';
 import { GitFS } from '../../services/storage/fileSystem';
 import { createNewFsInstance } from '../../services/storage/gitFsInstance';
+import {
+  registerUnsavedText,
+  unsavedFile,
+} from '../../services/storage/unsavedText';
 import { ILessonNode, LessonTreeNodeType } from '../course/lessonNode';
 import { RC5Context, RC5ContextProvider } from '../course/RC5Context';
 import { useCourseData } from '../course/useCourseData';
@@ -87,11 +93,13 @@ const startEditor = async (coursePath: string) => {
   store.dispatch(changeViewMode(ViewModeEnum.Designer));
   render(
     <Provider store={store}>
-      <GitContextProvider>
-        <RC5ContextProvider>
-          <Probe />
-        </RC5ContextProvider>
-      </GitContextProvider>
+      <NotificationsProvider>
+        <GitContextProvider>
+          <RC5ContextProvider>
+            <Probe />
+          </RC5ContextProvider>
+        </GitContextProvider>
+      </NotificationsProvider>
     </Provider>,
   );
   await waitFor(() => expect(editor().courseSource).not.toBeNull());
@@ -508,7 +516,7 @@ describe('saving a file in Project Files', () => {
     expect(file(path)).toBe('a new trail');
   });
 
-  it('keeps the slide by path and selects its neighbour if it is removed', async () => {
+  it('keeps the slide by path and opens the first one if it is removed', async () => {
     const course = editor().courseData;
     const meta = 'voyage/RC5.yaml';
     const changed = YAML.parse(YAML.stringify(course));
@@ -522,11 +530,12 @@ describe('saving a file in Project Files', () => {
     expect(editor().currentSlideIndex).toBe(2);
     slides.pop();
     await edit(meta, YAML.stringify(changed));
-    expect(editor().currentSlideIndex).toBe(1);
-    expect(lessons()[editor().currentAuIndex].slides[1].content).toBe('first');
+    expect(editor().currentAuIndex).toBe(1);
+    expect(editor().currentSlideIndex).toBe(0);
+    expect(shownTexts()[1]).toBe('second');
     changed.blocks[0].aus.splice(1, 1);
     await edit(meta, YAML.stringify(changed));
-    expect(lessons()[editor().currentAuIndex].auName).toBe('home');
+    expect(lessons()[editor().currentAuIndex].auName).toBe('map');
   });
 
   it('explains how to keep both edits before changing a dirty course', async () => {
@@ -547,7 +556,7 @@ describe('saving a file in Project Files', () => {
   it.each(['blocks', 'lessons', 'slides'])(
     'keeps a readable course with no %s in the selection',
     async (level) => {
-      const course: CourseData = YAML.parse(file('voyage/RC5.yaml'));
+      const course: CourseData = YAML.parse(String(file('voyage/RC5.yaml')));
       if (level === 'blocks') course.blocks = [];
       if (level === 'lessons') course.blocks[0].aus = [];
       if (level === 'slides') course.blocks[0].aus[1].slides = [];
@@ -562,7 +571,7 @@ describe('saving a file in Project Files', () => {
   );
 
   it.each(['readable', 'damaged'])(
-    'refreshes the tree and reports the course read error with a %s Git index',
+    'saves the file and closes an unreadable course with a %s Git index',
     async (index) => {
       const meta = 'voyage/RC5.yaml';
       const git = new GitOperations(fs);
@@ -571,14 +580,15 @@ describe('saving a file in Project Files', () => {
       if (index === 'damaged')
         volume.writeFileSync(disk + '.rapid-git/index', 'invalid index');
       await fs.createFile(repo, 'extra.txt', 'added outside the editor');
-      await act(async () => {
-        await expect(project.handleUpdateFile(meta, '[')).rejects.toThrow(
-          /file was saved, but Designer could not read/i,
-        );
-      });
+      await act(() => project.handleUpdateFile(meta, '[').catch(() => null));
       expect(file(meta)).toBe('[');
-      if (index === 'readable')
+      expect(editor().courseSource).toBeNull();
+      if (index === 'readable') {
+        expect(editor().closedMessage).toBe(courseUnreadableMessage('voyage'));
         expect(project.modifiedFiles.map(({ name }) => name)).toContain(meta);
+      } else {
+        expect(editor().closedMessage).toContain('could not check the course');
+      }
       expect(
         store
           .getState()
@@ -587,38 +597,66 @@ describe('saving a file in Project Files', () => {
     },
   );
 
-  it('reads a repaired course on returning to Designer', async () => {
+  it('opens a course again on the same slide once its file is repaired', async () => {
     const meta = 'voyage/RC5.yaml';
-    const original = file(meta);
-    await act(async () => {
-      await expect(project.handleUpdateFile(meta, '[')).rejects.toThrow(
-        /file was saved/i,
-      );
-    });
-    expect(editor().courseSource).toBeNull();
-    await fs.updateFile(repo, meta, original);
+    const original = String(file(meta));
+    await edit(meta, '[');
+    expect(editor().closedMessage).toBe(courseUnreadableMessage('voyage'));
     await fs.updateFile(repo, path, 'recovered text');
-    act(() => {
-      store.dispatch(changeViewMode(ViewModeEnum.Designer));
-    });
-    await waitFor(() => expect(editor().courseSource?.basePath).toBe('voyage'));
+    await edit(meta, original);
+    expect(editor().closedMessage).toBeUndefined();
+    expect(editor().courseSource?.basePath).toBe('voyage');
     expect(editor().currentAuIndex).toBe(1);
     expect(shownTexts()[1]).toBe('recovered text');
+  });
+
+  it('closes an unreadable course beside an unsaved file and keeps the text', async () => {
+    const forget = registerUnsavedText({
+      isUnsaved: () => true,
+      texts: () => [{ name: path, text: 'typed' }],
+      file: { save: async () => undefined, discard: () => undefined },
+    });
+    const open = { selectedFile: path, fileContent: 'text of voyage/trail' };
+    act(() => {
+      store.dispatch(setSelectedFile(open.selectedFile));
+      store.dispatch(
+        setFileContent({ content: open.fileContent, type: 'text' }),
+      );
+    });
+    volume.writeFileSync(disk + 'voyage/RC5.yaml', '[');
+    const choose = async () => {
+      await act(async () => {
+        await expect(project.handleLoadCourse('voyage')).rejects.toThrow(
+          courseUnreadableMessage('voyage'),
+        );
+      });
+      expect(editor().closedMessage).toBe(courseUnreadableMessage('voyage'));
+      expect(unsavedFile()).toBeDefined();
+      expect(store.getState().repoManager.fileState).toMatchObject(open);
+    };
+    try {
+      await choose();
+      // The closed course can be chosen again, and the file keeps its text.
+      await choose();
+    } finally {
+      forget();
+    }
   });
 
   it('prevents a stale save after a read failure until a successful reread', async () => {
     const read = fs.fs.promises.readFile;
     jest
       .spyOn(fs.fs.promises, 'readFile')
-      .mockImplementation(async (...args: unknown[]) => {
+      .mockImplementation(async (...args: Parameters<typeof read>) => {
         if (args[0] === disk + 'voyage/home/start.md')
           throw new Error('Cannot read slide');
-        return read(...args);
+        return Reflect.apply(read, fs.fs.promises, args);
       });
     await act(async () => {
-      await expect(project.handleUpdateFile(path, 'new text')).rejects.toThrow(
-        /reopen the project/i,
-      );
+      await project.handleUpdateFile(path, 'new text');
+    });
+    expect(editor().closedMessage).toBe(courseUnreadableMessage('voyage'));
+    await act(async () => {
       await expect(save()).rejects.toThrow();
     });
     expect(file(path)).toBe('new text');
@@ -642,14 +680,14 @@ it.each(['Git', 'the file tree'])(
     const started = new Promise<void>((resolve) => {
       jest
         .spyOn(fs.fs.promises, 'readFile')
-        .mockImplementation(async (...args: unknown[]) => {
+        .mockImplementation(async (...args: Parameters<typeof read>) => {
           if (args[0] === disk + first) {
             await new Promise<void>((resume) => {
               release = resume;
               resolve();
             });
           }
-          return read(...args);
+          return Reflect.apply(read, fs.fs.promises, args);
         });
     });
     await act(async () => {

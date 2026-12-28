@@ -7,6 +7,7 @@ import {
   readProjectFile,
   saveFiles,
 } from './support/project';
+import { showTool } from '../screens';
 
 // The private file system of the browser stands in for a folder on the disk of
 // the author. Its handles are real, and the faults are put on their prototypes.
@@ -261,7 +262,7 @@ test('a project with an unfinished rename opens when the browser stores no recor
       ),
     }),
   );
-  await page.getByRole('button', { name: 'select-files' }).click();
+  await showTool(page, 'files');
   await page
     .getByRole('tree')
     .getByText('notes.md', { exact: true })

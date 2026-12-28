@@ -1,4 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
+import { openSettingsItem, openTutorial } from '../screens';
 
 // A fresh browser context starts from an empty sandbox. The page clock only
 // moves by hand once the sandbox is open, so Clear Data is confirmed 800 ms
@@ -16,7 +17,7 @@ function slideEditor(page: Page) {
 }
 
 async function launchSandbox(page: Page) {
-  await page.getByRole('button', { name: 'Launch Sandbox' }).click();
+  await openTutorial(page);
   await expect(page.getByRole('tree', { name: 'directory tree' })).toBeVisible({
     timeout: 60_000,
   });
@@ -33,11 +34,8 @@ async function typeOnSlide(page: Page, text: string) {
 
 /** Opens Clear Data from the settings menu and answers its question. */
 async function clearData(page: Page, answer: 'Cancel' | 'Clear Data') {
-  await page.getByRole('button', { name: 'User Settings' }).click();
   // Menus and dialogs open and close with animations that run on timers.
-  await page.clock.runFor(400);
-  await page.getByRole('menuitem', { name: 'Clear Data' }).click();
-  await page.clock.runFor(400);
+  await openSettingsItem(page, 'Clear Data', () => page.clock.runFor(400));
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('This action will reset all app data');
   await dialog.getByRole('button', { name: answer, exact: true }).click();

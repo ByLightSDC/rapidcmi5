@@ -4,10 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ModifiedFile } from '../../services/git/types';
 
 import { stagedStatuses } from '../../services/git/StatusMatrix';
-import { RootState } from '../store/store';
-import { useSelector } from 'react-redux';
-import { RepoAccessObject, RepoState } from '../store/repoManagerReducer';
-import { debugLog, debugLogError } from '@rapid-cmi5/ui';
+import { RepoAccessObject } from '../store/repoManagerReducer';
+import { debugLogError } from '@rapid-cmi5/ui';
+import { useProjectFacts } from './useProjectFacts';
 import {
   FolderStructWithMtime,
   getRepoPath,
@@ -25,9 +24,6 @@ export function useGitRepoStatus(
   isGitLoaded: boolean,
   fsInstance: GitFS,
 ) {
-  const { currentBranch }: RepoState = useSelector(
-    (state: RootState) => state.repoManager,
-  );
   const gitOperator = useGitOperator(fsInstance, repoAccessObject);
 
   const inFlightRef = useRef(false);
@@ -40,45 +36,33 @@ export function useGitRepoStatus(
 
   const [modifiedFiles, setModifiedFiles] = useState<ModifiedFile[]>([]);
   const [stashFiles, setStashFiles] = useState<ModifiedFile[]>([]);
+  const [hasOlderMerge, setHasOlderMerge] = useState(false);
   const [isInMerge, setIsInMerge] = useState<boolean>(false);
 
   const [gitRepoCommits, setGitRepoCommits] = useState<ReadCommitResult[]>([]);
+  const [isHistoryUnread, setIsHistoryUnread] = useState(false);
   const [canStage, setCanStage] = useState(false);
   const [canCommit, setCanCommit] = useState(false);
   const [canStash, setCanStash] = useState(false);
   const [canPop, setCanPop] = useState(false);
 
-  const [canPush, setCanPush] = useState(false); //TODO
-  const [unpushedCommits, setUnpushedCommits] = useState(0); //TODO
   const [numStaged, setNumStaged] = useState(0);
-  const [isRepoConnectedToRemote, setIsRepoConnectedToRemote] = useState(true);
-
-  const resolvePushStatus = async (r: RepoAccessObject) => {
-    try {
-      if (!currentBranch) return;
-
-      const numberCommits = await gitOperator.getCommitsToPushCount(
-        r,
-        currentBranch,
-      );
-      setCanPush(numberCommits > 0);
-      setUnpushedCommits(numberCommits);
-    } catch (error) {
-      debugLogError('Could not retrieve push status');
-      setCanPush(false);
-      setUnpushedCommits(0);
-    }
-  };
+  const facts = useProjectFacts(
+    repoAccessObject,
+    gitOperator,
+    fsInstance.isElectron,
+  );
 
   const resetRepoStatus = async () => {
     setModifiedFiles([]);
     setCanCommit(false);
     setCanPop(false);
-    setCanPush(false);
-    setUnpushedCommits(0);
+    facts.resetFacts();
     setNumStaged(0);
     setIsInMerge(false);
+    setHasOlderMerge(false);
     setGitRepoCommits([]);
+    setIsHistoryUnread(false);
     setIsStatusStale(false);
   };
 
@@ -226,37 +210,40 @@ export function useGitRepoStatus(
           return isSame ? prev : status;
         });
 
-        const commits = await gitOperator.gitCommits(r);
-        setGitRepoCommits(commits);
+        const commits = await gitOperator.gitCommits(r).catch(() => null);
+        setGitRepoCommits(commits ?? []);
+        setIsHistoryUnread(commits === null);
 
-        await resolveStashStatus(r, status);
+        // Only a branch without a commit has no stash to look for.
+        if (!commits || commits.length) await resolveStashStatus(r, status);
+        else {
+          setStashFiles([]);
+          setCanStash(false);
+          setCanPop(false);
+        }
 
         try {
-          const res = await fsInstance.getFileContent(
-            r,
-            getFailedMergePath(fsInstance.isElectron),
-          );
-          const mergeFileExists = res != null;
-          setIsInMerge(mergeFileExists);
-          if (mergeFileExists) {
+          const isMerging = await gitOperator.isInMerge(r);
+          setIsInMerge(isMerging);
+          // An older version noted only that the merge had failed.
+          const isOlderMerge =
+            !isMerging &&
+            status.some((file) => file.status !== 'untracked') &&
+            (await fsInstance.getFileContent(
+              r,
+              getFailedMergePath(fsInstance.isElectron),
+            )) != null;
+          setHasOlderMerge(isOlderMerge);
+          if (isMerging || isOlderMerge) {
             for (const file of status) {
-              // this could be a file with merge conflicts
-              if (
-                file.status === 'staged_with_changes' ||
-                file.status === 'modified'
-              ) {
-                const res = await fsInstance.getFileContent(r, file.name);
-                if (!res) continue;
-
-                const conflictRegex = /^<{7}[\s\S]*?={7}[\s\S]*?>{7}/m;
-                if (conflictRegex.test(res?.content)) {
-                  file.hasMergeConflict = true;
-                }
+              if (await gitOperator.hasConflictMarks(r, file)) {
+                file.hasMergeConflict = true;
               }
             }
           }
         } catch (error) {
           setIsInMerge(false);
+          setHasOlderMerge(false);
         }
         setIsStatusStale(false);
       } catch (error) {
@@ -271,16 +258,7 @@ export function useGitRepoStatus(
     [fsInstance, gitOperator, resolveStashStatus],
   );
 
-  const resolveRemoteRepoStatus = async (r: RepoAccessObject) => {
-    try {
-      const remoteRepos = await gitOperator.listRepoRemotes(r);
-      setIsRepoConnectedToRemote(remoteRepos.length > 0);
-    } catch (error) {
-      debugLog('Failed to list repo remotes:', error);
-      setIsRepoConnectedToRemote(false);
-    }
-  };
-
+  const hasCommit = gitRepoCommits.length > 0 || isHistoryUnread;
   useEffect(() => {
     if (!repoAccessObject) {
       return;
@@ -302,7 +280,7 @@ export function useGitRepoStatus(
     setCanCommit(hasStaged && !isStatusStale);
     setCanStage(hasUnstaged && !isStatusStale);
 
-    if (repoAccessObject && isGitLoaded) {
+    if (repoAccessObject && isGitLoaded && hasCommit) {
       resolveStashStatus(repoAccessObject, modifiedFiles).catch(() => {
         debugLogError('Could not retrieve stash status');
         setStashFiles([]);
@@ -312,6 +290,7 @@ export function useGitRepoStatus(
     }
   }, [
     modifiedFiles,
+    hasCommit,
     isGitLoaded,
     isStatusStale,
     repoAccessObject,
@@ -329,14 +308,17 @@ export function useGitRepoStatus(
     canPop,
     numStaged,
     resolveGitRepoStatus,
-    resolveRemoteRepoStatus,
     setGitRepoCommits,
-    resolvePushStatus,
-    canPush,
-    unpushedCommits,
-    isRepoConnectedToRemote,
-    setIsRepoConnectedToRemote,
+    ...facts,
+    checkError: isHistoryUnread
+      ? 'The local commit history could not be read.'
+      : facts.checkError,
     isInMerge,
+    hasOlderMerge,
+    markStatusStale: (r: RepoAccessObject) => {
+      const open = openRepoRef.current;
+      if (open && getRepoPath(open) === getRepoPath(r)) setIsStatusStale(true);
+    },
     resetRepoStatus,
     resolveFile,
     resolveDir,

@@ -578,8 +578,13 @@ describe('renaming to another case only', () => {
 });
 
 describe('a project of which the git status cannot be read', () => {
+  const index = `${disk}.rapid-git/index`;
+  const breakIndex = () => volume.writeFileSync(index, 'this is not an index');
+  let goodIndex: ReturnType<typeof volume.readFileSync>;
+
   beforeEach(() => {
-    volume.writeFileSync(`${disk}.rapid-git/index`, 'this is not an index');
+    goodIndex = volume.readFileSync(index);
+    breakIndex();
     // The editor reads the status of files that changed after the last commit.
     const later = Date.now() / 1000 + 60;
     volume.utimesSync(`${disk}notes.txt`, later, later);
@@ -625,8 +630,11 @@ describe('a project of which the git status cannot be read', () => {
   });
 
   it('says that a renamed course is renamed but not staged', async () => {
+    // A course opens only when the index tells that it has no conflicts.
+    volume.writeFileSync(index, goodIndex);
     await run(() => git.openLocalRepo());
     await run(() => git.handleLoadCourse('course'));
+    breakIndex();
     await expect(run(() => git.handleRenameCourse('Renamed'))).rejects.toThrow(
       'The course was renamed',
     );

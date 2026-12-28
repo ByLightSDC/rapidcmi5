@@ -21,6 +21,8 @@ import type { Provider } from 'react-redux';
 import type { DownloadFilesForm } from '../design-tools/rapidcmi5_mdx/editors/directives/DownloadFilesForm';
 import type { imagePlugin } from '../design-tools/rapidcmi5_mdx/plugins/image';
 import type { videoPlugin } from '../design-tools/rapidcmi5_mdx/plugins/video';
+import type * as Exclusive from '../services/course/exclusiveSave';
+import { pullRunningMessage } from '../services/course/messages';
 import type * as CourseOps from '../services/course/useCourseOperationsUtils';
 import type * as GitOps from '../services/git/gitOperations';
 import type * as FsInstance from '../services/storage/gitFsInstance';
@@ -53,6 +55,7 @@ type Bundle = Pick<
   Pick<typeof FsInstance, 'createNewFsInstance'> &
   Pick<typeof GitOps, 'GitOperations'> &
   Pick<typeof CourseOps, 'createNewCourseInFs'> &
+  Pick<typeof Exclusive, 'runPull'> &
   Pick<typeof Lessons, 'RC5Context' | 'RC5ContextProvider'> &
   Pick<typeof CourseHooks, 'useCourseData'> &
   Pick<
@@ -90,6 +93,7 @@ const entry = `
   export { createNewFsInstance } from '../services/storage/gitFsInstance';
   export { GitOperations } from '../services/git/gitOperations';
   export { createNewCourseInFs } from '../services/course/useCourseOperationsUtils';
+  export { runPull } from '../services/course/exclusiveSave';
   export { RC5Context, RC5ContextProvider } from '../state/course/RC5Context';
   export { useCourseData } from '../state/course/useCourseData';
   export { CurrentLessonAssetsContext, CurrentLessonAssetsContextProvider } from '../state/course/LessonAssetsContext';
@@ -722,19 +726,44 @@ describe('in a slide of a saved course', () => {
         }
       }, 30_000);
 
-      const isLinked = () =>
+      it('is linked once in the saved slide', () => {
         expect(downloads.slice(1)).toEqual([
           { name: guide.name, path: guide.name, type: guide.type },
         ]);
-
-      if (end === 'after the save') {
-        it('is linked once in the saved slide', isLinked);
-      } else {
-        // A download that arrives behind the save dialog is left out of the saved slide, and Save Files is then disabled.
-        it.failing('is linked once in the saved slide', isLinked);
-      }
+      });
     },
   );
+
+  it('leaves out a picture that is pasted during a pull and says why', async () => {
+    const close = await openSlide();
+    const { held, release } = hold<void>();
+    const pulling = app.runPull(() => held);
+    try {
+      const file = new File(['picture'], 'late.png', { type: 'image/png' });
+      const event = new Event('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'clipboardData', {
+        value: {
+          items: [{ kind: 'file', type: file.type, getAsFile: () => file }],
+          files: [],
+          types: ['Files'],
+          getData: () => '',
+        },
+      });
+      const slide = find('[contenteditable="true"]', HTMLElement);
+      await run(() => slide.focus());
+      await run(() => fireEvent(slide, event));
+      await waitUntil(() => expect(warnings()).toHaveLength(1));
+
+      expect(warnings()[0]).toContain(pullRunningMessage);
+      expect(imageUploads).toEqual(['late.png']);
+      expect(filesIn('Assets/Images')).toEqual([]);
+      expect(lessons.getMarkdownData()).not.toContain('late');
+    } finally {
+      release();
+      await pulling;
+      await close();
+    }
+  }, 30_000);
 
   describe('a quote with the default avatar', () => {
     const avatar = 'quoteAuthorPlaceholder.png';
