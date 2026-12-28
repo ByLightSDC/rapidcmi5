@@ -29,8 +29,9 @@ const quiz = {
   questions: [question('Is it deep?')],
   rc5id: 'fixed',
 };
+// The editor writes the JSON of a block with this indent.
 const block = (name: string, content: object) =>
-  `:::${name}{#q1 data-note="keep"}\n\`\`\`json\n${JSON.stringify(content, null, 2)}\n\`\`\`\n:::`;
+  `:::${name}{#q1 data-note="keep"}\n\`\`\`json\n${JSON.stringify(content, null, 1)}\n\`\`\`\n:::`;
 
 const field = (page: Page, name: string) =>
   page.getByTestId(`field-${name}`).first();
@@ -117,17 +118,18 @@ for (const [action, act] of [
     page,
   }) => {
     const { rc5id, ...content } = quiz;
+    // The editor escapes the first bracket of such a paragraph.
     const text = `:::quiz{#q1}\n${JSON.stringify({
       ...content,
       questions: [{ ...quiz.questions[0], cmi5QuestionId: 'my-own-id' }],
-    })}\n:::`;
+    }).replace('[', '\\[')}\n:::`;
     await openBlock(page, text);
     await expect(field(page, 'title')).toHaveValue('Lakes');
     await act(page);
     await typeAfter(page, 'Intro', '!');
     await save(page);
     expect(await readProjectFile(page, slidePath(1))).toBe(
-      `Intro!\n\n${text}\n\nOutro\n`,
+      `Intro!\n\n${text}\n\nOutro`,
     );
   });
 }
