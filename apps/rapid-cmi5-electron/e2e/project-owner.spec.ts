@@ -58,7 +58,9 @@ test('the page saves after a crash and a reload', async ({ profile }) => {
     const gone = new Promise<void>((resolve) =>
       webContents.once('render-process-gone', () => resolve()),
     );
-    webContents.forcefullyCrashRenderer();
+    // The page's process is killed from outside. A crash from inside also starts the
+    // system's crash handling, and the app hears of it only when that has finished.
+    process.kill(webContents.getOSProcessId(), 'SIGKILL');
     await gone;
   });
   await reload(app);
