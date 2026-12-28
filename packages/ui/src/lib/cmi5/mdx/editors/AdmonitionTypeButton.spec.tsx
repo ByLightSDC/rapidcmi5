@@ -17,6 +17,7 @@ jest.mock('@mdxeditor/editor', () => ({
   Cell: jest.fn(),
   useCellValues: () => [mockCells.isPlayback, mockCells.readOnly, null],
   useMdastNodeUpdater: jest.fn(),
+  useRealm: jest.fn(),
 }));
 
 setUpEditor({ plugins: ['directives', 'thematicBreak', 'codeBlock'] });
@@ -123,6 +124,9 @@ it('lists the 12 types and marks the current one', async () => {
     expect(
       items.filter((item) => item.classList.contains('Mui-selected')),
     ).toEqual([screen.getByRole('menuitem', { name: 'Tip' })]);
+    expect(screen.getAllByRole('menuitem', { current: true })).toEqual([
+      screen.getByRole('menuitem', { name: 'Tip' }),
+    ]);
   });
 });
 

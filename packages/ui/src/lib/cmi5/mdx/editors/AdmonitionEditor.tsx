@@ -498,7 +498,8 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
             position: 'absolute',
             top: backgroundColor ? blockPadding : 0,
             right: menuRight,
-            zIndex: 100,
+            // In a narrow cell these lie over the button of the type, at 101.
+            zIndex: 102,
           }}
         >
           <Tooltip title="Edit Settings">

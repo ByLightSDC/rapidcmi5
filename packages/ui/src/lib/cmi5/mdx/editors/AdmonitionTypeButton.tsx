@@ -1,10 +1,12 @@
 import {
   $isDirectiveNode,
+  activeEditor$,
   DirectiveEditorProps,
   readOnly$,
   rootEditor$,
   useCellValues,
   useMdastNodeUpdater,
+  useRealm,
 } from '@mdxeditor/editor';
 import {
   IconButton,
@@ -14,7 +16,7 @@ import {
   MenuItem,
   Tooltip,
 } from '@mui/material';
-import { $getNodeByKey, HISTORY_MERGE_TAG } from 'lexical';
+import { $getNodeByKey, CAN_UNDO_COMMAND, HISTORY_MERGE_TAG } from 'lexical';
 import { useEffect, useRef, useState } from 'react';
 import {
   admonitionLabels,
@@ -41,20 +43,31 @@ export function AdmonitionTypeButton({
     rootEditor$,
   );
   const updateMdastNode = useMdastNodeUpdater();
+  const realm = useRealm();
 
   const hidden = isPlayback || readOnly;
 
   // The slide listens to every key pressed inside it, and would type an Enter or
-  // a Tab at its last cursor. Its shortcuts, such as Undo, still work here.
+  // a Tab at its last cursor. This holds for the button and for the title row,
+  // which is the next stop of Tab. Shortcuts such as Undo still reach the slide.
   const buttonRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const button = buttonRef.current;
     if (hidden || !button) return undefined;
     const keepKey = (event: KeyboardEvent) => {
-      if (!event.ctrlKey && !event.metaKey) event.stopPropagation();
+      // The title inside the row handles its own keys.
+      if (event.target !== event.currentTarget) return;
+      const edits = ['Backspace', 'Delete', 'Enter'].includes(event.key);
+      if (edits || (!event.ctrlKey && !event.metaKey)) event.stopPropagation();
     };
+    const row =
+      button.parentElement?.querySelector<HTMLElement>('.admonition-header');
     button.addEventListener('keydown', keepKey);
-    return () => button.removeEventListener('keydown', keepKey);
+    row?.addEventListener('keydown', keepKey);
+    return () => {
+      button.removeEventListener('keydown', keepKey);
+      row?.removeEventListener('keydown', keepKey);
+    };
   }, [hidden]);
 
   if (hidden) return null;
@@ -77,7 +90,14 @@ export function AdmonitionTypeButton({
       const node = $getNodeByKey(lexicalNode.getKey());
       return $isDirectiveNode(node) ? node.getMdastNode() : undefined;
     });
-    if (stored) updateMdastNode({ ...stored, name: type });
+    if (!stored) return;
+    updateMdastNode({ ...stored, name: type });
+    // The toolbar sends Undo to the active editor. In another block the step is
+    // in the history of the editor that holds the callout.
+    if (parentEditor !== rootEditor) {
+      realm.getValue(activeEditor$)?.dispatchCommand(CAN_UNDO_COMMAND, true);
+      realm.pub(activeEditor$, parentEditor);
+    }
   };
 
   return (
@@ -112,6 +132,7 @@ export function AdmonitionTypeButton({
           <MenuItem
             key={type}
             selected={type === mdastNode.name}
+            aria-current={type === mdastNode.name ? 'true' : undefined}
             onClick={() => chooseType(type)}
           >
             <ListItemIcon>

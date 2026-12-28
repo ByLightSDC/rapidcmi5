@@ -1,5 +1,6 @@
 import { expect, Page } from '@playwright/test';
 import {
+  append,
   button,
   editor,
   openSlide,
@@ -182,7 +183,48 @@ test('keys on the button do not edit the slide at its last cursor', async ({
   await page.keyboard.press('Enter');
   await page.keyboard.press('End');
   await page.keyboard.press('Enter');
+  for (const name of ['Backspace', 'Delete', 'Enter']) {
+    await page.keyboard.press(`ControlOrMeta+${name}`);
+    await page.keyboard.press('Escape');
+  }
   expect(await saved(page)).toBe(slideWith(callout('warning')));
+});
+
+test('Tab goes from the button through the title row to the title', async ({
+  page,
+}) => {
+  await openSlide(page, slideWith(callout('tip')));
+  await editor(page).getByText('Outro', { exact: true }).click();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowRight');
+  await choose(page, 'Tip', 'Danger');
+  await page.keyboard.press('Tab');
+  const row = editor(page).locator('.admonition-header');
+  await expect(row).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(typeButton(page, 'Danger')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(field(page, 'Title')).toBeFocused();
+  expect(await saved(page)).toBe(slideWith(callout('danger')));
+});
+
+test('Enter and Space on the title row close and open only the callout', async ({
+  page,
+}) => {
+  const settings = '{title="Lake" collapse="open"}';
+  await openSlide(page, slideWith(callout('tip', settings)));
+  await editor(page).getByText('Outro', { exact: true }).click();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowRight');
+  await choose(page, 'Tip', 'Danger');
+  await page.keyboard.press('Tab');
+  const row = editor(page).locator('.admonition-header');
+  await page.keyboard.press('Enter');
+  await expect(row).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('Space');
+  await expect(row).toHaveAttribute('aria-expanded', 'true');
+  expect(await saved(page)).toBe(slideWith(callout('danger', settings)));
 });
 
 for (const [name, start, end] of [
@@ -209,6 +251,26 @@ for (const [name, start, end] of [
     await page.keyboard.type(' shore');
     await choose(page, 'Tip', 'Danger');
     expect(await saved(page)).toBe(slide('danger', 'Deep shore'));
+  });
+
+  // In these two the slide has steps of its own, which Undo takes back first.
+  if (name === 'a layout box' || name === 'another callout') continue;
+
+  test(`one Undo right after the choice takes back the type in ${name}`, async ({
+    page,
+  }) => {
+    const slide = (type: string) =>
+      slideWith([start, callout(type), end].join('\n'));
+    await openSlide(page, slide('tip'));
+    if (name === 'an accordion') await button(page, 'Visit').click();
+    await choose(page, 'Tip', 'Danger');
+    await button(page, 'Undo').click();
+    await expect(typeButton(page, 'Tip')).toBeVisible();
+    // A visit to a field writes the type that the block shows.
+    await editor(page).getByText('Deep', { exact: true }).click();
+    await append(page, 'Outro', ' now');
+    await expect(typeButton(page, 'Tip')).toBeVisible();
+    expect(await saved(page)).toBe(slide('tip').replace('Outro', 'Outro now'));
   });
 }
 
@@ -237,4 +299,24 @@ test('the list fits a narrow window, and Preview has no button', async ({
   if (size) await page.setViewportSize(size);
   await button(page, 'Preview').click();
   await expect(typeButton(page, 'Warning')).toHaveCount(0);
+});
+
+test('Edit Settings takes its click in a narrow grid cell', async ({
+  page,
+}) => {
+  const grid = [
+    ':::::gridContainer',
+    '::::grid{size="6"}',
+    callout('tip'),
+    '::::',
+    ':::::',
+  ];
+  await openSlide(page, slideWith(grid.join('\n')));
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button(page, 'Edit Settings').click({ timeout: 15_000 });
+  await expect(page.getByText('No Collapse').first()).toBeVisible();
+  await expect(list(page)).toBeHidden();
+  await page.keyboard.press('Escape');
+  if (size) await page.setViewportSize(size);
 });

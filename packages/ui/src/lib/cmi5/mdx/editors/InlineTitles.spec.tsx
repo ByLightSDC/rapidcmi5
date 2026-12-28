@@ -16,6 +16,7 @@ jest.mock('@mdxeditor/editor', () => ({
     cells.map((cell) => (cell === 'mockSyntax' ? mockSyntax : false)),
   useLexicalNodeRemove: jest.fn(),
   useMdastNodeUpdater: jest.fn(),
+  useRealm: jest.fn(),
 }));
 jest.mock('../plugins/shared/RC5NestedLexicalEditor', () => ({
   RC5NestedLexicalEditor: jest.fn(),
