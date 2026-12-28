@@ -417,11 +417,70 @@ describe('a dialog for the open project', () => {
     fireEvent.blur(await passwordField());
   };
 
+  /**
+   * Presses the button, and types in the form at the moment when the app reads
+   * where the project goes now. The fields stay open during that time.
+   */
+  const sendWhileTyping = async (name: string) => {
+    const typed: [RegExp, string] =
+      name === 'Save'
+        ? [/^Commit Message/, 'Add a course and more']
+        : [/^User Name/, 'ada-again'];
+    const element = await field(typed[0]);
+    let hasTyped = false;
+    const { readFile } = fs.promises;
+    const settings = jest
+      .spyOn(fs.promises, 'readFile')
+      .mockImplementation(async (path, ...rest) => {
+        // A save also reads the settings to stage and to commit.
+        const isSending =
+          name !== 'Save' || !!screen.queryByText('Pushing to Remote...');
+        if (!hasTyped && isSending && String(path).endsWith('/config')) {
+          hasTyped = true;
+          fireEvent.change(element, { target: { value: typed[1] } });
+        }
+        return readFile(path, ...rest);
+      });
+    await pressInDialog(name);
+    await screen.findByText(/Nothing was sent/, undefined, slow);
+    settings.mockRestore();
+    expect(hasTyped).toBe(true);
+    if (name === 'Save') expect(element).toHaveValue(typed[1]);
+  };
+
+  /**
+   * Sends once more, after the form had time to save. A save goes without a
+   * sign-in, and the other dialogs do not send before one is entered.
+   */
+  const expectNothingKept = async (name: string, transfer: jest.Mock) => {
+    expect(transfer).not.toHaveBeenCalled();
+    await expectSignIn('', '');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    await expectSignIn('', '');
+    const next =
+      name === 'Save'
+        ? { username: '', password: '' }
+        : { username: 'other', password: 'other-too' };
+    if (next.username) await enterSignIn(next.username, next.password);
+    await pressInDialog(name);
+    await waitFor(() => expect(transfer).toHaveBeenCalledTimes(1), slow);
+    const { onAuth, url } = transfer.mock.calls[0][0];
+    expect(url).toBe('https://other.example.com/team/course.git');
+    expect(onAuth()).toEqual(next);
+  };
+
   describe.each([
     ['Pull', gitPullModalId, mockFetch],
     ['Push', gitPushModalId, mockPush],
     ['Save', saveCourseFileModalId, mockPush],
   ])('when the project goes elsewhere before a %s', (name, type, transfer) => {
+    it('drops the sign-in also when the author types during the send', async () => {
+      await showCourse(type);
+      await setRemote('https://other.example.com/team/course.git');
+      await sendWhileTyping(name);
+      await expectNothingKept(name, transfer);
+    });
+
     it('asks for the sign-in of the other server', async () => {
       await showCourse(type);
       await setRemote('https://other.example.com/team/course.git');
@@ -507,6 +566,19 @@ describe('a dialog for the open project', () => {
       jest.useRealTimers();
       await isAskedAgain(settings);
     });
+  });
+
+  it('drops the sign-in of a Save after Enter in one of its fields', async () => {
+    await showCourse(saveCourseFileModalId);
+    const form = (await passwordField()).closest('form');
+    if (!form) throw new Error('The dialog has no form.');
+    await act(async () => {
+      fireEvent.submit(form);
+    });
+    await setRemote('https://other.example.com/team/course.git');
+    await pressInDialog('Save');
+    await screen.findByText(/Nothing was sent/, undefined, slow);
+    await expectNothingKept('Save', mockPush);
   });
 
   const other = 'https://other.example.com/team/course.git';
@@ -599,6 +671,21 @@ describe('a dialog for the open project', () => {
         const { onAuth, url } = transfer.mock.calls[0][0];
         expect(url).toBe(other);
         expect(onAuth()).toEqual({ username: 'other', password: 'other-too' });
+      });
+
+      it('drops a sign-in when the author types during the send', async () => {
+        await showCourse(type);
+        const settings = await reopen(type, () =>
+          Promise.reject(new Error('Locked')),
+        );
+        await expectSignIn('', '');
+        settings.mockRestore();
+        await setRemote(other);
+        if (name === 'Save') await enterMessage();
+        await enterSignIn('typed', 'typed-too');
+        await leaveForm();
+        await sendWhileTyping(name);
+        await expectNothingKept(name, transfer);
       });
 
       it('asks again when the settings were read too late', async () => {
