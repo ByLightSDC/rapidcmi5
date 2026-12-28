@@ -62,7 +62,7 @@ interface StoreAnswer {
  * it can ask for the new address without sending the work there. The answer does
  * not tell if it did, so it is no proof that the work is stored.
  */
-const isCompletedWrite = (answer: unknown, baseAddress: string) => {
+export const isCompletedWrite = (answer: unknown, baseAddress: string) => {
   const { config, request } = (answer ?? {}) as StoreAnswer;
   const askedAddress = config?.url;
   const finalAddress = request?.responseURL;

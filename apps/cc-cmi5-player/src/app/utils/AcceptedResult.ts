@@ -1,23 +1,31 @@
 import { cmi5Instance } from '../session/cmi5';
 import type {
-  AcceptedResult,
+  AcceptedFacts,
   CourseAUProgress,
   CourseStructure,
 } from '../types/CourseAUProgress';
 import { trackProgressLoad } from './CourseAUProgressHelpers';
 
+/**
+ * What is known about the result of the unit. A fact is never taken back, so the
+ * order in which saves reach the LMS does not matter. One that is missing says
+ * that nothing is known, which is all that older players leave behind.
+ */
 export interface KnownResult {
+  /** The LMS accepted the pass. */
   passed?: boolean;
+  /** The scaled score of the accepted pass. */
   score?: number;
   completed?: boolean;
+  /**
+   * The player held the pass back because of the mastery score. It does not
+   * count once there is a pass, and it is never set because sending failed.
+   */
+  heldBack?: boolean;
 }
 
 /** What is known since the unit was loaded, from the stored record or from this session. */
-let known: KnownResult & {
-  isCurrentLoad: () => boolean;
-  /** The stored record holds the result of another enrolment. */
-  replacesOther?: boolean;
-};
+let known: KnownResult & { isCurrentLoad: () => boolean };
 
 export function acceptedResult(): Readonly<KnownResult> {
   if (!known?.isCurrentLoad()) known = { isCurrentLoad: trackProgressLoad() };
@@ -29,57 +37,41 @@ export function rememberResult({
   passed,
   score,
   completed,
+  heldBack,
 }: KnownResult): boolean {
   const before = acceptedResult();
-  const isNewPass =
-    passed !== undefined && !before.passed && before.passed !== passed;
-  const isNewCompletion = completed === true && !before.completed;
+  const isNewPass = !!passed && !before.passed;
+  const isNewCompletion = !!completed && !before.completed;
+  const isNewlyHeldBack = !!heldBack && !before.heldBack && !before.passed;
   if (isNewPass) Object.assign(known, { passed, score });
   if (isNewCompletion) known.completed = true;
-  return isNewPass || isNewCompletion;
+  if (isNewlyHeldBack) known.heldBack = true;
+  return isNewPass || isNewCompletion || isNewlyHeldBack;
 }
 
-/** Text such as "false" would count as true. */
-const readFlag = (value: unknown) =>
-  typeof value === 'boolean' ? value : undefined;
+/** The name of a fact in the stored record, which only this enrolment reads. */
+const storedName = (fact: keyof KnownResult) =>
+  `accepted/${cmi5Instance.getLaunchParameters().registration}/${fact}` as const;
 
-/** The result of another enrolment says nothing about this one. */
-export function restoreAcceptedResult({ accepted }: CourseAUProgress): void {
-  if (typeof accepted !== 'object' || accepted === null) return;
-  acceptedResult();
-  const { registration, passed, score, completed } = accepted;
-  if (registration !== cmi5Instance.getLaunchParameters().registration) {
-    known.replacesOther = true;
-    return;
-  }
+/** Any other value than true, such as a text, says nothing. */
+export function restoreAcceptedResult(record: CourseAUProgress): void {
+  const score = record[storedName('score')];
   rememberResult({
-    passed: readFlag(passed),
+    passed: record[storedName('passed')] === true,
     score: typeof score === 'number' ? score : undefined,
-    completed: readFlag(completed),
+    completed: record[storedName('completed')] === true,
+    heldBack: record[storedName('heldBack')] === true,
   });
 }
 
-/**
- * The part of the stored record for the result. It is left out while nothing is
- * known, so that a save cannot erase what another window has stored. An LMS can
- * merge a save into the stored record, so the first result of another enrolment
- * also names what is not known.
- */
-export function acceptedToStore(): { accepted?: AcceptedResult } {
-  const { passed, score, completed } = acceptedResult();
-  if (passed === undefined && !completed) return {};
-  const { registration } = cmi5Instance.getLaunchParameters();
-  const blank = known.replacesOther
-    ? { passed: null, score: null, completed: null }
-    : {};
+/** The part of the stored record for the result. It names only what is known. */
+export function acceptedToStore(): AcceptedFacts {
+  const { passed, score, completed, heldBack } = acceptedResult();
   return {
-    accepted: {
-      registration,
-      ...blank,
-      ...(passed !== undefined && { passed }),
-      ...(score !== undefined && { score }),
-      ...(completed && { completed }),
-    },
+    ...(passed && { [storedName('passed')]: true }),
+    ...(score !== undefined && { [storedName('score')]: score }),
+    ...(completed && { [storedName('completed')]: true }),
+    ...(heldBack && { [storedName('heldBack')]: true }),
   };
 }
 
@@ -101,8 +93,10 @@ export function isAccepted(
 export function isNeededPassHeldBack(
   moveOn: CourseStructure['moveOn'],
 ): boolean {
+  const { passed, heldBack } = acceptedResult();
   return (
-    acceptedResult().passed === false &&
+    !!heldBack &&
+    !passed &&
     (moveOn === 'Passed' || moveOn === 'CompletedAndPassed')
   );
 }

@@ -2,6 +2,7 @@ import type { SlideActivityScore } from '@rapid-cmi5/cmi5-build-common';
 import type { ResultScore } from '@xapi/xapi';
 
 import { logger } from '../debug';
+import { provesAcceptance } from '../delivery/acceptedStatement';
 import { cmi5Instance } from '../session/cmi5';
 import {
   acceptedResult,
@@ -43,6 +44,13 @@ interface UnitReport {
   passed?: Promise<boolean>;
 }
 
+/**
+ * What became of a statement. One that is only `sent` got an answer that looks
+ * like a success but does not show that the LMS has the statement. It is not
+ * repeated in this visit, and nothing is stored about it.
+ */
+type Delivery = 'failed' | 'sent' | 'proven';
+
 /** The waits before the second and the third attempt. */
 const RETRY_DELAYS_MS = [1000, 3000];
 
@@ -81,10 +89,10 @@ function isNormalLaunch(): boolean {
 async function sendWithRetry(
   verb: UnitVerb,
   prepare: PrepareAttempt,
-): Promise<boolean> {
+): Promise<Delivery> {
   for (let attempt = 0; ; attempt++) {
     const send = await prepare(attempt);
-    if (!send) return false;
+    if (!send) return 'failed';
 
     let response: PromiseLike<unknown>;
     try {
@@ -97,17 +105,25 @@ async function sendWithRetry(
         { reason: error instanceof Error ? error.message : String(error) },
         'lms',
       );
-      return false;
+      return 'failed';
     }
 
+    // The player can move to another address before the answer comes.
+    const { baseURI } = document;
     try {
-      await response;
-      return true;
+      const answer = await response;
+      if (provesAcceptance(answer, baseURI)) return 'proven';
+      logger.warn(
+        `The answer does not show that the LMS has the ${verb} statement`,
+        { status: httpStatus(answer) },
+        'lms',
+      );
+      return 'sent';
     } catch (error) {
       const details = { status: httpStatus(error), attempt: attempt + 1 };
       if (attempt >= RETRY_DELAYS_MS.length) {
         logger.error(`Failed to send the ${verb} statement`, details, 'lms');
-        return false;
+        return 'failed';
       }
       logger.warn(`Retrying the ${verb} statement`, details, 'lms');
     }
@@ -153,10 +169,10 @@ function sendOnce(
   readResult: () => KnownResult,
 ): Promise<boolean> {
   const report = getUnitReport();
-  report[verb] ??= sendWithRetry(verb, prepare).then((isAccepted) => {
-    if (!isAccepted) report[verb] = undefined;
-    else recordResult(report, readResult());
-    return isAccepted;
+  report[verb] ??= sendWithRetry(verb, prepare).then((delivery) => {
+    if (delivery === 'failed') report[verb] = undefined;
+    if (delivery === 'proven') recordResult(report, readResult());
+    return delivery !== 'failed';
   });
   return report[verb];
 }
@@ -206,7 +222,7 @@ export async function sendUnitPassed(
   const report = getUnitReport();
   if (report.passed) return report.passed;
   if (!meetsMasteryScore(score)) {
-    recordResult(report, { passed: false });
+    recordResult(report, { heldBack: true });
     return false;
   }
 
@@ -226,7 +242,7 @@ export async function sendUnitPassed(
           return null;
         }
         if (!meetsMasteryScore(grade.score)) {
-          recordResult(report, { passed: false });
+          recordResult(report, { heldBack: true });
           return null;
         }
       }

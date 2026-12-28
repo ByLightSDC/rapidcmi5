@@ -8,6 +8,7 @@ import {
   RC5ActivityTypeEnum,
   SlideActivityType,
 } from '@rapid-cmi5/cmi5-build-common';
+import Cmi5 from '@xapi/cmi5';
 
 import { refreshLoggingConfig } from '../debug';
 import { installFakeClock } from '../delivery/testSupport/fakeClock';
@@ -24,7 +25,7 @@ import { setCourseAUProgress } from '../redux/auReducer';
 import { setActiveTab } from '../redux/navigationReducer';
 import { store } from '../redux/store';
 import { cmi5Instance } from '../session/cmi5';
-import { rememberResult } from './AcceptedResult';
+import { acceptedResult, rememberResult } from './AcceptedResult';
 import { getActivityStatusKey } from './ActivityStatusKey';
 import { progressAU, recordSlideEngagement, resumeAU } from './AuUtils';
 import { beginCourseAUProgress } from './CourseAUProgressHelpers';
@@ -119,13 +120,12 @@ const quizContent = (
   ],
 });
 
-const accept = async () => undefined;
-const refuse = (status: number) => async () => {
-  throw Object.assign(new Error('Refused'), { response: { status } });
-};
-
 /** One learner and one LMS. Each launch loads the lesson as it is at that time. */
-function startLearner(moveOn: MoveOn, masteryScore?: number) {
+function startLearner(
+  moveOn: MoveOn,
+  masteryScore?: number,
+  enrolment = registration,
+) {
   localStorage.setItem(
     'cmi5-player-logging-config',
     JSON.stringify({ enabled: false }),
@@ -134,38 +134,56 @@ function startLearner(moveOn: MoveOn, masteryScore?: number) {
   const clock = installFakeClock();
   const lms = createFakeStore();
   const realFetch = globalThis.fetch;
-  globalThis.fetch = lms.fetch;
   const sent: string[] = [];
+  globalThis.fetch = async (url, init) => {
+    const response = await lms.fetch(url, init);
+    const { object, verb, result } = JSON.parse(String(init?.body ?? '{}'));
+    const name = String(verb?.id).split('/').pop();
+    if (response.ok && object?.id === activityId) {
+      if (name === 'completed') sent.push(name);
+      if (name === 'passed') {
+        sent.push(`passed ${Math.round((result.score?.scaled ?? 0) * 100)}%`);
+      }
+    }
+    return response;
+  };
   const reported: number[] = [];
-  const lmsRules = { answerPass: accept, registration };
+  const xapi = createStoreClient();
+  const launchData = {
+    launchMode: 'Normal',
+    contextTemplate: { extensions: {}, contextActivities: {} },
+    masteryScore,
+  };
+  const launchParameters = {
+    fetch: 'https://lms.example.com/launch',
+    actor: { objectType: 'Agent', mbox: 'mailto:learner@example.com' },
+    activityId,
+    registration: enrolment,
+  };
   let lesson: Lesson = {};
+  // The results are built by the client of the player, so their ids are real.
   Object.assign(cmi5Instance, {
-    xapi: createStoreClient(),
+    xapi,
+    launchData,
+    launchParameters,
+    initializedDate: new Date(),
+    getLaunchData: () => launchData,
+    getLaunchParameters: () => launchParameters,
     progress: async (percent: number) => reported.push(percent),
-    complete: async () => sent.push('completed'),
-    pass: async (score?: { scaled?: number }) => {
-      await lmsRules.answerPass();
-      sent.push(`passed ${Math.round((score?.scaled ?? 0) * 100)}%`);
-    },
-    getLaunchData: () => ({
-      launchMode: 'Normal',
-      contextTemplate: { extensions: {}, contextActivities: {} },
-      masteryScore,
-    }),
-    getLaunchParameters: () => ({
-      fetch: 'https://lms.example.com/launch',
-      actor: { objectType: 'Agent', mbox: 'mailto:learner@example.com' },
-      activityId,
-      registration: lmsRules.registration,
-    }),
+    complete: Cmi5.prototype.complete,
+    pass: Cmi5.prototype.pass,
+    sendXapiStatement: (statement: Parameters<Cmi5['sendXapiStatement']>[0]) =>
+      xapi.sendStatement({ statement }),
   });
+  const factPrefix = () => `accepted/${launchParameters.registration}/`;
 
   const learner = {
     lms,
-    lmsRules,
+    /** The next launch belongs to this enrolment. */
+    enrol: (next: string) => (launchParameters.registration = next),
     wait: clock.advance,
     settle: clock.settle,
-    /** The unit results that the LMS accepted since the last call. */
+    /** The unit results that were sent and not refused since the last call. */
     results: () => sent.splice(0),
     /** The percentages that the LMS received since the last call. */
     reports: () => reported.splice(0),
@@ -225,10 +243,50 @@ function startLearner(moveOn: MoveOn, masteryScore?: number) {
       }
     },
     percent: () => record().progress.auProgress,
-    accepted: () => lms.storedProgress()?.accepted,
-    /** Puts the result into the stored record, as another session left it. */
-    storeAccepted: (accepted: unknown) =>
-      lms.seedProgress(activityId, { ...lms.storedProgress(), accepted }),
+    /** What the stored record says about the result of this enrolment. */
+    accepted: () =>
+      Object.fromEntries(
+        Object.entries(lms.storedProgress() ?? {}).flatMap(([name, value]) =>
+          name.startsWith(factPrefix())
+            ? [[name.slice(factPrefix().length), value]]
+            : [],
+        ),
+      ),
+    /** Leaves these facts in the stored record in place of all others. */
+    storeAccepted: (facts: Record<string, unknown>) =>
+      learner.storeBeside(
+        Object.fromEntries(
+          Object.entries(facts).map(([name, value]) => [
+            factPrefix() + name,
+            value,
+          ]),
+        ),
+      ),
+    storeBeside: (properties: Record<string, unknown>) => {
+      const { progress, lastUpdated, version } = lms.storedProgress() ?? {};
+      lms.seedProgress(activityId, {
+        progress,
+        lastUpdated,
+        version,
+        ...properties,
+      });
+    },
+    /** Holds the next save with a result. Returns the way to let it land. */
+    holdResultSave: () => {
+      const send = globalThis.fetch;
+      let land = () => undefined as void;
+      globalThis.fetch = async (url, init) => {
+        if (String(init?.body).includes('"accepted')) {
+          globalThis.fetch = send;
+          await new Promise((resolve) => (land = () => resolve(undefined)));
+        }
+        return send(url, init);
+      };
+      return async () => {
+        land();
+        await clock.settle();
+      };
+    },
     /** Leaves the record as an older player does after a failed retake. */
     lowerRecord: (quizName: string) => {
       const slideGuid = pathOf(quizName);
@@ -284,6 +342,14 @@ async function expectFinished(lesson: Lesson, moveOn?: MoveOn) {
   });
 }
 
+/** The facts that the results of a finished lesson leave in the record. */
+const firstFacts: Record<string, Record<string, unknown>> = {
+  CompletedOrPassed: { passed: true, score: 1 },
+  Passed: { passed: true, score: 1 },
+  Completed: { completed: true },
+  CompletedAndPassed: { passed: true, score: 1, completed: true },
+};
+
 const firstResults: Record<string, string[]> = {
   CompletedOrPassed: ['passed 100%'],
   Passed: ['passed 100%'],
@@ -301,12 +367,7 @@ describe.each(allRules)('a finished lesson with the rule %s', (rule) => {
   });
 
   it('keeps what the LMS accepted in the stored record', () => {
-    expect(learner.accepted()).toEqual({
-      registration,
-      ...(rule !== 'Completed' && { passed: true, score: 1 }),
-      ...(rule.startsWith('Completed') &&
-        rule !== 'CompletedOrPassed' && { completed: true }),
-    });
+    expect(learner.accepted()).toEqual(firstFacts[rule]);
   });
 
   it.each<[string, Lesson, string]>([
@@ -410,8 +471,7 @@ describe.each(rulesWithPass)(
       // The average is 50%, so the player holds the pass back.
       expect(learner.results()).toEqual(isCompletedSent ? ['completed'] : []);
       expect(learner.accepted()).toEqual({
-        registration,
-        passed: false,
+        heldBack: true,
         ...(isCompletedSent && { completed: true }),
       });
     });
@@ -504,7 +564,6 @@ describe('a pass that was accepted without a completion', () => {
     await learner.answer('lake', true);
     expect(learner.results()).toEqual(['completed']);
     expect(learner.accepted()).toEqual({
-      registration,
       passed: true,
       score: 1,
       completed: true,
@@ -536,15 +595,13 @@ describe.each(allRules)(
     it('gets its result once after an added quiz was removed', async () => {
       await learner.open({ ...lesson, river: Passed });
       await learner.read('intro');
-      learner.lmsRules.registration = 'second-enrolment';
+      learner.enrol('second-enrolment');
       expect(await openTwice()).toEqual(firstResults[rule]);
-      expect(learner.accepted()).toMatchObject({
-        registration: 'second-enrolment',
-      });
+      expect(learner.accepted()).toEqual(firstFacts[rule]);
     });
 
     it('sends nothing on opening when the lesson did not change', async () => {
-      learner.lmsRules.registration = 'second-enrolment';
+      learner.enrol('second-enrolment');
       expect(await openTwice()).toEqual([]);
     });
   },
@@ -607,11 +664,11 @@ describe('a lesson without a move-on rule', () => {
     learner = startLearner('NotApplicable');
     await learner.finish(lesson);
     expect(learner.results()).toEqual(['completed']);
-    learner.lmsRules.registration = 'second-enrolment';
+    learner.enrol('second-enrolment');
     await learner.open(lesson);
     await learner.answer('lake', false);
     expect(learner.results()).toEqual(['completed']);
-    learner.lmsRules.registration = registration;
+    learner.enrol(registration);
     const optional: Lesson = { intro: text, lake: NotApplicable };
     await learner.open(optional, 'CompletedOrPassed');
     expect(learner.percent()).toBe(100);
@@ -656,11 +713,7 @@ describe('a record of a released player', () => {
       // The player cannot know that the LMS has the pass, so it sends it as before.
       await learner.answer('river', true);
       expect(learner.results()).toEqual(['passed 100%']);
-      expect(learner.accepted()).toEqual({
-        registration,
-        passed: true,
-        score: 1,
-      });
+      expect(learner.accepted()).toEqual({ passed: true, score: 1 });
       await expectFinished({ ...longer, more: text });
       expect(learner.results()).toEqual([]);
     },
@@ -713,7 +766,7 @@ describe('a record of a released player', () => {
     learner = startLearner('Passed', 0.6);
     // A store that merges leaves the result of the newer player in the record.
     learner.lms.seedProgress(activityId, releasePassed);
-    learner.storeAccepted({ registration, passed: false });
+    learner.storeAccepted({ heldBack: true });
     await learner.open(lesson);
     expect(learner.percent()).toBe(100);
     await learner.open(longer);
@@ -736,15 +789,16 @@ describe('the stored result', () => {
   it('is left out while nothing is known', async () => {
     await learner.open(lesson);
     await learner.read('intro');
-    expect(learner.lms.storedProgress()).not.toHaveProperty('accepted');
+    expect(learner.lms.storedProgress()).toBeDefined();
+    expect(learner.accepted()).toEqual({});
   });
 
   it('is not held back when the LMS refuses the pass', async () => {
-    learner.lmsRules.answerPass = refuse(400);
+    learner.lms.answerAll('passed', 400);
     await learner.finish(lesson);
     expect(learner.results()).toEqual(['completed']);
-    expect(learner.accepted()).toEqual({ registration, completed: true });
-    learner.lmsRules.answerPass = accept;
+    expect(learner.accepted()).toEqual({ completed: true });
+    learner.lms.acceptAgain('passed');
     await learner.answer('lake', false);
     await learner.answer('lake', true);
     expect(learner.results()).toEqual(['passed 100%']);
@@ -757,84 +811,67 @@ describe('the stored result', () => {
     const graded: Lesson = { lake: Passed, shore: Completed };
     await learner.open(graded);
     await learner.answer('lake', true);
-    learner.lmsRules.answerPass = refuse(503);
+    learner.lms.answerAll('passed', 503);
     const first = learner.submit('shore', true);
     await learner.settle();
-    learner.lmsRules.answerPass = accept;
+    learner.lms.acceptAgain('passed');
     const second = learner.submit('shore', false);
     await Promise.all([first, second, learner.wait(longTimeMs)]);
     expect(learner.results()).toEqual([]);
-    expect(learner.accepted()).toEqual({ registration, passed: false });
+    expect(learner.accepted()).toEqual({ heldBack: true });
   });
 
   it('is not taken from a statement of an earlier load', async () => {
-    let answer = () => undefined as void;
-    learner.lmsRules.answerPass = () =>
-      new Promise((resolve) => (answer = () => resolve(undefined)));
+    const passed = learner.lms.hold('passed');
     await learner.open(lesson);
     await learner.read('intro');
     const grading = learner.submit('lake', true);
     await learner.settle();
     await learner.open(longer);
-    answer();
+    passed.accept();
     await Promise.all([grading, learner.wait(longTimeMs)]);
     expect(learner.results()).toEqual(['passed 100%']);
     await learner.read('intro');
-    expect(learner.lms.storedProgress()).not.toHaveProperty('accepted');
+    expect(learner.accepted()).toEqual({});
   });
 
   it('keeps an accepted pass whatever is reported later', async () => {
     await learner.finish(lesson);
-    expect(rememberResult({ passed: false })).toBe(false);
+    expect(rememberResult({ heldBack: true })).toBe(false);
     await learner.read('intro');
-    expect(learner.accepted()).toEqual({
-      registration,
-      passed: true,
-      score: 1,
-    });
+    expect(learner.accepted()).toEqual({ passed: true, score: 1 });
   });
 
   it('leaves out a score that is not a number', async () => {
     await learner.finish(lesson);
-    learner.storeAccepted({ registration, passed: true, score: 'high' });
+    learner.storeAccepted({ passed: true, score: 'high' });
     await expectFinished(longer);
-    expect(learner.accepted()).toEqual({ registration, passed: true });
+    expect(acceptedResult().score).toBeUndefined();
   });
 
-  it('of another enrolment does not count and is replaced', async () => {
+  it('keeps the result of both enrolments', async () => {
     await learner.finish(lesson);
     learner.results();
-    learner.storeAccepted({
-      registration: 'another-enrolment',
-      passed: true,
-      score: 0.9,
-      completed: true,
-    });
+    learner.enrol('second-enrolment');
     await learner.open(longer);
-    await learner.read('intro');
-    expect(learner.accepted()).toMatchObject({
-      registration: 'another-enrolment',
-    });
     await learner.answer('river', true);
     expect(learner.results()).toEqual(['passed 100%']);
-    // A store can merge every level, so the old values are named.
-    expect(learner.accepted()).toEqual({
-      registration,
-      passed: true,
-      score: 1,
-      completed: null,
-    });
+    learner.enrol(registration);
+    const longest = { ...longer, sea: Passed };
+    await expectFinished(longest);
+    await learner.answer('sea', true);
+    expect(learner.results()).toEqual([]);
   });
 
   it.each<[string, unknown]>([
     ['null', null],
-    ['a text', 'passed'],
-    ['a text as its value', { registration, passed: 'false', score: '1' }],
-    ['empty', {}],
-  ])('that is %s counts as not there', async (_name, stored) => {
+    ['a text', 'true'],
+    ['a number', 1],
+    ['an object', {}],
+  ])('that is %s counts as not there', async (_name, value) => {
     await learner.finish(lesson);
     learner.results();
-    learner.storeAccepted(stored);
+    learner.storeAccepted({ passed: value, completed: value, heldBack: value });
     for (let round = 0; round < 2; round++) {
       await learner.open(longer);
       expect(learner.percent()).toBeLessThan(100);
@@ -842,7 +879,21 @@ describe('the stored result', () => {
     }
     await learner.answer('river', true);
     expect(learner.results()).toEqual(['passed 100%']);
-    expect(learner.accepted()).toMatchObject({ registration, passed: true });
+    expect(learner.accepted()).toMatchObject({ passed: true });
+  });
+
+  it.each<[string, unknown]>([
+    ['one object', { registration, passed: true, score: 1, completed: true }],
+    ['null', null],
+    ['a text', 'passed'],
+  ])('that is of another shape counts as not there: %s', async (_, stored) => {
+    await learner.finish(lesson);
+    learner.results();
+    learner.storeBeside({ accepted: stored });
+    await learner.open(longer);
+    expect(learner.percent()).toBeLessThan(100);
+    await learner.answer('river', true);
+    expect(learner.results()).toEqual(['passed 100%']);
   });
 
   it('does not put back older answers when its save lands late', async () => {
@@ -851,24 +902,15 @@ describe('the stored result', () => {
     const graded: Lesson = { lake: Completed, shore: Completed };
     await learner.open(graded);
     await learner.answer('lake', false);
-    const send = globalThis.fetch;
-    let land = () => undefined as void;
-    globalThis.fetch = async (url, init) => {
-      if (String(init?.body).includes('"accepted"')) {
-        globalThis.fetch = send;
-        await new Promise((resolve) => (land = () => resolve(undefined)));
-      }
-      return send(url, init);
-    };
+    const land = learner.holdResultSave();
     await learner.answer('shore', false);
     await learner.answer('lake', true);
-    land();
-    await learner.settle();
+    await land();
     const key = getActivityStatusKey(pathOf('lake'), 'lake');
     expect(learner.lms.storedProgress()).toMatchObject({
       progress: { activityStatus: { [key]: { passed: true } } },
-      accepted: { passed: false },
     });
+    expect(learner.accepted()).toEqual({ heldBack: true });
   });
 
   it('survives a save that fails', async () => {
@@ -880,5 +922,185 @@ describe('the stored result', () => {
     learner.lms.acceptAgain('save');
     await learner.read('intro');
     expect(learner.accepted()).toMatchObject({ passed: true });
+  });
+});
+
+const page = '<!doctype html><title>Sign in</title>';
+
+describe.each<[string, (verb: 'passed' | 'completed') => void]>([
+  ['a page', (verb) => learner.lms.answerAll(verb, 200, page)],
+  ['a promise to do it later', (verb) => learner.lms.answerAll(verb, 202, {})],
+  ['another address', (verb) => learner.lms.redirectAll(verb)],
+])('a result that is answered by %s', (_answer, answerBy) => {
+  const lesson: Lesson = { intro: text, lake: Passed };
+  const longer = { ...lesson, river: Passed };
+
+  it.each<[MoveOn, 'passed' | 'completed']>([
+    ['CompletedOrPassed', 'passed'],
+    ['Passed', 'passed'],
+    ['Completed', 'completed'],
+  ])('is sent again after new content: %s', async (rule, verb) => {
+    learner = startLearner(rule);
+    answerBy(verb);
+    await learner.finish(lesson);
+    // It counts as sent in this visit, so nothing takes its place.
+    expect(learner.results()).toEqual(firstResults[rule]);
+    learner.lms.acceptAgain(verb);
+    await learner.open(longer);
+    expect(learner.percent()).toBeLessThan(100);
+    await learner.answer('river', true);
+    expect(learner.results()).toEqual(firstResults[rule]);
+    expect(learner.accepted()).toEqual(firstFacts[rule]);
+  });
+
+  it('is the only one that is sent again when the rule asks for both', async () => {
+    learner = startLearner('CompletedAndPassed');
+    answerBy('passed');
+    await learner.finish(lesson);
+    expect(learner.results()).toEqual(['completed', 'passed 100%']);
+    learner.lms.acceptAgain('passed');
+    await learner.open(longer);
+    await learner.answer('river', true);
+    expect(learner.results()).toEqual(['passed 100%']);
+    expect(learner.accepted()).toEqual(firstFacts['CompletedAndPassed']);
+  });
+
+  it('is not sent again after a failed retake in the same visit', async () => {
+    learner = startLearner('CompletedOrPassed');
+    answerBy('passed');
+    await learner.finish(lesson);
+    await learner.answer('lake', false);
+    expect(record().progress.auPassed).toBe(false);
+    await learner.answer('lake', true);
+    expect(learner.results()).toEqual(['passed 100%']);
+    expect(learner.accepted()).toEqual({});
+  });
+
+  it('is sent again after a later visit fell below the mastery score', async () => {
+    const graded: Lesson = { lake: Passed, shore: Completed };
+    learner = startLearner('Passed', 0.6);
+    answerBy('passed');
+    await learner.finish(graded);
+    expect(learner.results()).toEqual(['passed 100%']);
+    learner.lms.acceptAgain('passed');
+    await learner.open(graded);
+    await learner.answer('lake', false);
+    await learner.answer('shore', false);
+    await learner.answer('lake', true);
+    expect(learner.results()).toEqual([]);
+    await learner.answer('lake', false);
+    await learner.answer('shore', true);
+    await learner.answer('lake', true);
+    expect(learner.results()).toEqual(['passed 100%']);
+    expect(learner.accepted()).toEqual({
+      heldBack: true,
+      passed: true,
+      score: 1,
+    });
+  });
+});
+
+describe.each<[string, () => void]>([
+  ['the top level', () => undefined],
+  ['every level', () => learner.lms.mergeEveryLevel()],
+])('a store that merges %s', (_levels, setMerge) => {
+  const lesson: Lesson = { intro: text, lake: Passed };
+  const longer = { ...lesson, river: Passed };
+
+  /** Expects that new content sends nothing again. */
+  const expectBothKept = async () => {
+    await expectFinished(longer);
+    await learner.answer('river', true);
+    expect(learner.results()).toEqual([]);
+  };
+
+  it.each(['the completion', 'a slide'])(
+    'keeps the pass when an older save of %s lands last',
+    async (source) => {
+      learner = startLearner('CompletedAndPassed');
+      setMerge();
+      await learner.open(lesson);
+      await learner.read('intro');
+      const passed = learner.lms.hold('passed');
+      let land = learner.holdResultSave();
+      const grading = learner.submit('lake', true);
+      await learner.settle();
+      if (source === 'a slide') {
+        await land();
+        land = learner.holdResultSave();
+        await learner.read('intro');
+      }
+      passed.accept();
+      await Promise.all([grading, learner.wait(longTimeMs)]);
+      await land();
+      expect(learner.results()).toEqual(['completed', 'passed 100%']);
+      await expectBothKept();
+    },
+  );
+
+  it('keeps the pass over an older save that it was held back', async () => {
+    const graded: Lesson = { lake: Completed, shore: Completed };
+    learner = startLearner('Passed', 0.6);
+    setMerge();
+    await learner.open(graded);
+    await learner.answer('lake', false);
+    const land = learner.holdResultSave();
+    await learner.answer('shore', false);
+    await learner.open({ lake: Passed, shore: Completed });
+    await learner.answer('lake', true);
+    await learner.answer('shore', true);
+    await learner.answer('lake', false);
+    await learner.answer('lake', true);
+    expect(learner.results()).toEqual(['passed 100%']);
+    await land();
+    await expectFinished({ lake: Passed, shore: Completed, river: Passed });
+    await learner.answer('river', true);
+    expect(learner.results()).toEqual([]);
+  });
+
+  /** The record that another window saves, from its own visit. */
+  const recordOfOtherWindow = async (refused?: 'passed' | 'completed') => {
+    learner = startLearner('CompletedAndPassed');
+    if (refused) learner.lms.answerAll(refused, 409);
+    await learner.finish(lesson);
+    const stored = learner.lms.storedProgress();
+    if (!stored) throw new Error('The other window saved nothing');
+    await learner.end();
+    return stored;
+  };
+
+  it('sends the first pass of the other enrolment', async () => {
+    const other = await recordOfOtherWindow();
+    learner = startLearner('CompletedAndPassed', undefined, 'second-enrolment');
+    setMerge();
+    // Both windows are open before one of them saves.
+    await learner.open(lesson);
+    learner.lms.saveProgress(activityId, other);
+    learner.lms.answerAll('passed', 409);
+    await learner.read('intro');
+    await learner.answer('lake', true);
+    expect(learner.results()).toEqual(['completed']);
+    learner.lms.acceptAgain('passed');
+    await learner.open(longer);
+    await learner.answer('river', true);
+    expect(learner.results()).toEqual(['passed 100%']);
+    learner.enrol(registration);
+    await expectFinished({ ...longer, sea: Passed });
+    await learner.answer('sea', true);
+    expect(learner.results()).toEqual([]);
+  });
+
+  it('keeps what two windows reported', async () => {
+    const other = await recordOfOtherWindow('completed');
+    learner = startLearner('CompletedAndPassed');
+    setMerge();
+    await learner.open(lesson);
+    learner.lms.saveProgress(activityId, other);
+    learner.lms.answerAll('passed', 409);
+    await learner.read('intro');
+    await learner.answer('lake', true);
+    expect(learner.results()).toEqual(['completed']);
+    learner.lms.acceptAgain('passed');
+    await expectBothKept();
   });
 });

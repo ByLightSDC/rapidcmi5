@@ -77,23 +77,17 @@ export interface ProgressTracking {
 }
 
 /**
- * What the LMS accepted for the unit in this enrolment. A part that is missing
- * says that nothing is known, which is all that older players leave behind.
+ * What is known about the result of the unit, with the registration and the fact
+ * in the name. An LMS merges a save into the stored record by its top level, so
+ * a save that does not know a fact, or belongs to another enrolment, leaves it
+ * as it is.
  */
-export interface AcceptedResult {
-  registration: string;
-  /**
-   * True once the LMS accepted the pass. False only when the player held the
-   * pass back because of the mastery score, never when sending it failed.
-   */
-  passed?: boolean | null;
-  /** The scaled score of the accepted pass. */
-  score?: number | null;
-  completed?: boolean | null;
-}
+export type AcceptedFacts = Partial<
+  Record<`accepted/${string}/${string}`, unknown>
+>;
 
 // Main CourseAUProgress object
-export interface CourseAUProgress {
+export interface CourseAUProgress extends AcceptedFacts {
   // Course structure (from auJson)
   courseStructure: CourseStructure;
 
@@ -106,9 +100,6 @@ export interface CourseAUProgress {
 
   // Progress tracking (consolidated from scattered fields)
   progress: ProgressTracking;
-
-  // Only the stored record has this
-  accepted?: AcceptedResult;
 
   // Metadata
   lastUpdated: string;

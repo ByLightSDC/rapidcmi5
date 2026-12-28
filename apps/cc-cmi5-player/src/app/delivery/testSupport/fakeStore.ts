@@ -4,7 +4,7 @@ import XAPI from '@xapi/xapi';
 type RequestKind = 'save' | 'read' | 'other';
 
 /** One statement can be held by its verb, while all others are answered. */
-type StatementVerb = 'slidePassing';
+type StatementVerb = 'slidePassing' | 'passed' | 'completed';
 
 interface Answer {
   status: number;
@@ -29,6 +29,22 @@ interface HeldRequest {
 const PROGRESS_STATE = '/states/courseAUProgress';
 const otherAddress = 'https://lms.example.com/start';
 
+type Document = Record<string, unknown>;
+
+const isDocument = (value: unknown): value is Document =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Some stores merge every level, although xAPI asks only for the top level. */
+const mergeEveryLevel = (stored: Document, sent: Document): Document =>
+  Object.entries(sent).reduce((merged, [name, value]) => {
+    const before = merged[name];
+    const isNested = isDocument(before) && isDocument(value);
+    return {
+      ...merged,
+      [name]: isNested ? mergeEveryLevel(before, value) : value,
+    };
+  }, stored);
+
 const toResponse = ({ status, body, address }: Answer, url: string) => {
   const text =
     typeof body === 'string' ? body : body ? JSON.stringify(body) : '';
@@ -46,15 +62,16 @@ const toResponse = ({ status, body, address }: Answer, url: string) => {
  * with what is stored.
  */
 export function createFakeStore() {
-  const documents = new Map<string, Record<string, unknown>>();
+  const documents = new Map<string, Document>();
   const log: string[] = [];
   const held: Array<{
     kind: RequestKind | StatementVerb;
     take: (run: Handler) => void;
   }> = [];
-  const answers = new Map<RequestKind, Answer>();
+  const answers = new Map<RequestKind | StatementVerb, Answer>();
   const open = new Set<() => void>();
   let openSaves = 0;
+  let merge = (stored: Document, sent: Document) => ({ ...stored, ...sent });
 
   type Handler = {
     accept: () => void;
@@ -63,16 +80,18 @@ export function createFakeStore() {
     loseAnswer: () => void;
   };
 
+  const save = (id: string, sent: Document) =>
+    documents.set(id, merge(documents.get(id) ?? {}, sent));
+
   const apply = (method: string, id: string, data: unknown): Answer => {
     if (method === 'GET') {
       const body = documents.get(id);
       return body ? { status: 200, body } : { status: 404 };
     }
-    if (method === 'POST' && id) {
-      documents.set(id, {
-        ...documents.get(id),
-        ...(data as Record<string, unknown>),
-      });
+    if (method === 'POST' && isDocument(data)) {
+      // A statement is answered with a list of its id.
+      if (!id) return { status: 200, body: [data.id] };
+      save(id, data);
     }
     return { status: 204 };
   };
@@ -114,7 +133,7 @@ export function createFakeStore() {
         held.splice(next, 1)[0].take(handler);
         return;
       }
-      const answer = answers.get(kind);
+      const answer = answers.get(verb) ?? answers.get(kind);
       if (answer) handler.answer(answer);
       else handler.accept();
     });
@@ -139,21 +158,31 @@ export function createFakeStore() {
       };
     },
     /** Answers every later request of this kind so, and stores nothing. */
-    answerAll: (kind: RequestKind, status: number, body?: unknown) => {
+    answerAll: (
+      kind: RequestKind | StatementVerb,
+      status: number,
+      body?: unknown,
+    ) => {
       answers.set(kind, { status, body });
     },
     /**
      * Sends every later request of this kind on to another address, which only
      * tells that it has nothing to show. Nothing is stored.
      */
-    redirectAll: (kind: RequestKind) => {
+    redirectAll: (kind: RequestKind | StatementVerb) => {
       answers.set(kind, { status: 204, address: otherAddress });
     },
-    acceptAgain: (kind: RequestKind) => answers.delete(kind),
+    acceptAgain: (kind: RequestKind | StatementVerb) => answers.delete(kind),
+    mergeEveryLevel: () => {
+      merge = mergeEveryLevel;
+    },
     storedProgress: () =>
       [...documents].find(([id]) => id.endsWith(PROGRESS_STATE))?.[1],
-    seedProgress: (activityId: string, record: Record<string, unknown>) =>
+    seedProgress: (activityId: string, record: Document) =>
       documents.set(activityId + PROGRESS_STATE, record),
+    /** Another window saves its record. */
+    saveProgress: (activityId: string, record: Document) =>
+      save(activityId + PROGRESS_STATE, record),
     /** Ends every open request, so that nothing reaches the next test. */
     disconnectAll: () => [...open].forEach((disconnect) => disconnect()),
   };
@@ -183,7 +212,7 @@ export const createStoreClient = () =>
         data: parseBody(text),
         status,
         headers: {},
-        config: { url },
+        config: { url, data: JSON.stringify(data) },
         request: { responseURL: response.url },
       };
       if (!ok) throw Object.assign(new Error(), { response: answer });
