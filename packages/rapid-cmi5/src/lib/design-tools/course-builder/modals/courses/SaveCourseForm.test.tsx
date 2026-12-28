@@ -381,6 +381,53 @@ it.each([
   },
 );
 
+it.each([
+  ['the commit', true, false, true],
+  ['the commit and the push', true, true, true],
+  ['only the commit before a push', true, false, false],
+])(
+  'tells once that the Git status was not read after %s',
+  async (_name, isUnreadAfterCommit, isUnreadAfterPush, isWarning) => {
+    mockToast.mockClear();
+    const step = (isUnread: boolean) =>
+      jest.fn(async (_request: unknown, onStatusUnread?: () => void) => {
+        if (isUnread) onStatusUnread?.();
+      });
+    const shouldAutoPush = isUnreadAfterPush || !isWarning;
+    renderForm(
+      createStore(),
+      jest.fn(),
+      {
+        currentGitConfig: { remoteRepoUrl: 'https://example.com/course.git' },
+        isRepoConnectedToRemote: true,
+        handleCommit: step(isUnreadAfterCommit),
+        handlePushRepo: step(isUnreadAfterPush),
+        handleStageAll: jest.fn().mockResolvedValue(undefined),
+        saveCourseFile: jest.fn().mockResolvedValue([]),
+      },
+      undefined,
+      undefined,
+      { shouldAutoCommit: true, shouldAutoPush },
+    );
+
+    await save();
+
+    const steps = shouldAutoPush
+      ? 'Files Saved, Committed & Pushed to Remote'
+      : 'Files Saved & Committed Locally';
+    expect(mockToast.mock.calls).toEqual([
+      [
+        isWarning
+          ? {
+              message: `${steps}. Couldn't check the Git status. Read Status Again in Source Control.`,
+              severity: 'warning',
+            }
+          : { message: steps, severity: 'success' },
+      ],
+    ]);
+  },
+);
+
 it('shows why the changes could not be discarded and keeps them', async () => {
   const store = createStore();
   store.dispatch(updateDirtyDisplay({ counter: 2 }));

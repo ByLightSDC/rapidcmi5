@@ -56,6 +56,7 @@ import {
   gitStatusNotReadMessage,
   gitStatusNotReadTitle,
   statusNotReadAfterCommitMessage,
+  statusNotReadAfterSaveMessage,
   statusNotReadAgainMessage,
   unfinishedSaveMessage,
 } from './constants';
@@ -189,7 +190,11 @@ interface IGitContext {
   handleDeleteCourse: (courseName: string) => Promise<void>;
   /** The course that is being deleted now, or null. */
   deletingCourse: string | null;
-  handleCommit: (req: CreateCommitType) => Promise<void>;
+  /** A caller with its own notice passes a function for a status not read. */
+  handleCommit: (
+    req: CreateCommitType,
+    onStatusUnread?: () => void,
+  ) => Promise<void>;
   handleCheckoutBranch: (branch: string) => Promise<void>;
   handleResolveMerge: () => Promise<void>;
   handleGitSetConfig: (req: GitConfigType) => void;
@@ -226,7 +231,8 @@ interface IGitContext {
   handleNavToDesigner: () => void;
   handleNavToGitView: () => Promise<void>;
   handleNavToFile: (filePath: string) => void;
-  handlePushRepo: (req: PushType) => Promise<void>;
+  /** A caller with its own notice passes a function for a status not read. */
+  handlePushRepo: (req: PushType, onStatusUnread?: () => void) => Promise<void>;
   modifiedFiles: ModifiedFile[];
   stashFiles: ModifiedFile[];
   isInMerge: boolean;
@@ -1083,7 +1089,14 @@ export const GitContextProvider = (props: tProviderProps) => {
     }
   };
 
-  const handlePushRepo = async (req: PushType) => {
+  const handlePushRepo = async (
+    req: PushType,
+    onStatusUnread = () =>
+      displayToaster({
+        message: `Pushed to the remote. ${statusNotReadAfterSaveMessage}`,
+        severity: 'warning',
+      }),
+  ) => {
     const r = getRepoAccess(repoAccessObject);
 
     const receipt = await pushRepo(req);
@@ -1095,13 +1108,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     } catch {
       statusRead = false;
     }
-    if (!statusRead || checked === false) {
-      displayToaster({
-        message:
-          "Pushed to the remote. Couldn't check the Git status. Read Status Again in Source Control.",
-        severity: 'warning',
-      });
-    }
+    if (!statusRead || checked === false) onStatusUnread();
   };
 
   const handleNavToFile = async (filePath: string) => {
@@ -1297,7 +1304,14 @@ export const GitContextProvider = (props: tProviderProps) => {
     await resolvePushStatus(r);
   };
 
-  const handleCommit = async (req: CreateCommitType) => {
+  const handleCommit = async (
+    req: CreateCommitType,
+    onStatusUnread = () =>
+      displayToaster({
+        message: statusNotReadAfterCommitMessage,
+        severity: 'warning',
+      }),
+  ) => {
     const r = getRepoAccess(repoAccessObject);
     await commit(req);
     // The commit is made, so a status that cannot be read only warns. The
@@ -1305,10 +1319,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     try {
       await resolveGitRepoStatus(r);
     } catch {
-      displayToaster({
-        message: statusNotReadAfterCommitMessage,
-        severity: 'warning',
-      });
+      onStatusUnread();
     }
     await resolvePushStatus(r);
   };

@@ -23,6 +23,7 @@ import courseBuilder, {
 import repoManager from '../state/store/repoManagerReducer';
 import { fsType } from '../services/storage/repository';
 import { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
+import { useRC5Prompts } from '../state/dialogs/useRC5Prompts';
 import { GitContext, GitContextProvider } from '../state/session/GitContext';
 import { BrowserStore } from '../services/storage/browserStore';
 import { createNewFsInstance } from '../services/storage/gitFsInstance';
@@ -56,11 +57,13 @@ let disk: ReturnType<typeof createFsFromVolume>;
 let remoteDisk: ReturnType<typeof createFsFromVolume>;
 let gitView: React.ContextType<typeof GitContext>;
 let lessons: React.ContextType<typeof RC5Context>;
+let prompts: ReturnType<typeof useRC5Prompts>;
 
 function Editor() {
   useCourseData();
   gitView = useContext(GitContext);
   lessons = useContext(RC5Context);
+  prompts = useRC5Prompts();
   return null;
 }
 
@@ -376,6 +379,17 @@ async function outcome() {
     timeout: 5000,
   });
   return screen.getByText(/^Files Saved/).textContent;
+}
+
+/** Closes the notices one by one, as only the first of the queue is shown. */
+async function takeNotices() {
+  const notices: (string | null | undefined)[] = [];
+  for (;;) {
+    const notice = document.querySelector<HTMLElement>('.MuiSnackbar-root');
+    if (!notice) return notices;
+    notices.push(notice.querySelector('.MuiAlert-message')?.textContent);
+    await click(within(notice).getByRole('button', { name: 'Close' }));
+  }
 }
 
 const nativeFetch = Object.getOwnPropertyDescriptor(globalThis, 'fetch');
@@ -749,14 +763,33 @@ describe('with a remote', () => {
         return reply;
       },
     });
-    const dialog = await openSaveDialog();
+    act(() => {
+      expect(lessons.saveMarkdownToCurrentSlide(draft)).toBe(true);
+      store.dispatch(updateDirtyDisplay({ reason: 'edit' }));
+      lessons.addEditor({ current: null, hasUnsavedField: () => true });
+    });
+    act(() => prompts.promptNavAway(ViewModeEnum.GitEditor));
+    const dialog = await screen.findByRole('dialog');
     await click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(gitView.isStatusStale).toBe(true), {
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), {
       timeout: 5000,
     });
+    expect(gitView.isStatusStale).toBe(true);
     expect(await pushed()).toBe(draft);
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByText(/Pushed.*couldn't check/i)).toBeTruthy();
+    expect(await takeNotices()).toEqual([
+      "Files Saved, Committed & Pushed to Remote. Couldn't check the Git status. Read Status Again in Source Control. A field on the slide has a change that is not saved.",
+    ]);
+
+    await act(() =>
+      gitView.handlePushRepo({
+        repoUsername: 'author',
+        repoPassword: 'token',
+        force: false,
+      }),
+    );
+    expect(await takeNotices()).toEqual([
+      "Pushed to the remote. Couldn't check the Git status. Read Status Again in Source Control.",
+    ]);
   });
 
   describe('when only Push to Remote is chosen', () => {
