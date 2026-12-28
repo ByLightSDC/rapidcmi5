@@ -40,15 +40,6 @@ export const GitDrawer = () => {
       }}
       spacing={0}
     >
-      <Typography
-        variant="caption"
-        sx={{
-          fontWeight: 'bold',
-          marginTop: 0.5,
-        }}
-      >
-        VERSION CONTROL
-      </Typography>
       <Stack direction="column">
         <Stack
           direction="row"

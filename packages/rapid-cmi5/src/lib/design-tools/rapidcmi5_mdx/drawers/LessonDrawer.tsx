@@ -224,15 +224,6 @@ export const LessonDrawer = ({
         overflowY: 'auto',
       }}
     >
-      <Typography
-        variant="caption"
-        sx={{
-          fontWeight: 'bold',
-          marginTop: 0.5,
-        }}
-      >
-        VISUAL DESIGNER
-      </Typography>
       {/* Each group is as wide as its controls, so the second one moves to its
           own line before the two can touch. */}
       <Grid container wrap="wrap" columnSpacing={0.75}>

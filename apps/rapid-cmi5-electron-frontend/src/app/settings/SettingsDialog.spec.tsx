@@ -749,7 +749,7 @@ describe('Editing & saving', () => {
     act(() =>
       mockHost.onProjectChange?.({
         ...projects.browser,
-        lastBackup: undefined,
+        lastBackup: null,
         storageNote: undefined,
       }),
     );

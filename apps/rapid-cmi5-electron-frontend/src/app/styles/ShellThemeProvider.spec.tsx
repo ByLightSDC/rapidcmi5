@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router';
 import { PersistGate } from 'redux-persist/integration/react';
@@ -12,7 +13,7 @@ import {
 } from '@rapid-cmi5/ui';
 import * as ui from '@rapid-cmi5/ui';
 import AppUrlParams from '../AppUrlParams';
-import UserInfoBox from '../shared/navbar/UserInfoBox';
+import { SettingsDialog } from '../settings/SettingsDialog';
 import { ShellThemeProvider } from './ShellThemeProvider';
 
 // The shared UI barrel loads renderers that ship only as ES modules, which this
@@ -34,6 +35,16 @@ jest.mock('mdast-util-gfm-table', () => ({
   __esModule: true,
   gfmTable: jest.fn(),
   gfmTableToMarkdown: jest.fn(),
+}));
+
+// Settings takes only its logo and its words from the editor.
+jest.mock('@rapid-cmi5/react-editor', () => ({
+  ...jest.requireActual(
+    '../../../../../packages/rapid-cmi5/src/lib/app/projectLocationText',
+  ),
+  ...jest.requireActual(
+    '../../../../../packages/rapid-cmi5/src/lib/app/BrandArtwork',
+  ),
 }));
 
 const darkQuery = '(prefers-color-scheme: dark)';
@@ -155,7 +166,7 @@ const openLaunches = new Set<() => Promise<void>>();
  * Starts the shell as the app does: a new store that rehydrates from the
  * browser storage, the URL reader, and the theme around the workspace.
  */
-async function launch(url = '/', withMenu = false) {
+async function launch(url = '/', withSettings = false) {
   window.history.replaceState(null, '', url);
   let loaded: typeof import('../redux/store') | undefined;
   await jest.isolateModulesAsync(async () => {
@@ -170,8 +181,15 @@ async function launch(url = '/', withMenu = false) {
         <MemoryRouter>
           <ShellThemeProvider readStored={storedThemePreference}>
             <ShellProbe />
-            {withMenu && (
-              <UserInfoBox anchorEl={document.body} onClose={() => undefined} />
+            {withSettings && (
+              <SettingsDialog
+                open
+                initialSection="appearance"
+                onClose={() => undefined}
+                isDesktop={false}
+                project={null}
+                backupAction={null}
+              />
             )}
           </ShellThemeProvider>
         </MemoryRouter>
@@ -193,6 +211,11 @@ async function launch(url = '/', withMenu = false) {
     commonApp: () => store.getState().commonApp,
     close,
   };
+}
+
+async function chooseTheme(name: string) {
+  await userEvent.click(await screen.findByRole('radio', { name }));
+  await userEvent.click(screen.getByRole('button', { name: 'Apply settings' }));
 }
 
 function rootVariable(name: string) {
@@ -304,10 +327,7 @@ describe('shell appearance', () => {
   it('keeps the chosen mode when the author clears the app data', async () => {
     installDevice(false);
     const shell = await launch('/', true);
-    const menu = await screen.findByRole('menu');
-    act(() => {
-      within(menu).getByRole('menuitemradio', { name: 'Dark theme' }).click();
-    });
+    await chooseTheme('Dark');
 
     act(() => {
       shell.store.dispatch(resetPersistance());
@@ -407,49 +427,14 @@ describe('shell appearance', () => {
     );
   });
 
-  it('saves the mode chosen in the menu and ends the launch override', async () => {
+  it('saves the mode chosen in Settings and ends the launch override', async () => {
     installDevice(false);
     const shell = await launch('/?theme=dark', true);
-    const menu = await screen.findByRole('menu');
-
-    act(() => {
-      within(menu).getByRole('menuitemradio', { name: 'Light theme' }).click();
-    });
+    await chooseTheme('Light');
 
     expect(shell.mode()).toBe('light');
     await waitFor(() =>
       expect(shell.commonApp().themePreference).toBe('light'),
     );
-  });
-
-  it.each(['light', 'dark'] as const)(
-    'writes the menu labels in the text colour of the %s mode',
-    async (mode) => {
-      saveReleaseProfile(mode, mode);
-      installDevice(false);
-      await launch('/', true);
-      const label = await screen.findByText('Clear Data');
-      const sample = document.createElement('i');
-      sample.style.color = productTokens.surface[mode].text;
-
-      expect(getComputedStyle(label).color).toBe(sample.style.color);
-    },
-  );
-
-  it('offers System, Light and Dark in the menu and marks the current one', async () => {
-    saveReleaseProfile('dark', 'dark');
-    installDevice(false);
-    await launch('/', true);
-    const menu = await screen.findByRole('menu');
-
-    const checked = within(menu)
-      .getAllByRole('menuitemradio')
-      .map((item) => [item.textContent, item.getAttribute('aria-checked')]);
-
-    expect(checked).toEqual([
-      ['System theme', 'false'],
-      ['Light theme', 'false'],
-      ['Dark theme', 'true'],
-    ]);
   });
 });

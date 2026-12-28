@@ -59,15 +59,6 @@ export const FileDrawer = () => {
           alignItems="center"
           spacing={2}
         >
-          <Typography
-            variant="caption"
-            sx={{
-              fontWeight: 'bold',
-            }}
-          >
-            PROJECT FILES
-          </Typography>
-
           <Stack direction="row">
             {filterCount > 0 && (
               <ButtonTooltip

@@ -221,7 +221,7 @@ export function SavePopover({
         </Typography>
         {save?.detail && <Typography variant="body2">{save.detail}</Typography>}
         <Typography variant="body2">{sentence}</Typography>
-        {destination.kind === 'desktop' && (
+        {destination.kind === 'desktop' && destination.fullPath && (
           <Typography
             variant="body2"
             sx={{ overflowWrap: 'anywhere', color: 'text.secondary' }}

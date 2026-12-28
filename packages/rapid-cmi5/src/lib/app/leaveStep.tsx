@@ -6,18 +6,21 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
-import { ModalDialog } from '@rapid-cmi5/ui';
+import { useDispatch, useSelector, useStore } from 'react-redux';
+import { modal, ModalDialog } from '@rapid-cmi5/ui';
 import { errorMessage } from '../services/git/gitErrors';
 import { unsavedFile } from '../services/storage/unsavedText';
 import { RC5Context } from '../state/course/RC5Context';
 import { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
+import { saveCourseFileModalId } from '../state/dialogs/constants';
 import { useRC5Prompts } from '../state/dialogs/useRC5Prompts';
 import { GitContext } from '../state/session/GitContext';
 import {
   changeViewMode,
   currentViewMode,
 } from '../state/store/courseBuilderReducer';
+import type { RootState } from '../state/store/store';
+import type { CloseProjectResult, EditorActions } from './hostOptions';
 
 type FileAction = 'navigate' | 'refresh' | 'save';
 
@@ -126,24 +129,68 @@ export function FileStepProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * How a move began. The save dialog answers later, and the view tells then
+ * whether the author left.
+ */
+type LeaveResult = 'moved' | 'asking' | 'stayed';
+
 /** Captures the active editor before leaving its view. */
 export function useLeaveStep() {
   const dispatch = useDispatch();
+  const store = useStore<RootState>();
   const view = useSelector(currentViewMode);
   const { storageEnd } = useContext(GitContext);
   const { saveSlide } = useContext(RC5Context);
   const { promptNavAway } = useRC5Prompts();
   const ask = useFileStep();
 
-  return async (destination: ViewModeEnum) => {
-    if (view === destination) return;
+  return async (destination: ViewModeEnum): Promise<LeaveResult> => {
+    if (view === destination) return 'moved';
     if (view === ViewModeEnum.Designer) {
-      if (!saveSlide()) return;
+      if (!saveSlide()) return 'stayed';
       if (destination !== ViewModeEnum.RepoSelector || storageEnd !== 'lost') {
         promptNavAway(destination);
-        return;
+        return currentViewMode(store.getState()) === destination
+          ? 'moved'
+          : 'asking';
       }
-    } else if (!(await ask('navigate'))) return;
+    } else if (!(await ask('navigate'))) return 'stayed';
     dispatch(changeViewMode(destination));
+    return 'moved';
+  };
+}
+
+const stayed: CloseProjectResult = {
+  closed: false,
+  reason: 'The project stays open, because it has changes that are not saved.',
+};
+
+/**
+ * Leaves the project and tells how that ended. It lives above the frame, which
+ * is gone when the start screen shows.
+ */
+export function useCloseProject(): EditorActions['closeProject'] {
+  const leave = useLeaveStep();
+  const isClosed = useSelector(currentViewMode) === ViewModeEnum.RepoSelector;
+  const isAsking = useSelector(modal).type === saveCourseFileModalId;
+  const waiting = useRef<((result: CloseProjectResult) => void)[]>([]);
+
+  // The dialog closes and the view changes in one step, so both are final here.
+  useEffect(() => {
+    if (isAsking && !isClosed) return;
+    const result: CloseProjectResult = isClosed ? { closed: true } : stayed;
+    waiting.current.splice(0).forEach((resolve) => resolve(result));
+  }, [isAsking, isClosed]);
+  useEffect(
+    () => () => waiting.current.splice(0).forEach((resolve) => resolve(stayed)),
+    [],
+  );
+
+  return async () => {
+    const result = await leave(ViewModeEnum.RepoSelector);
+    if (result === 'moved') return { closed: true };
+    if (result === 'stayed') return stayed;
+    return new Promise((resolve) => waiting.current.push(resolve));
   };
 }
