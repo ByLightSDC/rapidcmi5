@@ -1,6 +1,6 @@
 import { expect, type Page, test } from './support/test';
 import { createGitRemote } from '../git-remote';
-import { openRecent, openTutorial, showTool } from '../screens';
+import { openRecent, openTutorial, showTool, startClone } from '../screens';
 import { readProjectFile } from './support/project';
 
 const remoteUrl = 'https://git.example.org/course.git';
@@ -68,7 +68,7 @@ async function changeFirstSlide(page: Page) {
     });
   });
   await page.goto('/');
-  await page.getByTestId('clone-repo-button').click();
+  await startClone(page);
   const dialog = page.getByRole('dialog');
   await dialog.getByTestId('field-repoRemoteUrl').fill(remoteUrl);
   await dialog.getByTestId('field-repoDirName').fill(project);

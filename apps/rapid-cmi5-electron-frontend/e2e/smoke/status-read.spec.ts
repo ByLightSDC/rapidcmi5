@@ -101,9 +101,10 @@ test('reading the Git status leaves the index of a browser project as it was', a
   await expect(page.getByText('Calculating repository status...')).toBeHidden();
   // The header and one row for each change the author can act on.
   const rows = page.getByRole('table').getByRole('row');
-  await expect(rows).toHaveCount(5);
+  await expect(rows).toHaveCount(6);
   for (const [name, status] of [
     ['deleted.txt', 'Deleted'],
+    ['removed.txt', 'Added Then Deleted'],
     ['resized.txt', 'Modified'],
     ['staged.txt', 'Staged'],
     ['untracked.txt', 'Untracked'],
