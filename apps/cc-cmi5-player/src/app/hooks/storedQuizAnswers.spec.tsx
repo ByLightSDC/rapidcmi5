@@ -111,15 +111,47 @@ const lakeAndHeight: QuizContent = {
 
 type Reply = 'at once' | 'never' | 'refused' | number;
 
+const isTree = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
+/** Some stores merge what they get with what they have, also inside a list. */
+function mergeEveryLevel(stored: unknown, sent: unknown): unknown {
+  if (!isTree(stored) || !isTree(sent)) return sent;
+  const merged = Object.entries(sent).map(([name, value]) => [
+    name,
+    mergeEveryLevel(stored[name], value),
+  ]);
+  return Object.assign(
+    Array.isArray(stored) ? [...stored] : { ...stored },
+    Object.fromEntries(merged),
+  );
+}
+
 /** Stands where `fetch` is, and answers each read after the time that a test sets. */
 function createLms() {
   const documents = new Map<string, unknown>();
   const writes: string[] = [];
+  const asked: string[] = [];
   const replies = new Map<string, Reply>();
   const lms = {
     documents,
     /** The documents that were written, in order. */
     writes,
+    /** The method and the document of every write that arrived, in order. */
+    asked,
+    /** Merges a POST with the stored document, which a PUT always replaces. */
+    mergesPosts: false,
+    /**
+     * Answers each PUT with this status, or ends its connection, and stores nothing.
+     * Only a PUT with a lost reply is stored before its connection ends.
+     */
+    refusesPut: undefined as
+      | number
+      | 'disconnected'
+      | 'a lost reply'
+      | undefined,
+    /** Ends the connection of every write, which then stores nothing. */
+    isOffline: false,
     reply: 'at once' as Reply,
     /** Refuses the writes of these documents, which then store nothing. */
     refusesWrites: (_id: string): boolean => false,
@@ -139,15 +171,27 @@ function createLms() {
           url: String(input),
           text: async () => (body === undefined ? '' : JSON.stringify(body)),
         }) as Response;
-      if (init.method === 'POST') {
+      if (init.method === 'POST' || init.method === 'PUT') {
+        asked.push(`${init.method} ${id}`);
         if (lms.refusesWrites(id)) return respond(503);
         if (lms.holdsWrites) {
           await new Promise<void>((resolve) => {
             lms.held.push({ id, body: String(init.body), goOn: resolve });
           });
         }
+        const refusal = init.method === 'PUT' ? lms.refusesPut : undefined;
+        if (lms.isOffline || refusal === 'disconnected')
+          throw new TypeError('Failed to fetch');
+        if (typeof refusal === 'number') return respond(refusal);
         writes.push(id);
-        documents.set(id, JSON.parse(String(init.body)));
+        const sent = JSON.parse(String(init.body));
+        documents.set(
+          id,
+          init.method === 'POST' && lms.mergesPosts
+            ? mergeEveryLevel(documents.get(id), sent)
+            : sent,
+        );
+        if (refusal === 'a lost reply') throw new TypeError('Failed to fetch');
         if (lms.losesReplies) return new Promise<Response>(() => undefined);
         return respond(204);
       }
@@ -765,4 +809,305 @@ describe('the stored answers of a quiz', () => {
     expect(stored('three')).toEqual({ answers: ['Como', null, null] });
     expect(lms.documents.get(placeOf('three'))).toEqual({ currentQuestion: 1 });
   });
+
+  it.each<[string, string[], { answers: unknown[] }]>([
+    ['one choice', ['Garda'], { answers: [[0]] }],
+    ['every choice', ['Como', 'Garda'], { answers: [[]] }],
+  ])(
+    'leave out %s that the learner took away',
+    async (_name, takenAway, expected) => {
+      const click = async (text: string) => {
+        fireEvent.click(screen.getByText(text));
+        await clock.settle();
+      };
+      lms.mergesPosts = true;
+      await show([choices]);
+      await click('Como');
+      await click('Garda');
+      await show(null);
+      expect(stored('choices')).toEqual({ answers: [[0, 1]] });
+
+      forgetPage();
+      await show([choices]);
+      for (const text of takenAway) await click(text);
+      await show(null);
+      expect(stored('choices')).toEqual(expected);
+
+      forgetPage();
+      await show([choices]);
+      const chosen = ['Como', 'Garda'].filter((text) =>
+        screen.getByText(text).className.includes('bg-blue-600'),
+      );
+      expect(chosen).toEqual(takenAway.length === 1 ? ['Como'] : []);
+    },
+  );
+
+  /** Opens a quiz, and counts the writes from then on. */
+  const openToCount = async (quiz: QuizContent) => {
+    isLive = false;
+    await show([quiz]);
+    lms.asked.length = 0;
+  };
+  const requestsFor = (id: string) =>
+    lms.asked
+      .filter((request) => request.endsWith(` ${id}`))
+      .map((request) => request.split(' ')[0]);
+
+  it.each([403, 405, 501, 'disconnected'] as const)(
+    'are sent once more with POST when the PUT ends with %s',
+    async (refusal) => {
+      lms.refusesPut = refusal;
+      await openToCount(lake);
+      await type('Como');
+      await clock.advance(5_000);
+      expect(requestsFor(answersOf('lake'))).toEqual(['PUT', 'POST']);
+      expect(stored()).toEqual({ answers: ['Como'] });
+    },
+  );
+
+  it('are not sent again at once when the PUT is answered with 503', async () => {
+    lms.refusesPut = 503;
+    await openToCount(lake);
+    await type('Como');
+    await clock.advance(5_000);
+    expect(requestsFor(answersOf('lake'))).toEqual(['PUT']);
+
+    lms.refusesPut = undefined;
+    await show(null);
+    expect(stored()).toEqual({ answers: ['Como'] });
+  });
+
+  it('are tried once with each method without a connection, and stored with the next answer', async () => {
+    await openToCount(three);
+    lms.isOffline = true;
+    await type('Como');
+    await clock.advance(30_000);
+    expect(requestsFor(answersOf('three'))).toEqual(['PUT', 'POST']);
+    expect(stored('three')).toBeUndefined();
+    expect(fields()).toEqual(['Como']);
+    await step('on');
+
+    lms.isOffline = false;
+    await type('Orta');
+    await clock.advance(5_000);
+    expect(stored('three')).toEqual({ answers: ['Como', 'Orta', null] });
+  });
+
+  it('leave out a choice that was taken away when only the reply to the PUT was lost', async () => {
+    keep([[0, 1]], 0, 'choices');
+    lms.mergesPosts = true;
+    await openToCount(choices);
+    lms.refusesPut = 'a lost reply';
+    fireEvent.click(screen.getByText('Garda'));
+    await clock.settle();
+    await clock.advance(5_000);
+    expect(requestsFor(answersOf('choices'))).toEqual(['PUT', 'POST']);
+    expect(stored('choices')).toEqual({ answers: [[0]] });
+
+    // The connection ends before this PUT is stored, so the POST brings the choice back.
+    lms.refusesPut = 'disconnected';
+    fireEvent.click(screen.getByText('Como'));
+    await clock.settle();
+    await clock.advance(5_000);
+    expect(stored('choices')).toEqual({ answers: [[0]] });
+
+    lms.refusesPut = undefined;
+    await show(null);
+    expect(stored('choices')).toEqual({ answers: [[]] });
+  });
+
+  it.each([
+    ['before', undefined],
+    ['after', undefined],
+    ['before', 'disconnected'],
+    ['after', 'disconnected'],
+  ] as const)(
+    'are the newest ones when an older POST arrives %s them (their PUT: %s)',
+    async (order, refusal) => {
+      lms.refusesPut = 'disconnected';
+      await openToCount(three);
+      lms.holdsWrites = true;
+      await type('Como');
+      await clock.advance(5_000);
+      await letGo(answersOf('three'));
+      expect(requestsFor(answersOf('three'))).toEqual(['PUT', 'POST']);
+
+      lms.refusesPut = refusal;
+      await type('Orta');
+      await show(null);
+      lms.holdsWrites = false;
+      const arrivals = order === 'before' ? ['Como', 'Orta'] : ['Orta', 'Como'];
+      for (const text of arrivals) await letGo(answersOf('three'), text);
+      expect(stored('three')).toEqual({ answers: ['Orta', null, null] });
+    },
+  );
+
+  it('leave out a choice that was taken away while an older POST was on its way', async () => {
+    keep([[0, 1]], 0, 'choices');
+    lms.mergesPosts = true;
+    await openToCount(choices);
+    lms.refusesPut = 'a lost reply';
+    lms.holdsWrites = true;
+    fireEvent.click(screen.getByText('Garda'));
+    await clock.settle();
+    await clock.advance(5_000);
+    await letGo(answersOf('choices'));
+
+    lms.refusesPut = undefined;
+    fireEvent.click(screen.getByText('Como'));
+    await clock.settle();
+    await show(null);
+    lms.holdsWrites = false;
+    await letGo(answersOf('choices'), '[[]]');
+    expect(stored('choices')).toEqual({ answers: [[]] });
+    await letGo(answersOf('choices'), '[[0]]');
+    expect(stored('choices')).toEqual({ answers: [[]] });
+  });
+
+  it.each([
+    ['first', ['Como', 'Orta']],
+    ['last', ['Orta', 'Como']],
+  ])(
+    'are the newest ones when the refusal of an older PUT arrives %s',
+    async (_name, refusals) => {
+      lms.refusesPut = 405;
+      await openToCount(three);
+      lms.holdsWrites = true;
+      await type('Como');
+      await clock.advance(5_000);
+      await type('Orta');
+      await show(null);
+      for (const text of refusals) {
+        await letGo(answersOf('three'), text);
+        // Now the POST that follows this refusal, which is the last write held.
+        await letGo(answersOf('three'));
+      }
+      expect(requestsFor(answersOf('three'))).toEqual([
+        'PUT',
+        'PUT',
+        'POST',
+        'POST',
+      ]);
+      expect(stored('three')).toEqual({ answers: ['Orta', null, null] });
+    },
+  );
+
+  const put = (id: string, answers: unknown[]) =>
+    lms.fetch(
+      `https://lms.example.com/state?stateId=${encodeURIComponent(id)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ answers }),
+      },
+    );
+
+  it.each([
+    ['added', 'replaces', [[0]], '[[0,1]]'],
+    ['added', 'merges', [[0]], '[[0,1]]'],
+    ['took away', 'replaces', [[0, 1]], '[[0]]'],
+    ['took away', 'merges', [[0, 1]], '[[0]]'],
+  ])(
+    'are the newest ones when the learner %s a choice and the older PUT is stored last (an LMS that %s)',
+    async (_change, posts, older, newest) => {
+      const answers = answersOf('choices');
+      lms.mergesPosts = posts === 'merges';
+      await openToCount(choices);
+      lms.holdsWrites = true;
+      for (const text of older[0].length === 1 ? ['Como'] : ['Como', 'Garda'])
+        fireEvent.click(screen.getByText(text));
+      await clock.settle();
+      await clock.advance(5_000);
+      fireEvent.click(screen.getByText('Garda'));
+      await clock.settle();
+      await show(null);
+      await letGo(answers, newest);
+      await letGo(answers, JSON.stringify(older));
+      expect(stored('choices')).toEqual({ answers: older });
+      await letGo(answers, newest);
+      expect(stored('choices')).toEqual({ answers: JSON.parse(newest) });
+      expect(requestsFor(answers)).toEqual(['PUT', 'PUT', 'PUT']);
+    },
+  );
+
+  it.each([false, true])(
+    'are the newest ones when the write that repeats them is stored after newer ones (an LMS that merges: %s)',
+    async (mergesPosts) => {
+      const answers = answersOf('three');
+      lms.mergesPosts = mergesPosts;
+      await openToCount(three);
+      lms.refusesPut = 'disconnected';
+      lms.holdsWrites = true;
+      await type('Como');
+      await clock.advance(5_000);
+      await letGo(answers, 'Como');
+      lms.refusesPut = undefined;
+      await type('Orta');
+      await clock.advance(5_000);
+      await letGo(answers, 'Orta');
+      await letGo(answers, 'Como');
+
+      // The repeated write is on its way when the learner answers again.
+      await type('Iseo');
+      await show(null);
+      await letGo(answers, 'Iseo');
+      await letGo(answers, 'Orta');
+      await letGo(answers, 'Iseo');
+      expect(stored('three')).toEqual({ answers: ['Iseo', null, null] });
+      expect(requestsFor(answers)).toEqual([
+        'PUT',
+        'POST',
+        'PUT',
+        'PUT',
+        'PUT',
+        'PUT',
+      ]);
+    },
+  );
+
+  it.each([
+    ['PUT', undefined, ['PUT', 'PUT']],
+    ['POST', 'disconnected', ['PUT', 'POST', 'PUT']],
+  ] as const)(
+    'are not sent again when an older %s is answered before the newer PUT',
+    async (_method, refusal, requests) => {
+      const answers = answersOf('three');
+      await openToCount(three);
+      lms.refusesPut = refusal;
+      lms.holdsWrites = true;
+      await type('Como');
+      await clock.advance(5_000);
+      if (refusal) await letGo(answers, 'Como');
+      lms.refusesPut = undefined;
+      await type('Orta');
+      await show(null);
+      await letGo(answers, 'Como');
+      await letGo(answers, 'Orta');
+      await clock.advance(60_000);
+      expect(requestsFor(answers)).toEqual(requests);
+      expect(stored('three')).toEqual({ answers: ['Orta', null, null] });
+    },
+  );
+
+  it.each([
+    ['this window', ['Orta', null, null]],
+    ['the other window', ['Garda', null, null]],
+  ])(
+    'are not sent again when %s stored its answers last',
+    async (last, expected) => {
+      const answers = answersOf('three');
+      await openToCount(three);
+      lms.holdsWrites = true;
+      await type('Orta');
+      await clock.advance(5_000);
+      const otherSave = put(answers, ['Garda', null, null]);
+      const isOtherLast = last === 'the other window';
+      await letGo(answers, isOtherLast ? 'Orta' : 'Garda');
+      await letGo(answers, isOtherLast ? 'Garda' : 'Orta');
+      await otherSave;
+      await clock.advance(60_000);
+      // One request is from each window.
+      expect(requestsFor(answers)).toEqual(['PUT', 'PUT']);
+      expect(stored('three')).toEqual({ answers: expected });
+    },
+  );
 });

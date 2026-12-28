@@ -773,6 +773,15 @@ export async function getQuizProgress(
   }
 }
 
+/**
+ * What this page wrote for each quiz, by the id of the answers document: the newest
+ * answers, the number of writes, and the newest write that was stored.
+ */
+const quizWrites = new Map<
+  string,
+  { answers: QuizState['answers']; sent: number; stored: number }
+>();
+
 export async function setQuizProgress(newState: QuizState): Promise<void> {
   const xapi = cmi5Instance.xapi;
   if (!xapi) {
@@ -803,12 +812,35 @@ export async function setQuizProgress(newState: QuizState): Promise<void> {
       );
     }
     if (newState.answers !== undefined) {
+      const params = { agent: actor, activityId, stateId: currentAnswersId };
+      const writes = Object.assign(
+        quizWrites.get(currentAnswersId) ?? { sent: 0, stored: 0 },
+        { answers: newState.answers },
+      );
+      quizWrites.set(currentAnswersId, writes);
+      const send = async (method: 'setState' | 'createState') => {
+        const turn = ++writes.sent;
+        const { answers } = writes;
+        await xapi[method]({ ...params, state: { answers } });
+        if (turn > writes.stored) {
+          writes.stored = turn;
+        } else if (answers !== writes.answers) {
+          // A newer write was answered first, and this one can have replaced it.
+          await setQuizProgress({
+            ...newState,
+            currentQuestion: undefined,
+            answers: writes.answers,
+          });
+        }
+      };
       updates.push(
-        xapi.createState({
-          agent: actor,
-          activityId,
-          stateId: currentAnswersId,
-          state: { answers: newState.answers },
+        // An LMS can merge a POST with the stored answers, which brings back a choice
+        // that the learner took away. A PUT replaces them.
+        send('setState').catch((error) => {
+          // A refused method has no status when the LMS is on another origin.
+          if (![undefined, 403, 405, 501].includes(httpStatus(error)))
+            throw error;
+          return send('createState');
         }),
       );
     }
