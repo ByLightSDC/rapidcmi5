@@ -16,20 +16,25 @@ import { Typography } from '@mui/material';
 import { UseFormReturn } from 'react-hook-form';
 
 import { NAME_GROUP_OPT } from '@rapid-cmi5/ui';
-import { useContext } from 'react';
+import { useContext, useRef } from 'react';
 
 import Grid from '@mui/material/Grid2';
 import { gitPushModalId } from '../../../../state/dialogs/constants';
 import { PushType } from '../../../../state/dialogs/CourseBuilderApiTypes';
 import { GitContext } from '../../../../state/session/GitContext';
+import type { Destination } from '../../../../services/git/destinations';
+import { useDestination } from '../../../../services/git/savedAccounts';
 
 export function PushForm({
   defaultData,
+  destination: openedDestination,
   modalObj,
   handleCloseModal,
   handleModalAction,
 }: {
   defaultData: PushType;
+  /** Where the project goes when the dialog is opened, once that is known. */
+  destination?: Destination;
   modalObj: CommonAppModalState;
   handleCloseModal: () => void;
   handleModalAction: (
@@ -39,6 +44,14 @@ export function PushForm({
   ) => void;
 }) {
   const { handlePushRepo } = useContext(GitContext);
+  const form = useRef<UseFormReturn>();
+  const { destinationNotice, runWithDestination } = useDestination(
+    openedDestination,
+    () => {
+      form.current?.setValue('repoUsername', '');
+      form.current?.setValue('repoPassword', '');
+    },
+  );
 
   const validationSchema = yup.object().shape({
     username: NAME_GROUP_OPT,
@@ -68,6 +81,7 @@ export function PushForm({
     formMethods: UseFormReturn,
     formState: FormStateType,
   ): JSX.Element => {
+    form.current = formMethods;
     const { control, watch } = formMethods;
     const { errors } = formState;
     const isForceChecked = watch('force');
@@ -144,10 +158,14 @@ export function PushForm({
       <FormControlUIProvider>
         <MiniForm
           dataCache={defaultData}
-          doAction={handlePushRepo}
+          doAction={(req: PushType) =>
+            runWithDestination((destination) =>
+              handlePushRepo({ ...req, destination }),
+            )
+          }
           formTitle="Push Git Repo"
           getFormFields={pushFormFields}
-          instructions=""
+          instructions={destinationNotice}
           submitButtonText="Push"
           successToasterMessage="Pushed Successfully"
           onClose={onClose}

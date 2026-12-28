@@ -30,8 +30,7 @@ import { useContext, useMemo, useState } from 'react';
 
 import { configureCertsModalId } from '../modals/CertificateManagerModal';
 import { detectIsElectron } from '../../utils/appType';
-import { configureGlobalGitConfigModalId } from '../modals/GitGlobalConfigModal';
-import { configureSSOPromptModalId } from '../modals/SsoConfigModal';
+import { openIntegrationsModalId } from '../../settings/openIntegrations';
 import {
   clearStoragePromptModalId,
   configureCmi5CFGModalId,
@@ -210,9 +209,7 @@ export default function UserInfoBox({ anchorEl, onClose }: UserInfoBoxProps) {
         ))}
 
         <MenuItem
-          onClick={() =>
-            openModal(configureGlobalGitConfigModalId, 'Configure Git')
-          }
+          onClick={() => openModal(openIntegrationsModalId, 'Settings')}
         >
           <ListItemIcon>{gitIcon}</ListItemIcon>
           <MenuItemText label="Git Config" />
@@ -221,9 +218,7 @@ export default function UserInfoBox({ anchorEl, onClose }: UserInfoBoxProps) {
         {isElectron && (
           <>
             <MenuItem
-              onClick={() =>
-                openModal(configureSSOPromptModalId, 'Configure SSO')
-              }
+              onClick={() => openModal(openIntegrationsModalId, 'Settings')}
             >
               <ListItemIcon>
                 <KeyIcon />
@@ -252,7 +247,7 @@ export default function UserInfoBox({ anchorEl, onClose }: UserInfoBoxProps) {
               <MenuItemText label="TLS Certificates" />
             </MenuItem>
 
-            {ssoConfig?.ssoEnabled &&
+            {ssoConfig.ssoEnabled &&
               (token ? (
                 <MenuItem onClick={handleLogout}>
                   <ListItemIcon>

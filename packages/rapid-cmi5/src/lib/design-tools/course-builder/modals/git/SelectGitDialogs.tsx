@@ -32,6 +32,8 @@ import {
 import { basename } from 'path-browserify';
 import { GitContext } from '../../../../state/session/GitContext';
 import { errorMessage } from '../../../../services/git/gitErrors';
+import { useAccountOfProject } from '../../../../services/git/savedAccounts';
+import { SignInLookupDialog } from '../../../../app/SignInLookupDialog';
 import { slugifyPath } from '../../../../services/course/useCourseOperationsUtils';
 import CreateCourseForm from '../courses/CreateCourseForm';
 import CreateLessonForm from '../courses/CreateLessonForm';
@@ -63,9 +65,24 @@ export function SelectGitDialogs() {
   );
 
   const { handleCreateLesson, courseData } = useCourseData();
-  const { currentCourse, currentGitConfig, handleGitCommitReset } =
-    useContext(GitContext);
+  const {
+    currentCourse,
+    currentGitConfig,
+    getRemoteTarget,
+    handleGitCommitReset,
+  } = useContext(GitContext);
   const { userAuth: currentAuth } = useRapidCmi5Opts();
+  const remoteAction =
+    modalObj.type === gitPullModalId
+      ? 'pull'
+      : modalObj.type === gitPushModalId
+        ? 'push'
+        : undefined;
+  const savedAccount = useAccountOfProject(
+    remoteAction,
+    currentAuth?.gitAccounts,
+    getRemoteTarget,
+  );
   const { session } = useRangeClient();
 
   const { sendMessage } = useContext(RC5Context);
@@ -130,8 +147,6 @@ export function SelectGitDialogs() {
         <CloneRepoForm
           defaultData={{
             ...defaultCloneRepoData,
-            repoUsername: currentAuth?.gitCredentials?.username || '',
-            repoPassword: currentAuth?.gitCredentials?.password || '',
             authorEmail: currentAuth?.userEmail?.toLowerCase() || '',
             authorName: currentAuth?.userName || '',
             shallowClone: false,
@@ -148,8 +163,6 @@ export function SelectGitDialogs() {
             repoRemoteUrl: '',
             authorEmail: currentAuth?.userEmail?.toLowerCase() || '',
             authorName: currentAuth?.userName || '',
-            repoUsername: currentAuth?.gitCredentials?.username || '',
-            repoPassword: currentAuth?.gitCredentials?.password || '',
           }}
           modalObj={modalObj}
           handleCloseModal={handleCloseModal}
@@ -252,15 +265,22 @@ export function SelectGitDialogs() {
           </Alert>
         </Box>
       </ModalDialog>
+      {remoteAction && !savedAccount.ready && (
+        <SignInLookupDialog
+          title={modalObj.meta?.title}
+          onCancel={handleCloseModal}
+        />
+      )}
       {/* prompt pull */}
-      {modalObj.type === gitPullModalId && (
+      {modalObj.type === gitPullModalId && savedAccount.ready && (
         <PullForm
           defaultData={{
-            repoUsername: currentAuth?.gitCredentials?.username || '',
-            repoPassword: currentAuth?.gitCredentials?.password || '',
+            repoUsername: savedAccount.account?.username || '',
+            repoPassword: savedAccount.account?.password || '',
             branch: currentBranch || '',
             allowConflicts: false,
           }}
+          destination={savedAccount.destination}
           modalObj={modalObj}
           handleCloseModal={handleCloseModal}
           handleModalAction={handleModalResponse}
@@ -295,14 +315,15 @@ export function SelectGitDialogs() {
         />
       )}
       {/* prompt push */}
-      {modalObj.type === gitPushModalId && (
+      {modalObj.type === gitPushModalId && savedAccount.ready && (
         <PushForm
           defaultData={{
-            repoUsername: currentAuth?.gitCredentials?.username || '',
-            repoPassword: currentAuth?.gitCredentials?.password || '',
+            repoUsername: savedAccount.account?.username || '',
+            repoPassword: savedAccount.account?.password || '',
             branch: currentBranch || '',
             force: false,
           }}
+          destination={savedAccount.destination}
           modalObj={modalObj}
           handleCloseModal={handleCloseModal}
           handleModalAction={handleModalResponse}

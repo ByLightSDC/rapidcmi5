@@ -38,6 +38,7 @@ jest.mock('mdast-util-gfm-table', () => ({
 // The editor is the other side of the boundary, so the spec reads what it gets.
 let mockPassed: RapidCmi5Opts;
 jest.mock('@rapid-cmi5/react-editor', () => ({
+  forgetTypedAccounts: jest.fn(),
   RapidCmi5: (props: RapidCmi5Opts) => {
     mockPassed = props;
     return null;
@@ -50,8 +51,9 @@ const typed = { authorName: 'Pen Name', authorEmail: 'pen@example.com' };
 /** The desktop process keeps the general Git default and signs people in. */
 let stored = { authorName: '', authorEmail: '' };
 let person: string;
-/** How the desktop process answers a sign-in and a sign-out. */
+/** How the desktop process answers a sign-in, a renewal and a sign-out. */
 let answerSignIn: () => Promise<{ access_token: string }>;
+let answerRenewal: () => Promise<{ access_token: string }>;
 let answerSignOut: () => Promise<void>;
 /** Whether the desktop process waits for a chosen sign-in after a sign-out. */
 let signedOut: boolean;
@@ -79,23 +81,31 @@ beforeEach(async () => {
   person = 'Ann Author';
   signedOut = false;
   answerSignIn = async () => tokenFor(person);
+  answerRenewal = async () => tokenFor(person);
   answerSignOut = async () => undefined;
   Object.defineProperty(window, 'fsApi', { configurable: true, value: {} });
   Object.defineProperty(window, 'userSettingsApi', {
     configurable: true,
     value: {
       getGitUserConfig: async () => stored,
-      setGitUserConfig: (config: typeof stored) => {
+      setGitUserConfig: async (config: typeof stored) => {
         stored = config;
+        return config;
       },
-      getGitCredentials: async () => undefined,
+      getGitAccounts: async () => ({
+        accounts: [],
+        unreadable: [],
+        hasUnboundAccount: false,
+        keptAfterRestart: true,
+      }),
       getSSOConfig: async () => ({ ssoEnabled: true }),
       listCerts: async () => [],
-      loginSSO: async (_refresh?: boolean, chosen?: boolean) => {
-        if (signedOut && !chosen) return null;
+      loginSSO: async (byItself?: boolean) => {
+        if (signedOut && byItself) return null;
         signedOut = false;
         return answerSignIn();
       },
+      renewSSO: () => answerRenewal(),
       logoutSSO: () => {
         signedOut = true;
         return answerSignOut();
@@ -146,7 +156,8 @@ function expectDefaults(author: typeof stored, apiUser?: string) {
 }
 
 async function signOut() {
-  await act(async () => session.logout());
+  // The app signs out at once and does not wait for the desktop process.
+  await act(async () => Promise.race([session.logout(), Promise.resolve()]));
   expect(session.isAuthenticated).toBe(false);
 }
 
@@ -159,10 +170,8 @@ async function startRenewal() {
     reject = no;
   });
   const asked = jest.fn(() => held);
-  answerSignIn = async () => {
-    answerSignIn = asked;
-    return tokenFor('Ann Author', 60);
-  };
+  answerRenewal = asked;
+  answerSignIn = async () => tokenFor('Ann Author', 60);
   await act(async () => session.login());
   await waitFor(() => expect(asked).toHaveBeenCalled());
   return { resolve, reject };
@@ -173,7 +182,7 @@ const both: AuthorField[] = ['authorName', 'authorEmail'];
 
 /** Creates a project with the author of its form, of which some was typed. */
 const createProject = (author: typeof stored, typedFields: AuthorField[]) =>
-  act(() =>
+  act(async () =>
     mockPassed.handleOverrideGlobalGitConfig?.(author, undefined, typedFields),
   );
 
@@ -254,7 +263,7 @@ it('names the next person who signs in', async () => {
 });
 
 it('does not keep the name of the sign-in after a project was created with it', async () => {
-  createProject(ann, []);
+  await createProject(ann, []);
   expectDefaults(ann, ann.authorEmail);
 
   await signOut();
@@ -264,7 +273,7 @@ it('does not keep the name of the sign-in after a project was created with it', 
 
 it('does not keep the name when the form was filled in before the sign-out', async () => {
   await signOut();
-  createProject(ann, []);
+  await createProject(ann, []);
   expectDefaults(nobody);
   expect(stored).toEqual(nobody);
 });
@@ -273,14 +282,14 @@ it('does not keep an earlier name of the sign-in', async () => {
   // The creation began with the first name and ends after a renewal.
   answerSignIn = async () => tokenFor('Ann Married');
   await act(async () => session.login());
-  createProject(ann, []);
+  await createProject(ann, []);
   await signOut();
   expectDefaults(nobody);
   expect(stored).toEqual(nobody);
 });
 
 it('keeps an author that was typed for a project', async () => {
-  createProject(typed, both);
+  await createProject(typed, both);
   await signOut();
   expectDefaults(typed);
   expect(stored).toEqual(typed);
@@ -291,20 +300,37 @@ it('keeps a typed value that the sign-in had before', async () => {
   await act(async () => session.login());
   await signOut();
   const author = { ...typed, authorEmail: ann.authorEmail };
-  createProject(author, both);
+  await createProject(author, both);
   expectDefaults(author);
   expect(stored).toEqual(author);
 });
 
 it('keeps only the part of the author that was typed', async () => {
-  createProject({ ...ann, authorName: typed.authorName }, ['authorName']);
+  await createProject({ ...ann, authorName: typed.authorName }, ['authorName']);
   await signOut();
   expectDefaults({ ...nobody, authorName: typed.authorName });
 });
 
 it('keeps a typed author that is the same as the sign-in', async () => {
-  createProject(typed, both);
-  createProject(ann, both);
+  await createProject(ann, both);
   await signOut();
   expectDefaults(ann);
+  expect(stored).toEqual(ann);
+});
+
+it('keeps the first typed author when a later project has another one', async () => {
+  await createProject(typed, both);
+  await createProject(ann, both);
+  await signOut();
+  expectDefaults(typed);
+});
+
+it('does not keep the name of a person who signed in before the last one', async () => {
+  await signOut();
+  person = 'Ben Builder';
+  await act(async () => session.login());
+  await createProject(ann, []);
+  await signOut();
+  expectDefaults(nobody);
+  expect(stored).toEqual(nobody);
 });

@@ -656,10 +656,12 @@ describe('in a slide of a saved course', () => {
 
   /** Saves without a commit in the save dialog. */
   async function confirmSave() {
-    const commit = find(
-      '[role="dialog"] input[name="shouldAutoCommit"]',
-      HTMLInputElement,
+    const option = '[role="dialog"] input[name="shouldAutoCommit"]';
+    // Another dialog is open while the app reads where the project goes.
+    await waitUntil(() =>
+      expect(document.querySelector(option)).not.toBeNull(),
     );
+    const commit = find(option, HTMLInputElement);
     if (commit.checked) await click(commit);
     await clickInDialog('Save');
     await waitUntil(() => expect(dialog()).toBeNull());

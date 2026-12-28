@@ -1,6 +1,7 @@
 // hooks/useGitOperations.ts
 import { useCallback, useState } from 'react';
 import { pullFailure } from '../../services/git/pullMessages';
+import type { RemoteTarget } from '../../services/git/pullRules';
 import {
   gitErrorMessage,
   RemoteChangeError,
@@ -174,13 +175,14 @@ export const useGitOperations = (
     return await gitOperator.gitStashPop(r);
   };
 
-  const pushRepo = async (req: PushType) => {
+  const pushRepo = async (req: PushType, target: RemoteTarget) => {
     const r: RepoAccessObject = getRepoAccess(repoAccessObject);
     return gitOperator.gitPush(
       r,
       req.repoUsername,
       req.repoPassword,
       req.force,
+      target,
     );
   };
 
@@ -236,6 +238,7 @@ export const useGitOperations = (
 
   const pullRepo = async (
     req: PullType,
+    target: RemoteTarget,
     replaceFiles: typeof runPull,
     onFetched: (commit: string) => void,
   ) => {
@@ -250,6 +253,7 @@ export const useGitOperations = (
         req.repoUsername,
         req.repoPassword,
         req.allowConflicts,
+        target,
         replaceFiles,
         onFetched,
       );
