@@ -1394,6 +1394,90 @@ describe('a field of each block on the slide', () => {
     },
   );
 
+  // The editor drops this line break and the alignment of this table.
+  const brokenLine = 'Low water\\\nat noon';
+  const depths = '| Bay   | Depth |\n| ----- | :---: |\n| North |   4   |';
+  const visit = async (field: HTMLElement) => {
+    await focus(field);
+    await focus(slide());
+    await wait(100);
+  };
+
+  it.each([
+    [
+      'the body of a callout',
+      `:::tip{title="Note"}\n${brokenLine}\n:::`,
+      'Admonition Content',
+    ],
+    [
+      'the title of a callout',
+      `:::tip{title="Note"}\n${brokenLine}\n:::`,
+      'Admonition Title',
+    ],
+    ['a tab', tabs(brokenLine), 'Visit tab content'],
+    [
+      'a callout in a tab',
+      `:::::tabs\n::::tabContent{title="Visit"}\n${brokenLine}\n\n:::tip{title="Note"}\n${brokenLine}\n:::\n::::\n:::::`,
+      'Admonition Content',
+    ],
+    [
+      'a footnote',
+      `Look[^1]\n\n\n\n\n\n[^1]: Low water\\\n    at noon`,
+      'Footnote 1 definition',
+    ],
+    [
+      'a callout with a code block',
+      `:::tip{title="Note"}\n${brokenLine}\n\n\`\`\`js\nlet a = 1;\n\`\`\`\n:::`,
+      'Admonition Content',
+    ],
+  ])('keeps the spelling when %s is only visited', async (_, block, label) => {
+    const file = `Intro\n\n${block}`;
+    await open(file);
+    await wait(100);
+    expect(ref.current?.getMarkdown()).toBe(file);
+
+    await visit(element(label));
+    expect(ref.current?.getMarkdown()).toBe(file);
+    expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+  });
+
+  it('takes the alignment of a column that the author changes in a callout', async () => {
+    await open(`Intro\n\n:::tip{title="Note"}\n${depths}\n:::`);
+    await wait(100);
+    const [, column] = screen.getAllByTitle('Column menu');
+    await editor.act(async () => {
+      fireEvent.click(column);
+    });
+    await editor.act(async () => {
+      fireEvent.click(screen.getByTitle('Align left'));
+    });
+    await visit(element('Admonition Content'));
+    // A column that was centred says that it is on the left.
+    expect(ref.current?.getMarkdown()).toContain(
+      '<th style="text-align: left">Depth</th>',
+    );
+    expect(ref.current?.getMarkdown()).not.toContain(':---:');
+  });
+
+  it('takes back the edit of a visited callout with its first spelling', async () => {
+    const file = `Intro\n\n:::tip{title="Note"}\n${brokenLine}\n:::`;
+    await open(file);
+    await wait(100);
+    await visit(element('Admonition Content'));
+    await typeAndLeave('Admonition Content', ' shore');
+    const edited = file.replace(brokenLine, 'Low water\nat noon shore');
+    expect(ref.current?.getMarkdown()).toBe(edited);
+
+    const undone: (string | undefined)[] = [];
+    for (let press = 0; press < 5; press++) {
+      await editor.act(async () => {
+        slideEditor().dispatchCommand(editor.UNDO_COMMAND, undefined);
+      });
+      undone.push(ref.current?.getMarkdown());
+    }
+    expect(undone).toEqual([edited, edited, edited, edited, file]);
+  });
+
   it.each([
     ['Backspace', false],
     ['Delete', true],

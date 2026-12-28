@@ -72,7 +72,8 @@ export const isSection = (editor: LexicalEditor) => sectionEditors.has(editor);
  * Wrap the nested editor's getUpdatedMdastNode with the returned track, so
  * that the field sees what it writes. getUpdatedMdastNode calls refuse with
  * the reason when the block cannot take the content, which a capture then
- * gives as its own.
+ * gives as its own. While the field still shows what it loaded, track also gets
+ * that content as it is stored, and the block keeps it.
  * @param options.lexicalNode The block that holds the field
  * @param options.parentEditor The editor that holds the block
  * @param options.name Tells the fields of one block apart. Text without a
@@ -95,7 +96,11 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
   editor: LexicalEditor;
   blockContent?: (content: unknown) => unknown;
 }): {
-  track: (node: T, children: Mdast.RootContent[]) => T;
+  track: (
+    node: T,
+    children: Mdast.RootContent[],
+    stored?: Mdast.RootContent[],
+  ) => T;
 } {
   const {
     lexicalNode,
@@ -127,20 +132,27 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
 
   // The block as the parent editor holds it while this field settles.
   const currentNode = useRef<Mdast.Nodes>();
-  const track = useCallback((node: T, children: Mdast.RootContent[]) => {
-    let refused: string | undefined;
-    const updated = latestUpdate.current(
-      { ...node, ...currentNode.current },
-      children,
-      (reason) => {
-        refused = reason;
-      },
-    );
-    written.current = { node: updated, content: children, refused };
-    // The nested editor writes the node right after this returns.
-    queueMicrotask(() => connection.current?.clean());
-    return updated;
-  }, []);
+  const track = useCallback(
+    (
+      node: T,
+      children: Mdast.RootContent[],
+      stored: Mdast.RootContent[] = children,
+    ) => {
+      let refused: string | undefined;
+      const updated = latestUpdate.current(
+        { ...node, ...currentNode.current },
+        stored,
+        (reason) => {
+          refused = reason;
+        },
+      );
+      written.current = { node: updated, content: children, refused };
+      // The nested editor writes the node right after this returns.
+      queueMicrotask(() => connection.current?.clean());
+      return updated;
+    },
+    [],
+  );
 
   // A field exists only under the editor of a document. The key stays the same
   // while an edit replaces the node object.

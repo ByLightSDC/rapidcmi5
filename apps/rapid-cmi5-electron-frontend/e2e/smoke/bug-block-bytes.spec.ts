@@ -24,6 +24,8 @@ type Slide = {
    * offer for an edit.
    */
   settled?: (page: Page) => Locator;
+  /** The author opens the slide and leaves it as it is. */
+  isOnlyOpened?: boolean;
 };
 
 const intro = 'Intro';
@@ -38,6 +40,7 @@ const list = '* one\n* two';
 const code = '```js\nlet a = 1;\n```';
 // The editor drops this line break only when it writes the tip again.
 const brokenLine = 'Low water\\\nat noon';
+const table = '| Bay   | Depth |\n| ----- | :---: |\n| North |   4   |';
 const quiz = [
   ':::quiz',
   '```json',
@@ -103,12 +106,19 @@ const slides = {
   footnote: { text: around('See the note.[^1]\n\n[^1]: From the pilot.') },
   media: { text: around('<audio src="clip.mp3" controls="true"></audio>') },
   codeInTip: { text: around(tip(brokenLine, code)) },
-  tableInTip: {
+  tableInTip: { text: around(tip(table)) },
+  visitedTip: { text: around(tip(brokenLine, 'Inside')), before: visitBody },
+  visitedTab: {
     text: around(
-      tip('| Bay   | Depth |\n| ----- | :---: |\n| North |   4   |'),
+      `::::tabs\n:::tabContent{title="Visit"}\n${brokenLine}\n\nInside\n:::\n::::`,
     ),
+    before: visitBody,
   },
-  visitedTip: { text: around(tip(brokenLine, 'Inside')), before: visitTip },
+  openedTip: {
+    text: around(tip(brokenLine, table, 'Inside')),
+    isOnlyOpened: true,
+    settled: (page) => paragraph(page, 'North'),
+  },
   windowsLines: { text: windowsLines(around(list)) },
   windowsLinesSourceVisit: {
     text: windowsLines(around(list)),
@@ -169,8 +179,8 @@ async function visitSource(page: Page) {
   await button(page, 'Edit Rich Text').click();
 }
 
-/** Puts the caret in the body of the tip without a change. */
-async function visitTip(page: Page) {
+/** Puts the caret in the body of the block without a change. */
+async function visitBody(page: Page) {
   const line = paragraph(page, 'Inside');
   await line.click();
   await expect
@@ -263,7 +273,7 @@ async function openSlides(page: Page) {
 async function editSlides(page: Page) {
   const closed = new Set<string>();
   for (const [index, [name, slide]] of entries.entries()) {
-    const { edit = intro, before, settled } = slide;
+    const { edit = intro, before, settled, isOnlyOpened } = slide;
     await page
       .getByTestId('course-tree')
       .getByText(`Slide ${index + 1}`, { exact: true })
@@ -274,6 +284,7 @@ async function editSlides(page: Page) {
     const target = paragraph(page, edit);
     if (settled) {
       await expect(settled(page)).toBeVisible();
+      if (isOnlyOpened) continue;
       if (!(await target.isVisible())) {
         closed.add(name);
         continue;
@@ -315,10 +326,11 @@ test.describe('a slide with one edited paragraph', () => {
     await openSlides(page);
     closed = await editSlides(page);
     await save(page);
-    for (const [index, [name, { edit = intro }]] of entries.entries()) {
+    for (const [index, [name, slide]] of entries.entries()) {
+      const { edit = intro, isOnlyOpened } = slide;
       saved[name] = await readSlide(page, slideFile(index));
       expect(saved[name], name).toContain(outro(name));
-      if (!closed.has(name)) {
+      if (!closed.has(name) && !isOnlyOpened) {
         expect(saved[name], name).toContain(edit + added);
       }
     }
@@ -421,7 +433,6 @@ test.describe('a slide with one edited paragraph', () => {
 
   test('keeps an untouched tip that holds a code block', () => {
     // The author loses a line break in a tip that nobody opened.
-    test.fail(true, 'The code block writes the untouched tip again.');
     expect(saved.codeInTip).toBe(edited('codeInTip'));
   });
 
@@ -433,8 +444,15 @@ test.describe('a slide with one edited paragraph', () => {
 
   test('keeps a tip that is entered and left without a change', () => {
     // The author loses a line break by a click into the tip.
-    test.fail(true, 'Leaving the tip writes it again.');
     expect(saved.visitedTip).toBe(edited('visitedTip'));
+  });
+
+  test('keeps a tab that is entered and left without a change', () => {
+    expect(saved.visitedTab).toBe(edited('visitedTab'));
+  });
+
+  test('keeps a slide that the author only opens', () => {
+    expect(saved.openedTip).toBe(original('openedTip'));
   });
 
   test('keeps Windows line ends', () => {

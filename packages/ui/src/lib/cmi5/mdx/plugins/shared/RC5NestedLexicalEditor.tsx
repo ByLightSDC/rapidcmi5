@@ -1,5 +1,6 @@
 import {
   $getRoot,
+  $onUpdate,
   BLUR_COMMAND,
   FOCUS_COMMAND,
   COMMAND_PRIORITY_CRITICAL,
@@ -10,6 +11,7 @@ import {
   createEditor,
   COMMAND_PRIORITY_LOW,
   KEY_DELETE_COMMAND,
+  EditorState,
 } from 'lexical';
 import * as Mdast from 'mdast';
 
@@ -43,8 +45,22 @@ import { exportLexicalTreeToMdast } from '../../util/exportMarkdownFromLexical';
 import { importMdastTreeToLexical } from '../../util/importMarkdownToLexical';
 import { RC5SharedHistoryPlugin } from '../history/RC5SharedHistoryPlugin';
 import { SlideHistoryPlugin } from '../history/SlideHistoryPlugin';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { markSection, useNestedFieldCapture } from './useNestedFieldCapture';
+
+/**
+ * Whether a field may write its stored content as it is. The editor writes a
+ * table and HTML in its own spelling, and a table in a block saves itself again
+ * until the block holds that spelling.
+ */
+const canKeepStored = (content: Mdast.RootContent[]) => {
+  const isPlain = (node: Mdast.Nodes): boolean =>
+    !['table', 'html', 'mdxJsxFlowElement', 'mdxJsxTextElement'].includes(
+      node.type,
+    ) &&
+    (!('children' in node) || node.children.every(isPlain));
+  return content.length > 0 && content.every(isPlain);
+};
 
 /**
  * A nested editor React component that allows editing of the contents of complex markdown nodes that have nested markdown content (for example, custom directives or JSX elements).
@@ -174,6 +190,10 @@ export const RC5NestedLexicalEditor = function <
     });
   }, [editor, focusEmitter]);
 
+  // The content of the block as it was loaded, until the field shows another.
+  // The export of the field drops some of it, such as line breaks.
+  const loaded = useRef<{ content: Mdast.RootContent[]; state: EditorState }>();
+
   useEffect(() => {
     editor.update(() => {
       $getRoot().clear();
@@ -199,25 +219,39 @@ export const RC5NestedLexicalEditor = function <
         codeBlockEditorDescriptors,
         jsxComponentDescriptors,
       });
+      $onUpdate(() => {
+        loaded.current = canKeepStored(content)
+          ? { content, state: editor.getEditorState() }
+          : undefined;
+      });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor, block, importVisitors]);
 
   useEffect(() => {
+    function $exportRoot() {
+      return exportLexicalTreeToMdast({
+        root: $getRoot(),
+        visitors: exportVisitors,
+        jsxComponentDescriptors,
+        jsxIsAvailable,
+        addImportStatements: false,
+      }) as unknown as Mdast.Root;
+    }
+
     function readContent() {
       return editor.getEditorState().read(() => {
-        const mdast = exportLexicalTreeToMdast({
-          root: $getRoot(),
-          visitors: exportVisitors,
-          jsxComponentDescriptors,
-          jsxIsAvailable,
-          addImportStatements: false,
-        }) as unknown as Mdast.Root;
+        const mdast = $exportRoot();
         const content: Mdast.RootContent[] = block
           ? mdast.children
           : (mdast.children[0] as Mdast.Paragraph)!.children;
         return content;
       });
+    }
+
+    /** Describes all that the author can change in a state of the field. */
+    function describe(state: EditorState) {
+      return state.read(() => JSON.stringify($exportRoot()));
     }
 
     /**
@@ -245,10 +279,24 @@ export const RC5NestedLexicalEditor = function <
     };
 
     function updateParentNode() {
-      updateMdastNode(track(structuredClone(mdastNode), readContent()));
+      const shown = readContent();
+      const stored = loaded.current && structuredClone(loaded.current.content);
+      updateMdastNode(track(structuredClone(mdastNode), shown, stored));
     }
 
     return mergeRegister(
+      editor.registerUpdateListener(
+        ({ editorState, dirtyElements, dirtyLeaves }) => {
+          // A moved cursor changes nothing.
+          if (dirtyElements.size === 0 && dirtyLeaves.size === 0) return;
+          if (
+            loaded.current &&
+            describe(loaded.current.state) !== describe(editorState)
+          ) {
+            loaded.current = undefined;
+          }
+        },
+      ),
       editor.registerCommand(
         FOCUS_COMMAND,
         () => {
