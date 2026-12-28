@@ -62,6 +62,7 @@ import {
   pickedMatrix,
   swapFileLeft,
 } from './storage-contract.marks';
+import { openTutorial, pickFolder, showTool } from '../screens';
 
 // Each backend seeds the shared contract's fixture course, the editor
 // performs a scenario and saves it, the backend's own storage layer refuses
@@ -336,7 +337,7 @@ const browserStorage: Backend = {
 
   async open(page) {
     await page.goto('/');
-    await page.getByRole('button', { name: 'Launch Sandbox' }).click();
+    await openTutorial(page);
     return settleOpening(page, expect);
   },
 
@@ -674,7 +675,7 @@ const pickedFolder: Backend = {
       });
     }, pickedProject);
     await page.goto('/');
-    await page.getByTestId('open-repo-button').first().click();
+    await pickFolder(page);
     return settleOpening(page, expect);
   },
 
@@ -1022,7 +1023,7 @@ const drivers: Record<ScenarioId, Driver> = {
     async prepare(page) {
       await expect(slideItem(page, 'Opening')).toBeVisible();
       await loadCodeEditor(page);
-      await page.getByRole('button', { name: 'select-files' }).click();
+      await showTool(page, 'files');
       const tree = page.getByRole('tree');
       for (const folder of fixturePaths.image.split('/').slice(0, -1))
         await tree.getByText(folder, { exact: true }).click();

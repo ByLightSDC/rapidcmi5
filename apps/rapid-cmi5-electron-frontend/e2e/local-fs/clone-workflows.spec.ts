@@ -6,6 +6,7 @@ import { parse } from 'dotenv';
 import * as git from 'isomorphic-git';
 import { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { showTool, startClone } from '../screens';
 
 // Read credentials only in the test worker. Never put them in browser bundles,
 // URLs, Playwright fill() step titles, attachments, or traced network requests.
@@ -196,7 +197,7 @@ test(`authenticated clone: commit a slide, delete it in the main editor, commit 
     canReceive(route.request()) ? route.continue() : route.abort(),
   );
   await localFolder.selectFolder(localFolder.folder);
-  await page.getByTestId('clone-repo-button').click();
+  await startClone(page);
   const dialog = page.getByRole('dialog');
   await dialog.getByTestId('field-repoRemoteUrl').fill(remote!);
   const repoName = 'authenticated-e2e-clone';
@@ -244,9 +245,7 @@ test(`authenticated clone: commit a slide, delete it in the main editor, commit 
   initialHead = await git.resolveRef({ ...repo, ref: 'HEAD' });
   expect(await git.currentBranch(repo)).toBe(branch);
   const existing = new Set(await filesBelow(dir));
-  await page
-    .getByRole('button', { name: 'select-design', exact: true })
-    .click();
+  await showTool(page, 'design');
   await selectFirstTreeNodeInDesigner(page);
   const originalSlideCount = await page
     .locator('[role="treeitem"][aria-level="2"]')
@@ -341,7 +340,7 @@ test(`authenticated clone: commit a slide, delete it in the main editor, commit 
   // Verify the configured branch has not advanced. Never force push.
   expect(await remoteBranchOid(remote!, username, token!)).toBe(initialHead);
   pushOid = deleted;
-  await page.getByRole('button', { name: 'select-git', exact: true }).click();
+  await showTool(page, 'git');
   await page
     .getByRole('button', { name: 'Push to Remote', exact: true })
     .click();

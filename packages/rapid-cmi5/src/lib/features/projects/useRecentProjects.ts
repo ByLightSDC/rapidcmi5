@@ -26,6 +26,8 @@ export interface ProjectRow {
   /** Without a reference the row is the tutorial, which does not exist yet. */
   ref?: ProjectRef;
   entry: ProjectFacts;
+  /** Only a shortcut lists this desktop project, so removing the shortcut takes it off the list. */
+  onlyShortcut?: boolean;
 }
 
 /** Gives the project with its reference. The tutorial that does not exist yet has none. */
@@ -44,7 +46,13 @@ export interface ProjectGroup {
 
 type Lists =
   | { status: 'loading' }
-  | { status: 'ready'; entries: RecentEntry[]; failed: ProjectSource[] };
+  | {
+      status: 'ready';
+      entries: RecentEntry[];
+      /** The desktop projects that the RapidCMI5 folder did not list. */
+      onlyShortcuts: RecentEntry[];
+      failed: ProjectSource[];
+    };
 
 interface Pending extends HostRequest {
   key: string;
@@ -77,7 +85,7 @@ function rowKey(entry: RecentEntry): string {
 function mergeDesktop(
   folders: RecentEntry[],
   shortcuts: RecentEntry[],
-): RecentEntry[] {
+): { entries: RecentEntry[]; onlyShortcuts: RecentEntry[] } {
   const unlisted = new Map(
     shortcuts.map((entry) => [folderOf(entry.destination), entry]),
   );
@@ -94,7 +102,8 @@ function mergeDesktop(
         }
       : entry;
   });
-  return [...listed, ...unlisted.values()];
+  const onlyShortcuts = [...unlisted.values()];
+  return { entries: [...listed, ...onlyShortcuts], onlyShortcuts };
 }
 
 function openedTime({ lastOpened, createdAt, addedAt }: ProjectFacts): number {
@@ -152,21 +161,27 @@ export function arrangeProjects(
  * Holds what the Recent projects screen shows: the lists, the one project that
  * is opening, and what each row has to say. A newer choice replaces the one that
  * is opening, and an answer to an older choice or after unmount changes nothing
- * except a report of what it had written.
+ * except a report of what it had written. A host whose calls cannot be stopped
+ * refuses the newer choice instead.
  * @param host Keep the same object between renders, because a new one reads the lists again.
  */
 export function useRecentProjects({
   host,
   environment,
   onOpened,
+  offerTutorial = true,
+  whileOpening = 'replace',
 }: {
   host: ProjectHost;
   environment: 'browser' | 'desktop';
+  offerTutorial?: boolean;
+  whileOpening?: 'replace' | 'refuse';
   onOpened: (project: ProjectInfo) => void;
 }) {
   const [lists, setLists] = useState<Lists>({ status: 'loading' });
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const [pending, setPending] = useState<Pending>();
+  const [refused, setRefused] = useState<Pick<Pending, 'key'>>();
   const [prompt, setPrompt] = useState<Prompt>();
   const [removing, setRemoving] = useState<ReadonlySet<string>>(new Set());
   const [errors, setErrors] = useState<Record<string, HostError | undefined>>(
@@ -222,14 +237,15 @@ export function useRecentProjects({
     if (stored.status === 'rejected') failed.push(second);
     const recent = shortcuts.status === 'fulfilled' ? shortcuts.value : [];
     let entries: RecentEntry[] = [];
+    let onlyShortcuts: RecentEntry[] = [];
     if (second === 'browser') {
       entries =
         stored.status === 'fulfilled' ? recent.concat(stored.value) : recent;
     } else if (stored.status === 'fulfilled') {
       // While the RapidCMI5 folder cannot be read, no project in it is called missing.
-      entries = mergeDesktop(stored.value, recent);
+      ({ entries, onlyShortcuts } = mergeDesktop(stored.value, recent));
     }
-    setLists({ status: 'ready', failed, entries });
+    setLists({ status: 'ready', failed, entries, onlyShortcuts });
   }, [environment, host]);
 
   const reload = useCallback(() => {
@@ -237,7 +253,12 @@ export function useRecentProjects({
     load().catch((error: unknown) => {
       if (!mounted.current) return;
       console.error('Could not list the projects', error);
-      setLists({ status: 'ready', entries: [], failed: ['recent'] });
+      setLists({
+        status: 'ready',
+        entries: [],
+        onlyShortcuts: [],
+        failed: ['recent'],
+      });
     });
   }, [load]);
   useEffect(reload, [reload]);
@@ -245,7 +266,12 @@ export function useRecentProjects({
   const rows = useMemo<ProjectRow[]>(() => {
     if (lists.status === 'loading') return [];
     const listed = lists.entries
-      .map((entry) => ({ key: rowKey(entry), ref: entry.ref, entry }))
+      .map((entry) => ({
+        key: rowKey(entry),
+        ref: entry.ref,
+        entry,
+        onlyShortcut: lists.onlyShortcuts.includes(entry),
+      }))
       .filter(({ key }) => !removed.has(key))
       .map((row) => {
         const error = errors[row.key];
@@ -263,6 +289,7 @@ export function useRecentProjects({
       });
     // A list that could not be read may hold the tutorial, so it is not offered as new.
     if (
+      !offerTutorial ||
       lists.failed.some((source) => source !== 'recent') ||
       listed.some(({ entry }) => entry.tutorial)
     ) {
@@ -284,7 +311,7 @@ export function useRecentProjects({
         },
       },
     ];
-  }, [environment, errors, lists, removed]);
+  }, [environment, errors, lists, offerTutorial, removed]);
 
   const hasBrowserProject = rows.some(({ ref }) => ref?.kind === 'browser');
   useEffect(() => {
@@ -382,7 +409,12 @@ export function useRecentProjects({
       ) {
         return;
       }
+      if (running && whileOpening === 'refuse') {
+        setRefused({ key });
+        return;
+      }
       stop();
+      setRefused(undefined);
       const request = { ...nextRequest(), key, action };
       current.current = request;
       setPending(request);
@@ -398,7 +430,7 @@ export function useRecentProjects({
         (async () => call({ requestId: request.requestId }))(),
       );
     },
-    [follow, stop],
+    [follow, stop, whileOpening],
   );
 
   const open = useCallback(
@@ -497,6 +529,8 @@ export function useRecentProjects({
     failedSources: lists.status === 'ready' ? lists.failed : [],
     rows,
     openingKey: pending?.key,
+    /** The choice that was refused, for as long as another project is opening. */
+    refused: pending && refused,
     creatingTutorial: pending?.key === tutorialKey,
     prompt,
     removing,

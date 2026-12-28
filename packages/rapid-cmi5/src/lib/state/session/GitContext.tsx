@@ -212,6 +212,7 @@ interface IGitContext {
   modifiedFiles: ModifiedFile[];
   stashFiles: ModifiedFile[];
   isInMerge: boolean;
+  hasOlderMerge: boolean;
   numStaged: number;
   handleGetCourseData: (coursePath: string) => Promise<CourseData>;
   directoryTree: INode<IFlatMetadata>[];
@@ -305,6 +306,7 @@ const defaultGitContext: IGitContext = {
   modifiedFiles: [],
   isElectron: false,
   isInMerge: false,
+  hasOlderMerge: false,
   stashFiles: [],
   handleStageFile: async () => {},
   handleUnStageFile: async () => {},
@@ -477,6 +479,8 @@ export const GitContextProvider = (props: tProviderProps) => {
     isRepoConnectedToRemote,
     setIsRepoConnectedToRemote,
     isInMerge,
+    hasOlderMerge,
+    markStatusStale,
     resetRepoStatus,
     resolveFile,
     setCanCommit,
@@ -641,6 +645,8 @@ export const GitContextProvider = (props: tProviderProps) => {
       );
     } catch (error) {
       debugLogError('Failed to stage all files' + error);
+      if (error instanceof StagingNotConfirmedError && repoAccessObject)
+        markStatusStale(repoAccessObject);
       if (error instanceof AuthorError) throw error;
       throw Error('Could not stage all files.');
     }
@@ -993,13 +999,6 @@ export const GitContextProvider = (props: tProviderProps) => {
     const r = getRepoAccess(repoAccessObject);
 
     try {
-      if (canCommit) {
-        await handleCommit({
-          authorEmail: currentGitConfig.authorEmail,
-          authorName: currentGitConfig.authorName,
-          commitMessage: 'Saving staged files for a git pull',
-        });
-      }
       await pullRepo(req);
     } finally {
       await resolveGitRepoStatus(r);
@@ -1282,13 +1281,8 @@ export const GitContextProvider = (props: tProviderProps) => {
         baseSlideContent: sandboxIntro,
       });
 
-      // await gitFs.copyGit(r);
-      const modifiedFiles: ModifiedFile[] = await git.gitRepoStatus(r);
-
-      await git.gitAddAllModified(r, modifiedFiles);
-      // Commit the inital files that are added to make the sandbox course
-
-      await git.gitCommit(r, 'Initial commit', 'admin@bylight.com', 'Admin');
+      // The sandbox files wait in the index for the author's first commit.
+      await git.gitAddAllModified(r, await git.gitRepoStatus(r));
       await files.fs.promises.rename(getRepoPath(r), getRepoPath(repo));
     });
     await configureNewCourse(repo);
@@ -1445,6 +1439,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         isFsLoaded,
         isGitLoaded,
         isInMerge,
+        hasOlderMerge,
         isRepoConnectedToRemote,
         canStage,
         currentGitConfig,

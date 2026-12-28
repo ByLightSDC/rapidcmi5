@@ -17,6 +17,7 @@ import FolderProblemPanel, {
 } from './FolderProblemPanel';
 import StorageHeldPanel from './StorageHeldPanel';
 import StorageLostNotice from './StorageLostNotice';
+import type { Opening } from './todayProjectHost';
 import { HiddenHeader, useToaster } from '@rapid-cmi5/ui';
 import { DirMeta } from '@rapid-cmi5/cmi5-build-common';
 import { errorMessage, hasErrorName } from '../../services/git/gitErrors';
@@ -41,11 +42,6 @@ interface OptionDocumentation {
   title: string;
   content: string;
 }
-
-type Opening =
-  | { type: 'sandbox' }
-  | { type: 'folder' }
-  | { type: 'recent'; id: string };
 
 const stillHeldMessage = 'The other tab still has it open.';
 const chooseAgainMessage =

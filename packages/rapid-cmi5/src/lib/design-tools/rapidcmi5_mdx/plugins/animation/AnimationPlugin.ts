@@ -164,6 +164,14 @@ export const animationPlugin = realmPlugin<AnimationPluginParams>({
       'plugin',
     );
 
+    // Update markdown functions and callback. This comes before the animations,
+    // or the callback of the slide before takes them for a change of that slide.
+    realm.pubIn({
+      [getMarkdownFn$]: params?.getMarkdown ?? null,
+      [setMarkdownFn$]: params?.setMarkdown ?? null,
+      [onAnimationsChangeCb$]: params?.onAnimationsChange ?? null,
+    });
+
     // If incoming animations match current resolved animations, skip publish to avoid churn
     const currentResolved = realm.getValue(slideAnimations$);
     const incoming = params?.initialAnimations ?? [];
@@ -226,13 +234,6 @@ export const animationPlugin = realmPlugin<AnimationPluginParams>({
         'plugin',
       );
     }
-
-    // Update markdown functions and callback
-    realm.pubIn({
-      [getMarkdownFn$]: params?.getMarkdown ?? null,
-      [setMarkdownFn$]: params?.setMarkdown ?? null,
-      [onAnimationsChangeCb$]: params?.onAnimationsChange ?? null,
-    });
 
     // RESTORE selected animation if it still exists in the updated list
     // This prevents the selection from being lost during markdown re-parse cycles

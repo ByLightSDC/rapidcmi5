@@ -12,7 +12,7 @@ test('the first project is made while there is no projects folder', async ({
   const window = await app.firstWindow();
   // The setup of the coding agents makes the folder at each start and writes
   // this file last. Without the folder, the project cannot count on that setup.
-  const lastOfSetup = path.join(projects, '.codex', 'config.toml');
+  const lastOfSetup = path.join(projects, 'AGENTS.md');
   await expect
     .poll(() => fs.statSync(lastOfSetup, { throwIfNoEntry: false })?.size)
     .toBeGreaterThan(0);

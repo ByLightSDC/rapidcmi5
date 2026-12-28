@@ -1,9 +1,10 @@
 import { expect, Page, test } from '@playwright/test';
 import { join } from 'node:path';
+import { openTutorial, showTool, startNewProject } from '../screens';
 
 async function enterAddress(page: Page, address: string) {
   await page.goto('/');
-  await page.getByTestId('create-repo-button').click();
+  await startNewProject(page);
   const dialog = page.getByRole('dialog');
   await dialog.getByTestId('view-expand').click();
   const name = dialog.getByTestId('field-repoDirName');
@@ -32,7 +33,7 @@ test('an invalid repository URL leaves the project name empty', async ({
 
 async function typeDuringImport(page: Page, refresh: 'before' | 'during') {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Launch Sandbox' }).click();
+  await openTutorial(page);
   // The save button replaces its spinner once Git has loaded the project.
   await expect(
     page.getByRole('button', { name: 'Save Files', exact: true }),
@@ -46,7 +47,7 @@ async function typeDuringImport(page: Page, refresh: 'before' | 'during') {
       path: join('node_modules/monaco-editor/min/vs', file),
     });
   });
-  await page.getByRole('button', { name: 'select-files' }).click();
+  await showTool(page, 'files');
   const folder = page.getByRole('tree').getByText('sandbox', { exact: true });
   // Files are imported in order. Reading the next file means the first tree refresh has finished.
   const release = await folder.evaluateHandle((element) => {
@@ -85,7 +86,7 @@ async function typeDuringImport(page: Page, refresh: 'before' | 'during') {
     );
   };
   if (refresh === 'before') await finish();
-  await page.getByRole('button', { name: 'select-design' }).click();
+  await showTool(page, 'design');
   await page.getByTestId('create-lesson').click();
   const name = page.getByTestId('field-auName');
   await name.fill('N Hill');
@@ -97,7 +98,7 @@ async function typeDuringImport(page: Page, refresh: 'before' | 'during') {
   await page.keyboard.type('ew');
   const value = await name.inputValue();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await page.getByRole('button', { name: 'select-files' }).click();
+  await showTool(page, 'files');
   await release.evaluate((resume) => resume(true));
   await release.dispose();
   await folder.click();
@@ -117,7 +118,7 @@ test('a lesson name can be edited through a file import', async ({ page }) => {
 /** Opens a slide with a class scenario. */
 async function openScenario(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Launch Sandbox' }).click();
+  await openTutorial(page);
   await expect(
     page.getByRole('button', { name: 'Save Files', exact: true }),
   ).toBeVisible({ timeout: 30_000 });
