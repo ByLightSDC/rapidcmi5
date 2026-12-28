@@ -75,6 +75,10 @@ interface tProviderProps {
 
 /** The slide editor. Its methods are null while it has crashed. */
 export interface SlideEditorRef extends RefObject<MDXEditorMethods> {
+  /** Writes waiting block edits into the open slide before it is saved. */
+  flushPendingFields?: () => void;
+  /** Tells whether an open field has a change that the slide does not hold. */
+  hasUnsavedField?: () => boolean;
   /** Marks the course as unsaved now if an edit is still waiting for that. */
   markPendingEdit?: () => void;
   /** Forgets an edit that is still waiting, because its slide is deleted. */
@@ -117,6 +121,8 @@ interface IRC5Context {
   getMarkdownData: () => string | undefined;
   /** Says which part of the open slide a save leaves out, if there is one. */
   getUnsavedPartMessage: () => string | undefined;
+  /** Tells whether leaving the open slide would lose the text of a field. */
+  hasUnsavedField: () => boolean;
   hasEditorCrashed: () => boolean;
   sendMessage: (message: Message) => void;
 }
@@ -167,6 +173,7 @@ export const RC5Context = createContext<IRC5Context>({
     return undefined;
   },
   getUnsavedPartMessage: () => undefined,
+  hasUnsavedField: () => false,
   hasEditorCrashed: () => false,
   sendMessage: (message: Message) => {
     // The default context does nothing until a provider supplies this.
@@ -531,6 +538,9 @@ export const RC5ContextProvider = (props: tProviderProps) => {
    * because there is nothing left to correct.
    */
   const onSaveSlide = () => {
+    if (editorRef.current?.isOpenSlideLoaded?.() !== false) {
+      editorRef.current?.flushPendingFields?.();
+    }
     // The author can leave or save right after typing. The mark must be there
     // before that, and must not follow once the save has cleared it.
     editorRef.current?.markPendingEdit?.();
@@ -780,6 +790,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
         saveMarkdownToCurrentSlide,
         getMarkdownData,
         getUnsavedPartMessage,
+        hasUnsavedField: () => editorRef.current?.hasUnsavedField?.() ?? false,
         hasEditorCrashed,
         sendMessage,
       }}

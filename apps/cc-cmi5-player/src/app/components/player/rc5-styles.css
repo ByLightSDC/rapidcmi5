@@ -143,11 +143,20 @@
   line-height: 1.25;
   /* Headings are set in the brand's heading face. */
   font-family: 'Manrope', 'Inter', 'Helvetica', 'Arial', sans-serif;
-  letter-spacing: -0.02em;
   font-weight: 600;
 }
 
+/* The course theme in packages/ui sets the same letter spacing. */
+.mdxeditor-root-contenteditable h2,
+.mdxeditor-root-contenteditable h3,
+.mdxeditor-root-contenteditable h4,
+.mdxeditor-root-contenteditable h5,
+.mdxeditor-root-contenteditable h6 {
+  letter-spacing: -0.035em;
+}
+
 .mdxeditor-root-contenteditable h1 {
+  letter-spacing: -0.048em;
   font-size: 32px;
   margin-top: 8px;
   margin-bottom: 16px;

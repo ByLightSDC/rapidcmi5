@@ -218,6 +218,7 @@ export default function RC5Modals() {
     modalId: string,
     buttonAction: number,
     data?: SuperSaveFormType,
+    shouldStay = false,
   ) => {
     if (modalId === saveCourseFileModalId) {
       //store username and password for later
@@ -225,7 +226,7 @@ export default function RC5Modals() {
       setSuperDataCache(data ?? null);
     }
     handleCloseModal();
-    if (modalObj.meta.notify) {
+    if (modalObj.meta.notify && !shouldStay) {
       sendMessage({
         type: modalObj.meta.notify,
         meta: modalObj.meta,
