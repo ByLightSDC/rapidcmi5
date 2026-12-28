@@ -6,6 +6,7 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import type { StoryContext } from '@storybook/react-webpack5';
 import {
+  AppNotificationsProvider,
   commonAppReducer,
   initialCommonAppState,
   themePreference as selectThemePreference,
@@ -56,9 +57,11 @@ const withShellTheme = (props: StoryProps) => ({
         <ShellThemeProvider
           readStored={async () => selectThemePreference(store.getState())}
         >
-          <MemoryRouter>
-            <Story {...props} />
-          </MemoryRouter>
+          <AppNotificationsProvider>
+            <MemoryRouter>
+              <Story {...props} />
+            </MemoryRouter>
+          </AppNotificationsProvider>
         </ShellThemeProvider>
       </Provider>
     );

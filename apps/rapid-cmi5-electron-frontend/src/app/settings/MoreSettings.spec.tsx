@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom';
+import { useState } from 'react';
 import { combineReducers, configureStore } from '@reduxjs/toolkit';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -40,11 +41,16 @@ jest.mock('mdast-util-gfm-table', () => ({
 }));
 
 // The editor is the other side of the boundary. It shows the control that opens
-// Settings, as its header will, and hands the spec what the host passed.
+// Settings, as its header will, and hands the spec what the host passed. It also
+// shows the text that is not saved, for as long as its project is open.
 let mockHost: RapidCmi5Opts & Partial<HostOptions>;
+let mockSetDraft: (text: string) => void;
+const mockUseState = useState;
 jest.mock('@rapid-cmi5/react-editor', () => ({
   RapidCmi5: (props: RapidCmi5Opts & Partial<HostOptions>) => {
+    const [draft, setDraft] = mockUseState('');
     mockHost = props;
+    mockSetDraft = setDraft;
     return (
       <>
         <button onClick={() => props.settings?.open('more')}>
@@ -53,6 +59,7 @@ jest.mock('@rapid-cmi5/react-editor', () => ({
         <output aria-label="session">
           {props.userAuth?.token ? 'signed in' : 'signed out'}
         </output>
+        <output aria-label="draft">{draft}</output>
       </>
     );
   },
@@ -60,6 +67,7 @@ jest.mock('@rapid-cmi5/react-editor', () => ({
 
 const clearQuestion =
   'This action will reset all app data including settings and form data.';
+const unsavedText = 'Typed before signing out';
 const unsavedSentence =
   'Your unsaved text stays open, but it is still not saved.';
 
@@ -181,13 +189,17 @@ const dialogsGone = () =>
 const openProject = (
   closeRisk: { safe: true } | { safe: false; what: string },
 ) =>
-  act(() =>
+  act(() => {
+    mockSetDraft(closeRisk.safe ? '' : unsavedText);
     mockHost.onEditorActionsChange?.({
       backupAction: null,
-      closeProject: async () => ({ closed: true }),
+      closeProject: async () => {
+        mockSetDraft('');
+        return { closed: true };
+      },
       closeRisk: () => closeRisk,
-    }),
-  );
+    });
+  });
 
 beforeEach(() => {
   Object.defineProperty(window, 'matchMedia', {
@@ -361,6 +373,26 @@ describe('cfg.json', () => {
     await dialogsGone();
   });
 
+  it('says that the file is being read until its dialog opens', async () => {
+    const desktop = installDesktop();
+    let answer: (config: Record<string, unknown>) => void = () => undefined;
+    desktop.readPlayerConfig = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    await launch();
+    const pane = await openMore();
+    await userEvent.click(button('Edit cfg.json'));
+
+    expect(
+      within(pane).getByRole('button', { name: 'Reading cfg.json…' }),
+    ).toBeDisabled();
+    expect(within(pane).queryByText('Edit cfg.json')).toBeNull();
+
+    await act(async () => answer({ theme: 'plain' }));
+    expect(await dialogAfterSettings()).toHaveTextContent('CMI5 Player Config');
+  });
+
   it('stays in Settings and says so when the file cannot be read', async () => {
     const desktop = installDesktop();
     const read = desktop.readPlayerConfig;
@@ -413,7 +445,7 @@ describe('signing in and out', () => {
     expect(screen.getByLabelText('session')).toHaveTextContent('signed in');
   });
 
-  it('signs out at once and closes Settings', async () => {
+  it('signs out at once, closes Settings and keeps the project open', async () => {
     const desktop = installDesktop({ signOn: true, signedIn: true });
     await launch();
     expect(screen.getByLabelText('session')).toHaveTextContent('signed in');
@@ -429,6 +461,7 @@ describe('signing in and out', () => {
     await dialogsGone();
     expect(screen.getByLabelText('session')).toHaveTextContent('signed out');
     expect(desktop.signedOut).toBe(1);
+    expect(screen.getByLabelText('draft')).toHaveTextContent(unsavedText);
   });
 });
 

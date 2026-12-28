@@ -32,6 +32,7 @@ export function MoreSettingsPane({
   const { login, logout, token } = useContext(AuthContext);
   const { ssoConfig } = useContext(UserConfigContext);
   const [readFailed, setReadFailed] = useState(false);
+  const [isReading, setIsReading] = useState(false);
   const reading = useRef<symbol>();
 
   // The file is of no use to an author who closed Settings or left the section.
@@ -47,6 +48,7 @@ export function MoreSettingsPane({
     const request = Symbol();
     reading.current = request;
     setReadFailed(false);
+    setIsReading(true);
     try {
       const config = await window.fsApi.readPlayerConfig();
       if (reading.current === request) {
@@ -55,7 +57,10 @@ export function MoreSettingsPane({
     } catch {
       if (reading.current === request) setReadFailed(true);
     } finally {
-      if (reading.current === request) reading.current = undefined;
+      if (reading.current === request) {
+        reading.current = undefined;
+        setIsReading(false);
+      }
     }
   };
 
@@ -79,8 +84,8 @@ export function MoreSettingsPane({
           >
             SSO Config
           </ButtonMinorUi>
-          <ButtonMinorUi onClick={openPlayerConfig}>
-            Edit cfg.json
+          <ButtonMinorUi onClick={openPlayerConfig} disabled={isReading}>
+            {isReading ? 'Reading cfg.json…' : 'Edit cfg.json'}
           </ButtonMinorUi>
           {readFailed && (
             <Alert severity="error" icon={<CircleAlert size={20} />}>
