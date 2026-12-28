@@ -9,6 +9,7 @@ import {
 import { RepoAccessObject, RepoState } from '../store/repoManagerReducer';
 import { RootState } from '../store/store';
 import { getRepoAccess } from './GitContext';
+import { errorMessage } from '../../services/git/gitErrors';
 import { GitFS } from '../../services/storage/fileSystem';
 import { join } from 'path-browserify';
 import {
@@ -112,7 +113,13 @@ export const usePublishActions = (
       }
     } catch (err) {
       debugLog('Failed downloading cmi5 zip', currentCourse.basePath);
-      throw Error(String(err));
+      // The form shows this text, so the name of the desktop call is left out.
+      throw new Error(
+        errorMessage(err).replace(
+          /^(?:Error invoking remote method '[^']*': )?(?:Error: )*/,
+          '',
+        ),
+      );
     }
 
     return 'completed';

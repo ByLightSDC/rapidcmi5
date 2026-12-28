@@ -146,12 +146,9 @@ export const repoManagerSlice = createSlice({
     },
   },
   extraReducers(builder) {
+    // The last tree stays until the new one is read, so it does not disappear
+    // for the author at each file action. Opening another project empties it.
     builder
-      .addCase(recalculateFileTree.pending, (state, action) => {
-        state.fileState.directoryTree = [
-          { name: 'Root', id: '/', children: [], isBranch: true, parent: null },
-        ];
-      })
       .addCase(recalculateFileTree.fulfilled, (state, action) => {
         state.fileState.directoryTree = action.payload;
       })
