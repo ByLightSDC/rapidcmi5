@@ -21,6 +21,8 @@ export class Lms {
   /** What the learner did in a lab, and with which console. */
   readonly labEvents: { type: string; console?: string }[] = [];
   readonly states = new Map<string, string>();
+  /** Answers every write with an error and keeps nothing of it. */
+  refusesWrites = false;
 
   constructor(private readonly unexpected: string[]) {}
 
@@ -48,6 +50,7 @@ export class Lms {
     const url = new URL(request.url());
     const id = url.searchParams.get('stateId') ?? '';
     this.requests.push(`${request.method()} ${url.pathname} ${id}`);
+    if (this.refusesWrites && !isRead) return route.fulfill({ status: 500 });
     switch (url.pathname) {
       case '/fetch':
         return route.fulfill({ json: { 'auth-token': 'made-up' } });

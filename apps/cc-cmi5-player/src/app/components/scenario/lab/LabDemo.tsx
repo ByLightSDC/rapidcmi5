@@ -91,14 +91,16 @@ export function LabDemo({
   const frame = useRef<LabFrameHandle>(null);
   const display = useRef<HTMLDivElement>(null);
 
-  const reconnecting = useRef<ReturnType<typeof setTimeout>>();
-  useEffect(() => () => clearTimeout(reconnecting.current), []);
+  // Several machines can be connecting at the same time.
+  const reconnecting = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const timers = reconnecting.current;
+    return () => timers.forEach((timer) => clearTimeout(timer));
+  }, []);
 
-  const connect = (connection: LabConnection) =>
+  const connect = (connection: LabConnection, id = shown?.id) =>
     setMachines((before) =>
-      before.map((one) =>
-        one.id === shown?.id ? { ...one, connection } : one,
-      ),
+      before.map((one) => (one.id === id ? { ...one, connection } : one)),
     );
 
   return (
@@ -175,9 +177,11 @@ export function LabDemo({
           onReconnect={() => {
             asked('reconnect');
             connect({ kind: 'connecting' });
-            reconnecting.current = setTimeout(
-              () => connect({ kind: 'connected' }),
-              300,
+            const id = shown?.id ?? '';
+            clearTimeout(reconnecting.current.get(id));
+            reconnecting.current.set(
+              id,
+              setTimeout(() => connect({ kind: 'connected' }, id), 300),
             );
           }}
           onFocusConsole={() => display.current?.focus()}

@@ -2,7 +2,16 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable @typescript-eslint/ban-ts-comment */
 
-import { useState, useRef, useContext, useEffect, SyntheticEvent } from 'react';
+import {
+  useState,
+  useRef,
+  useContext,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  type Ref,
+  SyntheticEvent,
+} from 'react';
 import { useSelector } from 'react-redux';
 import Draggable from 'react-draggable';
 import { Resizable, ResizeCallbackData } from 'react-resizable';
@@ -69,7 +78,46 @@ const KEYCODE_CTRL_ALT_DEL = 99999;
 
 const ICON_FONTSIZE = '22px';
 
-type tProps = {
+export type ConsoleStatus =
+  | 'connected'
+  /** The server ended the session in the normal way. */
+  | 'ended'
+  /** A refused login stays refused, so only the learner tries it again. */
+  | { error: string; isRefused?: true };
+
+export type ConsoleCommands = {
+  focus(): void;
+  releaseKeys(): void;
+  paste(): void;
+  ctrlAltDel(): void;
+  toggleKeyboard(): void;
+};
+
+/** A window that draws its own controls around the console. */
+export type ConsoleFrame = {
+  width: number;
+  height: number;
+  onStatus: (status: ConsoleStatus) => void;
+  commands: Ref<ConsoleCommands>;
+};
+
+/** The address of the page that shows one console alone. */
+export function consolePageAddress({
+  connectionId,
+  rangeId,
+  scenarioId,
+  isRouteRelative,
+  routeDelim = '/',
+}: Pick<
+  ConsolePopupProps,
+  'connectionId' | 'rangeId' | 'scenarioId' | 'isRouteRelative' | 'routeDelim'
+>) {
+  return isRouteRelative
+    ? `${document.URL}&console=${connectionId}&rangeId=${rangeId}&scenarioId=${scenarioId}`
+    : `/console${routeDelim}${connectionId}${routeDelim}${rangeId}${routeDelim}${scenarioId}${document.location.search}`;
+}
+
+export type ConsolePopupProps = {
   connectionId: string;
   connectionType: string;
   connectionUrl: any;
@@ -87,9 +135,11 @@ type tProps = {
   title?: string;
   token?: string;
   windowNumber?: number;
+  /** With it the popup draws only the picture and leaves the rest to the window. */
+  frame?: ConsoleFrame;
 };
 
-export function ConsolePopup(props: tProps) {
+export function ConsolePopup(props: ConsolePopupProps) {
   const ssoAuthIdToken = useSelector(authIdToken);
   const displayToaster = useToaster();
 
@@ -111,7 +161,16 @@ export function ConsolePopup(props: tProps) {
     title,
     token,
     windowNumber = 1,
+    frame,
   } = props;
+
+  const frameRef = useRef(frame);
+  useLayoutEffect(() => {
+    frameRef.current = frame;
+  });
+  // Only a popup in a frame sets these two.
+  const isGoneRef = useRef(false);
+  const hasEndedRef = useRef(false);
 
   const {
     isDockingEnabled,
@@ -232,7 +291,9 @@ export function ConsolePopup(props: tProps) {
     };
   };
 
-  const initialWindowPositionRef = useRef(getInitialPosition());
+  const initialWindowPositionRef = useRef(
+    frame ? { x: 0, y: 0 } : getInitialPosition(),
+  );
 
   const [windowPosition, setWindowPosition] = useState(
     initialWindowPositionRef.current,
@@ -327,7 +388,7 @@ export function ConsolePopup(props: tProps) {
 
     ConsoleWindowManager.removeWindow(connectionIdRef.current);
     setOpen(false);
-    removeConsoleWindow(windowNumber);
+    removeConsoleWindow(connectionIdRef.current);
   };
 
   const handleLaunch = () => {
@@ -343,14 +404,15 @@ export function ConsolePopup(props: tProps) {
       handleClose();
 
       setTimeout(() => {
-        if (isRouteRelative) {
-          const params = `&console=${connectionIdRef.current}&rangeId=${rangeId}&scenarioId=${scenarioId}`;
-          window.open(`${document.URL}${params}`);
-        } else {
-          window.open(
-            `/console${routeDelim}${connectionIdRef.current}${routeDelim}${rangeId}${routeDelim}${scenarioId}${document.location.search}`,
-          );
-        }
+        window.open(
+          consolePageAddress({
+            connectionId: connectionIdRef.current,
+            rangeId,
+            scenarioId,
+            isRouteRelative,
+            routeDelim,
+          }),
+        );
       }, 500);
     }
   };
@@ -376,7 +438,9 @@ export function ConsolePopup(props: tProps) {
         .getElementById('keyboard-' + windowNumber)!
         .appendChild(virtualKeyboardRef.current.getElement());
 
-      virtualKeyboardRef.current.resize(resizeContainerSize.width);
+      virtualKeyboardRef.current.resize(
+        frame ? frame.width : resizeContainerSize.width,
+      );
 
       // Keyboard
       virtualKeyboardRef.current.onkeydown = function (keysym: any) {
@@ -669,7 +733,8 @@ export function ConsolePopup(props: tProps) {
     }, 1000);
 
     return () => {
-      if (shouldCleanupOnDismountRef.current) {
+      // A frame decides itself when a console is closed and when it is replaced.
+      if (shouldCleanupOnDismountRef.current && !frameRef.current) {
         handleClose();
       }
     };
@@ -854,6 +919,10 @@ export function ConsolePopup(props: tProps) {
       };
     }
 
+    // A frame gives the focus itself, because the learner may be reading the
+    // lesson when a lost console comes back.
+    if (frameRef.current) return;
+
     // focus the display
     guacClientRef.current.getDisplay().getElement().focus();
   };
@@ -862,6 +931,9 @@ export function ConsolePopup(props: tProps) {
    * Deactivate by removing mouse and keyboard listeners.
    */
   const deactivateForMouseAndKeyboard = () => {
+    // In a frame only the console with the focus gets keys, so all can listen.
+    if (frameRef.current) return;
+
     if (mouseRef.current !== null) {
       const mouse = mouseRef.current;
       // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -956,13 +1028,30 @@ export function ConsolePopup(props: tProps) {
         debugLogError('[ConsolePopUp] Missing Auth');
       }
 
+      let isRefused = false;
       fetch(`${baseUrl}/api/tokens`, {
         method: 'POST',
         headers: reqHeaders,
         body: credentialsStr,
       })
-        .then((response) => response.json())
+        .then((response) => {
+          isRefused = response.status === 401 || response.status === 403;
+          return response.ok || !frameRef.current ? response.json() : null;
+        })
+        .catch((error) => {
+          if (!frameRef.current) throw error;
+          return null;
+        })
         .then((json) => {
+          // Nobody would see or end a connection that is opened now.
+          if (isGoneRef.current) return;
+          if (frameRef.current && !json?.authToken) {
+            reportEnd({
+              error: 'The login did not work.',
+              ...(isRefused && { isRefused }),
+            });
+            return;
+          }
           authTokenRef.current = json.authToken;
           guacamoleConnect(
             json.authToken,
@@ -1112,15 +1201,24 @@ export function ConsolePopup(props: tProps) {
     }
   };
 
+  /** Tells the frame once that this connection is over. */
+  const reportEnd = (status: ConsoleStatus) => {
+    if (!frameRef.current || isGoneRef.current || hasEndedRef.current) return;
+    hasEndedRef.current = true;
+    setIsConnected(false);
+    frameRef.current.onStatus(status);
+  };
+
   // UE to log in to guacamole and listen for connection errors
   useEffect(() => {
     if (!hasInitedRef.current) {
       hasInitedRef.current = true;
 
-      // @ts-ignore
-      tunnelRef.current = new Guacamole.WebSocketTunnel(
+      const tunnel = new Guacamole.WebSocketTunnel(
         `${guacProtocol}://${hostRef.current}:${portRef.current}/websocket-tunnel`,
       );
+      // @ts-ignore
+      tunnelRef.current = tunnel;
       // @ts-ignore
       guacClientRef.current = new Guacamole.Client(tunnelRef.current);
 
@@ -1131,9 +1229,16 @@ export function ConsolePopup(props: tProps) {
       // @ts-ignore
       tunnelRef.current.onerror = function (tunnelError: any) {
         console.log('tunnel error', tunnelError);
-        setDataError(
-          getTunnelErrorMessage(tunnelError.code) + ': ' + tunnelError.message,
-        );
+        const message =
+          getTunnelErrorMessage(tunnelError.code) + ': ' + tunnelError.message;
+        setDataError(message);
+        const reason = tunnelError.message ? message : message.split(':')[0];
+        reportEnd({ error: reason });
+      };
+
+      // Only the tunnel tells that the server ended the session normally.
+      tunnel.onstatechange = (state: Guacamole.Tunnel.State) => {
+        if (state === Guacamole.Tunnel.State.CLOSED) reportEnd('ended');
       };
 
       // @ts-ignore
@@ -1141,6 +1246,7 @@ export function ConsolePopup(props: tProps) {
         // alert(error);
         console.log('client error: ', error);
         setDataError(error.message);
+        reportEnd({ error: error.message });
       };
 
       // @ts-ignore
@@ -1158,9 +1264,12 @@ export function ConsolePopup(props: tProps) {
             break;
           case 3:
             stateString = 'CONNECTED';
+            // The first picture can come after the end of this connection.
+            if (isGoneRef.current || hasEndedRef.current) break;
             //do something MICO
             setConnectionCounter(0);
             setIsConnected(true);
+            frameRef.current?.onStatus('connected');
             break;
           case 4:
             stateString = 'DISCONNECTING';
@@ -1218,7 +1327,8 @@ export function ConsolePopup(props: tProps) {
         const gualEl = guacClient.getDisplay();
         if (gualEl) {
           // @ts-ignore
-          updateDisplaySize(guacClientRef.current.getDisplay().getElement());
+          if (!frameRef.current)
+            updateDisplaySize(guacClientRef.current.getDisplay().getElement());
 
           // IMPORTANT: fix Guacamole's stupid -1 z-index for it's canvas
           // @ts-ignore
@@ -1319,6 +1429,137 @@ export function ConsolePopup(props: tProps) {
       window.removeEventListener('netmapMove', onNetmapMove);
     };
   }, []);
+
+  /** Fits the picture into the frame. The page centres it. */
+  const fitToFrame = () => {
+    const display = guacClientRef.current?.getDisplay();
+    const space = frameRef.current;
+    if (!display || !space?.width || !space.height) return;
+    const width = display.getWidth();
+    const height = display.getHeight();
+    if (!width || !height) return;
+    let scale = Math.min(space.width / width, space.height / height);
+    // A server may give a pixel less than it was asked for. Scaling that up
+    // would only blur the text.
+    if (!isAspectRatioLocked && scale > 1 && scale < 1.01) scale = 1;
+    dragScaleRef.current = scale;
+    display.scale(scale);
+    virtualKeyboardRef.current.resize(space.width);
+  };
+
+  useLayoutEffect(() => {
+    if (!frame || !isConnected) return;
+    guacClientRef.current.getDisplay().onresize = fitToFrame;
+    fitToFrame();
+  }, [frame?.width, frame?.height, isConnected]);
+
+  // A picture that can resize is asked for in the size of the frame. A server
+  // ignores this for about two seconds after it connected, so it is repeated.
+  useEffect(() => {
+    if (!frame?.width || !frame.height) return undefined;
+    if (isAspectRatioLocked || !isConnected) return undefined;
+    const width = Math.floor(frame.width);
+    const height = Math.floor(frame.height);
+    let triesLeft = 5;
+    const ask = () => {
+      const client = guacClientRef.current;
+      const display = client.getDisplay();
+      const fits =
+        Math.abs(display.getWidth() - width) <= 1 &&
+        Math.abs(display.getHeight() - height) <= 1;
+      if (fits || triesLeft === 0) return;
+      triesLeft -= 1;
+      client.sendSize(width, height);
+      timer = setTimeout(ask, 1000);
+    };
+    let timer = setTimeout(ask, 100);
+    return () => clearTimeout(timer);
+  }, [frame?.width, frame?.height, isConnected]);
+
+  // In a frame the connection lives exactly as long as this popup.
+  useEffect(() => {
+    if (!frameRef.current) return undefined;
+    isGoneRef.current = false;
+    ConsoleWindowManager.addWindow(
+      connectionIdRef.current,
+      activateForMouseAndKeyboard,
+      deactivateForMouseAndKeyboard,
+      centerWindow,
+    );
+    return () => {
+      keyboardRef.current?.reset();
+      isGoneRef.current = true;
+      ConsoleWindowManager.removeWindow(connectionIdRef.current);
+      // In development React takes every new component away once and brings it
+      // back at once, and that must not end the connection.
+      setTimeout(() => {
+        if (isGoneRef.current) guacamoleDisconnect();
+      });
+    };
+  }, []);
+
+  const commandsNow: ConsoleCommands = {
+    focus: () =>
+      guacClientRef.current
+        ?.getDisplay()
+        .getElement()
+        .focus({ preventScroll: true }),
+    releaseKeys: () => keyboardRef.current?.reset(),
+    paste: handleLocalClipboardPaste,
+    ctrlAltDel: handleCtrlAltDeleteClick,
+    toggleKeyboard: handleVirtualKeyboardToggle,
+  };
+  const commandsRef = useRef(commandsNow);
+  commandsRef.current = commandsNow;
+  // The frame uses these while React still puts a change on the page, so they
+  // stay the same from one drawing to the next.
+  useImperativeHandle(
+    frame?.commands,
+    () => ({
+      focus: () => commandsRef.current.focus(),
+      releaseKeys: () => commandsRef.current.releaseKeys(),
+      paste: () => commandsRef.current.paste(),
+      ctrlAltDel: () => commandsRef.current.ctrlAltDel(),
+      toggleKeyboard: () => commandsRef.current.toggleKeyboard(),
+    }),
+    [],
+  );
+
+  if (frame) {
+    return (
+      <div
+        data-testid="scenario-console-popup"
+        data-connected={isConnected ? 'true' : 'false'}
+        style={{ position: 'relative', width: '100%', height: '100%' }}
+      >
+        <div
+          id={'display-' + windowNumber}
+          style={{
+            display: 'grid',
+            placeContent: 'center',
+            width: '100%',
+            height: '100%',
+            overflow: 'hidden',
+            backgroundColor: 'black',
+          }}
+          onClick={() => {
+            guacClientRef.current?.getDisplay().getElement().focus();
+          }}
+          // Keys that are still down would stay down on the machine.
+          onBlur={() => keyboardRef.current?.reset()}
+        ></div>
+        <div
+          id={'keyboard-' + windowNumber}
+          style={{
+            position: 'absolute',
+            bottom: 0,
+            left: 0,
+            backgroundColor: '#000000C4',
+          }}
+        ></div>
+      </div>
+    );
+  }
 
   return open ? (
     <div

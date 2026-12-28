@@ -89,7 +89,14 @@ export default function AutograderButton() {
         }}
       >
         <ChecklistIcon fontSize="small" />
-        <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+        <Box
+          component="span"
+          sx={{
+            display: { xs: 'none', sm: 'inline' },
+            // Beside a wide console the toolbar has room for the icon only.
+            '@container (max-width: 340px)': { display: 'none' },
+          }}
+        >
           Autograders
         </Box>
       </Button>

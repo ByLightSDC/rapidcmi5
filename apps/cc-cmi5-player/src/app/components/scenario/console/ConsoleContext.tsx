@@ -4,13 +4,26 @@
 import { httpStatus } from '../../../utils/httpStatus';
 import React, { createContext, useRef, useState } from 'react';
 import { ReactFlowInstance } from 'reactflow';
-import { ConsoleWindowManager } from './ConsoleWindowManager';
-import ConsolePopup from './ConsolePopup';
+import type { ConsolePopupProps } from './ConsolePopup';
 import { DeployedRangeConsoleStatusEnum } from '@rapid-cmi5/range-api-client';
 
 export const ScenarioActivityIdContext = createContext<string | undefined>(
   undefined,
 );
+
+export type ConsoleKind = 'machine' | 'container';
+
+/** A console the learner opened, wherever it is shown. */
+export type OpenConsole = {
+  /** The connection, which is open once at most. */
+  id: string;
+  name: string;
+  kind: ConsoleKind;
+  protocol: string | null;
+  /** The deployed scenario. A team lesson can have several. */
+  scenarioId?: string;
+  popup: ConsolePopupProps;
+};
 
 interface iConsoleContext {
   addConsoleWindow: (
@@ -23,12 +36,15 @@ interface iConsoleContext {
     overrideRangeId?: string,
     overrideScenarioId?: string,
     activityId?: string,
+    kind?: ConsoleKind,
   ) => Promise<any>;
-  removeConsoleWindow: (winNumber: number) => void;
+  removeConsoleWindow: (connectionId: string) => void;
   currentZIndex: number;
   isConsoleReady: (status?: DeployedRangeConsoleStatusEnum) => boolean;
   setCurrentZIndex: (currIndex: number) => void;
-  consoleWindows: JSX.Element[];
+  consoles: OpenConsole[];
+  /** The console the learner asked for last. The count grows with every request. */
+  shown: { id: string; count: number };
   setReactFlowInstance: (obj: any) => void;
   setIsDockingEnabled: (bool: boolean) => void;
   isDockingEnabled: () => boolean;
@@ -58,8 +74,9 @@ export const ConsoleContext = createContext<iConsoleContext>({
     resizeMethod: string | null | undefined,
     protocol: string | null,
   ) => {},
-  removeConsoleWindow: (winNumber: number) => {},
-  consoleWindows: [],
+  removeConsoleWindow: (connectionId: string) => {},
+  consoles: [],
+  shown: { id: '', count: 0 },
   currentZIndex: -1,
   isConsoleReady: (status?: DeployedRangeConsoleStatusEnum) => true,
   setCurrentZIndex: (currIndex: number) => {},
@@ -122,8 +139,13 @@ export function ConsoleProvider(props: tProviderProps) {
 
   // console windows
   const [currentZIndex, setCurrentZIndex] = useState<number>(9999);
-  const [consoleWinNum, setConsoleWinNum] = useState<number>(0);
-  const [consoleWindows, setConsoleWindows] = useState<JSX.Element[]>([]);
+  const [consoles, setConsoles] = useState<OpenConsole[]>([]);
+  const [shown, setShown] = useState({ id: '', count: 0 });
+  // Also holds a console that is still opening, so a double click opens one.
+  const openIds = useRef(new Set<string>());
+
+  const showConsole = (id: string) =>
+    setShown(({ count }) => ({ id, count: count + 1 }));
 
   const addConsoleWindow = async (
     connectionId: string,
@@ -135,73 +157,58 @@ export function ConsoleProvider(props: tProviderProps) {
     overrideRangeId?: string,
     overrideScenarioId?: string,
     activityId?: string,
+    kind: ConsoleKind = 'machine',
   ) => {
-    // don't add the window if it is already open, but center it in the browser
-    if (ConsoleWindowManager.isWindowAlreadyOpen(connectionId)) {
-      ConsoleWindowManager.centerWindow(connectionId);
+    if (openIds.current.has(connectionId)) {
+      showConsole(connectionId);
       return;
     }
+    openIds.current.add(connectionId);
 
-    // Send scenario event when console opens
+    setConsoles((before) => [
+      ...before,
+      {
+        id: connectionId,
+        name: title,
+        kind,
+        protocol,
+        scenarioId: overrideScenarioId || scenarioId,
+        popup: {
+          currentZIndex,
+          isRouteRelative,
+          routeDelim,
+          setCurrentZIndex,
+          title,
+          // details data from graph response
+          connectionId,
+          connectionType,
+          connectionUrl,
+          guacUserName: guacUser,
+          guacPassword,
+          rangeId: overrideRangeId || rangeId,
+          resizeMethod,
+          protocol,
+          // Note: unable to use the token we already use for API calls. must grab new
+          // app. However, if you pass an empty string, a new token will be grabbed.
+          scenarioId: overrideScenarioId || scenarioId,
+          token: '',
+        },
+      },
+    ]);
+    showConsole(connectionId);
+
+    // The console is open already, because this answer can stay away.
     await sendScenarioEvent(
       'console_open',
       { connectionId, connectionType, title },
       overrideScenarioId || scenarioId,
       activityId,
     );
-
-    const theConsoles: JSX.Element[] = [...consoleWindows];
-
-    setConsoleWinNum((winNumber) => {
-      theConsoles.push(
-        <ConsolePopup
-          currentZIndex={currentZIndex}
-          isRouteRelative={isRouteRelative}
-          routeDelim={routeDelim}
-          setCurrentZIndex={setCurrentZIndex}
-          key={'consoleWindow' + winNumber}
-          title={title}
-          windowNumber={winNumber}
-          // details data from graph response
-          connectionId={connectionId || ''}
-          connectionType={connectionType}
-          connectionUrl={connectionUrl}
-          guacUserName={guacUser}
-          guacPassword={guacPassword}
-          rangeId={overrideRangeId || rangeId}
-          resizeMethod={resizeMethod}
-          protocol={protocol}
-          // Note: unable to use the token we already use for API calls. must grab new
-          // app. However, if you pass an empty string, a new token will be grabbed.
-          scenarioId={overrideScenarioId || scenarioId}
-          token=""
-        />,
-      );
-
-      return winNumber + 1;
-    });
-
-    setConsoleWindows(theConsoles);
   };
 
-  /**
-   * Remove a console window by removing it from the list of console window
-   * components.
-   * @param winNumber
-   */
-  const removeConsoleWindow = (winNumber: number) => {
-    setConsoleWindows((cws) => {
-      const theConsoles = [...cws];
-      for (let i = 0; i < theConsoles.length; i++) {
-        const cw = theConsoles[i];
-        if (cw.key === 'consoleWindow' + winNumber) {
-          theConsoles.splice(i, 1);
-          break;
-        }
-      }
-
-      return theConsoles;
-    });
+  const removeConsoleWindow = (connectionId: string) => {
+    openIds.current.delete(connectionId);
+    setConsoles((before) => before.filter(({ id }) => id !== connectionId));
   };
 
   /**
@@ -290,7 +297,8 @@ export function ConsoleProvider(props: tProviderProps) {
         currentZIndex,
         isConsoleReady,
         setCurrentZIndex,
-        consoleWindows,
+        consoles,
+        shown,
         setReactFlowInstance: setInstance,
         setIsDockingEnabled: setIsDockingEnabled,
         isDockingEnabled: isDockingEnabled,

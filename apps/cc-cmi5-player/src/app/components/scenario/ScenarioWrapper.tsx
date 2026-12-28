@@ -13,7 +13,6 @@ import { routeDelim } from './ScenarioConsoleTab';
 import { logger } from '../../debug';
 import { ConsoleProvider } from './console/ConsoleContext';
 import ScenarioAccessCheck from './ScenarioAccessCheck';
-import ConsolesDisplay from './console/ConsolesDisplay';
 
 /**
  * Wraps course to persist Scenario Console State across slides
@@ -69,17 +68,15 @@ function ScenarioWrapper({ children }: { children: any }) {
             rangeId={rangeId}
             scenarioId={scenarioId}
           />
-          <ConsolesDisplay>
-            <ScenarioUpdatesContextProvider
-              key={scenarioId}
-              accessRevision={accessRevision}
-              filterScenarios={scenarioId}
-              rangeIdSel={rangeId}
-              scenarioIdSel={scenarioId}
-            >
-              {children}
-            </ScenarioUpdatesContextProvider>
-          </ConsolesDisplay>
+          <ScenarioUpdatesContextProvider
+            key={scenarioId}
+            accessRevision={accessRevision}
+            filterScenarios={scenarioId}
+            rangeIdSel={rangeId}
+            scenarioIdSel={scenarioId}
+          >
+            {children}
+          </ScenarioUpdatesContextProvider>
         </ConsoleProvider>
       ) : (
         children

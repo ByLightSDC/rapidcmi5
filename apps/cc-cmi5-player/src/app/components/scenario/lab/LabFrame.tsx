@@ -173,13 +173,29 @@ export const LabFrame = forwardRef<LabFrameHandle, LabFrameProps>(
     const move = useRectGrip(moveRect, place, space, onRectChange, floating);
     const size = useRectGrip(sizeRect, place, space, onRectChange, floating);
 
+    const focusConsole = () => {
+      if (connected) onFocusConsole();
+      else panel.current?.focus();
+    };
+    const focusWithoutTasks = useRef(false);
     useImperativeHandle(ref, () => ({
       focusHeader: () => optionsButton.current?.focus(),
       focusConsole: () => {
-        if (connected) onFocusConsole();
-        else panel.current?.focus();
+        focusConsole();
+        const area = consoleArea.current?.parentElement;
+        if (!tasksOpen || area?.contains(area.ownerDocument.activeElement)) {
+          return;
+        }
+        // In a very low window the open tasks hide the console.
+        focusWithoutTasks.current = true;
+        setTasksOpen(false);
       },
     }));
+    useLayoutEffect(() => {
+      if (!focusWithoutTasks.current || tasksOpen) return;
+      focusWithoutTasks.current = false;
+      focusConsole();
+    });
 
     // React removes an element without a blur event, so what these hold after a
     // change is the control that had the focus and is gone.
@@ -215,6 +231,11 @@ export const LabFrame = forwardRef<LabFrameHandle, LabFrameProps>(
     if (!active || !connection) return null;
 
     const closeOptions = () => setOptionsOpen(false);
+    // The open list listens where the window stands now, so it closes first.
+    const changeView = (next: LabView) => {
+      closeOptions();
+      onViewChange(next);
+    };
     // Escape belongs to the machine everywhere else, so only these controls take it.
     const onOptionsKeyDown = (event: KeyboardEvent<HTMLElement>) => {
       if (!optionsOpen || event.key !== 'Escape') return;
@@ -329,7 +350,7 @@ export const LabFrame = forwardRef<LabFrameHandle, LabFrameProps>(
             narrow={narrow}
             fullScreen={fullScreen}
             restoresTo={restoresTo}
-            onViewChange={onViewChange}
+            onViewChange={changeView}
             onBack={onBack}
             closes={active.id}
             closeLabel={
@@ -379,6 +400,7 @@ export const LabFrame = forwardRef<LabFrameHandle, LabFrameProps>(
                 cursor: 'nwse-resize',
                 touchAction: 'none',
                 [lowWindow]: { minHeight: 26 },
+                '@media (pointer: coarse)': { minHeight: 44 },
               }}
             />
           </Box>

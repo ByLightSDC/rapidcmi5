@@ -49,10 +49,6 @@ jest.mock('./console/ConsoleContext', () => ({
   ConsoleProvider: ({ children }: { children: ReactNode }) => children,
   ScenarioActivityIdContext: jest.requireActual('react').createContext(''),
 }));
-jest.mock('./console/ConsolesDisplay', () => ({
-  __esModule: true,
-  default: ({ children }: { children: ReactNode }) => children,
-}));
 jest.mock('./IndividualGraders', () => ({
   useIndividualGraders: () => ({ autoGraders: [] }),
 }));

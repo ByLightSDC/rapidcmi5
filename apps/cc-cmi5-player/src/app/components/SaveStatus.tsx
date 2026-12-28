@@ -2,7 +2,9 @@ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import { Box, Stack, type SxProps, Typography } from '@mui/material';
 
+import { useContext } from 'react';
 import { statusText, useDeliveryStatus } from '../delivery/deliveryStatus';
+import { LabDockContext } from './scenario/lab/LabDock';
 
 /** Beside an open slide list, a window up to this width has no room in the toolbar. */
 const narrowWindow = '@media (max-width: 700px)';
@@ -44,9 +46,12 @@ function StatusIcon({ isWarning }: { isWarning?: boolean }) {
  */
 export default function SaveStatus({ isListOpen }: { isListOpen: boolean }) {
   const { toolbar: text, isWarning } = statusText[useDeliveryStatus()];
-  const besideList: SxProps = isListOpen
-    ? { [narrowWindow]: { '& > *': outOfSight } }
-    : {};
+  const isDocked = useContext(LabDockContext).slot !== null;
+  const besideList: SxProps = isDocked
+    ? { '& > *': outOfSight }
+    : isListOpen
+      ? { [narrowWindow]: { '& > *': outOfSight } }
+      : {};
 
   return (
     <Box
@@ -65,8 +70,7 @@ export default function SaveStatus({ isListOpen }: { isListOpen: boolean }) {
           top: 0,
           bottom: 0,
           left: 0,
-          // The toolbar is as wide as the window but starts beside the slide list.
-          right: 'calc(var(--panel-width, 0px) + 64px)',
+          right: '64px',
           containerType: 'inline-size',
           alignItems: 'center',
           gap: '6px',
@@ -93,27 +97,29 @@ export default function SaveStatus({ isListOpen }: { isListOpen: boolean }) {
 
 /**
  * The same notice in the free space above the slide list, for a window in which
- * the open list leaves no room in the toolbar. It is only for the eye, because
- * the text in the toolbar is still there for screen readers.
+ * the open list leaves no room in the toolbar, or above a docked console. It is
+ * only for the eye, because the text in the toolbar is still there for screen
+ * readers.
  */
-export function SaveStatusAboveList() {
+export function SaveStatusAbove({ place }: { place: 'list' | 'dock' }) {
+  const isDock = place === 'dock';
   const { toolbar: text, isWarning } = statusText[useDeliveryStatus()];
   if (!text) return null;
 
   return (
     <Stack
       aria-hidden
-      data-testid="save-status-above-list"
+      data-testid={`save-status-above-${place}`}
       direction="row"
       sx={{
-        display: 'none',
+        display: isDock ? 'flex' : 'none',
         [narrowWindow]: { display: 'flex' },
         position: 'absolute',
         zIndex: 51,
         top: 0,
         left: 0,
         width: '100%',
-        height: '20px',
+        height: isDock ? '40px' : '20px',
         boxSizing: 'border-box',
         paddingX: 1,
         alignItems: 'center',
@@ -122,7 +128,9 @@ export function SaveStatusAboveList() {
       }}
     >
       <StatusIcon isWarning={isWarning} />
-      <Typography sx={{ ...lines(1), flexGrow: 1 }}>{text}</Typography>
+      <Typography sx={{ ...lines(isDock ? 2 : 1), flexGrow: 1 }}>
+        {text}
+      </Typography>
     </Stack>
   );
 }

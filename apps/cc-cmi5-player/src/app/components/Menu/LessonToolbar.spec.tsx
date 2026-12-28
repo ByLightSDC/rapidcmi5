@@ -9,7 +9,7 @@ import {
 } from '../../delivery/testSupport/unitVisit';
 import { store } from '../../redux/store';
 import ExitSlide from '../ExitSlide';
-import { SaveStatusAboveList } from '../SaveStatus';
+import { SaveStatusAbove } from '../SaveStatus';
 import LessonToolbar from './LessonToolbar';
 
 // The package entry loads every editor plugin, which Jest cannot parse. The theme
@@ -211,7 +211,7 @@ it('repeats the notice above the slide list for the eye only', async () => {
   openToolbar();
   render(
     <ThemeProvider theme={courseLightTheme}>
-      <SaveStatusAboveList />
+      <SaveStatusAbove place="list" />
     </ThemeProvider>,
   );
   const copy = () => screen.queryByTestId('save-status-above-list');

@@ -1,4 +1,10 @@
-import { moveAside, openConsole, pressKey } from './support/consoleWindow';
+import {
+  consoleWindow,
+  expectConnected,
+  openConsole,
+  press,
+  pressKey,
+} from './support/consoleWindow';
 import { machine } from './support/labs';
 import { expect, test } from './support/test';
 
@@ -40,8 +46,10 @@ test('two team exercises on one slide keep their consoles apart', async ({
   });
   await openLesson({ kind: 'team', labs: ['Practice lab', 'Second lab'] });
   await expect(page.getByTestId('team-scenario-ready')).toHaveCount(2);
-  await moveAside(await openConsole(page, 'Workstation'));
+  const window = await openConsole(page, 'Workstation');
+  await expect(window.getByRole('heading')).toHaveText('Practice lab');
   const second = await openConsole(page, 'Router');
+  await expect(second.getByRole('heading')).toHaveText('Second lab');
   await pressKey(second, 'a');
 
   await expect.poll(() => consoles.connections[1].keys).toEqual(pressedA);
@@ -52,6 +60,21 @@ test('two team exercises on one slide keep their consoles apart', async ({
     ['Workstation', true],
     ['Router', true],
   ]);
+
+  await press(second, 'Float console');
+  await expect(window.getByRole('heading')).toHaveText('Practice lab');
+  await expect(second.getByRole('heading')).toHaveText('Second lab');
+  await press(second, 'Expand console');
+  await press(second, 'Restore console');
+  await press(second, 'Dock console');
+  expect(consoles.connections).toHaveLength(2);
+
+  await press(second, 'Console options');
+  await press(second, 'Reconnect');
+  await expect.poll(() => consoles.connections.length).toBe(3);
+  await expectConnected(consoleWindow(page, 'Router'));
+  expect(consoles.connections[2].machine).toBe('Router');
+  expect(consoles.logins).toEqual(['sign-on', 'sign-on', 'sign-on']);
 });
 
 test('a team exercise that the learner cannot see gives a warning', async ({

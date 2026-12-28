@@ -1,7 +1,5 @@
 import type { BrowserContext, WebSocketRoute } from '@playwright/test';
 
-const pictureSize = { width: 1000, height: 750 };
-
 function write(...parts: (string | number)[]) {
   return `${parts.map((part) => `${String(part).length}.${part}`).join(',')};`;
 }
@@ -22,6 +20,10 @@ class Connection {
   readonly keys: [key: number, isDown: boolean][] = [];
   /** Each change of the mouse button, true when it goes down. */
   readonly buttons: boolean[] = [];
+  /** Where the mouse button went down in the picture. */
+  readonly clicks: [x: number, y: number][] = [];
+  /** A machine that can resize gets the size that the player asks for. */
+  size = { width: 1000, height: 750 };
 
   /** The picture is one rectangle, and its shade tells the connections apart. */
   constructor(
@@ -37,8 +39,12 @@ class Connection {
 
   /** Shows the picture. The player counts as connected from here on. */
   start() {
-    const { width, height } = pictureSize;
     this.socket.send(write('', 'connection'));
+    this.draw();
+  }
+
+  private draw() {
+    const { width, height } = this.size;
     this.socket.send(
       write('size', 0, width, height) +
         write('rect', 0, 0, 0, width, height) +
@@ -69,6 +75,13 @@ class Connection {
         const isDown = Number(values[2]) > 0;
         const wasDown = this.buttons.at(-1) ?? false;
         if (isDown !== wasDown) this.buttons.push(isDown);
+        if (isDown && !wasDown) {
+          this.clicks.push([Number(values[0]), Number(values[1])]);
+        }
+      }
+      if (name === 'size') {
+        this.size = { width: Number(values[0]), height: Number(values[1]) };
+        this.draw();
       }
     }
   }
@@ -82,28 +95,39 @@ export class Consoles {
   readonly connections: Connection[] = [];
   /** True leaves each login without an answer. */
   holdLogins = false;
+  refuseLogins = false;
   refuseConnections = false;
+  private readonly heldLogins: (() => Promise<void>)[] = [];
+
+  /** Answers the logins that were left waiting. */
+  async answerHeldLogins() {
+    await Promise.all(this.heldLogins.splice(0).map((answer) => answer()));
+  }
 
   async serve(context: BrowserContext) {
     const address = 'consoles.example.com:8443';
     await context.route(`https://${address}/api/tokens`, async (route) => {
       const request = route.request();
       const isAccount =
-        request.postData() === 'username=learner&password=made-up';
+        request.postData() === 'username=learner&password=made-up-login';
       const isSignOn = request.headers().authorization?.startsWith('header.');
       // The guard in test.ts stops and reports a request that is handed on.
       if (request.method() !== 'POST' || isAccount === !!isSignOn) {
         return route.fallback();
       }
       this.logins.push(isAccount ? 'account' : 'sign-on');
-      if (this.holdLogins) return;
-      await route.fulfill({ json: { authToken: 'made-up' } });
+      const answer = () =>
+        this.refuseLogins
+          ? route.fulfill({ status: 403, json: {} })
+          : route.fulfill({ json: { authToken: 'made-up-login' } });
+      if (this.holdLogins) this.heldLogins.push(answer);
+      else await answer();
     });
     await context.routeWebSocket(
       (url) =>
         url.host === address &&
         url.pathname === '/websocket-tunnel' &&
-        url.searchParams.get('token') === 'made-up',
+        url.searchParams.get('token') === 'made-up-login',
       async (socket) => {
         const shade = 40 * (this.connections.length + 1);
         const connection = new Connection(socket, shade);

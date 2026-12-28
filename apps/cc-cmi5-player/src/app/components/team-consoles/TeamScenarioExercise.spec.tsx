@@ -50,10 +50,6 @@ jest.mock('../scenario/ScenarioConsoleTab', () => ({ routeDelim: '/' }));
 jest.mock('../scenario/console/ConsoleContext', () => ({
   ConsoleProvider: jest.fn(({ children }) => children),
 }));
-jest.mock('../scenario/console/ConsolesDisplay', () => ({
-  __esModule: true,
-  default: ({ children }: { children: React.ReactNode }) => children,
-}));
 
 // The test DOM lacks structuredClone. The scenario defaults contain only plain data.
 globalThis.structuredClone ??= (value) => JSON.parse(JSON.stringify(value));
