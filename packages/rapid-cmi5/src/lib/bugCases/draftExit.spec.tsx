@@ -788,6 +788,64 @@ describe.each([
   }, 30_000);
 });
 
+describe.each([
+  ['a tab', inTab],
+  ['a layout box', (content: string) => `::::layout\n${content}\n::::`],
+])('the first change of an opened slide, in %s', (_name, place) => {
+  /** Opens the slide with a quote and a download, and nothing to save. */
+  const openUnchanged = async () => {
+    await openSlideWith(
+      place([quote, block('download', downloads)].join('\n\n')),
+    );
+    await waitUntil(() => {
+      find('[name="files[1].name"]');
+      find('[aria-label="Author Name"]');
+    });
+    expect(find('[aria-label="Save Files"]')).toHaveProperty('disabled', true);
+    expect(app.hasUnsavedText()).toBe(false);
+  };
+  const isMarked = () => {
+    expect(find('[aria-label="Save Files"]')).toHaveProperty('disabled', false);
+    expect(app.hasUnsavedText()).toBe(true);
+  };
+
+  it('is marked and saved when the block passes it on by itself', async () => {
+    await openUnchanged();
+    startFakeClock();
+    await edits.download.remove();
+    edits.download.removed();
+    await wait(3000);
+    isMarked();
+    await clickLabel('Save Files');
+    await saveFiles();
+    expect(await savedFiles()).toEqual(saved.download.expected);
+  }, 30_000);
+
+  it('is marked and saved when the author leaves right after a removal', async () => {
+    await openUnchanged();
+    startFakeClock();
+    await edits.download.remove();
+    edits.download.removed();
+    await clickLabel('Next Slide');
+    isMarked();
+    await saveFiles();
+    expect(await savedFiles()).toEqual(saved.download.expected);
+  }, 30_000);
+
+  it('is marked and saved when the author leaves right after typing', async () => {
+    await openUnchanged();
+    startFakeClock();
+    await run(() => fireEvent.keyDown(find('[aria-label="Author Name"]')));
+    await typeIn('Author Name', ' Jones');
+    await clickLabel('Next Slide');
+    isMarked();
+    await saveFiles();
+    expect(
+      await fsInstance.fs.promises.readFile(`${root}/${formsPath}`, 'utf8'),
+    ).toContain('author="Alex Jones"');
+  }, 30_000);
+});
+
 it('keeps text typed in a tab together with a row removed in the tab', async () => {
   await openSlideWith(inTab(block('download', downloads)));
   await waitUntil(() => find('[name="files[1].name"]'));
