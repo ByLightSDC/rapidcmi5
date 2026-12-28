@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
 import { CircleAlert } from 'lucide-react';
 import { ButtonMinorUi } from '@rapid-cmi5/ui';
 import { configureCertsModalId } from '../shared/modals/CertificateManagerModal';
@@ -58,7 +59,7 @@ export function MoreSettingsPane({
 
   return (
     <Stack sx={{ gap: 'var(--rc-row)', alignItems: 'flex-start' }}>
-      {isDesktop && (
+      {isDesktop ? (
         <>
           {/* A disabled button would lose the focus, and a second click does nothing. */}
           <ButtonMinorUi
@@ -77,6 +78,10 @@ export function MoreSettingsPane({
             TLS Certificates
           </ButtonMinorUi>
         </>
+      ) : (
+        <Typography variant="body2">
+          cfg.json and TLS certificates: Available in the desktop app
+        </Typography>
       )}
       <ButtonMinorUi onClick={() => onOpenDialog(clearStoragePromptModalId)}>
         Clear Data

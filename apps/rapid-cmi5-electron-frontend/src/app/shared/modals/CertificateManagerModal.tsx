@@ -1,5 +1,16 @@
-import { useCallback, useContext, useRef, useState } from 'react';
-import { CommonAppModalState, ModalDialog } from '@rapid-cmi5/ui';
+import {
+  Fragment,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
+import {
+  ButtonMinorUi,
+  CommonAppModalState,
+  ModalDialog,
+} from '@rapid-cmi5/ui';
 import {
   Box,
   Button,
@@ -14,11 +25,27 @@ import {
 import DeleteIcon from '@mui/icons-material/Delete';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import SecurityIcon from '@mui/icons-material/Security';
-import { CertInfo } from '@rapid-cmi5/cmi5-build-common';
+import type { CertIdentity } from '@rapid-cmi5/cmi5-build-common';
 import { UserConfigContext } from '../../contexts/UserConfigContext';
 import { ReadState } from '../../settings/ReadState';
+import { reasonOf } from '../../settings/settingsChecks';
 
 export const configureCertsModalId = 'configureCertsModalId';
+
+/** A file that is not added yet, with what its certificates say. */
+interface ChosenFile {
+  filename: string;
+  contents: string;
+  identities: CertIdentity[];
+}
+
+const nameOf = (name: string) => name || 'No name';
+
+function validity({ validTo }: CertIdentity): string {
+  const date = new Date(validTo);
+  const day = date.toLocaleDateString();
+  return date < new Date() ? `Expired on ${day}` : `Valid until ${day}`;
+}
 
 export default function CertificateManagerModal({
   modalObj,
@@ -29,44 +56,61 @@ export default function CertificateManagerModal({
 }) {
   const { certs, reads, addCert, removeCert } = useContext(UserConfigContext);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const uploadRef = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(false);
+  const [chosen, setChosen] = useState<ChosenFile>();
+  const returnsFocus = useRef(false);
 
-  const handleFileSelect = useCallback(
-    async (event: React.ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0];
-      if (!file) return;
+  // The button takes the focus only after it is enabled again.
+  useEffect(() => {
+    if (loading || !returnsFocus.current) return;
+    returnsFocus.current = false;
+    uploadRef.current?.focus();
+  }, [loading, chosen]);
 
-      setError(undefined);
-      setLoading(true);
+  const run = async (action: () => Promise<void>) => {
+    setError(undefined);
+    setLoading(true);
+    try {
+      await action();
+    } catch (err) {
+      setError(reasonOf(err));
+    } finally {
+      setLoading(false);
+    }
+  };
 
+  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const input = event.target;
+    const file = input.files?.[0];
+    if (!file) return;
+    setChosen(undefined);
+    run(async () => {
       try {
         const contents = await file.text();
-        await addCert(file.name, contents);
-      } catch (err: any) {
-        setError(err?.message ?? 'Failed to add certificate');
+        const identities = await window.userSettingsApi.readCert(
+          file.name,
+          contents,
+        );
+        setChosen({ filename: file.name, contents, identities });
       } finally {
-        setLoading(false);
         // Reset the input so the same file can be re-selected
-        if (fileInputRef.current) {
-          fileInputRef.current.value = '';
-        }
+        input.value = '';
       }
-    },
-    [addCert],
-  );
+    });
+  };
 
-  const handleRemove = useCallback(
-    async (cert: CertInfo) => {
-      setError(undefined);
-      try {
-        await removeCert(cert.id);
-      } catch (err: any) {
-        setError(err?.message ?? 'Failed to remove certificate');
-      }
-    },
-    [removeCert],
-  );
+  const closeChosen = () => {
+    setChosen(undefined);
+    returnsFocus.current = true;
+  };
+
+  const handleAdd = ({ filename, contents }: ChosenFile) =>
+    run(async () => {
+      await addCert(filename, contents);
+      closeChosen();
+    });
 
   return (
     <ModalDialog
@@ -106,7 +150,8 @@ export default function CertificateManagerModal({
                   <IconButton
                     edge="end"
                     aria-label={`Delete ${cert.filename}`}
-                    onClick={() => handleRemove(cert)}
+                    disabled={loading}
+                    onClick={() => run(() => removeCert(cert.id))}
                   >
                     <DeleteIcon />
                   </IconButton>
@@ -116,11 +161,16 @@ export default function CertificateManagerModal({
                   <SecurityIcon color="primary" />
                 </ListItemIcon>
                 <ListItemText
-                  primary={cert.filename}
-                  secondary={
-                    cert.subject ??
-                    `Added ${new Date(cert.addedAt).toLocaleDateString()}`
+                  primary={
+                    cert.identities
+                      ?.map(({ subject }) => nameOf(subject))
+                      .join('; ') ?? 'This certificate cannot be read'
                   }
+                  secondary={[
+                    ...(cert.identities?.map(validity) ?? []),
+                    cert.filename,
+                  ].join(' · ')}
+                  sx={{ overflowWrap: 'anywhere' }}
                 />
               </ListItem>
             ))}
@@ -135,6 +185,15 @@ export default function CertificateManagerModal({
           </Typography>
         )}
 
+        {chosen && (
+          <ChosenCertificates
+            identities={chosen.identities}
+            disabled={loading}
+            onAdd={() => handleAdd(chosen)}
+            onCancel={closeChosen}
+          />
+        )}
+
         <Box sx={{ display: 'flex', justifyContent: 'center', mt: 2 }}>
           <input
             ref={fileInputRef}
@@ -144,12 +203,13 @@ export default function CertificateManagerModal({
             onChange={handleFileSelect}
           />
           <Button
+            ref={uploadRef}
             variant="outlined"
             startIcon={<UploadFileIcon />}
             onClick={() => fileInputRef.current?.click()}
             disabled={loading}
           >
-            {loading ? 'Adding…' : 'Upload Certificate'}
+            Upload Certificate
           </Button>
         </Box>
 
@@ -158,9 +218,63 @@ export default function CertificateManagerModal({
           color="text.secondary"
           sx={{ mt: 2, display: 'block' }}
         >
-          Note: A restart is recommended after adding or removing certificates.
+          Adding or removing a certificate counts at once for new connections.
+          Close does not undo it.
         </Typography>
       </Box>
     </ModalDialog>
+  );
+}
+
+/** Shows whom a chosen file belongs to, before its certificates are trusted. */
+function ChosenCertificates({
+  identities,
+  disabled,
+  onAdd,
+  onCancel,
+}: {
+  identities: CertIdentity[];
+  disabled: boolean;
+  onAdd: () => void;
+  onCancel: () => void;
+}) {
+  const titleId = useId();
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => titleRef.current?.focus(), []);
+  return (
+    <Box
+      component="section"
+      aria-labelledby={titleId}
+      sx={{ overflowWrap: 'anywhere' }}
+    >
+      <Typography id={titleId} ref={titleRef} tabIndex={-1} variant="h6">
+        Trust this certificate?
+      </Typography>
+      {identities.map((identity) => (
+        <Box component="dl" key={identity.fingerprint} sx={{ marginBlock: 1 }}>
+          {[
+            ['Belongs to', nameOf(identity.subject)],
+            ['Issued by', nameOf(identity.issuer)],
+            ['Validity', validity(identity)],
+            ['SHA-256 fingerprint', identity.fingerprint],
+          ].map(([label, value]) => (
+            <Fragment key={label}>
+              <Typography component="dt" variant="body2" fontWeight="bold">
+                {label}
+              </Typography>
+              <Typography component="dd" variant="body2" sx={{ margin: 0 }}>
+                {value}
+              </Typography>
+            </Fragment>
+          ))}
+        </Box>
+      ))}
+      <ButtonMinorUi disabled={disabled} onClick={onCancel}>
+        Cancel
+      </ButtonMinorUi>
+      <ButtonMinorUi disabled={disabled} onClick={onAdd}>
+        Add certificate
+      </ButtonMinorUi>
+    </Box>
   );
 }

@@ -12,7 +12,7 @@ import {
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { MemoryRouter, useLocation } from 'react-router';
-import type { CertInfo } from '@rapid-cmi5/cmi5-build-common';
+import type { CertIdentity, CertInfo } from '@rapid-cmi5/cmi5-build-common';
 import type { HostOptions, RapidCmi5Opts } from '@rapid-cmi5/react-editor';
 import { keycloakUiReducer } from '@rapid-cmi5/keycloak';
 import {
@@ -81,6 +81,23 @@ const unsavedText = 'Typed before signing out';
 const unsavedSentence =
   'Your unsaved text stays open, but it is still not saved.';
 
+/** A configuration of the player with one address, and a field nobody knows. */
+const player = (address: string) => ({
+  colour: 'plain',
+  locations: [
+    { name: 'default', url: '*', config: { DEVOPS_API_URL: address } },
+  ],
+});
+const firstServer = 'https://one.example.com';
+const otherServer = 'https://two.example.com';
+
+const identity: CertIdentity = {
+  subject: 'CN=Test authority',
+  issuer: 'CN=Root authority',
+  validTo: '2099-06-15T12:00:00.000Z',
+  fingerprint: 'AB:CD',
+};
+
 const encode = (part: object) => btoa(JSON.stringify(part));
 const session = {
   access_token: [
@@ -102,7 +119,12 @@ const certificate = (filename: string): CertInfo => ({
  */
 function installDesktop({ signOn = false, signedIn = false } = {}) {
   const desktop = {
-    playerConfig: { theme: 'plain' } as Record<string, unknown>,
+    playerConfig: player(firstServer) as Record<string, unknown>,
+    writes: 0,
+    writePlayerConfig: async (text: string) => {
+      desktop.writes += 1;
+      desktop.playerConfig = JSON.parse(text);
+    },
     readPlayerConfig: async () => desktop.playerConfig,
     // The app asks for a session by itself when it starts without one.
     signIn: async () => {
@@ -112,16 +134,13 @@ function installDesktop({ signOn = false, signedIn = false } = {}) {
     signedOut: 0,
     certs: [] as CertInfo[],
     listCerts: async () => desktop.certs,
+    readCert: async (): Promise<CertIdentity[]> => [identity],
   };
   Object.defineProperty(window, 'fsApi', {
     configurable: true,
     value: {
       readPlayerConfig: () => desktop.readPlayerConfig(),
-      // The desktop process takes the text of the file or what it holds.
-      writePlayerConfig: async (config: string | Record<string, unknown>) => {
-        desktop.playerConfig =
-          typeof config === 'string' ? JSON.parse(config) : config;
-      },
+      writePlayerConfig: (text: string) => desktop.writePlayerConfig(text),
     },
   });
   Object.defineProperty(window, 'userSettingsApi', {
@@ -136,8 +155,12 @@ function installDesktop({ signOn = false, signedIn = false } = {}) {
       }),
       getSSOConfig: async () => ({ ssoEnabled: signOn }),
       listCerts: () => desktop.listCerts(),
+      readCert: () => desktop.readCert(),
       addCert: async (filename: string) => {
-        desktop.certs = [...desktop.certs, certificate(filename)];
+        desktop.certs = [
+          ...desktop.certs,
+          { ...certificate(filename), identities: [identity] },
+        ];
       },
       removeCert: async (id: string) => {
         desktop.certs = desktop.certs.filter((cert) => cert.id !== id);
@@ -251,9 +274,14 @@ afterEach(() => {
 });
 
 describe('the items', () => {
-  it('offers Clear Data on the web', async () => {
+  const desktopOnly =
+    'cfg.json and TLS certificates: Available in the desktop app';
+
+  it('offers Clear Data on the web, and says what the desktop app has', async () => {
     await launch();
-    expect(itemsOf(await openMore())).toEqual(['Clear Data']);
+    const pane = await openMore();
+    expect(itemsOf(pane)).toEqual(['Clear Data']);
+    expect(pane).toHaveTextContent(desktopOnly);
   });
 
   it('offers no sign-in item to a signed in author on the web', async () => {
@@ -271,7 +299,12 @@ describe('the items', () => {
             }}
           >
             <AuthContext.Provider
-              value={{ ...auth, login: () => {}, logout: () => {} }}
+              value={{
+                ...auth,
+                signInStatus: 'signed-in',
+                login: () => {},
+                logout: () => {},
+              }}
             >
               <RapidCmi5Wrapper />
             </AuthContext.Provider>
@@ -293,11 +326,13 @@ describe('the items', () => {
   ])('offers every desktop item $state', async ({ options }) => {
     installDesktop(options);
     await launch();
-    expect(itemsOf(await openMore())).toEqual([
+    const pane = await openMore();
+    expect(itemsOf(pane)).toEqual([
       'Edit cfg.json',
       'TLS Certificates',
       'Clear Data',
     ]);
+    expect(pane).not.toHaveTextContent(desktopOnly);
   });
 });
 
@@ -382,28 +417,125 @@ describe('a dialog opened from More settings', () => {
 });
 
 describe('cfg.json', () => {
-  it('shows what the file holds and writes what was changed', async () => {
-    const desktop = installDesktop();
+  const openConfig = async () => {
     await launch();
     await openMore();
     await userEvent.click(button('Edit cfg.json'));
-    const dialog = await dialogAfterSettings();
-    const text = within(dialog).getByRole('textbox', { name: /JSON/ });
-    expect(text).toHaveValue('{\n  "theme": "plain"\n}\n');
+    return dialogAfterSettings();
+  };
+  const field = (dialog: HTMLElement) =>
+    within(dialog).getByRole('textbox', { name: /JSON/ });
+  const enter = async (dialog: HTMLElement, text: string) => {
+    await userEvent.clear(field(dialog));
+    await userEvent.click(field(dialog));
+    await userEvent.paste(text);
+  };
+  const saveButton = (dialog: HTMLElement) =>
+    within(dialog).getByRole('button', { name: 'Save' });
+  const colour = (value: string) =>
+    JSON.stringify({ ...player(firstServer), colour: value });
 
-    await userEvent.clear(text);
-    await userEvent.click(text);
-    await userEvent.paste('{"theme":"bright"}');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  it('shows what the file holds and writes a change once', async () => {
+    const desktop = installDesktop();
+    const dialog = await openConfig();
+    expect(field(dialog)).toHaveValue(
+      JSON.stringify(player(firstServer), null, 2) + '\n',
+    );
+
+    await enter(dialog, colour('bright'));
+    await userEvent.click(saveButton(dialog));
 
     // The dialog stays open after a save, so that the author can go on.
-    await waitFor(() =>
-      expect(desktop.playerConfig).toEqual({ theme: 'bright' }),
-    );
+    expect(await screen.findByText('JSON saved')).toBeInTheDocument();
+    expect(desktop.playerConfig['colour']).toBe('bright');
+    expect(desktop.writes).toBe(1);
     await userEvent.click(
       within(dialog).getByRole('button', { name: 'Cancel' }),
     );
     await dialogsGone();
+  });
+
+  it.each([
+    {
+      what: 'text that is no JSON',
+      text: '{\n  "locations": [],\n  "colour":\n}',
+      reason: 'Invalid JSON. See line 4.',
+    },
+    {
+      what: 'JSON of another shape',
+      text: '7',
+      reason: 'The file must hold a list named "locations".',
+    },
+    {
+      what: 'an http address',
+      text: JSON.stringify(player('http://new.example.com'), null, 2),
+      reason: 'Must start with https:// See line 8.',
+    },
+  ])('refuses $what and says where', async ({ text, reason }) => {
+    const desktop = installDesktop();
+    const dialog = await openConfig();
+    await enter(dialog, text);
+    await waitFor(() => expect(dialog).toHaveTextContent(reason));
+    expect(saveButton(dialog)).toBeDisabled();
+    expect(desktop.writes).toBe(0);
+  });
+
+  it('keeps the text and gives the reason when it was not written', async () => {
+    const desktop = installDesktop();
+    const write = desktop.writePlayerConfig;
+    desktop.writePlayerConfig = async () => {
+      throw new Error(
+        "Error invoking remote method 'fs:writePlayerConfig': Error: EACCES",
+      );
+    };
+    const dialog = await openConfig();
+    await enter(dialog, colour('bright'));
+    await userEvent.click(saveButton(dialog));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Not saved. Your text is still here. EACCES',
+    );
+    expect(screen.queryByText('JSON saved')).toBeNull();
+    expect(field(dialog)).toHaveValue(colour('bright'));
+
+    desktop.writePlayerConfig = write;
+    await userEvent.click(saveButton(dialog));
+    expect(await screen.findByText('JSON saved')).toBeInTheDocument();
+    expect(desktop.playerConfig['colour']).toBe('bright');
+  });
+
+  it('asks before an address changes', async () => {
+    const desktop = installDesktop();
+    const dialog = await openConfig();
+    const text = JSON.stringify(player(otherServer));
+    await enter(dialog, text);
+    const askedFor = async () => {
+      await userEvent.click(saveButton(dialog));
+      return screen.findByRole('dialog', { name: 'Use these addresses?' });
+    };
+
+    let question = await askedFor();
+    expect(question).toHaveTextContent('DEVOPS_API_URL of default (*)');
+    expect(question).toHaveTextContent(`New: ${otherServer}`);
+    expect(question).toHaveTextContent(`Before: ${firstServer}`);
+    await userEvent.click(
+      within(question).getByRole('button', { name: 'Cancel' }),
+    );
+    await waitFor(() => expect(question).not.toBeInTheDocument());
+    expect(desktop.writes).toBe(0);
+    expect(screen.queryByText('JSON saved')).toBeNull();
+    expect(field(dialog)).toHaveValue(text);
+
+    question = await askedFor();
+    await userEvent.click(
+      within(question).getByRole('button', { name: 'Use addresses' }),
+    );
+    expect(await screen.findByText('JSON saved')).toBeInTheDocument();
+    expect(desktop.playerConfig).toEqual(player(otherServer));
+
+    // The address is the saved one now, so the next save does not ask.
+    await userEvent.click(saveButton(dialog));
+    await waitFor(() => expect(desktop.writes).toBe(2));
   });
 
   it('says that the file is being read until its dialog opens', async () => {
@@ -422,7 +554,7 @@ describe('cfg.json', () => {
     ).toHaveAttribute('aria-disabled', 'true');
     expect(within(pane).queryByText('Edit cfg.json')).toBeNull();
 
-    await act(async () => answer({ theme: 'plain' }));
+    await act(async () => answer(player(firstServer)));
     expect(await dialogAfterSettings()).toHaveTextContent('CMI5 Player Config');
   });
 
@@ -523,6 +655,61 @@ describe('TLS Certificates', () => {
     expect(within(dialog).queryByRole('alert')).toBeNull();
   });
 
+  it('shows whom a certificate belongs to before it is added', async () => {
+    const desktop = installDesktop();
+    const dialog = await openCertificates();
+    await upload(dialog, 'a.pem');
+
+    const check = within(dialog).getByRole('region', {
+      name: 'Trust this certificate?',
+    });
+    expect(within(check).getByRole('heading')).toHaveFocus();
+    expect(check).toHaveTextContent('Belongs toCN=Test authority');
+    expect(check).toHaveTextContent('Issued byCN=Root authority');
+    expect(check).toHaveTextContent(/Valid until .*2099/);
+    expect(check).toHaveTextContent('SHA-256 fingerprintAB:CD');
+    await userEvent.click(
+      within(check).getByRole('button', { name: 'Cancel' }),
+    );
+    expect(check).not.toBeInTheDocument();
+    expect(button('Upload Certificate')).toHaveFocus();
+    expect(desktop.certs).toEqual([]);
+    expect(dialog).toHaveTextContent(none);
+
+    await upload(dialog, 'a.pem');
+    await userEvent.click(button('Add certificate'));
+    expect(
+      within(dialog).queryByRole('region', { name: 'Trust this certificate?' }),
+    ).toBeNull();
+    const row = within(dialog).getByRole('listitem');
+    expect(row).toHaveTextContent('CN=Test authority');
+    expect(row).toHaveTextContent(/Valid until .*2099 · a\.pem/);
+    expect(button('Upload Certificate')).toHaveFocus();
+  });
+
+  it('says why a file cannot be added, and offers no way to add it', async () => {
+    const desktop = installDesktop();
+    desktop.readCert = async () => {
+      throw new Error(
+        "Error invoking remote method 'userSettingsApi:readCert': Error: Choose a .pem, .crt or .cer file.",
+      );
+    };
+    const dialog = await openCertificates();
+    await upload(dialog, 'a.txt');
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      /^Choose a \.pem, \.crt or \.cer file\.$/,
+    );
+    expect(within(dialog).queryByText('Add certificate')).toBeNull();
+    expect(desktop.certs).toEqual([]);
+  });
+
+  it('says that a certificate has expired', async () => {
+    const desktop = installDesktop();
+    const expired = { ...identity, validTo: '2001-06-15T12:00:00.000Z' };
+    desktop.certs = [{ ...certificate('old.pem'), identities: [expired] }];
+    expect(await openCertificates()).toHaveTextContent(/Expired on .*2001/);
+  });
+
   it('shows the whole list after a certificate was added', async () => {
     const desktop = installDesktop();
     desktop.certs = [certificate('own.pem')];
@@ -531,6 +718,7 @@ describe('TLS Certificates', () => {
     const dialog = await openCertificates();
     desktop.listCerts = read;
     await upload(dialog, 'new.pem');
+    await userEvent.click(button('Add certificate'));
     expect(dialog).toHaveTextContent('own.pem');
     expect(dialog).toHaveTextContent('new.pem');
     expect(within(dialog).queryByRole('alert')).toBeNull();

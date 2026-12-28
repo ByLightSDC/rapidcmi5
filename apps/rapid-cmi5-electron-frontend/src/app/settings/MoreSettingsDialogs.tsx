@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router';
 import {
@@ -13,6 +14,12 @@ import CertificateManagerModal, {
   configureCertsModalId,
 } from '../shared/modals/CertificateManagerModal';
 import JsonFileEditorModal from '../shared/modals/JsonFileEditorModal';
+import { AddressReview } from './AddressReview';
+import {
+  type ChangedAddress,
+  changedPlayerAddresses,
+  playerConfigProblem,
+} from './settingsChecks';
 
 export const clearStoragePromptModalId = 'reset-persistence';
 export const configureCmi5CFGModalId = 'configureCmi5CFGModalId';
@@ -48,16 +55,65 @@ export function MoreSettingsDialogs({
       )}
 
       {modalObj.type === configureCmi5CFGModalId && (
-        <JsonFileEditorModal
-          modalId={configureCmi5CFGModalId}
+        <PlayerConfigDialog
           modalObj={modalObj}
-          title="CMI5 Player Config"
-          filename="cfg.json"
-          initialJson={playerConfig}
-          handleCloseModal={onClose}
-          handleSaveJson={(text) => {
-            window.fsApi.writePlayerConfig(text);
-          }}
+          playerConfig={playerConfig}
+          onClose={onClose}
+        />
+      )}
+    </>
+  );
+}
+
+/** Edits the configuration file of the player, and asks before addresses change. */
+function PlayerConfigDialog({
+  modalObj,
+  playerConfig,
+  onClose,
+}: {
+  modalObj: CommonAppModalState;
+  playerConfig: Record<string, unknown>;
+  onClose: () => void;
+}) {
+  const [saved, setSaved] = useState<unknown>(playerConfig);
+  const [review, setReview] = useState<{
+    addresses: ChangedAddress[];
+    answer: (isAgreed: boolean) => void;
+  }>();
+
+  const save = async (text: string) => {
+    const next: unknown = JSON.parse(text);
+    const addresses = changedPlayerAddresses(next, saved);
+    if (addresses.length) {
+      const isAgreed = await new Promise<boolean>((answer) =>
+        setReview({ addresses, answer }),
+      );
+      setReview(undefined);
+      if (!isAgreed) return false;
+    }
+    await window.fsApi.writePlayerConfig(text);
+    setSaved(next);
+    return true;
+  };
+
+  return (
+    <>
+      <JsonFileEditorModal
+        modalId={configureCmi5CFGModalId}
+        modalObj={modalObj}
+        title="CMI5 Player Config"
+        filename="cfg.json"
+        initialJson={playerConfig}
+        handleCloseModal={onClose}
+        findProblem={(text) => playerConfigProblem(text, saved)}
+        handleSaveJson={save}
+      />
+      {review && (
+        <AddressReview
+          message="Courses that you export from now on use these addresses."
+          addresses={review.addresses}
+          onCancel={() => review.answer(false)}
+          onConfirm={() => review.answer(true)}
         />
       )}
     </>

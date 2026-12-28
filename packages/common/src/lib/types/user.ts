@@ -50,9 +50,19 @@ export interface TokenResponse {
   scope: string;
 }
 
+/** What a certificate says about itself. The name of its file proves nothing. */
+export interface CertIdentity {
+  subject: string;
+  issuer: string;
+  validTo: string;
+  /** The SHA-256 fingerprint. */
+  fingerprint: string;
+}
+
 export interface CertInfo {
   id: string;
   filename: string;
   addedAt: string;
-  subject?: string;
+  /** One for each certificate in the file. Missing when they cannot be read. */
+  identities?: CertIdentity[];
 }

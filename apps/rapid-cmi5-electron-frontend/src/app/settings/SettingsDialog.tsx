@@ -28,6 +28,7 @@ import {
 import type { EditorActions, SettingsSection } from '@rapid-cmi5/react-editor';
 import { ModalDialog, SelectorMainUi } from '@rapid-cmi5/ui';
 import { AboutPane } from './AboutPane';
+import { AddressReview } from './AddressReview';
 import { AppearancePane } from './AppearancePane';
 import {
   EditingSavingPane,
@@ -39,7 +40,6 @@ import {
   MoreSettingsPane,
   type MoreSettingsPaneProps,
 } from './MoreSettingsPane';
-import type { ChangedAddress } from './settingsChecks';
 import { usePreferences, type ApplyOutcome } from './usePreferences';
 
 interface Section {
@@ -303,6 +303,7 @@ function SettingsWindow({
         />
         {preferences.review && (
           <AddressReview
+            message="Your sign-in and the services you use go to these addresses. You sign in again after this change."
             addresses={preferences.review}
             onCancel={preferences.endReview}
             onConfirm={() => closeWhenSaved(preferences.confirmReview())}
@@ -347,68 +348,6 @@ function DropQuestion({
         },
       }}
     />
-  );
-}
-
-/** Shows which addresses change, because the app sends the next sign-in there. */
-function AddressReview({
-  addresses,
-  onCancel,
-  onConfirm,
-}: {
-  addresses: ChangedAddress[];
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  const titleId = useId();
-  return (
-    <ModalDialog
-      testId="settings-address-review"
-      title={<span id={titleId}>Use these addresses?</span>}
-      buttons={['Cancel', 'Use addresses']}
-      handleAction={(index) => (index === 1 ? onConfirm() : onCancel())}
-      dialogProps={{
-        open: true,
-        fullWidth: true,
-        'aria-labelledby': titleId,
-        onClose: (_event, reason) => {
-          if (reason === 'escapeKeyDown') onCancel();
-        },
-      }}
-    >
-      <Box
-        sx={{
-          display: 'grid',
-          gap: 'var(--rc-row)',
-          padding: 'var(--rc-row) var(--rc-panel-pad)',
-          overflowWrap: 'anywhere',
-        }}
-      >
-        <Typography variant="body2">
-          Your sign-in and the services you use go to these addresses. You sign
-          in again after this change.
-        </Typography>
-        <Box component="dl" sx={{ margin: 0 }}>
-          {addresses.map(({ label, from, to }) => (
-            <Box key={label} sx={{ marginBlockEnd: 'var(--rc-row)' }}>
-              <Typography component="dt" variant="body2" fontWeight="bold">
-                {label}
-              </Typography>
-              <Typography component="dd" variant="body2" sx={{ margin: 0 }}>
-                New: {to || 'none'}
-              </Typography>
-              <Typography
-                component="dd"
-                variant="body2"
-                sx={{ margin: 0, color: 'text.secondary' }}
-              >
-                Before: {from || 'none'}
-              </Typography>
-            </Box>
-          ))}
-        </Box>
-      </Box>
-    </ModalDialog>
   );
 }
 

@@ -1,14 +1,9 @@
+import { X509Certificate } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { app } from 'electron';
 import tls from 'tls';
-
-export interface CertInfo {
-  id: string;
-  filename: string;
-  addedAt: string;
-  subject?: string;
-}
+import type { CertIdentity, CertInfo } from '@rapid-cmi5/cmi5-build-common';
 
 const CERTS_DIR = path.join(app.getPath('userData'), 'custom-certs');
 
@@ -19,28 +14,46 @@ function ensureCertsDir() {
 }
 
 /**
+ * Gives the text of a stored file. One that cannot be read is left out with a
+ * warning, so that it does not decide what happens to the others.
+ */
+function readStored(filename: string): string | undefined {
+  try {
+    return fs.readFileSync(path.join(CERTS_DIR, filename), 'utf-8');
+  } catch (error) {
+    console.warn(`Left out ${filename}, which cannot be read:`, error);
+    return undefined;
+  }
+}
+
+/** The certificates that new connections trust beside those of the system. */
+let trusted: string[] = [];
+let isTrustExtended = false;
+
+/**
  * Load all custom certs and add them to the TLS trust chain.
  * Call this once at app startup and after adding/removing certs.
  */
 export function applyCustomCerts(): void {
   ensureCertsDir();
 
-  const certFiles = fs
+  trusted = fs
     .readdirSync(CERTS_DIR)
     .filter(
       (f) => f.endsWith('.pem') || f.endsWith('.crt') || f.endsWith('.cer'),
-    );
+    )
+    .flatMap((f) => readStored(f) ?? []);
+  console.log(`Applied ${trusted.length} custom certificate(s)`);
 
-  if (certFiles.length === 0) return;
-
-  const extraCerts = certFiles.map((f) =>
-    fs.readFileSync(path.join(CERTS_DIR, f), 'utf-8'),
-  );
-
+  if (isTrustExtended) return;
+  isTrustExtended = true;
   const originalCreateSecureContext = tls.createSecureContext;
   tls.createSecureContext = function (options = {}) {
+    // A connection that takes up an earlier session does not check the
+    // certificate of the server again, so each one starts a session of its own.
+    if ('session' in options) options.session = undefined;
     const context = originalCreateSecureContext.call(tls, options);
-    for (const cert of extraCerts) {
+    for (const cert of trusted) {
       try {
         context.context.addCACert(cert);
       } catch (err) {
@@ -49,8 +62,64 @@ export function applyCustomCerts(): void {
     }
     return context;
   };
+}
 
-  console.log(`Applied ${extraCerts.length} custom certificate(s)`);
+const certificateBlock =
+  /-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----/gs;
+
+/** A mark without its other half, or a file that ends inside a mark. */
+const cutCertificate =
+  /-----(BEGIN|END) CERTIFICATE-----|-----[BE][A-Z ]*-{0,4}$/;
+
+/** Gives the certificates of a chosen file, or says why it cannot be added. */
+function parseFile(filename: string, contents: string): X509Certificate[] {
+  if (!/\.(pem|crt|cer)$/i.test(filename)) {
+    throw new Error('Choose a .pem, .crt or .cer file.');
+  }
+  if (contents.includes('PRIVATE KEY-----')) {
+    throw new Error(
+      'This file also holds a private key. Export the certificate alone and add that file.',
+    );
+  }
+  const rest = contents.replace(certificateBlock, '').trimEnd();
+  if (cutCertificate.test(rest)) {
+    throw new Error(
+      'This file is not complete. A certificate in it is cut off.',
+    );
+  }
+  const certs = parseCerts(contents);
+  if (!certs) {
+    throw new Error('This file holds a certificate that cannot be read.');
+  }
+  if (!certs.length) {
+    throw new Error('This file holds no certificate in PEM format.');
+  }
+  return certs;
+}
+
+function parseCerts(contents: string): X509Certificate[] | undefined {
+  const blocks = contents.match(certificateBlock);
+  try {
+    return (blocks ?? []).map((block) => new X509Certificate(block));
+  } catch {
+    return undefined;
+  }
+}
+
+function identityOf(cert: X509Certificate): CertIdentity {
+  // A certificate can leave a name empty, and then there is no text at all.
+  const oneLine = (name?: string) => name?.split('\n').join(', ') ?? '';
+  return {
+    subject: oneLine(cert.subject),
+    issuer: oneLine(cert.issuer),
+    validTo: new Date(cert.validTo).toISOString(),
+    fingerprint: cert.fingerprint256,
+  };
+}
+
+/** Tells what a chosen file holds, so that it can be checked before it is added. */
+export function readCert(filename: string, contents: string): CertIdentity[] {
+  return parseFile(filename, contents).map(identityOf);
 }
 
 /**
@@ -66,25 +135,15 @@ export function listCerts(): CertInfo[] {
     );
 
   return certFiles.map((filename) => {
-    const fullPath = path.join(CERTS_DIR, filename);
-    const stat = fs.statSync(fullPath);
-    const content = fs.readFileSync(fullPath, 'utf-8');
-
-    let subject: string | undefined;
-    try {
-      const subjectMatch = content.match(/subject=(.+)/);
-      if (subjectMatch) {
-        subject = subjectMatch[1].trim();
-      }
-    } catch {
-      // Ignore parse errors
-    }
+    // The entry itself is asked, because a link can lead to nothing.
+    const stat = fs.lstatSync(path.join(CERTS_DIR, filename));
+    const certs = parseCerts(readStored(filename) ?? '');
 
     return {
       id: Buffer.from(filename).toString('base64url'),
       filename,
       addedAt: stat.mtime.toISOString(),
-      subject,
+      identities: certs?.length ? certs.map(identityOf) : undefined,
     };
   });
 }
@@ -95,24 +154,32 @@ export function listCerts(): CertInfo[] {
 export function addCert(filename: string, contents: string): CertInfo {
   ensureCertsDir();
 
-  if (!contents.includes('-----BEGIN CERTIFICATE-----')) {
-    throw new Error('Invalid certificate format. Expected PEM format.');
-  }
+  const certs = parseFile(filename, contents);
 
-  const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const safeName = filename
+    .replace(/[^a-zA-Z0-9._-]/g, '_')
+    .replace(/\.\w+$/, (ending) => ending.toLowerCase());
   const destPath = path.join(CERTS_DIR, safeName);
 
   if (fs.existsSync(destPath)) {
     throw new Error(`Certificate "${safeName}" already exists.`);
   }
 
-  fs.writeFileSync(destPath, contents, 'utf-8');
-  applyCustomCerts();
+  try {
+    // Only what was read is stored, so that nothing else of the file is trusted.
+    fs.writeFileSync(destPath, certs.join(''), 'utf-8');
+    applyCustomCerts();
+  } catch (error) {
+    // What was written so far would be trusted at the next start.
+    fs.rmSync(destPath, { force: true });
+    throw error;
+  }
 
   return {
     id: Buffer.from(safeName).toString('base64url'),
     filename: safeName,
     addedAt: new Date().toISOString(),
+    identities: certs.map(identityOf),
   };
 }
 

@@ -12,26 +12,31 @@ import {
   FormStateType,
   MiniForm,
   ModalDialog,
+  useToaster,
 } from '@rapid-cmi5/ui';
+import { lineOfMistake, reasonOf } from '../../settings/settingsChecks';
 
 export type JsonEditorFormData = {
   jsonText: string;
 };
 
-const jsonValidationSchema = yup.object().shape({
-  jsonText: yup
-    .string()
-    .required('JSON is required')
-    .test('is-json', 'Invalid JSON', (value) => {
-      if (!value) return false;
-      try {
-        JSON.parse(value);
-        return true;
-      } catch {
-        return false;
-      }
-    }),
-});
+const schemaWith = (findProblem: (text: string) => string | undefined) =>
+  yup.object().shape({
+    jsonText: yup
+      .string()
+      .required('JSON is required')
+      .test('is-json', (value, { createError }) => {
+        if (!value) return false;
+        let message: string | undefined;
+        try {
+          JSON.parse(value);
+          message = findProblem(value);
+        } catch {
+          message = `Invalid JSON. See line ${lineOfMistake(value)}.`;
+        }
+        return message ? createError({ message }) : true;
+      }),
+  });
 
 function toPrettyJson(value: unknown): string {
   return JSON.stringify(value, null, 2) + '\n';
@@ -44,8 +49,8 @@ export function JsonFileEditorModal({
   filename,
   initialJson,
   handleCloseModal,
-  handleModalAction,
-  handleSaveJson, // you write file / update store / etc.
+  findProblem,
+  handleSaveJson,
 }: {
   modalId: string;
   modalObj: CommonAppModalState;
@@ -58,14 +63,16 @@ export function JsonFileEditorModal({
 
   handleCloseModal: () => void;
 
-  handleModalAction?: (
-    modalId: string,
-    buttonAction: number,
-    data?: unknown,
-  ) => void;
+  /** Says what is wrong with a text that is valid JSON. */
+  findProblem: (rawText: string) => string | undefined;
 
-  handleSaveJson: (rawText: string) => void;
+  /**
+   * Stores the text, or fails with the reason why it was not stored. Gives
+   * false when the author chose not to store it.
+   */
+  handleSaveJson: (rawText: string) => Promise<boolean>;
 }) {
+  const displayToaster = useToaster();
   const defaultData: JsonEditorFormData = {
     jsonText:
       typeof initialJson === 'string' ? initialJson : toPrettyJson(initialJson),
@@ -74,13 +81,14 @@ export function JsonFileEditorModal({
   const onCancel = () => handleCloseModal();
   const onClose = () => handleCloseModal();
 
-  const onResponse = (isSuccess: boolean, data: JsonEditorFormData) => {
-    if (!isSuccess) return;
-
-    const parsed = JSON.parse(data.jsonText);
-    handleSaveJson(data.jsonText);
-
-    handleModalAction?.(modalId, 1, parsed);
+  const saveJson = async ({ jsonText }: JsonEditorFormData) => {
+    try {
+      if (await handleSaveJson(jsonText)) {
+        displayToaster({ message: 'JSON saved', severity: 'success' });
+      }
+    } catch (error) {
+      throw new Error(`Not saved. Your text is still here. ${reasonOf(error)}`);
+    }
   };
 
   const getFormFields = useCallback(
@@ -121,6 +129,7 @@ export function JsonFileEditorModal({
             </Stack>
           </Grid>
 
+          {/* The text scrolls in its field, so that what is wrong stays in view. */}
           <Grid size={12}>
             <FormControlTextField
               control={control}
@@ -128,7 +137,8 @@ export function JsonFileEditorModal({
               label="JSON"
               required
               multiline
-              minRows={16}
+              minRows={12}
+              maxRows={12}
               placeholder={'{\n  "example": true\n}\n'}
               error={Boolean(errors?.jsonText)}
               helperText={errors?.jsonText?.message}
@@ -153,18 +163,14 @@ export function JsonFileEditorModal({
       <FormControlUIProvider>
         <MiniForm
           dataCache={defaultData}
-          doAction={handleSaveJson}
+          doAction={saveJson}
           formTitle={title}
-          instructions="Edit the JSON file contents. Save will validate JSON and return the parsed object."
+          instructions="Edit the JSON file contents. Save checks them first."
           submitButtonText="Save"
-          successToasterMessage="JSON saved"
           onClose={onClose}
           onCancel={onCancel}
-          onResponse={(isSuccess: boolean, data: JsonEditorFormData) =>
-            onResponse(isSuccess, data)
-          }
           getFormFields={getFormFields}
-          validationSchema={jsonValidationSchema}
+          validationSchema={schemaWith(findProblem)}
         />
       </FormControlUIProvider>
     </ModalDialog>
