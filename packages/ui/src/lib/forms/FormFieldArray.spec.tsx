@@ -51,7 +51,7 @@ const getHandle = (index: number) =>
 describe('FormFieldArray reorder', () => {
   beforeEach(() => {
     renderInApp(<TestForm />);
-    fireEvent.click(document.getElementById('reorder-button') as HTMLElement);
+    fireEvent.click(screen.getByTestId('reorder-button'));
   });
 
   it('ignores a drop that did not start from a handle', () => {

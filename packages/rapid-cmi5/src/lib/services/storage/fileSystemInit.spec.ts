@@ -6,6 +6,7 @@ import { BrowserStore } from './browserStore';
 import { GitFS } from './fileSystem';
 import { StepTimeoutError } from './withTimeout';
 import { withBuildLock } from './buildCache';
+import { TestFolder } from './test/folderHandle';
 import { projectsOn } from './test/browserProjects';
 import { createWebLocks, setWebLocks } from './test/webLocks';
 import { StorageHeldError, writerLockName } from './writerLock';
@@ -404,12 +405,10 @@ describe('GitFS browser start', () => {
 
   it('does not count an opened local folder as mounted project storage', async () => {
     const instance = createInstance();
-    jest
-      .mocked(WebAccess.create)
-      .mockResolvedValue({ mkdir: jest.fn() } as never);
 
-    await instance.openLocalDirectory(
-      fakeDirectory('course') as unknown as FileSystemDirectoryHandle,
+    instance.openLocalDirectory(
+      new TestFolder().handle(),
+      '/localFileSystem/key/course',
     );
 
     expect(instance.isBrowserFsLoaded).toBe(false);

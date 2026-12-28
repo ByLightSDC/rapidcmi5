@@ -129,6 +129,7 @@ export function RapidCmi5Wrapper() {
         project={project}
         lastCopy={project ? backupText(project) : undefined}
         backupAction={editorActions?.backupAction ?? null}
+        closeRisk={editorActions?.closeRisk}
       />
     </>
   );

@@ -10,11 +10,21 @@ import { RootState } from '../../state/store/store';
 import WebAppSelection from './components/WebAppSelection';
 import ElectronAppSelection from './components/ElectronSelection';
 import CloneLoadingOverlay from './components/LoadingOverlay';
+import ConfirmFolderDialog from './dialogs/ConfirmFolderDialog';
+import type { ChosenFolder } from '../../services/storage/pickedFolders';
+import FolderProblemPanel, {
+  FolderProblemPanelProps,
+} from './FolderProblemPanel';
 import StorageHeldPanel from './StorageHeldPanel';
 import StorageLostNotice from './StorageLostNotice';
+import type { Opening } from './todayProjectHost';
 import { HiddenHeader, useToaster } from '@rapid-cmi5/ui';
 import { DirMeta } from '@rapid-cmi5/cmi5-build-common';
 import { errorMessage, hasErrorName } from '../../services/git/gitErrors';
+import {
+  FolderPermissionError,
+  FolderUnavailableError,
+} from '../../services/storage/folderStore';
 import { projectRefusalMessage } from '../../services/storage/projectRefusal';
 import { StepTimeoutError } from '../../services/storage/withTimeout';
 import {
@@ -33,11 +43,6 @@ interface OptionDocumentation {
   content: string;
 }
 
-type Opening =
-  | { type: 'sandbox' }
-  | { type: 'folder' }
-  | { type: 'recent'; id: string };
-
 const stillHeldMessage = 'The other tab still has it open.';
 const chooseAgainMessage =
   'This tab can open project folders now. Choose the project again.';
@@ -55,6 +60,7 @@ export default function SelectProjectHomePage() {
     getLocalFolders,
     openSandbox,
     openLocalRepo,
+    locateLocalRepo,
     isElectron,
     deleteRecentProject,
     heldStore,
@@ -97,6 +103,27 @@ export default function SelectProjectHomePage() {
       setCompatibilityWarning(environment);
     });
 
+  const [chosenFolder, setChosenFolder] = useState<ChosenFolder | null>(null);
+  const folderResponse = useRef<((proceed: boolean) => void) | null>(null);
+  const closeChosenFolder = (proceed = false) => {
+    folderResponse.current?.(proceed);
+    folderResponse.current = null;
+    setChosenFolder(null);
+  };
+  useEffect(() => () => folderResponse.current?.(false), []);
+
+  const confirmFolder = (folder: ChosenFolder) =>
+    new Promise<boolean>((resolve) => {
+      folderResponse.current = resolve;
+      setChosenFolder(folder);
+    });
+
+  // A recent project whose folder the browser did not open.
+  const [folderProblem, setFolderProblem] = useState<{
+    id: string;
+    problem: FolderProblemPanelProps['problem'];
+  } | null>(null);
+
   /** Tells the author when a project is one the desktop app does not open. */
   const showProjectRefusal = (error: unknown) => {
     const message = projectRefusalMessage(error);
@@ -127,7 +154,30 @@ export default function SelectProjectHomePage() {
     return true;
   };
 
-  const handleOpenLocalFolder = async (id?: string) => {
+  // A second click would open a folder again while it is being opened.
+  const openingProject = useRef<{ id?: string } | null>(null);
+  const oneAtATime =
+    <A extends [id?: string]>(open: (...args: A) => Promise<void>) =>
+    async (...args: A) => {
+      const [id] = args;
+      if (openingProject.current) {
+        if (openingProject.current.id !== id)
+          displayToaster({
+            message:
+              'Another project is still being opened. Try again when that has ended.',
+            severity: 'info',
+          });
+        return;
+      }
+      openingProject.current = { id };
+      try {
+        await open(...args);
+      } finally {
+        openingProject.current = null;
+      }
+    };
+
+  const handleOpenLocalFolder = oneAtATime(async (id?: string) => {
     try {
       await openLocalRepo(id, warnAboutRepositoryCompatibility);
 
@@ -153,7 +203,7 @@ export default function SelectProjectHomePage() {
         autoHideDuration: 8000,
       });
     }
-  };
+  });
 
   const handleShowDocumentation = (doc: OptionDocumentation) => {
     setCurrentDoc(doc);
@@ -185,28 +235,62 @@ export default function SelectProjectHomePage() {
     void populateRecentProjects();
   }, [populateRecentProjects]);
 
-  const handleOpenRecentProject = async (id: string) => {
+  /**
+   * Opens another folder for a recent project. When that fails, it says nothing
+   * about the project, so the project stays as it was.
+   */
+  const handleChooseFolder = oneAtATime(async (id: string) => {
+    try {
+      await locateLocalRepo(
+        id,
+        confirmFolder,
+        warnAboutRepositoryCompatibility,
+      );
+      reportOpened();
+    } catch (e) {
+      if (hasErrorName(e, 'AbortError')) return;
+      if (reportStorageAccess(e, { type: 'recent', id })) return;
+      reportNotOpened(e);
+    }
+  });
+
+  const reportOpened = () => {
+    setFolderProblem(null);
+    displayToaster({
+      message: 'Repository opened successfully.',
+      severity: 'success',
+      autoHideDuration: 3000,
+    });
+  };
+
+  const reportNotOpened = (error: unknown) => {
+    console.error(error);
+    displayToaster({
+      message: `Open repository failed: ${errorMessage(error)}`,
+      severity: 'error',
+      autoHideDuration: 10000,
+    });
+  };
+
+  const handleOpenRecentProject = oneAtATime(async (id: string) => {
     try {
       await openLocalRepo(id, warnAboutRepositoryCompatibility);
-
-      displayToaster({
-        message: 'Repository opened successfully.',
-        severity: 'success',
-        autoHideDuration: 3000,
-      });
+      reportOpened();
     } catch (e) {
       if (hasErrorName(e, 'AbortError')) return;
       // The project is still there, so it stays in the list.
       if (showProjectRefusal(e)) return;
       if (reportStorageAccess(e, { type: 'recent', id })) return;
-      // A stall says nothing about the folder itself — keep it in recents
-      if (e instanceof StepTimeoutError) {
-        console.error(e);
-        displayToaster({
-          message: `Open repository failed: ${e.message}`,
-          severity: 'error',
-          autoHideDuration: 10000,
-        });
+      if (
+        e instanceof FolderPermissionError ||
+        e instanceof FolderUnavailableError
+      ) {
+        setFolderProblem({ id, problem: e });
+        return;
+      }
+      // Only the desktop app can tell that a folder is gone for good.
+      if (!isElectron || e instanceof StepTimeoutError) {
+        reportNotOpened(e);
         return;
       }
 
@@ -225,7 +309,7 @@ export default function SelectProjectHomePage() {
         autoHideDuration: 8000,
       });
     }
-  };
+  });
 
   const handleOpenSandbox = async () => {
     if (isSandboxLaunching) return;
@@ -315,6 +399,7 @@ export default function SelectProjectHomePage() {
         environment={compatibilityWarning}
         onClose={closeCompatibilityWarning}
       />
+      <ConfirmFolderDialog folder={chosenFolder} onClose={closeChosenFolder} />
       <Box
         sx={{
           height: '100vh',
@@ -324,7 +409,7 @@ export default function SelectProjectHomePage() {
           overflow: 'auto',
         }}
       >
-        {(heldStore || storageEnd) && (
+        {(heldStore || storageEnd || folderProblem) && (
           <Container sx={{ pt: 3, position: 'relative', zIndex: 1 }}>
             <Stack sx={{ gap: 2 }}>
               {storageEnd && (
@@ -345,6 +430,14 @@ export default function SelectProjectHomePage() {
                   onTryAgain={handleTryAgain}
                   onTakeOver={handleTakeOver}
                   onClose={dismissHeldStore}
+                />
+              )}
+              {folderProblem && (
+                <FolderProblemPanel
+                  problem={folderProblem.problem}
+                  onTryAgain={() => handleOpenRecentProject(folderProblem.id)}
+                  onChooseFolder={() => handleChooseFolder(folderProblem.id)}
+                  onClose={() => setFolderProblem(null)}
                 />
               )}
             </Stack>

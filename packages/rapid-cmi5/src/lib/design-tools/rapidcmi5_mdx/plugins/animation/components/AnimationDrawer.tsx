@@ -178,39 +178,56 @@ export function AnimationDrawer() {
           </IconButton>
         </Stack>
 
-        {/* Selected Element Info */}
-        <Box sx={{ padding: 2, borderBottom: 1, borderColor: 'divider' }}>
-          {isAlreadyAnimated ? (
-            <Alert severity="info" sx={{ mb: 1 }}>
+        {/* Selected Element Info. A press on a control below takes the cursor
+            out of an animated text. The notice that follows is laid out in the
+            same cell from the start, so the control stays under the pointer. */}
+        <Box
+          sx={{
+            display: 'grid',
+            padding: 2,
+            borderBottom: 1,
+            borderColor: 'divider',
+            '& > *': { gridArea: '1 / 1', minWidth: 0 },
+          }}
+        >
+          {isAlreadyAnimated && (
+            <Alert severity="info" sx={{ mb: 1, alignSelf: 'start' }}>
               <Typography variant="body2">
                 Selected elements already animated
               </Typography>
             </Alert>
-          ) : selectedInfo && isAnimatable ? (
-            <Alert severity="success" icon={<CheckCircleIcon />} sx={{ mb: 1 }}>
-              <Typography variant="body2">
-                Click [+ Add Animation] to animate these elements
-              </Typography>
-            </Alert>
-          ) : selectedInfo && !isAnimatable ? (
-            <Alert severity="warning" sx={{ mb: 1 }}>
-              <Typography variant="body2">
-                Cannot animate selected element(s)
-              </Typography>
-              <Typography variant="caption">
-                {notAnimatableReason ?? 'Select a different element'}
-              </Typography>
-            </Alert>
-          ) : (
-            <Alert severity="info" sx={{ mb: 1 }}>
-              <Typography variant="body2">
-                Select text or elements you want to animate
-              </Typography>
-              <Typography variant="caption">
-                Paragraphs, headings, images, videos, etc.
-              </Typography>
-            </Alert>
           )}
+          <Box sx={{ visibility: isAlreadyAnimated ? 'hidden' : undefined }}>
+            {selectedInfo && isAnimatable ? (
+              <Alert
+                severity="success"
+                icon={<CheckCircleIcon />}
+                sx={{ mb: 1 }}
+              >
+                <Typography variant="body2">
+                  Click [+ Add Animation] to animate these elements
+                </Typography>
+              </Alert>
+            ) : selectedInfo && !isAnimatable ? (
+              <Alert severity="warning" sx={{ mb: 1 }}>
+                <Typography variant="body2">
+                  Cannot animate selected element(s)
+                </Typography>
+                <Typography variant="caption">
+                  {notAnimatableReason ?? 'Select a different element'}
+                </Typography>
+              </Alert>
+            ) : (
+              <Alert severity="info" sx={{ mb: 1 }}>
+                <Typography variant="body2">
+                  Select text or elements you want to animate
+                </Typography>
+                <Typography variant="caption">
+                  Paragraphs, headings, images, videos, etc.
+                </Typography>
+              </Alert>
+            )}
+          </Box>
         </Box>
 
         {/* Add / Wrap section */}

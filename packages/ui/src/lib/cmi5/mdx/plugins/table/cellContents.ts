@@ -1,7 +1,9 @@
 import * as Mdast from 'mdast';
 import type { ElementContent } from 'hast';
 import { directiveToMarkdown, type TextDirective } from 'mdast-util-directive';
+import { gfmFootnoteToMarkdown } from 'mdast-util-gfm-footnote';
 import { gfmStrikethroughToMarkdown } from 'mdast-util-gfm-strikethrough';
+import { highlightMarkToMarkdown } from 'mdast-util-highlight-mark';
 import { mathToMarkdown } from 'mdast-util-math';
 import type { MdxJsxFlowElement, MdxJsxTextElement } from 'mdast-util-mdx';
 import { mdxJsxToMarkdown } from 'mdast-util-mdx-jsx';
@@ -38,7 +40,9 @@ const directiveMarkdown = (node: TextDirective | Mdast.Paragraph) =>
   toMarkdown(node, {
     extensions: [
       directiveToMarkdown({ preferUnquoted: true }),
+      gfmFootnoteToMarkdown(),
       gfmStrikethroughToMarkdown(),
+      highlightMarkToMarkdown,
       mathToMarkdown(),
       mdxJsxToMarkdown(),
     ],

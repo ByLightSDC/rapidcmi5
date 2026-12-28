@@ -127,8 +127,10 @@ const editor = () => store.getState().courseBuilder;
 const field = () => screen.getByLabelText<HTMLTextAreaElement>('slide');
 const saved = (course: string) =>
   disk.readFileSync(root + course + '/intro/slide-1.md', 'utf8');
-const type = (text: string) =>
+const type = (text: string) => {
+  fireEvent.keyDown(field());
   fireEvent.change(field(), { target: { value: text } });
+};
 
 beforeEach(async () => {
   disk = createFsFromVolume(new Volume());

@@ -186,11 +186,31 @@ test('renaming sections keeps the authored ID, class and style', async ({
     expect(saved).toContain(`title="${block.name} renamed"`);
   }
   const settings = blocks.map((block) => authored(opening(saved, block.name)));
-
-  // Renaming a section in its dialog removes the block's authored ID and class.
-  test.fail(true, 'The section dialog drops the ID and class.');
   expect(settings).toEqual(authoredSettings);
 });
+
+for (const [place, text] of [
+  ['at the top of a slide', topLevel],
+  ['inside a grid', inGrid],
+]) {
+  test(`renaming sections ${place} keeps a width and background chosen before`, async ({
+    page,
+  }) => {
+    await openSlide(page, text);
+    for (const block of blocks) {
+      await chooseWidth(page, block);
+      await chooseBackground(page, block);
+    }
+    await renameSections(page);
+    const saved = await typeAfterAndSave(page);
+    for (const block of blocks) {
+      expect(saved).toContain(`title="${block.name} renamed"`);
+      const attributes = opening(saved, block.name);
+      expect(attribute(attributes, 'contentWidth')).toBe('medium');
+      expect(attribute(attributes, 'backgroundColor')).toBe('#0076ba');
+    }
+  });
+}
 
 test('top level blocks keep their width, background and authored settings', async ({
   page,
@@ -251,8 +271,6 @@ async function clearLayout(page: Page, text: string) {
   await openSlide(page, text);
   await editor(page).getByText('Inside one', { exact: true }).click();
   await button(page, 'clear').click();
-  // Clear Layout waits half a second before it moves the content out.
-  await page.clock.fastForward(600);
   await expect(page.locator('[class*="layoutbox-ce-root"]')).toHaveCount(0);
   await page.clock.fastForward(1_500);
   await save(page);
@@ -278,11 +296,5 @@ test('clearing a layout after a paragraph keeps its paragraphs apart', async ({
   page,
 }) => {
   const paragraphs = await clearLayout(page, `Before\n\n${layout}\n\nAfter`);
-
-  // Clearing a layout merges its first paragraph into the paragraph above it.
-  test.fail(
-    true,
-    'Clear Layout joins the first paragraph to the previous one.',
-  );
   expect(paragraphs).toEqual(['Before', 'Inside one', 'Inside two', 'After']);
 });

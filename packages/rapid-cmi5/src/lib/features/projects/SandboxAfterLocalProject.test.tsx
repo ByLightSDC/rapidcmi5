@@ -56,7 +56,7 @@ async function openLocalProject(repoName: string) {
     baseSlideContent: 'text of the author',
   });
   await fs.createFile(local, 'sentinel.txt', 'not committed');
-  jest.spyOn(fs, 'openLocalRepo').mockResolvedValue(repoName);
+  jest.spyOn(fs, 'openLocalRepo').mockResolvedValue(local);
 
   const store = configureStore({
     reducer: { courseBuilder, repoManager },
@@ -113,12 +113,16 @@ it.each(['sandbox', 'my-project'])(
       ) as string,
     ) as CourseData;
     expect(meta.courseId).toBe('https://sandbox');
-    const [commit] = await git.log({
+    const sandbox = {
       fs: fs.getFs(),
       dir: '/inBrowser/sandbox',
       gitdir: '/inBrowser/sandbox/.rapid-git',
-    });
-    expect(commit.commit.message).toContain('Initial commit');
+    };
+    expect(await git.listBranches(sandbox)).toEqual([]);
+    expect(await git.listFiles(sandbox)).toEqual([
+      'sandbox/RC5.yaml',
+      'sandbox/intro/slide-1.md',
+    ]);
   },
 );
 

@@ -22,6 +22,10 @@ import {
   cacheWarning,
   saveCourseFileModalId,
 } from '../../../../state/dialogs/constants';
+import {
+  currentRepoAccessObjectSel,
+  fsType,
+} from '../../../../state/store/repoManagerReducer';
 import { getFsInstance } from '../../../../services/storage/gitFsInstance';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { GitContext } from '../../../../state/session/GitContext';
@@ -62,10 +66,12 @@ export function SaveCourseForm({
     handleStageAll,
     isRepoConnectedToRemote,
   } = useContext(GitContext);
-  const { discardLessonChanges, saveCourseFile } = useContext(RC5Context);
+  const { discardLessonChanges, getUnsavedPartMessage, saveCourseFile } =
+    useContext(RC5Context);
 
   const displayToaster = useToaster();
   const dispatch = useDispatch();
+  const repo = useSelector(currentRepoAccessObjectSel);
   const courseOperationsSet = useSelector(courseOperations);
   const isDiscardBlocked = useSelector(hasUnfinishedSave);
   const isSaveRefused = useSelector(hasRefusedSave);
@@ -78,10 +84,15 @@ export function SaveCourseForm({
   const [isSaving, setIsSaving] = useState(false);
   // A save reports its files only once, so they are kept until they are staged.
   const filesToStage = useRef<string[]>([]);
+  // Saving clears the operations before a retry, even if the author cleared the message.
+  const hadChangeList = useRef(false);
   const isOpen = modalObj.type === modalId;
   useEffect(() => {
     // Another project can be open the next time that the form is shown.
-    if (!isOpen) filesToStage.current = [];
+    if (!isOpen) {
+      filesToStage.current = [];
+      hadChangeList.current = false;
+    }
   }, [isOpen]);
 
   const handleFormChanges = (data: SuperSaveFormType) => {
@@ -95,6 +106,7 @@ export function SaveCourseForm({
         'File: ' + filepath + ', Operation: ' + operation,
     );
     const defaultCommit = courseOperationsList.join('\n');
+    if (defaultCommit) hadChangeList.current = true;
 
     setSuperData((prev) => {
       if (prev.commit.commitMessage || !defaultCommit) return prev;
@@ -146,23 +158,30 @@ export function SaveCourseForm({
       } else if (superSaveData.shouldAutoCommit) {
         successMessage = 'Files Saved & Committed Locally';
       }
+      // The save clears the list of changed slides that this message needs.
+      const unsavedPartMessage = getUnsavedPartMessage();
       try {
-        await waitFor(getFsInstance().runningSaves);
+        const fs = getFsInstance();
+        const browserProject =
+          !fs.isElectron && repo?.fileSystemType === fsType.inBrowser;
+        if (browserProject) await waitFor(fs.runningSaves);
         setSaveProgressMessage('Saving Course Files...');
 
         const changedFiles = await saveCourseFile();
         console.timeEnd('saveCourseFile');
 
-        setSaveProgressMessage('Updating Modified Files...');
-        // @Aaron My Attempt to fix a bug where all files do not get staged
-
-        // Stage
-        await waitFor(getFsInstance().runningGitWork);
         setSaveProgressMessage('Staging Files...');
         filesToStage.current = [
           ...new Set([...filesToStage.current, ...changedFiles]),
         ];
 
+        // A fetch can hold the browser Git queue indefinitely. Leave staging
+        // for an explicit retry so closing the dialog cannot commit later.
+        if (browserProject && fs.runningGitWork) {
+          throw new Error(
+            'Your files are saved. Git is still busy in this browser. Choose Save again when it finishes to stage your changes.',
+          );
+        }
         try {
           await handleStageAll(false, filesToStage.current);
         } catch (error) {
@@ -178,7 +197,12 @@ export function SaveCourseForm({
         //Commit
         if (superSaveData.shouldAutoCommit) {
           setSaveProgressMessage('Committing Changes...');
-          await handleCommit(superSaveData.commit);
+          const { commit } = superSaveData;
+          await handleCommit(
+            commit.commitMessage || hadChangeList.current
+              ? commit
+              : { ...commit, commitMessage: 'Save course' },
+          );
         }
 
         //Push
@@ -197,8 +221,10 @@ export function SaveCourseForm({
         return;
       }
       displayToaster({
-        message: successMessage,
-        severity: 'success',
+        message: unsavedPartMessage
+          ? `${successMessage}. ${unsavedPartMessage}`
+          : successMessage,
+        severity: unsavedPartMessage ? 'warning' : 'success',
       });
     }
 

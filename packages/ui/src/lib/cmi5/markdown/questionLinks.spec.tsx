@@ -6,6 +6,7 @@ import { render, screen } from '@testing-library/react';
 import Markdown from 'react-markdown';
 import { lightTheme } from '../../styles/muiTheme';
 import { linkOnFill } from '../../styles/theme/adapters';
+import { authorAttributesPlugin } from './authorAttributes';
 import CollapsibleThing from './CollapsibleThing';
 import { customMarkdownParser, parseStyleString } from './MarkDownParser';
 import { MarkdownConvertorQuiz } from './MarkdownConvertor';
@@ -190,8 +191,10 @@ describe('a block that the author painted in a quiz question', () => {
     };
     colourLinks(node);
 
+    // The converter parses the style in the step after the links have been coloured.
+    const style = parseStyleString(node.properties.style);
     expect(
-      getLink('light', '#FFFFFF', <Division node={node}>{link}</Division>),
+      getLink('light', '#FFFFFF', <Division style={style}>{link}</Division>),
     ).toEqual({ fill: 'rgb(255, 255, 255)', colour: '#165F6C' });
   });
 
@@ -201,19 +204,20 @@ describe('a block that the author painted in a quiz question', () => {
     ).not.toContain('--own');
   });
 
-  it('is coloured in the last step, after the raw HTML has been read', () => {
+  it('is coloured after the raw HTML has been read, while a style is still text', () => {
     render(
       <ThemeProvider theme={lightTheme}>
         <MarkdownConvertorQuiz markdown="Lake" />
       </ThemeProvider>,
     );
     const { rehypePlugins } = jest.mocked(Markdown).mock.lastCall?.[0] ?? {};
-    expect(rehypePlugins?.at(-1)).toEqual([
+    expect(rehypePlugins?.at(-2)).toEqual([
       rehypeLinkColours,
       {
         card: lightTheme.activity.backgroundColor,
         callout: lightTheme.palette.background.paper,
       },
     ]);
+    expect(rehypePlugins?.at(-1)).toBe(authorAttributesPlugin);
   });
 });

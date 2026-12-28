@@ -1097,11 +1097,7 @@ export function gitProblems(
 /**
  * What the author was told when the save settled. `unstaged` means that the
  * files are saved and that only staging them failed. A cold reopen cannot show
- * the next Save, so the editor's own tests cover that it stages the files. At
- * 14 points of the picked folder, the failed staging leaves an empty Git
- * object, and the next Save then reports success but stages a blob that cannot
- * be read. This is a known bug, and the `git` check expects the empty object as
- * a failure at those points.
+ * the next Save, so the editor's own tests cover that it stages the files.
  */
 export interface SaveReceipt {
   state: 'saved' | 'unstaged' | 'staging-uncertain' | 'failed';
@@ -1305,6 +1301,30 @@ export function savedObjects(points: string[], gitDirectory: string) {
   return [...new Set(files)].sort();
 }
 
+/** Only the refused stream can clean up its own unpublished loose object. */
+function objectCleanup(steps: StorageStep[], gitDirectory: string) {
+  const newObjects = new Set<string>();
+  const cleaned = new Set<number>();
+  let refused: string | undefined;
+  for (const [i, step] of steps.entries()) {
+    const { action, path } = step;
+    if (!objectFile(path, gitDirectory)) continue;
+    if (step.refused) {
+      if (newObjects.has(path) && (action === 'write' || action === 'commit'))
+        refused = path;
+      continue;
+    }
+    if (step.buffered) continue;
+    if (action === 'listing') newObjects.add(path);
+    if (action === 'commit' || action === 'write') newObjects.delete(path);
+    if (action === 'delete' && newObjects.delete(path) && refused === path) {
+      cleaned.add(i);
+      refused = undefined;
+    }
+  }
+  return cleaned;
+}
+
 /**
  * The damage that a run's own steps left, by the name of what they damaged:
  * each Git object the run started and stopped before its bytes were published
@@ -1325,7 +1345,9 @@ export function cutShortObjects(
 ): Map<string, string> {
   const started = new Map<string, string>();
   const open = new Map<string, string>();
-  for (const { action, path, buffered, refused } of steps) {
+  const cleaned = objectCleanup(steps, gitDirectory);
+  for (const [i, step] of steps.entries()) {
+    const { action, path, buffered, refused } = step;
     const file = objectFile(path, gitDirectory);
     if (refused || !file) continue;
     const { object, swap } = objectSubjects(file);
@@ -1336,7 +1358,12 @@ export function cutShortObjects(
     if (buffered) continue;
     if (action === 'listing' || action === 'truncate')
       started.set(object, `${object} ${stateOf('')}`);
-    if (action === 'write' || action === 'commit') started.delete(object);
+    if (
+      action === 'write' ||
+      action === 'commit' ||
+      (how === 'refuse' && cleaned.has(i))
+    )
+      started.delete(object);
   }
   return new Map(how === 'kill' ? [...started, ...open] : started);
 }
@@ -1356,6 +1383,10 @@ export function reachProblems(
   run: StorageStep[],
   injection: Injection,
   gitDirectory: string,
+  disk?: {
+    before: ProjectSnapshot['entries'];
+    reopened: Pick<ProjectSnapshot, 'entries' | 'git'>[];
+  },
 ): string[] {
   const problems: string[] = [];
   const target = stepName(injection);
@@ -1391,6 +1422,7 @@ export function reachProblems(
   // The temporary objects of the control that the run has made and has neither
   // moved nor removed yet.
   const temporary = new Set<string>();
+  const cleaned = objectCleanup(run, gitDirectory);
   ran.forEach(({ name, step, isObject }, i) => {
     if (i > at && !isObject) return;
     const requests = asked.get(name);
@@ -1398,7 +1430,30 @@ export function reachProblems(
       injection.how === 'refuse' &&
       i > at &&
       step.action === 'delete' &&
-      temporary.has(step.path);
+      (temporary.has(step.path) ||
+        (cleaned.has(i) && disk && !(step.path in disk.before)));
+    if (cleansUp && cleaned.has(i) && disk) {
+      const file = objectFile(step.path, gitDirectory);
+      const published = run
+        .slice(i + 1)
+        .some(
+          (later) =>
+            later.path === step.path &&
+            !later.refused &&
+            later.action === 'commit',
+        );
+      for (const snapshot of disk.reopened) {
+        if (
+          step.path in snapshot.entries &&
+          !(
+            published &&
+            file &&
+            snapshot.git.objects[file.replace('/', '')] === null
+          )
+        )
+          problems.push(`the cleaned object ${step.path} is still present`);
+      }
+    }
     if (!step.refused) {
       if (
         step.action === 'truncate' &&

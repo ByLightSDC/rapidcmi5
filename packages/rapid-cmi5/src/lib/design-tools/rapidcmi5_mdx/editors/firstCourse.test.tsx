@@ -19,13 +19,19 @@ import { Provider } from 'react-redux';
 import courseBuilder, {
   changeViewMode,
   openCourse,
+  reorderSlide,
+  updateAuIndex,
 } from '../../../state/store/courseBuilderReducer';
 import repoManager, {
   fsType,
   setCurrentRepo,
   unselectCourse,
 } from '../../../state/store/repoManagerReducer';
-import { ViewModeEnum } from '../../../state/dialogs/CourseBuilderTypes';
+import {
+  MessageType,
+  ViewModeEnum,
+} from '../../../state/dialogs/CourseBuilderTypes';
+import { warningModalId } from '../../../state/dialogs/constants';
 import { noCourseToSaveMessage } from '../../../state/session/constants';
 import {
   GitContext,
@@ -40,9 +46,10 @@ import {
 import RC5VisualEditor from './RC5VisualEditor';
 
 // The real text editor does not run in Jest. A text field takes its place with
-// the same ref, and everything around it is real.
+// the same ref, and everything around it is real. Like the real editor, it
+// writes a list in its own way. A double click makes it fail to show the slide.
 jest.mock('@mdxeditor/editor', () => {
-  const { forwardRef, useImperativeHandle, useRef } =
+  const { forwardRef, useImperativeHandle, useRef, useState } =
     jest.requireActual<typeof import('react')>('react');
   const createPlugin = () => () => ({});
   return {
@@ -67,18 +74,22 @@ jest.mock('@mdxeditor/editor', () => {
       { onChange: (text: string) => void }
     >(function TextField({ onChange }, ref) {
       const field = useRef<HTMLTextAreaElement>(null);
+      const [hasCrashed, setHasCrashed] = useState(false);
+      const respell = (text: string) => text.replace(/^- /gm, '* ');
       useImperativeHandle(ref, () => ({
-        getMarkdown: () => field.current?.value ?? '',
+        getMarkdown: () => respell(field.current?.value ?? ''),
         setMarkdown: (text: string) => {
           if (field.current) field.current.value = text;
         },
         focus: () => undefined,
       }));
+      if (hasCrashed) throw new Error('This slide cannot be shown.');
       return (
         <textarea
           ref={field}
           aria-label="slide"
-          onChange={(event) => onChange(event.target.value)}
+          onDoubleClick={() => setHasCrashed(true)}
+          onChange={(event) => onChange(respell(event.target.value))}
         />
       );
     }),
@@ -93,6 +104,7 @@ jest.mock('../../../state/session/usePublishActions', () => ({
 
 const repo = { repoName: 'training', fileSystemType: fsType.inBrowser };
 const slidePath = '/inBrowser/training/first/introduction/slide-1.md';
+const list = '- one\n- two\n';
 
 const createStore = () =>
   configureStore({
@@ -130,8 +142,44 @@ const createCourse = (courseName: string) =>
       firstAuName: 'Introduction',
     }),
   );
-const type = (text: string) =>
+/** Changes the text as the editor itself can do after a load. */
+const cleanUp = (text: string) =>
   fireEvent.change(screen.getByLabelText('slide'), { target: { value: text } });
+const type = (text: string) => {
+  fireEvent.keyDown(screen.getByLabelText('slide'));
+  cleanUp(text);
+};
+const readSlide = () => volume.readFileSync(slidePath, 'utf8');
+/** Waits until the project has read a new course for the last time. */
+const waitForCourse = async () => {
+  let courseData: typeof defaultCourseData;
+  do {
+    ({ courseData } = store.getState().courseBuilder);
+    await run(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  } while (courseData !== store.getState().courseBuilder.courseData);
+};
+/** Opens the course with a list that the editor writes in another way. */
+const openList = async () => {
+  await createCourse('first');
+  await waitForCourse();
+  volume.writeFileSync(slidePath, list);
+  await run(() =>
+    lessons.sendMessage({
+      type: MessageType.changeCourse,
+      meta: { coursePath: 'first' },
+    }),
+  );
+  expect(screen.getByLabelText<HTMLTextAreaElement>('slide').value).toBe(list);
+};
+const leaveSlide = () => {
+  let canLeave: boolean | undefined;
+  act(() => {
+    canLeave = lessons.saveSlide();
+  });
+  return canLeave;
+};
+const operations = () => store.getState().courseBuilder.courseOperations;
+const dirtyDisplay = () => store.getState().courseBuilder.dirtyDisplay;
 /** Closes the course as the project does when no course is left in its folder. */
 const closeCourse = (courseName: string) => {
   volume.rmSync(`/inBrowser/training/${courseName}`, { recursive: true });
@@ -223,4 +271,228 @@ it('saves the course that is created after the last one was closed', async () =>
   expect(volume.readFileSync(slidePath, 'utf8')).toBe(
     'text of the next course',
   );
+});
+
+it('keeps what is typed while the open course is read once more', async () => {
+  await createCourse('first');
+  type('typed at once');
+  const { courseData, courseSource } = store.getState().courseBuilder;
+  act(() => {
+    store.dispatch(
+      openCourse({
+        courseData: structuredClone(courseData),
+        source: courseSource && { ...courseSource },
+      }),
+    );
+  });
+
+  expect(lessons.getMarkdownData()).toBe('typed at once');
+});
+
+describe('slides with the same text and no path', () => {
+  const shownText = () =>
+    screen.getByLabelText<HTMLTextAreaElement>('slide').value;
+  const slides = (lesson: number) =>
+    store
+      .getState()
+      .courseBuilder.courseData.blocks[0].aus[
+        lesson
+      ].slides.map(({ content }) => content);
+
+  beforeEach(async () => {
+    await createCourse('first');
+    const [block] = defaultCourseData.blocks;
+    const slide = { slideTitle: 'Slide', content: 'Harbor', filepath: '' };
+    const lesson = (dirPath: string) => ({
+      ...block.aus[0],
+      dirPath,
+      slides: [{ ...slide }, { ...slide }],
+    });
+    act(() => {
+      store.dispatch(
+        openCourse({
+          courseData: {
+            ...defaultCourseData,
+            courseTitle: 'Tides',
+            blocks: [{ ...block, aus: [lesson('first'), lesson('second')] }],
+          },
+          source: null,
+        }),
+      );
+    });
+  });
+
+  it('shows the first slide of the next lesson without the edit before it', () => {
+    type('Harbor, edited');
+    // A click on the next lesson does both before the editor renders again.
+    act(() => {
+      expect(lessons.saveSlide()).toBe(true);
+      store.dispatch(updateAuIndex(1));
+    });
+
+    expect(shownText()).toBe('Harbor');
+    act(() => {
+      expect(lessons.saveSlide()).toBe(true);
+    });
+    expect(slides(0)).toEqual(['Harbor, edited', 'Harbor']);
+    expect(slides(1)).toEqual(['Harbor', 'Harbor']);
+  });
+
+  it('keeps the text of the open slide when the slide moves', () => {
+    type('Harbor, edited');
+    act(() => {
+      store.dispatch(
+        reorderSlide({
+          currentBlockIndex: 0,
+          currentAuIndex: 0,
+          newAuIndex: 0,
+          currentSlideIndex: 0,
+          newSlideIndex: 1,
+          currentSlideMarkdown: lessons.getMarkdownData(),
+        }),
+      );
+    });
+
+    expect(shownText()).toBe('Harbor, edited');
+    expect(lessons.getMarkdownData()).toBe('Harbor, edited');
+    expect(slides(0)).toEqual(['Harbor', 'Harbor, edited']);
+  });
+});
+
+describe('a slide whose file the editor would write in another way', () => {
+  beforeEach(openList);
+
+  it('is no change after it was only opened', async () => {
+    expect(lessons.getMarkdownData()).toBe(list);
+    expect(leaveSlide()).toBe(true);
+    expect(operations()).toEqual({});
+    await run(() => lessons.saveCourseFile());
+    expect(readSlide()).toBe(list);
+  });
+
+  it('is no change after the editor cleaned it up', () => {
+    cleanUp('* one\n* two\n* three\n');
+    expect(leaveSlide()).toBe(true);
+    expect(operations()).toEqual({});
+    expect(dirtyDisplay()).toBe(0);
+  });
+
+  it('is no change after a click and a clean up that came before it', () => {
+    cleanUp('* one\n* two\n* three\n');
+    fireEvent.pointerDown(screen.getByLabelText('slide'));
+    expect(leaveSlide()).toBe(true);
+    expect(operations()).toEqual({});
+  });
+
+  it('is saved after each edit, with and without a new visit', async () => {
+    for (const text of ['* first\n', '* second\n']) {
+      await typeAndSave(text);
+      expect(readSlide()).toBe(text);
+      expect(operations()).toEqual({});
+      expect(leaveSlide()).toBe(true);
+      expect(operations()).toEqual({});
+    }
+  });
+
+  it('is saved when the text changes later without a new key', async () => {
+    await typeAndSave('* first\n');
+    cleanUp('* first\n* late\n');
+    expect(leaveSlide()).toBe(true);
+    await run(() => lessons.saveCourseFile());
+    expect(readSlide()).toBe('* first\n* late\n');
+  });
+
+  it('is no change after an edit that was taken back', () => {
+    type('* one\n* two\n* three\n');
+    type(list);
+    expect(leaveSlide()).toBe(true);
+    expect(operations()).toEqual({});
+  });
+
+  describe('when the editor crashes', () => {
+    const crash = () => {
+      fireEvent.doubleClick(screen.getByLabelText('slide'));
+      expect(lessons.hasEditorCrashed()).toBe(true);
+    };
+
+    it('reports no lost change after a visit', () => {
+      cleanUp('* one\n* two\n* three\n');
+      crash();
+      expect(leaveSlide()).toBe(true);
+      expect(modalType()).toBe('');
+    });
+
+    it('reports a lost edit once', () => {
+      type('* one\n* two\n* three\n');
+      crash();
+      expect(leaveSlide()).toBe(false);
+      expect(modalType()).toBe(warningModalId);
+      expect(leaveSlide()).toBe(true);
+      expect(readSlide()).toBe(list);
+    });
+
+    it('reports no lost change after the edit was saved', async () => {
+      await typeAndSave('* first\n');
+      crash();
+      expect(leaveSlide()).toBe(true);
+      expect(modalType()).toBe('');
+    });
+  });
+});
+
+describe('a slide that the assistant replaces', () => {
+  const replace = (text: string) => {
+    let isAccepted: boolean | undefined;
+    act(() => {
+      isAccepted = lessons.saveMarkdownToCurrentSlide(text);
+    });
+    return isAccepted;
+  };
+
+  beforeEach(openList);
+
+  it('is unsaved until the next save, which writes the new text', async () => {
+    expect(replace('- three\n')).toBe(true);
+    expect(dirtyDisplay()).toBeGreaterThan(0);
+    expect(leaveSlide()).toBe(true);
+    expect(dirtyDisplay()).toBeGreaterThan(0);
+
+    await run(() => lessons.saveCourseFile());
+    expect(readSlide()).toBe('- three\n');
+    expect(dirtyDisplay()).toBe(0);
+  });
+
+  it('is unsaved after each of two new texts, also when the second is the first text of the slide', () => {
+    act(() => {
+      lessons.saveMarkdownToCurrentSlide('- three\n');
+      lessons.saveMarkdownToCurrentSlide(list);
+    });
+
+    expect(lessons.getMarkdownData()).toBe(list);
+    expect(dirtyDisplay()).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['is refused', '---\ntitle: [\n---\nText', false],
+    ['is the same as before', list, true],
+  ])('is no change when the text %s', async (_reason, text, isAccepted) => {
+    expect(replace(text)).toBe(isAccepted);
+    expect(leaveSlide()).toBe(true);
+
+    expect(lessons.getMarkdownData()).toBe(list);
+    expect(operations()).toEqual({});
+    expect(dirtyDisplay()).toBe(0);
+    await run(() => lessons.saveCourseFile());
+    expect(readSlide()).toBe(list);
+  });
+
+  it('keeps what the author typed when the assistant gives that text back', async () => {
+    type('* typed\n');
+    expect(replace('* typed\n')).toBe(true);
+    expect(leaveSlide()).toBe(true);
+    expect(dirtyDisplay()).toBeGreaterThan(0);
+
+    await run(() => lessons.saveCourseFile());
+    expect(readSlide()).toBe('* typed\n');
+  });
 });

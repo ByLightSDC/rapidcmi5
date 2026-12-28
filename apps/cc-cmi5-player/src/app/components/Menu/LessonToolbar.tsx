@@ -11,6 +11,7 @@ import { setTheme, themeColor } from '@rapid-cmi5/ui';
 import StudentInfoButton from './StudentInfoButton';
 import AutograderButton from './AutograderButton';
 import BuildInfoButton from './BuildInfoButton';
+import SaveStatus from '../SaveStatus';
 import { TOOLTIP_ENTER_DELAY, TOOLTIP_ENTER_NEXT_DELAY } from './shared';
 
 interface LessonToolbarProps {
@@ -161,6 +162,7 @@ export default function LessonToolbar({
           flexGrow: 1,
         }}
       />
+      <SaveStatus isListOpen={isMenuDrawerOpen} />
     </Stack>
   );
 }

@@ -1,7 +1,8 @@
-import { Browser, expect, Page, test } from '@playwright/test';
+import { Browser, BrowserContext, expect, Page, test } from '@playwright/test';
 import { build } from 'esbuild';
 import { join } from 'node:path';
 import { submitCourse } from './support/project';
+import { openTutorial } from '../screens';
 
 // These tests end the page, or open a second one, around a save of a project
 // in the browser's own storage, and then check which files were stored.
@@ -11,7 +12,7 @@ const manifest = '/inBrowser/sandbox/sandbox/RC5.yaml';
 const marker = 'Written before the page ended';
 
 async function launchSandbox(page: Page) {
-  await page.getByRole('button', { name: 'Launch Sandbox' }).click();
+  await openTutorial(page);
   await expect(
     page.getByRole('button', { name: 'Save Files', exact: true }),
   ).toBeVisible({ timeout: 30_000 });
@@ -182,11 +183,28 @@ test('a tab that loses the lock after the last draft write keeps the edit withou
   ).toBeVisible();
 });
 
+test('a page that ends before commit leaves every old file', async ({
+  page,
+  context,
+  browser,
+}) => {
+  await interruptSave(page, context, browser, true);
+});
+
 test('a page that ends during a save leaves all of the old files or all of the new ones', async ({
   page,
   context,
   browser,
 }) => {
+  await interruptSave(page, context, browser, false);
+});
+
+async function interruptSave(
+  page: Page,
+  context: BrowserContext,
+  browser: Browser,
+  beforeCommit: boolean,
+) {
   await page.goto('/');
   await launchSandbox(page);
   // A normal save gives the course its persistent ID. The next edit changes
@@ -211,21 +229,44 @@ test('a page that ends during a save leaves all of the old files or all of the n
   ];
   expect(expected[1]).not.toBe(oldManifest);
 
-  // The page asks the browser to store the save and never hears whether that has
-  // happened, because its process is killed.
+  // Wait until both files have been submitted in the same transaction.
   const stopped = page.waitForEvent('console', {
     predicate: (message) => message.text() === 'The save was sent.',
   });
-  await page.evaluate(() => {
-    const transactions = IDBTransaction.prototype;
-    const commit = transactions.commit;
-    transactions.commit = function () {
-      commit.call(this);
-      if (this.mode !== 'readwrite') return;
-      this.oncomplete = null;
-      console.log('The save was sent.');
-    };
-  });
+  await page.evaluate(
+    ({ beforeCommit, marker, buildTime }) => {
+      const changes = new WeakMap<IDBTransaction, Set<string>>();
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (value, key) {
+        const request = put.call(this, value, key);
+        if (this.name === 'rc5DB' && value instanceof Uint8Array) {
+          const text = new TextDecoder().decode(value);
+          const files = changes.get(this.transaction) ?? new Set<string>();
+          if (text.includes(marker)) files.add('slide');
+          if (text.includes(buildTime)) files.add('manifest');
+          changes.set(this.transaction, files);
+        }
+        return request;
+      };
+      const commit = IDBTransaction.prototype.commit;
+      IDBTransaction.prototype.commit = function () {
+        if (changes.get(this)?.size !== 2) return commit.call(this);
+        if (beforeCommit) {
+          // Keep a request outstanding so IndexedDB cannot commit on its own.
+          const store = this.objectStore('rc5DB');
+          const hold = () => {
+            store.get('writer').onsuccess = hold;
+          };
+          hold();
+        } else {
+          commit.call(this);
+          this.oncomplete = null;
+        }
+        console.log('The save was sent.');
+      };
+    },
+    { beforeCommit, marker, buildTime: `buildTime: ${time.toISOString()}` },
+  );
   let hasEnded = false;
   page.once('crash', () => (hasEnded = true));
   await submitSave(page);
@@ -242,15 +283,15 @@ test('a page that ends during a save leaves all of the old files or all of the n
   const next = await context.newPage();
   await next.goto('/');
   const [newSlide, newManifest] = await readStoredFiles(next);
-  const isNew = newSlide !== oldSlide;
+  const isNew = !beforeCommit && newSlide !== oldSlide;
   expect([newSlide, newManifest]).toEqual(
     isNew ? expected : [oldSlide, oldManifest],
   );
   await launchSandbox(next);
   await expect(
     next.getByRole('textbox', { name: 'editable markdown' }),
-  ).toContainText(isNew ? marker : 'Rapid CMI5');
-});
+  ).toContainText(isNew ? marker : 'Earlier slide');
+}
 
 test('a second tab lists the projects while the first one writes them', async ({
   page,

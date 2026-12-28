@@ -6,8 +6,10 @@ import {
   pauseCreation,
   readProjectFile,
   renameCourse,
+  saveFiles,
   submitCourse,
 } from './support/project';
+import { openTutorial, toRecentProjects } from '../screens';
 
 async function readSlide(page: Page) {
   const editor = page.getByRole('textbox', { name: 'editable markdown' });
@@ -81,8 +83,8 @@ for (const file of ['revised.md', 'RC5.yaml'] as const) {
     page,
   }) => {
     const { original, reopened } = await saveRevision(page, file);
-    // The author can reopen the slide title but loses the text of both revisions.
-    test.fail(true, 'An interrupted save leaves the slide unreadable.');
+    // The new text is stored, and the title of the slide is still the old one.
+    test.fail(true, 'An interrupted save mixes two revisions of the slide.');
     expect([original, revised]).toContainEqual(reopened);
   });
 }
@@ -97,7 +99,11 @@ async function startRename(page: Page) {
   return gate;
 }
 
-async function createAfterRename(page: Page, stall: boolean) {
+async function createAfterRename(
+  page: Page,
+  stall: boolean,
+  savesFirst = false,
+) {
   await page.clock.install();
   const gate = await startRename(page);
   if (!stall) {
@@ -105,8 +111,30 @@ async function createAfterRename(page: Page, stall: boolean) {
     await expect(courseDirectory(page)).toHaveValue('renamed');
   }
   await page.clock.fastForward('02:00');
-  await submitCourse(page, 'Second', 'second');
+  if (stall)
+    await expect(page.getByTestId('folder-trouble-notice')).toBeVisible();
+  if (savesFirst) {
+    // The rename was given up, so the course is saved under its old name first.
+    await expect(await saveFiles(page)).toBeHidden();
+  } else if (stall) {
+    // Without that, the editor asks for it when the author adds a course.
+    await page.getByRole('button', { name: 'create new course' }).click();
+    const question = page
+      .getByRole('dialog')
+      .filter({ hasText: 'Save Changes First?' });
+    await question.getByRole('checkbox').uncheck();
+    await question.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(question).toBeHidden();
+  }
   const dialog = page.getByRole('dialog');
+  if (stall && !savesFirst) {
+    // The form opens by itself after that save.
+    await page.getByTestId('field-courseName').fill('Second');
+    await page.getByTestId('field-courseId').fill('https://example.com/second');
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+  } else {
+    await submitCourse(page, 'Second', 'second');
+  }
   const refusal = dialog
     .getByRole('alert')
     .filter({ hasText: 'already being saved' });
@@ -124,11 +152,18 @@ test('a new course opens after a delayed rename finishes', async ({ page }) => {
   expect(await createAfterRename(page, false)).toBe('second');
 });
 
-test('a new course can be created after a stalled rename', async ({ page }) => {
-  const selected = await createAfterRename(page, true);
-  // The author cannot create another course while the folder request goes unanswered.
-  test.fail(true, 'A stalled rename keeps later course creation locked.');
-  expect(selected).toBe('second');
+test('a new course can be created right after a stalled rename', async ({
+  page,
+}) => {
+  expect(await createAfterRename(page, true)).toBe('second');
+});
+
+test('a new course can be created once the old one is saved after a stalled rename', async ({
+  page,
+}) => {
+  expect(await createAfterRename(page, true, true)).toBe('second');
+  expect(await readProjectFile(page, 'first/RC5.yaml')).not.toBeNull();
+  expect(await readProjectFile(page, 'renamed/RC5.yaml')).toBeNull();
 });
 
 async function switchProject(page: Page, late: boolean) {
@@ -137,8 +172,8 @@ async function switchProject(page: Page, late: boolean) {
     await gate.resume();
     await expect(courseDirectory(page)).toHaveValue('renamed');
   }
-  await page.getByTestId('repo-selection-button').click();
-  await page.getByRole('button', { name: 'Launch Sandbox' }).click();
+  await toRecentProjects(page);
+  await openTutorial(page);
   await expect(courseDirectory(page)).toHaveValue('sandbox');
   await expect(
     page.getByRole('textbox', { name: 'editable markdown' }),

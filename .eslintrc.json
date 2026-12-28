@@ -27,7 +27,9 @@
               // Remove this entry once the fonts live inside a project.
               "^[.][.]/[.][.]/[.][.]/assets/brand/fonts/fonts[.]css$",
               // Vitest configs may extend the shared one of the workspace, which belongs to no project.
-              "^[.][.]/[.][.]/(?:[.][.]/)?vitest[.]shared$"
+              "^[.][.]/[.][.]/(?:[.][.]/)?vitest[.]shared$",
+              // They also load the reporter for failed tests, which belongs to no project either.
+              "^[.][.]/[.][.]/scripts/ci/test-results-reporter[.]mjs$"
             ],
             "depConstraints": [
               {
@@ -115,7 +117,7 @@
         "no-restricted-syntax": [
           "error",
           {
-            "selector": ":matches(ImportDeclaration,ExportNamedDeclaration,ExportAllDeclaration,ImportExpression)[source.value=/^((packages|libs|apps)\\u002f|@(?!rapid-cmi5\\u002fui\\u002ftokens$)(rapid-cmi5|rangeos-nx)\\u002f[^\\u002f]+\\u002f)/]",
+            "selector": ":matches(ImportDeclaration,ExportNamedDeclaration,ExportAllDeclaration,ImportExpression)[source.value=/^((packages|libs|apps)\\u002f|@(?!rapid-cmi5\\u002fui\\u002ftokens$|rapid-cmi5\\u002freact-editor\\u002fpull-rules$)(rapid-cmi5|rangeos-nx)\\u002f[^\\u002f]+\\u002f)/]",
             "message": "Import another project through its public entry point, and use a relative path inside a project."
           }
         ]

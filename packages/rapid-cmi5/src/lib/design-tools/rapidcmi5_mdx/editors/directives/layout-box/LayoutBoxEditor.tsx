@@ -3,10 +3,7 @@ import React, { useState, useRef, useEffect, ChangeEvent } from 'react';
 import {
   DirectiveEditorProps,
   NestedLexicalEditor,
-  useLexicalNodeRemove,
   useMdastNodeUpdater,
-  usePublisher,
-  insertMarkdown$,
 } from '@mdxeditor/editor';
 
 import { ContainerDirective } from 'mdast-util-directive';
@@ -28,9 +25,9 @@ import VerticalAlignCenterIcon from '@mui/icons-material/VerticalAlignCenter';
 import VerticalAlignBottomIcon from '@mui/icons-material/VerticalAlignBottom';
 import VerticalAlignTopIcon from '@mui/icons-material/VerticalAlignTop';
 import {
-  convertMdastToMarkdown,
   ModalDialog,
   useNestedFieldCapture,
+  useUnwrapBlock,
 } from '@rapid-cmi5/ui';
 
 /**
@@ -39,9 +36,6 @@ import {
 export const LayoutBoxEditor: React.FC<
   DirectiveEditorProps<ContainerDirective>
 > = ({ mdastNode, lexicalNode, parentEditor }) => {
-  const delay = (ms: number) => new Promise((res) => setTimeout(res, ms));
-  const removeNode = useLexicalNodeRemove();
-  const insertMarkdown = usePublisher(insertMarkdown$);
   const updateMdastNode = useMdastNodeUpdater();
 
   // attributes
@@ -96,22 +90,11 @@ export const LayoutBoxEditor: React.FC<
     });
   };
 
-  const handleClearLayout = async () => {
-    // Convert all children to markdown
-    // Use 'root' type for BlockContent[] (not 'paragraph' which expects PhrasingContent[])
-    const childMarkdown = convertMdastToMarkdown({
-      type: 'root',
-      children: mdastNode.children,
-    });
-
-    parentEditor.update(() => {
-      lexicalNode.selectPrevious();
-    });
-
-    await delay(500);
-    insertMarkdown(childMarkdown);
-    removeNode();
-  };
+  const handleClearLayout = useUnwrapBlock({
+    lexicalNode,
+    parentEditor,
+    block: true,
+  });
 
   const handleDelete = () => {
     parentEditor.update(() => {

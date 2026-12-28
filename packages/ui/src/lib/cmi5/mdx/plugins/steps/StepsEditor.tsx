@@ -10,6 +10,7 @@ import {
   CSSProperties,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -86,6 +87,7 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
   );
   const [isConfiguring, setIsConfiguring] = useState(false);
   const [step, setStep] = useState(0);
+  const idPrefix = useId();
   const [stepCount, setStepCount] = useState(0);
   const [sxProps, setSxProps] = useState<SxProps>({});
 
@@ -139,11 +141,6 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
     }
     return '';
   }, [step, mdastNode]);
-
-  const a11yStepProps = (index: number) => ({
-    id: `step-${index}`,
-    'aria-controls': `tabpanel-${index}`,
-  });
 
   /**
    * Safely retrieves the value of a specific attribute from a node's attributes object.
@@ -440,7 +437,7 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
           </ButtonIcon>
 
           <Stack direction="column" sx={{ flexGrow: 1 }}>
-            <StepsContext.Provider value={{ step }}>
+            <StepsContext.Provider value={{ step, idPrefix }}>
               <div>
                 {!isPlayback && (
                   <Box
@@ -549,12 +546,12 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
                 >
                   {Array.from({ length: stepCount }).map((_, index) => (
                     <ButtonIcon
-                      {...a11yStepProps(index)}
+                      id={`step-${index}`}
                       name="reset-step"
                       tooltip={`Step ${index + 1}`}
                       props={{
-                        id: `step-${index}`,
-                        'aria-controls': `tabpanel-${index}`,
+                        id: `${idPrefix}-step-${index}`,
+                        'aria-controls': `${idPrefix}-tabpanel-${index}`,
                         'aria-label': `Step ${index + 1}`,
                         onClick: () => handleStepChange(index),
                         'aria-current': index === step ? 'step' : undefined,
@@ -672,12 +669,9 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
       {isConfiguring && (
         <BlockEditDialog
           title="Edit Steps"
-          name="steps"
+          block={mdastNode}
           lexicalNode={lexicalNode}
           parentEditor={parentEditor}
-          style={mdastNode.attributes?.style}
-          backgroundColor={backgroundColor}
-          contentWidth={contentWidth}
           sections={formData}
           onClose={() => setIsConfiguring(false)}
         >

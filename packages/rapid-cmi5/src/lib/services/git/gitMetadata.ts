@@ -20,6 +20,16 @@ export const isGitMetadataPath = (filepath: string): boolean =>
         part === STANDARD_GIT_DIRECTORY || part === BROWSER_GIT_DIRECTORY,
     );
 
+/**
+ * Whether a file has the name of one that a save writes beside the real file.
+ * Chromium names its own after the file. The desktop app ends its names with a
+ * moment and a mark, so that a file of the author with a similar name is shown.
+ */
+export const isUnfinishedSave = (filepath: string): boolean => {
+  const name = filepath.slice(filepath.lastIndexOf('/') + 1);
+  return name.endsWith('.crswap') || /^\.rc5-tmp-.+-[0-9a-f]{32}$/s.test(name);
+};
+
 export const getGitDirectory = (dir: string, isElectron = false) =>
   join(dir, isElectron ? STANDARD_GIT_DIRECTORY : BROWSER_GIT_DIRECTORY);
 
@@ -104,7 +114,6 @@ async function copyDirectory(
   onProgress: () => void,
 ) {
   // Never copy embedded Git metadata or executable hooks into the browser repo.
-  // @ts-expect-error FileSystemDirectoryHandle.values is not in older DOM typings.
   for await (const entry of source.values()) {
     onProgress();
     if (isGitMetadataPath(entry.name)) continue;
@@ -243,6 +252,7 @@ async function migrateLocalGitDirectory(
       'shallow',
       'ORIG_HEAD',
       'FETCH_HEAD',
+      'MERGE_HEAD',
       'failedMerge.txt',
     ]) {
       const file = await fileIfExists(source, name);

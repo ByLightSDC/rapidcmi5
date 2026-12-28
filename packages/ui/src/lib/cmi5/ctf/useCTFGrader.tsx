@@ -1,19 +1,19 @@
-import { useDispatch } from 'react-redux';
 import { debugLogError } from '../../utility/logger';
 import { setCurrentCTFGrade as setCurrentGrade } from './ctfReducer';
-import { useState } from 'react';
+import { Dispatch, useState } from 'react';
 import {
   AnswerType,
   CTFContent,
   CTFResponse,
 } from '@rapid-cmi5/cmi5-build-common';
 
-export default function useCTFGrader(ctfContent: CTFContent) {
+export default function useCTFGrader(
+  ctfContent: CTFContent,
+  dispatch: Dispatch<ReturnType<typeof setCurrentGrade>>,
+) {
   const [accuracy, setAccuracy] = useState(0);
   const [numAttempted, setNumAttempted] = useState(0);
   const [numCorrect, setNumCorrect] = useState(0);
-
-  const dispatch = useDispatch();
 
   /**
    * Grade Answer

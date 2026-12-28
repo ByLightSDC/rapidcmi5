@@ -40,6 +40,7 @@ import {
   debugLog,
   debugLogError,
   setModal,
+  type UnwritablePart,
   validateYamlFrontmatter,
 } from '@rapid-cmi5/ui';
 import {
@@ -63,6 +64,7 @@ import {
   setIsLessonMounted,
   changeViewMode,
   isDisplayDirty,
+  openSlide,
 } from '../store/courseBuilderReducer';
 import type { RootState } from '../store/store';
 
@@ -79,6 +81,12 @@ export interface SlideEditorRef extends RefObject<MDXEditorMethods> {
   cancelPendingEdit?: () => void;
   /** Tells once that the editor crashed with changes that were not stored. */
   takeLostEdit?: () => boolean;
+  /** Tells whether the text in the editor is the text of the open slide. */
+  isOpenSlideLoaded?: () => boolean;
+  /** Tells what of the open slide the editor cannot write as Markdown. */
+  getUnwritablePart?: () => UnwritablePart;
+  /** Tells once that the editor cannot write the last changes to the slide. */
+  takeRefusedEdit?: () => boolean;
 }
 
 interface IRC5Context {
@@ -104,6 +112,8 @@ interface IRC5Context {
   saveSlide: () => boolean;
   saveMarkdownToCurrentSlide: (markdown: string) => boolean;
   getMarkdownData: () => string | undefined;
+  /** Says which part of the open slide a save leaves out, if there is one. */
+  getUnsavedPartMessage: () => string | undefined;
   hasEditorCrashed: () => boolean;
   sendMessage: (message: Message) => void;
 }
@@ -153,6 +163,7 @@ export const RC5Context = createContext<IRC5Context>({
   getMarkdownData: () => {
     return undefined;
   },
+  getUnsavedPartMessage: () => undefined,
   hasEditorCrashed: () => false,
   sendMessage: (message: Message) => {
     // The default context does nothing until a provider supplies this.
@@ -177,6 +188,8 @@ export const RC5ContextProvider = (props: tProviderProps) => {
   const currentBlockIndex = useSelector(currentBlock);
 
   const editorRef = useRef<SlideEditorRef | null>(null);
+  // Slides that count as changed only because they got another title.
+  const onlyRenamedSlidesRef = useRef(new Set<string>());
   const [editorRevision, setEditorRevision] = useState(0);
 
   const lessonSlides = useMemo(() => {
@@ -247,6 +260,8 @@ export const RC5ContextProvider = (props: tProviderProps) => {
   }, []);
 
   const getMarkdownData = useCallback(() => {
+    // Until its load has finished, the editor holds the text of another slide.
+    if (editorRef.current?.isOpenSlideLoaded?.() === false) return undefined;
     return editorRef.current?.current?.getMarkdown();
   }, []);
 
@@ -448,6 +463,9 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       ],
       slideTitle: newName,
     };
+    if (!store.getState().courseBuilder.courseOperations[slide.filepath]) {
+      onlyRenamedSlidesRef.current.add(slide.filepath);
+    }
 
     dispatch(
       updateCourseSlideData({
@@ -529,18 +547,34 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       return false;
     }
 
+    if (editorRef.current?.takeRefusedEdit?.()) {
+      dispatch(
+        setModal({
+          type: warningModalId,
+          id: null,
+          name: null,
+          meta: {
+            title: 'Changes Not Saved',
+            message: `The last changes to the slide "${lessonSlides[currentSlideIndex]?.slideTitle}" cannot be saved. Undo them to keep working on the slide. To go on without them, repeat the action.`,
+          },
+        }),
+      );
+      return false;
+    }
+
+    // A slide without a change stays out of the save. This also lets the author
+    // leave a slide that was already invalid in its file without repairing it.
+    if (slideContent === lessonSlides[currentSlideIndex]?.content) return true;
+
     const validationResult = validateYamlFrontmatter(slideContent);
     // The text of a lost project is never written, only downloaded, so there it
     // is kept as it was typed and does not stop the author.
     if (!validationResult.isValid && storageEnd !== 'lost') {
-      // A slide that was already invalid in its file has no edit to lose, so
-      // the author can leave it without repairing it.
-      if (slideContent === lessonSlides[currentSlideIndex]?.content)
-        return true;
       warnInvalidFrontmatter(validationResult, true);
       return false;
     }
 
+    markTextChanged();
     dispatch(
       saveSlideContent({
         position: currentSlideIndex,
@@ -549,6 +583,26 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       }),
     );
     return true;
+  };
+
+  const markTextChanged = () => {
+    const slide = openSlide(store.getState());
+    if (slide) onlyRenamedSlidesRef.current.delete(slide.filepath);
+  };
+
+  const getUnsavedPartMessage = () => {
+    const { courseBuilder } = store.getState();
+    const slide = openSlide({ courseBuilder });
+    const part = editorRef.current?.getUnwritablePart?.();
+    if (!slide || !part) return undefined;
+    if (part === 'edit') {
+      return `The last changes to the slide "${slide.slideTitle}" are not saved.`;
+    }
+    // Changes made in source mode are saved like those of any other slide.
+    return courseBuilder.courseOperations[slide.filepath] &&
+      !onlyRenamedSlidesRef.current.has(slide.filepath)
+      ? undefined
+      : `The slide "${slide.slideTitle}" was left as it was, because it cannot be edited in rich text.`;
   };
 
   const saveMarkdownToCurrentSlide = (markdown: string) => {
@@ -560,6 +614,10 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       return false;
     }
 
+    // A text that the slide already has is nothing to save.
+    if (markdown === openSlide(store.getState())?.content) return true;
+
+    markTextChanged();
     dispatch(
       saveSlideContent({
         position: currentSlideIndex,
@@ -568,6 +626,8 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       }),
     );
     dispatch(updateDisplayText(markdown));
+    // The text editor reports only what the author types, not a text it is given.
+    dispatch(updateDirtyDisplay({ reason: 'slide updated by the assistant' }));
     return true;
   };
 
@@ -700,6 +760,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
         saveSlide: onSaveSlide,
         saveMarkdownToCurrentSlide,
         getMarkdownData,
+        getUnsavedPartMessage,
         hasEditorCrashed,
         sendMessage,
       }}

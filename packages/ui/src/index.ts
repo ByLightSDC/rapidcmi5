@@ -7,6 +7,7 @@ export * from './lib/accessibility/LiveStatusRegion';
 export * from './lib/apps/RapidCmi5Icon';
 export * from './lib/apps/RapidCmi5Title';
 export * from './lib/cmi5/markdown/MarkDownParser';
+export { plainStyle } from './lib/cmi5/markdown/authorAttributes';
 export * from './lib/cmi5/markdown/constants/SlideEvents';
 export * from './lib/cmi5/markdown/constants/SlideTriggers';
 export * from './lib/cmi5/mdx/index';
@@ -68,6 +69,7 @@ export {
 } from './lib/forms/autoSave';
 export type { FieldDraft, FieldVerifier } from './lib/forms/autoSave';
 export { useNestedFieldCapture } from './lib/cmi5/mdx/plugins/shared/useNestedFieldCapture';
+export { useUnwrapBlock } from './lib/cmi5/mdx/plugins/shared/useUnwrapBlock';
 export * from './lib/forms/FormControlCheckboxField';
 export * from './lib/forms/FormControlTextField';
 export * from './lib/forms/FormControlCodeField';

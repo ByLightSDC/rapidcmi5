@@ -1,3 +1,4 @@
+import { fireEvent } from '@testing-library/dom';
 import { configureStore } from '@reduxjs/toolkit';
 import { createFsFromVolume, Volume } from 'memfs';
 import {
@@ -239,7 +240,8 @@ const openCourse = async (lessonList: Lesson[]) => {
       'course',
     ),
   );
-  editor.act(() => {
+  // The slide is drawn a moment after the editor has its text.
+  await editor.act(async () => {
     store.dispatch(
       editor.courseBuilder.changeViewMode(editor.ViewModeEnum.Designer),
     );
@@ -295,6 +297,8 @@ const clearOpenSlide = async () => {
   const slideEditor = root?.__lexicalEditor;
   expect(slideEditor).toBeDefined();
   await editor.act(async () => {
+    // An edit counts only after an action of the author, such as this key.
+    if (root) fireEvent.keyDown(root, { key: 'Control' });
     slideEditor?.update(() => editor.$getRoot().clear(), { discrete: true });
   });
   expect(lessons.getMarkdownData()).toBe('');

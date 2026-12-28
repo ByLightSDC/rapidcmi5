@@ -266,7 +266,8 @@ const openCourse = async (lessonList: Lesson[]) => {
       'course',
     ),
   );
-  editor.act(() => {
+  // The slide is drawn a moment after the editor has its text.
+  await editor.act(async () => {
     store.dispatch(
       editor.courseBuilder.changeViewMode(editor.ViewModeEnum.Designer),
     );
@@ -275,8 +276,7 @@ const openCourse = async (lessonList: Lesson[]) => {
     expect(lessons.getMarkdownData()).toBe(firstText(lessonList)),
   );
 };
-const firstText = (lessonList: Lesson[]) =>
-  lessonList[0].slides[0].text.replace(/\n$/, '');
+const firstText = (lessonList: Lesson[]) => lessonList[0].slides[0].text;
 
 /** Lets the editor apply the work that a click queued, as a browser does before the next event. */
 const settle = () =>
@@ -526,10 +526,6 @@ describe('deleting work while a scenario edit waits for its autosave', () => {
   describe.each(slideRoutes)(
     'when the author deletes the open slide with %s',
     (_route, remove) => {
-      let isOnDisk: boolean;
-      let nextText: string;
-      let canAdd: boolean;
-
       beforeEach(async () => {
         await openCourse([
           {
@@ -542,6 +538,10 @@ describe('deleting work while a scenario edit waits for its autosave', () => {
         ]);
         await click(screen.getByLabelText('Next Slide'));
         await scenarioForm();
+      });
+
+      // One case checks all outcomes, because each case opens the whole editor.
+      it('removes only that slide and lets the lesson take a new scenario', async () => {
         holdTimers();
         await editScenario('class-a');
         await remove();
@@ -550,21 +550,11 @@ describe('deleting work while a scenario edit waits for its autosave', () => {
         jest.useRealTimers();
         await saveCourse();
         await openActivities();
-        isOnDisk = volume.existsSync(slidePath('intro', 'two'));
-        nextText = readSlide('intro', 'one');
-        canAdd = canInsertScenario();
-      });
-
-      it('removes the slide from disk', () => {
-        expect(isOnDisk).toBe(false);
-      });
-
-      it('leaves the slide that opens next as it was', () => {
-        expect(nextText).toBe('First');
-      });
-
-      it('lets the lesson take a new scenario', () => {
-        expect(canAdd).toBe(true);
+        expect({
+          isOnDisk: volume.existsSync(slidePath('intro', 'two')),
+          nextText: readSlide('intro', 'one'),
+          canAdd: canInsertScenario(),
+        }).toEqual({ isOnDisk: false, nextText: 'First', canAdd: true });
       });
     },
   );
@@ -583,6 +573,9 @@ describe('deleting work while a scenario edit waits for its autosave', () => {
         { name: 'lab', slides: [{ name: 'start', text: 'Lab text' }] },
       ]);
       await scenarioForm();
+    });
+
+    beforeEach(async () => {
       holdTimers();
       await editScenario('class-a');
       await deleteFirstLesson();
@@ -596,12 +589,11 @@ describe('deleting work while a scenario edit waits for its autosave', () => {
       canAdd = canInsertScenario();
     });
 
-    it('removes the lesson from disk', () => {
-      expect(isOnDisk).toBe(false);
-    });
-
-    it('leaves the lesson that opens next as it was', () => {
-      expect(nextText).toBe('Lab text');
+    it('removes only that lesson', () => {
+      expect({ isOnDisk, nextText }).toEqual({
+        isOnDisk: false,
+        nextText: 'Lab text',
+      });
     });
 
     // The next lesson still counts the deleted lesson's scenario, so the
@@ -622,6 +614,9 @@ describe('deleting work while a scenario edit waits for its autosave', () => {
         },
       ]);
       await scenarioForm();
+    });
+
+    beforeEach(async () => {
       await openActivities();
       expect(canInsertScenario()).toBe(true);
       holdTimers();
@@ -680,18 +675,9 @@ describe('deleting work while a removed download file waits for its autosave', (
         nextFiles = fileNames('intro', 'one');
       });
 
-      const keepsBothFiles = () =>
+      it('keeps both files in the slide that opens next', () => {
         expect(nextFiles).toEqual(['Worksheet', 'Answers']);
-      if (isSame) {
-        // The removal made on the deleted slide is saved into the slide that
-        // opens next, because the form that holds it stays open on equal text.
-        it.failing(
-          'keeps both files in the slide that opens next',
-          keepsBothFiles,
-        );
-      } else {
-        it('keeps both files in the slide that opens next', keepsBothFiles);
-      }
+      });
     },
   );
 
@@ -727,18 +713,9 @@ describe('deleting work while a removed download file waits for its autosave', (
         nextFiles = fileNames('lab', 'start');
       });
 
-      const keepsBothFiles = () =>
+      it('keeps both files in the lesson that opens next', () => {
         expect(nextFiles).toEqual(['Worksheet', 'Answers']);
-      if (isSame) {
-        // The removal made in the deleted lesson is saved into the lesson that
-        // opens next, because the form that holds it stays open on equal text.
-        it.failing(
-          'keeps both files in the lesson that opens next',
-          keepsBothFiles,
-        );
-      } else {
-        it('keeps both files in the lesson that opens next', keepsBothFiles);
-      }
+      });
     },
   );
 });
