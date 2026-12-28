@@ -38,7 +38,10 @@ export interface GitFacts
   branch?: string;
   tracking?: string;
   trackingRef?: string;
+  /** Set when a pull reads another address, which tells nothing about a push. */
   separatePushRemote?: boolean;
+  /** Where a push goes, without credentials. Missing when that is not clear. */
+  pushAddress?: string;
 }
 
 export function unreadGitFacts(reason: string): GitFacts {
@@ -117,10 +120,32 @@ async function tip({ git, ...repo }: Project, ref: string) {
   }
 }
 
+/** Every push goes to this remote, whatever the Git settings of a project name. */
+const pushRemote = 'origin';
+
+/** The address that Git takes for a push. It can hold credentials. */
+async function readPushAddress({
+  git,
+  ...repo
+}: Project): Promise<string | undefined> {
+  const setting = (name: string) =>
+    git.getConfig({ ...repo, path: 'remote.' + pushRemote + '.' + name });
+  return (await setting('pushurl')) || (await setting('url'));
+}
+
+/** Gives nothing when a credential cannot be told from the rest of the address. */
+function withoutCredentials(address = '') {
+  const parts = /^([a-z][a-z\d+.-]*:\/\/)?(?:[^/@?#]*@)?([^@?#]+)$/i.exec(
+    address,
+  );
+  return parts ? (parts[1] ?? '') + parts[2] : undefined;
+}
+
 /** Reads only local Git data. The time of a check is not the time of a fetch. */
 export async function readGitFacts(project: Project): Promise<GitFacts> {
   const { git, ...repo } = project;
   const facts = unreadGitFacts('The current branch could not be read.');
+  let hasPushAddress = false;
   const branch = await git
     .currentBranch({ ...repo, fullname: true })
     .catch(() => undefined);
@@ -137,22 +162,23 @@ export async function readGitFacts(project: Project): Promise<GitFacts> {
       const setting = (path: string): Promise<unknown> =>
         git.getConfig({ ...repo, path });
       const prefix = 'branch.' + facts.branch;
-      const fetchRemote = (await setting(prefix + '.remote')) || 'origin';
-      // Use the same destination and precedence as Git push.
-      const destination =
-        (await setting(prefix + '.pushRemote')) ||
-        (await setting('remote.pushDefault')) ||
-        fetchRemote;
-      if (!remotes.some(({ remote, url }) => remote === destination && url))
+      const destination = remotes.find(({ remote }) => remote === pushRemote);
+      if (destination && !destination.url)
         throw new Error('The push destination could not be determined.');
-      facts.remote = known(true);
-      facts.separatePushRemote = destination !== fetchRemote;
+      const fetchRemote = (await setting(prefix + '.remote')) || pushRemote;
       const merge = await setting(prefix + '.merge');
       const target =
         typeof merge === 'string'
           ? merge.replace(/^refs\/heads\//, '')
           : facts.branch;
-      facts.trackingRef = 'refs/remotes/' + destination + '/' + target;
+      const address = await readPushAddress(project);
+      hasPushAddress = address !== destination?.url;
+      facts.pushAddress = withoutCredentials(address);
+      facts.separatePushRemote = fetchRemote !== pushRemote || hasPushAddress;
+      if (destination)
+        facts.trackingRef = 'refs/remotes/' + pushRemote + '/' + target;
+      // A project can pull from a remote of another name without having this one.
+      facts.remote = known(true);
     }
   } catch {
     facts.remote = unknown('The remote settings could not be read.');
@@ -172,8 +198,17 @@ export async function readGitFacts(project: Project): Promise<GitFacts> {
       facts.unpushed = facts.remote;
     } else if (!facts.remote.value) {
       facts.unpushed = difference(local, []);
+    } else if (!facts.trackingRef) {
+      facts.unpushed = unknown(
+        `A push goes to the remote "${pushRemote}", which this project does not have.`,
+      );
+    } else if (hasPushAddress) {
+      // A fetch from the other address writes the same tracking ref as a push.
+      facts.unpushed = unknown(
+        `The remote "${pushRemote}" has a separate address for a push.`,
+        'noPushConfirmed',
+      );
     } else {
-      if (!facts.trackingRef) throw new Error('Missing tracking branch.');
       const tracking = await tip(project, facts.trackingRef);
       if (!tracking) {
         facts.unpushed = unknown(
@@ -201,6 +236,8 @@ export async function readGitFacts(project: Project): Promise<GitFacts> {
 export interface PushReceipt {
   oid: string;
   trackingSaved: boolean;
+  /** Where the push went, in the form of the push address of the facts. */
+  address?: string;
 }
 
 const removed = '[removed]';
@@ -260,12 +297,15 @@ export function pushRefusal(result?: Partial<Git.PushResult>) {
  * If that local write fails, the server has still accepted the commit.
  */
 export async function pushBranch(
-  { git, fs, dir, gitdir }: Project,
+  project: Project,
   options: Pick<
     Parameters<typeof Git.push>[0],
     'http' | 'onAuth' | 'force' | 'cache'
   >,
 ): Promise<PushReceipt> {
+  const { git, fs, dir, gitdir } = project;
+  const url = await readPushAddress(project);
+  const address = withoutCredentials(url);
   let oid = '';
   let writingTracking = false;
   const promises = new Proxy(fs.promises, {
@@ -289,6 +329,8 @@ export async function pushBranch(
   try {
     await git.push({
       ...options,
+      remote: pushRemote,
+      url,
       fs: { promises },
       dir,
       gitdir,
@@ -297,9 +339,9 @@ export async function pushBranch(
         return true;
       },
     });
-    return { oid, trackingSaved: true };
+    return { oid, trackingSaved: true, address };
   } catch (error) {
-    if (writingTracking && oid) return { oid, trackingSaved: false };
+    if (writingTracking && oid) return { oid, trackingSaved: false, address };
     throw error;
   }
 }

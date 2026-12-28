@@ -35,6 +35,8 @@ function mockStub(name: string) {
 }
 
 jest.mock('@mdxeditor/editor', () => ({
+  // The block is not in the editor's own content here.
+  $isDirectiveNode: () => false,
   rootEditor$: 'rootEditor',
   // The block is outside a slide editor, so its forms have no field.
   useCellValue: (cell: unknown) =>

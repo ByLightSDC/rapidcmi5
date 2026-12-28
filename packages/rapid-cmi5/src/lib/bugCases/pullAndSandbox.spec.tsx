@@ -8,7 +8,11 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
-import type { CourseAU, CourseData } from '@rapid-cmi5/cmi5-build-common';
+import {
+  type CourseAU,
+  type CourseData,
+  parseCourseDataYaml,
+} from '@rapid-cmi5/cmi5-build-common';
 import { ThemeProvider } from '@mui/material';
 import {
   commonAppReducer,
@@ -302,6 +306,8 @@ beforeEach(() => {
     writable: true,
   });
   volume = new LinkVolume();
+  volume.mkdirSync('/localFileSystem');
+  volume.mkdirSync('/inBrowser');
   fs = createNewFsInstance(false);
   fs.fs = createFsFromVolume(volume);
   operations = new GitOperations(fs);
@@ -1350,11 +1356,6 @@ describe.each([
 
   it.each([
     ['is damaged', () => 'blocks: ['],
-    ['has no id', (file: string) => file.replace(/^courseId: .*$/m, '')],
-    [
-      'has an id without a value',
-      (file: string) => file.replace(/^courseId: .*$/m, 'courseId:'),
-    ],
     [
       'has a number as its id',
       (file: string) => file.replace(/^courseId: .*$/m, 'courseId: 1234'),
@@ -1386,6 +1387,46 @@ describe.each([
       await run(() => git.handleUpdateFile('course/RC5.yaml', courseFile));
       await run(() => git.handleLoadCourse('course'));
       expect(openSlide().content).toBe(incomingText);
+    },
+  );
+
+  it.each([
+    ['has no id', ''],
+    ['has an id without a value', 'courseId:'],
+    ['has an empty id', "courseId: ''"],
+    ['has an id of spaces', "courseId: '  '"],
+  ])(
+    'opens a pulled course that %s, and the first save gives it one',
+    async (_name, idLine) => {
+      const savedId = () =>
+        parseCourseDataYaml(String(readProjectFile('course/RC5.yaml')))
+          .courseId;
+      const incomingFile = String(readProjectFile('course/RC5.yaml')).replace(
+        `courseId: ${savedId()}`,
+        idLine,
+      );
+      expect(incomingFile).not.toBe(readProjectFile('course/RC5.yaml'));
+      commitRemote(slides[0], incomingText);
+      commitRemote('course/RC5.yaml', incomingFile);
+
+      expect(await pull()).toBeNull();
+      expect(editor().closedMessage).toBeUndefined();
+      expect(openSlide().content).toBe(incomingText);
+      expect(readProjectFile('course/RC5.yaml')).toBe(incomingFile);
+
+      const save = async (content: string) => {
+        const position = editor().currentSlideIndex;
+        await run(() =>
+          store.dispatch(saveSlideContent({ position, content })),
+        );
+        expect(await failureOf(() => lessons.saveCourseFile())).toBeNull();
+        expect(readProjectFile(slides[0])).toBe(content);
+      };
+      await save('first text');
+      const id = savedId();
+      expect(id).toMatch(/^\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+      await save('second text');
+      expect(savedId()).toBe(id);
     },
   );
 
@@ -3015,6 +3056,71 @@ describe('what the Git view says about the remote', () => {
     expect(git.readProjectFacts().pushed).toMatchObject({ kind: 'unknown' });
   });
 
+  it('does not take a pull as contact with a separate push address', async () => {
+    await cloneProject();
+    await openProject();
+    expect(await pull()).toBeNull();
+    expect(git.readProjectFacts().pushed).toMatchObject({ value: true });
+
+    await isomorphicGit.setConfig({
+      ...repo(),
+      path: 'remote.origin.pushurl',
+      value: 'https://fixture.test/review.git',
+    });
+    const expectUnknown = () => {
+      expect(git.readProjectFacts()).toMatchObject({
+        unpushed: { kind: 'unknown' },
+        pushed: { kind: 'unknown' },
+      });
+      expect(screen.queryByText(/Couldn't check Git status/)).toBeNull();
+      expect(pushButton()).toHaveProperty('disabled', false);
+    };
+    await run(() => git.handleReadStatus());
+    expectUnknown();
+    expect(await pull()).toBeNull();
+    expectUnknown();
+  });
+
+  it.each([
+    ['another address', 'https://fixture.test/other.git', null],
+    ['an unclear address', 'https://fixture.test/review.git?to=other', null],
+    ['a user name', 'https://author@fixture.test/review.git', 0],
+  ])(
+    'keeps a push as proof only for its own address: %s',
+    async (_name, value, count) => {
+      const setPushAddress = (address: string) =>
+        isomorphicGit.setConfig({
+          ...repo(),
+          path: 'remote.origin.pushurl',
+          value: address,
+        });
+      remoteGit('config', 'receive.denyCurrentBranch', 'ignore');
+      const before = remoteGit('rev-parse', 'work');
+      await cloneProject();
+      await setPushAddress('https://fixture.test/review.git');
+      await commitOwn(slide, ownText);
+      await openProject();
+      expect(await push()).toBeNull();
+      expect(remoteGit('rev-parse', 'work')).toBe(await branchTip());
+      expect(git.unpushedCommits).toBe(0);
+
+      // The address that a pull reads never got the commit.
+      remoteGit('update-ref', 'refs/heads/work', before);
+      await setPushAddress(value);
+      const expectCount = () => {
+        expect(git.unpushedCommits).toBe(count);
+        expect(git.readProjectFacts().pushed.kind).toBe(
+          count === null ? 'unknown' : 'known',
+        );
+        expect(pushButton()).toHaveProperty('disabled', count === 0);
+      };
+      await run(() => git.handleReadStatus());
+      expectCount();
+      expect(await pull()).toBeNull();
+      expectCount();
+    },
+  );
+
   it('keeps the time of a fetch whose commits were not taken over', async () => {
     await cloneProject();
     await commitOwn(slide, ownText);
@@ -3031,6 +3137,58 @@ describe('what the Git view says about the remote', () => {
     expect(pushed.kind === 'known' && pushed.at).toBeGreaterThanOrEqual(before);
   });
 });
+
+it('keeps a folder in the way of the sandbox and names it', async () => {
+  jest.spyOn(BrowserStore, 'open').mockResolvedValue(projectsOn(() => fs.fs));
+  volume.mkdirSync('/inBrowser/Sandbox');
+  volume.writeFileSync('/inBrowser/Sandbox/lesson.md', 'Original');
+  const before = volume.toJSON();
+  openEditor();
+  expect(await failureOf(() => git.openSandbox())).toMatchObject({
+    message: expect.stringContaining('"Sandbox"'),
+  });
+  expect(volume.toJSON()).toEqual(before);
+});
+
+// An older version could leave its setup folder behind when it was stopped.
+const leftGitData = {
+  '.rapid-git/.gitignore': '*\n',
+  '.rapid-git/HEAD': 'ref: refs/heads/old\n',
+};
+it.each([
+  ['an empty one', {}],
+  ['one with only Git data', leftGitData],
+  ['one with half a course', { ...leftGitData, 'sandbox/RC5.yaml': 'Half' }],
+])(
+  'makes the sandbox beside a left setup folder: %s',
+  async (_which, content) => {
+    jest.spyOn(BrowserStore, 'open').mockResolvedValue(projectsOn(() => fs.fs));
+    const setup = '/inBrowser/.sandbox-setup';
+    volume.mkdirSync(setup);
+    volume.fromJSON(content, setup);
+    const left = volume.toJSON(setup);
+    openEditor();
+
+    await run(() => git.openSandbox());
+
+    const sandbox = {
+      repoName: sandBoxName,
+      fileSystemType: fsType.inBrowser,
+    };
+    const sandboxDir = getRepoPath(sandbox);
+    expect(await operations.getCurrentGitBranch(sandbox)).toBe('main');
+    expect(
+      volume.readFileSync(`${sandboxDir}/sandbox/RC5.yaml`, 'utf8'),
+    ).toContain('https://sandbox');
+    expect(volume.toJSON(setup)).toEqual(left);
+
+    volume.writeFileSync(`${sandboxDir}/notes.md`, 'My text');
+    await run(() => git.openSandbox());
+    expect(volume.readFileSync(`${sandboxDir}/notes.md`, 'utf8')).toBe(
+      'My text',
+    );
+  },
+);
 
 describe('a new sandbox', () => {
   const sandbox = { repoName: sandBoxName, fileSystemType: fsType.inBrowser };

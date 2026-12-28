@@ -7,7 +7,10 @@ import SaveIcon from '@mui/icons-material/Save';
 
 import { useContext } from 'react';
 import { GitContext } from '../../../../state/session/GitContext';
-import { isDisplayDirty } from '../../../../state/store/courseBuilderReducer';
+import {
+  isDisplayDirty,
+  isFirstSaveNeeded,
+} from '../../../../state/store/courseBuilderReducer';
 import { useRC5Prompts } from '../../../../state/dialogs/useRC5Prompts';
 import { RC5Context } from '../../../../state/course/RC5Context';
 import { MessageType } from '../../../../state/dialogs/CourseBuilderTypes';
@@ -22,13 +25,15 @@ import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
 export const SaveSlideButton = () => {
   const { isGitLoaded } = useContext(GitContext);
   const isDirty = useSelector(isDisplayDirty);
+  const needsFirstSave = useSelector(isFirstSaveNeeded);
+  const canSave = isDirty || needsFirstSave;
   const { promptSaveCourseFile } = useRC5Prompts();
   const { saveSlide } = useContext(RC5Context);
   const theme = useTheme();
   return isGitLoaded ? (
     <MUIButtonWithTooltip
       className={isDirty ? 'blink-animation' : undefined}
-      disabled={!isDirty}
+      disabled={!canSave}
       sx={{
         boxShadow: isDirty ? '0 0 0 3px rgba(234, 147, 16, .50)' : undefined,
       }}
@@ -44,7 +49,7 @@ export const SaveSlideButton = () => {
       <SaveIcon
         color="inherit"
         style={{
-          fill: !isDirty
+          fill: !canSave
             ? theme.palette.action.disabled
             : theme.palette.primary.main,
         }}

@@ -8,6 +8,7 @@ import {
 } from '@testing-library/react';
 import { createTheme, ThemeProvider } from '@mui/material';
 import { configureStore } from '@reduxjs/toolkit';
+import { createFsFromVolume, Volume } from 'memfs';
 
 import { Provider } from 'react-redux';
 
@@ -17,12 +18,15 @@ import {
   runUpload,
 } from '../../../../../services/course/exclusiveSave';
 import { filesChangingMessage } from '../../../../../services/course/messages';
+import { createNewFsInstance } from '../../../../../services/storage/gitFsInstance';
 import { hasUnsavedText } from '../../../../../services/storage/unsavedText';
 import { GitContext } from '../../../../../state/session/GitContext';
 import courseBuilder, {
   setIsChangingFiles,
 } from '../../../../../state/store/courseBuilderReducer';
 import repoManager, {
+  fsType,
+  recalculateFileTree,
   setFileContent,
   setSelectedFile,
 } from '../../../../../state/store/repoManagerReducer';
@@ -93,6 +97,8 @@ const openFile = async () => {
 };
 const saveButton = () => screen.getByRole('button', { name: 'Save' });
 
+afterEach(() => jest.restoreAllMocks());
+
 it('does not count the text that a pull brings as unsaved', async () => {
   const store = await openFile();
 
@@ -157,3 +163,45 @@ it('does not count a text as unsaved once the file holds it', async () => {
   });
   expect(field).toHaveProperty('value', 'Remote');
 });
+
+it.each([
+  ['has its old text', 'First'],
+  ['holds a part of the new text', 'Ty'],
+  ['is gone', null],
+])(
+  'keeps the unsaved text in a refresh after a failed save when the file %s',
+  async (_state, left) => {
+    const repo = { repoName: 'repo', fileSystemType: fsType.inBrowser };
+    const path = '/inBrowser/repo/course/slide.md';
+    const volume = Volume.fromJSON({ [path]: 'First' });
+    const fs = createNewFsInstance(false);
+    fs.fs = createFsFromVolume(volume);
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    jest.spyOn(fs.fs.promises, 'writeFile').mockImplementation(async () => {
+      if (left === null) volume.unlinkSync(path);
+      else volume.writeFileSync(path, left);
+      throw new Error('The disk is full.');
+    });
+    save.mockImplementationOnce(() =>
+      fs.updateFile(repo, 'course/slide.md', 'Typed'),
+    );
+    const store = await openFile();
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: 'Typed' },
+    });
+    fireEvent.click(saveButton());
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'The disk is full.',
+    );
+    fireEvent.click(screen.getByText('Cancel'));
+
+    await act(() => store.dispatch(recalculateFileTree(repo)).unwrap());
+
+    expect(
+      store.getState().repoManager.fileState.directoryTree.map(({ id }) => id),
+    ).toContain('course');
+    expect(screen.getByRole('textbox')).toHaveProperty('value', 'Typed');
+    expect(hasUnsavedText()).toBe(true);
+    expect(saveButton()).toHaveProperty('disabled', false);
+  },
+);

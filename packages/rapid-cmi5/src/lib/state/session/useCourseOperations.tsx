@@ -758,7 +758,7 @@ export const useCourseOperations = (
     assertCourseCanBeReplaced();
     if (isDisplayDirty(store.getState())) {
       throw new AuthorError(
-        'Copy your file text, then choose Discard when returning to Designer. Save or discard your slide changes before pasting the text back into Project Files.',
+        'Copy your file text, then choose Discard when returning to the Visual Designer. Save or discard your slide changes before pasting the text back into Course Files.',
       );
     }
     return runExclusiveSave(async () => {
