@@ -846,7 +846,8 @@ describe('the project files of the app', () => {
       const name = path.relative(dir, lock).split(path.sep).join('/');
       const { message } = (await run([change])).errors[0] ?? {};
       expect(message).toContain(`an interrupted save left its lock, ${name}.`);
-      expect(message).toContain('delete that file and try again.');
+      expect(message).toContain('Wait for Git to finish and try again.');
+      expect(message).not.toMatch(/delet|remov|reset/i);
       expect(fs.readFileSync(lock)).toEqual(bytes);
       // The author has checked that no other program uses Git here.
       fs.unlinkSync(lock);

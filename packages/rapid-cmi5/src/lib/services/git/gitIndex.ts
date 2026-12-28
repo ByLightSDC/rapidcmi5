@@ -7,11 +7,11 @@ import type * as Git from 'isomorphic-git';
 /** Why the desktop app left the Git data as it was, with the words for the author. */
 export const gitRefusals = {
   gitHeld:
-    'Another Git program is working on this project, or an interrupted save left its lock, {file}. Wait for Git to finish and try again. If the lock is still there, close every program that uses Git in this project, delete that file and try again.',
+    'Another Git program is working on this project, or an interrupted save left its lock, {file}. Wait for Git to finish and try again.',
   indexBusy:
     'Git could not update its list of changes. Another program may have it open. Close it there and try again.',
   indexDamaged:
-    'Git cannot read its list of staged files, .git/index, so the list was left as it was. Your files are as you saved them. To repair the list, delete that file, run "git reset" in the folder of the project and stage your files again.',
+    'Git cannot read its list of staged files, so the list was left as it was. Your files are as you saved them, and you can still open them in Course Files.',
 } as const;
 
 export type GitRefusal = keyof typeof gitRefusals;

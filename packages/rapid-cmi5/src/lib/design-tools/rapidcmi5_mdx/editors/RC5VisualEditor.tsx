@@ -98,6 +98,7 @@ import {
   updateDirtyDisplay,
   updateTeamScenario,
   courseDataCache,
+  courseHiddenMessage,
   openSlide,
   openSlideMark,
 } from '../../../state/store/courseBuilderReducer';
@@ -123,6 +124,7 @@ import { ErrorBoundary } from './ErrorBoundary';
 import { linkDialogPlugin } from '../plugins/link-dialog';
 import { draggableBlockPlugin } from '../plugins/draggable-block';
 import { gutterClickPlugin } from '../plugins/gutter-click/GutterClickPlugin';
+import { slideFocusPlugin } from '../plugins/slide-focus/slideFocusPlugin';
 import { ScenarioContent } from '@rapid-cmi5/cmi5-build-common';
 
 /** Every edit of an author begins with one of these events. */
@@ -528,6 +530,7 @@ function SlideEditor() {
       rc5TablePlugin(),
       thematicBreakPlugin(),
       gutterClickPlugin(),
+      slideFocusPlugin(),
       headingsPlugin({ topOffset: 112 }),
     ];
 
@@ -650,6 +653,7 @@ function SlideEditor() {
         hasUnsavedField: () => slideFieldsRef.current?.hasUnsaved() ?? false,
         markPendingEdit,
         cancelPendingEdit,
+        hasEdit: () => editedTextRef.current !== null,
         takeLostEdit: () => {
           const editedText = editedTextRef.current;
           editedTextRef.current = null;
@@ -942,9 +946,10 @@ function SlideEditor() {
  */
 function RC5VisualEditor() {
   const { currentCourse } = useContext(GitContext);
+  const hiddenMessage = useSelector(courseHiddenMessage);
   const editorHeight = useEditorHeight();
 
-  if (currentCourse) return <SlideEditor />;
+  if (currentCourse && !hiddenMessage) return <SlideEditor />;
   return (
     <Box
       sx={{
@@ -962,7 +967,7 @@ function RC5VisualEditor() {
           letterSpacing: '0.02em',
         }}
       >
-        Please create or open a course to begin editing
+        {hiddenMessage ?? 'Please create or open a course to begin editing'}
       </Typography>
     </Box>
   );

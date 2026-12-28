@@ -1,14 +1,15 @@
-import { useContext } from 'react';
+import { type ReactNode, useContext } from 'react';
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
   waitFor,
 } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
-import type { CourseData } from '@rapid-cmi5/cmi5-build-common';
-import { commonAppReducer } from '@rapid-cmi5/ui';
+import type { CourseAU, CourseData } from '@rapid-cmi5/cmi5-build-common';
+import { commonAppReducer, commonAppTransReducer } from '@rapid-cmi5/ui';
 import { NotificationsProvider } from '@toolpad/core';
 import * as isomorphicGit from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
@@ -24,7 +25,10 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import { Provider } from 'react-redux';
+import YAML from 'yaml';
 
 import {
   getFailedMergePath,
@@ -33,27 +37,45 @@ import {
 import { pullFailure } from '../services/git/pullMessages';
 import { getRepoPath, GitOperations } from '../services/git/gitOperations';
 import RC5GitEditor from '../design-tools/rapidcmi5_mdx/editors/RC5GitEditor';
+import RC5VisualEditor from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor';
+import { AuthorError } from '../services/course/authorError';
 import {
+  courseConflictsMessage,
+  courseUncheckedMessage,
+  courseRemovedMessage,
+  courseUnreadableMessage,
+  filesChangingMessage,
   pullRunningMessage,
   sandBoxName,
   saveRunningMessage,
+  slideGoneMessage,
+  unsavedTextMessage,
 } from '../services/course/messages';
 import { createNewCourseFS } from '../services/course/useCourseOperationsUtils';
 import { BrowserStore } from '../services/storage/browserStore';
 import { GitFS } from '../services/storage/fileSystem';
+import { StalledReadError } from '../services/storage/folderStore';
 import { createNewFsInstance } from '../services/storage/gitFsInstance';
 import { projectsOn } from '../services/storage/test/browserProjects';
 import { GitContext, GitContextProvider } from '../state/session/GitContext';
 import { ElectronEventsBridge } from '../app/ElectronEventBridge';
 import PullForm from '../design-tools/course-builder/modals/git/PullForm';
-import { RC5ContextProvider } from '../state/course/RC5Context';
+import { RC5Context, RC5ContextProvider } from '../state/course/RC5Context';
 import { gitPullModalId } from '../state/dialogs/constants';
 import { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
 import courseBuilder, {
   changeViewMode,
+  navigateSlide,
   saveSlideContent,
+  updateDirtyDisplay,
 } from '../state/store/courseBuilderReducer';
 import repoManager, { fsType } from '../state/store/repoManagerReducer';
+import {
+  courseNotReadMessage,
+  otherCourseOpenMessage,
+  unfinishedSaveMessage,
+} from '../state/session/constants';
+import { registerUnsavedText } from '../services/storage/unsavedText';
 
 jest.mock('../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
@@ -62,9 +84,9 @@ jest.mock('../state/session/usePublishActions', () => ({
 // The author works in the real session on a folder in memory. The remote is a
 // real Git repository behind the editor's own network calls.
 
-const project = { repoName: 'course', fileSystemType: fsType.localFileSystem };
-const dir = getRepoPath(project);
-const gitdir = getGitDirectory(dir);
+let project = { repoName: 'course', fileSystemType: fsType.localFileSystem };
+let dir = getRepoPath(project);
+let gitdir = getGitDirectory(dir);
 const author = { name: 'Author', email: 'author@example.com' };
 const remoteUrl = 'https://fixture.test/course.git';
 const slide = 'slide.md';
@@ -212,27 +234,35 @@ const pull = (allowConflicts = false) =>
     git.handlePull({ repoUsername: '', repoPassword: '', allowConflicts }),
   );
 
-const openEditor = () => {
+const openEditor = (inEditor: ReactNode = null) => {
   const store = configureStore({
-    reducer: { commonApp: commonAppReducer, courseBuilder, repoManager },
+    reducer: {
+      commonApp: commonAppReducer,
+      commonAppTrans: commonAppTransReducer,
+      courseBuilder,
+      repoManager,
+    },
     middleware: (getDefault) => getDefault({ serializableCheck: false }),
   });
   render(
     <Provider store={store}>
-      <GitContextProvider>
-        <>
-          <Probe />
-          <RC5GitEditor />
-        </>
-      </GitContextProvider>
+      <NotificationsProvider>
+        <GitContextProvider>
+          <>
+            <Probe />
+            <RC5GitEditor />
+            {inEditor}
+          </>
+        </GitContextProvider>
+      </NotificationsProvider>
     </Provider>,
   );
   return store;
 };
 
-const openProject = async () => {
+const openProject = async (inEditor: ReactNode = null) => {
   jest.spyOn(fs, 'openLocalRepo').mockResolvedValue(project);
-  store = openEditor();
+  store = openEditor(inEditor);
   await run(() => git.openLocalRepo());
 };
 
@@ -341,6 +371,18 @@ describe('pulling into a cloned project', () => {
     beforeEach(async () => {
       linkRemote('other.md');
       commitRemote('other.md', 'The other text');
+      // The link always looks just written, so Git compares its text and never
+      // only its times. Otherwise this depends on the millisecond.
+      const { promises } = fs.fs;
+      const { lstat } = promises;
+      jest
+        .spyOn(promises, 'lstat')
+        .mockImplementation(async (...args: Parameters<typeof lstat>) => {
+          const stats = await Reflect.apply(lstat, promises, args);
+          if (String(args[0]) === `${dir}/link.md`)
+            stats.mtimeMs = stats.ctimeMs = Date.now();
+          return stats;
+        });
       await openProject();
       expect(await pull()).toBeNull();
       await commitOwn(slide, ownText);
@@ -349,7 +391,9 @@ describe('pulling into a cloned project', () => {
     it('opens a merge with a conflict and leaves the link and its file', async () => {
       const tip = commitRemote(slide, 'The text of the remote');
 
-      await pull(true);
+      expect(await pull(true)).toMatchObject({
+        message: expect.stringContaining('merge conflicts will be displayed'),
+      });
 
       expect(await linkedFile()).toBe('other.md');
       expect(readProjectFile('other.md')).toBe('The other text');
@@ -365,7 +409,7 @@ describe('pulling into a cloned project', () => {
       const before = [await branchTip(), readIndex()];
 
       expect(await pull(true)).toMatchObject({
-        message: expect.stringContaining('Nothing was pulled'),
+        message: expect.stringContaining('The app cannot combine'),
       });
 
       expect(await linkedFile()).toBe('other.md');
@@ -487,9 +531,8 @@ describe('pulling into a cloned project', () => {
     const originalEvents = window.electronEvents;
     afterEach(() => (window.electronEvents = originalEvents));
 
-    it('refuses the save of the assistant, and keeps the course as unsaved', async () => {
+    it('refuses the save of the assistant, and shows the text of the remote', async () => {
       const tip = commitRemote(courseSlide, incomingText);
-      const unsaved = store.getState().courseBuilder;
       const saveAsAssistant = openAssistant();
       let answer: unknown = 'not started';
       beforeWriting(incomingText, async () => {
@@ -506,12 +549,10 @@ describe('pulling into a cloned project', () => {
       ]);
       expect(await branchTip()).toBe(tip);
       expect(readProjectFile(courseSlide)).toBe(incomingText);
-      const { courseData, courseOperations } = store.getState().courseBuilder;
-      expect(courseData.blocks[0].aus[0].slides[0].content).toBe(ownText);
-      expect(courseOperations).toEqual(unsaved.courseOperations);
-      expect(Object.keys(courseOperations)).not.toHaveLength(0);
+      const { courseData } = store.getState().courseBuilder;
+      expect(courseData.blocks[0].aus[0].slides[0].content).toBe(incomingText);
       expect(await failureOf(saveCourse)).toBeNull();
-      expect(readProjectFile(courseSlide)).toBe(ownText);
+      expect(readProjectFile(courseSlide)).toBe(incomingText);
     });
 
     it('stores a save while the remote does not answer, and keeps it', async () => {
@@ -624,7 +665,7 @@ describe('pulling into a cloned project', () => {
     ];
 
     it.each(ends)(
-      'saves again after a pull that %s',
+      'saves on top of the files after a pull that %s',
       async (_end, end, result) => {
         commitRemote(courseSlide, incomingText);
 
@@ -632,8 +673,18 @@ describe('pulling into a cloned project', () => {
         if (result === null) expect(outcome).toBeNull();
         else expect(outcome).toMatchObject(result as object);
 
-        expect(await failureOf(saveCourse)).toBeNull();
-        expect(readProjectFile(courseSlide)).toBe(ownText);
+        const text = String(readProjectFile(courseSlide));
+        const isInConflict = text.includes('<<<<<<<');
+        const content = `${text} and more`;
+        await run(() =>
+          store.dispatch(saveSlideContent({ position: 0, content })),
+        );
+        expect(await failureOf(saveCourse)).toEqual(
+          isInConflict ? new AuthorError(otherCourseOpenMessage) : null,
+        );
+        expect(readProjectFile(courseSlide)).toBe(
+          isInConflict ? text : content,
+        );
       },
     );
 
@@ -938,6 +989,1076 @@ describe('pulling into a cloned project', () => {
         message: expect.stringContaining('merge conflicts will be displayed'),
       });
     });
+  });
+});
+
+describe.each([
+  ['a picked folder', fsType.localFileSystem],
+  ['the browser', fsType.inBrowser],
+])('changing the files of the open course in %s', (_place, fileSystemType) => {
+  const pickedFolder = project;
+  const useProject = (used: typeof project) => {
+    project = used;
+    dir = getRepoPath(project);
+    gitdir = getGitDirectory(dir);
+  };
+  afterAll(() => useProject(pickedFolder));
+  const incomingText = 'The text of the remote';
+  const added = ' and more of the author';
+  let slides: string[];
+  let lessons: React.ContextType<typeof RC5Context>;
+
+  /** Shows what else of the editor a case looks at. */
+  const Editor = () => {
+    lessons = useContext(RC5Context);
+    return null;
+  };
+  const openCourseProject = async () => {
+    const inEditor = (
+      <RC5ContextProvider>
+        <Editor />
+        <ElectronEventsBridge />
+      </RC5ContextProvider>
+    );
+    if (fileSystemType === fsType.localFileSystem) {
+      return openProject(inEditor);
+    }
+    jest.spyOn(BrowserStore, 'open').mockResolvedValue(projectsOn(() => fs.fs));
+    store = openEditor(inEditor);
+    await run(() => git.openSandbox());
+  };
+  const selected = () =>
+    store.getState().repoManager.fileState.selectedCourse?.basePath;
+
+  const editor = () => store.getState().courseBuilder;
+  const openSlide = () => {
+    const { courseData, currentBlockIndex, currentAuIndex, currentSlideIndex } =
+      editor();
+    return courseData.blocks[currentBlockIndex].aus[currentAuIndex].slides[
+      currentSlideIndex
+    ];
+  };
+  /** Types at the end of the slide on screen and saves, as an author does. */
+  const editAndSave = async () => {
+    const content = `${openSlide().content}${added}`;
+    const position = editor().currentSlideIndex;
+    await run(() => store.dispatch(saveSlideContent({ position, content })));
+    return failureOf(() => git.syncCurrentCourseWithGit(editor().courseData));
+  };
+  const retitle = (title: string) =>
+    String(readProjectFile('course/RC5.yaml')).replace(
+      'courseTitle: Course',
+      `courseTitle: ${title}`,
+    );
+
+  /** Gives the course file of the project with a change to its lessons. */
+  const outline = (change: (lessons: CourseAU[]) => void) => {
+    const course: CourseData = YAML.parse(
+      String(readProjectFile('course/RC5.yaml')),
+    );
+    change(course.blocks[0].aus);
+    return YAML.stringify(course);
+  };
+  /** Runs work once, just after a file with this text was read from disk. */
+  const afterReading = (
+    file: string,
+    text: string,
+    work: () => Promise<unknown>,
+  ) => {
+    const { promises } = fs.fs;
+    const { readFile } = promises;
+    let isDone = false;
+    jest
+      .spyOn(promises, 'readFile')
+      .mockImplementation(async (...args: Parameters<typeof readFile>) => {
+        const data = await Reflect.apply(readFile, promises, args);
+        if (isDone || String(args[0]) !== `${dir}/${file}`) return data;
+        if (String(readProjectFile(file)) !== text) return data;
+        isDone = true;
+        await work();
+        return data;
+      });
+    return () => isDone;
+  };
+  /** Fails each write of a file, as a disk with an error does. */
+  const failWritesOf = (path: string) => {
+    const { promises } = fs.fs;
+    const { writeFile } = promises;
+    return jest
+      .spyOn(promises, 'writeFile')
+      .mockImplementation((...args: Parameters<typeof writeFile>) =>
+        String(args[0]) === path
+          ? Promise.reject(new Error('The disk failed.'))
+          : Reflect.apply(writeFile, promises, args),
+      );
+  };
+  /**
+   * Fails the reads of a file or folder once this holds, as a disk with an
+   * error does. Returns what ends that.
+   */
+  const failReadsOf = (
+    path: string,
+    method: 'readFile' | 'readdir' = 'readFile',
+    isFailing = () => true,
+    error = new Error('The disk failed.'),
+  ) => {
+    const { promises } = fs.fs;
+    const read = promises[method];
+    const failing = jest
+      .spyOn(promises, method)
+      .mockImplementation((...args: Parameters<typeof read>) =>
+        String(args[0]) === path && isFailing()
+          ? Promise.reject(error)
+          : Reflect.apply(read, promises, args),
+      );
+    return () => failing.mockRestore();
+  };
+  const openSecondSlide = () => run(() => store.dispatch(navigateSlide(1)));
+
+  const makeCourse = async (courseTitle: string) => {
+    const makeSlide = (slideTitle: string, content: string) => ({
+      slideTitle,
+      filepath: '',
+      content,
+    });
+    const course: CourseData = {
+      courseTitle,
+      courseId: 'https://example.com/course',
+      blocks: [
+        {
+          blockName: 'course',
+          aus: [
+            {
+              auName: 'Lesson',
+              dirPath: '',
+              slides: [makeSlide('One', 'First'), makeSlide('Two', 'Second')],
+            },
+            {
+              auName: 'Next',
+              dirPath: '',
+              slides: [makeSlide('Three', 'Third'), makeSlide('Four', 'Last')],
+            },
+          ],
+        },
+      ],
+    };
+    await createNewCourseFS({ course, r: project, fsInstance: fs });
+    const files = course.blocks[0].aus.flatMap((au) =>
+      au.slides.map(({ filepath }) => filepath),
+    );
+    for (const file of files) {
+      mkdirSync(dirname(join(remote, file)), { recursive: true });
+      writeFileSync(join(remote, file), `${readProjectFile(file)}`);
+      await fs.deleteFile(project, file);
+    }
+    const courseFile = `${courseTitle.toLowerCase()}/RC5.yaml`;
+    commitRemote(courseFile, `${readProjectFile(courseFile)}`);
+    await fs.deleteFile(project, courseFile);
+    return files;
+  };
+
+  beforeEach(async () => {
+    useProject({ repoName: sandBoxName, fileSystemType });
+    await operations.cloneRepo(
+      project.repoName,
+      project.fileSystemType,
+      remoteUrl,
+      'work',
+      '',
+      '',
+      false,
+    );
+    await operations.setGitConfig(project, {
+      authorName: author.name,
+      authorEmail: author.email,
+      remoteRepoUrl: '',
+    });
+    slides = await makeCourse('Course');
+    await makeCourse('Other');
+    await openCourseProject();
+    expect(await pull()).toBeNull();
+    await run(() => store.dispatch(changeViewMode(ViewModeEnum.Designer)));
+    await run(() => git.handleLoadCourse('course'));
+  });
+
+  it('keeps the text and the title of the remote in a save after a pull', async () => {
+    commitRemote(slides[0], incomingText);
+    commitRemote('course/RC5.yaml', retitle('Remote title'));
+
+    expect(await pull()).toBeNull();
+    expect(await editAndSave()).toBeNull();
+
+    expect(readProjectFile(slides[0])).toBe(`${incomingText}${added}`);
+    expect(readProjectFile('course/RC5.yaml')).toContain('Remote title');
+  });
+
+  it('leaves the conflicts of a pull alone in a save', async () => {
+    commitRemote(slides[0], incomingText);
+    await run(() => commitOwn(slides[0], ownText));
+
+    expect(await pull(true)).not.toBeNull();
+    expect(readProjectFile(slides[0])).toContain('<<<<<<<');
+    const conflicts = readProjectFile(slides[0]);
+    await editAndSave();
+
+    expect(readProjectFile(slides[0])).toBe(conflicts);
+  });
+
+  it('starts the slide editor again, so an undo brings nothing back', async () => {
+    commitRemote(slides[0], incomingText);
+    const before = lessons.editorRevision;
+
+    expect(await pull()).toBeNull();
+
+    expect(openSlide().content).toBe(incomingText);
+    expect(lessons.editorRevision).not.toBe(before);
+  });
+
+  it('puts the text of the remote in the editor in every view', async () => {
+    await run(() => store.dispatch(changeViewMode(ViewModeEnum.GitEditor)));
+    commitRemote(slides[0], incomingText);
+
+    expect(await pull()).toBeNull();
+    await run(() => store.dispatch(changeViewMode(ViewModeEnum.Designer)));
+
+    expect(openSlide().content).toBe(incomingText);
+  });
+
+  it('shows the new text of the file that is open in Course Files', async () => {
+    await run(() => git.handleNavToFile(slides[0]));
+    commitRemote(slides[0], incomingText);
+
+    expect(await pull()).toBeNull();
+
+    expect(store.getState().repoManager.fileState.fileContent).toBe(
+      incomingText,
+    );
+  });
+
+  it('stays on the open slide when the remote moves it', async () => {
+    await openSecondSlide();
+    commitRemote(slides[1], incomingText);
+    commitRemote(
+      'course/RC5.yaml',
+      outline((lessons) => {
+        lessons[0].slides.reverse();
+        lessons.reverse();
+      }),
+    );
+
+    expect(await pull()).toBeNull();
+
+    expect(openSlide()).toMatchObject({
+      filepath: slides[1],
+      content: incomingText,
+    });
+    expect(await editAndSave()).toBeNull();
+    expect(readProjectFile(slides[1])).toBe(`${incomingText}${added}`);
+    expect(readProjectFile(slides[0])).toBe('First');
+  });
+
+  it('opens the first slide of the lesson when the open slide is gone', async () => {
+    await openSecondSlide();
+    commitRemote(
+      'course/RC5.yaml',
+      outline((lessons) => lessons[0].slides.pop()),
+    );
+
+    expect(await pull()).toBeNull();
+
+    expect(openSlide().filepath).toBe(slides[0]);
+    expect(await screen.findByText(slideGoneMessage)).toBeTruthy();
+  });
+
+  it('opens the first lesson when the open lesson is gone', async () => {
+    await openSecondSlide();
+    commitRemote(
+      'course/RC5.yaml',
+      outline((lessons) => lessons.shift()),
+    );
+
+    expect(await pull()).toBeNull();
+
+    expect(openSlide().filepath).toBe(slides[2]);
+    expect(await screen.findByText(slideGoneMessage)).toBeTruthy();
+  });
+
+  it('opens another course when the open course is gone', async () => {
+    [...slides, 'course/RC5.yaml'].forEach((file) => commitRemote(file, null));
+
+    expect(await pull()).toBeNull();
+
+    expect(selected()).toBe('other');
+    expect(
+      await screen.findByText(courseRemovedMessage('course', 'other')),
+    ).toBeTruthy();
+    expect(await editAndSave()).toBeNull();
+    expect(readProjectFile(slides[0].replace('course/', 'other/'))).toBe(
+      `First${added}`,
+    );
+    expect(volume.existsSync(`${dir}/${slides[0]}`)).toBe(false);
+  });
+
+  it('counts a pull as done and closes the course when it cannot be read', async () => {
+    const courseFile = String(readProjectFile('course/RC5.yaml'));
+    commitRemote(slides[0], incomingText);
+    const tip = commitRemote('course/RC5.yaml', 'blocks: [');
+
+    expect(await pull()).toBeNull();
+
+    expect(await branchTip()).toBe(tip);
+    expect(editor().closedMessage).toBe(courseUnreadableMessage('course'));
+    expect(
+      await screen.findByText(courseUnreadableMessage('course')),
+    ).toBeTruthy();
+    expect(
+      await failureOf(() => git.syncCurrentCourseWithGit(editor().courseData)),
+    ).toEqual(new AuthorError(otherCourseOpenMessage));
+    expect(readProjectFile(slides[0])).toBe(incomingText);
+
+    // The author corrects the file and chooses the course again.
+    await run(() => git.handleUpdateFile('course/RC5.yaml', courseFile));
+    await run(() => git.handleLoadCourse('course'));
+    expect(openSlide().content).toBe(incomingText);
+  });
+
+  if (fileSystemType === fsType.localFileSystem) {
+    it('closes the course when the picked folder stalls during the reread', async () => {
+      const stale = editor().courseData;
+      commitRemote(slides[0], incomingText);
+      const stalled = new StalledReadError(slides[0]);
+      const resume = failReadsOf(
+        `${dir}/${slides[0]}`,
+        'readFile',
+        () => readProjectFile(slides[0]) === incomingText,
+        stalled,
+      );
+
+      await pull();
+      resume();
+
+      expect(editor().closedMessage).toContain(stalled.message);
+      expect(
+        await failureOf(() => git.syncCurrentCourseWithGit(stale)),
+      ).toEqual(new AuthorError(otherCourseOpenMessage));
+      expect(readProjectFile(slides[0])).toBe(incomingText);
+      await run(() => git.handleLoadCourse('course'));
+      expect(openSlide().content).toBe(incomingText);
+    });
+  }
+
+  it('closes the course when one of its files could not be read', async () => {
+    commitRemote(slides[0], incomingText);
+    const endFailing = failReadsOf(
+      `${dir}/${slides[0]}`,
+      'readFile',
+      () => readProjectFile(slides[0]) === incomingText,
+    );
+
+    await pull();
+    endFailing();
+
+    expect(editor().closedMessage).toBe(courseUnreadableMessage('course'));
+    expect(
+      await failureOf(() => git.syncCurrentCourseWithGit(editor().courseData)),
+    ).toEqual(new AuthorError(otherCourseOpenMessage));
+    expect(readProjectFile(slides[0])).toBe(incomingText);
+
+    await run(() => git.handleLoadCourse('course'));
+    expect(openSlide().content).toBe(incomingText);
+    expect(await editAndSave()).toBeNull();
+    expect(readProjectFile(slides[0])).toBe(`${incomingText}${added}`);
+  });
+
+  it.each([
+    [
+      'a file',
+      (): string => slides[0].replace('course/', 'other/'),
+      'readFile',
+    ],
+    ['the folder', (): string => 'other', 'readdir'],
+  ] as const)(
+    'keeps the open course when %s of the chosen one cannot be read',
+    async (_part, partOf, method) => {
+      const endFailing = failReadsOf(`${dir}/${partOf()}`, method);
+
+      expect(
+        await failureOf(async () => git.handleLoadCourse('other')),
+      ).toEqual(new AuthorError(courseNotReadMessage));
+      endFailing();
+
+      expect(selected()).toBe('course');
+      expect(openSlide()).toMatchObject({
+        filepath: slides[0],
+        content: 'First',
+      });
+    },
+  );
+
+  it('refuses a save while the course is read again', async () => {
+    commitRemote(slides[0], incomingText);
+    let refusal: unknown;
+    const stale = editor().courseData;
+    const isDone = afterReading(slides[0], incomingText, async () => {
+      refusal = await git
+        .syncCurrentCourseWithGit(stale)
+        .catch((error: unknown) => error);
+    });
+
+    expect(await pull()).toBeNull();
+
+    expect(isDone()).toBe(true);
+    expect(refusal).toEqual(new AuthorError(pullRunningMessage));
+    expect(readProjectFile(slides[0])).toBe(incomingText);
+  });
+
+  it('opens a course with its new text when a pull ran while it was read', async () => {
+    const file = slides[0].replace('course/', 'other/');
+    commitRemote(file, incomingText);
+    let failure: unknown = 'not started';
+    afterReading(file, 'First', async () => {
+      failure = await git
+        .handlePull({
+          repoUsername: '',
+          repoPassword: '',
+          allowConflicts: false,
+        })
+        .then(
+          () => null,
+          (error: unknown) => error,
+        );
+    });
+
+    await run(() => git.handleLoadCourse('other'));
+
+    expect(failure).toBeNull();
+    expect(selected()).toBe('other');
+    expect(openSlide()).toMatchObject({
+      filepath: file,
+      content: incomingText,
+    });
+  });
+
+  it('refuses a change in Course Files while a reset replaces the files', async () => {
+    const target = await branchTip();
+    await run(() => commitOwn(slides[0], ownText));
+    await run(() => git.handleLoadCourse('course'));
+    let refusal: unknown;
+    const isDone = afterReading(slides[0], 'First', async () => {
+      refusal = await git
+        .handleUpdateFile(slides[0], ownText)
+        .catch((error: unknown) => error);
+    });
+
+    expect(await failureOf(() => git.handleGitCommitReset(target))).toBeNull();
+
+    expect(isDone()).toBe(true);
+    expect(refusal).toEqual(new AuthorError(filesChangingMessage));
+    expect(readProjectFile(slides[0])).toBe('First');
+  });
+
+  describe('with text that is not saved', () => {
+    const typed = 'Typed by the author';
+    let isUnsaved: boolean;
+    let forget: () => void;
+    let before: string;
+
+    beforeEach(async () => {
+      isUnsaved = true;
+      forget = registerUnsavedText({
+        isUnsaved: () => isUnsaved,
+        texts: () => [{ name: slides[0], text: typed }],
+      });
+      before = await branchTip();
+      commitRemote(slides[0], incomingText);
+    });
+    afterEach(() => forget());
+
+    it('stops a pull before it asks the remote', async () => {
+      const answer = jest.fn(serveRemote);
+      Object.defineProperty(globalThis, 'fetch', {
+        value: answer,
+        configurable: true,
+      });
+
+      expect(await pull()).toEqual(new AuthorError(unsavedTextMessage));
+
+      expect(answer).not.toHaveBeenCalled();
+      expect(await branchTip()).toBe(before);
+    });
+
+    it('stops a pull when the author types before the remote answers', async () => {
+      isUnsaved = false;
+      Object.defineProperty(globalThis, 'fetch', {
+        value: (...args: Parameters<typeof serveRemote>) => {
+          isUnsaved = true;
+          return serveRemote(...args);
+        },
+        configurable: true,
+      });
+      const revision = lessons.editorRevision;
+
+      expect(await pull()).toEqual(new AuthorError(unsavedTextMessage));
+
+      expect(await branchTip()).toBe(before);
+      expect(readProjectFile(slides[0])).toBe('First');
+      expect(lessons.editorRevision).toBe(revision);
+    });
+
+    it('stops a reset', async () => {
+      await run(() => commitOwn(slides[0], ownText));
+
+      expect(await failureOf(() => git.handleGitCommitReset(before))).toEqual(
+        new AuthorError(unsavedTextMessage),
+      );
+
+      expect(readProjectFile(slides[0])).toBe(ownText);
+    });
+  });
+
+  describe('with text of the assistant that is not saved', () => {
+    const answer = 'Written by the assistant';
+
+    beforeEach(() =>
+      run(() => {
+        expect(lessons.saveMarkdownToCurrentSlide(answer)).toBe(true);
+      }),
+    );
+
+    it.each([
+      ['a pull', () => pull()],
+      ['a remove', () => failureOf(() => git.handleRemoveFile(slide))],
+    ])('stops %s, and saves the text after that', async (_action, act) => {
+      commitRemote('notes.md', incomingText);
+
+      expect(await act()).toEqual(new AuthorError(unsavedTextMessage));
+
+      expect(readProjectFile(slide)).toBe('The first text');
+      expect(openSlide().content).toBe(answer);
+      expect(
+        await failureOf(() =>
+          git.syncCurrentCourseWithGit(editor().courseData),
+        ),
+      ).toBeNull();
+      expect(readProjectFile(slides[0])).toBe(answer);
+      expect(editor().dirtyDisplay).toBe(0);
+    });
+  });
+
+  it('stops a pull for text typed before a save by the assistant', async () => {
+    commitRemote(slides[0], incomingText);
+    await run(() => {
+      lessons.addEditor({
+        current: { getMarkdown: () => ownText } as never,
+        hasEdit: () => true,
+      });
+      store.dispatch(updateDirtyDisplay({ reason: 'slide edited' }));
+    });
+
+    // The assistant saves without the text on the screen. The menu stores that
+    // text before it shows Version Control.
+    expect(await failureOf(() => lessons.saveCourseFile())).toBeNull();
+    expect(readProjectFile(slides[0])).toBe('First');
+    await run(() => {
+      expect(lessons.saveSlide()).toBe(true);
+    });
+    // A pull refuses changed files, so the author commits that save first.
+    await operations.gitStageFile(project, 'course/RC5.yaml');
+    await operations.gitCommit(project, 'Own', author.email, author.name);
+
+    const failure = await pull();
+    expect(openSlide().content).toBe(ownText);
+    expect(failure).toEqual(new AuthorError(unsavedTextMessage));
+    expect(readProjectFile(slides[0])).toBe('First');
+
+    expect(await failureOf(() => lessons.saveCourseFile())).toBeNull();
+    expect(readProjectFile(slides[0])).toBe(ownText);
+    expect(editor().dirtyDisplay).toBe(0);
+  });
+
+  it('hides the Designer and refuses the assistant during a pull', async () => {
+    commitRemote(slides[0], incomingText);
+    let refusal: unknown;
+    let shown: string | null = null;
+    const isDone = afterReading(slides[0], incomingText, async () => {
+      const page = document.createElement('div');
+      const root = createRoot(page);
+      // The pull runs inside act, which would show the page only after it.
+      flushSync(() =>
+        root.render(
+          <Provider store={store}>
+            <GitContext.Provider value={git}>
+              <RC5VisualEditor />
+            </GitContext.Provider>
+          </Provider>,
+        ),
+      );
+      shown = page.textContent;
+      root.unmount();
+      try {
+        lessons.saveMarkdownToCurrentSlide(ownText);
+      } catch (error) {
+        refusal = error;
+      }
+    });
+
+    expect(await pull()).toBeNull();
+
+    expect(isDone()).toBe(true);
+    expect(shown).toBe(filesChangingMessage);
+    expect(refusal).toEqual(new AuthorError(pullRunningMessage));
+    expect(openSlide().content).toBe(incomingText);
+  });
+
+  it('stops a pull while the last save is not finished', async () => {
+    commitRemote(slides[0], incomingText);
+    const failure = failWritesOf(`${dir}/course/RC5.yaml`);
+    expect(await editAndSave()).not.toBeNull();
+    failure.mockRestore();
+
+    // The browser takes back a failed save, so only the text is unsaved there.
+    expect(await pull()).toEqual(
+      new AuthorError(
+        fileSystemType === fsType.inBrowser
+          ? unsavedTextMessage
+          : unfinishedSaveMessage,
+      ),
+    );
+
+    expect(readProjectFile(slides[0])).toBe(`First${added}`);
+    expect(openSlide().content).toBe(`First${added}`);
+  });
+
+  describe.each([
+    ['a slide', () => slides[0], () => [ownText, incomingText]],
+    [
+      'the course file',
+      () => 'course/RC5.yaml',
+      () => [retitle('Own title'), retitle('Remote title')],
+    ],
+  ])('after a pull that left conflicts in %s', (_part, fileOf, textsOf) => {
+    let file: string;
+    let own: string;
+    let tip: string;
+    let conflicts: ReturnType<typeof readProjectFile>;
+    const message = courseConflictsMessage('course');
+
+    beforeEach(async () => {
+      file = fileOf();
+      const [ownVersion, remoteVersion] = textsOf();
+      own = ownVersion;
+      commitRemote(file, remoteVersion);
+      await run(() => commitOwn(file, own));
+      tip = await branchTip();
+      expect(await pull(true)).toBeInstanceOf(Error);
+      conflicts = readProjectFile(file);
+      expect(conflicts).toContain('<<<<<<<');
+    });
+
+    it('closes the course and says why', async () => {
+      expect(editor().closedMessage).toBe(message);
+      expect(await screen.findByText(message)).toBeTruthy();
+      expect(selected()).toBe('course');
+      expect(git.availableCourses).toContainEqual(
+        expect.objectContaining({ basePath: 'course' }),
+      );
+    });
+
+    it('refuses a save and leaves the conflicts', async () => {
+      expect(
+        await failureOf(() =>
+          git.syncCurrentCourseWithGit(editor().courseData),
+        ),
+      ).toEqual(new AuthorError(otherCourseOpenMessage));
+      expect(readProjectFile(file)).toBe(conflicts);
+    });
+
+    it('says why again when the author chooses the course', async () => {
+      expect(
+        await failureOf(async () => git.handleLoadCourse('course')),
+      ).toEqual(new AuthorError(message));
+      expect(editor().closedMessage).toBe(message);
+    });
+
+    it('opens another course that the author chooses', async () => {
+      await run(() => git.handleLoadCourse('other'));
+      expect(selected()).toBe('other');
+      expect(openSlide().content).toBe('First');
+      expect(editor().closedMessage).toBeUndefined();
+
+      expect(
+        await failureOf(async () => git.handleLoadCourse('course')),
+      ).toEqual(new AuthorError(message));
+      expect(selected()).toBe('other');
+      expect(openSlide().content).toBe('First');
+    });
+
+    it('keeps the course closed when the project is opened again', async () => {
+      cleanup();
+      await openCourseProject();
+      await run(() => store.dispatch(changeViewMode(ViewModeEnum.Designer)));
+
+      expect(
+        await failureOf(async () => git.handleLoadCourse('course')),
+      ).toEqual(new AuthorError(message));
+      await failureOf(() => git.syncCurrentCourseWithGit(editor().courseData));
+      expect(readProjectFile(file)).toBe(conflicts);
+    });
+
+    it('opens the course again after Merge Changes', async () => {
+      await run(() => git.handleUpdateFile(file, own));
+      await run(() => git.handleStageFile(file));
+      expect(editor().closedMessage).toBe(message);
+
+      expect(await failureOf(() => git.handleResolveMerge())).toBeNull();
+
+      expect(editor().closedMessage).toBeUndefined();
+      expect(await editAndSave()).toBeNull();
+      expect(readProjectFile(slides[0])).toBe(
+        `${file === slides[0] ? own : 'First'}${added}`,
+      );
+    });
+
+    it('opens the course again after the merge is left', async () => {
+      expect(await failureOf(() => git.handleGitCommitReset(tip))).toBeNull();
+
+      expect(editor().closedMessage).toBeUndefined();
+      expect(readProjectFile(file)).toBe(own);
+      expect(await editAndSave()).toBeNull();
+      expect(readProjectFile(slides[0])).toBe(
+        `${file === slides[0] ? own : 'First'}${added}`,
+      );
+    });
+  });
+
+  describe('after a pull that left conflicts in a slide that both sides added', () => {
+    const file = 'course/lesson/added.md';
+    const listed = () =>
+      git.modifiedFiles.filter(({ name }) => name === file).length;
+
+    beforeEach(async () => {
+      commitRemote(file, incomingText);
+      await run(() => commitOwn(file, ownText));
+      expect(await pull(true)).toBeInstanceOf(Error);
+      expect(readProjectFile(file)).toContain('<<<<<<<');
+    });
+
+    it.each([
+      ['their own version', ownText],
+      ['the version of the remote', incomingText],
+      ['both texts', `${ownText}\n${incomingText}`],
+    ])('lists it until the author has staged %s', async (_kept, text) => {
+      await run(() => git.handleUpdateFile(file, text));
+      expect(listed()).toBe(1);
+      expect(git.canStage).toBe(true);
+      await run(() => git.handleReadStatus());
+      expect(listed()).toBe(1);
+      expect(
+        await failureOf(async () => git.handleLoadCourse('course')),
+      ).toEqual(new AuthorError(courseConflictsMessage('course')));
+
+      expect(await failureOf(() => git.handleStageAll(true))).toBeNull();
+      expect(git.canStage).toBe(false);
+      expect(
+        await failureOf(async () => git.handleLoadCourse('course')),
+      ).toBeNull();
+      expect(await failureOf(() => git.handleResolveMerge())).toBeNull();
+
+      expect(await editAndSave()).toBeNull();
+      expect(readProjectFile(slides[0])).toBe(`First${added}`);
+      expect(readProjectFile(file)).toBe(text);
+    });
+
+    it('lists their own version until its row is staged', async () => {
+      await run(() => git.handleUpdateFile(file, ownText));
+      await run(() => git.handleStageFile(file));
+
+      expect(listed()).toBe(0);
+      await run(() => git.handleReadStatus());
+      expect(listed()).toBe(0);
+      expect(
+        await failureOf(async () => git.handleLoadCourse('course')),
+      ).toBeNull();
+    });
+  });
+
+  it('lists a slide with the text from before both changes until it is staged', async () => {
+    commitRemote(slides[0], incomingText);
+    await run(() => commitOwn(slides[0], ownText));
+    expect(await pull(true)).toBeInstanceOf(Error);
+
+    await run(() => git.handleUpdateFile(slides[0], 'First'));
+    expect(git.canStage).toBe(true);
+    await run(() => git.handleReadStatus());
+    expect(git.canStage).toBe(true);
+
+    expect(await failureOf(() => git.handleStageAll(true))).toBeNull();
+    expect(
+      await failureOf(async () => git.handleLoadCourse('course')),
+    ).toBeNull();
+  });
+
+  it('opens the course once the author deletes a file again that the remote changed', async () => {
+    const file = 'course/lesson/extra.md';
+    commitRemote(file, 'Base');
+    expect(await pull()).toBeNull();
+    commitRemote(file, incomingText);
+    await run(() => git.handleRemoveFile(file));
+    await run(() => git.handleStageAll(true));
+    await run(() =>
+      operations.gitCommit(project, 'Own', author.email, author.name),
+    );
+    expect(await pull(true)).toBeInstanceOf(Error);
+    expect(await failureOf(async () => git.handleLoadCourse('course'))).toEqual(
+      new AuthorError(courseConflictsMessage('course')),
+    );
+
+    expect(await failureOf(() => git.handleRemoveFile(file))).toBeNull();
+
+    expect(git.canStage).toBe(false);
+    expect(
+      await failureOf(async () => git.handleLoadCourse('course')),
+    ).toBeNull();
+    expect(await failureOf(() => git.handleResolveMerge())).toBeNull();
+    const { commit } = await isomorphicGit.readCommit({
+      ...repo(),
+      oid: await branchTip(),
+    });
+    expect(commit.parent).toHaveLength(2);
+    expect(
+      await isomorphicGit.listFiles({ ...repo(), ref: 'HEAD' }),
+    ).not.toContain(file);
+    expect(volume.existsSync(`${dir}/${file}`)).toBe(false);
+  });
+
+  it('opens a course with a link to a file that is not there', async () => {
+    volume.symlinkSync('missing.md', `${dir}/course/lesson/link.md`);
+
+    expect(
+      await failureOf(async () => git.handleLoadCourse('course')),
+    ).toBeNull();
+
+    expect(editor().closedMessage).toBeUndefined();
+    expect(await editAndSave()).toBeNull();
+    expect(readProjectFile(slides[0])).toBe(`First${added}`);
+  });
+
+  it.each([
+    ['is gone', false],
+    ['is gone for a moment', true],
+  ])(
+    'closes a course of which a listed slide %s when it is looked up',
+    async (_what, isBackAtOnce) => {
+      const path = `${dir}/${slides[1]}`;
+      const text = readProjectFile(slides[1]);
+      // Discovery reads the manifest before the course is read in full.
+      const manifest = 'course/RC5.yaml';
+      const discovered = afterReading(
+        manifest,
+        String(readProjectFile(manifest)),
+        async () => undefined,
+      );
+      const { promises } = fs.fs;
+      const { stat, lstat } = promises;
+      let removed = false;
+      const remove = jest
+        .spyOn(promises, 'stat')
+        .mockImplementation((...args: Parameters<typeof stat>) => {
+          if (!removed && discovered() && String(args[0]) === path) {
+            volume.rmSync(path);
+            removed = true;
+          }
+          return Reflect.apply(stat, promises, args);
+        });
+      const lookup = jest
+        .spyOn(promises, 'lstat')
+        .mockImplementation((...args: Parameters<typeof lstat>) => {
+          if (isBackAtOnce && String(args[0]) === path) {
+            volume.writeFileSync(path, text);
+          }
+          return Reflect.apply(lstat, promises, args);
+        });
+
+      expect(
+        await failureOf(async () => git.handleLoadCourse('course')),
+      ).toEqual(new AuthorError(courseUnreadableMessage('course')));
+
+      expect(editor().closedMessage).toBe(courseUnreadableMessage('course'));
+      expect(
+        await failureOf(() =>
+          git.syncCurrentCourseWithGit(editor().courseData),
+        ),
+      ).toBeInstanceOf(AuthorError);
+      lookup.mockRestore();
+      remove.mockRestore();
+      expect(removed).toBe(true);
+      expect(volume.existsSync(path)).toBe(isBackAtOnce);
+
+      volume.writeFileSync(path, text);
+      expect(
+        await failureOf(async () => git.handleLoadCourse('course')),
+      ).toBeNull();
+      expect(await editAndSave()).toBeNull();
+      expect(readProjectFile(slides[0])).toBe(`First${added}`);
+    },
+  );
+
+  describe('after a pull with conflicts of which the check fails', () => {
+    const message = courseUncheckedMessage('course', 'The disk failed');
+    let conflicts: ReturnType<typeof readProjectFile>;
+    const pullConflicts = async () => {
+      commitRemote(slides[0], incomingText);
+      await run(() => commitOwn(slides[0], ownText));
+      expect(await pull(true)).toBeInstanceOf(Error);
+      conflicts = readProjectFile(slides[0]);
+      expect(conflicts).toContain('<<<<<<<');
+    };
+
+    it.each(['MERGE_HEAD', 'index'])(
+      'keeps the course closed while %s cannot be read',
+      async (name) => {
+        let isPulled = false;
+        const endFailure = failReadsOf(
+          `${gitdir}/${name}`,
+          'readFile',
+          // The pull needs the index before it has written the conflicts.
+          () => {
+            isPulled ||= String(readProjectFile(slides[0])).includes('<<<<<<<');
+            return isPulled && volume.existsSync(`${gitdir}/MERGE_HEAD`);
+          },
+        );
+        await pullConflicts();
+
+        expect(editor().closedMessage).toBe(message);
+        expect(
+          await failureOf(() =>
+            git.syncCurrentCourseWithGit(editor().courseData),
+          ),
+        ).toEqual(new AuthorError(otherCourseOpenMessage));
+        expect(readProjectFile(slides[0])).toBe(conflicts);
+
+        expect(
+          await failureOf(async () => git.handleLoadCourse('course')),
+        ).toEqual(new AuthorError(message));
+        endFailure();
+        expect(
+          await failureOf(async () => git.handleLoadCourse('course')),
+        ).toEqual(new AuthorError(courseConflictsMessage('course')));
+      },
+    );
+
+    it('keeps the course closed when nothing notes the merge', async () => {
+      await pullConflicts();
+      volume.unlinkSync(`${gitdir}/MERGE_HEAD`);
+
+      const refusal = new AuthorError(courseConflictsMessage('course'));
+      expect(
+        await failureOf(async () => git.handleLoadCourse('course')),
+      ).toEqual(refusal);
+      cleanup();
+      await openCourseProject();
+      await run(() => store.dispatch(changeViewMode(ViewModeEnum.Designer)));
+      expect(editor().closedMessage).toBe(refusal.message);
+
+      await run(() => git.handleUpdateFile(slides[0], ownText));
+      await run(() => git.handleStageFile(slides[0]));
+      await run(() => git.handleLoadCourse('course'));
+      expect(await editAndSave()).toBeNull();
+      expect(readProjectFile(slides[0])).toBe(`${ownText}${added}`);
+    });
+  });
+
+  it('says why a course with a Git index that cannot be read is closed, and advises no repair', async () => {
+    const good = volume.readFileSync(`${gitdir}/index`);
+    volume.writeFileSync(`${gitdir}/index`, 'no index');
+
+    const refusal = await failureOf(async () => git.handleLoadCourse('course'));
+
+    expect(refusal).toBeInstanceOf(AuthorError);
+    const { message } = refusal as AuthorError;
+    expect(message).toBe(editor().closedMessage);
+    expect(message).toContain(
+      'The check changed no file. Its reason: Invalid dircache magic file number',
+    );
+    expect(message).toContain('in Course Files');
+    expect(message).toContain('in Version Control');
+    expect(message).not.toMatch(/delet|remov|reset|\.rapid-git|\/index/i);
+
+    volume.writeFileSync(`${gitdir}/index`, good);
+    expect(
+      await failureOf(async () => git.handleLoadCourse('course')),
+    ).toBeNull();
+    expect(await editAndSave()).toBeNull();
+    expect(readProjectFile(slides[0])).toBe(`First${added}`);
+  });
+
+  it('saves nothing over the files of a pull that could not note its merge', async () => {
+    commitRemote(slides[0], incomingText);
+    await run(() => commitOwn(slides[0], ownText));
+    const failure = failWritesOf(`${gitdir}/MERGE_HEAD`);
+    expect(await pull(true)).toBeInstanceOf(Error);
+    failure.mockRestore();
+    const pulled = readProjectFile(slides[0]);
+
+    expect(pulled).toContain('<<<<<<<');
+    expect(editor().closedMessage).toBe(courseConflictsMessage('course'));
+
+    expect(await editAndSave().catch((error: unknown) => error)).not.toBeNull();
+
+    expect(readProjectFile(slides[0])).toBe(pulled);
+  });
+
+  const actions: [string, string, () => Promise<unknown>][] = [
+    [
+      'a reset to a commit',
+      'First',
+      async () => {
+        const target = await branchTip();
+        await run(() => commitOwn(slides[0], ownText));
+        await run(() => git.handleLoadCourse('course'));
+        return failureOf(() => git.handleGitCommitReset(target));
+      },
+    ],
+    [
+      'a revert of the slide',
+      'First',
+      async () => {
+        await run(() => git.handleUpdateFile(slides[0], ownText));
+        await run(() => git.handleLoadCourse('course'));
+        return failureOf(async () => git.handleRevertFile(slides[0]));
+      },
+    ],
+    [
+      'applying a stash',
+      ownText,
+      async () => {
+        await run(() => git.handleUpdateFile(slides[0], ownText));
+        await run(() => git.handleGitStashChanges());
+        await run(() => git.handleLoadCourse('course'));
+        return failureOf(() => git.handleGitStashPopChanges());
+      },
+    ],
+  ];
+
+  it.each(actions)(
+    'keeps the result of %s in a save',
+    async (_action, text, act) => {
+      expect(await act()).toBeNull();
+      expect(readProjectFile(slides[0])).toBe(text);
+
+      expect(await editAndSave()).toBeNull();
+
+      expect(readProjectFile(slides[0])).toBe(`${text}${added}`);
+    },
+  );
+
+  it('does not write the text of a removed slide back in a save', async () => {
+    expect(await failureOf(() => git.handleRemoveFile(slides[0]))).toBeNull();
+    expect(volume.existsSync(`${dir}/${slides[0]}`)).toBe(false);
+
+    expect(await editAndSave()).toBeNull();
+
+    expect(readProjectFile(slides[0])).toBe(added);
   });
 });
 
