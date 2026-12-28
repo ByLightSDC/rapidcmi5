@@ -179,6 +179,12 @@ export class PickedFolders {
     return { store, mount, file: path.slice(mount.length) };
   }
 
+  /** Returns the folder reserved by the current creation. */
+  madeFolder(path: string) {
+    const { store, file } = this.find(normalize(path));
+    return store.madeFolder(file);
+  }
+
   /** Takes back a folder that was made here, without what others put in it. */
   removeMade(path: string): Promise<void> {
     const { store, file } = this.find(normalize(path));

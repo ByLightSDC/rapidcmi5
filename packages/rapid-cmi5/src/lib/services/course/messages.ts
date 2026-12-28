@@ -1,5 +1,8 @@
 export const sandBoxName = 'sandbox';
-/** The folder that holds the sandbox until all of it is there. */
+/**
+ * The folder in which older versions built the sandbox. One that was stopped
+ * can have left it behind, unfinished.
+ */
 export const sandBoxSetupName = '.sandbox-setup';
 export const courseNameInUseMessage =
   'This course name is already in use for this repository';
@@ -9,7 +12,9 @@ export const nameInProjectMessage = (name: string) =>
 export const projectNotListedMessage =
   'The project could not be read, so the course was not created. Try again.';
 export const repoNameInUseMessage =
-  'The directory name chosen is already in use.';
+  'The directory name chosen is already in use. If that folder holds a course without Git, create a project with another name, copy the course into it and open that project again.';
+export const sandboxBlockedMessage = (folder: string) =>
+  `The folder "${folder}" is in the way of the sandbox.`;
 export const courseDeletionRunningMessage =
   'A course is being deleted. Try again when this has finished.';
 export const saveRunningMessage =
