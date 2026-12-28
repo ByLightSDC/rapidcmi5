@@ -194,4 +194,38 @@ describe('the real slide', () => {
 
     await isFocused(main);
   });
+
+  it('hands its slide and its bar to the watcher of the end', async () => {
+    const roots: unknown[] = [];
+    const before = window.IntersectionObserver;
+    // Everything is in view here, so the slide itself becomes the edge for its end.
+    class SeeingObserver extends StillObserver {
+      constructor(
+        private readonly tell: (entries: { isIntersecting: boolean }[]) => void,
+        options?: IntersectionObserverInit,
+      ) {
+        super();
+        roots.push(options?.root);
+      }
+      override observe() {
+        queueMicrotask(() => this.tell([{ isIntersecting: true }]));
+        return undefined;
+      }
+    }
+    Object.defineProperty(window, 'IntersectionObserver', {
+      configurable: true,
+      writable: true,
+      value: SeeingObserver,
+    });
+    try {
+      close = fixture.openFramedLesson(container);
+      await screen.findByRole('main');
+      const slide = screen.getByTestId('player-slide-content');
+      await waitFor(() => expect(roots).toContain(slide), { timeout: 3000 });
+    } finally {
+      close?.();
+      close = undefined;
+      window.IntersectionObserver = before;
+    }
+  });
 });
