@@ -10,6 +10,7 @@ import {
   handleActivityScoring,
   handleSlideEngaged,
 } from '../utils/LmsStatementManager';
+import MenuLayout from '../components/Menu/MenuLayout';
 import RC5Player from '../components/player/RC5Player';
 import { useAuContent } from '../hooks/useAuContent';
 import { auJsonSel, setCourseAUProgress } from '../redux/auReducer';
@@ -147,9 +148,17 @@ export async function studyFirstSlide(answer?: string) {
   }
 }
 
+/** Changes the token that the lesson was opened with. */
+export function setToken(token: string) {
+  Object.assign(cmi5Instance, { getAuthToken: () => token });
+}
+
+export { MenuLayout };
+
 export function mount(
   container: HTMLElement,
   saved?: CourseAUProgress | 'pending' | 'test',
+  Page: () => JSX.Element | null = RC5Player,
 ) {
   store.dispatch(setActiveTab(0));
   function Lesson() {
@@ -189,7 +198,7 @@ export function mount(
           isTestMode: saved === 'test',
         }}
       >
-        <RC5Player />
+        <Page />
       </AuManagerContext.Provider>
     );
   }

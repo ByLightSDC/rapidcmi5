@@ -3,7 +3,7 @@ import { useCodeRunnerClient } from '../../contexts/ApiContext';
 import { languages } from './queryKeys';
 
 export function useCodeRunnerApi() {
-  const { enabled, client } = useCodeRunnerClient();
+  const { enabled, client, session } = useCodeRunnerClient();
 
   /**
    * Lists the languages and versions the Code Runner service supports.
@@ -13,7 +13,7 @@ export function useCodeRunnerApi() {
    */
   const getLanguages = () => {
     return client.listLanguages.useQuery({
-      queryKey: [languages],
+      queryKey: [languages, session],
       enabled,
     });
   };
