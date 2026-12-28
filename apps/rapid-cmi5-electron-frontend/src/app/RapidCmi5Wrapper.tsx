@@ -11,7 +11,7 @@ import {
   breadCrumbVisible,
   themeColor,
 } from '@rapid-cmi5/ui';
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { UserConfigContext } from './contexts/UserConfigContext';
 import { AuthContext } from './contexts/AuthContext';
@@ -63,29 +63,19 @@ export function RapidCmi5Wrapper() {
   const signInName: string = parsedUserToken?.['name']?.toLowerCase() ?? '';
   const signInEmail: string = parsedUserToken?.['email']?.toLowerCase() ?? '';
 
-  // A form or a creation that began before the sign-in changed or ended still
-  // holds the values from then, so each value of this session is remembered.
-  const signInNames = useRef(new Set<string>());
-  const signInEmails = useRef(new Set<string>());
-  useEffect(() => {
-    if (signInName) signInNames.current.add(signInName);
-    if (signInEmail) signInEmails.current.add(signInEmail);
-  }, [signInName, signInEmail]);
-
   const handleOverrideGlobalGitConfig = (
     config?: GitUserConfig,
     creds?: Credentials,
+    typedFields: (keyof GitUserConfig)[] = [],
   ) => {
     if (config) {
       // The general default outlives the sign-in, so it takes only what a
       // person typed and not what the sign-in filled in.
-      const isName =
-        !gitUser?.authorName && signInNames.current.has(config.authorName);
-      const isEmail =
-        !gitUser?.authorEmail && signInEmails.current.has(config.authorEmail);
+      const keep = (field: keyof GitUserConfig) =>
+        typedFields.includes(field) ? config[field] : (gitUser?.[field] ?? '');
       setGitUser({
-        authorName: isName ? '' : config.authorName,
-        authorEmail: isEmail ? '' : config.authorEmail,
+        authorName: keep('authorName'),
+        authorEmail: keep('authorEmail'),
       });
     }
     if (setGitCredentials && creds) {

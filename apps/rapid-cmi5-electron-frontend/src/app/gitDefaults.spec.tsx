@@ -154,8 +154,14 @@ async function startRenewal() {
   return { resolve, reject };
 }
 
-const createProject = (author: typeof stored) =>
-  act(() => mockPassed.handleOverrideGlobalGitConfig?.(author));
+type AuthorField = keyof typeof stored;
+const both: AuthorField[] = ['authorName', 'authorEmail'];
+
+/** Creates a project with the author of its form, of which some was typed. */
+const createProject = (author: typeof stored, typedFields: AuthorField[]) =>
+  act(() =>
+    mockPassed.handleOverrideGlobalGitConfig?.(author, undefined, typedFields),
+  );
 
 const nobody = { authorName: '', authorEmail: '' };
 
@@ -213,7 +219,7 @@ it('names the next person who signs in', async () => {
 });
 
 it('does not keep the name of the sign-in after a project was created with it', async () => {
-  createProject(ann);
+  createProject(ann, []);
   expectDefaults(ann, ann.authorEmail);
 
   await signOut();
@@ -223,7 +229,7 @@ it('does not keep the name of the sign-in after a project was created with it', 
 
 it('does not keep the name when the form was filled in before the sign-out', async () => {
   await signOut();
-  createProject(ann);
+  createProject(ann, []);
   expectDefaults(nobody);
   expect(stored).toEqual(nobody);
 });
@@ -232,28 +238,38 @@ it('does not keep an earlier name of the sign-in', async () => {
   // The creation began with the first name and ends after a renewal.
   answerSignIn = async () => tokenFor('Ann Married');
   await act(async () => session.login());
-  createProject(ann);
+  createProject(ann, []);
   await signOut();
   expectDefaults(nobody);
   expect(stored).toEqual(nobody);
 });
 
 it('keeps an author that was typed for a project', async () => {
-  createProject(typed);
+  createProject(typed, both);
   await signOut();
   expectDefaults(typed);
   expect(stored).toEqual(typed);
 });
 
+it('keeps a typed value that the sign-in had before', async () => {
+  answerSignIn = async () => tokenFor('New Author');
+  await act(async () => session.login());
+  await signOut();
+  const author = { ...typed, authorEmail: ann.authorEmail };
+  createProject(author, both);
+  expectDefaults(author);
+  expect(stored).toEqual(author);
+});
+
 it('keeps only the part of the author that was typed', async () => {
-  createProject({ ...ann, authorName: typed.authorName });
+  createProject({ ...ann, authorName: typed.authorName }, ['authorName']);
   await signOut();
   expectDefaults({ ...nobody, authorName: typed.authorName });
 });
 
 it('keeps a typed author that is the same as the sign-in', async () => {
-  createProject(typed);
-  createProject(ann);
+  createProject(typed, both);
+  createProject(ann, both);
   await signOut();
   expectDefaults(ann);
 });

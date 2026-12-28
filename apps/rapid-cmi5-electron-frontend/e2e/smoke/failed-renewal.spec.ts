@@ -387,6 +387,44 @@ test('an open form follows the sign-in until an author is typed', async ({
   );
 });
 
+test('an open form keeps a typed author that the sign-in proposes later', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showDirectoryPicker', {
+      value: () => navigator.storage.getDirectory(),
+    });
+  });
+  const state = await signInService(page);
+  await page.clock.install();
+  await page.goto('/');
+  await signIn(page);
+  const author = await openAuthorFields(page);
+  await page.getByTestId('field-repoDirName').fill('local-project');
+  await page.getByTestId('field-repoBranch').fill('main');
+  await author.email.fill('ben@example.com');
+
+  state.person = 'Ben Builder';
+  await endSignIn(page, state);
+  await expect(author.name).toHaveValue('ben builder');
+  state.answer = 'refuses';
+  await endSignIn(page, state);
+  await expect(author.name).toHaveValue('');
+  await expect(author.email).toHaveValue('ben@example.com');
+
+  await author.name.fill('Pen Name');
+  await button(page, 'Create').click();
+  await expect(page.getByRole('dialog')).toBeHidden({ timeout: 30_000 });
+  await expect
+    .poll(() => storedAuthor(page))
+    .toBe(
+      JSON.stringify({
+        authorName: 'Pen Name',
+        authorEmail: 'ben@example.com',
+      }),
+    );
+});
+
 test('a slow and incomplete first sign-in signs nobody in', async ({
   page,
 }) => {
