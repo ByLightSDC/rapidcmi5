@@ -3,6 +3,7 @@ export enum ViewModeEnum {
   CodeEditor = 'Code Editor',
   FormEditor = 'Form Editor',
   GitEditor = 'Git Editor',
+  Changes = 'Changes',
   RepoSelector = 'Repo Selector',
 }
 
@@ -23,6 +24,14 @@ export enum MessageType {
   changeCourseSettings = 'changeCourseSettings',
 }
 
+/** A slide in the outline of its course, as the author saw it. */
+export type SlidePlace = {
+  lessonPath: string;
+  slidePath: string;
+  /** The text of its file when the author chose it, unless a save came after. */
+  shownText?: string;
+};
+
 /**
  * @typedef {Object} Message
  * @property {string} type MessageType
@@ -33,6 +42,8 @@ export type Message = {
   type: string;
   meta?: {
     coursePath?: string;
+    /** The slide to show once the course is open. */
+    slide?: SlidePlace;
     message?: string;
     meta?: { destination?: ViewModeEnum };
   };

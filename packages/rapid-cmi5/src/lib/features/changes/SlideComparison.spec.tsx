@@ -446,6 +446,7 @@ it('reads Markdown pictures by the address the author wrote', async () => {
     '![Bird](./Assets/Images/vögel.png)',
     '![Bird](<./a b.png>)',
     '![Bird][photo]',
+    '![Bird](./Secrets/owl.png)',
     '![Bird](&#46;/&#46;&#46;/outside.png)',
     '[photo]: <./c d.png>',
   ].join('\n\n');
@@ -455,11 +456,12 @@ it('reads Markdown pictures by the address the author wrote', async () => {
       return read('Before', 'media/media/Assets/Images/pattern.png');
     }),
   );
-  await waitFor(() => expect(before().querySelectorAll('img')).toHaveLength(3));
+  await waitFor(() => expect(before().querySelectorAll('img')).toHaveLength(4));
   expect([...paths]).toEqual([
     'lesson/Assets/Images/vögel.png',
     'lesson/a b.png',
     'lesson/c d.png',
+    'lesson/Secrets/owl.png',
   ]);
   expect(before().textContent).toContain('Bird · ./../outside.png');
 });

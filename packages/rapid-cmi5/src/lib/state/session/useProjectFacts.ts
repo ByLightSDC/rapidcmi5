@@ -15,10 +15,14 @@ import {
   type RepoAccessObject,
 } from '../../services/storage/repository';
 
-const notChecked = unknown('This project has not been checked yet.');
+const notChecked = unknown(
+  'This project has not been checked yet.',
+  'notChecked',
+);
 const noSave = unknown('No save has been confirmed since opening the project.');
 const noContact = unknown(
   'The last contact with this remote branch is unknown.',
+  'notChecked',
 );
 
 export function emptyProjectFacts(): ProjectFacts {
@@ -26,7 +30,7 @@ export function emptyProjectFacts(): ProjectFacts {
     saved: noSave,
     unsaved: notChecked,
     pushed: noContact,
-    ...unreadGitFacts('The project has not been checked yet.'),
+    ...unreadGitFacts('The project has not been checked yet.', 'notChecked'),
   };
 }
 

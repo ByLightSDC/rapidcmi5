@@ -15,8 +15,11 @@ import {
 } from '../store/repoManagerReducer';
 import { failureReason } from '../../services/git/gitErrors';
 import {
-  openCourse,
+  changeViewMode,
+  handleCacheChange,
   isDisplayDirty,
+  openCourse,
+  rememberSlide,
   closeCourse,
   reopenCourse,
   markUnsafeToSave,
@@ -37,17 +40,21 @@ import {
 } from '../store/courseBuilderReducer';
 
 import { AppDispatch, RootState } from '../store/store';
-import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
+import { type SlidePlace, ViewModeEnum } from '../dialogs/CourseBuilderTypes';
 import { CourseData, RC5_FILENAME } from '@rapid-cmi5/cmi5-build-common';
 import { CreateCourseType } from '../dialogs/CourseBuilderApiTypes';
 import {
   deleteCourseFailMessage,
+  editsBeforeDiscardMessage,
+  editsBeforeSlideMessage,
   gitStatusNotReadMessage,
   gitStatusNotReadTitle,
   lastCourseMessage,
   courseNotReadMessage,
   noCourseToSaveMessage,
   otherCourseOpenMessage,
+  slideFileChangedMessage,
+  slideNotFoundMessage,
   unfinishedSaveMessage,
 } from './constants';
 import {
@@ -131,6 +138,28 @@ interface ClosedCourse {
   /** The same for a course that stays in the editor with the author's text. */
   unsafeMessage: string;
 }
+
+/** Why a course that could be read was not opened. */
+interface OpenRefusal {
+  status: 'refused';
+  reason: string;
+}
+
+/** The text without its line endings, which Git can store in another form. */
+const withoutLineEndings = (text: string) => text.replace(/\r\n/g, '\n');
+
+/**
+ * Tells whether a course got no edit between two states. A form can still copy
+ * the scenario of a slide to its lesson after the author confirmed a discard.
+ */
+const hasNoNewEdit = (before: CourseData, current: CourseData) => {
+  const copied = ['rangeosScenarioName', 'rangeosScenarioUUID'];
+  const edits = (course: CourseData) =>
+    JSON.stringify(course, (key, value: unknown) =>
+      copied.includes(key) ? undefined : value,
+    );
+  return before === current || edits(before) === edits(current);
+};
 
 const isCourseSource = (
   source: CourseSource | null,
@@ -282,6 +311,41 @@ export const useCourseOperations = (
   };
 
   /**
+   * Tells why a slide of a course that was just read cannot be shown. The read
+   * shows a lost file as an empty slide or as a file with a similar path, so its
+   * text has to be the one the author saw, and the file has to hold it still. After
+   * a save by the author only the file counts.
+   */
+  const whyNoSlide = useCallback(
+    async (
+      r: RepoAccessObject,
+      courseData: CourseData,
+      { lessonPath, slidePath, shownText }: SlidePlace,
+    ): Promise<string | undefined> => {
+      const slide = courseData.blocks
+        .flatMap(({ aus }) => aus)
+        .filter(({ dirPath }) => dirPath === lessonPath)
+        .flatMap(({ slides }) => slides)
+        .find(({ filepath }) => filepath === slidePath);
+      const file = join(getRepoPath(r), slidePath);
+      const isFile =
+        slide && (await statIfExists(fsInstance.fs, file))?.isFile();
+      const bytes =
+        isFile && (await gitOperator.readVersion(r, 'current', slidePath));
+      if (!bytes) return slideNotFoundMessage;
+      // The desktop app keeps the mark at the start of a file that a decoder
+      // leaves out.
+      const readText = String(slide.content ?? '').replace(/^\uFEFF/, '');
+      const isAsShown =
+        (shownText === undefined ||
+          withoutLineEndings(readText) === withoutLineEndings(shownText)) &&
+        readText === new TextDecoder().decode(bytes);
+      return isAsShown ? undefined : slideFileChangedMessage;
+    },
+    [fsInstance, gitOperator],
+  );
+
+  /**
    * Makes a course the newest choice. The result tells whether it still is, in
    * the project that is open now.
    */
@@ -300,6 +364,10 @@ export const useCourseOperations = (
    * course is a new choice, which a later choice replaces.
    * @param isAlwaysInEditor Puts the course in the editor in every view. The
    * project puts the selected course there itself outside of the designer.
+   * @param slide Is shown in the designer, which stays away until the course is
+   * there. The course is only opened when it still has the slide as it was shown.
+   * @param isDiscard Whether the author agreed to drop the edits there are now.
+   * An edit that comes during the read is newer, so the course then stays open.
    */
   const loadCourse = useCallback(
     async (
@@ -307,12 +375,19 @@ export const useCourseOperations = (
       r: RepoAccessObject,
       isWanted: () => boolean = chooseCourse(),
       isAlwaysInEditor = false,
-    ): Promise<CourseRead | { status: 'unwanted' }> => {
+      slide?: SlidePlace,
+      isDiscard = false,
+    ): Promise<CourseRead | OpenRefusal | { status: 'unwanted' }> => {
+      const before = store.getState().courseBuilder.courseData;
       const read = async () => {
         const courses = await findAllCourses({ r, fsInstance });
         // The list leaves out what could not be read, so the disk is asked.
         const course = isWanted() ? await readCourse(r, coursePath) : null;
-        return { courses, course };
+        const slideRefusal =
+          slide && course?.status === 'read'
+            ? await whyNoSlide(r, course.courseData, slide)
+            : undefined;
+        return { courses, course, slideRefusal };
       };
       // The course can stay in the editor after this, where every save of it
       // would write over files that nobody could look at.
@@ -323,42 +398,86 @@ export const useCourseOperations = (
         }
       };
       try {
-        return await readUnchanged(read, ({ courses, course }) => {
-          if (!course || !isWanted()) return { status: 'unwanted' };
-          dispatch(setCourseList(courses));
-          if (course.status !== 'read') {
-            debugLogError(`Could not open ${coursePath}: ${course.status}`);
-            refuseSaves(course.unsafeMessage);
+        return await readUnchanged(
+          read,
+          ({ courses, course, slideRefusal }) => {
+            if (!course || !isWanted()) return { status: 'unwanted' };
+            dispatch(setCourseList(courses));
+            if (course.status !== 'read') {
+              debugLogError(`Could not open ${coursePath}: ${course.status}`);
+              refuseSaves(course.unsafeMessage);
+              return course;
+            }
+
+            const { courseData } = course;
+            const current = store.getState().courseBuilder.courseData;
+            if (isDiscard && !hasNoNewEdit(before, current)) {
+              return { status: 'refused', reason: editsBeforeDiscardMessage };
+            }
+            if (slide) {
+              if (slideRefusal) {
+                return { status: 'refused', reason: slideRefusal };
+              }
+              // The author answered for the edits there were before this read. A
+              // save since then can be newer than what was read.
+              if (isDisplayDirty(store.getState()) || current !== before) {
+                return { status: 'refused', reason: editsBeforeSlideMessage };
+              }
+              const { lessonPath, slidePath } = slide;
+              dispatch(
+                rememberSlide({
+                  repo: r.repoName,
+                  course: coursePath,
+                  lessonPath,
+                  slidePath,
+                }),
+              );
+            }
+            const selection = { courseData, basePath: coursePath };
+            dispatch(selectCourse(selection));
+
+            if (
+              isAlwaysInEditor ||
+              slide ||
+              currentViewMode(store.getState()) === ViewModeEnum.Designer
+            ) {
+              openedCourse.current = selection;
+              dispatch(
+                openCourse({
+                  courseData,
+                  source: { repoPath: getRepoPath(r), basePath: coursePath },
+                }),
+              );
+              dispatch(setIsLessonMounted(false));
+              dispatch(updateDirtyDisplay({ counter: 0 }));
+            }
+            if (slide) {
+              dispatch(
+                handleCacheChange({
+                  currentRepo: r.repoName,
+                  currentCourse: coursePath,
+                }),
+              );
+              dispatch(changeViewMode(ViewModeEnum.Designer));
+            }
             return course;
-          }
-
-          const { courseData } = course;
-          const selection = { courseData, basePath: coursePath };
-          dispatch(selectCourse(selection));
-
-          if (
-            isAlwaysInEditor ||
-            currentViewMode(store.getState()) === ViewModeEnum.Designer
-          ) {
-            openedCourse.current = selection;
-            dispatch(
-              openCourse({
-                courseData,
-                source: { repoPath: getRepoPath(r), basePath: coursePath },
-              }),
-            );
-            dispatch(setIsLessonMounted(false));
-            dispatch(updateDirtyDisplay({ counter: 0 }));
-          }
-          return course;
-        });
+          },
+        );
       } catch (error) {
         if (!isWanted()) return { status: 'unwanted' };
         refuseSaves(unsafeToSaveMessages.unreadable(coursePath));
         throw Error(String(error));
       }
     },
-    [chooseCourse, dispatch, fsInstance, readCourse, readUnchanged, store],
+    [
+      chooseCourse,
+      dispatch,
+      fsInstance,
+      readCourse,
+      readUnchanged,
+      store,
+      whyNoSlide,
+    ],
   );
 
   /**
@@ -380,11 +499,15 @@ export const useCourseOperations = (
   /**
    * Opens the course that the author chose, or fails with the reason why it
    * stays closed. The open course stays when the author changed it since then.
+   * @param slide Is shown in the designer once the course is open.
+   * @param isSlideWanted Whether the author still waits for the slide.
    * @returns What the author has to know, or null.
    */
   const openChosenCourse = async (
     basePath: string,
     r: RepoAccessObject,
+    slide?: SlidePlace,
+    isSlideWanted = () => true,
   ): Promise<string | null> => {
     assertCourseCanBeReplaced();
     const isNewestChoice = chooseCourse();
@@ -396,15 +519,23 @@ export const useCourseOperations = (
         : 0;
     const editsBefore = countEdits();
     const isWanted = () => {
+      // The load itself says why an edit keeps the slide away.
+      if (slide) return isNewestChoice() && isSlideWanted();
       const edits = countEdits();
       return isNewestChoice() && (edits === 0 || edits === editsBefore);
     };
     // The course goes to the editor in every view. Otherwise the author could go
     // back to the old one and type there while the project reads this one again.
-    const course = await loadCourse(basePath, r, isWanted, true);
+    const course = await loadCourse(basePath, r, isWanted, true, slide);
     if (course.status === 'read') return null;
     if (course.status === 'unwanted') {
-      return isNewestChoice() ? courseKeptOpenMessage(basePath) : null;
+      return !slide && isNewestChoice()
+        ? courseKeptOpenMessage(basePath)
+        : null;
+    }
+    if (course.status === 'refused') throw new AuthorError(course.reason);
+    if (slide && course.status === 'removed') {
+      throw new AuthorError(slideNotFoundMessage);
     }
     const { selectedCourse } = store.getState().repoManager.fileState;
     if (selectedCourse?.basePath === basePath) {
@@ -436,12 +567,29 @@ export const useCourseOperations = (
     const { selectedCourse } = store.getState().repoManager.fileState;
     if (!selectedCourse) throw new AuthorError(noCourseToSaveMessage);
     const { basePath } = selectedCourse;
-    const { status } = await loadCourse(basePath, r).catch((error: unknown) => {
+    const { courseData: discarded } = store.getState().courseBuilder;
+    const assertNoNewEdit = () => {
+      const { courseData } = store.getState().courseBuilder;
+      if (!hasNoNewEdit(discarded, courseData)) {
+        throw new AuthorError(editsBeforeDiscardMessage);
+      }
+    };
+    // The edits have to leave the editor in every view, or a later save would
+    // still write them.
+    const { status } = await loadCourse(
+      basePath,
+      r,
+      undefined,
+      true,
+      undefined,
+      true,
+    ).catch((error: unknown) => {
       debugLogError(`Could not read ${basePath}: ${error}`);
       return { status: 'unreadable' };
     });
     if (status === 'read' || status === 'unwanted') return null;
-    if (canClose) return await rereadOpenCourse(r);
+    if (status === 'refused') throw new AuthorError(editsBeforeDiscardMessage);
+    if (canClose) return await rereadOpenCourse(r, assertNoNewEdit);
     throw new SavedCourseHiddenError(
       status === 'conflicts'
         ? discardConflictsMessage
@@ -663,6 +811,7 @@ export const useCourseOperations = (
    */
   const rereadOpenCourse = async (
     r: RepoAccessObject,
+    assertCanReplace: () => void = () => undefined,
   ): Promise<string | null> => {
     const isProjectOpen = () => {
       const { repoAccessObject: open } = store.getState().repoManager;
@@ -697,6 +846,7 @@ export const useCourseOperations = (
       if (!isProjectOpen()) return null;
       // A course that was being opened before the action can appear meanwhile.
       if (selected() !== selection) continue;
+      assertCanReplace();
 
       if (courses) dispatch(setCourseList(courses));
       if (!course) {

@@ -166,6 +166,42 @@ describe('staging status updates', () => {
     expect(result.current.canStash).toBe(false);
   });
 
+  it.each([
+    ['succeeds', async () => []],
+    ['fails', () => Promise.reject(new Error('Busy'))],
+  ])(
+    'reads once more for the calls that come during a read that %s',
+    async (_name, end) => {
+      let endFirst: () => void = () => undefined;
+      const held = new Promise<void>((resolve) => {
+        endFirst = resolve;
+      });
+      mockGitOperator.gitCommits.mockResolvedValue([]);
+      mockGitOperator.gitRepoStatus
+        .mockImplementationOnce(() => held.then(end))
+        .mockResolvedValueOnce([{ name: 'late.md', status: '*modified' }]);
+      const { result } = renderHook(() =>
+        useGitRepoStatus(repo, false, { isElectron: true } as GitFS),
+      );
+      const read = () => result.current.resolveGitRepoStatus(repo);
+
+      await act(async () => {
+        const first = read().catch(() => undefined);
+        // Both calls come after a change that the first read may have missed.
+        const later = [read(), read()];
+        endFirst();
+        await Promise.all([first, ...later]);
+      });
+
+      expect(mockGitOperator.gitRepoStatus).toHaveBeenCalledTimes(2);
+      expect(result.current.modifiedFiles).toEqual([
+        { name: 'late.md', status: '*modified' },
+      ]);
+      expect(result.current.isStatusStale).toBe(false);
+      expect(result.current.gettingRepoStatus).toBe(false);
+    },
+  );
+
   it('removes files no longer changed without dropping unrelated changes', async () => {
     const { result } = renderHook(() =>
       useGitRepoStatus(repo, false, {} as GitFS),

@@ -11,6 +11,7 @@ import {
 import { Buffer } from 'buffer';
 
 import { dirname, join } from 'path-browserify';
+import { nanoid } from '@reduxjs/toolkit';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 import {
   CourseData,
@@ -33,7 +34,7 @@ import {
   SlideChangedError,
   StagingNotConfirmedError,
 } from '../../services/git/gitErrors';
-import type { CommitPlace } from '../../services/git/commitRules';
+import type { CommitPlace, Reviewed } from '../../services/git/commitRules';
 import type { GitConfigType } from '../../services/git/types';
 import {
   holdTypedAccount,
@@ -46,7 +47,7 @@ import {
   remoteReadTimeout,
 } from '../../services/git/remoteTargets';
 
-import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
+import { type SlidePlace, ViewModeEnum } from '../dialogs/CourseBuilderTypes';
 import {
   debugLog,
   debugLogError,
@@ -59,6 +60,7 @@ import type { ModifiedFile } from '../../services/git/types';
 import { ReadCommitResult } from 'isomorphic-git';
 import { sandboxIntro } from '../../services/course/sandboxIntro';
 import type { ProjectFacts } from '../../services/git/projectFacts';
+import type { ProjectChanges } from '../../services/git/projectChanges';
 import { emptyProjectFacts } from './useProjectFacts';
 import { useGitRepoStatus } from './useGitRepoStatus';
 import { useGitOperations } from './useGitOperations';
@@ -128,6 +130,7 @@ import {
   currentViewMode,
   hasUnfinishedSave,
   setIsChangingFiles,
+  setOpeningSlide,
   setMatchedSlides,
 } from '../store/courseBuilderReducer';
 import {
@@ -141,11 +144,13 @@ import {
   setSelectedFile,
   setLastSelectedPath,
   addRepo,
+  countEndedAction,
   setCurrentBranch,
   setAllBranches,
   Course,
   setLoadingState,
   LoadingState,
+  currentRepoAccessObjectSel,
 } from '../store/repoManagerReducer';
 import { AppDispatch, RootState } from '../store/store';
 import { getFsInstance } from '../../services/storage/gitFsInstance';
@@ -179,12 +184,19 @@ interface IGitContext {
   noPushConfirmed: boolean;
   checkError: string | null;
   readProjectFacts: () => ProjectFacts;
+  /** Compares the project with its last commit, by course and lesson. */
+  readChanges: (
+    onCompared?: (count: number) => void,
+  ) => Promise<ProjectChanges>;
+  /** Reads a file of a commit, or of the project for the version 'current'. */
+  readVersion: (version: string, path: string) => Promise<Uint8Array | null>;
   currentGitConfig: GitConfigType;
   isElectron: boolean;
   handleChangeRepo: (repo: RepoAccessObject | string) => void;
   handleChangeFileSystem: (fsType: fsType) => void;
   handleChangeRepoName: (name: string) => void;
-  handleLoadCourse: (coursePath: string) => Promise<void>;
+  /** Opens a saved course, on this slide if there is one. */
+  handleLoadCourse: (coursePath: string, slide?: SlidePlace) => Promise<void>;
   handleDiscardChanges: (canClose: boolean) => Promise<void>;
   handlePathExists: (path: string) => Promise<boolean>;
   handleBlobImageFile: (
@@ -221,10 +233,13 @@ interface IGitContext {
   handleDeleteCourse: (courseName: string) => Promise<void>;
   /** The course that is being deleted now, or null. */
   deletingCourse: string | null;
-  /** A caller with its own notice passes a function for a status not read. */
+  /**
+   * Commits what is staged, or what the author has reviewed. A caller with its
+   * own notice passes a function for a status not read.
+   */
   handleCommit: (
     req: CreateCommitType,
-    from?: CommitPlace,
+    from?: CommitPlace | Reviewed,
     onStatusUnread?: () => void,
   ) => Promise<void>;
   handleCheckoutBranch: (branch: string) => Promise<void>;
@@ -340,6 +355,15 @@ const defaultGitContext: IGitContext = {
   noPushConfirmed: false,
   checkError: null,
   readProjectFacts: emptyProjectFacts,
+  readChanges: async () => ({
+    commit: null,
+    reviewed: { branch: null, commit: null, files: new Map() },
+    courses: [],
+    files: [],
+    problems: [],
+    hasAppData: false,
+  }),
+  readVersion: async () => null,
   currentGitConfig: {} as GitConfigType,
   gitRepoCommits: [],
   handlePathExists: async () => false,
@@ -512,10 +536,13 @@ export const GitContextProvider = (props: tProviderProps) => {
     setIsGitLoaded(false);
   });
 
+  // An action that fails can have changed a part of the project.
   const onOpenProject =
     <A extends unknown[], T>(action: (...args: A) => Promise<T>) =>
     (...args: A) =>
-      runProjectWork(repoAccessObject, () => action(...args));
+      runProjectWork(repoAccessObject, () => action(...args)).finally(() =>
+        dispatch(countEndedAction()),
+      );
 
   // A change in Project Files cannot run beside an action that replaces files.
   const inCourseFiles =
@@ -832,9 +859,26 @@ export const GitContextProvider = (props: tProviderProps) => {
     await deleteCourse(r, courseName, () => resolveDir(r, courseName));
   };
 
-  const handleLoadCourse = async (coursePath: string) => {
+  const handleLoadCourse = async (coursePath: string, slide?: SlidePlace) => {
     const r = getRepoAccess(repoAccessObject);
-    showNotice(await openChosenCourse(coursePath, r));
+    // A slide is only wanted until the author chooses something else.
+    const id = slide && nanoid();
+    dispatch(setOpeningSlide(id));
+    if (!slide) {
+      showNotice(await openChosenCourse(coursePath, r));
+      return;
+    }
+    const isWaiting = () => store.getState().courseBuilder.openingSlide === id;
+    const isWanted = () =>
+      isWaiting() && currentRepoAccessObjectSel(store.getState()) === r;
+    try {
+      showNotice(await openChosenCourse(coursePath, r, slide, isWanted));
+    } catch (error) {
+      if (isWanted()) throw error;
+      debugLogError(`Could not open a slide that is not wanted: ${error}`);
+    } finally {
+      if (isWaiting()) dispatch(setOpeningSlide(undefined));
+    }
   };
 
   const handleDiscardChanges = async (canClose: boolean) => {
@@ -1435,7 +1479,7 @@ export const GitContextProvider = (props: tProviderProps) => {
 
   const handleCommit = async (
     req: CreateCommitType,
-    from?: CommitPlace,
+    from?: CommitPlace | Reviewed,
     onStatusUnread = () =>
       displayToaster({
         message: statusNotReadAfterCommitMessage,
@@ -1444,7 +1488,7 @@ export const GitContextProvider = (props: tProviderProps) => {
   ) => {
     const r = getRepoAccess(repoAccessObject);
     try {
-      await commit(req, from);
+      showNotice(await commit(req, from));
     } catch (error) {
       if (error instanceof CommitRefusedError) await readStatusAfterRefusal(r);
       throw error;
@@ -1458,6 +1502,18 @@ export const GitContextProvider = (props: tProviderProps) => {
     }
     await resolvePushStatus(r);
   };
+
+  const readChanges = (onCompared?: (count: number) => void) =>
+    runProjectWork(repoAccessObject, async () =>
+      gitOperator.readChanges(getRepoAccess(repoAccessObject), onCompared),
+    );
+
+  // A comparison reads its pictures again when it gets another function.
+  const readVersion = useCallback(
+    async (version: string, path: string) =>
+      gitOperator.readVersion(getRepoAccess(repoAccessObject), version, path),
+    [gitOperator, repoAccessObject],
+  );
 
   const handleReadStatus = async () => {
     const r = getRepoAccess(repoAccessObject);
@@ -1702,6 +1758,8 @@ export const GitContextProvider = (props: tProviderProps) => {
         canPush,
         unpushedCommits,
         readProjectFacts,
+        readChanges,
+        readVersion,
         checkError,
         gitRepoCommits,
         handleGetUniqueFilePath,

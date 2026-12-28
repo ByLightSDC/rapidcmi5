@@ -182,7 +182,7 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
               ) : (
                 <ButtonMinorUi
                   disabled={!canCommit || !isFsLoaded}
-                  onClick={promptCommit}
+                  onClick={() => promptCommit()}
                   startIcon={<AddIcon />}
                 >
                   Commit Changes

@@ -5,9 +5,15 @@ export type Fact<T> =
   | {
       kind: 'unknown';
       reason: string;
-      /** Nothing here shows the remote branch, which may still hold a push. */
-      code?: 'noPushConfirmed';
+      code?: UnknownCode;
     };
+
+/**
+ * Why a fact is not known although no read failed. With noPushConfirmed,
+ * nothing here shows the remote branch, which may still hold a push. With
+ * notChecked, nobody asked yet.
+ */
+type UnknownCode = 'noPushConfirmed' | 'notChecked';
 
 export interface ProjectFacts {
   unsaved: Fact<boolean>;
@@ -24,10 +30,7 @@ export const known = <T>(value: T, at = Date.now()): Fact<T> => ({
   at,
 });
 
-export const unknown = (
-  reason: string,
-  code?: 'noPushConfirmed',
-): Fact<never> => ({
+export const unknown = (reason: string, code?: UnknownCode): Fact<never> => ({
   kind: 'unknown',
   reason,
   code,
@@ -44,8 +47,8 @@ export interface GitFacts
   pushAddress?: string;
 }
 
-export function unreadGitFacts(reason: string): GitFacts {
-  const missing = unknown(reason);
+export function unreadGitFacts(reason: string, code?: UnknownCode): GitFacts {
+  const missing = unknown(reason, code);
   return { committed: missing, remote: missing, unpushed: missing };
 }
 

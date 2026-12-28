@@ -11,6 +11,17 @@ export const noCourseToSaveMessage =
   'No course is open, so nothing was saved. Create or open a course first.';
 export const unfinishedSaveMessage =
   'The last save stopped part way, so the files on disk do not match the course yet. Save the course first.';
+export const slideNotFoundMessage =
+  'This slide is no longer in the course, so nothing was opened. Close this message to see the changes as they are now.';
+export const slideFileChangedMessage =
+  'The file of this slide changed after it was listed, so nothing was opened. Close this message to see the changes as they are now.';
+
+export const editsBeforeSlideMessage =
+  'The slide was not opened, because the open course changed while it was being read. Save or discard unsaved edits, then try again.';
+
+export const editsBeforeDiscardMessage =
+  'Nothing was discarded, because the open course changed while the saved one was being read. Choose Discard again to drop these changes too.';
+
 export const courseNotReadMessage =
   'The course could not be read from disk, so nothing was changed in the editor.';
 export const gitStatusNotReadTitle = 'Git Status Not Available';

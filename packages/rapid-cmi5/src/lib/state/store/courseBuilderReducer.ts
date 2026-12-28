@@ -52,6 +52,8 @@ export type CourseBuilderState = {
   courseRevision: number;
   // An action replaces files of the project, so no course can be edited
   isChangingFiles?: boolean;
+  /** The request to open a slide that the author still waits for. */
+  openingSlide?: string;
   courseOperations: Record<string, Operation>;
   // The slides that the author edited since the last save, also when the text
   // ended as it was. Their files belong to the next save.
@@ -282,6 +284,10 @@ export const courseBuilderSlice = createSlice({
     setIsChangingFiles: (state, action: PayloadAction<boolean>) => {
       state.isChangingFiles = action.payload;
     },
+    /** Takes a request to open a slide, or drops the one there is. */
+    setOpeningSlide: (state, action: PayloadAction<string | undefined>) => {
+      state.openingSlide = action.payload;
+    },
     /** Notes that an action has changed the files, for what was read before. */
     raiseCourseRevision: (state) => {
       state.courseRevision += 1;
@@ -466,6 +472,8 @@ export const courseBuilderSlice = createSlice({
     },
     changeViewMode(state, action: PayloadAction<ViewModeEnum>) {
       state.viewMode = action.payload;
+      // The author went on, so a slide that is still being read is not wanted.
+      state.openingSlide = undefined;
     },
     setGitViewCurrentTab: (state, action: PayloadAction<number>) => {
       state.gitViewCurrentTab = action.payload;
@@ -629,6 +637,22 @@ export const courseBuilderSlice = createSlice({
         ].currentBlockIndex = state.currentBlockIndex;
       }
     },
+    /** Makes a slide the place where its course opens next. */
+    rememberSlide: (
+      state,
+      {
+        payload: { repo, course, lessonPath, slidePath },
+      }: PayloadAction<
+        Record<'repo' | 'course' | 'lessonPath' | 'slidePath', string>
+      >,
+    ) => {
+      state.repoCache[repo] ??= { courses: {}, lastCourse: course };
+      state.repoCache[repo].courses[course] = {
+        currentBlockIndex: 0,
+        lastAuPath: lessonPath,
+        lastSlidePath: slidePath,
+      };
+    },
     handleRepoDeletion: (state, action: PayloadAction<string>) => {
       const deletedRepo = action.payload;
 
@@ -674,13 +698,18 @@ export const courseBuilderSlice = createSlice({
           lastCourse: currentCourse,
         };
 
-      if (state.repoCache[currentRepo].courses[currentCourse]) {
-        const auIndex = getAuIndexFromCache(state, currentRepo, currentCourse);
+      const lastPlace = state.repoCache[currentRepo].courses[currentCourse];
+      if (lastPlace) {
+        // The block that is open now can belong to another course.
+        const blockIndex = state.courseData.blocks.findIndex(({ aus }) =>
+          aus.some((au) => au?.dirPath === lastPlace.lastAuPath),
+        );
         state.repoCache[currentRepo].lastCourse = currentCourse;
-        if (auIndex !== -1) {
-          const blockIndex =
-            state.repoCache[currentRepo].courses[currentCourse]
-              .currentBlockIndex;
+        if (blockIndex !== -1) {
+          const auIndex = state.courseData.blocks[blockIndex].aus.findIndex(
+            (au) => au?.dirPath === lastPlace.lastAuPath,
+          );
+          lastPlace.currentBlockIndex = blockIndex;
 
           const slideIndex = getSlideIndexFromCache(
             state,
@@ -743,19 +772,6 @@ function deleteSlideOperation(filepath: string, state: CourseBuilderState) {
 }
 function addSlideOperation(filepath: string, state: CourseBuilderState) {
   state.courseOperations[filepath] = Operation.Add;
-}
-
-function getAuIndexFromCache(
-  state: CourseBuilderState,
-  repo: string,
-  course: string,
-): number {
-  const lastAuPath = state.repoCache[repo].courses[course].lastAuPath;
-  return (
-    state.courseData.blocks[state.currentBlockIndex]?.aus.findIndex(
-      (au) => au?.dirPath === lastAuPath,
-    ) ?? -1
-  );
 }
 
 function getSlideIndexFromCache(
@@ -873,6 +889,7 @@ export const {
   reopenCourse,
   raiseCourseRevision,
   setIsChangingFiles,
+  setOpeningSlide,
   resetCourseOperations,
   recordSaveProgress,
   addCourseOperation,
@@ -906,6 +923,7 @@ export const {
   updateBlockIndex,
   handleCacheChange,
   handleRepoDeletion,
+  rememberSlide,
   removeCourseAu,
 } = courseBuilderSlice.actions;
 

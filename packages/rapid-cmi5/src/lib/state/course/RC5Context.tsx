@@ -742,7 +742,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       case MessageType.changeCourse:
         if (message.meta?.coursePath) {
           try {
-            await handleLoadCourse(message.meta.coursePath);
+            await handleLoadCourse(message.meta.coursePath, message.meta.slide);
           } catch (error) {
             console.error('Failed to open course', error);
             dispatch(

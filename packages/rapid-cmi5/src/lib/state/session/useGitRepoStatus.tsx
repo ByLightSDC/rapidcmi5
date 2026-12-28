@@ -26,7 +26,8 @@ export function useGitRepoStatus(
 ) {
   const gitOperator = useGitOperator(fsInstance, repoAccessObject);
 
-  const inFlightRef = useRef(false);
+  const runningRead = useRef<Promise<void>>();
+  const nextRead = useRef<{ repo: RepoAccessObject; done: Promise<void> }>();
   // Work that started in an earlier render reads here which project is open.
   const openRepoRef = useRef(repoAccessObject);
   openRepoRef.current = repoAccessObject;
@@ -154,11 +155,8 @@ export function useGitRepoStatus(
     [gitOperator],
   );
 
-  const resolveGitRepoStatus = useCallback(
+  const readStatus = useCallback(
     async (r: RepoAccessObject) => {
-      if (inFlightRef.current) return;
-
-      inFlightRef.current = true;
       setIsGettingRepoStatus(true);
 
       try {
@@ -246,11 +244,42 @@ export function useGitRepoStatus(
         setIsStatusStale(true);
         throw error;
       } finally {
-        inFlightRef.current = false;
         setIsGettingRepoStatus(false);
       }
     },
     [fsInstance, gitOperator, resolveStashStatus],
+  );
+
+  /**
+   * Reads the status of the whole project. A read that is running can have
+   * passed the file that changed since, so the calls that come during one
+   * share one more read after it.
+   */
+  const resolveGitRepoStatus = useCallback(
+    (r: RepoAccessObject): Promise<void> => {
+      const start = (repo: RepoAccessObject) => {
+        const read = readStatus(repo).finally(() => {
+          if (runningRead.current === read) runningRead.current = undefined;
+        });
+        runningRead.current = read;
+        return read;
+      };
+      if (nextRead.current) {
+        nextRead.current.repo = r;
+        return nextRead.current.done;
+      }
+      if (!runningRead.current) return start(r);
+      const done = runningRead.current
+        .catch(() => undefined)
+        .then(() => {
+          const repo = nextRead.current?.repo ?? r;
+          nextRead.current = undefined;
+          return start(repo);
+        });
+      nextRead.current = { repo: r, done };
+      return done;
+    },
+    [readStatus],
   );
 
   const hasCommit = gitRepoCommits.length > 0 || isHistoryUnread;

@@ -259,9 +259,15 @@ export default function RC5Modals() {
     }
     handleCloseModal();
     if (modalObj.meta.notify && !shouldStay) {
+      const { slide } = modalObj.meta;
+      // The save that just finished can have changed the slide the author saw.
+      const isSaved = buttonAction === 2;
       sendMessage({
         type: modalObj.meta.notify,
-        meta: modalObj.meta,
+        meta:
+          slide && isSaved
+            ? { ...modalObj.meta, slide: { ...slide, shownText: undefined } }
+            : modalObj.meta,
       });
       return;
     }

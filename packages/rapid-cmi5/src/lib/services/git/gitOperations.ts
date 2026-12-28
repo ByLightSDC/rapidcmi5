@@ -34,7 +34,11 @@ import {
   makeGitProject,
   reserveRoot,
 } from '../storage/reserveRoot';
-import { AuthorError, CommitRefusedError } from '../course/authorError';
+import {
+  AuthorError,
+  CommitNotConfirmedError,
+  CommitRefusedError,
+} from '../course/authorError';
 import { runPull } from '../course/exclusiveSave';
 import {
   commitFiles,
@@ -43,9 +47,12 @@ import {
   type CommitProject,
   markOtherText,
   markOtherTextOf,
+  readReview,
+  type Reviewed,
 } from './commitRules';
 import {
   commitFailure,
+  commitWarning,
   mergeRefusal,
   signInRefusedMessages,
 } from './pullMessages';
@@ -65,13 +72,20 @@ import {
   stageTogether,
   type StatusRow,
 } from './pullRules';
+import {
+  describeChanges,
+  fileRow,
+  listedSlides,
+  type ProjectChanges,
+} from './projectChanges';
+import { manifest, safe } from './courseComparison';
 import type { StagedFiles } from './gitIndex';
 import type { ModifiedFile } from './types';
 import * as git from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
 import type { GitConfigType } from './types';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
-import { dirname, join } from 'path-browserify';
+import { basename, dirname, join } from 'path-browserify';
 import { fsType, getRepoPath, RepoAccessObject } from '../storage/repository';
 import { slugifyPath } from '../course/useCourseOperationsUtils';
 import { sandBoxName } from '../course/messages';
@@ -79,6 +93,8 @@ import { sandBoxName } from '../course/messages';
 export { getRepoPath };
 
 // Only the refusals defined by the app carry advice for the author.
+const changedInReadMessage = 'The project changed while it was being read.';
+
 function reportRefusal(error: unknown): never {
   if (isRefusedCall(error)) throw new AuthorError(errorMessage(error));
   throw error;
@@ -1068,18 +1084,20 @@ export class GitOperations {
   };
 
   /**
-   * Commits the staged files, or fails with the reason for the author.
+   * Commits what the author was shown, or what is staged, or fails with the
+   * reason for the author.
    * @param from The place that commits, which decides what it refuses.
    * @param branch The branch that the author was shown, when there is one.
+   * @returns What the author still has to do, or null when that is nothing.
    */
   gitCommit = async (
     r: RepoAccessObject,
     message: string,
     committerEmail: string,
     committerName: string,
-    from: CommitPlace = 'sourceControl',
+    from: CommitPlace | Reviewed = 'sourceControl',
     branch?: string,
-  ): Promise<void> => {
+  ): Promise<string | null> => {
     let outcome: CommitOutcome;
     try {
       outcome = this.gitFs.isElectron
@@ -1104,10 +1122,10 @@ export class GitOperations {
       reportRefusal(error);
     }
     const failure = commitFailure(outcome);
-    if (!failure) return;
+    if (!failure) return commitWarning(outcome);
     throw outcome.status === 'refused'
       ? new CommitRefusedError(failure)
-      : new AuthorError(failure);
+      : new CommitNotConfirmedError(failure);
   };
 
   gitPush = async (
@@ -1504,6 +1522,144 @@ export class GitOperations {
       return { oldFile, newFile };
     } catch (err) {
       throw Error(`File diff is not available for ${filepath}`);
+    }
+  };
+
+  /** Reads a file of the project as it is now, or null when none is there. */
+  private readCurrent = async (r: RepoAccessObject, path: string) => {
+    const { promises } = this.gitFs.fs;
+    const fullPath = join(getRepoPath(r), path);
+    try {
+      if ((await promises.lstat(fullPath)).isSymbolicLink()) return null;
+    } catch (error) {
+      if (hasErrorCode(error, 'ENOENT')) return null;
+      throw error;
+    }
+    if (this.gitFs.isElectron) {
+      // The desktop looks through a link. Only the list of its folder tells
+      // that the entry is not a file, and a link can lead out of the project.
+      const entries = await window.fsApi.readdir(dirname(fullPath));
+      if (entries.some((e) => e.name === basename(path) && !e.isFile))
+        return null;
+    }
+    return new Uint8Array(await promises.readFile(fullPath));
+  };
+
+  /**
+   * Compares the project with its last commit, each file by its content. Only
+   * course files and the slides they name are kept to show them.
+   * @param onCompared Is told how many files are done. It can throw to stop.
+   */
+  readChanges = async (
+    r: RepoAccessObject,
+    onCompared?: (count: number) => void,
+  ): Promise<ProjectChanges> => {
+    const { committed } = await this.gitFacts(r);
+    if (committed.kind === 'unknown') throw new AuthorError(committed.reason);
+    const commit = committed.value;
+    const reviewed = this.gitFs.isElectron
+      ? await window.fsApi
+          .readReview(getRepoPath(r), onCompared)
+          .catch(reportRefusal)
+      : await readReview(this.commitProject(r), onCompared);
+    if (reviewed.commit !== commit) throw new AuthorError(changedInReadMessage);
+
+    const project = this.pullProject(r);
+    const inCommit = new Set(
+      commit ? await git.listFiles({ ...project, ref: commit }) : [],
+    );
+    const changed = [...reviewed.files.keys()];
+    const status = new Map(
+      [...new Set([...inCommit, ...changed])].map((path) => {
+        const id = reviewed.files.get(path);
+        // These are the numbers of Git for no file, the same file and another one.
+        const workdir = id === undefined ? 1 : id === null ? 0 : 2;
+        return [path, { head: inCommit.has(path) ? 1 : 0, workdir }];
+      }),
+    );
+
+    const before = new Map<string, Uint8Array>();
+    const current = new Map<string, Uint8Array>();
+    const cache = {};
+    const load = async (path: string) => {
+      const file = status.get(path);
+      if (!file || before.has(path) || current.has(path)) return;
+      if (commit && file.head) {
+        const { blob } = await git.readBlob({
+          ...project,
+          oid: commit,
+          filepath: path,
+          cache,
+        });
+        before.set(path, blob);
+        // Git calls the file unchanged, also when only its line endings differ.
+        if (file.workdir === 1) current.set(path, blob);
+      }
+      if (file.workdir > 1) {
+        const bytes = await this.readCurrent(r, path);
+        if (bytes) current.set(path, bytes);
+      }
+    };
+
+    const courseFiles = [...status.keys()].filter(manifest);
+    // Only then can a course have a new folder. The ID that tells must not be
+    // the ID of a course without changes too.
+    const canHaveMoved =
+      courseFiles.some((path) => !status.get(path)?.head) &&
+      courseFiles.some((path) => !status.get(path)?.workdir);
+    for (const path of courseFiles) {
+      const folder = path.slice(0, path.lastIndexOf('/') + 1);
+      const isChanged = changed.some((file) => file.startsWith(folder));
+      if (isChanged || canHaveMoved) await load(path);
+      if (!isChanged) continue;
+      for (const bytes of [before.get(path), current.get(path)])
+        for (const slide of (bytes && listedSlides(bytes)) ?? [])
+          if (slide.startsWith(folder)) await load(slide);
+    }
+
+    const { committed: end } = await this.gitFacts(r);
+    if (end.kind === 'unknown' || end.value !== commit)
+      throw new AuthorError(changedInReadMessage);
+
+    const { files, ...described } = describeChanges(before, current);
+    const listed = new Set([
+      ...files.map(({ path }) => path),
+      ...changed.filter((path) => !before.has(path) && !current.has(path)),
+    ]);
+    return {
+      ...described,
+      commit,
+      reviewed,
+      files: [...listed].sort().map((path) => {
+        const file = status.get(path);
+        return fileRow(path, !!file?.head, !!file?.workdir);
+      }),
+    };
+  };
+
+  /** Reads a file of a commit, or of the project when the version is 'current'. */
+  readVersion = async (
+    r: RepoAccessObject,
+    version: string,
+    path: string,
+  ): Promise<Uint8Array | null> => {
+    if (!safe(path)) return null;
+    try {
+      if (version === 'current') return await this.readCurrent(r, path);
+      const { blob } = await git.readBlob({
+        ...this.pullProject(r),
+        oid: version,
+        filepath: path,
+      });
+      return blob;
+    } catch (error) {
+      // A commit that is itself missing must not read as a missing file.
+      if (
+        error instanceof git.Errors.NotFoundError &&
+        error.data.what.endsWith(`:${path}"`)
+      )
+        return null;
+      throw error;
     }
   };
 }

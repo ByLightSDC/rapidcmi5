@@ -68,6 +68,9 @@ jest.mock('../design-tools/rapidcmi5_mdx/editors/RC5GitEditor', () => () => (
 jest.mock('../features/projects/StartScreen', () => ({
   StartScreen: () => <p>Start screen</p>,
 }));
+jest.mock('../features/changes/ChangesScreen', () => ({
+  ChangesScreen: () => <p>Changes since the last commit</p>,
+}));
 
 const createStore = () =>
   configureStore({
@@ -200,6 +203,38 @@ describe('the tools of the frame', () => {
     await press(control(/^Source Control/));
     expect(screen.getByText('Branches')).toBeInTheDocument();
     expect(screen.getByText('Changed files')).toBeInTheDocument();
+  });
+
+  it('show Changes without a side panel, and the panel again after it', async () => {
+    open();
+
+    // The second press has no panel to hide, so nothing changes.
+    for (let pressed = 0; pressed < 2; pressed += 1) {
+      await press(control('Changes'));
+      expect(
+        screen.getByText('Changes since the last commit'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText('Lessons')).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Hide side panel' }),
+      ).toBeNull();
+      expect(control('Changes')).toHaveAttribute('aria-pressed', 'true');
+    }
+
+    // Open slide on the screen changes the view the same way.
+    act(() => {
+      store.dispatch(changeViewMode(ViewModeEnum.Designer));
+    });
+    expect(control('Course outline')).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      screen.getByRole('heading', { name: 'Course outline' }),
+    ).toBeInTheDocument();
+  });
+
+  it('move focus into Changes once it shows', async () => {
+    open();
+    await press(control('Changes'));
+    expect(screen.getByRole('region', { name: 'Editor' })).toHaveFocus();
   });
 
   it('ask about an unsaved slide, and stay on it after Cancel', async () => {

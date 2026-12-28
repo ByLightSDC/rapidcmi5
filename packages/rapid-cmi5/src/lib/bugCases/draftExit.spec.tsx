@@ -1753,6 +1753,9 @@ describe('a save after the author undid an edit', () => {
       expect(await committed(endPath)).toBe('End text and more');
     }, 30_000);
 
+    /** What Changes lists, which is also what its Commit would commit. */
+    const readReviewed = async () => (await git.readChanges()).reviewed;
+
     describe.each([
       ['an older staged text', true, [0, 2, 3]],
       ['a change that was never staged', false, [1, 2, 1]],
@@ -1802,6 +1805,35 @@ describe('a save after the author undid an edit', () => {
         expect(listed()).toEqual([endPath, formsPath]);
       });
 
+      it('lists both slides in Changes after the refusal, and commits them there', async () => {
+        const commitReviewed = async () => {
+          const reviewed = await readReviewed();
+          expect([...reviewed.files.keys()]).toEqual(
+            expect.arrayContaining([endPath, formsPath]),
+          );
+          const request = {
+            authorName: 'Author',
+            authorEmail: 'author@example.com',
+            commitMessage: 'Both slides',
+          };
+          await run(() => git.handleCommit(request, reviewed));
+        };
+
+        if (isStaged) {
+          // The author may have staged a part on purpose, so Changes asks first.
+          await expect(commitReviewed()).rejects.toThrow(
+            `The staged content of ${endPath}, ${formsPath} differs`,
+          );
+          for (const path of [endPath, formsPath])
+            await run(() => git.handleStageFile(path));
+        }
+        await commitReviewed();
+        expect(await committed(formsPath)).toBe(outside);
+        expect(await committed(endPath)).toBe('End text');
+        expect(listed()).toEqual([]);
+        expect((await readReviewed()).files.size).toBe(0);
+      }, 30_000);
+
       it('lists the slide that the next save leaves out, until it is committed', async () => {
         await clickLabel('Previous Slide');
         await waitUntil(() => expect(slideText()).toBe(original));
@@ -1812,6 +1844,7 @@ describe('a save after the author undid an edit', () => {
           await closeDialog();
         } else expect(refusal).toBeUndefined();
         expect(listed()).toContain(endPath);
+        expect((await readReviewed()).files.has(endPath)).toBe(true);
         expect(await gitStatus(endPath)).toEqual(columns);
 
         await commitOtherSlide();
@@ -1838,6 +1871,9 @@ describe('a save after the author undid an edit', () => {
       expect(store.getState().courseBuilder.filesLeftToStage).toBeUndefined();
       const listed = () => git.modifiedFiles.map(({ name }) => name);
       expect(listed()).toEqual(expect.arrayContaining([endPath, formsPath]));
+      expect([...(await readReviewed()).files.keys()]).toEqual(
+        expect.arrayContaining([endPath, formsPath]),
+      );
 
       await clickTree('Start');
       await waitUntil(() => expect(slideText()).toBe('Start text'));

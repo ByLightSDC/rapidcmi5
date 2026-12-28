@@ -501,7 +501,16 @@ export async function commitFiles(
     );
     if (files.length) return { status: 'refused', reason: 'changed', files };
   }
-  const after = own.bytes();
+  // A submodule that is staged in place of a listed file is in no list, so it
+  // stays staged and out of the commit.
+  const moduleOf = (file: string) =>
+    tracked.repositories.get(file)?.index ?? null;
+  const next = withIndex(project, own.bytes());
+  await setEntries(
+    next.project,
+    [...listed.keys()].filter(moduleOf).map((file) => [file, moduleOf(file)]),
+  );
+  const after = next.bytes();
   const leftOut = staged.filter(({ file }) =>
     reviewed ? !listed.has(file) : isGone(file),
   );
@@ -579,12 +588,17 @@ export async function commitFiles(
       theirs.project,
       [...listed.keys()]
         .filter((file) =>
-          isSameEntry(
-            now.files.get(file)?.index,
-            tracked.files.get(file)?.index,
+          (['files', 'repositories'] as const).every((kind) =>
+            isSameEntry(
+              now[kind].get(file)?.index,
+              tracked[kind].get(file)?.index,
+            ),
           ),
         )
-        .map((file) => [file, built.files.get(file)?.index ?? null]),
+        .map((file) => [
+          file,
+          moduleOf(file) ?? built.files.get(file)?.index ?? null,
+        ]),
     );
     const bytes = theirs.bytes();
     if (!bytes) throw new Error('The Git index was removed.');

@@ -34,6 +34,8 @@ export interface RepoState {
   availableRepos: string[];
   fileState: FileState;
   loadingState: LoadingState;
+  /** How many actions have ended that can have changed the project. */
+  endedActions: number;
 }
 
 export const initialState: RepoState = {
@@ -44,6 +46,7 @@ export const initialState: RepoState = {
   fileState: initFileState,
   fileSystemType: fsType.inBrowser,
   loadingState: LoadingState.loaded,
+  endedActions: 0,
 };
 
 export const repoManagerSlice = createSlice({
@@ -57,6 +60,9 @@ export const repoManagerSlice = createSlice({
       state.availableRepos = state.availableRepos.filter(
         (repo) => repo !== action.payload,
       );
+    },
+    countEndedAction: (state) => {
+      state.endedActions++;
     },
     setLoadingState: (state, action: PayloadAction<LoadingState>) => {
       state.loadingState = action.payload;
@@ -226,6 +232,7 @@ export const {
   setAllBranches,
   addRepo,
   removeRepo,
+  countEndedAction,
   setCurrentRepo,
   setSelectedFile,
   setClipBoard,

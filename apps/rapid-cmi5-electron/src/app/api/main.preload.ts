@@ -60,6 +60,9 @@ export const ipc = {
 
 contextBridge.exposeInMainWorld('ipc', ipc);
 
+// Tells the comparisons of this window apart.
+let reviews = 0;
+
 export const fsApi = {
   writeFile: async (
     path: string,
@@ -137,7 +140,7 @@ export const fsApi = {
     message: string,
     committerName: string,
     committerEmail: string,
-    from: string,
+    from: unknown,
     branch?: string,
   ) =>
     invokeOwned(
@@ -149,6 +152,26 @@ export const fsApi = {
       from,
       branch,
     ),
+  readReview: async (dir: string, onCompared?: (count: number) => void) => {
+    const id = ++reviews;
+    const listener = (_e: unknown, of: number, count: number) => {
+      // A comparison that was dropped can still wait here for its end.
+      if (of !== id) return;
+      try {
+        onCompared?.(count);
+      } catch {
+        invokeOwned('fs:stopReview', id).catch((error: unknown) =>
+          console.error('Could not stop the comparison:', error),
+        );
+      }
+    };
+    ipcRenderer.on('fs:reviewCount', listener);
+    try {
+      return await invokeOwned('fs:readReview', dir, id);
+    } finally {
+      ipcRenderer.removeListener('fs:reviewCount', listener);
+    }
+  },
   pushRepo: (
     dir: string,
     username: string,

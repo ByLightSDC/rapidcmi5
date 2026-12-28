@@ -1,6 +1,6 @@
 // hooks/useGitOperations.ts
 import { useCallback, useState } from 'react';
-import type { CommitPlace } from '../../services/git/commitRules';
+import type { CommitPlace, Reviewed } from '../../services/git/commitRules';
 import { pullFailure } from '../../services/git/pullMessages';
 import type { RemoteTarget } from '../../services/git/pullRules';
 import {
@@ -156,12 +156,15 @@ export const useGitOperations = (
     }
   };
 
-  const commit = async (req: CreateCommitType, from?: CommitPlace) => {
+  const commit = async (
+    req: CreateCommitType,
+    from?: CommitPlace | Reviewed,
+  ) => {
     const r: RepoAccessObject = getRepoAccess(repoAccessObject);
 
     await gitOperator.setGitAuthor(r, req);
 
-    await gitOperator.gitCommit(
+    return gitOperator.gitCommit(
       r,
       req.commitMessage,
       req.authorEmail,
