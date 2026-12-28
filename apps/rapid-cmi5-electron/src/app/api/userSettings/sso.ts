@@ -26,8 +26,8 @@ interface StoreSchema {
   /** One encrypted sign-in for each server, under the server's origin. */
   gitAccounts: Record<string, string>;
   refreshToken: string | null;
-  /** Whether the author signed out, so that no start signs in by itself. */
-  signedOut: boolean;
+  /** Is missing until somebody has signed in or out. */
+  isSignedOut?: boolean;
 }
 
 export const store = new Store<StoreSchema>({
@@ -38,7 +38,6 @@ export const store = new Store<StoreSchema>({
     ssoCredentials: null,
     gitCredentials: null,
     gitAccounts: {},
-    signedOut: false,
   },
 });
 
@@ -98,10 +97,15 @@ function decryptCredentials(encrypted: string): Credentials | null {
 
 // Sign-ins that this computer cannot store safely live here until the app ends.
 const sessionAccounts = new Map<string, Credentials>();
-let sessionRefreshToken: string | undefined;
-// The last sign-in or sign-out since the app started. It decides before the disk
-// does, so that a sign-out that could not be stored still lasts while the app runs.
-let signedOutNow: boolean | undefined;
+// Is undefined until a sign-in since the app started, and then the disk decides.
+let sessionRefreshToken: string | null | undefined;
+
+/**
+ * Lasts from a sign-out to the next chosen sign-in, whichever window asks and
+ * also when the app starts again. A stored value that is damaged counts as a
+ * sign-out, so that nobody is signed in without having asked for it.
+ */
+let isSignedOut = store.get('isSignedOut', false) !== false;
 
 /** Lists the Git sign-ins, each with the server it belongs to. */
 export function readGitAccounts(): SavedGitAccounts {
@@ -228,23 +232,40 @@ export function saveSSOConfig(value: unknown): SaveSSOResult {
   return { saved: true };
 }
 
-function readRefreshToken(): string | null {
+function readStoredRefreshToken(): string | null {
   const stored = store.get('refreshToken');
-  return sessionRefreshToken ?? (stored ? decrypt(stored) : null);
+  return stored ? decrypt(stored) : null;
+}
+
+/**
+ * Reads what renews the sign-in. After a sign-out that was not kept, the last
+ * person's token is still stored, so nothing is read until the next sign-in.
+ */
+function readRefreshToken(): string | null {
+  if (isSignedOut) return null;
+  return sessionRefreshToken === undefined
+    ? readStoredRefreshToken()
+    : sessionRefreshToken;
+}
+
+/** Names an error without its text, which can quote the settings or a token. */
+function kindOf(error: unknown): string {
+  const { name, code }: { name?: unknown; code?: unknown } = Object(error);
+  return [name, code].filter((part) => typeof part === 'string').join(' ');
 }
 
 /** Keeps what renews the sign-in, on the disk only where that is safe. */
 function keepRefreshToken(token: string | undefined) {
-  sessionRefreshToken = token;
-  signedOutNow = false;
+  sessionRefreshToken = token ?? null;
+  isSignedOut = false;
   try {
     store.set({
       refreshToken: token && canStoreSafely() ? encrypt(token) : null,
-      signedOut: false,
+      isSignedOut: false,
     });
   } catch (error) {
     // The author is signed in all the same and signs in again after a restart.
-    console.error('The sign-in could not be stored:', error);
+    console.error('The sign-in could not be stored:', kindOf(error));
   }
 }
 
@@ -269,15 +290,15 @@ function endSignIn() {
 }
 
 /**
- * Signs in with what is kept of the last sign-in, or else in a window. Returns
- * null when nothing changed: the author cancelled or, when the app asks by
- * itself, has signed out before.
+ * Signs in with what is kept of the last sign-in, or else in a window. After a
+ * sign-out it is always a window. Returns null when nothing changed: the author
+ * cancelled or, when the app asks by itself, has signed out before.
  */
 export async function signIn(
   byItself: boolean,
   colours: SignInColours,
 ): Promise<TokenResponse | null> {
-  if (byItself && (signedOutNow ?? store.get('signedOut'))) return null;
+  if (byItself && isSignedOut) return null;
   if (!signingIn) {
     const started = runSignIn(colours).finally(() => {
       if (signingIn === started) signingIn = undefined;
@@ -304,6 +325,7 @@ async function runSignIn(
 
 /** Renews the present sign-in without a window. Returns null when it has ended. */
 export async function renewSignIn(): Promise<TokenResponse | null> {
+  if (isSignedOut) return null;
   const run = signInRun;
   const kept = readRefreshToken();
   if (!kept) throw new Error('The session expired');
@@ -313,19 +335,31 @@ export async function renewSignIn(): Promise<TokenResponse | null> {
   return tokens;
 }
 
-/** Signs out on this computer first, and then tells the sign-in server. */
-export async function signOut(): Promise<void> {
-  const kept = readRefreshToken();
-  signedOutNow = true;
+/**
+ * Signs out on this computer first, and then tells the sign-in server. The
+ * server can take long or fail, and the next person may sign in meanwhile.
+ * Without the settings the sign-out lasts only until the app ends, and
+ * `onNotKept` is called to say so.
+ */
+export async function signOut(onNotKept: () => void): Promise<void> {
+  let kept = sessionRefreshToken;
+  isSignedOut = true;
   endSignIn();
-  store.set({ signedOut: true, refreshToken: null, ssoCredentials: null });
+  try {
+    kept ??= readStoredRefreshToken();
+    // One write keeps the sign-out and forgets the person, or does neither.
+    store.set({ isSignedOut: true, refreshToken: null, ssoCredentials: null });
+  } catch (error) {
+    console.error('The sign-out could not be kept:', kindOf(error));
+    onNotKept();
+  }
   if (!kept) return;
   try {
     const config = await getOidcConfig();
     await oidc.tokenRevocation(config, kept);
   } catch (error) {
     // The author is signed out here, whether or not the server could be told.
-    console.error('SSO logout failed:', error);
+    console.error('SSO logout failed:', kindOf(error));
   }
 }
 
