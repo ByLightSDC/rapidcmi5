@@ -56,7 +56,6 @@ async function removeRow(
   await markdown(page).click();
   await source(page).fill('Intro\n\n' + place(block(name)));
   await page.getByRole('button', { name: 'Edit Rich Text' }).click();
-  if (name === 'quiz') await page.getByTestId('array-expand').first().click();
   const row = page.locator(
     name === 'quiz'
       ? '[name="questions[0].typeAttributes.options[1].text"]'
@@ -66,7 +65,11 @@ async function removeRow(
   await expect(row).toHaveValue(removed);
   await expect(saveButton(page)).toBeEnabled();
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
-  await page.locator('button[name="delete button 1"]').click();
+  await (
+    name === 'quiz'
+      ? page.getByRole('button', { name: 'Remove option 2' })
+      : page.locator('button[name="delete button 1"]')
+  ).click();
   if (name === 'quiz') await expect(row).toHaveValue('Green');
   else await expect(row).toHaveCount(0);
 }
