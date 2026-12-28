@@ -7,6 +7,7 @@ export * from './lib/accessibility/LiveStatusRegion';
 export * from './lib/apps/RapidCmi5Icon';
 export * from './lib/apps/RapidCmi5Title';
 export * from './lib/cmi5/markdown/MarkDownParser';
+export { plainStyle } from './lib/cmi5/markdown/authorAttributes';
 export * from './lib/cmi5/markdown/constants/SlideEvents';
 export * from './lib/cmi5/markdown/constants/SlideTriggers';
 export * from './lib/cmi5/mdx/index';
