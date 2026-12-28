@@ -5,6 +5,7 @@ import {
   editor,
   entry,
   openSlide,
+  read,
   save,
   slidePath,
   test,
@@ -40,6 +41,28 @@ const places = {
   'in a tip in an animation': (content: string, end?: string) =>
     settings + plain(`::::anim{#anim_a}\n${tip(content)}\n::::`, end),
 };
+/** A block that holds its text in a section. */
+const section =
+  (block: string, part: string, attributes = '') =>
+  (content: string, end?: string) =>
+    plain(
+      `::::${block}\n:::${part}${attributes}\nInside\n\n${content}\n:::\n::::`,
+      end,
+    );
+const everyPlace = {
+  ...places,
+  'in a tip in a tip': (content: string, end?: string) =>
+    plain(`::::tip\n${tip(content)}\n::::`, end),
+  'in an accordion': section(
+    'accordion',
+    'accordionContent',
+    '{title="Visit"}',
+  ),
+  'in tabs': section('tabs', 'tabContent', '{title="Visit"}'),
+  'in steps': section('steps', 'stepContent', '{title="Visit"}'),
+  'in quotes': section('quotes{preset="1"}', 'quoteContent', '{author="Ann"}'),
+  'in a grid': section('gridContainer', 'grid', '{size="6"}'),
+};
 
 /** The slide as it is stored, without the key that the editor gives a node. */
 const stored = async (page: Page) =>
@@ -47,6 +70,9 @@ const stored = async (page: Page) =>
     /targetNodeKey: .*/,
     'targetNodeKey: ""',
   );
+/** Checks the whole slide. The order of the settings of an animation can change. */
+const expectStored = async (page: Page, text: string) =>
+  expect(read((await stored(page)) ?? null)).toEqual(read(text));
 /** The table of the slide as it is stored. */
 const storedTable = async (page: Page) =>
   /<table[^]*<\/table>/.exec((await stored(page)) ?? '')?.[0];
@@ -101,9 +127,19 @@ const shown = (page: Page) =>
 const expectShown = (page: Page, rows: string[][]) =>
   expect.poll(() => shown(page)).toEqual(rows);
 
-for (const [place, write] of Object.entries(places)) {
+for (const [place, write] of Object.entries(everyPlace)) {
   test(`edits of a table ${place} are saved at once`, async ({ page }) => {
+    const errors: Error[] = [];
+    page.on('pageerror', (error) => errors.push(error));
     await openSlide(page, write(table(lakes)));
+    // An accordion starts with its section closed.
+    if (place === 'in an accordion') await button(page, 'Visit').click();
+    await expectShown(page, lakes);
+    // The mark for an edit follows after a second. Opening is not an edit.
+    await page.waitForTimeout(1_500);
+    await expect(button(page, 'Save Files')).toBeDisabled();
+    expect(errors).toEqual([]);
+
     await deleteDepth(page);
     await expectShown(page, namesOf(lakes));
     await save(page);
@@ -114,6 +150,7 @@ for (const [place, write] of Object.entries(places)) {
     await expectShown(page, rows);
     await save(page);
     expect(await storedTable(page)).toBe(table(rows));
+    expect(errors).toEqual([]);
   });
 }
 
@@ -147,21 +184,41 @@ test('the settings and the removal of a table in a tip are saved at once', async
   expect(text).toContain('Outro');
 });
 
-for (const place of ['on the slide', 'in a tip', 'in an animation'] as const) {
+const edits: [string, (page: Page) => Promise<void>, string[][]][] = [
+  ['a deleted column', deleteDepth, namesOf(lakes)],
+  [
+    'text typed in a cell',
+    async (page) => {
+      await cell(page, 'Garda').getByText('Garda', { exact: true }).click();
+      await page.keyboard.press('End');
+      await page.keyboard.type(' lake');
+      await editor(page).getByText('Outro', { exact: true }).click();
+    },
+    [head, como, ['Garda lake', 'two'], iseo],
+  ],
+];
+
+/** Presses Undo or Redo until the editor shows the rows, which it has to reach. */
+async function pressUntilShown(
+  page: Page,
+  control: 'Undo' | 'Redo',
+  rows: string[][],
+  afterEach: () => Promise<void> = async () => undefined,
+) {
+  // One press can take back less than the edit.
+  for (let press = 0; press < 5; press += 1) {
+    await expect(button(page, control)).toBeEnabled();
+    await button(page, control).click();
+    // The mark for an edit follows after a second.
+    await page.waitForTimeout(1_200);
+    await afterEach();
+    if (JSON.stringify(await shown(page)) === JSON.stringify(rows)) return;
+  }
+  await expectShown(page, rows);
+}
+
+for (const place of ['on the slide', 'in a tip'] as const) {
   const write = places[place];
-  const edits: [string, (page: Page) => Promise<void>, string[][]][] = [
-    ['a deleted column', deleteDepth, namesOf(lakes)],
-    [
-      'text typed in a cell',
-      async (page) => {
-        await cell(page, 'Garda').getByText('Garda', { exact: true }).click();
-        await page.keyboard.press('End');
-        await page.keyboard.type(' lake');
-        await editor(page).getByText('Outro', { exact: true }).click();
-      },
-      [head, como, ['Garda lake', 'two'], iseo],
-    ],
-  ];
   for (const [name, change, rows] of edits) {
     test(`Undo and Redo of ${name} ${place} change the file too`, async ({
       page,
@@ -170,31 +227,76 @@ for (const place of ['on the slide', 'in a tip', 'in an animation'] as const) {
       await change(page);
       await expectShown(page, rows);
       await save(page);
-      expect(await storedTable(page)).toBe(table(rows));
+      await expectStored(page, write(table(rows)));
 
-      await expect(button(page, 'Undo')).toBeEnabled();
-      for (const [control, expected] of [
-        ['Undo', lakes],
-        ['Redo', rows],
-      ] as const) {
-        // One press can take back less than the edit, and what the editor shows
-        // has to be what a save stores after each of them.
-        for (let press = 0; press < 5; press += 1) {
-          if (await button(page, control).isDisabled()) break;
-          await button(page, control).click();
-          // The mark for an edit follows after a second.
-          await page.waitForTimeout(1_200);
-          if (await button(page, 'Save Files').isEnabled()) await save(page);
-          const now = await shown(page);
-          expect(await storedTable(page)).toBe(table(now));
-          if (JSON.stringify(now) === JSON.stringify(expected)) break;
-        }
-        // An animation has a history of its own, which these buttons do not use
-        // while the cursor is in the slide.
-        if (place !== 'in an animation') await expectShown(page, expected);
-      }
+      // What the editor shows has to be what a save stores after each press.
+      const compare = async () => {
+        if (await button(page, 'Save Files').isEnabled()) await save(page);
+        await expectStored(page, write(table(await shown(page))));
+      };
+      await pressUntilShown(page, 'Undo', lakes, compare);
+      await pressUntilShown(page, 'Redo', rows, compare);
     });
   }
+}
+
+const inAnimation = places['in an animation'];
+for (const [name, change, rows] of edits) {
+  // An animation has a history of its own, which the buttons use only while the
+  // cursor is in it.
+  test(`Undo and Redo of ${name} work inside an animation`, async ({
+    page,
+  }) => {
+    await openSlide(page, inAnimation(table(lakes)));
+    await change(page);
+    await expectShown(page, rows);
+    await editor(page).getByText('Inside', { exact: true }).click();
+    await pressUntilShown(page, 'Undo', lakes);
+    await pressUntilShown(page, 'Redo', rows);
+    await editor(page).getByText('Outro', { exact: true }).click();
+    await save(page);
+    await expectStored(page, inAnimation(table(rows)));
+  });
+}
+
+type SlideEdit = [string, (page: Page) => Promise<void>, string];
+const slideEdits: SlideEdit[] = [
+  ...edits.map(
+    ([name, change, rows]): SlideEdit => [
+      name,
+      change,
+      inAnimation(table(rows)),
+    ],
+  ),
+  [
+    'text beside a table',
+    (page) => append(page, 'Inside', ' now'),
+    inAnimation(table(lakes)).replace('Inside', 'Inside now'),
+  ],
+];
+for (const [name, change, changed] of slideEdits) {
+  test(`Undo on the slide takes ${name} in an animation out of the file`, async ({
+    page,
+  }) => {
+    await openSlide(page, inAnimation(table(lakes)));
+    await change(page);
+    await editor(page).getByText('Outro', { exact: true }).click();
+    await save(page);
+    await expectStored(page, changed);
+
+    for (let press = 0; press < 5; press += 1) {
+      if (await button(page, 'Undo').isDisabled()) break;
+      await button(page, 'Undo').click();
+    }
+    await expect(button(page, 'Undo')).toBeDisabled();
+    await save(page);
+    await expectStored(page, inAnimation(table(lakes)));
+    // The animation shows the text that came back after the save.
+    await expectShown(page, lakes);
+    await expect(
+      editor(page).getByText('Inside', { exact: true }),
+    ).toBeVisible();
+  });
 }
 
 test('a new table in a tip is saved at once', async ({ page }) => {

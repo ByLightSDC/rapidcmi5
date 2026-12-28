@@ -207,33 +207,35 @@ function updateTable(parentEditor: LexicalEditor, change: () => void) {
   });
 }
 
-/** Lists the editor of a table and the editors around it, up to the slide. */
-function editorsAround(parentEditor: LexicalEditor): LexicalEditor[] {
-  const outer = parentEditor._parentEditor;
-  return outer ? [parentEditor, ...editorsAround(outer)] : [parentEditor];
+/** Lists an editor and the editors around it, up to the slide. */
+function editorsAround(editor: LexicalEditor): LexicalEditor[] {
+  const outer = editor._parentEditor;
+  return outer ? [editor, ...editorsAround(outer)] : [editor];
 }
 
 /**
- * Passes what the field around a table shows to the slide. The author did not
- * change anything here, so it adds no step for Undo in any of the editors.
+ * Passes what a field shows to the slide. The author did not change anything
+ * here, so it adds no step for Undo in any of the editors.
  */
-function passToSlide(parentEditor: LexicalEditor) {
-  const editors = editorsAround(parentEditor);
-  const options: EditorUpdateOptions = {
-    discrete: true,
-    tag: [HISTORIC_TAG, PASS_ON_TAG],
-  };
+function passToSlide(field: LexicalEditor) {
+  const editors = editorsAround(field);
+  const options: EditorUpdateOptions = { tag: [HISTORIC_TAG, PASS_ON_TAG] };
   // The update of the slide waits for the ones inside it, so it holds them all.
-  editors[editors.length - 1].update(() => {
-    editors.slice(1).forEach((outer, index) => {
-      outer.update(() => {
-        editors[index].dispatchCommand(
-          NESTED_EDITOR_UPDATED_COMMAND,
-          undefined,
-        );
-      }, options);
-    });
-  }, options);
+  // Only this one has to be written at once. A table can appear while a block
+  // around it is still showing what it loaded, and Lexical refuses it there.
+  editors[editors.length - 1].update(
+    () => {
+      editors.slice(1).forEach((outer, index) => {
+        outer.update(() => {
+          editors[index].dispatchCommand(
+            NESTED_EDITOR_UPDATED_COMMAND,
+            undefined,
+          );
+        }, options);
+      });
+    },
+    { ...options, discrete: true },
+  );
 }
 
 export interface TableEditorProps {
@@ -359,13 +361,13 @@ export const TableEditor: React.FC<TableEditorProps> = ({
   }, []);
 
   // Undo and Redo bring back one editor at a time, either a field or what is
-  // around it. The slide then takes what the field shows, so that both agree.
+  // around it. The slide then takes what came back in a field. A field inside of
+  // it can still show newer text, which must not replace what came back.
   React.useEffect(() => {
-    const editors = editorsAround(parentEditor);
-    if (editors.length === 1) return;
+    const fields = editorsAround(parentEditor).slice(0, -1);
     return mergeRegister(
-      ...editors.map((editor) =>
-        editor.registerUpdateListener(({ dirtyElements, tags }) => {
+      ...fields.map((field) =>
+        field.registerUpdateListener(({ dirtyElements, tags }) => {
           // Undo first reports the text that it is about to replace, in which
           // nothing changed. Only the text that comes back is passed on.
           if (
@@ -373,7 +375,7 @@ export const TableEditor: React.FC<TableEditorProps> = ({
             tags.has(HISTORIC_TAG) &&
             !tags.has(PASS_ON_TAG)
           ) {
-            passToSlide(parentEditor);
+            passToSlide(field);
           }
         }),
       ),
