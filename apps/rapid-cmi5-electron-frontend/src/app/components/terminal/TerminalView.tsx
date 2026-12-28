@@ -101,6 +101,13 @@ export function TerminalView({
     const term = new Terminal({
       convertEol: true,
       cursorBlink: true,
+      linkHandler: {
+        activate(_event, uri) {
+          const question = `Do you want to navigate to ${uri}?\n\nWARNING: This link could potentially be dangerous`;
+          if (window.confirm(question))
+            window.open(uri, '_blank', 'noreferrer');
+        },
+      },
       fontFamily: 'Menlo, Monaco, "Courier New", monospace',
       fontSize: 13,
       theme: { background: '#1e1e1e', foreground: '#d4d4d4' },

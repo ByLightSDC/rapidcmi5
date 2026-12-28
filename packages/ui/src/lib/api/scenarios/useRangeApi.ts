@@ -5,11 +5,11 @@ import {
 } from '@rapid-cmi5/cmi5-build-common';
 import { useRangeClient } from '../../contexts/ApiContext';
 import { scenarioKey } from './queryKeys';
-import { keepPreviousData } from '@tanstack/react-query';
+import { keepPageOf } from '../keepPage';
 import { debugLog, debugLogError } from '../../utility/logger';
 
 export function useRangeApi() {
-  const { enabled, client } = useRangeClient();
+  const { enabled, client, session } = useRangeClient();
 
   /**
    * Resolves a RangeOS scenario UUID for an AU (Assignable Unit), preferring
@@ -107,18 +107,19 @@ export function useRangeApi() {
   };
 
   /**
-   * Paged scenario search sorted by `dateEdited desc`. Uses
-   * `keepPreviousData` so the list does not flash empty between pages,
-   * which matters for the scenario-picker UX.
+   * Paged scenario search sorted by `dateEdited desc`. Keeps the
+   * last page of this session so the list does not flash empty between
+   * pages, which matters for the scenario-picker UX.
    */
   const searchScenarios = (search: string, limit: number, offset: number) => {
     return client.listScenarios.useQuery({
       queryKey: [
         scenarioKey,
+        session,
         { search, limit, offset, sortBy: 'dateEdited', sort: 'desc' },
       ],
       queryData: { query: { search, limit, offset } },
-      placeholderData: keepPreviousData,
+      placeholderData: keepPageOf(session),
     });
   };
 
@@ -129,7 +130,7 @@ export function useRangeApi() {
    */
   const getScenario = (scenarioUUID?: string) => {
     return client.getScenario.useQuery({
-      queryKey: [scenarioKey, scenarioUUID],
+      queryKey: [scenarioKey, session, scenarioUUID],
       queryData: { params: { uuid: scenarioUUID ?? '' } },
       enabled: enabled && Boolean(scenarioUUID),
     });
