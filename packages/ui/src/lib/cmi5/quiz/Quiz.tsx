@@ -55,6 +55,14 @@ function hasAnswer(question: QuizQuestion, answer?: AnswerType): boolean {
       return typeof answer === 'number' && answer >= 0;
     case QuestionResponse.Number:
       return true;
+    case QuestionResponse.Matching:
+      // A row whose right answer is empty may stay empty.
+      return (
+        Array.isArray(answer) &&
+        (question.typeAttributes.matching ?? []).every(
+          ({ response }, row) => !response || Boolean(answer[row]),
+        )
+      );
     default:
       return Boolean(answer);
   }
