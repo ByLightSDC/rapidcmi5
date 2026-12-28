@@ -4,6 +4,7 @@ import {
   type Route,
   type WebSocketRoute,
 } from '@playwright/test';
+import { getOperationAST, Kind, parse } from 'graphql';
 
 type Status = 'Creating' | 'Ready' | 'Error' | 'Stopped' | 'Deleting';
 
@@ -49,7 +50,7 @@ interface Subscription {
 
 const rangeId = 'range-1';
 
-// What the player asks for, each with the variable that names the lab.
+// What the player asks for, each with the argument that names the lab.
 const queries = new Map([
   ['scenario', 'uuid'],
   ['rangeConsoles', 'scenarioId'],
@@ -159,12 +160,39 @@ export class Labs {
 
   /** Finds what an operation asks for. One that the player should not send fails the test. */
   private find(known: Map<string, string>, { query, variables }: Operation) {
-    const field = /{\s*(\w+)/.exec(query)?.[1] ?? '';
-    const labVariable = known.get(field);
+    let operation;
+    try {
+      operation = getOperationAST(parse(query));
+    } catch (error) {
+      this.unexpected.push(String(error));
+      return undefined;
+    }
+    const root = operation?.selectionSet.selections[0];
+    const field = root?.kind === Kind.FIELD ? root.name.value : '';
+    const declared = new Map<string, unknown>();
+    for (const { type, variable } of operation?.variableDefinitions ?? []) {
+      const key = variable.name.value;
+      const value = variables?.[key];
+      if (type.kind === Kind.NON_NULL_TYPE && value == null) {
+        this.unexpected.push(`Operation "${field}" is missing $${key}.`);
+        return undefined;
+      }
+      declared.set(key, value);
+    }
+    const argument = (key: string) => {
+      if (root?.kind !== Kind.FIELD) return undefined;
+      const value = root.arguments?.find(
+        ({ name }) => name.value === key,
+      )?.value;
+      return value?.kind === Kind.VARIABLE
+        ? declared.get(value.name.value)
+        : undefined;
+    };
+    const labKey = known.get(field);
     const lab =
-      labVariable &&
-      variables.rangeId === rangeId &&
-      this.list.find(({ name }) => name === variables[labVariable]);
+      labKey &&
+      argument('rangeId') === rangeId &&
+      this.list.find(({ name }) => name === argument(labKey));
     if (lab) return { field, lab };
     this.unexpected.push(`Operation "${field}" ${JSON.stringify(variables)}`);
     return undefined;

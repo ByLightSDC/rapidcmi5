@@ -5,6 +5,7 @@ const eventData = 'https://rangeos/extensions/scenarioEvent/eventData';
 
 interface Statement {
   id: string;
+  verb?: { id: string };
   result?: {
     extensions?: {
       [eventType]?: string;
@@ -66,7 +67,8 @@ export class Lms {
 
   private keepStatements(route: Route) {
     const sent: Statement[] = [route.request().postDataJSON()].flat();
-    for (const { result } of sent) {
+    for (const { verb, result } of sent) {
+      if (verb?.id !== 'https://rangeos/verbs/scenarioEvent') continue;
       const type = result?.extensions?.[eventType];
       const console = result?.extensions?.[eventData]?.connectionId;
       if (type) this.labEvents.push({ type, console });

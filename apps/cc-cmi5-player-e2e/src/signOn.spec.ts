@@ -1,4 +1,6 @@
+import { once } from 'node:events';
 import { createServer } from 'node:http';
+import { promisify } from 'node:util';
 import { expect, test } from './support/test';
 
 test('the made-up sign-on returns only to the player', async ({
@@ -11,22 +13,26 @@ test('the made-up sign-on returns only to the player', async ({
     visits += 1;
     response.end();
   });
-  await new Promise<void>((resolve) => {
-    other.listen(4321, '127.0.0.1', resolve);
-  });
-  await openLesson();
-  const isAnswered = await page.evaluate(
-    (address) =>
-      fetch(address, { mode: 'no-cors' }).then(
-        () => true,
-        () => false,
-      ),
-    'https://sign-on.example.com/auth?redirect_uri=http://127.0.0.1:4321/',
-  );
-  other.close();
-
-  expect(visits).toBe(0);
-  expect(isAnswered).toBe(false);
-  // The case expects this one, so the guard has nothing left to report.
-  expect(unexpected.splice(0)).toHaveLength(1);
+  other.listen(0, '127.0.0.1');
+  await once(other, 'listening');
+  try {
+    const address = other.address();
+    if (!address || typeof address === 'string')
+      throw new Error('Missing port.');
+    await openLesson();
+    const isAnswered = await page.evaluate(
+      (url) =>
+        fetch(url, { mode: 'no-cors' }).then(
+          () => true,
+          () => false,
+        ),
+      `https://sign-on.example.com/auth?redirect_uri=http://127.0.0.1:${address.port}/`,
+    );
+    expect(visits).toBe(0);
+    expect(isAnswered).toBe(false);
+    // The case expects this one, so the guard has nothing left to report.
+    expect(unexpected.splice(0)).toHaveLength(1);
+  } finally {
+    await promisify(other.close).call(other);
+  }
 });
