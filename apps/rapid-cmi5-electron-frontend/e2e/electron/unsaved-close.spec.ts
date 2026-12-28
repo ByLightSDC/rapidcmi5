@@ -7,12 +7,37 @@ import {
   electronTestEnv,
   observeUnload,
   openSaveModal,
+  selectRecentRepo,
   uncheckAutoCommit,
   waitForModalToClose,
 } from '../e2e-utils.';
 
 const restart = { isSilent: false, isForceRunAfter: true };
 const later = { isSilent: true, isForceRunAfter: false };
+
+/** Starts the app with an updater whose installer only records its calls. */
+async function launch() {
+  const log = test.info().outputPath('exit.log');
+  writeFileSync(log, '');
+  const events = () =>
+    readFileSync(log, 'utf8')
+      .trim()
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line));
+  const app = await _electron.launch({
+    args: [
+      `--user-data-dir=${test.info().outputPath('profile')}`,
+      '-r',
+      './apps/rapid-cmi5-electron-frontend/e2e/electron/downloaded-update.js',
+      ...electronTestArgs(),
+    ],
+    env: { ...electronTestEnv(), EXIT_LOG: log },
+  });
+  const child = app.process();
+  const finished = new Promise((resolve) => child.once('exit', resolve));
+  return { app, child, events, finished };
+}
 
 for (const exit of [
   'close',
@@ -22,25 +47,7 @@ for (const exit of [
   'clean restart',
 ]) {
   test(`${exit} respects the author's choice about unsaved text`, async () => {
-    const log = test.info().outputPath('exit.log');
-    writeFileSync(log, '');
-    const events = () =>
-      readFileSync(log, 'utf8')
-        .trim()
-        .split('\n')
-        .filter(Boolean)
-        .map((line) => JSON.parse(line));
-    const app = await _electron.launch({
-      args: [
-        `--user-data-dir=${test.info().outputPath('profile')}`,
-        '-r',
-        './apps/rapid-cmi5-electron-frontend/e2e/electron/downloaded-update.js',
-        ...electronTestArgs(),
-      ],
-      env: { ...electronTestEnv(), EXIT_LOG: log },
-    });
-    const child = app.process();
-    const finished = new Promise((resolve) => child.once('exit', resolve));
+    const { app, child, events, finished } = await launch();
     try {
       const page = await app.firstWindow();
       observeUnload(app);
@@ -113,3 +120,35 @@ for (const exit of [
     }
   });
 }
+
+test('an update that cannot be installed brings the editor back', async () => {
+  const { app, child, events, finished } = await launch();
+  try {
+    const page = await app.firstWindow();
+    await createRepo(page, 'atlas', 'main', 'Author', 'author@example.com');
+    const reopened = app.waitForEvent('window');
+    await app.evaluate(({ app }) => {
+      app.emit('download-for-test', true);
+    });
+    const editor = await reopened;
+    await expect
+      .poll(events)
+      .toEqual([restart, { error: 'Could not install the update' }]);
+
+    // The project of the closed window is free for the new one.
+    await selectRecentRepo(editor, 'atlas');
+    await expect(
+      editor.getByRole('textbox', { name: 'editable markdown' }),
+    ).toBeVisible();
+    expect(child.exitCode).toBeNull();
+    await app.evaluate(({ BrowserWindow }) => {
+      const [window, ...others] = BrowserWindow.getAllWindows();
+      if (others.length > 0) throw new Error('More than one window is open.');
+      setImmediate(() => window.close());
+    });
+    expect(await finished).toBe(0);
+    expect(events().at(-1)).toEqual(later);
+  } finally {
+    if (child.exitCode === null) child.kill('SIGKILL');
+  }
+});

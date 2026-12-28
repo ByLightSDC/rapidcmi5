@@ -2,7 +2,7 @@
 // subscribes, then let its normal update and quit handlers run.
 const { app, dialog } = require('electron');
 const { EventEmitter } = require('node:events');
-const { appendFileSync } = require('node:fs');
+const { appendFileSync, unlinkSync } = require('node:fs');
 
 const record = (value) =>
   appendFileSync(process.env.EXIT_LOG, JSON.stringify(value) + '\n');
@@ -21,17 +21,20 @@ EventEmitter.prototype.on = function (name, listener) {
     typeof this.addQuitHandler === 'function'
   ) {
     EventEmitter.prototype.on = on;
-    app.on('download-for-test', () => download(this));
+    app.on('download-for-test', (fails) => download(this, fails));
   }
   return on.call(this, name, listener);
 };
 
-function download(updater) {
+function download(updater, fails) {
   updater.downloadedUpdateHelper = { file: 'update', downloadedFileInfo: {} };
   updater.doInstall = ({ isSilent, isForceRunAfter }) => {
     record({ isSilent, isForceRunAfter });
+    // An installer starts by removing the old app, which this path cannot do.
+    if (fails) unlinkSync(`${process.env.EXIT_LOG}/app`);
     return true;
   };
+  dialog.showErrorBox = (error) => record({ error });
   dialog.showMessageBox = async () => ({ response: 0 });
   updater.emit('update-downloaded', { version: '2.0.0' });
   updater.addQuitHandler();

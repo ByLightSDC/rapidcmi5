@@ -25,6 +25,19 @@ export default class App {
     App.mainWindow.close();
   }
 
+  /** Tells the author that the update failed and brings the editor back. */
+  static updateFailed() {
+    // A window that opens before the last one is gone also keeps the app running.
+    if (!App.mainWindow) App.onReady();
+    // The box waits for an answer, so the old window finishes closing first.
+    setImmediate(() =>
+      dialog.showErrorBox(
+        'Could not install the update',
+        'You can keep working in this version of RapidCMI5.',
+      ),
+    );
+  }
+
   public static isDevelopmentMode() {
     const isEnvironmentSet: boolean = 'ELECTRON_IS_DEV' in process.env;
     const getFromEnvironment: boolean =

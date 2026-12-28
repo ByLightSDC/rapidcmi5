@@ -2,6 +2,9 @@ import { app, dialog, MessageBoxOptions } from 'electron';
 import { autoUpdater, type UpdateInfo } from 'electron-updater';
 import App from '../app';
 
+/** Set from the moment the author's Restart reaches the installer. */
+let isInstalling = false;
+
 export default class UpdateEvents {
   static initAutoUpdateService() {
     if (App.isDevelopmentMode()) {
@@ -71,11 +74,17 @@ autoUpdater.on('update-downloaded', (info: UpdateInfo) => {
 
   dialog.showMessageBox(dialogOpts).then((returnValue) => {
     if (returnValue.response === 0) {
-      App.restartForUpdate(() => autoUpdater.quitAndInstall());
+      App.restartForUpdate(() => {
+        isInstalling = true;
+        autoUpdater.quitAndInstall();
+      });
     }
   });
 });
 
 autoUpdater.on('error', (error) => {
   console.error('There was a problem updating the application:', error);
+  if (!isInstalling) return;
+  isInstalling = false;
+  App.updateFailed();
 });
