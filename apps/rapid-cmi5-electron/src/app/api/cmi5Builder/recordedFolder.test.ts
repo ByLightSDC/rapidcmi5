@@ -208,6 +208,22 @@ describe('the desktop export and the course folder recorded in RC5.yaml', () => 
     expect(slides[0].content).toBe('# Start');
   });
 
+  for (const courseId of [undefined, null, '', '  '])
+    test(`asks for a save before it exports a course with the id ${JSON.stringify(courseId)}`, async () => {
+      const folder = copyCourse('media', (course) => {
+        Object.assign(course, { courseId });
+      });
+      const courseFile = path.join(folder, 'RC5.yaml');
+      const before = fs.readFileSync(courseFile, 'utf8');
+
+      await expect(exportCourse('media')).rejects.toThrow(
+        'Save the course first. It has no id yet, and the first save gives it one.',
+      );
+
+      expect(fs.readFileSync(courseFile, 'utf8')).toBe(before);
+      expect(fs.existsSync(path.join(root, 'rapid-cmi5-builds'))).toBe(false);
+    });
+
   for (const [state, firstMissing, rootFile] of [
     ['all files', 3, 'slide-1.md'],
     ['one missing file', 2, 'slide-1.md'],

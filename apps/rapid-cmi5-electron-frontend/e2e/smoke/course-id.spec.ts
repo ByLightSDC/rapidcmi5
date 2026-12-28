@@ -142,3 +142,38 @@ test('the tutorial keeps the id with a UUID that it started with', async ({
 
   expect(await exportIds(page)).toEqual(before);
 });
+
+test('a course without an id is exported after its first save', async ({
+  page,
+}) => {
+  await launchProject(page);
+  await writeFiles(page, {
+    'field/RC5.yaml': oldCourse.replace(/courseId: .*\n/, ''),
+    'field/map/start.md': '# Start',
+  });
+  await openProject(page);
+  await expect(editor(page)).toContainText('Start');
+  const before = await readProjectFile(page, 'field/RC5.yaml');
+
+  await page.getByRole('button', { name: 'publish course' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Zip Name' }).fill('course.zip');
+  await dialog.getByRole('button', { name: 'Download', exact: true }).click();
+  await expect(
+    dialog.getByText(
+      'Save the course first. It has no id yet, and the first save gives it one.',
+    ),
+  ).toBeVisible();
+  expect(await readProjectFile(page, 'field/RC5.yaml')).toBe(before);
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+  await expect(await saveFiles(page)).toBeHidden({ timeout: 30_000 });
+
+  const { manifest, schema } = await exportIds(page);
+  expect(schema[0]).toMatch(/^\/[\da-f-]{36}$/);
+  expect(manifest).toEqual([
+    schema[0],
+    `${schema[0]}/north`,
+    `${schema[0]}/north/map`,
+  ]);
+});

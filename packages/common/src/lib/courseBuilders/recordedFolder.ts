@@ -201,6 +201,15 @@ function courseFiles(tree: FolderStruct[]) {
 }
 
 /**
+ * Whether a course still waits for the id that its first save gives it.
+ *
+ * @internal
+ */
+export function isMissingCourseId(courseId: unknown): boolean {
+  return courseId == null || (typeof courseId === 'string' && !courseId.trim());
+}
+
+/**
  * Reads the course with the original file ids and ordering on each platform.
  * Only retry under a recorded folder when no slide file was found.
  *
@@ -217,6 +226,12 @@ export function readCourseForExport(
     (message) => messages.push(message),
   );
   if (!courseData) throw new Error('Course data was null');
+  // Every id in the package starts with the id of the course.
+  if (isMissingCourseId(courseData.courseId)) {
+    throw new Error(
+      'Save the course first. It has no id yet, and the first save gives it one.',
+    );
+  }
 
   const slides = courseData.blocks.flatMap((block) =>
     block.aus.flatMap((au) => au.slides),

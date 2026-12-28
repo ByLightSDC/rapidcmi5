@@ -142,3 +142,71 @@ it.each([
     }
   },
 );
+
+it.each([undefined, null, '', '  '])(
+  'asks for a save and sends nothing for a course with the id %j',
+  async (courseId) => {
+    const lesson: CourseAU = { auName: 'Unit', dirPath: 'c/unit', slides: [] };
+    const course = {
+      courseTitle: 'Course',
+      blocks: [{ blockName: 'Block', aus: [lesson] }],
+    };
+    mockFs.fs = createFsFromVolume(
+      Volume.fromJSON({
+        '/inBrowser/atlas/c/RC5.yaml': YAML.stringify({ ...course, courseId }),
+      }),
+    );
+    const originalFetch = Object.getOwnPropertyDescriptor(globalThis, 'fetch');
+    const fetchPlayer = jest.fn(async () => ({
+      ok: true,
+      arrayBuffer: async () => new ArrayBuffer(0),
+      json: async () => ({ success: true }),
+    }));
+    Object.defineProperty(globalThis, 'fetch', {
+      configurable: true,
+      value: fetchPlayer,
+    });
+    const open = jest.spyOn(window, 'open').mockReturnValue(null);
+    const onSuccess = jest.fn();
+
+    try {
+      const { result } = renderHook(() => useLaunchInPlayer());
+      await act(() =>
+        result.current.launch({
+          currentLesson: lesson,
+          hasIpc: false,
+          playerUrl: 'http://localhost/',
+          configPath: '',
+          rebuildPlayerZip: false,
+          repoAccessObject: {
+            repoName: 'atlas',
+            fileSystemType: fsType.inBrowser,
+          },
+          currentCourse: { basePath: 'c' },
+          useRealLaunchLink: false,
+          lmsApiBase: '',
+          lmsCourseId: '',
+          lmsToken: '',
+          resolvedActorName: '',
+          actorHomePage: '',
+          returnUrl: '',
+          currentAuIndex: 0,
+          selectedScenario: null,
+          onSuccess,
+        }),
+      );
+
+      expect(result.current.error).toBe(
+        'Save the course first. It has no id yet, and the first save gives it one.',
+      );
+      expect(fetchPlayer).not.toHaveBeenCalled();
+      expect(open).not.toHaveBeenCalled();
+      expect(onSuccess).not.toHaveBeenCalled();
+    } finally {
+      if (originalFetch)
+        Object.defineProperty(globalThis, 'fetch', originalFetch);
+      else Reflect.deleteProperty(globalThis, 'fetch');
+      open.mockRestore();
+    }
+  },
+);

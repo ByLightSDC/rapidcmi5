@@ -33,11 +33,16 @@ import { createNewFsInstance } from '../../services/storage/gitFsInstance';
 import { createCourseModalId } from '../dialogs/constants';
 import { otherCourseOpenMessage } from '../session/constants';
 import { GitContext, GitContextProvider } from '../session/GitContext';
-import courseBuilder, { saveSlideContent } from '../store/courseBuilderReducer';
+import courseBuilder, {
+  isDisplayDirty,
+  isFirstSaveNeeded,
+  saveSlideContent,
+} from '../store/courseBuilderReducer';
 import repoManager, {
   fsType,
   setCurrentRepo,
 } from '../store/repoManagerReducer';
+import type { RootState } from '../store/store';
 import { RC5Context, RC5ContextProvider } from './RC5Context';
 
 jest.mock('../session/usePublishActions', () => ({
@@ -292,10 +297,23 @@ describe('Save', () => {
     await openProject();
     await openCourse();
     const { saveCourseFile } = lessons;
+    const file = `${disk}/field/RC5.yaml`;
+    const before = volume.readFileSync(file, 'utf8');
+    await expect(exportIds()).rejects.toThrow('Save the course first.');
+    expect(volume.readFileSync(file, 'utf8')).toBe(before);
+    // The Save Files button is in use before the author changes anything.
+    const needsFirstSave = () =>
+      isFirstSaveNeeded(store.getState() as RootState);
+    expect(needsFirstSave()).toBe(true);
 
     await run(() => saveCourseFile());
     const id = savedId();
     expect(id).toMatch(new RegExp(`^/${uuid}$`));
+    expect(await exportIds()).toEqual({
+      manifest: [id, `${id}/north`, `${id}/north/map`],
+      schema: [id, `${id}/north/map`],
+    });
+    expect(needsFirstSave()).toBe(false);
 
     // The callback of the first render does not know the new id.
     await run(() => saveCourseFile());
@@ -313,6 +331,8 @@ describe('Save', () => {
     );
     const { courseId } = store.getState().courseBuilder.courseData;
     expect(courseId).toMatch(new RegExp(`^/${uuid}$`));
+    // The Save Files button stays in use for another try.
+    expect(isDisplayDirty(store.getState() as RootState)).toBe(true);
 
     await run(() => lessons.saveCourseFile());
 

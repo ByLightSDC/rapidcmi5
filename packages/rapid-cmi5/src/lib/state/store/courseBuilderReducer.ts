@@ -4,6 +4,7 @@ import {
   Operation,
   CourseAU,
   ScenarioContent,
+  isMissingCourseId,
 } from '@rapid-cmi5/cmi5-build-common';
 import {
   createSlice,
@@ -931,6 +932,9 @@ export const isFileTreeOpen = (state: RootState) =>
   state.courseBuilder.isFileTreeOpen;
 export const isDisplayDirty = (state: RootState) =>
   state.courseBuilder.dirtyDisplay > 0 ? true : false;
+/** Whether the open course gets its id at the first save, even without a change. */
+export const isFirstSaveNeeded = ({ courseBuilder: state }: RootState) =>
+  Boolean(state.courseSource) && isMissingCourseId(state.courseData.courseId);
 export const repoFolderChange = (state: RootState) =>
   state.courseBuilder.repoFolderChange;
 

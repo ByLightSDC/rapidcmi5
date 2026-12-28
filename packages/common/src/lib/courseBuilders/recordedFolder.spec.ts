@@ -126,6 +126,7 @@ describe('slide paths in an editor export', () => {
       }));
       const tree = courseTree(disk, {
         'RC5.yaml': JSON.stringify({
+          courseId: 'https://example.com/course',
           blocks: [{ aus: [{ dirPath, slides }] }],
         }),
         [one]: 'First',
@@ -173,6 +174,7 @@ describe('slide paths in an editor export', () => {
       }));
       const tree = courseTree(disk, {
         'RC5.yaml': JSON.stringify({
+          courseId: 'https://example.com/course',
           blocks: [{ aus: [{ dirPath, slides }] }],
         }),
         ...Object.fromEntries(files.map((file) => [file, 'Other'])),
@@ -198,6 +200,7 @@ describe('slide paths in an editor export', () => {
   it('keeps numeric text saved in RC5.yaml', () => {
     const slides = [{ filepath: 'unit/one.md', content: 2024 }];
     const content = JSON.stringify({
+      courseId: 'https://example.com/course',
       blocks: [{ aus: [{ dirPath: 'course/unit', slides }] }],
     });
     const tree = [
@@ -205,5 +208,28 @@ describe('slide paths in an editor export', () => {
     ];
     const { courseData } = readCourseForExport(tree, 'course', () => undefined);
     expect(courseData.blocks[0].aus[0].slides).toEqual(slides);
+  });
+});
+
+describe('a course that has no id until its first save', () => {
+  const exportWith = (course: object) => {
+    const content = JSON.stringify({ blocks: [], ...course });
+    const tree = courseTree('course', { 'RC5.yaml': content });
+    return readCourseForExport(tree, 'course').courseData;
+  };
+
+  it.each([{}, { courseId: null }, { courseId: '' }, { courseId: '  ' }])(
+    'is not exported with %j',
+    (course) => {
+      expect(() => exportWith(course)).toThrow(
+        new Error(
+          'Save the course first. It has no id yet, and the first save gives it one.',
+        ),
+      );
+    },
+  );
+
+  it.each(['course', 0])('is exported unchanged with the id %j', (courseId) => {
+    expect(exportWith({ courseId })).toMatchObject({ courseId, blocks: [] });
   });
 });
