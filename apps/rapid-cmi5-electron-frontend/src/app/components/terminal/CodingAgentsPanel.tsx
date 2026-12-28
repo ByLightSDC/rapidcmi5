@@ -68,14 +68,20 @@ function NotInstalledOverlay({
 
 type AgentMode = 'claude' | 'codex';
 
+/** The assistants that the panel offers. The first one opens when none was used before. */
+const offeredAssistants: readonly AgentMode[] = ['codex'];
+
+const labels: Record<AgentMode, string> = { claude: 'Claude', codex: 'Codex' };
+
 const STORAGE_KEY_MODE = 'codingAgents.mode';
 
-function readStoredMode(fallback: AgentMode): AgentMode {
+/** The assistant that was used last, when the panel still offers it. */
+function readStoredMode(assistants: readonly AgentMode[]): AgentMode {
   try {
-    const v = localStorage.getItem(STORAGE_KEY_MODE);
-    return v === 'claude' || v === 'codex' ? v : fallback;
+    const stored = localStorage.getItem(STORAGE_KEY_MODE);
+    return assistants.find((mode) => mode === stored) ?? assistants[0];
   } catch {
-    return fallback;
+    return assistants[0];
   }
 }
 
@@ -83,6 +89,7 @@ interface CodingAgentsPanelProps {
   open: boolean;
   onClose: () => void;
   onThinkingChange?: (thinking: boolean) => void;
+  assistants?: readonly AgentMode[];
 }
 
 export default function CodingAgentsPanel(props: CodingAgentsPanelProps) {
@@ -95,10 +102,11 @@ function CodingAgentsPanelInner({
   open,
   onClose,
   onThinkingChange,
+  assistants = offeredAssistants,
 }: CodingAgentsPanelProps) {
-  const [mode, setMode] = useState<AgentMode>(() => readStoredMode('claude'));
+  const [mode, setMode] = useState<AgentMode>(() => readStoredMode(assistants));
   const [openedModes, setOpenedModes] = useState<Set<AgentMode>>(() =>
-    open ? new Set<AgentMode>([readStoredMode('claude')]) : new Set(),
+    open ? new Set<AgentMode>([readStoredMode(assistants)]) : new Set(),
   );
 
   const [claudeStatus, setClaudeStatus] = useState<{
@@ -178,18 +186,17 @@ function CodingAgentsPanelInner({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'stretch' }}>
-          <TabButton
-            active={mode === 'claude'}
-            onClick={() => switchTo('claude')}
-            label="Claude"
-            status={claudeStatus.status}
-          />
-          <TabButton
-            active={mode === 'codex'}
-            onClick={() => switchTo('codex')}
-            label="Codex"
-            status={codexStatus.status}
-          />
+          {assistants.map((assistant) => (
+            <TabButton
+              key={assistant}
+              active={mode === assistant}
+              onClick={() => switchTo(assistant)}
+              label={labels[assistant]}
+              status={
+                (assistant === 'claude' ? claudeStatus : codexStatus).status
+              }
+            />
+          ))}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', paddingRight: 6 }}>
           <Tooltip title="Hide" placement="top">

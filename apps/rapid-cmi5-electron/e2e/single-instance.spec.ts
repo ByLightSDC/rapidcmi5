@@ -8,8 +8,8 @@ import { mainScript, projectId, save, test, type Profile } from './app-profile';
 const saved = ({ projects }: Profile) =>
   fs.readFileSync(path.join(projects, projectId, 'a.md'), 'utf8');
 
-/** What starting the app writes for the coding agents, which names this app's own port. */
-const agentFiles = ['.mcp.json', '.codex/config.toml', 'AGENTS.md'];
+/** What starting the app writes for the coding agents, new at each start. */
+const agentFiles = ['AGENTS.md'];
 const readAgentFiles = ({ projects }: Profile) =>
   agentFiles.map((file) => {
     const opened = fs.openSync(path.join(projects, file), 'r');

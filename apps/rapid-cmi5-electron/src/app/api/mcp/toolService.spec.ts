@@ -1,0 +1,347 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { build } from 'esbuild';
+import http from 'http';
+import net from 'net';
+import { PASSWORD_VARIABLE } from './toolAccess';
+import type { ToolAccess } from './toolService';
+
+// Every case calls the real service over the network of this computer.
+
+type Bundle = typeof import('./toolService') & typeof import('./transport');
+type Ready = Extract<ToolAccess, { tools: 'ready' }>;
+
+const context = { rootDir: '/projects', getMainWindow: () => null };
+const { listen } = net.Server.prototype;
+const servers = new Set<net.Server>();
+let createToolService: Bundle['createToolService'];
+let limit: number;
+let ready: Ready;
+let password: string;
+
+async function start(service = createToolService(context)): Promise<Ready> {
+  const access = await service.access();
+  if (access.tools !== 'ready') throw new Error('The tools did not start.');
+  return access;
+}
+
+// The test setup replaces the Markdown parser that the tools use with a mock,
+// so the service is bundled with the real one first.
+beforeAll(async () => {
+  const { outputFiles } = await build({
+    stdin: {
+      contents: `
+        export * from './toolService';
+        export * from './transport';
+      `,
+      resolveDir: __dirname,
+    },
+    bundle: true,
+    external: ['electron'],
+    format: 'cjs',
+    platform: 'node',
+    write: false,
+  });
+  const bundle = { exports: {} as Bundle };
+  new Function('module', 'exports', 'require', outputFiles[0].text)(
+    bundle,
+    bundle.exports,
+    require,
+  );
+  createToolService = bundle.exports.createToolService;
+  limit = bundle.exports.MAX_BODY_BYTES;
+
+  net.Server.prototype.listen = function (
+    this: net.Server,
+    ...args: unknown[]
+  ) {
+    servers.add(this);
+    return Reflect.apply(listen, this, args);
+  } as typeof listen;
+  ready = await start();
+  password = ready.env[PASSWORD_VARIABLE];
+}, 60_000);
+
+afterAll(() => {
+  net.Server.prototype.listen = listen;
+  for (const server of servers) {
+    server.close();
+    if (server instanceof http.Server) server.closeAllConnections();
+  }
+});
+
+interface Question {
+  method?: string;
+  path?: string;
+  headers?: http.OutgoingHttpHeaders;
+  body?: string | Buffer;
+  /** Sends no end of the request, as a slow or endless sender does. */
+  isUnfinished?: boolean;
+}
+
+/** Sends a request as any program can, and gives the answer. */
+function ask({
+  method = 'POST',
+  path,
+  headers = {},
+  body = '',
+  isUnfinished,
+}: Question) {
+  return new Promise<{
+    status?: number;
+    headers: http.IncomingHttpHeaders;
+    text: string;
+  }>((resolve, reject) => {
+    const url = new URL(ready.url);
+    const request = http.request(
+      {
+        host: url.hostname,
+        port: url.port,
+        path: path ?? url.pathname,
+        method,
+        agent: false,
+        headers: {
+          Accept: 'application/json, text/event-stream',
+          'Content-Type': 'application/json',
+          ...headers,
+        },
+      },
+      (response) => {
+        let text = '';
+        response.setEncoding('utf8');
+        response.on('data', (part) => (text += part));
+        response.on('error', reject);
+        response.on('end', () => {
+          resolve({
+            status: response.statusCode,
+            headers: response.headers,
+            text,
+          });
+          request.destroy();
+        });
+      },
+    );
+    request.on('error', reject);
+    if (body) request.write(body);
+    else request.flushHeaders();
+    if (!isUnfinished) request.end();
+  });
+}
+
+const signedIn = () => ({ Authorization: `Bearer ${password}` });
+const hello = JSON.stringify({
+  jsonrpc: '2.0',
+  id: 1,
+  method: 'initialize',
+  params: {
+    protocolVersion: '2025-06-18',
+    capabilities: {},
+    clientInfo: { name: 'spec', version: '1' },
+  },
+});
+
+async function connect(access: Ready, given = access.env[PASSWORD_VARIABLE]) {
+  const client = new Client({ name: 'spec', version: '1' });
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(access.url), {
+      requestInit: { headers: { Authorization: `Bearer ${given}` } },
+    }),
+  );
+  return client;
+}
+
+test('gives the assistant of the app its tools', async () => {
+  const client = await connect(ready);
+
+  expect((await client.listTools()).tools).toHaveLength(9);
+  const answer = await client.callTool({ name: 'rc5_ping', arguments: {} });
+  expect(answer.structuredContent).toMatchObject({ ok: true });
+  await client.close();
+});
+
+describe('refuses', () => {
+  const callers: [string, () => http.OutgoingHttpHeaders][] = [
+    ['a program without the password', () => ({})],
+    ['a wrong password', () => ({ Authorization: 'Bearer wrong' })],
+    ['an empty password', () => ({ Authorization: 'Bearer ' })],
+    ['the password without its scheme', () => ({ Authorization: password })],
+    [
+      'a page of another site',
+      () => ({ ...signedIn(), Origin: 'https://example.com' }),
+    ],
+    [
+      'a page on another port of this computer',
+      () => ({ ...signedIn(), Origin: 'http://localhost:3000' }),
+    ],
+    [
+      'a page on the address of the service',
+      () => ({ ...signedIn(), Origin: new URL(ready.url).origin }),
+    ],
+    ['a page without an address', () => ({ ...signedIn(), Origin: 'null' })],
+    ['another host name', () => ({ ...signedIn(), Host: 'example.com' })],
+    [
+      'another host name with the right port',
+      () => ({
+        ...signedIn(),
+        Host: `example.com:${new URL(ready.url).port}`,
+      }),
+    ],
+  ];
+
+  for (const [name, headers] of callers)
+    test(`${name} at its first request`, async () => {
+      const answer = await ask({ headers: headers(), body: hello });
+
+      expect(answer.status).toBe(403);
+      expect(answer.headers['mcp-session-id']).toBeUndefined();
+      expect(answer.headers['www-authenticate']).toBeUndefined();
+    });
+
+  test('a page that asks for permission first', async () => {
+    const answer = await ask({
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'http://localhost:3000',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'authorization,content-type',
+      },
+    });
+
+    expect(answer.status).toBe(403);
+    expect(
+      Object.keys(answer.headers).filter((name) =>
+        name.startsWith('access-control'),
+      ),
+    ).toEqual([]);
+  });
+
+  test('the password of another run', async () => {
+    const other = await start();
+
+    // A failed comparison of the values would print them.
+    expect(other.env[PASSWORD_VARIABLE] === password).toBe(false);
+    await expect(connect(ready, other.env[PASSWORD_VARIABLE])).rejects.toThrow(
+      'Forbidden',
+    );
+  });
+
+  for (const method of ['POST', 'GET', 'DELETE'])
+    test(`a ${method} in an open session without the password`, async () => {
+      const opened = await ask({ headers: signedIn(), body: hello });
+      const session = {
+        'mcp-session-id': String(opened.headers['mcp-session-id']),
+        'mcp-protocol-version': '2025-06-18',
+      };
+      expect(opened.status).toBe(200);
+
+      expect((await ask({ method, headers: session })).status).toBe(403);
+
+      const list = await ask({
+        headers: { ...signedIn(), ...session },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }),
+      });
+      expect(list.text).toContain('rc5_ping');
+    });
+
+  test('a program without the password before it sends the rest', async () => {
+    const answer = await ask({
+      headers: { 'Content-Length': limit },
+      isUnfinished: true,
+    });
+
+    expect(answer.status).toBe(403);
+  });
+});
+
+describe('with the password', () => {
+  const sizes: [string, () => http.OutgoingHttpHeaders][] = [
+    ['that names its size', () => ({ 'Content-Length': limit + 2 })],
+    ['without an end', () => ({ 'Transfer-Encoding': 'chunked' })],
+  ];
+  for (const [name, size] of sizes)
+    test(`refuses a very large request ${name} and goes on`, async () => {
+      const answer = await ask({
+        headers: { ...signedIn(), ...size() },
+        body: Buffer.alloc(limit + 1, ' '),
+        isUnfinished: true,
+      });
+
+      expect(answer.status).toBe(413);
+      expect((await ask({ headers: signedIn(), body: hello })).status).toBe(
+        200,
+      );
+    });
+
+  test('reads a request up to the limit', async () => {
+    const body = hello.padEnd(limit);
+
+    expect((await ask({ headers: signedIn(), body })).status).toBe(200);
+  });
+
+  const mistakes: [string, number, Question][] = [
+    ['an unknown path', 404, { path: '/other', body: hello }],
+    [
+      'an unknown session',
+      404,
+      { headers: { 'mcp-session-id': 'none' }, body: hello },
+    ],
+    ['broken JSON', 400, { body: '{' }],
+  ];
+  for (const [name, status, { headers, ...question }] of mistakes)
+    test(`names ${name}`, async () => {
+      const answer = await ask({
+        ...question,
+        headers: { ...signedIn(), ...headers },
+      });
+
+      expect(answer.status).toBe(status);
+    });
+});
+
+describe('the start of the service', () => {
+  /** Has the system answer the next request for a port in another way. */
+  function nextListen(answer: (server: net.Server) => void) {
+    const { listen: normal } = net.Server.prototype;
+    net.Server.prototype.listen = function (this: net.Server) {
+      net.Server.prototype.listen = normal;
+      answer(this);
+      return this;
+    } as typeof listen;
+  }
+
+  test('gives no password after a failure, and works at the next try', async () => {
+    const service = createToolService(context);
+    nextListen((server) =>
+      setImmediate(() => server.emit('error', new Error('No port is free.'))),
+    );
+
+    const failed = await service.access();
+
+    expect(failed).toEqual({
+      tools: 'unavailable',
+      problem: expect.stringContaining('without the tools of RapidCMI5'),
+    });
+    const client = await connect(await start(service));
+    await client.close();
+  });
+
+  test('gives no password while the service is late', async () => {
+    const service = createToolService(context, 20);
+    nextListen(() => undefined);
+
+    expect((await service.access()).tools).toBe('unavailable');
+  });
+
+  test('stays one service with one password for the whole run', async () => {
+    const service = createToolService(context);
+    const before = servers.size;
+
+    const [first, second] = await Promise.all([start(service), start(service)]);
+
+    expect(servers.size).toBe(before + 1);
+    expect(first.url).toBe(second.url);
+    expect(first.env[PASSWORD_VARIABLE] === second.env[PASSWORD_VARIABLE]).toBe(
+      true,
+    );
+  });
+});

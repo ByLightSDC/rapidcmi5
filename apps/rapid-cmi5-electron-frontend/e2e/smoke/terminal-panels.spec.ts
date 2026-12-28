@@ -5,7 +5,12 @@ import { build } from 'esbuild';
 // here inside the shell's theme, on a page that does not load the editor.
 const outsideEditor = '/assets/plugins.json';
 
-async function openPanel(page: Page, panel: string, mode: string) {
+async function openPanel(
+  page: Page,
+  panel: string,
+  mode: string,
+  { props = '', started = {} }: { props?: string; started?: object } = {},
+) {
   await page.goto(outsideEditor);
   const bundle = await build({
     stdin: {
@@ -14,24 +19,28 @@ async function openPanel(page: Page, panel: string, mode: string) {
         import { ProductThemeProvider } from '../../../../packages/ui/src/lib/styles/theme/ProductThemeProvider';
         import Panel from '../../src/app/components/terminal/${panel}';
         const listen = () => () => undefined;
-        const session = {
-          start: async () => ({ sessionId: 'session' }),
+        window.startedPrograms = [];
+        const sessionOf = (program) => ({
+          start: async () => {
+            window.startedPrograms.push(program);
+            return { sessionId: program, ...${JSON.stringify(started)} };
+          },
           input: async () => undefined,
           resize: async () => undefined,
           stop: async () => undefined,
           onData: listen,
           onExit: listen,
           onError: listen,
-        };
+        });
         Object.assign(window, {
-          terminalApi: session,
-          claudeApi: session,
-          codexApi: session,
+          terminalApi: sessionOf('terminal'),
+          claudeApi: sessionOf('claude'),
+          codexApi: sessionOf('codex'),
         });
         document.body.innerHTML = '<div id="panel" style="height: 300px"></div>';
         createRoot(document.getElementById('panel')).render(
           <ProductThemeProvider preference="${mode}">
-            <Panel open showFloatingButton={false} />
+            <Panel open showFloatingButton={false} ${props} />
           </ProductThemeProvider>,
         );
       `,
@@ -52,6 +61,62 @@ async function openPanel(page: Page, panel: string, mode: string) {
     }
   }
 }
+
+const startedPrograms = (page: Page) =>
+  page.evaluate(
+    () => (window as unknown as { startedPrograms: string[] }).startedPrograms,
+  );
+
+for (const used of [null, 'claude', 'codex']) {
+  test(`AI Tools opens Codex alone when ${used ?? 'nothing'} was used last`, async ({
+    page,
+  }) => {
+    await page.goto(outsideEditor);
+    await page.evaluate((mode) => {
+      if (mode) localStorage.setItem('codingAgents.mode', mode);
+    }, used);
+
+    await openPanel(page, 'CodingAgentsPanel', 'light');
+
+    await expect.poll(() => startedPrograms(page)).toEqual(['codex']);
+    await expect(page.getByRole('button')).toHaveText(['Codex', '']);
+    await expect(page.locator('.xterm')).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+}
+
+test('AI Tools can offer two assistants and starts one when it is opened', async ({
+  page,
+}) => {
+  await openPanel(page, 'CodingAgentsPanel', 'light', {
+    props: "assistants={['claude', 'codex']}",
+  });
+  await expect.poll(() => startedPrograms(page)).toEqual(['claude']);
+
+  await page.getByRole('button', { name: 'Codex' }).click();
+
+  await expect.poll(() => startedPrograms(page)).toEqual(['claude', 'codex']);
+});
+
+test('AI Tools says why a session runs without the tools of the app', async ({
+  page,
+}) => {
+  const problem = 'This session runs without the tools of RapidCMI5.';
+  await openPanel(page, 'CodingAgentsPanel', 'light', {
+    started: { tools: 'unavailable', problem },
+  });
+
+  const alert = page.getByRole('alert');
+  await expect(alert).toHaveText(problem);
+  // The terminal keeps the rest of the panel, below the sentence.
+  const [above, terminal] = await Promise.all(
+    [alert, page.locator('.xterm')].map((part) => part.boundingBox()),
+  );
+  expect(terminal?.y).toBeGreaterThanOrEqual(
+    (above?.y ?? 0) + (above?.height ?? 0),
+  );
+  expect(terminal?.height).toBeGreaterThan(100);
+});
 
 /** Reads the contrast between the symbol of a button and the fill behind it. */
 async function symbolContrast(page: Page) {

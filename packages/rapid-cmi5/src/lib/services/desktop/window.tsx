@@ -58,6 +58,14 @@ export interface PtyStartOptions {
   rows?: number;
 }
 
+export interface PtyStarted {
+  sessionId: string;
+  /** Whether an assistant has the tools of the app. A plain terminal has none to report. */
+  tools?: 'ready' | 'unavailable';
+  /** Why an assistant has no tools, in sentences for the author. */
+  problem?: string;
+}
+
 export interface PtyDataPayload {
   sessionId: string;
   data: string;
@@ -76,7 +84,7 @@ export interface PtyErrorPayload {
 }
 
 export interface PtyApi {
-  start: (opts?: PtyStartOptions) => Promise<{ sessionId: string }>;
+  start: (opts?: PtyStartOptions) => Promise<PtyStarted>;
   input: (sessionId: string, data: string) => Promise<void>;
   resize: (sessionId: string, cols: number, rows: number) => Promise<void>;
   stop: (sessionId: string) => Promise<void>;

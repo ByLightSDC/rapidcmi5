@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
@@ -9,6 +9,14 @@ export interface PtyStartOptions {
   command?: string;
   cols?: number;
   rows?: number;
+}
+
+export interface PtyStarted {
+  sessionId: string;
+  /** Whether an assistant has the tools of the app. A plain terminal has none to report. */
+  tools?: 'ready' | 'unavailable';
+  /** Why an assistant has no tools, in sentences for the author. */
+  problem?: string;
 }
 
 export interface PtyDataPayload {
@@ -29,7 +37,7 @@ export interface PtyErrorPayload {
 }
 
 export interface PtyApi {
-  start: (opts?: PtyStartOptions) => Promise<{ sessionId: string }>;
+  start: (opts?: PtyStartOptions) => Promise<PtyStarted>;
   input: (sessionId: string, data: string) => Promise<void>;
   resize: (sessionId: string, cols: number, rows: number) => Promise<void>;
   stop: (sessionId: string) => Promise<void>;
@@ -84,6 +92,7 @@ export function TerminalView({
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
   const sessionIdRef = useRef<string | null>(null);
+  const [problem, setProblem] = useState('');
 
   useEffect(() => {
     const container = containerRef.current;
@@ -149,11 +158,12 @@ export function TerminalView({
 
     api
       .start({ cols: term.cols, rows: term.rows })
-      .then(({ sessionId }) => {
+      .then(({ sessionId, problem = '' }) => {
         if (disposed) {
           api.stop(sessionId);
           return;
         }
+        setProblem(problem);
         sessionIdRef.current = sessionId;
         onStatusChange('running', '');
       })
@@ -207,7 +217,34 @@ export function TerminalView({
     return () => clearTimeout(t);
   }, [visible, api]);
 
-  return <div ref={containerRef} style={{ width: '100%', height: '100%' }} />;
+  return (
+    <div
+      style={{
+        width: '100%',
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
+      {problem && (
+        <div
+          role="alert"
+          style={{
+            flex: '0 0 auto',
+            padding: '6px 8px',
+            marginBottom: 4,
+            background: '#3a2d12',
+            color: '#f0d9a8',
+            fontSize: 12,
+            lineHeight: 1.5,
+          }}
+        >
+          {problem}
+        </div>
+      )}
+      <div ref={containerRef} style={{ flex: '1 1 0', minHeight: 0 }} />
+    </div>
+  );
 }
 
 /**

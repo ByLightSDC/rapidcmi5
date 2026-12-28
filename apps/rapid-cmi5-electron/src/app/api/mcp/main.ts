@@ -6,7 +6,10 @@ import type { McpContext } from './context';
 export const SERVER_NAME = 'rapid-cmi5';
 export const SERVER_VERSION = '0.1.0';
 
-export async function startMcp(ctx: McpContext): Promise<McpEndpoint> {
+export async function startMcp(
+  ctx: McpContext,
+  { password }: { password: string },
+): Promise<McpEndpoint> {
   return startTransport(() => {
     const server = new McpServer(
       { name: SERVER_NAME, version: SERVER_VERSION },
@@ -14,5 +17,5 @@ export async function startMcp(ctx: McpContext): Promise<McpEndpoint> {
     );
     registerAllTools(server, ctx);
     return server;
-  });
+  }, password);
 }
