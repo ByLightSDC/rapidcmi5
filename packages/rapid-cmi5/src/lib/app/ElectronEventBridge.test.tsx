@@ -34,10 +34,12 @@ jest.mock('../services/storage/gitFsInstance', () => ({
 jest.mock('../state/session/useCourseOperations', () => ({
   useCourseOperations: () => ({
     assertCourseCanBeReplaced: () => undefined,
+    loadCourse: async () => undefined,
   }),
 }));
 jest.mock('../services/course/useCourseOperationsUtils', () => ({
   createNewCourseFS: () => mockWrite(),
+  slugifyPath: (title: string) => title,
 }));
 
 const originalEvents = window.electronEvents;
@@ -125,6 +127,25 @@ it.each([
     });
   },
 );
+
+it('tells a desktop client the id that its new course got', async () => {
+  const send = jest.fn();
+  const on = jest.fn();
+  window.electronEvents = { send, on };
+  mockWrite.mockReturnValue('https://example.com/field/own');
+  render(<ElectronEventsBridge />);
+
+  await on.mock.calls.find(([name]) => name === 'course:createCourse')?.[1]({
+    requestId: 'id',
+    course: { courseTitle: 'field', courseId: 'https://example.com/field' },
+  });
+
+  expect(send).toHaveBeenCalledWith('course:createCourse:done', {
+    requestId: 'id',
+    ok: true,
+    courseId: 'https://example.com/field/own',
+  });
+});
 
 describe('an update of the slide that a desktop client has read', () => {
   let send: jest.Mock;

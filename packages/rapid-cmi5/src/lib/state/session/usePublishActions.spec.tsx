@@ -228,7 +228,7 @@ describe('exporting a course that has no id until its first save', () => {
     window.ipc = originalIpc;
   });
 
-  it.each(['', 'courseId:', "courseId: ''", "courseId: '  '"])(
+  it.each(['', 'courseId:'])(
     'asks for a save in the browser when the file has "%s"',
     async (idLine) => {
       const yaml = courseYaml.replace(/courseId: .*/, idLine);
@@ -254,6 +254,34 @@ describe('exporting a course that has no id until its first save', () => {
       expect(downloadPlayer).not.toHaveBeenCalled();
       expect(mockProcessAu).not.toHaveBeenCalled();
       expect(volume.toJSON()).toEqual(before);
+    },
+  );
+
+  it.each(["courseId: ''", "courseId: '  '"])(
+    'goes on in the browser when the file has "%s"',
+    async (idLine) => {
+      const fs = new GitFS(false);
+      fs.fs = createFsFromVolume(
+        Volume.fromJSON({
+          '/inBrowser/project/course/RC5.yaml': courseYaml.replace(
+            /courseId: .*/,
+            idLine,
+          ),
+        }),
+      );
+      // The build itself is not a part of this case, so it ends at the player.
+      const downloadPlayer = jest.fn().mockRejectedValue(new Error('player'));
+      const { result } = renderHook(() =>
+        usePublishActions(
+          fs,
+          { ...repo, fileSystemType: fsType.inBrowser },
+          downloadPlayer,
+        ),
+      );
+
+      await expect(
+        result.current.handleDownloadCmi5Zip({ zipName: 'package' }),
+      ).rejects.toThrow('Failed to download cmi5-player: Error: player');
     },
   );
 

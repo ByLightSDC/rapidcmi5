@@ -35,7 +35,7 @@ export function parseCourseDataYamlForEditor(yamlText: string) {
 }
 
 // Give a course without an id the empty one. Any other id stays as it is.
-export function fillMissingCourseId<Course>(course: Course): Course {
+function fillMissingCourseId<Course>(course: Course): Course {
   if (typeof course !== 'object' || course === null) return course;
   const { courseId } = course as { courseId?: unknown };
   return courseId == null ? { ...course, courseId: '' } : course;

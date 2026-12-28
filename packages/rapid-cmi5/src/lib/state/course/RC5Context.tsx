@@ -66,7 +66,7 @@ import {
   openSlide,
 } from '../store/courseBuilderReducer';
 import type { RootState } from '../store/store';
-import { newCourseId } from '../../shared/courseId';
+import { hasCourseId, newCourseId } from '../../shared/courseId';
 
 interface tProviderProps {
   isEnabled?: boolean;
@@ -655,9 +655,9 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     // given the course its id.
     const { courseData } = store.getState().courseBuilder;
     // A learning platform can take a course with another id for a new course,
-    // so an id is never changed. Only an empty one is replaced.
+    // so an id is never changed. Only a missing or empty one is replaced.
     return await syncCurrentCourseWithGit(
-      courseData.courseId.trim()
+      hasCourseId(courseData.courseId)
         ? courseData
         : { ...courseData, courseId: newCourseId('') },
       hasTypedText,

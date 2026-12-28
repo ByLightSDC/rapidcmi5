@@ -287,38 +287,128 @@ describe('Save', () => {
     expect(volume.readFileSync(file, 'utf8')).toBe(before);
   });
 
-  it.each([
+  const newId = new RegExp(`^/${uuid}$`);
+  const noIds = [
     ['no id', ''],
     ['an id without a value', 'courseId:'],
+  ];
+  const blankIds = [
     ['an empty id', "courseId: ''"],
     ['an id of spaces', "courseId: '  '"],
-  ])('gives a course with %s one id, once', async (_name, idLine) => {
-    writeCourse(idLine);
-    await openProject();
-    await openCourse();
-    const { saveCourseFile } = lessons;
-    const file = `${disk}/field/RC5.yaml`;
-    const before = volume.readFileSync(file, 'utf8');
-    await expect(exportIds()).rejects.toThrow('Save the course first.');
-    expect(volume.readFileSync(file, 'utf8')).toBe(before);
-    // The Save Files button is in use before the author changes anything.
-    const needsFirstSave = () =>
-      isFirstSaveNeeded(store.getState() as RootState);
-    expect(needsFirstSave()).toBe(true);
+  ];
+  const needsFirstSave = () => isFirstSaveNeeded(store.getState() as RootState);
 
-    await run(() => saveCourseFile());
-    const id = savedId();
-    expect(id).toMatch(new RegExp(`^/${uuid}$`));
-    expect(await exportIds()).toEqual({
-      manifest: [id, `${id}/north`, `${id}/north/map`],
-      schema: [id, `${id}/north/map`],
-    });
-    expect(needsFirstSave()).toBe(false);
+  it.each([...noIds, ...blankIds])(
+    'gives a course with %s one id, once',
+    async (_name, idLine) => {
+      writeCourse(idLine);
+      await openProject();
+      await openCourse();
+      const { saveCourseFile } = lessons;
 
-    // The callback of the first render does not know the new id.
-    await run(() => saveCourseFile());
-    await changeAndSave('# Changed');
-    expect(savedId()).toBe(id);
+      await run(() => saveCourseFile());
+      const id = savedId();
+      expect(id).toMatch(newId);
+      expect(await exportIds()).toEqual({
+        manifest: [id, `${id}/north`, `${id}/north/map`],
+        schema: [id, `${id}/north/map`],
+      });
+      expect(needsFirstSave()).toBe(false);
+
+      // The callback of the first render does not know the new id.
+      await run(() => saveCourseFile());
+      await changeAndSave('# Changed');
+      expect(savedId()).toBe(id);
+    },
+  );
+
+  it.each(noIds)(
+    'is asked for before a course with %s is exported',
+    async (_name, idLine) => {
+      writeCourse(idLine);
+      const file = `${disk}/field/RC5.yaml`;
+      const before = volume.readFileSync(file, 'utf8');
+
+      await expect(exportIds()).rejects.toThrow('Save the course first.');
+
+      expect(volume.readFileSync(file, 'utf8')).toBe(before);
+      await openProject();
+      await openCourse();
+      // The Save Files button is in use before the author changes anything.
+      expect(needsFirstSave()).toBe(true);
+    },
+  );
+
+  it.each(blankIds)(
+    'is not needed to export a course with %s as it is',
+    async (_name, idLine) => {
+      writeCourse(idLine);
+      const id = savedId();
+
+      expect(await exportIds()).toEqual({
+        manifest: [id, `${id}/north`, `${id}/north/map`],
+        schema: [id, `${id}/north/map`],
+      });
+
+      await openProject();
+      await openCourse();
+      expect(needsFirstSave()).toBe(false);
+    },
+  );
+
+  describe.each([
+    ['', 'field'],
+    [' that still names the folder it was copied from', 'other'],
+  ])('after a rename of a course%s', (_place, folder) => {
+    /** Puts a course in the project of which the paths start with a folder. */
+    const openCopy = async (idLine: string) => {
+      writeCourse(idLine);
+      const file = `${disk}/field/RC5.yaml`;
+      const text = String(volume.readFileSync(file, 'utf8'));
+      volume.writeFileSync(file, text.replaceAll('field/', `${folder}/`));
+      await openProject();
+      await openCourse();
+    };
+    const rename = async () => {
+      await run(() => git.handleRenameCourse('moved'));
+      await openCourse('moved');
+    };
+
+    it.each([...noIds, ...blankIds])(
+      'gives a course with %s its id, which the rename leaves as it was',
+      async (_name, idLine) => {
+        await openCopy(idLine);
+        const before = YAML.parse(
+          String(volume.readFileSync(`${disk}/field/RC5.yaml`, 'utf8')),
+        );
+
+        await rename();
+
+        const after = YAML.parse(
+          String(volume.readFileSync(`${disk}/moved/RC5.yaml`, 'utf8')),
+        );
+        expect('courseId' in after).toBe('courseId' in before);
+        expect(after.courseId).toBe(before.courseId);
+
+        await changeAndSave('# Changed');
+        expect(savedId('moved')).toMatch(newId);
+      },
+    );
+
+    it.each([...noIds, ...blankIds])(
+      'keeps the id that the editor had when the file on disk now has %s',
+      async (_name, idLine) => {
+        await openCopy(`courseId: ${oldId}`);
+        const file = `${disk}/field/RC5.yaml`;
+        const text = String(volume.readFileSync(file, 'utf8'));
+        volume.writeFileSync(file, text.replace(/^courseId: .*$/m, idLine));
+
+        await rename();
+        await changeAndSave('# Changed');
+
+        expect(savedId('moved')).toBe(oldId);
+      },
+    );
   });
 
   it('keeps the new id when the first save fails', async () => {
@@ -330,7 +420,7 @@ describe('Save', () => {
       'Disk full',
     );
     const { courseId } = store.getState().courseBuilder.courseData;
-    expect(courseId).toMatch(new RegExp(`^/${uuid}$`));
+    expect(courseId).toMatch(newId);
     // The Save Files button stays in use for another try.
     expect(isDisplayDirty(store.getState() as RootState)).toBe(true);
 
@@ -456,15 +546,47 @@ describe('a new course', () => {
     },
   );
 
-  it('does not share the id that a desktop client copied from another course', async () => {
-    const copied = `${oldId}/0b5c1f8e-4a9e-4a57-9a7e-2f1d3c4b5a69`;
+  describe('from a desktop client that sends an id with a UUID', () => {
+    const published = `${oldId}/0b5c1f8e-4a9e-4a57-9a7e-2f1d3c4b5a69`;
+    const create = (name: string) =>
+      createNewCourseFS({
+        course: { ...makeCourse(name), courseId: published },
+        r: repo,
+        fsInstance: fs,
+      });
 
-    await createNewCourseFS({
-      course: { ...makeCourse(), courseId: copied },
-      r: repo,
-      fsInstance: fs,
+    it('has the given id, which Save keeps', async () => {
+      await createNewCourseFS({
+        course: makeCourse('other'),
+        r: repo,
+        fsInstance: fs,
+      });
+      volume.fromJSON({ [`${disk}/broken/RC5.yaml`]: 'blocks: [' });
+
+      const id = await create('field');
+
+      expect(savedId()).toBe(published);
+      expect(id).toBe(published);
+      await openProject();
+      await openCourse();
+      await changeAndSave('# Changed');
+      expect(savedId()).toBe(published);
     });
 
-    expect(savedId()).toMatch(new RegExp(`^${copied}/${uuid}$`));
+    it.each(['first', 'group/first'])(
+      'has an id of its own when the course in %s uses the given one',
+      async (folder) => {
+        const course = { ...makeCourse(folder), courseId: published };
+        volume.fromJSON({
+          [`${disk}/${folder}/RC5.yaml`]: YAML.stringify(course),
+        });
+
+        const id = await create('field');
+
+        expect(id).toMatch(new RegExp(`^${published}/${uuid}$`));
+        expect(savedId()).toBe(id);
+        expect(savedId(folder)).toBe(published);
+      },
+    );
   });
 });

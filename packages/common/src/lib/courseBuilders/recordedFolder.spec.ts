@@ -218,18 +218,18 @@ describe('a course that has no id until its first save', () => {
     return readCourseForExport(tree, 'course').courseData;
   };
 
-  it.each([{}, { courseId: null }, { courseId: '' }, { courseId: '  ' }])(
-    'is not exported with %j',
-    (course) => {
-      expect(() => exportWith(course)).toThrow(
-        new Error(
-          'Save the course first. It has no id yet, and the first save gives it one.',
-        ),
-      );
+  it.each([{}, { courseId: null }])('is not exported with %j', (course) => {
+    expect(() => exportWith(course)).toThrow(
+      new Error(
+        'Save the course first. It has no id yet, and the first save gives it one.',
+      ),
+    );
+  });
+
+  it.each(['course', 0, '', '  '])(
+    'is exported unchanged with the id %j',
+    (courseId) => {
+      expect(exportWith({ courseId })).toMatchObject({ courseId, blocks: [] });
     },
   );
-
-  it.each(['course', 0])('is exported unchanged with the id %j', (courseId) => {
-    expect(exportWith({ courseId })).toMatchObject({ courseId, blocks: [] });
-  });
 });

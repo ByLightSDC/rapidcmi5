@@ -125,10 +125,13 @@ const folder = '/localFileSystem/training';
 const slidePath = `${folder}/first/introduction/slide-1.md`;
 const courseFile = `${folder}/first/RC5.yaml`;
 
-// A course without an id gets one at the first save.
+// A course without an id opens. It gets one at the first save, unless the editor
+// still has the one that the file has lost.
 const missingIds = [
   ['has no id', ''],
   ['has an id without a value', 'courseId:'],
+  ['has an empty id', "courseId: ''"],
+  ['has an id of spaces', "courseId: '  '"],
 ] as const;
 // The save refuses a course file with this id, so text typed into such a course
 // would be lost.
@@ -729,7 +732,7 @@ describe('setting up a project of which a course is selected', () => {
     },
   );
 
-  const ways: [string, () => Promise<unknown>][] = [
+  const ways: [string, () => Promise<unknown>, isOpenBefore?: true][] = [
     ['the project is opened', openAgain],
     [
       'the author chooses it',
@@ -737,6 +740,7 @@ describe('setting up a project of which a course is selected', () => {
         await run(() => git.handleLoadCourse('first'));
         await settle();
       },
+      true,
     ],
     [
       'the author discards text',
@@ -747,12 +751,18 @@ describe('setting up a project of which a course is selected', () => {
         await settle();
         expect(isUnsaved()).toBe(false);
       },
+      true,
     ],
   ];
-  describe.each(ways)('when %s', (_way, open) => {
+  describe.each(ways)('when %s', (_way, open, isOpenBefore) => {
+    const outcome = isOpenBefore
+      ? 'keeps the id that the editor had'
+      : 'gives it one';
     it.each(missingIds)(
-      'opens a course that %s, and the first save gives it one',
+      `opens a course that %s, and the first save ${outcome}`,
       async (_name, idLine) => {
+        const idBefore = store.getState().courseBuilder.courseData.courseId;
+        expect(idBefore).toMatch(/^https:/);
         replaceId(idLine);
         const file = volume.readFileSync(courseFile, 'utf8');
         const savedId = () =>
@@ -771,7 +781,9 @@ describe('setting up a project of which a course is selected', () => {
 
         await typeAndSave('first text');
         const id = savedId();
-        expect(id).toMatch(/^\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+        if (isOpenBefore) expect(id).toBe(idBefore);
+        else
+          expect(id).toMatch(/^\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
         await typeAndSave('second text');
         expect(savedId()).toBe(id);
       },
