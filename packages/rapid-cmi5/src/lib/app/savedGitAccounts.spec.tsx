@@ -191,15 +191,18 @@ describe('a dialog for the open project', () => {
     ['Push', gitPushModalId],
     ['Save', saveCourseFileModalId],
   ])('%s', (_name, type) => {
-    it('fills in the sign-in of the server of the remote', async () => {
-      await show(type, course);
-      await expectSignIn('ada', 'first');
-    });
+    it.each([course, 'https://bob@git.example.com/team/course.git'])(
+      'fills in the sign-in of the server of %s',
+      async (url) => {
+        await show(type, url);
+        await expectSignIn('ada', 'first');
+      },
+    );
 
     it.each([
       ['another server', 'https://other.example.com/course.git'],
       ['another scheme', 'http://git.example.com/course.git'],
-      ['a user in its address', 'https://ada@git.example.com/course.git'],
+      ['a password in its address', 'https://ada:x@git.example.com/course.git'],
     ])('stays empty for a remote with %s', async (_label, url) => {
       await show(type, url);
       await expectSignIn('', '');

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { UseFormReturn } from 'react-hook-form';
-import { serverOf, type GitAccount } from '@rapid-cmi5/cmi5-build-common';
+import { serverOfRemote, type GitAccount } from '@rapid-cmi5/cmi5-build-common';
 import { debugLogError } from '@rapid-cmi5/ui';
 import { withTimeout } from '../storage/withTimeout';
 import type { RemoteTargets } from './remoteTargets';
@@ -18,7 +18,7 @@ export function accountForRemote(
   accounts: GitAccount[] | undefined,
   remoteUrl: string | undefined,
 ): GitAccount | undefined {
-  const origin = remoteUrl && serverOf(remoteUrl);
+  const origin = remoteUrl && serverOfRemote(remoteUrl);
   if (!origin) return undefined;
   const saved = accounts?.find((account) => account.origin === origin);
   return typedAccountFor(origin, saved) ?? saved;

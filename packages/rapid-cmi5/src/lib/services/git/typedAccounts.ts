@@ -1,4 +1,4 @@
-import { serverOf, type GitAccount } from '@rapid-cmi5/cmi5-build-common';
+import { serverOfRemote, type GitAccount } from '@rapid-cmi5/cmi5-build-common';
 
 /** The sign-in fields that the Git dialogs share. */
 export type TypedSignIn = { repoUsername?: string; repoPassword?: string };
@@ -43,7 +43,7 @@ export function holdTypedAccount(
 ) {
   const startedAt = timesForgotten;
   return (remoteUrl: string | undefined) => {
-    const origin = remoteUrl && serverOf(remoteUrl);
+    const origin = remoteUrl && serverOfRemote(remoteUrl);
     if (!origin || !password || startedAt !== timesForgotten) return;
     const account = { origin, username, password };
     const saved = accounts.find((one) => one.origin === origin);

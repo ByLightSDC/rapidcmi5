@@ -22,12 +22,21 @@ it('gives a typed sign-in to every project of the same server', () => {
   expect(accountForRemote([], 'https://GIT.example.com:443/a')).toEqual(typed);
 });
 
+it('takes a remote that names a user as one of the same server', () => {
+  const named = 'https://ada@git.example.com/team/course.git';
+  expect(accountForRemote([saved], named)).toEqual(saved);
+  keep(named);
+  expect(accountForRemote([], named)).toEqual(typed);
+  expect(accountForRemote([], course)).toEqual(typed);
+});
+
 it.each([
   ['another server', 'https://other.example.com/team/course.git'],
   ['a server that starts the same', 'https://git.example.com.test/course.git'],
   ['another port', 'https://git.example.com:8443/team/course.git'],
   ['another scheme', 'http://git.example.com/team/course.git'],
-  ['a user in the address', 'https://ada@git.example.com/team/course.git'],
+  ['a password in the address', 'https://ada:x@git.example.com/course.git'],
+  ['a user and another server', 'https://ada@other.example.com/course.git'],
   ['no address', undefined],
 ])('gives nothing to %s', (_label, url) => {
   keep();
@@ -44,7 +53,7 @@ it('keeps this computer apart by its port', () => {
 
 it.each([
   'http://git.example.com/course.git',
-  'https://ada@git.example.com/course.git',
+  'https://ada:x@git.example.com/course.git',
   'git@git.example.com:team/course.git',
   undefined,
 ])('keeps nothing for %s', (url) => {
