@@ -1,6 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
 import { load } from 'js-yaml';
-import { join } from 'node:path';
 import {
   chooseInProjectMenu,
   newProjectButton,
@@ -51,7 +50,7 @@ async function createCourse(page: Page, name: string) {
   ).toHaveValue(name.toLowerCase());
 }
 
-async function editFile(page: Page, withSecondCourse = false) {
+async function openFile(page: Page, withSecondCourse = false) {
   await createProject(page);
   if (withSecondCourse) await createCourse(page, 'Coast');
   await createCourse(page, 'Maps');
@@ -64,41 +63,17 @@ async function editFile(page: Page, withSecondCourse = false) {
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(dialog).toBeHidden();
   }
-  // Load the installed editor before opening Files so that its workers also use this origin.
-  await page.context().route('**/vs/**', async (route) => {
-    const file = new URL(route.request().url()).pathname.split('/vs/')[1];
-    if (
-      ![
-        'loader.js',
-        'editor/editor.main.js',
-        'editor/editor.main.css',
-        'base/worker/workerMain.js',
-        'basic-languages/markdown/markdown.js',
-        'basic-languages/yaml/yaml.js',
-        'base/browser/ui/codicons/codicon/codicon.ttf',
-      ].includes(file)
-    )
-      return route.abort();
-    return route.fulfill({
-      path: join('node_modules/monaco-editor/min/vs', file),
-    });
-  });
-  await page.addScriptTag({ url: '/vs/loader.js' });
-  await page.addScriptTag({
-    content: `
-    require.config({ paths: { vs: '/vs' } });
-    require(['vs/editor/editor.main'], () => {
-      document.documentElement.dataset.ready = 'true';
-    });
-  `,
-  });
-  await expect(page.locator('html')).toHaveAttribute('data-ready', 'true');
   await showTool(page, 'files');
   const tree = page.getByRole('tree');
   await tree.getByText('maps', { exact: true }).click();
   await tree.getByText('introduction', { exact: true }).click();
   const slide = tree.getByText('slide-1.md', { exact: true });
   await slide.click();
+  return { slide, tree };
+}
+
+async function editFile(page: Page, withSecondCourse = false) {
+  const { slide, tree } = await openFile(page, withSecondCourse);
   const line = page.locator('.monaco-editor .view-lines .view-line').first();
   await expect(line).toContainText('Slide');
   const save = page.getByRole('button', { name: 'Save', exact: true });
@@ -141,7 +116,23 @@ async function saveAndRefresh(page: Page, deny: boolean) {
   return slide;
 }
 
-test('the selected file stays in the tree after a save', async ({ page }) => {
+async function useAppOnly(page: Page, baseURL: string | undefined) {
+  if (!baseURL) throw new Error('The app URL is missing.');
+  const origin = new URL(baseURL).origin;
+  await page
+    .context()
+    .route('**/*', (route) =>
+      new URL(route.request().url()).origin === origin
+        ? route.continue()
+        : route.abort(),
+    );
+}
+
+test('the selected file stays in the tree after a save without a connection', async ({
+  page,
+  baseURL,
+}) => {
+  await useAppOnly(page, baseURL);
   const slide = await saveAndRefresh(page, false);
   await expect(slide).toBeVisible();
 });
@@ -290,6 +281,168 @@ test('an author can keep an unsaved edit when changing files', async ({
 }) => {
   const text = await changeFile(page, false);
   expect(text).toBe(draft);
+});
+
+test('Files offers editable plain text if the editor cannot load', async ({
+  page,
+}) => {
+  await page.route('**/vs/loader.js', (route) => route.abort());
+  await openFile(page);
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'plain text' }),
+  ).toBeVisible();
+  const text = page.getByRole('textbox', { name: 'Plain text' });
+  await expect(text).toHaveValue(/Slide/);
+  await text.fill(draft);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(() => slideOnDisk(page)).toBe(draft);
+});
+
+test('leaving plain text with an unsaved edit asks to save it first', async ({
+  page,
+}) => {
+  await page.route('**/vs/loader.js', (route) => route.abort());
+  await openFile(page);
+  const text = page.getByRole('textbox', { name: 'Plain text' });
+  await expect(text).toHaveValue(/Slide/);
+  await expect(button(page, 'Save')).toBeDisabled();
+  await text.fill(draft);
+  await expect(button(page, 'Save')).toBeEnabled();
+  await leave(page, 'Source Control');
+  await question(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(question(page)).toBeHidden();
+  await expect(text).toHaveValue(draft);
+  expect(await slideOnDisk(page)).toBe('# Slide');
+  await leave(page, 'Source Control');
+  await question(page)
+    .getByRole('button', { name: 'Save', exact: true })
+    .click();
+  await expect(page.getByTestId('git-editor')).toBeVisible();
+  expect(await slideOnDisk(page)).toBe(draft);
+});
+
+test('the licences of the text editor are served beside its files', async ({
+  request,
+}) => {
+  for (const [file, text] of [
+    ['LICENSE', 'Microsoft Corporation'],
+    ['ThirdPartyNotices.txt', 'THIRD-PARTY SOFTWARE NOTICES'],
+  ])
+    expect(await (await request.get(`/assets/vs/${file}`)).text()).toContain(
+      text,
+    );
+});
+
+test('Files loads the editor on a later opening after failed loads', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  // The loader and the main script each fail once, then the server answers.
+  await page.route('**/vs/loader.js', (route) => route.abort(), { times: 1 });
+  await page.route('**/vs/editor/editor.main.js', (route) => route.abort(), {
+    times: 1,
+  });
+  const notice = page.getByRole('alert').filter({ hasText: 'plain text' });
+  const git = page.getByTestId('git-editor');
+  const reopen = async () => {
+    await showTool(page, 'git');
+    await expect(git).toBeVisible();
+    await showTool(page, 'files');
+  };
+  await openFile(page);
+  await expect(notice).toBeVisible();
+  const mainFailed = page.waitForEvent('requestfailed', {
+    predicate: (request) => request.url().endsWith('/vs/editor/editor.main.js'),
+    timeout: 15_000,
+  });
+  await reopen();
+  await mainFailed;
+  await expect(notice).toBeVisible();
+  await reopen();
+  await expect(
+    page.locator('.monaco-editor .view-lines .view-line').first(),
+  ).toContainText('Slide');
+  await expect(notice).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('plain text keeps an edit when the stalled editor arrives late', async ({
+  page,
+}) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/vs/editor/editor.main.js', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await openFile(page);
+  const text = page.getByRole('textbox', { name: 'Plain text' });
+  // Plain text appears after the editor has had 15 seconds to load.
+  await expect(text).toHaveValue(/Slide/, { timeout: 30_000 });
+  await text.fill(draft);
+  release();
+  // The editor sets this global when its main script has run.
+  await page.waitForFunction(() => 'monaco' in window);
+  // Two frames give the page time to draw a late editor.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+  await expect(text).toHaveValue(draft, { timeout: 1_000 });
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(() => slideOnDisk(page)).toBe(draft);
+});
+
+test('Code Runner edits Python without a connection', async ({
+  page,
+  baseURL,
+}) => {
+  await useAppOnly(page, baseURL);
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/vs/')) requests.push(request.url());
+  });
+  await createProject(page);
+  await createCourse(page, 'Maps');
+  expect(requests).toEqual([]);
+  const slide = page.getByRole('textbox', { name: 'editable markdown' });
+  await slide.click();
+  await slide.press('ControlOrMeta+End');
+  const library = page.locator('#block-library');
+  if (!(await library.isVisible()))
+    await page.getByRole('button', { name: 'Block Library' }).click();
+  const insert = library.getByTestId('insert-activity-codeRunner');
+  if (!(await insert.isVisible()))
+    await library.getByText('Activities...', { exact: true }).click();
+  await insert.click();
+  await page.getByRole('button', { name: 'Close Block Library' }).click();
+  const editor = page.locator('.monaco-editor').filter({
+    has: page.getByRole('textbox', { name: 'Student Code' }),
+  });
+  await expect(editor.locator('.line-numbers').first()).toHaveText('1');
+  const line = editor.locator('.view-line').first();
+  await line.click();
+  await page.keyboard.type('return 42');
+  await expect(line).toHaveText('return 42');
+  await expect
+    .poll(() =>
+      line
+        .locator('span')
+        .evaluateAll(
+          (tokens) =>
+            new Set(tokens.map((token) => getComputedStyle(token).color)).size,
+        ),
+    )
+    .toBeGreaterThan(1);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(line).toHaveText('return');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(line).toHaveText('');
 });
 
 test('closing the tab asks before dropping a file edit', async ({ page }) => {

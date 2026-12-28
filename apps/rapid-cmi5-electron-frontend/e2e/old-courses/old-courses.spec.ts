@@ -393,32 +393,6 @@ async function openSlide(page: Page, lesson: Lesson, number: number) {
   ).toBeVisible();
 }
 
-/**
- * Loads the code editor from the installed package, its worker included. The page
- * uses an editor that is there already, so it asks no public server for one.
- */
-async function loadCodeEditor(page: Page) {
-  await page.route('/vs/**', (route) => {
-    const file = new URL(route.request().url()).pathname.slice('/vs/'.length);
-    return route.fulfill({
-      path: join('node_modules/monaco-editor/min/vs', file),
-    });
-  });
-  await page.addScriptTag({ url: '/vs/loader.js' });
-  await page.addScriptTag({
-    content: `
-    require.config({ paths: { vs: '/vs' } });
-    require(['vs/editor/editor.main'], () => {
-      document.documentElement.dataset.codeEditor = 'ready';
-    });
-  `,
-  });
-  await expect(page.locator('html')).toHaveAttribute(
-    'data-code-editor',
-    'ready',
-  );
-}
-
 /** Opens every slide and checks that it shows its text in rich text. */
 async function visitSlides(
   page: Page,
@@ -550,7 +524,6 @@ for (const [set, { courses }] of Object.entries(manifest.sets)) {
       });
 
       await test.step('every slide opens in rich text', async () => {
-        if (course === 'quizzes') await loadCodeEditor(page);
         for (const lesson of lessons)
           await visitSlides(page, set, folder, lesson);
       });
