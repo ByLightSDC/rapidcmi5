@@ -57,7 +57,8 @@ function Matching({
    * @param {string} response answer selected
    */
   const handleSelectChange = (index: number, response: string) => {
-    const updatedAnswers = [...selectedAnswers];
+    // The selections can still have the number of rows of the question before.
+    const updatedAnswers = pairs.map((_, row) => selectedAnswers[row] ?? '');
     updatedAnswers[index] = response;
     handlePickAnswer(updatedAnswers);
   };

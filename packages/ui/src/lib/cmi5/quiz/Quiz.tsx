@@ -26,7 +26,7 @@ import { debugLog } from '../../utility/logger';
 import QuizReview from './QuizReview';
 import QuestionNav from './QuestionNav';
 import { usePersistQuizProgress } from './hooks/usePersistQuiz';
-import { useHydrateQuiz } from './hooks/useHydrateQuiz';
+import { understoodAnswers, useHydrateQuiz } from './hooks/useHydrateQuiz';
 import {
   AnswerType,
   AuContextProps,
@@ -107,12 +107,18 @@ export function AuQuiz({
   // The cache is also stored in redux to allow for lower latency by skipping network calls
 
   const readyToPersist = useRef(false);
+  // A number that is empty or only half typed stays on the page, and is stored as
+  // not answered.
+  const answersToStore = useMemo(
+    () => understoodAnswers(content.questions, allAnswers),
+    [content.questions, allAnswers],
+  );
 
   usePersistQuizProgress({
     readyToPersist,
     setActivityCache,
     currentQuestion,
-    allAnswers,
+    allAnswers: answersToStore,
     quizId: content.cmi5QuizId,
     activeTab,
   });
@@ -126,14 +132,14 @@ export function AuQuiz({
     setCurrentQuestion,
     readyToPersist,
     setIsLoading,
-    allAnswers,
+    questions: content.questions,
   });
 
   const [isSubmitted, setIsSubmitted] = useState(false);
 
-  const [activeQuestion, setActiveQuestion] = useState<QuizQuestion | null>(
-    null,
-  );
+  // The question and its answer have to change together, because the answer of one
+  // question can be out of the range of another.
+  const activeQuestion = content.questions[currentQuestion];
   const [score, setScore] = useState(0);
   const [showScore, setShowScore] = useState(false);
   const [showQuestion, setShowQuestion] = useState(true);
@@ -220,12 +226,21 @@ export function AuQuiz({
     setAllAnswers(Array(content.questions.length).fill(null));
   };
 
+  /** The learner empties the quiz, which replaces what is stored. */
+  const startAgain = () => {
+    readyToPersist.current = true;
+    handleReset();
+  };
+
   const goToQuestion = (question: number) => {
     setCurrentQuestion(question - 1);
   };
 
   const handlePickAnswer = (answer: AnswerType) => {
     const qtype = content.questions[currentQuestion].type;
+    // From here on the answers on the page replace the stored ones, also when those
+    // could not be read or shown. Before the quiz is connected nothing was read yet.
+    readyToPersist.current = Boolean(getActivityCache);
 
     if (qtype === QuestionResponse.SelectAll) {
       const answerIndex = answer as number;
@@ -281,17 +296,6 @@ export function AuQuiz({
       handleShowScore();
     }
   }, [isSubmitted]);
-
-  useEffect(() => {
-    if (
-      currentQuestion >= 0 &&
-      content?.questions &&
-      currentQuestion < content.questions.length
-    ) {
-      setActiveQuestion(content?.questions[currentQuestion]);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentQuestion, content.questions]);
 
   return (
     <Box
@@ -373,7 +377,7 @@ export function AuQuiz({
                       <IconButton
                         aria-label="Reset"
                         color="primary"
-                        onClick={handleReset}
+                        onClick={startAgain}
                       >
                         <Tooltip
                           arrow
@@ -462,7 +466,7 @@ export function AuQuiz({
                     <ButtonMainUi
                       sxProps={{ maxWidth: '180px' }}
                       startIcon={<RestartAltIcon />}
-                      onClick={handleReset}
+                      onClick={startAgain}
                     >
                       Retake
                     </ButtonMainUi>
@@ -507,7 +511,7 @@ export function AuQuiz({
                 <ButtonMainUi
                   sxProps={{ maxWidth: '180px' }}
                   startIcon={<RestartAltIcon />}
-                  onClick={handleReset}
+                  onClick={startAgain}
                 >
                   Try Again
                 </ButtonMainUi>

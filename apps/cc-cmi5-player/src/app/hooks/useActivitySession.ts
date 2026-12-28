@@ -76,11 +76,22 @@ export const useActivitySession = (isTestMode: boolean) => {
     }
 
     try {
-      const response = await getQuizProgress(quizState);
-      dispatch(setEntireQuizState({ key: quizKey, value: response }));
+      const response = await getQuizProgress(quizState, {
+        rejectFailure: true,
+      });
+      // A slow read can end after the learner has opened the slide again and
+      // answered. Those answers are newer.
+      const newer = (store.getState() as RootState).activitySession.quizCache[
+        quizKey
+      ]?.answers;
+      if (!newer?.length) {
+        dispatch(setEntireQuizState({ key: quizKey, value: response }));
+      }
       return response;
     } catch (e) {
       debugLogError('Could not get quiz content', { status: httpStatus(e) });
+      // A test launch stores nothing, so it always begins without answers.
+      if (!isTestMode) throw e;
       return quizState;
     }
   };

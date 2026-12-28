@@ -23,11 +23,11 @@ function FreeResponse({
   isGraded: boolean;
 }) {
   const [userInput, setUserInput] = useState<string | number>(
-    currentAnswer || '',
+    currentAnswer ?? '',
   );
 
   useEffect(() => {
-    setUserInput(currentAnswer || '');
+    setUserInput(currentAnswer ?? '');
   }, [currentQuestion, currentAnswer]); // Update userInput when currentQuestion or currentAnswer changes
 
   function handleChange(event: React.ChangeEvent<HTMLInputElement>) {

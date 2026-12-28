@@ -1,0 +1,768 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { Provider, useSelector } from 'react-redux';
+import { REHYDRATE } from 'redux-persist';
+import {
+  type AuContextProps,
+  MoveOnCriteriaEnum,
+  QuestionGrading,
+  QuestionResponse,
+  type QuizContent,
+  type QuizState,
+} from '@rapid-cmi5/cmi5-build-common';
+import { AuQuiz } from '@rapid-cmi5/ui';
+
+import { refreshLoggingConfig } from '../debug';
+import { installFakeClock } from '../delivery/testSupport/fakeClock';
+import { createStoreClient } from '../delivery/testSupport/fakeStore';
+import { setActiveTab } from '../redux/navigationReducer';
+import { store } from '../redux/store';
+import { cmi5Instance } from '../session/cmi5';
+import { useActivitySession } from './useActivitySession';
+
+// The package entry loads every editor plugin, which Jest cannot parse.
+jest.mock('@rapid-cmi5/ui', () => ({
+  AuQuiz: jest.requireActual(
+    '../../../../../packages/ui/src/lib/cmi5/quiz/Quiz',
+  ).AuQuiz,
+  config: {},
+  commonAppReducer: (state = {}) => state,
+}));
+// The look of a lesson and the Markdown of a question load the same plugins.
+jest.mock(
+  '../../../../../packages/ui/src/lib/cmi5/hooks/useLessonThemeStyles',
+  () => ({ maxFormWidths: {}, useLessonThemeStyles: () => ({}) }),
+);
+jest.mock(
+  '../../../../../packages/ui/src/lib/cmi5/markdown/MarkdownConvertor',
+  () => ({
+    MarkdownConvertorQuiz: ({ markdown }: { markdown: string }) => markdown,
+  }),
+);
+
+const unit = 'https://example.com/lakes';
+const answersOf = (quizId: string) =>
+  `${unit}/states/quizProgress/currentAnswers/1/${quizId}`;
+const placeOf = (quizId: string) =>
+  `${unit}/states/quizProgress/currentQuesion/1/${quizId}`;
+
+const quizWith = (quizId: string, questionCount: number): QuizContent => ({
+  cmi5QuizId: quizId,
+  passingScore: 80,
+  moveOnCriteria: MoveOnCriteriaEnum.Completed,
+  questions: Array.from({ length: questionCount }, (_, index) => ({
+    cmi5QuestionId: `question-${index + 1}`,
+    question: `Lake ${index + 1}?`,
+    type: QuestionResponse.FreeResponse,
+    typeAttributes: { correctAnswer: 'Como', grading: QuestionGrading.Exact },
+  })),
+});
+
+/** One shuffled question with two choices, of which several can be right. */
+const choices: QuizContent = {
+  ...quizWith('choices', 0),
+  questions: [
+    {
+      cmi5QuestionId: 'question-1',
+      question: 'Lakes?',
+      type: QuestionResponse.SelectAll,
+      typeAttributes: {
+        correctAnswer: '',
+        options: ['Como', 'Garda'].map((text) => ({ text, correct: true })),
+        shuffleAnswers: true,
+        grading: QuestionGrading.Exact,
+      },
+    },
+  ],
+};
+
+/** A question with a text and one with four rows to match. */
+const lakeAndMatch: QuizContent = {
+  ...quizWith('match', 2),
+  questions: quizWith('match', 2).questions.map((question, index) =>
+    index === 1
+      ? {
+          ...question,
+          type: QuestionResponse.Matching,
+          typeAttributes: {
+            ...question.typeAttributes,
+            matching: ['Como', 'Garda', 'Iseo', 'Orta'].map((response) => ({
+              option: `Near ${response}`,
+              response,
+            })),
+          },
+        }
+      : question,
+  ),
+};
+
+/** A question with a text and one with a number. */
+const lakeAndHeight: QuizContent = {
+  ...quizWith('heights', 2),
+  questions: quizWith('heights', 2).questions.map((question, index) =>
+    index === 1
+      ? {
+          ...question,
+          type: QuestionResponse.Number,
+          typeAttributes: { ...question.typeAttributes, correctAnswer: 199 },
+        }
+      : question,
+  ),
+};
+
+type Reply = 'at once' | 'never' | 'refused' | number;
+
+/** Stands where `fetch` is, and answers each read after the time that a test sets. */
+function createLms() {
+  const documents = new Map<string, unknown>();
+  const writes: string[] = [];
+  const replies = new Map<string, Reply>();
+  const lms = {
+    documents,
+    /** The documents that were written, in order. */
+    writes,
+    reply: 'at once' as Reply,
+    /** Refuses the writes of these documents, which then store nothing. */
+    refusesWrites: (_id: string): boolean => false,
+    /** Keeps each write back until the test lets it go on. */
+    holdsWrites: false,
+    /** Stores each write and never answers it. */
+    losesReplies: false,
+    held: [] as { id: string; body: string; goOn: () => void }[],
+    /** Answers the reads of one document in another way than the rest. */
+    replies,
+    fetch: async (input: unknown, init: RequestInit = {}) => {
+      const id = new URL(String(input)).searchParams.get('stateId') ?? '';
+      const respond = (status: number, body?: unknown) =>
+        ({
+          ok: status < 300,
+          status,
+          url: String(input),
+          text: async () => (body === undefined ? '' : JSON.stringify(body)),
+        }) as Response;
+      if (init.method === 'POST') {
+        if (lms.refusesWrites(id)) return respond(503);
+        if (lms.holdsWrites) {
+          await new Promise<void>((resolve) => {
+            lms.held.push({ id, body: String(init.body), goOn: resolve });
+          });
+        }
+        writes.push(id);
+        documents.set(id, JSON.parse(String(init.body)));
+        if (lms.losesReplies) return new Promise<Response>(() => undefined);
+        return respond(204);
+      }
+      const reply = replies.get(id) ?? lms.reply;
+      if (reply === 'refused') return respond(503);
+      if (reply === 'never') return new Promise<Response>(() => undefined);
+      const stored = documents.get(id);
+      if (typeof reply === 'number') {
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, reply);
+        });
+      }
+      return stored === undefined ? respond(404) : respond(200, stored);
+    },
+  };
+  return lms;
+}
+
+/** The lesson stays on the page, also on a slide without a quiz. */
+function Slide({ quizzes }: { quizzes: QuizContent[] | null }) {
+  const session = useActivitySession(false);
+  const auProps: Partial<AuContextProps> = {
+    activeTab: 1,
+    isAuthenticated: true,
+    submitScore: () => undefined,
+    getActivityCache: async (_type, state) =>
+      await session.handleGetQuizProgress(state as QuizState),
+    setActivityCache: (_type, state) => {
+      session.handleSetQuizProgress(state as QuizState);
+    },
+  };
+  return quizzes?.map((content) => (
+    <AuQuiz key={content.cmi5QuizId} auProps={auProps} content={content} />
+  ));
+}
+
+/** A lesson that draws its slide again at every change of its state. */
+function LiveSlide({ quizzes }: { quizzes: QuizContent[] | null }) {
+  useSelector((state) => state);
+  return <Slide quizzes={quizzes} />;
+}
+
+describe('the stored answers of a quiz', () => {
+  let lms: ReturnType<typeof createLms>;
+  let clock: ReturnType<typeof installFakeClock>;
+  let endTest: () => Promise<void>;
+  let show: (quizzes: QuizContent[] | null) => Promise<void>;
+  /** Draws the lesson again, which gives the quiz new handlers. */
+  let redraw: () => Promise<void>;
+  let isLive: boolean;
+
+  const lake = quizWith('lake', 1);
+  const three = quizWith('three', 3);
+
+  /** A page that loads again knows nothing of what the last one had read. */
+  const forgetPage = () =>
+    store.dispatch({
+      type: REHYDRATE,
+      key: 'root',
+      payload: {
+        activitySession: { quizCache: {}, ctfCache: {}, autoGraderCache: null },
+      },
+    });
+
+  beforeEach(() => {
+    localStorage.setItem(
+      'cmi5-player-logging-config',
+      JSON.stringify({ enabled: false }),
+    );
+    refreshLoggingConfig();
+    isLive = true;
+    clock = installFakeClock();
+    lms = createLms();
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = lms.fetch as typeof fetch;
+    Object.assign(cmi5Instance, {
+      xapi: createStoreClient(),
+      getLaunchParameters: () => ({
+        actor: { objectType: 'Agent', mbox: 'mailto:learner@example.com' },
+        activityId: unit,
+      }),
+    });
+    const setActEnvironment = (isOn: boolean) =>
+      Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: isOn });
+    setActEnvironment(false);
+    forgetPage();
+
+    const page = render(<Provider store={store}>{null}</Provider>);
+    let onPage: QuizContent[] | null = null;
+    redraw = () => show(onPage);
+    show = async (quizzes) => {
+      onPage = quizzes;
+      // The quizzes are on the second slide.
+      store.dispatch(setActiveTab(quizzes ? 1 : 0));
+      page.rerender(
+        <Provider store={store}>
+          {isLive ? (
+            <LiveSlide quizzes={quizzes} />
+          ) : (
+            <Slide quizzes={quizzes} />
+          )}
+        </Provider>,
+      );
+      await clock.settle();
+    };
+    endTest = async () => {
+      page.unmount();
+      await clock.settle();
+      forgetPage();
+      globalThis.fetch = realFetch;
+      clock.restore();
+      setActEnvironment(true);
+    };
+  });
+
+  afterEach(() => endTest());
+
+  const keep = (answers: unknown[], place?: number, quizId = 'lake') => {
+    lms.documents.set(answersOf(quizId), { answers });
+    if (place !== undefined)
+      lms.documents.set(placeOf(quizId), { currentQuestion: place });
+  };
+  const stored = (quizId = 'lake') => lms.documents.get(answersOf(quizId));
+  const fields = () =>
+    screen
+      .queryAllByPlaceholderText('Your Answer...')
+      .map((field) => (field as HTMLInputElement).value);
+  const type = async (value: string, field = 0) => {
+    fireEvent.change(screen.getAllByPlaceholderText('Your Answer...')[field], {
+      target: { value },
+    });
+    await clock.settle();
+  };
+  const step = async (direction: 'back' | 'on') => {
+    fireEvent.click(
+      screen.getAllByTestId('minor-button')[direction === 'back' ? 0 : 1],
+    );
+    await clock.settle();
+  };
+
+  it.each<Reply>(['at once', 50, 500])(
+    'come back and stay the same when the unit is only looked at, with a reply %s',
+    async (reply) => {
+      keep(['Garda'], 0);
+      lms.reply = reply;
+      await show([lake]);
+      await clock.advance(1_000);
+      expect(fields()).toEqual(['Garda']);
+      await redraw();
+      await clock.advance(10_000);
+      await show(null);
+      expect(stored()).toEqual({ answers: ['Garda'] });
+      expect(lms.documents.get(placeOf('lake'))).toEqual({
+        currentQuestion: 0,
+      });
+    },
+  );
+
+  it('come back in a quiz with one question when no question number is stored', async () => {
+    keep(['Garda']);
+    await show([lake]);
+    expect(fields()).toEqual(['Garda']);
+    await clock.advance(10_000);
+    await show(null);
+    expect(stored()).toEqual({ answers: ['Garda'] });
+  });
+
+  it('come back by their place in a quiz with several questions', async () => {
+    keep(['Garda', 'Iseo', null], undefined, 'three');
+    await show([three]);
+    expect(fields()).toEqual(['Garda']);
+    await clock.advance(10_000);
+
+    await step('on');
+    expect(fields()).toEqual(['Iseo']);
+    expect(lms.documents.get(placeOf('three'))).toEqual({ currentQuestion: 1 });
+    expect(stored('three')).toEqual({ answers: ['Garda', 'Iseo', null] });
+  });
+
+  it.each([undefined, 1])(
+    'come back without the one that cannot be understood (question number: %s)',
+    async (place) => {
+      keep(['Garda', [1], 'Iseo'], place, 'three');
+      await show([three]);
+      expect(fields()).toEqual([place ? '' : 'Garda']);
+      if (!place) await step('on');
+      await type('Orta');
+      await show(null);
+      expect(stored('three')).toEqual({ answers: ['Garda', 'Orta', 'Iseo'] });
+    },
+  );
+
+  it('are replaced as soon as the learner answers and goes on when there are fewer of them', async () => {
+    keep(['Garda', 'Iseo'], 1, 'three');
+    await show([three]);
+    await type('Como');
+    await step('on');
+    await type('Orta');
+    await step('on');
+    expect(stored('three')).toEqual({ answers: ['Como', 'Orta', null] });
+    expect(lms.documents.get(placeOf('three'))).toEqual({ currentQuestion: 2 });
+  });
+
+  it('stay as they are when they do not fit the questions, until the learner answers', async () => {
+    keep(['Garda', 'Iseo'], 1, 'three');
+    await show([three]);
+    await step('on');
+    await redraw();
+    await clock.advance(10_000);
+    await show(null);
+    expect(stored('three')).toEqual({ answers: ['Garda', 'Iseo'] });
+    expect(lms.writes).toEqual([]);
+    await show([three]);
+    await show(null);
+    expect(lms.writes).toEqual([]);
+    await show([three]);
+    await type('Como');
+    await show(null);
+    expect(stored('three')).toEqual({ answers: ['Como', null, null] });
+  });
+
+  it('stay as they are when the read is refused, until the learner answers', async () => {
+    keep(['Garda', 'Iseo', null], 1, 'three');
+    lms.reply = 'refused';
+    await show([three]);
+    expect(fields()).toEqual(['']);
+    await step('on');
+    await clock.advance(10_000);
+    await redraw();
+    expect(stored('three')).toEqual({ answers: ['Garda', 'Iseo', null] });
+    await type('Orta');
+    await clock.advance(5_000);
+    expect(stored('three')).toEqual({ answers: [null, 'Orta', null] });
+  });
+
+  it('get no question number after a refused read, and are read again on return', async () => {
+    keep(['Garda', [1]], undefined, 'two');
+    lms.reply = 'refused';
+    await show([quizWith('two', 2)]);
+    await step('on');
+    await show(null);
+    expect(lms.writes).toEqual([]);
+
+    keep(['Garda', 'Iseo'], undefined, 'two');
+    lms.reply = 'at once';
+    await show([quizWith('two', 2)]);
+    expect(fields()).toEqual(['Garda']);
+  });
+
+  it('keep the quiz closed until a slow read ends', async () => {
+    keep(['Garda', 'Iseo'], 1, 'two');
+    lms.reply = 60_000;
+    await show([quizWith('two', 2)]);
+    await clock.advance(59_000);
+    expect(fields()).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Submit' })).toBeNull();
+    expect(lms.writes).toEqual([]);
+    await clock.advance(1_000);
+    expect(fields()).toEqual(['Iseo']);
+    await show(null);
+    expect(stored('two')).toEqual({ answers: ['Garda', 'Iseo'] });
+    expect(lms.documents.get(placeOf('two'))).toEqual({ currentQuestion: 1 });
+  });
+
+  it.each<Reply>(['never', 20_000])(
+    'stay as they are when the slide is left during a read with the reply %s',
+    async (reply) => {
+      keep(['Garda', 'Iseo'], 1, 'two');
+      lms.reply = reply;
+      await show([quizWith('two', 2)]);
+      await clock.advance(11_000);
+      expect(fields()).toEqual([]);
+      await show(null);
+      await clock.advance(20_000);
+      expect(stored('two')).toEqual({ answers: ['Garda', 'Iseo'] });
+      expect(lms.documents.get(placeOf('two'))).toEqual({ currentQuestion: 1 });
+      expect(lms.writes).toEqual([]);
+    },
+  );
+
+  it('come back at the end of a slow read when the lesson is drawn again meanwhile', async () => {
+    isLive = false;
+    keep(['Garda'], 0);
+    lms.reply = 12_000;
+    await show([lake]);
+    await clock.advance(8_000);
+    await redraw();
+    await clock.advance(4_000);
+    expect(fields()).toEqual(['Garda']);
+  });
+
+  it('are replaced five seconds after an answer when the lesson is drawn again meanwhile', async () => {
+    isLive = false;
+    keep(['Garda'], 0);
+    lms.reply = 'refused';
+    await show([lake]);
+    await type('Orta');
+    await clock.advance(4_000);
+    await redraw();
+    await clock.advance(1_000);
+    expect(stored()).toEqual({ answers: ['Orta'] });
+  });
+
+  it('do not replace newer ones on the page when the read of an earlier visit ends', async () => {
+    keep(['Garda'], 0);
+    lms.reply = 20_000;
+    await show([lake]);
+    await show(null);
+    lms.reply = 'at once';
+    await show([lake]);
+    await type('Como');
+    await show(null);
+    await clock.advance(20_000);
+    await show([lake]);
+    expect(fields()).toEqual(['Como']);
+    expect(stored()).toEqual({ answers: ['Como'] });
+  });
+
+  it('are the newest ones after a refused save, other slides and a late write', async () => {
+    await show([three]);
+    await type('Como');
+    lms.refusesWrites = () => true;
+    await show(null);
+    lms.refusesWrites = () => false;
+    lms.holdsWrites = true;
+    store.dispatch(setActiveTab(2));
+    await clock.settle();
+    lms.holdsWrites = false;
+
+    await show([three]);
+    await type('Orta');
+    await step('on');
+    for (const { goOn } of lms.held) goOn();
+    await clock.settle();
+    expect(stored('three')).toEqual({ answers: ['Orta', null, null] });
+    expect(lms.documents.get(placeOf('three'))).toEqual({ currentQuestion: 1 });
+  });
+
+  it.each([1, 2])(
+    'are saved again when the learner leaves the quiz after %s refused saves',
+    async (refusals) => {
+      await show([three]);
+      await type('Como');
+      lms.refusesWrites = () => true;
+      for (let visit = 0; visit < refusals; visit += 1) {
+        await show([three]);
+        await show(null);
+      }
+      lms.refusesWrites = () => false;
+      store.dispatch(setActiveTab(2));
+      await clock.settle();
+      expect(lms.writes).toEqual([]);
+
+      await show([three]);
+      expect(fields()).toEqual(['Como']);
+      await show(null);
+      expect(stored('three')).toEqual({ answers: ['Como', null, null] });
+      expect(lms.documents.get(placeOf('three'))).toEqual({
+        currentQuestion: 0,
+      });
+    },
+  );
+
+  it('are saved as they are on the page when the learner changes them after a refused save', async () => {
+    await show([three]);
+    await type('Como');
+    lms.refusesWrites = () => true;
+    await show(null);
+    lms.refusesWrites = () => false;
+    await show([three]);
+    await type('Orta');
+    await show(null);
+    expect(stored('three')).toEqual({ answers: ['Orta', null, null] });
+  });
+
+  it('are saved again with the question number when only that was refused', async () => {
+    await show([three]);
+    await type('Como');
+    lms.refusesWrites = (id) => id === placeOf('three');
+    await step('on');
+    await show(null);
+    expect(lms.documents.has(placeOf('three'))).toBe(false);
+    lms.refusesWrites = () => false;
+    await show([three]);
+    await show(null);
+    expect(lms.documents.get(placeOf('three'))).toEqual({ currentQuestion: 1 });
+  });
+
+  /** Lets the last write go on that is held for this document and has this text. */
+  const letGo = async (id: string, text = '') => {
+    const last = lms.held
+      .filter((write) => write.id === id && write.body.includes(text))
+      .at(-1);
+    lms.held = lms.held.filter((write) => write !== last);
+    last?.goOn();
+    await clock.settle();
+  };
+
+  /**
+   * The quiz saves an answer after five seconds, then the learner changes it and
+   * leaves. The older answer is stored last, and the newer save ends last.
+   */
+  const crossSaves = async () => {
+    lms.holdsWrites = true;
+    await type('Como');
+    await clock.advance(5_000);
+    await type('Orta');
+    await show(null);
+    await letGo(answersOf('three'), 'Orta');
+    await letGo(answersOf('three'), 'Como');
+    await letGo(placeOf('three'));
+    await letGo(placeOf('three'));
+    lms.holdsWrites = false;
+    expect(stored('three')).toEqual({ answers: ['Como', null, null] });
+  };
+
+  it.each<[string, () => void]>([
+    ['nothing was stored', () => undefined],
+    ['the stored ones did not fit', () => keep(['Garda', 'Iseo'], 1, 'three')],
+    [
+      'the stored ones could not be read',
+      () => {
+        keep(['Garda', 'Iseo', null], 1, 'three');
+        lms.reply = 'refused';
+      },
+    ],
+  ])(
+    'are saved again by an unchanged quiz after two saves crossed when %s',
+    async (_name, prepare) => {
+      prepare();
+      await show([three]);
+      await crossSaves();
+
+      await show([three]);
+      expect(fields()).toEqual(['Orta']);
+      await show(null);
+      expect(stored('three')).toEqual({ answers: ['Orta', null, null] });
+      expect(lms.documents.get(placeOf('three'))).toEqual({
+        currentQuestion: 0,
+      });
+    },
+  );
+
+  it('open again when only the question number of a new answer was stored', async () => {
+    keep([[2]], undefined, 'choices');
+    const isChosen = (text: string) =>
+      screen.getByText(text).className.includes('bg-blue-600');
+    lms.refusesWrites = (id) => id === answersOf('choices');
+    await show([choices]);
+    fireEvent.click(screen.getByText('Como'));
+    await show(null);
+    expect(stored('choices')).toEqual({ answers: [[2]] });
+    expect(lms.documents.has(placeOf('choices'))).toBe(true);
+
+    lms.refusesWrites = () => false;
+    forgetPage();
+    await show([choices]);
+    expect(isChosen('Como')).toBe(false);
+    fireEvent.click(screen.getByText('Como'));
+    await show(null);
+    expect(stored('choices')).toEqual({ answers: [[0]] });
+  });
+
+  it('are stored with their question number when the page closes before the first reply', async () => {
+    await show([lakeAndHeight]);
+    lms.losesReplies = true;
+    await type('Como');
+    await step('on');
+    await type('199');
+    await type('');
+    await show(null);
+    expect(stored('heights')).toEqual({ answers: ['Como', null] });
+    expect(lms.documents.get(placeOf('heights'))).toEqual({
+      currentQuestion: 1,
+    });
+
+    lms.losesReplies = false;
+    forgetPage();
+    await show([lakeAndHeight]);
+    await type('199');
+    await show(null);
+    expect(stored('heights')).toEqual({ answers: ['Como', '199'] });
+  });
+
+  it.each([undefined, 1])(
+    'open with the others when a number was stored empty (question number: %s)',
+    async (place) => {
+      keep(['Como', ''], place, 'heights');
+      await show([lakeAndHeight]);
+      expect(fields()).toEqual([place ? '' : 'Como']);
+      expect(screen.getByText('1 left to answer')).toBeTruthy();
+      await show(null);
+      expect(stored('heights')).toEqual({ answers: ['Como', null] });
+    },
+  );
+
+  it.each([false, true])(
+    'without a question number come back after the learner only moved (save refused: %s)',
+    async (isRefused) => {
+      keep(['Garda', 'Iseo', null], undefined, 'three');
+      lms.refusesWrites = (id) => isRefused && id === answersOf('three');
+      await show([three]);
+      await step('on');
+      await show(null);
+
+      forgetPage();
+      await show([three]);
+      expect(fields()).toEqual(['Iseo']);
+      expect(stored('three')).toEqual({ answers: ['Garda', 'Iseo', null] });
+    },
+  );
+
+  it.each<[string, unknown]>([
+    ['a list', ['', '', null, 'Orta']],
+    ['rows by number', { 0: '', 1: '', 3: 'Orta' }],
+  ])(
+    'keep every row of a match that was stored with a gap as %s',
+    async (_name, record) => {
+      keep(['Como', record], 0, 'match');
+      await show([lakeAndMatch]);
+      expect(screen.queryByText(/left to answer$/)).toBeNull();
+      await show(null);
+      expect(stored('match')).toEqual({
+        answers: ['Como', ['', '', '', 'Orta']],
+      });
+    },
+  );
+
+  it('are not needed to come back to the question where the learner was', async () => {
+    const place = () => screen.getByText(/^Q \d+ \/ \d+$/).textContent;
+    await show([three]);
+    await step('on');
+    await step('on');
+    await show(null);
+    await show([three]);
+    expect(place()).toBe('Q 3 / 3');
+
+    await show(null);
+    forgetPage();
+    await show([three]);
+    expect(place()).toBe('Q 3 / 3');
+    expect(stored('three')).toEqual({ answers: [null, null, null] });
+  });
+
+  it('are kept apart for two quizzes on one slide', async () => {
+    keep(['Garda'], 0);
+    keep(['Iseo'], 0, 'second');
+    await show([lake, quizWith('second', 1)]);
+    expect(fields()).toEqual(['Garda', 'Iseo']);
+    await type('Orta', 1);
+    await clock.advance(5_000);
+    await show(null);
+    expect(stored('second')).toEqual({ answers: ['Orta'] });
+    expect(stored()).toEqual({ answers: ['Garda'] });
+  });
+
+  it('are empty when a quiz that was never answered is left', async () => {
+    await show([lake]);
+    await show(null);
+    expect(stored()).toEqual({ answers: [null] });
+    forgetPage();
+    await show([lake]);
+    expect(fields()).toEqual(['']);
+  });
+
+  it('are written alone after five seconds, and with the question number when the quiz is left', async () => {
+    isLive = false;
+    await show([lake]);
+    await type('Garda');
+    await clock.advance(5_000);
+    expect(stored()).toEqual({ answers: ['Garda'] });
+    expect(lms.writes).toEqual([answersOf('lake')]);
+    await show(null);
+    expect(lms.documents.get(placeOf('lake'))).toEqual({ currentQuestion: 0 });
+  });
+
+  it('come back at the newest question when the saves of an unchanged quiz cross', async () => {
+    isLive = false;
+    keep(['Garda', 'Iseo', null], 0, 'three');
+    await show([three]);
+    lms.holdsWrites = true;
+    await clock.advance(5_000);
+    await step('on');
+    await show(null);
+    const answers = answersOf('three');
+    const place = placeOf('three');
+    await letGo(answers);
+    await letGo(place);
+    await letGo(place);
+    await letGo(place);
+    await letGo(answers);
+    await letGo(answers);
+    expect(lms.held).toEqual([]);
+
+    lms.holdsWrites = false;
+    forgetPage();
+    await show([three]);
+    expect(fields()).toEqual(['Iseo']);
+    expect(lms.documents.get(place)).toEqual({ currentQuestion: 1 });
+  });
+
+  it('are emptied when the learner resets the quiz', async () => {
+    keep(['Garda'], 0);
+    await show([lake]);
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    await clock.settle();
+    await clock.advance(5_000);
+    expect(stored()).toEqual({ answers: [null] });
+  });
+
+  it('are written with the question when the learner answers and goes on', async () => {
+    await show([three]);
+    await type('Como');
+    await step('on');
+    expect(stored('three')).toEqual({ answers: ['Como', null, null] });
+    expect(lms.documents.get(placeOf('three'))).toEqual({ currentQuestion: 1 });
+  });
+});
