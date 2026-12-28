@@ -124,10 +124,13 @@ import { draggableBlockPlugin } from '../plugins/draggable-block';
 import { gutterClickPlugin } from '../plugins/gutter-click/GutterClickPlugin';
 import { ScenarioContent } from '@rapid-cmi5/cmi5-build-common';
 
-/** The height that is left below the app header and the editor toolbar. */
+/**
+ * The height that is left below the app header, the editor toolbar and a notice
+ * that the host shows above them.
+ */
 const useEditorHeight = () => {
   const isAppHeaderShowing = useSelector(appHeaderVisible);
-  return `calc(100vh - ${(isAppHeaderShowing ? 40 : 0) + 87}px)`;
+  return `calc(100vh - var(--host-notice-height, 0px) - ${(isAppHeaderShowing ? 40 : 0) + 87}px)`;
 };
 
 /**

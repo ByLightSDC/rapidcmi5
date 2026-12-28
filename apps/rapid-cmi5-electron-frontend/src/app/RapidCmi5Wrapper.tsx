@@ -11,7 +11,7 @@ import {
   breadCrumbVisible,
   themeColor,
 } from '@rapid-cmi5/ui';
-import { useContext, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { UserConfigContext } from './contexts/UserConfigContext';
 import { AuthContext } from './contexts/AuthContext';
@@ -60,12 +60,31 @@ export function RapidCmi5Wrapper() {
   const quizBankURL = ssoConfig?.quizBankApiUrl;
   const rangeURL = ssoConfig?.rangeRestApiUrl;
 
+  const signInName: string = parsedUserToken?.['name']?.toLowerCase() ?? '';
+  const signInEmail: string = parsedUserToken?.['email']?.toLowerCase() ?? '';
+
+  // A form that was filled in before a sign-out still holds these values.
+  const lastSignIn = useRef({ name: '', email: '' });
+  useEffect(() => {
+    if (signInName || signInEmail) {
+      lastSignIn.current = { name: signInName, email: signInEmail };
+    }
+  }, [signInName, signInEmail]);
+
   const handleOverrideGlobalGitConfig = (
     config?: GitUserConfig,
     creds?: Credentials,
   ) => {
     if (config) {
-      setGitUser(config);
+      // The general default outlives the sign-in, so it takes only what a
+      // person typed and not what the sign-in filled in.
+      const { name, email } = lastSignIn.current;
+      const isName = !gitUser?.authorName && config.authorName === name;
+      const isEmail = !gitUser?.authorEmail && config.authorEmail === email;
+      setGitUser({
+        authorName: isName ? '' : config.authorName,
+        authorEmail: isEmail ? '' : config.authorEmail,
+      });
     }
     if (setGitCredentials && creds) {
       setGitCredentials(creds);
@@ -73,10 +92,8 @@ export function RapidCmi5Wrapper() {
   };
 
   // Git global config overrides the keycloak name and email
-  const userFullName =
-    gitUser?.authorName || parsedUserToken?.name?.toLowerCase() || '';
-  const userEmail =
-    gitUser?.authorEmail || parsedUserToken?.email?.toLowerCase() || '';
+  const userFullName = gitUser?.authorName || signInName;
+  const userEmail = gitUser?.authorEmail || signInEmail;
 
   return (
     <>
@@ -87,7 +104,7 @@ export function RapidCmi5Wrapper() {
           userEmail: userEmail,
           userName: userFullName,
           gitCredentials,
-          apiUser: parsedUserToken?.email?.toLowerCase(),
+          apiUser: signInEmail || undefined,
         }}
         downloadCmi5Player={async () => {
           const response = await fetch('/assets/cc-cmi5-player.zip');

@@ -97,8 +97,8 @@ function settingsMenu(window: Page) {
   return window.locator('#user-info-menu');
 }
 
-/** Opens the app with an author signed in and an edit that is not saved. */
-async function openWithUnsavedEdit({ renews = false } = {}): Promise<Page> {
+/** Opens the app with an author signed in. */
+async function openSignedIn(renews = false): Promise<Page> {
   electronApp = await electron.launch({
     // The profile is thrown away, so the settings of this computer stay as they are.
     args: [
@@ -113,7 +113,12 @@ async function openWithUnsavedEdit({ renews = false } = {}): Promise<Page> {
   await window.reload();
   // The closed settings menu stays in the page and offers Logout once signed in.
   await expect(settingsMenu(window).getByText('Logout')).toBeAttached();
+  return window;
+}
 
+/** Opens the app with an author signed in and an edit that is not saved. */
+async function openWithUnsavedEdit({ renews = false } = {}): Promise<Page> {
+  const window = await openSignedIn(renews);
   await createRepo(window, 'e2e-sign-out', 'main', 'test', 'test@example.com');
   await selectFirstTreeNodeInDesigner(window);
   const saveButton = window.getByRole('button', {
@@ -156,20 +161,40 @@ test('cancelling Clear Data while signed in keeps an unsaved edit', async () => 
   expect(await slideEditor(window).allInnerTexts()).toEqual(before);
 });
 
+/** Reads a file of the project from the disk. */
+function readProjectFile(path: string): Promise<string> {
+  const files = 'profile/RapidCMI5Test/localFileSystem/e2e-sign-out';
+  return readFile(test.info().outputPath(`${files}/${path}`), 'utf8');
+}
+
 /** Saves the open course and reads the slide from the disk. */
 async function saveAndReadSlide(window: Page): Promise<string> {
   await openSaveModal(window);
   await uncheckAutoCommit(window);
   await clickModalButton(window, 'Save');
   await waitForModalToClose(window);
-  const lesson = 'e2e-sign-out/introduction/introduction';
-  return readFile(
-    test
-      .info()
-      .outputPath(`profile/RapidCMI5Test/localFileSystem/${lesson}/slide-1.md`),
-    'utf8',
-  );
+  return readProjectFile('introduction/introduction/slide-1.md');
 }
+
+/** Opens the form of a new project and gives the author that it proposes. */
+async function proposedAuthor(window: Page): Promise<string> {
+  await window.getByTestId('create-repo-button').click();
+  const form = window.getByRole('dialog');
+  await form.getByTestId('view-expand').click();
+  const author = await form.getByTestId('field-authorName').inputValue();
+  await cancelQuestion(window);
+  return author;
+}
+
+test('a new project does not propose the author who signed out', async () => {
+  const window = await openSignedIn();
+  expect(await proposedAuthor(window)).toBe('test author');
+
+  await chooseSetting(window, 'Logout');
+  await expect(settingsMenu(window).getByText('Login')).toBeAttached();
+
+  expect(await proposedAuthor(window)).toBe('');
+});
 
 test('signing out keeps an unsaved edit, which can then be saved', async () => {
   const window = await openWithUnsavedEdit();
@@ -181,6 +206,10 @@ test('signing out keeps an unsaved edit, which can then be saved', async () => {
 
   expect(await slideEditor(window).allInnerTexts()).toEqual(before);
   expect(await saveAndReadSlide(window)).toContain(typed);
+  // The author that was typed for this project stays in its own settings.
+  expect(await readProjectFile('.git/config')).toContain(
+    'email = test@example.com',
+  );
 });
 
 test('a renewed sign-in keeps an unsaved edit', async () => {
