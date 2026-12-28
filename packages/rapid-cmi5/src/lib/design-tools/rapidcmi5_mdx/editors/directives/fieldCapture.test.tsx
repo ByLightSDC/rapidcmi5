@@ -17,6 +17,8 @@ type Bundle = typeof Editor &
     | '$isElementNode'
     | '$isTextNode'
     | 'getNearestEditorFromDOMNode'
+    | 'REDO_COMMAND'
+    | 'UNDO_COMMAND'
   > &
   Pick<typeof React, 'act' | 'createRef'> &
   Pick<typeof ReactDom, 'createRoot'> &
@@ -45,7 +47,7 @@ function loadEditor(): Bundle {
         import { LayoutBoxDirectiveDescriptor } from './layout-box/LayoutBoxDirectiveDescriptor';
         export { FootnoteReferenceNode } from '../../../../../../../ui/src/lib/cmi5/mdx/plugins/footnote/FootnoteReferenceNode';
         export * from '@mdxeditor/editor';
-        export { $createParagraphNode, $createTextNode, $getRoot, $isElementNode, $isTextNode, getNearestEditorFromDOMNode } from 'lexical';
+        export { $createParagraphNode, $createTextNode, $getRoot, $isElementNode, $isTextNode, getNearestEditorFromDOMNode, REDO_COMMAND, UNDO_COMMAND } from 'lexical';
         export { act, createRef } from 'react';
         export { createRoot } from 'react-dom/client';
         export { captureFields, getFieldDrafts, takeFieldDrafts } from '@rapid-cmi5/ui';
@@ -358,6 +360,189 @@ it('keeps nothing of saved slides when the content is replaced', async () => {
   }
 
   expect(editor.getFieldDrafts(lexical)).toEqual([]);
+});
+
+describe('a form after Undo and Redo', () => {
+  const activity = (name: string, content: object) =>
+    `:::${name}\n\`\`\`json\n${JSON.stringify(content)}\n\`\`\`\n:::`;
+  const question = (text: string) => ({
+    title: text,
+    question: text,
+    type: 'freeResponse',
+    typeAttributes: { correctAnswer: 'yes', note: 'kept' },
+  });
+  const questions = (...texts: string[]) => ({
+    title: 'Lake',
+    cmi5QuizId: 'quiz',
+    questions: texts.map(question),
+    passingScore: 80,
+    completionRequired: 'passed',
+    moveOnCriteria: 'passed',
+    extra: { keep: 'me' },
+  });
+  const press = async (command: 'UNDO_COMMAND' | 'REDO_COMMAND') => {
+    await editor.act(async () => {
+      slideEditor().dispatchCommand(editor[command], undefined);
+    });
+    await wait(20);
+  };
+  const field = (testId: string) =>
+    screen.getByTestId<HTMLInputElement>(testId).value;
+  /** The content that the block holds in the slide. */
+  const stored = () =>
+    JSON.parse(
+      /```json\n([\s\S]*?)\n```/.exec(ref.current?.getMarkdown() ?? '')?.[1] ??
+        '',
+    );
+
+  it.each([
+    ['quiz', questions('Is it deep?')],
+    ['ctf', questions('Is it deep?')],
+    [
+      'codeRunner',
+      { title: 'Lake', description: 'Old', moveOnCriteria: 'passed' },
+    ],
+  ])('shows the undone title of a %s and keeps it', async (name, content) => {
+    await open(activity(name, content));
+    await type('field-title', 'Mountain');
+    await wait(600);
+    expect(stored().title).toBe('Mountain');
+
+    await press('UNDO_COMMAND');
+    expect(field('field-title')).toBe('Lake');
+    expect(stored().title).toBe('Lake');
+
+    await press('REDO_COMMAND');
+    expect(field('field-title')).toBe('Mountain');
+    await press('UNDO_COMMAND');
+
+    // The next save writes the whole form.
+    const other = name === 'codeRunner' ? 'description' : 'passingScore';
+    await type(`field-${other}`, '70');
+    await wait(600);
+    expect(String(stored()[other])).toBe('70');
+    expect(stored().title).toBe('Lake');
+    expect(stored().extra).toEqual(Reflect.get(content, 'extra'));
+  });
+
+  it('shows the undone name of a download file and keeps it', async () => {
+    await open(
+      activity('download', {
+        files: ['One', 'Two'].map((name) => ({ name, path: name, type: '' })),
+      }),
+    );
+    await type('field-files[0].name', 'Map');
+    await wait(1100);
+    await press('UNDO_COMMAND');
+    expect(field('field-files[0].name')).toBe('One');
+    await type('field-files[1].name', 'Plan');
+    await wait(1100);
+    const names = stored().files.map((file: { name: string }) => file.name);
+    expect(names).toEqual(['One', 'Plan']);
+  });
+
+  it('takes back text that was not saved yet, and nothing older', async () => {
+    await open(activity('quiz', questions('Is it deep?')));
+    await type('field-title', 'Mountain');
+    await wait(600);
+    await type('field-title', 'River');
+    await press('UNDO_COMMAND');
+    expect(field('field-title')).toBe('Mountain');
+    await wait(600);
+    expect(stored().title).toBe('Mountain');
+
+    await press('UNDO_COMMAND');
+    expect(field('field-title')).toBe('Lake');
+    await press('REDO_COMMAND');
+    await press('REDO_COMMAND');
+    expect(field('field-title')).toBe('River');
+    expect(stored().title).toBe('River');
+  });
+
+  it('keeps text that was not saved yet when Redo is pressed', async () => {
+    await open(activity('quiz', questions('Is it deep?')));
+    await type('field-title', 'Mountain');
+    await wait(600);
+    await press('UNDO_COMMAND');
+    await type('field-title', 'River');
+    await press('REDO_COMMAND');
+    await wait(600);
+    expect(field('field-title')).toBe('River');
+    expect(stored().title).toBe('River');
+  });
+
+  it('writes nothing by itself, so that Redo stays possible', async () => {
+    const content = questions('Is it deep?');
+    // The form shows this answer as True without writing it.
+    content.questions[0].type = 'trueFalse';
+    content.questions[0].typeAttributes.correctAnswer = 'true';
+    await open(activity('quiz', content));
+    await type('field-title', 'Mountain');
+    await wait(600);
+    await press('UNDO_COMMAND');
+    const undone = ref.current?.getMarkdown();
+    await editor.act(async () => {
+      fireEvent.blur(screen.getByTestId('field-title'));
+    });
+    await wait(600);
+    expect(ref.current?.getMarkdown()).toBe(undone);
+    await press('REDO_COMMAND');
+    expect(stored().title).toBe('Mountain');
+  });
+
+  it.each([0, 600])(
+    'replaces a score out of range and lets the slide save after %s ms',
+    async (ms) => {
+      await open(quiz);
+      await type('field-passingScore', '101');
+      await wait(ms);
+      await press('UNDO_COMMAND');
+      expect(field('field-passingScore')).toBe('80');
+      expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+      await capture();
+    },
+  );
+
+  it('keeps the cursor in the question, so that Undo works again', async () => {
+    await open(activity('quiz', questions('Is it deep?')));
+    const name = 'field-questions[0].question';
+    await editor.act(async () => {
+      fireEvent.click(screen.getByTestId('array-expand'));
+    });
+    await type(name, 'Is it cold?');
+    await wait(600);
+    await type(name, 'Is it wide?');
+    await wait(600);
+    await press('UNDO_COMMAND');
+    expect(field(name)).toBe('Is it cold?');
+    expect(document.activeElement).toBe(screen.getByTestId(name));
+  });
+
+  it('loads the form again after content that could not be read', async () => {
+    await open(activity('quiz', questions('Is it deep?')));
+    await type('field-title', 'Mountain');
+    await wait(600);
+    const slide = slideEditor();
+    await editor.act(async () => {
+      slide.update(
+        () => {
+          const [node] = editor.$getRoot().getChildren();
+          if (!editor.$isDirectiveNode(node)) throw new Error('Missing quiz');
+          node.setMdastNode({
+            type: 'containerDirective',
+            name: 'quiz',
+            children: [{ type: 'code', lang: 'json', value: '{' }],
+          });
+        },
+        { discrete: true, tag: 'history-push' },
+      );
+    });
+    expect(screen.queryByTestId('field-title')).toBeNull();
+    await press('UNDO_COMMAND');
+    expect(field('field-title')).toBe('Mountain');
+    await press('UNDO_COMMAND');
+    expect(field('field-title')).toBe('Lake');
+  });
 });
 
 describe('a passing score out of range', () => {

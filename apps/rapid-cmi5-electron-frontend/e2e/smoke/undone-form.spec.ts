@@ -1,0 +1,207 @@
+import { expect, Page, test } from '@playwright/test';
+import {
+  createFirstCourse,
+  openProject,
+  readProjectFile,
+} from './support/project';
+import { richText, save, slidePath, writeFiles } from './support/slides';
+
+const question = (text: string) => ({
+  title: text,
+  question: text,
+  type: 'freeResponse',
+  typeAttributes: { correctAnswer: 'yes', grading: 'any', note: 'kept' },
+});
+// The quiz has settings that the form does not show.
+const quiz = {
+  cmi5QuizId: 'lakes',
+  extra: { keep: 'me' },
+  title: 'Lakes',
+  passingScore: 80,
+  completionRequired: 'passed',
+  moveOnCriteria: 'passed',
+  questions: [question('Is it deep?')],
+  rc5id: 'fixed',
+};
+const block = (name: string, content: object) =>
+  `:::${name}{#q1 data-note="keep"}\n\`\`\`json\n${JSON.stringify(content, null, 2)}\n\`\`\`\n:::`;
+
+const field = (page: Page, name: string) =>
+  page.getByTestId(`field-${name}`).first();
+const undo = (page: Page) => page.keyboard.press('ControlOrMeta+z');
+const redo = (page: Page) => page.keyboard.press('ControlOrMeta+Shift+z');
+
+/** Opens a slide with the block between two paragraphs. */
+async function openBlock(page: Page, text: string) {
+  await createFirstCourse(page);
+  await writeFiles(page, { [slidePath(1)]: `Intro\n\n${text}\n\nOutro\n` });
+  await openProject(page);
+  await expect(richText(page)).toContainText('Outro');
+}
+
+/** The content of the block in the slide, before any save to the project. */
+const stored = (page: Page) =>
+  richText(page).evaluate((element) => {
+    const { _nodeMap: nodes } = Reflect.get(
+      element,
+      '__lexicalEditor',
+    ).getEditorState();
+    for (const node of nodes.values()) {
+      if (node.__type === 'directive') {
+        return JSON.parse(node.__mdastNode.children[0].value);
+      }
+    }
+  });
+
+/** Types over a field and waits for the form to save it in the slide. */
+async function edit(page: Page, name: string, value: string) {
+  const before = await stored(page);
+  await field(page, name).fill(value);
+  await expect.poll(() => stored(page)).not.toEqual(before);
+}
+
+async function savedBlock(page: Page) {
+  await save(page);
+  const text = (await readProjectFile(page, slidePath(1))) ?? '';
+  const [, opening, json] =
+    /^(:::.*)\n```json\n([\s\S]*?)\n```/m.exec(text) ?? [];
+  return { opening, content: JSON.parse(json) };
+}
+
+for (const name of ['quiz', 'ctf']) {
+  test(`an undone ${name} title does not return with the next edit`, async ({
+    page,
+  }) => {
+    await openBlock(page, block(name, quiz));
+    await edit(page, 'title', 'Rivers');
+    await richText(page).getByText('Intro', { exact: true }).click();
+    await undo(page);
+    await expect(field(page, 'title')).toHaveValue('Lakes');
+    await redo(page);
+    await expect(field(page, 'title')).toHaveValue('Rivers');
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(field(page, 'title')).toHaveValue('Lakes');
+
+    await edit(page, 'passingScore', '70');
+    expect(await savedBlock(page)).toEqual({
+      opening: `:::${name}{#q1 data-note="keep"}`,
+      content: {
+        ...quiz,
+        passingScore: 70,
+        questions: [{ ...quiz.questions[0], cmi5QuestionId: 'lakes_q1' }],
+      },
+    });
+  });
+}
+
+test('Undo right after typing takes back only the typed text', async ({
+  page,
+}) => {
+  await openBlock(page, block('quiz', quiz));
+  await edit(page, 'title', 'Rivers');
+  await field(page, 'title').press('End');
+  await page.keyboard.type(' and seas');
+  await undo(page);
+  await expect(field(page, 'title')).toHaveValue('Rivers');
+  await expect(field(page, 'title')).toBeFocused();
+  expect((await stored(page)).title).toBe('Rivers');
+
+  await undo(page);
+  await expect(field(page, 'title')).toHaveValue('Lakes');
+  await redo(page);
+  await redo(page);
+  await expect(field(page, 'title')).toHaveValue('Rivers and seas');
+  expect((await savedBlock(page)).content.title).toBe('Rivers and seas');
+});
+
+test('typing after Undo at once keeps every letter', async ({ page }) => {
+  await openBlock(page, block('quiz', quiz));
+  await field(page, 'title').press('End');
+  await page.keyboard.type(' X');
+  await undo(page);
+  await expect(field(page, 'title')).toHaveValue('Lakes');
+  await page.keyboard.press('End');
+  await page.keyboard.type(' and more');
+  await expect(field(page, 'title')).toHaveValue('Lakes and more');
+  expect((await savedBlock(page)).content.title).toBe('Lakes and more');
+});
+
+test('the questions follow Undo with the cursor in one of them', async ({
+  page,
+}) => {
+  await openBlock(
+    page,
+    block('quiz', {
+      ...quiz,
+      questions: [question('Is it deep?'), question('Is it cold?')],
+    }),
+  );
+  await page.getByTestId('array-expand').first().click();
+  const text = field(page, 'questions[0].question');
+  await edit(page, 'questions[0].question', 'Is it wide?');
+  await edit(page, 'questions[0].question', 'Is it long?');
+  await undo(page);
+  await expect(text).toHaveValue('Is it wide?');
+  await expect(text).toBeFocused();
+  await undo(page);
+  await expect(text).toHaveValue('Is it deep?');
+
+  await page.getByRole('button', { name: 'Delete Item From Array' }).click();
+  await expect.poll(async () => (await stored(page)).questions).toHaveLength(1);
+  await expect(text).toHaveValue('Is it cold?');
+  await richText(page).getByText('Intro', { exact: true }).click();
+  await undo(page);
+  await expect(text).toHaveValue('Is it deep?');
+  expect((await savedBlock(page)).content.questions).toHaveLength(2);
+});
+
+test('the code runner and its code follow Undo', async ({ page }) => {
+  await openBlock(
+    page,
+    block('codeRunner', {
+      title: 'Lakes',
+      description: 'Count them',
+      moveOnCriteria: 'passed',
+      programmingLanguage: 'python',
+      student: 'print(1)',
+      evaluator: 'print(2)',
+    }),
+  );
+  const code = page.locator('.monaco-editor .view-lines').first();
+  await expect(code).toHaveText('print(1)');
+  await code.click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type(' # new');
+  await expect
+    .poll(async () => (await stored(page)).student)
+    .toBe('print(1) # new');
+  await richText(page).getByText('Intro', { exact: true }).click();
+  await undo(page);
+  await expect.poll(async () => (await stored(page)).student).toBe('print(1)');
+  await expect(code).toHaveText('print(1)');
+  await edit(page, 'title', 'Rivers');
+  expect((await savedBlock(page)).content).toMatchObject({
+    title: 'Rivers',
+    student: 'print(1)',
+  });
+});
+
+test('a quiz inside a tab follows Undo in its field', async ({ page }) => {
+  await openBlock(
+    page,
+    `:::::tabs\n::::tabContent{title="Visit"}\n${block('quiz', quiz)}\n::::\n:::::`,
+  );
+  const title = field(page, 'title');
+  await title.fill('Rivers');
+  await page.waitForTimeout(1_000);
+  await title.press('End');
+  await page.keyboard.type('!');
+  await undo(page);
+  await expect(title).toHaveValue('Rivers');
+  await undo(page);
+  await expect(title).toHaveValue('Lakes');
+  await field(page, 'passingScore').fill('70');
+  await page.waitForTimeout(1_000);
+  const { content } = await savedBlock(page);
+  expect(content).toMatchObject({ title: 'Lakes', passingScore: 70 });
+});
