@@ -772,6 +772,8 @@ export function hasUnsavedWork(
 interface ProgressLoad {
   /** The slides of the unit, as they are named in the stored record. */
   slideGuids: string[];
+  /** The folder of the lesson, which most slide names start with. */
+  lessonFolder: string;
   /** The record in the store is based on what the LRS holds. */
   isStoredProgressKnown: boolean;
   readFailed?: boolean;
@@ -790,8 +792,12 @@ interface ProgressLoad {
   finishedSlides: Set<string>;
 }
 
-const createProgressLoad = (slideGuids: string[] = []): ProgressLoad => ({
+const createProgressLoad = (
+  slideGuids: string[] = [],
+  lessonFolder = '',
+): ProgressLoad => ({
   slideGuids,
+  lessonFolder,
   isStoredProgressKnown: false,
   readInFlight: null,
   heldSave: null,
@@ -832,6 +838,7 @@ export function beginCourseAUProgress(
   const progress = initializeCourseAUProgress(init);
   currentLoad = createProgressLoad(
     progress.courseStructure.slides.map(({ slideGuid }) => slideGuid),
+    init.auJson.dirPath,
   );
   saveLine.startLoad();
   return progress;
@@ -1124,6 +1131,84 @@ function isProgressRecord(
 }
 
 /**
+ * Returns the id of an activity from its name in the stored record. The result
+ * is undefined when the player does not write this name for the slide.
+ */
+function readActivityId(key: string, slideGuid: string): string | undefined {
+  const start = getActivityStatusKey(slideGuid, '');
+  try {
+    const id = decodeURIComponent(key.slice(start.length));
+    return getActivityStatusKey(slideGuid, id) === key ? id : undefined;
+  } catch {
+    // The end of the name holds a percent sign that encodes nothing.
+    return undefined;
+  }
+}
+
+/**
+ * A renamed lesson has its slides in another folder than the stored record says.
+ * Returns the record with the slide names of the opened lesson when all stored
+ * paths lie in one other folder that is as deep as the lesson folder. The rest of
+ * each path has to stay the same, so that a new slide gets no credit from an old
+ * one with the same file name. Every other record is returned as it is.
+ */
+function moveToLessonFolder(
+  record: CourseAUProgress,
+  { lessonFolder, slideGuids }: ProgressLoad,
+): CourseAUProgress {
+  const { slideStatus, activityStatus } = record.progress;
+  const stored = Object.keys(slideStatus);
+  // A slide without a path is named by its position, which a rename keeps.
+  const paths = stored.filter((guid) => guid.includes('/'));
+  const depth = lessonFolder.split('/').length;
+  const oldFolder = paths[0]?.split('/').slice(0, depth).join('/');
+  if (
+    !lessonFolder ||
+    !oldFolder ||
+    oldFolder === lessonFolder ||
+    !paths.every((path) => path.startsWith(`${oldFolder}/`)) ||
+    slideGuids.some((guid) => paths.includes(guid)) ||
+    // Half of a surrogate pair cannot be encoded for the name of an activity.
+    [lessonFolder, ...stored].some((path) => /\p{Surrogate}/u.test(path))
+  ) {
+    return record;
+  }
+
+  const move = (guid: string) =>
+    guid.includes('/') ? lessonFolder + guid.slice(oldFolder.length) : guid;
+  const activities: Array<[string, SlideActivityStatus]> = [];
+  for (const [key, status] of Object.entries(activityStatus)) {
+    if (!key.includes('::')) {
+      // Older players named an activity without its slide. No slide reads it.
+      activities.push([key, status]);
+      continue;
+    }
+    // An activity counts only with the stored slide that its name was made from.
+    if (!stored.includes(status.slideGuid)) return record;
+    const id = readActivityId(key, status.slideGuid);
+    if (id === undefined) return record;
+    const slideGuid = move(status.slideGuid);
+    activities.push([
+      getActivityStatusKey(slideGuid, id),
+      { ...status, slideGuid },
+    ]);
+  }
+  return {
+    ...record,
+    progress: {
+      ...record.progress,
+      slideStatus: Object.fromEntries(
+        Object.entries(slideStatus).map(([guid, status]) => [
+          move(guid),
+          status,
+        ]),
+      ),
+      activityStatus: Object.fromEntries(activities),
+    },
+  };
+}
+
+/**
  * Status 404 means that the document does not exist, unless the answer is about
  * the session. The Moodle plugin sends the same status for a session that it
  * cannot find, and that says nothing about the document.
@@ -1141,6 +1226,7 @@ function isMissingDocument(error: unknown): boolean {
  *   and saving is allowed from here on because there is nothing to lose.
  * - A document with the slide and activity maps is a record, if their flags are
  *   booleans. Saving is allowed once the caller has merged it into the store.
+ *   It has the slide names of the opened lesson, also when the lesson was renamed.
  * Every other answer rejects and leaves the stored progress unknown. That
  * includes a successful response that is empty or holds something else.
  */
@@ -1180,7 +1266,7 @@ async function readStoredProgress(
     throw new Error('The LRS response is not a course progress record');
   }
   if (load === currentLoad) restoreAcceptedResult(data);
-  return data;
+  return moveToLessonFolder(data, load);
 }
 
 /**
