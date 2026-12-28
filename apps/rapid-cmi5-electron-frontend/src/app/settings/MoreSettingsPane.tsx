@@ -22,7 +22,7 @@ export interface MoreSettingsPaneProps {
   onClose: () => void;
 }
 
-/** The items of the gear menu that have no section of their own yet. */
+/** The settings that have no section of their own yet. */
 export function MoreSettingsPane({
   open,
   isDesktop,
@@ -84,7 +84,12 @@ export function MoreSettingsPane({
           >
             SSO Config
           </ButtonMinorUi>
-          <ButtonMinorUi onClick={openPlayerConfig} disabled={isReading}>
+          {/* A disabled button would lose the focus, and a second click does nothing. */}
+          <ButtonMinorUi
+            onClick={openPlayerConfig}
+            aria-disabled={isReading}
+            sxProps={isReading ? { color: 'text.disabled' } : {}}
+          >
             {isReading ? 'Reading cfg.json…' : 'Edit cfg.json'}
           </ButtonMinorUi>
           {readFailed && (
