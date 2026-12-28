@@ -226,7 +226,7 @@ test('a terminal link opens only after the author confirms its address', async (
     };
     return messages;
   });
-  await page.getByRole('button', { name: 'Open Terminal' }).click();
+  await page.getByRole('button', { name: 'Terminal' }).click();
   const screen = page.locator('.xterm-screen');
   await expect(screen).toContainText('Guide');
   const position = { x: 15, y: 6 };

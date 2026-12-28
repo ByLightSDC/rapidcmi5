@@ -28,6 +28,7 @@ import {
   electronTestEnv,
   CLONE_TIMEOUT_MS,
 } from '../e2e-utils.';
+import { toRecentProjects } from '../screens';
 
 // ============================================================================
 // Test Fixtures and Setup
@@ -195,7 +196,7 @@ test.describe('Electron App', () => {
         'test',
         'test@gmai.com',
       );
-      await window.getByTestId('repo-selection-button').click();
+      await toRecentProjects(window);
 
       await selectRecentRepo(window, 'e2e-test-repo');
     } finally {

@@ -220,7 +220,8 @@ export const LessonDrawer = ({
       sx={{
         backgroundColor: 'background.default',
         height: '100%',
-        padding: '8px',
+        // The sides leave the actions one line in a window of the usual width.
+        padding: '8px 6px',
         overflowY: 'auto',
       }}
     >

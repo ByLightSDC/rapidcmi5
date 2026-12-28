@@ -16,8 +16,9 @@ import {
   uncheckAutoCommit,
   waitForModalToClose,
 } from '../e2e-utils.';
+import { openSettingsItem } from '../screens';
 
-// The app shows Logout only on the desktop, with single sign-on turned on and
+// Settings shows Logout only on the desktop, with single sign-on turned on and
 // an author signed in. The main process answers those requests here with a
 // made up session, so no account, sign-in page or stored setting is used.
 
@@ -93,8 +94,18 @@ function slideEditor(window: Page) {
   return window.getByRole('textbox', { name: 'editable markdown' });
 }
 
-function settingsMenu(window: Page) {
-  return window.locator('#user-info-menu');
+/** Waits for the button that signs in or out in More settings, then closes Settings. */
+async function expectSignInButton(
+  window: Page,
+  name: 'Login' | 'Logout',
+): Promise<void> {
+  await openSettingsItem(window);
+  const settings = window.getByTestId('settings-dialog');
+  await expect(
+    settings.getByRole('button', { name, exact: true }),
+  ).toBeVisible();
+  await settings.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(settings).toBeHidden();
 }
 
 /** Opens the app with an author signed in and an edit that is not saved. */
@@ -111,8 +122,8 @@ async function openWithUnsavedEdit({ renews = false } = {}): Promise<Page> {
   await stubSignIn(electronApp, renews);
   // The app asks for the session when it loads, so it loads again with the stub.
   await window.reload();
-  // The closed settings menu stays in the page and offers Logout once signed in.
-  await expect(settingsMenu(window).getByText('Logout')).toBeAttached();
+  // Settings offers Logout once the author is signed in.
+  await expectSignInButton(window, 'Logout');
 
   await createRepo(window, 'e2e-sign-out', 'main', 'test', 'test@example.com');
   await selectFirstTreeNodeInDesigner(window);
@@ -130,12 +141,6 @@ async function openWithUnsavedEdit({ renews = false } = {}): Promise<Page> {
   return window;
 }
 
-async function chooseSetting(window: Page, name: string): Promise<void> {
-  await window.getByRole('button', { name: 'User Settings' }).click();
-  await window.getByRole('menuitem', { name, exact: true }).click();
-  await expect(settingsMenu(window)).toBeHidden();
-}
-
 async function cancelQuestion(window: Page): Promise<void> {
   await clickModalButton(window, 'Cancel');
   await waitForModalToClose(window);
@@ -150,7 +155,7 @@ test('cancelling Clear Data while signed in keeps an unsaved edit', async () => 
   const window = await openWithUnsavedEdit();
   const before = await slideEditor(window).allInnerTexts();
 
-  await chooseSetting(window, 'Clear Data');
+  await openSettingsItem(window, 'Clear Data');
   await cancelQuestion(window);
 
   expect(await slideEditor(window).allInnerTexts()).toEqual(before);
@@ -176,8 +181,8 @@ test('signing out keeps an unsaved edit, which can then be saved', async () => {
   const before = await slideEditor(window).allInnerTexts();
   expect(before).toHaveLength(1);
 
-  await chooseSetting(window, 'Logout');
-  await expect(settingsMenu(window).getByText('Login')).toBeAttached();
+  await openSettingsItem(window, 'Logout');
+  await expectSignInButton(window, 'Login');
 
   expect(await slideEditor(window).allInnerTexts()).toEqual(before);
   expect(await saveAndReadSlide(window)).toContain(typed);
@@ -193,7 +198,7 @@ test('a renewed sign-in keeps an unsaved edit', async () => {
   await answerRenewal();
   await expect.poll(renewals).toBe(2);
 
-  await expect(settingsMenu(window).getByText('Logout')).toBeAttached();
+  await expectSignInButton(window, 'Logout');
   expect(await slideEditor(window).allInnerTexts()).toEqual(before);
 });
 
@@ -202,7 +207,7 @@ test('other service addresses keep an unsaved edit', async () => {
   const before = await slideEditor(window).allInnerTexts();
   expect(before).toHaveLength(1);
 
-  await chooseSetting(window, 'SSO Config');
+  await openSettingsItem(window, 'SSO Config');
   const form = window.getByRole('dialog');
   await form.locator('input[type="file"]').setInputFiles({
     name: 'addresses.json',
