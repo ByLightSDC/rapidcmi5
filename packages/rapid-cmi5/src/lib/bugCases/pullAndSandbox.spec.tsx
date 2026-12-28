@@ -1506,6 +1506,95 @@ describe.each([
     });
   });
 
+  describe('when another course is changed while it is read', () => {
+    const other = () => slides[0].replace('course/', 'other/');
+    /** Every text of the other course that the Designer had, in order. */
+    let shown: unknown[];
+    let stopWatching: () => void;
+
+    beforeEach(() => {
+      shown = [];
+      stopWatching = store.subscribe(() => {
+        const { courseSource, isChangingFiles } = editor();
+        if (courseSource?.basePath !== 'other' || isChangingFiles) return;
+        const { content } = openSlide();
+        if (shown.at(-1) !== content) shown.push(content);
+      });
+    });
+    afterEach(() => stopWatching());
+
+    /** Opens the other course, and saves it with more text of the author. */
+    const openAndSave = async (text: string) => {
+      await run(() => git.handleLoadCourse('other'));
+      expect(selected()).toBe('other');
+      expect(shown).toEqual([text]);
+      expect(await editAndSave()).toBeNull();
+      expect(readProjectFile(other())).toBe(`${text}${added}`);
+    };
+
+    it('shows only the text of a save in Course Files', async () => {
+      const isDone = afterReading(other(), 'First', () =>
+        git.handleUpdateFile(other(), ownText),
+      );
+
+      await openAndSave(ownText);
+
+      expect(isDone()).toBe(true);
+    });
+
+    it('waits for a save in Course Files that is still being written', async () => {
+      const { promises } = fs.fs;
+      const { writeFile } = promises;
+      let write: () => void = () => undefined;
+      const written = new Promise<void>((resolve) => (write = resolve));
+      jest
+        .spyOn(promises, 'writeFile')
+        .mockImplementation(async (...args: Parameters<typeof writeFile>) => {
+          if (String(args[0]) === `${dir}/${other()}`) await written;
+          return Reflect.apply(writeFile, promises, args);
+        });
+      let saving: Promise<void> | undefined;
+      afterReading(other(), 'First', async () => {
+        saving = git.handleUpdateFile(other(), ownText);
+        // The read ends long before the write does.
+        setTimeout(write, 200);
+      });
+
+      await run(() => git.handleLoadCourse('other'));
+      await run(() => saving);
+
+      expect(saving).toBeDefined();
+      expect(readProjectFile(other())).toBe(ownText);
+      expect(shown).toEqual([ownText]);
+    });
+
+    it('shows only the text of a revert', async () => {
+      await run(() => fs.updateFile(project, other(), ownText));
+      const isDone = afterReading(other(), ownText, async () =>
+        git.handleRevertFile(other()),
+      );
+
+      await openAndSave('First');
+
+      expect(isDone()).toBe(true);
+    });
+
+    it('shows only the text of a pull', async () => {
+      commitRemote(other(), incomingText);
+      const isDone = afterReading(other(), 'First', () =>
+        git.handlePull({
+          repoUsername: '',
+          repoPassword: '',
+          allowConflicts: false,
+        }),
+      );
+
+      await openAndSave(incomingText);
+
+      expect(isDone()).toBe(true);
+    });
+  });
+
   it('refuses a change in Course Files while a reset replaces the files', async () => {
     const target = await branchTip();
     await run(() => commitOwn(slides[0], ownText));

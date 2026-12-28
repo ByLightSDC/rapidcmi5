@@ -108,6 +108,11 @@ import {
 // own instance of this hook. A slow read must not replace a later choice.
 let newestChoice = 0;
 
+// The saves in Course Files that are still being written, and how many were
+// started. A slow read of a course can hold the text from before such a save.
+const runningFileSaves = new Set<Promise<void>>();
+let fileSaveCount = 0;
+
 /** What a read of a course found, with its data or why it cannot be shown. */
 type CourseRead =
   | { status: 'read'; courseData: CourseData }
@@ -218,7 +223,8 @@ export const useCourseOperations = (
 
   /**
    * Reads files and uses the result at once. It reads them again when an action
-   * changed the project in the meantime, because a part can be from before it.
+   * or a save in Course Files changed the project in the meantime, because a part
+   * can be from before it.
    */
   const readUnchanged = useCallback(
     async <Read, Result>(
@@ -226,9 +232,15 @@ export const useCourseOperations = (
       use: (result: Read) => Result,
     ): Promise<Result> => {
       for (;;) {
+        await Promise.allSettled(runningFileSaves);
+        const saveCount = fileSaveCount;
         const revision = courseRevision(store.getState());
         const result = await read();
-        if (courseRevision(store.getState()) === revision) return use(result);
+        if (
+          fileSaveCount === saveCount &&
+          courseRevision(store.getState()) === revision
+        )
+          return use(result);
       }
     },
     [store],
@@ -703,7 +715,10 @@ export const useCourseOperations = (
     text: string,
   ): Promise<string | null> => {
     const write = async () => {
-      await fsInstance.updateFile(r, path, text);
+      const save = fsInstance.updateFile(r, path, text);
+      fileSaveCount += 1;
+      runningFileSaves.add(save);
+      await save.finally(() => runningFileSaves.delete(save));
       const { repoAccessObject, fileState } = store.getState().repoManager;
       if (repoAccessObject === r && fileState.selectedFile === path)
         dispatch(setFileContent({ content: text, type: fileState.fileType }));
