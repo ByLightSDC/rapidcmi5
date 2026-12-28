@@ -218,11 +218,12 @@ describe('a project named by its folder', () => {
 
   beforeEach(() => {
     fs.rmSync(projects, { recursive: true, force: true });
-    fs.mkdirSync(path.join(projects, 'course'), { recursive: true });
+    fs.mkdirSync(projects, { recursive: true });
   });
 
   test('is located and shown', async () => {
     const folder = path.join(projects, 'course');
+    fs.mkdirSync(folder);
 
     await expect(
       call(page(contents), 'fs:projectLocation', number(), 'course'),
@@ -236,7 +237,7 @@ describe('a project named by its folder', () => {
   test('that cannot be staged gives its page the reason as data', async () => {
     const project = '/localFileSystem/course';
     const index = path.join(projects, 'course', '.git', 'index');
-    await call(page(contents), 'fs:gitInitRepo', number(), project, 'main');
+    await call(page(contents), 'fs:gitInitRepo', number(), project, 'work');
     fs.writeFileSync(index, 'damaged');
     fs.writeFileSync(path.join(projects, 'course', 'a.md'), 'text');
 
