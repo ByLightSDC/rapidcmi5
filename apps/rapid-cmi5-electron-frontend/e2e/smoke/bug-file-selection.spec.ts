@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
-import { dump, load } from 'js-yaml';
+import { load } from 'js-yaml';
 import { join } from 'node:path';
 import { askOtherTab, saveFiles, waitingPanel } from './support/project';
 
@@ -661,7 +661,8 @@ function emptyCourse(yaml: string | null, level: Emptied) {
   const course = load(yaml) as CourseFile;
   if (level === 'slides') course.blocks[0].aus[0].slides = [];
   else course.blocks = [];
-  return dump(course);
+  // JSON is valid YAML, and one line can be typed without auto indent.
+  return JSON.stringify(course);
 }
 
 const chooseWorkshop = (page: Page) =>
@@ -695,16 +696,12 @@ async function emptyInProjectFiles(page: Page, level: Emptied) {
   await page.getByRole('tree').getByText('RC5.yaml').click();
   await question(page).getByText('Discard').click();
   await expect(page.locator('.view-lines')).toContainText('blocks');
-  await page.evaluate((value) => {
-    const monaco = (
-      window as unknown as {
-        monaco: {
-          editor: { getEditors(): { setValue(text: string): void }[] };
-        };
-      }
-    ).monaco;
-    monaco.editor.getEditors()[0].setValue(value);
-  }, text);
+  await page.locator('.view-lines').click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText(text);
+  // The source editor closes an opening bracket by itself, after the cursor.
+  await page.keyboard.press('Shift+End');
+  await page.keyboard.press('Delete');
   await button(page, 'Save').click();
   await expect(button(page, 'Save')).toBeDisabled();
   await button(page, 'select-design').click();
@@ -783,7 +780,7 @@ test('the lesson and course pickers leave a lesson without slides', async ({
     blocks: { aus: { auName: string }[] }[];
   };
   course.blocks[0].aus[0].slides = [];
-  await writeCourseFile(page, dump(course));
+  await writeCourseFile(page, JSON.stringify(course));
   await reopenProject(page);
   const picker = page.getByRole('combobox', { name: 'Course Directory' });
   const pick = async (name: string) => {
