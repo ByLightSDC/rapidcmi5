@@ -46,8 +46,15 @@ export default class App {
   }
 
   private static openLink(address: string) {
+    if (!address || address === 'about:blank') return;
     const link = outsideLink(address);
-    if (!link) return;
+    if (!link) {
+      dialog.showErrorBox(
+        'Could not open the link',
+        'This kind of link cannot be opened.',
+      );
+      return;
+    }
     shell.openExternal(link).catch(() => {
       dialog.showErrorBox(
         'Could not open the link',

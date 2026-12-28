@@ -18,6 +18,12 @@ describe('outside links', () => {
     expect(() => checkPlayerAddress(mail)).toThrow('HTTP or HTTPS');
   });
 
+  test('lets the author choose a recipient in the mail program', () => {
+    const mail = 'mailto:?subject=Lesson';
+    expect(outsideLink(mail)).toBe(mail);
+    expect(() => checkPlayerAddress(mail)).toThrow('HTTP or HTTPS');
+  });
+
   for (const url of [
     'http://localhost:4201/index.html',
     'https://example.com/',

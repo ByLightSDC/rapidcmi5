@@ -29,7 +29,12 @@ export function outsideLink(address: unknown, allowMail = true): string | null {
   if (url.username || url.password) return null;
   if (url.protocol === 'http:' || url.protocol === 'https:')
     return /^https?:\/\/[^/\\]/i.test(address) ? url.href : null;
-  if (allowMail && url.protocol === 'mailto:' && !url.host && url.pathname)
+  if (
+    allowMail &&
+    url.protocol === 'mailto:' &&
+    !url.host &&
+    (url.pathname || url.search)
+  )
     return url.href;
   return null;
 }
