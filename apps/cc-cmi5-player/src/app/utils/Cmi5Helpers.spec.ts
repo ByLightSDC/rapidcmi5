@@ -35,6 +35,7 @@ jest.mock('../session/cmi5', () => ({
     xapi: {
       getState: jest.fn(),
       createState: jest.fn(),
+      setState: jest.fn(),
       sendStatement: jest.fn(),
     },
     getLaunchParameters: jest.fn(() => ({
@@ -69,6 +70,7 @@ jest.mock('../debug', () => ({
 const xapi = cmi5Instance.xapi as NonNullable<typeof cmi5Instance.xapi>;
 const mockGetState = xapi.getState as jest.Mock;
 const mockCreateState = xapi.createState as jest.Mock;
+const mockSetState = xapi.setState as jest.Mock;
 const mockSendStatement = xapi.sendStatement as jest.Mock;
 const sdk = jest.requireActual('@xapi/cmi5').prototype;
 const mockSendXapi = cmi5Instance.sendXapiStatement as jest.Mock;
@@ -112,6 +114,7 @@ beforeEach(() => {
   cmi5Instance.xapi = xapi;
   mockCheckForDevMode.mockReturnValue(false);
   mockCreateState.mockResolvedValue(undefined);
+  mockSetState.mockResolvedValue(undefined);
   mockSendStatement.mockResolvedValue(undefined);
   mockInteractionChoice.mockResolvedValue(undefined);
   mockInteractionFillIn.mockResolvedValue(undefined);
@@ -718,11 +721,12 @@ describe('LRS state helpers', () => {
       answers: [],
     });
 
-    expect(mockCreateState).toHaveBeenCalledTimes(2);
+    expect(mockCreateState).toHaveBeenCalledTimes(1);
+    expect(mockSetState).toHaveBeenCalledTimes(1);
     expect(mockCreateState).toHaveBeenCalledWith(
       expect.objectContaining({ state: { currentQuestion: 2 } }),
     );
-    expect(mockCreateState).toHaveBeenCalledWith(
+    expect(mockSetState).toHaveBeenCalledWith(
       expect.objectContaining({ state: { answers: [] } }),
     );
   });

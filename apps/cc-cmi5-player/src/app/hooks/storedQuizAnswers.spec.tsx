@@ -111,15 +111,38 @@ const lakeAndHeight: QuizContent = {
 
 type Reply = 'at once' | 'never' | 'refused' | number;
 
+const isTree = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
+/** Some stores merge what they get with what they have, also inside a list. */
+function mergeEveryLevel(stored: unknown, sent: unknown): unknown {
+  if (!isTree(stored) || !isTree(sent)) return sent;
+  const merged = Object.entries(sent).map(([name, value]) => [
+    name,
+    mergeEveryLevel(stored[name], value),
+  ]);
+  return Object.assign(
+    Array.isArray(stored) ? [...stored] : { ...stored },
+    Object.fromEntries(merged),
+  );
+}
+
 /** Stands where `fetch` is, and answers each read after the time that a test sets. */
 function createLms() {
   const documents = new Map<string, unknown>();
   const writes: string[] = [];
+  const asked: string[] = [];
   const replies = new Map<string, Reply>();
   const lms = {
     documents,
     /** The documents that were written, in order. */
     writes,
+    /** The method and the document of every write that arrived, in order. */
+    asked,
+    /** Merges a POST with the stored document, which a PUT always replaces. */
+    mergesPosts: false,
+    /** Answers each PUT with this status, or ends its connection, and stores nothing. */
+    refusesPut: undefined as number | 'disconnected' | undefined,
     reply: 'at once' as Reply,
     /** Refuses the writes of these documents, which then store nothing. */
     refusesWrites: (_id: string): boolean => false,
@@ -139,15 +162,27 @@ function createLms() {
           url: String(input),
           text: async () => (body === undefined ? '' : JSON.stringify(body)),
         }) as Response;
-      if (init.method === 'POST') {
+      if (init.method === 'POST' || init.method === 'PUT') {
+        asked.push(`${init.method} ${id}`);
         if (lms.refusesWrites(id)) return respond(503);
         if (lms.holdsWrites) {
           await new Promise<void>((resolve) => {
             lms.held.push({ id, body: String(init.body), goOn: resolve });
           });
         }
+        if (init.method === 'PUT' && lms.refusesPut) {
+          if (lms.refusesPut === 'disconnected')
+            throw new TypeError('Failed to fetch');
+          return respond(lms.refusesPut);
+        }
         writes.push(id);
-        documents.set(id, JSON.parse(String(init.body)));
+        const sent = JSON.parse(String(init.body));
+        documents.set(
+          id,
+          init.method === 'POST' && lms.mergesPosts
+            ? mergeEveryLevel(documents.get(id), sent)
+            : sent,
+        );
         if (lms.losesReplies) return new Promise<Response>(() => undefined);
         return respond(204);
       }
@@ -765,4 +800,102 @@ describe('the stored answers of a quiz', () => {
     expect(stored('three')).toEqual({ answers: ['Como', null, null] });
     expect(lms.documents.get(placeOf('three'))).toEqual({ currentQuestion: 1 });
   });
+
+  it.each<[string, string[], { answers: unknown[] }]>([
+    ['one choice', ['Garda'], { answers: [[0]] }],
+    ['every choice', ['Como', 'Garda'], { answers: [[]] }],
+  ])(
+    'leave out %s that the learner took away',
+    async (_name, takenAway, expected) => {
+      const click = async (text: string) => {
+        fireEvent.click(screen.getByText(text));
+        await clock.settle();
+      };
+      lms.mergesPosts = true;
+      await show([choices]);
+      await click('Como');
+      await click('Garda');
+      await show(null);
+      expect(stored('choices')).toEqual({ answers: [[0, 1]] });
+
+      forgetPage();
+      await show([choices]);
+      for (const text of takenAway) await click(text);
+      await show(null);
+      expect(stored('choices')).toEqual(expected);
+
+      forgetPage();
+      await show([choices]);
+      const chosen = ['Como', 'Garda'].filter((text) =>
+        screen.getByText(text).className.includes('bg-blue-600'),
+      );
+      expect(chosen).toEqual(takenAway.length === 1 ? ['Como'] : []);
+    },
+  );
+
+  /** Opens a quiz, and counts the writes from then on. */
+  const openToCount = async (quiz: QuizContent) => {
+    isLive = false;
+    await show([quiz]);
+    lms.asked.length = 0;
+  };
+  const requestsFor = (id: string) =>
+    lms.asked
+      .filter((request) => request.endsWith(` ${id}`))
+      .map((request) => request.split(' ')[0]);
+
+  it.each([403, 405, 501])(
+    'are sent once more with POST when the LMS answers the PUT with %s',
+    async (status) => {
+      lms.refusesPut = status;
+      await openToCount(lake);
+      await type('Como');
+      await clock.advance(5_000);
+      expect(requestsFor(answersOf('lake'))).toEqual(['PUT', 'POST']);
+      expect(stored()).toEqual({ answers: ['Como'] });
+    },
+  );
+
+  it.each([503, 'disconnected'] as const)(
+    'are not sent again at once when the PUT fails otherwise: %s',
+    async (failure) => {
+      lms.refusesPut = failure;
+      await openToCount(lake);
+      await type('Como');
+      await clock.advance(5_000);
+      expect(requestsFor(answersOf('lake'))).toEqual(['PUT']);
+
+      lms.refusesPut = undefined;
+      await show(null);
+      expect(stored()).toEqual({ answers: ['Como'] });
+    },
+  );
+
+  it.each([
+    ['first', ['Como', 'Orta']],
+    ['last', ['Orta', 'Como']],
+  ])(
+    'are the newest ones when the refusal of an older PUT arrives %s',
+    async (_name, refusals) => {
+      lms.refusesPut = 405;
+      await openToCount(three);
+      lms.holdsWrites = true;
+      await type('Como');
+      await clock.advance(5_000);
+      await type('Orta');
+      await show(null);
+      for (const text of refusals) {
+        await letGo(answersOf('three'), text);
+        // Now the POST that follows this refusal, which is the last write held.
+        await letGo(answersOf('three'));
+      }
+      expect(requestsFor(answersOf('three'))).toEqual([
+        'PUT',
+        'PUT',
+        'POST',
+        'POST',
+      ]);
+      expect(stored('three')).toEqual({ answers: ['Orta', null, null] });
+    },
+  );
 });

@@ -773,6 +773,9 @@ export async function getQuizProgress(
   }
 }
 
+/** The answers that each quiz saved last, by the id of their document. */
+const newestAnswers = new Map<string, QuizState['answers']>();
+
 export async function setQuizProgress(newState: QuizState): Promise<void> {
   const xapi = cmi5Instance.xapi;
   if (!xapi) {
@@ -803,13 +806,19 @@ export async function setQuizProgress(newState: QuizState): Promise<void> {
       );
     }
     if (newState.answers !== undefined) {
+      const params = { agent: actor, activityId, stateId: currentAnswersId };
+      newestAnswers.set(currentAnswersId, newState.answers);
       updates.push(
-        xapi.createState({
-          agent: actor,
-          activityId,
-          stateId: currentAnswersId,
-          state: { answers: newState.answers },
-        }),
+        // An LMS can merge a POST with the stored answers, which brings back a choice
+        // that the learner took away. A PUT replaces them.
+        xapi
+          .setState({ ...params, state: { answers: newState.answers } })
+          .catch((error) => {
+            if (![403, 405, 501].includes(httpStatus(error) ?? 0)) throw error;
+            // A proxy can refuse the method. A newer save can be stored by now.
+            const answers = newestAnswers.get(currentAnswersId);
+            return xapi.createState({ ...params, state: { answers } });
+          }),
       );
     }
     await Promise.all(updates);
