@@ -164,6 +164,8 @@ export function usePreferences(open: boolean) {
     signIn,
     changeSignIn: (change: Partial<SSOConfig>) => {
       setSignInDraft((before) => ({ ...before, ...change }));
+      // The author confirms only what the review shows.
+      setReview(undefined);
       // Which fields may be empty depends on the switch.
       forget(
         'ssoEnabled' in change

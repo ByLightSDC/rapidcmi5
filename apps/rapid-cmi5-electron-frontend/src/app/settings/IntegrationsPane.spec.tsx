@@ -743,6 +743,68 @@ describe('the desktop sign-in', () => {
     expect(api.setSSOConfig).toHaveBeenCalledWith(settings);
   });
 
+  describe('while a file is still being read', () => {
+    const chooseSlowFile = (values: Partial<SSOConfig>) => {
+      let finish: () => void = () => undefined;
+      const read = new Promise<string>((resolve) => {
+        finish = () => resolve(JSON.stringify(values));
+      });
+      fireEvent.change(screen.getByLabelText('Sign-in settings file'), {
+        target: { files: [{ size: 1, text: () => read }] },
+      });
+      return () => act(async () => finish());
+    };
+    const other = 'https://other.example.com/auth/';
+
+    it('asks again when the file changes what is being confirmed', async () => {
+      const { api, data } = createDesktop();
+      data.signIn = settings;
+      await start();
+      const finish = chooseSlowFile({ keycloakUrl: other });
+      enter('Range REST API URL', 'https://new.example.com');
+      await press('Apply settings');
+      expect(
+        screen.getByRole('dialog', { name: 'Use these addresses?' }),
+      ).not.toHaveTextContent(other);
+
+      await finish();
+      await dialogGone('Use these addresses?');
+      expect(api.setSSOConfig).not.toHaveBeenCalled();
+      expect(field('Keycloak URL')).toHaveValue(other);
+
+      await press('Apply settings');
+      expect(
+        screen.getByRole('dialog', { name: 'Use these addresses?' }),
+      ).toHaveTextContent(other);
+      await press('Use addresses');
+      await settingsGone();
+      expect(data.signIn).toMatchObject({
+        keycloakUrl: other,
+        rangeRestApiUrl: 'https://new.example.com',
+      });
+    });
+
+    it('uses only the file that was chosen last', async () => {
+      createDesktop().data.signIn = settings;
+      await start();
+      const finish = chooseSlowFile({ keycloakUrl: other });
+      await importFile(JSON.stringify({ keycloakRealm: 'chosen last' }));
+      await finish();
+      expect(field('Realm')).toHaveValue('chosen last');
+      expect(field('Keycloak URL')).toHaveValue(settings.keycloakUrl);
+    });
+
+    it('drops the file when the author leaves the section', async () => {
+      createDesktop().data.signIn = settings;
+      await start();
+      const finish = chooseSlowFile({ keycloakUrl: other });
+      await press('About');
+      await finish();
+      await press('Integrations');
+      expect(field('Keycloak URL')).toHaveValue(settings.keycloakUrl);
+    });
+  });
+
   describe('with one other address', () => {
     const next = 'https://other.example.com/path';
     const before = { ...settings, quizBankApiUrl: 'https://quiz.example.com' };

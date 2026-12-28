@@ -464,11 +464,23 @@ function SignIn({
   const fileRef = useRef<HTMLInputElement>(null);
   const [imported, setImported] = useState('');
   const [importProblem, setImportProblem] = useState('');
+  // The file that was chosen last. An earlier one that is read later, or one
+  // that is read after the author left the section, changes nothing.
+  const latestFile = useRef<File>();
+  useEffect(
+    () => () => {
+      latestFile.current = undefined;
+    },
+    [],
+  );
 
   const importFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const { files } = event.target;
     const file = files?.[0];
     if (!file) return;
+    latestFile.current = file;
+    // The same file can then be chosen again.
+    event.target.value = '';
     setImported('');
     setImportProblem('');
     try {
@@ -476,7 +488,9 @@ function SignIn({
         setImportProblem('The file is too large for sign-in settings.');
         return;
       }
-      const result = readSignInFile(await file.text(), ssoConfig);
+      const text = await file.text();
+      if (latestFile.current !== file) return;
+      const result = readSignInFile(text, ssoConfig);
       if ('problem' in result) {
         setImportProblem(result.problem);
         return;
@@ -495,10 +509,8 @@ function SignIn({
           .join(' '),
       );
     } catch (error) {
+      if (latestFile.current !== file) return;
       setImportProblem(`The file could not be read. ${reasonOf(error)}`);
-    } finally {
-      // The same file can then be chosen again.
-      event.target.value = '';
     }
   };
 
