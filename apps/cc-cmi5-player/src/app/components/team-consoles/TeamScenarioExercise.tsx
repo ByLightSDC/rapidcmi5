@@ -1,40 +1,36 @@
 import {
+  useCallback,
   useContext,
-  useMemo,
   useEffect,
   useLayoutEffect,
   useState,
-  useCallback,
-  useRef,
+  type ReactNode,
 } from 'react';
 import { useSelector } from 'react-redux';
-
+import { Box, SxProps } from '@mui/material';
+import { Users } from 'lucide-react';
+import type { DeployedScenario } from '@rapid-cmi5/range-api-client';
 import {
-  DeployedScenario,
-  DeployedScenarioDetailStatusEnum,
-} from '@rapid-cmi5/range-api-client';
-
-/* MUI */
+  queryKeyRangeResourceAutoGraders,
+  Topic,
+} from '@rapid-cmi5/range-data-access';
 import {
-  Alert,
-  Box,
-  Divider,
-  IconButton,
-  ListItemIcon,
-  Paper,
-  Stack,
-  SxProps,
-  Tabs,
-  Tooltip,
-  Typography,
-} from '@mui/material';
-
-/* Icons*/
-import AccessTimeIcon from '@mui/icons-material/AccessTime';
-import AutoModeIcon from '@mui/icons-material/AutoMode';
-import TerminalIcon from '@mui/icons-material/Terminal';
-
-import TimeClock from '../scenario/TimeClock';
+  AuContextProps,
+  ScenarioContent,
+  OuterStyle,
+} from '@rapid-cmi5/cmi5-build-common';
+import {
+  LabCard,
+  LabFailure,
+  LabHead,
+  LabLoading,
+  LabName,
+  LabTabs,
+} from '../scenario/lab/LabCard';
+import type { LabLoads, ReportLoad } from '../scenario/lab/labLoads';
+import { LabMachines } from '../scenario/lab/LabMachines';
+import { scenarioState } from '../scenario/lab/labStates';
+import ScenarioAccessAlert from '../scenario/ScenarioAccessAlert';
 import RangeResources from './list-views/RangeResources';
 import {
   iTeamScenarioContext,
@@ -44,19 +40,6 @@ import { ScenarioResources } from './types';
 import TeamVMUpdates from './queries/TeamVMUpdates';
 import TeamContainerUpdates from './queries/TeamContainerUpdates';
 import TeamConsoleUpdates from './queries/TeamConsoleUpdates';
-import {
-  queryKeyRangeResourceAutoGraders,
-  queryKeyRangeResourceContainers,
-  Topic,
-} from '@rapid-cmi5/range-data-access';
-import { getScenarioStatusIcon } from '../../utils/rangeStatus';
-import {
-  AuContextProps,
-  ScenarioContent,
-  OuterStyle,
-} from '@rapid-cmi5/cmi5-build-common';
-import { OverflowTypography, TabMainUi } from '@rapid-cmi5/ui';
-import ScenarioAccessAlert from '../scenario/ScenarioAccessAlert';
 import {
   isScenarioAccessIssue,
   ScenarioAccessIssue,
@@ -93,21 +76,42 @@ function TeamScenarioExercise({
       }}
       {...outerStyle}
     >
-      <Box sx={{ ...innerSx }} data-testid="team-scenario">
-        <Typography color="text.primary" variant="caption">
-          Team Exercise
-        </Typography>
-        {team ? (
-          <ConnectedTeamScenario content={content} team={team} />
-        ) : (
+      {team ? (
+        <ConnectedTeamScenario content={content} team={team} sx={innerSx} />
+      ) : (
+        <TeamCard name={content.name} sx={innerSx}>
           <TeamScenarioUnavailable scenarioName={content.name} />
-        )}
-      </Box>
+        </TeamCard>
+      )}
     </Box>
   );
 }
 
 export default TeamScenarioExercise;
+
+function TeamCard({
+  name,
+  header = <LabName name={name} />,
+  sx,
+  children,
+}: {
+  name: string;
+  header?: ReactNode;
+  sx?: SxProps;
+  children: ReactNode;
+}) {
+  return (
+    <LabCard
+      Icon={Users}
+      overline="Team Exercise"
+      header={header}
+      sx={sx}
+      testId="team-scenario"
+    >
+      {children}
+    </LabCard>
+  );
+}
 
 /** Tells the learner why the lesson cannot open the exercise. */
 function TeamScenarioUnavailable({ scenarioName }: { scenarioName: string }) {
@@ -127,215 +131,104 @@ function TeamScenarioUnavailable({ scenarioName }: { scenarioName: string }) {
   );
 }
 
+/** What the search for an exercise found. It is empty while the search goes on. */
+interface Search {
+  exercise?: ScenarioResources;
+  issue?: ScenarioAccessIssue;
+  error?: string;
+}
+
 function ConnectedTeamScenario({
   content,
   team,
+  sx,
 }: {
   content: ScenarioContent;
   team: iTeamScenarioContext;
+  sx?: SxProps;
 }) {
-  const loadedScenario = useRef<ScenarioResources | null>(null);
+  const [search, setSearch] = useState<Search>({});
+  const [attempt, setAttempt] = useState(0);
   const [currentTab, setCurrentTab] = useState(0);
   const [notificationsCounter, setNotificationsCounter] = useState(0);
-  const [rangeId, setRangeId] = useState<string>('');
-  const [scenarioId, setScenarioId] = useState<string>('');
-  const [errorDetails, setErrorDetails] = useState<string>('');
-  const [accessIssue, setAccessIssue] = useState<
-    ScenarioAccessIssue | undefined
-  >(undefined);
-  const [isClockShowing, setIsClockShowing] = useState(false);
+  const [allLoads, setAllLoads] = useState<Record<string, LabLoads>>({});
 
   const {
     addListener,
     getConsolesByOwner,
+    getInitialized,
     getScenario,
     getUpdates,
-    isContextInitialized,
     loadScenario,
     registerExercise,
     removeListener,
     autoGraderStatusChangeCounter,
-    vmStatusChangeCounter,
-    containerStatusChangeCounter,
-    consoleStatusChangeCounter,
-    scenarioStatusChangeCounter,
     setUpdate,
     setUpdates,
   } = team;
+  const { exercise, issue, error } = search;
+  const { uuid, name } = content;
+  const scenarioId = exercise?.deployedScenarioId ?? '';
+  const rangeId = exercise?.rangeId ?? '';
 
   useLayoutEffect(() => {
     if (!scenarioId) return;
     return registerExercise(scenarioId, content.cmi5QuizId || content.uuid);
   }, [scenarioId, content.cmi5QuizId, content.uuid, registerExercise]);
 
-  const getScenarioStatusChild = (data: Partial<DeployedScenario>) => {
-    // don't want to display icon when Running
-    if (data.status !== DeployedScenarioDetailStatusEnum.Ready) {
-      const rowStatus = getScenarioStatusIcon(
-        data.status,
-        data.message,
-        true, // show color
-        true, // show hover
-      );
-      return (
-        <ListItemIcon sx={{ margin: 0, padding: 0 }}>
-          {rowStatus.icon}
-        </ListItemIcon>
-      );
-    }
-    return null;
-  };
-
-  const handleChangeTab = useCallback(
-    (event: React.SyntheticEvent, newValue: number) => {
-      setCurrentTab(newValue);
-    },
-    [setCurrentTab],
-  );
-
-  /**
-   * Increment counter when notified of a change
-   * This triggers nested action rows to render
-   */
-  const notifyEvents = useCallback(
-    (topic: Topic, updates: any[]) => {
-      if (currentTab === 0 && topic !== Topic.ResourceAutoGrader) {
-        setNotificationsCounter(notificationsCounter + 1);
-      } else if (currentTab === 1 && topic === Topic.ResourceAutoGrader) {
-        setNotificationsCounter(notificationsCounter + 1);
-      }
-    },
-    [currentTab, notificationsCounter],
-  );
-
-  const scenarioRecord = useMemo(() => {
-    if (loadedScenario.current) {
-      if (
-        Object.prototype.hasOwnProperty.call(
-          loadedScenario.current.updatesByTopic,
-          Topic.Scenario,
-        )
-      ) {
-        if (
-          Object.prototype.hasOwnProperty.call(
-            loadedScenario.current.updatesByTopic[Topic.Scenario],
-            scenarioId,
-          )
-        ) {
-          return loadedScenario.current.updatesByTopic[Topic.Scenario][
-            scenarioId
-          ];
-        }
-      }
-    }
-    return undefined;
-  }, [scenarioId]);
-
-  const scenarioClock = useMemo(() => {
-    //debugLog('scenario', scenarioStatusChangeCounter);
-    if (scenarioRecord) {
-      return <TimeClock startDateStr={scenarioRecord.dateCreated || ''} />;
-    }
-
-    return undefined;
-  }, [scenarioStatusChangeCounter, scenarioRecord]);
-
-  const scenarioStatus = useMemo(() => {
-    //debugLog('scenario', scenarioStatusChangeCounter);
-    if (scenarioRecord) {
-      const theIcon = getScenarioStatusChild(scenarioRecord);
-
-      return (
-        <Stack
-          direction="row"
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            alignContent: 'center',
-          }}
-        >
-          <OverflowTypography
-            uuid={scenarioRecord.uuid}
-            title={scenarioRecord.name}
-            variant="h5"
-            sxProps={{
-              fontWeight: 'bold',
-            }}
-          />
-          {theIcon}
-        </Stack>
-      );
-    }
-
-    return undefined;
-  }, [scenarioStatusChangeCounter, scenarioRecord]);
-
-  const toggleClock = useCallback(() => {
-    setIsClockShowing(!isClockShowing);
-  }, [setIsClockShowing, isClockShowing]);
-
-  /**
-   * Triggers loading scenario
-   */
-  useEffect(() => {
-    const checkForScenario = async () => {
-      // first try to get it from context if it was loaded before
-      loadedScenario.current = getScenario(content.uuid, content.name);
-      if (loadedScenario.current === null) {
-        //try loading it
-        try {
-          await loadScenario(content);
-          //retry to get it
-          loadedScenario.current = getScenario(content.uuid, content.name);
-          // Missing: RangeOS hides scenarios and ranges the student can't see, so
-          // "not deployed" and "no access" look the same here; warn rather than error
-          if (loadedScenario.current === null) {
-            setErrorDetails('');
-            setAccessIssue({
-              kind: 'notAvailable',
-              scenarioName: content.name,
-            });
-            setRangeId('');
-            setScenarioId('');
-          } else {
-            //found scenario in context, update local state with deployed id
-            if (loadedScenario.current?.deployedScenarioId) {
-              setErrorDetails('');
-              setAccessIssue(undefined);
-              setRangeId(loadedScenario.current.rangeId);
-              setScenarioId(loadedScenario.current.deployedScenarioId);
-            }
-          }
-        } catch (e) {
-          if (isScenarioAccessIssue(e)) {
-            setErrorDetails('');
-            setAccessIssue(e);
-          } else {
-            setAccessIssue(undefined);
-            setErrorDetails(e as string);
-          }
-          setRangeId('');
-          setScenarioId('');
-        }
-      } else {
-        setErrorDetails('');
-        setAccessIssue(undefined);
-        //found scenario in context, update local state with deployed id
-        if (loadedScenario.current?.deployedScenarioId) {
-          setRangeId(loadedScenario.current.rangeId);
-          setScenarioId(loadedScenario.current.deployedScenarioId);
-        }
-      }
+  // Before the page is painted, because an exercise can be here from another slide.
+  useLayoutEffect(() => {
+    let isCurrent = true;
+    const show = (found: Search) => {
+      if (isCurrent) setSearch(found);
     };
+    const find = () => getScenario(uuid, name) ?? undefined;
+    const known = find();
+    show({ exercise: known });
+    if (!known) {
+      loadScenario({ uuid, name }).then(
+        () => {
+          const loaded = find();
+          // RangeOS hides scenarios and ranges the student can't see, so "not
+          // deployed" and "no access" look the same here.
+          show(
+            loaded
+              ? { exercise: loaded }
+              : { issue: { kind: 'notAvailable', scenarioName: name } },
+          );
+        },
+        (reason: unknown) =>
+          show(
+            isScenarioAccessIssue(reason)
+              ? { issue: reason }
+              : {
+                  error:
+                    typeof reason === 'string'
+                      ? reason
+                      : 'Could not load the exercise.',
+                },
+          ),
+      );
+    }
+    return () => {
+      isCurrent = false;
+    };
+  }, [attempt, uuid, name, getScenario, loadScenario]);
 
-    setRangeId('');
-    setScenarioId('');
-    checkForScenario();
-  }, [content, getScenario, loadScenario]);
+  const setLoad = useCallback<ReportLoad>(
+    (topic, load) =>
+      setAllLoads((before) => ({
+        ...before,
+        [scenarioId]: { ...before[scenarioId], [topic]: load },
+      })),
+    [scenarioId],
+  );
 
-  /**
-   * Listen for Scenario Status Updates
-   */
+  // Draws the lists again when a live update arrives.
+  const notifyEvents = useCallback(
+    () => setNotificationsCounter((value) => value + 1),
+    [],
+  );
   useEffect(() => {
     addListener(scenarioId, notifyEvents);
     return () => {
@@ -343,177 +236,95 @@ function ConnectedTeamScenario({
     };
   }, [addListener, scenarioId, notifyEvents, removeListener]);
 
-  useEffect(() => {
-    console.log('[Context] rerender after updates to vm, container, consoles');
-    console.log();
-  }, [
-    vmStatusChangeCounter,
-    containerStatusChangeCounter,
-    consoleStatusChangeCounter,
-    scenarioStatusChangeCounter,
-  ]);
+  if (!scenarioId) {
+    return (
+      <TeamCard name={content.name} sx={sx}>
+        {issue && (
+          <ScenarioAccessAlert
+            issue={issue}
+            testId="team-scenario-access-alert"
+          />
+        )}
+        {error && (
+          <LabFailure
+            testId="team-scenario-error"
+            onRetry={() => setAttempt((value) => value + 1)}
+          >
+            {error}
+          </LabFailure>
+        )}
+        {!issue && !error && (
+          <LabLoading isRead>Loading the exercise...</LabLoading>
+        )}
+      </TeamCard>
+    );
+  }
+
+  const record: Partial<DeployedScenario> =
+    exercise?.updatesByTopic[Topic.Scenario]?.[scenarioId] ?? {};
+  // Nothing keeps this state current, so only one that is final is worth showing.
+  const state = scenarioState(record);
+  const isFinal = state.kind === 'ended' || state.kind === 'broken';
+  const hasGraders = getInitialized(scenarioId, Topic.ResourceAutoGrader);
+  const graders: { result?: { success?: boolean } }[] = Object.values(
+    getUpdates(scenarioId, Topic.ResourceAutoGrader),
+  );
+  const updates = { rangeId, scenarioId, setLoad, setUpdate, setUpdates };
 
   return (
-    <>
-      {accessIssue && (
-        <ScenarioAccessAlert
-          issue={accessIssue}
-          testId="team-scenario-access-alert"
+    <TeamCard
+      name={content.name}
+      sx={sx}
+      header={
+        // Present only once a deployed team scenario was found in the
+        // user's ranges, which is the team "ready" signal for tests.
+        <LabHead
+          name={record.name || content.name}
+          state={isFinal ? state : undefined}
+          note="State when this page was opened"
+          startedAt={record.dateCreated}
+          testId="team-scenario-ready"
+        />
+      }
+    >
+      <LabTabs
+        tab={currentTab}
+        onChange={setCurrentTab}
+        tasks={
+          hasGraders
+            ? {
+                done: graders.filter(({ result }) => result?.success).length,
+                total: graders.length,
+              }
+            : undefined
+        }
+      />
+      {currentTab === 0 && (
+        <LabMachines
+          machines={Object.values(getUpdates(scenarioId, Topic.ResourceVM))}
+          containers={Object.values(
+            getUpdates(scenarioId, Topic.ResourceContainer),
+          )}
+          consolesOf={(ownerId) => getConsolesByOwner(scenarioId, ownerId)}
+          loads={allLoads[scenarioId] ?? {}}
+          rangeId={rangeId}
+          scenarioId={scenarioId}
         />
       )}
-      {errorDetails && (
-        <Alert
-          data-testid="team-scenario-error"
-          sx={{ backgroundColor: 'transparent', borderStyle: 'none' }}
-          severity="error"
-        >
-          {errorDetails}
-        </Alert>
+      {currentTab === 1 && (
+        <RangeResources
+          counter={autoGraderStatusChangeCounter}
+          counter2={notificationsCounter}
+          getUpdates={getUpdates}
+          isLoaded={hasGraders}
+          scenarioId={scenarioId}
+          queryKey={queryKeyRangeResourceAutoGraders}
+          title="Tasks"
+        />
       )}
-      {scenarioId && (
-        <>
-          {/* Present only once a deployed team scenario was found in the
-                user's ranges — the team "ready" signal for tests. */}
-          <Stack
-            direction="row"
-            data-testid="team-scenario-ready"
-            sx={{
-              padding: 0,
-              position: 'relative',
-            }}
-          >
-            {scenarioStatus}
-            <Stack
-              direction="row"
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                minWidth: '132px',
-              }}
-            >
-              <IconButton
-                aria-label={isClockShowing ? 'Hide Clock' : 'Show Clock'}
-                onClick={toggleClock}
-              >
-                <Tooltip
-                  arrow
-                  enterDelay={500}
-                  enterNextDelay={500}
-                  title={isClockShowing ? 'Hide Clock' : 'Show Clock'}
-                  placement="bottom"
-                >
-                  <AccessTimeIcon />
-                </Tooltip>
-              </IconButton>
-              {isClockShowing && scenarioClock}
-            </Stack>
-            <Box
-              sx={{
-                height: '30px',
-                display: 'flex',
-                flexGrow: 1,
-                justifyContent: 'flex-end',
-                position: 'absolute', //force tabs to sit on divider
-                top: '0px',
-                right: 0,
-              }}
-            >
-              <Tabs
-                orientation="horizontal"
-                aria-label="Scenario Tabs"
-                sx={{ marginTop: 0 }}
-                value={currentTab}
-                onChange={handleChangeTab}
-                slotProps={{
-                  indicator: {
-                    sx: {
-                      height: 4,
-                      margin: '12px',
-                      marginLeft: '0px',
-                      marginBottom: 1,
-                    },
-                  },
-                }}
-              >
-                <TabMainUi
-                  icon={<TerminalIcon color="inherit" fontSize="small" />}
-                  iconPosition="start"
-                  label="Consoles"
-                  style={{ marginBottom: 0 }}
-                />
-                <TabMainUi
-                  icon={<AutoModeIcon color="inherit" fontSize="small" />}
-                  iconPosition="start"
-                  label="AutoGraders"
-                  style={{ marginBottom: 0 }}
-                />
-              </Tabs>
-            </Box>
-          </Stack>
-          <Divider sx={{ margin: 1, marginLeft: 0 }} />
-          {currentTab === 0 && (
-            <>
-              <RangeResources
-                consoleCounter={consoleStatusChangeCounter}
-                counter={vmStatusChangeCounter}
-                counter2={notificationsCounter}
-                getConsolesByOwner={getConsolesByOwner}
-                getUpdates={getUpdates}
-                isContextInitialized={isContextInitialized}
-                rangeId={rangeId}
-                scenarioId={scenarioId}
-              />
-              <RangeResources
-                consoleCounter={consoleStatusChangeCounter}
-                counter={containerStatusChangeCounter}
-                counter2={notificationsCounter}
-                getConsolesByOwner={getConsolesByOwner}
-                getUpdates={getUpdates}
-                isContextInitialized={isContextInitialized}
-                rangeId={rangeId}
-                scenarioId={scenarioId}
-                queryKey={queryKeyRangeResourceContainers}
-                title="Containers"
-                topic={Topic.ResourceContainer}
-              />
-            </>
-          )}
-
-          {currentTab === 1 && (
-            <RangeResources
-              consoleCounter={-1}
-              counter={autoGraderStatusChangeCounter}
-              counter2={notificationsCounter}
-              getConsolesByOwner={getConsolesByOwner}
-              getUpdates={getUpdates}
-              isContextInitialized={isContextInitialized}
-              rangeId={rangeId}
-              scenarioId={scenarioId}
-              queryKey={queryKeyRangeResourceAutoGraders}
-              title="Tasks"
-              topic={Topic.ResourceAutoGrader}
-            />
-          )}
-          <TeamConsoleUpdates
-            rangeId={rangeId}
-            scenarioId={scenarioId}
-            setUpdate={setUpdate}
-            setUpdates={setUpdates}
-          />
-          <TeamContainerUpdates
-            rangeId={rangeId}
-            scenarioId={scenarioId}
-            setUpdate={setUpdate}
-            setUpdates={setUpdates}
-          />
-          <TeamVMUpdates
-            rangeId={rangeId}
-            scenarioId={scenarioId}
-            setUpdate={setUpdate}
-            setUpdates={setUpdates}
-          />
-        </>
-      )}
-    </>
+      <TeamConsoleUpdates {...updates} />
+      <TeamContainerUpdates {...updates} />
+      <TeamVMUpdates {...updates} />
+    </TeamCard>
   );
 }

@@ -12,8 +12,12 @@ interface Machine {
   name: string;
   kind: 'machine' | 'container';
   protocol: 'RDP' | 'SSH';
+  /** The word for the machine itself. */
+  state: string;
+  message: string;
   /** Its console can be opened while this is "Ready". */
   status: Status;
+  consoleMessage: string;
   /** True lets the picture follow the size of the window. */
   canResize: boolean;
 }
@@ -21,6 +25,7 @@ interface Machine {
 interface Lab {
   name: string;
   status: Status;
+  message?: string;
   machines: Machine[];
   tasks: string[];
 }
@@ -30,7 +35,10 @@ export function machine(name: string, changes: Partial<Machine> = {}): Machine {
     name,
     kind: 'machine',
     protocol: 'RDP',
+    state: changes.kind === 'container' ? 'Ready' : 'Running',
+    message: '',
     status: 'Ready',
+    consoleMessage: '',
     canResize: false,
     ...changes,
   };
@@ -85,6 +93,8 @@ export class Labs {
   /** The HTTP status of the answer when the player reads the lab. */
   accessStatus = 200;
   readonly startRequests: { classId?: string }[] = [];
+  /** The requests for a part of a lab that get no answer but an error. */
+  readonly failing = new Set<'scenario' | 'rangeVMs' | 'rangeContainers'>();
   private subscriptions: Subscription[] = [];
 
   constructor(private readonly unexpected: string[]) {}
@@ -98,21 +108,33 @@ export class Labs {
     );
   }
 
-  async setLabStatus(name: string, status: Status) {
+  async setLabStatus(name: string, status: Status, message?: string) {
     const lab = this.list.find((entry) => entry.name === name);
     if (!lab) throw new Error(`There is no lab "${name}".`);
-    lab.status = status;
+    Object.assign(lab, { status, message });
     await this.push(lab, 'scenarioUpdated', this.labFields(lab));
   }
 
-  async setMachineStatus(name: string, status: Status) {
+  async setMachineStatus(name: string, status: Status, consoleMessage = '') {
+    const { lab, found } = this.machineOf(name);
+    Object.assign(found, { status, consoleMessage });
+    await this.push(lab, 'rangeConsolesUpdated', this.consoleFields(found));
+  }
+
+  async setMachineState(name: string, state: string, message = '') {
+    const { lab, found } = this.machineOf(name);
+    Object.assign(found, { state, message });
+    await this.push(
+      lab,
+      found.kind === 'machine' ? 'rangeVMsUpdated' : 'rangeContainersUpdated',
+      this.machineFields(found),
+    );
+  }
+
+  private machineOf(name: string) {
     for (const lab of this.list) {
       const found = lab.machines.find((entry) => entry.name === name);
-      if (found) {
-        found.status = status;
-        const fields = this.consoleFields(found);
-        return this.push(lab, 'rangeConsolesUpdated', fields);
-      }
+      if (found) return { lab, found };
     }
     throw new Error(`There is no machine "${name}".`);
   }
@@ -264,36 +286,47 @@ export class Labs {
     const found = this.find(queries, route.request().postDataJSON());
     if (!found) return route.abort();
     const { field, lab } = found;
-    const named = (kind: Machine['kind']) =>
+    if ([...this.failing].some((part) => part === field)) {
+      return route.fulfill({ status: 500, json: {} });
+    }
+    const ofKind = (kind: Machine['kind']) =>
       lab.machines
         .filter((entry) => entry.kind === kind)
-        .map((entry) => ({ uuid: entry.name, name: entry.name }));
+        .map(this.machineFields);
     if (field === 'rangeConsoles') {
       const rangeConsoles = lab.machines.map(this.consoleFields);
       return route.fulfill({ json: { data: { rangeConsoles } } });
     }
     if (field === 'rangeVMs') {
-      const rangeVMs = named('machine').map((entry) => ({
-        ...entry,
-        kubevirtVmStatus: 'Running',
-      }));
+      const rangeVMs = ofKind('machine');
       return route.fulfill({ json: { data: { rangeVMs } } });
     }
     if (field === 'rangeContainers') {
-      const rangeContainers = named('container').map((entry) => ({
-        ...entry,
-        status: 'Ready',
-      }));
+      const rangeContainers = ofKind('container');
       return route.fulfill({ json: { data: { rangeContainers } } });
     }
     return route.fulfill({ json: { data: { scenario: this.labFields(lab) } } });
   }
 
-  private labFields({ name, status }: Lab) {
-    return { uuid: name, name, status };
+  private labFields({ name, status, message }: Lab) {
+    return { uuid: name, name, status, message };
   }
 
-  private consoleFields({ name, kind, protocol, status, canResize }: Machine) {
+  private machineFields({ name, kind, state, message }: Machine) {
+    const fields = { uuid: name, name };
+    return kind === 'machine'
+      ? { ...fields, kubevirtVmStatus: state, kubevirtVmMessage: message }
+      : { ...fields, status: state, message };
+  }
+
+  private consoleFields({
+    name,
+    kind,
+    protocol,
+    status,
+    consoleMessage,
+    canResize,
+  }: Machine) {
     return {
       uuid: name,
       name,
@@ -301,7 +334,7 @@ export class Labs {
       url: 'https://consoles.example.com:8443/',
       protocol,
       status,
-      message: '',
+      message: consoleMessage,
       details: { connectionId: name, connectionType: 'c' },
       parameters: { resizeMethod: canResize ? 'display-update' : null },
     };

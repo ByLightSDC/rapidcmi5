@@ -68,7 +68,7 @@ export interface LabFrameProps {
   /** The place of a floating window. Without one it takes its first place. */
   rect?: LabRect | null;
   onRectChange: (rect: LabRect) => void;
-  /** The order of several floating windows. A higher one is in front. */
+  /** The order of the windows that can lie over each other. A higher one is in front. */
   stack?: number;
   onRaise?: () => void;
 
@@ -90,9 +90,16 @@ export interface LabFrameProps {
 
 /** Below the dialogs and messages of the player, above everything else. */
 function placeStyles(view: LabView, stack: number): SxProps<Theme> {
+  const layer = (theme: Theme) =>
+    Math.min(theme.zIndex.drawer + 1 + stack, theme.zIndex.modal - 2);
   switch (view) {
     case 'docked':
-      return { position: 'relative', height: '100%' };
+      return {
+        position: 'relative',
+        height: '100%',
+        // It lies under the floating windows until it is brought to the front.
+        ...(stack > 0 && { zIndex: layer }),
+      };
     case 'tab':
       return { position: 'relative', height: '100dvh' };
     case 'full':
@@ -104,8 +111,7 @@ function placeStyles(view: LabView, stack: number): SxProps<Theme> {
     case 'floating':
       return {
         position: 'fixed',
-        zIndex: (theme) =>
-          Math.min(theme.zIndex.drawer + 1 + stack, theme.zIndex.modal - 2),
+        zIndex: layer,
         border: 1,
         borderColor: 'divider',
         borderRadius: 1.5,

@@ -1,7 +1,8 @@
-import type { ContextType, ReactNode } from 'react';
+import type { ComponentProps, ContextType, ReactNode } from 'react';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
+import { Topic } from '@rapid-cmi5/range-data-access';
 import auReducer, { initialState } from '../../redux/auReducer';
 import { defaultCourseAuData } from '../../session/constants';
 import {
@@ -19,8 +20,8 @@ import { ScenarioUpdatesContext } from './ScenarioUpdatesContext';
 
 // The shared test setup cannot load these modules, or they draw parts that no case here reads.
 jest.mock('@rapid-cmi5/ui', () => {
-  const Button = ({ children }: { children: ReactNode }) => (
-    <button>{children}</button>
+  const Button = ({ children, onClick }: ComponentProps<'button'>) => (
+    <button onClick={onClick}>{children}</button>
   );
   return {
     ButtonMainUi: Button,
@@ -271,6 +272,51 @@ describe.each<[string, LessonSetup]>([
   });
 });
 
+describe('the record of a lab', () => {
+  const retry = jest.fn();
+  const failed = {
+    loads: { [Topic.ResourceScenario]: { state: 'failed' as const, retry } },
+  };
+  const show = (changes: Partial<typeof openLab>) =>
+    renderSlide(
+      { rangeosScenarioUUID: 'own-lab' },
+      {
+        Lesson: ({ children }) => (
+          <ScenarioUpdatesContext.Provider value={{ ...openLab, ...changes }}>
+            {children}
+          </ScenarioUpdatesContext.Provider>
+        ),
+      },
+    );
+
+  it('can be asked for again when it fails', () => {
+    show(failed);
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Could not load the lab.',
+    );
+    expect(screen.queryByTestId('scenario-loading')).toBeNull();
+    expect(screen.queryByText('Machines')).toBeNull();
+    screen.getByRole('button', { name: 'Try Again' }).click();
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('is no failure while the learner can still be added to the lab', () => {
+    show({ ...failed, isAccessPending: true });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByTestId('scenario-loading')).toBeTruthy();
+  });
+
+  it('is told with its state, and stays when a later request fails', () => {
+    const lab = { name: 'Made-up lab', status: 'Error', message: 'A reason' };
+    show({ ...failed, getUpdates: () => ({ lab }) });
+    const header = screen.getByTestId('scenario-header');
+    expect(header.textContent).toContain('Made-up lab');
+    expect(header.textContent).toContain('A reason');
+    expect(screen.getByRole('status').textContent).toBe('Not working');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
 describe('a lesson with a lab and a team exercise', () => {
   const teamBlock = (
     <TeamScenarioExercise
@@ -295,6 +341,83 @@ describe('a lesson with a lab and a team exercise', () => {
     expect(await screen.findByTestId('team-scenario-ready')).toBeTruthy();
     expectReason(screen.getByRole('alert').textContent, teamSetup);
   });
+
+  const showTeam = (changes: Partial<iTeamScenarioContext>) => {
+    const store = configureStore({ reducer: { au: auReducer } });
+    const block = (name: string) => (
+      <Provider store={store}>
+        <TeamScenarioContext.Provider value={{ ...openExercise, ...changes }}>
+          <TeamScenarioExercise auProps={{}} content={{ uuid: name, name }} />
+        </TeamScenarioContext.Provider>
+      </Provider>
+    );
+    const { rerender } = render(block('Team lab'));
+    return (name: string) => rerender(block(name));
+  };
+
+  it('says that it looks for the exercise, and repeats a search that failed', async () => {
+    let found: ReturnType<iTeamScenarioContext['getScenario']> = null;
+    const loadScenario = jest
+      .fn<Promise<void>, []>()
+      .mockRejectedValueOnce('No made-up answer')
+      .mockImplementationOnce(async () => {
+        found = openExercise.getScenario('team-lab');
+      });
+    showTeam({ getScenario: () => found, loadScenario });
+    expect(screen.getByRole('status').textContent).toBe(
+      'Loading the exercise...',
+    );
+    const error = await screen.findByTestId('team-scenario-error');
+    expect(error.textContent).toContain('No made-up answer');
+
+    act(() => screen.getByRole('button', { name: 'Try Again' }).click());
+    expect(screen.queryByTestId('team-scenario-error')).toBeNull();
+    expect(await screen.findByTestId('team-scenario-ready')).toBeTruthy();
+    expect(loadScenario).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a late answer for an exercise that the learner has left', async () => {
+    let fail: (reason: string) => void = () => undefined;
+    const loadScenario = jest
+      .fn<Promise<void>, []>(() => new Promise(() => undefined))
+      .mockImplementationOnce(
+        () => new Promise((_resolve, reject) => (fail = reject)),
+      );
+    const show = showTeam({ getScenario: () => null, loadScenario });
+    show('Next lab');
+    expect(loadScenario).toHaveBeenCalledTimes(2);
+    await act(async () => fail('No answer for the first one'));
+    expect(screen.queryByTestId('team-scenario-error')).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe(
+      'Loading the exercise...',
+    );
+  });
+
+  it.each([
+    ['Ready', null],
+    ['Creating', null],
+    ['A new word', null],
+    ['Stopped', 'Ended'],
+    ['Error', 'Not working'],
+  ])(
+    'tells the state "%s" of the exercise only if it is final',
+    (status, text) => {
+      const record = { name: 'Team lab', status };
+      const exercise = openExercise.getScenario('team-lab');
+      if (!exercise) throw new Error('The exercise is missing.');
+      showTeam({
+        getScenario: () => ({
+          ...exercise,
+          updatesByTopic: { [Topic.Scenario]: { 'open-exercise': record } },
+        }),
+      });
+      const header = screen.getByTestId('team-scenario-ready');
+      expect(screen.queryByRole('status')?.textContent ?? null).toBe(text);
+      expect(
+        header.textContent?.includes('State when this page was opened'),
+      ).toBe(text !== null);
+    },
+  );
 
   it('gives a reason in each block without any setup', () => {
     renderSlide({}, { children: teamBlock });
@@ -333,14 +456,16 @@ const openLab: ContextType<typeof ScenarioUpdatesContext> = {
   containerStatusChangeCounter: 0,
   scenarioStatusChangeCounter: 0,
   vmStatusChangeCounter: 0,
-  blockingErrorMsg: '',
+  isAccessPending: false,
+  loads: {},
+  progress: 'unseen',
   getConsolesByOwner: () => [],
   getLastAddTimeByTopic: () => 0,
   getUpdate: () => undefined,
   getUpdates: () => ({}),
   rangeId: 'example',
   scenarioId: 'open-lab',
-  setErrorMsg: () => undefined,
+  setLoad: () => undefined,
   setInitialized: () => undefined,
   setUpdate: () => undefined,
   setUpdates: () => undefined,
@@ -349,7 +474,6 @@ const openLab: ContextType<typeof ScenarioUpdatesContext> = {
 };
 
 const openExercise: iTeamScenarioContext = {
-  isContextInitialized: true,
   isEnabled: true,
   addListener: () => undefined,
   getAutogradersPercentComplete: () => 0,

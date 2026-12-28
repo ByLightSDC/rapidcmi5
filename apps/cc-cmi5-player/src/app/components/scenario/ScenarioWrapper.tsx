@@ -22,6 +22,8 @@ function ScenarioWrapper({ children }: { children: any }) {
   const rangeData = useSelector(rangeDataSel);
   const { credentials } = useSelector(rangeConsoleDataSel);
   const [accessRevision, setAccessRevision] = useState(0);
+  // Holds the lab whose access is settled, because the next one starts anew.
+  const [settledId, setSettledId] = useState<string>();
   const rangeId = rangeData?.rangeId;
   const scenarioId = rangeData?.deployedScenarios?.[0];
   // Older deployments return a single account without a scenario UUID.
@@ -65,6 +67,7 @@ function ScenarioWrapper({ children }: { children: any }) {
         >
           <ScenarioAccessCheck
             onAccessRestored={() => setAccessRevision((value) => value + 1)}
+            onAccessSettled={() => setSettledId(scenarioId)}
             rangeId={rangeId}
             scenarioId={scenarioId}
           />
@@ -72,6 +75,7 @@ function ScenarioWrapper({ children }: { children: any }) {
             key={scenarioId}
             accessRevision={accessRevision}
             filterScenarios={scenarioId}
+            isAccessPending={settledId !== scenarioId}
             rangeIdSel={rangeId}
             scenarioIdSel={scenarioId}
           >

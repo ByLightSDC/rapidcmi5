@@ -11,6 +11,7 @@ import {
   useGetRangeResourceContainersGraph,
 } from '@rapid-cmi5/range-data-access';
 import { useQueryDetails } from '@rapid-cmi5/ui';
+import { useReportLoad } from '../lab/labLoads';
 
 /**
  * Queries graph for container updates
@@ -25,9 +26,8 @@ export default function ContainerUpdates({
   rangeId: string;
   scenarioId: string;
 }) {
-  const { isContextInitialized, setInitialized, setUpdates } = useContext(
-    ScenarioUpdatesContext,
-  );
+  const { isContextInitialized, setInitialized, setLoad, setUpdates } =
+    useContext(ScenarioUpdatesContext);
 
   // Containers for given scenario
   const containersQuery = useGetRangeResourceContainersGraph(
@@ -46,6 +46,8 @@ export default function ContainerUpdates({
     },
     shouldDisplayToaster: false,
   });
+
+  useReportLoad(Topic.ResourceContainer, containersQuery, setLoad);
 
   // only start subscription AFTER query - even if error on full list - individuals may be ok
   return (

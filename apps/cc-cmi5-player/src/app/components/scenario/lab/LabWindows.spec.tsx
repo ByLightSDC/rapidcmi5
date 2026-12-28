@@ -67,6 +67,20 @@ jest.mock('../console/ConsolePopup', () => {
 type Updates = ContextType<typeof ScenarioUpdatesContext>;
 type TeamUpdates = NonNullable<ContextType<typeof TeamScenarioContext>>;
 
+function InSight() {
+  const { consoles, closeConsole, inSight } = useContext(ConsoleContext);
+  return (
+    <>
+      <p data-testid="in sight">{[...inSight].join(' ')}</p>
+      {consoles.map(({ id }) => (
+        <button key={id} onClick={() => closeConsole(id)}>
+          Leave {id}
+        </button>
+      ))}
+    </>
+  );
+}
+
 function OpenButtons() {
   const { addConsoleWindow } = useContext(ConsoleContext);
   return ['Workstation', 'Router'].map((name) => (
@@ -91,6 +105,7 @@ function OpenButtons() {
   ));
 }
 
+let isNarrow = false;
 const covered: boolean[] = [];
 const wanted: boolean[] = [];
 const setCovered = (is: boolean) => covered.push(is);
@@ -118,6 +133,7 @@ function Lesson({
         <TeamScenarioContext.Provider value={isTeam ? team : null}>
           <ConsoleProvider onScenarioEvent={onScenarioEvent}>
             <OpenButtons />
+            <InSight />
             {hasWindows && <LabWindows />}
           </ConsoleProvider>
         </TeamScenarioContext.Provider>
@@ -144,6 +160,7 @@ async function open(name: string, connects = true) {
 beforeEach(() => {
   jest.useFakeTimers();
   document.getElementById = Document.prototype.getElementById;
+  isNarrow = false;
   covered.length = 0;
   wanted.length = 0;
   mockToast.mockClear();
@@ -157,7 +174,9 @@ beforeEach(() => {
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
     value: () => ({
-      matches: false,
+      get matches() {
+        return isNarrow;
+      },
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
     }),
@@ -309,6 +328,100 @@ describe('the keyboard in a console', () => {
     expect(display).toHaveFocus();
     fireEvent.keyDown(display, { ...keys, key: 'Shift' });
     expect(button('Console options')).toHaveFocus();
+  });
+});
+
+describe('the lesson', () => {
+  const seen = () => screen.getByTestId('in sight').textContent;
+
+  it('knows which consoles are in sight', async () => {
+    const { rerender } = render(<Lesson />);
+    expect(seen()).toBe('');
+    await open('Workstation');
+    expect(seen()).toBe('Workstation');
+    await open('Router');
+    expect(seen()).toBe('Router');
+    fireEvent.click(button('Float console'));
+    // The floating one can lie over the docked one.
+    expect(seen()).toBe('Router');
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Router console' })).getByRole(
+        'button',
+        { name: 'Expand console' },
+      ),
+    );
+    expect(seen()).toBe('Router');
+    rerender(<Lesson hasWindows={false} />);
+    expect(seen()).toBe('');
+  });
+
+  const layer = (name: string) =>
+    Number(
+      getComputedStyle(screen.getByRole('region', { name: `${name} console` }))
+        .zIndex,
+    );
+
+  it.each(['floating', 'docked'])(
+    'gets a %s console back from under a floating one without ending it',
+    async (place) => {
+      render(<Lesson />);
+      await open('Workstation');
+      if (place === 'floating') fireEvent.click(button('Float console'));
+      await open('Router');
+      fireEvent.click(button('Float console'));
+      // Both can have the same place, so only the one in front is in sight.
+      expect(seen()).toBe('Router');
+
+      fireEvent.click(button('Open Workstation'));
+      expect(seen()).toBe('Workstation');
+      expect(layer('Workstation')).toBeGreaterThan(layer('Router'));
+      expect(screen.getByLabelText('Workstation')).toHaveFocus();
+
+      fireEvent.pointerDown(
+        screen.getByRole('region', { name: 'Router console' }),
+      );
+      expect(seen()).toBe('Router');
+      expect(mockPopups['Workstation'].opened).toBe(1);
+      expect(mockPopups['Router'].opened).toBe(1);
+    },
+  );
+
+  it('sees the next console once the one in front is closed', async () => {
+    render(<Lesson />);
+    await open('Workstation');
+    await open('Router');
+    fireEvent.click(button('Float console'));
+    fireEvent.click(button('Open Workstation'));
+    fireEvent.click(button('Leave Workstation'));
+    expect(seen()).toBe('Router');
+  });
+
+  it('gets a floating console back in a narrow window', async () => {
+    const { rerender } = render(<Lesson />);
+    await open('Workstation');
+    await open('Router');
+    fireEvent.click(button('Float console'));
+    fireEvent.click(button('Open Workstation'));
+    isNarrow = true;
+    rerender(<Lesson />);
+    fireEvent.click(button('Back to the lesson'));
+    expect(seen()).toBe('');
+    fireEvent.click(button('Open Router'));
+    expect(seen()).toBe('Router');
+  });
+
+  it('closes a console and keeps the focus on its button', async () => {
+    render(<Lesson />);
+    await open('Workstation');
+    await open('Router');
+    fireEvent.click(button('Leave Router'));
+    expect(seen()).toBe('Workstation');
+    expect(button('Open Router')).toHaveFocus();
+    // The last console takes the window with it.
+    fireEvent.click(button('Leave Workstation'));
+    expect(seen()).toBe('');
+    expect(screen.queryByRole('region')).toBeNull();
+    expect(button('Open Workstation')).toHaveFocus();
   });
 });
 

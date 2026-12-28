@@ -1,26 +1,18 @@
-/* eslint-disable react/jsx-no-useless-fragment */
-
-/* CCMI5 Flavor */
-
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 
 /* MUI */
 import { Alert } from '@mui/material';
 import Box from '@mui/material/Box';
 
-import TeamRangeResourceVMActionRow from './TeamRangeResourceVMActionRow';
-import TeamRangeResourceContainerActionRow from './TeamRangeResourceContainerActionRow';
-import { DeployedRangeConsole } from '@rapid-cmi5/range-api-client';
 import TeamRangeResourceAutoGraderActionActionRow from './TeamRangeResourceAutoGraderActionRow';
 import { compareAutoGraders } from '../../scenario/compareAutoGraders';
 import AutoGraderProgressDisplay from './AutoGraderProgressDisplay';
 import {
   AutoGraderMetadata,
   DeployedAutoGrader,
-  queryKeyRangeResourceVMs,
   Topic,
 } from '@rapid-cmi5/range-data-access';
-import { ListView, iListItemType, LoadingUi } from '@rapid-cmi5/ui';
+import { ListView, LoadingUi } from '@rapid-cmi5/ui';
 
 function graderOrderFields(row: DeployedAutoGrader) {
   const metadata = row.autograder?.metadata as AutoGraderMetadata | undefined;
@@ -32,197 +24,94 @@ function graderOrderFields(row: DeployedAutoGrader) {
 }
 
 /**
- * Displays Deployed Scenario VMs, Containers, and Autograders
+ * Displays the autograders of a team exercise
  * @param {number} counter Change Counter
  * @param {number} counter2 Change Counter for Notifications
- * @param {number} consoleCounter Change Counter for Consoles
- * @param {string} isContextInitialized Title
- * @param {string} rangeId Title
- * @param {string} scenarioId Title
- * @param {string} [queryKey="range-resource-vms"] Query Key
- * @param {string} [title='VMs'] Title
- * @param {Topic.ResourceVM | Topic.ResourceContainer} [topic="ResourceVM"] Topic to display
+ * @param {boolean} isLoaded Whether the list of this exercise is here
+ * @param {string} scenarioId Deployed scenario
+ * @param {string} queryKey Query Key
+ * @param {string} title Title
  * @returns
  */
 export default function RangeResources({
   counter,
   counter2,
-  consoleCounter,
-  getConsolesByOwner,
-  isContextInitialized,
-  rangeId,
+  isLoaded,
   scenarioId,
-  queryKey = queryKeyRangeResourceVMs,
-  title = 'VMs',
-  topic = Topic.ResourceVM,
+  queryKey,
+  title,
   getUpdates,
 }: {
   counter: number;
   counter2: number;
-  consoleCounter: number;
-  isContextInitialized: boolean;
-  rangeId: string;
+  isLoaded: boolean;
   scenarioId: string;
-  queryKey?: string;
-  title?: string;
-  topic?: Topic.ResourceVM | Topic.ResourceContainer | Topic.ResourceAutoGrader;
-  getConsolesByOwner: (
-    deployedScenarioId: string,
-    ownerUuid: string,
-  ) => Partial<DeployedRangeConsole>[];
+  queryKey: string;
+  title: string;
   getUpdates: (
     deployedScenarioId: string,
     topic?: Topic,
-  ) => { [key: string]: any };
+  ) => { [key: string]: DeployedAutoGrader };
 }) {
-  /**
-   * list data
-   */
-  const rows = useMemo(() => {
-    const items = Object.values(getUpdates(scenarioId, topic));
-    if (topic === Topic.ResourceAutoGrader) {
-      items.sort((a, b) =>
-        compareAutoGraders(graderOrderFields(a), graderOrderFields(b)),
-      );
-    }
-    return items;
+  const rows = useMemo(
+    () =>
+      Object.values(getUpdates(scenarioId, Topic.ResourceAutoGrader)).sort(
+        (a, b) =>
+          compareAutoGraders(graderOrderFields(a), graderOrderFields(b)),
+      ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scenarioId, getUpdates, topic, counter, counter2, consoleCounter]);
+    [scenarioId, getUpdates, counter, counter2],
+  );
 
-  /**
-   * Counter updated when setUpdates called (typically from query)
-   */
-  useEffect(() => {
-    //rerender when resource changes (query)
-    //console.log('counter', counter);
-  }, [counter]);
-
-  /**
-   * Counter updated when setUpdate called (typically from subscription)
-   */
-  useEffect(() => {
-    //rerender when resource changes (subscription)
-    // console.log('counter2', counter2);
-  }, [counter2]);
-
+  if (rows.length === 0) {
+    return (
+      <Box sx={{ margin: '12px' }}>
+        {isLoaded ? (
+          <Alert
+            severity="info"
+            sx={{
+              padding: '12px',
+              maxWidth: '480px',
+              backgroundColor: 'transparent',
+              borderColor: 'transparent',
+            }}
+          >
+            No AutoGraders Found
+          </Alert>
+        ) : (
+          <LoadingUi message="Loading AutoGraders" />
+        )}
+      </Box>
+    );
+  }
   return (
-    <>
-      {rows.length > 0 ? (
-        <>
-          <div id="app-content" style={{ height: 'auto' }}>
-            <Box
-              className={'contentBox'}
-              sx={{ paddingBottom: '0px' }}
-              id={title}
-            >
-              {topic === Topic.ResourceVM && (
-                <ListView
-                  testId={queryKey}
-                  items={rows}
-                  renderItem={(itemUpdate: iListItemType, index?: number) => {
-                    return (
-                      <>
-                        {itemUpdate && (
-                          <TeamRangeResourceVMActionRow
-                            consoleCounter={consoleCounter}
-                            counter={counter}
-                            data={itemUpdate}
-                            getConsolesByOwner={getConsolesByOwner}
-                            isTitleDisplay={index === -1}
-                            primaryRowTitle={title}
-                            rangeId={rangeId}
-                            scenarioId={scenarioId}
-                          />
-                        )}
-                      </>
-                    );
-                  }}
-                  shouldShowColumnHeaders={false}
+    <div id="app-content" style={{ height: 'auto' }}>
+      <Box className={'contentBox'} sx={{ paddingBottom: '0px' }} id={title}>
+        <AutoGraderProgressDisplay
+          deployedScenarioId={scenarioId}
+          counter2={counter2}
+        />
+        <ListView
+          testId={queryKey}
+          items={rows}
+          renderItem={(itemUpdate: DeployedAutoGrader, rowIndex?: number) => (
+            // eslint-disable-next-line react/jsx-no-useless-fragment
+            <>
+              {itemUpdate && (
+                <TeamRangeResourceAutoGraderActionActionRow
+                  counter={counter}
+                  data={itemUpdate}
+                  isTitleDisplay={rowIndex === -1}
+                  primaryRowTitle={title}
+                  rowIndex={rowIndex}
+                  scenarioId={scenarioId}
                 />
               )}
-              {topic === Topic.ResourceContainer && (
-                <ListView
-                  testId={queryKey}
-                  items={rows}
-                  renderItem={(itemUpdate: iListItemType, index?: number) => {
-                    return (
-                      <>
-                        {itemUpdate && (
-                          <TeamRangeResourceContainerActionRow
-                            consoleCounter={consoleCounter}
-                            counter={counter}
-                            data={itemUpdate}
-                            getConsolesByOwner={getConsolesByOwner}
-                            isTitleDisplay={index === -1}
-                            primaryRowTitle={title}
-                            rangeId={rangeId}
-                            scenarioId={scenarioId}
-                          />
-                        )}
-                      </>
-                    );
-                  }}
-                  shouldShowColumnHeaders={false}
-                />
-              )}
-              {topic === Topic.ResourceAutoGrader && (
-                <>
-                  <AutoGraderProgressDisplay
-                    deployedScenarioId={scenarioId}
-                    counter2={counter2}
-                  />
-                  <ListView
-                    testId={queryKey}
-                    items={rows}
-                    renderItem={(
-                      itemUpdate: DeployedAutoGrader,
-                      rowIndex?: number,
-                    ) => {
-                      return (
-                        <>
-                          {itemUpdate && (
-                            <TeamRangeResourceAutoGraderActionActionRow
-                              counter={counter}
-                              data={itemUpdate}
-                              isTitleDisplay={rowIndex === -1}
-                              primaryRowTitle={title}
-                              rowIndex={rowIndex}
-                              scenarioId={scenarioId}
-                            />
-                          )}
-                        </>
-                      );
-                    }}
-                    shouldShowColumnHeaders={true}
-                  />
-                </>
-              )}
-            </Box>
-          </div>
-        </>
-      ) : (
-        <Box sx={{ margin: '12px' }}>
-          {isContextInitialized ? (
-            <Alert
-              severity="info"
-              sx={{
-                padding: '12px',
-                maxWidth: '480px',
-                backgroundColor: 'transparent',
-                borderColor: 'transparent',
-              }}
-            >
-              {topic === Topic.ResourceVM && 'No VMs Found'}
-              {topic === Topic.ResourceContainer && 'No Containers Found'}
-              {topic === Topic.ResourceAutoGrader && 'No AutoGraders Found'}
-            </Alert>
-          ) : (
-            <LoadingUi
-              message={`Loading ${topic === Topic.ResourceVM ? 'VMs...' : topic === Topic.ResourceContainer ? 'Containers...' : 'AutoGraders'}`}
-            />
+            </>
           )}
-        </Box>
-      )}
-    </>
+          shouldShowColumnHeaders={true}
+        />
+      </Box>
+    </div>
   );
 }

@@ -7,6 +7,7 @@ import {
 import { useState } from 'react';
 import VMSubscription from '../subscriptions/VMSubscription';
 import { useQueryDetails } from '@rapid-cmi5/ui';
+import { useReportLoad, type ReportLoad } from '../../scenario/lab/labLoads';
 
 /**
  * Queries graph for vm updates
@@ -17,11 +18,13 @@ import { useQueryDetails } from '@rapid-cmi5/ui';
 export default function TeamVMUpdates({
   rangeId,
   scenarioId,
+  setLoad,
   setUpdate,
   setUpdates,
 }: {
   rangeId: string;
   scenarioId: string;
+  setLoad: ReportLoad;
   setUpdate: (deployedScenarioId: string, data: any[], topic: Topic) => void;
   setUpdates: (
     deployedScenarioId: string,
@@ -33,24 +36,23 @@ export default function TeamVMUpdates({
   const [isInitialized, setIsInitialized] = useState(false);
 
   // VMs for given scenario
-  //console.log(`query VM graph ${rangeId} ${scenarioId}`);
   const vmsQuery = useGetRangeResourceVmsGraph(rangeId, scenarioId);
   useQueryDetails({
     queryObj: vmsQuery,
     errorFunction: (queryError) => {
-      console.log('error vms', queryError);
       //setInitialized(Topic.ResourceVM, true);
       setIsInitialized(true);
     },
     successFunction: (successData) => {
       const vms = successData?.rangeVMs || [];
-      //console.log('success vms', vms);
       setUpdates(scenarioId, vms, Topic.ResourceVM);
       //setInitialized(Topic.ResourceVM, true);
       setIsInitialized(true);
     },
     shouldDisplayToaster: false,
   });
+
+  useReportLoad(Topic.ResourceVM, vmsQuery, setLoad);
 
   // only start subscription AFTER query - even if error on full list - individuals may be ok
   return (

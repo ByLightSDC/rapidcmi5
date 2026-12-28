@@ -86,14 +86,18 @@ export function LabWindows() {
 }
 
 function OpenWindows() {
-  const { consoles, shown, removeConsoleWindow } = useContext(ConsoleContext);
+  const { consoles, shown, removeConsoleWindow, setWindows } =
+    useContext(ConsoleContext);
   const { slot, setWanted, setCovered } = useContext(LabDockContext);
   const labOf = useLab();
   const displayToaster = useToaster();
 
   const [states, setStates] = useState<Record<string, LabConsoleState>>({});
   const [rects, setRects] = useState<Record<string, LabRect>>({});
-  /** The floating consoles, the one in front last. */
+  /**
+   * The floating consoles, the one in front last. The docked window stands among
+   * them once a request brought it to the front.
+   */
   const [floating, setFloating] = useState<string[]>([]);
   const [mainId, setMainId] = useState('');
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -137,7 +141,14 @@ function OpenWindows() {
   const windowOf = (id: string) => (floats(id) ? id : main);
   const windows = [
     ...(mainShown
-      ? [{ key: main, active: mainShown, holds: inMain, stack: 0 }]
+      ? [
+          {
+            key: main,
+            active: mainShown,
+            holds: inMain,
+            stack: floating.indexOf(main),
+          },
+        ]
       : []),
     ...consoles
       .filter(({ id }) => floats(id))
@@ -153,6 +164,10 @@ function OpenWindows() {
   const filling =
     fullScreen ?? (narrow ? (lessonAsked ? null : main) : expanded);
   const covering = windows.some(({ key }) => key === filling) ? filling : null;
+  const isHidden = (key: string) =>
+    covering === null ? narrow : covering !== key;
+  // Floating windows can lie over all the others, so only the one in front counts.
+  const front = Math.max(...windows.map(({ stack }) => stack));
   const wanted = !narrow && inMain.length > 0;
 
   useLayoutEffect(() => {
@@ -175,8 +190,8 @@ function OpenWindows() {
     if (count === answered.current) return;
     answered.current = count;
     setLessonAsked(false);
-    if (floating.includes(id)) raise(id);
-    else setMainId(id);
+    if (!floats(id)) setMainId(id);
+    raise(floating.includes(id) ? id : main);
     setExpanded((key) => (key === id || key === windowOf(id) ? key : null));
     focusNext.current = { on: 'console', id };
   });
@@ -217,11 +232,12 @@ function OpenWindows() {
     [],
   );
 
-  const raise = (id: string) =>
+  const raise = (key: string) =>
     setFloating((before) =>
-      before[before.length - 1] === id || !before.includes(id)
+      before[before.length - 1] === key ||
+      (key !== main && !before.includes(key))
         ? before
-        : [...before.filter((one) => one !== id), id],
+        : [...before.filter((one) => one !== key), key],
     );
 
   /** Shows the next console of the main window before this one leaves it. */
@@ -243,6 +259,23 @@ function OpenWindows() {
     setStates(({ [id]: _closed, ...others }) => others);
     removeConsoleWindow(id);
   };
+
+  useLayoutEffect(() => {
+    setWindows({
+      inSight: windows
+        .filter(
+          ({ key, stack }) =>
+            !isHidden(key) && (covering !== null || stack === front),
+        )
+        .map(({ active }) => active.id),
+      close: (id) => {
+        close(id);
+        // The learner is in the lesson and stays there, also when a window goes on.
+        focusNext.current = { on: 'lesson', id };
+      },
+    });
+  });
+  useLayoutEffect(() => () => setWindows({ inSight: [] }), [setWindows]);
 
   const openTab = ({ id, popup }: OpenConsole) => {
     // This runs in the click itself, or the browser blocks the new tab.
@@ -311,10 +344,7 @@ function OpenWindows() {
               else frames.current.delete(key);
             }}
             place={floatsNow || narrow || fills ? document.body : slot}
-            hidden={
-              (covering !== null && covering !== key) ||
-              (narrow && covering === null)
-            }
+            hidden={isHidden(key)}
             title={labOf(active.scenarioId).name}
             machines={holds.map(machineOf)}
             activeId={active.id}

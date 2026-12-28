@@ -84,6 +84,7 @@ jest.mock('./ScenarioUpdatesContext', () => ({
       return mockScenarioId;
     },
     getUpdates: () => ({}),
+    loads: {},
   }),
 }));
 jest.mock('./console/ConsoleContext', () => ({

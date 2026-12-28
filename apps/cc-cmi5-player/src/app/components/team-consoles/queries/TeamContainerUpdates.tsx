@@ -8,6 +8,7 @@ import {
 import { useState } from 'react';
 import ContainerSubscription from '../subscriptions/ContainerSubscription';
 import { useQueryDetails, debugLogError } from '@rapid-cmi5/ui';
+import { useReportLoad, type ReportLoad } from '../../scenario/lab/labLoads';
 
 /**
  * Queries graph for container updates
@@ -18,11 +19,13 @@ import { useQueryDetails, debugLogError } from '@rapid-cmi5/ui';
 export default function TeamContainerUpdates({
   rangeId,
   scenarioId,
+  setLoad,
   setUpdate,
   setUpdates,
 }: {
   rangeId: string;
   scenarioId: string;
+  setLoad: ReportLoad;
   setUpdate: (deployedScenarioId: string, data: any[], topic: Topic) => void;
   setUpdates: (
     deployedScenarioId: string,
@@ -54,6 +57,8 @@ export default function TeamContainerUpdates({
     },
     shouldDisplayToaster: false,
   });
+
+  useReportLoad(Topic.ResourceContainer, containersQuery, setLoad);
 
   // only start subscription AFTER query - even if error on full list - individuals may be ok
   return (

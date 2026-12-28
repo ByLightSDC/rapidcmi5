@@ -426,6 +426,57 @@ test('the floating console in use comes to the front', async ({
   await expect.poll(inFront).toBe('Workstation console');
 });
 
+/** The first console lies under the second one. Asking for it must not end it. */
+async function expectBothBack(page: Page, consoles: Consoles) {
+  const button = consoleButton(page, 'Workstation');
+  await expect(button).toHaveText('Show console');
+  await button.click();
+  await expect(button).toHaveText('Close console');
+  await expect(consoleButton(page, 'Database')).toHaveText('Show console');
+  await expectInput(consoleWindow(page, 'Workstation'), consoles, 0);
+
+  await consoleButton(page, 'Database').click();
+  await expectInput(consoleWindow(page, 'Database'), consoles, 1);
+}
+
+test('a floating console comes back from under another one', async ({
+  page,
+  consoles,
+  openLesson,
+}) => {
+  await openLesson();
+  const first = await openConsole(page, 'Workstation');
+  const second = await openConsole(page, 'Database');
+  await press(second, 'Workstation');
+  // Their first place covers the buttons of a lesson without a docked console.
+  for (const window of [first, second]) {
+    await press(window, 'Float console');
+    await moveAside(window);
+  }
+  await expectBothBack(page, consoles);
+  expect(consoles.connections.map(({ isOpen }) => isOpen)).toEqual([
+    true,
+    true,
+  ]);
+});
+
+test('a docked console comes back from under a floating one', async ({
+  page,
+  consoles,
+  openLesson,
+}) => {
+  // Here the floating console covers the docked one and not the lesson.
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await openLesson();
+  await openConsole(page, 'Workstation');
+  await press(await openConsole(page, 'Database'), 'Float console');
+  await expectBothBack(page, consoles);
+  expect(consoles.connections.map(({ isOpen }) => isOpen)).toEqual([
+    true,
+    true,
+  ]);
+});
+
 test('closing the shown console shows the next, and the last gives its place back', async ({
   page,
   consoles,
@@ -552,6 +603,7 @@ test('the lesson stays in sight after the window was wide for a moment', async (
   await expect(window).toBeHidden();
   await expect(consoleButton(page, 'Workstation')).toBeFocused();
 
+  await expect(consoleButton(page, 'Workstation')).toHaveText('Show console');
   await consoleButton(page, 'Workstation').click();
   await expectInput(window, consoles);
   expect(consoles.connections).toHaveLength(1);

@@ -8,6 +8,7 @@ import {
   useGetRangeResourceConsolesGraph,
 } from '@rapid-cmi5/range-data-access';
 import { useQueryDetails } from '@rapid-cmi5/ui';
+import { useReportLoad, type ReportLoad } from '../../scenario/lab/labLoads';
 
 /**
  * Queries graph for console updates
@@ -18,11 +19,13 @@ import { useQueryDetails } from '@rapid-cmi5/ui';
 export default function TeamConsoleUpdates({
   rangeId,
   scenarioId,
+  setLoad,
   setUpdate,
   setUpdates,
 }: {
   rangeId: string;
   scenarioId: string;
+  setLoad: ReportLoad;
   setUpdate: (deployedScenarioId: string, data: any[], topic: Topic) => void;
   setUpdates: (
     deployedScenarioId: string,
@@ -35,25 +38,24 @@ export default function TeamConsoleUpdates({
 
   // Consoles for given scenario
   const consolesQuery = useGetRangeResourceConsolesGraph(rangeId, scenarioId);
-  //console.log('query consoles');
 
   useQueryDetails({
     queryObj: consolesQuery,
     errorFunction: (queryError: any) => {
-      console.log('error consoles');
       //addNotification('Error Retrieving Consoles', true);
       //setInitialized(Topic.ResourceConsole, true);
       setIsInitialized(true);
     },
     successFunction: (successData: any) => {
       const consoles = successData?.rangeConsoles || [];
-      //console.log('success consoles', consoles);
       setUpdates(scenarioId, consoles, Topic.ResourceConsole);
       //setInitialized(Topic.ResourceConsole, true);
       setIsInitialized(true);
     },
     shouldDisplayToaster: false,
   });
+
+  useReportLoad(Topic.ResourceConsole, consolesQuery, setLoad);
 
   // only start subscription AFTER query - even if error on full list - individuals may be ok
   return (

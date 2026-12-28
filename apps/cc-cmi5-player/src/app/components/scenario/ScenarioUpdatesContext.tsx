@@ -2,7 +2,7 @@
 
 /* CMI5 Player Flavor */
 
-import { createContext, useRef, useState } from 'react';
+import { createContext, useCallback, useRef, useState } from 'react';
 
 import {
   DeployedPackageDetail,
@@ -14,6 +14,8 @@ import ConsoleUpdates from './graph/ConsoleUpdates';
 import ScenarioUpdates from './graph/ScenarioUpdates';
 import VMUpdates from './graph/VMUpdates';
 import { Topic } from '@rapid-cmi5/range-data-access';
+import type { LabLoads, ReportLoad } from './lab/labLoads';
+import { labProgress, type LabProgress } from './lab/labStates';
 
 // the graphql data returned (based on DeployedScenario with additional package details)
 
@@ -29,14 +31,16 @@ export interface DeployedScenarioData extends Partial<DeployedScenario> {
  * @property {number} consoleStatusChangeCounter Tracks updates to consoles
  * @property {number} containerStatusChangeCounter Tracks updates to containers
  * @property {number} vmStatusChangeCounter Tracks updates to vms
- * @property {string} blockingErrorMsg Error Message from retrieving scenario data which blocks display of rest of data('' if no error)
+ * @property {boolean} isAccessPending Whether the learner can still be added to the lab, so a refused request is no failure yet
+ * @property {LabLoads} loads How far each request for the lab is
+ * @property {LabProgress} progress How far this page has seen the lab come
  * @property { (ownerUuid: string) => Partial<DeployedRangeConsole>[]} getConsolesByOwner Method to get list of Consoles for given owner (container or VM)
  * @property { (topic: Topic) => number} getLastAddTimeByTopic Method to retrieve last time record was added for given topic
  * @property {string} rangeId Returns current range ID
  * @property {string} scenarioId Returns current scenario ID
  * @property {uuid: string => any} getUpdate Method to get current data for resource with given uuid
  * @property {() => {[key: string]any} } getUpdates Method to return ALL current resource data items
- * @property {(topic: Topic, errorMsg: string) => void} setErrorMsg Method to call to set query error msg for a given topic
+ * @property {ReportLoad} setLoad Method to tell how far the request for a given topic is
  * @property {(topic: Topic, isInitialized: boolean) => void } setInitialized Method to set initialization for a given topic
  * @property {(data: any, topic: Topic) => void} setUpdate Method to update resource data for given item / topic
  * @property {(data: any[], topic: Topic, skipCounter?: boolean) => void} setUpdates Method to update a list of resources for given topic
@@ -52,14 +56,16 @@ interface iScenarioUpdatesContext {
   containerStatusChangeCounter: number;
   scenarioStatusChangeCounter: number;
   vmStatusChangeCounter: number;
-  blockingErrorMsg: string;
+  isAccessPending: boolean;
+  loads: LabLoads;
+  progress: LabProgress;
   getConsolesByOwner: (ownerUuid: string) => Partial<DeployedRangeConsole>[];
   getLastAddTimeByTopic: (topic: Topic) => number;
   getUpdate: (uuid: string) => any;
   getUpdates: (topic?: Topic) => { [key: string]: any };
   rangeId: string;
   scenarioId: string;
-  setErrorMsg: (topic: Topic, errorMsg: string) => void;
+  setLoad: ReportLoad;
   setInitialized: (topic: Topic, isInitialized: boolean) => void;
   setUpdate: (data: any, topic: Topic) => void;
   setUpdates: (data: any[], topic: Topic, skipCounter?: boolean) => void;
@@ -88,6 +94,7 @@ interface tProviderProps {
   accessRevision: number;
   children?: any;
   filterScenarios: string[];
+  isAccessPending: boolean;
   isEnabled?: boolean;
   rangeIdSel: string;
   scenarioIdSel: string;
@@ -106,6 +113,7 @@ export const ScenarioUpdatesContextProvider: any = (props: tProviderProps) => {
     children,
     accessRevision,
     filterScenarios,
+    isAccessPending,
     isEnabled = true,
     rangeIdSel,
     scenarioIdSel,
@@ -120,7 +128,9 @@ export const ScenarioUpdatesContextProvider: any = (props: tProviderProps) => {
   const [initializationChange, setInitializatonChange] = useState(0);
   const [scenarioStatusChangeCounter, setScenarioChangeCounter] = useState(0);
   const [vmStatusChangeCounter, setVmStatusChangeCounter] = useState(0);
-  const [blockingErrorMsg, setBlockingErrorMsg] = useState('');
+  const [loads, setLoads] = useState<LabLoads>({});
+  // Set together with the record, which draws the lab again.
+  const progress = useRef<LabProgress>('unseen');
 
   //Initialization By Topic
   const initialized = useRef<{ [key: string]: boolean }>({
@@ -260,16 +270,10 @@ export const ScenarioUpdatesContextProvider: any = (props: tProviderProps) => {
     }
   };
 
-  const setErrorMsg = (topic: Topic, errorMsg: string) => {
-    switch (topic) {
-      // blocking errors
-      case Topic.ResourcePackage:
-      case Topic.ResourceScenario:
-      case Topic.Scenario: // netmap scenario
-        setBlockingErrorMsg(errorMsg);
-        break;
-    }
-  };
+  const setLoad = useCallback<ReportLoad>(
+    (topic, load) => setLoads((before) => ({ ...before, [topic]: load })),
+    [],
+  );
 
   const setInitialized = (topic: Topic, isInitialized: boolean) => {
     switch (topic) {
@@ -345,6 +349,9 @@ export const ScenarioUpdatesContextProvider: any = (props: tProviderProps) => {
     }
     let isNew = false;
     updates.current[data.uuid] = data;
+    if (topic === Topic.ResourceScenario) {
+      progress.current = labProgress(progress.current, data.status);
+    }
     if (!Object.prototype.hasOwnProperty.call(updatesByTopic.current, topic)) {
       isNew = true;
       updatesByTopic.current[topic] = {};
@@ -443,7 +450,9 @@ export const ScenarioUpdatesContextProvider: any = (props: tProviderProps) => {
         containerStatusChangeCounter,
         scenarioStatusChangeCounter,
         vmStatusChangeCounter,
-        blockingErrorMsg,
+        isAccessPending,
+        loads,
+        progress: progress.current,
         getConsolesByOwner,
         getLastAddTimeByTopic,
         getUpdate,
@@ -451,7 +460,7 @@ export const ScenarioUpdatesContextProvider: any = (props: tProviderProps) => {
         rangeId: rangeIdSel,
         scenarioId: scenarioIdSel,
         removeListener,
-        setErrorMsg,
+        setLoad,
         setInitialized,
         setUpdate,
         setUpdates,

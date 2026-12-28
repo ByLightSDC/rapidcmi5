@@ -11,6 +11,7 @@ import {
   useGetRangeResourceConsolesGraph,
 } from '@rapid-cmi5/range-data-access';
 import { useQueryDetails } from '@rapid-cmi5/ui';
+import { useReportLoad } from '../lab/labLoads';
 
 /**
  * Queries graph for console updates
@@ -25,9 +26,8 @@ export default function ConsoleUpdates({
   rangeId: string;
   scenarioId: string;
 }) {
-  const { isContextInitialized, setInitialized, setUpdates } = useContext(
-    ScenarioUpdatesContext,
-  );
+  const { isContextInitialized, setInitialized, setLoad, setUpdates } =
+    useContext(ScenarioUpdatesContext);
 
   // Consoles for given scenario
   const consolesQuery = useGetRangeResourceConsolesGraph(rangeId, scenarioId);
@@ -43,6 +43,8 @@ export default function ConsoleUpdates({
     },
     shouldDisplayToaster: false,
   });
+
+  useReportLoad(Topic.ResourceConsole, consolesQuery, setLoad);
 
   // only start subscription AFTER query - even if error on full list - individuals may be ok
   return (

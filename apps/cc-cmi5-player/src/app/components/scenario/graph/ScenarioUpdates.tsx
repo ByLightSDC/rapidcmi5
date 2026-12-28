@@ -8,7 +8,8 @@ import {
   Topic,
   useGetRangeResourceScenarioGraph,
 } from '@rapid-cmi5/range-data-access';
-import { useQueryDetails, formatQueryError } from '@rapid-cmi5/ui';
+import { useQueryDetails } from '@rapid-cmi5/ui';
+import { useReportLoad } from '../lab/labLoads';
 
 /**
  * Queries graph for sceanrio updates
@@ -23,16 +24,13 @@ export default function ScenarioUpdates({
   rangeId: string;
   scenarioId: string;
 }) {
-  const { isContextInitialized, setErrorMsg, setInitialized, setUpdate } =
+  const { isContextInitialized, setLoad, setInitialized, setUpdate } =
     useContext(ScenarioUpdatesContext);
 
   // Scenario
   const scenarioQuery = useGetRangeResourceScenarioGraph(rangeId, scenarioId);
   useQueryDetails({
     queryObj: scenarioQuery,
-    errorFunction: (queryError) => {
-      setErrorMsg(Topic.ResourceScenario, formatQueryError(queryError));
-    },
     successFunction: (successData) => {
       const scenario = successData?.scenario || [];
       setUpdate(scenario, Topic.ResourceScenario);
@@ -41,7 +39,8 @@ export default function ScenarioUpdates({
     shouldDisplayToaster: false,
   });
 
-  //#endregion
+  useReportLoad(Topic.ResourceScenario, scenarioQuery, setLoad);
+
   return (
     <div>
       {isContextInitialized && scenarioQuery?.isSuccess && (

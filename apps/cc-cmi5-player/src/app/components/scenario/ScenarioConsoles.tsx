@@ -1,4 +1,4 @@
-import { useContext, useMemo, useState } from 'react';
+import { useContext, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   auJsonSel,
@@ -13,34 +13,17 @@ import {
 } from '../../redux/auReducer';
 import { ScenarioUpdatesContext } from './ScenarioUpdatesContext';
 import { ScenarioActivityIdContext } from './console/ConsoleContext';
-import { activityActionColour } from '../../styles/activityAction';
 import ScenarioAccessAlert from './ScenarioAccessAlert';
 
 /* MUI */
-import {
-  CircularProgress,
-  Alert,
-  AlertTitle,
-  Box,
-  Divider,
-  IconButton,
-  ListItemIcon,
-  Stack,
-  SxProps,
-  Tabs,
-  Tooltip,
-  Typography,
-} from '@mui/material';
+import { Alert, AlertTitle, Box, SxProps } from '@mui/material';
 
 /* Icons*/
-import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import AssignmentIndIcon from '@mui/icons-material/AssignmentInd';
-import AutoModeIcon from '@mui/icons-material/AutoMode';
 import ReplayIcon from '@mui/icons-material/Replay';
-import TerminalIcon from '@mui/icons-material/Terminal';
+import { Cloud } from 'lucide-react';
 
 import RangeResources from './list-views/RangeResources';
-import TimeClock from './TimeClock';
 import { numRetries } from '../../hooks/useCMI5Session';
 import { classChangeModalId } from '../CourseModals';
 import ScenarioProgress from './ScenarioProgress';
@@ -49,30 +32,23 @@ import {
   scenarioActivityId,
   useScenarioScore,
 } from './hooks/useAutoGraderProgress';
+import type { DeployedScenario } from '@rapid-cmi5/range-api-client';
+import { Topic } from '@rapid-cmi5/range-data-access';
 import {
-  DeployedScenario,
-  DeployedScenarioDetailStatusEnum,
-} from '@rapid-cmi5/range-api-client';
-import {
-  queryKeyRangeResourceContainers,
-  Topic,
-} from '@rapid-cmi5/range-data-access';
-import { getScenarioStatusIcon } from '../../utils/rangeStatus';
+  LabCard,
+  LabFailure,
+  LabHead,
+  LabLoading,
+  LabName,
+  LabTabs,
+} from './lab/LabCard';
+import { scenarioState } from './lab/labStates';
 import {
   AuContextProps,
   OuterStyle,
   ScenarioContent,
 } from '@rapid-cmi5/cmi5-build-common';
-import {
-  ButtonMainUi,
-  setModal,
-  ButtonMinorUi,
-  OverflowTypography,
-  TabMainUi,
-  maxFormWidths,
-  useLessonThemeStyles,
-  useCoursePresentation,
-} from '@rapid-cmi5/ui';
+import { ButtonMainUi, setModal } from '@rapid-cmi5/ui';
 
 /**
  * Slide that displays a Deployed Scenario status, VMs, Containers, and provides Consoles access
@@ -108,7 +84,8 @@ function ScenarioConsoles({
   const accessIssue = useSelector(scenarioAccessIssueSel);
   const [currentTab, setCurrentTab] = useState(0);
 
-  const { scenarioId } = useContext(ScenarioUpdatesContext);
+  const { scenarioId, getUpdates, isAccessPending, loads, progress } =
+    useContext(ScenarioUpdatesContext);
 
   const isWaiting =
     !accessIssue &&
@@ -125,17 +102,6 @@ function ScenarioConsoles({
     !isCredentialRetryPending &&
     !rangeosScenarioUUID &&
     !rangeosScenarioName;
-
-  /* Lesson Theme */
-  const { rc5Theme } = useCoursePresentation();
-  const { outerActivitySxWithConstrainedWidth } = useLessonThemeStyles(
-    rc5Theme,
-    maxFormWidths.scenarioPlayback,
-  );
-
-  const handleChangeTab = (event: React.SyntheticEvent, newValue: number) => {
-    setCurrentTab(newValue);
-  };
 
   const {
     finishedTaskUUIDs,
@@ -158,6 +124,18 @@ function ScenarioConsoles({
     auProps.submitScore,
   );
 
+  const isOpen = Boolean(scenarioId) && !accessIssue;
+  const labs: Partial<DeployedScenario>[] = isOpen
+    ? Object.values(getUpdates(Topic.ResourceScenario))
+    : [];
+  const lab = labs[0];
+  const labLoad = isOpen ? loads[Topic.ResourceScenario] : undefined;
+  // A refused request is expected until the learner is in the team of the lab.
+  const failedLoad =
+    !lab && !isAccessPending && labLoad?.state === 'failed'
+      ? labLoad
+      : undefined;
+
   return (
     <Box
       id="scenario-activity"
@@ -168,11 +146,25 @@ function ScenarioConsoles({
       }}
       {...outerStyle}
     >
-      <Box sx={{ ...innerSx }}>
-        <Typography color="text.primary" variant="caption">
-          Scenario
-        </Typography>
-
+      <LabCard
+        Icon={Cloud}
+        overline="Scenario"
+        sx={innerSx}
+        header={
+          lab ? (
+            <LabHead
+              name={lab.name || content.name}
+              state={scenarioState(lab, progress)}
+              startedAt={lab.dateCreated}
+              testId="scenario-header"
+              dotTestId="scenario-status-icon"
+              status={lab.status}
+            />
+          ) : (
+            <LabName name={content.name} />
+          )
+        }
+      >
         {accessIssue && (
           <ScenarioAccessAlert
             issue={{ ...accessIssue, scenarioName: content?.name }}
@@ -189,22 +181,7 @@ function ScenarioConsoles({
         )}
 
         {isWaiting && !cannotRun && (
-          // A spinner beside the words shows that work is going on; role
-          // "status" has a screen reader announce it.
-          <Box
-            role="status"
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 1.5,
-              paddingTop: '6px',
-            }}
-          >
-            <CircularProgress size={16} thickness={5} />
-            <Typography color="text.secondary" variant="body2">
-              {loadingMessage}
-            </Typography>
-          </Box>
+          <LabLoading isRead>{loadingMessage}</LabLoading>
         )}
 
         {!accessIssue && rangeDataError && !isRangeDataRetryPending && (
@@ -243,53 +220,49 @@ function ScenarioConsoles({
           !rangeDataError &&
           rangeConsoleDataError &&
           !isCredentialRetryPending && (
-            <Alert
-              sx={{ backgroundColor: 'transparent', borderStyle: 'none' }}
-              severity="error"
+            <LabFailure
+              onRetry={() => {
+                // -1 tells useCMI5Session to reset the attempt count and retry
+                dispatch(setRangeConsoleDataAttempts(-1));
+              }}
             >
-              <AlertTitle>{rangeConsoleDataError}</AlertTitle>
-              <ButtonMinorUi
-                sxProps={{ color: activityActionColour }}
-                onClick={() => {
-                  // -1 tells useCMI5Session to reset the attempt count and retry
-                  dispatch(setRangeConsoleDataAttempts(-1));
-                }}
-              >
-                Try Again
-              </ButtonMinorUi>
-            </Alert>
+              {rangeConsoleDataError}
+            </LabFailure>
           )}
-        {scenarioId && !accessIssue && (
+        {isOpen && (
           <>
-            <ScenarioStatus
-              currentTab={currentTab}
-              handleChangeTab={handleChangeTab}
-              slideContent={content}
-            />
-            <Divider sx={{ margin: 1, marginLeft: 0 }} />
-            {agsError && (
-              <Alert
-                sx={{ backgroundColor: 'transparent', borderStyle: 'none' }}
-                severity="error"
-              >
-                <AlertTitle>{agsError}</AlertTitle>
-                <ButtonMinorUi
-                  sxProps={{ color: activityActionColour }}
-                  startIcon={<ReplayIcon />}
-                  onClick={retryAutoGraders}
-                >
-                  Try Again
-                </ButtonMinorUi>
-              </Alert>
+            {lab && (
+              <LabTabs
+                tab={currentTab}
+                onChange={setCurrentTab}
+                tasks={
+                  agsLoaded && !agsError
+                    ? {
+                        done: autoGraders.filter(({ uuid }) =>
+                          finishedTaskUUIDs.has(uuid),
+                        ).length,
+                        total: autoGraders.length,
+                      }
+                    : undefined
+                }
+              />
             )}
-            {currentTab === 0 && (
+            {!lab && !failedLoad && (
+              <div data-testid="scenario-loading">
+                <LabLoading>Loading...</LabLoading>
+              </div>
+            )}
+            {failedLoad && (
+              <LabFailure onRetry={failedLoad.retry}>
+                Could not load the lab.
+              </LabFailure>
+            )}
+            {agsError && (
+              <LabFailure onRetry={retryAutoGraders}>{agsError}</LabFailure>
+            )}
+            {currentTab === 0 && !failedLoad && (
               <ScenarioActivityIdContext.Provider value={activityId}>
                 <RangeResources />
-                <RangeResources
-                  queryKey={queryKeyRangeResourceContainers}
-                  title="Containers"
-                  topic={Topic.ResourceContainer}
-                />
               </ScenarioActivityIdContext.Provider>
             )}
             {currentTab === 1 && autoGraders.length > 0 && (
@@ -314,178 +287,9 @@ function ScenarioConsoles({
             )}
           </>
         )}
-      </Box>
+      </LabCard>
     </Box>
   );
 }
 
 export default ScenarioConsoles;
-
-/**
- * Renders scenario name and status if scenario is not ready
- * @returns
- */
-function ScenarioStatus({
-  currentTab,
-  handleChangeTab,
-  slideContent,
-}: {
-  currentTab: number;
-  handleChangeTab: (event: React.SyntheticEvent, newValue: number) => void;
-  slideContent: ScenarioContent;
-}) {
-  const [isClockShowing, setIsClockShowing] = useState(false);
-
-  const { getUpdates, scenarioStatusChangeCounter } = useContext(
-    ScenarioUpdatesContext,
-  );
-
-  const toggleClock = () => {
-    setIsClockShowing(!isClockShowing);
-  };
-
-  const getScenarioStatusChild = useMemo(() => {
-    const scenarios = Object.values(getUpdates(Topic.ResourceScenario));
-    const scenarioWithStatus: Partial<DeployedScenario> | undefined =
-      scenarios[0];
-
-    // don't want to display icon when Running
-    if (scenarioWithStatus) {
-      const rowStatus = getScenarioStatusIcon(
-        scenarioWithStatus.status,
-        scenarioWithStatus.message,
-        true, // show color
-        true, // show hover
-      );
-      return (
-        <Stack
-          direction="row"
-          // Scenario header is present once the scenario is deployed (status
-          // known). `data-scenario-status` exposes the lifecycle status; the
-          // status icon below (scenario-status-icon) is only shown while NOT
-          // Ready, so its ABSENCE is the "ready" signal for tests.
-          data-testid="scenario-header"
-          data-scenario-status={scenarioWithStatus.status}
-          sx={{
-            padding: 0,
-            position: 'relative',
-          }}
-        >
-          <OverflowTypography
-            uuid={scenarioWithStatus.uuid}
-            title={scenarioWithStatus?.name || 'Unknown'}
-            variant="h5"
-            sxProps={{
-              fontWeight: 'bold',
-              paddingTop: '4px',
-            }}
-          />
-          {scenarioWithStatus.status !==
-            DeployedScenarioDetailStatusEnum.Ready && (
-            <ListItemIcon
-              // Present only while the scenario is provisioning / errored
-              // (status !== Ready). Tests wait for this to disappear.
-              data-testid="scenario-status-icon"
-              sx={{
-                padding: 0,
-                margin: 0,
-                height: '32px',
-                minWidth: 0,
-              }}
-            >
-              {rowStatus.icon}
-            </ListItemIcon>
-          )}
-          <Stack
-            direction="row"
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              minWidth: '132px',
-            }}
-          >
-            <IconButton
-              aria-label={isClockShowing ? 'Hide Clock' : 'Show Clock'}
-              onClick={toggleClock}
-            >
-              <Tooltip
-                arrow
-                enterDelay={500}
-                enterNextDelay={500}
-                title={isClockShowing ? 'Hide Clock' : 'Show Clock'}
-                placement="bottom"
-              >
-                <AccessTimeIcon />
-              </Tooltip>
-            </IconButton>
-            {isClockShowing && (
-              <TimeClock startDateStr={scenarioWithStatus?.dateCreated || ''} />
-            )}
-          </Stack>
-          <Box
-            sx={{
-              height: '30px',
-              display: 'flex',
-              flexGrow: 1,
-              justifyContent: 'flex-end',
-              marginLeft: '12px',
-            }}
-          >
-            <Tabs
-              orientation="horizontal"
-              aria-label="Scenario Tabs"
-              sx={{ marginTop: 0 }}
-              value={currentTab}
-              onChange={handleChangeTab}
-              slotProps={{
-                indicator: {
-                  sx: {
-                    height: 4,
-                    margin: '12px',
-                    marginLeft: '0px',
-                    marginBottom: 1,
-                  },
-                },
-              }}
-            >
-              <TabMainUi
-                icon={<TerminalIcon color="inherit" fontSize="small" />}
-                iconPosition="start"
-                label="Consoles"
-                style={{ marginBottom: 0 }}
-              />
-              <TabMainUi
-                icon={<AutoModeIcon color="inherit" fontSize="small" />}
-                iconPosition="start"
-                label="AutoGraders"
-                style={{ marginBottom: 0 }}
-              />
-            </Tabs>
-          </Box>
-        </Stack>
-      );
-    }
-    return (
-      <Box data-testid="scenario-loading">
-        <OverflowTypography
-          title="Loading..."
-          variant="h5"
-          sxProps={
-            {
-              //fontWeight: 'bold',
-            }
-          }
-        />
-      </Box>
-    );
-  }, [
-    scenarioStatusChangeCounter,
-    getUpdates,
-    isClockShowing,
-    currentTab,
-    handleChangeTab,
-  ]);
-
-  // eslint-disable-next-line react/jsx-no-useless-fragment
-  return <>{getScenarioStatusChild}</>;
-}

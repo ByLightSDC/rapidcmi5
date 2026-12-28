@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { ReactElement } from 'react';
+import { ComponentProps, ReactElement } from 'react';
 import { Provider } from 'react-redux';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -51,9 +51,11 @@ jest.mock('@rapid-cmi5/range-api-client', () => ({}));
 // These modules pull in the whole player and draw none of the checked controls.
 jest.mock('../../hooks/useCMI5Session', () => ({ numRetries: 3 }));
 jest.mock('./ScenarioUpdatesContext', () => ({
-  ScenarioUpdatesContext: jest
-    .requireActual('react')
-    .createContext({ scenarioId: 'scenario', getUpdates: () => ({}) }),
+  ScenarioUpdatesContext: jest.requireActual('react').createContext({
+    scenarioId: 'scenario',
+    getUpdates: () => ({}),
+    loads: {},
+  }),
 }));
 jest.mock('./console/ConsoleContext', () => ({
   ScenarioActivityIdContext: jest.requireActual('react').createContext(''),
@@ -101,11 +103,27 @@ const allBases: typeof bases = [
   ['shared dark', 'dark', darkTheme],
 ];
 
+const readyConsole: ComponentProps<typeof ConsoleButton>['rangeOSConsole'] = {
+  details: { connectionId: 'one', connectionType: 'c' },
+  protocol: 'SSH',
+  url: 'console',
+};
+/** Opening a machine is the main action. The others are drawn like Try Again. */
 const consoleAction = (
+  kind: 'main' | 'minor',
+  place: ComponentProps<typeof ConsoleButton>['place'] = 'closed',
+) => (
   <ConsoleButton
     addConsoleWindow={jest.fn()}
+    closeConsole={jest.fn()}
     isConsoleReady={() => true}
-    rangeOSConsole={{ protocol: 'ssh', url: 'console' }}
+    machine={kind}
+    place={place}
+    rangeOSConsole={
+      kind === 'main'
+        ? readyConsole
+        : { ...readyConsole, rangeContainer: { name: kind } }
+    }
   />
 );
 
@@ -134,12 +152,19 @@ function showActions(
           innerSx={card}
         />
       </Provider>
-      <Box sx={card}>{consoleAction}</Box>
+      <Box sx={card}>
+        {consoleAction('minor')}
+        {consoleAction('main')}
+      </Box>
     </CoursePresentationProvider>,
   );
-  const actions = screen.getAllByRole('button', { name: /^(Try Again|ssh)$/ });
-  expect(actions).toHaveLength(3);
-  return actions;
+  const minor = [
+    ...screen.getAllByRole('button', { name: 'Try Again' }),
+    screen.getByRole('button', { name: 'Open console · minor' }),
+  ];
+  expect(minor).toHaveLength(3);
+  const main = screen.getByRole('button', { name: 'Open console · main' });
+  return { minor, all: [...minor, main] };
 }
 
 const primary = (main: string) => ({ palette: { primary: { main } } });
@@ -162,7 +187,7 @@ describe.each(bases)('a card colour set over the %s theme', (_, mode, base) => {
     ['#949494', '#949494'],
     [sharedCard, sharedCard],
   ])('keeps the actions readable on "%s"', (backgroundColor, painted) => {
-    showActions(mode, card(backgroundColor), painted).forEach((action) => {
+    showActions(mode, card(backgroundColor), painted).all.forEach((action) => {
       const page = base.palette.background.default;
       expect(textContrast(action, page)).toBeGreaterThanOrEqual(4.5);
       hoverOver(action);
@@ -182,7 +207,7 @@ describe.each(bases)('a card colour set over the %s theme', (_, mode, base) => {
       { ...card(''), palette: { background: { default: 'white' } } },
     ],
   ])('draws the actions in their usual colour with %s', (_case, overrides) => {
-    showActions(mode, overrides, '#808080').forEach((action) =>
+    showActions(mode, overrides, '#808080').minor.forEach((action) =>
       expect(textColour(action)).toEqual(
         parseColour(base.breadcrumbs.underline ?? ''),
       ),
@@ -197,8 +222,10 @@ describe.each(allBases)('a named shade over the %s theme', (_, _mode, base) => {
       ...card('#808080'),
       palette: { primary: { light: 'red' } },
     });
-    render(<ThemeProvider theme={theme}>{consoleAction}</ThemeProvider>);
-    expect(textColour(screen.getByRole('button', { name: 'ssh' }))).toEqual(
+    render(
+      <ThemeProvider theme={theme}>{consoleAction('minor')}</ThemeProvider>,
+    );
+    expect(textColour(screen.getByRole('button'))).toEqual(
       parseColour(base.breadcrumbs.underline ?? ''),
     );
   });
@@ -228,22 +255,15 @@ describe.each([
       expect(orgTheme?.[mode]).toBeDefined();
     });
 
-    it.each([false, true])(
-      'keeps a console action readable (in a list: %s)',
-      (isListItem) => {
-        show(
-          <Box sx={card}>
-            <ConsoleButton
-              addConsoleWindow={jest.fn()}
-              isConsoleReady={() => true}
-              isListItem={isListItem}
-              rangeOSConsole={{ protocol: 'ssh', url: 'console' }}
-            />
-          </Box>,
-        );
-        expectReadable(screen.getByRole('button', { name: 'ssh' }));
-      },
-    );
+    it.each([
+      ['Open console · main', consoleAction('main')],
+      ['Open console · minor', consoleAction('minor')],
+      ['Show console · main', consoleAction('main', 'hidden')],
+      ['Close console · main', consoleAction('main', 'inSight')],
+    ])('keeps %s readable', (name, action) => {
+      show(<Box sx={card}>{action}</Box>);
+      expectReadable(screen.getByRole('button', { name }));
+    });
 
     it('keeps both Try Again actions readable', () => {
       const store = configureStore({
