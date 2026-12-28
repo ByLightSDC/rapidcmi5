@@ -40,6 +40,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { desktopMatrix } from '../src/app/api/fileSystem/fileSystem.contract.marks';
 import {
+  allowKeptLocks,
+  changedLocks,
   gitDirectory,
   nameStorageSteps,
   ownerRecord,
@@ -89,10 +91,10 @@ const points: Partial<Record<ScenarioId, Record<string, Marks>>> = {
     // The files are saved and the window says that they are not staged.
     [`refusing write .git/objects/1d/.rc5-tmp-${object}-* #1`]: {},
     [`killing after write .git/objects/1d/.rc5-tmp-${object}-* #1`]: {},
-    'killing after write .git/.rc5-tmp-index-* #1': {},
+    'killing after write .git/index.lock #1': {},
   },
   commit: {
-    'killing after write .git/.rc5-tmp-main-* #1': {},
+    'killing after write .git/refs/heads/main.lock #1': {},
   },
 };
 
@@ -305,7 +307,8 @@ async function runScenario(
     }
     const signal = await exited;
     const { steps, faults } = readStepLog(log);
-    faults.push(...unnamedChanges(before, readProject(root), steps));
+    const left = readProject(root);
+    faults.push(...unnamedChanges(before, left, steps));
     const openings: (string | null)[] = [];
     const reopened = [];
     for (let i = 0; i < 2; i++) {
@@ -314,6 +317,7 @@ async function runScenario(
       await again.app.close();
       reopened.push(readProject(root));
     }
+    faults.push(...changedLocks(left, reopened));
     return {
       before,
       receipt: saved,
@@ -395,13 +399,18 @@ for (const scenario of Object.values(scenarios)) {
       if (run instanceof Error) throw run;
       return run;
     };
-    const found = (name: string, outcome: Outcome) =>
-      outcomes[outcome].problems(
+    const found = (name: string, outcome: Outcome) => {
+      const run = runOf(name);
+      const killed = parsePoint(name).how === 'kill';
+      return outcomes[outcome].problems(
         scenario,
-        runOf(name),
-        revisions,
+        run,
+        outcome === 'untouched' && killed
+          ? allowKeptLocks(run, revisions)
+          : revisions,
         gitDirectory,
       );
+    };
 
     test('a completed save reopens the saved revision twice and says saved', () => {
       expect(control.faults).toEqual([]);
