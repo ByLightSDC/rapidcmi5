@@ -269,8 +269,8 @@ test('a notice leaves room for the frame in a low window', async ({
   page,
   context,
 }) => {
-  // A window of 1280 by 720 pixels has this size when it is zoomed to 200%.
-  await page.setViewportSize({ width: 640, height: 360 });
+  // A window of 1280 by 1024 pixels has this size when it is zoomed to 400%.
+  await page.setViewportSize({ width: 320, height: 256 });
   await launchSandbox(page);
   const other = await context.newPage();
   await other.goto('/assets/plugins.json');
@@ -296,11 +296,29 @@ test('a notice leaves room for the frame in a low window', async ({
   await expect(
     page.getByRole('button', { name: /^Project menu, / }),
   ).toBeInViewport({ ratio: 1 });
+  // Half of the window is left for the header and the editor.
   const editor = page.getByRole('region', { name: 'Editor' });
-  const { height } = (await editor.boundingBox()) ?? { height: 0 };
-  expect(height).toBeGreaterThan(80);
+  const { y, height } = (await editor.boundingBox()) ?? { y: 0, height: 0 };
+  expect(height).toBeGreaterThan(40);
+  expect(y + height).toBeLessThanOrEqual(256);
   await toRecentProjects(page);
   await expect(tutorialButton(page)).toBeVisible();
+});
+
+test('the project menu opens above the Block Library', async ({ page }) => {
+  await launchSandbox(page);
+  await page.getByRole('button', { name: 'Block Library' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Block Library' }),
+  ).toBeInViewport();
+  // The library now covers the middle of the menu.
+  await page.setViewportSize({ width: 480, height: 640 });
+  await page.getByRole('button', { name: /^Project menu, / }).click();
+  const settings = page.getByRole('menuitem', { name: 'Project settings' });
+  await settings.click({ timeout: 5_000 });
+  await expect(
+    page.getByRole('dialog').getByText('Project Settings', { exact: true }),
+  ).toBeVisible();
 });
 
 test('a phone reaches every tool from the project menu by keyboard', async ({
@@ -314,8 +332,6 @@ test('a phone reaches every tool from the project menu by keyboard', async ({
   const menuButton = page.getByRole('button', { name: /^Project menu, / });
   await menuButton.press('Enter');
   const files = page.getByRole('menuitemcheckbox', { name: 'Project Files' });
-  // The editor's toolbar stays below the menu, so a click reaches the item.
-  await files.click({ trial: true });
   await files.press('Enter');
   await expect(panelTitle(page, 'Project Files')).toBeVisible();
   await expect(

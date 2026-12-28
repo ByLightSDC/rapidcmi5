@@ -563,8 +563,8 @@ export function WorkspaceFrame({
                 sx={{
                   height: '100%',
                   overflow: 'auto',
-                  // The toolbar and drawers of the editor have high layers of their
-                  // own, which must stay below the menus, dialogs and side panel.
+                  // The drawers of the editor have a high layer of their own, which
+                  // must stay below the menus, dialogs and side panel.
                   isolation: 'isolate',
                   outlineOffset: 'calc(-1 * var(--rc-focus-width))',
                   '&:focus-visible': {
