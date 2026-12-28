@@ -733,16 +733,8 @@ handleOwned(
   },
 );
 
-handleOwned(
-  'fs:gitResolveRef',
-  async (_e, repoPath: string, branch: string) => {
-    try {
-      return await getFsHandler().gitResolveRef(repoPath, branch);
-    } catch (error) {
-      console.error('Error resolving ref:', error);
-      throw error;
-    }
-  },
+handleOwned('fs:gitFacts', (_e, repoPath: string) =>
+  getFsHandler().gitFacts(repoPath),
 );
 
 // File System Operations (continued)

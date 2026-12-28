@@ -65,6 +65,7 @@ export function SaveCourseForm({
     handlePushRepo,
     handleStageAll,
     isRepoConnectedToRemote,
+    checkError,
   } = useContext(GitContext);
   const { discardLessonChanges, getUnsavedPartMessage, saveCourseFile } =
     useContext(RC5Context);
@@ -79,7 +80,7 @@ export function SaveCourseForm({
   const [superSaveData, setSuperData] =
     useState<SuperSaveFormType>(defaultData);
 
-  const [saveError, setSaveErrorMessage] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<[string, string?] | null>(null);
   const [saveProgressMessage, setSaveProgressMessage] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   // A save reports its files only once, so they are kept until they are staged.
@@ -87,7 +88,10 @@ export function SaveCourseForm({
   const isOpen = modalObj.type === modalId;
   useEffect(() => {
     // Another project can be open the next time that the form is shown.
-    if (!isOpen) filesToStage.current = [];
+    if (!isOpen) {
+      filesToStage.current = [];
+      setSaveError(null);
+    }
   }, [isOpen]);
 
   const handleFormChanges = (data: SuperSaveFormType) => {
@@ -119,15 +123,16 @@ export function SaveCourseForm({
   };
 
   const handleSaveFileActions = async (whichButton: number) => {
-    setIsSaving(false);
+    if (isSaving) return;
+    setSaveError(null);
     if (whichButton === 0) {
       setIsSaving(true);
       try {
         await discardLessonChanges();
       } catch (e) {
-        setSaveErrorMessage(
+        setSaveError([
           e instanceof Error ? e.message : 'Unable to discard the changes.',
-        );
+        ]);
         return;
       } finally {
         setIsSaving(false);
@@ -137,21 +142,11 @@ export function SaveCourseForm({
       handleCloseModal();
       return;
     } else if (whichButton === 2) {
-      console.time('saveCourseFile');
       setIsSaving(true);
-
+      const commit = superSaveData.shouldAutoCommit;
+      const push = superSaveData.shouldAutoPush && isRepoConnectedToRemote;
+      let step: 'save' | 'stage' | 'commit' | 'push' = 'save';
       let successMessage = 'Files Saved Locally';
-      if (
-        isRepoConnectedToRemote &&
-        superSaveData.shouldAutoCommit &&
-        superSaveData.shouldAutoPush
-      ) {
-        successMessage = 'Files Saved & Pushed to Remote';
-      } else if (isRepoConnectedToRemote && superSaveData.shouldAutoPush) {
-        successMessage = 'Files Saved & Pushed to Remote';
-      } else if (superSaveData.shouldAutoCommit) {
-        successMessage = 'Files Saved & Committed Locally';
-      }
       // The save clears the list of changed slides that this message needs.
       const unsavedPartMessage = getUnsavedPartMessage();
       try {
@@ -162,7 +157,7 @@ export function SaveCourseForm({
         setSaveProgressMessage('Saving Course Files...');
 
         const changedFiles = await saveCourseFile();
-        console.timeEnd('saveCourseFile');
+        step = 'stage';
 
         setSaveProgressMessage('Staging Files...');
         filesToStage.current = [
@@ -188,32 +183,60 @@ export function SaveCourseForm({
         }
         filesToStage.current = [];
 
-        //Commit
-        if (superSaveData.shouldAutoCommit) {
+        if (commit) {
+          step = 'commit';
           setSaveProgressMessage('Committing Changes...');
           await handleCommit(superSaveData.commit);
+          successMessage = 'Files Saved & Committed Locally';
         }
 
-        //Push
-        if (superSaveData.shouldAutoPush && isRepoConnectedToRemote) {
+        if (push) {
+          step = 'push';
           setSaveProgressMessage('Pushing to Remote...');
-          // Never log superSaveData.push: it carries the git password/token
           await handlePushRepo(superSaveData.push);
+          successMessage = commit
+            ? 'Files Saved, Committed & Pushed to Remote'
+            : 'Files Saved Locally. Only earlier commits were pushed. These edits are not committed';
         }
-
-        setIsSaving(false);
       } catch (e) {
-        setSaveErrorMessage(
-          e instanceof Error ? e.message : 'Unable to save course files.',
+        const description = {
+          save: "Couldn't confirm the save.",
+          stage: '',
+          commit:
+            "Your files are saved and staged. Couldn't confirm the commit.",
+          push: commit
+            ? 'Your files are saved and committed locally.'
+            : 'Your files are saved locally and were not committed.',
+        }[step];
+        const message = errorMessage(
+          e,
+          'The operation could not be completed.',
         );
-        setIsSaving(false);
+        const detail = [
+          description,
+          step === 'push' &&
+            !/push/i.test(message) &&
+            'Push was not confirmed.',
+          (step === 'save' || step === 'stage') &&
+            commit &&
+            'Commit did not run.',
+          step !== 'push' && push && 'Push did not run.',
+          step !== 'save' && unsavedPartMessage,
+        ]
+          .filter(Boolean)
+          .join(' ');
+        // A staging refusal already states what was saved.
+        setSaveError(step === 'stage' ? [message, detail] : [detail, message]);
         return;
+      } finally {
+        setIsSaving(false);
       }
       displayToaster({
         message: unsavedPartMessage
           ? `${successMessage}. ${unsavedPartMessage}`
           : successMessage,
-        severity: unsavedPartMessage ? 'warning' : 'success',
+        severity:
+          unsavedPartMessage || (push && !commit) ? 'warning' : 'success',
       });
     }
 
@@ -362,16 +385,25 @@ export function SaveCourseForm({
           </Grid>
         )}
 
+        {isRepoConnectedToRemote === null && checkError && (
+          <Grid size={12}>
+            <Alert severity="warning" role="status">
+              Couldn't check the remote settings. This save will stay local.
+            </Alert>
+          </Grid>
+        )}
+
         {saveError && (
           <Grid size={12}>
             <Alert
               onClose={() => {
-                setSaveErrorMessage(null);
+                setSaveError(null);
                 setSaveProgressMessage('');
               }}
               severity="error"
             >
-              {saveError}
+              <div>{saveError[0]} </div>
+              {saveError[1] && <div>{saveError[1]}</div>}
             </Alert>
           </Grid>
         )}

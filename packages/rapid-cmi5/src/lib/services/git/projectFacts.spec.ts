@@ -1,0 +1,214 @@
+import * as git from 'isomorphic-git';
+import { createFsFromVolume, Volume } from 'memfs';
+import { GitFS } from '../storage/fileSystem';
+import { fsType, getRepoPath } from '../storage/repository';
+import { getGitDirectory } from './gitMetadata';
+import { GitOperations } from './gitOperations';
+
+const repo = { repoName: 'history', fileSystemType: fsType.localFileSystem };
+const dir = getRepoPath(repo);
+const gitdir = getGitDirectory(dir);
+const branch = 'work/slides';
+const ref = 'refs/remotes/origin/' + branch;
+
+async function history() {
+  const fs = createFsFromVolume(new Volume());
+  const project = { fs, dir, gitdir };
+  const storage = new GitFS(false);
+  storage.fs = fs;
+  const operations = new GitOperations(storage);
+  await git.init({ ...project, defaultBranch: branch });
+  await git.addRemote({
+    ...project,
+    remote: 'origin',
+    url: 'https://example.com/course.git',
+  });
+  const commit = (message: string, timestamp: number, ...parent: string[]) =>
+    git.commit({
+      ...project,
+      message,
+      parent,
+      author: { name: 'Author', email: 'author@example.com', timestamp },
+    });
+  const track = (value: string) =>
+    git.writeRef({ ...project, ref, value, force: true });
+  const count = () => operations.getCommitsToPushCount(repo, branch);
+  return { project, operations, commit, track, count };
+}
+
+it('counts local commits after fetching a different line of work', async () => {
+  const { commit, track, count } = await history();
+  const base = await commit('Base', 1);
+  await track(await commit('Theirs', 4, base));
+  const first = await commit('First', 2, base);
+  await commit('Second', 3, first);
+  expect(await count()).toBe(2);
+});
+
+it('includes both local parents below a merge even when the remote tip is newer', async () => {
+  const { commit, track, count } = await history();
+  const base = await commit('Base', 1);
+  const theirs = await commit('Theirs', 4, base);
+  await track(theirs);
+  const first = await commit('First', 2, base);
+  const second = await commit('Second', 3, first);
+  await commit('Merge', 5, second, theirs);
+  expect(await count()).toBe(3);
+});
+
+it('counts nothing when the remote already contains the local tip', async () => {
+  const { commit, track, count, project } = await history();
+  const base = await commit('Base', 1);
+  await track(await commit('Theirs', 2, base));
+  await git.writeRef({
+    ...project,
+    ref: 'refs/heads/' + branch,
+    value: base,
+    force: true,
+  });
+  expect(await count()).toBe(0);
+});
+
+it('does not count an unreadable remote history as missing on the remote', async () => {
+  const { commit, track, count } = await history();
+  await commit('First', 1);
+  await track('f'.repeat(40));
+  await expect(count()).rejects.toThrow();
+});
+
+it('distinguishes an unreadable tracking ref from an absent remote', async () => {
+  const { commit, track, count, project } = await history();
+  await track(await commit('First', 1));
+  project.fs.writeFileSync(gitdir + '/' + ref, 'broken');
+  await expect(count()).rejects.toThrow();
+});
+
+it('does not count beyond a shallow boundary', async () => {
+  const { commit, track, count, project } = await history();
+  const base = await commit('First', 1);
+  await track(base);
+  const tip = await commit('Shallow', 2, base);
+  project.fs.writeFileSync(gitdir + '/shallow', tip + '\n');
+  await expect(count()).rejects.toThrow();
+});
+
+it('checks the first commit and an absent tracking ref independently', async () => {
+  const { operations, commit } = await history();
+  expect(await operations.gitFacts(repo)).toMatchObject({
+    remote: { kind: 'known', value: true },
+    committed: { kind: 'known', value: null },
+    unpushed: { kind: 'known', value: 0 },
+  });
+  const first = await commit('First', 1);
+  expect(await operations.gitFacts(repo)).toMatchObject({
+    committed: { kind: 'known', value: first },
+    unpushed: { kind: 'unknown', reason: expect.any(String) },
+    firstPush: true,
+  });
+});
+
+it('does not treat missing remote settings as a project without a remote', async () => {
+  const { project, operations, commit } = await history();
+  const first = await commit('First', 1);
+  project.fs.unlinkSync(gitdir + '/config');
+  expect(await operations.gitFacts(repo)).toMatchObject({
+    committed: { kind: 'known', value: first },
+    remote: { kind: 'unknown' },
+    unpushed: { kind: 'unknown' },
+  });
+});
+
+it('does not report a missing HEAD as an empty history', async () => {
+  const { project, operations } = await history();
+  project.fs.unlinkSync(gitdir + '/HEAD');
+  expect(await operations.gitFacts(repo)).toMatchObject({
+    committed: { kind: 'unknown' },
+    unpushed: { kind: 'unknown' },
+    remote: { kind: 'known', value: true },
+  });
+});
+
+it('finds the configured target in packed refs after a shallow clone', async () => {
+  const { project, commit, count } = await history();
+  const first = await commit('First', 1);
+  const tip = await commit('Shallow', 2, first);
+  project.fs.writeFileSync(gitdir + '/shallow', tip + '\n');
+  project.fs.writeFileSync(
+    gitdir + '/packed-refs',
+    tip + ' refs/remotes/origin/main\n',
+  );
+  await git.setConfig({
+    ...project,
+    path: 'branch.' + branch + '.merge',
+    value: 'refs/heads/main',
+  });
+  expect(await count()).toBe(0);
+  await commit('Local', 3, tip);
+  expect(await count()).toBe(1);
+});
+
+it('counts each commit once even when parents share an ancestor with a later timestamp', async () => {
+  const { commit, track, count } = await history();
+  const base = await commit('Base', 1);
+  await track(base);
+  const shared = await commit('Shared', 6, base);
+  const a = await commit('One', 2, shared);
+  const b = await commit('Two', 3, shared);
+  await commit('Join', 4, a, b);
+  expect(await count()).toBe(4);
+});
+
+it('rejects a history with a missing object and reads it again after repair', async () => {
+  const { operations, commit, project, track } = await history();
+  const first = await commit('First', 1);
+  await track(first);
+  await commit('Second', 2, first);
+  const file = gitdir + '/objects/' + first.slice(0, 2) + '/' + first.slice(2);
+  const original = project.fs.readFileSync(file);
+  project.fs.unlinkSync(file);
+  await expect(operations.gitCommits(repo)).rejects.toThrow();
+  expect(await operations.gitFacts(repo)).toMatchObject({
+    unpushed: { kind: 'unknown' },
+    remote: { kind: 'known', value: true },
+  });
+  project.fs.writeFileSync(file, original);
+  expect(await operations.gitCommits(repo)).toHaveLength(2);
+  expect((await operations.gitFacts(repo)).unpushed).toMatchObject({
+    kind: 'known',
+    value: 1,
+  });
+});
+
+it('compares with the remote chosen for this branch when it differs from origin', async () => {
+  const { project, track, commit, count } = await history();
+  const base = await commit('Base', 1);
+  const next = await commit('Next', 2, base);
+  await track(next);
+  await git.addRemote({
+    ...project,
+    remote: 'review',
+    url: 'https://example.com/review.git',
+  });
+  await git.writeRef({
+    ...project,
+    ref: 'refs/remotes/review/' + branch,
+    value: base,
+  });
+  await git.setConfig({
+    ...project,
+    path: 'branch.' + branch + '.pushRemote',
+    value: 'review',
+  });
+  expect(await count()).toBe(1);
+});
+
+it('keeps a directory in place of the configuration from implying no remote', async () => {
+  const { project, operations, commit } = await history();
+  await commit('First', 1);
+  project.fs.unlinkSync(gitdir + '/config');
+  project.fs.mkdirSync(gitdir + '/config');
+  expect(await operations.gitFacts(repo)).toMatchObject({
+    remote: { kind: 'unknown' },
+    unpushed: { kind: 'unknown' },
+  });
+});

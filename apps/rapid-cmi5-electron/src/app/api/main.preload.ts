@@ -83,8 +83,7 @@ export const fsApi = {
     invokeOwned('fs:gitStash', path, op),
   gitResetIndex: (path: string, relFilePath: string) =>
     invokeOwned('fs:gitResetIndex', path, relFilePath),
-  gitResolveRef: (path: string, branch: string) =>
-    invokeOwned('fs:gitResolveRef', path, branch),
+  gitFacts: (path: string) => invokeOwned('fs:gitFacts', path),
   getCurrentBranch: (path: string) => invokeOwned('fs:getCurrentBranch', path),
   getGitConfig: (path: string, configPath: string) =>
     invokeOwned('fs:getGitConfig', path, configPath),

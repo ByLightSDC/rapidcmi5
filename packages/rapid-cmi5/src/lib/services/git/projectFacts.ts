@@ -1,0 +1,243 @@
+import type * as Git from 'isomorphic-git';
+
+export type Fact<T> =
+  | { kind: 'known'; value: T; at: number }
+  | { kind: 'unknown'; reason: string };
+
+export interface ProjectFacts {
+  unsaved: Fact<boolean>;
+  saved: Fact<{ project: string; storage: 'browser' | 'computer' }>;
+  committed: Fact<string | null>;
+  remote: Fact<boolean>;
+  unpushed: Fact<number>;
+  pushed: Fact<boolean>;
+}
+
+export const known = <T>(value: T, at = Date.now()): Fact<T> => ({
+  kind: 'known',
+  value,
+  at,
+});
+
+export const unknown = (reason: string): Fact<never> => ({
+  kind: 'unknown',
+  reason,
+});
+
+export interface GitFacts
+  extends Pick<ProjectFacts, 'committed' | 'remote' | 'unpushed'> {
+  branch?: string;
+  tracking?: string;
+  trackingRef?: string;
+  separatePushRemote?: boolean;
+  firstPush?: boolean;
+}
+
+export function unreadGitFacts(reason: string): GitFacts {
+  const missing = unknown(reason);
+  return { committed: missing, remote: missing, unpushed: missing };
+}
+
+interface Project {
+  git: Pick<
+    typeof Git,
+    | 'currentBranch'
+    | 'resolveRef'
+    | 'getConfig'
+    | 'listRemotes'
+    | 'log'
+    | 'Errors'
+    | 'push'
+  >;
+  fs: Git.PromiseFsClient;
+  dir: string;
+  gitdir: string;
+}
+
+/** A missing parent at a shallow boundary can hide commits on either side. */
+function difference(
+  local: Git.ReadCommitResult[],
+  remote: Git.ReadCommitResult[],
+) {
+  const ours = new Set(local.map(({ oid }) => oid));
+  const theirs = new Set(remote.map(({ oid }) => oid));
+  const onlyHere = new Set([...ours].filter((id) => !theirs.has(id)));
+  if (!onlyHere.size) return known(0);
+  if (
+    local.some(
+      ({ oid, commit }) =>
+        onlyHere.has(oid) && commit.parent.some((id) => !ours.has(id)),
+    ) ||
+    (remote.length &&
+      !ours.has(remote[0].oid) &&
+      remote.some(({ commit }) => commit.parent.some((id) => !theirs.has(id))))
+  ) {
+    return unknown(
+      'The history is shallow. The missing commits could change the count.',
+    );
+  }
+  return known(onlyHere.size);
+}
+
+/** Only an absent branch named by a readable HEAD can be waiting for its first commit. */
+async function tip({ git, ...repo }: Project, ref: string) {
+  if (
+    ref.includes('..') ||
+    ref.includes('\\') ||
+    ref.split('/').some((part) => !part || part.startsWith('.'))
+  ) {
+    throw new Error('Invalid branch name.');
+  }
+  try {
+    return await git.resolveRef({ ...repo, ref });
+  } catch (error) {
+    if (!(error instanceof git.Errors.NotFoundError) || error.data.what !== ref)
+      throw error;
+    try {
+      await repo.fs.promises.lstat(repo.gitdir + '/' + ref);
+    } catch (statError) {
+      if (
+        typeof statError === 'object' &&
+        statError !== null &&
+        'code' in statError &&
+        statError.code === 'ENOENT'
+      )
+        return null;
+      throw statError;
+    }
+    throw error;
+  }
+}
+
+/** Reads only local Git data. The time of a check is not the time of a fetch. */
+export async function readGitFacts(project: Project): Promise<GitFacts> {
+  const { git, ...repo } = project;
+  const facts = unreadGitFacts('The current branch could not be read.');
+  const branch = await git
+    .currentBranch({ ...repo, fullname: true })
+    .catch(() => undefined);
+  if (branch?.startsWith('refs/heads/'))
+    facts.branch = branch.slice('refs/heads/'.length);
+  try {
+    // Git treats a missing configuration file as an empty one.
+    const config = await repo.fs.promises.lstat(repo.gitdir + '/config');
+    if (!config.isFile()) throw new Error('Expected a configuration file.');
+    const remotes = await git.listRemotes(repo);
+    if (!remotes.length) facts.remote = known(false);
+    else if (!facts.branch) facts.remote = known(true);
+    else {
+      const setting = (path: string): Promise<unknown> =>
+        git.getConfig({ ...repo, path });
+      const prefix = 'branch.' + facts.branch;
+      const fetchRemote = (await setting(prefix + '.remote')) || 'origin';
+      // Use the same destination and precedence as Git push.
+      const destination =
+        (await setting(prefix + '.pushRemote')) ||
+        (await setting('remote.pushDefault')) ||
+        fetchRemote;
+      if (!remotes.some(({ remote, url }) => remote === destination && url))
+        throw new Error('The push destination could not be determined.');
+      facts.remote = known(true);
+      facts.separatePushRemote = destination !== fetchRemote;
+      const merge = await setting(prefix + '.merge');
+      const target =
+        typeof merge === 'string'
+          ? merge.replace(/^refs\/heads\//, '')
+          : facts.branch;
+      facts.trackingRef = 'refs/remotes/' + destination + '/' + target;
+    }
+  } catch {
+    facts.remote = unknown('The remote settings could not be read.');
+  }
+  if (!branch || !facts.branch) return facts;
+  try {
+    const head = await tip(project, branch);
+    if (!head) {
+      facts.committed = known(null);
+      facts.unpushed =
+        facts.remote.kind === 'unknown' ? facts.remote : known(0);
+      return facts;
+    }
+    const local = await git.log({ ...repo, ref: head });
+    facts.committed = known(head);
+    if (facts.remote.kind === 'unknown') {
+      facts.unpushed = facts.remote;
+    } else if (!facts.remote.value) {
+      facts.unpushed = difference(local, []);
+    } else {
+      if (!facts.trackingRef) throw new Error('Missing tracking branch.');
+      const tracking = await tip(project, facts.trackingRef);
+      if (!tracking) {
+        facts.firstPush = true;
+        facts.unpushed = unknown('This remote branch has not been read yet.');
+      } else {
+        facts.tracking = tracking;
+        facts.unpushed =
+          tracking === head
+            ? known(0)
+            : difference(local, await git.log({ ...repo, ref: tracking }));
+      }
+    }
+  } catch {
+    facts.unpushed = unknown(
+      facts.committed.kind === 'known'
+        ? 'The history of the remote branch could not be read.'
+        : 'The local commit history could not be read.',
+    );
+  }
+  return facts;
+}
+
+export interface PushReceipt {
+  oid: string;
+  trackingSaved: boolean;
+}
+
+/**
+ * Git writes the tracking ref only after the server confirms the branch.
+ * If that local write fails, the server has still accepted the commit.
+ */
+export async function pushBranch(
+  { git, fs, dir, gitdir }: Project,
+  options: Pick<
+    Parameters<typeof Git.push>[0],
+    'http' | 'onAuth' | 'force' | 'cache'
+  >,
+): Promise<PushReceipt> {
+  let oid = '';
+  let writingTracking = false;
+  const promises = new Proxy(fs.promises, {
+    get(target, method) {
+      const original = Reflect.get(target, method);
+      if (typeof original !== 'function') return original;
+      return (...args: unknown[]) => {
+        if (
+          method === 'writeFile' &&
+          typeof args[0] === 'string' &&
+          args[0]
+            .replaceAll('\\', '/')
+            .startsWith(gitdir.replaceAll('\\', '/') + '/refs/remotes/') &&
+          String(args[1]).trim() === oid
+        )
+          writingTracking = true;
+        return Reflect.apply(original, target, args);
+      };
+    },
+  });
+  try {
+    await git.push({
+      ...options,
+      fs: { promises },
+      dir,
+      gitdir,
+      onPrePush: ({ localRef }) => {
+        oid = localRef.oid;
+        return true;
+      },
+    });
+    return { oid, trackingSaved: true };
+  } catch (error) {
+    if (writingTracking && oid) return { oid, trackingSaved: false };
+    throw error;
+  }
+}

@@ -9,7 +9,7 @@ import {
 } from '../../../state/store/repoManagerReducer';
 
 /* MUI */
-import { Alert, Badge, Box, Divider, Typography } from '@mui/material';
+import { Alert, Badge, Box, Button, Divider, Typography } from '@mui/material';
 import { Stack } from '@mui/system';
 
 /* Icons **/
@@ -47,6 +47,7 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
     gitRepoCommits,
     handleGitStashPopChanges,
     unpushedCommits,
+    checkError,
     isRepoConnectedToRemote,
     handleStageFile,
     handleUnStageFile,
@@ -218,7 +219,7 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
                   position: 'absolute',
                   right: 0,
                 }}
-                badgeContent={unpushedCommits}
+                badgeContent={unpushedCommits ?? '?'}
                 slotProps={{
                   badge: {
                     sx: {
@@ -240,6 +241,29 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
 
           {hasOlderMerge && (
             <Alert severity="warning">{olderMergeMessage}</Alert>
+          )}
+          {checkError && (
+            <Alert
+              severity="warning"
+              action={
+                !isStatusStale && (
+                  <Button
+                    size="small"
+                    color="inherit"
+                    disabled={gettingRepoStatus}
+                    onClick={() =>
+                      handleReadStatus().catch(() =>
+                        showError("Couldn't check Git status."),
+                      )
+                    }
+                  >
+                    Read Status Again
+                  </Button>
+                )
+              }
+            >
+              Couldn't check Git status. {checkError}
+            </Alert>
           )}
           {currentTab === 0 && (
             <GitFileStatus

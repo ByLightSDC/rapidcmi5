@@ -4,10 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ModifiedFile } from '../../services/git/types';
 
 import { stagedStatuses } from '../../services/git/StatusMatrix';
-import { RootState } from '../store/store';
-import { useSelector } from 'react-redux';
-import { RepoAccessObject, RepoState } from '../store/repoManagerReducer';
-import { debugLog, debugLogError } from '@rapid-cmi5/ui';
+import { RepoAccessObject } from '../store/repoManagerReducer';
+import { debugLogError } from '@rapid-cmi5/ui';
+import { useProjectFacts } from './useProjectFacts';
 import {
   FolderStructWithMtime,
   getRepoPath,
@@ -25,9 +24,6 @@ export function useGitRepoStatus(
   isGitLoaded: boolean,
   fsInstance: GitFS,
 ) {
-  const { currentBranch }: RepoState = useSelector(
-    (state: RootState) => state.repoManager,
-  );
   const gitOperator = useGitOperator(fsInstance, repoAccessObject);
 
   const inFlightRef = useRef(false);
@@ -50,34 +46,18 @@ export function useGitRepoStatus(
   const [canStash, setCanStash] = useState(false);
   const [canPop, setCanPop] = useState(false);
 
-  const [canPush, setCanPush] = useState(false); //TODO
-  const [unpushedCommits, setUnpushedCommits] = useState(0); //TODO
   const [numStaged, setNumStaged] = useState(0);
-  const [isRepoConnectedToRemote, setIsRepoConnectedToRemote] = useState(true);
-
-  const resolvePushStatus = async (r: RepoAccessObject) => {
-    try {
-      if (!currentBranch) return;
-
-      const numberCommits = await gitOperator.getCommitsToPushCount(
-        r,
-        currentBranch,
-      );
-      setCanPush(numberCommits > 0);
-      setUnpushedCommits(numberCommits);
-    } catch (error) {
-      debugLogError('Could not retrieve push status');
-      setCanPush(false);
-      setUnpushedCommits(0);
-    }
-  };
+  const facts = useProjectFacts(
+    repoAccessObject,
+    gitOperator,
+    fsInstance.isElectron,
+  );
 
   const resetRepoStatus = async () => {
     setModifiedFiles([]);
     setCanCommit(false);
     setCanPop(false);
-    setCanPush(false);
-    setUnpushedCommits(0);
+    facts.resetFacts();
     setNumStaged(0);
     setIsInMerge(false);
     setHasOlderMerge(false);
@@ -230,15 +210,12 @@ export function useGitRepoStatus(
           return isSame ? prev : status;
         });
 
-        const commits = await gitOperator.gitCommits(r);
-        setGitRepoCommits(commits);
-
-        const isUnread =
-          !commits.length && !(await gitOperator.isBeforeFirstCommit(r));
-        setIsHistoryUnread(isUnread);
+        const commits = await gitOperator.gitCommits(r).catch(() => null);
+        setGitRepoCommits(commits ?? []);
+        setIsHistoryUnread(commits === null);
 
         // Only a branch without a commit has no stash to look for.
-        if (commits.length || isUnread) await resolveStashStatus(r, status);
+        if (!commits || commits.length) await resolveStashStatus(r, status);
         else {
           setStashFiles([]);
           setCanStash(false);
@@ -291,16 +268,6 @@ export function useGitRepoStatus(
     [fsInstance, gitOperator, resolveStashStatus],
   );
 
-  const resolveRemoteRepoStatus = async (r: RepoAccessObject) => {
-    try {
-      const remoteRepos = await gitOperator.listRepoRemotes(r);
-      setIsRepoConnectedToRemote(remoteRepos.length > 0);
-    } catch (error) {
-      debugLog('Failed to list repo remotes:', error);
-      setIsRepoConnectedToRemote(false);
-    }
-  };
-
   const hasCommit = gitRepoCommits.length > 0 || isHistoryUnread;
   useEffect(() => {
     if (!repoAccessObject) {
@@ -351,13 +318,11 @@ export function useGitRepoStatus(
     canPop,
     numStaged,
     resolveGitRepoStatus,
-    resolveRemoteRepoStatus,
     setGitRepoCommits,
-    resolvePushStatus,
-    canPush,
-    unpushedCommits,
-    isRepoConnectedToRemote,
-    setIsRepoConnectedToRemote,
+    ...facts,
+    checkError: isHistoryUnread
+      ? 'The local commit history could not be read.'
+      : facts.checkError,
     isInMerge,
     hasOlderMerge,
     markStatusStale: (r: RepoAccessObject) => {

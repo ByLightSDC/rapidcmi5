@@ -91,6 +91,9 @@ export const NavViewMenu = ({
    * Indicates files changed, files staged, and unpushed commits
    */
   const gitBadgeIndicator = useMemo(() => {
+    if (isRepoConnectedToRemote === null || unpushedCommits === null) {
+      return <Typography aria-label="Couldn't check Git status">?</Typography>;
+    }
     if (!isRepoConnectedToRemote) {
       return null;
     }
@@ -251,9 +254,11 @@ export const NavViewMenu = ({
             arrow
             placement="right"
             title={
-              isRepoConnectedToRemote
-                ? 'Version Control'
-                : 'No remote repository configured. Click the settings ⚙️ icon to add a remote.'
+              isRepoConnectedToRemote === null || unpushedCommits === null
+                ? "Couldn't check Git status. Open Version Control to try again."
+                : isRepoConnectedToRemote
+                  ? 'Version Control'
+                  : 'No remote repository configured. Click the settings ⚙️ icon to add a remote.'
             }
           >
             <Stack direction="row">
@@ -265,7 +270,7 @@ export const NavViewMenu = ({
                 />
                 {viewMode !== ViewModeEnum.GitEditor && gitBadgeIndicator}
               </Box>
-              {!isRepoConnectedToRemote && (
+              {isRepoConnectedToRemote === false && (
                 <TriangleAlert
                   color={palette.warning.main}
                   size={9}
