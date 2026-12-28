@@ -108,6 +108,15 @@ const deleteDepth = (page: Page) =>
 const deleteLastRow = (page: Page) =>
   choose(page, 'Iseo', 'Row', 'Delete this row');
 
+const removeTable = (page: Page) =>
+  editor(page)
+    .first()
+    .getByLabel('Edit Table Styles')
+    .last()
+    .locator('xpath=..')
+    .getByLabel('delete')
+    .click();
+
 /** The rows of the table that the editor shows. */
 const shown = (page: Page) =>
   editor(page)
@@ -169,13 +178,7 @@ test('the settings and the removal of a table in a tip are saved at once', async
   expect(styled).toContain('data-striped="true"');
   expect(styled).toContain('data-content-width="small"');
 
-  await editor(page)
-    .first()
-    .getByLabel('Edit Table Styles')
-    .last()
-    .locator('xpath=..')
-    .getByLabel('delete')
-    .click();
+  await removeTable(page);
   await expect(editor(page).first().locator('table')).toHaveCount(0);
   await save(page);
   const text = await stored(page);
@@ -217,8 +220,12 @@ async function pressUntilShown(
   await expectShown(page, rows);
 }
 
-for (const place of ['on the slide', 'in a tip'] as const) {
-  const write = places[place];
+for (const place of [
+  'on the slide',
+  'in a tip',
+  'in a tip in a tip',
+] as const) {
+  const write = everyPlace[place];
   for (const [name, change, rows] of edits) {
     test(`Undo and Redo of ${name} ${place} change the file too`, async ({
       page,
@@ -238,6 +245,33 @@ for (const place of ['on the slide', 'in a tip'] as const) {
       await pressUntilShown(page, 'Redo', rows, compare);
     });
   }
+}
+
+for (const place of [
+  'in a tip',
+  'in a layout box',
+  'in a tip in a tip',
+] as const) {
+  test(`Undo brings a removed table ${place} back for good`, async ({
+    page,
+  }) => {
+    const write = everyPlace[place];
+    await openSlide(page, write(table(lakes)));
+    await expectShown(page, lakes);
+    await removeTable(page);
+    await expectShown(page, []);
+    await pressUntilShown(page, 'Undo', lakes);
+
+    // Leaving the block writes all of it to the slide.
+    await append(page, 'Inside', ' now');
+    await editor(page).getByText('Outro', { exact: true }).click();
+    await save(page);
+    await expectStored(
+      page,
+      write(table(lakes)).replace('Inside', 'Inside now'),
+    );
+    await expectShown(page, lakes);
+  });
 }
 
 const inAnimation = places['in an animation'];

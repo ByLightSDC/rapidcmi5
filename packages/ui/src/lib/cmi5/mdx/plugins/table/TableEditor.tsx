@@ -24,6 +24,7 @@ import InsertLineReturnButton from '../../components/InsertLineReturnButton';
 import {
   $createParagraphNode,
   $getRoot,
+  $setSelection,
   BLUR_COMMAND,
   COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_EDITOR,
@@ -615,6 +616,10 @@ export const TableEditor: React.FC<TableEditorProps> = ({
                 updateTable(parentEditor, () => {
                   lexicalTable.selectNext();
                   lexicalTable.remove();
+                  // A cursor kept in the block takes the focus when Undo returns
+                  // to it. The next click on Undo then leaves the block, which
+                  // writes it as a new step, and the table never comes back.
+                  if (parentEditor._parentEditor) $setSelection(null);
                 });
               }}
             />
