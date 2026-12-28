@@ -849,6 +849,18 @@ describe('the stored result', () => {
     expect(acceptedResult().score).toBeUndefined();
   });
 
+  it.each<[string, Record<string, unknown>]>([
+    ['beside a pass', { passed: true, heldBack: true }],
+    ['with another value than true', { completed: true, heldBack: 'true' }],
+  ])('does not count as held back %s', async (_name, stored) => {
+    await learner.end();
+    learner = startLearner('CompletedAndPassed');
+    await learner.finish(lesson);
+    learner.storeAccepted(stored);
+    await learner.open(longer);
+    expect(learner.percent()).toBe(100);
+  });
+
   it('keeps the result of both enrolments', async () => {
     await learner.finish(lesson);
     learner.results();

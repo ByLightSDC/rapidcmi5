@@ -89,14 +89,13 @@ export function isAccepted(
   return !!completed || (!!passed && isPassEnough);
 }
 
-/** Tells if this player held back the pass that the rule of the unit needs. */
+/**
+ * Tells if this player held back the pass that the rule of the unit needs. A pass
+ * that the LMS accepted before or after that shows 100% in any case.
+ */
 export function isNeededPassHeldBack(
   moveOn: CourseStructure['moveOn'],
 ): boolean {
-  const { passed, heldBack } = acceptedResult();
-  return (
-    !!heldBack &&
-    !passed &&
-    (moveOn === 'Passed' || moveOn === 'CompletedAndPassed')
-  );
+  const needsPass = moveOn === 'Passed' || moveOn === 'CompletedAndPassed';
+  return needsPass && !!acceptedResult().heldBack;
 }
