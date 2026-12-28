@@ -3,7 +3,9 @@ import * as Mdast from 'mdast';
 import { $createTableNode, TableNode } from './TableNode';
 import { insertDecoratorNode$ } from '@mdxeditor/editor';
 import type { TableRow, TableCell } from 'mdast';
+import { visit } from 'unist-util-visit';
 
+import type { Math } from 'mdast-util-math';
 import type { MdxJsxFlowElement, MdxJsxTextElement } from 'mdast-util-mdx';
 import { normalizeTableCellChildren } from '../../util/mdastHelpers';
 import {
@@ -124,6 +126,47 @@ const blocksToLines = (blocks: MdxJsxFlowElement['children']) =>
     return index > 0 ? [createCellLineBreak(), ...line] : line;
   });
 
+/** Returns the lines of a block that has a value but no content. */
+const valueToLines = ({
+  type,
+  value,
+}: Mdast.Code | Math): Mdast.PhrasingContent[] =>
+  type === 'math'
+    ? [
+        {
+          type: 'inlineMath',
+          value,
+          data: {
+            hName: 'code',
+            hProperties: { className: ['language-math', 'math-display'] },
+          },
+        },
+      ]
+    : value
+        .split('\n')
+        .flatMap((line, index) => [
+          ...(index > 0 ? [createCellLineBreak()] : []),
+          ...(line ? [{ type: 'inlineCode' as const, value: line }] : []),
+        ]);
+
+/** Turns each block of code or math into a paragraph, also inside other blocks. */
+function valuesToParagraphs(caption: MdxJsxFlowElement) {
+  const copy = structuredClone(caption);
+  visit(copy, (node, index, parent) => {
+    if (
+      (node.type === 'code' || node.type === 'math') &&
+      parent &&
+      index !== undefined
+    ) {
+      parent.children[index] = {
+        type: 'paragraph',
+        children: valueToLines(node),
+      };
+    }
+  });
+  return copy.children;
+}
+
 type TableChild = (MdxJsxFlowElement | MdxJsxTextElement)['children'][number];
 
 /** Returns the caption, which is in a paragraph if it has a line of its own. */
@@ -144,13 +187,43 @@ export function extractCaption(
         style: typeof style === 'string' ? style : undefined,
         children: blocksToLines(
           child.type === 'mdxJsxFlowElement'
-            ? child.children
+            ? valuesToParagraphs(child)
             : [{ type: 'paragraph', children: child.children }],
         ),
       };
     }
   }
   return undefined;
+}
+
+/**
+ * Splits the style of a cell into the alignment that applies and the rest. The
+ * last alignment applies, unless an earlier one is important.
+ */
+function splitTextAlign(style: string) {
+  let textAlign: string | undefined;
+  let isImportant = false;
+  const others = style.split(';').flatMap((declaration) => {
+    const match = declaration.match(
+      /(^|[\s/])text-align\s*:\s*([\w-]+)(\s*!\s*important)?/i,
+    );
+    if (!match) return [declaration];
+    const [written, before, value, important] = match;
+    const isSupported = /^(left|center|right)$/i.test(value);
+    if (important || !isImportant) {
+      isImportant = !!important;
+      if (isSupported) textAlign = value.toLowerCase();
+      // Another value, which stays in the style, overrules a left one.
+      else if (textAlign === 'left') textAlign = undefined;
+    }
+    if (!isSupported) return [declaration];
+    const rest = declaration.replace(written, before);
+    return rest.trim() ? [rest] : [];
+  });
+  return {
+    textAlign,
+    style: others.join(';').replace(/^;\s*/, '').trim(),
+  };
 }
 
 /** Return mdast table content from table row */
@@ -171,24 +244,11 @@ function extractRowContent(
         );
 
         if (styleAttr && typeof styleAttr.value === 'string') {
-          const styleStr = styleAttr.value;
-          const textAlignMatch = styleStr.match(
-            /text-align:\s*(left|center|right)/i,
-          );
-          const textAlign = textAlignMatch ? textAlignMatch[1] : undefined;
-          // Strip text-align from the style string — it lives in data-text-align
-          const strippedStyle = styleStr
-            .replace(/;?\s*text-align:\s*(left|center|right)\s*/i, '')
-            .replace(/^;\s*/, '')
-            .trim();
+          // The alignment is held apart from the style, in data-text-align.
+          const { textAlign, style } = splitTextAlign(styleAttr.value);
           const hProperties: Record<string, string> = {};
-          if (strippedStyle) hProperties['style'] = strippedStyle;
-          // A later alignment in the same style overrules a left one.
-          if (
-            textAlign &&
-            (textAlign !== 'left' || !/text-align:/i.test(strippedStyle))
-          )
-            hProperties['data-text-align'] = textAlign;
+          if (style) hProperties['style'] = style;
+          if (textAlign) hProperties['data-text-align'] = textAlign;
           data = { hProperties };
         }
       }

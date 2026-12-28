@@ -387,6 +387,7 @@ export class TableNode extends DecoratorNode<JSX.Element> {
       }),
     };
     table.children.splice(y, 0, newRow);
+    table.align = getSharedAligns(table.children);
   }
 
   deleteRowAt(rowIndex: number): void {
@@ -394,7 +395,9 @@ export class TableNode extends DecoratorNode<JSX.Element> {
       this.selectNext();
       this.remove();
     } else {
-      this.getWritable().__mdastNode.children.splice(rowIndex, 1);
+      const table = this.getWritable().__mdastNode;
+      table.children.splice(rowIndex, 1);
+      table.align = getSharedAligns(table.children);
     }
   }
 

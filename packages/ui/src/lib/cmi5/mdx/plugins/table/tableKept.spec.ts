@@ -9,9 +9,12 @@ import {
 import type { TableNode } from './TableNode';
 
 // The slide is put into an open editor, as when an author opens it.
-setUpEditor({ plugins: ['directives'], replacesSlide: true });
+setUpEditor({
+  plugins: ['math', 'directives', 'codeBlock'],
+  replacesSlide: true,
+});
 
-const inTip = (content: string) => `:::note{title="Trip"}\n${content}\n:::`;
+const inTip = (content: string) => `:::tip\n${content}\n:::`;
 const places: [string, (content: string) => string][] = [
   ['on the slide', (content) => content],
   ['inside a tip', inTip],
@@ -120,6 +123,49 @@ describe.each(places)('a table %s', (_, place) => {
     );
   });
 
+  // A formula is stored as code that the player shows as a formula.
+  const formula = (value: string, kind = 'inline') =>
+    `<code class="language-math math-${kind}">${value}</code>`;
+
+  it.each([
+    ['two prices', 'Save $5 on \\$20', `Save ${formula('5 on &#92;')}20`],
+    ['signs that Markdown would read', '$a*b*c$', formula('a&#42;b&#42;c')],
+    [
+      'signs that HTML would read',
+      '$a < b$ and $\\frac{1}{2}$',
+      `${formula('a &#x3C; b')} and ${formula('&#92;frac{1}{2}')}`,
+    ],
+  ])('keeps a formula with %s', async (_, written, stored) => {
+    await expectSaved(withCaption(written), withCaption(stored));
+    const inCell = (content: string) => plain.replace('Como', content);
+    await expectSaved(inCell(written), inCell(stored));
+  });
+
+  it.each([
+    [
+      'code',
+      '```js\nlet a = *b*;\n\nrun(a)\n```',
+      '<code>let a &#61; &#42;b&#42;;</code><br /><br /><code>run(a)</code>',
+    ],
+    ['indented text', '```\n  a\n```', '<code>  a</code>'],
+    [
+      'a formula',
+      '$$\na*b*c\n+ d\n$$',
+      formula('a&#42;b&#42;c + d', 'display'),
+    ],
+    [
+      'code in a list and a quote',
+      '- ```\n  one\n  ```\n\n> ```\n> two\n> ```',
+      '<code>one</code><br /><code>two</code>',
+    ],
+  ])('keeps a caption with only a block of %s', async (_, block, stored) => {
+    const rows = `<thead>\n<tr>\n<th>Lake</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>Como</td>\n</tr>\n</tbody>`;
+    await expectSaved(
+      `<table class="rc5-table">\n<caption>\n\n${block}\n\n</caption>\n${rows}\n</table>`,
+      withCaption(stored),
+    );
+  });
+
   it.each(['left', 'center', 'right'])(
     'keeps the alignment %s of a cell',
     async (align) => {
@@ -135,11 +181,27 @@ describe.each(places)('a table %s', (_, place) => {
     },
   );
 
-  it('does not let an overruled alignment win', async () => {
-    const written = withCell('text-align: left; text-align: center');
-    expect(await saveAfterEdit(place(written))).not.toContain(
-      'text-align: left',
+  it.each([
+    ['text-align: left; text-align: center', 'center'],
+    ['text-align: center; text-align: left', 'left'],
+    ['text-align: right; text-align: center; text-align: left;', 'left'],
+    ['text-align: center !important; text-align: left', 'center'],
+    ['text-align : left', 'left'],
+    ['TEXT-ALIGN :\tRight', 'right'],
+  ])('keeps the alignment that applies in "%s"', async (style, align) => {
+    await expectSaved(withCell(style), withCell(`text-align: ${align}`));
+    await expectSaved(
+      withCell(`background-color: red; ${style}`),
+      withCell(`background-color: red; text-align: ${align}`),
     );
+  });
+
+  it('leaves out a left alignment that another value overrules', async () => {
+    const saved = await saveAfterEdit(
+      place(withCell('text-align: left; text-align: justify')),
+    );
+    expect(saved).toContain('>Como</td>');
+    expect(saved).not.toContain('text-align: left');
   });
 
   it('stores the alignment of a Markdown column in its cells', async () => {
@@ -185,12 +247,16 @@ describe.each(places)('a table %s', (_, place) => {
   });
 });
 
+/** Changes the table on an open slide. */
+const changeTable = (container: Element, how: (node: TableNode) => void) =>
+  edit(container.querySelector(EDITABLE), () => {
+    how(editor.$getRoot().getFirstChildOrThrow<TableNode>());
+  });
+
 /** Changes the table on the slide and returns what is stored. */
 const change = (table: string, how: (node: TableNode) => void) =>
   withSlide(table, async ({ container, getMarkdown }) => {
-    await edit(container.querySelector(EDITABLE), () => {
-      how(editor.$getRoot().getFirstChildOrThrow<TableNode>());
-    });
+    await changeTable(container, how);
     return getMarkdown();
   });
 
@@ -314,6 +380,32 @@ describe('the column menu', () => {
     await withSlide(centred, async ({ container, getMarkdown }) => {
       await press(container, 1, 'Align left');
       expect(getMarkdown()).toBe(withAligns(['', 'left'], ['', 'left']));
+    });
+  });
+
+  it('follows the rows that come and go', async () => {
+    const heading = createTable(
+      '<thead><tr><th style="text-align: center"></th></tr></thead>',
+    );
+    const oneColumn = (align: string) => {
+      const style = align && ` style="text-align: ${align}"`;
+      return createTable(
+        '<thead><tr><th style="text-align: center"></th></tr></thead>' +
+          `<tbody><tr><td${style}></td></tr></tbody>`,
+      );
+    };
+    await withSlide(heading, async ({ container, getMarkdown }) => {
+      await changeTable(container, (table) => table.addRowToBottom());
+      expect(getMarkdown()).toBe(oneColumn(''));
+      await press(container, 0, 'Align center');
+      expect(getMarkdown()).toBe(oneColumn('center'));
+    });
+    const mixed = withAligns(['', 'center'], ['', ''], ['', 'center']);
+    await withSlide(mixed, async ({ container, getMarkdown }) => {
+      await changeTable(container, (table) => table.deleteRowAt(1));
+      expect(getMarkdown()).toBe(centred);
+      await press(container, 1, 'Align center');
+      expect(getMarkdown()).toBe(none);
     });
   });
 
