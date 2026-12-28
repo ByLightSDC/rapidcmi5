@@ -611,6 +611,44 @@ describe('with a remote', () => {
     );
   });
 
+  it('pushes again after the connection was cut behind an accepted push', async () => {
+    Object.defineProperty(globalThis, 'fetch', {
+      configurable: true,
+      value: async (url: string, init: { body?: Uint8Array }) => {
+        const reply = await remoteFetch(url, init);
+        if (init.body) throw new TypeError('Failed to fetch');
+        return reply;
+      },
+    });
+    const dialog = await openSaveDialog();
+    await click(within(dialog).getByRole('button', { name: 'Save' }));
+    const alert = await within(dialog).findByRole(
+      'alert',
+      {},
+      { timeout: 5000 },
+    );
+    expect(await pushed()).toBe(draft);
+    expect(alert.textContent).toMatch(
+      /saved and committed locally.*couldn't confirm the push/i,
+    );
+    expect(gitView.unpushedCommits).toBe(1);
+    expect(gitView.canPush).toBe(true);
+
+    Object.defineProperty(globalThis, 'fetch', {
+      configurable: true,
+      value: remoteFetch,
+    });
+    await act(() =>
+      gitView.handlePushRepo({
+        repoUsername: 'author',
+        repoPassword: 'token',
+        force: false,
+      }),
+    );
+    expect(await remoteHead()).toBe(await head());
+    expect(gitView.unpushedCommits).toBe(0);
+  });
+
   it('reports the push even if the next status read fails', async () => {
     Object.defineProperty(globalThis, 'fetch', {
       configurable: true,

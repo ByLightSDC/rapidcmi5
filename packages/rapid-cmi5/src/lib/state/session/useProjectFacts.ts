@@ -44,6 +44,7 @@ export function useProjectFacts(
   desktop: boolean,
 ) {
   const [facts, setFacts] = useState<GitFacts>(emptyProjectFacts);
+  const [isTipOnRemote, setIsTipOnRemote] = useState(false);
   const snapshot = useRef(emptyProjectFacts());
   const contact = useRef<Contact | null>(null);
   const request = useRef(0);
@@ -102,7 +103,7 @@ export function useProjectFacts(
 
   const resolvePushStatus = async (
     r: RepoAccessObject,
-    update?: { at: number; receipt?: PushReceipt },
+    update?: { at: number; receipt?: PushReceipt; fetched?: string },
   ) => {
     const path = getRepoPath(r);
     const id = ++request.current;
@@ -124,7 +125,7 @@ export function useProjectFacts(
     }
     const { branch, tracking, trackingRef, committed, remote } = result;
     const receipt = update?.receipt;
-    const oid = receipt?.oid ?? tracking;
+    const oid = receipt?.oid ?? update?.fetched ?? tracking;
     if (
       update &&
       branch &&
@@ -150,7 +151,6 @@ export function useProjectFacts(
       result.unpushed = unknown(
         'The push succeeded but the local remote branch was not updated.',
       );
-      result.firstPush = false;
       if (committed.kind === 'known' && committed.value === last.oid)
         pushed = known(true, last.at);
     }
@@ -172,22 +172,32 @@ export function useProjectFacts(
     }
     Object.assign(snapshot.current, { committed, remote, unpushed, pushed });
     setFacts(result);
+    setIsTipOnRemote(
+      committed.kind === 'known' && committed.value === last?.oid,
+    );
     return unpushed.kind === 'known';
   };
 
-  const { remote, unpushed } = facts;
+  const { committed, remote, unpushed } = facts;
+  const isNeverPushed =
+    unpushed.kind === 'unknown' && unpushed.code === 'neverPushed';
   return {
     readProjectFacts,
     recordSave,
     resetFacts,
     resolvePushStatus,
     isRepoConnectedToRemote: remote.kind === 'known' ? remote.value : null,
-    canPush: unpushed.kind === 'known' ? unpushed.value > 0 : !!facts.firstPush,
+    isNeverPushed,
+    // A count that is not known does not mean that nothing waits.
+    canPush:
+      unpushed.kind === 'known'
+        ? unpushed.value > 0
+        : committed.kind === 'known' && !!committed.value && !isTipOnRemote,
     unpushedCommits: unpushed.kind === 'known' ? unpushed.value : null,
     checkError:
       remote.kind === 'unknown'
         ? remote.reason
-        : unpushed.kind === 'unknown'
+        : unpushed.kind === 'unknown' && !isNeverPushed
           ? unpushed.reason
           : null,
   };

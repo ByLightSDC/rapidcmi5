@@ -138,6 +138,7 @@ interface IGitContext {
   isGitLoaded: boolean;
   unpushedCommits: number | null;
   isRepoConnectedToRemote: boolean | null;
+  isNeverPushed: boolean;
   checkError: string | null;
   readProjectFacts: () => ProjectFacts;
   currentGitConfig: GitConfigType;
@@ -280,6 +281,7 @@ const defaultGitContext: IGitContext = {
   isGitLoaded: false,
   unpushedCommits: null,
   isRepoConnectedToRemote: null,
+  isNeverPushed: false,
   checkError: null,
   readProjectFacts: emptyProjectFacts,
   currentGitConfig: {} as GitConfigType,
@@ -485,6 +487,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     canPush,
     unpushedCommits,
     isRepoConnectedToRemote,
+    isNeverPushed,
     isInMerge,
     hasOlderMerge,
     markStatusStale,
@@ -1006,10 +1009,11 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handlePull = async (req: PullType) => {
     const r = getRepoAccess(repoAccessObject);
 
-    let contact;
+    let contact: { at: number; fetched: string } | undefined;
     try {
-      await pullRepo(req);
-      if (currentBranch) contact = { at: Date.now() };
+      await pullRepo(req, (fetched) => {
+        contact = { at: Date.now(), fetched };
+      });
     } finally {
       await resolveGitRepoStatus(r);
       await resolvePushStatus(r, contact);
@@ -1465,6 +1469,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         isInMerge,
         hasOlderMerge,
         isRepoConnectedToRemote,
+        isNeverPushed,
         canStage,
         currentGitConfig,
         canCommit,

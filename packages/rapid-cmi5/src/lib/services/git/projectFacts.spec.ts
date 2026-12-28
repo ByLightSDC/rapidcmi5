@@ -4,6 +4,7 @@ import { GitFS } from '../storage/fileSystem';
 import { fsType, getRepoPath } from '../storage/repository';
 import { getGitDirectory } from './gitMetadata';
 import { GitOperations } from './gitOperations';
+import { pushRefusal } from './projectFacts';
 
 const repo = { repoName: 'history', fileSystemType: fsType.localFileSystem };
 const dir = getRepoPath(repo);
@@ -32,7 +33,7 @@ async function history() {
     });
   const track = (value: string) =>
     git.writeRef({ ...project, ref, value, force: true });
-  const count = () => operations.getCommitsToPushCount(repo, branch);
+  const count = async () => (await operations.gitFacts(repo)).unpushed;
   return { project, operations, commit, track, count };
 }
 
@@ -42,7 +43,7 @@ it('counts local commits after fetching a different line of work', async () => {
   await track(await commit('Theirs', 4, base));
   const first = await commit('First', 2, base);
   await commit('Second', 3, first);
-  expect(await count()).toBe(2);
+  expect(await count()).toMatchObject({ value: 2 });
 });
 
 it('includes both local parents below a merge even when the remote tip is newer', async () => {
@@ -53,7 +54,7 @@ it('includes both local parents below a merge even when the remote tip is newer'
   const first = await commit('First', 2, base);
   const second = await commit('Second', 3, first);
   await commit('Merge', 5, second, theirs);
-  expect(await count()).toBe(3);
+  expect(await count()).toMatchObject({ value: 3 });
 });
 
 it('counts nothing when the remote already contains the local tip', async () => {
@@ -66,21 +67,21 @@ it('counts nothing when the remote already contains the local tip', async () => 
     value: base,
     force: true,
   });
-  expect(await count()).toBe(0);
+  expect(await count()).toMatchObject({ value: 0 });
 });
 
 it('does not count an unreadable remote history as missing on the remote', async () => {
   const { commit, track, count } = await history();
   await commit('First', 1);
   await track('f'.repeat(40));
-  await expect(count()).rejects.toThrow();
+  expect(await count()).toMatchObject({ kind: 'unknown' });
 });
 
 it('distinguishes an unreadable tracking ref from an absent remote', async () => {
   const { commit, track, count, project } = await history();
   await track(await commit('First', 1));
   project.fs.writeFileSync(gitdir + '/' + ref, 'broken');
-  await expect(count()).rejects.toThrow();
+  expect(await count()).toMatchObject({ kind: 'unknown' });
 });
 
 it('does not count beyond a shallow boundary', async () => {
@@ -89,7 +90,7 @@ it('does not count beyond a shallow boundary', async () => {
   await track(base);
   const tip = await commit('Shallow', 2, base);
   project.fs.writeFileSync(gitdir + '/shallow', tip + '\n');
-  await expect(count()).rejects.toThrow();
+  expect(await count()).toMatchObject({ kind: 'unknown' });
 });
 
 it('checks the first commit and an absent tracking ref independently', async () => {
@@ -102,8 +103,7 @@ it('checks the first commit and an absent tracking ref independently', async () 
   const first = await commit('First', 1);
   expect(await operations.gitFacts(repo)).toMatchObject({
     committed: { kind: 'known', value: first },
-    unpushed: { kind: 'unknown', reason: expect.any(String) },
-    firstPush: true,
+    unpushed: { kind: 'unknown', code: 'neverPushed' },
   });
 });
 
@@ -142,9 +142,9 @@ it('finds the configured target in packed refs after a shallow clone', async () 
     path: 'branch.' + branch + '.merge',
     value: 'refs/heads/main',
   });
-  expect(await count()).toBe(0);
+  expect(await count()).toMatchObject({ value: 0 });
   await commit('Local', 3, tip);
-  expect(await count()).toBe(1);
+  expect(await count()).toMatchObject({ value: 1 });
 });
 
 it('counts each commit once even when parents share an ancestor with a later timestamp', async () => {
@@ -155,7 +155,7 @@ it('counts each commit once even when parents share an ancestor with a later tim
   const a = await commit('One', 2, shared);
   const b = await commit('Two', 3, shared);
   await commit('Join', 4, a, b);
-  expect(await count()).toBe(4);
+  expect(await count()).toMatchObject({ value: 4 });
 });
 
 it('rejects a history with a missing object and reads it again after repair', async () => {
@@ -199,7 +199,7 @@ it('compares with the remote chosen for this branch when it differs from origin'
     path: 'branch.' + branch + '.pushRemote',
     value: 'review',
   });
-  expect(await count()).toBe(1);
+  expect(await count()).toMatchObject({ value: 1 });
 });
 
 it('keeps a directory in place of the configuration from implying no remote', async () => {
@@ -211,4 +211,20 @@ it('keeps a directory in place of the configuration from implying no remote', as
     remote: { kind: 'unknown' },
     unpushed: { kind: 'unknown' },
   });
+});
+
+it('gives the reason of a refused push as one short line of text', () => {
+  const refusal = (error: string) =>
+    pushRefusal({
+      ok: true,
+      refs: { 'refs/heads/main': { ok: false, error } },
+    });
+  expect(refusal('hook\u001b\n\u202edeclined ')).toBe(
+    'The remote refused the push: hook declined',
+  );
+  expect(refusal('x'.repeat(500))).toHaveLength(230);
+  expect(refusal('')).toBe('The remote refused the push.');
+  expect(pushRefusal({ ok: false, error: 'disk full', refs: {} })).toBe(
+    'The remote refused the push: disk full',
+  );
 });

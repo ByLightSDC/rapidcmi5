@@ -1,4 +1,9 @@
-import { readGitFacts, pushBranch, type PushReceipt } from './projectFacts';
+import {
+  readGitFacts,
+  pushBranch,
+  pushRefusal,
+  type PushReceipt,
+} from './projectFacts';
 import {
   errorMessage,
   gitErrorData,
@@ -413,13 +418,17 @@ export class GitOperations {
     if (refusal) throw new AuthorError(refusal);
   };
 
-  /** Pulls the branch and returns what happened, also when it did not go ahead. */
+  /**
+   * Pulls the branch and returns what happened, also when it did not go ahead.
+   * The commit that the remote holds is passed on as soon as it is fetched.
+   */
   gitPull = async (
     r: RepoAccessObject,
     branch: string,
     username: string,
     password: string,
     attemptMerge: boolean,
+    onFetched?: (commit: string) => void,
   ): Promise<PullOutcome> => {
     const dir = getRepoPath(r);
     const { isElectron } = this.gitFs;
@@ -433,6 +442,7 @@ export class GitOperations {
           }),
         );
     if ('status' in incoming) return incoming;
+    onFetched?.(incoming.commit);
     // The remote may never answer, so saves are refused only from here on. The
     // project is checked in this part, also for what was saved in between.
     return runPull(() =>
@@ -1065,8 +1075,8 @@ export class GitOperations {
         throw Error(signInRefusedMessages[403]);
       }
 
-      if (hasErrorCode(error, 'GitPushError'))
-        throw Error('The remote refused the push.');
+      if (error instanceof git.Errors.GitPushError)
+        throw Error(pushRefusal(error.data.result));
       if (this.gitFs.isElectron || error instanceof AuthorError) throw error;
       throw Error(
         "Couldn't confirm the push. Check the remote before trying again.",
@@ -1134,15 +1144,6 @@ export class GitOperations {
     return this.gitFs.isElectron
       ? window.fsApi.gitFacts(getRepoPath(r))
       : readGitFacts(this.pullProject(r));
-  }
-
-  async getCommitsToPushCount(r: RepoAccessObject, branch: string) {
-    const facts = await this.gitFacts(r);
-    if (facts.unpushed.kind === 'unknown')
-      throw new Error(facts.unpushed.reason);
-    if (facts.branch !== branch)
-      throw new Error('The current branch has changed.');
-    return facts.unpushed.value;
   }
 
   async gitStageFile(r: RepoAccessObject, filepath: string): Promise<void> {

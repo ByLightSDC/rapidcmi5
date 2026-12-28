@@ -2,7 +2,12 @@ import type * as Git from 'isomorphic-git';
 
 export type Fact<T> =
   | { kind: 'known'; value: T; at: number }
-  | { kind: 'unknown'; reason: string };
+  | {
+      kind: 'unknown';
+      reason: string;
+      /** The remote branch has never been seen, so no check has failed. */
+      code?: 'neverPushed';
+    };
 
 export interface ProjectFacts {
   unsaved: Fact<boolean>;
@@ -19,9 +24,10 @@ export const known = <T>(value: T, at = Date.now()): Fact<T> => ({
   at,
 });
 
-export const unknown = (reason: string): Fact<never> => ({
+export const unknown = (reason: string, code?: 'neverPushed'): Fact<never> => ({
   kind: 'unknown',
   reason,
+  code,
 });
 
 export interface GitFacts
@@ -30,7 +36,6 @@ export interface GitFacts
   tracking?: string;
   trackingRef?: string;
   separatePushRemote?: boolean;
-  firstPush?: boolean;
 }
 
 export function unreadGitFacts(reason: string): GitFacts {
@@ -168,8 +173,10 @@ export async function readGitFacts(project: Project): Promise<GitFacts> {
       if (!facts.trackingRef) throw new Error('Missing tracking branch.');
       const tracking = await tip(project, facts.trackingRef);
       if (!tracking) {
-        facts.firstPush = true;
-        facts.unpushed = unknown('This remote branch has not been read yet.');
+        facts.unpushed = unknown(
+          'This branch has not been pushed yet.',
+          'neverPushed',
+        );
       } else {
         facts.tracking = tracking;
         facts.unpushed =
@@ -191,6 +198,17 @@ export async function readGitFacts(project: Project): Promise<GitFacts> {
 export interface PushReceipt {
   oid: string;
   trackingSaved: boolean;
+}
+
+/** Says why the remote refused a push, in one short line of plain text. */
+export function pushRefusal(result?: Partial<Git.PushResult>) {
+  const refused = Object.values(result?.refs ?? {}).find(({ ok }) => !ok);
+  const reason = (refused?.error || result?.error || '')
+    .replace(/[\p{C}\s]+/gu, ' ')
+    .trim();
+  if (!reason) return 'The remote refused the push.';
+  const text = reason.length > 200 ? reason.slice(0, 200) + '…' : reason;
+  return 'The remote refused the push: ' + text;
 }
 
 /**

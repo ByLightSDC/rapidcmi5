@@ -49,6 +49,7 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
     unpushedCommits,
     checkError,
     isRepoConnectedToRemote,
+    isNeverPushed,
     handleStageFile,
     handleUnStageFile,
     handleRevertFile,
@@ -219,12 +220,19 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
                   position: 'absolute',
                   right: 0,
                 }}
-                badgeContent={unpushedCommits ?? '?'}
+                badgeContent={
+                  isNeverPushed ? 'Not pushed yet' : (unpushedCommits ?? '?')
+                }
                 slotProps={{
                   badge: {
                     sx: {
                       color: 'primary.contrastText',
                       bgcolor: 'primary.main',
+                      // The text stays on one line, above its own button.
+                      ...(isNeverPushed && {
+                        whiteSpace: 'nowrap',
+                        transform: 'translate(0, -50%)',
+                      }),
                     },
                   },
                 }}

@@ -1004,6 +1004,18 @@ describe('pulling on desktop', () => {
     });
   });
 
+  it('gives the reason of the remote for a refused push', async () => {
+    await write(slide, savedText);
+    await handler.gitAdd(project, slide);
+    await commit();
+
+    expect(
+      await failureOf(() => handler.pushRepo(project, '', '')),
+    ).toMatchObject({
+      message: 'The remote refused the push: branch is currently checked out',
+    });
+  });
+
   describe('a branch that is only behind', () => {
     let remoteTip: string;
 

@@ -8,7 +8,8 @@ import {
 } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
 import type { CourseData } from '@rapid-cmi5/cmi5-build-common';
-import { commonAppReducer } from '@rapid-cmi5/ui';
+import { ThemeProvider } from '@mui/material';
+import { commonAppReducer, lightTheme } from '@rapid-cmi5/ui';
 import { NotificationsProvider } from '@toolpad/core';
 import * as isomorphicGit from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
@@ -33,6 +34,7 @@ import {
 import { pullFailure } from '../services/git/pullMessages';
 import { getRepoPath, GitOperations } from '../services/git/gitOperations';
 import RC5GitEditor from '../design-tools/rapidcmi5_mdx/editors/RC5GitEditor';
+import { NavViewMenu } from '../design-tools/rapidcmi5_mdx/menu/NavViewMenu';
 import {
   pullRunningMessage,
   sandBoxName,
@@ -219,12 +221,14 @@ const openEditor = () => {
   });
   render(
     <Provider store={store}>
-      <GitContextProvider>
-        <>
-          <Probe />
-          <RC5GitEditor />
-        </>
-      </GitContextProvider>
+      <NotificationsProvider>
+        <GitContextProvider>
+          <>
+            <Probe />
+            <RC5GitEditor />
+          </>
+        </GitContextProvider>
+      </NotificationsProvider>
     </Provider>,
   );
   return store;
@@ -1479,6 +1483,142 @@ it('offers the stashed files of a project whose history cannot be read', async (
   expect(git.stashFiles).toEqual([{ name: slide, status: 'modified' }]);
 });
 
+describe('what the Git view says about the remote', () => {
+  const tracking = `${gitdir}/refs/remotes/origin/work`;
+  const credentials = { repoUsername: '', repoPassword: '' };
+  const push = () =>
+    failureOf(() => git.handlePushRepo({ ...credentials, force: false }));
+  const pushButton = () =>
+    screen.getByRole('button', { name: 'Push to Remote' });
+  const useBlankRemote = () => {
+    rmSync(remote, { recursive: true });
+    mkdirSync(remote);
+    remoteGit('init', '--bare', '-b', 'work');
+  };
+  const cloneProject = () =>
+    operations.cloneRepo(
+      project.repoName,
+      project.fileSystemType,
+      remoteUrl,
+      'work',
+      '',
+      '',
+      false,
+    );
+
+  it('says that a new remote waits for its first push', async () => {
+    useBlankRemote();
+    await operations.initGitRepo(project, 'work');
+    await operations.setGitConfig(project, {
+      authorName: author.name,
+      authorEmail: author.email,
+      remoteRepoUrl: remoteUrl,
+    });
+    await commitOwn(slide, ownText);
+    await openProject();
+    render(
+      <Provider store={store}>
+        <ThemeProvider theme={lightTheme}>
+          <GitContext.Provider value={git}>
+            <NavViewMenu />
+          </GitContext.Provider>
+        </ThemeProvider>
+      </Provider>,
+    );
+
+    expect(screen.queryByText(/Couldn't check Git status/)).toBeNull();
+    expect(screen.queryByLabelText(/Couldn't check Git status/)).toBeNull();
+    expect(screen.getByText('Not pushed yet')).toBeTruthy();
+    expect(
+      screen.getByLabelText('Version Control. Not pushed yet.'),
+    ).toBeTruthy();
+    expect(pushButton()).toHaveProperty('disabled', false);
+    expect(git.readProjectFacts().unpushed).toMatchObject({
+      kind: 'unknown',
+      code: 'neverPushed',
+    });
+
+    expect(await push()).toBeNull();
+    expect(remoteGit('rev-parse', 'work')).toBe(await branchTip());
+    expect(git.isNeverPushed).toBe(false);
+    expect(git.unpushedCommits).toBe(0);
+  });
+
+  it('gives the reason of the remote for a refused push', async () => {
+    await cloneProject();
+    await commitOwn(slide, ownText);
+    await openProject();
+
+    expect(await push()).toMatchObject({
+      message: 'The remote refused the push: branch is currently checked out',
+    });
+    expect(git.unpushedCommits).toBe(1);
+  });
+
+  it('allows a push while the remote branch cannot be compared', async () => {
+    remoteGit('config', 'receive.denyCurrentBranch', 'ignore');
+    await cloneProject();
+    await commitOwn(slide, ownText);
+    volume.writeFileSync(tracking, 'broken');
+    await openProject();
+
+    expect(git.checkError).toMatch(/could not be read/);
+    expect(pushButton()).toHaveProperty('disabled', false);
+    expect(await push()).toBeNull();
+    expect(remoteGit('rev-parse', 'work')).toBe(await branchTip());
+    expect(git.unpushedCommits).toBe(0);
+  });
+
+  it('allows the next push after an accepted one could not be noted', async () => {
+    remoteGit('config', 'receive.denyCurrentBranch', 'ignore');
+    await cloneProject();
+    await commitOwn(slide, ownText);
+    await openProject();
+    const { promises } = fs.fs;
+    const { writeFile } = promises;
+    jest
+      .spyOn(promises, 'writeFile')
+      .mockImplementation(async (...args: Parameters<typeof writeFile>) => {
+        if (args[0] === tracking) throw new Error('Write denied');
+        return Reflect.apply(writeFile, promises, args);
+      });
+
+    expect(await push()).toBeNull();
+    expect(remoteGit('rev-parse', 'work')).toBe(await branchTip());
+    expect(pushButton()).toHaveProperty('disabled', true);
+
+    await commitOwn(slide, 'The next text');
+    await run(() => git.handleReadStatus());
+    expect(pushButton()).toHaveProperty('disabled', false);
+  });
+
+  it('does not call the project pushed after a pull from an emptied remote', async () => {
+    await cloneProject();
+    await openProject();
+    useBlankRemote();
+
+    expect(await pull()).toBeNull();
+
+    expect(git.readProjectFacts().pushed).toMatchObject({ kind: 'unknown' });
+  });
+
+  it('keeps the time of a fetch whose commits were not taken over', async () => {
+    await cloneProject();
+    await commitOwn(slide, ownText);
+    await openProject();
+    commitRemote('remote.md', 'remote');
+    const before = Date.now();
+
+    expect(await pull()).toMatchObject({
+      message: expect.stringContaining('nothing was pulled'),
+    });
+
+    const { pushed } = git.readProjectFacts();
+    expect(pushed).toMatchObject({ kind: 'known', value: false });
+    expect(pushed.kind === 'known' && pushed.at).toBeGreaterThanOrEqual(before);
+  });
+});
+
 describe('a new sandbox', () => {
   const sandbox = { repoName: sandBoxName, fileSystemType: fsType.inBrowser };
   const sandboxDir = getRepoPath(sandbox);
@@ -1506,7 +1646,9 @@ describe('a new sandbox', () => {
     const commits = await operations.gitCommits(sandbox);
     expect(commits).toHaveLength(1);
     expect(commits[0].commit.parent).toEqual([]);
-    expect(await operations.getCommitsToPushCount(sandbox, 'main')).toBe(1);
+    expect((await operations.gitFacts(sandbox)).unpushed).toMatchObject({
+      value: 1,
+    });
   });
 
   it('makes the first commit under the name that the author fills in', async () => {

@@ -17,6 +17,7 @@ import {
   applyIncoming,
   readGitFacts,
   pushBranch,
+  pushRefusal,
   commitStaged,
   fetchIncoming,
   finishMerge,
@@ -940,8 +941,8 @@ export class ElectronFsHandler {
         throw Error(AuthorizationErrorMessage);
       }
 
-      if (error?.code === 'GitPushError')
-        throw Error('The remote refused the push.');
+      if (error instanceof git.Errors.GitPushError)
+        throw Error(pushRefusal(error.data.result));
       if (error instanceof GitRefusedError) throw error;
       throw Error(
         "Couldn't confirm the push. Check the network connection and the remote before trying again.",

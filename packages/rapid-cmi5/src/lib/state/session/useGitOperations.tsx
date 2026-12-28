@@ -234,7 +234,10 @@ export const useGitOperations = (
     await gitOperator.resetBranch(r, currentBranch, commitHash);
   };
 
-  const pullRepo = async (req: PullType) => {
+  const pullRepo = async (
+    req: PullType,
+    onFetched: (commit: string) => void,
+  ) => {
     if (!currentBranch) return;
     const r: RepoAccessObject = getRepoAccess(repoAccessObject);
     debugLog('pulling repo', r.repoName);
@@ -246,6 +249,7 @@ export const useGitOperations = (
         req.repoUsername,
         req.repoPassword,
         req.allowConflicts,
+        onFetched,
       );
       const failure = pullFailure(outcome, fsInstance.isElectron);
       if (failure) throw new Error(failure);
