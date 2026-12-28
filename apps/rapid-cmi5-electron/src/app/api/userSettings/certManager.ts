@@ -68,8 +68,8 @@ const certificateBlock =
   /-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----/gs;
 
 /** A mark without its other half, or a file that ends inside a mark. */
-const cutCertificate =
-  /-----(BEGIN|END) CERTIFICATE-----|-----[BE][A-Z ]*-{0,4}$/;
+const halfCertificate = /-----(BEGIN|END) CERTIFICATE-----/;
+const cutMark = /-----[BE][A-Z ]*-{0,4}$/;
 
 /** Gives the certificates of a chosen file, or says why it cannot be added. */
 function parseFile(filename: string, contents: string): X509Certificate[] {
@@ -82,7 +82,7 @@ function parseFile(filename: string, contents: string): X509Certificate[] {
     );
   }
   const rest = contents.replace(certificateBlock, '').trimEnd();
-  if (cutCertificate.test(rest)) {
+  if (halfCertificate.test(rest) || cutMark.test(rest)) {
     throw new Error(
       'This file is not complete. A certificate in it is cut off.',
     );
@@ -161,15 +161,14 @@ export function addCert(filename: string, contents: string): CertInfo {
     .replace(/\.\w+$/, (ending) => ending.toLowerCase());
   const destPath = path.join(CERTS_DIR, safeName);
 
-  if (fs.existsSync(destPath)) {
-    throw new Error(`Certificate "${safeName}" already exists.`);
-  }
-
   try {
     // Only what was read is stored, so that nothing else of the file is trusted.
-    fs.writeFileSync(destPath, certs.join(''), 'utf-8');
+    fs.writeFileSync(destPath, certs.join(''), { flag: 'wx' });
     applyCustomCerts();
   } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
+      throw new Error(`Certificate "${safeName}" already exists.`);
+    }
     // What was written so far would be trusted at the next start.
     fs.rmSync(destPath, { force: true });
     throw error;

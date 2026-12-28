@@ -258,7 +258,9 @@ describe('a request of the page', () => {
     key?: string;
     body: string;
   }
-  /** A server that passes a request for "/to/" on to the address after it. */
+  /** The addresses that a server passes a request on to, by their place here. */
+  const passedOn: string[] = [];
+  /** A server that passes a request for "/to/" and a place on to that address. */
   async function startServer() {
     const asked: Asked[] = [];
     const server = http.createServer(async (request, response) => {
@@ -266,9 +268,8 @@ describe('a request of the page', () => {
       for await (const part of request) body += part;
       const { url: path = '', method, headers } = request;
       asked.push({ path, method, key: String(headers['x-key']), body });
-      const [, next] = path.split('/to/');
-      if (next)
-        response.writeHead(302, { location: decodeURIComponent(next) }).end();
+      const next = passedOn[Number(path.split('/to/')[1])];
+      if (next) response.writeHead(302, { location: next }).end();
       else
         response
           .setHeader('x-answer', ['yes', 'again'])
@@ -375,7 +376,7 @@ describe('a request of the page', () => {
   });
 
   const passOn = (...sites: string[]) =>
-    sites.reduceRight((next, site) => `${site}/to/${encodeURIComponent(next)}`);
+    sites.reduceRight((next, site) => `${site}/to/${passedOn.push(next) - 1}`);
 
   test('is passed on between the services', async () => {
     const last = `${service.site}/v1`;
