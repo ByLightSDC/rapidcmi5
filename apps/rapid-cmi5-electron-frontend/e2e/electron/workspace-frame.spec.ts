@@ -137,6 +137,44 @@ test('cfg.json can be opened again after a failed read, and keeps its change', a
   await expect(text).toHaveValue(/bright/);
 });
 
+test('the course outline stays when AI Tools opens in the default window', async ({
+  app,
+  page,
+}) => {
+  // AI Tools starts an assistant, which this case does not need.
+  await app.evaluate(({ ipcMain }) => {
+    for (const agent of ['claude', 'codex']) {
+      ipcMain.removeHandler(`${agent}:start`);
+      ipcMain.handle(`${agent}:start`, () => ({ sessionId: 'none' }));
+      for (const call of ['input', 'resize', 'stop']) {
+        ipcMain.removeHandler(`${agent}:${call}`);
+        ipcMain.handle(`${agent}:${call}`, () => undefined);
+      }
+    }
+  });
+  // The app opens its window at this size.
+  const width = await app.evaluate(
+    ({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds().width,
+  );
+  expect(width).toBe(1280);
+  await newProject(page);
+  const outline = page.getByRole('heading', {
+    name: 'Course outline',
+    exact: true,
+  });
+  await expect(outline).toBeVisible();
+  await page.getByRole('button', { name: 'AI Tools' }).click();
+  await expect(page.getByRole('button', { name: 'AI Tools' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  // The side panel stands beside the editor only while its handle is there.
+  await expect(
+    page.getByRole('separator', { name: 'Resize side panel' }),
+  ).toBeVisible();
+  await expect(outline).toBeVisible();
+});
+
 for (const item of ['TLS Certificates', 'Clear Data']) {
   test(`${item} opens from Settings and gives the focus back`, async ({
     page,

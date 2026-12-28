@@ -149,7 +149,7 @@ function AppWorkspace() {
                     }}
                   />
                   <Panel
-                    defaultSize={32}
+                    defaultSize={30}
                     minSize={18}
                     maxSize={55}
                     style={{ overflow: 'hidden' }}
