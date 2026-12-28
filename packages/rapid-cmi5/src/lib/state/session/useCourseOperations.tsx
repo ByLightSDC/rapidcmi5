@@ -80,6 +80,7 @@ import {
   findPathOutsideCourse,
   flattenSlides,
   getCourseDataInFs,
+  readRC5Meta,
   renameCourseInFs,
   slugifyPath,
 } from '../../services/course/useCourseOperationsUtils';
@@ -195,12 +196,17 @@ export const useCourseOperations = (
           unsafeMessage: unsafeToSaveMessages.unchecked(basePath, reason),
         };
       }
-      const courseData = await getCourseData(r, basePath);
+      // The next read accepts more than a save does. A course that no save would
+      // accept stays closed, because the author's text in it would be lost.
+      const metaPath = join(basePath, RC5_FILENAME);
+      const courseData =
+        (await readRC5Meta(r, fsInstance, metaPath)) &&
+        (await getCourseData(r, basePath));
       // A course without a block or a slide can be read, and has nothing to edit.
       if (courseData?.blocks) return { status: 'read', courseData };
       const isThere = await statIfExists(
         fsInstance.fs,
-        join(getRepoPath(r), basePath, RC5_FILENAME),
+        join(getRepoPath(r), metaPath),
       ).then(Boolean, () => true);
       const unsafeMessage = unsafeToSaveMessages.unreadable(basePath);
       if (!isThere) return { status: 'removed', unsafeMessage };
