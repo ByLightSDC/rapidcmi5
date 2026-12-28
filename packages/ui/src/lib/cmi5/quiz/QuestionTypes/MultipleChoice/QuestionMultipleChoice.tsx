@@ -41,7 +41,7 @@ function QuestionMultipleChoice({
       let shuffledAnswer = currentAnswer;
       if (
         question.typeAttributes?.options &&
-        currentAnswer &&
+        typeof currentAnswer === 'number' &&
         currentAnswer !== -1
       ) {
         const currentOption = question.typeAttributes.options[currentAnswer];

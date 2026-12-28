@@ -699,25 +699,28 @@ export async function setCTFProgress(state: CTFState): Promise<void> {
   }
 }
 
-// Older matching answers were saved by spreading the selection array into an object.
+// Older matching answers were saved by spreading the selection array into an object. A
+// row that is missing there stays missing, and the quiz shows it as not answered.
 function restoreAnswer(
   answer: AnswerType | Record<string, string>,
 ): AnswerType {
   if (!answer || typeof answer !== 'object' || Array.isArray(answer)) {
     return answer;
   }
-  const selections: string[] = [];
-  for (const [key, value] of Object.entries(answer)) {
-    if (key !== String(selections.length) || typeof value !== 'string') {
-      return null;
-    }
-    selections.push(value);
-  }
-  return selections;
+  return Object.assign([] as string[], answer);
+}
+
+interface ReadOptions {
+  /**
+   * Rejects when it is unknown what is stored. Without it, such a read looks like
+   * a quiz that was never answered.
+   */
+  rejectFailure?: boolean;
 }
 
 export async function getQuizProgress(
   quizState: QuizState,
+  { rejectFailure = false }: ReadOptions = {},
 ): Promise<QuizState> {
   const xapi = cmi5Instance.xapi;
   if (!xapi) {
@@ -735,34 +738,38 @@ export async function getQuizProgress(
     quizState,
   );
 
-  try {
-    const [questionResult, answersResult] = await Promise.all([
-      xapi.getState({
-        agent: actor,
-        activityId,
-        stateId: currentQuestionId,
-      }) as AxiosPromise<{ currentQuestion: number }>,
-      xapi.getState({
-        agent: actor,
-        activityId,
-        stateId: currentAnswersId,
-      }) as AxiosPromise<{
-        answers: (AnswerType | Record<string, string>)[];
-      }>,
-    ]);
+  // Answers can be stored without a question number, and a question number without
+  // answers. The quiz then decides what it can show.
+  const place = (
+    xapi.getState({
+      agent: actor,
+      activityId,
+      stateId: currentQuestionId,
+    }) as AxiosPromise<{ currentQuestion?: number }>
+  ).then(
+    ({ data }) => data?.currentQuestion,
+    () => undefined,
+  );
 
-    return {
-      ...quizState,
-      currentQuestion: questionResult.data.currentQuestion,
-      answers: answersResult.data.answers.map(restoreAnswer),
-    };
+  try {
+    const { data } = await (xapi.getState({
+      agent: actor,
+      activityId,
+      stateId: currentAnswersId,
+    }) as AxiosPromise<{
+      answers: (AnswerType | Record<string, string>)[];
+    }>);
+    const answers = data.answers.map(restoreAnswer);
+
+    return { ...quizState, currentQuestion: await place, answers };
   } catch (error) {
     logger.warn(
       'Quiz progress state was unavailable',
       { status: httpStatus(error) },
       'auManager',
     );
-    return { ...quizState, currentQuestion: 0, answers: [] };
+    if (rejectFailure && httpStatus(error) !== 404) throw error;
+    return { ...quizState, currentQuestion: (await place) ?? 0, answers: [] };
   }
 }
 

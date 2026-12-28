@@ -36,7 +36,7 @@ export default function AuQuizQuestion({
         Q {currentQuestion + 1} / {numQuestions}
       </Typography>
       <Typography color="text.primary">
-        {/* The number changes before the question does, so the key needs both. */}
+        {/* The text can change while the number stays, so the key needs both. */}
         <MarkdownConvertorQuiz
           key={`${currentQuestion} ${question.question}`}
           markdown={question.question}

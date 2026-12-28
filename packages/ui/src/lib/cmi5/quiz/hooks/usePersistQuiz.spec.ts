@@ -41,11 +41,13 @@ describe('usePersistQuizProgress', () => {
     expect(setActivityCache).not.toHaveBeenCalled();
 
     act(() => jest.advanceTimersByTime(1));
-    expect(setActivityCache).toHaveBeenCalledWith(RC5ActivityTypeEnum.quiz, {
-      answers: ['answer'],
-      quizId: 'quiz-id',
-      slideNumber: 3,
-    });
+    // Only the answers are saved here, without the question number.
+    expect(setActivityCache.mock.calls).toStrictEqual([
+      [
+        RC5ActivityTypeEnum.quiz,
+        { answers: ['answer'], quizId: 'quiz-id', slideNumber: 3 },
+      ],
+    ]);
   });
 
   it('cancels stale answer saves when answers change', () => {
@@ -184,5 +186,32 @@ describe('usePersistQuizProgress', () => {
     act(() => jest.advanceTimersByTime(5000));
     unmount();
     expect(setActivityCache).not.toHaveBeenCalled();
+  });
+
+  it('saves an unchanged quiz when it is left', () => {
+    const setActivityCache = jest.fn();
+    const { unmount } = renderHook(() =>
+      usePersistQuizProgress({
+        readyToPersist: { current: true },
+        setActivityCache,
+        currentQuestion: 1,
+        allAnswers: ['stored', null],
+        quizId: 'quiz-id',
+        activeTab: 3,
+      }),
+    );
+    setActivityCache.mockClear();
+    unmount();
+    expect(setActivityCache.mock.calls).toEqual([
+      [
+        RC5ActivityTypeEnum.quiz,
+        {
+          currentQuestion: 1,
+          answers: ['stored', null],
+          quizId: 'quiz-id',
+          slideNumber: 3,
+        },
+      ],
+    ]);
   });
 });

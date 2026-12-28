@@ -52,10 +52,12 @@ const matching = [
 class Learner {
   saves: Partial<QuizState>[] = [];
   scores: ActivityScore[] = [];
-  private saved: Partial<QuizState> | null = null;
   private close: (() => void) | null = null;
 
-  constructor(private readonly content: QuizContent) {}
+  constructor(
+    private readonly content: QuizContent,
+    private saved: Partial<QuizState> | null = null,
+  ) {}
 
   private readonly save: SetActivityCacheHandler = async (_type, state) => {
     const progress: Partial<QuizState> = JSON.parse(JSON.stringify(state));
@@ -82,15 +84,22 @@ class Learner {
     ).unmount;
     await screen.findByText(/^Q \d+ \/ \d+$/);
   }
+
+  leave() {
+    this.close?.();
+    this.close = null;
+  }
 }
 
+const quizOf = (questions: QuizQuestion[]): QuizContent => ({
+  cmi5QuizId: 'lakes',
+  passingScore: 80,
+  moveOnCriteria: MoveOnCriteriaEnum.Completed,
+  questions,
+});
+
 const learnerWith = (...questions: QuizQuestion[]) =>
-  new Learner({
-    cmi5QuizId: 'lakes',
-    passingScore: 80,
-    moveOnCriteria: MoveOnCriteriaEnum.Completed,
-    questions,
-  });
+  new Learner(quizOf(questions));
 
 const type = (value: string) =>
   fireEvent.change(screen.getByPlaceholderText('Your Answer...'), {
@@ -230,6 +239,39 @@ describe('a quiz that is opened again partway through', () => {
   });
 });
 
+describe('a shuffled question that is opened again', () => {
+  const chosen = () =>
+    options
+      .map(({ text }) => text)
+      .filter((text) =>
+        screen.getByText(text).className.includes('bg-blue-600'),
+      );
+
+  // The two values of Math.random keep and turn the order of two options.
+  it.each([0, 0.99])(
+    'shows the option that was chosen in any order (%s)',
+    async (random) => {
+      const learner = learnerWith(
+        question('Lake?', QuestionResponse.MultipleChoice, {
+          options,
+          shuffleAnswers: true,
+        }),
+      );
+      const order = jest.spyOn(Math, 'random').mockReturnValue(0.99);
+      try {
+        await learner.launch();
+        pick('Lake Como');
+        order.mockReturnValue(random);
+        await learner.launch();
+        expect(chosen()).toEqual(['Lake Como']);
+        expect(learner.saves.at(-1)?.answers).toEqual([0]);
+      } finally {
+        order.mockRestore();
+      }
+    },
+  );
+});
+
 describe('a quiz that was submitted', () => {
   const submitted = async () => {
     const learner = learnerWith(plain('First lake?'), plain('Second lake?'));
@@ -328,5 +370,430 @@ describe('a second submission of a quiz that is opened again', () => {
     expect(place()).toBe('Q 1 / 2');
     expect(left()).toBe('2 left to answer');
     expect(screen.queryByDisplayValue('Como')).toBeNull();
+  });
+});
+
+describe('stored answers with a question number that belong to other questions', () => {
+  it.each([true, false])(
+    'leave a question with several choices to be answered (shuffled: %s)',
+    async (shuffleAnswers) => {
+      const lakes = question('Lakes?', QuestionResponse.SelectAll, {
+        options,
+        shuffleAnswers,
+      });
+      for (const answer of [[2], 1, 'Como']) {
+        const learner = new Learner(quizOf([lakes]), {
+          currentQuestion: 0,
+          answers: [answer],
+        });
+        await learner.launch();
+        expect(left()).toBe('1 left to answer');
+        pick('Lake Como');
+        press('Submit');
+        expect(screen.getByText(/Your score/).textContent).toContain('100');
+        learner.leave();
+        expect(learner.saves.at(-1)?.answers).toEqual([[0]]);
+      }
+    },
+  );
+
+  it('leave a match to be answered', async () => {
+    const learner = new Learner(
+      quizOf([question('Match', QuestionResponse.Matching, { matching })]),
+      { currentQuestion: 0, answers: [1] },
+    );
+    await learner.launch();
+    match(0, 'Lake Garda');
+    learner.leave();
+    expect(learner.saves.at(-1)?.answers).toEqual([['Lake Garda', '']]);
+  });
+
+  it('keep the choices that are still there', async () => {
+    const learner = new Learner(
+      quizOf([question('Lakes?', QuestionResponse.SelectAll, { options })]),
+      { currentQuestion: 0, answers: [[0, 2]] },
+    );
+    await learner.launch();
+    expect(screen.getByText('Lake Como').className).toContain('bg-blue-600');
+    expect(left()).toBe('none left');
+  });
+});
+
+describe('answers that were stored without a question number', () => {
+  const choices = (text: string, ...names: string[]) =>
+    question(text, QuestionResponse.SelectAll, {
+      options: names.map((name) => ({ text: name, correct: true })),
+      shuffleAnswers: true,
+    });
+  const lakes = question('Lake?', QuestionResponse.MultipleChoice, { options });
+
+  it('stay with their question when the next one has more choices', async () => {
+    const learner = new Learner(
+      quizOf([
+        choices('North?', 'Como', 'Garda'),
+        choices('South?', 'Bolsena', 'Bracciano', 'Vico'),
+      ]),
+      { answers: [[0], [2]] },
+    );
+    await learner.launch();
+    next();
+    expect(place()).toBe('Q 2 / 2');
+    expect(screen.getByText('Vico').className).toContain('bg-blue-600');
+    expect(screen.getByText('Bolsena').className).not.toContain('bg-blue-600');
+  });
+
+  it('show the number zero', async () => {
+    const learner = new Learner(
+      quizOf([question('Lakes?', QuestionResponse.Number)]),
+      { answers: [0] },
+    );
+    await learner.launch();
+    expect(screen.getByDisplayValue('0')).toBeTruthy();
+    expect(left()).toBe('none left');
+  });
+
+  it('are saved with a question number when the quiz is left unchanged', async () => {
+    const learner = new Learner(quizOf([lakes, plain('Second lake?')]), {
+      answers: [1, null],
+    });
+    await learner.launch();
+    learner.leave();
+    expect(learner.saves.at(-1)).toEqual({
+      quizId: 'lakes',
+      slideNumber: 1,
+      currentQuestion: 0,
+      answers: [1, null],
+    });
+  });
+});
+
+describe('a number that is empty or half typed', () => {
+  const height = question('Height?', QuestionResponse.Number);
+
+  it.each(['', ' ', '-', '1e'])(
+    'is stored as not answered and stays on the page (%j)',
+    async (text) => {
+      const learner = learnerWith(plain('First lake?'), height);
+      await learner.launch();
+      type('Como');
+      next();
+      type('19');
+      type(text);
+      fireEvent.click(screen.getAllByTestId('minor-button')[0]);
+      expect(learner.saves.at(-1)?.answers).toEqual(['Como', null]);
+      next();
+      expect(
+        screen.getByPlaceholderText<HTMLTextAreaElement>('Your Answer...')
+          .value,
+      ).toBe(text);
+
+      await learner.launch();
+      expect(left()).toBe('1 left to answer');
+      type('198');
+      learner.leave();
+      expect(learner.saves.at(-1)?.answers).toEqual(['Como', '198']);
+    },
+  );
+});
+
+describe('an answer typed before the quiz is connected', () => {
+  it('leaves the stored answers as they are', async () => {
+    const content = quizOf([plain('Name the lake.'), plain('Name another.')]);
+    const stored: QuizState = {
+      quizId: 'lakes',
+      slideNumber: 1,
+      answers: ['Garda', 'Iseo'],
+      currentQuestion: 0,
+    };
+    const saved: QuizState['answers'][] = [];
+    const early = { activeTab: 1, isAuthenticated: true };
+    const view = render(<AuQuiz auProps={early} content={content} />);
+    type('Como');
+
+    view.rerender(
+      <AuQuiz
+        auProps={{
+          ...early,
+          getActivityCache: async () => stored,
+          setActivityCache: async (_type, state) => {
+            saved.push((state as QuizState).answers);
+          },
+        }}
+        content={content}
+      />,
+    );
+    await screen.findByDisplayValue('Garda');
+    view.unmount();
+
+    expect(saved).toEqual([['Garda', 'Iseo']]);
+  });
+});
+
+describe('each type of question, partly answered', () => {
+  const lakes = ['Como', 'Garda', 'Iseo', 'Orta'];
+  /** One question of this type for each number of choices or rows. */
+  const quizWith = (kind: QuestionResponse, sizes: number[]) =>
+    sizes.map((size, index) =>
+      question(`Question ${index + 1}`, kind, {
+        options: lakes.slice(0, size).map((text) => ({ text, correct: true })),
+        matching: lakes
+          .slice(0, size)
+          .map((response) => ({ option: `Near ${response}`, response })),
+      }),
+    );
+
+  /** What the learner sees of the answer of the question on the page. */
+  const shownAnswer = () => {
+    const field =
+      screen.queryByPlaceholderText<HTMLTextAreaElement>('Your Answer...');
+    if (field) return field.value;
+    const rows = screen.queryAllByRole('combobox');
+    if (rows.length > 0) {
+      // An empty select holds a space without width.
+      return rows
+        .map((row) => row.textContent?.replace('\u200b', ''))
+        .join('|');
+    }
+    return [...lakes, 'True', 'False']
+      .filter((text) =>
+        screen.queryByText(text)?.className.includes('bg-blue-600'),
+      )
+      .join('+');
+  };
+  const goBack = () =>
+    fireEvent.click(screen.getAllByTestId('minor-button')[0]);
+  const shownAnswers = () => {
+    while (!place()?.startsWith('Q 1')) goBack();
+    return [0, 1, 2].map((index) => {
+      if (index > 0) next();
+      return shownAnswer();
+    });
+  };
+
+  type Row = [
+    name: string,
+    kind: QuestionResponse,
+    sizes: number[],
+    /** What the learner does on each of the three questions. */
+    steps: (() => void)[],
+    /** How an earlier version of the player stores it. */
+    record: unknown[],
+    shown: string[],
+  ];
+  const skip = () => undefined;
+  const reset = () => press('Reset');
+
+  const whole: Row[] = (
+    [
+      [QuestionResponse.FreeResponse, () => type('Como'), 'Como', 'Como'],
+      [QuestionResponse.Number, () => type('0'), '0', '0'],
+      [QuestionResponse.MultipleChoice, () => pick('Como'), 0, 'Como'],
+      [QuestionResponse.TrueFalse, () => pick('False'), 'false', 'False'],
+      [QuestionResponse.SelectAll, () => pick('Garda'), [1], 'Garda'],
+      [
+        QuestionResponse.Matching,
+        () => match(1, 'Garda'),
+        ['', 'Garda'],
+        '|Garda',
+      ],
+    ] as const
+  ).flatMap(([kind, answer, stored, seen]): Row[] => {
+    const empty = kind === QuestionResponse.Matching ? '|' : '';
+    const only = <T,>(place: number, value: T, rest: T) =>
+      [0, 1, 2].map((index) => (index === place ? value : rest));
+    return [
+      ...['first', 'second', 'third'].map(
+        (name, index): Row => [
+          `only the ${name} question`,
+          kind,
+          [2, 2, 2],
+          only<() => void>(index, answer, skip),
+          only<unknown>(index, stored, null),
+          only<string>(index, seen, empty),
+        ],
+      ),
+      [
+        'every question skipped',
+        kind,
+        [2, 2, 2],
+        [skip, skip, skip],
+        [null, null, null],
+        [empty, empty, empty],
+      ],
+      [
+        'answered and then reset',
+        kind,
+        [2, 2, 2],
+        [
+          () => {
+            answer();
+            reset();
+          },
+          skip,
+          skip,
+        ],
+        [null, null, null],
+        [empty, empty, empty],
+      ],
+    ];
+  });
+
+  const {
+    FreeResponse,
+    Number: Numeric,
+    SelectAll,
+    Matching,
+  } = QuestionResponse;
+  const typeAndClear = () => {
+    type('12');
+    type('');
+  };
+  const parts: Row[] = [
+    [
+      'a text typed and cleared',
+      FreeResponse,
+      [2, 2, 2],
+      [() => type('Como'), typeAndClear, skip],
+      ['Como', '', null],
+      ['Como', '', ''],
+    ],
+    [
+      'a number typed and cleared',
+      Numeric,
+      [2, 2, 2],
+      [() => type('7'), typeAndClear, skip],
+      ['7', '', null],
+      ['7', '', ''],
+    ],
+    [
+      'the first choice',
+      SelectAll,
+      [2, 4, 2],
+      [skip, () => pick('Como'), skip],
+      [null, [0], null],
+      ['', 'Como', ''],
+    ],
+    [
+      'a middle choice',
+      SelectAll,
+      [2, 4, 2],
+      [skip, () => pick('Iseo'), skip],
+      [null, [2], null],
+      ['', 'Iseo', ''],
+    ],
+    [
+      'the last choice',
+      SelectAll,
+      [2, 4, 2],
+      [skip, () => pick('Orta'), skip],
+      [null, [3], null],
+      ['', 'Orta', ''],
+    ],
+    [
+      'a choice taken and left',
+      SelectAll,
+      [2, 4, 2],
+      [
+        skip,
+        () => {
+          pick('Orta');
+          pick('Orta');
+        },
+        skip,
+      ],
+      [null, [], null],
+      ['', '', ''],
+    ],
+    [
+      'the first row after a shorter match',
+      Matching,
+      [2, 4, 2],
+      [skip, () => match(0, 'Como'), skip],
+      [null, ['Como', ''], null],
+      ['|', 'Como|||', '|'],
+    ],
+    [
+      'a middle row after a shorter match',
+      Matching,
+      [2, 4, 2],
+      [skip, () => match(2, 'Iseo'), skip],
+      [null, ['', '', 'Iseo'], null],
+      ['|', '||Iseo|', '|'],
+    ],
+    [
+      'the last row after a shorter match',
+      Matching,
+      [2, 4, 2],
+      [skip, () => match(3, 'Orta'), skip],
+      [null, ['', '', null, 'Orta'], null],
+      ['|', '|||Orta', '|'],
+    ],
+    [
+      'the first row after a longer match',
+      Matching,
+      [4, 2, 3],
+      [skip, () => match(0, 'Como'), skip],
+      [null, ['Como', '', '', ''], null],
+      ['|||', 'Como|', '||'],
+    ],
+    [
+      'the last row after a longer match',
+      Matching,
+      [4, 2, 3],
+      [skip, () => match(1, 'Garda'), skip],
+      [null, ['', 'Garda', '', ''], null],
+      ['|||', '|Garda', '||'],
+    ],
+    [
+      'the last row in place of a taken away one',
+      Matching,
+      [2, 4, 2],
+      [() => match(0, 'Como'), () => match(3, 'Orta'), skip],
+      [['Como', ''], ['', '', null, 'Orta'], null],
+      ['Como|', '|||Orta', '|'],
+    ],
+  ];
+
+  it.each([...whole, ...parts])(
+    'comes back as it was left with %s of the type %s',
+    async (_name, kind, sizes, steps, record, shown) => {
+      const content = quizOf(quizWith(kind, sizes));
+      const learner = new Learner(content);
+      await learner.launch();
+      steps.forEach((step, index) => {
+        if (index > 0) next();
+        step();
+      });
+      learner.leave();
+      await learner.launch();
+      expect(shownAnswers()).toEqual(shown);
+      learner.leave();
+
+      const earlier = new Learner(content, {
+        currentQuestion: 2,
+        answers: record as QuizState['answers'],
+      });
+      const unanswered = shown.filter((text) => !/\w/.test(text)).length;
+      // The second visit reads what the first one stored when it was left unchanged.
+      for (let visit = 0; visit < 2; visit += 1) {
+        await earlier.launch();
+        expect(shownAnswers()).toEqual(shown);
+        expect(left()).toBe(`${unanswered} left to answer`);
+        earlier.leave();
+      }
+    },
+  );
+
+  it('is right with a full match after a longer one was skipped', async () => {
+    const learner = learnerWith(...quizWith(QuestionResponse.Matching, [3, 2]));
+    const answer = (size: number) =>
+      lakes.slice(0, size).forEach((lake, row) => match(row, lake));
+    await learner.launch();
+    next();
+    answer(2);
+    goBack();
+    answer(3);
+    press('Submit');
+    expect(screen.getByText(/Your score/).textContent).toContain('100');
   });
 });
