@@ -930,6 +930,12 @@ it.each([
 
 /** Chooses Save in the open dialog without a commit or a push. */
 async function chooseSave() {
+  // Another dialog is open while the app looks for a saved sign-in.
+  await waitUntil(() =>
+    expect(
+      document.querySelector('[role="dialog"] input[type="checkbox"]'),
+    ).not.toBeNull(),
+  );
   const dialog = document.querySelector('[role="dialog"]');
   const choices = dialog?.querySelectorAll('input[type="checkbox"]');
   const save = Array.from(dialog?.querySelectorAll('button') ?? []).find(
