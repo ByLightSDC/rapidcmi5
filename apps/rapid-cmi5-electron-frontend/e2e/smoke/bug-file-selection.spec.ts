@@ -1,6 +1,7 @@
 import { expect, Page, test } from '@playwright/test';
 import { load } from 'js-yaml';
 import { join } from 'node:path';
+import { chooseInProjectMenu, showTool, toolButton } from '../screens';
 import { askOtherTab, saveFiles, waitingPanel } from './support/project';
 
 async function createProject(page: Page) {
@@ -85,7 +86,7 @@ async function editFile(page: Page, withSecondCourse = false) {
   `,
   });
   await expect(page.locator('html')).toHaveAttribute('data-ready', 'true');
-  await page.getByRole('button', { name: 'select-files' }).click();
+  await showTool(page, 'files');
   const tree = page.getByRole('tree');
   await tree.getByText('maps', { exact: true }).click();
   await tree.getByText('introduction', { exact: true }).click();
@@ -202,7 +203,7 @@ async function reopenFile(page: Page, edit: 'saved' | 'refused' | 'unsaved') {
     await expect(save).toBeDisabled();
     expect(await slideOnDisk(page)).toBe(draft);
   }
-  await page.getByRole('button', { name: 'select-git' }).click();
+  await showTool(page, 'git');
   const git = page.getByTestId('git-editor');
   const cancel = page
     .getByRole('dialog')
@@ -213,7 +214,7 @@ async function reopenFile(page: Page, edit: 'saved' | 'refused' | 'unsaved') {
     await expect(cancel).toBeHidden();
   } else {
     await expect(git).toBeVisible();
-    await page.getByRole('button', { name: 'select-files' }).click();
+    await showTool(page, 'files');
   }
   await expect(line).toHaveText(/Unfinished|Slide/);
   const displayed = (await line.innerText()).replace(/\u00a0/g, ' ');
@@ -239,10 +240,10 @@ test('a refused edit does not appear saved on return to Files', async ({
   expect(pending).toBe(true);
   expect(displayed).toBe(draft);
   expect(saved).not.toBe(draft);
-  await button(page, 'select-git').click();
+  await showTool(page, 'git');
   await question(page).getByText('Discard').click();
   await expect(page.getByTestId('git-editor')).toBeVisible();
-  await button(page, 'select-files').click();
+  await showTool(page, 'files');
   await expect(page.locator('.view-lines')).toHaveText('# Slide');
   await expect(button(page, 'Save')).toBeDisabled();
 });
@@ -346,9 +347,10 @@ async function refuseWrite(page: Page) {
 }
 
 const exits = [
-  'select-design',
-  'select-git',
-  'repo-selection-button',
+  'Course outline',
+  'Source Control',
+  'Recent projects',
+  'Close project',
   'Close',
   'another file',
   'create file',
@@ -367,6 +369,9 @@ async function leave(page: Page, exit: (typeof exits)[number]) {
   const menu = page.getByRole('menu');
   const folder = item('introduction');
   const slide = item('slide-1.md');
+  if (exit === 'Course outline') return showTool(page, 'design');
+  if (exit === 'Source Control') return showTool(page, 'git');
+  if (exit === 'Close project') return chooseInProjectMenu(page, exit);
   if (exit === 'another file') return item('RC5.yaml').click();
   if (exit === 'drop') {
     return folder.evaluate((element) => {
@@ -477,13 +482,13 @@ for (const exit of exits) {
       }
       if (exit === 'paste')
         await expect.poll(() => readFile(page, 'maps/slide-1.md')).toBe(text);
-      if (exit === 'select-design')
+      if (exit === 'Course outline')
         await expect(
           page.getByRole('textbox', { name: 'editable markdown' }),
         ).toContainText(choice === 'Save' ? draft : 'Slide');
-      if (exit === 'select-git')
+      if (exit === 'Source Control')
         await expect(page.getByTestId('git-editor')).toBeVisible();
-      if (exit === 'repo-selection-button')
+      if (exit === 'Recent projects' || exit === 'Close project')
         await expect(page.getByTestId('create-repo-button')).toBeVisible();
       if (exit === 'another file')
         await expect(line).toHaveText(/course|blocks/i);
@@ -505,7 +510,7 @@ test('a slide save preserves the text saved in Project Files', async ({
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(save).toBeDisabled();
   expect(await readFile(page, slidePath)).toBe(draft);
-  await button(page, 'select-design').click();
+  await showTool(page, 'design');
   const editor = page.getByRole('textbox', { name: 'editable markdown' });
   await editor.click();
   await page.keyboard.press('ControlOrMeta+End');
@@ -548,12 +553,12 @@ test('Version Control can revert a file that blocked Designer', async ({
   page,
 }) => {
   const { path, original } = await saveInvalidCourse(page, true);
-  await button(page, 'select-git').click();
+  await showTool(page, 'git');
   const row = page.getByRole('row').filter({ hasText: 'maps/RC5.yaml' });
   await expect(row).toContainText(/modified/i);
   await row.getByRole('button', { name: 'Revert' }).click();
   await expect.poll(() => readFile(page, path)).toBe(original);
-  await button(page, 'select-design').click();
+  await showTool(page, 'design');
   await expect(
     page.getByRole('textbox', { name: 'editable markdown' }),
   ).toContainText('Atlas');
@@ -563,7 +568,7 @@ test('the course picker opens another course when the current one cannot be read
   page,
 }) => {
   await saveInvalidCourse(page, true);
-  await button(page, 'select-design').click();
+  await showTool(page, 'design');
   await expect(closedNotice(page).first()).toBeVisible();
   await expect(visualEditor(page)).toBeHidden();
   const picker = page.getByRole('combobox', { name: 'Course Directory' });
@@ -580,12 +585,12 @@ test('an unreadable course explains how to resume editing after a file save', as
   page,
 }) => {
   const { path, original, lines } = await saveInvalidCourse(page);
-  await button(page, 'select-design').click();
+  await showTool(page, 'design');
   await expect(closedNotice(page).first()).toContainText(
-    /check its files in course files/i,
+    /check its files in project files/i,
   );
   await expect(button(page, 'Save Files')).toBeHidden();
-  await button(page, 'select-files').click();
+  await showTool(page, 'files');
   await expect(lines).toContainText('[');
   await lines.click();
   await page.keyboard.press('ControlOrMeta+Home');
@@ -593,7 +598,7 @@ test('an unreadable course explains how to resume editing after a file save', as
   await button(page, 'Save').click();
   await expect(button(page, 'Save')).toBeDisabled();
   expect(await readFile(page, path)).toBe(original);
-  await button(page, 'select-design').click();
+  await showTool(page, 'design');
   await expect(
     page.getByRole('textbox', { name: 'editable markdown' }),
   ).toContainText('Slide');
@@ -617,7 +622,7 @@ test('a second click during a slow save cannot leave early or write twice', asyn
       return create.call(this, options);
     };
   });
-  await button(page, 'select-design').dblclick();
+  await toolButton(page, 'design').dblclick();
   const prompt = question(page);
   await expect(prompt).toHaveCount(1);
   await prompt.getByRole('button', { name: 'Save', exact: true }).dblclick();
@@ -648,7 +653,7 @@ test('a file draft stays in its tab when another tab asks for the project', asyn
     'The other tab has unsaved changes',
   );
   await page.bringToFront();
-  await button(page, 'select-git').click();
+  await showTool(page, 'git');
   await expect(question(page)).toBeVisible();
   await question(page).getByText('Cancel').click();
   await expect(line).toHaveText(draft);
@@ -659,8 +664,7 @@ for (const action of ['reopening the same file', 'deleting the project']) {
     const { slide, line, save } = await editFile(page);
     if (action === 'reopening the same file') await slide.click();
     else {
-      await button(page, 'options-menu').click();
-      await page.getByText('Delete Project', { exact: true }).click();
+      await chooseInProjectMenu(page, 'Delete project…');
     }
     await expect(question(page)).toBeVisible();
     await question(page).getByRole('button', { name: 'Cancel' }).click();
@@ -727,7 +731,7 @@ async function emptyInProjectFiles(page: Page, level: Emptied) {
   await page.keyboard.press('Delete');
   await button(page, 'Save').click();
   await expect(button(page, 'Save')).toBeDisabled();
-  await button(page, 'select-design').click();
+  await showTool(page, 'design');
 }
 
 /** Empties the course outside the editor, and then opens the project again. */

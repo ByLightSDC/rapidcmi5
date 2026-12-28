@@ -1,3 +1,4 @@
+import { createContext } from 'react';
 import useMediaQuery from '@mui/material/useMediaQuery';
 
 /** The brand draws interface icons at 20 pixels, and 16 beside a text. */
@@ -61,6 +62,12 @@ export const ellipsis = {
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
 } as const;
+
+/**
+ * The side panel calls this once something it offered has opened in the editing
+ * area, so that a panel lying on top of that area gets out of the way.
+ */
+export const ShowEditorContext = createContext<() => void>(() => undefined);
 
 /** The controls that a message can point at, or that focus can return to. */
 export type ControlId =

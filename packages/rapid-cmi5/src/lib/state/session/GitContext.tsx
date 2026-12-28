@@ -510,7 +510,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     (...args: A) =>
       runProjectWork(repoAccessObject, () => action(...args));
 
-  // A change in Course Files cannot run beside an action that replaces files.
+  // A change in Project Files cannot run beside an action that replaces files.
   const inCourseFiles =
     <A extends unknown[], T>(change: (...args: A) => Promise<T>) =>
     (...args: A) =>

@@ -55,7 +55,12 @@ export interface HostAi {
 export type ProjectDestination =
   | { kind: 'browser' }
   | { kind: 'folder'; folderName: string }
-  | { kind: 'desktop'; folderName: string; fullPath: string };
+  | {
+      kind: 'desktop';
+      folderName: string;
+      /** Empty while it is not known. */
+      fullPath: string;
+    };
 
 /** The last copy of the project that was made outside the place it lives in. */
 export interface LastBackup {
@@ -71,7 +76,8 @@ export interface OpenProject {
   chipText: string;
   sentence: string;
   saving: 'on-save' | 'automatic';
-  lastBackup?: LastBackup;
+  /** Null when none was made yet, and absent while the project cannot be backed up. */
+  lastBackup?: LastBackup | null;
   storageNote?: string;
 }
 
@@ -95,7 +101,7 @@ export type CloseRisk = { safe: true } | { safe: false; what: string };
 export interface EditorActions {
   /** Null until the project can be backed up. */
   backupAction: BackupAction | null;
-  /** Saves first, and keeps the project open with a reason when that fails. */
+  /** Asks first, and keeps the project open with a reason when the author stays. */
   closeProject: () => Promise<CloseProjectResult>;
   /** Answers at once, because a closing page cannot wait. */
   closeRisk: () => CloseRisk;

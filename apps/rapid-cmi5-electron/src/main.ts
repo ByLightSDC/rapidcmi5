@@ -807,7 +807,7 @@ ipcMain.handle('userSettingsApi:renewSSO', () => renewSignIn());
 ipcMain.handle('userSettingsApi:logoutSSO', () =>
   signOut(() =>
     showWarning(
-      'Logout',
+      'Sign out',
       'You are signed out, but the app could not save this. It may sign you in again the next time it starts.',
     ),
   ),

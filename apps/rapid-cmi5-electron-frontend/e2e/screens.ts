@@ -5,34 +5,61 @@ import { Page } from '@playwright/test';
 // spec waits for the result that it needs.
 
 const tools = {
-  design: 'select-design',
-  files: 'select-files',
-  git: 'select-git',
+  design: 'Course outline',
+  files: 'Project Files',
+  git: 'Source Control',
 };
 
+/** The button of a tool. Its name can go on to say what waits in the tool. */
+export const toolButton = (page: Page, tool: keyof typeof tools) =>
+  page
+    .getByRole('toolbar', { name: 'Workspace tools' })
+    .getByRole('button', { name: new RegExp('^' + tools[tool]) });
+
 export async function showTool(page: Page, tool: keyof typeof tools) {
-  await page.getByRole('button', { name: tools[tool], exact: true }).click();
+  const button = toolButton(page, tool);
+  // A click on the tool that shows already would hide it.
+  if ((await button.getAttribute('aria-pressed')) === 'true') return;
+  await button.click();
 }
 
 export async function toRecentProjects(page: Page) {
   await page
-    .getByRole('button', { name: 'repo-selection-button', exact: true })
+    .getByRole('button', { name: 'Recent projects', exact: true })
     .click();
 }
 
+export async function openProjectMenu(page: Page) {
+  await page.getByRole('button', { name: /^Project menu, / }).click();
+}
+
+export async function chooseInProjectMenu(page: Page, item: string) {
+  await openProjectMenu(page);
+  await page.getByRole('menuitem', { name: item, exact: true }).click();
+}
+
+/** Opens Settings at the section and returns its dialog. */
+export async function openSettingsSection(page: Page, section: string) {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const settings = page.getByTestId('settings-dialog');
+  await settings.getByRole('button', { name: section, exact: true }).click();
+  return settings;
+}
+
 /**
- * Opens the settings menu and chooses the item, when one is named. A spec that
- * holds the clock passes afterClick to run the animation that follows a click.
+ * Opens More settings and presses the item. A spec that holds the clock passes
+ * afterClick to run the animation that follows a click.
  */
 export async function openSettingsItem(
   page: Page,
-  item?: string,
+  item: string,
   afterClick?: () => Promise<void>,
 ) {
-  await page.getByRole('button', { name: 'User Settings' }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await afterClick?.();
-  if (!item) return;
-  await page.getByRole('menuitem', { name: item }).click();
+  const settings = page.getByTestId('settings-dialog');
+  await settings.getByRole('button', { name: 'More settings' }).click();
+  await settings.getByRole('button', { name: item, exact: true }).click();
   await afterClick?.();
 }
 

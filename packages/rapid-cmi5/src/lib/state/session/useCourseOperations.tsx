@@ -109,7 +109,7 @@ import {
 // own instance of this hook. A slow read must not replace a later choice.
 let newestChoice = 0;
 
-// The saves in Course Files that are still being written, and how many were
+// The saves in Project Files that are still being written, and how many were
 // started. A slow read of a course can hold the text from before such a save.
 const runningFileSaves = new Set<Promise<void>>();
 let fileSaveCount = 0;
@@ -224,8 +224,8 @@ export const useCourseOperations = (
 
   /**
    * Reads files and uses the result at once. It reads them again when an action
-   * or a save in Course Files changed the project in the meantime, because a part
-   * can be from before it.
+   * or a save in Project Files changed the project in the meantime, because a
+   * part can be from before it.
    */
   const readUnchanged = useCallback(
     async <Read, Result>(
@@ -758,7 +758,7 @@ export const useCourseOperations = (
     assertCourseCanBeReplaced();
     if (isDisplayDirty(store.getState())) {
       throw new AuthorError(
-        'Copy your file text, then choose Discard when returning to the Visual Designer. Save or discard your slide changes before pasting the text back into Course Files.',
+        'Copy your file text, then choose Discard when returning to the Visual Designer. Save or discard your slide changes before pasting the text back into Project Files.',
       );
     }
     return runExclusiveSave(async () => {

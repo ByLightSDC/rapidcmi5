@@ -25,7 +25,6 @@ import { AppUiProvider } from '../contexts/AppUiContext';
 import Auth, { AuthContext } from '../contexts/AuthContext';
 import UserConfig, { UserConfigContext } from '../contexts/UserConfigContext';
 import { RapidCmi5Wrapper } from '../RapidCmi5Wrapper';
-import UserInfoBox from '../shared/navbar/UserInfoBox';
 import { ShellThemeProvider } from '../styles/ShellThemeProvider';
 
 // The shared UI barrel loads renderers that ship only as ES modules, which this
@@ -156,7 +155,7 @@ function Address() {
   return <output aria-label="address">{useLocation().pathname}</output>;
 }
 
-/** Starts the app around the editor, or around the gear menu that is open. */
+/** Starts the app around the editor. */
 async function launch(content = <RapidCmi5Wrapper />) {
   const store = configureStore({
     reducer: combineReducers({
@@ -420,7 +419,7 @@ describe('cfg.json', () => {
 
     expect(
       within(pane).getByRole('button', { name: 'Reading cfg.json…' }),
-    ).toBeDisabled();
+    ).toHaveAttribute('aria-disabled', 'true');
     expect(within(pane).queryByText('Edit cfg.json')).toBeNull();
 
     await act(async () => answer({ theme: 'plain' }));
@@ -439,6 +438,7 @@ describe('cfg.json', () => {
     expect(await within(pane).findByRole('alert')).toHaveTextContent(
       'cfg.json could not be read',
     );
+    expect(button('Edit cfg.json')).toHaveFocus();
 
     desktop.readPlayerConfig = read;
     await userEvent.click(button('Edit cfg.json'));
@@ -638,24 +638,5 @@ describe('Clear Data', () => {
     expect(screen.getByLabelText('address')).toHaveTextContent(
       new RegExp(`^${address}$`),
     );
-  });
-});
-
-describe('the gear menu', () => {
-  it.each([
-    { item: 'Edit cfg.json', text: '"theme": "plain"' },
-    { item: 'TLS Certificates', text: 'No custom certificates installed.' },
-    { item: 'Clear Data', text: clearQuestion },
-  ])('opens the same dialog: $item', async ({ item, text }) => {
-    installDesktop();
-    await launch(
-      <UserInfoBox anchorEl={document.body} onClose={() => undefined} />,
-    );
-
-    await userEvent.click(screen.getByRole('menuitem', { name: item }));
-
-    const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent(text);
-    expect(dialog).not.toHaveTextContent(unsavedSentence);
   });
 });

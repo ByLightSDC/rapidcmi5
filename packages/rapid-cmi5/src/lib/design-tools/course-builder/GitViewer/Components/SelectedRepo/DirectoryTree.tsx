@@ -27,6 +27,7 @@ import {
 } from '../../../../../state/store/repoManagerReducer';
 import { useToaster } from '@rapid-cmi5/ui';
 import { useFileStep } from '../../../../../app/leaveStep';
+import { ShowEditorContext } from '../../../../../app/shellLayout';
 import { GitContext } from '../../../../../state/session/GitContext';
 
 const textColor = 'text.hint';
@@ -53,6 +54,7 @@ function DirectoryTree({
   const currentExpandedFileTreeNodes = useRef<string[]>([]);
   const displayToaster = useToaster();
   const ask = useFileStep();
+  const showEditor = useContext(ShowEditorContext);
   const pendingFile = useRef(0);
   const { handleGetFileContents } = useContext(GitContext);
 
@@ -87,6 +89,7 @@ function DirectoryTree({
       if (request !== pendingFile.current) return;
       if (!fileContent) throw new Error('File not found');
       dispatch(setFileContent(fileContent));
+      showEditor();
     } catch {
       if (request !== pendingFile.current) return;
       dispatch(setSelectedFile(null));

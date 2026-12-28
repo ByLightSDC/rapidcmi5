@@ -2,7 +2,7 @@ import { Browser, BrowserContext, expect, Page, test } from '@playwright/test';
 import { build } from 'esbuild';
 import { join } from 'node:path';
 import { submitCourse } from './support/project';
-import { openTutorial } from '../screens';
+import { chooseInProjectMenu, openTutorial } from '../screens';
 
 // These tests end the page, or open a second one, around a save of a project
 // in the browser's own storage, and then check which files were stored.
@@ -367,8 +367,7 @@ test('Project Settings keeps the form open if the remote cannot be stored', asyn
 }) => {
   await page.goto('/');
   await launchSandbox(page);
-  await page.getByRole('button', { name: 'options-menu', exact: true }).click();
-  await page.getByText('Project Settings', { exact: true }).click();
+  await chooseInProjectMenu(page, 'Project settings');
   const dialog = page.getByRole('dialog');
   const remote = 'https://example.com/course.git';
   await dialog.getByTestId('field-authorName').fill('Author');

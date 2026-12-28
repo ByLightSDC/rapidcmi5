@@ -25,7 +25,6 @@ import { AppUiProvider } from '../contexts/AppUiContext';
 import Auth from '../contexts/AuthContext';
 import UserConfig from '../contexts/UserConfigContext';
 import { RapidCmi5Wrapper } from '../RapidCmi5Wrapper';
-import UserInfoBox from '../shared/navbar/UserInfoBox';
 import { ShellThemeProvider } from '../styles/ShellThemeProvider';
 
 // The shared UI barrel loads renderers that ship only as ES modules, which this
@@ -195,7 +194,6 @@ function launch() {
             <UserConfig>
               <Auth>
                 <AppUiProvider>
-                  <UserInfoBox anchorEl={document.body} onClose={jest.fn()} />
                   <RapidCmi5Wrapper />
                 </AppUiProvider>
               </Auth>
@@ -1207,50 +1205,4 @@ it('shows the other settings when one cannot be read, and reads it again', async
     screen.getByText('A token is saved for https://git.example.com'),
   ).toBeInTheDocument();
   expect(log).toHaveBeenCalled();
-});
-
-describe('the user menu', () => {
-  const item = (name: string) =>
-    screen.queryByRole('menuitem', { name, hidden: true });
-
-  it('opens Settings at Integrations', async () => {
-    createDesktop();
-    launch();
-    await settle();
-    for (const name of ['Git Config', 'SSO Config']) {
-      const entry = item(name);
-      if (!entry) throw new Error(`The menu has no ${name}.`);
-      fireEvent.click(entry);
-      expect(
-        await screen.findByRole('heading', { name: 'Integrations' }),
-      ).toBeInTheDocument();
-      expect(
-        screen.queryByRole('button', { name: 'Editing & saving' }),
-      ).toBeNull();
-      await press('Done');
-      await settingsGone();
-    }
-  });
-
-  it('has no sign-in of the desktop on the web', async () => {
-    launch();
-    await settle();
-    expect(item('Git Config')).toBeInTheDocument();
-    expect(item('SSO Config')).toBeNull();
-    expect(item('Login')).toBeNull();
-  });
-
-  it('signs in and out as Settings does', async () => {
-    const { api, data } = createDesktop();
-    data.signIn = settings;
-    launch();
-    await waitFor(() => expect(item('Logout')).toBeInTheDocument());
-    fireEvent.click(item('Logout') as HTMLElement);
-    await settle();
-    expect(api.logoutSSO).toHaveBeenCalledTimes(1);
-    fireEvent.click(item('Login') as HTMLElement);
-    await settle();
-    expect(api.loginSSO).toHaveBeenLastCalledWith(false);
-    expect(item('Logout')).toBeInTheDocument();
-  });
 });

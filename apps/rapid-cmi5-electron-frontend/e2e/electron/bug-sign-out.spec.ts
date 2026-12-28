@@ -17,8 +17,9 @@ import {
   uncheckAutoCommit,
   waitForModalToClose,
 } from '../e2e-utils.';
+import { openSettingsItem, openSettingsSection } from '../screens';
 
-// The app shows Logout only on the desktop, with single sign-on turned on and
+// Settings shows Sign out only on the desktop, with single sign-on turned on and
 // an author signed in. The main process answers those requests here with a
 // made up session, so no account, sign-in page or stored setting is used.
 
@@ -114,8 +115,28 @@ function slideEditor(window: Page) {
   return window.getByRole('textbox', { name: 'editable markdown' });
 }
 
-function settingsMenu(window: Page) {
-  return window.locator('#user-info-menu');
+/** Waits for the button that signs in or out in Integrations, then closes Settings. */
+async function expectSignInButton(
+  window: Page,
+  name: 'Sign in' | 'Sign out',
+): Promise<void> {
+  const settings = await openSettingsSection(window, 'Integrations');
+  await expect(
+    settings.getByRole('button', { name, exact: true }),
+  ).toBeVisible();
+  await settings.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(settings).toBeHidden();
+}
+
+/** Signs in or out in Integrations, then closes Settings. */
+async function pressSignInButton(
+  window: Page,
+  name: 'Sign in' | 'Sign out',
+): Promise<void> {
+  const settings = await openSettingsSection(window, 'Integrations');
+  await settings.getByRole('button', { name, exact: true }).click();
+  await settings.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(settings).toBeHidden();
 }
 
 /** Opens the app with an author signed in. */
@@ -132,8 +153,8 @@ async function openSignedIn(later: LaterSignIn = 'cancelled'): Promise<Page> {
   await stubSignIn(electronApp, later);
   // The app asks for the session when it loads, so it loads again with the stub.
   await window.reload();
-  // The closed settings menu stays in the page and offers Logout once signed in.
-  await expect(settingsMenu(window).getByText('Logout')).toBeAttached();
+  // Settings offers Sign out once the author is signed in.
+  await expectSignInButton(window, 'Sign out');
   return window;
 }
 
@@ -156,12 +177,6 @@ async function openWithUnsavedEdit(later?: LaterSignIn): Promise<Page> {
   return window;
 }
 
-async function chooseSetting(window: Page, name: string): Promise<void> {
-  await window.getByRole('button', { name: 'User Settings' }).click();
-  await window.getByRole('menuitem', { name, exact: true }).click();
-  await expect(settingsMenu(window)).toBeHidden();
-}
-
 async function cancelQuestion(window: Page): Promise<void> {
   await clickModalButton(window, 'Cancel');
   await waitForModalToClose(window);
@@ -176,7 +191,7 @@ test('cancelling Clear Data while signed in keeps an unsaved edit', async () => 
   const window = await openWithUnsavedEdit();
   const before = await slideEditor(window).allInnerTexts();
 
-  await chooseSetting(window, 'Clear Data');
+  await openSettingsItem(window, 'Clear Data');
   await cancelQuestion(window);
 
   expect(await slideEditor(window).allInnerTexts()).toEqual(before);
@@ -211,17 +226,17 @@ test('a new project does not propose the author who signed out', async () => {
   const window = await openSignedIn();
   expect(await proposedAuthor(window)).toBe('test author');
 
-  await chooseSetting(window, 'Logout');
-  await expect(settingsMenu(window).getByText('Login')).toBeAttached();
+  await pressSignInButton(window, 'Sign out');
+  await expectSignInButton(window, 'Sign in');
 
   expect(await proposedAuthor(window)).toBe('');
 });
 
-test('Logout signs nobody in again until Login is chosen', async () => {
+test('Sign out signs nobody in again until Sign in is chosen', async () => {
   const window = await openSignedIn('works');
 
-  await chooseSetting(window, 'Logout');
-  await expect(settingsMenu(window).getByText('Login')).toBeAttached();
+  await pressSignInButton(window, 'Sign out');
+  await expectSignInButton(window, 'Sign in');
   expect(await proposedAuthor(window)).toBe('');
   await electronApp?.evaluate(({ ipcMain }) => {
     ipcMain.emit('test:signed-out');
@@ -229,8 +244,8 @@ test('Logout signs nobody in again until Login is chosen', async () => {
   expect(await proposedAuthor(window)).toBe('');
   expect(await laterSignIns()).toBe(0);
 
-  await chooseSetting(window, 'Login');
-  await expect(settingsMenu(window).getByText('Logout')).toBeAttached();
+  await pressSignInButton(window, 'Sign in');
+  await expectSignInButton(window, 'Sign out');
   expect(await proposedAuthor(window)).toBe('test author');
 });
 
@@ -348,7 +363,7 @@ async function signInWithService(page: Page): Promise<void> {
     }),
   );
   await page.reload();
-  await expect(settingsMenu(page).getByText('Logout')).toBeAttached();
+  await expectSignInButton(page, 'Sign out');
   expect(await readMain('TEST_SIGN_IN_PAGES')).toBe('1');
 }
 
@@ -357,65 +372,66 @@ async function restartApp(): Promise<Page> {
   await electronApp?.close();
   electronApp = undefined;
   const window = await startWithService();
-  await expect(settingsMenu(window).getByText(/Login|Logout/)).toBeAttached({
+  // A new start loads the whole app before it shows the start screen.
+  await expect(window.getByTestId('create-repo-button')).toBeVisible({
     timeout: 30_000,
   });
   return window;
 }
 
-test('Logout lasts when the window is closed and opened again', async () => {
+test('a sign-out lasts when the window is closed and opened again', async () => {
   // The case loads the whole app three times.
   test.slow();
   const first = await startWithService();
   await signInWithService(first);
   if (!electronApp) throw new Error('The app is not running.');
 
-  await chooseSetting(first, 'Logout');
+  await pressSignInButton(first, 'Sign out');
   await expect.poll(() => readMain('TEST_REVOCATION')).toBe('waits');
   const second = await reopenWindow(first);
-  // A new window loads the whole app before it shows the menu.
-  await expect(settingsMenu(second).getByText(/Login|Logout/)).toBeAttached({
+  // A new window loads the whole app before it shows the start screen.
+  await expect(second.getByTestId('create-repo-button')).toBeVisible({
     timeout: 30_000,
   });
   expect(await proposedAuthor(second)).toBe('');
   expect(await readMain('TEST_SIGN_IN_PAGES')).toBe('1');
-  await expect(settingsMenu(second).getByText('Login')).toBeAttached();
+  await expectSignInButton(second, 'Sign in');
   await electronApp.evaluate(({ ipcMain }) => {
     ipcMain.emit('test:signed-out');
   });
   expect(await proposedAuthor(second)).toBe('');
   expect(await readMain('TEST_SIGN_IN_PAGES')).toBe('1');
 
-  await chooseSetting(second, 'Login');
-  await expect(settingsMenu(second).getByText('Logout')).toBeAttached();
+  await pressSignInButton(second, 'Sign in');
+  await expectSignInButton(second, 'Sign out');
   expect(await proposedAuthor(second)).toBe('test author');
 });
 
-test('Logout lasts when the app is quit and started again', async () => {
+test('a sign-out lasts when the app is quit and started again', async () => {
   // The case loads the whole app four times.
   test.slow();
   const first = await startWithService();
   await signInWithService(first);
-  await chooseSetting(first, 'Logout');
+  await pressSignInButton(first, 'Sign out');
   await expect.poll(() => readMain('TEST_REVOCATION')).toBe('waits');
 
   const second = await restartApp();
   expect(await proposedAuthor(second)).toBe('');
-  await expect(settingsMenu(second).getByText('Login')).toBeAttached();
+  await expectSignInButton(second, 'Sign in');
   expect(await readMain('TEST_SIGN_IN_PAGES')).toBeUndefined();
 
-  await chooseSetting(second, 'Login');
-  await expect(settingsMenu(second).getByText('Logout')).toBeAttached();
+  await pressSignInButton(second, 'Sign in');
+  await expectSignInButton(second, 'Sign out');
   expect(await readMain('TEST_SIGN_IN_PAGES')).toBe('1');
 
   // The app is only closed now, so it renews the sign-in by itself.
   const third = await restartApp();
-  await expect(settingsMenu(third).getByText('Logout')).toBeAttached();
+  await expectSignInButton(third, 'Sign out');
   expect(await proposedAuthor(third)).toBe('test author');
   expect(await readMain('TEST_SIGN_IN_PAGES')).toBeUndefined();
 });
 
-test('Logout says when the next start may sign in again', async () => {
+test('Sign out says when the next start may sign in again', async () => {
   test.skip(
     process.platform === 'win32',
     'Windows does not refuse new files in a folder that is read only.',
@@ -433,7 +449,7 @@ test('Logout says when the next start may sign in again', async () => {
   const profile = test.info().outputPath('profile');
   await chmod(profile, 0o555);
   try {
-    await chooseSetting(window, 'Logout');
+    await pressSignInButton(window, 'Sign out');
     await expect.poll(() => readMain('TEST_REVOCATION')).toBe('waits');
   } finally {
     await chmod(profile, 0o755);
@@ -442,12 +458,12 @@ test('Logout says when the next start may sign in again', async () => {
   expect(await readMain('TEST_WARNING')).toContain(
     'It may sign you in again the next time it starts.',
   );
-  await expect(settingsMenu(window).getByText('Login')).toBeAttached();
+  await expectSignInButton(window, 'Sign in');
   expect(await proposedAuthor(window)).toBe('');
 
   // The settings still hold the last sign-in, which the service would renew.
-  await chooseSetting(window, 'Login');
-  await expect(settingsMenu(window).getByText('Logout')).toBeAttached();
+  await pressSignInButton(window, 'Sign in');
+  await expectSignInButton(window, 'Sign out');
   expect(await readMain('TEST_SIGN_IN_PAGES')).toBe('2');
 });
 
@@ -456,8 +472,8 @@ test('signing out keeps an unsaved edit, which can then be saved', async () => {
   const before = await slideEditor(window).allInnerTexts();
   expect(before).toHaveLength(1);
 
-  await chooseSetting(window, 'Logout');
-  await expect(settingsMenu(window).getByText('Login')).toBeAttached();
+  await pressSignInButton(window, 'Sign out');
+  await expectSignInButton(window, 'Sign in');
 
   expect(await slideEditor(window).allInnerTexts()).toEqual(before);
   expect(await saveAndReadSlide(window)).toContain(typed);
@@ -477,7 +493,7 @@ test('a renewed sign-in keeps an unsaved edit', async () => {
   await answerRenewal();
   await expect.poll(laterSignIns).toBe(2);
 
-  await expect(settingsMenu(window).getByText('Logout')).toBeAttached();
+  await expectSignInButton(window, 'Sign out');
   expect(await slideEditor(window).allInnerTexts()).toEqual(before);
 });
 
@@ -486,8 +502,7 @@ test('other service addresses keep an unsaved edit', async () => {
   const before = await slideEditor(window).allInnerTexts();
   expect(before).toHaveLength(1);
 
-  await chooseSetting(window, 'SSO Config');
-  const form = window.getByRole('dialog', { name: 'Settings' });
+  const form = await openSettingsSection(window, 'Integrations');
   await form.locator('input[type="file"]').setInputFiles({
     name: 'addresses.json',
     mimeType: 'application/json',

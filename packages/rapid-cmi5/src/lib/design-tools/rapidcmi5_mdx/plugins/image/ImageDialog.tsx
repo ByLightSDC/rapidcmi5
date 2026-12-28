@@ -365,7 +365,7 @@ export const ImageDialog: React.FC = () => {
               setAltText(selectionValue.replace(/\.[^/.]+$/, '')); // removes file extension
             }
           }}
-          infoText={`Specify URL or choose from uploaded files. Images that appear here can be found in Course Files. Expand the lesson folder and look for 'Assets/Images'.`}
+          infoText={`Specify URL or choose from uploaded files. Images that appear here can be found in Project Files. Expand the lesson folder and look for 'Assets/Images'.`}
         />
 
         {/* Alt section */}

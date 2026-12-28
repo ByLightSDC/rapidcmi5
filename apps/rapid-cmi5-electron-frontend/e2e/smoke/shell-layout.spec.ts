@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, Locator, Page, test } from '@playwright/test';
 import {
-  openSettingsItem,
+  openProjectMenu,
   openTutorial,
   showTool,
   startNewProject,
@@ -135,11 +135,11 @@ for (const touch of [false, true]) {
         'xpath=ancestor::*[contains(@class, "MuiGrid2-container")]',
       );
 
-      // The drawer takes a share of the window, so these window widths leave
-      // the actions 338 pixels and the 345 pixels of the usual window.
+      // The side panel takes a share of what the tools leave of the window, and
+      // the tools are wider for touch. The second width is the usual window.
       for (const [width, room] of [
-        [1412, 338],
-        [1440, 345],
+        [1420, touch ? 341 : 342],
+        [1440, touch ? 346 : 347],
       ]) {
         await page.setViewportSize({ width, height: 1000 });
         await expect
@@ -333,19 +333,19 @@ for (const mode of ['light', 'dark'] as const) {
     test('a menu and a dialog take the colours of the mode', async ({
       page,
     }) => {
-      await page.goto('/');
+      await launchSandbox(page);
       const action = (part: Locator) =>
         part.evaluate((element) =>
           getComputedStyle(element).getPropertyValue('--rc-action'),
         );
       const expected = { light: '#240E29', dark: '#BDE6EB' }[mode];
 
-      await openSettingsItem(page);
+      await openProjectMenu(page);
       const menu = page.getByRole('menu');
       await expect(menu).toBeVisible();
       expect(await action(menu)).toBe(expected);
 
-      await menu.getByRole('menuitem', { name: 'About RapidCMI5' }).click();
+      await menu.getByRole('menuitem', { name: 'Project settings' }).click();
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();
       expect(await action(dialog)).toBe(expected);

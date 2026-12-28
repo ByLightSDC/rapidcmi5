@@ -1,5 +1,6 @@
 import { ElectronApplication, expect, Locator, Page } from '@playwright/test';
 import { join } from 'path-browserify';
+import { showTool } from './screens';
 export const PUBLIC_TEST_REPO =
   'https://github.com/aaiirr123/rapid-cmi5-test-course.git';
 
@@ -60,11 +61,11 @@ export function electronTestArgs(): string[] {
 // ============================================================================
 
 export async function navigateToCodeEditor(window: Page): Promise<void> {
-  await window.getByTestId('code-editor-button').click();
+  await showTool(window, 'files');
 }
 
 export async function navigateToGitEditor(window: Page): Promise<void> {
-  await window.getByTestId('git-editor-button').click();
+  await showTool(window, 'git');
 }
 
 // ============================================================================

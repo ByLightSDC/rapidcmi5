@@ -167,7 +167,9 @@ test('a project made in the app has a record until the author goes back to the l
   await makeProject(window, 'made');
   await expect.poll(() => fs.existsSync(record)).toBe(true);
 
-  await window.getByTestId('repo-selection-button').click();
+  await window
+    .getByRole('button', { name: 'Recent projects', exact: true })
+    .click();
   await expect.poll(() => fs.existsSync(record)).toBe(false);
   await expect(
     window.getByTestId('recent-projects-card').getByText('made'),

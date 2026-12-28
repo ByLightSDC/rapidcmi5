@@ -220,19 +220,11 @@ export const LessonDrawer = () => {
       sx={{
         backgroundColor: 'background.default',
         height: '100%',
-        padding: '8px',
+        // The sides leave the actions one line in a window of the usual width.
+        padding: '8px 6px',
         overflowY: 'auto',
       }}
     >
-      <Typography
-        variant="caption"
-        sx={{
-          fontWeight: 'bold',
-          marginTop: 0.5,
-        }}
-      >
-        VISUAL DESIGNER
-      </Typography>
       {/* Each group is as wide as its controls, so the second one moves to its
           own line before the two can touch. */}
       <Grid container wrap="wrap" columnSpacing={0.75}>

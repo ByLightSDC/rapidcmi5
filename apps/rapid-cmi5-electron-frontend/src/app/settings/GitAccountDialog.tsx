@@ -132,8 +132,6 @@ export function GitAccountDialog({
         open: true,
         fullWidth: true,
         'aria-labelledby': `${id}-title`,
-        // It stands above Settings, which is raised above the usual dialogs.
-        sx: { zIndex: 'tooltip' },
         onClose: (_event, reason) => {
           if (reason === 'escapeKeyDown' && !saving) onClose();
         },

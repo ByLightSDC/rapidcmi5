@@ -18,8 +18,8 @@ export const clearStoragePromptModalId = 'reset-persistence';
 export const configureCmi5CFGModalId = 'configureCmi5CFGModalId';
 
 /**
- * The dialogs that the gear menu and the More settings section both open. The
- * type of the modal says which one shows, and any other type shows none.
+ * The dialogs that the More settings section opens. The type of the modal says
+ * which one shows, and any other type shows none.
  */
 export function MoreSettingsDialogs({
   modalObj,

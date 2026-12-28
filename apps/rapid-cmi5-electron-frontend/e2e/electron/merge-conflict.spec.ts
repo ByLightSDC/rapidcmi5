@@ -21,6 +21,7 @@ import {
   waitForModalToClose,
 } from '../e2e-utils.';
 import { createGitRemote, type GitRemote } from '../git-remote';
+import { showTool } from '../screens';
 
 // The whole way of a conflict on desktop, from the pull to Merge Changes. The
 // calls cross the real bridge between the window and the main process, because
@@ -197,7 +198,7 @@ test('A save after a pull keeps what the remote changed in the open course', asy
     await expect(dialog).toBeHidden();
   };
 
-  // The slide is also open in Course Files, which shows the pulled text.
+  // The slide is also open in Project Files, which shows the pulled text.
   await navigateToCodeEditor(window);
   const tree = window.getByRole('tree');
   await tree.getByText('introduction', { exact: true }).first().click();
@@ -222,7 +223,7 @@ test('A save after a pull keeps what the remote changed in the open course', asy
   await navigateToCodeEditor(window);
   await expect(lines).toContainText('The text of the remote');
 
-  await window.getByRole('button', { name: 'select-design' }).click();
+  await showTool(window, 'design');
   const editor = window.getByRole('textbox', { name: 'editable markdown' });
   await expect(editor).toContainText('The text of the remote');
   await editor.getByText('The text of the remote').click();

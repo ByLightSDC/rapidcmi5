@@ -387,7 +387,7 @@ export default function SelectProjectHomePage() {
   return (
     <Box
       sx={{
-        height: 'calc(100vh - var(--host-notice-height, 0px))',
+        height: '100%',
         width: '100%',
         background: theme.gradients.backgroundGradient,
         position: 'relative',
@@ -402,7 +402,7 @@ export default function SelectProjectHomePage() {
       <ConfirmFolderDialog folder={chosenFolder} onClose={closeChosenFolder} />
       <Box
         sx={{
-          height: 'calc(100vh - var(--host-notice-height, 0px))',
+          height: '100%',
           width: '100%',
           background: theme.gradients.backgroundRadial,
           position: 'relative',

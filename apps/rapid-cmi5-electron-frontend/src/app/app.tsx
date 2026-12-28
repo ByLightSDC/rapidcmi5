@@ -1,8 +1,5 @@
 import { BrowserRouter as RouterWrapper } from 'react-router';
 
-/* Shared */
-import AppHeader from './shared/AppHeader';
-
 /* Branded */
 import {
   AppNotificationsProvider,
@@ -27,6 +24,8 @@ import { RapidCmi5Wrapper } from './RapidCmi5Wrapper';
 import CodingAgentsPanel from './components/terminal/CodingAgentsPanel';
 import TerminalPanel from './components/terminal/TerminalPanel';
 import { AppUiProvider, useAppUi } from './contexts/AppUiContext';
+
+const mainId = 'app-routes';
 
 export default function App() {
   return (
@@ -85,13 +84,25 @@ function AppWorkspace() {
         minHeight: 0,
       }}
     >
-      <a href="#app-routes" className="skip-link">
+      <a
+        href={`#${mainId}`}
+        className="skip-link"
+        onClick={(event) => {
+          // The app has its own addresses, so the link moves focus without changing the address.
+          event.preventDefault();
+          // The header stands inside the main part, so a screen marks what follows its header.
+          const target =
+            document.querySelector<HTMLElement>('[data-skip-target]') ??
+            document.getElementById(mainId);
+          target?.focus();
+        }}
+      >
         Skip to main content
       </a>
-      <AppHeader />
 
       <main
-        id="app-routes"
+        id={mainId}
+        tabIndex={-1}
         style={{
           display: 'flex',
           flex: '1 1 auto',
@@ -138,14 +149,10 @@ function AppWorkspace() {
                     }}
                   />
                   <Panel
-                    defaultSize={32}
+                    defaultSize={30}
                     minSize={18}
                     maxSize={55}
-                    style={{
-                      overflow: 'hidden',
-                      position: 'relative',
-                      zIndex: 1400,
-                    }}
+                    style={{ overflow: 'hidden' }}
                   >
                     <CodingAgentsPanel
                       open={aiOpen}

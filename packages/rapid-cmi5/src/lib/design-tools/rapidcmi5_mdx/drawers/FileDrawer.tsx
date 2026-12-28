@@ -59,15 +59,6 @@ export const FileDrawer = () => {
           alignItems="center"
           spacing={2}
         >
-          <Typography
-            variant="caption"
-            sx={{
-              fontWeight: 'bold',
-            }}
-          >
-            PROJECT FILES
-          </Typography>
-
           <Stack direction="row">
             {filterCount > 0 && (
               <ButtonTooltip
@@ -112,7 +103,7 @@ export const FileDrawer = () => {
               <Checkbox
                 sx={{ color: 'primary.main', padding: 0, margin: 0 }}
                 id="show-course-files-only"
-                aria-label="Show Course Files Only"
+                aria-label="Show Files of This Course Only"
                 data-testid="show-course-files-only"
                 name="show-course-files-only"
                 checked={!!selectedCourseFilter}
@@ -128,8 +119,7 @@ export const FileDrawer = () => {
                 required={false} //Force required to false to avoid native validation message on hover
               />
               <SectionLabel
-                label="Show Course
-              Files Only"
+                label="Show Files of This Course Only"
                 variant="caption"
                 sxProps={{ fontWeight: 'bold', lineHeight: 1 }}
               />
