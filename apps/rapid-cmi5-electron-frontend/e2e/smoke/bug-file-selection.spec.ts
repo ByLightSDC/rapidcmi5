@@ -405,48 +405,54 @@ test('plain text keeps an edit when the stalled editor arrives late', async ({
   await expect.poll(() => slideOnDisk(page)).toBe(draft);
 });
 
-test('Code Runner edits Python without a connection', async ({
-  page,
-  baseURL,
-}) => {
-  await useAppOnly(page, baseURL);
-  const requests: string[] = [];
-  page.on('request', (request) => {
-    if (request.url().includes('/vs/')) requests.push(request.url());
+test.describe('the text editor of a code runner', () => {
+  // The list of suggestions of the text editor can report this while an author types.
+  test.use({ expectedPageErrors: ['ListError [SuggestWidget]'] });
+
+  test('Code Runner edits Python without a connection', async ({
+    page,
+    baseURL,
+  }) => {
+    await useAppOnly(page, baseURL);
+    const requests: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('/vs/')) requests.push(request.url());
+    });
+    await createProject(page);
+    await createCourse(page, 'Maps');
+    expect(requests).toEqual([]);
+    const slide = page.getByRole('textbox', { name: 'editable markdown' });
+    await slide.click();
+    await slide.press('ControlOrMeta+End');
+    const library = page.locator('#block-library');
+    if (!(await library.isVisible()))
+      await page.getByRole('button', { name: 'Block Library' }).click();
+    await library.getByTestId('insert-activity-codeRunner').click();
+    await page.getByRole('button', { name: 'Close Block Library' }).click();
+    const editor = page.locator('.monaco-editor').filter({
+      has: page.getByRole('textbox', { name: 'Student Code' }),
+    });
+    await expect(editor.locator('.line-numbers').first()).toHaveText('1');
+    const line = editor.locator('.view-line').first();
+    await line.click();
+    await page.keyboard.type('return 42');
+    await expect(line).toHaveText('return 42');
+    await expect
+      .poll(() =>
+        line
+          .locator('span')
+          .evaluateAll(
+            (tokens) =>
+              new Set(tokens.map((token) => getComputedStyle(token).color))
+                .size,
+          ),
+      )
+      .toBeGreaterThan(1);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(line).toHaveText('return');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(line).toHaveText('');
   });
-  await createProject(page);
-  await createCourse(page, 'Maps');
-  expect(requests).toEqual([]);
-  const slide = page.getByRole('textbox', { name: 'editable markdown' });
-  await slide.click();
-  await slide.press('ControlOrMeta+End');
-  const library = page.locator('#block-library');
-  if (!(await library.isVisible()))
-    await page.getByRole('button', { name: 'Block Library' }).click();
-  await library.getByTestId('insert-activity-codeRunner').click();
-  await page.getByRole('button', { name: 'Close Block Library' }).click();
-  const editor = page.locator('.monaco-editor').filter({
-    has: page.getByRole('textbox', { name: 'Student Code' }),
-  });
-  await expect(editor.locator('.line-numbers').first()).toHaveText('1');
-  const line = editor.locator('.view-line').first();
-  await line.click();
-  await page.keyboard.type('return 42');
-  await expect(line).toHaveText('return 42');
-  await expect
-    .poll(() =>
-      line
-        .locator('span')
-        .evaluateAll(
-          (tokens) =>
-            new Set(tokens.map((token) => getComputedStyle(token).color)).size,
-        ),
-    )
-    .toBeGreaterThan(1);
-  await page.keyboard.press('ControlOrMeta+z');
-  await expect(line).toHaveText('return');
-  await page.keyboard.press('ControlOrMeta+z');
-  await expect(line).toHaveText('');
 });
 
 test('closing the tab asks before dropping a file edit', async ({ page }) => {
