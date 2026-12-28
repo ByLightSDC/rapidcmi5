@@ -1,6 +1,7 @@
 import type { ContextType } from 'react';
 import type { DirMeta } from '@rapid-cmi5/cmi5-build-common';
 import { errorMessage, hasErrorName } from '../../services/git/gitErrors';
+import { StorageStoppedError } from '../../services/storage/browserStore';
 import {
   FolderPermissionError,
   FolderUnavailableError,
@@ -162,17 +163,24 @@ export function todayProjectHost(
           value: project,
         }),
         (error: unknown): Outcome<ProjectInfo> => {
-          if (hasErrorName(error, 'AbortError')) {
+          const isAborted = hasErrorName(error, 'AbortError');
+          // The tutorial asks nothing, so only the browser can have ended it.
+          const isStopped = isAborted && opening.type === 'sandbox';
+          if (isAborted && !isStopped) {
             return { ...scope, kind: 'cancelled' };
           }
           if (error instanceof StorageHeldError) {
-            onHeld(opening);
+            // A screen that has gone away shows nothing about the other tab.
+            if (!isCancelled) onHeld(opening);
             return { ...scope, kind: 'cancelled' };
           }
           return {
             ...scope,
             kind: 'failed',
-            error: hostError(error, isDesktop),
+            error: hostError(
+              isStopped ? new StorageStoppedError() : error,
+              isDesktop,
+            ),
             cleanedUp: 'unknown',
           };
         },

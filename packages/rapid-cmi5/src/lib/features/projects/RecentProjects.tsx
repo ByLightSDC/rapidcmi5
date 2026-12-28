@@ -2,12 +2,14 @@ import {
   ChangeEvent,
   KeyboardEvent,
   RefObject,
+  useCallback,
   useEffect,
   useId,
   useMemo,
   useRef,
   useState,
 } from 'react';
+import { flushSync } from 'react-dom';
 import {
   Alert,
   Box,
@@ -387,6 +389,8 @@ function RecentProjectsScreen({
   const storageAvailable = !isBrowser || environment.storageAvailable;
   const sitesExpire = isBrowser && environment.sitesExpire;
   const canSave = canPickFolder || storageAvailable;
+  const canCreate = canSave && (canPickFolder || !newProjectNeedsFolder);
+  const canTryTutorial = offerTutorial && storageAvailable;
   const isLocked = projects.creatingTutorial;
   // While an open cannot be replaced, nothing else starts.
   const isOpening =
@@ -407,6 +411,26 @@ function RecentProjectsScreen({
     }
     return counts;
   }, [rows]);
+
+  // A search can hide the row of a project that fails, so its reason moves above
+  // the results until the row is shown again.
+  const [missed, setMissed] = useState<typeof failure>();
+  if (missed && shown.some(({ key }) => key === missed.key)) {
+    setMissed(undefined);
+  }
+  const missedRow = missed && rows.find(({ key }) => key === missed.key);
+  const missedError =
+    missed &&
+    (missed.action === 'open' ? projects.errors : projects.locateErrors)[
+      missed.key
+    ];
+  const missedText =
+    missedRow &&
+    missedError &&
+    actionErrorText(
+      `Couldn't ${missed.action} ${missedRow.entry.name}`,
+      missedError,
+    );
 
   const isLoading = status === 'loading';
   const failedSources = projects.failedSources.filter(
@@ -439,10 +463,19 @@ function RecentProjectsScreen({
     return () => document.removeEventListener('keydown', focusSearch);
   }, []);
 
+  const firstVisitText = canCreate
+    ? canTryTutorial
+      ? 'Start a new project or try the tutorial'
+      : 'Start a new project'
+    : canTryTutorial
+      ? 'Try the tutorial'
+      : 'No projects yet';
   const loadedText = isLoading
     ? undefined
     : isEmpty
-      ? 'Create your first project'
+      ? canCreate
+        ? 'Create your first project'
+        : firstVisitText
       : failedSources.length > 0
         ? listErrors[failedSources[0]]
         : countText(groups);
@@ -456,16 +489,24 @@ function RecentProjectsScreen({
     }
   }, [announce, isLoading]);
 
+  const focusMessage = useCallback(
+    ({ key, action }: NonNullable<typeof failure>) =>
+      items.current
+        .get(key)
+        ?.querySelector<HTMLElement>(`[data-row-message="${action}"]`)
+        ?.focus(),
+    [],
+  );
   useEffect(() => {
     if (!failure) return;
     if (failure.key === pickFolderKey) pickMessage.current?.focus();
-    else {
-      items.current
-        .get(failure.key)
-        ?.querySelector<HTMLElement>(`[data-row-message="${failure.action}"]`)
-        ?.focus();
-    }
-  }, [failure]);
+    else if (items.current.has(failure.key)) focusMessage(failure);
+    else setMissed(failure);
+  }, [failure, focusMessage]);
+
+  useEffect(() => {
+    if (missedText) announce(missedText);
+  }, [announce, missedText]);
 
   useEffect(() => {
     if (refused) announce(stillOpening);
@@ -479,6 +520,13 @@ function RecentProjectsScreen({
   const clearSearch = () => {
     changeQuery('');
     search.current?.focus();
+  };
+
+  const showMissed = () => {
+    if (!missed) return;
+    // The row has to be there before its message can take the focus.
+    flushSync(() => changeQuery(''));
+    focusMessage(missed);
   };
 
   const isRowDisabled = ({ entry }: ProjectRow) =>
@@ -616,15 +664,11 @@ function RecentProjectsScreen({
             </Typography>
             {canSave && (
               <Typography component="div" color="text.secondary">
-                {isEmpty
-                  ? offerTutorial
-                    ? 'Start a new project or try the tutorial'
-                    : 'Start a new project'
-                  : 'Pick up where you left off'}
+                {isEmpty ? firstVisitText : 'Pick up where you left off'}
               </Typography>
             )}
           </Box>
-          {isEmpty && canSave && (
+          {isEmpty && canCreate && (
             <Box>
               <Typography variant="h2" sx={{ typography: 'h4' }}>
                 Create your first project
@@ -637,7 +681,7 @@ function RecentProjectsScreen({
           <ProjectActions
             key="actions"
             canSave={canSave}
-            canStart={!isOpening && (canPickFolder || !newProjectNeedsFolder)}
+            canStart={!isOpening && canCreate}
             isOpening={isOpening}
             canPickFolder={canPickFolder}
             isLocked={isLocked}
@@ -771,6 +815,21 @@ function RecentProjectsScreen({
               <MenuItem value="name">Name A–Z</MenuItem>
             </TextField>
           </Box>
+        )}
+
+        {missedText && (
+          <Alert
+            // The live region above already reads this text out.
+            role="group"
+            severity="error"
+            action={
+              <Button color="inherit" size="small" onClick={showMissed}>
+                Show {missedRow.entry.name}
+              </Button>
+            }
+          >
+            {missedText}
+          </Alert>
         )}
 
         {hasProjects && shown.length === 0 && (

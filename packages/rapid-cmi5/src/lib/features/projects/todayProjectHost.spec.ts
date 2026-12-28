@@ -263,6 +263,29 @@ describe('an open that ends without a project', () => {
     expect(onHeld).not.toHaveBeenCalled();
   });
 
+  it('fails when the storage of the tutorial stops, because its author had nothing to cancel', async () => {
+    const { host } = hostOf({ openSandbox: () => Promise.reject(abort()) });
+    expect(await host.open({ kind: 'tutorial' }, request)).toMatchObject({
+      kind: 'failed',
+      error: {
+        reason: 'other',
+        detail: expect.stringContaining('stopped writing'),
+      },
+    });
+  });
+
+  it('says nothing about another tab once the screen has gone away', async () => {
+    let refuse: (error: Error) => void = () => undefined;
+    const { host, onHeld } = hostOf({
+      openLocalRepo: () => new Promise((_resolve, reject) => (refuse = reject)),
+    });
+    const opening = host.open({ kind: 'pick-folder' }, request);
+    host.cancel(request.requestId);
+    refuse(new StorageHeldError('picked-folders'));
+    expect((await opening).kind).toBe('cancelled');
+    expect(onHeld).not.toHaveBeenCalled();
+  });
+
   it('says what another tab kept from opening', async () => {
     const held = () => Promise.reject(new StorageHeldError('picked-folders'));
     const { host, onHeld } = hostOf({

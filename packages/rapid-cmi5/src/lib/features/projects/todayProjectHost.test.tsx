@@ -21,8 +21,12 @@ import { Opening, todayProjectHost } from './todayProjectHost';
 // and the desktop app below them are replaced.
 const mockSaved = new Map<string, unknown>();
 let mockListError: Error | undefined;
+let mockReadError: Error | undefined;
 jest.mock('idb-keyval', () => ({
-  get: async (key: string) => mockSaved.get(key),
+  get: async (key: string) => {
+    if (mockReadError) throw mockReadError;
+    return mockSaved.get(key);
+  },
   getMany: async (keys: string[]) => keys.map((key) => mockSaved.get(key)),
   keys: async () => {
     if (mockListError) throw mockListError;
@@ -34,8 +38,15 @@ jest.mock('idb-keyval', () => ({
   del: async (key: string) => {
     mockSaved.delete(key);
   },
+  delMany: async (keys: string[]) => {
+    for (const key of keys) mockSaved.delete(key);
+  },
 }));
 
+const fakeIndexedDb: typeof import('fake-indexeddb') = process
+  .getBuiltinModule('node:module')
+  .createRequire(__filename)('fake-indexeddb');
+const pageIndexedDb = window.indexedDB;
 const pageLocks = navigator.locks;
 const originalPicker = window.showDirectoryPicker;
 const onHeld = jest.fn<void, [Opening]>();
@@ -99,6 +110,7 @@ const button = (name: string | RegExp) => screen.findByRole('button', { name });
 beforeEach(() => {
   mockSaved.clear();
   mockListError = undefined;
+  mockReadError = undefined;
   onHeld.mockClear();
   setWebLocks(createWebLocks());
   store.dispatch(setCurrentRepo(null));
@@ -109,6 +121,7 @@ afterEach(async () => {
   await gitFs.closeStore('picked-folders');
   Reflect.deleteProperty(window, 'fsApi');
   window.showDirectoryPicker = originalPicker;
+  window.indexedDB = pageIndexedDb;
   setWebLocks(pageLocks);
   jest.restoreAllMocks();
 });
@@ -157,6 +170,7 @@ describe('in the browser', () => {
     await user.click(within(dialog).getByText('Cancel'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByText(/^Not found/)).toBeTruthy();
+    expect(screen.queryByText(/Couldn't (open|locate)/)).toBeNull();
     expect(mockSaved.get('courses/one')).toBe(before);
   });
 
@@ -192,6 +206,77 @@ describe('in the browser', () => {
       close();
       await holding;
     });
+  });
+
+  it('says that the tutorial was not made when the browser aborts its storage', async () => {
+    window.indexedDB = new fakeIndexedDb.IDBFactory();
+    const open = window.indexedDB.open.bind(window.indexedDB);
+    jest.spyOn(window.indexedDB, 'open').mockImplementation((...args) => {
+      const request = open(...args);
+      request.addEventListener('upgradeneeded', () =>
+        request.transaction?.abort(),
+      );
+      return request;
+    });
+    const { user } = await show(false);
+    await user.click(await button('Open RapidCMI5 tutorial'));
+    expect(
+      await screen.findByText(/^Couldn't open RapidCMI5 tutorial: The browser/),
+    ).toBeTruthy();
+    expect(await button('Try again to open RapidCMI5 tutorial')).toBeTruthy();
+  });
+
+  it('says that a project was not opened when the read of its shortcut is aborted', async () => {
+    save(new TestFolder('Networks'));
+    const picker = jest.fn();
+    window.showDirectoryPicker = picker;
+    const { user } = await show(false);
+    mockReadError = new DOMException('Aborted', 'AbortError');
+    await user.click(await button('Open Networks'));
+    expect(
+      await screen.findByText(/^Couldn't open Networks: The browser/),
+    ).toBeTruthy();
+    expect(picker).not.toHaveBeenCalled();
+  });
+
+  it('says nothing when the author closes the folder picker', async () => {
+    save(new TestFolder('Networks'));
+    const picker = jest.fn(() =>
+      Promise.reject(new DOMException('No folder was chosen', 'AbortError')),
+    );
+    window.showDirectoryPicker = picker;
+    const { user } = await show(false);
+    await user.click(await button('Open folder'));
+    await waitFor(() => expect(picker).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByText('Opening…')).toBeNull());
+    expect(screen.queryByText(/Couldn't open/)).toBeNull();
+  });
+
+  it('shows why a project failed while a search hides it', async () => {
+    const folder = new TestFolder('Networks');
+    save(folder);
+    save(new TestFolder('Security'), 'two');
+    const { user } = await show(false);
+    let resume: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (resume = resolve));
+    const read = jest.fn((call: string) =>
+      call === 'keys' ? held : undefined,
+    );
+    folder.beforeRead = read;
+    await user.click(await button('Open Networks'));
+    await waitFor(() => expect(read).toHaveBeenCalledWith('keys', ''));
+    const field = screen.getByRole<HTMLInputElement>('textbox', {
+      name: 'Search projects',
+    });
+    await user.type(field, 'security{Enter}');
+    folder.isMissing = true;
+    await act(async () => resume());
+    expect(
+      await screen.findByText("Couldn't open Networks: it was not found", {
+        ignore: '[role="status"]',
+      }),
+    ).toBeTruthy();
+    expect(field.value).toBe('security');
   });
 
   it('says that the list cannot be read, and reads it again', async () => {

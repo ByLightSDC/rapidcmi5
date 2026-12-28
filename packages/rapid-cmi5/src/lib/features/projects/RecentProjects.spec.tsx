@@ -926,10 +926,11 @@ describe('what the browser cannot do', () => {
   });
 });
 
+const notFound: FixtureOptions['onOpen'] = {
+  Networks: { kind: 'failed', error: { reason: 'not-found' } },
+};
+
 describe('what the app leaves out', () => {
-  const notFound: FixtureOptions['onOpen'] = {
-    Networks: { kind: 'failed', error: { reason: 'not-found' } },
-  };
   const desktop = { kind: 'desktop' } as const;
 
   it('shows no Open backup without its action', async () => {
@@ -990,6 +991,31 @@ describe('what the app leaves out', () => {
     expect(screen.queryByText(/can't save projects/)).toBeNull();
   });
 
+  it.each([
+    [true, 'Try the tutorial'],
+    [false, 'No projects yet'],
+  ])(
+    'offers no new project on a first visit that cannot make one, tutorial: %p',
+    async (offerTutorial, text) => {
+      await renderScreen(
+        {},
+        {
+          environment: { ...browser, canPickFolder: false },
+          newProjectNeedsFolder: true,
+          offerTutorial,
+        },
+      );
+      expect(isOff('New project')).toBe(true);
+      expect(screen.queryByText(/start a new|create your first/i)).toBeNull();
+      expect(
+        screen.getByText(text, { ignore: '[role="status"]' }),
+      ).toBeTruthy();
+      await waitFor(() =>
+        expect(screen.getByRole('status').textContent).toBe(text),
+      );
+    },
+  );
+
   it('leaves New project and Clone on when a folder can be picked', async () => {
     await renderScreen(two, { newProjectNeedsFolder: true });
     expect(isOff('New project')).toBe(false);
@@ -1029,8 +1055,14 @@ describe('when an open cannot be stopped', () => {
   /** The sentence on the screen, and not the copy for screen readers. */
   const notice = () =>
     screen.queryByText(stillOpening, { ignore: '[role="status"]' });
-  const held = async (props: Partial<RecentProjectsProps> = {}) => {
-    const view = await renderScreen(two, { whileOpening: 'refuse', ...props });
+  const held = async (
+    props: Partial<RecentProjectsProps> = {},
+    onOpen?: FixtureOptions['onOpen'],
+  ) => {
+    const view = await renderScreen(
+      { ...two, onOpen },
+      { whileOpening: 'refuse', ...props },
+    );
     const { open } = view.host;
     const answer = hold();
     view.host.open = async (...call) => {
@@ -1062,6 +1094,53 @@ describe('when an open cannot be stopped', () => {
     expect(notice()).toBeNull();
     await user.click(button('Open Security'));
     await waitFor(() => expect(host.calls).toContain('open folder:Security'));
+  });
+
+  describe('and fails while a search hides its row', () => {
+    const reason = "Couldn't open Networks: it was not found";
+    const failed = () =>
+      screen.queryByText(reason, { ignore: '[role="status"]' });
+    const failHidden = async (typed = 'security{Enter}') => {
+      const view = await held({}, notFound);
+      await view.user.type(search(), typed);
+      await act(async () => view.release());
+      await waitFor(() => expect(failed()).toBeTruthy());
+      return view;
+    };
+
+    it.each(['security{Enter}', 'nothing like it'])(
+      'names the project and the reason above the results of "%s"',
+      async (typed) => {
+        const { host } = await failHidden(typed);
+        expect(search().value).toBe(typed.replace('{Enter}', ''));
+        expect(document.activeElement).toBe(search());
+        await waitFor(() =>
+          expect(screen.getByRole('status').textContent).toBe(reason),
+        );
+        expect(notice()).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Open Networks' })).toBe(
+          null,
+        );
+        expect(host.calls).toEqual(['open folder:Networks']);
+      },
+    );
+
+    it('leads to the row on request', async () => {
+      const { user } = await failHidden();
+      await user.click(button('Show Networks'));
+      expect(search().value).toBe('');
+      expect(failed()).toBeNull();
+      expect(document.activeElement?.textContent).toMatch(/^Not found/);
+    });
+
+    it('leaves the message to the row once another search shows it', async () => {
+      const { user } = await failHidden();
+      await user.clear(search());
+      expect(failed()).toBeNull();
+      expect(screen.getByText(/^Not found/)).toBeTruthy();
+      await user.type(search(), 'security');
+      expect(failed()).toBeNull();
+    });
   });
 
   it('says nothing when the same project is chosen again', async () => {
