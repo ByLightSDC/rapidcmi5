@@ -1005,6 +1005,64 @@ describe('pulling on desktop', () => {
     });
   });
 
+  it('gives the reason of the remote for a refused push', async () => {
+    await write(slide, savedText);
+    await handler.gitAdd(project, slide);
+    await commit();
+
+    expect(
+      await failureOf(() => handler.pushRepo(project, '', '')),
+    ).toMatchObject({
+      message: 'The remote refused the push: branch is currently checked out',
+    });
+  });
+
+  it.each([
+    [
+      'the reason of a hook',
+      'unpack ok',
+      'Changes to this branch need a review.',
+      'The remote refused the push: Changes to this branch need a review.',
+    ],
+    [
+      'a reason without its credentials',
+      'unpack ok',
+      'See https://ann:hidden@example.com/a?access_token=hidden with Bearer hidden',
+      'The remote refused the push: See https://example.com/a with Bearer [removed]',
+    ],
+    [
+      'no text of a failed unpack',
+      'unpack https://ann:hidden@example.com/a?access_token=hidden Bearer hidden',
+      '',
+      'The remote refused the push.',
+    ],
+  ])('shows %s', async (_name, unpack, reason, message) => {
+    await write(slide, savedText);
+    await handler.gitAdd(project, slide);
+    await commit();
+    const line = (text: string) =>
+      (Buffer.byteLength(text) + 4).toString(16).padStart(4, '0') + text;
+    const report = [unpack, ...(reason ? [`ng refs/heads/work ${reason}`] : [])]
+      .map((text) => line(`${text}\n`))
+      .join('');
+    const answer = Buffer.from(`${line(`\u0001${report}0000`)}0000`);
+    mockRequest = async (request) => {
+      const reply = await serveRemote(request);
+      return request.body
+        ? {
+            ...reply,
+            body: (async function* () {
+              yield new Uint8Array(answer);
+            })(),
+          }
+        : reply;
+    };
+
+    expect(
+      await failureOf(() => handler.pushRepo(project, '', '')),
+    ).toMatchObject({ message });
+  });
+
   describe('making a copy in a new folder', () => {
     const destination = path.join(base, 'localFileSystem', 'copy');
     const clone = () =>

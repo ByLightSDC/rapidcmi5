@@ -1,4 +1,10 @@
 import {
+  readGitFacts,
+  pushBranch,
+  pushRefusal,
+  type PushReceipt,
+} from './projectFacts';
+import {
   errorMessage,
   gitErrorData,
   hasErrorCode,
@@ -340,8 +346,11 @@ export class GitOperations {
         });
       }
     } catch (error) {
-      debugLogError(errorMessage(error));
-      return [];
+      if (hasErrorCode(error, 'NotFoundError') || this.gitFs.isElectron) {
+        const { committed } = await this.gitFacts(r);
+        if (committed.kind === 'known' && committed.value === null) return [];
+      }
+      throw error;
     }
   };
 
@@ -442,6 +451,7 @@ export class GitOperations {
   /**
    * Pulls the branch and returns what happened, also when it did not go ahead.
    * @param replaceFiles Runs the part that changes the project.
+   * @param onFetched Gets the commit that the remote holds once it is fetched.
    */
   gitPull = async (
     r: RepoAccessObject,
@@ -450,6 +460,7 @@ export class GitOperations {
     password: string,
     attemptMerge: boolean,
     replaceFiles = runPull,
+    onFetched?: (commit: string) => void,
   ): Promise<PullOutcome> => {
     const dir = getRepoPath(r);
     const { isElectron } = this.gitFs;
@@ -463,6 +474,7 @@ export class GitOperations {
           }),
         );
     if ('status' in incoming) return incoming;
+    onFetched?.(incoming.commit);
     // The remote may never answer, so saves are refused only from here on. The
     // project is checked in this part, also for what was saved in between.
     return replaceFiles(() =>
@@ -1051,20 +1063,17 @@ export class GitOperations {
     username: string,
     password: string,
     force: boolean,
-  ): Promise<void> => {
+  ): Promise<PushReceipt> => {
     const dir = getRepoPath(r);
     try {
       if (this.gitFs.isElectron) {
-        await window.fsApi
+        return await window.fsApi
           .pushRepo(dir, username, password)
           .catch(reportRefusal);
       } else {
-        await this.gitFs.runGitWork(dir, () =>
-          git.push({
-            fs: this.gitFs.getFs(),
-            gitdir: getGitDirectory(dir, this.gitFs.isElectron),
+        return await this.gitFs.runGitWork(dir, () =>
+          pushBranch(this.pullProject(r), {
             http: this.http,
-            dir,
             force,
             onAuth: () => ({ username, password }),
             cache: this.cache,
@@ -1086,7 +1095,7 @@ export class GitOperations {
 
       if (errorMessage(error, '') === 'Failed to fetch') {
         throw Error(
-          'Push failed because it could not reach the remote URL. Please check that your network connection is stable and that the remote URL is correct.',
+          "Couldn't confirm the push. Check the network connection and the remote URL.",
         );
       }
 
@@ -1098,7 +1107,12 @@ export class GitOperations {
         throw Error(signInRefusedMessages[403]);
       }
 
-      throw error;
+      if (error instanceof git.Errors.GitPushError)
+        throw Error(pushRefusal(error.data.result));
+      if (this.gitFs.isElectron || error instanceof AuthorError) throw error;
+      throw Error(
+        "Couldn't confirm the push. Check the remote before trying again.",
+      );
     }
   };
   gitCheckout = async (r: RepoAccessObject, branch: string): Promise<void> => {
@@ -1158,67 +1172,10 @@ export class GitOperations {
     }
   };
 
-  /**
-   * Whether the open branch waits for its first commit. A history that cannot
-   * be read is empty too, but its branch is there.
-   */
-  isBeforeFirstCommit = async (r: RepoAccessObject): Promise<boolean> => {
-    const branch = await this.getCurrentGitBranch(r);
-    return !!branch && !(await this.getAllGitBranches(r)).includes(branch);
-  };
-
-  // Compares the number of commits for the ref tracking origin branch compared to the ref tracking the local branch
-  async getCommitsToPushCount(r: RepoAccessObject, branch: string) {
-    const dir = getRepoPath(r);
-
-    let remoteRef;
-    try {
-      if (this.gitFs.isElectron) {
-        remoteRef = await window.fsApi.gitResolveRef(dir, branch);
-      } else {
-        remoteRef = await git.resolveRef({
-          fs: this.gitFs.getFs(),
-          gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-          dir,
-          ref: `refs/remotes/origin/${branch}`,
-        });
-      }
-    } catch (err) {
-      if (this.gitFs.isElectron) {
-        return await window.fsApi.gitLog(dir).then((log) => log.length);
-      } else {
-        return await git
-          .log({
-            fs: this.gitFs.getFs(),
-            gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-            dir,
-            ref: branch,
-            cache: this.cache,
-          })
-          .then((log) => log.length);
-      }
-    }
-
-    let localCommits;
-    if (this.gitFs.isElectron) {
-      localCommits = await window.fsApi.gitLog(dir);
-    } else {
-      localCommits = await git.log({
-        fs: this.gitFs.getFs(),
-        gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-        dir,
-        ref: 'HEAD',
-        cache: this.cache,
-      });
-    }
-
-    let count = 0;
-    for (const commit of localCommits) {
-      if (commit.oid === remoteRef) break;
-      count++;
-    }
-
-    return count;
+  gitFacts(r: RepoAccessObject) {
+    return this.gitFs.isElectron
+      ? window.fsApi.gitFacts(getRepoPath(r))
+      : readGitFacts(this.pullProject(r));
   }
 
   async gitStageFile(r: RepoAccessObject, filepath: string): Promise<void> {

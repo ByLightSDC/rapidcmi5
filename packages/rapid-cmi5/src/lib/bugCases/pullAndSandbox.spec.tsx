@@ -13,7 +13,12 @@ import {
   type CourseData,
   parseCourseDataYaml,
 } from '@rapid-cmi5/cmi5-build-common';
-import { commonAppReducer, commonAppTransReducer } from '@rapid-cmi5/ui';
+import { ThemeProvider } from '@mui/material';
+import {
+  commonAppReducer,
+  commonAppTransReducer,
+  lightTheme,
+} from '@rapid-cmi5/ui';
 import { NotificationsProvider } from '@toolpad/core';
 import * as isomorphicGit from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
@@ -41,6 +46,7 @@ import {
 import { pullFailure } from '../services/git/pullMessages';
 import { getRepoPath, GitOperations } from '../services/git/gitOperations';
 import RC5GitEditor from '../design-tools/rapidcmi5_mdx/editors/RC5GitEditor';
+import { NavViewMenu } from '../design-tools/rapidcmi5_mdx/menu/NavViewMenu';
 import RC5VisualEditor from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor';
 import { AuthorError } from '../services/course/authorError';
 import {
@@ -1196,6 +1202,28 @@ describe.each([
 
     expect(readProjectFile(slides[0])).toBe(`${incomingText}${added}`);
     expect(readProjectFile('course/RC5.yaml')).toContain('Remote title');
+  });
+
+  it('checks what is pushed after the course was read again', async () => {
+    commitRemote(slides[0], incomingText);
+    const { gitFacts } = GitOperations.prototype;
+    const shown: unknown[] = [];
+    jest
+      .spyOn(GitOperations.prototype, 'gitFacts')
+      .mockImplementation(function (this: GitOperations, r) {
+        shown.push([openSlide().content, editor().isChangingFiles]);
+        return gitFacts.call(this, r);
+      });
+    const before = Date.now();
+
+    expect(await pull()).toBeNull();
+
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown).toEqual(shown.map(() => [incomingText, false]));
+    const { committed, pushed } = git.readProjectFacts();
+    expect(committed).toMatchObject({ value: remoteGit('rev-parse', 'work') });
+    expect(pushed).toMatchObject({ kind: 'known', value: true });
+    expect(pushed.kind === 'known' && pushed.at).toBeGreaterThanOrEqual(before);
   });
 
   it('leaves the conflicts of a pull alone in a save', async () => {
@@ -2659,6 +2687,285 @@ it('offers the stashed files of a project whose history cannot be read', async (
   expect(git.stashFiles).toEqual([{ name: slide, status: 'modified' }]);
 });
 
+describe('what the Git view says about the remote', () => {
+  const tracking = `${gitdir}/refs/remotes/origin/work`;
+  const credentials = { repoUsername: '', repoPassword: '' };
+  const push = () =>
+    failureOf(() => git.handlePushRepo({ ...credentials, force: false }));
+  const pushButton = () =>
+    screen.getByRole('button', { name: 'Push to Remote' });
+  const emptyRemote = () => {
+    rmSync(remote, { recursive: true });
+    mkdirSync(remote);
+    remoteGit('init', '--bare', '-b', 'work');
+  };
+  const cloneProject = () =>
+    operations.cloneRepo(
+      project.repoName,
+      project.fileSystemType,
+      remoteUrl,
+      'work',
+      '',
+      '',
+      false,
+    );
+
+  /** Opens a project with one commit whose remote is new and empty. */
+  const openNewProject = async () => {
+    emptyRemote();
+    await operations.initGitRepo(project, 'work');
+    await operations.setGitConfig(project, {
+      authorName: author.name,
+      authorEmail: author.email,
+      remoteRepoUrl: remoteUrl,
+    });
+    await commitOwn(slide, ownText);
+    await openProject(
+      <ThemeProvider theme={lightTheme}>
+        <NavViewMenu />
+      </ThemeProvider>,
+    );
+  };
+  const expectNoPushConfirmed = () => {
+    expect(screen.queryByText(/Couldn't check Git status/)).toBeNull();
+    expect(screen.queryByLabelText(/Couldn't check Git status/)).toBeNull();
+    expect(screen.getByText('No push confirmed yet')).toBeTruthy();
+    expect(
+      screen.getByLabelText('Version Control. No push confirmed yet.'),
+    ).toBeTruthy();
+    expect(pushButton()).toHaveProperty('disabled', false);
+    expect(git.readProjectFacts().unpushed).toMatchObject({
+      kind: 'unknown',
+      code: 'noPushConfirmed',
+      reason: 'No push of this branch has been confirmed yet.',
+    });
+  };
+
+  it('says that no push to a new remote is confirmed yet', async () => {
+    await openNewProject();
+
+    expectNoPushConfirmed();
+
+    expect(await push()).toBeNull();
+    expect(remoteGit('rev-parse', 'work')).toBe(await branchTip());
+    expect(git.noPushConfirmed).toBe(false);
+    expect(git.unpushedCommits).toBe(0);
+  });
+
+  it('claims no more than it knows when the reply to the first push is lost', async () => {
+    await openNewProject();
+    Object.defineProperty(globalThis, 'fetch', {
+      value: async (...args: Parameters<typeof serveRemote>) => {
+        const reply = await serveRemote(...args);
+        if (args[1]?.body) throw new TypeError('Failed to fetch');
+        return reply;
+      },
+      configurable: true,
+    });
+
+    expect(await push()).toMatchObject({
+      message: expect.stringContaining("Couldn't confirm the push"),
+    });
+    expect(remoteGit('rev-parse', 'work')).toBe(await branchTip());
+    expectNoPushConfirmed();
+    await run(() => git.handleReadStatus());
+    expectNoPushConfirmed();
+
+    Object.defineProperty(globalThis, 'fetch', {
+      value: serveRemote,
+      configurable: true,
+    });
+    expect(await push()).toBeNull();
+    expect(screen.queryByLabelText(/No push confirmed yet/)).toBeNull();
+    expect(git.noPushConfirmed).toBe(false);
+    expect(git.unpushedCommits).toBe(0);
+  });
+
+  it('gives the reason of the remote for a refused push', async () => {
+    await cloneProject();
+    await commitOwn(slide, ownText);
+    await openProject();
+
+    expect(await push()).toMatchObject({
+      message: 'The remote refused the push: branch is currently checked out',
+    });
+    expect(git.unpushedCommits).toBe(1);
+  });
+
+  it.each([
+    [
+      'the reason of a hook',
+      'unpack ok',
+      'Changes to this branch need a review.',
+      'The remote refused the push: Changes to this branch need a review.',
+    ],
+    [
+      'a reason without its credentials',
+      'unpack ok',
+      'See https://ann:hidden@example.com/a?access_token=hidden with Bearer hidden',
+      'The remote refused the push: See https://example.com/a with Bearer [removed]',
+    ],
+    [
+      'no text of a failed unpack',
+      'unpack https://ann:hidden@example.com/a?access_token=hidden Bearer hidden',
+      '',
+      'The remote refused the push.',
+    ],
+  ])('shows %s', async (_name, unpack, reason, message) => {
+    await cloneProject();
+    await commitOwn(slide, ownText);
+    await openProject();
+    const line = (text: string) =>
+      (Buffer.byteLength(text) + 4).toString(16).padStart(4, '0') + text;
+    const report = [unpack, ...(reason ? [`ng refs/heads/work ${reason}`] : [])]
+      .map((text) => line(`${text}\n`))
+      .join('');
+    const answer = Buffer.from(`${line(`\u0001${report}0000`)}0000`);
+    Object.defineProperty(globalThis, 'fetch', {
+      value: async (...args: Parameters<typeof serveRemote>) => {
+        const reply = await serveRemote(...args);
+        return args[1]?.body
+          ? {
+              ...reply,
+              arrayBuffer: async () => Uint8Array.from(answer).buffer,
+            }
+          : reply;
+      },
+      configurable: true,
+    });
+
+    expect(await push()).toMatchObject({ message });
+  });
+
+  it('allows a push while the remote branch cannot be compared', async () => {
+    remoteGit('config', 'receive.denyCurrentBranch', 'ignore');
+    await cloneProject();
+    await commitOwn(slide, ownText);
+    volume.writeFileSync(tracking, 'broken');
+    await openProject();
+
+    expect(git.checkError).toMatch(/could not be read/);
+    expect(pushButton()).toHaveProperty('disabled', false);
+    expect(await push()).toBeNull();
+    expect(remoteGit('rev-parse', 'work')).toBe(await branchTip());
+    expect(git.unpushedCommits).toBe(0);
+  });
+
+  it('allows the next push after an accepted one could not be noted', async () => {
+    remoteGit('config', 'receive.denyCurrentBranch', 'ignore');
+    await cloneProject();
+    await commitOwn(slide, ownText);
+    await openProject();
+    const { promises } = fs.fs;
+    const { writeFile } = promises;
+    jest
+      .spyOn(promises, 'writeFile')
+      .mockImplementation(async (...args: Parameters<typeof writeFile>) => {
+        if (args[0] === tracking) throw new Error('Write denied');
+        return Reflect.apply(writeFile, promises, args);
+      });
+
+    expect(await push()).toBeNull();
+    expect(remoteGit('rev-parse', 'work')).toBe(await branchTip());
+    expect(pushButton()).toHaveProperty('disabled', true);
+
+    await commitOwn(slide, 'The next text');
+    await run(() => git.handleReadStatus());
+    expect(pushButton()).toHaveProperty('disabled', false);
+  });
+
+  it('does not call the project pushed after a pull from an emptied remote', async () => {
+    await cloneProject();
+    await openProject();
+    emptyRemote();
+
+    expect(await pull()).toBeNull();
+
+    expect(git.readProjectFacts().pushed).toMatchObject({ kind: 'unknown' });
+  });
+
+  it('does not take a pull as contact with a separate push address', async () => {
+    await cloneProject();
+    await openProject();
+    expect(await pull()).toBeNull();
+    expect(git.readProjectFacts().pushed).toMatchObject({ value: true });
+
+    await isomorphicGit.setConfig({
+      ...repo(),
+      path: 'remote.origin.pushurl',
+      value: 'https://fixture.test/review.git',
+    });
+    const expectUnknown = () => {
+      expect(git.readProjectFacts()).toMatchObject({
+        unpushed: { kind: 'unknown' },
+        pushed: { kind: 'unknown' },
+      });
+      expect(screen.queryByText(/Couldn't check Git status/)).toBeNull();
+      expect(pushButton()).toHaveProperty('disabled', false);
+    };
+    await run(() => git.handleReadStatus());
+    expectUnknown();
+    expect(await pull()).toBeNull();
+    expectUnknown();
+  });
+
+  it.each([
+    ['another address', 'https://fixture.test/other.git', null],
+    ['an unclear address', 'https://fixture.test/review.git?to=other', null],
+    ['a user name', 'https://author@fixture.test/review.git', 0],
+  ])(
+    'keeps a push as proof only for its own address: %s',
+    async (_name, value, count) => {
+      const setPushAddress = (address: string) =>
+        isomorphicGit.setConfig({
+          ...repo(),
+          path: 'remote.origin.pushurl',
+          value: address,
+        });
+      remoteGit('config', 'receive.denyCurrentBranch', 'ignore');
+      const before = remoteGit('rev-parse', 'work');
+      await cloneProject();
+      await setPushAddress('https://fixture.test/review.git');
+      await commitOwn(slide, ownText);
+      await openProject();
+      expect(await push()).toBeNull();
+      expect(remoteGit('rev-parse', 'work')).toBe(await branchTip());
+      expect(git.unpushedCommits).toBe(0);
+
+      // The address that a pull reads never got the commit.
+      remoteGit('update-ref', 'refs/heads/work', before);
+      await setPushAddress(value);
+      const expectCount = () => {
+        expect(git.unpushedCommits).toBe(count);
+        expect(git.readProjectFacts().pushed.kind).toBe(
+          count === null ? 'unknown' : 'known',
+        );
+        expect(pushButton()).toHaveProperty('disabled', count === 0);
+      };
+      await run(() => git.handleReadStatus());
+      expectCount();
+      expect(await pull()).toBeNull();
+      expectCount();
+    },
+  );
+
+  it('keeps the time of a fetch whose commits were not taken over', async () => {
+    await cloneProject();
+    await commitOwn(slide, ownText);
+    await openProject();
+    commitRemote('remote.md', 'remote');
+    const before = Date.now();
+
+    expect(await pull()).toMatchObject({
+      message: expect.stringContaining('nothing was pulled'),
+    });
+
+    const { pushed } = git.readProjectFacts();
+    expect(pushed).toMatchObject({ kind: 'known', value: false });
+    expect(pushed.kind === 'known' && pushed.at).toBeGreaterThanOrEqual(before);
+  });
+});
+
 it('keeps a folder in the way of the sandbox and names it', async () => {
   jest.spyOn(BrowserStore, 'open').mockResolvedValue(projectsOn(() => fs.fs));
   volume.mkdirSync('/inBrowser/Sandbox');
@@ -2738,7 +3045,9 @@ describe('a new sandbox', () => {
     const commits = await operations.gitCommits(sandbox);
     expect(commits).toHaveLength(1);
     expect(commits[0].commit.parent).toEqual([]);
-    expect(await operations.getCommitsToPushCount(sandbox, 'main')).toBe(1);
+    expect((await operations.gitFacts(sandbox)).unpushed).toMatchObject({
+      value: 1,
+    });
   });
 
   it('makes the first commit under the name that the author fills in', async () => {

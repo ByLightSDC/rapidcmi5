@@ -44,6 +44,10 @@ const renderForm = (
   store: ComponentProps<typeof Provider>['store'],
   discardLessonChanges: () => Promise<void>,
   actions: {
+    currentGitConfig?: { remoteRepoUrl: string };
+    isRepoConnectedToRemote?: boolean;
+    handleCommit?: jest.Mock;
+    handlePushRepo?: jest.Mock;
     handleStageAll?: jest.Mock;
     saveCourseFile?: jest.Mock;
     getUnsavedPartMessage?: () => string | undefined;
@@ -57,6 +61,7 @@ const renderForm = (
     </GitContext.Provider>
   ),
   notify?: MessageType,
+  options: { shouldAutoCommit?: boolean; shouldAutoPush?: boolean } = {},
 ) => {
   const handleCloseModal = jest.fn();
   const handleModalAction = jest.fn();
@@ -76,7 +81,9 @@ const renderForm = (
             }
           >
             <SaveCourseForm
-              defaultData={{ commit: { commitMessage: 'message' } } as never}
+              defaultData={
+                { commit: { commitMessage: 'message' }, ...options } as never
+              }
               modalObj={
                 { type: saveCourseFileModalId, meta: { notify } } as never
               }
@@ -319,6 +326,105 @@ it.each([
             severity: 'success',
           },
     );
+  },
+);
+
+it.each([
+  [true, true, 'Files Saved, Committed & Pushed to Remote'],
+  [true, false, 'Files Saved & Committed Locally'],
+  [
+    false,
+    true,
+    'Files Saved Locally. Only earlier commits were pushed. These edits are not committed',
+  ],
+])(
+  'names the steps and the unsaved field in one notice (commit %s, push %s)',
+  async (shouldAutoCommit, shouldAutoPush, steps) => {
+    mockToast.mockClear();
+    const handleCommit = jest.fn().mockResolvedValue(undefined);
+    const handlePushRepo = jest.fn().mockResolvedValue(undefined);
+    const { handleModalAction } = renderForm(
+      createStore(),
+      jest.fn(),
+      {
+        currentGitConfig: { remoteRepoUrl: 'https://example.com/course.git' },
+        isRepoConnectedToRemote: true,
+        handleCommit,
+        handlePushRepo,
+        handleStageAll: jest.fn().mockResolvedValue(undefined),
+        saveCourseFile: jest.fn().mockResolvedValue([]),
+        hasUnsavedField: () => true,
+      },
+      undefined,
+      MessageType.navigate,
+      { shouldAutoCommit, shouldAutoPush },
+    );
+
+    await save();
+
+    expect(handleCommit).toHaveBeenCalledTimes(Number(shouldAutoCommit));
+    expect(handlePushRepo).toHaveBeenCalledTimes(Number(shouldAutoPush));
+    expect(mockToast.mock.calls).toEqual([
+      [
+        {
+          message: `${steps}. A field on the slide has a change that is not saved.`,
+          severity: 'warning',
+        },
+      ],
+    ]);
+    expect(handleModalAction).toHaveBeenCalledWith(
+      saveCourseFileModalId,
+      2,
+      expect.anything(),
+      true,
+    );
+  },
+);
+
+it.each([
+  ['the commit', true, false, true],
+  ['the commit and the push', true, true, true],
+  ['only the commit before a push', true, false, false],
+])(
+  'tells once that the Git status was not read after %s',
+  async (_name, isUnreadAfterCommit, isUnreadAfterPush, isWarning) => {
+    mockToast.mockClear();
+    const step = (isUnread: boolean) =>
+      jest.fn(async (_request: unknown, onStatusUnread?: () => void) => {
+        if (isUnread) onStatusUnread?.();
+      });
+    const shouldAutoPush = isUnreadAfterPush || !isWarning;
+    renderForm(
+      createStore(),
+      jest.fn(),
+      {
+        currentGitConfig: { remoteRepoUrl: 'https://example.com/course.git' },
+        isRepoConnectedToRemote: true,
+        handleCommit: step(isUnreadAfterCommit),
+        handlePushRepo: step(isUnreadAfterPush),
+        handleStageAll: jest.fn().mockResolvedValue(undefined),
+        saveCourseFile: jest.fn().mockResolvedValue([]),
+      },
+      undefined,
+      undefined,
+      { shouldAutoCommit: true, shouldAutoPush },
+    );
+
+    await save();
+
+    const steps = shouldAutoPush
+      ? 'Files Saved, Committed & Pushed to Remote'
+      : 'Files Saved & Committed Locally';
+    expect(mockToast.mock.calls).toEqual([
+      [
+        isWarning
+          ? {
+              message: `${steps}. Couldn't check the Git status. Read Status Again in Source Control.`,
+              severity: 'warning',
+            }
+          : { message: steps, severity: 'success' },
+      ],
+    ]);
   },
 );
 
