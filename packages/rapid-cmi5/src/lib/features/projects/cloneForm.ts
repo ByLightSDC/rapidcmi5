@@ -1,5 +1,8 @@
-import { EMAIL_BASE } from '@rapid-cmi5/ui';
-import { NewProjectPlace, optionalNameProblem } from './newProjectForm';
+import {
+  emailProblem,
+  NewProjectPlace,
+  optionalNameProblem,
+} from './newProjectForm';
 import { safeText } from './projectLocation';
 import { projectFolderName, projectNameProblem } from './projectName';
 import { branchProblem, checkRemoteUrl, serverOf } from './remoteUrl';
@@ -152,12 +155,6 @@ function urlProblem(url: string): string | undefined {
   if (!url.trim()) return 'Enter the URL of the repository.';
   const check = checkRemoteUrl(url);
   return 'problem' in check ? check.problem : undefined;
-}
-
-function emailProblem(email: string): string | undefined {
-  return !email || EMAIL_BASE.regex.test(email)
-    ? undefined
-    : 'Enter an email address such as name@example.com.';
 }
 
 /** Returns every message the form has to show for these values. */
