@@ -11,7 +11,7 @@ export const gitRefusals = {
   indexBusy:
     'Git could not update its list of changes. Another program may have it open. Close it there and try again.',
   indexDamaged:
-    'Git cannot read its list of staged files, so the list was left as it was. Your files are as you saved them, and you can still open them in Course Files.',
+    'Git cannot read its list of staged files, so the list was left as it was. Your files are as you saved them, and you can still open them in Project Files.',
 } as const;
 
 export type GitRefusal = keyof typeof gitRefusals;

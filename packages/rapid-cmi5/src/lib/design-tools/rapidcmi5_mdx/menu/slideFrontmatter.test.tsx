@@ -326,7 +326,7 @@ describe('a slide with invalid frontmatter', () => {
     ['Publish', 0, () => click('publish course')],
     ['another course', 0, () => clickText('Open beta')],
     ['All Projects', 0, () => clickText('Go to Repo Selector')],
-    ['Course Files', 0, () => clickText('Go to Code Editor')],
+    ['Project Files', 0, () => clickText('Go to Code Editor')],
     ['Git', 0, () => clickText('Go to Git Editor')],
     ['deleting another slide', 1, () => clickTree('Delete Slide')],
     [

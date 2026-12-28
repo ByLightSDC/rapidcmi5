@@ -81,7 +81,7 @@ export const runFilesChange = <T>(work: () => Promise<T>) =>
   replaceFiles(work, filesChangingMessage);
 
 /**
- * Stores an upload or a change made in Course Files, which can run beside a
+ * Stores an upload or a change made in Project Files, which can run beside a
  * save but not while an action replaces files of the project.
  */
 export const runUpload = async <T>(work: () => Promise<T>): Promise<T> => {
