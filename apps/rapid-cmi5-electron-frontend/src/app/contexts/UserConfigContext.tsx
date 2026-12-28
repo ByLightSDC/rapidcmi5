@@ -11,6 +11,7 @@ import { detectIsElectron } from '../utils/appType';
 import {
   checkGitAccount,
   serverOf,
+  signInAddresses,
   type GitAccount,
   type GitUserConfig,
   type SavedGitAccounts,
@@ -199,8 +200,11 @@ export default function UserConfig({ children }: UserConfigProps) {
           case 'ssoConfig': {
             if (!isElectron) return () => undefined;
             const signIn = await window.userSettingsApi.getSSOConfig();
-            // Settings of an earlier version can lack a field that came later.
-            return () => setSsoConfigState({ ...noSignIn, ...signIn });
+            // Settings of an earlier version can lack a field that came later,
+            // and hold null for an address that was never set.
+            const next: SSOConfig = { ...noSignIn, ...signIn };
+            for (const name of signInAddresses) next[name] ??= '';
+            return () => setSsoConfigState(next);
           }
           case 'certs': {
             if (!isElectron) return () => undefined;

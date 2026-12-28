@@ -101,6 +101,10 @@ export function checkSignInSettings(
   saved: SSOConfig | null,
 ): Checked<SSOConfig> {
   const fields = fieldsOf(value);
+  // An earlier version could store null for an address that was never set.
+  for (const name of signInAddresses) {
+    if (fields[name] === null) fields[name] = '';
+  }
   const isOn = fields['ssoEnabled'] === true;
   const text = (field: keyof SSOConfig) =>
     (isOn ? neededTextProblem : textProblem)(fields[field], nameLimit);

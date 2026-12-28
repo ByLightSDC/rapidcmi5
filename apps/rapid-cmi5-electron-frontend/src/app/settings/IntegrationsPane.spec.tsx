@@ -865,6 +865,22 @@ describe('the desktop sign-in', () => {
     expect(data.signIn).toEqual({ ...settings, keycloakRealm: 'other' });
   });
 
+  it.each(['stored', 'imported'])(
+    'reads null in %s settings as no address',
+    async (from) => {
+      const { data } = createDesktop();
+      const old = { ...settings, quizBankApiUrl: null };
+      data.signIn = from === 'stored' ? JSON.parse(JSON.stringify(old)) : null;
+      await start();
+      if (from === 'imported') await importFile(JSON.stringify(old));
+      enter('Realm', 'other');
+      await press('Apply settings');
+      if (from === 'imported') await press('Use addresses');
+      await settingsGone();
+      expect(data.signIn).toEqual({ ...settings, keycloakRealm: 'other' });
+    },
+  );
+
   it('takes a file without a scope and asks for the profile then', async () => {
     const { data } = createDesktop();
     await start();
