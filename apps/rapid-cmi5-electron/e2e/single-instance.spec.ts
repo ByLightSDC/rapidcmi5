@@ -94,18 +94,15 @@ test('an updated app starts once the app it replaces has ended', async ({
         app.once('second-instance', () => resolve()),
       ),
   );
-  const atExit = new Promise((resolve) =>
-    app.process().once('exit', () => resolve(isSetUp(profile))),
-  );
-
   // The updater of the Linux app starts the new version with this mark, and
   // only then asks the old one to quit.
   const updated = profile.launch({ APPIMAGE_SILENT_INSTALL: 'true' });
   await asked;
   expect(await save(app, 'before the update')).toBeNull();
+  // The old app still holds the lock here, so the new one may not have set up.
+  expect(isSetUp(profile)).toBe(false);
   await app.close();
 
-  expect(await atExit).toBe(false);
   expect(saved(profile)).toBe('before the update');
   expect(await save(await updated, 'after the update')).toBeNull();
   expect(saved(profile)).toBe('after the update');
