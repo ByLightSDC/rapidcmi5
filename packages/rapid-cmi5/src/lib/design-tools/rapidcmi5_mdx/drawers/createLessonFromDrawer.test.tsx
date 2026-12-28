@@ -13,6 +13,7 @@ import { createFsFromVolume, Volume } from 'memfs';
 import { Provider } from 'react-redux';
 
 import courseBuilder, {
+  closeCourse,
   updateBlockIndex,
   updateCourseAuData,
   updateCourseData,
@@ -22,6 +23,7 @@ import repoManager, {
   setCurrentRepo,
 } from '../../../state/store/repoManagerReducer';
 import { GitContextProvider } from '../../../state/session/GitContext';
+import { courseConflictsMessage } from '../../../services/course/messages';
 import { runExclusiveSave } from '../../../services/course/exclusiveSave';
 import { GitOperations } from '../../../services/git/gitOperations';
 import { createNewFsInstance } from '../../../services/storage/gitFsInstance';
@@ -224,6 +226,21 @@ it('does not create a lesson while the course is being saved', async () => {
   await saving;
   await submit();
   await waitFor(() => expect(blocks()[1].aus).toHaveLength(2));
+});
+
+it('says why it creates no lesson while the course is closed', async () => {
+  const reason = courseConflictsMessage('course');
+  act(() => {
+    store.dispatch(closeCourse(reason));
+  });
+
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('create-lesson'));
+  });
+
+  // The drawer shows the reason too, so one of the two is the answer.
+  expect(await screen.findAllByText(reason)).toHaveLength(2);
+  expect(screen.queryByRole('textbox', { name: /Lesson Name/ })).toBeNull();
 });
 
 it('keeps the typed name when the lessons of the course change', async () => {

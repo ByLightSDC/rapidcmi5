@@ -22,7 +22,13 @@ type Bundle = typeof Editor &
   > &
   Pick<typeof React, 'act' | 'createRef'> &
   Pick<typeof ReactDom, 'createRoot'> &
-  Pick<typeof Ui, 'captureFields' | 'getFieldDrafts' | 'takeFieldDrafts'> & {
+  Pick<
+    typeof Ui,
+    | 'captureFields'
+    | 'flushPendingFields'
+    | 'getFieldDrafts'
+    | 'takeFieldDrafts'
+  > & {
     FootnoteReferenceNode: new (
       mdastNode: FootnoteReference,
       label: string,
@@ -52,7 +58,7 @@ function loadEditor(): Bundle {
         export { $createParagraphNode, $createTextNode, $getRoot, $isElementNode, $isTextNode, getNearestEditorFromDOMNode, REDO_COMMAND, UNDO_COMMAND } from 'lexical';
         export { act, createRef } from 'react';
         export { createRoot } from 'react-dom/client';
-        export { captureFields, getFieldDrafts, takeFieldDrafts } from '@rapid-cmi5/ui';
+        export { captureFields, flushPendingFields, getFieldDrafts, takeFieldDrafts } from '@rapid-cmi5/ui';
 
         const directiveDescriptors = [
           ActivityDirectiveDescriptor,
@@ -616,6 +622,83 @@ describe('a form after Undo and Redo', () => {
       await press('UNDO_COMMAND');
       expect(field('field-passingScore')).toBe('80');
       expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+    },
+  );
+
+  /** Writes waiting text as Save Files and a switch of view do. */
+  const flush = async () => {
+    let markdown: string | undefined;
+    await editor.act(async () => {
+      editor.flushPendingFields(slideEditor());
+      markdown = ref.current?.getMarkdown();
+    });
+    await wait(20);
+    return markdown;
+  };
+
+  it.each([
+    ['at the top of the slide', (text: string) => text],
+    ['in a tab', tabs],
+  ])('stays undone when a save writes a quiz %s at once', async (_, place) => {
+    await open(place(activity('quiz', questions('Is it deep?'))));
+    // Undo in a tab belongs to the editor of the tab.
+    const undo = async () => {
+      const owner = editor.getNearestEditorFromDOMNode(
+        screen.getByTestId('field-title').closest('[contenteditable=true]'),
+      );
+      await editor.act(async () => {
+        owner?.dispatchCommand(editor.UNDO_COMMAND, undefined);
+      });
+      await wait(20);
+    };
+    await type('field-title', 'Mountain');
+    expect(await flush()).toMatch(/"title": ?"Mountain"/);
+    await undo();
+    expect(field('field-title')).toBe('Lake');
+    expect(await flush()).toMatch(/"title": ?"Lake"/);
+
+    // The text typed last is written, and the undone title stays away.
+    await type('field-passingScore', '70');
+    const saved = await flush();
+    expect(saved).toMatch(/"passingScore": ?70/);
+    expect(saved).toMatch(/"title": ?"Lake"/);
+    await wait(600);
+    expect(ref.current?.getMarkdown()).toBe(saved);
+    expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+  });
+
+  it('keeps Redo possible when a save follows Undo', async () => {
+    await open(activity('quiz', questions('Is it deep?')));
+    await type('field-title', 'Mountain');
+    await press('UNDO_COMMAND');
+    expect(await flush()).toMatch(/"title": ?"Lake"/);
+    await press('REDO_COMMAND');
+    expect(field('field-title')).toBe('Mountain');
+    expect(await flush()).toMatch(/"title": ?"Mountain"/);
+  });
+
+  it.each([
+    [0, 'left open'],
+    [600, 'left open'],
+    [0, 'opened again'],
+    [600, 'opened again'],
+  ])(
+    'replaces a refused score that a save tried after %s ms in a form %s',
+    async (ms, form) => {
+      await open(quiz);
+      const before = ref.current?.getMarkdown();
+      await type('field-passingScore', '101');
+      await wait(ms);
+      expect(await flush()).toMatch(/"passingScore": ?80/);
+      expect(editor.getFieldDrafts(slideEditor())).toHaveLength(1);
+      if (form === 'opened again') await reopen.Preview();
+      await press('UNDO_COMMAND');
+      expect(field('field-passingScore')).toBe('80');
+      expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+      await flush();
+      await capture();
+      await press('UNDO_COMMAND');
+      expect(ref.current?.getMarkdown()).toBe(before);
     },
   );
 

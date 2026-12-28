@@ -1,7 +1,13 @@
 import { expect, Page, test } from '@playwright/test';
 import { readProjectFile } from './support/project';
 import { block, field, openBlock, stored } from './support/quiz';
-import { richText, save, slidePath, typeAfter } from './support/slides';
+import {
+  richText,
+  save,
+  saveButton,
+  slidePath,
+  typeAfter,
+} from './support/slides';
 
 const question = (text: string) => ({
   title: text,
@@ -155,6 +161,43 @@ test('Undo right after typing takes back only the typed text', async ({
   await expect(field(page, 'title')).toHaveValue('Rivers and seas');
   expect((await savedBlock(page)).content.title).toBe('Rivers and seas');
 });
+
+for (const way of ['Save Files', 'a switch to Markdown'] as const) {
+  test(`an undone title stays away when ${way} follows the next edit at once`, async ({
+    page,
+  }) => {
+    await openBlock(page, block('quiz', quiz));
+    // Save Files turns on a moment after the first edit of the slide.
+    await typeAfter(page, 'Intro', '!');
+    await expect(saveButton(page)).toBeEnabled();
+    // No timer of the form runs, so only the save or the switch can write.
+    await page.clock.install();
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
+    const leave = async () => {
+      if (way === 'Save Files') {
+        await saveButton(page).click();
+        await page.clock.resume();
+        const dialog = page.getByRole('dialog');
+        await dialog.getByRole('checkbox').uncheck();
+        await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+        await expect(dialog).toBeHidden();
+        return (await readProjectFile(page, slidePath(1))) ?? '';
+      }
+      await page.getByRole('button', { name: 'Edit Markdown' }).click();
+      await page.clock.resume();
+      return page.locator('.cm-content').innerText();
+    };
+    await field(page, 'title').press('End');
+    await page.keyboard.type(' and seas');
+    await undo(page);
+    await expect(field(page, 'title')).toHaveValue('Lakes');
+    await field(page, 'passingScore').fill('70');
+    const text = await leave();
+    expect(text).toContain('"passingScore": 70');
+    expect(text).toContain('"title": "Lakes"');
+    expect(text).not.toContain('and seas');
+  });
+}
 
 test('typing after Undo at once keeps every letter', async ({ page }) => {
   await openBlock(page, block('quiz', quiz));

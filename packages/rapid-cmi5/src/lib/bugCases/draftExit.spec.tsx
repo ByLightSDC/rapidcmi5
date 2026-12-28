@@ -23,8 +23,11 @@ import type * as GitOps from '../services/git/gitOperations';
 import type * as CourseOps from '../services/course/useCourseOperationsUtils';
 import type * as Lessons from '../state/course/RC5Context';
 import type * as CourseHooks from '../state/course/useCourseData';
+import type * as Navigation from '../design-tools/rapidcmi5_mdx/menu/NavViewMenu';
 import type * as Drawer from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer';
 import type * as Assets from '../state/course/LessonAssetsContext';
+import type * as Unsaved from '../services/storage/unsavedText';
+import type * as Lexical from 'lexical';
 
 type Bundle = Pick<typeof React, 'act' | 'createElement' | 'useContext'> &
   Pick<typeof ReactDom, 'createRoot'> &
@@ -33,7 +36,11 @@ type Bundle = Pick<typeof React, 'act' | 'createElement' | 'useContext'> &
   Pick<typeof Mui, 'createTheme' | 'ThemeProvider'> &
   Pick<
     typeof Ui,
-    'ApiProviders' | 'commonAppReducer' | 'commonAppTransReducer'
+    | 'ApiProviders'
+    | 'AppNotificationsProvider'
+    | 'commonAppReducer'
+    | 'commonAppTransReducer'
+    | 'TableNode'
   > &
   Pick<typeof CourseBuilder, 'changeViewMode' | 'navigateSlide'> &
   Pick<typeof RepoManager, 'selectCourse' | 'setCurrentRepo'> &
@@ -45,7 +52,17 @@ type Bundle = Pick<typeof React, 'act' | 'createElement' | 'useContext'> &
   Pick<typeof CourseOps, 'createNewCourseInFs'> &
   Pick<typeof Lessons, 'RC5Context' | 'RC5ContextProvider'> &
   Pick<typeof CourseHooks, 'useCourseData'> &
+  Pick<typeof Navigation, 'NavViewMenu'> &
   Pick<typeof Drawer, 'LessonDrawer'> &
+  Pick<typeof Unsaved, 'hasUnsavedText'> &
+  Pick<
+    typeof Lexical,
+    | '$createParagraphNode'
+    | '$createTextNode'
+    | '$getRoot'
+    | '$isElementNode'
+    | 'getNearestEditorFromDOMNode'
+  > &
   Pick<typeof Assets, 'CurrentLessonAssetsContextProvider'> & {
     courseBuilder: typeof CourseBuilder.default;
     repoManager: typeof RepoManager.default;
@@ -59,7 +76,7 @@ const entry = `
   export { Provider } from 'react-redux';
   export { configureStore } from '@reduxjs/toolkit';
   export { createTheme, ThemeProvider } from '@mui/material';
-  export { ApiProviders, commonAppReducer, commonAppTransReducer } from '@rapid-cmi5/ui';
+  export { ApiProviders, AppNotificationsProvider, commonAppReducer, commonAppTransReducer, TableNode } from '@rapid-cmi5/ui';
   export { default as courseBuilder, changeViewMode, navigateSlide } from '../state/store/courseBuilderReducer';
   export { default as repoManager, selectCourse, setCurrentRepo } from '../state/store/repoManagerReducer';
   export { fsType } from '../services/storage/repository';
@@ -71,9 +88,12 @@ const entry = `
   export { RC5Context, RC5ContextProvider } from '../state/course/RC5Context';
   export { useCourseData } from '../state/course/useCourseData';
   export { default as RC5VisualEditor } from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor';
+  export { NavViewMenu } from '../design-tools/rapidcmi5_mdx/menu/NavViewMenu';
   export { LessonDrawer } from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer';
   export { default as RC5Modals } from '../app/RC5Modals';
   export { CurrentLessonAssetsContextProvider } from '../state/course/LessonAssetsContext';
+  export { hasUnsavedText } from '../services/storage/unsavedText';
+  export { $createParagraphNode, $createTextNode, $getRoot, $isElementNode, getNearestEditorFromDOMNode } from 'lexical';
 `;
 
 let app: Bundle;
@@ -137,22 +157,26 @@ const formsSlide = [
 /** Writes a course with three slides in its first lesson and one more lesson. */
 async function writeCourse(
   fsInstance: ReturnType<typeof FsInstance.createNewFsInstance>,
+  content: string,
+  anotherCourse: boolean,
 ) {
   const r = { ...repo, fileSystemType: app.fsType.inBrowser };
-  await new app.GitOperations(fsInstance).initGitRepo(r);
-  await app.createNewCourseInFs({
-    r,
-    fsInstance,
-    courseTitle: 'alpha',
-    coursePath: 'alpha',
-    courseAu: 'intro',
-    courseDescription: 'alpha',
-    courseId: 'https://example.com/alpha',
-    baseSlideTitle: 'Start',
-    baseSlideContent: 'Start text',
-  });
+  await new app.GitOperations(fsInstance).initGitRepo(r, 'work');
+  for (const name of anotherCourse ? ['alpha', 'beta'] : ['alpha']) {
+    await app.createNewCourseInFs({
+      r,
+      fsInstance,
+      courseTitle: name,
+      coursePath: name,
+      courseAu: 'intro',
+      courseDescription: name,
+      courseId: 'https://example.com/' + name,
+      baseSlideTitle: 'Start',
+      baseSlideContent: 'Start text',
+    });
+  }
   const files: [string, string][] = [
-    [formsPath, formsSlide],
+    [formsPath, content],
     ['alpha/intro/end.md', 'End text'],
     ['alpha/second/other.md', 'Other text'],
   ];
@@ -345,12 +369,12 @@ async function saveFiles() {
   await run(() => lessons.saveCourseFile());
 }
 
-/** Opens the course on the forms slide with the rows of the quiz shown. */
-async function openFormsSlide() {
+/** Opens the middle slide with the given content. */
+async function openSlideWith(content: string, anotherCourse = false) {
   Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
   fsInstance = app.createNewFsInstance(false);
   fsInstance.fs = createFsFromVolume(new Volume());
-  await writeCourse(fsInstance);
+  await writeCourse(fsInstance, content, anotherCourse);
   store = createStore();
   store.dispatch(app.changeViewMode(app.ViewModeEnum.Designer));
   store.dispatch(app.setCurrentRepo(repo.repoName));
@@ -373,6 +397,7 @@ async function openFormsSlide() {
       null,
       h(Probe),
       h(app.RC5Modals),
+      h(app.NavViewMenu),
       h(app.LessonDrawer),
       h(
         GitLoaded,
@@ -384,7 +409,10 @@ async function openFormsSlide() {
   const page = h(
     app.ThemeProvider,
     { theme },
-    h(app.ApiProviders, { isElectron: false, children: editorTree }),
+    h(app.ApiProviders, {
+      isElectron: false,
+      children: h(app.AppNotificationsProvider, null, editorTree),
+    }),
   );
   await run(() => reactRoot.render(h(app.Provider, { store, children: page })));
   // Opening a project reads its course twice, and the file tree is filled
@@ -396,9 +424,14 @@ async function openFormsSlide() {
     find('[aria-label="Next Slide"]');
   });
   await clickLabel('Next Slide');
+  await waitUntil(() => expect(editor().currentSlideIndex).toBe(1));
+}
+
+/** Opens the forms slide with the rows of the quiz shown. */
+async function openFormsSlide(anotherCourse = false) {
+  await openSlideWith(formsSlide, anotherCourse);
   await waitUntil(() => find('[name="title"]'));
   await waitUntil(() => {
-    expect(editor().currentSlideIndex).toBe(1);
     find(`[name="${option(2)}"]`);
     find('[name="files[1].name"]');
     find('[aria-label="Select Team Exercise"]');
@@ -407,6 +440,7 @@ async function openFormsSlide() {
 
 afterEach(async () => {
   jest.useRealTimers();
+  jest.restoreAllMocks();
   await run(() => reactRoot.unmount());
   container.remove();
 });
@@ -450,21 +484,10 @@ async function leaveByNext(form: Form, delay: number) {
 }
 
 // The quiz saves a removed option at once, the downloads after 1,000 ms.
-describe('a download row removed 999 ms before Next Slide', () => {
-  let result: string[];
-  beforeEach(async () => {
-    result = await leaveByNext('download', 999);
-  }, 30_000);
-
-  // Going on to the next slide before the form saves brings the removed row back.
-  it.failing('stays removed in the saved slide', () => {
-    expect(result).toEqual(saved.download.expected);
-  });
-});
-
 describe.each([
   ['quiz', 0],
   ['quiz', 499],
+  ['download', 999],
   ['quiz', 999],
   ['download', 1000],
 ] as [Form, number][])(
@@ -488,8 +511,7 @@ describe('a deployment type chosen right before Next Slide', () => {
     result = await leaveByNext('scenario', 499);
   }, 30_000);
 
-  // Going on to the next slide before the scenario saves loses the chosen type.
-  it.failing('is in the saved slide', () => {
+  it('is in the saved slide', () => {
     expect(result).toEqual(saved.scenario.expected);
   });
 });
@@ -580,8 +602,7 @@ describe.each<Leave>([
     result = await leaveWithDownloadEdit(leave, hasLeft);
   }, 30_000);
 
-  // Leaving or saving this soon after removing a download brings it back in the saved slide.
-  it.failing('stays removed in the saved slide', () => {
+  it('stays removed in the saved slide', () => {
     expect(result).toEqual(saved.download.expected);
   });
 });
@@ -621,5 +642,337 @@ describe('the text of the editor while the next slide opens', () => {
     });
     expect(textWhileOpening).toBeUndefined();
     await waitUntil(() => expect(lessons.getMarkdownData()).toBe('End text'));
+  }, 30_000);
+});
+
+it.each(['All Projects', 'another course'])(
+  'asks to save before opening %s when the only edit is a removal',
+  async (target) => {
+    await openFormsSlide(target === 'another course');
+    expect(find('[aria-label="Save Files"]')).toHaveProperty('disabled', true);
+    startFakeClock();
+    await edits.download.remove();
+    edits.download.removed();
+    if (target === 'All Projects') {
+      await clickLabel('repo-selection-button');
+    } else {
+      await run(() => fireEvent.mouseDown(find('#courses')));
+      const option = Array.from(
+        document.querySelectorAll('[role="option"]'),
+      ).find((item) => item.textContent === 'beta');
+      if (!option) throw new Error('The other course is missing.');
+      await run(() => fireEvent.click(option));
+    }
+    expect(store.getState().commonApp.modal.meta?.title).toBe(
+      'Save Changes First?',
+    );
+    await saveFiles();
+    expect(await savedFiles()).toEqual(saved.download.expected);
+  },
+  30_000,
+);
+
+it.each([
+  ['ctf', { ...quiz, questions: [] }, 'title'],
+  ['codeRunner', { title: 'Run', moveOnCriteria: 'completed' }, 'title'],
+  ['consoles', { name: 'Lab', moveOnCriteria: 'completed' }, 'name'],
+] as const)(
+  'keeps a change to %s just before Next Slide',
+  async (name, data, field) => {
+    await openSlideWith(block(name, data));
+    const input = `[name="${field}"]`;
+    await waitUntil(() => find(input));
+    startFakeClock();
+    await run(() =>
+      fireEvent.change(find(input), { target: { value: 'New name' } }),
+    );
+    expect(find(input)).toHaveProperty('value', 'New name');
+    expect(lessons.getMarkdownData()).not.toContain('New name');
+    await clickLabel('Next Slide');
+    await wait(2000);
+    jest.useRealTimers();
+    await waitUntil(openSlide(0, 2));
+    await saveFiles();
+    expect((await savedBlock(name))[field]).toBe('New name');
+  },
+  30_000,
+);
+
+it('warns and keeps the removal on screen if the slide cannot be written', async () => {
+  await openSlideWith(
+    block('download', downloads) + '\n\n| Bay |\n| --- |\n| Lake |',
+  );
+  await waitUntil(() => find('[name="files[1].name"]'));
+  startFakeClock();
+  await edits.download.remove();
+  edits.download.removed();
+  jest.spyOn(app.TableNode.prototype, 'getMdastNode').mockImplementation(() => {
+    throw new Error('The table cannot be written.');
+  });
+  await clickLabel('Next Slide');
+  expect(store.getState().commonApp.modal.meta?.title).toBe(
+    'Changes Not Saved',
+  );
+  openSlide(0, 1)();
+  edits.download.removed();
+  expect(await savedFiles()).toEqual(['Worksheet', 'Answers']);
+}, 30_000);
+
+/** The editor of the element that the selector finds. */
+function lexicalOf(selector: string) {
+  const lexical = app.getNearestEditorFromDOMNode(find(selector));
+  if (!lexical) throw new Error(`No editor holds ${selector}`);
+  return lexical;
+}
+
+/** Counts how often a change was written into the slide since the call. */
+function countWrites() {
+  let writes = 0;
+  lexicalOf('[contenteditable=true]').registerUpdateListener(({ tags }) => {
+    if (tags.has('history-push')) writes += 1;
+  });
+  return () => writes;
+}
+
+/** Types into a nested editor and leaves the focus in it. */
+const typeIn = (label: string, text: string, isNewParagraph = false) =>
+  run(() =>
+    lexicalOf(`[aria-label="${label}"]`).update(
+      () => {
+        let target = app.$getRoot().getLastChild();
+        if (isNewParagraph) {
+          target = app.$createParagraphNode();
+          app.$getRoot().append(target);
+        }
+        if (!app.$isElementNode(target)) throw new Error('Missing paragraph');
+        target.append(app.$createTextNode(text));
+      },
+      { discrete: true },
+    ),
+  );
+
+const inTab = (content: string) =>
+  `:::::tabs\n::::tabContent{title="Visit"}\nInside\n\n${content}\n::::\n:::::`;
+const quote = '::::quotes\n:::quoteContent{author="Alex"}\nLake\n:::\n::::';
+
+/** Renames a download and waits for its form, so that the course is unsaved. */
+async function renameDownload() {
+  await run(() =>
+    fireEvent.change(find('[name="files[0].name"]'), {
+      target: { value: 'Workbook' },
+    }),
+  );
+  await waitUntil(() =>
+    expect(find('[aria-label="Save Files"]')).toHaveProperty('disabled', false),
+  );
+}
+
+describe.each([
+  ['on the slide', (content: string) => content],
+  ['in a tab', inTab],
+  ['in a layout box', (content: string) => `::::layout\n${content}\n::::`],
+])('a download %s with a row removed right before a save', (_name, place) => {
+  it('is written into the slide once', async () => {
+    await openSlideWith(place(block('download', downloads)));
+    await waitUntil(() => find('[name="files[1].name"]'));
+    await renameDownload();
+    startFakeClock();
+    const writes = countWrites();
+    await edits.download.remove();
+    edits.download.removed();
+    await clickLabel('Save Files');
+    expect(writes()).toBe(1);
+    await wait(2000);
+    expect(writes()).toBe(1);
+    await saveFiles();
+    expect(await savedFiles()).toEqual(['Workbook']);
+  }, 30_000);
+});
+
+describe.each([
+  ['a tab', inTab],
+  ['a layout box', (content: string) => `::::layout\n${content}\n::::`],
+])('the first change of an opened slide, in %s', (_name, place) => {
+  /** Opens the slide with a quote and a download, and nothing to save. */
+  const openUnchanged = async () => {
+    await openSlideWith(
+      place([quote, block('download', downloads)].join('\n\n')),
+    );
+    await waitUntil(() => {
+      find('[name="files[1].name"]');
+      find('[aria-label="Author Name"]');
+    });
+    expect(find('[aria-label="Save Files"]')).toHaveProperty('disabled', true);
+    expect(app.hasUnsavedText()).toBe(false);
+  };
+  const isMarked = () => {
+    expect(find('[aria-label="Save Files"]')).toHaveProperty('disabled', false);
+    expect(app.hasUnsavedText()).toBe(true);
+  };
+
+  it('is marked and saved when the block passes it on by itself', async () => {
+    await openUnchanged();
+    startFakeClock();
+    await edits.download.remove();
+    edits.download.removed();
+    await wait(3000);
+    isMarked();
+    await clickLabel('Save Files');
+    await saveFiles();
+    expect(await savedFiles()).toEqual(saved.download.expected);
+  }, 30_000);
+
+  it('is marked and saved when the author leaves right after a removal', async () => {
+    await openUnchanged();
+    startFakeClock();
+    await edits.download.remove();
+    edits.download.removed();
+    await clickLabel('Next Slide');
+    isMarked();
+    await saveFiles();
+    expect(await savedFiles()).toEqual(saved.download.expected);
+  }, 30_000);
+
+  it('is marked and saved when the author leaves right after typing', async () => {
+    await openUnchanged();
+    startFakeClock();
+    await run(() => fireEvent.keyDown(find('[aria-label="Author Name"]')));
+    await typeIn('Author Name', ' Jones');
+    await clickLabel('Next Slide');
+    isMarked();
+    await saveFiles();
+    expect(
+      await fsInstance.fs.promises.readFile(`${root}/${formsPath}`, 'utf8'),
+    ).toContain('author="Alex Jones"');
+  }, 30_000);
+});
+
+it('keeps text typed in a tab together with a row removed in the tab', async () => {
+  await openSlideWith(inTab(block('download', downloads)));
+  await waitUntil(() => find('[name="files[1].name"]'));
+  await renameDownload();
+  startFakeClock();
+  await run(() =>
+    lexicalOf('[aria-label="Visit tab content"]').update(
+      () => {
+        const first = app.$getRoot().getFirstChild();
+        if (!app.$isElementNode(first)) throw new Error('Missing paragraph');
+        first.append(app.$createTextNode(' the harbour'));
+      },
+      { discrete: true },
+    ),
+  );
+  await edits.download.remove();
+  await clickLabel('Save Files');
+  await saveFiles();
+  expect(await savedFiles()).toEqual(['Workbook']);
+  expect(
+    await fsInstance.fs.promises.readFile(`${root}/${formsPath}`, 'utf8'),
+  ).toContain('Inside the harbour');
+  expect(app.hasUnsavedText()).toBe(false);
+}, 30_000);
+
+it.each([
+  ['Preview', () => clickLabel('Preview')],
+  ['a slide in the lesson tree', () => clickTree('End')],
+])(
+  'counts nothing as unsaved once a change made right before %s is saved',
+  async (_name, leave) => {
+    await openFormsSlide();
+    startFakeClock();
+    await edits.download.remove();
+    await edits.scenario.remove();
+    await leave();
+    await wait(2000);
+    jest.useRealTimers();
+    await run(() => lessons.saveSlide());
+    await saveFiles();
+    expect(await savedFiles()).toEqual(saved.download.expected);
+    expect(app.hasUnsavedText()).toBe(false);
+  },
+  30_000,
+);
+
+it.each([
+  ['Next Slide', () => clickLabel('Next Slide')],
+  ['a slide in the lesson tree', () => clickTree('End')],
+])(
+  'keeps both changed fields of a quote right before %s',
+  async (_name, leave) => {
+    await openSlideWith(quote);
+    await waitUntil(() => find('[aria-label="Author Name"]'));
+    await typeIn('Quote 1, content', ' shore');
+    await typeIn('Author Name', ' Jones');
+    await leave();
+    await waitUntil(openSlide(0, 2));
+    await saveFiles();
+    const text = await fsInstance.fs.promises.readFile(
+      `${root}/${formsPath}`,
+      'utf8',
+    );
+    expect(text).toContain('author="Alex Jones"');
+    expect(text).toContain('Lake shore');
+  },
+  30_000,
+);
+
+/** Chooses Save in the open dialog without a commit or a push. */
+async function chooseSave() {
+  const dialog = document.querySelector('[role="dialog"]');
+  const choices = dialog?.querySelectorAll('input[type="checkbox"]');
+  const save = Array.from(dialog?.querySelectorAll('button') ?? []).find(
+    ({ textContent }) => textContent === 'Save',
+  );
+  if (!choices?.length || !save) {
+    throw new Error('The save dialog is not open.');
+  }
+  await run(() => choices.forEach((choice) => fireEvent.click(choice)));
+  // The form of the dialog passes its choices on after 100 ms.
+  await app.act(
+    () => new Promise<void>((resolve) => realTimeout(resolve, 200)),
+  );
+  await run(() => fireEvent.click(save));
+  await waitUntil(() => {
+    expect(document.body.textContent).toContain('Files Saved Locally');
+    expect(store.getState().commonApp.modal.type).toBe('');
+  });
+}
+
+const unsavedField = 'A field on the slide has a change that is not saved.';
+
+describe.each([
+  ['Course Files', 'select-files', 'CodeEditor'],
+  ['Git', 'select-git', 'GitEditor'],
+  ['All Projects', 'repo-selection-button', 'RepoSelector'],
+] as const)('Save in the question on the way to %s', (_name, label, view) => {
+  it('stays on the slide while a field has text its block refuses', async () => {
+    await openSlideWith([quote, block('download', downloads)].join('\n\n'));
+    await waitUntil(() => find('[name="files[1].name"]'));
+    await renameDownload();
+    await typeIn('Author Name', 'Second line', true);
+    await edits.download.remove();
+    await clickLabel(label);
+    await chooseSave();
+
+    expect(document.body.textContent).toContain(unsavedField);
+    expect(editor().viewMode).toBe(app.ViewModeEnum.Designer);
+    expect(find('[aria-label="Author Name"]').textContent).toContain(
+      'Second line',
+    );
+    expect(await savedFiles()).toEqual(['Workbook']);
+  }, 30_000);
+
+  it('goes there when the slide holds every change', async () => {
+    await openSlideWith([quote, block('download', downloads)].join('\n\n'));
+    await waitUntil(() => find('[name="files[1].name"]'));
+    await renameDownload();
+    await typeIn('Author Name', ' Jones');
+    await edits.download.remove();
+    await clickLabel(label);
+    await chooseSave();
+
+    expect(document.body.textContent).not.toContain(unsavedField);
+    expect(editor().viewMode).toBe(app.ViewModeEnum[view]);
+    expect(await savedFiles()).toEqual(['Workbook']);
   }, 30_000);
 });

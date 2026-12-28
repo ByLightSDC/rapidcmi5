@@ -1,5 +1,7 @@
 import React, {
+  useCallback,
   useContext,
+  useImperativeHandle,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -42,7 +44,9 @@ import {
   toolbarRect$,
   maxSlideWidth$,
   debugLog,
+  flushPendingFields,
   getFieldDrafts,
+  hasOpenFieldDraft,
   useCoursePresentation,
 } from '@rapid-cmi5/ui';
 
@@ -80,13 +84,25 @@ import { InsertQuotes } from './components/InsertQuotes';
 import { InsertStatements } from './components/InsertStatements';
 import { useRC5Prompts } from '../../../state/dialogs/useRC5Prompts';
 
+/** What the page asks of the fields of the open slide before leaving it. */
+export type SlideFields = {
+  /** Writes waiting changes into the slide. */
+  flush: () => void;
+  /** Tells whether an open field has a change that the slide does not hold. */
+  hasUnsaved: () => boolean;
+};
+
 /**
  * A toolbar component that includes all toolbar components.
  * Notice that some of the buttons will work only if you have the corresponding plugin enabled, so you should use it only for testing purposes.
  * You'll probably want to create your own toolbar component that includes only the buttons that you need.
  * @group Toolbar Components
  */
-export const RapidCmi5Toolbar: React.FC = () => {
+export const RapidCmi5Toolbar = ({
+  slideFieldsRef,
+}: {
+  slideFieldsRef?: React.Ref<SlideFields>;
+}) => {
   const changeViewMode = usePublisher(viewMode$);
   const { getMarkdownData, saveSlide } = useContext(RC5Context);
   const { rc5Theme } = useCoursePresentation();
@@ -107,6 +123,20 @@ export const RapidCmi5Toolbar: React.FC = () => {
   // Edits made while the slide failed to import are never exported, so the
   // controls that change its content are only offered without an import error.
   const hasImportError = importError !== null;
+  // The forms stay mounted behind Markdown. Writing them there would replace
+  // the text the author is editing in the source view.
+  const flushFields = useCallback(() => {
+    if (viewMode === 'rich-text' && !hasImportError) flushPendingFields(editor);
+  }, [editor, hasImportError, viewMode]);
+  useImperativeHandle(
+    slideFieldsRef,
+    () => ({
+      flush: flushFields,
+      hasUnsaved: () => hasOpenFieldDraft(editor),
+    }),
+    [editor, flushFields],
+  );
+
   const t = useTranslation();
   const theme = useTheme();
 
@@ -410,6 +440,7 @@ export const RapidCmi5Toolbar: React.FC = () => {
                 <MUIButtonWithTooltip
                   title={t('toolbar.richText', 'Edit Rich Text')}
                   onClick={() => {
+                    flushFields();
                     changeViewMode('rich-text');
                     realm.pub(editorInPlayback$, false);
                   }}
@@ -438,6 +469,7 @@ export const RapidCmi5Toolbar: React.FC = () => {
                 <MUIButtonWithTooltip
                   title="Preview"
                   onClick={() => {
+                    flushFields();
                     changeViewMode('rich-text');
                     realm.pub(editorInPlayback$, true);
                   }}
@@ -466,6 +498,7 @@ export const RapidCmi5Toolbar: React.FC = () => {
                 <MUIButtonWithTooltip
                   title="Edit Markdown"
                   onClick={() => {
+                    flushFields();
                     changeViewMode('source');
                   }}
                   disabled={viewMode === 'source'}

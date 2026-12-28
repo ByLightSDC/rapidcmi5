@@ -38,7 +38,7 @@ const persistConfig = {
 const courseBuilderPersistConfig = {
   key: 'courseBuilder',
   storage,
-  blacklist: ['dirtyDisplay', 'dirtyReason'],
+  blacklist: ['dirtyDisplay', 'dirtyReason', 'isChangingFiles'],
 };
 
 const rootReducer = combineReducers({

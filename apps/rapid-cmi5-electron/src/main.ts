@@ -332,6 +332,15 @@ handleOwned('fs:isInMerge', async (_e, repoPath: string) => {
   }
 });
 
+handleOwned('fs:findUnresolved', async (_e, repoPath: string) => {
+  try {
+    return await getFsHandler().findUnresolved(repoPath);
+  } catch (error) {
+    console.error('Error reading the conflicts of a merge:', error);
+    throw error;
+  }
+});
+
 handleOwned(
   'fs:completeMerge',
   async (
