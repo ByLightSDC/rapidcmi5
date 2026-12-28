@@ -260,7 +260,7 @@ describe('usePersistQuizProgress', () => {
     expect(second).not.toHaveBeenCalled();
   });
 
-  it('saves only the question number when the learner only moved', () => {
+  it('saves the answers with the question number when the learner only moved', () => {
     const setActivityCache = jest.fn();
     const { rerender } = renderHook(
       ({ currentQuestion }: { currentQuestion: number }) =>
@@ -279,7 +279,12 @@ describe('usePersistQuizProgress', () => {
     expect(setActivityCache.mock.calls).toEqual([
       [
         RC5ActivityTypeEnum.quiz,
-        { currentQuestion: 1, quizId: 'quiz-id', slideNumber: 3 },
+        {
+          currentQuestion: 1,
+          answers: ['stored', null],
+          quizId: 'quiz-id',
+          slideNumber: 3,
+        },
       ],
     ]);
   });

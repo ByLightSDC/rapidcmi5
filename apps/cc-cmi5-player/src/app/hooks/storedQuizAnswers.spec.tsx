@@ -57,6 +57,23 @@ const quizWith = (quizId: string, questionCount: number): QuizContent => ({
   })),
 });
 
+/** One shuffled question with two choices, of which several can be right. */
+const choices: QuizContent = {
+  ...quizWith('choices', 0),
+  questions: [
+    {
+      cmi5QuestionId: 'question-1',
+      question: 'Lakes?',
+      type: QuestionResponse.SelectAll,
+      typeAttributes: {
+        options: ['Como', 'Garda'].map((text) => ({ text, correct: true })),
+        shuffleAnswers: true,
+        grading: QuestionGrading.Exact,
+      },
+    },
+  ],
+};
+
 type Reply = 'at once' | 'never' | 'refused' | number;
 
 /** Stands where `fetch` is, and answers each read after the time that a test sets. */
@@ -69,8 +86,11 @@ function createLms() {
     /** The documents that were written, in order. */
     writes,
     reply: 'at once' as Reply,
-    /** Refuses every write, which then stores nothing. */
-    refusesWrites: false,
+    /** Refuses the writes of these documents, which then store nothing. */
+    refusesWrites: (_id: string): boolean => false,
+    /** Keeps each write back until the test lets it go on. */
+    holdsWrites: false,
+    held: [] as (() => void)[],
     /** Answers the reads of one document in another way than the rest. */
     replies,
     fetch: async (input: unknown, init: RequestInit = {}) => {
@@ -83,7 +103,12 @@ function createLms() {
           text: async () => (body === undefined ? '' : JSON.stringify(body)),
         }) as Response;
       if (init.method === 'POST') {
-        if (lms.refusesWrites) return respond(503);
+        if (lms.refusesWrites(id)) return respond(503);
+        if (lms.holdsWrites) {
+          await new Promise<void>((resolve) => {
+            lms.held.push(resolve);
+          });
+        }
         writes.push(id);
         documents.set(id, JSON.parse(String(init.body)));
         return respond(204);
@@ -401,25 +426,65 @@ describe('the stored answers of a quiz', () => {
     expect(stored()).toEqual({ answers: ['Como'] });
   });
 
-  it.each([1, 2])(
-    'are sent again at the next slide after %s refused saves, and then no more',
-    async (refusals) => {
-      const slides = [null, [three], null, [three], null];
-      await show([three]);
-      await type('Como');
-      lms.refusesWrites = true;
-      for (const slide of slides.slice(0, refusals)) await show(slide);
-      expect(stored('three')).toBeUndefined();
+  it('are the newest ones after a refused save, other slides and a late write', async () => {
+    await show([three]);
+    await type('Como');
+    lms.refusesWrites = () => true;
+    await show(null);
+    lms.refusesWrites = () => false;
+    lms.holdsWrites = true;
+    store.dispatch(setActiveTab(2));
+    await clock.settle();
+    lms.holdsWrites = false;
 
-      lms.refusesWrites = false;
-      await show(slides[refusals]);
-      expect(stored('three')).toEqual({ answers: ['Como', null, null] });
-      expect(lms.documents.get(placeOf('three'))).toEqual({
-        currentQuestion: 0,
-      });
-      const sent = lms.writes.length;
-      for (const slide of slides.slice(refusals + 1)) await show(slide);
-      expect(lms.writes).toHaveLength(sent);
+    await show([three]);
+    await type('Orta');
+    await step('on');
+    for (const goOn of lms.held) goOn();
+    await clock.settle();
+    expect(stored('three')).toEqual({ answers: ['Orta', null, null] });
+    expect(lms.documents.get(placeOf('three'))).toEqual({ currentQuestion: 1 });
+  });
+
+  it('get no question number when only the new answers are refused, and the quiz opens again', async () => {
+    keep([[2]], undefined, 'choices');
+    const isChosen = (text: string) =>
+      screen.getByText(text).className.includes('bg-blue-600');
+    await show([choices]);
+    fireEvent.click(screen.getByText('Como'));
+    lms.refusesWrites = (id) => id === answersOf('choices');
+    await show(null);
+    await show([choices]);
+    await show(null);
+    expect(stored('choices')).toEqual({ answers: [[2]] });
+    expect(lms.documents.has(placeOf('choices'))).toBe(false);
+
+    lms.refusesWrites = () => false;
+    forgetPage();
+    await show([choices]);
+    expect(isChosen('Como')).toBe(false);
+    fireEvent.click(screen.getByText('Como'));
+    await show(null);
+    expect(stored('choices')).toEqual({ answers: [[0]] });
+    expect(lms.documents.get(placeOf('choices'))).toEqual({
+      currentQuestion: 0,
+    });
+  });
+
+  it.each([false, true])(
+    'without a question number come back after the learner only moved (save refused: %s)',
+    async (isRefused) => {
+      keep(['Garda', 'Iseo', null], undefined, 'three');
+      lms.refusesWrites = (id) => isRefused && id === answersOf('three');
+      await show([three]);
+      await step('on');
+      await show(null);
+      expect(lms.documents.has(placeOf('three'))).toBe(!isRefused);
+
+      forgetPage();
+      await show([three]);
+      expect(fields()).toEqual([isRefused ? 'Garda' : 'Iseo']);
+      expect(stored('three')).toEqual({ answers: ['Garda', 'Iseo', null] });
     },
   );
 
@@ -436,7 +501,7 @@ describe('the stored answers of a quiz', () => {
     forgetPage();
     await show([three]);
     expect(place()).toBe('Q 3 / 3');
-    expect(stored('three')).toBeUndefined();
+    expect(stored('three')).toEqual({ answers: [null, null, null] });
   });
 
   it('are kept apart for two quizzes on one slide', async () => {

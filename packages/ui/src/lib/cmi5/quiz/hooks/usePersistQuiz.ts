@@ -32,24 +32,24 @@ type PersistSnapshot = Omit<
 >;
 
 /**
- * Saves what the learner has changed. Opening a quiz changes nothing, so it saves
- * nothing. Answers always go with their question number.
+ * Saves the quiz as it is on the page once the learner has changed something. Opening
+ * a quiz changes nothing, so it saves nothing. The question number and the answers
+ * always go together.
  */
 function saveChanges(
   { setActivityCache, quizId, activeTab, ...progress }: PersistSnapshot,
   { answers, hasMoved }: QuizChanges,
   isReady: boolean,
 ) {
-  const hasNewAnswers = answers.size > 0;
   if (!setActivityCache || activeTab === undefined) return;
-  if (!hasNewAnswers && !(isReady && hasMoved)) return;
+  if (answers.size === 0 && !(isReady && hasMoved)) return;
 
   const state: QuizState = {
     quizId,
     slideNumber: activeTab,
     currentQuestion: progress.currentQuestion,
+    answers: progress.allAnswers,
   };
-  if (hasNewAnswers) state.answers = progress.allAnswers;
   setActivityCache(RC5ActivityTypeEnum.quiz, state);
 }
 

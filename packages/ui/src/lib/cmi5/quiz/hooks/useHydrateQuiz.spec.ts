@@ -215,12 +215,13 @@ describe('answers that are stored without a question number', () => {
     expect(props.readyToPersist.current).toBe(true);
   });
 
-  it.each<[string, QuizQuestion, AnswerType]>([
+  it.each<[string, QuizQuestion, unknown]>([
     ['a choice for a text', question(), 1],
     ['a list for a number', number, [1]],
     ['a text for a number', number, 'Garda'],
     ['an empty text for a number', number, ' '],
     ['an endless number', number, 'Infinity'],
+    ['true for a number', number, true],
     ['a choice that is not there', choice, 2],
     ['a text for a choice', choice, 'Como'],
     ['one of the choices that is not there', several, [0, 2]],

@@ -57,13 +57,32 @@ function fitsQuestion(
     case QuestionResponse.Number:
       // An empty text would count as the number zero.
       return (
-        !Array.isArray(answer) &&
+        (typeof answer === 'string' || typeof answer === 'number') &&
         String(answer).trim() !== '' &&
         Number.isFinite(Number(answer))
       );
     default:
       return typeof answer === 'string';
   }
+}
+
+/**
+ * Leaves out what a question with a list of choices or matches cannot show. A question
+ * number can stand beside answers that belong to other questions.
+ */
+function usableAnswer(
+  { type, typeAttributes }: QuizQuestion,
+  answer: AnswerType,
+): AnswerType {
+  if (type === QuestionResponse.Matching) {
+    return Array.isArray(answer) ? answer : null;
+  }
+  if (type !== QuestionResponse.SelectAll) return answer;
+  if (!Array.isArray(answer)) return null;
+  const optionCount = typeAttributes?.options?.length ?? 0;
+  return answer.filter((choice): choice is number =>
+    isIndex(choice, optionCount),
+  );
 }
 
 /**
@@ -127,7 +146,13 @@ export function useHydrateQuiz({
 
         const place = progress ? findPlace(progress, questions) : 0;
         if (place !== null) {
-          if (progress?.answers?.length) setAllAnswers(progress.answers);
+          if (progress?.answers?.length) {
+            setAllAnswers(
+              progress.answers.map((answer, index) =>
+                usableAnswer(questions[index], answer),
+              ),
+            );
+          }
           setCurrentQuestion(place);
         }
         // A new place would make answers that were not shown look like valid ones.

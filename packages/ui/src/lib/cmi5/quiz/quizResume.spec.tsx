@@ -373,6 +373,52 @@ describe('a second submission of a quiz that is opened again', () => {
   });
 });
 
+describe('stored answers with a question number that belong to other questions', () => {
+  it.each([true, false])(
+    'leave a question with several choices to be answered (shuffled: %s)',
+    async (shuffleAnswers) => {
+      const lakes = question('Lakes?', QuestionResponse.SelectAll, {
+        options,
+        shuffleAnswers,
+      });
+      for (const answer of [[2], 1, 'Como']) {
+        const learner = new Learner(quizOf([lakes]), {
+          currentQuestion: 0,
+          answers: [answer],
+        });
+        await learner.launch();
+        expect(left()).toBe('1 left to answer');
+        pick('Lake Como');
+        press('Submit');
+        expect(screen.getByText(/Your score/).textContent).toContain('100');
+        learner.leave();
+        expect(learner.saves.at(-1)?.answers).toEqual([[0]]);
+      }
+    },
+  );
+
+  it('leave a match to be answered', async () => {
+    const learner = new Learner(
+      quizOf([question('Match', QuestionResponse.Matching, { matching })]),
+      { currentQuestion: 0, answers: [1] },
+    );
+    await learner.launch();
+    match(0, 'Lake Garda');
+    learner.leave();
+    expect(learner.saves.at(-1)?.answers).toEqual([['Lake Garda', '']]);
+  });
+
+  it('keep the choices that are still there', async () => {
+    const learner = new Learner(
+      quizOf([question('Lakes?', QuestionResponse.SelectAll, { options })]),
+      { currentQuestion: 0, answers: [[0, 2]] },
+    );
+    await learner.launch();
+    expect(screen.getByText('Lake Como').className).toContain('bg-blue-600');
+    expect(left()).toBe('none left');
+  });
+});
+
 describe('answers that were stored without a question number', () => {
   const choices = (text: string, ...names: string[]) =>
     question(text, QuestionResponse.SelectAll, {
