@@ -66,7 +66,7 @@ export const MdastJsxTableVisitor: MdastImportVisitor<
       type: 'table',
       align: [],
       children: rows,
-      data: data, // Pass data to node
+      data: { ...mdastNode.data, ...data }, // Pass data to node
     };
 
     const table = $createTableNode(tableNode);
