@@ -2843,6 +2843,31 @@ describe('what the Git view says about the remote', () => {
     expect(git.readProjectFacts().pushed).toMatchObject({ kind: 'unknown' });
   });
 
+  it('does not take a pull as contact with a separate push address', async () => {
+    await cloneProject();
+    await openProject();
+    expect(await pull()).toBeNull();
+    expect(git.readProjectFacts().pushed).toMatchObject({ value: true });
+
+    await isomorphicGit.setConfig({
+      ...repo(),
+      path: 'remote.origin.pushurl',
+      value: 'https://fixture.test/review.git',
+    });
+    const expectUnknown = () => {
+      expect(git.readProjectFacts()).toMatchObject({
+        unpushed: { kind: 'unknown' },
+        pushed: { kind: 'unknown' },
+      });
+      expect(screen.queryByText(/Couldn't check Git status/)).toBeNull();
+      expect(pushButton()).toHaveProperty('disabled', false);
+    };
+    await run(() => git.handleReadStatus());
+    expectUnknown();
+    expect(await pull()).toBeNull();
+    expectUnknown();
+  });
+
   it('keeps the time of a fetch whose commits were not taken over', async () => {
     await cloneProject();
     await commitOwn(slide, ownText);

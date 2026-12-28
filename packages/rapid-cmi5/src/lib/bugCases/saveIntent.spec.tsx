@@ -694,6 +694,36 @@ describe('with a remote', () => {
     },
   );
 
+  it('takes only a push as proof when origin has a separate push address', async () => {
+    const project = { fs: disk, dir, gitdir };
+    await git.setConfig({
+      ...project,
+      path: 'remote.origin.url',
+      value: 'https://git.example.org/mirror.git',
+    });
+    await git.setConfig({
+      ...project,
+      path: 'remote.origin.pushurl',
+      value: remoteUrl,
+    });
+    await act(() => gitView.handleReadStatus());
+    expect(gitView.unpushedCommits).toBeNull();
+    expect(gitView.canPush).toBe(true);
+
+    const dialog = await openSaveDialog();
+    await click(within(dialog).getByRole('button', { name: 'Save' }));
+    await outcome();
+    expect(await takeNotices()).toEqual([
+      'Files Saved, Committed & Pushed to Remote',
+    ]);
+    expect(await remoteHead()).toBe(await head());
+    const { pushed: proof } = gitView.readProjectFacts();
+    expect(proof).toMatchObject({ kind: 'known', value: true });
+    await act(() => gitView.handleReadStatus());
+    expect(gitView.readProjectFacts().pushed).toEqual(proof);
+    expect(gitView.canPush).toBe(false);
+  });
+
   it('keeps the commit and names it when the network goes away', async () => {
     const before = await remoteHead();
     Object.defineProperty(globalThis, 'fetch', {

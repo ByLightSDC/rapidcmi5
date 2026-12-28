@@ -213,6 +213,23 @@ it.each([
   },
 );
 
+it.each([
+  ['another address', 'https://example.com/review.git', 'unknown', true],
+  ['the same address', 'https://example.com/course.git', 'known', false],
+])(
+  'counts against origin only when it pushes where it pulls: %s',
+  async (_name, value, kind, separatePushRemote) => {
+    const { project, operations, track, commit } = await history();
+    await track(await commit('Base', 1));
+    await git.setConfig({ ...project, path: 'remote.origin.pushurl', value });
+    expect(await operations.gitFacts(repo)).toMatchObject({
+      remote: { kind: 'known', value: true },
+      unpushed: { kind },
+      separatePushRemote,
+    });
+  },
+);
+
 it('claims no count when the project has no origin to push to', async () => {
   const { project, operations, commit } = await history();
   const base = await commit('Base', 1);

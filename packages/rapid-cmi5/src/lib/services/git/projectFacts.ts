@@ -38,7 +38,7 @@ export interface GitFacts
   branch?: string;
   tracking?: string;
   trackingRef?: string;
-  /** Set when a pull reads another remote, which tells nothing about a push. */
+  /** Set when a pull reads another address, which tells nothing about a push. */
   separatePushRemote?: boolean;
 }
 
@@ -125,6 +125,7 @@ const pushRemote = 'origin';
 export async function readGitFacts(project: Project): Promise<GitFacts> {
   const { git, ...repo } = project;
   const facts = unreadGitFacts('The current branch could not be read.');
+  let hasPushAddress = false;
   const branch = await git
     .currentBranch({ ...repo, fullname: true })
     .catch(() => undefined);
@@ -150,7 +151,9 @@ export async function readGitFacts(project: Project): Promise<GitFacts> {
         typeof merge === 'string'
           ? merge.replace(/^refs\/heads\//, '')
           : facts.branch;
-      facts.separatePushRemote = fetchRemote !== pushRemote;
+      const pushUrl = await setting('remote.' + pushRemote + '.pushurl');
+      hasPushAddress = !!pushUrl && pushUrl !== destination?.url;
+      facts.separatePushRemote = fetchRemote !== pushRemote || hasPushAddress;
       if (destination)
         facts.trackingRef = 'refs/remotes/' + pushRemote + '/' + target;
       // A project can pull from a remote of another name without having this one.
@@ -177,6 +180,12 @@ export async function readGitFacts(project: Project): Promise<GitFacts> {
     } else if (!facts.trackingRef) {
       facts.unpushed = unknown(
         `A push goes to the remote "${pushRemote}", which this project does not have.`,
+      );
+    } else if (hasPushAddress) {
+      // A fetch from the other address writes the same tracking ref as a push.
+      facts.unpushed = unknown(
+        `The remote "${pushRemote}" has a separate address for a push.`,
+        'noPushConfirmed',
       );
     } else {
       const tracking = await tip(project, facts.trackingRef);
