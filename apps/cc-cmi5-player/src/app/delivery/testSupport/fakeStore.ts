@@ -29,6 +29,17 @@ interface HeldRequest {
 const PROGRESS_STATE = '/states/courseAUProgress';
 const otherAddress = 'https://lms.example.com/start';
 
+const toResponse = ({ status, body, address }: Answer, url: string) => {
+  const text =
+    typeof body === 'string' ? body : body ? JSON.stringify(body) : '';
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    url: address ?? url,
+    text: async () => text,
+  } as Response;
+};
+
 type Document = Record<string, unknown>;
 
 const isDocument = (value: unknown): value is Document =>
@@ -44,17 +55,6 @@ const mergeEveryLevel = (stored: Document, sent: Document): Document =>
       [name]: isNested ? mergeEveryLevel(before, value) : value,
     };
   }, stored);
-
-const toResponse = ({ status, body, address }: Answer, url: string) => {
-  const text =
-    typeof body === 'string' ? body : body ? JSON.stringify(body) : '';
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    url: address ?? url,
-    text: async () => text,
-  } as Response;
-};
 
 /**
  * A learning record store that stands where `fetch` is. It changes its data only
@@ -178,7 +178,7 @@ export function createFakeStore() {
     },
     storedProgress: () =>
       [...documents].find(([id]) => id.endsWith(PROGRESS_STATE))?.[1],
-    seedProgress: (activityId: string, record: Document) =>
+    seedProgress: (activityId: string, record: Record<string, unknown>) =>
       documents.set(activityId + PROGRESS_STATE, record),
     /** Another window saves its record. */
     saveProgress: (activityId: string, record: Document) =>
