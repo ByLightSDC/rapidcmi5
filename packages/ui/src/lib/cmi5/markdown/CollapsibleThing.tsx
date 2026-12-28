@@ -1,4 +1,10 @@
-import React, { ReactElement, ReactNode, useEffect, useState } from 'react';
+import React, {
+  ReactElement,
+  ReactNode,
+  useEffect,
+  useId,
+  useState,
+} from 'react';
 
 import {
   Accordion,
@@ -15,6 +21,19 @@ import {
   getAdmonitionIcon,
 } from './components/AdmonitionStyles';
 import { AdmonitionTypeEnum } from '@rapid-cmi5/cmi5-build-common';
+import { linkOnFill } from '../../styles/theme/adapters';
+
+/**
+ * What the owner of a rendered text remembers for its blocks. Each block that opens
+ * takes the next number and keeps its open state under that number.
+ */
+export interface LookupState {
+  current: {
+    accordions: number;
+    slideWidth?: string;
+    [key: string]: unknown;
+  };
+}
 
 /**
  * Admonition
@@ -33,7 +52,7 @@ export default function CollapsibleThing({
   admonitionType: string;
   children: any;
   keyPrefix: string;
-  lookupState: any;
+  lookupState: LookupState;
   defaultOpen?: boolean;
 }) {
   const [adColor, setAdColor] = useState<
@@ -55,6 +74,7 @@ export default function CollapsibleThing({
   const [title, setTitle] = useState<React.ReactNode>('');
   const [content, setContent] = useState<any>(undefined);
   const [myKey, setMyKey] = useState<string>();
+  const id = useId();
   // illustrates the issue const [isExpanded, setIsExpanded] = useState(false);
 
   /**
@@ -62,8 +82,9 @@ export default function CollapsibleThing({
    */
   const handleAccordionChange = () => {
     if (myKey) {
-      lookupState.current[myKey] = !lookupState.current[myKey];
-      setIsExpanded(lookupState.current[myKey]);
+      const isOpen = !lookupState.current[myKey];
+      lookupState.current[myKey] = isOpen;
+      setIsExpanded(isOpen);
     }
   };
 
@@ -77,7 +98,7 @@ export default function CollapsibleThing({
     setMyKey(newKey);
 
     if (Object.prototype.hasOwnProperty.call(lookupState.current, newKey)) {
-      setIsExpanded(lookupState.current[newKey]);
+      setIsExpanded(Boolean(lookupState.current[newKey]));
     } else {
       lookupState.current[newKey] = defaultOpen;
     }
@@ -129,16 +150,17 @@ export default function CollapsibleThing({
       onChange={handleAccordionChange}
       style={{ margin: '1em 0' }}
       variant="outlined"
-      sx={{
+      sx={(theme) => ({
         borderColor: adHexColor || adColor,
         borderStyle: 'solid',
         borderRadius: 2,
         borderWidth: '1px',
-      }}
+        ...linkOnFill(theme.palette.background.paper),
+      })}
     >
       <AccordionSummary
-        id={myKey}
-        aria-controls={myKey}
+        id={`${id}-title`}
+        aria-controls={`${id}-content`}
         expandIcon={
           adHexColor ? (
             <div style={{ color: adHexColor }}>

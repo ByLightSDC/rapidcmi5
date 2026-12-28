@@ -28,7 +28,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector, useStore } from 'react-redux';
 
 import { Box, Typography, useTheme } from '@mui/material';
 
@@ -74,6 +74,8 @@ import {
   StatementDirectiveDescriptor,
   lightTheme,
   darkTheme,
+  WriteCheck,
+  writeCheckPlugin,
 } from '@rapid-cmi5/ui';
 
 import {
@@ -98,7 +100,10 @@ import {
   updateDirtyDisplay,
   updateTeamScenario,
   courseDataCache,
+  openSlide,
+  openSlideMark,
 } from '../../../state/store/courseBuilderReducer';
+import type { RootState } from '../../../state/store/store';
 import { currentRepoAccessObjectSel } from '../../../state/store/repoManagerReducer';
 
 import { useAssetUploadHandlers } from '../../../state/course/useUploadFile';
@@ -172,6 +177,24 @@ function SlideEditor() {
   // The text of the last edit since the open slide was loaded or stored.
   const editedTextRef = useRef<string | null>(null);
   const lastFrontmatterRef = useRef<string | null>(null);
+
+  const store = useStore<RootState>();
+  const slideTitle = useSelector(openSlide)?.slideTitle ?? '';
+  // The slide index and the text change one after the other, so a slide counts
+  // as shown only once the text for the editor is its own.
+  const slideMark = useSelector(openSlideMark);
+  const shownSlideMark = useSelector((state: RootState) => {
+    const slide = openSlide(state);
+    return slide && slide.content === displayData(state)
+      ? openSlideMark(state)
+      : undefined;
+  });
+  const isTextLoadedRef = useRef(false);
+  // Set at the load of a slide. It tells whose text the editor holds.
+  const loadedSlideMarkRef = useRef<number | undefined>(undefined);
+
+  const writeCheckRef = useRef<WriteCheck | null>(null);
+  const hasWarnedOfEditRef = useRef(false);
 
   // Store animations per slide (keyed by slide index)
   const slideAnimationsRef = useRef<Map<number, AnimationConfig[]>>(new Map());
@@ -466,6 +489,14 @@ function SlideEditor() {
     } else {
       return initialList.concat(
         draggableBlockPlugin(),
+        writeCheckPlugin({
+          slideTitle,
+          checkRef: writeCheckRef,
+          onEditRefused: () => {
+            hasWarnedOfEditRef.current = false;
+            scheduleDirtyFlag();
+          },
+        }),
         diffSourcePlugin({
           //diffMarkdown: 'placeholder markdown',
           readOnlyDiff: true,
@@ -491,12 +522,15 @@ function SlideEditor() {
     getMarkdownCb,
     setMarkdownCb,
     onAnimationsChangeCb,
+    slideTitle,
+    scheduleDirtyFlag,
   ]);
 
   const onChange = (e: string) => {
     // A crashed editor reports its half loaded text once more, which is no edit.
     if (!ref.current) return;
     editedTextRef.current = e;
+    hasWarnedOfEditRef.current = false;
     // Source edits must replace cached animations before the next save.
     try {
       const frontmatterMatch = e.match(/^---\s*\n([\s\S]*?)\n---/);
@@ -551,7 +585,7 @@ function SlideEditor() {
   useEffect(() => {
     storedTextRef.current = content;
     editedTextRef.current = null;
-  }, [content, currentAuPathSel, currentSlideIndex]);
+  }, [content, slideMark]);
 
   useEffect(() => {
     // A crashed editor stays registered, so that it is not taken for no editor.
@@ -564,6 +598,21 @@ function SlideEditor() {
           editedTextRef.current = null;
           return editedText !== null && editedText !== storedTextRef.current;
         },
+        isOpenSlideLoaded: () =>
+          isTextLoadedRef.current &&
+          loadedSlideMarkRef.current === openSlideMark(store.getState()),
+        getUnwritablePart: () =>
+          writeCheckRef.current?.getUnwritablePart() ?? null,
+        takeRefusedEdit: () => {
+          if (
+            hasWarnedOfEditRef.current ||
+            writeCheckRef.current?.getUnwritablePart() !== 'edit'
+          ) {
+            return false;
+          }
+          hasWarnedOfEditRef.current = true;
+          return true;
+        },
         // A render error unmounts the editor without a new effect here, so the
         // editor is read on each use. Its missing text must not be saved.
         get current() {
@@ -573,6 +622,10 @@ function SlideEditor() {
             ...methods,
             getMarkdown: () => {
               const baseMarkdown = methods.getMarkdown();
+              // The text of a slide that cannot be edited stays as it is.
+              if (writeCheckRef.current?.getUnwritablePart() === 'slide') {
+                return baseMarkdown;
+              }
               const cachedAnims =
                 slideAnimationsRef.current.get(currentSlideIndex) || [];
 
@@ -618,6 +671,7 @@ function SlideEditor() {
     currentSlideIndex,
     markPendingEdit,
     removeEditor,
+    store,
   ]);
 
   /**
@@ -674,12 +728,18 @@ function SlideEditor() {
    * UE injects markdown from lesson into editor and resets focus
    */
   useEffect(() => {
+    // The text of the open slide comes with a later run.
+    if (shownSlideMark === undefined && openSlide(store.getState())) return;
     if (ref.current) {
+      isTextLoadedRef.current = typeof content === 'string';
       if (typeof content !== 'string') {
         debugLogError('Attempting to inject non string data into MdxEditor');
         ref.current.setMarkdown('This slide data could not be presented ');
       } else {
-        if (content !== ref.current.getMarkdown()) {
+        // Another slide can have the same text, but the editor can still show
+        // or undo changes of the slide before.
+        const isOtherSlide = loadedSlideMarkRef.current !== shownSlideMark;
+        if (content !== ref.current.getMarkdown() || isOtherSlide) {
           debugLog(
             'sees content !== ref.current.getMarkdown()',
             undefined,
@@ -696,14 +756,16 @@ function SlideEditor() {
             dispatch(updateTeamScenario({ scenario: teamScenario }));
 
             // Parse animations from frontmatter before setting markdown.
-            // If we already have unsaved animations in memory for this slide, keep them
-            // when the frontmatter is empty so navigating away/back does not drop them.
+            // The animations in memory can be of a slide in another lesson, so they
+            // are kept only while the same slide stays open.
             const parsedAnimations = parseAnimationsFromFrontmatter(content);
             const existingAnimations =
               slideAnimationsRef.current.get(currentSlideIndex) || [];
 
             const shouldKeepExisting =
-              existingAnimations.length > 0 && parsedAnimations.length === 0;
+              !isOtherSlide &&
+              existingAnimations.length > 0 &&
+              parsedAnimations.length === 0;
 
             const animationsToUse = shouldKeepExisting
               ? existingAnimations
@@ -734,16 +796,29 @@ function SlideEditor() {
             }
 
             //debugLog('setting markdown to', content, undefined, 'editor');
-            ref.current.setMarkdown(content);
+            if (isOtherSlide && writeCheckRef.current) {
+              writeCheckRef.current.openSlide(content);
+            } else {
+              ref.current.setMarkdown(content);
+            }
           } catch (error) {
             debugLog('Could not set markdown', error, undefined, 'editor');
+            writeCheckRef.current?.keepText(content, error);
           }
         }
       }
 
+      loadedSlideMarkRef.current = shownSlideMark;
       ref.current?.focus();
     }
-  }, [content, currentSlideIndex, currentCourse, dispatch]);
+  }, [
+    content,
+    currentSlideIndex,
+    currentCourse,
+    dispatch,
+    shownSlideMark,
+    store,
+  ]);
 
   /**
    * Note: Animation indicators are now updated by AnimationResolver

@@ -231,7 +231,7 @@ const openEditor = () => {
 };
 
 const openProject = async () => {
-  jest.spyOn(fs, 'openLocalRepo').mockResolvedValue(project.repoName);
+  jest.spyOn(fs, 'openLocalRepo').mockResolvedValue(project);
   store = openEditor();
   await run(() => git.openLocalRepo());
 };

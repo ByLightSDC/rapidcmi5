@@ -8,6 +8,11 @@ import PaletteIcon from '@mui/icons-material/Palette';
 import { Box, Divider, IconButton, Tooltip, useTheme } from '@mui/material';
 import { useGutterRight } from '../shared/useGutterRight';
 import { useFocusWithin } from '../shared/useFocusWithin';
+import {
+  lockUnreadEditor,
+  UnreadContentMessage,
+  watchContentLoad,
+} from '../shared/unreadContent';
 import { useNestedFieldCapture } from '../shared/useNestedFieldCapture';
 import {
   useScopedAlignmentStyles,
@@ -42,6 +47,7 @@ import {
   resolveLessonThemeCSS,
   resolveBlockMaxWidth,
 } from '../../../../styles/lessonThemeStyles';
+import { linkOnFill } from '../../../../styles/theme/adapters';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import { useCoursePresentation } from '../../contexts/PresentationContext';
 import { MdastCellSpanVisitor } from './MdastCellSpanVisitor';
@@ -866,6 +872,7 @@ const Cell: React.FC<Omit<CellProps, 'focus'>> = ({ align, ...props }) => {
       style={{
         position: 'relative',
         backgroundColor: currentColor,
+        ...linkOnFill(currentColor),
         ...props.perimeterStyle,
       }}
       onClick={() => {
@@ -939,12 +946,16 @@ const CellEditor: React.FC<CellProps> = ({
     rootEditor$,
   );
 
-  const [editor] = React.useState(() => {
+  const [{ editor, isUnread }] = React.useState(() => {
     const editor = createEditor({
       nodes: usedLexicalNodes,
       theme: lexicalTheme,
     });
 
+    let isUnread = false;
+    const endWatch = watchContentLoad(editor, () => {
+      isUnread = true;
+    });
     editor.update(() => {
       importMdastTreeToLexical({
         root: $getRoot(),
@@ -960,9 +971,15 @@ const CellEditor: React.FC<CellProps> = ({
         codeBlockEditorDescriptors,
       });
     });
+    endWatch();
 
-    return editor;
+    return { editor, isUnread };
   });
+
+  React.useEffect(
+    () => (isUnread ? lockUnreadEditor(editor) : undefined),
+    [editor, isUnread],
+  );
 
   // The text of a cell is a field of its table, which a capture of the
   // document passes to the table even while the cell has focus.
@@ -1139,6 +1156,7 @@ const CellEditor: React.FC<CellProps> = ({
         ErrorBoundary={LexicalErrorBoundary}
       />
       <HistoryPlugin />
+      {isUnread && <UnreadContentMessage />}
     </LexicalNestedComposer>
   );
 };

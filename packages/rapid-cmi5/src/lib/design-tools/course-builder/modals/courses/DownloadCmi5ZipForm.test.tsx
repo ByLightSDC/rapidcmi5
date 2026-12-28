@@ -10,12 +10,19 @@ import {
 import { downloadCmi5ZipModalId } from '../../../../state/dialogs/constants';
 import { DownloadCmi5ZipForm } from './DownloadCmi5ZipForm';
 
-const mockExport = jest.fn<Promise<DownloadCmi5Outcome>, [DownloadCmi5Type]>();
+type ReportMissingSlide = (message: string) => void;
+const mockExport = jest.fn<
+  Promise<DownloadCmi5Outcome>,
+  [DownloadCmi5Type, ReportMissingSlide]
+>();
 
 // The real context module loads the whole editor, and the form only needs the export action.
 jest.mock('../../../../state/session/GitContext', () => ({
   GitContext: jest.requireActual('react').createContext({
-    handleDownloadCmi5Zip: (req: DownloadCmi5Type) => mockExport(req),
+    handleDownloadCmi5Zip: (
+      req: DownloadCmi5Type,
+      reportMissingSlide: ReportMissingSlide,
+    ) => mockExport(req, reportMissingSlide),
   }),
 }));
 
@@ -54,6 +61,39 @@ describe('the export form', () => {
     await submit();
 
     expect(await screen.findAllByText('Download Succeeded')).toHaveLength(1);
+    expect(onAnswer.mock.calls).toEqual([answer]);
+  });
+
+  it.each([
+    [2, ['Slide 1 is empty.', 'Slide 2 is empty.']],
+    [
+      7,
+      [
+        'Slide 1 is empty.',
+        'Slide 2 is empty.',
+        'Slide 3 is empty.',
+        'Slide 4 is empty.',
+        'Slide 5 is empty.',
+        'Slides with the same problem: 2 more.',
+      ],
+    ],
+  ])('warns about %i missing slides in the package', async (count, lines) => {
+    mockExport.mockImplementation(async (_req, reportMissingSlide) => {
+      for (let slide = 1; slide <= count; slide++)
+        reportMissingSlide(`Slide ${slide} is empty.`);
+      return 'completed';
+    });
+    renderForm();
+
+    await submit();
+
+    const warning = await screen.findByText(/^The package was downloaded/);
+    expect(warning.textContent).toBe(
+      ['The package was downloaded, but slides are missing.', ...lines].join(
+        '\n',
+      ),
+    );
+    expect(screen.queryByText('Download Succeeded')).not.toBeInTheDocument();
     expect(onAnswer.mock.calls).toEqual([answer]);
   });
 

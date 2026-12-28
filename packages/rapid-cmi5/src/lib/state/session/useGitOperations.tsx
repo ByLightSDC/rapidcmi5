@@ -57,7 +57,7 @@ export const useGitOperations = (
     dispatch(setSelectedFile(null));
   };
 
-  const cloneRemoteRepo = async (req: CreateCloneType) => {
+  const cloneRemoteRepo = async (req: CreateCloneType, folderKey?: string) => {
     // Redact: req carries the git password/token
     debugLog('clone repo', { ...req, repoPassword: '[redacted]' });
     const currentRepos = await gitOperator.listRepos(fileSystemType);
@@ -75,6 +75,7 @@ export const useGitOperations = (
         req.repoUsername,
         req.repoPassword,
         req.shallowClone,
+        folderKey,
       );
 
       debugLog('adding repo', r.repoName);
@@ -202,9 +203,10 @@ export const useGitOperations = (
     }
   };
 
-  const changeRepo = async (name: string) => {
-    const cleanedName = slugifyPath(name);
-    dispatch(setCurrentRepo(cleanedName));
+  const changeRepo = async (repo: RepoAccessObject | string) => {
+    dispatch(
+      setCurrentRepo(typeof repo === 'string' ? slugifyPath(repo) : repo),
+    );
     dispatch(setCurrentWorkingDir('/'));
   };
 
@@ -259,7 +261,7 @@ export const useGitOperations = (
       await fsInstance.renameRepo(srcR, destR);
       dispatch(removeRepo(srcR.repoName));
       dispatch(addRepo(destR.repoName));
-      dispatch(setCurrentRepo(destR.repoName));
+      dispatch(setCurrentRepo(destR));
     } catch (error) {
       debugLogError('Could not change the repo name');
       throw error;

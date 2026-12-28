@@ -17,7 +17,13 @@ import {
   parseCourseDataYaml,
 } from '@rapid-cmi5/cmi5-build-common';
 import { courseNameInUseMessage, outsideCourseMessage } from './messages';
-import { GitFS, MAX_FS_SLUG_LENGTH, statIfExists } from '../storage/fileSystem';
+import {
+  GitFS,
+  MAX_FS_SLUG_LENGTH,
+  rethrowStall,
+  statIfExists,
+} from '../storage/fileSystem';
+import { KeptFileError, StalledMoveError } from '../storage/folderStore';
 import { AuthorError } from './authorError';
 import { runExclusiveSave } from './exclusiveSave';
 import { CourseRenameError, PartialSaveError } from './partialSaveError';
@@ -88,6 +94,7 @@ export const getCourseDataInFs = async ({
     const courseData = generateCourseJson(folderStructure);
     return courseData || null;
   } catch (error) {
+    rethrowStall(error);
     debugLogError(`Error getting course data: ${error}`);
     return null;
   }
@@ -422,6 +429,7 @@ export const readRC5Meta = async (
     const courseData = parseCourseDataYaml(navContent.content);
     return courseData;
   } catch (err) {
+    rethrowStall(err);
     debugLogError(`Failed to parse YAML: ${err}`);
     return null;
   }
@@ -500,13 +508,48 @@ export const slugifyPath = (path: string) => {
   return slug(path).slice(0, MAX_FS_SLUG_LENGTH);
 };
 
+/** What a move reports when the new files are complete, but old ones are left. */
+type Leftover = StalledMoveError | KeptFileError;
+
 /** A save while it runs. */
 interface SaveRun {
   editor: EditorCourse;
   repo: string;
   fsInstance: GitFS;
   progress: SaveProgress;
+  /** A move that is made, and that left something of the old files. */
+  leftover?: Leftover;
+  /** What the course file holds when the folder of the course is moved back. */
+  oldCourseText?: string;
 }
+
+/**
+ * Whether the new files are complete, and something of the old ones is left: the
+ * browser has not finished removing them, or one was changed meanwhile.
+ */
+const isLeftover = (error: unknown): error is Leftover =>
+  (error instanceof StalledMoveError || error instanceof KeptFileError) &&
+  error.isMoved;
+
+/**
+ * Moves files, and tells what is left of the old ones. The author may then close
+ * the tab, so the course must name the new files first. Whoever calls this goes
+ * on, and reports the leftover at the end.
+ * @param courseText What the course file holds after the move of a course.
+ */
+const moveFiles = (
+  fsInstance: GitFS,
+  repo: string,
+  { from, to }: Move,
+  courseText?: string,
+) =>
+  fsInstance.mvFile(repo, from, to, courseText).then(
+    () => undefined,
+    (error: unknown) => {
+      if (isLeftover(error)) return error;
+      throw error;
+    },
+  );
 
 /** Lists the paths that belong to a lesson or a slide of the course. */
 const pathsInUse = (courseData: CourseData) =>
@@ -614,7 +657,7 @@ const recordMove = ({ editor, progress }: SaveRun, move: Move) => {
  * move stays pending, and an error is thrown, as long as that is not certain.
  */
 async function settlePendingMove(run: SaveRun) {
-  const { repo, fsInstance, progress } = run;
+  const { repo, fsInstance, progress, oldCourseText } = run;
   if (!progress.pendingMove) return;
   const { from, to, isCourseFolder } = progress.pendingMove;
   const exists = (path: string) =>
@@ -630,7 +673,13 @@ async function settlePendingMove(run: SaveRun) {
     );
   }
   if (isCourseFolder) {
-    if (isAtTarget) await fsInstance.mvFile(repo, to, from);
+    if (isAtTarget)
+      run.leftover = await moveFiles(
+        fsInstance,
+        repo,
+        { from: to, to: from },
+        oldCourseText,
+      );
   } else if (!isAtSource) {
     recordMove(run, { from, to });
   }
@@ -663,11 +712,13 @@ async function moveAndRecord(run: SaveRun, move: Move) {
   }
 
   try {
-    await fsInstance.mvFile(repo, from, to);
+    run.leftover = (await moveFiles(fsInstance, repo, move)) ?? run.leftover;
   } catch (error) {
     // Some file systems move by removing every file and writing it again, so an
     // interrupted move can lose files.
     rewrite(slides.filter((slide) => typeof slide.content === 'string'));
+    if (error instanceof KeptFileError)
+      throw Error(`The lesson is whole in "${from}". ${error.message}`);
     const isFolder = !slides.some((slide) => slide.filepath === from);
     progress.pendingMove = move;
     let hint = `It is not certain whether "${from}" was moved to "${to}"`;
@@ -938,6 +989,70 @@ interface SavedCourse {
   changedFiles: string[];
   courseData: CourseData;
   steps: SaveStep[];
+  keptSlides?: string[];
+}
+
+// A rename can leave the only new text beside a slide that a later save
+// has written again. Check every folder before the first removal.
+async function checkLessonDeletions(run: SaveRun, saved: CourseData | null) {
+  const { editor, fsInstance, repo } = run;
+  const live = [...pathsInUse(editor.courseData)].map((path) =>
+    normalize(path),
+  );
+  const lessons = saved?.blocks.flatMap((block) => block.aus) ?? [];
+  const listed = new Set([
+    ...live,
+    ...lessons.flatMap((lesson) =>
+      lesson.slides.map((slide) => normalize(slide.filepath)),
+    ),
+  ]);
+  const kept: string[] = [];
+  for (const [folder, operation] of Object.entries(editor.courseOperations)) {
+    if (operation !== Operation.Delete) continue;
+    const root = join(repo, folder);
+    const stat = await statIfExists(fsInstance.fs, root).catch((cause) => {
+      throw Object.assign(
+        Error(`Could not confirm the deletion of ${folder}`),
+        { cause },
+      );
+    });
+    if (!stat?.isDirectory()) continue;
+
+    const other = lessons.filter(
+      (lesson) => normalize(lesson.dirPath) !== normalize(folder),
+    );
+    const shared = [
+      ...live,
+      ...other.flatMap((lesson) =>
+        lesson.slides.map((slide) => normalize(slide.filepath)),
+      ),
+    ];
+    const files: string[] = [];
+    const dirs = [''];
+    for (const dir of dirs) {
+      for (const entry of await fsInstance.listEntries(join(root, dir))) {
+        const name = join(dir, entry.name);
+        if (entry.isDirectory) dirs.push(name);
+        else if (entry.isFile) files.push(name);
+      }
+    }
+    const extra = files.filter(
+      (name) => /\.md$/i.test(name) && !listed.has(join(folder, name)),
+    );
+    if (!extra.length && !shared.some((path) => isInside(folder, path)))
+      continue;
+
+    // Use ordinary file deletions so a retry and Git see only the slides
+    // that belonged to this lesson. A kept slide may need any of its images.
+    delete editor.courseOperations[folder];
+    for (const name of files) {
+      const path = join(folder, name);
+      if (listed.has(path) && !shared.includes(path))
+        editor.courseOperations[path] = Operation.Delete;
+    }
+    kept.push(...extra);
+  }
+  return kept.sort();
 }
 
 const writeCourseFiles = async (
@@ -991,8 +1106,12 @@ const writeCourseFiles = async (
 
   // If there are no course operations, then we are not updating any files, only things such as ordering
   try {
-    // This has to be first. Every later step relies on the paths in the course.
     await settlePendingMove(run);
+    const keptSlides = Object.values(run.editor.courseOperations).includes(
+      Operation.Delete,
+    )
+      ? await checkLessonDeletions(run, rc5Meta)
+      : [];
     await separateSharedFiles(run);
     const flatSlides = flattenSlides(editableCourseData);
 
@@ -1088,17 +1207,19 @@ const writeCourseFiles = async (
       metaPath,
       YAML.stringify(stripSlideContent(editableCourseData)),
     );
+    if (run.leftover) throw run.leftover;
 
     return {
       changedFiles: [...new Set(changedFiles)],
       courseData: editableCourseData,
       steps,
+      keptSlides,
     };
   } catch (err) {
     debugLogError(
       `Could not compute from course object to directory structure, ${err}`,
     );
-    throw new PartialSaveError(String(err), {
+    throw new PartialSaveError(errorMessage(err), {
       ...progress,
       changedFiles: [...new Set(changedFiles)],
     });
@@ -1232,6 +1353,8 @@ export interface RenameCourseInFsOptions extends FsContextOptions {
  * @param newCourseTitle - New title for the course (will be slugified)
  * @returns Updated Course object with new paths
  * @throws {CourseRenameError} When the rename stops after the folder may have moved.
+ * @throws {StalledMoveError | KeptFileError} When the course is renamed, and
+ * something of the old folder is left.
  */
 export const renameCourseInFs = async ({
   r,
@@ -1269,6 +1392,8 @@ export const renameCourseInFs = async ({
     };
   }
 
+  const oldCourseText = YAML.stringify(stripSlideContent(courseData));
+
   // Update the course title in metadata
   courseData.courseTitle = newCourseTitle;
 
@@ -1298,18 +1423,13 @@ export const renameCourseInFs = async ({
   if (isInUse) throw new AuthorError(courseNameInUseMessage);
 
   const move = { from: oldCoursePath, to: cleanedCourseName };
+  const courseText = YAML.stringify(stripSlideContent(courseData));
+  let leftover: Leftover | undefined;
   try {
-    await fsInstance.inOneSave(repoPath, async (files) => {
-      // Rename the course directory in the filesystem
-      await files.mvFile(repoPath, oldCoursePath, cleanedCourseName);
-
-      // Update the RC5.yaml with new paths and title
-      await files.updateFile(
-        r,
-        `${cleanedCourseName}/${RC5_FILENAME}`,
-        YAML.stringify(stripSlideContent(courseData)),
-      );
-    });
+    // The RC5.yaml gets its new paths and title as a part of the move.
+    leftover = await fsInstance.inOneSave(repoPath, (files) =>
+      moveFiles(files, repoPath, move, courseText),
+    );
   } catch (error) {
     if (error instanceof SaveNotConfirmedError) throw error;
     debugLogError(`Could not rename ${oldCoursePath}, ${error}`);
@@ -1319,6 +1439,8 @@ export const renameCourseInFs = async ({
         `The course could not be renamed. ${errorMessage(error, '')}`.trim(),
       );
     }
+    if (error instanceof KeptFileError)
+      throw new CourseRenameError(move, true, error);
     const progress: SaveProgress = {
       steps: [],
       changedFiles: [],
@@ -1329,9 +1451,11 @@ export const renameCourseInFs = async ({
       repo: repoPath,
       fsInstance,
       progress,
+      oldCourseText,
     }).catch((err) => debugLogError(`${err}`));
     throw new CourseRenameError(move, !progress.pendingMove);
   }
+  if (leftover) throw leftover;
 
   return {
     basePath: cleanedCourseName,

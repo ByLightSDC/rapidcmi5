@@ -54,9 +54,10 @@ describe('Moving a lesson in a browser local folder', () => {
       .mockImplementationOnce(async (file) => {
         fs.writeFileSync(String(file), '');
       });
-    await expect(move()).rejects.toThrow();
+    // The copy could also be a newer save, so it is named and not removed.
+    await expect(move()).rejects.toThrow('"new/slide.md": kept');
     checkFiles(source);
-    expect(fs.existsSync(target)).toBe(false);
+    expect(fs.readdirSync(target)).toContain('slide.md');
   });
 
   it('restores files if removal stops partway through the source', async () => {
@@ -96,9 +97,10 @@ describe('Moving a lesson in a browser local folder', () => {
       .mockImplementationOnce(async (file) => {
         fs.writeFileSync(String(file), Buffer.alloc(4));
       });
-    await expect(move()).rejects.toThrow();
+    // The copy could also be a newer save, so it is named and not removed.
+    await expect(move()).rejects.toThrow('"new/slide.md": kept');
     checkFiles(source);
-    expect(fs.existsSync(target)).toBe(false);
+    expect(fs.readdirSync(target)).toContain('slide.md');
   });
 
   it('does not rely on mkdir to reject an existing local directory', async () => {

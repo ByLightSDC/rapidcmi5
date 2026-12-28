@@ -56,7 +56,7 @@ async function openLocalProject(repoName: string) {
     baseSlideContent: 'text of the author',
   });
   await fs.createFile(local, 'sentinel.txt', 'not committed');
-  jest.spyOn(fs, 'openLocalRepo').mockResolvedValue(repoName);
+  jest.spyOn(fs, 'openLocalRepo').mockResolvedValue(local);
 
   const store = configureStore({
     reducer: { courseBuilder, repoManager },

@@ -10,11 +10,11 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 //this is syntax theme
 import { okaidia } from 'react-syntax-highlighter/dist/cjs/styles/prism'; //jest doesnt support esm
 
-import { readStyle } from './authorAttributes';
-import { getCleanAttributes } from './ImagePlugin';
-import CollapsibleThing from './CollapsibleThing';
-import CollapsibleTOC, { TOC_LINK_CLICK } from './CollapsibleTOC';
+import CollapsibleThing, { type LookupState } from './CollapsibleThing';
+import CollapsibleTOC from './CollapsibleTOC';
+import { tocClass } from './authorAttributes';
 import MDMuiAlert from './components/MDMuiAlert';
+import { linkVariable } from './rehypeLinkColours';
 
 import EmbeddedQuiz from './EmbeddedQuiz';
 import MarkdownImage from './MarkdownImage';
@@ -36,16 +36,23 @@ import { AuContextProps } from '@rapid-cmi5/cmi5-build-common';
  * @param node
  */
 const extractAttributes = (node: any) => {
-  const attributes: Record<string, string | React.CSSProperties> = {};
+  const attributes: Record<string, unknown> = {};
   if (node?.properties) {
     for (const [key, value] of Object.entries(node.properties)) {
-      if (typeof value === 'string') {
-        attributes[key] = key === 'style' ? readStyle(value) : value;
+      if (typeof value === 'string' || key === 'style') {
+        attributes[key] = value;
       }
     }
   }
   return attributes;
 };
+
+/** The attributes of a table or a column, which have only been passed on beside a style. */
+const styledAttributes = ({
+  properties,
+}: {
+  properties: Record<string, unknown>;
+}) => (properties['style'] ? properties : undefined);
 
 /**
  * Convert an inline style string into a JS object.
@@ -58,11 +65,14 @@ export const parseStyleString = (style: string): React.CSSProperties => {
       .filter(Boolean)
       .map((rule) => {
         const [key, value] = rule.split(':');
-        const camelCaseKey = key
-          .trim()
-          .replace(/-([a-z])/g, (_, char) => char.toUpperCase());
+        const name = key.trim();
+        // React sets a CSS variable only under its own name.
+        const reactName =
+          name === linkVariable
+            ? name
+            : name.replace(/-([a-z])/g, (_, char) => char.toUpperCase());
 
-        return [camelCaseKey, value ? value.trim() : ''];
+        return [reactName, value ? value.trim() : ''];
       }),
   );
 };
@@ -91,14 +101,7 @@ const parseYoutubeLinks = (
   // if TOC link, don't set target to _blank
   if (props.className === 'toc-link') {
     return (
-      <a
-        {...props}
-        className="toc-link"
-        style={{ textDecoration: 'none' }}
-        onClick={() => {
-          window.dispatchEvent(new Event(TOC_LINK_CLICK));
-        }}
-      />
+      <a {...props} className="toc-link" style={{ textDecoration: 'none' }} />
     );
   }
 
@@ -125,17 +128,18 @@ const parseYoutubeLinks = (
  * based on filters comfiguration
  *
  * NOTE: inline style attributes are pass through for any tag not specifically
- * handled below. For any tag below, styles MUST be handled manually.
+ * handled below. For any tag below, styles MUST be handled manually. The
+ * authorAttributesPlugin has made each style an object that React can set.
  *
  * @returns
  */
 export const customMarkdownParser = (
   auProps?: AuContextProps,
-  lookupState?: any,
+  lookupState: LookupState = { current: { accordions: 0 } },
 ) => {
   const filter = {
     div: (props: any) => {
-      const { node, className, children } = props;
+      const { className, children, style } = props;
 
       if (className && className.includes('quizdown')) {
         if (!auProps) return;
@@ -171,23 +175,16 @@ export const customMarkdownParser = (
           </CollapsibleThing>
         );
       }
-      if (className?.includes('toc-container')) {
+      if (className?.includes(tocClass)) {
         return (
-          <CollapsibleTOC
-            slideNumber={auProps?.activeTab || 0}
-            lookupState={lookupState}
-          >
+          <CollapsibleTOC number={props.contentsNumber}>
             {children}
           </CollapsibleTOC>
         );
       }
 
-      // handle inline styles
-      const styleAttr = node.properties?.style as string;
-      const styleObj = styleAttr ? parseStyleString(styleAttr) : {};
-
       return (
-        <div className={className} style={styleObj}>
+        <div className={className} style={style}>
           {children}
         </div>
       );
@@ -260,7 +257,6 @@ export const customMarkdownParser = (
           alt={alt}
           moreAttributes={moreAttributes}
           auProps={auProps}
-          parseStyleString={parseStyleString}
         />
       );
     },
@@ -281,27 +277,18 @@ export const customMarkdownParser = (
       const { children, node } = props;
       // console.log('table props', props);
 
-      let slideW = 'auto';
+      const slideW = lookupState.current.slideWidth ?? 'auto';
 
-      if (
-        lookupState &&
-        Object.prototype.hasOwnProperty.call(lookupState, 'slideWidth')
-      ) {
-        slideW = lookupState.current['slideWidth'];
-      }
-
-      const cleanProperties = getCleanAttributes(node.properties);
       return (
         <div style={{ width: slideW, overflow: 'auto' }}>
-          <table {...cleanProperties}>{children}</table>
+          <table {...styledAttributes(node)}>{children}</table>
         </div>
       );
     },
 
     col: (props: any) => {
       const { children, node } = props;
-      const cleanProperties = getCleanAttributes(node.properties);
-      return <col {...cleanProperties}>{children}</col>;
+      return <col {...styledAttributes(node)}>{children}</col>;
     },
   };
 

@@ -22,7 +22,7 @@ import {
 
 const testWindow: {
   fsApi?: Partial<Window['fsApi']>;
-  showDirectoryPicker?: () => Promise<FileSystemDirectoryHandle>;
+  showDirectoryPicker?: Window['showDirectoryPicker'];
 } = window;
 
 describe('Local Git metadata', () => {
@@ -577,7 +577,7 @@ describe('Local Git metadata', () => {
     const picker = jest.fn().mockResolvedValue(handle(dir));
     testWindow.showDirectoryPicker = picker;
     jest.spyOn(instance, 'setDirHandle').mockResolvedValue(undefined);
-    jest.spyOn(instance, 'openLocalDirectory').mockResolvedValue(undefined);
+    jest.spyOn(instance, 'openLocalDirectory').mockReturnValue(undefined);
     const files = volume.toJSON();
     try {
       await expect(instance.openLocalRepo()).rejects.toBeInstanceOf(
@@ -592,7 +592,7 @@ describe('Local Git metadata', () => {
 
       close();
       await otherTab;
-      await expect(instance.openLocalRepo()).resolves.toBe('course');
+      await expect(instance.openLocalRepo()).resolves.toMatchObject(r);
       expect(await ops.getCurrentGitBranch(r)).toBe('main');
     } finally {
       close();
@@ -732,7 +732,7 @@ describe('Local Git metadata', () => {
       const originalPicker = testWindow.showDirectoryPicker;
       testWindow.showDirectoryPicker = jest.fn().mockResolvedValue(parent);
       jest.spyOn(instance, 'setDirHandle').mockResolvedValue(undefined);
-      jest.spyOn(instance, 'openLocalDirectory').mockResolvedValue(undefined);
+      jest.spyOn(instance, 'openLocalDirectory').mockReturnValue(undefined);
       const warning = jest.fn(async () => {
         expect(fs.existsSync(`${dir}/.rapid-git`)).toBe(false);
         return proceed;
@@ -740,9 +740,12 @@ describe('Local Git metadata', () => {
       try {
         const result = instance.openLocalRepo(undefined, warning);
         if (proceed) {
-          await expect(result).resolves.toBe('course');
+          await expect(result).resolves.toMatchObject(r);
           expect(fs.existsSync(`${dir}/.rapid-git/HEAD`)).toBe(true);
-          expect(instance.openLocalDirectory).toHaveBeenCalledWith(parent);
+          expect(instance.openLocalDirectory).toHaveBeenCalledWith(
+            parent,
+            expect.stringMatching(/^\/localFileSystem\/[^/]+\/course$/),
+          );
         } else {
           await expect(result).rejects.toMatchObject({ name: 'AbortError' });
           expect(fs.existsSync(`${dir}/.rapid-git`)).toBe(false);
@@ -764,7 +767,7 @@ describe('Local Git metadata', () => {
     const originalPicker = testWindow.showDirectoryPicker;
     testWindow.showDirectoryPicker = jest.fn().mockResolvedValue(handle(dir));
     jest.spyOn(instance, 'setDirHandle').mockResolvedValue(undefined);
-    jest.spyOn(instance, 'openLocalDirectory').mockResolvedValue(undefined);
+    jest.spyOn(instance, 'openLocalDirectory').mockReturnValue(undefined);
     const warning = jest.fn();
     try {
       await instance.openLocalRepo(undefined, warning);
@@ -833,8 +836,8 @@ describe('Local Git metadata', () => {
     };
     const warning = jest.fn();
     try {
-      await expect(instance.openLocalRepo('course', warning)).resolves.toBe(
-        'course',
+      await expect(instance.openLocalRepo('course', warning)).resolves.toEqual(
+        r,
       );
       expect(warning).not.toHaveBeenCalled();
       expect(openProject).toHaveBeenCalledWith('course');

@@ -13,8 +13,12 @@ import {
   stagedStatuses,
 } from './StatusMatrix';
 import { SaveNotConfirmedError } from '../storage/browserStore';
-import { GitFS } from '../storage/fileSystem';
-import { getGitDirectory, isGitMetadataPath } from './gitMetadata';
+import { GitFS, statIfExists } from '../storage/fileSystem';
+import {
+  getGitDirectory,
+  isGitMetadataPath,
+  isUnfinishedSave,
+} from './gitMetadata';
 import { withTimeout } from '../storage/withTimeout';
 import { AuthorError } from '../course/authorError';
 import { runPull } from '../course/exclusiveSave';
@@ -39,13 +43,12 @@ import * as git from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
 import type { GitConfigType } from './types';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
-import path, { join } from 'path-browserify';
-import { fsType, RepoAccessObject } from '../storage/repository';
+import { join } from 'path-browserify';
+import { fsType, getRepoPath, RepoAccessObject } from '../storage/repository';
 import { slugifyPath } from '../course/useCourseOperationsUtils';
 import { repoNameInUseMessage, sandBoxName } from '../course/messages';
 
-export const getRepoPath = (r: RepoAccessObject) =>
-  path.posix.join('/', r.fileSystemType, r.repoName);
+export { getRepoPath };
 
 // Only the refusals defined by the app carry advice for the author.
 function reportRefusal(error: unknown): never {
@@ -148,13 +151,19 @@ export class GitOperations {
     username: string,
     password: string,
     shallowClone: boolean,
+    folderKey?: string,
   ): Promise<RepoAccessObject> => {
     const cleanedName = slugifyPath(repoDirName);
-    const r: RepoAccessObject = { repoName: cleanedName, fileSystemType };
+    const r: RepoAccessObject = {
+      repoName: cleanedName,
+      fileSystemType,
+      folderKey,
+    };
     const dir = getRepoPath(r);
 
-    // Should use several layers of protection to not overwrite a repo
-    if (await this.gitFs.dirExists(dir)) {
+    // Only a name that is known to be free is used. A folder that cannot be read
+    // may hold the work of the author.
+    if (await statIfExists(this.gitFs.fs, dir)) {
       throw Error(repoNameInUseMessage);
     }
 
@@ -171,6 +180,7 @@ export class GitOperations {
       return r;
     }
 
+    const isPicked = await this.gitFs.makePickedProject(r);
     try {
       if (this.gitFs.isElectron) {
         await window.fsApi.cloneRepo(
@@ -199,7 +209,7 @@ export class GitOperations {
         // Bounded so a stalled cleanup can't swallow the original clone error
         await withTimeout(
           'cleaning up the failed clone',
-          this.gitFs.deleteRepo(r),
+          isPicked ? this.gitFs.removeMadeProject(r) : this.gitFs.deleteRepo(r),
           30_000,
         );
       } catch (cleanupError) {
@@ -500,7 +510,19 @@ export class GitOperations {
 
     if (!status) throw new Error('Could not read repository status');
 
-    return status.filter(([file]) => !isGitMetadataPath(file));
+    // The browser writes the files of a save into a picked folder. One counts
+    // only once it was committed.
+    const hidesUnfinished = this.gitFs.hidesUnfinished(dir);
+    return status.filter(
+      ([file, head, , stage]) =>
+        !isGitMetadataPath(file) &&
+        !(
+          hidesUnfinished &&
+          isUnfinishedSave(file) &&
+          head === 0 &&
+          stage === 0
+        ),
+    );
   };
 
   getStashStatus = async (r: RepoAccessObject): Promise<ModifiedFile[]> => {
@@ -615,8 +637,11 @@ export class GitOperations {
           r,
           files.map((file) => file.name),
         );
-      } catch {
-        throw new StagingNotConfirmedError(browserStorage);
+      } catch (error) {
+        throw new StagingNotConfirmedError(
+          browserStorage,
+          error instanceof AuthorError ? error.message : undefined,
+        );
       }
     };
     try {
@@ -651,6 +676,8 @@ export class GitOperations {
     r: RepoAccessObject,
     files: ModifiedFile[],
   ): Promise<void> => {
+    const dir = getRepoPath(r);
+
     const removeStatuses: FileStatus[] = [
       'deleted_unstaged',
       'added_then_deleted',
@@ -668,6 +695,8 @@ export class GitOperations {
     const filesToAdd = files.filter(
       (f) => !isGitMetadataPath(f.name) && !skipStatuses.includes(f.status),
     );
+    for (const { name } of filesToAdd)
+      await this.gitFs.assertShownName(join(dir, name));
 
     if (filesToAdd.length + filesToRemove.length === 0) return;
     // A renamed file changes its name in the index in one step, or the next
@@ -1175,6 +1204,7 @@ export class GitOperations {
         if (!hasErrorCode(error, 'ENOENT')) throw error;
       }
       if (stat) {
+        if (stat.isFile()) await this.gitFs.assertShownName(absPath);
         if (this.gitFs.isElectron) {
           await window.fsApi.gitAdd(dir, filepath);
         } else {
