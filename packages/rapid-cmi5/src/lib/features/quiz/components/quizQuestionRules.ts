@@ -1,10 +1,41 @@
 import {
+  BasicResponse,
   QuestionGrading,
   QuestionResponse,
   QuizOption,
+  QuizQuestion,
 } from '@rapid-cmi5/cmi5-build-common';
 
 export const NO_CORRECT_OPTION_ERROR = 'Mark at least one option as correct';
+export const NO_CORRECT_ANSWER_ERROR = 'Choose the correct answer';
+export const DEFAULT_MATCHING_QUESTION = 'Match the following:';
+
+export type StoredOption = { text?: string | null; correct?: boolean | null };
+export type StoredPair = { option?: string | null; response?: string | null };
+
+/**
+ * A question as a slide can hold it. The JSON can be edited by hand, so any
+ * part of it can be missing or empty.
+ */
+export type StoredQuestion = Partial<Omit<QuizQuestion, 'typeAttributes'>> & {
+  typeAttributes?: Partial<Omit<BasicResponse, 'options' | 'matching'>> & {
+    options?: (StoredOption | null)[];
+    matching?: (StoredPair | null)[];
+  };
+};
+
+/** Returns whether a stored value is an object with fields. */
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Returns the entries of a stored list. A single entry counts as a list. */
+export const listOf = <T>(list: T[] | T | null | undefined): T[] => {
+  if (Array.isArray(list)) return list;
+  return isRecord(list) ? [list] : [];
+};
+
+const hasText = (value: unknown): boolean =>
+  typeof value === 'string' && value.trim() !== '';
 
 /**
  * Returns whether a graded multiple-choice question cannot be answered
@@ -25,3 +56,109 @@ export const isMissingCorrectOption = (
     (option: Partial<QuizOption> | null | undefined) =>
       option && (!option.text || option.correct === true),
   );
+
+/**
+ * Returns the stored answer of a true or false question as the player reads
+ * it, or nothing when no learner could match it.
+ */
+export const readTrueFalse = (
+  answer: unknown,
+): 'True' | 'False' | undefined => {
+  const text = String(answer).trim().toLowerCase();
+  if (text === 'true') return 'True';
+  return text === 'false' ? 'False' : undefined;
+};
+
+/** Returns whether a question can be reused from the quiz bank. */
+export const isCompleteQuestion = (
+  stored: StoredQuestion,
+): stored is QuizQuestion => {
+  const { question, type, typeAttributes } = stored;
+  if (!hasText(question) || !type) return false;
+  switch (type) {
+    case QuestionResponse.MultipleChoice:
+    case QuestionResponse.SelectAll: {
+      const options = listOf(typeAttributes?.options);
+      return (
+        options.length > 0 &&
+        options.every((option) => hasText(option?.text)) &&
+        options.some((option) => option?.correct)
+      );
+    }
+    case QuestionResponse.TrueFalse:
+      return readTrueFalse(typeAttributes?.correctAnswer) !== undefined;
+    case QuestionResponse.Matching: {
+      const pairs = listOf(typeAttributes?.matching);
+      return (
+        pairs.length > 0 &&
+        pairs.every((pair) => hasText(pair?.option) && hasText(pair?.response))
+      );
+    }
+    default:
+      return Boolean(typeAttributes?.correctAnswer?.toString().trim());
+  }
+};
+
+/** Fills the empty entries of a list. Anything else that is stored stays. */
+const fillEntries = <T>(
+  list: (T | null)[] | undefined,
+  empty: T,
+): (T | null)[] => {
+  const entries = listOf(list);
+  return entries.length > 0
+    ? entries.map((entry) => entry ?? empty)
+    : list || [];
+};
+
+/**
+ * Fills in what a question of its type needs, in the order in which older
+ * versions of the form wrote it. It runs only when the author edits this
+ * question, so that looking at a question never changes how it is graded.
+ */
+export const completeQuestion = (question: StoredQuestion): StoredQuestion => {
+  const { type } = question;
+  const typeAttributes = isRecord(question.typeAttributes)
+    ? question.typeAttributes
+    : {};
+  switch (type) {
+    case QuestionResponse.MultipleChoice:
+    case QuestionResponse.SelectAll:
+      return {
+        ...question,
+        typeAttributes: {
+          ...typeAttributes,
+          shuffleAnswers: typeAttributes.shuffleAnswers,
+          options: fillEntries(typeAttributes.options, {
+            text: null,
+            correct: null,
+          }),
+        },
+      };
+    case QuestionResponse.Matching:
+      return {
+        ...question,
+        question:
+          question.question === ''
+            ? DEFAULT_MATCHING_QUESTION
+            : question.question,
+        typeAttributes: {
+          ...typeAttributes,
+          matching: fillEntries(typeAttributes.matching, {
+            option: null,
+            response: null,
+          }),
+        },
+      };
+    case QuestionResponse.TrueFalse: {
+      const correctAnswer = readTrueFalse(typeAttributes.correctAnswer);
+      return {
+        ...question,
+        typeAttributes: correctAnswer
+          ? { ...typeAttributes, correctAnswer }
+          : typeAttributes,
+      };
+    }
+    default:
+      return { ...question, typeAttributes };
+  }
+};

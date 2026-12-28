@@ -2,7 +2,12 @@ import {
   QuestionGrading,
   QuestionResponse,
 } from '@rapid-cmi5/cmi5-build-common';
-import { isMissingCorrectOption } from './quizQuestionRules';
+import { getQuestionProblems } from './quizQuestionProblems';
+import {
+  completeQuestion,
+  isMissingCorrectOption,
+  readTrueFalse,
+} from './quizQuestionRules';
 
 const isMissing = (options: unknown) =>
   isMissingCorrectOption(
@@ -24,4 +29,64 @@ describe('isMissingCorrectOption', () => {
     expect(isMissing([null, { text: 'One', correct: false }])).toBe(true);
     expect(isMissing([null, { text: 'One', correct: true }])).toBe(false);
   });
+});
+
+describe('readTrueFalse', () => {
+  it.each([
+    [true, 'True'],
+    [' TRUE ', 'True'],
+    [false, 'False'],
+    ['false', 'False'],
+    [undefined, undefined],
+    [null, undefined],
+    ['', undefined],
+    ['maybe', undefined],
+    [0, undefined],
+  ])('reads %j as %j', (answer, expected) => {
+    expect(readTrueFalse(answer)).toBe(expected);
+  });
+});
+
+describe('completeQuestion', () => {
+  it('keeps pairs that are not a list', () => {
+    const question = JSON.parse(
+      '{"type":"matching","question":"A","typeAttributes":{"matching":"One"}}',
+    );
+    expect(completeQuestion(question)).toEqual(question);
+  });
+
+  it.each([
+    ['options', 'multipleChoice', { text: 'Keep', correct: true, note: 'n' }],
+    ['matching', 'matching', { option: 'Keep', response: 'Yes', note: 'n' }],
+  ])(
+    'keeps a single entry of %s that is not in a list',
+    (list, type, entry) => {
+      const stored = JSON.stringify({
+        type,
+        typeAttributes: { [list]: entry },
+      });
+      expect(completeQuestion(JSON.parse(stored)).typeAttributes).toEqual({
+        [list]: [entry],
+      });
+    },
+  );
+
+  it('keeps an answer that no learner could match', () => {
+    const question = {
+      type: QuestionResponse.TrueFalse,
+      typeAttributes: { correctAnswer: 'maybe' },
+    };
+    expect(completeQuestion(question)).toEqual(question);
+  });
+});
+
+describe('getQuestionProblems', () => {
+  it.each(['{}', '{"typeAttributes":null}', '{"type":"unknown"}'])(
+    'finds that %s has no question text',
+    (stored) => {
+      expect(Object.keys(getQuestionProblems(JSON.parse(stored)))).toContain(
+        'question',
+      );
+    },
+  );
 });
