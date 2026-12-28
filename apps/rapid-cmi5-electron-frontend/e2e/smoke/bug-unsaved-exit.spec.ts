@@ -1,6 +1,6 @@
 import { test, expect, Dialog, Page } from '@playwright/test';
 import { openTutorial } from '../screens';
-import { openCourse, openSlide, save } from './support/slides';
+import { moveToEnd, openCourse, openSlide, save } from './support/slides';
 
 // Every test gets a fresh browser context, so each one starts from an empty
 // sandbox. The page clock only moves by hand once the sandbox is open, so an
@@ -206,15 +206,11 @@ test('reload asks about a title only while the author can still see it', async (
   await expect(saveButton(page)).toBeDisabled();
 
   // A title holds one paragraph, so the second one never reaches the slide.
-  await page.getByRole('textbox', { name: 'Admonition Title' }).click();
+  const title = page.getByRole('textbox', { name: 'Admonition Title' });
+  await title.click();
   // Enter inside the word would shorten the title, which is an edit to save.
-  await expect
-    .poll(async () => {
-      await page.keyboard.press('End');
-      return page.evaluate(() => window.getSelection()?.focusOffset);
-    })
-    .toBe('Note'.length);
-  await page.keyboard.press('Enter');
+  await moveToEnd(title);
+  await title.press('Enter');
   expect(await tryToLeave(page, 'reload')).toBe('asked');
 
   // The title closes with its slide, so the author first decides about it.

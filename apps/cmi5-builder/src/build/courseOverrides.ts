@@ -1,8 +1,13 @@
 import YAML, { ScalarTag, Tags } from 'yaml';
 import { z } from 'zod/v4';
 import {
+  checkLessonIds,
+  CourseAU,
   CourseData,
+  findCmi5IdCollisions,
   formatZodError,
+  generateBlockId,
+  getLessonId,
   QuestionGrading,
   QuestionResponse,
   QuizCompletionEnum,
@@ -84,11 +89,72 @@ export function applyOverrides(course: CourseData, o: CourseMeta): CourseData {
     blocks: nextBlocks,
   };
 
+  const hasKeptId = nextBlocks.some(({ aus }) =>
+    aus.some(({ keptId }) => keptId !== undefined),
+  );
+  if (typeof o.courseName === 'string' && hasKeptId) {
+    // The new block name would hide that two lessons share a kept id.
+    checkLessonIds(course);
+    nextCourse = moveKeptIds(nextCourse);
+  }
+
   if (o.completionExam) {
     nextCourse = ensureCompletionExam(nextCourse);
   }
 
   return nextCourse;
+}
+
+/**
+ * Puts the kept ids under the block name of the override, so that a renamed lesson
+ * has the id of the package that was built with this name before. If another lesson
+ * has the same id there, the renamed one gets the id from its name.
+ */
+function moveKeptIds(course: CourseData): CourseData {
+  const updateLessons = (
+    { blocks, ...rest }: CourseData,
+    update: (au: CourseAU, blockName: string) => CourseAU,
+  ): CourseData => ({
+    ...rest,
+    blocks: blocks.map((block) => ({
+      ...block,
+      aus: block.aus.map((au) => update(au, block.blockName)),
+    })),
+  });
+
+  let next = updateLessons(course, (au, blockName) => {
+    if (au.keptId === undefined) return au;
+    const blockPart = generateBlockId({ courseId: '', blockName }).slice(1);
+    return { ...au, keptId: `${blockPart}/${au.keptId.split('/')[1]}` };
+  });
+
+  // The id from a name can be the kept id of a third lesson, so this repeats.
+  for (;;) {
+    const shared = new Set(
+      findCmi5IdCollisions(next)
+        .filter(({ kind }) => kind === 'unit')
+        .map(({ id }) => id),
+    );
+    let hasChanged = false;
+    next = updateLessons(next, (au, blockName) => {
+      const blockId = generateBlockId({ courseId: next.courseId, blockName });
+      if (
+        au.keptId === undefined ||
+        !shared.has(getLessonId({ blockId, au }))
+      ) {
+        return au;
+      }
+      hasChanged = true;
+      console.warn(
+        `The lesson "${au.auName}" cannot use its keptId line with the courseName "${blockName}", because another lesson has the same id there. ` +
+          'It gets the id from its name, so learners start it without their credit. ' +
+          'The other lesson can show the credit that they earned in it.',
+      );
+      const { keptId: _keptId, ...rest } = au;
+      return rest;
+    });
+    if (!hasChanged) return next;
+  }
 }
 
 // These are the formats that the color helpers of the player can read. Any other

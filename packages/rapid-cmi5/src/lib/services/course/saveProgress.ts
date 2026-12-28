@@ -44,6 +44,8 @@ export interface SaveProgress {
 export interface EditorCourse {
   courseData: CourseData;
   courseOperations: Record<string, Operation>;
+  /** The folders of the lessons that are not in the course file yet. */
+  newLessons?: string[];
   /** The slides that the author edited, also when the text ended as it was. */
   editedSlides?: string[];
 }
@@ -96,6 +98,7 @@ export const applyMove = (editor: EditorCourse, move: Move) => {
       }
     }
   }
+  editor.newLessons = editor.newLessons?.map(movePath);
   editor.courseOperations = Object.fromEntries(
     Object.entries(editor.courseOperations).map(([path, operation]) => [
       movePath(path),

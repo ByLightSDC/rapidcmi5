@@ -1,7 +1,7 @@
 import {
   CourseAU,
   createAuMappingNameWithAuId,
-  generateAuId,
+  getLessonId,
 } from '@rapid-cmi5/cmi5-build-common';
 import { useRangeClient } from '../../contexts/ApiContext';
 import { scenarioKey } from './queryKeys';
@@ -55,15 +55,15 @@ export function useRangeApi() {
 
   /**
    * Full pipeline for binding an AU to its RangeOS scenario at publish/
-   * import time: resolves the scenario UUID, computes the deterministic
-   * `auId` from `{ blockId, auName }`, then upserts the AU mapping on the
+   * import time: resolves the scenario UUID, takes the `auId` that
+   * the lesson has in the exported course, then upserts the AU mapping on the
    * Range side. No-ops when no scenario is configured on the AU.
    */
   const processAu = async (au: CourseAU, blockId: string) => {
     const scenarioUUID = await handleGetAuScenarioUUID(au);
     if (!scenarioUUID) return;
 
-    const auId = generateAuId({ blockId, auName: au.auName });
+    const auId = getLessonId({ blockId, au });
     return await createAuMapping(auId, scenarioUUID);
   };
 

@@ -2,6 +2,7 @@ import path, { basename, join, relative } from 'path';
 import fs from 'fs/promises';
 import { tmpdir } from 'os';
 import {
+  CourseData,
   FsOperations,
   generateCmi5Xml,
   generateCourseDist,
@@ -62,6 +63,20 @@ async function replaceCourseFile(
     await file.close();
   }
   await fs.chmod(folder, folderMode);
+}
+
+/**
+ * The files of a lesson do not depend on its id. The build checks and changes the
+ * kept ids later, so the list of files must not do it a first time.
+ */
+function withoutKeptIds(course: CourseData): CourseData {
+  return {
+    ...course,
+    blocks: course.blocks.map((block) => ({
+      ...block,
+      aus: block.aus.map(({ keptId: _keptId, ...au }) => au),
+    })),
+  };
 }
 
 export async function buildCmi5(
@@ -125,7 +140,10 @@ export async function buildCmi5(
       included = await courseFiles(
         folderStructure,
         distFolderName,
-        applyOverrides(recorded.course, { courseName, courseTheme }),
+        applyOverrides(withoutKeptIds(recorded.course), {
+          courseName,
+          courseTheme,
+        }),
         inputPath,
       );
       courseData = generateCourseJson(

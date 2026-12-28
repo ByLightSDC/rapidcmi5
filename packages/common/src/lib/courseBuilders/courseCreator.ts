@@ -93,6 +93,8 @@ export function generateCourseFromNav(
     );
     for (const block of courseData.blocks) {
       for (const au of block.aus) {
+        // This text is not read with the schema, which drops an empty line too.
+        if (au.keptId == null || au.keptId === '') delete au.keptId;
         for (const slide of au.slides) {
           // The path of another slide can end with the whole path of this one, so
           // a file that belongs to another slide is never used.

@@ -32,6 +32,6 @@ export function registerGenerateAuTerraform(program: Command): void {
           }
         }
       }
-      generateAllTfJson(courses, tfJsonPath);
+      await generateAllTfJson(courses, tfJsonPath);
     });
 }

@@ -8,6 +8,7 @@ import {
   readProjectFile,
   submitCourse,
 } from './support/project';
+import { moveToEnd } from './support/slides';
 
 // Each case chooses a course whose files a slow disk has not given yet, and
 // does something else before they arrive.
@@ -197,7 +198,7 @@ test('text a field refuses stays while another course opens, and is named when t
   const second = await chooseSlow(page, 'second');
   const author = page.getByLabel('Author Name');
   await author.click();
-  await author.press('End');
+  await moveToEnd(author);
   await author.press('Enter');
   await page.keyboard.type('Second line');
   await second.release();

@@ -40,8 +40,23 @@ With `--course-meta` and without `--convert`, the build stops before it changes 
 
 Other overrides:
 
-| Field                  | Effect                                                                          |
-| ---------------------- | ------------------------------------------------------------------------------- |
-| `courseName`           | Sets the course title and the block names in `cmi5.xml`.                        |
-| `completionExam: true` | Adds a final “Complete” question to the last AU.                                |
-| `scenarioOverride`     | Adds a scenario slide to every AU; `uuid` and `name` set its scenario identity. |
+| Field                  | Effect                                                                             |
+| ---------------------- | ---------------------------------------------------------------------------------- |
+| `courseName`           | Sets the course title and the block names in `cmi5.xml`. See the lesson ids below. |
+| `completionExam: true` | Adds a final “Complete” question to the last AU.                                   |
+| `scenarioOverride`     | Adds a scenario slide to every AU; `uuid` and `name` set its scenario identity.    |
+
+## Lesson ids
+
+The id of a lesson in `cmi5.xml` is `course id/block name/lesson name`. An LMS keeps the credit of a learner under that id. When a lesson is renamed in the editor, `RC5.yaml` keeps the block and lesson part of the id it had before:
+
+```yaml
+- auName: Start
+  keptId: net/intro
+```
+
+- The editor has no action that renames a block. If you change a block name by hand, every lesson in it gets a new id. To keep the credit, first add `keptId: old block/old lesson` to each lesson that has no such line. Write both names in small letters, with `_` for every other character than `a-z` and `0-9`.
+- `courseName` also replaces the block part of a `keptId`. If another lesson of the course then has the same id, the renamed lesson gets the id from its name, and the build prints a warning.
+- The build stops when two lessons have the same id, or when a `keptId` is not in this form. A `keptId` without a value counts as no line.
+- After a merge, a lesson can have the `keptId` of another one. Only the author knows which of the two learners have taken. To keep the credit of that lesson, remove the `keptId` line from the other one, or change the name of the other one in `RC5.yaml` if it has no such line. If it has the line and its name gives the same id, do both. The other lesson then gets a new id.
+- A renamed lesson keeps its key in the Terraform file, unless another lesson needs that key. When Terraform output is requested, the command stops if it cannot give every lab link in the whole file a distinct key, including links from different courses. Earlier versions could silently replace links. With the build command the course and any requested ZIP can already have been written, but the command stops before applying lab mappings.
