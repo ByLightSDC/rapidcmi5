@@ -22,7 +22,7 @@ test('a team exercise opens a console after sign-on', async ({
 
   await expect.poll(() => consoles.connections[0].keys).toEqual(pressedA);
   expect(consoles.connections).toHaveLength(1);
-  expect(consoles.logins).toBe(1);
+  expect(consoles.logins).toEqual(['sign-on']);
   expect(labs.startRequests).toEqual([]);
 });
 
@@ -46,9 +46,11 @@ test('two team exercises on one slide keep their consoles apart', async ({
 
   await expect.poll(() => consoles.connections[1].keys).toEqual(pressedA);
   expect(consoles.connections[0].keys).toEqual([]);
-  expect(consoles.connections.map(({ machine: name }) => name)).toEqual([
-    'Workstation',
-    'Router',
+  expect(
+    consoles.connections.map(({ machine: name, isOpen }) => [name, isOpen]),
+  ).toEqual([
+    ['Workstation', true],
+    ['Router', true],
   ]);
 });
 

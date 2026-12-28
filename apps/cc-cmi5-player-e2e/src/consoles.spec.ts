@@ -19,8 +19,12 @@ const pressedA = [
   [97, false],
 ];
 
-function consoleOpenings(lms: Lms) {
-  return lms.writes.filter((entry) => entry === 'statement scenarioEvent');
+const opening = { type: 'console_open', console: 'Workstation' };
+
+async function expectOpenings(lms: Lms, count: number) {
+  await expect
+    .poll(() => lms.labEvents)
+    .toEqual(Array.from({ length: count }, () => opening));
 }
 
 test('a console takes keys and clicks', async ({
@@ -34,13 +38,10 @@ test('a console takes keys and clicks', async ({
 
   const [connection] = consoles.connections;
   await expect.poll(() => connection.keys).toEqual(pressedA);
-  expect(connection.pointer.map(({ isDown }) => isDown)).toEqual(
-    expect.arrayContaining([true, false]),
-  );
-  expect(connection.pointer.filter(({ isDown }) => isDown)).toHaveLength(1);
+  expect(connection.buttons).toEqual([true, false]);
   expect(connection.machine).toBe('Workstation');
   expect(consoles.connections).toHaveLength(1);
-  expect(consoles.logins).toBe(1);
+  expect(consoles.logins).toEqual(['account']);
 });
 
 test('a console keeps its connection on other slides', async ({
@@ -99,8 +100,8 @@ test('opening an open console again changes nothing', async ({
 
   await expect.poll(() => consoles.connections[0].keys).toEqual(pressedA);
   expect(consoles.connections).toHaveLength(1);
-  expect(consoles.logins).toBe(1);
-  expect(consoleOpenings(lms)).toHaveLength(1);
+  expect(consoles.logins).toHaveLength(1);
+  await expectOpenings(lms, 1);
 });
 
 test('closing a console ends its connection, and each opening is reported', async ({
@@ -111,13 +112,13 @@ test('closing a console ends its connection, and each opening is reported', asyn
 }) => {
   await openLesson();
   const window = await openConsole(page, 'Workstation');
-  expect(consoleOpenings(lms)).toHaveLength(1);
+  await expectOpenings(lms, 1);
   await window.getByRole('button', { name: 'Close' }).click();
   await expect(window).toBeHidden();
   await expect.poll(() => consoles.connections[0].isOpen).toBe(false);
 
   await openConsole(page, 'Workstation');
-  expect(consoleOpenings(lms)).toHaveLength(2);
+  await expectOpenings(lms, 2);
   expect(consoles.connections).toHaveLength(2);
 });
 
@@ -151,10 +152,15 @@ for (const { picture, canResize } of [
     consoles,
     openLesson,
   }) => {
+    await page.clock.install();
     labs.list[0].machines = [machine('Workstation', { canResize })];
     await openLesson();
     const window = await openConsole(page, 'Workstation');
-    const sent = lms.writes.length;
+    await expectOpenings(lms, 1);
+    await expect
+      .poll(() => lms.requests)
+      .toContainEqual(expect.stringMatching(/^POST .*Progress$/));
+    const before = lms.requests.length;
     const width = await windowWidth(window);
     const toggle = window.getByRole('button', { name: 'Fullscreen Toggle' });
 
@@ -165,7 +171,13 @@ for (const { picture, canResize } of [
     await pressKey(window, 'a');
     await expect.poll(() => consoles.connections[0].keys).toEqual(pressedA);
     expect(consoles.connections).toHaveLength(1);
-    expect(lms.writes).toHaveLength(sent);
+
+    // Only the next opening reaches the LMS, also after the player's timers ran.
+    await page.clock.runFor(10_000);
+    await window.getByRole('button', { name: 'Close' }).click();
+    await openConsole(page, 'Workstation');
+    await expectOpenings(lms, 2);
+    expect(lms.requests.slice(before)).toEqual(['POST /lrs/statements ']);
   });
 }
 
@@ -177,7 +189,7 @@ test('a login without an answer leaves the window connecting', async ({
   consoles.holdLogins = true;
   await openLesson();
   await consoleButton(page, 'Workstation').click();
-  await expect.poll(() => consoles.logins).toBe(1);
+  await expect.poll(() => consoles.logins).toHaveLength(1);
   await expect(consoleWindow(page, 'Workstation')).toContainText(
     'Connecting...',
   );
@@ -252,9 +264,7 @@ test('a click reaches the machine after Retry Now', async ({
   await clickPicture(window);
   // The learner sees the machine again but cannot click in it.
   test.fail(true, 'No click reaches the machine after a retry.');
-  await expect
-    .poll(() => connection.pointer.filter(({ isDown }) => isDown).length)
-    .toBe(1);
+  await expect.poll(() => connection.buttons).toEqual([true, false]);
 });
 
 test('the window says when the server ends the session', async ({
@@ -287,11 +297,13 @@ test('a new tab takes the console over', async ({
 
   await expect.poll(() => consoles.connections[1].keys).toEqual(pressedA);
   await expect(window).toBeHidden();
-  expect(consoles.connections.map(({ isOpen }) => isOpen)).toEqual([
-    false,
-    true,
+  expect(
+    consoles.connections.map(({ machine: name, isOpen }) => [name, isOpen]),
+  ).toEqual([
+    ['Workstation', false],
+    ['Workstation', true],
   ]);
-  expect(consoles.logins).toBe(2);
+  expect(consoles.logins).toHaveLength(2);
   expect(labs.startRequests).toHaveLength(2);
 });
 

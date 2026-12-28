@@ -1,9 +1,24 @@
 import type { BrowserContext, Route } from '@playwright/test';
 
+const eventType = 'https://rangeos/extensions/scenarioEvent/eventType';
+const eventData = 'https://rangeos/extensions/scenarioEvent/eventData';
+
+interface Statement {
+  id: string;
+  result?: {
+    extensions?: {
+      [eventType]?: string;
+      [eventData]?: { connectionId?: string };
+    };
+  };
+}
+
 /** A made-up LMS that keeps what the player sends. */
 export class Lms {
-  /** All that it received, in order, such as "statement initialized" or "state progress". */
-  readonly writes: string[] = [];
+  /** All that it was asked, in order, such as "POST /lrs/activities/state progress". */
+  readonly requests: string[] = [];
+  /** What the learner did in a lab, and with which console. */
+  readonly labEvents: { type: string; console?: string }[] = [];
   readonly states = new Map<string, string>();
 
   constructor(private readonly unexpected: string[]) {}
@@ -30,6 +45,8 @@ export class Lms {
     const request = route.request();
     const isRead = request.method() === 'GET';
     const url = new URL(request.url());
+    const id = url.searchParams.get('stateId') ?? '';
+    this.requests.push(`${request.method()} ${url.pathname} ${id}`);
     switch (url.pathname) {
       case '/fetch':
         return route.fulfill({ json: { 'auth-token': 'made-up' } });
@@ -39,10 +56,8 @@ export class Lms {
         return isRead
           ? route.fulfill({ json: { statements: [] } })
           : this.keepStatements(route);
-      case '/lrs/activities/state': {
-        const id = url.searchParams.get('stateId') ?? '';
+      case '/lrs/activities/state':
         return isRead ? this.readState(route, id) : this.keepState(route, id);
-      }
       default:
         this.unexpected.push(`${request.method()} ${request.url()}`);
         return route.abort();
@@ -50,12 +65,12 @@ export class Lms {
   }
 
   private keepStatements(route: Route) {
-    const sent: { id: string; verb: { id: string } }[] = [
-      route.request().postDataJSON(),
-    ].flat();
-    this.writes.push(
-      ...sent.map(({ verb }) => `statement ${verb.id.split('/').pop()}`),
-    );
+    const sent: Statement[] = [route.request().postDataJSON()].flat();
+    for (const { result } of sent) {
+      const type = result?.extensions?.[eventType];
+      const console = result?.extensions?.[eventData]?.connectionId;
+      if (type) this.labEvents.push({ type, console });
+    }
     return route.fulfill({ json: sent.map(({ id }) => id) });
   }
 
@@ -87,7 +102,6 @@ export class Lms {
   }
 
   private keepState(route: Route, id: string) {
-    this.writes.push(`state ${id}`);
     this.states.set(id, route.request().postData() ?? '');
     return route.fulfill({ status: 204 });
   }

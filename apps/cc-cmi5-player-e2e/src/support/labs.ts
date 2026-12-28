@@ -35,14 +35,34 @@ export function machine(name: string, changes: Partial<Machine> = {}): Machine {
   };
 }
 
+interface Operation {
+  query: string;
+  variables: Record<string, unknown>;
+}
+
 interface Subscription {
   socket: WebSocketRoute;
   id: string;
-  query: string;
-  lab: string;
+  field: string;
+  lab: Lab;
 }
 
 const rangeId = 'range-1';
+
+// What the player asks for, each with the variable that names the lab.
+const queries = new Map([
+  ['scenario', 'uuid'],
+  ['rangeConsoles', 'scenarioId'],
+  ['rangeVMs', 'scenarioId'],
+  ['rangeContainers', 'scenarioId'],
+]);
+const subscriptions = new Map([
+  ['scenarioUpdated', 'uuid'],
+  ['rangeConsolesUpdated', 'scenarioId'],
+  ['rangeVMsUpdated', 'scenarioId'],
+  ['rangeContainersUpdated', 'scenarioId'],
+  ['autoGraderResults', 'scenarioId'],
+]);
 
 /** The made-up servers that start labs. Every lab, machine and task has its name as its id. */
 export class Labs {
@@ -109,7 +129,7 @@ export class Labs {
   private async push(lab: Lab, field: string, value: object) {
     const listening = () =>
       this.subscriptions.filter(
-        (entry) => entry.lab === lab.name && entry.query.includes(`${field}(`),
+        (entry) => entry.lab === lab && entry.field === field,
       );
     await expect.poll(() => listening().length).toBeGreaterThan(0);
     for (const { socket, id } of listening()) {
@@ -120,27 +140,34 @@ export class Labs {
 
   private listen(socket: WebSocketRoute) {
     socket.onMessage((text) => {
-      const message: {
-        type: string;
-        id: string;
-        payload: {
-          query: string;
-          variables: { scenarioId?: string; uuid?: string };
-        };
-      } = JSON.parse(String(text));
+      const message: { type: string; id: string; payload: Operation } =
+        JSON.parse(String(text));
       if (message.type === 'connection_init') {
         socket.send(JSON.stringify({ type: 'connection_ack' }));
       } else if (message.type === 'ping') {
         socket.send(JSON.stringify({ type: 'pong' }));
       } else if (message.type === 'subscribe') {
-        const { query, variables } = message.payload;
-        const lab = variables.scenarioId ?? variables.uuid ?? '';
-        this.subscriptions.push({ socket, id: message.id, query, lab });
+        const { id } = message;
+        const found = this.find(subscriptions, message.payload);
+        if (found) this.subscriptions.push({ socket, id, ...found });
       } else if (message.type === 'complete') {
         this.forget((entry) => entry.id === message.id);
       }
     });
     socket.onClose(() => this.forget((entry) => entry.socket === socket));
+  }
+
+  /** Finds what an operation asks for. One that the player should not send fails the test. */
+  private find(known: Map<string, string>, { query, variables }: Operation) {
+    const field = /{\s*(\w+)/.exec(query)?.[1] ?? '';
+    const labVariable = known.get(field);
+    const lab =
+      labVariable &&
+      variables.rangeId === rangeId &&
+      this.list.find(({ name }) => name === variables[labVariable]);
+    if (lab) return { field, lab };
+    this.unexpected.push(`Operation "${field}" ${JSON.stringify(variables)}`);
+    return undefined;
   }
 
   private forget(isGone: (entry: Subscription) => boolean) {
@@ -206,35 +233,25 @@ export class Labs {
   }
 
   private answerQuery(route: Route) {
-    const {
-      query,
-      variables,
-    }: {
-      query: string;
-      variables: { scenarioId?: string; uuid?: string };
-    } = route.request().postDataJSON();
-    const name = variables.scenarioId ?? variables.uuid;
-    const lab = this.list.find((entry) => entry.name === name);
-    if (!lab) {
-      this.unexpected.push(`A query about the lab "${name}"`);
-      return route.abort();
-    }
+    const found = this.find(queries, route.request().postDataJSON());
+    if (!found) return route.abort();
+    const { field, lab } = found;
     const named = (kind: Machine['kind']) =>
       lab.machines
         .filter((entry) => entry.kind === kind)
         .map((entry) => ({ uuid: entry.name, name: entry.name }));
-    if (query.includes('rangeConsoles(')) {
+    if (field === 'rangeConsoles') {
       const rangeConsoles = lab.machines.map(this.consoleFields);
       return route.fulfill({ json: { data: { rangeConsoles } } });
     }
-    if (query.includes('rangeVMs(')) {
+    if (field === 'rangeVMs') {
       const rangeVMs = named('machine').map((entry) => ({
         ...entry,
         kubevirtVmStatus: 'Running',
       }));
       return route.fulfill({ json: { data: { rangeVMs } } });
     }
-    if (query.includes('rangeContainers(')) {
+    if (field === 'rangeContainers') {
       const rangeContainers = named('container').map((entry) => ({
         ...entry,
         status: 'Ready',

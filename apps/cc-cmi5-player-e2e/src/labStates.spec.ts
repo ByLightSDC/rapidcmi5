@@ -68,9 +68,14 @@ test('the player asks again for a lab that is only scheduled', async ({
   await expectRequests(labs, 1);
 
   labs.startAnswer = 'ready';
-  await page.clock.runFor(retryDelay);
+  // Nothing shows when the player starts to wait, so the time passes in steps.
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(retryDelay / 4);
+      return labs.startRequests.length;
+    })
+    .toBe(2);
   await expect(labHeader(page)).toContainText('Practice lab');
-  await expectRequests(labs, 2);
 });
 
 test('a lab that does not start can be tried again', async ({
@@ -188,7 +193,10 @@ test('each task is saved once, when it is passed', async ({
   openLesson,
 }) => {
   const saves = () =>
-    lms.writes.filter((entry) => entry === `state ${finishedTasks}`);
+    lms.requests.filter(
+      (entry) => entry.endsWith(finishedTasks) && !entry.startsWith('GET'),
+    );
+  const saved = () => JSON.parse(lms.states.get(finishedTasks) ?? '{}');
   await openLesson();
   await page.getByRole('tab', { name: 'AutoGraders' }).click();
   await expect(labBlock(page)).toContainText('0 of 2 complete');
@@ -197,11 +205,11 @@ test('each task is saved once, when it is passed', async ({
   await labs.finishTask('Find the file');
   await labs.finishTask('Find the file');
   await expect(labBlock(page)).toContainText('1 of 2 complete');
-  expect(lms.states.get(finishedTasks)).toContain('Find the file');
-  expect(lms.states.get(finishedTasks)).not.toContain('Close the port');
+  expect(saved()).toEqual({ autoGraders: ['Find the file'] });
+  expect(saves()).toHaveLength(1);
 
   await labs.finishTask('Close the port');
   await expect(labBlock(page)).toContainText('2 of 2 complete');
-  expect(lms.states.get(finishedTasks)).toContain('Close the port');
+  expect(saved()).toEqual({ autoGraders: ['Find the file', 'Close the port'] });
   expect(saves()).toHaveLength(2);
 });

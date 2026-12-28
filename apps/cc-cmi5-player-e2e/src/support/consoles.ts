@@ -20,7 +20,8 @@ class Connection {
   readonly machine: string;
   isOpen = true;
   readonly keys: [key: number, isDown: boolean][] = [];
-  readonly pointer: { x: number; y: number; isDown: boolean }[] = [];
+  /** Each change of the mouse button, true when it goes down. */
+  readonly buttons: boolean[] = [];
 
   /** The picture is one rectangle, and its shade tells the connections apart. */
   constructor(
@@ -65,8 +66,9 @@ class Connection {
         this.keys.push([Number(values[0]), values[1] === '1']);
       }
       if (name === 'mouse') {
-        const [x, y, buttons] = values.map(Number);
-        this.pointer.push({ x, y, isDown: buttons > 0 });
+        const isDown = Number(values[2]) > 0;
+        const wasDown = this.buttons.at(-1) ?? false;
+        if (isDown !== wasDown) this.buttons.push(isDown);
       }
     }
   }
@@ -74,7 +76,8 @@ class Connection {
 
 /** The made-up server behind the console windows. */
 export class Consoles {
-  logins = 0;
+  /** What each login used. */
+  readonly logins: ('account' | 'sign-on')[] = [];
   /** Every connection since the start, also the closed ones. */
   readonly connections: Connection[] = [];
   /** True leaves each login without an answer. */
@@ -84,12 +87,23 @@ export class Consoles {
   async serve(context: BrowserContext) {
     const address = 'consoles.example.com:8443';
     await context.route(`https://${address}/api/tokens`, async (route) => {
-      this.logins += 1;
+      const request = route.request();
+      const isAccount =
+        request.postData() === 'username=learner&password=made-up';
+      const isSignOn = request.headers().authorization?.startsWith('header.');
+      // The guard in test.ts stops and reports a request that is handed on.
+      if (request.method() !== 'POST' || isAccount === !!isSignOn) {
+        return route.fallback();
+      }
+      this.logins.push(isAccount ? 'account' : 'sign-on');
       if (this.holdLogins) return;
       await route.fulfill({ json: { authToken: 'made-up' } });
     });
     await context.routeWebSocket(
-      (url) => url.host === address,
+      (url) =>
+        url.host === address &&
+        url.pathname === '/websocket-tunnel' &&
+        url.searchParams.get('token') === 'made-up',
       async (socket) => {
         const shade = 40 * (this.connections.length + 1);
         const connection = new Connection(socket, shade);
