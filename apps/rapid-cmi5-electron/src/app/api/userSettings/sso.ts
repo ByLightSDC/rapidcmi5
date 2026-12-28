@@ -17,6 +17,8 @@ interface StoreSchema {
   ssoCredentials: string | null;
   gitCredentials: string | null;
   refreshToken: string | null;
+  /** Is missing until somebody has signed in or out. */
+  isSignedOut?: boolean;
 }
 
 export const store = new Store<StoreSchema>({
@@ -230,8 +232,12 @@ export async function refreshToken(token: string): Promise<TokenResponse> {
 /** Ends at the next sign-out, and with it every sign-in that still runs. */
 let session = new AbortController();
 
-/** Lasts from a sign-out to the next chosen sign-in, whichever window asks. */
-let isSignedOut = false;
+/**
+ * Lasts from a sign-out to the next chosen sign-in, whichever window asks and
+ * also when the app starts again. A stored value that is damaged counts as a
+ * sign-out, so that nobody is signed in without having asked for it.
+ */
+let isSignedOut = store.get('isSignedOut', false) !== false;
 
 /**
  * Signs a person in, with the stored sign-in when `renew` is set. After a
@@ -249,6 +255,7 @@ export async function signIn(
   if (!renew) {
     const tokens = await loginSSORedirect(colours, signal);
     signal.throwIfAborted();
+    store.set('isSignedOut', false);
     isSignedOut = false;
     return tokens;
   }
@@ -261,7 +268,10 @@ export async function signIn(
   );
   // An answer from before a sign-out would bring the last person back.
   signal.throwIfAborted();
-  store.set('refreshToken', encryptToken(tokens.refresh_token));
+  store.set({
+    refreshToken: encryptToken(tokens.refresh_token),
+    isSignedOut: false,
+  });
   isSignedOut = false;
   return tokens;
 }
@@ -269,15 +279,23 @@ export async function signIn(
 /**
  * Forgets the person at once and then ends the session at the service. The
  * service can take long or fail, and the next person may sign in meanwhile.
+ * Without the settings the sign-out lasts only until the app ends, and
+ * `onNotKept` is called to say so.
  */
-export async function signOut(): Promise<void> {
+export async function signOut(onNotKept: () => void): Promise<void> {
   isSignedOut = true;
   session.abort(new Error('Signed out'));
   session = new AbortController();
 
-  const enc = store.get('refreshToken');
-  store.delete('refreshToken');
-  store.delete('ssoCredentials');
+  let enc: string | null = null;
+  try {
+    enc = store.get('refreshToken');
+    // One write keeps the sign-out and forgets the person, or does neither.
+    store.set({ isSignedOut: true, refreshToken: null, ssoCredentials: null });
+  } catch (err) {
+    console.error('The sign-out could not be kept:', err);
+    onNotKept();
+  }
   if (!enc) return;
 
   try {
