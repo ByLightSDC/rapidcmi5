@@ -361,7 +361,11 @@ describe('closing the project for the host', () => {
       const results: unknown[] = [];
       const closeAndRecord = () =>
         act(async () => {
-          close().then((result) => results.push(result));
+          // A rejection is recorded too, so that it fails the case.
+          close().then(
+            (result) => results.push(result),
+            (error) => results.push(error),
+          );
         });
 
       await closeAndRecord();
