@@ -22,6 +22,8 @@ export default defineConfig({
     /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
     trace: 'on-first-retry',
   },
+  // The specs launch the built main process, so it is built before the first one.
+  globalSetup: '../rapid-cmi5-electron-frontend/e2e/build-electron-main.ts',
   /* Run your local dev server before starting the tests */
 
   webServer: [
@@ -31,13 +33,6 @@ export default defineConfig({
       reuseExistingServer: true,
       // The frontend can take minutes to build on a busy machine or a CI runner.
       timeout: 300_000,
-      cwd: workspaceRoot,
-    },
-    {
-      command: 'npx nx build rapid-cmi5-electron',
-      // Electron apps don't expose an HTTP server, so we can use a timeout instead
-      timeout: 10000, // Wait 10 seconds for Electron to start
-      reuseExistingServer: true,
       cwd: workspaceRoot,
     },
   ],
