@@ -75,7 +75,8 @@ const commitOwn = async (file: string, text: string) => {
   await operations.gitStageFile(r, file);
   await operations.gitCommit(r, 'Own', author.email, author.name);
 };
-const pull = () => operations.gitPull(r, 'work', '', '', true);
+const target = { url: 'https://fixture.test/course.git' };
+const pull = () => operations.gitPull(r, 'work', '', '', true, target);
 const failureOf = (run: () => Promise<unknown>) =>
   run().then(
     () => null,
@@ -167,7 +168,7 @@ beforeEach(async () => {
   await operations.setGitConfig(r, {
     authorName: author.name,
     authorEmail: author.email,
-    remoteRepoUrl: 'https://fixture.test/course.git',
+    remoteRepoUrl: target.url,
   });
   expect(await pull()).toEqual({ status: 'pulled' });
 });
