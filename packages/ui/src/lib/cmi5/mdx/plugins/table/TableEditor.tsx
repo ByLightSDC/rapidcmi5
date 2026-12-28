@@ -202,7 +202,7 @@ function keepForUndo(parentEditor: LexicalEditor) {
 }
 
 /** Changes a table and tells the block that holds it, so that the slide has the change. */
-function updateTableAndSlide(parentEditor: LexicalEditor, change: () => void) {
+function updateTable(parentEditor: LexicalEditor, change: () => void) {
   keepForUndo(parentEditor);
   parentEditor.update(change, {
     onUpdate: () => {
@@ -215,19 +215,6 @@ function updateTableAndSlide(parentEditor: LexicalEditor, change: () => void) {
 function editorsAround(editor: LexicalEditor): LexicalEditor[] {
   const outer = editor._parentEditor;
   return outer ? [editor, ...editorsAround(outer)] : [editor];
-}
-
-/**
- * Changes a table. A block inside a section keeps the change to itself until the
- * next edit there. The section would go on showing the change when Undo takes it
- * out of the slide, and would then write it to the slide again.
- */
-function updateTable(parentEditor: LexicalEditor, change: () => void) {
-  if (editorsAround(parentEditor).slice(1).some(isSection)) {
-    parentEditor.update(change);
-  } else {
-    updateTableAndSlide(parentEditor, change);
-  }
 }
 
 /**
@@ -402,7 +389,7 @@ export const TableEditor: React.FC<TableEditorProps> = ({
   const addRowToBottom = React.useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault();
-      updateTableAndSlide(parentEditor, () => {
+      updateTable(parentEditor, () => {
         lexicalTable.addRowToBottom();
         setActiveCell([0, lexicalTable.getRowCount()]);
       });
@@ -414,7 +401,7 @@ export const TableEditor: React.FC<TableEditorProps> = ({
   const addColumnToRight = React.useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault();
-      updateTableAndSlide(parentEditor, () => {
+      updateTable(parentEditor, () => {
         lexicalTable.addColumnToRight();
         setActiveCell([lexicalTable.getColCount(), 0]);
       });
@@ -633,13 +620,12 @@ export const TableEditor: React.FC<TableEditorProps> = ({
                   lexicalTable.selectNext();
                   lexicalTable.remove();
                 };
-                // The section can bring the table back with Undo only while the
-                // slide has not taken the removal.
-                if (editorsAround(parentEditor).some(isSection)) {
+                // Undo brings the table back here only while the slide still has it.
+                if (isSection(parentEditor)) {
                   parentEditor.update(remove);
                   return;
                 }
-                updateTableAndSlide(parentEditor, () => {
+                updateTable(parentEditor, () => {
                   remove();
                   // A cursor kept in the block takes the focus when Undo returns
                   // to it. The next click on Undo then leaves the block, which
@@ -1291,7 +1277,7 @@ const ColumnEditor: React.FC<ColumnEditorProps> = ({
 
   const insertColumnAt = React.useCallback(
     (colIndex: number) => {
-      updateTableAndSlide(parentEditor, () => {
+      updateTable(parentEditor, () => {
         lexicalTable.insertColumnAt(colIndex);
       });
       setActiveCellWithBoundaries([colIndex, 0]);
@@ -1423,7 +1409,7 @@ const RowEditor: React.FC<RowEditorProps> = ({
 
   const insertRowAt = React.useCallback(
     (rowIndex: number) => {
-      updateTableAndSlide(parentEditor, () => {
+      updateTable(parentEditor, () => {
         lexicalTable.insertRowAt(rowIndex);
       });
       setActiveCellWithBoundaries([0, rowIndex]);

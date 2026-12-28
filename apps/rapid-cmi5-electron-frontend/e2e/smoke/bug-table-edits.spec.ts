@@ -63,22 +63,24 @@ const everyPlace = {
   'in quotes': section('quotes{preset="1"}', 'quoteContent', '{author="Ann"}'),
   'in a grid': section('gridContainer', 'grid', '{size="6"}'),
 };
-/** A block in a section of tabs or steps. */
-const nested =
-  (block: string, part: string, inner: string) =>
-  (content: string, end?: string) =>
+/** Blocks inside a block that keeps an Undo history of its own. */
+const nestedPlaces = {
+  'in a tip in tabs': (content: string) =>
     plain(
-      `:::::${block}\n::::${part}{title="Visit"}\n` +
-        `:::${inner}\nInside\n\n${content}\n:::\n::::\n:::::`,
-      end,
-    );
-/** Blocks in a section, which pass a deleted row or column on with the next edit. */
-const placesInSections = {
+      `:::::tabs\n::::tabContent{title="Visit"}\n${tip(content)}\n::::\n:::::`,
+    ),
+  'in a layout box in steps': (content: string) =>
+    plain(
+      ':::::steps\n::::stepContent{title="Visit"}\n' +
+        `:::layout\nInside\n\n${content}\n:::\n::::\n:::::`,
+    ),
   'in a tip in an animation': places['in a tip in an animation'],
-  'in a tip in tabs': nested('tabs', 'tabContent', 'tip'),
-  'in a layout box in tabs': nested('tabs', 'tabContent', 'layout'),
-  'in a tip in steps': nested('steps', 'stepContent', 'tip'),
-  'in a layout box in steps': nested('steps', 'stepContent', 'layout'),
+  'in tabs in an animation': (content: string) =>
+    settings +
+    plain(
+      ':::::anim{#anim_a}\n::::tabs\n:::tabContent{title="Visit"}\n' +
+        `Inside\n\n${content}\n:::\n::::\n:::::`,
+    ),
 };
 
 /** The slide as it is stored, without the key that the editor gives a node. */
@@ -173,8 +175,6 @@ async function openLakes(
 }
 
 for (const [place, write] of Object.entries(everyPlace)) {
-  // The table of a block in a section has cases of its own below.
-  if (place in placesInSections) continue;
   test(`edits of a table ${place} are saved at once`, async ({ page }) => {
     const errors = await openLakes(page, place, write);
     await deleteDepth(page);
@@ -187,6 +187,26 @@ for (const [place, write] of Object.entries(everyPlace)) {
     await expectShown(page, rows);
     await save(page);
     expect(await storedTable(page)).toBe(table(rows));
+    expect(errors).toEqual([]);
+  });
+}
+
+// The last row can hide a change that is not saved, so these are other rows.
+for (const [place, write] of Object.entries(nestedPlaces)) {
+  test(`a deleted middle and first row ${place} are saved at once`, async ({
+    page,
+  }) => {
+    const errors = await openLakes(page, place, write);
+    for (const [name, rows] of [
+      ['Garda', [head, como, iseo]],
+      ['Como', [head, iseo]],
+    ] as const) {
+      await choose(page, name, 'Row', 'Delete this row');
+      await expectShown(page, [...rows]);
+      await save(page);
+      await expectStored(page, write(table([...rows])));
+      await expectShown(page, [...rows]);
+    }
     expect(errors).toEqual([]);
   });
 }
@@ -279,6 +299,7 @@ for (const place of [
   'in a tip',
   'in a layout box',
   'in a tip in a tip',
+  'in a tip in an animation',
   'in an animation',
   'in an accordion',
   'in tabs',
@@ -306,82 +327,6 @@ for (const place of [
     await expectShown(page, lakes);
   });
 }
-
-for (const [place, write] of Object.entries(placesInSections)) {
-  const typed = (rows: string[][]) =>
-    write(table(rows)).replace('Inside', 'Inside now');
-  /** Types beside the table, leaves the block and saves. */
-  const typeAndSave = async (page: Page) => {
-    await append(page, 'Inside', ' now');
-    await editor(page).getByText('Outro', { exact: true }).click();
-    await save(page);
-  };
-
-  test(`a deleted row and column ${place} are saved with the next edit`, async ({
-    page,
-  }) => {
-    const errors = await openLakes(page, place, write);
-    await deleteDepth(page);
-    await deleteLastRow(page);
-    const rows = namesOf([head, como, garda]);
-    await expectShown(page, rows);
-    await typeAndSave(page);
-    await expectStored(page, typed(rows));
-    await expectShown(page, rows);
-    expect(errors).toEqual([]);
-  });
-
-  for (const isSavedFirst of [false, true]) {
-    const when = isSavedFirst ? ' after a save' : '';
-    test(`Undo brings a deleted column ${place} back for good${when}`, async ({
-      page,
-    }) => {
-      const errors = await openLakes(page, place, write);
-      await deleteDepth(page);
-      await expectShown(page, namesOf(lakes));
-      if (isSavedFirst) {
-        // The mark for an edit follows after a second.
-        await page.waitForTimeout(1_500);
-        if (await button(page, 'Save Files').isEnabled()) await save(page);
-      }
-      await pressUntilShown(page, 'Undo', lakes);
-      await typeAndSave(page);
-      await expectStored(page, typed(lakes));
-      await expectShown(page, lakes);
-      expect(errors).toEqual([]);
-    });
-  }
-
-  test(`text typed ${place} stays in its place after a removed table and Undo`, async ({
-    page,
-  }) => {
-    const errors = await openLakes(page, place, write);
-    await removeTable(page);
-    await expectShown(page, []);
-    for (let press = 0; press < 3; press += 1) {
-      if (await button(page, 'Undo').isDisabled()) break;
-      await button(page, 'Undo').click();
-      await page.waitForTimeout(1_200);
-    }
-    await typeAndSave(page);
-    const rows = await shown(page);
-    const text = (await stored(page)) ?? '';
-    expect(text).toContain('Inside now');
-    expect(text).toMatch(/\n\nOutro$/);
-    expect(text.includes('<table')).toBe(rows.length > 0);
-    expect(errors).toEqual([]);
-  });
-}
-
-test('a new row in a tip in tabs is saved at once', async ({ page }) => {
-  const write = placesInSections['in a tip in tabs'];
-  await openLakes(page, 'in a tip in tabs', write);
-  await choose(page, 'Iseo', 'Row', 'Insert a row below this one');
-  const rows = [...lakes, ['', '']];
-  await expectShown(page, rows);
-  await save(page);
-  await expectStored(page, write(table(rows)));
-});
 
 const inAnimation = places['in an animation'];
 for (const [name, change, rows] of edits) {

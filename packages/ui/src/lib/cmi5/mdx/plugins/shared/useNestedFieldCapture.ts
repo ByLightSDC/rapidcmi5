@@ -56,14 +56,11 @@ export const holdsOneParagraph = (editor: LexicalEditor) =>
 
 const sectionEditors = new WeakSet<LexicalEditor>();
 
-/** Marks a field as a section of a block, such as the content of a tab. */
+/** Marks a field that keeps its Undo steps apart from those of the slide. */
 export const markSection = (editor: LexicalEditor) =>
   sectionEditors.add(editor);
 
-/**
- * Says whether the editor is a section of a block. A section has an Undo history
- * apart from the slide, and it keeps its text when Undo changes the slide.
- */
+/** Says whether a field keeps its Undo steps apart from those of the slide. */
 export const isSection = (editor: LexicalEditor) => sectionEditors.has(editor);
 
 /**
