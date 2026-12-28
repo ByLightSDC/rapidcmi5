@@ -378,7 +378,7 @@ test('an open form follows the sign-in until an author is typed', async ({
     .poll(() =>
       readProjectFile(page, '.rapid-git/config', { duringSave: true }),
     )
-    .toMatch(/name = Pen Name\s+email = pen@example\.com/);
+    .toMatch(/email = pen@example\.com\s+name = Pen Name/);
   expect(await storedAuthor(page)).toBe(
     JSON.stringify({ authorName: 'Pen Name', authorEmail: 'pen@example.com' }),
   );
