@@ -371,10 +371,22 @@ describe('the commit author', () => {
     });
 
     it.each([
-      ['name and mail', { authorName: 'ada', authorEmail: 'ada@example.com' }],
-      ['mail', { authorName: 'Grace', authorEmail: 'ada@example.com' }],
-      ['name', { authorName: 'ada', authorEmail: 'grace@example.com' }],
-    ])('is not saved with the %s of the sign-in', async (_label, filled) => {
+      [
+        'name and mail',
+        { authorName: 'ada', authorEmail: 'ada@example.com' },
+        null,
+      ],
+      [
+        'mail',
+        { authorName: 'Grace', authorEmail: 'ada@example.com' },
+        { authorName: 'Grace', authorEmail: '' },
+      ],
+      [
+        'name',
+        { authorName: 'ada', authorEmail: 'grace@example.com' },
+        { authorName: '', authorEmail: 'grace@example.com' },
+      ],
+    ])('is saved without the %s of the sign-in', async (_, filled, kept) => {
       const { api, data } = createDesktop();
       data.signIn = settings;
       api.loginSSO.mockResolvedValue(signInOf('Ada', 3600, 'Ada@example.com'));
@@ -386,7 +398,7 @@ describe('the commit author', () => {
         }),
       );
       await act(async () => host().handleOverrideGlobalGitConfig?.(filled));
-      expect(data.author).toBeNull();
+      expect(data.author).toEqual(kept);
     });
 
     it('is not saved while the saved one could not be read', async () => {
