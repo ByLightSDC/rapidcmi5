@@ -65,13 +65,28 @@ const deleteRow = (index: number) => (page: Page) =>
 const deleteColumn = (page: Page) =>
   choose(page, 'col', 1, 'Delete this column');
 
+/**
+ * Edits a field as an author does, whose next step always comes after the page
+ * has reported the cursor in the field. A later report would count as a move of
+ * the cursor in the slide, which the history then holds in place of the edit.
+ */
+const editInPlace = async (field: Element | null, change: () => void) => {
+  const reported = new Promise<void>((resolve) => {
+    document.addEventListener('selectionchange', () => resolve(), {
+      once: true,
+    });
+  });
+  await edit(field, change);
+  await editor.act(() => reported);
+};
+
 const cellOf = ({ container }: Page, text: string) =>
   [...container.querySelectorAll(`td ${EDITABLE}`)].find(
     (field) => field.textContent === text,
   ) ?? null;
 const type = async (page: Page, text: string, added: string) => {
   const cell = cellOf(page, text);
-  await edit(cell, () => {
+  await editInPlace(cell, () => {
     editor.$getRoot().selectEnd().insertText(added);
   });
   await leave(cell);
@@ -140,7 +155,7 @@ describe.each(places)('a table %s', (_, place) => {
         };
         // A click also puts the cursor into the slide, and the history then
         // holds the slide where it held the block.
-        await edit(page.container.querySelector(EDITABLE), () => {
+        await editInPlace(page.container.querySelector(EDITABLE), () => {
           editor.$getRoot().selectEnd();
         });
         await change(page);
@@ -242,7 +257,7 @@ it('Undo brings the title of a tip with a table back and leaves the table', asyn
       [...page.container.querySelectorAll(EDITABLE)].find(
         (field) => field.textContent === 'Trip',
       ) ?? null;
-    await edit(title, () => {
+    await editInPlace(title, () => {
       editor.$getRoot().selectEnd().insertText(' plan');
     });
     await leave(title);
