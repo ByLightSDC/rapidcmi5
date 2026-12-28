@@ -1,0 +1,14 @@
+{
+  "name": "cc-cmi5-player-e2e",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/cc-cmi5-player-e2e/src",
+  "projectType": "application",
+  "tags": ["scope:e2e", "type:e2e"],
+  "implicitDependencies": ["cc-cmi5-player"],
+  "targets": {
+    "lint": {
+      "executor": "@nx/eslint:lint",
+      "outputs": ["{options.outputFile}"]
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "sourceMap": false,
+    "outDir": "../../dist/out-tsc",
+    "strict": true,
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts", "playwright.config.ts"]
+}
