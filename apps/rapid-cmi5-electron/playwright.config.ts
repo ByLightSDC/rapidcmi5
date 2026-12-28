@@ -29,6 +29,8 @@ export default defineConfig({
       command: 'npx nx serve rapid-cmi5-electron-frontend',
       url: 'http://localhost:4200',
       reuseExistingServer: true,
+      // The frontend can take minutes to build on a busy machine or a CI runner.
+      timeout: 300_000,
       cwd: workspaceRoot,
     },
     {
