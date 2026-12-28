@@ -35,7 +35,6 @@ function baseOptions() {
     setAllAnswers: jest.fn(),
     setCurrentQuestion: jest.fn(),
     readyToPersist: { current: false },
-    changes: { current: { answers: new Set<number>(), hasMoved: false } },
     setIsLoading: jest.fn(),
     questions: [question(), question()],
   };
@@ -44,12 +43,12 @@ function baseOptions() {
 describe('useHydrateQuiz', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('immediately enables persistence when no cache handler exists', () => {
+  it('opens the quiz without saving it when no cache handler exists', () => {
     const options = { ...baseOptions(), getActivityCache: null };
 
     renderHook(() => useHydrateQuiz(options));
 
-    expect(options.readyToPersist.current).toBe(true);
+    expect(options.readyToPersist.current).toBe(false);
     expect(options.setIsLoading).toHaveBeenCalledWith(false);
   });
 
@@ -85,12 +84,12 @@ describe('useHydrateQuiz', () => {
     expect(options.setIsLoading).toHaveBeenCalledWith(false);
   });
 
-  it('rejects stale or invalid cached progress but finishes loading, and saves no new place', async () => {
+  it('does not show answers of another number of questions, and keeps them stored', async () => {
     const options = baseOptions();
     options.getActivityCache.mockResolvedValue({
       quizId: 'quiz-id',
       slideNumber: 2,
-      currentQuestion: 5,
+      currentQuestion: 0,
       answers: ['wrong-length'],
     });
 
@@ -168,7 +167,7 @@ describe('useHydrateQuiz', () => {
   });
 });
 
-describe('answers that are stored without a question number', () => {
+describe('stored answers', () => {
   const options = [
     { text: 'Como', correct: true },
     { text: 'Garda', correct: false },
@@ -187,12 +186,17 @@ describe('answers that are stored without a question number', () => {
   const trueFalse = question(QuestionResponse.TrueFalse);
   const number = question(QuestionResponse.Number);
 
-  const restore = async (questions: QuizQuestion[], answers: unknown[]) => {
+  const restore = async (
+    questions: QuizQuestion[],
+    answers: unknown[],
+    currentQuestion?: number,
+  ) => {
     const props = { ...baseOptions(), questions };
     props.getActivityCache.mockResolvedValue({
       quizId: 'quiz-id',
       slideNumber: 2,
       answers,
+      currentQuestion,
     });
     renderHook(() => useHydrateQuiz(props));
     await waitFor(() => expect(props.setIsLoading).toHaveBeenCalled());
@@ -209,31 +213,50 @@ describe('answers that are stored without a question number', () => {
     ['no choice any more', several, []],
     ['a partial match', pairs, ['', 'Balaton']],
     ['true', trueFalse, 'true'],
-  ])('are shown at the first question with %s', async (_name, item, answer) => {
-    const props = await restore([question(), item], [null, answer]);
-    expect(props.setAllAnswers).toHaveBeenCalledWith([null, answer]);
-    expect(props.setCurrentQuestion).toHaveBeenCalledWith(0);
-    expect(props.readyToPersist.current).toBe(true);
-  });
+  ])(
+    'without a question number are shown at the first question with %s',
+    async (_name, item, answer) => {
+      const props = await restore([question(), item], [null, answer]);
+      expect(props.setAllAnswers).toHaveBeenCalledWith([null, answer]);
+      expect(props.setCurrentQuestion).toHaveBeenCalledWith(0);
+      expect(props.readyToPersist.current).toBe(true);
+    },
+  );
 
-  it.each<[string, QuizQuestion, unknown]>([
-    ['a choice for a text', question(), 1],
-    ['a list for a number', number, [1]],
-    ['a text for a number', number, 'Garda'],
-    ['an empty text for a number', number, ' '],
-    ['an endless number', number, 'Infinity'],
-    ['true for a number', number, true],
-    ['a choice that is not there', choice, 2],
-    ['a text for a choice', choice, 'Como'],
-    ['one of the choices that is not there', several, [0, 2]],
-    ['one choice where several are possible', several, 0],
-    ['too few matches', pairs, ['Garda']],
-    ['a match that is not there', pairs, ['Garda', 'Como']],
-    ['a text for true or false', trueFalse, 'Como'],
-  ])('are not shown with %s', async (_name, item, answer) => {
-    const props = await restore([question(), item], ['Como', answer]);
-    expect(props.setAllAnswers).not.toHaveBeenCalled();
-    expect(props.setCurrentQuestion).not.toHaveBeenCalled();
-    expect(props.readyToPersist.current).toBe(false);
+  const notUnderstood: [string, QuizQuestion, unknown, AnswerType][] = [
+    ['a choice for a text', question(), 1, null],
+    ['a list for a number', number, [1], null],
+    ['a text for a number', number, 'Garda', null],
+    ['an empty number', number, '', null],
+    ['spaces for a number', number, ' ', null],
+    ['a half typed number', number, '1e', null],
+    ['an endless number', number, 'Infinity', null],
+    ['true for a number', number, true, null],
+    ['a choice that is not there', choice, 2, null],
+    ['a text for a choice', choice, 'Como', null],
+    ['one of the choices that is not there', several, [0, 2], [0]],
+    ['one choice where several are possible', several, 0, null],
+    ['choices for a match', pairs, [0, 1], null],
+    ['a text for true or false', trueFalse, 'Como', null],
+  ];
+
+  it.each(
+    [undefined, 1].flatMap((place) =>
+      notUnderstood.map((row) => [...row, place] as const),
+    ),
+  )(
+    'keep the others with %s',
+    async (_name, item, answer, understood, place) => {
+      const props = await restore([question(), item], ['Como', answer], place);
+      expect(props.setAllAnswers).toHaveBeenCalledWith(['Como', understood]);
+      expect(props.setCurrentQuestion).toHaveBeenCalledWith(place ?? 0);
+      expect(props.readyToPersist.current).toBe(true);
+    },
+  );
+
+  it('are shown at the first question when the course has no such question number', async () => {
+    const props = await restore([question(), question()], ['Como', null], 5);
+    expect(props.setAllAnswers).toHaveBeenCalledWith(['Como', null]);
+    expect(props.setCurrentQuestion).toHaveBeenCalledWith(0);
   });
 });

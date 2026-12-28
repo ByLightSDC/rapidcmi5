@@ -79,8 +79,6 @@ export const QuizStateSchema = z.object({
   answers: z.array(AnswerSchema).optional(),
   quizId: z.string(),
   slideNumber: z.number(),
-  // Says on a read that the answers still have to be saved. It is never stored.
-  isUnsaved: z.boolean().optional(),
 });
 
 export const QuizScoreSchema = z.object({

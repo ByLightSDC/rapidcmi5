@@ -324,15 +324,15 @@ describe('what is sent for a quiz that is opened again', () => {
   it('is the place and the answers as they were', async () => {
     const learner = await partway();
     const place = { ...at, currentQuestion: 1, answers: ['Como', null] };
-    // Going on and closing each save the same progress. Opening again saves nothing.
-    expect(learner.saves).toEqual([place, place]);
+    // Going on, closing and opening again each save the same progress.
+    expect(learner.saves).toEqual([place, place, place]);
   });
 
   it('is every answer once the quiz is submitted', async () => {
     const learner = await partway();
     type(' Garda ');
     press('Submit');
-    expect(learner.saves).toHaveLength(2);
+    expect(learner.saves).toHaveLength(3);
     expect(learner.scores.map((score) => score.scoreData)).toEqual([
       { allAnswers: ['Como', 'Garda'] },
     ]);
@@ -452,22 +452,46 @@ describe('answers that were stored without a question number', () => {
     expect(left()).toBe('none left');
   });
 
-  it.each<[string, () => void]>([
-    ['chosen again', () => pick('Lake Geneva')],
-    [
-      'opened again in the list',
-      () => {
-        press('find unanswered');
-        fireEvent.click(screen.getByText('Q1'));
-      },
-    ],
-  ])('are not saved when the same one is %s', async (_name, act) => {
+  it('are saved with a question number when the quiz is left unchanged', async () => {
     const learner = new Learner(quizOf([lakes, plain('Second lake?')]), {
       answers: [1, null],
     });
     await learner.launch();
-    act();
     learner.leave();
-    expect(learner.saves).toEqual([]);
+    expect(learner.saves.at(-1)).toEqual({
+      quizId: 'lakes',
+      slideNumber: 1,
+      currentQuestion: 0,
+      answers: [1, null],
+    });
   });
+});
+
+describe('a number that is empty or half typed', () => {
+  const height = question('Height?', QuestionResponse.Number);
+
+  it.each(['', ' ', '-', '1e'])(
+    'is stored as not answered and stays on the page (%j)',
+    async (text) => {
+      const learner = learnerWith(plain('First lake?'), height);
+      await learner.launch();
+      type('Como');
+      next();
+      type('19');
+      type(text);
+      fireEvent.click(screen.getAllByTestId('minor-button')[0]);
+      expect(learner.saves.at(-1)?.answers).toEqual(['Como', null]);
+      next();
+      expect(
+        screen.getByPlaceholderText<HTMLTextAreaElement>('Your Answer...')
+          .value,
+      ).toBe(text);
+
+      await learner.launch();
+      expect(left()).toBe('1 left to answer');
+      type('198');
+      learner.leave();
+      expect(learner.saves.at(-1)?.answers).toEqual(['Como', '198']);
+    },
+  );
 });

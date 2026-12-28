@@ -4,7 +4,6 @@ import {
   CTFStateKey,
   QuizState,
 } from '@rapid-cmi5/cmi5-build-common';
-import { useRef } from 'react';
 import { debugLogError } from '../debug';
 import { useDispatch } from 'react-redux';
 import { RootState, store } from '../redux/store';
@@ -31,8 +30,6 @@ import {
 
 export const useActivitySession = (isTestMode: boolean) => {
   const dispatch = useDispatch();
-  /** The quizzes of which the newest answers may not be stored, by their cache key. */
-  const unsavedQuizzes = useRef(new Set<string>());
 
   const handleGetCTFProgress = async (state: CTFStateKey) => {
     const cacheKey = `${state.slideNumber}/${state.ctfId}`;
@@ -75,10 +72,7 @@ export const useActivitySession = (isTestMode: boolean) => {
     const cachedResult = currentState.activitySession.quizCache[quizKey];
 
     if (cachedResult) {
-      // The quiz saves these answers again when the learner leaves it.
-      return unsavedQuizzes.current.has(quizKey)
-        ? { ...cachedResult, isUnsaved: true }
-        : cachedResult;
+      return cachedResult;
     }
 
     try {
@@ -118,18 +112,8 @@ export const useActivitySession = (isTestMode: boolean) => {
       );
     }
     // update the LRS
-    const cached = () =>
-      (store.getState() as RootState).activitySession.quizCache[quizKey];
-    const sent = cached();
-    unsavedQuizzes.current.add(quizKey);
     try {
       await setQuizProgress(quizState);
-      if (cached() === sent) {
-        unsavedQuizzes.current.delete(quizKey);
-      } else {
-        // This older save may have ended after a newer one and replaced it.
-        unsavedQuizzes.current.add(quizKey);
-      }
     } catch (e) {
       debugLogError('Could not set quiz content', { status: httpStatus(e) });
     }

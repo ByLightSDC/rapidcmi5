@@ -8,17 +8,12 @@ import type {
 } from '@rapid-cmi5/cmi5-build-common';
 import type { MutableRefObject } from 'react';
 
-/** What the learner has done in the quiz since it was opened. */
-export type QuizChanges = {
-  /** The indexes of the questions that were answered or emptied. */
-  answers: Set<number>;
-  hasMoved: boolean;
-};
-
 type UsePersistQuizOptions = {
-  /** Says that it is known what is stored, so that a new place can be saved. */
+  /**
+   * Says that the quiz on the page may replace what is stored: it was read and is
+   * shown, nothing is stored, or the learner has entered something.
+   */
   readyToPersist: MutableRefObject<boolean>;
-  changes: MutableRefObject<QuizChanges>;
   setActivityCache?: SetActivityCacheHandler | null;
   currentQuestion: number;
   allAnswers: AnswerType[];
@@ -26,36 +21,32 @@ type UsePersistQuizOptions = {
   activeTab?: number;
 };
 
-type PersistSnapshot = Omit<
-  UsePersistQuizOptions,
-  'readyToPersist' | 'changes'
->;
+type PersistSnapshot = Omit<UsePersistQuizOptions, 'readyToPersist'>;
 
-/**
- * Saves the quiz as it is on the page once the learner has changed something. Opening
- * a quiz changes nothing, so it saves nothing. The question number and the answers
- * always go together.
- */
-function saveChanges(
-  { setActivityCache, quizId, activeTab, ...progress }: PersistSnapshot,
-  { answers, hasMoved }: QuizChanges,
+/** Saves the quiz as it is on the page. The question number goes with the answers. */
+function saveProgress(
+  {
+    setActivityCache,
+    quizId,
+    activeTab,
+    currentQuestion,
+    allAnswers,
+  }: PersistSnapshot,
   isReady: boolean,
 ) {
-  if (!setActivityCache || activeTab === undefined) return;
-  if (answers.size === 0 && !(isReady && hasMoved)) return;
+  if (!setActivityCache || !isReady || activeTab === undefined) return;
 
   const state: QuizState = {
     quizId,
     slideNumber: activeTab,
-    currentQuestion: progress.currentQuestion,
-    answers: progress.allAnswers,
+    currentQuestion,
+    answers: allAnswers,
   };
   setActivityCache(RC5ActivityTypeEnum.quiz, state);
 }
 
 export function usePersistQuizProgress({
   readyToPersist,
-  changes,
   setActivityCache,
   currentQuestion,
   allAnswers,
@@ -79,11 +70,10 @@ export function usePersistQuizProgress({
   };
 
   useEffect(() => {
-    if (changes.current.answers.size === 0) return;
+    if (!readyToPersist.current) return;
 
     const saveAnswers = debounce(
-      () =>
-        saveChanges(latest.current, changes.current, readyToPersist.current),
+      () => saveProgress(latest.current, readyToPersist.current),
       5000,
     );
 
@@ -95,26 +85,18 @@ export function usePersistQuizProgress({
         pendingAnswerSave.current = null;
       }
     };
-  }, [activeTab, allAnswers, changes, quizId, readyToPersist]);
+  }, [activeTab, allAnswers, quizId, readyToPersist]);
 
   useEffect(() => {
     // Moving between questions is an explicit save point. Cancel any pending
     // answer-only write and persist the complete latest state immediately.
     pendingAnswerSave.current?.cancel();
     pendingAnswerSave.current = null;
-    saveChanges(latest.current, changes.current, readyToPersist.current);
-  }, [
-    activeTab,
-    changes,
-    currentQuestion,
-    quizId,
-    readyToPersist,
-    setActivityCache,
-  ]);
+    saveProgress(latest.current, readyToPersist.current);
+  }, [activeTab, currentQuestion, quizId, readyToPersist, setActivityCache]);
 
   useEffect(
-    () => () =>
-      saveChanges(latest.current, changes.current, readyToPersist.current),
-    [changes, readyToPersist],
+    () => () => saveProgress(latest.current, readyToPersist.current),
+    [readyToPersist],
   );
 }

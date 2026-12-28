@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isEqual } from 'lodash';
 
 import useQuizGrader from './hooks/useQuizGrader';
 
@@ -27,8 +26,7 @@ import { debugLog } from '../../utility/logger';
 import QuizReview from './QuizReview';
 import QuestionNav from './QuestionNav';
 import { usePersistQuizProgress } from './hooks/usePersistQuiz';
-import type { QuizChanges } from './hooks/usePersistQuiz';
-import { useHydrateQuiz } from './hooks/useHydrateQuiz';
+import { understoodAnswers, useHydrateQuiz } from './hooks/useHydrateQuiz';
 import {
   AnswerType,
   AuContextProps,
@@ -109,14 +107,18 @@ export function AuQuiz({
   // The cache is also stored in redux to allow for lower latency by skipping network calls
 
   const readyToPersist = useRef(false);
-  const changes = useRef<QuizChanges>({ answers: new Set(), hasMoved: false });
+  // A number that is empty or only half typed stays on the page, and is stored as
+  // not answered.
+  const answersToStore = useMemo(
+    () => understoodAnswers(content.questions, allAnswers),
+    [content.questions, allAnswers],
+  );
 
   usePersistQuizProgress({
     readyToPersist,
-    changes,
     setActivityCache,
     currentQuestion,
-    allAnswers,
+    allAnswers: answersToStore,
     quizId: content.cmi5QuizId,
     activeTab,
   });
@@ -129,7 +131,6 @@ export function AuQuiz({
     setAllAnswers,
     setCurrentQuestion,
     readyToPersist,
-    changes,
     setIsLoading,
     questions: content.questions,
   });
@@ -151,14 +152,13 @@ export function AuQuiz({
     hasAnswer(question, allAnswers[index]) ? [] : [index + 1],
   );
 
-  const moveTo = (index: number) => {
-    if (index !== currentQuestion) changes.current.hasMoved = true;
-    setCurrentQuestion(index);
+  const handleNextQuestion = () => {
+    setCurrentQuestion(currentQuestion + 1);
   };
 
-  const handleNextQuestion = () => moveTo(currentQuestion + 1);
-
-  const handlePrevQuestion = () => moveTo(currentQuestion - 1);
+  const handlePrevQuestion = () => {
+    setCurrentQuestion(currentQuestion - 1);
+  };
 
   const submitQuiz = () => {
     setIsSubmitted(true);
@@ -226,29 +226,21 @@ export function AuQuiz({
     setAllAnswers(Array(content.questions.length).fill(null));
   };
 
-  /** The learner empties the quiz, so every question has changed. */
+  /** The learner empties the quiz, which replaces what is stored. */
   const startAgain = () => {
-    changes.current = {
-      answers: new Set(content.questions.keys()),
-      hasMoved: true,
-    };
+    readyToPersist.current = true;
     handleReset();
   };
 
   const goToQuestion = (question: number) => {
-    moveTo(question - 1);
+    setCurrentQuestion(question - 1);
   };
 
   const handlePickAnswer = (answer: AnswerType) => {
     const qtype = content.questions[currentQuestion].type;
-    // Each click on one of several choices changes the answer.
-    if (
-      qtype !== QuestionResponse.SelectAll &&
-      isEqual(answer, allAnswers[currentQuestion])
-    ) {
-      return;
-    }
-    changes.current.answers.add(currentQuestion);
+    // From here on the answers on the page replace the stored ones, also when those
+    // could not be read or shown.
+    readyToPersist.current = true;
 
     if (qtype === QuestionResponse.SelectAll) {
       const answerIndex = answer as number;
@@ -296,8 +288,6 @@ export function AuQuiz({
     !showReviewAnswers && unansweredQuestions.length === 0;
 
   useEffect(() => {
-    // The learner has not changed anything in this content yet.
-    changes.current = { answers: new Set(), hasMoved: false };
     handleReset();
   }, [content]);
 

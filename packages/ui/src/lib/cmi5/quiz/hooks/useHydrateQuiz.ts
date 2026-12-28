@@ -11,7 +11,6 @@ import type {
 } from '@rapid-cmi5/cmi5-build-common';
 import type { MutableRefObject } from 'react';
 import { debugLogError } from '../../../utility/logger';
-import type { QuizChanges } from './usePersistQuiz';
 
 type UseHydrateQuizOptions = {
   readyToHydrate: boolean;
@@ -21,7 +20,6 @@ type UseHydrateQuizOptions = {
   setAllAnswers: (answers: AnswerType[]) => void;
   setCurrentQuestion: (question: number) => void;
   readyToPersist: MutableRefObject<boolean>;
-  changes: MutableRefObject<QuizChanges>;
   setIsLoading: (loading: boolean) => void;
   questions: QuizQuestion[];
 };
@@ -29,86 +27,50 @@ type UseHydrateQuizOptions = {
 const isIndex = (value: unknown, count: number) =>
   Number.isInteger(value) && Number(value) >= 0 && Number(value) < count;
 
-/** Choices are stored by their place in the course, also when they are shuffled. */
-function fitsQuestion(
-  { type, typeAttributes }: QuizQuestion,
-  answer: AnswerType,
-): boolean {
-  if (answer === null) return true;
-  const optionCount = typeAttributes?.options?.length ?? 0;
-  const pairs = typeAttributes?.matching ?? [];
-  switch (type) {
-    case QuestionResponse.MultipleChoice:
-      return isIndex(answer, optionCount);
-    case QuestionResponse.SelectAll:
-      return (
-        Array.isArray(answer) &&
-        answer.every((choice) => isIndex(choice, optionCount))
-      );
-    case QuestionResponse.Matching:
-      return (
-        Array.isArray(answer) &&
-        answer.length === pairs.length &&
-        answer.every(
-          (choice) =>
-            choice === '' || pairs.some(({ response }) => response === choice),
-        )
-      );
-    case QuestionResponse.TrueFalse:
-      return answer === 'true' || answer === 'false';
-    case QuestionResponse.Number:
-      // An empty text would count as the number zero.
-      return (
-        (typeof answer === 'string' || typeof answer === 'number') &&
-        String(answer).trim() !== '' &&
-        Number.isFinite(Number(answer))
-      );
-    default:
-      return typeof answer === 'string';
-  }
-}
-
 /**
- * Leaves out what a question with a list of choices or matches cannot show. A question
- * number can stand beside answers that belong to other questions.
+ * Returns the answer, or null when it is none that this question can have. Choices are
+ * stored by their place in the course, also when they are shuffled.
  */
-function usableAnswer(
+function understoodAnswer(
   { type, typeAttributes }: QuizQuestion,
   answer: AnswerType,
 ): AnswerType {
-  if (type === QuestionResponse.Matching) {
-    return Array.isArray(answer) ? answer : null;
-  }
-  if (type !== QuestionResponse.SelectAll) return answer;
-  if (!Array.isArray(answer)) return null;
   const optionCount = typeAttributes?.options?.length ?? 0;
-  return answer.filter((choice): choice is number =>
-    isIndex(choice, optionCount),
-  );
+  switch (type) {
+    case QuestionResponse.MultipleChoice:
+      return isIndex(answer, optionCount) ? answer : null;
+    case QuestionResponse.SelectAll:
+      if (!Array.isArray(answer)) return null;
+      return answer.filter((choice): choice is number =>
+        isIndex(choice, optionCount),
+      );
+    case QuestionResponse.Matching:
+      return Array.isArray(answer) &&
+        answer.every((choice) => typeof choice === 'string')
+        ? answer
+        : null;
+    case QuestionResponse.TrueFalse:
+      return answer === 'true' || answer === 'false' ? answer : null;
+    case QuestionResponse.Number:
+      // An empty text would count as the number zero.
+      return (typeof answer === 'string' || typeof answer === 'number') &&
+        String(answer).trim() !== '' &&
+        Number.isFinite(Number(answer))
+        ? answer
+        : null;
+    default:
+      return typeof answer === 'string' ? answer : null;
+  }
 }
 
-/**
- * Finds the question to open with the stored answers, or null when it is not sure
- * that they belong to these questions. Without a question number each answer has to
- * fit the question at its place. The learner can also have moved without an answer.
- */
-function findPlace(
-  { answers, currentQuestion }: QuizState,
+/** One answer that cannot be understood counts as not answered. The others stay. */
+export const understoodAnswers = (
   questions: QuizQuestion[],
-): number | null {
-  const place =
-    currentQuestion !== undefined && isIndex(currentQuestion, questions.length)
-      ? currentQuestion
-      : null;
-  if (!answers?.length) return place ?? 0;
-  if (answers.length !== questions.length) return null;
-  if (place !== null) return place;
-  return questions.every((question, index) =>
-    fitsQuestion(question, answers[index]),
-  )
-    ? 0
-    : null;
-}
+  answers: AnswerType[],
+): AnswerType[] =>
+  questions.map((question, index) =>
+    understoodAnswer(question, answers[index] ?? null),
+  );
 
 export function useHydrateQuiz({
   readyToHydrate,
@@ -118,7 +80,6 @@ export function useHydrateQuiz({
   setAllAnswers,
   setCurrentQuestion,
   readyToPersist,
-  changes,
   setIsLoading,
   questions,
 }: UseHydrateQuizOptions): void {
@@ -130,7 +91,8 @@ export function useHydrateQuiz({
 
   useEffect(() => {
     if (!hasCache) {
-      readyToPersist.current = true;
+      // The player passes its handlers a moment after the quiz is drawn. Until then
+      // it is not known what is stored.
       setIsLoading(false);
       return;
     }
@@ -147,23 +109,19 @@ export function useHydrateQuiz({
         )) as QuizState | null;
         if (cancelled) return;
 
-        const place = progress ? findPlace(progress, questions) : 0;
-        if (place !== null) {
-          // Unsaved answers count as changed, so the quiz saves them like new ones.
-          if (progress?.isUnsaved) {
-            changes.current.answers = new Set(questions.keys());
-          }
-          if (progress?.answers?.length) {
-            setAllAnswers(
-              progress.answers.map((answer, index) =>
-                usableAnswer(questions[index], answer),
-              ),
-            );
-          }
-          setCurrentQuestion(place);
+        const answers = progress?.answers ?? [];
+        // The course got or lost a question, so it is not known which answer belongs
+        // to which one. They stay stored until the learner enters something.
+        if (answers.length > 0 && answers.length !== questions.length) return;
+
+        if (answers.length > 0) {
+          setAllAnswers(understoodAnswers(questions, answers));
         }
-        // A new place would make answers that were not shown look like valid ones.
-        readyToPersist.current = place !== null;
+        const place = progress?.currentQuestion;
+        setCurrentQuestion(
+          place !== undefined && isIndex(place, questions.length) ? place : 0,
+        );
+        readyToPersist.current = true;
       } catch (error) {
         if (!cancelled) debugLogError(`Could not get quiz state: ${error}`);
       } finally {
@@ -177,7 +135,6 @@ export function useHydrateQuiz({
     };
   }, [
     activeTab,
-    changes,
     hasCache,
     questions,
     quizId,

@@ -797,30 +797,33 @@ export async function setQuizProgress(newState: QuizState): Promise<void> {
   );
 
   try {
-    if (newState.answers !== undefined) {
-      await xapi.createState({
-        agent: actor,
-        activityId,
-        stateId: currentAnswersId,
-        state: { answers: newState.answers },
-      });
-    }
-    // A question number says that the stored answers belong to these questions. It
-    // is stored only after them, so that it never stands beside older answers.
+    const updates: Promise<unknown>[] = [];
     if (newState.currentQuestion !== undefined) {
-      await xapi.createState({
-        agent: actor,
-        activityId,
-        stateId: currentQuestionId,
-        state: { currentQuestion: newState.currentQuestion },
-      });
+      updates.push(
+        xapi.createState({
+          agent: actor,
+          activityId,
+          stateId: currentQuestionId,
+          state: { currentQuestion: newState.currentQuestion },
+        }),
+      );
     }
+    if (newState.answers !== undefined) {
+      updates.push(
+        xapi.createState({
+          agent: actor,
+          activityId,
+          stateId: currentAnswersId,
+          state: { answers: newState.answers },
+        }),
+      );
+    }
+    await Promise.all(updates);
   } catch (error) {
     logger.error(
       'Quiz progress could not be saved',
       { status: httpStatus(error) },
       'auManager',
     );
-    throw error;
   }
 }
