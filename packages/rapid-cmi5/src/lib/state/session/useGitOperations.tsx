@@ -176,7 +176,12 @@ export const useGitOperations = (
 
   const pushRepo = async (req: PushType) => {
     const r: RepoAccessObject = getRepoAccess(repoAccessObject);
-    await gitOperator.gitPush(r, req.repoUsername, req.repoPassword, req.force);
+    return gitOperator.gitPush(
+      r,
+      req.repoUsername,
+      req.repoPassword,
+      req.force,
+    );
   };
 
   const setConfig = async (r: RepoAccessObject, req: GitConfigType) => {
@@ -229,7 +234,11 @@ export const useGitOperations = (
     await gitOperator.resetBranch(r, currentBranch, commitHash);
   };
 
-  const pullRepo = async (req: PullType, replaceFiles: typeof runPull) => {
+  const pullRepo = async (
+    req: PullType,
+    replaceFiles: typeof runPull,
+    onFetched: (commit: string) => void,
+  ) => {
     if (!currentBranch) return;
     const r: RepoAccessObject = getRepoAccess(repoAccessObject);
     debugLog('pulling repo', r.repoName);
@@ -242,6 +251,7 @@ export const useGitOperations = (
         req.repoPassword,
         req.allowConflicts,
         replaceFiles,
+        onFetched,
       );
       const failure = pullFailure(outcome, fsInstance.isElectron);
       if (failure) throw new Error(failure);

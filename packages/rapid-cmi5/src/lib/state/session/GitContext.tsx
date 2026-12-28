@@ -46,6 +46,8 @@ import { warningModalId } from '../dialogs/constants';
 import type { ModifiedFile } from '../../services/git/types';
 import { ReadCommitResult } from 'isomorphic-git';
 import { sandboxIntro } from '../../services/course/sandboxIntro';
+import type { ProjectFacts } from '../../services/git/projectFacts';
+import { emptyProjectFacts } from './useProjectFacts';
 import { useGitRepoStatus } from './useGitRepoStatus';
 import { useGitOperations } from './useGitOperations';
 import {
@@ -54,6 +56,7 @@ import {
   gitStatusNotReadMessage,
   gitStatusNotReadTitle,
   statusNotReadAfterCommitMessage,
+  statusNotReadAfterSaveMessage,
   statusNotReadAgainMessage,
   unfinishedSaveMessage,
 } from './constants';
@@ -151,8 +154,11 @@ interface IGitContext {
   canPush: boolean;
   isFsLoaded: boolean;
   isGitLoaded: boolean;
-  unpushedCommits: number;
-  isRepoConnectedToRemote: boolean;
+  unpushedCommits: number | null;
+  isRepoConnectedToRemote: boolean | null;
+  noPushConfirmed: boolean;
+  checkError: string | null;
+  readProjectFacts: () => ProjectFacts;
   currentGitConfig: GitConfigType;
   isElectron: boolean;
   handleChangeRepo: (repo: RepoAccessObject | string) => void;
@@ -195,7 +201,11 @@ interface IGitContext {
   handleDeleteCourse: (courseName: string) => Promise<void>;
   /** The course that is being deleted now, or null. */
   deletingCourse: string | null;
-  handleCommit: (req: CreateCommitType) => Promise<void>;
+  /** A caller with its own notice passes a function for a status not read. */
+  handleCommit: (
+    req: CreateCommitType,
+    onStatusUnread?: () => void,
+  ) => Promise<void>;
   handleCheckoutBranch: (branch: string) => Promise<void>;
   handleResolveMerge: () => Promise<void>;
   handleGitSetConfig: (req: GitConfigType) => void;
@@ -232,7 +242,8 @@ interface IGitContext {
   handleNavToDesigner: () => void;
   handleNavToGitView: () => Promise<void>;
   handleNavToFile: (filePath: string) => void;
-  handlePushRepo: (req: PushType) => Promise<void>;
+  /** A caller with its own notice passes a function for a status not read. */
+  handlePushRepo: (req: PushType, onStatusUnread?: () => void) => Promise<void>;
   modifiedFiles: ModifiedFile[];
   stashFiles: ModifiedFile[];
   isInMerge: boolean;
@@ -301,8 +312,11 @@ const defaultGitContext: IGitContext = {
   canPush: false,
   isFsLoaded: false,
   isGitLoaded: false,
-  unpushedCommits: 0,
-  isRepoConnectedToRemote: false,
+  unpushedCommits: null,
+  isRepoConnectedToRemote: null,
+  noPushConfirmed: false,
+  checkError: null,
+  readProjectFacts: emptyProjectFacts,
   currentGitConfig: {} as GitConfigType,
   gitRepoCommits: [],
   handlePathExists: async () => false,
@@ -507,12 +521,14 @@ export const GitContextProvider = (props: tProviderProps) => {
     canPop,
     numStaged,
     resolveGitRepoStatus,
-    resolveRemoteRepoStatus,
+    readProjectFacts,
+    checkError,
+    recordSave,
     resolvePushStatus,
     canPush,
     unpushedCommits,
     isRepoConnectedToRemote,
-    setIsRepoConnectedToRemote,
+    noPushConfirmed,
     isInMerge,
     hasOlderMerge,
     markStatusStale,
@@ -805,9 +821,9 @@ export const GitContextProvider = (props: tProviderProps) => {
   };
 
   /** Opens a project that was just made. When that fails, its folder stays. */
-  const openNewProject = async (r: RepoAccessObject) => {
+  const openNewProject = async (r: RepoAccessObject, clonedAt?: number) => {
     try {
-      await resolveCurrentRepo(r);
+      await resolveCurrentRepo(r, clonedAt);
     } catch (error) {
       throw new UnfinishedProjectError(r.repoName, error);
     }
@@ -825,6 +841,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         cloneRemoteRepo(req, folderKey),
       );
 
+      const clonedAt = Date.now();
       await resetRepoStatus();
 
       await handleChangeRepo(r);
@@ -848,7 +865,7 @@ export const GitContextProvider = (props: tProviderProps) => {
 
       setLocalFileSystemLoaded(true);
       setBrowserFileSystemLoaded(true);
-      await openNewProject(r);
+      await openNewProject(r, clonedAt);
       attemptGlobalGitConfigOverride(
         req.authorEmail,
         req.authorName,
@@ -1089,20 +1106,41 @@ export const GitContextProvider = (props: tProviderProps) => {
     const r = getRepoAccess(repoAccessObject);
 
     assertNothingUnsaved();
+    let contact: { at: number; fetched: string } | undefined;
     try {
-      await pullRepo(req, (change) => changeFiles(r, change, runPull));
+      await pullRepo(
+        req,
+        (change) => changeFiles(r, change, runPull),
+        (fetched) => {
+          contact = { at: Date.now(), fetched };
+        },
+      );
     } finally {
       await resolveGitRepoStatus(r);
-      await resolvePushStatus(r);
+      await resolvePushStatus(r, contact);
     }
   };
 
-  const handlePushRepo = async (req: PushType) => {
+  const handlePushRepo = async (
+    req: PushType,
+    onStatusUnread = () =>
+      displayToaster({
+        message: `Pushed to the remote. ${statusNotReadAfterSaveMessage}`,
+        severity: 'warning',
+      }),
+  ) => {
     const r = getRepoAccess(repoAccessObject);
 
-    await pushRepo(req);
-    await resolveGitRepoStatus(r);
-    await resolvePushStatus(r);
+    const receipt = await pushRepo(req);
+    const at = Date.now();
+    const checked = await resolvePushStatus(r, { at, receipt });
+    let statusRead = true;
+    try {
+      await resolveGitRepoStatus(r);
+    } catch {
+      statusRead = false;
+    }
+    if (!statusRead || checked === false) onStatusUnread();
   };
 
   const handleNavToFile = async (filePath: string) => {
@@ -1298,7 +1336,14 @@ export const GitContextProvider = (props: tProviderProps) => {
     await resolvePushStatus(r);
   };
 
-  const handleCommit = async (req: CreateCommitType) => {
+  const handleCommit = async (
+    req: CreateCommitType,
+    onStatusUnread = () =>
+      displayToaster({
+        message: statusNotReadAfterCommitMessage,
+        severity: 'warning',
+      }),
+  ) => {
     const r = getRepoAccess(repoAccessObject);
     await commit(req);
     // The commit is made, so a status that cannot be read only warns. The
@@ -1306,16 +1351,15 @@ export const GitContextProvider = (props: tProviderProps) => {
     try {
       await resolveGitRepoStatus(r);
     } catch {
-      displayToaster({
-        message: statusNotReadAfterCommitMessage,
-        severity: 'warning',
-      });
+      onStatusUnread();
     }
     await resolvePushStatus(r);
   };
 
   const handleReadStatus = async () => {
-    await resolveGitRepoStatus(getRepoAccess(repoAccessObject));
+    const r = getRepoAccess(repoAccessObject);
+    await resolvePushStatus(r);
+    await resolveGitRepoStatus(r);
   };
 
   const handleGitStashChanges = async () => {
@@ -1337,7 +1381,6 @@ export const GitContextProvider = (props: tProviderProps) => {
     const r = getRepoAccess(repoAccessObject);
 
     await setConfig(r, req);
-    if (req.remoteRepoUrl) setIsRepoConnectedToRemote(true);
     await resolvePushStatus(r);
   };
 
@@ -1430,8 +1473,6 @@ export const GitContextProvider = (props: tProviderProps) => {
           authorName: req.authorName,
           remoteRepoUrl: req.repoRemoteUrl,
         });
-
-        if (req.repoRemoteUrl) setIsRepoConnectedToRemote(true);
       } catch (error) {
         debugLogError('Error creating the local file system');
         throw error;
@@ -1470,13 +1511,14 @@ export const GitContextProvider = (props: tProviderProps) => {
     try {
       await gitOperator.gitCheckout(r, branch);
       dispatch(setCurrentBranch(branch));
+      await resolvePushStatus(r);
     } catch (error) {
       console.error('Could not checkout branch ', branch);
       throw error;
     }
   };
 
-  const resolveCurrentRepo = async (r: RepoAccessObject) => {
+  const resolveCurrentRepo = async (r: RepoAccessObject, clonedAt?: number) => {
     // Bounded so a stalled storage call surfaces as a named error instead of
     // an endless "Opening repository" overlay. Generous: these do real git work.
     const step = <T,>(label: string, p: Promise<T>) =>
@@ -1526,9 +1568,10 @@ export const GitContextProvider = (props: tProviderProps) => {
 
     setIsGitLoaded(true);
 
-    await step('checking remote status', resolveRemoteRepoStatus(r));
-
-    await step('checking push status', resolvePushStatus(r));
+    await step(
+      'checking push status',
+      resolvePushStatus(r, clonedAt ? { at: clonedAt } : undefined),
+    );
     await handleNavToDesigner();
   };
 
@@ -1544,6 +1587,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         isInMerge,
         hasOlderMerge,
         isRepoConnectedToRemote,
+        noPushConfirmed,
         canStage,
         currentGitConfig,
         canCommit,
@@ -1551,6 +1595,8 @@ export const GitContextProvider = (props: tProviderProps) => {
         canPop,
         canPush,
         unpushedCommits,
+        readProjectFacts,
+        checkError,
         gitRepoCommits,
         handleGetUniqueFilePath,
         handleGetUniqueDirPath,
@@ -1571,7 +1617,12 @@ export const GitContextProvider = (props: tProviderProps) => {
         handleRenameFile: onOpenProject(inCourseFiles(handleRenameFile)),
         handleGitCommitReset: onOpenProject(handleGitCommitReset),
         handlePushRepo: onOpenProject(handlePushRepo),
-        syncCurrentCourseWithGit: onOpenProject(syncCurrentCourseWithGit),
+        syncCurrentCourseWithGit: onOpenProject(
+          (course: CourseData, hasTypedText?: () => boolean) =>
+            recordSave(getRepoAccess(repoAccessObject), () =>
+              syncCurrentCourseWithGit(course, hasTypedText),
+            ),
+        ),
         handleLoadCourse: onOpenProject(handleLoadCourse),
         handleDiscardChanges: onOpenProject(handleDiscardChanges),
         currentRepo,
