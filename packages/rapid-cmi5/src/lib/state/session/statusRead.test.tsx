@@ -268,8 +268,9 @@ describe('committing on desktop', () => {
       value: {
         getStatus: (dir: string) =>
           isomorphicGit.statusMatrix({ ...options(dir), refresh: false }),
-        gitRemove: (dir: string, filepath: string) =>
-          isomorphicGit.remove({ ...options(dir), filepath }),
+        gitStage: (dir: string, _added: string[], removed: string[]) =>
+          isomorphicGit.remove({ ...options(dir), filepath: removed }),
+        isInMerge: async () => false,
         gitCommit: (
           dir: string,
           message: string,
@@ -579,6 +580,30 @@ describe('the message of a commit that stops', () => {
       expect(await readCommitted(name)).toBe(committed);
     },
   );
+});
+
+it('disables stale Git actions after an unconfirmed staging until the next read', async () => {
+  await run(() => git.openLocalRepo());
+  await fs.createFile(repo, 'other.txt', 'other');
+  await run(() => git.handleStageFile('other.txt'));
+  expect(git.canCommit).toBe(true);
+  const { readFile } = fs.fs.promises;
+  const refusal = jest
+    .spyOn(fs.fs.promises, 'readFile')
+    .mockImplementation(async (...args: unknown[]) => {
+      if (args[0] === index)
+        throw Object.assign(new Error('Cannot read'), { code: 'EACCES' });
+      return Reflect.apply(readFile, fs.fs.promises, args);
+    });
+  await run(() =>
+    expect(git.handleStageAll()).rejects.toThrow(/could not confirm/i),
+  );
+  refusal.mockRestore();
+  expect(git.isStatusStale).toBe(true);
+  expect(git.canCommit).toBe(false);
+  await run(() => git.handleReadStatus());
+  expect(git.isStatusStale).toBe(false);
+  expect(git.canCommit).toBe(true);
 });
 
 describe('a commit whose status cannot be read again', () => {

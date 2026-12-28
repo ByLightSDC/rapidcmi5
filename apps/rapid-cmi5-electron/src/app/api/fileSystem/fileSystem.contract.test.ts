@@ -37,6 +37,8 @@ import os from 'os';
 import path from 'path';
 import { desktopMatrix } from './fileSystem.contract.marks';
 import {
+  allowKeptLocks,
+  changedLocks,
   gitDirectory,
   ownerRecord,
   readProject,
@@ -71,15 +73,15 @@ interface HandlerCall {
     | 'getStatus'
     | 'setGitConfig'
     | 'gitAdd'
-    | 'gitRemove'
+    | 'gitStage'
     | 'gitCommit';
-  args: (string | Uint8Array)[];
+  args: (string | string[] | Uint8Array)[];
 }
 
 /** What the parent asks of one process. */
 interface Request {
   steps: StepOptions;
-  calls: { method: string; args: (string | Uint8Array)[] }[];
+  calls: { method: string; args: HandlerCall['args'] }[];
   /** The file the process writes its result to before it exits, which a killed one never does. */
   resultFile: string;
 }
@@ -116,7 +118,7 @@ const processSource = (imports: string, target: string) => `
         failure = error instanceof Error ? error.message : String(error);
         // The window checks for a partial or completed write before reporting a refusal.
         if (method === 'getStatus') staging = 'staging-uncertain';
-        if (method === 'gitAdd' || method === 'gitRemove') {
+        if (method === 'gitAdd' || method === 'gitStage') {
           const current = await target.getStatus(args[0]).catch(() => null);
           staging = status && JSON.stringify(current) === JSON.stringify(status)
             ? 'unstaged'
@@ -324,12 +326,19 @@ function windowCalls(scenario: Scenario): HandlerCall[] {
     // The editor reads the status of the project to choose what it stages.
     // Reading it leaves the index alone, so it adds no step to the save.
     calls.push({ method: 'getStatus', args: [repository] });
-    for (const [file, bytes] of written) {
-      if (changed(file, bytes))
-        calls.push({ method: 'gitAdd', args: [repository, file] });
-    }
-    for (const file of scenario.removed)
-      calls.push({ method: 'gitRemove', args: [repository, file] });
+    const added = written
+      .filter(([file, bytes]) => changed(file, bytes))
+      .map(([file]) => file);
+    // A pasted image is staged alone, and the Save Files dialog stages all of
+    // its files with one call.
+    calls.push(
+      scenario.id === 'image-paste'
+        ? { method: 'gitAdd', args: [repository, ...added] }
+        : {
+            method: 'gitStage',
+            args: [repository, added, [...scenario.removed]],
+          },
+    );
   }
   if (scenario.commits) {
     // The editor stores the author in the project's Git settings first.
@@ -402,7 +411,8 @@ async function runScenario(
     );
     const receipt =
       signal === 'SIGKILL' ? null : windowReceipt(scenario, result);
-    faults.push(...unnamedChanges(before, readProject(root), steps));
+    const left = readProject(root);
+    faults.push(...unnamedChanges(before, left, steps));
     const openings: (string | null)[] = [];
     const reopened = [];
     for (let i = 0; i < 2; i++) {
@@ -414,6 +424,7 @@ async function runScenario(
       openings.push(opened.failure);
       reopened.push(readProject(root));
     }
+    faults.push(...changedLocks(left, reopened));
     return {
       before,
       receipt,
@@ -513,8 +524,17 @@ function describeMatrix(scenario: Scenario, points: Record<string, Marks>) {
         if (outcome === 'receipt' && injection.how === 'kill') continue;
         const { title, problems } = outcomes[outcome];
         const marked = marks[outcome] ?? {};
-        const found = () =>
-          problems(scenario, runOf(name), revisions, gitDirectory);
+        const found = () => {
+          const run = runOf(name);
+          if (outcome !== 'untouched' || injection.how !== 'kill')
+            return problems(scenario, run, revisions, gitDirectory);
+          return problems(
+            scenario,
+            run,
+            allowKeptLocks(run, revisions),
+            gitDirectory,
+          );
+        };
         it(`${name}: ${title}`, () => {
           expect(unmarkedProblems(found(), marked)).toEqual([]);
         });

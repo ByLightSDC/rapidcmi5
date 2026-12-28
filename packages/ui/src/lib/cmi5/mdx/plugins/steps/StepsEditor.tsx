@@ -669,12 +669,9 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
       {isConfiguring && (
         <BlockEditDialog
           title="Edit Steps"
-          name="steps"
+          block={mdastNode}
           lexicalNode={lexicalNode}
           parentEditor={parentEditor}
-          style={mdastNode.attributes?.style}
-          backgroundColor={backgroundColor}
-          contentWidth={contentWidth}
           sections={formData}
           onClose={() => setIsConfiguring(false)}
         >

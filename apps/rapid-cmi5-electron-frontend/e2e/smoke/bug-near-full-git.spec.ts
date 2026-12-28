@@ -4,7 +4,7 @@ import { build } from 'esbuild';
 
 const slide = 'sandbox/intro/slide-1.md';
 
-async function retryCommit(page: Page) {
+async function retryCommit(page: Page, target: 'blob' | 'index' = 'blob') {
   await page.goto('/');
   await page.getByRole('button', { name: 'Launch Sandbox' }).click();
   const save = page.getByRole('button', { name: 'Save Files', exact: true });
@@ -22,20 +22,22 @@ async function retryCommit(page: Page) {
   await expect(dialog.getByRole('checkbox')).toBeChecked();
 
   // Git can retry a write internally after checking its parent directory.
-  // Keep refusing the large compressed slide until the author sees the failure.
+  // Keep refusing the compressed slide or the index until the author sees the failure.
   // The rejected database write stands in for a full store but raises
   // ConstraintError instead of QuotaExceededError.
-  const restore = await page.evaluateHandle(() => {
+  const before = target === 'index' ? await readIndex(page) : undefined;
+  const restore = await page.evaluateHandle((target) => {
     const store = IDBObjectStore.prototype;
     const put = store.put;
     store.put = function (value, key) {
       if (
         this.name === 'rc5DB' &&
         value instanceof Uint8Array &&
-        value.length > 10_000 &&
-        value[0] === 0x78
+        (target === 'blob'
+          ? value.length > 10_000 && value[0] === 0x78
+          : new TextDecoder().decode(value.subarray(0, 4)) === 'DIRC')
       ) {
-        document.documentElement.dataset.refusedBlob = 'true';
+        document.documentElement.dataset.refusedGit = target;
         return this.add(value, 0);
       }
       return put.call(this, value, key);
@@ -43,14 +45,20 @@ async function retryCommit(page: Page) {
     return () => {
       store.put = put;
     };
-  });
+  }, target);
   try {
     await submit.click();
     await expect(page.locator('html')).toHaveAttribute(
-      'data-refused-blob',
-      'true',
+      'data-refused-git',
+      target,
     );
     await expect(dialog.getByText(/could not stage/i)).toBeVisible();
+    if (before) {
+      expect(before.index.length).toBeGreaterThan(32);
+      const after = await readIndex(page);
+      expect(after.index).toEqual(before.index);
+      expect(after.slide).toContain(text);
+    }
   } finally {
     await restore.evaluate((reset) => reset());
     await restore.dispose();
@@ -70,7 +78,7 @@ declare const reader: Pick<typeof import('@zenfs/core'), 'configure' | 'fs'> &
     'listFiles' | 'readBlob' | 'resolveRef'
   >;
 
-async function readCommit(page: Page) {
+async function mountReader(page: Page) {
   const bundle = await build({
     stdin: {
       contents: `
@@ -85,12 +93,35 @@ async function readCommit(page: Page) {
     write: false,
   });
   await page.addScriptTag({ content: bundle.outputFiles[0].text });
-  return page.evaluate(async (slidePath) => {
-    const { IndexedDB, configure, fs, resolveRef, listFiles, readBlob } =
-      reader;
+  await page.evaluate(async () => {
+    const { IndexedDB, configure } = reader;
     const projects = await IndexedDB.create({ storeName: 'rc5DB' });
     projects.attributes.set('no_atime', undefined);
     await configure({ mounts: { '/inBrowser': projects } });
+  });
+}
+
+async function readIndex(page: Page) {
+  const cold = await page.context().newPage();
+  await cold.goto('/');
+  await mountReader(cold);
+  const files = await cold.evaluate(async (slide) => {
+    const { promises } = reader.fs;
+    const dir = '/inBrowser/sandbox/';
+    return {
+      index: Array.from(await promises.readFile(dir + '.rapid-git/index')),
+      slide: await promises.readFile(dir + slide, 'utf8'),
+    };
+  }, slide);
+  await cold.close();
+  await page.bringToFront();
+  return files;
+}
+
+async function readCommit(page: Page) {
+  await mountReader(page);
+  return page.evaluate(async (slidePath) => {
+    const { fs, resolveRef, listFiles, readBlob } = reader;
     const dir = '/inBrowser/sandbox';
     const repo = { fs, dir, gitdir: dir + '/.rapid-git' };
     const oid = await resolveRef({ ...repo, ref: 'HEAD' });
@@ -141,5 +172,15 @@ test('every file in a retried commit matches the saved project', async ({
   page,
 }) => {
   const differences = await checkRetry(page);
+  expect(differences).toEqual([]);
+});
+
+test('refusing every index write keeps the entire previous index and the saved slide', async ({
+  page,
+}) => {
+  const text = await retryCommit(page, 'index');
+  const { saved, matching, differences } = await readCommit(page);
+  expect(saved).toContain(text);
+  expect(matching).toContain(slide);
   expect(differences).toEqual([]);
 });

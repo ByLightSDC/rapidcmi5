@@ -13,15 +13,29 @@ import {
   removeRecentProject,
 } from '../userSettings/recentProjects';
 
+import {
+  applyIncoming,
+  commitStaged,
+  fetchIncoming,
+  finishMerge,
+  GitRefusedError,
+  type MergeOutcome,
+  type Incoming,
+  type PullOutcome,
+  readOpenMerge,
+  stageTogether,
+} from '@rapid-cmi5/react-editor/pull-rules';
 import path, { join } from 'path';
 import git from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
 import { getAssetPath } from '../cmi5Builder/build';
 import {
   assertNotProjectsFolder,
+  assertChangeable,
   ChangeOptions,
   chosenProject,
   createGitFs,
+  linkedFile,
   locate,
   makeProjectsFolder,
   ProjectPathError,
@@ -34,10 +48,15 @@ import {
 } from './projectPath';
 import { ProjectOwner, type ProjectHolder } from './projectOwner';
 import {
+  assertNotHeld,
+  canReplaceAll,
+  rememberFile,
   ReplaceError,
   replaceFile,
   replaceWithCopy,
   type DiskLimit,
+  type GitLock,
+  withGitLock,
 } from './replace';
 import {
   isTemporaryFile,
@@ -136,14 +155,90 @@ function safeError(message: string, error: unknown) {
  * could not write as one error that says nothing about them, so the reason of
  * the first one is passed on.
  */
-async function withFirstReason(run: () => Promise<unknown>) {
+async function withFirstReason<T>(run: () => Promise<T>): Promise<T> {
   try {
-    await run();
+    return await run();
   } catch (error) {
     const reasons: unknown[] =
       error instanceof git.Errors.MultipleGitError ? error.errors : [];
-    throw reasons.find((each) => each instanceof ReplaceError) ?? error;
+    throw (
+      reasons.find(
+        (each) =>
+          each instanceof ReplaceError || each instanceof GitRefusedError,
+      ) ?? error
+    );
   }
+}
+
+/** The name of the folder that did not allow a new file or folder, or null for any other error. */
+function refusingFolderOf(error: unknown): string | null {
+  if (error instanceof ReplaceError) return error.refusingFolder;
+  // Git makes the folders that are missing for its own files.
+  const { code, syscall, path: made } = (error ?? {}) as NodeJS.ErrnoException;
+  const isRefused = code === 'EACCES' || code === 'EPERM';
+  return isRefused && syscall === 'mkdir' && made
+    ? path.basename(path.dirname(made))
+    : null;
+}
+
+/**
+ * Runs a part of a pull, and gives the refusal of a folder as a result. This
+ * tells the author that nothing was pulled, so it is only for a failure that
+ * came before the pull changed the project.
+ */
+async function withRefusingFolder<T>(
+  run: () => Promise<T>,
+  isUnchanged: () => boolean = () => true,
+): Promise<T | PullOutcome> {
+  try {
+    return await run();
+  } catch (error) {
+    const folder = isUnchanged() ? refusingFolderOf(error) : null;
+    if (folder === null) throw error;
+    return { status: 'refused', reason: 'folderRefuses', folder };
+  }
+}
+
+/**
+ * The file system for a fetch. Git writes the fetched branches before the
+ * commits that they name, so the branches are held back until all of the
+ * commits are stored. A fetch that fails then leaves none without its commit.
+ */
+function holdFetchedBranches(
+  { promises }: ReturnType<typeof createGitFs>,
+  gitdir: string,
+) {
+  const held = new Map<string, string>();
+  const branches = path.join(gitdir, 'refs', 'remotes') + path.sep;
+  const writeFile: typeof promises.writeFile = async (target, data, options) =>
+    path.normalize(target).startsWith(branches)
+      ? void held.set(path.relative(gitdir, target), String(data).trim())
+      : promises.writeFile(target, data, options);
+  return {
+    fs: { promises: { ...promises, writeFile } },
+    writeBranches: async () => {
+      for (const [file, value] of held) {
+        const symbolic = value.startsWith('ref: ');
+        await git.writeRef({
+          fs: { promises },
+          gitdir,
+          ref: toPosix(file),
+          value: symbolic ? value.slice('ref: '.length) : value,
+          symbolic,
+          force: true,
+        });
+      }
+    },
+  };
+}
+
+const notUnderstood = 'The window sent a request that cannot be understood.';
+const commitId = /^[0-9a-f]{40}$/;
+
+/** Refuses a request whose values are not the texts that the call takes. */
+function assertTexts(...values: unknown[]) {
+  if (!values.every((value) => typeof value === 'string'))
+    throw new TypeError(notUnderstood);
 }
 
 async function clearDirectory(dir: string) {
@@ -291,6 +386,11 @@ export class ElectronFsHandler {
     return commit.parent.at(-1) ?? oid;
   }
 
+  /** The project as the pull rules see it. */
+  private pullProject(dir: string) {
+    return { git, fs: this.gitFs, dir, gitdir: path.join(dir, '.git') };
+  }
+
   private async withProjectPath<T>(
     p: string,
     action: string,
@@ -302,6 +402,7 @@ export class ElectronFsHandler {
     } catch (error) {
       const message = `Could not ${action} ${projectPath(p)}`;
       console.error(message, error);
+      if (error instanceof GitRefusedError) throw error;
       if (error instanceof ProjectPathError)
         throw new Error(`${message}. ${error.message}`);
       throw safeError(message, error);
@@ -591,26 +692,77 @@ export class ElectronFsHandler {
     });
   }
 
-  async revertFileToHEAD(p: string, filePath: string) {
-    const fullPath = await this.getGitProjectPath(p);
-    const fullFilePath = await this.getChangeablePath(filePath);
-
-    const headOid = await git.resolveRef({
-      fs: this.gitFs,
-      dir: fullPath,
-      ref: 'HEAD',
+  /**
+   * Gives a file the text and the executable permission of the last commit,
+   * also where it was deleted, and stages it as that commit holds it. The file
+   * changes once the new index is stored in its lock. The file gets its old
+   * state back when that index cannot take its place.
+   */
+  async revertFileToHEAD(p: string, filepath: string) {
+    assertTexts(p, filepath);
+    const dir = await this.getGitProjectPath(p);
+    const full = await this.getChangeablePath(`${p}/${filepath}`);
+    const repo = { fs: this.gitFs, dir };
+    const head = await git.resolveRef({ ...repo, ref: 'HEAD' });
+    const { blob, oid } = await git.readBlob({ ...repo, oid: head, filepath });
+    const folder = path.posix.dirname(filepath);
+    const { tree } = await git.readTree({
+      ...repo,
+      oid: head,
+      filepath: folder === '.' ? '' : folder,
     });
+    const name = path.posix.basename(filepath);
+    const mode = tree.find((entry) => entry.path === name)?.mode;
+    if (mode === '120000') throw linkedFile(filepath);
 
-    // Read the file's blob from HEAD
-    const { blob } = await git.readBlob({
-      fs: this.gitFs,
-      dir: fullPath,
-      oid: headOid,
-      filepath: fullFilePath,
-    });
-
-    await replaceFile(fullFilePath, blob, { onDiskLimit: this.onDiskLimit });
-    await git.add({ fs: this.gitFs, dir: fullPath, filepath: fullFilePath });
+    let notWritten: unknown;
+    const writeFile = async (attempt: { undo?: () => Promise<void> }) => {
+      try {
+        attempt.undo = await rememberFile(full, blob, this.onDiskLimit);
+        await fsp.mkdir(path.dirname(full), { recursive: true });
+        await replaceFile(full, blob, {
+          onDiskLimit: this.onDiskLimit,
+          isExecutable: mode === '100755',
+        });
+      } catch (error) {
+        notWritten = error;
+        throw error;
+      }
+    };
+    try {
+      await this.withProjectPath(p, 'stage file in', () =>
+        this.changeIndex(dir, async (fs, lock) => {
+          // A second try would take the reverted text for the old one.
+          if (notWritten) throw notWritten;
+          const attempt: { undo?: () => Promise<void> } = {};
+          lock.beforePublish = () => writeFile(attempt);
+          try {
+            // The entry of the commit is staged and not the file, because a disk
+            // can lack the permission and the project can ignore the file.
+            await git.updateIndex({
+              fs,
+              dir,
+              filepath,
+              oid,
+              mode: Number.parseInt(String(mode), 8),
+              add: true,
+            });
+          } catch (error) {
+            if (!lock.published)
+              await attempt.undo?.().catch((reason: unknown) => {
+                console.error('Could not take back a revert', reason);
+                notWritten ??= new Error(
+                  `"${filepath}" has the text of the last commit again, but Git could not update its list of changes. Close other programs that use the project and revert the file again.`,
+                );
+              });
+            throw error;
+          }
+        }),
+      );
+    } catch (error) {
+      // The reason of a file that was not written names the file itself.
+      throw notWritten ?? error;
+    }
   }
 
   async gitWriteRef(p: string, branch: string, commitHash: string) {
@@ -751,9 +903,7 @@ export class ElectronFsHandler {
   ) {
     const fullPath = await this.getGitProjectPath(p);
 
-    await git.commit({
-      fs: this.gitFs,
-      dir: fullPath,
+    await commitStaged(this.pullProject(fullPath), {
       message,
       author: { name: committerName, email: committerEmail },
     });
@@ -799,24 +949,91 @@ export class ElectronFsHandler {
     }
   }
 
-  async pullRepo(
+  /** Brings the commits of the remote in, and changes no project files. */
+  async fetchIncoming(
     p: string,
     branch: string,
     username: string,
     password: string,
-  ) {
-    const fullPath = await this.getGitProjectPath(p);
-    await withFirstReason(() =>
-      git.pull({
-        fs: this.getWorkingFs(fullPath, async () => branch, true),
-        http,
-        dir: fullPath,
-        ref: branch,
-        singleBranch: true,
-        fastForward: false,
-        onAuth: () => ({ username, password }),
-      }),
+  ): Promise<Incoming | PullOutcome> {
+    assertTexts(p, branch, username, password);
+    const project = this.pullProject(await this.getGitProjectPath(p));
+    const held = holdFetchedBranches(project.fs, project.gitdir);
+    return withRefusingFolder(async () => {
+      const incoming = await fetchIncoming({ ...project, fs: held.fs }, http, {
+        branch,
+        username,
+        password,
+      });
+      await held.writeBranches();
+      return incoming;
+    });
+  }
+
+  /** Brings the project to a commit that was fetched before. */
+  async applyIncoming(
+    p: string,
+    incoming: Incoming,
+    branch: string,
+    attemptMerge: boolean,
+  ): Promise<PullOutcome> {
+    assertTexts(p, branch, incoming?.commit, incoming?.description);
+    if (typeof attemptMerge !== 'boolean' || !commitId.test(incoming.commit))
+      throw new TypeError(notUnderstood);
+    const project = this.pullProject(
+      await resolveGitProject(await this.getRoots(), p, true),
     );
+    const inGit = ['index', `refs/heads/${branch}`].map((file) =>
+      path.join(project.gitdir, file),
+    );
+    const inProject = (file: string) => path.join(project.dir, file);
+    let isUnchanged = true;
+    const apply = () =>
+      applyIncoming(
+        {
+          ...project,
+          filesOf: (commit) =>
+            this.getWorkingFs(project.dir, async () => commit, true),
+          readStatus: () => this.getStatus(p),
+          canChange: async ({ written, named }) => {
+            await assertNotHeld(inGit);
+            return canReplaceAll(
+              [...inGit, ...written.map(inProject)],
+              named.map(inProject),
+            );
+          },
+          onChange: () => {
+            isUnchanged = false;
+          },
+        },
+        incoming,
+        { branch, attemptMerge },
+      );
+    return withRefusingFolder(
+      () => withFirstReason(apply),
+      () => isUnchanged,
+    );
+  }
+
+  /** Whether a merge waits for the author to finish it. */
+  async isInMerge(p: string): Promise<boolean> {
+    const project = this.pullProject(await this.getGitProjectPath(p));
+    return (await readOpenMerge(project)).length > 0;
+  }
+
+  /** Commits the merge that a pull left open. */
+  async completeMerge(
+    p: string,
+    branch: string,
+    authorName: string,
+    authorEmail: string,
+  ): Promise<MergeOutcome> {
+    assertTexts(p, branch, authorName, authorEmail);
+    return finishMerge(this.pullProject(await this.getGitProjectPath(p)), {
+      branch,
+      author: { name: authorName, email: authorEmail },
+      readStatus: () => this.getStatus(p),
+    });
   }
 
   async gitStash(p: string, op: 'list' | 'pop' | 'push') {
@@ -848,34 +1065,109 @@ export class ElectronFsHandler {
   }
 
   async gitRemove(p: string, filepath: string) {
-    return this.withProjectPath(
-      p,
-      'stage deletion in',
-      (dir) => git.remove({ fs: this.gitFs, dir, filepath }),
-      () => this.getStagePath(p, filepath),
-    );
+    await this.stageFiles(p, 'stage deletion in', [], [filepath]);
   }
 
   async gitAdd(p: string, filepath: string) {
-    return this.withProjectPath(
+    await this.stageFiles(p, 'stage file in', [filepath], []);
+  }
+
+  /** Stages files and takes others out of the index with one write of it. */
+  async gitStage(p: string, added: string[], removed: string[]) {
+    if (!Array.isArray(added) || !Array.isArray(removed))
+      throw new TypeError(notUnderstood);
+    assertTexts(p, ...added, ...removed);
+    await this.stageFiles(p, 'stage files in', added, removed);
+  }
+
+  private async stageFiles(
+    p: string,
+    action: string,
+    added: string[],
+    removed: string[],
+  ) {
+    await this.withProjectPath(
       p,
-      'stage file in',
+      action,
       async (dir) => {
-        if (await isTemporaryFile(path.join(dir, filepath)))
-          throw new ProjectPathError(
-            'This is a temporary file of a save that was interrupted. It is not staged, and is removed when the project is next opened.',
-          );
-        await git.add({ fs: this.gitFs, dir, filepath });
+        for (const file of added)
+          if (await isTemporaryFile(path.join(dir, file)))
+            throw new ProjectPathError(
+              'This is a temporary file of a save that was interrupted. It is not staged, and is removed when the project is next opened.',
+            );
+        await this.changeIndex(dir, (fs) =>
+          stageTogether({ ...this.pullProject(dir), fs }, { added, removed }),
+        );
       },
-      () => this.getStagePath(p, filepath),
+      async () => {
+        for (const file of [...added, ...removed])
+          await this.getStagePath(p, file);
+        return this.getGitProjectPath(p);
+      },
     );
+  }
+
+  private readonly indexChanges = new Map<string, Promise<void>>();
+
+  /** Changes the index, and says so when it fails because the index is damaged. */
+  private async changeIndex(
+    dir: string,
+    change: (
+      fs: ReturnType<typeof createGitFs>,
+      lock: GitLock,
+    ) => Promise<void>,
+  ) {
+    const index = path.join(dir, '.git', 'index');
+    // Git retries a refused write once. A failed lock file must be discarded
+    // before that retry, and the new lock needs a fresh read of the index.
+    const attempt = async (retry: boolean): Promise<void> => {
+      let held: GitLock | undefined;
+      try {
+        await assertChangeable(await this.getRoots(), index);
+        await withGitLock(index, (indexLock) => {
+          held = indexLock;
+          return withFirstReason(() =>
+            change(
+              createGitFs(this.getRoots, this.onDiskLimit, { indexLock }),
+              indexLock,
+            ),
+          );
+        });
+      } catch (error) {
+        if (
+          !retry ||
+          error instanceof GitRefusedError ||
+          (held && !held.failure)
+        )
+          throw error;
+        await attempt(false);
+      }
+    };
+    const turn = Promise.allSettled([this.indexChanges.get(index)]).then(() =>
+      attempt(true),
+    );
+    this.indexChanges.set(index, turn);
+    try {
+      await turn;
+    } catch (error) {
+      if (!(error instanceof git.Errors.InternalError)) throw error;
+      const isReadable = await git.listFiles({ fs: this.gitFs, dir }).then(
+        () => true,
+        () => false,
+      );
+      throw isReadable ? error : new GitRefusedError('indexDamaged');
+    } finally {
+      if (this.indexChanges.get(index) === turn)
+        this.indexChanges.delete(index);
+    }
   }
 
   async gitResetIndex(p: string, filepath: string) {
     return this.withProjectPath(
       p,
       'unstage file in',
-      (dir) => git.resetIndex({ fs: this.gitFs, dir, filepath }),
+      (dir) =>
+        this.changeIndex(dir, (fs) => git.resetIndex({ fs, dir, filepath })),
       () => this.getStagePath(p, filepath),
     );
   }
