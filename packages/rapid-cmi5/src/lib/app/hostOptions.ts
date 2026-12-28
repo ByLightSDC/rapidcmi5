@@ -25,6 +25,7 @@ export type SettingsSection =
   | 'developer-tools'
   | 'editing-saving'
   | 'this-device'
+  | 'more'
   | 'about';
 
 export interface HostSettings {
