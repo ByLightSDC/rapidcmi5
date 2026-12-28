@@ -4,6 +4,7 @@ import {
   readCourseForExport,
 } from '@rapid-cmi5/cmi5-build-common';
 import { usePublishActions } from './usePublishActions';
+import { createFsFromVolume, Volume } from 'memfs';
 import { GitFS } from '../../services/storage/fileSystem';
 import { fsType } from '../store/repoManagerReducer';
 
@@ -17,6 +18,7 @@ jest.mock('react-redux', () => ({
 }));
 jest.mock('@rapid-cmi5/ui', () => ({
   debugLog: jest.fn(),
+  debugLogError: jest.fn(),
   useRangeApi: () => ({ isRangeEnabled: true, processAu: mockProcessAu }),
 }));
 // The real context module loads the whole editor, and the hook only needs this helper.
@@ -212,5 +214,86 @@ describe('exporting a package from the desktop app', () => {
       expect(cmi5Build).toHaveBeenCalledTimes(1);
       expect(mockProcessAu).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('exporting a course that has no id until its first save', () => {
+  const message =
+    'Save the course first. It has no id yet, and the first save gives it one.';
+  const originalIpc = window.ipc;
+
+  beforeEach(() => jest.clearAllMocks());
+
+  afterEach(() => {
+    window.ipc = originalIpc;
+  });
+
+  it.each(['', 'courseId:'])(
+    'asks for a save in the browser when the file has "%s"',
+    async (idLine) => {
+      const yaml = courseYaml.replace(/courseId: .*/, idLine);
+      const volume = Volume.fromJSON({
+        '/inBrowser/project/course/RC5.yaml': yaml,
+      });
+      const before = volume.toJSON();
+      const fs = new GitFS(false);
+      fs.fs = createFsFromVolume(volume);
+      const downloadPlayer = jest.fn();
+      const { result } = renderHook(() =>
+        usePublishActions(
+          fs,
+          { ...repo, fileSystemType: fsType.inBrowser },
+          downloadPlayer,
+        ),
+      );
+
+      await expect(
+        result.current.handleDownloadCmi5Zip({ zipName: 'package' }),
+      ).rejects.toThrow(new Error(message));
+
+      expect(downloadPlayer).not.toHaveBeenCalled();
+      expect(mockProcessAu).not.toHaveBeenCalled();
+      expect(volume.toJSON()).toEqual(before);
+    },
+  );
+
+  it.each(["courseId: ''", "courseId: '  '"])(
+    'goes on in the browser when the file has "%s"',
+    async (idLine) => {
+      const fs = new GitFS(false);
+      fs.fs = createFsFromVolume(
+        Volume.fromJSON({
+          '/inBrowser/project/course/RC5.yaml': courseYaml.replace(
+            /courseId: .*/,
+            idLine,
+          ),
+        }),
+      );
+      // The build itself is not a part of this case, so it ends at the player.
+      const downloadPlayer = jest.fn().mockRejectedValue(new Error('player'));
+      const { result } = renderHook(() =>
+        usePublishActions(
+          fs,
+          { ...repo, fileSystemType: fsType.inBrowser },
+          downloadPlayer,
+        ),
+      );
+
+      await expect(
+        result.current.handleDownloadCmi5Zip({ zipName: 'package' }),
+      ).rejects.toThrow('Failed to download cmi5-player: Error: player');
+    },
+  );
+
+  it('shows only the text for the author in the desktop app', async () => {
+    window.ipc = { cmi5Build, testInPlayer: jest.fn() };
+    // Electron puts the name of the call before the text of an error.
+    cmi5Build.mockRejectedValue(
+      new Error(`Error invoking remote method 'cmi5Build': Error: ${message}`),
+    );
+
+    await expect(exportCourse()).rejects.toThrow(new Error(message));
+
+    expect(mockProcessAu).not.toHaveBeenCalled();
   });
 });
