@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './support/test';
 import { openTutorial } from '../screens';
 
 test('Backspace in an empty block title keeps the block and its neighbour', async ({

@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from './support/test';
 import { crc32, deflateSync } from 'node:zlib';
 import { createFirstCourse, readProjectFile } from './support/project';
 

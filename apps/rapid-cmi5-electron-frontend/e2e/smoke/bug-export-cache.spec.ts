@@ -5,7 +5,7 @@ import {
   JSHandle,
   Page,
   test,
-} from '@playwright/test';
+} from './support/test';
 import { waitingPanel } from './support/project';
 import JSZip from 'jszip';
 import { readFile } from 'node:fs/promises';

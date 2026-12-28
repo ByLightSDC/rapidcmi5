@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from './support/test';
 import { openRecent, showTool, startNewProject } from '../screens';
 
 const saved = 'Saved itinerary';
@@ -390,11 +390,23 @@ test('editing around ordinary blocks preserves the slide on reload', async ({
   );
 });
 
-test('editing around unreadable blocks preserves the slide on reload', async ({
-  page,
-}) => {
-  const result = await roundTrip(page, broken);
-  // The author cannot save nearby edits while keeping unreadable blocks intact.
-  test.fail(true, 'Unreadable blocks prevent editing the rest of the slide.');
-  expect(result).toBe([first + edit, ...broken, 'Evening'].join('\n\n'));
+test.describe(() => {
+  // Each unreadable block crashes its own editor.
+  test.use({
+    expectedPageErrors: [
+      'Cannot convert undefined or null to object',
+      "reading 'children'",
+      "reading 'fontSize'",
+      'src.startsWith is not a function',
+    ],
+  });
+
+  test('editing around unreadable blocks preserves the slide on reload', async ({
+    page,
+  }) => {
+    const result = await roundTrip(page, broken);
+    // The author cannot save nearby edits while keeping unreadable blocks intact.
+    test.fail(true, 'Unreadable blocks prevent editing the rest of the slide.');
+    expect(result).toBe([first + edit, ...broken, 'Evening'].join('\n\n'));
+  });
 });

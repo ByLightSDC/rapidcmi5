@@ -1,5 +1,5 @@
 import { settleOpening } from '@rapid-cmi5/storage-contract';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './support/test';
 import { openTutorial, pickFolder } from '../screens';
 
 test('a folder that is no project is read as a failed opening', async ({

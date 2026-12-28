@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from './support/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openTutorial, projectMessage, tutorialButton } from '../screens';

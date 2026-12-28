@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from './support/test';
 import { openRecent, startNewProject } from '../screens';
 
 async function createProject(page: Page) {

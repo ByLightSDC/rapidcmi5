@@ -1,11 +1,12 @@
 import {
   Browser,
   expect,
+  failOnPageError,
   Locator,
   Page,
   test,
   TestInfo,
-} from '@playwright/test';
+} from './support/test';
 import {
   createFirstCourse,
   openProject,
@@ -194,9 +195,11 @@ async function visitBody(page: Page) {
 
 // Opens a page with the project's browser options for the capture that the
 // cases share.
-function newPage(browser: Browser, testInfo: TestInfo) {
+async function newPage(browser: Browser, testInfo: TestInfo) {
   const { baseURL, viewport } = testInfo.project.use;
-  return browser.newPage({ baseURL, viewport });
+  const page = await browser.newPage({ baseURL, viewport });
+  failOnPageError(page.context());
+  return page;
 }
 
 function writeLessonFiles(page: Page, files: [string, string][]) {

@@ -1,4 +1,4 @@
-import { expect, Locator, Page, test } from '@playwright/test';
+import { expect, Locator, Page, test } from './support/test';
 import { readProjectFile } from './support/project';
 import { block, field, openBlock, openSettings, stored } from './support/quiz';
 import { richText, save, saveButton, slidePath } from './support/slides';

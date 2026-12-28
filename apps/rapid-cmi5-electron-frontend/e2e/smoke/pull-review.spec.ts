@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from './support/test';
 import { createGitRemote } from '../git-remote';
 import { openRecent, openTutorial, showTool } from '../screens';
 import { readProjectFile } from './support/project';
