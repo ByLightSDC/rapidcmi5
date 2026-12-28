@@ -1170,7 +1170,7 @@ describe('New project dialog, what a host takes away while it is open', () => {
     await user.click(button('Create'));
     expect(jest.mocked(props.onCreate).mock.calls[0][0].start).toEqual({
       kind: 'blank',
-      courseId: 'https://course/1',
+      courseId: 'https://course/0b5c1f8e-4a9e-4a57-9a7e-2f1d3c4b5a69',
       lessonName: 'Start',
     });
   });
