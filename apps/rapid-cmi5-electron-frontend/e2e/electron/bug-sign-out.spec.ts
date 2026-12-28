@@ -330,7 +330,7 @@ test('Logout lasts when the window is closed and opened again', async () => {
       keycloakClientId: 'example',
       keycloakScope: 'openid',
       redirectUrl: 'https://app.example.com/callback',
-      rangeRestApiUrl: '',
+      rangeRestApiUrl: 'https://range.example.com',
       quizBankApiUrl: '',
     }),
   );
