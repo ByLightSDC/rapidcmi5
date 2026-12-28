@@ -991,4 +991,123 @@ describe('the stored answers of a quiz', () => {
       expect(stored('three')).toEqual({ answers: ['Orta', null, null] });
     },
   );
+
+  const put = (id: string, answers: unknown[]) =>
+    lms.fetch(
+      `https://lms.example.com/state?stateId=${encodeURIComponent(id)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ answers }),
+      },
+    );
+
+  it.each([
+    ['added', 'replaces', [[0]], '[[0,1]]'],
+    ['added', 'merges', [[0]], '[[0,1]]'],
+    ['took away', 'replaces', [[0, 1]], '[[0]]'],
+    ['took away', 'merges', [[0, 1]], '[[0]]'],
+  ])(
+    'are the newest ones when the learner %s a choice and the older PUT is stored last (an LMS that %s)',
+    async (_change, posts, older, newest) => {
+      const answers = answersOf('choices');
+      lms.mergesPosts = posts === 'merges';
+      await openToCount(choices);
+      lms.holdsWrites = true;
+      for (const text of older[0].length === 1 ? ['Como'] : ['Como', 'Garda'])
+        fireEvent.click(screen.getByText(text));
+      await clock.settle();
+      await clock.advance(5_000);
+      fireEvent.click(screen.getByText('Garda'));
+      await clock.settle();
+      await show(null);
+      await letGo(answers, newest);
+      await letGo(answers, JSON.stringify(older));
+      expect(stored('choices')).toEqual({ answers: older });
+      await letGo(answers, newest);
+      expect(stored('choices')).toEqual({ answers: JSON.parse(newest) });
+      expect(requestsFor(answers)).toEqual(['PUT', 'PUT', 'PUT']);
+    },
+  );
+
+  it.each([false, true])(
+    'are the newest ones when the write that repeats them is stored after newer ones (an LMS that merges: %s)',
+    async (mergesPosts) => {
+      const answers = answersOf('three');
+      lms.mergesPosts = mergesPosts;
+      await openToCount(three);
+      lms.refusesPut = 'disconnected';
+      lms.holdsWrites = true;
+      await type('Como');
+      await clock.advance(5_000);
+      await letGo(answers, 'Como');
+      lms.refusesPut = undefined;
+      await type('Orta');
+      await clock.advance(5_000);
+      await letGo(answers, 'Orta');
+      await letGo(answers, 'Como');
+
+      // The repeated write is on its way when the learner answers again.
+      await type('Iseo');
+      await show(null);
+      await letGo(answers, 'Iseo');
+      await letGo(answers, 'Orta');
+      await letGo(answers, 'Iseo');
+      expect(stored('three')).toEqual({ answers: ['Iseo', null, null] });
+      expect(requestsFor(answers)).toEqual([
+        'PUT',
+        'POST',
+        'PUT',
+        'PUT',
+        'PUT',
+        'PUT',
+      ]);
+    },
+  );
+
+  it.each([
+    ['PUT', undefined, ['PUT', 'PUT']],
+    ['POST', 'disconnected', ['PUT', 'POST', 'PUT']],
+  ] as const)(
+    'are not sent again when an older %s is answered before the newer PUT',
+    async (_method, refusal, requests) => {
+      const answers = answersOf('three');
+      await openToCount(three);
+      lms.refusesPut = refusal;
+      lms.holdsWrites = true;
+      await type('Como');
+      await clock.advance(5_000);
+      if (refusal) await letGo(answers, 'Como');
+      lms.refusesPut = undefined;
+      await type('Orta');
+      await show(null);
+      await letGo(answers, 'Como');
+      await letGo(answers, 'Orta');
+      await clock.advance(60_000);
+      expect(requestsFor(answers)).toEqual(requests);
+      expect(stored('three')).toEqual({ answers: ['Orta', null, null] });
+    },
+  );
+
+  it.each([
+    ['this window', ['Orta', null, null]],
+    ['the other window', ['Garda', null, null]],
+  ])(
+    'are not sent again when %s stored its answers last',
+    async (last, expected) => {
+      const answers = answersOf('three');
+      await openToCount(three);
+      lms.holdsWrites = true;
+      await type('Orta');
+      await clock.advance(5_000);
+      const otherSave = put(answers, ['Garda', null, null]);
+      const isOtherLast = last === 'the other window';
+      await letGo(answers, isOtherLast ? 'Orta' : 'Garda');
+      await letGo(answers, isOtherLast ? 'Garda' : 'Orta');
+      await otherSave;
+      await clock.advance(60_000);
+      // One request is from each window.
+      expect(requestsFor(answers)).toEqual(['PUT', 'PUT']);
+      expect(stored('three')).toEqual({ answers: expected });
+    },
+  );
 });

@@ -773,8 +773,14 @@ export async function getQuizProgress(
   }
 }
 
-/** The answers that each quiz saved last, by the id of their document. */
-const newestAnswers = new Map<string, QuizState['answers']>();
+/**
+ * What this page wrote for each quiz, by the id of the answers document: the newest
+ * answers, the number of writes, and the newest write that was stored.
+ */
+const quizWrites = new Map<
+  string,
+  { answers: QuizState['answers']; sent: number; stored: number }
+>();
 
 export async function setQuizProgress(newState: QuizState): Promise<void> {
   const xapi = cmi5Instance.xapi;
@@ -807,29 +813,35 @@ export async function setQuizProgress(newState: QuizState): Promise<void> {
     }
     if (newState.answers !== undefined) {
       const params = { agent: actor, activityId, stateId: currentAnswersId };
-      newestAnswers.set(currentAnswersId, newState.answers);
+      const writes = Object.assign(
+        quizWrites.get(currentAnswersId) ?? { sent: 0, stored: 0 },
+        { answers: newState.answers },
+      );
+      quizWrites.set(currentAnswersId, writes);
+      const send = async (method: 'setState' | 'createState') => {
+        const turn = ++writes.sent;
+        const { answers } = writes;
+        await xapi[method]({ ...params, state: { answers } });
+        if (turn > writes.stored) {
+          writes.stored = turn;
+        } else if (answers !== writes.answers) {
+          // A newer write was answered first, and this one can have replaced it.
+          await setQuizProgress({
+            ...newState,
+            currentQuestion: undefined,
+            answers: writes.answers,
+          });
+        }
+      };
       updates.push(
         // An LMS can merge a POST with the stored answers, which brings back a choice
         // that the learner took away. A PUT replaces them.
-        xapi
-          .setState({ ...params, state: { answers: newState.answers } })
-          .catch(async (error) => {
-            // A refused method has no status when the LMS is on another origin.
-            if (![undefined, 403, 405, 501].includes(httpStatus(error)))
-              throw error;
-            // A newer save can be stored by now.
-            const answers = newestAnswers.get(currentAnswersId);
-            await xapi.createState({ ...params, state: { answers } });
-            // The POST can arrive after a save that began meanwhile.
-            const newer = newestAnswers.get(currentAnswersId);
-            if (newer !== answers) {
-              await setQuizProgress({
-                ...newState,
-                currentQuestion: undefined,
-                answers: newer,
-              });
-            }
-          }),
+        send('setState').catch((error) => {
+          // A refused method has no status when the LMS is on another origin.
+          if (![undefined, 403, 405, 501].includes(httpStatus(error)))
+            throw error;
+          return send('createState');
+        }),
       );
     }
     await Promise.all(updates);
