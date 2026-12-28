@@ -69,13 +69,11 @@ import { gitPullModalId } from '../state/dialogs/constants';
 import { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
 import courseBuilder, {
   changeViewMode,
-  isFirstSaveNeeded,
   navigateSlide,
   saveSlideContent,
   updateDirtyDisplay,
 } from '../state/store/courseBuilderReducer';
 import repoManager, { fsType } from '../state/store/repoManagerReducer';
-import type { RootState } from '../state/store/store';
 import {
   courseNotReadMessage,
   otherCourseOpenMessage,
@@ -1341,76 +1339,45 @@ describe.each([
     },
   );
 
-  describe.each([
-    ['no id', ''],
-    ['an id without a value', 'courseId:'],
-    ['an empty id', "courseId: ''"],
-    ['an id of spaces', "courseId: '  '"],
-  ])('with a course file that comes back with %s', (_name, idLine) => {
-    const courseFile = 'course/RC5.yaml';
-    const savedId = () =>
-      parseCourseDataYaml(String(readProjectFile(courseFile))).courseId;
-    let id: string;
-    let fileWithoutId: string;
-
-    beforeEach(() => {
-      id = savedId();
-      expect(id).toMatch(/^https:/);
-      const file = String(readProjectFile(courseFile));
-      fileWithoutId = file.replace(`courseId: ${id}`, idLine);
-      expect(fileWithoutId).not.toBe(file);
-    });
-
-    const saveKeepsId = async (content: string) => {
-      const position = editor().currentSlideIndex;
-      await run(() => store.dispatch(saveSlideContent({ position, content })));
-      expect(await failureOf(() => lessons.saveCourseFile())).toBeNull();
-      expect(readProjectFile(slides[0])).toBe(content);
-      expect(savedId()).toBe(id);
-      expect(isFirstSaveNeeded(store.getState() as RootState)).toBe(false);
-    };
-
-    /** Saves twice, and expects the id that the editor had before. */
-    const expectSavesKeepId = async () => {
-      expect(editor().closedMessage).toBeUndefined();
-      expect(readProjectFile(courseFile)).toBe(fileWithoutId);
-      // The Save Files button is in use before the author changes anything.
-      expect(isFirstSaveNeeded(store.getState() as RootState)).toBe(true);
-      await saveKeepsId('first text');
-      await saveKeepsId('second text');
-    };
-
-    it('keeps the id of the open course after a pull', async () => {
+  it.each([
+    ['has no id', ''],
+    ['has an id without a value', 'courseId:'],
+    ['has an empty id', "courseId: ''"],
+    ['has an id of spaces', "courseId: '  '"],
+  ])(
+    'opens a pulled course that %s, and the first save gives it one',
+    async (_name, idLine) => {
+      const savedId = () =>
+        parseCourseDataYaml(String(readProjectFile('course/RC5.yaml')))
+          .courseId;
+      const incomingFile = String(readProjectFile('course/RC5.yaml')).replace(
+        `courseId: ${savedId()}`,
+        idLine,
+      );
+      expect(incomingFile).not.toBe(readProjectFile('course/RC5.yaml'));
       commitRemote(slides[0], incomingText);
-      commitRemote(courseFile, fileWithoutId);
+      commitRemote('course/RC5.yaml', incomingFile);
 
       expect(await pull()).toBeNull();
-
+      expect(editor().closedMessage).toBeUndefined();
       expect(openSlide().content).toBe(incomingText);
-      await expectSavesKeepId();
-    });
+      expect(readProjectFile('course/RC5.yaml')).toBe(incomingFile);
 
-    it('keeps the id of the open course after its file is restored', async () => {
-      const file = String(readProjectFile(courseFile));
-      await run(() => commitOwn(courseFile, fileWithoutId));
-      await run(() => fs.updateFile(project, courseFile, file));
-
-      await run(() => git.handleRevertFile(courseFile));
-
-      await expectSavesKeepId();
-    });
-
-    it('keeps the id of a course that was closed in between', async () => {
-      commitRemote(courseFile, 'blocks: [');
-      expect(await pull()).toBeNull();
-      expect(editor().closedMessage).toBe(courseUnreadableMessage('course'));
-
-      await run(() => git.handleUpdateFile(courseFile, fileWithoutId));
-      await run(() => git.handleLoadCourse('course'));
-
-      await expectSavesKeepId();
-    });
-  });
+      const save = async (content: string) => {
+        const position = editor().currentSlideIndex;
+        await run(() =>
+          store.dispatch(saveSlideContent({ position, content })),
+        );
+        expect(await failureOf(() => lessons.saveCourseFile())).toBeNull();
+        expect(readProjectFile(slides[0])).toBe(content);
+      };
+      await save('first text');
+      const id = savedId();
+      expect(id).toMatch(/^\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+      await save('second text');
+      expect(savedId()).toBe(id);
+    },
+  );
 
   if (fileSystemType === fsType.localFileSystem) {
     it('closes the course when the picked folder stalls during the reread', async () => {

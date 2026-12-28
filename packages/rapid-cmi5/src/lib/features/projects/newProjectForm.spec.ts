@@ -107,6 +107,17 @@ describe('newProjectRequest', () => {
     });
   });
 
+  it.each([
+    'https://example.com/field-0b5c1f8e-4a9e-4a57-9a7e-2f1d3c4b5a69',
+    'https://example.com/0b5c1f8e-4a9e-4a57-9a7e-2f1d3c4b5a69/second',
+  ])('leaves the course ID %s as it is', (courseId) => {
+    expect(newProjectRequest({ ...base, courseId }, checks).start).toEqual({
+      kind: 'blank',
+      courseId,
+      lessonName: 'Lesson 1',
+    });
+  });
+
   it('never keeps an incomplete author or sign-in', () => {
     const { author, remote } = newProjectRequest(
       {

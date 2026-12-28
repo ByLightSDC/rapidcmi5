@@ -25,7 +25,7 @@ export function registerCreateCourse(server: McpServer, ctx: McpContext): void {
     {
       title: 'Create course',
       description:
-        "Scaffold an entire course inside an existing project, atomically. Provide a CourseData object (title, courseId, blocks → AUs → slides) PLUS the `repoName` of the target project. The renderer creates the directory tree, writes RC5.yaml, and writes each slide's `.md` file in one shot. A courseId that already ends in a UUID is written as given, so a published course keeps its id. A UUID is added when it has none, or when another course in the project already has the same id. The answer gives the courseId that was written. After this returns the new course is loaded and active in the editor; further edits should go through rc5_update_current_slide / rc5_save_course. Call rc5_list_projects first to pick a valid repoName.",
+        "Scaffold an entire course inside an existing project, atomically. Provide a CourseData object (title, courseId, blocks → AUs → slides) PLUS the `repoName` of the target project. The renderer creates the directory tree, writes RC5.yaml, and writes each slide's `.md` file in one shot. A courseId that already contains a UUID is written as given, so a published course keeps its id. A UUID is added when it has none, or when another course in the project already has the same id. The answer gives the courseId that was written. After this returns the new course is loaded and active in the editor; further edits should go through rc5_update_current_slide / rc5_save_course. Call rc5_list_projects first to pick a valid repoName.",
       inputSchema: CreateCourseInputSchema.shape,
       outputSchema: {
         ok: z.boolean(),

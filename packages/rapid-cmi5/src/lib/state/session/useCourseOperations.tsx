@@ -431,9 +431,6 @@ export const useCourseOperations = (
           fsInstance,
           newCourseTitle: newCourseName,
           oldCoursePath: currentCourse.basePath,
-          // The course is opened again from the renamed folder, so an id that
-          // only the editor has would be gone.
-          knownCourseId: editor.courseData.courseId,
         });
       } catch (err) {
         // Every save of this course is refused, so recording an unfinished save

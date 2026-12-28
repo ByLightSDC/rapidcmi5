@@ -357,9 +357,9 @@ describe('Save', () => {
   );
 
   describe.each([
-    ['', 'field'],
-    [' that still names the folder it was copied from', 'other'],
-  ])('after a rename of a course%s', (_place, folder) => {
+    ['', 'field', new RegExp(`^${oldId}$`)],
+    [' that still names the folder it was copied from', 'other', newId],
+  ])('after a rename of a course%s', (_place, folder, idAfterLoss) => {
     /** Puts a course in the project of which the paths start with a folder. */
     const openCopy = async (idLine: string) => {
       writeCourse(idLine);
@@ -396,17 +396,19 @@ describe('Save', () => {
     );
 
     it.each([...noIds, ...blankIds])(
-      'keeps the id that the editor had when the file on disk now has %s',
+      'has the id of what was renamed when the file on disk now has %s',
       async (_name, idLine) => {
         await openCopy(`courseId: ${oldId}`);
         const file = `${disk}/field/RC5.yaml`;
         const text = String(volume.readFileSync(file, 'utf8'));
         volume.writeFileSync(file, text.replace(/^courseId: .*$/m, idLine));
 
+        // The rename saves the open course first, unless no save would accept its
+        // paths. Then it takes the files, which can be those of another course.
         await rename();
         await changeAndSave('# Changed');
 
-        expect(savedId('moved')).toBe(oldId);
+        expect(savedId('moved')).toMatch(idAfterLoss);
       },
     );
   });
@@ -547,15 +549,23 @@ describe('a new course', () => {
   );
 
   describe('from a desktop client that sends an id with a UUID', () => {
-    const published = `${oldId}/0b5c1f8e-4a9e-4a57-9a7e-2f1d3c4b5a69`;
-    const create = (name: string) =>
+    const bareId = '0b5c1f8e-4a9e-4a57-9a7e-2f1d3c4b5a69';
+    const published = `${oldId}/${bareId}`;
+    const create = (name: string, courseId = published) =>
       createNewCourseFS({
-        course: { ...makeCourse(name), courseId: published },
+        course: { ...makeCourse(name), courseId },
         r: repo,
         fsInstance: fs,
       });
 
-    it('has the given id, which Save keeps', async () => {
+    it.each([
+      published,
+      bareId,
+      bareId.toUpperCase(),
+      `urn:uuid:${bareId}`,
+      `field-${bareId}`,
+      `${published}/second-edition`,
+    ])('has the given id %s, which Save keeps', async (courseId) => {
       await createNewCourseFS({
         course: makeCourse('other'),
         r: repo,
@@ -563,14 +573,14 @@ describe('a new course', () => {
       });
       volume.fromJSON({ [`${disk}/broken/RC5.yaml`]: 'blocks: [' });
 
-      const id = await create('field');
+      const id = await create('field', courseId);
 
-      expect(savedId()).toBe(published);
-      expect(id).toBe(published);
+      expect(savedId()).toBe(courseId);
+      expect(id).toBe(courseId);
       await openProject();
       await openCourse();
       await changeAndSave('# Changed');
-      expect(savedId()).toBe(published);
+      expect(savedId()).toBe(courseId);
     });
 
     it.each(['first', 'group/first'])(

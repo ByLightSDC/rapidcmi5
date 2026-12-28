@@ -14,7 +14,6 @@ import {
 import { RootState } from './store';
 import { defaultCourseData, resetPersistance } from '@rapid-cmi5/ui';
 import { filesChangingMessage } from '../../services/course/messages';
-import { hasCourseId } from '../../shared/courseId';
 import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
 import {
   applySaveSteps,
@@ -41,8 +40,6 @@ export type CourseSource = {
   basePath: string;
 };
 
-type KnownCourse = { source: CourseSource; courseId: string };
-
 export type CourseBuilderState = {
   // Where the course data was read from. Nothing is saved to another place.
   courseSource: CourseSource | null;
@@ -63,10 +60,6 @@ export type CourseBuilderState = {
   // Whether the last save was refused as a whole, so the text is only in this tab
   isSaveRefused?: boolean;
   courseData: CourseData;
-  // Whether the file of the open course has lost the id that the editor still has
-  isIdOnlyInEditor?: boolean;
-  // The course that was last open, with its id, while its files cannot be shown
-  closedCourse?: KnownCourse;
   currentRepo: string;
   currentCourse: string;
   currentSlideIndex: number;
@@ -191,9 +184,7 @@ export const courseBuilderSlice = createSlice({
      * The last slide stays remembered for when the course opens again.
      */
     closeCourse: (state, action: PayloadAction<string>) => {
-      const closedCourse = knownCourse(state);
       replaceCourse(state, defaultCourseData, null);
-      state.closedCourse = closedCourse;
       state.closedMessage = action.payload;
       state.currentBlockIndex = 0;
       state.currentAuIndex = 0;
@@ -211,7 +202,9 @@ export const courseBuilderSlice = createSlice({
       action: PayloadAction<{ courseData: CourseData; source: CourseSource }>,
     ) => {
       const { courseData, source } = action.payload;
-      const isOpen = isSameSource(state.courseSource, source);
+      const isOpen =
+        state.courseSource?.repoPath === source.repoPath &&
+        state.courseSource.basePath === source.basePath;
       const lesson = isOpen
         ? state.courseData.blocks[state.currentBlockIndex]?.aus[
             state.currentAuIndex
@@ -262,7 +255,6 @@ export const courseBuilderSlice = createSlice({
       state.unstagedSavedFiles = [];
       state.pendingMove = undefined;
       state.isSaveRefused = undefined;
-      state.isIdOnlyInEditor = undefined;
     },
     /**
      * Takes over what a save did on disk, without replacing edits that were made
@@ -676,34 +668,12 @@ export const courseBuilderSlice = createSlice({
   },
 });
 
-const isSameSource = (one?: CourseSource | null, other?: CourseSource | null) =>
-  !!one && one.repoPath === other?.repoPath && one.basePath === other.basePath;
-
-/** The open course, or the one that was open until its files could not be shown. */
-const knownCourse = (state: CourseBuilderState): KnownCourse | undefined =>
-  state.courseSource
-    ? { source: state.courseSource, courseId: state.courseData.courseId }
-    : state.closedCourse;
-
-/**
- * Puts a course in the editor. A pull or another action can bring a file that
- * has lost the id of the course. A learning platform would take a new id for a
- * new course, so the course keeps the one that it had in the editor.
- */
 function replaceCourse(
   state: CourseBuilderState,
   courseData: CourseData,
   source: CourseSource | null,
 ) {
-  const known = knownCourse(state);
-  const keepsId =
-    isSameSource(known?.source, source) &&
-    !hasCourseId(courseData.courseId) &&
-    hasCourseId(known?.courseId);
-  state.courseData =
-    keepsId && known ? { ...courseData, courseId: known.courseId } : courseData;
-  state.isIdOnlyInEditor = keepsId || undefined;
-  state.closedCourse = undefined;
+  state.courseData = courseData;
   state.courseSource = source;
   state.closedMessage = undefined;
   state.unsafeToSaveMessage = undefined;
@@ -962,12 +932,11 @@ export const isFileTreeOpen = (state: RootState) =>
 export const isDisplayDirty = (state: RootState) =>
   state.courseBuilder.dirtyDisplay > 0 ? true : false;
 /**
- * Whether the file of the open course gets its id at the next save, even without
- * a change. A course without an id is not exported before that.
+ * Whether the open course gets its id at the first save, even without a change.
+ * It is not exported before that. An empty text is an id that can be exported.
  */
 export const isFirstSaveNeeded = ({ courseBuilder: state }: RootState) =>
-  Boolean(state.courseSource) &&
-  (state.courseData.courseId == null || state.isIdOnlyInEditor === true);
+  Boolean(state.courseSource) && state.courseData.courseId == null;
 export const repoFolderChange = (state: RootState) =>
   state.courseBuilder.repoFolderChange;
 
