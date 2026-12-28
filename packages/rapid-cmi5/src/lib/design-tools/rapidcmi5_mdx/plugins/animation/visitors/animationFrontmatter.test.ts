@@ -3,7 +3,7 @@ import { injectAnimationsIntoFrontmatter } from './LexicalAnimationExport';
 import { parseAnimationsFromFrontmatter } from './MdastAnimationImport';
 
 jest.mock('@rapid-cmi5/ui', () => ({
-  ...jest.requireActual('../types/Animation.types'),
+  ...jest.requireActual('@rapid-cmi5/ui'),
   debugLog: jest.fn(),
 }));
 

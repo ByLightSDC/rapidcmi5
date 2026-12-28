@@ -251,8 +251,6 @@ async function clearLayout(page: Page, text: string) {
   await openSlide(page, text);
   await editor(page).getByText('Inside one', { exact: true }).click();
   await button(page, 'clear').click();
-  // Clear Layout waits half a second before it moves the content out.
-  await page.clock.fastForward(600);
   await expect(page.locator('[class*="layoutbox-ce-root"]')).toHaveCount(0);
   await page.clock.fastForward(1_500);
   await save(page);
@@ -278,11 +276,5 @@ test('clearing a layout after a paragraph keeps its paragraphs apart', async ({
   page,
 }) => {
   const paragraphs = await clearLayout(page, `Before\n\n${layout}\n\nAfter`);
-
-  // Clearing a layout merges its first paragraph into the paragraph above it.
-  test.fail(
-    true,
-    'Clear Layout joins the first paragraph to the previous one.',
-  );
   expect(paragraphs).toEqual(['Before', 'Inside one', 'Inside two', 'After']);
 });
