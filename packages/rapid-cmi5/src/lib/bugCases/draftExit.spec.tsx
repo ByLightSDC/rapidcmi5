@@ -23,6 +23,7 @@ import type * as GitOps from '../services/git/gitOperations';
 import type * as CourseOps from '../services/course/useCourseOperationsUtils';
 import type * as Lessons from '../state/course/RC5Context';
 import type * as CourseHooks from '../state/course/useCourseData';
+import type * as Navigation from '../design-tools/rapidcmi5_mdx/menu/NavViewMenu';
 import type * as Drawer from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer';
 import type * as Assets from '../state/course/LessonAssetsContext';
 
@@ -33,7 +34,7 @@ type Bundle = Pick<typeof React, 'act' | 'createElement' | 'useContext'> &
   Pick<typeof Mui, 'createTheme' | 'ThemeProvider'> &
   Pick<
     typeof Ui,
-    'ApiProviders' | 'commonAppReducer' | 'commonAppTransReducer'
+    'ApiProviders' | 'commonAppReducer' | 'commonAppTransReducer' | 'TableNode'
   > &
   Pick<typeof CourseBuilder, 'changeViewMode' | 'navigateSlide'> &
   Pick<typeof RepoManager, 'selectCourse' | 'setCurrentRepo'> &
@@ -45,6 +46,7 @@ type Bundle = Pick<typeof React, 'act' | 'createElement' | 'useContext'> &
   Pick<typeof CourseOps, 'createNewCourseInFs'> &
   Pick<typeof Lessons, 'RC5Context' | 'RC5ContextProvider'> &
   Pick<typeof CourseHooks, 'useCourseData'> &
+  Pick<typeof Navigation, 'NavViewMenu'> &
   Pick<typeof Drawer, 'LessonDrawer'> &
   Pick<typeof Assets, 'CurrentLessonAssetsContextProvider'> & {
     courseBuilder: typeof CourseBuilder.default;
@@ -59,7 +61,7 @@ const entry = `
   export { Provider } from 'react-redux';
   export { configureStore } from '@reduxjs/toolkit';
   export { createTheme, ThemeProvider } from '@mui/material';
-  export { ApiProviders, commonAppReducer, commonAppTransReducer } from '@rapid-cmi5/ui';
+  export { ApiProviders, commonAppReducer, commonAppTransReducer, TableNode } from '@rapid-cmi5/ui';
   export { default as courseBuilder, changeViewMode, navigateSlide } from '../state/store/courseBuilderReducer';
   export { default as repoManager, selectCourse, setCurrentRepo } from '../state/store/repoManagerReducer';
   export { fsType } from '../services/storage/repository';
@@ -71,6 +73,7 @@ const entry = `
   export { RC5Context, RC5ContextProvider } from '../state/course/RC5Context';
   export { useCourseData } from '../state/course/useCourseData';
   export { default as RC5VisualEditor } from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor';
+  export { NavViewMenu } from '../design-tools/rapidcmi5_mdx/menu/NavViewMenu';
   export { LessonDrawer } from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer';
   export { default as RC5Modals } from '../app/RC5Modals';
   export { CurrentLessonAssetsContextProvider } from '../state/course/LessonAssetsContext';
@@ -137,22 +140,26 @@ const formsSlide = [
 /** Writes a course with three slides in its first lesson and one more lesson. */
 async function writeCourse(
   fsInstance: ReturnType<typeof FsInstance.createNewFsInstance>,
+  content: string,
+  anotherCourse: boolean,
 ) {
   const r = { ...repo, fileSystemType: app.fsType.inBrowser };
-  await new app.GitOperations(fsInstance).initGitRepo(r);
-  await app.createNewCourseInFs({
-    r,
-    fsInstance,
-    courseTitle: 'alpha',
-    coursePath: 'alpha',
-    courseAu: 'intro',
-    courseDescription: 'alpha',
-    courseId: 'https://example.com/alpha',
-    baseSlideTitle: 'Start',
-    baseSlideContent: 'Start text',
-  });
+  await new app.GitOperations(fsInstance).initGitRepo(r, 'work');
+  for (const name of anotherCourse ? ['alpha', 'beta'] : ['alpha']) {
+    await app.createNewCourseInFs({
+      r,
+      fsInstance,
+      courseTitle: name,
+      coursePath: name,
+      courseAu: 'intro',
+      courseDescription: name,
+      courseId: 'https://example.com/' + name,
+      baseSlideTitle: 'Start',
+      baseSlideContent: 'Start text',
+    });
+  }
   const files: [string, string][] = [
-    [formsPath, formsSlide],
+    [formsPath, content],
     ['alpha/intro/end.md', 'End text'],
     ['alpha/second/other.md', 'Other text'],
   ];
@@ -343,12 +350,12 @@ async function saveFiles() {
   await run(() => lessons.saveCourseFile());
 }
 
-/** Opens the course on the forms slide with the rows of the quiz shown. */
-async function openFormsSlide() {
+/** Opens the middle slide with the given content. */
+async function openSlideWith(content: string, anotherCourse = false) {
   Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
   fsInstance = app.createNewFsInstance(false);
   fsInstance.fs = createFsFromVolume(new Volume());
-  await writeCourse(fsInstance);
+  await writeCourse(fsInstance, content, anotherCourse);
   store = createStore();
   store.dispatch(app.changeViewMode(app.ViewModeEnum.Designer));
   store.dispatch(app.setCurrentRepo(repo.repoName));
@@ -371,6 +378,7 @@ async function openFormsSlide() {
       null,
       h(Probe),
       h(app.RC5Modals),
+      h(app.NavViewMenu),
       h(app.LessonDrawer),
       h(
         GitLoaded,
@@ -394,10 +402,15 @@ async function openFormsSlide() {
     find('[aria-label="Next Slide"]');
   });
   await clickLabel('Next Slide');
+  await waitUntil(() => expect(editor().currentSlideIndex).toBe(1));
+}
+
+/** Opens the forms slide with the rows of the quiz shown. */
+async function openFormsSlide(anotherCourse = false) {
+  await openSlideWith(formsSlide, anotherCourse);
   await waitUntil(() => find('[name="title"]'));
   await click('[data-testid="array-expand"]');
   await waitUntil(() => {
-    expect(editor().currentSlideIndex).toBe(1);
     find(`[name="${option(2)}"]`);
     find('[name="files[1].name"]');
     find('[aria-label="Select Team Exercise"]');
@@ -406,6 +419,7 @@ async function openFormsSlide() {
 
 afterEach(async () => {
   jest.useRealTimers();
+  jest.restoreAllMocks();
   await run(() => reactRoot.unmount());
   container.remove();
 });
@@ -453,22 +467,6 @@ describe.each([
   ['quiz', 0],
   ['quiz', 499],
   ['download', 999],
-] as [Form, number][])(
-  'a %s row removed %i ms before Next Slide',
-  (form, delay) => {
-    let result: string[];
-    beforeEach(async () => {
-      result = await leaveByNext(form, delay);
-    }, 30_000);
-
-    // Going on to the next slide before the form saves brings the removed row back.
-    it.failing('stays removed in the saved slide', () => {
-      expect(result).toEqual(saved[form].expected);
-    });
-  },
-);
-
-describe.each([
   ['quiz', 999],
   ['download', 1000],
 ] as [Form, number][])(
@@ -492,8 +490,7 @@ describe('a deployment type chosen right before Next Slide', () => {
     result = await leaveByNext('scenario', 499);
   }, 30_000);
 
-  // Going on to the next slide before the scenario saves loses the chosen type.
-  it.failing('is in the saved slide', () => {
+  it('is in the saved slide', () => {
     expect(result).toEqual(saved.scenario.expected);
   });
 });
@@ -584,8 +581,7 @@ describe.each<Leave>([
     result = await leaveWithDownloadEdit(leave, hasLeft);
   }, 30_000);
 
-  // Leaving or saving this soon after removing a download brings it back in the saved slide.
-  it.failing('stays removed in the saved slide', () => {
+  it('stays removed in the saved slide', () => {
     expect(result).toEqual(saved.download.expected);
   });
 });
@@ -627,3 +623,76 @@ describe('the text of the editor while the next slide opens', () => {
     await waitUntil(() => expect(lessons.getMarkdownData()).toBe('End text'));
   }, 30_000);
 });
+
+it.each(['All Projects', 'another course'])(
+  'asks to save before opening %s when the only edit is a removal',
+  async (target) => {
+    await openFormsSlide(target === 'another course');
+    expect(find('[aria-label="Save Files"]')).toHaveProperty('disabled', true);
+    startFakeClock();
+    await edits.download.remove();
+    edits.download.removed();
+    if (target === 'All Projects') {
+      await clickLabel('repo-selection-button');
+    } else {
+      await run(() => fireEvent.mouseDown(find('#courses')));
+      const option = Array.from(
+        document.querySelectorAll('[role="option"]'),
+      ).find((item) => item.textContent === 'beta');
+      if (!option) throw new Error('The other course is missing.');
+      await run(() => fireEvent.click(option));
+    }
+    expect(store.getState().commonApp.modal.meta?.title).toBe(
+      'Save Changes First?',
+    );
+    await saveFiles();
+    expect(await savedFiles()).toEqual(saved.download.expected);
+  },
+  30_000,
+);
+
+it.each([
+  ['ctf', { ...quiz, questions: [] }, 'title'],
+  ['codeRunner', { title: 'Run', moveOnCriteria: 'completed' }, 'title'],
+  ['consoles', { name: 'Lab', moveOnCriteria: 'completed' }, 'name'],
+] as const)(
+  'keeps a change to %s just before Next Slide',
+  async (name, data, field) => {
+    await openSlideWith(block(name, data));
+    const input = `[name="${field}"]`;
+    await waitUntil(() => find(input));
+    startFakeClock();
+    await run(() =>
+      fireEvent.change(find(input), { target: { value: 'New name' } }),
+    );
+    expect(find(input)).toHaveProperty('value', 'New name');
+    expect(lessons.getMarkdownData()).not.toContain('New name');
+    await clickLabel('Next Slide');
+    await wait(2000);
+    jest.useRealTimers();
+    await waitUntil(openSlide(0, 2));
+    await saveFiles();
+    expect((await savedBlock(name))[field]).toBe('New name');
+  },
+  30_000,
+);
+
+it('warns and keeps the removal on screen if the slide cannot be written', async () => {
+  await openSlideWith(
+    block('download', downloads) + '\n\n| Bay |\n| --- |\n| Lake |',
+  );
+  await waitUntil(() => find('[name="files[1].name"]'));
+  startFakeClock();
+  await edits.download.remove();
+  edits.download.removed();
+  jest.spyOn(app.TableNode.prototype, 'getMdastNode').mockImplementation(() => {
+    throw new Error('The table cannot be written.');
+  });
+  await clickLabel('Next Slide');
+  expect(store.getState().commonApp.modal.meta?.title).toBe(
+    'Changes Not Saved',
+  );
+  openSlide(0, 1)();
+  edits.download.removed();
+  expect(await savedFiles()).toEqual(['Worksheet', 'Answers']);
+}, 30_000);

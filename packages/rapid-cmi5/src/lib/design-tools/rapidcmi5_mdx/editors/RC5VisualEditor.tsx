@@ -137,6 +137,7 @@ const useEditorHeight = () => {
  */
 function SlideEditor() {
   const ref = React.useRef<MDXEditorMethods>(null);
+  const flushFieldsRef = useRef<() => void>(null);
   const dispatch = useDispatch();
   const { addEditor, removeEditor } = useContext(RC5Context);
 
@@ -505,7 +506,9 @@ function SlideEditor() {
         }),
         toolbarPlugin({
           toolbarClassName: 'mdxeditor-editor-toolbar',
-          toolbarContents: () => <RapidCmi5Toolbar />,
+          toolbarContents: () => (
+            <RapidCmi5Toolbar flushFieldsRef={flushFieldsRef} />
+          ),
         }),
       );
     }
@@ -591,6 +594,7 @@ function SlideEditor() {
     // A crashed editor stays registered, so that it is not taken for no editor.
     if (ref.current || hasCrashedRef.current) {
       addEditor({
+        flushPendingFields: () => flushFieldsRef.current?.(),
         markPendingEdit,
         cancelPendingEdit,
         takeLostEdit: () => {

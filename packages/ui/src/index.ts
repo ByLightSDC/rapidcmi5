@@ -61,6 +61,7 @@ export {
   cancelPendingAutoSaves,
   captureFields,
   flushPendingAutoSaves,
+  flushPendingFields,
   getFieldDrafts,
   takeFieldDrafts,
   useFieldAttachment,

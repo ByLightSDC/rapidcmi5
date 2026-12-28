@@ -97,6 +97,7 @@ export class FieldAttachment {
   private saved = false;
   /** Counts the changes, so that a capture sees whether the author typed meanwhile. */
   private revision = 0;
+  private flushedRevision = 0;
   /** Set when a capture gave up on this field, until a new change or capture. */
   private stalled = false;
   private readonly connections = new Map<FieldConnection, Settle>();
@@ -159,6 +160,25 @@ export class FieldAttachment {
     }
     this.forget();
     return draft;
+  }
+
+  /** Starts the current change once, even if the form confirms it on a later render. */
+  flush(signal: AbortSignal): boolean {
+    if (!this.draft || this.saved || this.flushedRevision === this.revision) {
+      return false;
+    }
+    const settle = this.owner && this.connections.get(this.owner);
+    if (!settle) return false;
+
+    const revision = this.revision;
+    this.flushedRevision = revision;
+    settle(signal).catch((error: unknown) => {
+      // The form reports the failure. Keep its reason with the same draft.
+      if (this.draft && this.revision === revision) {
+        this.draft = { ...this.draft, error: reasonOf(error) };
+      }
+    });
+    return true;
   }
 
   /** Remembers that a capture gave up while this field was settling. */
@@ -324,6 +344,26 @@ export function getFieldDrafts(editor: object): FieldDraft[] {
 export function takeFieldDrafts(editor: object, keys: string[]): FieldDraft[] {
   const scope = scopes.get(editor);
   return keys.flatMap((key) => scope?.get(key)?.take() ?? []);
+}
+
+/**
+ * Writes waiting changes into this editor before its Markdown is read.
+ * Slide forms update the editor synchronously. Validation and confirmation
+ * can finish later, and a rejected value stays in its form.
+ */
+export function flushPendingFields(editor: object): void {
+  const scope = scopes.get(editor);
+  if (!scope) return;
+  const { signal } = new AbortController();
+  // A nested edit can change a parent field already visited in this round.
+  const rounds = scope.size + 1;
+  for (let round = 0; round < rounds; round++) {
+    let changed = false;
+    for (const field of scope.values()) {
+      if (field.flush(signal)) changed = true;
+    }
+    if (!changed) break;
+  }
 }
 
 /**

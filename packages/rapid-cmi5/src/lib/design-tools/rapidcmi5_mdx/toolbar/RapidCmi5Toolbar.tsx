@@ -1,5 +1,7 @@
 import React, {
+  useCallback,
   useContext,
+  useImperativeHandle,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -42,6 +44,7 @@ import {
   toolbarRect$,
   maxSlideWidth$,
   debugLog,
+  flushPendingFields,
   getFieldDrafts,
   useCoursePresentation,
 } from '@rapid-cmi5/ui';
@@ -86,7 +89,11 @@ import { useRC5Prompts } from '../../../state/dialogs/useRC5Prompts';
  * You'll probably want to create your own toolbar component that includes only the buttons that you need.
  * @group Toolbar Components
  */
-export const RapidCmi5Toolbar: React.FC = () => {
+export const RapidCmi5Toolbar = ({
+  flushFieldsRef,
+}: {
+  flushFieldsRef?: React.Ref<() => void>;
+}) => {
   const changeViewMode = usePublisher(viewMode$);
   const { getMarkdownData, saveSlide } = useContext(RC5Context);
   const { rc5Theme } = useCoursePresentation();
@@ -107,6 +114,13 @@ export const RapidCmi5Toolbar: React.FC = () => {
   // Edits made while the slide failed to import are never exported, so the
   // controls that change its content are only offered without an import error.
   const hasImportError = importError !== null;
+  // The forms stay mounted behind Markdown. Writing them there would replace
+  // the text the author is editing in the source view.
+  const flushFields = useCallback(() => {
+    if (viewMode === 'rich-text' && !hasImportError) flushPendingFields(editor);
+  }, [editor, hasImportError, viewMode]);
+  useImperativeHandle(flushFieldsRef, () => flushFields, [flushFields]);
+
   const t = useTranslation();
   const theme = useTheme();
 
@@ -410,6 +424,7 @@ export const RapidCmi5Toolbar: React.FC = () => {
                 <MUIButtonWithTooltip
                   title={t('toolbar.richText', 'Edit Rich Text')}
                   onClick={() => {
+                    flushFields();
                     changeViewMode('rich-text');
                     realm.pub(editorInPlayback$, false);
                   }}
@@ -438,6 +453,7 @@ export const RapidCmi5Toolbar: React.FC = () => {
                 <MUIButtonWithTooltip
                   title="Preview"
                   onClick={() => {
+                    flushFields();
                     changeViewMode('rich-text');
                     realm.pub(editorInPlayback$, true);
                   }}
@@ -466,6 +482,7 @@ export const RapidCmi5Toolbar: React.FC = () => {
                 <MUIButtonWithTooltip
                   title="Edit Markdown"
                   onClick={() => {
+                    flushFields();
                     changeViewMode('source');
                   }}
                   disabled={viewMode === 'source'}

@@ -3,7 +3,7 @@ import { expect, Page } from '@playwright/test';
 const project = 'local-project';
 
 // The picker returns a real directory in this browser context, as in the local project smoke test.
-export async function launchProject(page: Page) {
+export async function launchProject(page: Page, branch = 'main') {
   await page.addInitScript(() => {
     Object.defineProperty(window, 'showDirectoryPicker', {
       value: () => navigator.storage.getDirectory(),
@@ -13,7 +13,7 @@ export async function launchProject(page: Page) {
   const dialog = page.getByRole('dialog');
   await page.getByTestId('create-repo-button').click();
   await page.getByTestId('field-repoDirName').fill(project);
-  await page.getByTestId('field-repoBranch').fill('main');
+  await page.getByTestId('field-repoBranch').fill(branch);
   await dialog.getByTestId('view-expand').click();
   await page.getByTestId('field-authorName').fill('Smoke Author');
   await page.getByTestId('field-authorEmail').fill('author@example.com');
@@ -75,8 +75,8 @@ export async function submitCourse(page: Page, name: string, id: string) {
     .click();
 }
 
-export async function createFirstCourse(page: Page) {
-  await launchProject(page);
+export async function createFirstCourse(page: Page, branch?: string) {
+  await launchProject(page, branch);
   await submitCourse(page, 'First', 'first');
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(
