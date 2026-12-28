@@ -220,3 +220,17 @@ test('reload asks about a title only while the author can still see it', async (
   await expect(saveButton(page)).toBeDisabled();
   expect(await tryToLeave(page, 'reload')).toBe('left');
 });
+
+test('reload does not ask about a slide that was only opened', async ({
+  page,
+}) => {
+  // The editor puts these footnotes in order by itself after the slide opens.
+  const footnotes =
+    'Intro\n\nLake[^b] and shore[^a]\n\nOutro\n\n[^a]: Sand\n\n[^b]: Water\n';
+  await openCourse(page, ['Lake', footnotes, 'Tower']);
+  await openSlide(page, 2);
+  // The browser asks only after the author has used the page.
+  await slideEditor(page).getByText('Outro', { exact: true }).click();
+  await expect(saveButton(page)).toBeDisabled();
+  expect(await tryToLeave(page, 'reload')).toBe('left');
+});
