@@ -296,3 +296,37 @@ describe('what is sent for a quiz that is opened again', () => {
     ]);
   });
 });
+
+describe('a second submission of a quiz that is opened again', () => {
+  const reopened = async () => {
+    const learner = learnerWith(plain('First lake?'), plain('Second lake?'));
+    await learner.launch();
+    type('Como');
+    next();
+    type('Como');
+    press('Submit');
+    await learner.launch();
+    return learner;
+  };
+
+  it('can be sent at once and is the same as the first one', async () => {
+    const learner = await reopened();
+    expect(left()).toBe('none left');
+    expect(canSubmit()).toBe(true);
+    press('Submit');
+    expect(learner.scores).toHaveLength(2);
+    expect(learner.scores[1]).toEqual(learner.scores[0]);
+  });
+
+  it('shows the score and the marks, and Retake starts empty', async () => {
+    await reopened();
+    press('Submit');
+    expect(screen.getByText(/Your score/).textContent).toContain('100');
+    press('Review Answers');
+    expect(screen.getByText('Your Answer is Correct')).toBeTruthy();
+    press('Retake');
+    expect(place()).toBe('Q 1 / 2');
+    expect(left()).toBe('2 left to answer');
+    expect(screen.queryByDisplayValue('Como')).toBeNull();
+  });
+});
