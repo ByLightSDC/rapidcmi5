@@ -374,6 +374,18 @@ test('an animation is cleared and moved with the cursor in its text', async ({
   await expect(editor(page).getByTitle(/anim_b \(Order: 2\)/)).toBeVisible();
 });
 
+test('the closed animation library shows no notice', async ({ page }) => {
+  await openSlide(page, slide([], ['Outro']));
+  const library = page.locator('#animation-library');
+  await expect(library).toBeAttached();
+  await expect(library).toBeHidden();
+  // The message about the opened project is an alert too, and it goes by itself.
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  await button(page, 'Animation Library').click();
+  await expect(library.getByRole('alert')).toBeVisible();
+});
+
 test('clearing animated text keeps the text in its sentence', async ({
   page,
 }) => {
