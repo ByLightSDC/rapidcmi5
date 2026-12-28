@@ -193,10 +193,19 @@ export class TableNode extends DecoratorNode<JSX.Element> {
     const cell = cells[colIndex];
     const cellsClone = Array.from(cells);
 
-    // clone the cell and update its data.hProperties.style
-    const newStyle = cellBgColor
-      ? `background-color: ${cellBgColor}`
-      : undefined;
+    // clone the cell and update only the color in its data.hProperties.style
+    const otherStyles = String(cell.data?.hProperties?.['style'] ?? '')
+      .replace(/(^|;)\s*background-color\s*:[^;]*/gi, '')
+      .replace(/^;/, '')
+      .trim()
+      .replace(/;$/, '');
+    // The color comes last, because a `background` before it would reset it.
+    const newStyle = [
+      otherStyles,
+      cellBgColor && `background-color: ${cellBgColor}`,
+    ]
+      .filter(Boolean)
+      .join('; ');
     const cellClone = {
       ...cell,
       data: {

@@ -14,6 +14,7 @@ import {
   watchContentLoad,
 } from '../shared/unreadContent';
 import {
+  holdsMdast,
   isSection,
   useNestedFieldCapture,
 } from '../shared/useNestedFieldCapture';
@@ -26,12 +27,16 @@ import DeleteIconButton from '../../components/DeleteIconButton';
 import InsertLineReturnButton from '../../components/InsertLineReturnButton';
 import {
   $createParagraphNode,
+  $getNodeByKey,
   $getRoot,
   $setSelection,
   BLUR_COMMAND,
+  CAN_REDO_COMMAND,
+  CAN_UNDO_COMMAND,
   COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_EDITOR,
   COMMAND_PRIORITY_LOW,
+  EditorState,
   EditorUpdateOptions,
   FOCUS_COMMAND,
   HISTORIC_TAG,
@@ -39,8 +44,12 @@ import {
   KEY_ENTER_COMMAND,
   KEY_TAB_COMMAND,
   LexicalEditor,
+  LexicalNode,
+  SKIP_DOM_SELECTION_TAG,
+  UNDO_COMMAND,
   createEditor,
 } from 'lexical';
+import type { Properties } from 'hast';
 import * as Mdast from 'mdast';
 import React, {
   ElementType,
@@ -58,9 +67,14 @@ import { linkOnFill } from '../../../../styles/theme/adapters';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import { useCoursePresentation } from '../../contexts/PresentationContext';
 import { MdastCellSpanVisitor } from './MdastCellSpanVisitor';
+import { historyState$ as fieldHistoryState$ } from '../history/vars';
 import { TableNode } from './TableNode';
 
-import { HistoryPlugin } from '@lexical/react/LexicalHistoryPlugin';
+import {
+  createEmptyHistoryState,
+  HistoryPlugin,
+  HistoryState,
+} from '@lexical/react/LexicalHistoryPlugin';
 import { mergeRegister } from '@lexical/utils';
 import * as RadixToolbar from '@radix-ui/react-toolbar';
 import classNames from 'classnames';
@@ -72,6 +86,8 @@ import { v4 as uuidv4 } from 'uuid';
 import {
   NESTED_EDITOR_UPDATED_COMMAND,
   Separator,
+  activeEditor$,
+  historyState$,
   codeBlockEditorDescriptors$,
   directiveDescriptors$,
   editorRootElementRef$,
@@ -89,7 +105,7 @@ import {
   useTranslation,
   usedLexicalNodes$,
 } from '@mdxeditor/editor';
-import { useCellValues } from '@mdxeditor/gurx';
+import { useCellValues, useRealm } from '@mdxeditor/gurx';
 
 import ColorPickerButton from './ColorPickerButton';
 import { TableStyleDialog } from './TableStyleDialog';
@@ -197,7 +213,7 @@ function keepForUndo(parentEditor: LexicalEditor) {
     () => {
       $getRoot().markDirty();
     },
-    { discrete: true, tag: HISTORY_MERGE_TAG },
+    { discrete: true, tag: [HISTORY_MERGE_TAG, SKIP_DOM_SELECTION_TAG] },
   );
 }
 
@@ -211,6 +227,38 @@ function updateTable(parentEditor: LexicalEditor, change: () => void) {
   });
 }
 
+/** Tells if a node holds the same. A block is also written anew without a change. */
+const isSameNode = (before: LexicalNode | undefined, now: LexicalNode) =>
+  before === now ||
+  (!!before &&
+    holdsMdast(before) &&
+    holdsMdast(now) &&
+    JSON.stringify(before.getMdastNode()) ===
+      JSON.stringify(now.getMdastNode()));
+
+/**
+ * Counts the presses of Undo that take back a change of a table, which can follow
+ * steps without any change. There are none if another change comes first.
+ */
+function undosOfTable(steps: HistoryState['undoStack'], table: TableNode) {
+  const contentIn = (state: EditorState) =>
+    state.read(() => {
+      const node = $getNodeByKey<TableNode>(table.getKey());
+      return JSON.stringify(node?.getMdastNode());
+    });
+  const latest = [...steps].reverse();
+  const index = latest.findIndex(({ editor, editorState }) => {
+    const before = editorState._nodeMap;
+    const now = editor.getEditorState()._nodeMap;
+    return [...now].some(([key, node]) => !isSameNode(before.get(key), node));
+  });
+  const step = latest[index];
+  const before = step && contentIn(step.editorState);
+  return before && before !== contentIn(step.editor.getEditorState())
+    ? index + 1
+    : 0;
+}
+
 /** Lists an editor and the editors around it, up to the slide. */
 function editorsAround(editor: LexicalEditor): LexicalEditor[] {
   const outer = editor._parentEditor;
@@ -218,12 +266,15 @@ function editorsAround(editor: LexicalEditor): LexicalEditor[] {
 }
 
 /**
- * Passes what a field shows to the slide. The author did not change anything
- * here, so it adds no step for Undo in any of the editors.
+ * Passes what a field shows to the slide. Unless other tags are given, the author
+ * did not change anything here, so it adds no step for Undo in any of the editors.
  */
-function passToSlide(field: LexicalEditor) {
+function passToSlide(
+  field: LexicalEditor,
+  tag: EditorUpdateOptions['tag'] = [HISTORIC_TAG, PASS_ON_TAG],
+) {
   const editors = editorsAround(field);
-  const options: EditorUpdateOptions = { tag: [HISTORIC_TAG, PASS_ON_TAG] };
+  const options: EditorUpdateOptions = { tag };
   // Each editor writes itself into the one around it, the innermost first. That
   // one tells the next at once, so an update of every editor further out holds
   // what arrives there. Without it Lexical refuses the change in a section that
@@ -911,10 +962,16 @@ export interface CellProps {
   textAlign: TextAlign;
   activeCell: [number, number] | null;
   setActiveCell: (cell: [number, number] | null) => void;
-  /** Tells the cell which content its editor writes to the table. */
-  onSave: (contents: Mdast.PhrasingContent[]) => void;
+  /** Tells the cell which content its editor holds, and returns if the table needs it. */
+  onSave: (contents: Mdast.PhrasingContent[]) => boolean;
   focus: boolean;
 }
+
+/** Content to compare. Only what was read from the file has a position in it. */
+const textOf = (contents: Mdast.PhrasingContent[]) =>
+  JSON.stringify(contents, (key, value) =>
+    key === 'position' ? undefined : value,
+  );
 
 const Cell: React.FC<Omit<CellProps, 'focus' | 'onSave'>> = ({
   align,
@@ -932,40 +989,72 @@ const Cell: React.FC<Omit<CellProps, 'focus' | 'onSave'>> = ({
   const { isFocused, ref: focusRef } = useFocusWithin<HTMLElement>();
 
   const className = AlignToTailwindClassMap[align ?? 'left'];
-  const [currentColor, setColor] = useState<string>(
-    props.cellBackgroundColor || 'transparent',
-  );
+  // The table takes the last color that the author tries when the picker closes, so
+  // that looking for a color is one step for Undo.
+  const triedColor = useRef<string | null>();
+  const [previewColor, setPreviewColor] = useState<string>();
+  const currentColor = previewColor ?? props.cellBackgroundColor;
   const [isPickerOpen, setIsPickerOpen] = useState(false);
-
-  useEffect(() => {
-    setColor(props.cellBackgroundColor || 'transparent');
-  }, [props.cellBackgroundColor]);
 
   const CellElement = getCellType(props.rowIndex);
 
-  const onPickBgColor = React.useCallback(
-    (color: string | null) => {
-      setColor(color || 'transparent');
+  // Changes the table and leaves the cursor in the cell. The Undo button listens to
+  // the editor with the cursor, which does not hear of a step around the cell.
+  // A step without a change would stop Undo, and the table can be gone by now.
+  const { parentEditor, lexicalTable, colIndex, rowIndex } = props;
+  const realm = useRealm();
+  const changeCell = React.useCallback(
+    (isSet: (attributes: Properties) => boolean, change: () => void) => {
+      const cell = parentEditor.getEditorState().read(() => {
+        const table = $getNodeByKey<TableNode>(lexicalTable.getKey());
+        return table?.getMdastNode().children[rowIndex]?.children[colIndex];
+      });
+      if (!cell || isSet(cell.data?.hProperties ?? {})) return;
+      const tag = SKIP_DOM_SELECTION_TAG;
+      keepForUndo(parentEditor);
+      parentEditor.update(change, { discrete: true, tag });
+      passToSlide(parentEditor, tag);
+      realm.getValue(activeEditor$)?.dispatchCommand(CAN_UNDO_COMMAND, true);
     },
-    [setColor],
+    [parentEditor, lexicalTable, colIndex, rowIndex, realm],
   );
+
+  const onPickBgColor = React.useCallback((color: string | null) => {
+    triedColor.current = color;
+    setPreviewColor(color ?? 'transparent');
+  }, []);
+
+  useEffect(() => {
+    const color = triedColor.current;
+    if (isPickerOpen || color === undefined) return;
+    triedColor.current = undefined;
+    setPreviewColor(undefined);
+    // React cannot show the changed table while it still runs this effect.
+    queueMicrotask(() => {
+      changeCell(
+        // The table writes the color as the last style.
+        ({ style = '' }) =>
+          color
+            ? `; ${style}`.endsWith(`; background-color: ${color}`)
+            : !/background-color/i.test(String(style)),
+        () => lexicalTable.updateCellBg(colIndex, rowIndex, color),
+      );
+    });
+  }, [isPickerOpen, changeCell, lexicalTable, colIndex, rowIndex]);
 
   const handleAlignmentChange = React.useCallback(
     (value: 'left' | 'center' | 'right') => {
-      updateTable(props.parentEditor, () => {
-        props.lexicalTable.updateCellTextAlign(
-          props.colIndex,
-          props.rowIndex,
-          value,
-        );
-      });
+      changeCell(
+        (attributes) => (attributes['data-text-align'] ?? 'left') === value,
+        () => lexicalTable.updateCellTextAlign(colIndex, rowIndex, value),
+      );
     },
-    [props.parentEditor, props.lexicalTable, props.colIndex, props.rowIndex],
+    [changeCell, lexicalTable, colIndex, rowIndex],
   );
 
   // The editor of a cell reads its text once. Undo and Redo change the text of the
   // table without it, so a new editor then takes the place of the old one.
-  const contents = JSON.stringify(props.contents);
+  const contents = textOf(props.contents);
   const heldContents = useRef(contents);
   const [editorVersion, setEditorVersion] = useState(0);
   useEffect(() => {
@@ -974,7 +1063,9 @@ const Cell: React.FC<Omit<CellProps, 'focus' | 'onSave'>> = ({
     setEditorVersion((version) => version + 1);
   }, [contents]);
   const onSave = React.useCallback((saved: Mdast.PhrasingContent[]) => {
-    heldContents.current = JSON.stringify(saved);
+    const before = heldContents.current;
+    heldContents.current = textOf(saved);
+    return heldContents.current !== before;
   }, []);
 
   return (
@@ -994,6 +1085,15 @@ const Cell: React.FC<Omit<CellProps, 'focus' | 'onSave'>> = ({
     >
       {(isFocused || isPickerOpen) && !readOnly && (
         <Box
+          data-toolbar-item
+          onMouseDown={(event) => {
+            // The cursor stays in the cell. Events of the picker come here too,
+            // although it is elsewhere on the page and needs the focus.
+            const { currentTarget: tools, target } = event;
+            if (target instanceof Node && tools.contains(target)) {
+              event.preventDefault();
+            }
+          }}
           sx={{
             position: 'absolute',
             top: -34,
@@ -1090,6 +1190,9 @@ const CellEditor: React.FC<CellProps> = ({
     return { editor, isUnread };
   });
 
+  const [history] = React.useState(createEmptyHistoryState);
+  const realm = useRealm();
+
   React.useEffect(
     () => (isUnread ? lockUnreadEditor(editor) : undefined),
     [editor, isUnread],
@@ -1132,15 +1235,19 @@ const CellEditor: React.FC<CellProps> = ({
           jsxIsAvailable,
         });
         const saved = cellContentsFromBlocks(mdast.children);
-        onSave(saved);
-        keepForUndo(parentEditor);
+        // Leaving a cell without a change is no step for Undo, and it keeps Redo.
+        const isNew = onSave(saved);
+        if (isNew) keepForUndo(parentEditor);
         parentEditor.update(
           () => {
             trackCell(lexicalTable.getLatest().getMdastNode(), mdast.children);
-            lexicalTable.updateCellContents(colIndex, rowIndex, saved);
+            if (isNew) {
+              lexicalTable.updateCellContents(colIndex, rowIndex, saved);
+            }
           },
           { discrete: true },
         );
+        if (!isNew) return;
         parentEditor.dispatchCommand(NESTED_EDITOR_UPDATED_COMMAND, undefined);
       });
 
@@ -1198,6 +1305,44 @@ const CellEditor: React.FC<CellProps> = ({
         COMMAND_PRIORITY_CRITICAL,
       ),
 
+      // The history of a cell holds only its text. Without a step in it, Undo takes
+      // back a change of the table, but no other, because that can be out of view.
+      // Text that Redo can bring back keeps the cursor, because only the cell has it.
+      editor.registerCommand(
+        UNDO_COMMAND,
+        () => {
+          const { undoStack } = realm.getValue(
+            isSection(parentEditor) ? fieldHistoryState$ : historyState$,
+          );
+          if (history.undoStack.length || history.redoStack.length)
+            return false;
+          const undos = undosOfTable(undoStack, lexicalTable);
+          if (!undos) return false;
+          // Each step settles before the next one. A key press between them would
+          // make Redo skip the last of them.
+          const undo = (left: number) => {
+            parentEditor.dispatchCommand(UNDO_COMMAND, undefined);
+            if (left > 1) {
+              queueMicrotask(() => undo(left - 1));
+              return;
+            }
+            editor.dispatchCommand(CAN_REDO_COMMAND, true);
+            // Undo moves the cursor out of the cell. The next press would then change
+            // the slide, and a section does not show what changes there.
+            if (editorsAround(parentEditor).some(isSection)) {
+              queueMicrotask(() => {
+                // The row or column of the cursor can be gone with the change.
+                if (editor.getRootElement()) editor.focus();
+                else setActiveCell([0, 0]);
+              });
+            }
+          };
+          undo(undos);
+          return true;
+        },
+        COMMAND_PRIORITY_LOW,
+      ),
+
       editor.registerCommand(
         BLUR_COMMAND,
         (payload) => {
@@ -1223,7 +1368,18 @@ const CellEditor: React.FC<CellProps> = ({
         COMMAND_PRIORITY_EDITOR,
       ),
     );
-  }, [colIndex, editor, rootEditor, rowIndex, saveAndFocus, setActiveCell]);
+  }, [
+    colIndex,
+    editor,
+    history,
+    lexicalTable,
+    parentEditor,
+    realm,
+    rootEditor,
+    rowIndex,
+    saveAndFocus,
+    setActiveCell,
+  ]);
 
   React.useEffect(() => {
     focus && editor.focus();
@@ -1242,7 +1398,7 @@ const CellEditor: React.FC<CellProps> = ({
         placeholder={<div></div>}
         ErrorBoundary={LexicalErrorBoundary}
       />
-      <HistoryPlugin />
+      <HistoryPlugin externalHistoryState={history} />
       {isUnread && <UnreadContentMessage />}
     </LexicalNestedComposer>
   );
