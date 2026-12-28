@@ -3,6 +3,11 @@ export const sandBoxName = 'sandbox';
 export const sandBoxSetupName = '.sandbox-setup';
 export const courseNameInUseMessage =
   'This course name is already in use for this repository';
+export const courseTitleMissingMessage = 'The course needs a title.';
+export const nameInProjectMessage = (name: string) =>
+  `"${name}" already exists in this project. Choose another name.`;
+export const projectNotListedMessage =
+  'The project could not be read, so the course was not created. Try again.';
 export const repoNameInUseMessage =
   'The directory name chosen is already in use.';
 export const courseDeletionRunningMessage =

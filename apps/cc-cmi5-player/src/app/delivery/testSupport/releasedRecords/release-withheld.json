@@ -1,0 +1,138 @@
+{
+  "progress": {
+    "auProgress": 100,
+    "auCompleted": true,
+    "auPassed": true,
+    "totalProgressSteps": 5,
+    "slideStatus": {
+      "course/lakes/intro.md": {
+        "viewed": true,
+        "audioCompleted": false,
+        "scrolledToBottom": false,
+        "dwellCompleted": true,
+        "completed": true,
+        "passed": true,
+        "failed": false
+      },
+      "course/lakes/tip.md": {
+        "viewed": true,
+        "audioCompleted": false,
+        "scrolledToBottom": false,
+        "dwellCompleted": false,
+        "completed": true,
+        "passed": true,
+        "failed": false
+      },
+      "course/lakes/lake.md": {
+        "viewed": true,
+        "audioCompleted": false,
+        "scrolledToBottom": false,
+        "dwellCompleted": false,
+        "completed": true,
+        "passed": true,
+        "failed": false
+      }
+    },
+    "activityStatus": {
+      "course%2Flakes%2Ftip.md::tip": {
+        "type": "quiz",
+        "slideIndex": 1,
+        "slideGuid": "course/lakes/tip.md",
+        "completed": true,
+        "passed": false,
+        "score": {
+          "raw": 0,
+          "min": 0,
+          "max": 100,
+          "scaled": 0
+        },
+        "metadata": {
+          "originalData": {
+            "activityType": "Quiz",
+            "activityContent": {
+              "title": "Lake quiz",
+              "cmi5QuizId": "tip",
+              "passingScore": 80,
+              "completionRequired": "completed",
+              "moveOnCriteria": "completed-and-passed",
+              "rc5id": "r-tip",
+              "questions": [
+                {
+                  "question": "Which lake is in Italy?",
+                  "type": "freeResponse",
+                  "cmi5QuestionId": "q1",
+                  "typeAttributes": {
+                    "correctAnswer": "Como",
+                    "grading": "exact"
+                  }
+                }
+              ]
+            },
+            "scoreData": {
+              "allAnswers": ["Garda"]
+            }
+          },
+          "calculatedScore": {
+            "raw": 0,
+            "min": 0,
+            "max": 100,
+            "scaled": 0
+          }
+        },
+        "completedAt": "2026-12-27T21:40:56.619Z",
+        "meetsCriteria": true
+      },
+      "course%2Flakes%2Flake.md::lake": {
+        "type": "quiz",
+        "slideIndex": 2,
+        "slideGuid": "course/lakes/lake.md",
+        "completed": true,
+        "passed": true,
+        "score": {
+          "raw": 100,
+          "min": 0,
+          "max": 100,
+          "scaled": 1
+        },
+        "metadata": {
+          "originalData": {
+            "activityType": "Quiz",
+            "activityContent": {
+              "title": "Lake quiz",
+              "cmi5QuizId": "lake",
+              "passingScore": 80,
+              "completionRequired": "passed",
+              "moveOnCriteria": "completed-and-passed",
+              "rc5id": "r-lake",
+              "questions": [
+                {
+                  "question": "Which lake is in Italy?",
+                  "type": "freeResponse",
+                  "cmi5QuestionId": "q1",
+                  "typeAttributes": {
+                    "correctAnswer": "Como",
+                    "grading": "exact"
+                  }
+                }
+              ]
+            },
+            "scoreData": {
+              "allAnswers": ["Como"]
+            }
+          },
+          "calculatedScore": {
+            "raw": 100,
+            "min": 0,
+            "max": 100,
+            "scaled": 1
+          }
+        },
+        "completedAt": "2026-12-27T21:41:01.485Z",
+        "meetsCriteria": true,
+        "passedAt": "2026-12-27T21:41:01.485Z"
+      }
+    }
+  },
+  "lastUpdated": "2026-12-27T21:41:05.696Z",
+  "version": "1.0.0"
+}
