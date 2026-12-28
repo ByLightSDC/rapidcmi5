@@ -14,6 +14,7 @@ import {
   commonAppTransReducer,
   defaultCourseData,
 } from '@rapid-cmi5/ui';
+import { parseCourseDataYaml } from '@rapid-cmi5/cmi5-build-common';
 import { add, commit as commitFiles, statusMatrix } from 'isomorphic-git';
 import { createFsFromVolume, Volume } from 'memfs';
 import { Provider } from 'react-redux';
@@ -124,13 +125,14 @@ const folder = '/localFileSystem/training';
 const slidePath = `${folder}/first/introduction/slide-1.md`;
 const courseFile = `${folder}/first/RC5.yaml`;
 
-// The save refuses a course file with one of these, so text typed into such a
-// course would be lost.
-const refusedIds = [
+// A course without an id gets one at the first save.
+const missingIds = [
   ['has no id', ''],
   ['has an id without a value', 'courseId:'],
-  ['has a number as its id', 'courseId: 1234'],
 ] as const;
+// The save refuses a course file with this id, so text typed into such a course
+// would be lost.
+const refusedIds = [['has a number as its id', 'courseId: 1234']] as const;
 /** Puts this line in place of the id of the first course. */
 const replaceId = (idLine: string) => {
   const good = String(volume.readFileSync(courseFile, 'utf8'));
@@ -726,6 +728,55 @@ describe('setting up a project of which a course is selected', () => {
       expect(volume.readFileSync(courseFile, 'utf8')).toBe(file);
     },
   );
+
+  const ways: [string, () => Promise<unknown>][] = [
+    ['the project is opened', openAgain],
+    [
+      'the author chooses it',
+      async () => {
+        await run(() => git.handleLoadCourse('first'));
+        await settle();
+      },
+    ],
+    [
+      'the author discards text',
+      async () => {
+        type('typed text');
+        await waitForUnsavedMark();
+        await run(() => lessons.discardLessonChanges());
+        await settle();
+        expect(isUnsaved()).toBe(false);
+      },
+    ],
+  ];
+  describe.each(ways)('when %s', (_way, open) => {
+    it.each(missingIds)(
+      'opens a course that %s, and the first save gives it one',
+      async (_name, idLine) => {
+        replaceId(idLine);
+        const file = volume.readFileSync(courseFile, 'utf8');
+        const savedId = () =>
+          parseCourseDataYaml(String(volume.readFileSync(courseFile, 'utf8')))
+            .courseId;
+
+        await open();
+        const { closedMessage, courseSource } = store.getState().courseBuilder;
+        expect(closedMessage).toBeUndefined();
+        expect(courseSource?.basePath).toBe('first');
+        expect(store.getState().repoManager.fileState.availableCourses).toEqual(
+          [{ basePath: 'first' }],
+        );
+        expect(shownText()).toBe(savedText());
+        expect(volume.readFileSync(courseFile, 'utf8')).toBe(file);
+
+        await typeAndSave('first text');
+        const id = savedId();
+        expect(id).toMatch(/^\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+        await typeAndSave('second text');
+        expect(savedId()).toBe(id);
+      },
+    );
+  });
 });
 
 describe('text typed before the assistant saves', () => {

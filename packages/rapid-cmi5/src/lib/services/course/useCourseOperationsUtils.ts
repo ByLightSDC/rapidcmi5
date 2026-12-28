@@ -14,7 +14,8 @@ import {
   RC5_VERSION,
   ScenarioContent,
   SlideType,
-  parseCourseDataYaml,
+  fillMissingCourseId,
+  parseCourseDataYamlForEditor,
   stringifyCourseDataYaml,
 } from '@rapid-cmi5/cmi5-build-common';
 import {
@@ -100,7 +101,7 @@ export const getCourseDataInFs = async ({
     );
 
     const courseData = generateCourseJson(folderStructure);
-    return courseData || null;
+    return courseData ? fillMissingCourseId(courseData) : null;
   } catch (error) {
     rethrowStall(error);
     debugLogError(`Error getting course data: ${error}`);
@@ -432,7 +433,7 @@ export const readRC5Meta = async (
     const navContent = await fsInstance.getFileContent(r, join(metaPath));
     if (!navContent?.content) throw new Error('No content in metadata');
 
-    const courseData = parseCourseDataYaml(navContent.content);
+    const courseData = parseCourseDataYamlForEditor(navContent.content);
     return courseData;
   } catch (err) {
     rethrowStall(err);

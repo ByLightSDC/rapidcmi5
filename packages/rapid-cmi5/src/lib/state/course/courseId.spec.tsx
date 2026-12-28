@@ -18,7 +18,10 @@ import { Provider } from 'react-redux';
 import YAML from 'yaml';
 
 import CreateCourseForm from '../../design-tools/course-builder/modals/courses/CreateCourseForm';
-import { nameInProjectMessage } from '../../services/course/messages';
+import {
+  courseUnreadableMessage,
+  nameInProjectMessage,
+} from '../../services/course/messages';
 import {
   createNewCourseFS,
   findAllCourses,
@@ -28,10 +31,7 @@ import { GitOperations } from '../../services/git/gitOperations';
 import { GitFS } from '../../services/storage/fileSystem';
 import { createNewFsInstance } from '../../services/storage/gitFsInstance';
 import { createCourseModalId } from '../dialogs/constants';
-import {
-  courseNotReadMessage,
-  noCourseToSaveMessage,
-} from '../session/constants';
+import { otherCourseOpenMessage } from '../session/constants';
 import { GitContext, GitContextProvider } from '../session/GitContext';
 import courseBuilder, { saveSlideContent } from '../store/courseBuilderReducer';
 import repoManager, {
@@ -235,7 +235,8 @@ describe('Save', () => {
       await changeAndSave('# Changed');
 
       const courses = await findAllCourses({ r: repo, fsInstance: fs });
-      expect(courses.map(({ basePath }) => basePath)).toEqual(['field']);
+      // A course that the list cannot read has a mark here.
+      expect(courses).toEqual([{ basePath: 'field' }]);
       expect(savedId()).toBe(id);
       // This is how the player reads the course file.
       const files = (await buildPackage()).file(/RC5\.yaml$/);
@@ -260,35 +261,30 @@ describe('Save', () => {
         newCourseTitle: 'moved',
       });
       const renamed = await findAllCourses({ r: repo, fsInstance: fs });
-      expect(renamed.map(({ basePath }) => basePath)).toEqual(['moved']);
+      expect(renamed).toEqual([{ basePath: 'moved' }]);
       expect(savedId('moved')).toBe(id);
     },
   );
 
+  it('never reaches a course with a number as its id, which is not opened', async () => {
+    writeCourse('courseId: 1234');
+    const file = `${disk}/field/RC5.yaml`;
+    const before = volume.readFileSync(file, 'utf8');
+    await openProject();
+
+    await expect(run(() => git.handleLoadCourse('field'))).rejects.toThrow(
+      courseUnreadableMessage('field'),
+    );
+    await expect(lessons.saveCourseFile()).rejects.toThrow(
+      otherCourseOpenMessage,
+    );
+
+    expect(volume.readFileSync(file, 'utf8')).toBe(before);
+  });
+
   it.each([
     ['no id', ''],
     ['an id without a value', 'courseId:'],
-    ['a number as its id', 'courseId: 1234'],
-  ])(
-    'never reaches a course with %s, which is not opened',
-    async (_name, idLine) => {
-      writeCourse(idLine);
-      const file = `${disk}/field/RC5.yaml`;
-      const before = volume.readFileSync(file, 'utf8');
-      await openProject();
-
-      await expect(git.handleLoadCourse('field')).rejects.toThrow(
-        courseNotReadMessage,
-      );
-      await expect(lessons.saveCourseFile()).rejects.toThrow(
-        noCourseToSaveMessage,
-      );
-
-      expect(volume.readFileSync(file, 'utf8')).toBe(before);
-    },
-  );
-
-  it.each([
     ['an empty id', "courseId: ''"],
     ['an id of spaces', "courseId: '  '"],
   ])('gives a course with %s one id, once', async (_name, idLine) => {

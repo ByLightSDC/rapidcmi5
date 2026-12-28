@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import YAML from 'yaml';
 import { CourseData } from '../types';
-import { parseCourseDataYaml, stringifyCourseDataYaml } from './zod';
+import {
+  parseCourseDataYaml,
+  parseCourseDataYamlForEditor,
+  stringifyCourseDataYaml,
+} from './zod';
 
 const makeCourse = (text: string): CourseData => ({
   courseTitle: text,
@@ -72,4 +76,47 @@ describe('stringifyCourseDataYaml', () => {
     expect(file).toBe(YAML.stringify(course));
     expect(parseCourseDataYaml(file)).toMatchObject(course);
   });
+});
+
+describe('a course file without a usable id', () => {
+  const makeFile = (idLine: string) =>
+    YAML.stringify(makeCourse('Field')).replace(/^courseId: .*$/m, idLine);
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each(['', 'courseId:', 'courseId: null'])(
+    'is read by the editor and refused by the player with the line "%s"',
+    (idLine) => {
+      const file = makeFile(idLine);
+
+      expect(parseCourseDataYamlForEditor(file)).toMatchObject({
+        ...makeCourse('Field'),
+        courseId: '',
+      });
+      expect(() => parseCourseDataYaml(file)).toThrow();
+    },
+  );
+
+  it.each(['courseId: 1234', 'courseId: 0', 'courseId: false', 'courseId: []'])(
+    'is refused by both with the line "%s"',
+    (idLine) => {
+      const file = makeFile(idLine);
+
+      expect(() => parseCourseDataYamlForEditor(file)).toThrow();
+      expect(() => parseCourseDataYaml(file)).toThrow();
+    },
+  );
+
+  it.each(['', '- 1', 'text'])(
+    'is refused by both as the text "%s"',
+    (file) => {
+      expect(() => parseCourseDataYamlForEditor(file)).toThrow();
+      expect(() => parseCourseDataYaml(file)).toThrow();
+    },
+  );
 });
