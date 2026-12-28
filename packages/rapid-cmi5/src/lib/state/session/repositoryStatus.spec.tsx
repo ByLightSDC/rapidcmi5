@@ -1,5 +1,5 @@
 import { useContext } from 'react';
-import { act, render } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
 import { commonAppReducer } from '@rapid-cmi5/ui';
 import { createFsFromVolume, Volume } from 'memfs';
@@ -60,6 +60,8 @@ const run = async (work: () => unknown) => {
   });
 };
 
+// Opening a project rebuilds the tree once more, which empties it for a moment.
+// A case that can run beside that rebuild waits for the tree before it looks.
 const treePaths = () =>
   store
     .getState()
@@ -208,7 +210,7 @@ describe('renaming in the file tree', () => {
 
     await expect(run(remove)).rejects.toThrow('notes.txt could not be deleted');
     expect(volume.existsSync(`${disk}notes.txt`)).toBe(true);
-    expect(treePaths()).toContain('notes.txt');
+    await waitFor(() => expect(treePaths()).toContain('notes.txt'));
   });
 
   it('reports a folder that cannot be deleted', async () => {
@@ -224,7 +226,9 @@ describe('renaming in the file tree', () => {
       git.handleRenameFile('media/images/logo.svg', 'brand.svg', false),
     );
 
-    expect(treePaths()).toContain('media/images/brand.svg');
+    await waitFor(() =>
+      expect(treePaths()).toContain('media/images/brand.svg'),
+    );
     expect(git.modifiedFiles).toEqual(
       expect.arrayContaining([
         { name: 'media/images/brand.svg', status: 'untracked' },
@@ -349,7 +353,7 @@ describe('renaming to another case only', () => {
       expect(entries()).toContain(newName);
       expect(entries()).not.toContain(path);
       expect(String(volume.readFileSync(disk + moved))).toBe(before);
-      expect(treePaths()).toContain(moved);
+      await waitFor(() => expect(treePaths()).toContain(moved));
     },
   );
 
@@ -511,7 +515,7 @@ describe('renaming to another case only', () => {
       ).rejects.toThrow('Git folder lost');
 
       expect(entries()).toContain('Notes.txt');
-      expect(treePaths()).toContain('Notes.txt');
+      await waitFor(() => expect(treePaths()).toContain('Notes.txt'));
     });
   });
 
