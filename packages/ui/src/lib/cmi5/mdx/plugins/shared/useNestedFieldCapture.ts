@@ -54,6 +54,18 @@ const singleParagraphEditors = new WeakSet<LexicalEditor>();
 export const holdsOneParagraph = (editor: LexicalEditor) =>
   singleParagraphEditors.has(editor);
 
+const sectionEditors = new WeakSet<LexicalEditor>();
+
+/** Marks a field as a section of a block, such as the content of a tab. */
+export const markSection = (editor: LexicalEditor) =>
+  sectionEditors.add(editor);
+
+/**
+ * Says whether the editor is a section of a block. A section has an Undo history
+ * apart from the slide, and it keeps its text when Undo changes the slide.
+ */
+export const isSection = (editor: LexicalEditor) => sectionEditors.has(editor);
+
 /**
  * Makes the text of a nested editor a field of its block, so that a capture
  * of the document passes it to the parent editor even while it has focus.
