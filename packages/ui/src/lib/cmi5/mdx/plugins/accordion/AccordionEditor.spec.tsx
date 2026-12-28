@@ -13,8 +13,10 @@ jest.mock('@mdxeditor/editor', () => ({
     getMdastNode: () => node,
   }),
   NESTED_EDITOR_UPDATED_COMMAND: 'nested editor updated',
-  NestedLexicalEditor: () => null,
   useCellValues: () => [false, false, []],
+}));
+jest.mock('../shared/RC5NestedLexicalEditor', () => ({
+  RC5NestedLexicalEditor: () => null,
 }));
 jest.mock('../../../../colors/BackgroundColorTrigger', () => ({
   BackgroundColorTrigger: () => null,

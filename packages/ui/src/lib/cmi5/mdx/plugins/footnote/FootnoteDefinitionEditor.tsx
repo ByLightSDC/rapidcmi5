@@ -1,14 +1,10 @@
-import {
-  NestedEditorsContext,
-  NestedLexicalEditor,
-  useCellValue,
-} from '@mdxeditor/editor';
+import { NestedEditorsContext, useCellValue } from '@mdxeditor/editor';
 
 import * as Mdast from 'mdast';
 import { fnRefOrder$, fnRefs$ } from './vars';
 import { useMemo } from 'react';
 import { FootnoteDefEditorProps } from './types';
-import { useNestedFieldCapture } from '../shared/useNestedFieldCapture';
+import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 
 /**
  * MDX Editor for Footnote Definitions
@@ -45,18 +41,6 @@ export const FootnoteDefinitionEditor: React.FC<FootnoteDefEditorProps> = ({
     return -1;
   }, [fnRefOrder, label, fnRefs]);
 
-  // The definition is a field of its footnote, which a capture of the
-  // document passes to the parent editor even while it has focus.
-  const definitionCapture = useNestedFieldCapture<Mdast.FootnoteDefinition>({
-    lexicalNode,
-    parentEditor,
-    name: 'definition',
-    block: false,
-    getUpdatedMdastNode: (mdastNode, children) => {
-      return { ...mdastNode, children } as any;
-    },
-  });
-
   return (
     <>
       {/*REF debugging order <Typography
@@ -80,13 +64,16 @@ export const FootnoteDefinitionEditor: React.FC<FootnoteDefEditorProps> = ({
             lexicalNode: lexicalNode,
           }}
         >
-          <NestedLexicalEditor<Mdast.FootnoteDefinition>
+          <RC5NestedLexicalEditor<Mdast.FootnoteDefinition>
+            ownsBlock
             block={false}
             getContent={(node) => node.children}
-            getUpdatedMdastNode={definitionCapture.track}
+            name="definition"
+            getUpdatedMdastNode={(mdastNode, children) => {
+              return { ...mdastNode, children } as any;
+            }}
             contentEditableProps={{
               'aria-label': `Footnote ${label} definition`,
-              ref: definitionCapture.ref,
             }}
           />
         </NestedEditorsContext.Provider>

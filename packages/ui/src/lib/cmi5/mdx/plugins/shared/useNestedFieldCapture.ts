@@ -1,11 +1,4 @@
-import {
-  $getNodeByKey,
-  $getRoot,
-  getEditorPropertyFromDOMNode,
-  isLexicalEditor,
-  LexicalEditor,
-  LexicalNode,
-} from 'lexical';
+import { $getNodeByKey, $getRoot, LexicalEditor, LexicalNode } from 'lexical';
 import * as Mdast from 'mdast';
 import {
   NESTED_EDITOR_UPDATED_COMMAND,
@@ -15,14 +8,7 @@ import {
   rootEditor$,
   useCellValues,
 } from '@mdxeditor/editor';
-import {
-  RefCallback,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { exportLexicalTreeToMdast } from '../../util/exportMarkdownFromLexical';
 import {
   FieldConnection,
@@ -74,34 +60,32 @@ export const holdsOneParagraph = (editor: LexicalEditor) =>
  * The draft holds every paragraph the author typed, and it is cleared only
  * once the block holds exactly what the field wrote.
  *
- * Give the editor when the component owns it. Otherwise put the returned ref
- * on the editor's ContentEditable, which finds the editor that renders it.
  * Wrap the nested editor's getUpdatedMdastNode with the returned track, so
  * that the field sees what it writes. getUpdatedMdastNode calls refuse with
  * the reason when the block cannot take the content, which a capture then
  * gives as its own.
  * @param options.lexicalNode The block that holds the field
  * @param options.parentEditor The editor that holds the block
- * @param options.name Tells the fields of one block apart
+ * @param options.name Tells the fields of one block apart. Text without a
+ * name is no field of its own, as the list of sections in a container.
  * @param options.block Whether the field holds blocks or a single paragraph
- * @param options.editor The nested editor, when the caller creates it
+ * @param options.editor The nested editor
  * @param options.blockContent What the block keeps of the field's content,
  * when it keeps it in another form, as a table cell does
  */
 export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
   lexicalNode: LexicalNode;
   parentEditor: LexicalEditor;
-  name: string;
+  name: string | undefined;
   block: boolean;
   getUpdatedMdastNode: (
     node: T,
     children: Mdast.RootContent[],
     refuse: (reason: string) => void,
   ) => T;
-  editor?: LexicalEditor;
+  editor: LexicalEditor;
   blockContent?: (content: unknown) => unknown;
 }): {
-  ref: RefCallback<HTMLElement>;
   track: (node: T, children: Mdast.RootContent[]) => T;
 } {
   const {
@@ -109,7 +93,7 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
     parentEditor,
     name,
     block,
-    editor: givenEditor,
+    editor,
     blockContent = (content: unknown) => content,
   } = options;
   const [rootEditor, exportVisitors, jsxComponentDescriptors, jsxIsAvailable] =
@@ -153,7 +137,7 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
   // while an edit replaces the node object.
   const blockKey = rootEditor ? lexicalNode.getKey() : '';
   const field = useFieldAttachment(
-    rootEditor,
+    name === undefined ? null : rootEditor,
     rootEditor ? `${blockKey}:${name}` : '',
     (values) =>
       parentEditor.read(() => {
@@ -176,12 +160,9 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
       }),
   );
 
-  const [element, setElement] = useState<HTMLElement | null>(null);
   useEffect(() => {
-    const found = getEditorPropertyFromDOMNode(element);
-    const editor = givenEditor ?? (isLexicalEditor(found) ? found : undefined);
-    if (editor && !block) singleParagraphEditors.add(editor);
-    if (!field || !editor) return;
+    if (!block) singleParagraphEditors.add(editor);
+    if (!field) return;
 
     const connected = field.connect(async () => {
       // A block inside this field passes its change on through the field, so
@@ -238,8 +219,7 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
       connected.disconnect();
     };
   }, [
-    element,
-    givenEditor,
+    editor,
     block,
     field,
     exportVisitors,
@@ -249,5 +229,5 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
     parentEditor,
   ]);
 
-  return { ref: setElement, track };
+  return { track };
 }

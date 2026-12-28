@@ -1,4 +1,4 @@
-import { DirectiveEditorProps, NestedLexicalEditor } from '@mdxeditor/editor';
+import type { DirectiveEditorProps } from '@mdxeditor/editor';
 import { act, fireEvent, render } from '@testing-library/react';
 import type { ElementNode } from 'lexical';
 import type { Paragraph, RootContent } from 'mdast';
@@ -8,6 +8,7 @@ import { AdmonitionEditor } from './AdmonitionEditor';
 import { ImageLabelEditor } from '../plugins/image-label/ImageLabelEditor';
 import { QuoteContentEditor } from '../plugins/quotes/QuoteContentEditor';
 import { QuotesContext } from '../plugins/quotes/QuotesContext';
+import { RC5NestedLexicalEditor } from '../plugins/shared/RC5NestedLexicalEditor';
 
 jest.mock('@mdxeditor/editor', () => ({
   syntaxExtensions$: 'mockSyntax',
@@ -15,11 +16,9 @@ jest.mock('@mdxeditor/editor', () => ({
     cells.map((cell) => (cell === 'mockSyntax' ? mockSyntax : false)),
   useLexicalNodeRemove: jest.fn(),
   useMdastNodeUpdater: jest.fn(),
-  NestedLexicalEditor: jest.fn(),
 }));
 jest.mock('../plugins/shared/RC5NestedLexicalEditor', () => ({
-  RC5NestedLexicalEditor:
-    jest.requireMock('@mdxeditor/editor').NestedLexicalEditor,
+  RC5NestedLexicalEditor: jest.fn(),
 }));
 jest.mock('../../hooks/useLessonThemeStyles', () => ({
   useLessonThemeStyles: () => ({}),
@@ -95,7 +94,7 @@ const formattedName: Paragraph = {
     { type: 'strong', children: [{ type: 'text', value: 'Doe' }] },
   ],
 };
-const nestedEditor = jest.mocked(NestedLexicalEditor);
+const nestedEditor = jest.mocked(RC5NestedLexicalEditor);
 
 beforeEach(() => {
   nestedEditor.mockReset().mockReturnValue(<div />);
@@ -173,7 +172,7 @@ describe.each([
     function save(children: RootContent[]) {
       let updated: ContainerDirective = current;
       act(() => {
-        const next = getUpdatedMdastNode(current, children);
+        const next = getUpdatedMdastNode(current, children, jest.fn());
         if (next.type !== 'containerDirective')
           throw new Error('Expected a block');
         expect(next.attributes).toMatchObject({
@@ -247,9 +246,11 @@ describe.each([
           aria-label={contentEditableProps?.['aria-label']}
           defaultValue="Jane"
           onBlur={(event) => {
-            slide = getUpdatedMdastNode(block, [
-              { type: 'text', value: event.target.value },
-            ]);
+            slide = getUpdatedMdastNode(
+              block,
+              [{ type: 'text', value: event.target.value }],
+              jest.fn(),
+            );
           }}
         />
       ),
@@ -338,7 +339,9 @@ it.each([
       ({ contentEditableProps, getUpdatedMdastNode }) => (
         <input
           aria-label={contentEditableProps?.['aria-label']}
-          onBlur={() => save(getUpdatedMdastNode(node, formattedName.children))}
+          onBlur={() =>
+            save(getUpdatedMdastNode(node, formattedName.children, jest.fn()))
+          }
         />
       ),
     );

@@ -1,6 +1,5 @@
 import {
   DirectiveEditorProps,
-  NestedLexicalEditor,
   readOnly$,
   syntaxExtensions$,
   useCellValues,
@@ -60,6 +59,7 @@ import { SHAPE_PRESET_COLORS } from '../../constants/colors';
 import { useGutterRight } from '../shared/useGutterRight';
 import { BackgroundColorTrigger } from '../../../../colors/BackgroundColorTrigger';
 import { useBackgroundColors } from '../../../../hooks/useBackgroundColors';
+import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 
 /**
  * Accordion Editor for accordion directives
@@ -293,7 +293,8 @@ export const AccordionEditor: React.FC<
         }}
       >
         <Box sx={{ width: '100%', ...innerSx }}>
-          <NestedLexicalEditor<ContainerDirective>
+          <RC5NestedLexicalEditor<ContainerDirective>
+            ownsBlock
             block={true}
             getContent={(node) => {
               return node.children;
