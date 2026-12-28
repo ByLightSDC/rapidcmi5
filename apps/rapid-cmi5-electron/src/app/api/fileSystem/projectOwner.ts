@@ -12,7 +12,7 @@ import { replaceFile, type ReplaceOptions } from './replace';
 /** Where the desktop app and the browser keep a project's Git data, and so the record. */
 const desktopGitFolder = '.git';
 const gitFolders = [desktopGitFolder, '.rapid-git'];
-const recordName = 'rapidcmi5-owner';
+export const recordName = 'rapidcmi5-owner';
 
 const refreshEvery = 30_000;
 /** A record that was not refreshed for this long is of a program that has ended. */

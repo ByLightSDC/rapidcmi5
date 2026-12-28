@@ -4,16 +4,17 @@ import {
 } from '@rapid-cmi5/cmi5-build-common';
 import { useQuizBankClient } from '../../contexts/ApiContext';
 import { questionKey } from './queryKeys';
-import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
+import { keepPageOf } from '../keepPage';
 
 export function useQuizBankApi() {
-  const { enabled, client } = useQuizBankClient();
+  const { enabled, client, session } = useQuizBankClient();
   const queryClient = useQueryClient();
 
   /**
    * Paged search over the Quiz Bank library, sorted by `dateEdited desc`.
-   * Uses `keepPreviousData` so the result list does not flash empty
-   * between pages. Pass `questionType: 'freeResponse'` to restrict to
+   * Keeps the last page of this session so the result list does not flash
+   * empty between pages. Pass `questionType: 'freeResponse'` to restrict to
    * free-response questions (used by the code-runner question picker).
    */
   const searchQuestions = (
@@ -25,6 +26,7 @@ export function useQuizBankApi() {
     return client.getQuestions.useQuery({
       queryKey: [
         questionKey,
+        session,
         {
           search,
           limit,
@@ -35,7 +37,7 @@ export function useQuizBankApi() {
         },
       ],
       queryData: { query: { search, limit, offset, questionType } },
-      placeholderData: keepPreviousData,
+      placeholderData: keepPageOf(session),
     });
   };
 

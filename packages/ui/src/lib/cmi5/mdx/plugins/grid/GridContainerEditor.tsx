@@ -1,11 +1,10 @@
 import {
+  $createDirectiveNode,
   DirectiveEditorProps,
-  insertMarkdown$,
+  NESTED_EDITOR_UPDATED_COMMAND,
   NestedLexicalEditor,
   useCellValues,
-  usePublisher,
 } from '@mdxeditor/editor';
-import * as Mdast from 'mdast';
 
 import { ContainerDirective } from 'mdast-util-directive';
 import {
@@ -17,9 +16,8 @@ import {
   useRef,
   useState,
 } from 'react';
-import { $getRoot, $isElementNode } from 'lexical';
+import { $getNodeByKey } from 'lexical';
 
-import { convertMdastToMarkdown } from '../../util/conversion';
 import { editorInPlayback$ } from '../../state/vars';
 import ModalDialog from '../../../../modals/ModalDialog';
 import { parseStyleString } from '../../../markdown/MarkDownParser';
@@ -71,8 +69,6 @@ import { useBackgroundColors } from '../../../../hooks/useBackgroundColors';
 export const GridContainerEditor: React.FC<
   DirectiveEditorProps<GridContainerDirectiveNode>
 > = ({ lexicalNode, mdastNode, parentEditor }) => {
-  const delay = (ms: number) => new Promise((res) => setTimeout(res, ms));
-
   const muiTheme = useTheme();
   const { rc5Theme } = useCoursePresentation();
   const resolvedThemeCSS = resolveLessonThemeCSS(rc5Theme);
@@ -93,7 +89,6 @@ export const GridContainerEditor: React.FC<
   const [formData, setFormData] = useState<Array<GridCellDirectiveNode>>(
     structuredClone(mdastNode.children),
   );
-  const insertMarkdown = usePublisher(insertMarkdown$);
   const [isConfiguring, setIsConfiguring] = useState(false);
   const [isPlayback] = useCellValues(editorInPlayback$);
 
@@ -170,63 +165,40 @@ export const GridContainerEditor: React.FC<
   );
 
   /**
-   * Core rebuild: inserts a new gridContainer node then removes old node.
+   * Core rebuild: puts a new gridContainer node in place of the old node.
    * Used by both handleSubmit (layout changes) and color picker.
    */
   const rebuildNode = useCallback(
-    async (
+    (
       cells: GridCellDirectiveNode[],
       bgColor: string,
       blockContentWidth?: ContentWidthEnum,
     ) => {
       if (!parentEditor) return;
 
-      parentEditor.update(() => {
-        const nextSibling = lexicalNode.getNextSibling();
-        if (nextSibling) {
-          nextSibling.selectStart();
-        } else {
-          const root = $getRoot();
-          const lastChild = root.getChildren().at(-1);
-          if (lastChild) {
-            if ($isElementNode(lastChild)) {
-              const lastText = lastChild.getLastDescendant();
-              if (lastText) {
-                lastText.selectEnd();
-              } else {
-                lastChild.selectEnd();
-              }
-            } else {
-              lastChild.selectEnd();
-            }
-          }
-        }
-      });
-      await delay(50);
+      const attributes: Record<string, string> = {};
+      if (mdastNode.attributes?.style)
+        attributes['style'] = mdastNode.attributes.style;
+      if (bgColor) attributes['backgroundColor'] = bgColor;
+      if (blockContentWidth) attributes['contentWidth'] = blockContentWidth;
 
-      parentEditor.update(() => {
-        const attributes: Record<string, string> = {};
-        if (mdastNode.attributes?.style)
-          attributes['style'] = mdastNode.attributes.style;
-        if (bgColor) attributes['backgroundColor'] = bgColor;
-        if (blockContentWidth) attributes['contentWidth'] = blockContentWidth;
-
-        const mdast: ContainerDirective = {
-          type: 'containerDirective',
-          name: 'gridContainer',
-          attributes,
-          children: cells,
-        };
-
-        insertMarkdown(convertMdastToMarkdown(mdast as Mdast.RootContent));
-      });
-      await delay(50);
-
-      parentEditor.update(() => {
-        lexicalNode.remove();
-      });
+      parentEditor.update(
+        () => {
+          $getNodeByKey(lexicalNode.getKey())?.replace(
+            $createDirectiveNode({
+              type: 'containerDirective',
+              name: 'gridContainer',
+              attributes,
+              children: cells,
+            }),
+          );
+        },
+        { discrete: true },
+      );
+      // A grid inside another block reaches the slide with this command.
+      parentEditor.dispatchCommand(NESTED_EDITOR_UPDATED_COMMAND, undefined);
     },
-    [insertMarkdown, lexicalNode, mdastNode.attributes, parentEditor],
+    [lexicalNode, mdastNode.attributes, parentEditor],
   );
 
   /**
@@ -238,12 +210,12 @@ export const GridContainerEditor: React.FC<
   };
 
   /**
-   * Saves changes by inserting new node and removing original.
+   * Saves changes by putting a new node in place of the original.
    */
-  const handleSubmit = useCallback(async () => {
+  const handleSubmit = useCallback(() => {
     setIsConfiguring(false);
     const newCells = migrateContent(formData, selectedPreset);
-    await rebuildNode(newCells, backgroundColor, contentWidth);
+    rebuildNode(newCells, backgroundColor, contentWidth);
   }, [
     rebuildNode,
     migrateContent,

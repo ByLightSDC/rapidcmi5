@@ -12,8 +12,6 @@ const editedUnderOldName =
   'The edited slide reopens under its old name, because the save stopped between writing it and moving it.';
 const mixedRevisions =
   'The save stopped between files, so the project reopens with some of them from before the save and some from it.';
-const partlyStaged =
-  'The index contains additions because the save stopped before Git staged the removals.';
 export const emptyObject =
   'A Git object reopens empty, because Git writes it in place and the save stopped before its bytes.';
 export const swapFileLeft =
@@ -289,16 +287,8 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     'refusing open .rapid-git/index #1': {},
     'refusing commit .rapid-git/index #1': {},
-    'killing after commit .rapid-git/index #1': {
-      index: {
-        'an index from neither revision: contract/RC5.yaml staged at 374fe9c, contract/intro/revised.md staged at 1d86fba':
-          partlyStaged,
-      },
-    },
+    'killing after commit .rapid-git/index #1': {},
     'refusing write .rapid-git/index #1': {},
-    'refusing commit .rapid-git/index #2': {},
-    'killing after commit .rapid-git/index #2': {},
-    'refusing write .rapid-git/index #2': {},
   },
   'new-lesson': {
     'refusing open contract/intro/opening.md #1': {},
@@ -579,16 +569,8 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
       },
     'refusing open .rapid-git/index #1': {},
     'refusing commit .rapid-git/index #1': {},
-    'killing after commit .rapid-git/index #1': {
-      index: {
-        'an index from neither revision: contract/RC5.yaml staged at 2479cf5':
-          partlyStaged,
-      },
-    },
+    'killing after commit .rapid-git/index #1': {},
     'refusing write .rapid-git/index #1': {},
-    'refusing commit .rapid-git/index #2': {},
-    'killing after commit .rapid-git/index #2': {},
-    'refusing write .rapid-git/index #2': {},
   },
   commit: {
     'refusing open contract/intro/opening.md #1': {},

@@ -2,6 +2,7 @@ import './animation/styles/animations.css';
 
 export * from './animation/engine/AnimationEngine';
 export * from './animation/types/Animation.types';
+export * from './animation/parseAnimation';
 
 export * from './components/AlignmentToolbarControls';
 export * from './components/DeleteIconButton';
