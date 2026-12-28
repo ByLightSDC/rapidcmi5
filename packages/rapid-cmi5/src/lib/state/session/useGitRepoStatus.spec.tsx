@@ -17,9 +17,8 @@ const mockGitOperator = {
   gitRepoStatus: jest.fn(),
   gitGetUntrackedAndDeletedFiles: jest.fn(),
   gitRemoveAllModified: jest.fn().mockResolvedValue([]),
-  listRepoRemotes: jest.fn(),
+  gitFacts: jest.fn(),
   gitCommits: jest.fn(),
-  isBeforeFirstCommit: jest.fn().mockResolvedValue(true),
   gitListStash: jest.fn().mockResolvedValue([]),
   getStashStatus: jest.fn().mockResolvedValue(undefined),
 };
@@ -125,13 +124,19 @@ describe('staging status updates', () => {
     const lookup = new Promise<void>((resolve) => {
       finish = resolve;
     });
-    mockGitOperator.listRepoRemotes.mockReturnValueOnce(lookup.then(() => []));
+    mockGitOperator.gitFacts.mockReturnValueOnce(
+      lookup.then(() => ({
+        remote: { kind: 'known', value: false, at: 1 },
+        committed: { kind: 'known', value: null, at: 1 },
+        unpushed: { kind: 'known', value: 0, at: 1 },
+      })),
+    );
     const { result } = renderHook(() =>
       useGitRepoStatus(repo, false, {} as GitFS),
     );
     const done = jest.fn();
     await act(async () => {
-      const pending = result.current.resolveRemoteRepoStatus(repo).then(done);
+      const pending = result.current.resolvePushStatus(repo).then(done);
       await Promise.resolve();
       expect(done).not.toHaveBeenCalled();
       finish();

@@ -491,6 +491,8 @@ it('keeps the saved slide when staging is refused, and stages the retry', async 
   expect(Buffer.from(blob).toString()).toBe(await readText(slide));
 });
 
+const target = { url: 'https://example.com/cloned.git' };
+
 /** The answer of a remote that has no commit. */
 const nothingFetched: git.FetchResult = {
   defaultBranch: null,
@@ -508,7 +510,7 @@ it('stages a file while a pull is changing the same index', async () => {
   });
 
   await Promise.all([
-    operations.gitPull(repo, 'main', '', '', false),
+    operations.gitPull(repo, 'main', '', '', false, target),
     operations.gitStageFile(repo, 'slide.md'),
   ]);
 
@@ -703,6 +705,7 @@ describe('a pull that stops at a conflict', () => {
       '',
       '',
       true,
+      target,
     );
 
   beforeEach(async () => {
@@ -757,7 +760,7 @@ it('creates courses while a pull does not answer', async () => {
         answer = () => resolve(nothingFetched);
       }),
   );
-  const pull = operations.gitPull(repo, 'main', '', '', false);
+  const pull = operations.gitPull(repo, 'main', '', '', false, target);
 
   try {
     const outcome = await Promise.race([

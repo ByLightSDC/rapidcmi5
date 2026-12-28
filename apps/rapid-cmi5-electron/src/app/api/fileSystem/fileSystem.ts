@@ -15,14 +15,24 @@ import {
 
 import {
   applyIncoming,
+  readGitFacts,
+  pushBranch,
+  pushRefusal,
   commitStaged,
   fetchIncoming,
+  findConflicts,
   finishMerge,
+  markUnmerged,
+  markUnmergedFile,
   GitRefusedError,
   type MergeOutcome,
   type Incoming,
   type PullOutcome,
   readOpenMerge,
+  readRemoteTarget,
+  type RemoteAction,
+  type RemoteTarget,
+  requestOptions,
   stageTogether,
 } from '@rapid-cmi5/react-editor/pull-rules';
 import path, { join } from 'path';
@@ -239,6 +249,12 @@ const commitId = /^[0-9a-f]{40}$/;
 function assertTexts(...values: unknown[]) {
   if (!values.every((value) => typeof value === 'string'))
     throw new TypeError(notUnderstood);
+}
+
+/** Without an address, the Git library would take one from the project. */
+function assertTarget(target: RemoteTarget) {
+  assertTexts(target?.url, target?.proxy ?? '');
+  if (!target.url) throw new TypeError(notUnderstood);
 }
 
 async function clearDirectory(dir: string) {
@@ -671,7 +687,8 @@ export class ElectronFsHandler {
         if (n) childItems.push(n);
       }
     } catch (error: any) {
-      if (followLinks) throw error;
+      // Without this, a file that could not be read looks like a deleted one.
+      if (getContents) throw error;
       // Only log unexpected errors (ENOENT is expected when checking if directories exist)
       if (error?.code !== 'ENOENT') {
         console.error(`Error reading directory: ${dir}`, error);
@@ -842,8 +859,11 @@ export class ElectronFsHandler {
   async getStatus(p: string): Promise<any[]> {
     // Reading the status must not write the index, so its stat cache is left
     // as it is.
-    return this.withProjectPath(p, 'read status for', (dir) =>
-      git.statusMatrix({ fs: this.gitFs, dir, refresh: false }),
+    return this.withProjectPath(p, 'read status for', async (dir) =>
+      markUnmerged(
+        this.pullProject(dir),
+        await git.statusMatrix({ fs: this.gitFs, dir, refresh: false }),
+      ),
     );
   }
 
@@ -853,14 +873,9 @@ export class ElectronFsHandler {
     await git.init({ fs: this.gitFs, dir: fullPath, defaultBranch });
   }
 
-  async gitResolveRef(p: string, branch: string) {
-    const fullPath = await this.getFullPath(p);
-
-    return await git.resolveRef({
-      fs,
-      dir: fullPath,
-      ref: `refs/remotes/origin/${branch}`,
-    });
+  async gitFacts(p: string) {
+    assertTexts(p);
+    return readGitFacts(this.pullProject(await this.getGitProjectPath(p)));
   }
 
   async gitLog(p: string): Promise<any[]> {
@@ -909,14 +924,20 @@ export class ElectronFsHandler {
     });
   }
 
-  async pushRepo(p: string, username: string, password: string) {
+  async pushRepo(
+    p: string,
+    username: string,
+    password: string,
+    target: RemoteTarget,
+  ) {
+    assertTexts(p, username, password);
+    assertTarget(target);
     const fullPath = await this.getGitProjectPath(p);
 
     try {
-      await git.push({
-        fs: this.gitFs,
+      return await pushBranch(this.pullProject(fullPath), {
         http,
-        dir: fullPath,
+        ...requestOptions(target),
         onAuth: () => ({ username, password }),
       });
     } catch (error: any) {
@@ -933,7 +954,7 @@ export class ElectronFsHandler {
 
       if (error?.message === 'Failed to fetch') {
         throw Error(
-          'Push failed because it could not reach the remote URL. Please check that your network connection is stable and that the remote URL is correct.',
+          "Couldn't confirm the push. Check the network connection and the remote URL.",
         );
       }
 
@@ -945,8 +966,26 @@ export class ElectronFsHandler {
         throw Error(AuthorizationErrorMessage);
       }
 
-      throw error;
+      if (error instanceof git.Errors.GitPushError)
+        throw Error(pushRefusal(error.data.result));
+      if (error instanceof GitRefusedError) throw error;
+      throw Error(
+        "Couldn't confirm the push. Check the network connection and the remote before trying again.",
+      );
     }
+  }
+
+  /** Reads from the project where an action on a branch goes. */
+  async getRemoteTarget(
+    p: string,
+    action: RemoteAction,
+    branch: string,
+  ): Promise<RemoteTarget | undefined> {
+    assertTexts(p, branch);
+    if (action !== 'pull' && action !== 'push')
+      throw new TypeError(notUnderstood);
+    const project = this.pullProject(await this.getFullPath(p));
+    return readRemoteTarget({ ...project, fs }, action, branch);
   }
 
   /** Brings the commits of the remote in, and changes no project files. */
@@ -955,8 +994,10 @@ export class ElectronFsHandler {
     branch: string,
     username: string,
     password: string,
+    target: RemoteTarget,
   ): Promise<Incoming | PullOutcome> {
     assertTexts(p, branch, username, password);
+    assertTarget(target);
     const project = this.pullProject(await this.getGitProjectPath(p));
     const held = holdFetchedBranches(project.fs, project.gitdir);
     return withRefusingFolder(async () => {
@@ -964,6 +1005,7 @@ export class ElectronFsHandler {
         branch,
         username,
         password,
+        target,
       });
       await held.writeBranches();
       return incoming;
@@ -1021,6 +1063,12 @@ export class ElectronFsHandler {
     return (await readOpenMerge(project)).length > 0;
   }
 
+  /** The files that have to be fixed and staged before a merge is finished. */
+  async findUnresolved(p: string): Promise<string[]> {
+    const project = this.pullProject(await this.getGitProjectPath(p));
+    return findConflicts(project, () => this.getStatus(p));
+  }
+
   /** Commits the merge that a pull left open. */
   async completeMerge(
     p: string,
@@ -1059,8 +1107,12 @@ export class ElectronFsHandler {
   }
 
   async gitResolveFile(p: string, filepath: string) {
-    return this.withProjectPath(p, 'read file status for', (dir) =>
-      git.status({ fs, dir, filepath, refresh: false }),
+    return this.withProjectPath(p, 'read file status for', async (dir) =>
+      markUnmergedFile(
+        this.pullProject(dir),
+        filepath,
+        await git.status({ fs, dir, filepath, refresh: false }),
+      ),
     );
   }
 

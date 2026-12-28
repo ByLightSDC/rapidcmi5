@@ -8,6 +8,8 @@ import { ownerChannel } from '../constants';
 import {
   isRefusedCall,
   type Incoming,
+  type RemoteAction,
+  type RemoteTarget,
 } from '@rapid-cmi5/react-editor/pull-rules';
 
 // This page works on the project files with the number it gets here, before its
@@ -83,8 +85,7 @@ export const fsApi = {
     invokeOwned('fs:gitStash', path, op),
   gitResetIndex: (path: string, relFilePath: string) =>
     invokeOwned('fs:gitResetIndex', path, relFilePath),
-  gitResolveRef: (path: string, branch: string) =>
-    invokeOwned('fs:gitResolveRef', path, branch),
+  gitFacts: (path: string) => invokeOwned('fs:gitFacts', path),
   getCurrentBranch: (path: string) => invokeOwned('fs:getCurrentBranch', path),
   getGitConfig: (path: string, configPath: string) =>
     invokeOwned('fs:getGitConfig', path, configPath),
@@ -134,14 +135,21 @@ export const fsApi = {
     committerName: string,
     committerEmail: string,
   ) => invokeOwned('fs:gitCommit', dir, message, committerName, committerEmail),
-  pushRepo: (dir: string, username: string, password: string) =>
-    invokeOwned('fs:pushRepo', dir, username, password),
+  pushRepo: (
+    dir: string,
+    username: string,
+    password: string,
+    target: RemoteTarget,
+  ) => invokeOwned('fs:pushRepo', dir, username, password, target),
+  getRemoteTarget: (dir: string, action: RemoteAction, branch: string) =>
+    invokeOwned('fs:getRemoteTarget', dir, action, branch),
   fetchIncoming: (
     dir: string,
     branch: string,
     username: string,
     password: string,
-  ) => invokeOwned('fs:fetchIncoming', dir, branch, username, password),
+    target: RemoteTarget,
+  ) => invokeOwned('fs:fetchIncoming', dir, branch, username, password, target),
   applyIncoming: (
     dir: string,
     incoming: Incoming,
@@ -149,6 +157,7 @@ export const fsApi = {
     attemptMerge: boolean,
   ) => invokeOwned('fs:applyIncoming', dir, incoming, branch, attemptMerge),
   isInMerge: (dir: string) => invokeOwned('fs:isInMerge', dir),
+  findUnresolved: (dir: string) => invokeOwned('fs:findUnresolved', dir),
   completeMerge: (
     dir: string,
     branch: string,

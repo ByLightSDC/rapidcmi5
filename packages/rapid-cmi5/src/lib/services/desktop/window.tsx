@@ -1,3 +1,4 @@
+import type { GitFacts, PushReceipt } from '../git/projectFacts';
 import {
   CourseData,
   FolderStruct,
@@ -10,7 +11,13 @@ import {
   CertInfo,
   DirMeta,
 } from '@rapid-cmi5/cmi5-build-common';
-import type { Incoming, MergeOutcome, PullOutcome } from '../git/pullRules';
+import type {
+  Incoming,
+  MergeOutcome,
+  PullOutcome,
+  RemoteAction,
+  RemoteTarget,
+} from '../git/pullRules';
 import type { ModifiedFile } from '../git/types';
 import { DirEntry } from '../storage/ElectronFsApi';
 import { ReadCommitResult, StatusRow } from 'isomorphic-git';
@@ -196,7 +203,7 @@ export interface fsApi {
       url: string;
     }>
   >;
-  gitResolveRef: (dir: string, branch: string) => Promise<string>;
+  gitFacts: (dir: string) => Promise<GitFacts>;
   revertFileToHEAD: (dir: string, filePath: string) => Promise<string>;
   cloneRepo: (
     dir: string,
@@ -207,12 +214,19 @@ export interface fsApi {
     password: string,
   ) => Promise<void>;
 
+  /** Reads from the project where an action on a branch goes. */
+  getRemoteTarget: (
+    dir: string,
+    action: RemoteAction,
+    branch: string,
+  ) => Promise<RemoteTarget | undefined>;
   /** Brings the commits of the remote in, and changes no project files. */
   fetchIncoming: (
     dir: string,
     branch: string,
     username: string,
     password: string,
+    target: RemoteTarget,
   ) => Promise<Incoming | PullOutcome>;
   /** Brings the project to a commit that was fetched before. */
   applyIncoming: (
@@ -223,6 +237,8 @@ export interface fsApi {
   ) => Promise<PullOutcome>;
   /** Whether a merge waits for the author to finish it. */
   isInMerge: (dir: string) => Promise<boolean>;
+  /** The files that have to be fixed and staged before a merge is finished. */
+  findUnresolved: (dir: string) => Promise<string[]>;
   /** Commits the merge that a pull left open. */
   completeMerge: (
     dir: string,
@@ -231,7 +247,12 @@ export interface fsApi {
     authorEmail: string,
   ) => Promise<MergeOutcome>;
 
-  pushRepo: (dir: string, username: string, password: string) => Promise<void>;
+  pushRepo: (
+    dir: string,
+    username: string,
+    password: string,
+    target: RemoteTarget,
+  ) => Promise<PushReceipt>;
   chooseProject: () => Promise<string>;
   getRecentProjects: () => Promise<DirMeta[]>;
   removeRecentProject: (id: string) => Promise<void>;

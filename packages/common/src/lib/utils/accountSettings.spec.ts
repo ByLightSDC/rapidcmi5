@@ -4,6 +4,7 @@ import {
   checkGitAccount,
   checkGitAuthor,
   checkSignInSettings,
+  signInAddresses,
 } from './accountSettings';
 
 const settings: SSOConfig = {
@@ -58,6 +59,22 @@ describe('checkGitAccount', () => {
 });
 
 describe('checkSignInSettings', () => {
+  it.each(signInAddresses)('reads null in %s as no address', (name) => {
+    const empty = {
+      ssoEnabled: false,
+      keycloakUrl: '',
+      redirectUrl: '',
+      rangeRestApiUrl: '',
+      quizBankApiUrl: '',
+      keycloakRealm: '',
+      keycloakClientId: '',
+      keycloakScope: '',
+    };
+    expect(checkSignInSettings({ ...empty, [name]: null }, null)).toEqual({
+      value: empty,
+    });
+  });
+
   const problemsOf = (
     change: Partial<Record<keyof SSOConfig, unknown>>,
     saved: SSOConfig | null = null,

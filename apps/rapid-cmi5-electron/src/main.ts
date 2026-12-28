@@ -51,7 +51,11 @@ import { createProjectsFolder } from './app/api/codex/projectsFolder';
 import { createToolService, type ToolAccess } from './app/api/mcp/toolService';
 import { takeInstanceLock } from './app/instanceLock';
 import { handleOwned } from './app/rendererOwner';
-import type { Incoming } from '@rapid-cmi5/react-editor/pull-rules';
+import type {
+  Incoming,
+  RemoteAction,
+  RemoteTarget,
+} from '@rapid-cmi5/react-editor/pull-rules';
 
 function defaultShell(): string {
   if (process.platform === 'win32') {
@@ -276,6 +280,18 @@ handleOwned(
 );
 
 handleOwned(
+  'fs:getRemoteTarget',
+  async (_e, repoPath: string, action: RemoteAction, branch: string) => {
+    try {
+      return await getFsHandler().getRemoteTarget(repoPath, action, branch);
+    } catch (error) {
+      console.error('Error reading the remote:', error);
+      throw error;
+    }
+  },
+);
+
+handleOwned(
   'fs:fetchIncoming',
   async (
     _e,
@@ -283,6 +299,7 @@ handleOwned(
     branch: string,
     username: string,
     password: string,
+    target: RemoteTarget,
   ) => {
     try {
       return await getFsHandler().fetchIncoming(
@@ -290,6 +307,7 @@ handleOwned(
         branch,
         username,
         password,
+        target,
       );
     } catch (error) {
       console.error('Error fetching repository:', error);
@@ -330,6 +348,15 @@ handleOwned('fs:isInMerge', async (_e, repoPath: string) => {
   }
 });
 
+handleOwned('fs:findUnresolved', async (_e, repoPath: string) => {
+  try {
+    return await getFsHandler().findUnresolved(repoPath);
+  } catch (error) {
+    console.error('Error reading the conflicts of a merge:', error);
+    throw error;
+  }
+});
+
 handleOwned(
   'fs:completeMerge',
   async (
@@ -355,9 +382,20 @@ handleOwned(
 
 handleOwned(
   'fs:pushRepo',
-  async (_e, repoPath: string, username: string, password: string) => {
+  async (
+    _e,
+    repoPath: string,
+    username: string,
+    password: string,
+    target: RemoteTarget,
+  ) => {
     try {
-      return await getFsHandler().pushRepo(repoPath, username, password);
+      return await getFsHandler().pushRepo(
+        repoPath,
+        username,
+        password,
+        target,
+      );
     } catch (error) {
       console.error('Error pushing repository:', error);
       throw error;
@@ -677,16 +715,8 @@ handleOwned(
   },
 );
 
-handleOwned(
-  'fs:gitResolveRef',
-  async (_e, repoPath: string, branch: string) => {
-    try {
-      return await getFsHandler().gitResolveRef(repoPath, branch);
-    } catch (error) {
-      console.error('Error resolving ref:', error);
-      throw error;
-    }
-  },
+handleOwned('fs:gitFacts', (_e, repoPath: string) =>
+  getFsHandler().gitFacts(repoPath),
 );
 
 // File System Operations (continued)

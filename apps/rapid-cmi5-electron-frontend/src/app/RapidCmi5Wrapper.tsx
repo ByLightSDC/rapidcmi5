@@ -1,4 +1,4 @@
-import type { GitUserConfig } from '@rapid-cmi5/cmi5-build-common';
+import type { Credentials, GitUserConfig } from '@rapid-cmi5/cmi5-build-common';
 import {
   backupText,
   RapidCmi5,
@@ -69,20 +69,26 @@ export function RapidCmi5Wrapper() {
 
   /**
    * Keeps the first author that a new or cloned project gets, and no later one.
-   * A name or email that the sign-in filled in is not the author's own choice.
+   * This default outlives the sign-in, so it takes only the fields that the
+   * author typed and not what a sign-in filled in.
    */
-  const handleOverrideGlobalGitConfig = async (config?: GitUserConfig) => {
+  const handleOverrideGlobalGitConfig = async (
+    config?: GitUserConfig,
+    _creds?: Credentials,
+    typedFields: (keyof GitUserConfig)[] = [],
+  ) => {
     // The shown name can come from the sign-in, so the saved one decides.
     const hasSavedAuthor = !!(gitUser.authorName || gitUser.authorEmail);
     if (!config || hasSavedAuthor || reads.gitUser.state !== 'loaded') return;
-    if (
-      config.authorName === signInName ||
-      config.authorEmail === signInEmail
-    ) {
-      return;
-    }
+    const typed = (field: keyof GitUserConfig) =>
+      typedFields.includes(field) ? config[field] : '';
+    const author = {
+      authorName: typed('authorName'),
+      authorEmail: typed('authorEmail'),
+    };
+    if (!author.authorName && !author.authorEmail) return;
     try {
-      await setGitUser(config);
+      await setGitUser(author);
     } catch (error) {
       displayToaster({
         message: `Your project is ready, but its author was not saved for the next one. ${reasonOf(error)}`,

@@ -1,7 +1,8 @@
 import { expect, Page, test } from '@playwright/test';
+import { load } from 'js-yaml';
 import { join } from 'node:path';
 import { chooseInProjectMenu, showTool, toolButton } from '../screens';
-import { askOtherTab, waitingPanel } from './support/project';
+import { askOtherTab, saveFiles, waitingPanel } from './support/project';
 
 async function createProject(page: Page) {
   await page.addInitScript(() => {
@@ -112,9 +113,10 @@ async function saveAndRefresh(page: Page, deny: boolean) {
       const proto = FileSystemDirectoryHandle.prototype;
       const keys = proto.keys;
       proto.keys = function () {
-        if (this.name === 'workshop') {
-          proto.keys = keys;
-          document.documentElement.dataset.denied = 'true';
+        const { dataset } = document.documentElement;
+        // The courses are listed too, so every listing fails until it is allowed.
+        if (this.name === 'workshop' && !dataset.allowed) {
+          dataset.denied = 'true';
           throw new DOMException('Cannot list project', 'NotAllowedError');
         }
         return keys.call(this);
@@ -125,6 +127,8 @@ async function saveAndRefresh(page: Page, deny: boolean) {
   if (deny)
     await expect(page.locator('html')).toHaveAttribute('data-denied', 'true');
   await expect(save).toBeDisabled();
+  // The dialog of the save closes after the tree was read again.
+  await expect(page.getByRole('dialog')).toBeHidden();
   expect(await slideOnDisk(page)).toBe(draft);
   await expect(line).toHaveText(draft);
   return slide;
@@ -165,6 +169,7 @@ test('an author can retry a failed listing', async ({ page }) => {
   if (offered) {
     // A new file distinguishes a fresh listing from the previous tree.
     await page.evaluate(async () => {
+      document.documentElement.dataset.allowed = 'true';
       const root = await navigator.storage.getDirectory();
       const folder = await root.getDirectoryHandle('workshop');
       await folder.getFileHandle('added.txt', { create: true });
@@ -497,6 +502,11 @@ test('a slide save preserves the text saved in Project Files', async ({
   expect(await readFile(page, slidePath)).toContain(draft + 'InDesigner');
 });
 
+const closedNotice = (page: Page) =>
+  page.getByText(
+    'The course "maps" could not be read, so it is closed for now',
+  );
+
 async function saveInvalidCourse(page: Page, withSecondCourse = false) {
   const { tree } = await editFile(page, withSecondCourse);
   const path = 'maps/RC5.yaml';
@@ -511,10 +521,11 @@ async function saveInvalidCourse(page: Page, withSecondCourse = false) {
   await page.keyboard.press('ControlOrMeta+Home');
   await page.keyboard.insertText('[');
   await button(page, 'Save').click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('alert')).toContainText(/file was saved/i);
-  await dialog.getByText('Cancel').click();
-  return { path, original, lines, dialog };
+  await expect(closedNotice(page).first()).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(button(page, 'Save')).toBeDisabled();
+  expect(await readFile(page, path)).toBe('[' + original);
+  return { path, original, lines };
 }
 
 test('Version Control can revert a file that blocked Designer', async ({
@@ -522,7 +533,6 @@ test('Version Control can revert a file that blocked Designer', async ({
 }) => {
   const { path, original } = await saveInvalidCourse(page, true);
   await showTool(page, 'git');
-  await question(page).getByText('Discard').click();
   const row = page.getByRole('row').filter({ hasText: 'maps/RC5.yaml' });
   await expect(row).toContainText(/modified/i);
   await row.getByRole('button', { name: 'Revert' }).click();
@@ -538,15 +548,13 @@ test('the course picker opens another course when the current one cannot be read
 }) => {
   await saveInvalidCourse(page, true);
   await showTool(page, 'design');
-  await question(page).getByText('Discard').click();
-  const alert = page.getByRole('alert').filter({ hasText: 'RC5.yaml' });
-  await expect(alert).toBeVisible();
+  await expect(closedNotice(page).first()).toBeVisible();
+  await expect(visualEditor(page)).toBeHidden();
   const picker = page.getByRole('combobox', { name: 'Course Directory' });
   await expect(picker).toBeVisible();
   await picker.click();
   await page.getByRole('option', { name: 'coast', exact: true }).click();
   await expect(picker).toHaveValue('coast');
-  await expect(alert).toBeHidden();
   await expect(
     page.getByRole('textbox', { name: 'editable markdown' }),
   ).toContainText('Slide');
@@ -555,15 +563,11 @@ test('the course picker opens another course when the current one cannot be read
 test('an unreadable course explains how to resume editing after a file save', async ({
   page,
 }) => {
-  const { path, original, lines, dialog } = await saveInvalidCourse(page);
+  const { path, original, lines } = await saveInvalidCourse(page);
   await showTool(page, 'design');
-  await expect(question(page)).toContainText(
-    /file was saved, but Designer could not read/i,
+  await expect(closedNotice(page).first()).toContainText(
+    /check its files in project files/i,
   );
-  await question(page).getByText('Discard').click();
-  await expect(
-    page.getByRole('alert').filter({ hasText: 'RC5.yaml' }),
-  ).toContainText(/reopen the project/i);
   await expect(button(page, 'Save Files')).toBeHidden();
   await showTool(page, 'files');
   await expect(lines).toContainText('[');
@@ -571,7 +575,6 @@ test('an unreadable course explains how to resume editing after a file save', as
   await page.keyboard.press('ControlOrMeta+Home');
   await page.keyboard.press('Delete');
   await button(page, 'Save').click();
-  await expect(dialog).toBeHidden();
   await expect(button(page, 'Save')).toBeDisabled();
   expect(await readFile(page, path)).toBe(original);
   await showTool(page, 'design');
@@ -649,3 +652,159 @@ for (const action of ['reopening the same file', 'deleting the project']) {
     expect(await readFile(page, slidePath)).toBe('# Slide');
   });
 }
+
+type Emptied = 'slides' | 'blocks';
+type CourseFile = { blocks: { aus: { slides: unknown[] }[] }[] };
+
+const courseFile = 'maps/RC5.yaml';
+const visualEditor = (page: Page) =>
+  page.getByRole('textbox', { name: 'editable markdown' });
+const noSlide = (page: Page) =>
+  page.getByRole('alert').filter({ hasText: 'There is no slide to edit' });
+
+function emptyCourse(yaml: string | null, level: Emptied) {
+  if (!yaml) throw new Error('Missing course file');
+  const course = load(yaml) as CourseFile;
+  if (level === 'slides') course.blocks[0].aus[0].slides = [];
+  else course.blocks = [];
+  // JSON is valid YAML, and one line can be typed without auto indent.
+  return JSON.stringify(course);
+}
+
+const chooseWorkshop = (page: Page) =>
+  page
+    .getByTestId('recent-projects-card')
+    .getByRole('button', { name: /^workshop/ })
+    .click();
+
+async function reopenProject(page: Page) {
+  await page.reload();
+  await chooseWorkshop(page);
+}
+
+/** Writes RC5.yaml as a tool outside the editor does. */
+async function writeCourseFile(page: Page, text: string) {
+  await page.evaluate(async (value) => {
+    let folder = await navigator.storage.getDirectory();
+    for (const name of ['workshop', 'maps'])
+      folder = await folder.getDirectoryHandle(name);
+    const file = await folder.getFileHandle('RC5.yaml');
+    const writer = await file.createWritable();
+    await writer.write(value);
+    await writer.close();
+  }, text);
+}
+
+/** Empties the course by saving RC5.yaml in Project Files. */
+async function emptyInProjectFiles(page: Page, level: Emptied) {
+  await editFile(page);
+  const text = emptyCourse(await readFile(page, courseFile), level);
+  await page.getByRole('tree').getByText('RC5.yaml').click();
+  await question(page).getByText('Discard').click();
+  await expect(page.locator('.view-lines')).toContainText('blocks');
+  await page.locator('.view-lines').click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText(text);
+  // The source editor closes an opening bracket by itself, after the cursor.
+  await page.keyboard.press('Shift+End');
+  await page.keyboard.press('Delete');
+  await button(page, 'Save').click();
+  await expect(button(page, 'Save')).toBeDisabled();
+  await showTool(page, 'design');
+}
+
+/** Empties the course outside the editor, and then opens the project again. */
+async function emptyBeforeReopening(page: Page, level: Emptied) {
+  await createProject(page);
+  await createCourse(page, 'Maps');
+  const text = emptyCourse(await readFile(page, courseFile), level);
+  await writeCourseFile(page, text);
+  await reopenProject(page);
+}
+
+for (const level of ['slides', 'blocks'] as const) {
+  for (const [route, emptyBy] of [
+    ['a save in Project Files', emptyInProjectFiles],
+    ['reopening the project', emptyBeforeReopening],
+  ] as const) {
+    test(`a course with ${level}: [] after ${route} has no text editor`, async ({
+      page,
+    }) => {
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await emptyBy(page, level);
+      await expect(noSlide(page)).toBeVisible();
+      await expect(visualEditor(page)).toBeHidden();
+      await expect(
+        page.getByRole('combobox', { name: 'Course Directory' }),
+      ).toHaveValue('maps');
+      expect(await slideOnDisk(page)).toBe('# Slide');
+      expect(errors).toEqual([]);
+    });
+  }
+}
+
+test('Add Slide gives a lesson without slides a new file to type in', async ({
+  page,
+}) => {
+  await emptyInProjectFiles(page, 'slides');
+  await expect(noSlide(page)).toBeVisible();
+  await button(page, 'add slide').click();
+  await expect(noSlide(page)).toBeHidden();
+  await visualEditor(page).click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type(' Harbour');
+  await button(page, 'Save Files').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('checkbox').uncheck();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  const course = load((await readFile(page, courseFile)) ?? '') as {
+    blocks: { aus: { slides: { filepath: string }[] }[] }[];
+  };
+  const added = course.blocks[0].aus[0].slides.map(({ filepath }) => filepath);
+  expect(added).toHaveLength(1);
+  expect(added[0]).not.toBe(slidePath);
+  expect(await readFile(page, added[0])).toContain('Harbour');
+  expect(await slideOnDisk(page)).toBe('# Slide');
+});
+
+test('the lesson and course pickers leave a lesson without slides', async ({
+  page,
+}) => {
+  await createProject(page);
+  await createCourse(page, 'Coast');
+  await createCourse(page, 'Maps');
+  await page.getByTestId('create-lesson').click();
+  await page.getByTestId('field-auName').fill('Second');
+  await page.getByTestId('submit-button').click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(await saveFiles(page)).toBeHidden();
+  const course = load(
+    (await readFile(page, courseFile)) ?? '',
+  ) as CourseFile & {
+    blocks: { aus: { auName: string }[] }[];
+  };
+  course.blocks[0].aus[0].slides = [];
+  await writeCourseFile(page, JSON.stringify(course));
+  await reopenProject(page);
+  const picker = page.getByRole('combobox', { name: 'Course Directory' });
+  const pick = async (name: string) => {
+    await picker.click();
+    await page.getByRole('option', { name, exact: true }).click();
+    await expect(picker).toHaveValue(name);
+  };
+  await expect(picker).toBeVisible();
+  if ((await picker.inputValue()) !== 'maps') await pick('maps');
+  await expect(noSlide(page)).toBeVisible();
+  await pick('coast');
+  await expect(noSlide(page)).toBeHidden();
+  await expect(visualEditor(page)).toContainText('Slide');
+  await pick('maps');
+  await expect(noSlide(page)).toBeVisible();
+  const second = page.getByRole('treeitem', { name: /^Second/ });
+  await second.getByText('Second', { exact: true }).click();
+  await second.getByText('Slide 1', { exact: true }).click();
+  await expect(noSlide(page)).toBeHidden();
+  await expect(visualEditor(page)).toContainText('Slide');
+});

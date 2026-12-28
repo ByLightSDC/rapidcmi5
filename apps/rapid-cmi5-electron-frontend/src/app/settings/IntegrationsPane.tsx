@@ -7,15 +7,12 @@ import {
   type ChangeEvent,
   type ReactNode,
 } from 'react';
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Checkbox from '@mui/material/Checkbox';
-import CircularProgress from '@mui/material/CircularProgress';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { CircleAlert } from 'lucide-react';
 import type {
   GitUserConfig,
   Problems,
@@ -28,6 +25,7 @@ import {
   type SettingName,
 } from '../contexts/UserConfigContext';
 import { GitAccountDialog, type GitAccountTask } from './GitAccountDialog';
+import { Problem, ReadState } from './ReadState';
 import {
   largestImport,
   readSignInFile,
@@ -148,7 +146,7 @@ function Group({
   children: ReactNode;
 }) {
   const titleId = useId();
-  const { reads, readAgain } = useContext(UserConfigContext);
+  const { reads } = useContext(UserConfigContext);
   const read = setting && reads[setting];
   return (
     <Stack
@@ -174,31 +172,9 @@ function Group({
           </Typography>
         )}
       </Box>
-      {read?.state === 'loading' && (
-        <CircularProgress size={24} aria-label={`Reading ${title}`} />
-      )}
-      {setting && read?.state === 'failed' && (
-        <Stack sx={{ gap: 'var(--rc-row)', alignItems: 'flex-start' }}>
-          <Problem>This could not be read. {reasonOf(read.error)}</Problem>
-          <ButtonMinorUi onClick={() => readAgain(setting)}>
-            Try again
-          </ButtonMinorUi>
-        </Stack>
-      )}
+      {setting && <ReadState setting={setting} title={title} />}
       {(!read || read.state === 'loaded') && children}
     </Stack>
-  );
-}
-
-function Problem({ children }: { children: ReactNode }) {
-  return (
-    <Alert
-      severity="error"
-      icon={<CircleAlert size={20} />}
-      sx={{ width: '100%', overflowWrap: 'anywhere' }}
-    >
-      {children}
-    </Alert>
   );
 }
 
@@ -263,6 +239,7 @@ function GitAccounts({ isDesktop }: { isDesktop: boolean }) {
   const [removing, setRemoving] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const [rowToFocus, setRowToFocus] = useState<number>();
+  const untilClose = isDesktop && !keptAfterRestart;
 
   // The button that was pressed is gone with its row, so the focus goes to the
   // row that took its place, or to Add after the last one.
@@ -308,7 +285,9 @@ function GitAccounts({ isDesktop }: { isDesktop: boolean }) {
       ? [
           {
             origin: null,
-            text: 'A saved token has no server yet. Choose the server it belongs to.',
+            text: keptAfterRestart
+              ? 'A saved token has no server yet. Choose the server it belongs to.'
+              : 'A token of an earlier version stays saved without a server. The server you choose for it is used until the app closes.',
             detail: undefined,
             action: 'Choose server',
             task: { kind: 'bind' } as const,
@@ -317,7 +296,9 @@ function GitAccounts({ isDesktop }: { isDesktop: boolean }) {
       : []),
     ...accounts.map(({ origin, username }) => ({
       origin,
-      text: `A token is saved for ${origin}`,
+      text: untilClose
+        ? `A token is used for ${origin} until the app closes.`
+        : `A token is saved for ${origin}`,
       detail: `User name: ${username}`,
       action: 'Replace',
       task: { kind: 'replace', origin, username } as const,
@@ -402,7 +383,11 @@ function GitAccounts({ isDesktop }: { isDesktop: boolean }) {
         Add Git account
       </ButtonMinorUi>
       <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-        {storageText(isDesktop, keptAfterRestart)} These buttons act at once.
+        {storageText(isDesktop, keptAfterRestart)}
+        {untilClose &&
+          hasUnboundAccount &&
+          ' Only the token without a server stays saved.'}{' '}
+        These buttons act at once.
       </Typography>
       <Typography
         role="status"
@@ -415,11 +400,20 @@ function GitAccounts({ isDesktop }: { isDesktop: boolean }) {
       {task && (
         <GitAccountDialog
           task={task}
-          consent={storageText(isDesktop, keptAfterRestart)}
+          consent={
+            task.kind === 'bind' && !keptAfterRestart
+              ? 'This computer has no secure storage, so this server is used until the app closes. The token stays saved as it is.'
+              : storageText(isDesktop, keptAfterRestart)
+          }
           onClose={() => setTask(undefined)}
           onSaved={(origin) => {
             setTask(undefined);
-            setMessage(`The token is saved for ${origin}.`);
+            const isBound = task.kind === 'bind';
+            setMessage(
+              untilClose
+                ? `The token is used for ${origin} until the app closes.${isBound ? ' It also stays saved without a server.' : ''}`
+                : `The token is saved for ${origin}.`,
+            );
           }}
         />
       )}
@@ -458,11 +452,23 @@ function SignIn({
   const fileRef = useRef<HTMLInputElement>(null);
   const [imported, setImported] = useState('');
   const [importProblem, setImportProblem] = useState('');
+  // The file that was chosen last. An earlier one that is read later, or one
+  // that is read after the author left the section, changes nothing.
+  const latestFile = useRef<File>();
+  useEffect(
+    () => () => {
+      latestFile.current = undefined;
+    },
+    [],
+  );
 
   const importFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const { files } = event.target;
     const file = files?.[0];
     if (!file) return;
+    latestFile.current = file;
+    // The same file can then be chosen again.
+    event.target.value = '';
     setImported('');
     setImportProblem('');
     try {
@@ -470,7 +476,9 @@ function SignIn({
         setImportProblem('The file is too large for sign-in settings.');
         return;
       }
-      const result = readSignInFile(await file.text(), ssoConfig);
+      const text = await file.text();
+      if (latestFile.current !== file) return;
+      const result = readSignInFile(text, ssoConfig);
       if ('problem' in result) {
         setImportProblem(result.problem);
         return;
@@ -489,10 +497,8 @@ function SignIn({
           .join(' '),
       );
     } catch (error) {
+      if (latestFile.current !== file) return;
       setImportProblem(`The file could not be read. ${reasonOf(error)}`);
-    } finally {
-      // The same file can then be chosen again.
-      event.target.value = '';
     }
   };
 

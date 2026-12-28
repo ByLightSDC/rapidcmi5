@@ -1,14 +1,13 @@
 import {
   auth,
   authError,
-  authRefreshError,
   authToken,
   authIdToken,
   isAuthenticated,
-  KeycloakUi,
+  OpenSession,
   setIsLoggingOut,
 } from '@rapid-cmi5/keycloak';
-import { ModalDialog, resetPersistance, useToaster } from '@rapid-cmi5/ui';
+import { resetPersistance, useToaster } from '@rapid-cmi5/ui';
 import {
   createContext,
   ReactNode,
@@ -23,6 +22,7 @@ import {
 import { detectIsElectron } from '../utils/appType';
 import { useDispatch, useSelector } from 'react-redux';
 import { UserConfigContext } from './UserConfigContext';
+import { SignInNoticeBar } from './SignInNoticeBar';
 import type { SSOConfig, TokenResponse } from '@rapid-cmi5/cmi5-build-common';
 
 import {
@@ -301,30 +301,19 @@ export default function Auth(props: AuthProps) {
 
 function WebAuth(props: AuthProps) {
   const { ssoConfig } = useContext(UserConfigContext);
-  const authRefreshErrorSel = useSelector(authRefreshError);
-  const authErrorSel = useSelector(authError);
-  const hasError = !!(authErrorSel.error || authRefreshErrorSel.error);
-  const ssoNotEnabled = !ssoConfig || !ssoConfig.ssoEnabled;
 
-  if (hasError || ssoNotEnabled) {
+  if (!ssoConfig?.ssoEnabled) {
     return props.children;
   }
 
   return (
-    <KeycloakUi
+    <OpenSession
       url={ssoConfig.keycloakUrl}
       realm={ssoConfig.keycloakRealm}
       clientId={ssoConfig.keycloakClientId}
-      scope={ssoConfig.keycloakScope}
-      renderError={(message) => (
-        <ModalDialog
-          dialogProps={{ open: true }}
-          message={message}
-          title="Login Error"
-        />
-      )}
+      renderNotice={(notice) => <SignInNoticeBar {...notice} />}
     >
       {props.children}
-    </KeycloakUi>
+    </OpenSession>
   );
 }

@@ -3,45 +3,28 @@ import type { RepoAccessObject } from '../storage/repository';
 import type { GitFS } from '../storage/fileSystem';
 import { getGitDirectory } from './gitMetadata';
 import { getRepoPath } from './gitOperations';
+import {
+  readRemoteTarget,
+  type RemoteAction,
+  type RemoteTarget,
+} from './pullRules';
 
-/** The addresses that a pull and a push of a project go to. */
-export interface RemoteTargets {
-  pull?: string;
-  push?: string;
-}
+/** Reading where a project goes takes this long at most. */
+export const remoteReadTimeout = 10_000;
 
-/**
- * Reads from the Git settings of a project where a pull and a push of a branch
- * go. Neither names a remote to the Git library. It then pulls from the remote
- * of the branch and always pushes to origin. An address that is not certain is
- * left out.
- */
-export async function readRemoteTargets(
+/** Reads where an action on a branch of a project goes, if it has a remote. */
+export async function findRemoteTarget(
   gitFs: Pick<GitFS, 'isElectron' | 'getFs'>,
   r: RepoAccessObject,
-  branch: string,
-): Promise<RemoteTargets> {
+  action: RemoteAction,
+  branch: string | null | undefined,
+): Promise<RemoteTarget | undefined> {
   const dir = getRepoPath(r);
-  const read = async (path: string): Promise<string | undefined> => {
-    const value: unknown = gitFs.isElectron
-      ? await window.fsApi.getGitConfig(dir, path)
-      : await git.getConfig({
-          fs: gitFs.getFs(),
-          gitdir: getGitDirectory(dir),
-          dir,
-          path,
-        });
-    return typeof value === 'string' && value ? value : undefined;
-  };
-
-  // The library sends every request to the proxy, also the sign-in.
-  if (await read('http.corsProxy')) return {};
-
-  const pullRemote = (await read(`branch.${branch}.remote`)) ?? 'origin';
-  return {
-    pull: await read(`remote.${pullRemote}.url`),
-    push:
-      (await read('remote.origin.pushurl')) ??
-      (await read('remote.origin.url')),
-  };
+  return gitFs.isElectron
+    ? window.fsApi.getRemoteTarget(dir, action, branch ?? '')
+    : readRemoteTarget(
+        { git, fs: gitFs.getFs(), dir, gitdir: getGitDirectory(dir) },
+        action,
+        branch,
+      );
 }

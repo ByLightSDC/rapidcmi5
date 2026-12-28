@@ -21,7 +21,7 @@ import { useRC5Prompts } from '../state/dialogs/useRC5Prompts';
 import { GitContext } from '../state/session/GitContext';
 import { useKeepText } from '../state/session/useKeepText';
 import {
-  courseReadError,
+  courseHiddenMessage,
   currentViewMode,
 } from '../state/store/courseBuilderReducer';
 import { currentRepoAccessObjectSel } from '../state/store/repoManagerReducer';
@@ -33,6 +33,7 @@ import type {
 } from './hostOptions';
 import { useFileStep, useLeaveStep } from './leaveStep';
 import { describeProject } from './projectLocationText';
+import { gitIndicator } from './Rail';
 import { WorkspaceFrame } from './WorkspaceFrame';
 import type { PanelTool } from './workspaceTools';
 
@@ -89,18 +90,23 @@ export function ProjectWorkspace({
   const askFile = useFileStep();
   const { promptDeleteRepo, promptGitConfig } = useRC5Prompts();
   const { copyText, downloadText } = useKeepText();
-  const { editorRevision } = useContext(RC5Context);
+  const { editorRevision, lessonSlides } = useContext(RC5Context);
   const {
+    currentCourse,
     currentRepo,
     storageEnd,
     folderTrouble,
     folderAccess,
     restoreAccess,
     isRepoConnectedToRemote,
+    noPushConfirmed,
     unpushedCommits,
   } = useContext(GitContext);
   const repo = useSelector(currentRepoAccessObjectSel);
-  const readError = useSelector(courseReadError);
+  const hiddenMessage = useSelector(courseHiddenMessage);
+  // Text typed without a slide would have no file to go to.
+  const hasNoSlide =
+    !!currentCourse && !hiddenMessage && lessonSlides.length === 0;
   const name = currentRepo ?? '';
   const destination = useDestination(name);
 
@@ -114,13 +120,16 @@ export function ProjectWorkspace({
   }
 
   const panels: Record<PanelTool, JSX.Element> = {
-    outline: <LessonDrawer pickerOnly={!!readError} />,
+    outline: <LessonDrawer />,
     files: <FileDrawer />,
     'source-control': <GitDrawer />,
   };
   const editors: Record<PanelTool, JSX.Element> = {
-    outline: readError ? (
-      <Alert severity="error">{readError}</Alert>
+    outline: hasNoSlide ? (
+      <Alert severity="info">
+        There is no slide to edit. Add a slide, choose one in another lesson or
+        course, or check RC5.yaml in Project Files.
+      </Alert>
     ) : (
       // Only the visual editor uses the assets of the open lesson.
       <CurrentLessonAssetsContextProvider>
@@ -177,11 +186,11 @@ export function ProjectWorkspace({
               }
             },
           }}
-          git={
-            isRepoConnectedToRemote
-              ? { kind: 'connected', unpushed: unpushedCommits }
-              : { kind: 'no-remote' }
-          }
+          git={gitIndicator({
+            isRepoConnectedToRemote,
+            noPushConfirmed,
+            unpushedCommits,
+          })}
           activeTool={activeTool}
           panelOpen={panelOpen}
           onShowTool={(tool) => {

@@ -27,19 +27,25 @@ const typed = 'Typed before signing out';
 let electronApp: ElectronApplication | undefined;
 
 /**
- * Signs a made up author in once. A later sign-in ends as if it was closed.
- * When the case renews it, the app asks for a new token a few seconds after it
- * got the last one, and waits until the case answers.
+ * How a later sign-in ends. It is cancelled as if its window was closed, or it
+ * works. With a renewal the app instead asks for a new token a few seconds after
+ * it got the last one, and waits until the case answers.
+ */
+type LaterSignIn = 'cancelled' | 'works' | 'renewal';
+
+/**
+ * Signs a made up author in once. When a later sign-in works, the service also
+ * takes until the case answers to end the session at a sign-out.
  */
 async function stubSignIn(
   app: ElectronApplication,
-  renews: boolean,
+  later: LaterSignIn,
 ): Promise<void> {
-  await app.evaluate(({ ipcMain }, renews) => {
+  await app.evaluate(({ ipcMain }, later) => {
     const encode = (part: object) =>
       Buffer.from(JSON.stringify(part)).toString('base64');
     // The app renews a token one minute before it ends.
-    const lifetime = renews ? 63 : 3600;
+    const lifetime = later === 'renewal' ? 63 : 3600;
     const newToken = () =>
       [
         encode({ alg: 'none' }),
@@ -51,7 +57,7 @@ async function stubSignIn(
         '',
       ].join('.');
     let signedInBefore = false;
-    let renewals = 0;
+    let laterSignIns = 0;
 
     for (const channel of [
       'getSSOConfig',
@@ -65,24 +71,35 @@ async function stubSignIn(
       ssoEnabled: true,
     }));
     ipcMain.handle('userSettingsApi:loginSSO', () => {
-      if (signedInBefore) return null;
+      if (signedInBefore) {
+        laterSignIns += 1;
+        process.env['TEST_LATER_SIGN_INS'] = String(laterSignIns);
+        if (later !== 'works') return null;
+      }
       signedInBefore = true;
       return { access_token: newToken() };
     });
     ipcMain.handle('userSettingsApi:renewSSO', () => {
-      renewals += 1;
-      process.env['TEST_RENEWALS'] = String(renewals);
+      laterSignIns += 1;
+      process.env['TEST_LATER_SIGN_INS'] = String(laterSignIns);
       return new Promise((resolve) => {
         ipcMain.once('test:renew', () => resolve({ access_token: newToken() }));
       });
     });
-    ipcMain.handle('userSettingsApi:logoutSSO', () => undefined);
-  }, renews);
+    ipcMain.handle('userSettingsApi:logoutSSO', () => {
+      if (later !== 'works') return undefined;
+      return new Promise<void>((resolve) => {
+        ipcMain.once('test:signed-out', () => resolve());
+      });
+    });
+  }, later);
 }
 
-/** Counts how often the app has asked for a new token. */
-async function renewals(): Promise<number> {
-  const count = await electronApp?.evaluate(() => process.env['TEST_RENEWALS']);
+/** Counts how often the app has signed in again or asked for a new token. */
+async function laterSignIns(): Promise<number> {
+  const count = await electronApp?.evaluate(
+    () => process.env['TEST_LATER_SIGN_INS'],
+  );
   return Number(count ?? 0);
 }
 
@@ -110,8 +127,19 @@ async function expectSignInButton(
   await expect(settings).toBeHidden();
 }
 
-/** Opens the app with an author signed in and an edit that is not saved. */
-async function openWithUnsavedEdit({ renews = false } = {}): Promise<Page> {
+/** Signs in or out in Integrations, then closes Settings. */
+async function pressSignInButton(
+  window: Page,
+  name: 'Sign in' | 'Sign out',
+): Promise<void> {
+  const settings = await openSettingsSection(window, 'Integrations');
+  await settings.getByRole('button', { name, exact: true }).click();
+  await settings.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(settings).toBeHidden();
+}
+
+/** Opens the app with an author signed in. */
+async function openSignedIn(later: LaterSignIn = 'cancelled'): Promise<Page> {
   electronApp = await electron.launch({
     // The profile is thrown away, so the settings of this computer stay as they are.
     args: [
@@ -121,12 +149,17 @@ async function openWithUnsavedEdit({ renews = false } = {}): Promise<Page> {
     env: electronTestEnv(),
   });
   const window = await electronApp.firstWindow();
-  await stubSignIn(electronApp, renews);
+  await stubSignIn(electronApp, later);
   // The app asks for the session when it loads, so it loads again with the stub.
   await window.reload();
   // Settings offers Sign out once the author is signed in.
   await expectSignInButton(window, 'Sign out');
+  return window;
+}
 
+/** Opens the app with an author signed in and an edit that is not saved. */
+async function openWithUnsavedEdit(later?: LaterSignIn): Promise<Page> {
+  const window = await openSignedIn(later);
   await createRepo(window, 'e2e-sign-out', 'main', 'test', 'test@example.com');
   await selectFirstTreeNodeInDesigner(window);
   const saveButton = window.getByRole('button', {
@@ -163,45 +196,209 @@ test('cancelling Clear Data while signed in keeps an unsaved edit', async () => 
   expect(await slideEditor(window).allInnerTexts()).toEqual(before);
 });
 
+/** Reads a file of the project from the disk. */
+function readProjectFile(path: string): Promise<string> {
+  const files = 'profile/RapidCMI5Test/localFileSystem/e2e-sign-out';
+  return readFile(test.info().outputPath(`${files}/${path}`), 'utf8');
+}
+
 /** Saves the open course and reads the slide from the disk. */
 async function saveAndReadSlide(window: Page): Promise<string> {
   await openSaveModal(window);
   await uncheckAutoCommit(window);
   await clickModalButton(window, 'Save');
   await waitForModalToClose(window);
-  const lesson = 'e2e-sign-out/introduction/introduction';
-  return readFile(
-    test
-      .info()
-      .outputPath(`profile/RapidCMI5Test/localFileSystem/${lesson}/slide-1.md`),
-    'utf8',
-  );
+  return readProjectFile('introduction/introduction/slide-1.md');
 }
+
+/** Opens the form of a new project and gives the author that it proposes. */
+async function proposedAuthor(window: Page): Promise<string> {
+  await window.getByTestId('create-repo-button').click();
+  const form = window.getByRole('dialog');
+  await form.getByTestId('view-expand').click();
+  const author = await form.getByTestId('field-authorName').inputValue();
+  await cancelQuestion(window);
+  return author;
+}
+
+test('a new project does not propose the author who signed out', async () => {
+  const window = await openSignedIn();
+  expect(await proposedAuthor(window)).toBe('test author');
+
+  await pressSignInButton(window, 'Sign out');
+  await expectSignInButton(window, 'Sign in');
+
+  expect(await proposedAuthor(window)).toBe('');
+});
+
+test('Sign out signs nobody in again until Sign in is chosen', async () => {
+  const window = await openSignedIn('works');
+
+  await pressSignInButton(window, 'Sign out');
+  await expectSignInButton(window, 'Sign in');
+  expect(await proposedAuthor(window)).toBe('');
+  await electronApp?.evaluate(({ ipcMain }) => {
+    ipcMain.emit('test:signed-out');
+  });
+  expect(await proposedAuthor(window)).toBe('');
+  expect(await laterSignIns()).toBe(0);
+
+  await pressSignInButton(window, 'Sign in');
+  await expectSignInButton(window, 'Sign out');
+  expect(await proposedAuthor(window)).toBe('test author');
+});
+
+/**
+ * Makes up the sign-in service for the real main process. It signs a person in
+ * without a question, and ends no session until the case lets it.
+ */
+async function stubService(app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ ipcMain, session }) => {
+    const service = 'https://sign-in.example.com';
+    const issuer = `${service}/realms/example`;
+    const encode = (part: object) =>
+      Buffer.from(JSON.stringify(part)).toString('base64url');
+    const answers: Record<string, () => object | Promise<object>> = {
+      '/.well-known/openid-configuration': () => ({
+        issuer,
+        authorization_endpoint: `${issuer}/auth`,
+        token_endpoint: `${issuer}/token`,
+        revocation_endpoint: `${issuer}/revoke`,
+      }),
+      '/token': () => ({
+        access_token: [
+          encode({ alg: 'none' }),
+          encode({
+            name: 'Test Author',
+            exp: Math.floor(Date.now() / 1000) + 3600,
+          }),
+          '',
+        ].join('.'),
+        refresh_token: 'made-up',
+        token_type: 'bearer',
+        expires_in: 3600,
+      }),
+      '/revoke': () =>
+        new Promise((resolve) => {
+          process.env['TEST_REVOCATION'] = 'waits';
+          ipcMain.once('test:signed-out', () => resolve({}));
+        }),
+    };
+    globalThis.fetch = async (input) => {
+      const url = input instanceof Request ? input.url : String(input);
+      const answer = answers[url.replace(issuer, '')];
+      if (!answer) throw new Error(`Unexpected request to ${url}`);
+      return Response.json(await answer());
+    };
+    // The sign-in page leads straight back, as for a person it still knows.
+    session.defaultSession.webRequest.onBeforeRequest(
+      { urls: [`${service}/*`] },
+      ({ url }, answer) => {
+        const asked = new URL(url).searchParams;
+        const count = Number(process.env['TEST_SIGN_IN_PAGES'] ?? 0);
+        process.env['TEST_SIGN_IN_PAGES'] = String(count + 1);
+        answer({
+          redirectURL: `${asked.get('redirect_uri')}?code=made-up&state=${asked.get('state')}`,
+        });
+      },
+    );
+  });
+}
+
+const readMain = (name: string) =>
+  electronApp?.evaluate((_electron, name) => process.env[name], name);
+
+/** Closes the editor window and opens it again while the app keeps running. */
+async function reopenWindow(window: Page): Promise<Page> {
+  if (!electronApp) throw new Error('The app is not running.');
+  // Only macOS keeps the app open without a window, so another one stays here.
+  await electronApp.evaluate(({ BrowserWindow }) => {
+    new BrowserWindow({ show: false });
+  });
+  await window.close();
+  const opened = electronApp.waitForEvent('window', (page) =>
+    page.url().startsWith('http://localhost'),
+  );
+  await electronApp.evaluate(({ app }) => {
+    app.emit('activate');
+  });
+  return opened;
+}
+
+test('a sign-out lasts when the window is closed and opened again', async () => {
+  // The case loads the whole app three times.
+  test.slow();
+  electronApp = await electron.launch({
+    args: [
+      `--user-data-dir=${test.info().outputPath('profile')}`,
+      ...electronTestArgs(),
+    ],
+    env: electronTestEnv(),
+  });
+  const first = await electronApp.firstWindow();
+  await stubService(electronApp);
+  await first.evaluate(() =>
+    window.userSettingsApi.setSSOConfig({
+      ssoEnabled: true,
+      keycloakUrl: 'https://sign-in.example.com/',
+      keycloakRealm: 'example',
+      keycloakClientId: 'example',
+      keycloakScope: 'openid',
+      redirectUrl: 'https://app.example.com/callback',
+      rangeRestApiUrl: 'https://range.example.com',
+      quizBankApiUrl: '',
+    }),
+  );
+  await first.reload();
+  await expectSignInButton(first, 'Sign out');
+  expect(await readMain('TEST_SIGN_IN_PAGES')).toBe('1');
+
+  await pressSignInButton(first, 'Sign out');
+  await expect.poll(() => readMain('TEST_REVOCATION')).toBe('waits');
+  const second = await reopenWindow(first);
+  // A new window loads the whole app before it shows the start screen.
+  await expect(second.getByTestId('create-repo-button')).toBeVisible({
+    timeout: 30_000,
+  });
+  expect(await proposedAuthor(second)).toBe('');
+  expect(await readMain('TEST_SIGN_IN_PAGES')).toBe('1');
+  await expectSignInButton(second, 'Sign in');
+  await electronApp.evaluate(({ ipcMain }) => {
+    ipcMain.emit('test:signed-out');
+  });
+  expect(await proposedAuthor(second)).toBe('');
+  expect(await readMain('TEST_SIGN_IN_PAGES')).toBe('1');
+
+  await pressSignInButton(second, 'Sign in');
+  await expectSignInButton(second, 'Sign out');
+  expect(await proposedAuthor(second)).toBe('test author');
+});
 
 test('signing out keeps an unsaved edit, which can then be saved', async () => {
   const window = await openWithUnsavedEdit();
   const before = await slideEditor(window).allInnerTexts();
   expect(before).toHaveLength(1);
 
-  const settings = await openSettingsSection(window, 'Integrations');
-  await settings.getByRole('button', { name: 'Sign out' }).click();
-  await settings.getByRole('button', { name: 'Done', exact: true }).click();
-  await expect(settings).toBeHidden();
+  await pressSignInButton(window, 'Sign out');
   await expectSignInButton(window, 'Sign in');
 
   expect(await slideEditor(window).allInnerTexts()).toEqual(before);
   expect(await saveAndReadSlide(window)).toContain(typed);
+  // The author that was typed for this project stays in its own settings.
+  expect(await readProjectFile('.git/config')).toContain(
+    'email = test@example.com',
+  );
 });
 
 test('a renewed sign-in keeps an unsaved edit', async () => {
-  const window = await openWithUnsavedEdit({ renews: true });
+  const window = await openWithUnsavedEdit('renewal');
   const before = await slideEditor(window).allInnerTexts();
   expect(before).toHaveLength(1);
 
   // The app asks for the next token only after it has taken over this one.
-  await expect.poll(renewals).toBe(1);
+  await expect.poll(laterSignIns).toBe(1);
   await answerRenewal();
-  await expect.poll(renewals).toBe(2);
+  await expect.poll(laterSignIns).toBe(2);
 
   await expectSignInButton(window, 'Sign out');
   expect(await slideEditor(window).allInnerTexts()).toEqual(before);

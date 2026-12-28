@@ -22,8 +22,8 @@ import {
 } from '../state/dialogs/constants';
 import { GitContext } from '../state/session/GitContext';
 import courseBuilder, {
-  blockUnreadCourse,
   changeViewMode,
+  closeCourse,
   updateDirtyDisplay,
 } from '../state/store/courseBuilderReducer';
 import repoManager, {
@@ -47,9 +47,7 @@ jest.mock('react-resizable-panels', () =>
 // The tools and editors have specs of their own. This one is about the frame
 // around them, so each of them is a short text here.
 jest.mock('../design-tools/rapidcmi5_mdx/drawers/LessonDrawer', () => ({
-  LessonDrawer: ({ pickerOnly }: { pickerOnly: boolean }) => (
-    <p>{pickerOnly ? 'Course picker' : 'Lessons'}</p>
-  ),
+  LessonDrawer: () => <p>Lessons</p>,
 }));
 jest.mock('../design-tools/rapidcmi5_mdx/drawers/FileDrawer', () => ({
   FileDrawer: () => <p>File tree</p>,
@@ -129,6 +127,7 @@ function Session({
   );
 }
 
+const course = { basePath: 'maps' };
 const browserRepo = { repoName: 'network', fileSystemType: fsType.inBrowser };
 
 /** Mounts the app and opens the project, which always shows the outline first. */
@@ -236,18 +235,27 @@ describe('the tools of the frame', () => {
     ).toBeInTheDocument();
   });
 
-  it('offer another course when the open one cannot be read', async () => {
-    open();
-    act(() => {
-      store.dispatch(blockUnreadCourse('The course file has an error.'));
-    });
+  it('show no text editor for a course without a slide', async () => {
+    open({ git: { currentCourse: course }, slides: { lessonSlides: [] } });
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The course file has an error.',
+      'There is no slide to edit.',
     );
-    expect(screen.getByText('Course picker')).toBeInTheDocument();
+    expect(screen.queryByText('Slide')).toBeNull();
+    expect(screen.getByText('Lessons')).toBeInTheDocument();
     await press(control('Project Files'));
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByText('File text')).toBeInTheDocument();
+  });
+
+  it('leave it to the editor to say why a course is closed', () => {
+    open({ git: { currentCourse: course }, slides: { lessonSlides: [] } });
+    act(() => {
+      store.dispatch(closeCourse('The course file has an error.'));
+    });
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('Slide')).toBeInTheDocument();
   });
 });
 
@@ -470,11 +478,19 @@ describe('the notices above the frame', () => {
   });
 });
 
-it('shows how many commits are not pushed, or that there is no remote', () => {
-  const update = open({ git: { unpushedCommits: 3 } });
-  expect(control(/^Source Control/)).toHaveAccessibleName(/3/);
-  update({ git: { isRepoConnectedToRemote: false, unpushedCommits: 0 } });
-  expect(control(/^Source Control/)).not.toHaveAccessibleName(/3/);
+it.each<[string, Git]>([
+  ['Source Control, 3 commits not pushed', { unpushedCommits: 3 }],
+  ['Source Control', { unpushedCommits: 0 }],
+  ['Source Control, no remote', { isRepoConnectedToRemote: false }],
+  [
+    'Source Control, no push confirmed yet',
+    { noPushConfirmed: true, unpushedCommits: null },
+  ],
+  ['Source Control, status unavailable', { unpushedCommits: null }],
+  ['Source Control, status unavailable', { isRepoConnectedToRemote: null }],
+])('names the tool "%s" for %j', (name, git) => {
+  open({ git });
+  expect(control(/^Source Control/)).toHaveAccessibleName(name);
 });
 
 it('works in the compact bar for a host that says nothing about itself', async () => {

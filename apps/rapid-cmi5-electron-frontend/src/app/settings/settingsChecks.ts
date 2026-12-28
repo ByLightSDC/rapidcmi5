@@ -1,11 +1,8 @@
 import {
   checkSignInSettings,
-  type GitUserConfig,
   type Problems,
   type SSOConfig,
 } from '@rapid-cmi5/cmi5-build-common';
-
-export const emptyAuthor: GitUserConfig = { authorName: '', authorEmail: '' };
 
 export const emptySignIn: SSOConfig = {
   ssoEnabled: false,

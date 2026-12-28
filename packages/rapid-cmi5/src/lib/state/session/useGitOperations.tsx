@@ -1,10 +1,12 @@
 // hooks/useGitOperations.ts
 import { useCallback, useState } from 'react';
 import { pullFailure } from '../../services/git/pullMessages';
+import type { RemoteTarget } from '../../services/git/pullRules';
 import {
   gitErrorMessage,
   RemoteChangeError,
 } from '../../services/git/gitErrors';
+import type { runPull } from '../../services/course/exclusiveSave';
 import type { ModifiedFile } from '../../services/git/types';
 import {
   CreateCloneType,
@@ -17,7 +19,6 @@ import { useDispatch, useSelector } from 'react-redux';
 import {
   addRepo,
   fsType,
-  recalculateFileTree,
   removeRepo,
   RepoAccessObject,
   RepoState,
@@ -174,9 +175,15 @@ export const useGitOperations = (
     return await gitOperator.gitStashPop(r);
   };
 
-  const pushRepo = async (req: PushType) => {
+  const pushRepo = async (req: PushType, target: RemoteTarget) => {
     const r: RepoAccessObject = getRepoAccess(repoAccessObject);
-    await gitOperator.gitPush(r, req.repoUsername, req.repoPassword, req.force);
+    return gitOperator.gitPush(
+      r,
+      req.repoUsername,
+      req.repoPassword,
+      req.force,
+      target,
+    );
   };
 
   const setConfig = async (r: RepoAccessObject, req: GitConfigType) => {
@@ -229,7 +236,12 @@ export const useGitOperations = (
     await gitOperator.resetBranch(r, currentBranch, commitHash);
   };
 
-  const pullRepo = async (req: PullType) => {
+  const pullRepo = async (
+    req: PullType,
+    target: RemoteTarget,
+    replaceFiles: typeof runPull,
+    onFetched: (commit: string) => void,
+  ) => {
     if (!currentBranch) return;
     const r: RepoAccessObject = getRepoAccess(repoAccessObject);
     debugLog('pulling repo', r.repoName);
@@ -241,16 +253,16 @@ export const useGitOperations = (
         req.repoUsername,
         req.repoPassword,
         req.allowConflicts,
+        target,
+        replaceFiles,
+        onFetched,
       );
       const failure = pullFailure(outcome, fsInstance.isElectron);
       if (failure) throw new Error(failure);
-      // Need to show the new files created or deleted from the pull
     } catch (error) {
       debugLog('Failed to pull repo', r.repoName);
       const errorMessage = gitErrorMessage(error, pullFailMessage);
       throw Error(errorMessage);
-    } finally {
-      void dispatch(recalculateFileTree(r));
     }
   };
 

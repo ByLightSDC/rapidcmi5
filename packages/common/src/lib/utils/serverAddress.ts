@@ -75,3 +75,13 @@ export function serverOf(text: string): string | undefined {
   const read = readServerAddress(text);
   return 'url' in read ? read.url.origin : undefined;
 }
+
+/**
+ * Returns the origin of the remote of a project. Its address may name a user,
+ * as some Git hosts write it, because that does not change where a request
+ * goes. An address with a password has no server here.
+ */
+export function serverOfRemote(text: string): string | undefined {
+  const user = /^(https?:\/\/)(?:(?!%3a)[^\s:/\\@?#])+@/i;
+  return serverOf(text.trim().replace(user, '$1'));
+}

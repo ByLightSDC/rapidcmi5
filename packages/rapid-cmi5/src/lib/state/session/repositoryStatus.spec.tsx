@@ -1,5 +1,5 @@
 import { useContext } from 'react';
-import { act, render } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
 import { commonAppReducer } from '@rapid-cmi5/ui';
 import { createFsFromVolume, Volume } from 'memfs';
@@ -60,6 +60,8 @@ const run = async (work: () => unknown) => {
   });
 };
 
+// Opening a project rebuilds the tree once more, which empties it for a moment.
+// A case that can run beside that rebuild waits for the tree before it looks.
 const treePaths = () =>
   store
     .getState()
@@ -208,7 +210,7 @@ describe('renaming in the file tree', () => {
 
     await expect(run(remove)).rejects.toThrow('notes.txt could not be deleted');
     expect(volume.existsSync(`${disk}notes.txt`)).toBe(true);
-    expect(treePaths()).toContain('notes.txt');
+    await waitFor(() => expect(treePaths()).toContain('notes.txt'));
   });
 
   it('reports a folder that cannot be deleted', async () => {
@@ -224,7 +226,9 @@ describe('renaming in the file tree', () => {
       git.handleRenameFile('media/images/logo.svg', 'brand.svg', false),
     );
 
-    expect(treePaths()).toContain('media/images/brand.svg');
+    await waitFor(() =>
+      expect(treePaths()).toContain('media/images/brand.svg'),
+    );
     expect(git.modifiedFiles).toEqual(
       expect.arrayContaining([
         { name: 'media/images/brand.svg', status: 'untracked' },
@@ -349,7 +353,7 @@ describe('renaming to another case only', () => {
       expect(entries()).toContain(newName);
       expect(entries()).not.toContain(path);
       expect(String(volume.readFileSync(disk + moved))).toBe(before);
-      expect(treePaths()).toContain(moved);
+      await waitFor(() => expect(treePaths()).toContain(moved));
     },
   );
 
@@ -511,7 +515,7 @@ describe('renaming to another case only', () => {
       ).rejects.toThrow('Git folder lost');
 
       expect(entries()).toContain('Notes.txt');
-      expect(treePaths()).toContain('Notes.txt');
+      await waitFor(() => expect(treePaths()).toContain('Notes.txt'));
     });
   });
 
@@ -578,8 +582,13 @@ describe('renaming to another case only', () => {
 });
 
 describe('a project of which the git status cannot be read', () => {
+  const index = `${disk}.rapid-git/index`;
+  const breakIndex = () => volume.writeFileSync(index, 'this is not an index');
+  let goodIndex: ReturnType<typeof volume.readFileSync>;
+
   beforeEach(() => {
-    volume.writeFileSync(`${disk}.rapid-git/index`, 'this is not an index');
+    goodIndex = volume.readFileSync(index);
+    breakIndex();
     // The editor reads the status of files that changed after the last commit.
     const later = Date.now() / 1000 + 60;
     volume.utimesSync(`${disk}notes.txt`, later, later);
@@ -625,8 +634,11 @@ describe('a project of which the git status cannot be read', () => {
   });
 
   it('says that a renamed course is renamed but not staged', async () => {
+    // A course opens only when the index tells that it has no conflicts.
+    volume.writeFileSync(index, goodIndex);
     await run(() => git.openLocalRepo());
     await run(() => git.handleLoadCourse('course'));
+    breakIndex();
     await expect(run(() => git.handleRenameCourse('Renamed'))).rejects.toThrow(
       'The course was renamed',
     );

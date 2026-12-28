@@ -33,6 +33,7 @@ import { basename } from 'path-browserify';
 import { GitContext } from '../../../../state/session/GitContext';
 import { errorMessage } from '../../../../services/git/gitErrors';
 import { useAccountOfProject } from '../../../../services/git/savedAccounts';
+import { SignInLookupDialog } from '../../../../app/SignInLookupDialog';
 import { slugifyPath } from '../../../../services/course/useCourseOperationsUtils';
 import CreateCourseForm from '../courses/CreateCourseForm';
 import CreateLessonForm from '../courses/CreateLessonForm';
@@ -67,7 +68,7 @@ export function SelectGitDialogs() {
   const {
     currentCourse,
     currentGitConfig,
-    getRemoteTargets,
+    getRemoteTarget,
     handleGitCommitReset,
   } = useContext(GitContext);
   const { userAuth: currentAuth } = useRapidCmi5Opts();
@@ -80,7 +81,7 @@ export function SelectGitDialogs() {
   const savedAccount = useAccountOfProject(
     remoteAction,
     currentAuth?.gitAccounts,
-    getRemoteTargets,
+    getRemoteTarget,
   );
   const { session } = useRangeClient();
 
@@ -264,6 +265,12 @@ export function SelectGitDialogs() {
           </Alert>
         </Box>
       </ModalDialog>
+      {remoteAction && !savedAccount.ready && (
+        <SignInLookupDialog
+          title={modalObj.meta?.title}
+          onCancel={handleCloseModal}
+        />
+      )}
       {/* prompt pull */}
       {modalObj.type === gitPullModalId && savedAccount.ready && (
         <PullForm
@@ -273,6 +280,7 @@ export function SelectGitDialogs() {
             branch: currentBranch || '',
             allowConflicts: false,
           }}
+          destination={savedAccount.destination}
           modalObj={modalObj}
           handleCloseModal={handleCloseModal}
           handleModalAction={handleModalResponse}
@@ -315,6 +323,7 @@ export function SelectGitDialogs() {
             branch: currentBranch || '',
             force: false,
           }}
+          destination={savedAccount.destination}
           modalObj={modalObj}
           handleCloseModal={handleCloseModal}
           handleModalAction={handleModalResponse}

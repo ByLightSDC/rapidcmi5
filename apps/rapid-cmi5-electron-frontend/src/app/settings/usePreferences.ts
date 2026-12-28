@@ -164,6 +164,8 @@ export function usePreferences(open: boolean) {
     signIn,
     changeSignIn: (change: Partial<SSOConfig>) => {
       setSignInDraft((before) => ({ ...before, ...change }));
+      // The author confirms only what the review shows.
+      setReview(undefined);
       // Which fields may be empty depends on the switch.
       forget(
         'ssoEnabled' in change
@@ -178,6 +180,8 @@ export function usePreferences(open: boolean) {
     // While a choice is written it is still open whether it will be kept, so Apply
     // stays where it is and keeps the focus.
     changed: saving || themeChanged || authorChanged || signInChanged,
+    /** Whether text that the author entered is not saved yet. */
+    textChanged: authorChanged || signInChanged,
     /** Whether the theme on screen is not the chosen one, after a failed save. */
     themeFailed: attempted !== undefined && !saving,
     outcome,

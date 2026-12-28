@@ -32,7 +32,7 @@ import {
   MessageType,
   ViewModeEnum,
 } from '../../../state/dialogs/CourseBuilderTypes';
-import { courseNotReadMessage } from '../../../state/session/constants';
+import { discardNotReadMessage } from '../../../services/course/messages';
 import {
   GitContext,
   GitContextProvider,
@@ -492,9 +492,17 @@ describe('a slide with invalid frontmatter', () => {
     await waitFor(() =>
       expect(modal().meta?.title).toBe('Cannot Discard Changes'),
     );
-    expect(screen.getByText(courseNotReadMessage)).toBeTruthy();
+    expect(screen.getByText(discardNotReadMessage)).toBeTruthy();
     expect(markdown).toBe(invalid);
     expect(editor().dirtyDisplay).toBeGreaterThan(0);
+
+    // The author can still go on, by discarding again as the message says.
+    await clickText('Discard all unsaved course changes');
+    await waitFor(() => expect(modal().type).toBe(''));
+    expect(editor()).toMatchObject({
+      dirtyDisplay: 0,
+      courseSource: { basePath: 'beta' },
+    });
   });
 
   it('does not offer to discard the course for rejected source text', async () => {

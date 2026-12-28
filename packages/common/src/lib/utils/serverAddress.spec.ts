@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { isAllowedServer, readServerAddress, serverOf } from './serverAddress';
+import {
+  isAllowedServer,
+  readServerAddress,
+  serverOf,
+  serverOfRemote,
+} from './serverAddress';
 
 /** Stands for a user name or a password. No host or message holds this text. */
 const marker = 'zz-marker';
@@ -126,6 +131,35 @@ describe('readServerAddress', () => {
     const read = readServerAddress(text);
     expect(read).toEqual({ problem: expect.stringMatching(problem) });
     expect(JSON.stringify(read)).not.toContain(marker);
+  });
+});
+
+describe('serverOfRemote', () => {
+  it.each([
+    ['https://git.example.com/a.git', 'https://git.example.com'],
+    ['https://ann@git.example.com/a.git', 'https://git.example.com'],
+    [' HTTPS://ann@Git.example.com:8443/a ', 'https://git.example.com:8443'],
+    ['https://ann%40example.com@git.example.com/a', 'https://git.example.com'],
+    ['https://ann@git.example.com/@team/a', 'https://git.example.com'],
+    ['http://ann@localhost:3000/a', 'http://localhost:3000'],
+  ])('names the server of %s', (text, origin) => {
+    expect(serverOfRemote(text)).toBe(origin);
+  });
+
+  it.each([
+    ['a password', `https://ann:${marker}@git.example.com/a.git`],
+    ['an empty password', 'https://ann:@git.example.com/a.git'],
+    ['a password alone', `https://:${marker}@git.example.com/a.git`],
+    ['an encoded colon', `https://ann%3A${marker}@git.example.com/a.git`],
+    ['a slash before the "@"', `https://ann/${marker}@git.example.com/a.git`],
+    ['a backslash before the "@"', 'https://ann\\b@git.example.com/a.git'],
+    ['a second "@"', `https://ann@${marker}@git.example.com/a.git`],
+    ['an empty user', 'https://@git.example.com/a.git'],
+    ['http', 'http://ann@git.example.com/a.git'],
+    ['another scheme', 'ssh://ann@git.example.com/a.git'],
+    ['no scheme', 'git@git.example.com:a/b.git'],
+  ])('names none for an address with %s', (_label, text) => {
+    expect(serverOfRemote(text)).toBeUndefined();
   });
 });
 

@@ -15,7 +15,10 @@ import { RC5Context } from '../state/course/RC5Context';
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { Alert, Box, TextField, Typography } from '@mui/material';
 import { GitContext } from '../state/session/GitContext';
-import { AuthorError } from '../services/course/authorError';
+import {
+  AuthorError,
+  SavedCourseHiddenError,
+} from '../services/course/authorError';
 import { useAccountOfProject } from '../services/git/savedAccounts';
 import { useRapidCmi5Opts } from '../state/session/RapidCmi5OptsContext';
 
@@ -25,6 +28,7 @@ import { updateDirtyDisplay } from '../state/store/courseBuilderReducer';
 import SaveCourseForm from '../design-tools/course-builder/modals/courses/SaveCourseForm';
 import { SuperSaveFormType } from '../state/dialogs/CourseBuilderApiTypes';
 import SelectGitDialogs from '../design-tools/course-builder/modals/git/SelectGitDialogs';
+import { SignInLookupDialog } from './SignInLookupDialog';
 
 export default function RC5Modals() {
   const modalObj = useSelector(modal);
@@ -36,7 +40,7 @@ export default function RC5Modals() {
   const {
     currentGitConfig,
     deletingCourse,
-    getRemoteTargets,
+    getRemoteTarget,
     handleDeleteCourse,
     handleDeleteCurrentRepo,
   } = useContext(GitContext);
@@ -44,10 +48,14 @@ export default function RC5Modals() {
   const isSaveOpen =
     modalObj.type === saveCourseFileModalId ||
     modalObj.type === saveCourseFileBeforeModalId;
-  const { ready: isAccountReady, account } = useAccountOfProject(
+  const {
+    ready: isAccountReady,
+    account,
+    destination,
+  } = useAccountOfProject(
     isSaveOpen ? 'push' : undefined,
     currentAuth?.gitAccounts,
-    getRemoteTargets,
+    getRemoteTarget,
   );
 
   const { currentBranch }: RepoState = useSelector(
@@ -168,7 +176,7 @@ export default function RC5Modals() {
 
     setIsDiscarding(true);
     try {
-      await discardLessonChanges();
+      await discardLessonChanges(modalObj.meta?.canCloseCourse === true);
       dispatch(updateDirtyDisplay({ counter: 0 }));
       handleCloseModal();
     } catch (error) {
@@ -180,6 +188,9 @@ export default function RC5Modals() {
           name: null,
           meta: {
             title: 'Cannot Discard Changes',
+            // The same button then closes the course.
+            canDiscardCourse: error instanceof SavedCourseHiddenError,
+            canCloseCourse: error instanceof SavedCourseHiddenError,
             message:
               error instanceof AuthorError
                 ? error.message
@@ -315,10 +326,17 @@ export default function RC5Modals() {
       {modalObj.type !== '' && (
         <>
           <SelectGitDialogs />
+          {isSaveOpen && !isAccountReady && (
+            <SignInLookupDialog
+              title={modalObj.meta?.title}
+              onCancel={handleCloseModal}
+            />
+          )}
           {/* prompt apply changes to code editor view */}
           {modalObj.type === saveCourseFileModalId && isAccountReady && (
             <SaveCourseForm
               defaultData={defaultSaveData}
+              destination={destination}
               modalObj={modalObj}
               handleCloseModal={handleCloseModal}
               handleModalAction={handleModalResponse}
@@ -331,6 +349,7 @@ export default function RC5Modals() {
               defaultData={{
                 ...defaultSaveData,
               }}
+              destination={destination}
               modalId={saveCourseFileBeforeModalId}
               modalObj={modalObj}
               handleCloseModal={handleCloseModal}

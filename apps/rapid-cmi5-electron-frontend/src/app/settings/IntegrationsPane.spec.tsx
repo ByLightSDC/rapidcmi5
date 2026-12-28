@@ -68,13 +68,14 @@ const typedAccounts = jest.requireActual<{
     repoPassword: string;
   }) => (remoteUrl: string) => void;
   typedAccountFor: (origin: string) => unknown;
+  forgetTypedAccounts: () => void;
 }>('../../../../../packages/rapid-cmi5/src/lib/services/git/typedAccounts');
 const typedFor = 'https://git.example.com';
-const typeAccount = () =>
+const typeAccount = (origin = typedFor) =>
   typedAccounts.holdTypedAccount({
     repoUsername: 'ada',
     repoPassword: 'typed',
-  })(`${typedFor}/course.git`);
+  })(`${origin}/course.git`);
 
 const authorKey = 'rapidcmi5.gitUser';
 const author: GitUserConfig = {
@@ -145,7 +146,8 @@ function createDesktop() {
     }),
     bindGitAccount: jest.fn(async (origin: string) => {
       put({ ...account, origin });
-      data.hasOld = false;
+      // Without secure storage, the token of an earlier version stays as it is.
+      data.hasOld = !data.keptAfterRestart;
       return saved();
     }),
     removeGitAccount: jest.fn(async (origin: string | null) => {
@@ -336,8 +338,14 @@ describe('the commit author', () => {
 
   describe('of a new or cloned project', () => {
     const other = { authorName: 'Grace', authorEmail: 'grace@example.com' };
-    const create = () =>
-      act(async () => host().handleOverrideGlobalGitConfig?.(other));
+    /** Creates a project with this author, of which some fields were typed. */
+    const create = (
+      filled: GitUserConfig = other,
+      typed: (keyof GitUserConfig)[] = ['authorName', 'authorEmail'],
+    ) =>
+      act(async () =>
+        host().handleOverrideGlobalGitConfig?.(filled, undefined, typed),
+      );
 
     it('is saved when none was', async () => {
       launch();
@@ -369,23 +377,43 @@ describe('the commit author', () => {
     });
 
     it.each([
-      ['name and mail', { authorName: 'ada', authorEmail: 'ada@example.com' }],
-      ['mail', { authorName: 'Grace', authorEmail: 'ada@example.com' }],
-      ['name', { authorName: 'ada', authorEmail: 'grace@example.com' }],
-    ])('is not saved with the %s of the sign-in', async (_label, filled) => {
-      const { api, data } = createDesktop();
-      data.signIn = settings;
-      api.loginSSO.mockResolvedValue(signInOf('Ada', 3600, 'Ada@example.com'));
-      launch();
-      await waitFor(() =>
-        expect(host().userAuth).toMatchObject({
-          userName: 'ada',
-          userEmail: 'ada@example.com',
-        }),
-      );
-      await act(async () => host().handleOverrideGlobalGitConfig?.(filled));
-      expect(data.author).toBeNull();
-    });
+      [
+        'name and mail',
+        { authorName: 'ada', authorEmail: 'ada@example.com' },
+        [],
+        null,
+      ],
+      [
+        'mail',
+        { authorName: 'Grace', authorEmail: 'ada@example.com' },
+        ['authorName' as const],
+        { authorName: 'Grace', authorEmail: '' },
+      ],
+      [
+        'name',
+        { authorName: 'ada', authorEmail: 'grace@example.com' },
+        ['authorEmail' as const],
+        { authorName: '', authorEmail: 'grace@example.com' },
+      ],
+    ])(
+      'is saved without the %s of the sign-in',
+      async (_, filled, typed, kept) => {
+        const { api, data } = createDesktop();
+        data.signIn = settings;
+        api.loginSSO.mockResolvedValue(
+          signInOf('Ada', 3600, 'Ada@example.com'),
+        );
+        launch();
+        await waitFor(() =>
+          expect(host().userAuth).toMatchObject({
+            userName: 'ada',
+            userEmail: 'ada@example.com',
+          }),
+        );
+        await create(filled, typed);
+        expect(data.author).toEqual(kept);
+      },
+    );
 
     it('is not saved while the saved one could not be read', async () => {
       const { api } = createDesktop();
@@ -405,6 +433,63 @@ describe('the commit author', () => {
         await screen.findByText(/its author was not saved for the next one/),
       ).toBeInTheDocument();
     });
+  });
+});
+
+describe('a sign-in that was typed for a Git action', () => {
+  const other = 'https://other.example.com';
+  const isHeld = (origin = typedFor) => !!typedAccounts.typedAccountFor(origin);
+  beforeEach(() => {
+    typeAccount();
+    typeAccount(other);
+  });
+  afterEach(() => typedAccounts.forgetTypedAccounts());
+
+  it.each(['web', 'desktop'])(
+    'is forgotten on the %s when its server gets a token, and stays so without it',
+    async (kind) => {
+      if (kind === 'desktop') createDesktop();
+      await start();
+      await addAccount();
+      await dialogGone('Add Git account');
+      await press(`Remove token for ${typedFor}`);
+      expect(host().userAuth?.gitAccounts).toEqual([]);
+      expect(isHeld()).toBe(false);
+      expect(isHeld(other)).toBe(true);
+    },
+  );
+
+  it.each(['web', 'desktop'])(
+    'is forgotten on the %s when the token of its server is removed',
+    async (kind) => {
+      if (kind === 'desktop') createDesktop();
+      await start();
+      await addAccount();
+      await dialogGone('Add Git account');
+      typeAccount();
+      await press(`Remove token for ${typedFor}`);
+      expect(isHeld()).toBe(false);
+      expect(isHeld(other)).toBe(true);
+    },
+  );
+
+  it('is forgotten when an earlier token gets its server', async () => {
+    createDesktop().data.hasOld = true;
+    await start();
+    await press('Choose server');
+    enter('Server address', `${typedFor}/team/course.git`);
+    await press('Save');
+    await dialogGone('Choose server');
+    await press(`Remove token for ${typedFor}`);
+    expect(isHeld()).toBe(false);
+    expect(isHeld(other)).toBe(true);
+  });
+
+  it('stays when the token was not stored', async () => {
+    createDesktop().api.saveGitAccount.mockRejectedValue(new Error('EACCES'));
+    await start();
+    await addAccount();
+    expect(isHeld()).toBe(true);
   });
 });
 
@@ -600,6 +685,53 @@ describe('a Git account on the desktop', () => {
     expect(host().userAuth?.gitAccounts).toEqual([account]);
     expect(screen.queryByText(/has no server yet/)).toBeNull();
   });
+
+  it('of an earlier version says when its server is for the session only', async () => {
+    const { data } = createDesktop();
+    Object.assign(data, { hasOld: true, keptAfterRestart: false });
+    await start();
+    const original =
+      'A token of an earlier version stays saved without a server. The server you choose for it is used until the app closes.';
+    expect(screen.getByText(original)).toBeInTheDocument();
+    await press('Choose server');
+    const dialog = screen.getByRole('dialog', { name: 'Choose server' });
+    expect(dialog).toHaveTextContent(
+      /no secure storage, so this server is used until the app closes\. The token stays saved as it is/,
+    );
+    expect(dialog).not.toHaveTextContent(/are gone/);
+
+    enter('Server address', 'https://git.example.com');
+    await press('Save');
+    await dialogGone('Choose server');
+    expect(
+      screen.getByText(
+        'The token is used for https://git.example.com until the app closes. It also stays saved without a server.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(original)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'A token is used for https://git.example.com until the app closes.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/token is saved for/)).toBeNull();
+    expect(screen.getByText(/are gone when the app closes/)).toHaveTextContent(
+      'Only the token without a server stays saved.',
+    );
+  });
+
+  it('is said to last until the app closes when it does', async () => {
+    createDesktop().data.keptAfterRestart = false;
+    await start();
+    await addAccount();
+    await dialogGone('Add Git account');
+    expect(
+      screen.getByText(
+        'The token is used for https://git.example.com until the app closes.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/stays saved/)).toBeNull();
+  });
 });
 
 describe('the desktop sign-in', () => {
@@ -654,6 +786,68 @@ describe('the desktop sign-in', () => {
     await settingsGone();
     expect(api.setSSOConfig).toHaveBeenCalledTimes(1);
     expect(api.setSSOConfig).toHaveBeenCalledWith(settings);
+  });
+
+  describe('while a file is still being read', () => {
+    const chooseSlowFile = (values: Partial<SSOConfig>) => {
+      let finish: () => void = () => undefined;
+      const read = new Promise<string>((resolve) => {
+        finish = () => resolve(JSON.stringify(values));
+      });
+      fireEvent.change(screen.getByLabelText('Sign-in settings file'), {
+        target: { files: [{ size: 1, text: () => read }] },
+      });
+      return () => act(async () => finish());
+    };
+    const other = 'https://other.example.com/auth/';
+
+    it('asks again when the file changes what is being confirmed', async () => {
+      const { api, data } = createDesktop();
+      data.signIn = settings;
+      await start();
+      const finish = chooseSlowFile({ keycloakUrl: other });
+      enter('Range REST API URL', 'https://new.example.com');
+      await press('Apply settings');
+      expect(
+        screen.getByRole('dialog', { name: 'Use these addresses?' }),
+      ).not.toHaveTextContent(other);
+
+      await finish();
+      await dialogGone('Use these addresses?');
+      expect(api.setSSOConfig).not.toHaveBeenCalled();
+      expect(field('Keycloak URL')).toHaveValue(other);
+
+      await press('Apply settings');
+      expect(
+        screen.getByRole('dialog', { name: 'Use these addresses?' }),
+      ).toHaveTextContent(other);
+      await press('Use addresses');
+      await settingsGone();
+      expect(data.signIn).toMatchObject({
+        keycloakUrl: other,
+        rangeRestApiUrl: 'https://new.example.com',
+      });
+    });
+
+    it('uses only the file that was chosen last', async () => {
+      createDesktop().data.signIn = settings;
+      await start();
+      const finish = chooseSlowFile({ keycloakUrl: other });
+      await importFile(JSON.stringify({ keycloakRealm: 'chosen last' }));
+      await finish();
+      expect(field('Realm')).toHaveValue('chosen last');
+      expect(field('Keycloak URL')).toHaveValue(settings.keycloakUrl);
+    });
+
+    it('drops the file when the author leaves the section', async () => {
+      createDesktop().data.signIn = settings;
+      await start();
+      const finish = chooseSlowFile({ keycloakUrl: other });
+      await press('About');
+      await finish();
+      await press('Integrations');
+      expect(field('Keycloak URL')).toHaveValue(settings.keycloakUrl);
+    });
   });
 
   describe('with one other address', () => {
@@ -715,6 +909,22 @@ describe('the desktop sign-in', () => {
     await settingsGone();
     expect(data.signIn).toEqual({ ...settings, keycloakRealm: 'other' });
   });
+
+  it.each(['stored', 'imported'])(
+    'reads null in %s settings as no address',
+    async (from) => {
+      const { data } = createDesktop();
+      const old = { ...settings, quizBankApiUrl: null };
+      data.signIn = from === 'stored' ? JSON.parse(JSON.stringify(old)) : null;
+      await start();
+      if (from === 'imported') await importFile(JSON.stringify(old));
+      enter('Realm', 'other');
+      await press('Apply settings');
+      if (from === 'imported') await press('Use addresses');
+      await settingsGone();
+      expect(data.signIn).toEqual({ ...settings, keycloakRealm: 'other' });
+    },
+  );
 
   it('takes a file without a scope and asks for the profile then', async () => {
     const { data } = createDesktop();

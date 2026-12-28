@@ -205,35 +205,83 @@ describe('opening two courses', () => {
       content = text();
     });
 
-    // A slower response takes the author back to an earlier selection.
-    it.failing('keeps the last course selected', () => {
+    it('keeps the last course selected', () => {
       expect(selected).toBe('gamma');
     });
 
-    // The earlier course replaces the text just typed in the new one.
-    it.failing('keeps the latest slide text', () => {
+    it('keeps the latest slide text', () => {
       expect(content).toBe(draft);
     });
   });
+
+  it.each([
+    ['opens', 'another course was chosen', 'gamma'],
+    ['fails', 'another course was chosen', 'gamma'],
+    ['opens', 'a new course was created', 'delta'],
+    ['fails', 'a new course was created', 'delta'],
+  ])('ignores a course that %s after %s', async (outcome, _choice, name) => {
+    mount();
+    await ready('alpha');
+    const slow = pauseSlide('beta', 1);
+    const loading = git.handleLoadCourse('beta');
+    await act(() => slow.paused);
+    await act(() =>
+      name === 'delta' ? createDelta() : git.handleLoadCourse(name),
+    );
+    edit();
+    const before = editor();
+    // The course that was asked for first cannot be read any more.
+    if (outcome === 'fails') disk.rmSync(root + 'beta', { recursive: true });
+    await slow.resume(loading);
+    expect(git.currentCourse?.basePath).toBe(name);
+    expect(editor()).toEqual(before);
+  });
 });
 
+const createDelta = () =>
+  git.handleCreateCourse({
+    courseName: 'delta',
+    courseDescription: 'delta',
+    courseId: 'delta',
+    firstAuName: 'intro',
+  });
+
+// Startup builds the file tree after it has put the course in the editor.
+function pauseStartup() {
+  let release: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const { promises } = disk;
+  const list = promises.readdir.bind(promises) as (
+    ...args: unknown[]
+  ) => Promise<never>;
+  let held = false;
+  jest.spyOn(promises, 'readdir').mockImplementation(async (...args) => {
+    if (!held && text() === 'Welcome to alpha') {
+      held = true;
+      await gate;
+    }
+    return list(...args);
+  });
+  return { isHeld: () => held, resume: () => release() };
+}
+
 async function duringStartup(work?: () => Promise<void>) {
-  const startup = pauseSlide('alpha', 2);
+  const startup = pauseStartup();
+  // A second read of the course would end only after the work.
+  const secondRead = pauseSlide('alpha', 2);
   mount();
   try {
-    // These cases need a second read before startup finishes building the tree.
-    await waitFor(() => {
-      const treeReady = git.directoryTree.some((node) => node.id === 'alpha');
-      expect(startup.isHeld() || treeReady).toBe(true);
-    });
-    if (!startup.isHeld()) {
-      throw new Error('Setup requires a second startup read of alpha.');
-    }
+    await waitFor(() =>
+      expect(startup.isHeld() || secondRead.isHeld()).toBe(true),
+    );
     expect(git.currentCourse?.basePath).toBe('alpha');
     expect(text()).toBe('Welcome to alpha');
     await work?.();
   } finally {
-    await startup.resume();
+    startup.resume();
+    await secondRead.resume();
   }
 }
 
@@ -287,8 +335,7 @@ describe('a save fails during startup', () => {
     expect(editor().dirtyDisplay).toBeGreaterThan(0);
   });
 
-  // Finishing startup replaces the unsaved slide with its last saved version.
-  it.failing('keeps the draft in the editor', () => {
+  it('keeps the draft in the editor', () => {
     expect(content).toBe(draft);
   });
 
@@ -299,8 +346,7 @@ describe('a save fails during startup', () => {
       written = saved('alpha');
     });
 
-    // Retrying the failed save leaves the old text on disk.
-    it.failing('writes the draft to disk', () => {
+    it('writes the draft to disk', () => {
       expect(written).toBe(draft);
     });
   });

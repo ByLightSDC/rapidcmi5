@@ -15,9 +15,10 @@ import { CommonAppModalState } from '@rapid-cmi5/ui';
 import Grid from '@mui/material/Grid2';
 
 import { UseFormReturn } from 'react-hook-form';
+import { GitUserConfig } from '@rapid-cmi5/cmi5-build-common';
 
 import { GIT_URL_GROUP, NAME_GROUP } from '@rapid-cmi5/ui';
-import { useContext, useEffect } from 'react';
+import { MutableRefObject, useContext, useEffect, useRef } from 'react';
 import { Alert, Typography } from '@mui/material';
 
 import CheckIcon from '@mui/icons-material/Check';
@@ -27,6 +28,11 @@ import { CreateLocalRepoType } from '../../../state/dialogs/CourseBuilderApiType
 import { GitContext } from '../../../state/session/GitContext';
 import { useRapidCmi5Opts } from '../../../state/session/RapidCmi5OptsContext';
 import { useAccountOfTypedUrl } from '../../../services/git/savedAccounts';
+import {
+  TypedAuthor,
+  typedFields,
+  useProposedAuthor,
+} from './useProposedAuthor';
 
 const validationSchema = yup.object().shape({
   repoDirName: NAME_GROUP,
@@ -36,23 +42,22 @@ const validationSchema = yup.object().shape({
   authorEmail: NAME_GROUP,
 });
 
-function getFormFields(formMethods: UseFormReturn, formState: FormStateType) {
-  return (
-    <CreateLocalRepoFields formMethods={formMethods} formState={formState} />
-  );
-}
-
 function CreateLocalRepoFields({
+  author,
   formMethods,
   formState,
+  typedAuthor,
 }: {
+  author: GitUserConfig;
   formMethods: UseFormReturn;
   formState: FormStateType;
+  typedAuthor: MutableRefObject<TypedAuthor>;
 }) {
+  useProposedAuthor(formMethods, author, typedAuthor);
   const { control, getValues, setValue, watch } = formMethods;
   const { errors } = formState;
   const { userAuth } = useRapidCmi5Opts();
-  useAccountOfTypedUrl(formMethods, userAuth?.gitAccounts);
+  const leaveUrl = useAccountOfTypedUrl(formMethods, userAuth?.gitAccounts);
 
   /**
    * Defaults the repo name based on a valid repo url (if not already filled in)
@@ -180,6 +185,7 @@ function CreateLocalRepoFields({
               error={Boolean(errors?.repoRemoteUrl)}
               helperText={errors?.repoRemoteUrl?.message}
               name="repoRemoteUrl"
+              onBlur={leaveUrl}
               label="Remote Repository URL"
               multiline={true}
               placeholder="https://mycourserepo.git"
@@ -217,6 +223,7 @@ export function CreateLocalRepoForm({
   ) => void;
 }) {
   const { handleCreateLocalRepo } = useContext(GitContext);
+  const typedAuthor = useRef<TypedAuthor>({});
 
   const onCancel = () => {
     handleCloseModal();
@@ -243,10 +250,20 @@ export function CreateLocalRepoForm({
     >
       <FormControlUIProvider>
         <MiniForm
-          dataCache={defaultData}
-          doAction={handleCreateLocalRepo}
+          // A form without other edits takes this again when the sign-in changes.
+          dataCache={{ ...defaultData, ...typedAuthor.current }}
+          doAction={(req: CreateLocalRepoType) =>
+            handleCreateLocalRepo(req, typedFields(typedAuthor.current))
+          }
           formTitle="Create Project"
-          getFormFields={getFormFields}
+          getFormFields={(formMethods, formState) => (
+            <CreateLocalRepoFields
+              author={defaultData}
+              formMethods={formMethods}
+              formState={formState}
+              typedAuthor={typedAuthor}
+            />
+          )}
           instructions=""
           submitButtonText="Create"
           failToasterMessage="Project Creation Failed"

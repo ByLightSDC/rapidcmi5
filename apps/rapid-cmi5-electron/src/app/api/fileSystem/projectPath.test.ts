@@ -267,6 +267,7 @@ describe('the folders the window names from the root', () => {
 });
 
 describe('the Git data of a project', () => {
+  const target = { url: 'https://host/x' };
   const changes: [string, () => Promise<unknown>][] = [
     ['stage', () => handler.gitAdd(project, 'a.md')],
     ['stage a deletion', () => handler.gitRemove(project, 'course/RC5.yaml')],
@@ -279,8 +280,8 @@ describe('the Git data of a project', () => {
     ['stash', () => handler.gitStash(project, 'push')],
     ['restore a stash', () => handler.gitStash(project, 'pop')],
     ['start a repository', () => handler.gitInitRepo(project, 'work')],
-    ['push', () => handler.pushRepo(project, 'a', 'b')],
-    ['fetch', () => handler.fetchIncoming(project, 'work', 'a', 'b')],
+    ['push', () => handler.pushRepo(project, 'a', 'b', target)],
+    ['fetch', () => handler.fetchIncoming(project, 'work', 'a', 'b', target)],
     [
       'pull',
       () =>

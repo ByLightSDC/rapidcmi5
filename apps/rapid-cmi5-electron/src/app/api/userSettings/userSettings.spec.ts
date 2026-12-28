@@ -20,7 +20,11 @@ const mockHandlers = new Map<
   string,
   (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
 >();
-const mockSafe = { available: true, backend: 'gnome_libsecret' };
+const mockSafe = {
+  available: true,
+  backend: 'gnome_libsecret',
+  locks: true,
+};
 const mockServer = {
   refresh: jest.fn(),
   exchange: jest.fn(),
@@ -63,7 +67,11 @@ jest.mock('electron', () => {
     safeStorage: {
       isEncryptionAvailable: () => mockSafe.available,
       getSelectedStorageBackend: () => mockSafe.backend,
-      encryptString: (text: string) => Buffer.from(`locked:${text}`),
+      encryptString: (text: string) => {
+        if (!mockSafe.locks)
+          throw new Error('Error while encrypting the text.');
+        return Buffer.from(`locked:${text}`);
+      },
       decryptString: (data: Buffer) => {
         const text = data.toString();
         if (!mockSafe.available || !text.startsWith('locked:')) {
@@ -175,7 +183,11 @@ let log: jest.SpyInstance;
 beforeEach(async () => {
   fs.chmodSync(mockUserData, 0o700);
   fs.rmSync(settingsFile, { force: true });
-  Object.assign(mockSafe, { available: true, backend: 'gnome_libsecret' });
+  Object.assign(mockSafe, {
+    available: true,
+    backend: 'gnome_libsecret',
+    locks: true,
+  });
   Object.values(mockServer).forEach((mock) => mock.mockReset());
   log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
   jest.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -334,6 +346,38 @@ describe('the sign-in of an earlier version', () => {
     expect(stored().gitCredentials).toBeNull();
   });
 
+  test('serves this session where nothing is stored safely, and stays for the next', async () => {
+    mockSafe.backend = 'basic_text';
+    const old = stored().gitCredentials;
+    expect(await call('bindGitAccount', origin)).toMatchObject({
+      accounts: [git],
+      hasUnboundAccount: true,
+      keptAfterRestart: false,
+    });
+    expect(stored()).toMatchObject({ gitCredentials: old, gitAccounts: {} });
+
+    await launch();
+    expect(await call('getGitAccounts')).toMatchObject({
+      accounts: [],
+      hasUnboundAccount: true,
+    });
+    mockSafe.backend = 'gnome_libsecret';
+    expect(await call('bindGitAccount', origin)).toMatchObject({
+      accounts: [git],
+      hasUnboundAccount: false,
+    });
+    expect(stored().gitCredentials).toBeNull();
+  });
+
+  test('stays as it is when it cannot be encrypted for its server', async () => {
+    mockSafe.locks = false;
+    await expect(call('bindGitAccount', origin)).rejects.toThrow('encrypting');
+    expect(await call('getGitAccounts')).toMatchObject({
+      accounts: [],
+      hasUnboundAccount: true,
+    });
+  });
+
   test('is listed also where it cannot be read, and says so when it is used', async () => {
     mockSafe.available = false;
     expect(await call('getGitAccounts')).toMatchObject({
@@ -360,11 +404,21 @@ describe('the commit author', () => {
     });
   });
 
+  for (const half of [
+    { ...author, authorName: '' },
+    { ...author, authorEmail: '' },
+  ]) {
+    test(`is kept when only a part is known: ${JSON.stringify(half)}`, async () => {
+      await call('setGitUserConfig', half);
+      await launch();
+      expect(await call('getGitUserConfig')).toEqual(half);
+    });
+  }
+
   for (const [label, value] of [
     ['nothing', null],
     ['a text', 'Ada'],
     ['no email', { authorName: 'Ada' }],
-    ['an empty email', { ...author, authorEmail: '' }],
     ['a name that is no text', { ...author, authorName: 5 }],
     ['a name with a line break', { ...author, authorName: 'Ada\nGrace' }],
     ['an email in brackets', { ...author, authorEmail: '<ada@example.com>' }],
@@ -602,6 +656,13 @@ describe('signing in and out', () => {
   test('reports a sign out that cannot be stored', async () => {
     refuseWrites();
     await expect(call('logoutSSO')).rejects.toThrow('EACCES');
+  });
+
+  test('stays signed out while the app runs when that cannot be stored', async () => {
+    refuseWrites();
+    await expect(call('logoutSSO')).rejects.toThrow('EACCES');
+    expect(await call('loginSSO', true)).toBeNull();
+    expect(mockWindows).toHaveLength(0);
   });
 
   test('drops a renewal that answers after the sign out', async () => {

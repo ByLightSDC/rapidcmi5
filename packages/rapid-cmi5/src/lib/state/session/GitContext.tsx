@@ -28,6 +28,7 @@ import {
   PushType,
 } from '../dialogs/CourseBuilderApiTypes';
 import {
+  DestinationChangeError,
   errorMessage,
   StagingNotConfirmedError,
 } from '../../services/git/gitErrors';
@@ -36,9 +37,11 @@ import {
   holdTypedAccount,
   type TypedSignIn,
 } from '../../services/git/typedAccounts';
+import { describeTarget } from '../../services/git/destinations';
+import type { RemoteAction, RemoteTarget } from '../../services/git/pullRules';
 import {
-  readRemoteTargets,
-  type RemoteTargets,
+  findRemoteTarget,
+  remoteReadTimeout,
 } from '../../services/git/remoteTargets';
 
 import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
@@ -53,17 +56,32 @@ import { warningModalId } from '../dialogs/constants';
 import type { ModifiedFile } from '../../services/git/types';
 import { ReadCommitResult } from 'isomorphic-git';
 import { sandboxIntro } from '../../services/course/sandboxIntro';
+import type { ProjectFacts } from '../../services/git/projectFacts';
+import { emptyProjectFacts } from './useProjectFacts';
 import { useGitRepoStatus } from './useGitRepoStatus';
 import { useGitOperations } from './useGitOperations';
 import {
   courseCreatedNotStagedMessage,
-  courseNotReadMessage,
   courseRenamedNotStagedMessage,
   gitStatusNotReadMessage,
   gitStatusNotReadTitle,
   statusNotReadAfterCommitMessage,
   statusNotReadAgainMessage,
+  unfinishedSaveMessage,
 } from './constants';
+import {
+  runFilesChange,
+  runPull,
+  runUpload,
+} from '../../services/course/exclusiveSave';
+import {
+  unsavedFileMessage,
+  unsavedTextMessage,
+} from '../../services/course/messages';
+import {
+  hasUnsavedText,
+  unsavedFile,
+} from '../../services/storage/unsavedText';
 import { sandBoxName, sandBoxSetupName } from '../../services/course/messages';
 import { AuthorError } from '../../services/course/authorError';
 import { FileRenameError } from '../../services/course/partialSaveError';
@@ -97,6 +115,8 @@ import {
   setRepoViewScrollTop,
   changeViewMode,
   currentViewMode,
+  hasUnfinishedSave,
+  setIsChangingFiles,
 } from '../store/courseBuilderReducer';
 import {
   RepoAccessObject,
@@ -141,14 +161,18 @@ interface IGitContext {
   canPush: boolean;
   isFsLoaded: boolean;
   isGitLoaded: boolean;
-  unpushedCommits: number;
-  isRepoConnectedToRemote: boolean;
+  unpushedCommits: number | null;
+  isRepoConnectedToRemote: boolean | null;
+  noPushConfirmed: boolean;
+  checkError: string | null;
+  readProjectFacts: () => ProjectFacts;
   currentGitConfig: GitConfigType;
   isElectron: boolean;
   handleChangeRepo: (repo: RepoAccessObject | string) => void;
   handleChangeFileSystem: (fsType: fsType) => void;
   handleChangeRepoName: (name: string) => void;
   handleLoadCourse: (coursePath: string) => Promise<void>;
+  handleDiscardChanges: (canClose: boolean) => Promise<void>;
   handlePathExists: (path: string) => Promise<boolean>;
   handleBlobImageFile: (
     r: RepoAccessObject,
@@ -172,8 +196,14 @@ interface IGitContext {
     req: DownloadCmi5Type,
     reportMissingSlide?: (message: string) => void,
   ) => Promise<DownloadCmi5Outcome>;
-  syncCurrentCourseWithGit: (courseData: CourseData) => Promise<string[]>;
-  handleCloneRepo: (req: CreateCloneType) => Promise<void>;
+  syncCurrentCourseWithGit: (
+    courseData: CourseData,
+    hasTypedText?: () => boolean,
+  ) => Promise<string[]>;
+  handleCloneRepo: (
+    req: CreateCloneType,
+    typedFields?: (keyof GitUserConfig)[],
+  ) => Promise<void>;
   handleDeleteCurrentRepo: () => Promise<void>;
   handleDeleteCourse: (courseName: string) => Promise<void>;
   /** The course that is being deleted now, or null. */
@@ -216,8 +246,8 @@ interface IGitContext {
   handleNavToGitView: () => Promise<void>;
   handleNavToFile: (filePath: string) => void;
   handlePushRepo: (req: PushType) => Promise<void>;
-  /** Reads where a pull and a push of the open project go. */
-  getRemoteTargets: () => Promise<RemoteTargets>;
+  /** Reads where a pull or a push of the open project goes. */
+  getRemoteTarget: (action: RemoteAction) => Promise<RemoteTarget | undefined>;
   modifiedFiles: ModifiedFile[];
   stashFiles: ModifiedFile[];
   isInMerge: boolean;
@@ -226,7 +256,10 @@ interface IGitContext {
   handleGetCourseData: (coursePath: string) => Promise<CourseData>;
   directoryTree: INode<IFlatMetadata>[];
   handleRenameCourse: (newCourseName: string) => Promise<void>;
-  handleCreateLocalRepo: (req: CreateLocalRepoType) => Promise<void>;
+  handleCreateLocalRepo: (
+    req: CreateLocalRepoType,
+    typedFields?: (keyof GitUserConfig)[],
+  ) => Promise<void>;
   openSandbox: () => Promise<void>;
   getLocalFolders: () => Promise<DirMeta[]>;
   openLocalRepo: (
@@ -283,8 +316,11 @@ const defaultGitContext: IGitContext = {
   canPush: false,
   isFsLoaded: false,
   isGitLoaded: false,
-  unpushedCommits: 0,
-  isRepoConnectedToRemote: false,
+  unpushedCommits: null,
+  isRepoConnectedToRemote: null,
+  noPushConfirmed: false,
+  checkError: null,
+  readProjectFacts: emptyProjectFacts,
   currentGitConfig: {} as GitConfigType,
   gitRepoCommits: [],
   handlePathExists: async () => false,
@@ -303,6 +339,7 @@ const defaultGitContext: IGitContext = {
   handleCommit: async () => {},
   handleResolveMerge: async () => {},
   handleLoadCourse: async (): Promise<void> => {},
+  handleDiscardChanges: async (): Promise<void> => {},
   handleCheckoutBranch: async () => {},
   handlePull: async (): Promise<void> => {},
   handleDownloadCmi5Zip: async () => 'canceled',
@@ -357,7 +394,7 @@ const defaultGitContext: IGitContext = {
   syncCurrentCourseWithGit: async () => [],
   handleCreateCourse: async () => {},
   handlePushRepo: async () => {},
-  getRemoteTargets: async () => ({}),
+  getRemoteTarget: async () => undefined,
   handleGetCourseData: async (_coursePath: string): Promise<CourseData> =>
     defaultCourseData,
   directoryTree: [],
@@ -461,6 +498,12 @@ export const GitContextProvider = (props: tProviderProps) => {
     (...args: A) =>
       runProjectWork(repoAccessObject, () => action(...args));
 
+  // A change in Course Files cannot run beside an action that replaces files.
+  const inCourseFiles =
+    <A extends unknown[], T>(change: (...args: A) => Promise<T>) =>
+    (...args: A) =>
+      runUpload(() => change(...args));
+
   const isFsLoaded = useMemo(() => {
     if (fileSystemType === fsType.inBrowser) return browserFileSystemLoaded;
     if (fileSystemType === fsType.localFileSystem) return localFileSystemLoaded;
@@ -483,12 +526,14 @@ export const GitContextProvider = (props: tProviderProps) => {
     canPop,
     numStaged,
     resolveGitRepoStatus,
-    resolveRemoteRepoStatus,
+    readProjectFacts,
+    checkError,
+    recordSave,
     resolvePushStatus,
     canPush,
     unpushedCommits,
     isRepoConnectedToRemote,
-    setIsRepoConnectedToRemote,
+    noPushConfirmed,
     isInMerge,
     hasOlderMerge,
     markStatusStale,
@@ -501,9 +546,11 @@ export const GitContextProvider = (props: tProviderProps) => {
   } = useGitRepoStatus(repoAccessObject, isGitLoaded, gitFs);
 
   const {
-    assertCourseCanBeReplaced,
     updateFile,
-    loadCourse,
+    openChosenCourse,
+    discardChanges,
+    rereadOpenCourse,
+    showSelectedCourse,
     isCourseInEditor,
     handleAutoSelectCourse,
     getCourseData,
@@ -573,24 +620,13 @@ export const GitContextProvider = (props: tProviderProps) => {
 
       const path = coursePath ?? (await getFirstCoursePath(r))?.basePath;
       if (cancelled) return;
-      let courseData: CourseData | null = null;
       if (path !== undefined) {
-        await loadCourse(path, r, () => !cancelled);
-        if (cancelled) return;
-        courseData = await getCourseData(r, path);
+        await showSelectedCourse(r, path, () => !cancelled);
+      } else {
+        dispatch(openCourse({ courseData: defaultCourseData, source: null }));
       }
-
       if (cancelled) return;
       void dispatch(recalculateFileTree(r));
-      dispatch(
-        openCourse({
-          courseData: courseData ?? defaultCourseData,
-          source:
-            path !== undefined && courseData
-              ? { repoPath: getRepoPath(r), basePath: path }
-              : null,
-        }),
-      );
       dispatch(setIsLessonMounted(false));
     }
 
@@ -603,11 +639,10 @@ export const GitContextProvider = (props: tProviderProps) => {
   }, [
     coursePath,
     dispatch,
-    getCourseData,
     getFirstCoursePath,
     isCourseInEditor,
-    loadCourse,
     repoAccessObject,
+    showSelectedCourse,
   ]);
 
   const handleDeleteCurrentRepo = async () => {
@@ -690,12 +725,60 @@ export const GitContextProvider = (props: tProviderProps) => {
     setCanCommit(false);
   };
 
+  /**
+   * Fails while there is work that the files do not hold. The course is read
+   * again after an action has changed its files, which would drop that work.
+   */
+  const assertNothingUnsaved = () => {
+    if (hasUnfinishedSave(store.getState())) {
+      throw new AuthorError(unfinishedSaveMessage);
+    }
+    if (unsavedFile()) throw new AuthorError(unsavedFileMessage);
+    if (hasUnsavedText()) throw new AuthorError(unsavedTextMessage);
+  };
+
+  const showNotice = (message: string | null) => {
+    if (!message) return;
+    displayToaster({ message, severity: 'warning', autoHideDuration: 10000 });
+  };
+
+  /**
+   * Runs an action that replaces files of the project, and reads the open
+   * course and file again before anything can be saved. That also follows an
+   * action that failed, because it can have changed a part of the files.
+   */
+  const changeFiles = async <T,>(
+    r: RepoAccessObject,
+    change: () => Promise<T>,
+    runAlone: typeof runPull = runFilesChange,
+  ): Promise<T> => {
+    let notice: string | null = null;
+    try {
+      return await runAlone(async () => {
+        // The author can type until the other work has ended.
+        assertNothingUnsaved();
+        dispatch(setIsChangingFiles(true));
+        try {
+          return await change();
+        } finally {
+          try {
+            notice = await rereadOpenCourse(r);
+            await dispatch(recalculateFileTree(r));
+          } finally {
+            dispatch(setIsChangingFiles(false));
+          }
+        }
+      });
+    } finally {
+      showNotice(notice);
+    }
+  };
+
   const handleRevertFile = async (filepath: string) => {
     const r = getRepoAccess(repoAccessObject);
 
-    await revertFile(filepath);
+    await changeFiles(r, () => revertFile(filepath));
     await resolveFile(r, filepath);
-    void dispatch(recalculateFileTree(r));
   };
 
   const handleGetDiff = async (filepath: string) => {
@@ -708,22 +791,33 @@ export const GitContextProvider = (props: tProviderProps) => {
   };
 
   const handleLoadCourse = async (coursePath: string) => {
-    const r = getRepoAccess(repoAccessObject);
-    assertCourseCanBeReplaced();
-    if (!(await loadCourse(coursePath, r))) {
-      throw new AuthorError(courseNotReadMessage);
-    }
+    await openChosenCourse(coursePath, getRepoAccess(repoAccessObject));
   };
 
-  const attemptGlobalGitConfigOverride = (config: GitUserConfig) => {
-    rapidCmi5Opts.handleOverrideGlobalGitConfig?.(config);
+  const handleDiscardChanges = async (canClose: boolean) => {
+    const r = getRepoAccess(repoAccessObject);
+    showNotice(await discardChanges(r, canClose));
+  };
+
+  const attemptGlobalGitConfigOverride = (
+    config: GitUserConfig,
+    typedFields?: (keyof GitUserConfig)[],
+  ) => {
+    rapidCmi5Opts.handleOverrideGlobalGitConfig?.(
+      config,
+      undefined,
+      typedFields,
+    );
   };
 
   /** Holds what a dialog signs in with until its action has worked. */
   const holdAccount = (req: TypedSignIn) =>
     holdTypedAccount(req, rapidCmi5Opts.userAuth?.gitAccounts);
 
-  const handleCloneRepo = async (req: CreateCloneType) => {
+  const handleCloneRepo = async (
+    req: CreateCloneType,
+    typedFields?: (keyof GitUserConfig)[],
+  ) => {
     const keepAccount = holdAccount(req);
     const cleanedName = slugifyPath(req.repoDirName);
     dispatch(setLoadingState(LoadingState.cloningRepo));
@@ -734,6 +828,7 @@ export const GitContextProvider = (props: tProviderProps) => {
       );
       keepAccount(req.repoRemoteUrl);
 
+      const clonedAt = Date.now();
       await resetRepoStatus();
 
       await handleChangeRepo(r);
@@ -757,11 +852,14 @@ export const GitContextProvider = (props: tProviderProps) => {
 
       setLocalFileSystemLoaded(true);
       setBrowserFileSystemLoaded(true);
-      await resolveCurrentRepo(r);
-      attemptGlobalGitConfigOverride({
-        authorEmail: req.authorEmail,
-        authorName: req.authorName,
-      });
+      await resolveCurrentRepo(r, clonedAt);
+      attemptGlobalGitConfigOverride(
+        {
+          authorEmail: req.authorEmail,
+          authorName: req.authorName,
+        },
+        typedFields,
+      );
     } catch (error) {
       closeListedProject();
       throw error;
@@ -961,9 +1059,8 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleRemoveFile = async (filepath: string) => {
     const r = getRepoAccess(repoAccessObject);
 
-    await gitFs.deleteFile(r, filepath);
+    await changeFiles(r, () => gitFs.deleteFile(r, filepath));
     await resolveFile(r, filepath);
-    await dispatch(recalculateFileTree(r));
     await assertDeleted(r, filepath);
   };
 
@@ -996,13 +1093,22 @@ export const GitContextProvider = (props: tProviderProps) => {
     const r = getRepoAccess(repoAccessObject);
     const keepAccount = holdAccount(req);
 
+    assertNothingUnsaved();
+    const target = await confirmDestination('pull', req);
+    let contact: { at: number; fetched: string } | undefined;
     try {
-      const { pull } = await findRemoteTargets();
-      await pullRepo(req);
-      keepAccount(pull);
+      await pullRepo(
+        req,
+        target,
+        (change) => changeFiles(r, change, runPull),
+        (fetched) => {
+          contact = { at: Date.now(), fetched };
+        },
+      );
+      if (!target.proxy) keepAccount(target.url);
     } finally {
       await resolveGitRepoStatus(r);
-      await resolvePushStatus(r);
+      await resolvePushStatus(r, contact);
     }
   };
 
@@ -1010,24 +1116,65 @@ export const GitContextProvider = (props: tProviderProps) => {
     const r = getRepoAccess(repoAccessObject);
     const keepAccount = holdAccount(req);
 
-    const { push } = await findRemoteTargets();
-    await pushRepo(req);
-    keepAccount(push);
-    await resolveGitRepoStatus(r);
-    await resolvePushStatus(r);
+    const target = await confirmDestination('push', req);
+    const receipt = await pushRepo(req, target);
+    const at = Date.now();
+    if (!target.proxy) keepAccount(target.url);
+    const checked = await resolvePushStatus(r, { at, receipt });
+    let statusRead = true;
+    try {
+      await resolveGitRepoStatus(r);
+    } catch {
+      statusRead = false;
+    }
+    if (!statusRead || checked === false) {
+      displayToaster({
+        message:
+          "Pushed to the remote. Couldn't check the Git status. Read Status Again in Source Control.",
+        severity: 'warning',
+      });
+    }
   };
 
-  const getRemoteTargets = async (): Promise<RemoteTargets> =>
-    repoAccessObject && currentBranch
-      ? readRemoteTargets(gitFs, repoAccessObject, currentBranch)
-      : {};
+  const getRemoteTarget = async (
+    action: RemoteAction,
+  ): Promise<RemoteTarget | undefined> =>
+    repoAccessObject
+      ? findRemoteTarget(gitFs, repoAccessObject, action, currentBranch)
+      : undefined;
 
-  /** Names the remote of an action, which also runs when this cannot be read. */
-  const findRemoteTargets = (): Promise<RemoteTargets> =>
-    getRemoteTargets().catch((error) => {
+  /**
+   * Finds where an action goes, before a sign-in is sent there. The action
+   * stops when the author entered that sign-in for another destination or
+   * before the destination was known, and when it cannot be read in time.
+   */
+  const confirmDestination = async (
+    action: RemoteAction,
+    { destination, repoUsername, repoPassword }: PullType | PushType,
+  ): Promise<RemoteTarget> => {
+    const target = await withTimeout(
+      'reading the remote',
+      getRemoteTarget(action),
+      remoteReadTimeout,
+    ).catch((error) => {
       debugLogError(`Could not read the remote: ${error}`);
-      return {};
+      throw new AuthorError(
+        'The remote of this project could not be read, so nothing was sent. Try again.',
+      );
     });
+    if (!target) {
+      throw new AuthorError(
+        'This project has no remote repository, so nothing was sent.',
+      );
+    }
+    const current = describeTarget(target);
+    const wasKnown = destination !== undefined;
+    const isAgreed = wasKnown
+      ? destination === current.id
+      : !repoUsername && !repoPassword;
+    if (!isAgreed) throw new DestinationChangeError(current, wasKnown);
+    return target;
+  };
 
   const handleNavToFile = async (filePath: string) => {
     const r = getRepoAccess(repoAccessObject);
@@ -1116,24 +1263,13 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleUpdateFile = async (filePath: string, data: string) => {
     const r = getRepoAccess(repoAccessObject);
 
-    const refresh = async () => {
-      try {
-        await resolveFile(r, filePath);
-      } finally {
-        await dispatch(recalculateFileTree(r));
-      }
-    };
-
+    const notice = await updateFile(r, filePath, data);
     try {
-      await updateFile(r, filePath, data);
-    } catch (error) {
-      // The file can be on disk even when Designer cannot read the course.
-      await refresh().catch((refreshError) =>
-        debugLogError(`Could not refresh after the file save: ${refreshError}`),
-      );
-      throw error;
+      await resolveFile(r, filePath);
+    } finally {
+      await dispatch(recalculateFileTree(r));
+      showNotice(notice);
     }
-    await refresh();
   };
 
   const handleDeleteFile = async (filePath: string, isDir: boolean) => {
@@ -1206,11 +1342,13 @@ export const GitContextProvider = (props: tProviderProps) => {
 
     if (!currentBranch) return;
 
-    await gitOperator.completeMerge(
-      r,
-      currentGitConfig.authorName,
-      currentGitConfig.authorEmail,
-      currentBranch,
+    await changeFiles(r, () =>
+      gitOperator.completeMerge(
+        r,
+        currentGitConfig.authorName,
+        currentGitConfig.authorEmail,
+        currentBranch,
+      ),
     );
     await resolveGitRepoStatus(r);
     await resolvePushStatus(r);
@@ -1238,7 +1376,7 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleGitCommitReset = async (filepath: string) => {
     const r = getRepoAccess(repoAccessObject);
 
-    await gitCommitReset(filepath);
+    await changeFiles(r, () => gitCommitReset(filepath));
     await resolveGitRepoStatus(r);
     await resolvePushStatus(r);
   };
@@ -1260,7 +1398,9 @@ export const GitContextProvider = (props: tProviderProps) => {
   };
 
   const handleReadStatus = async () => {
-    await resolveGitRepoStatus(getRepoAccess(repoAccessObject));
+    const r = getRepoAccess(repoAccessObject);
+    await resolvePushStatus(r);
+    await resolveGitRepoStatus(r);
   };
 
   const handleGitStashChanges = async () => {
@@ -1274,16 +1414,14 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleGitStashPopChanges = async () => {
     const r = getRepoAccess(repoAccessObject);
 
-    await stashPopChanges();
+    await changeFiles(r, stashPopChanges);
     await resolveGitRepoStatus(r);
-    void dispatch(recalculateFileTree(r));
   };
 
   const handleGitSetConfig = async (req: GitConfigType) => {
     const r = getRepoAccess(repoAccessObject);
 
     await setConfig(r, req);
-    if (req.remoteRepoUrl) setIsRepoConnectedToRemote(true);
     await resolvePushStatus(r);
   };
 
@@ -1349,7 +1487,10 @@ export const GitContextProvider = (props: tProviderProps) => {
   // This function creates an environment where the user can test changes without being connected to a remote git repo
   // It needs to not use the handle functions as most of those use the current repo variable set in redux,
   // instead this function expliciltly calls filesystem functions itself to get around having to wait for redux state
-  const handleCreateLocalRepo = async (req: CreateLocalRepoType) => {
+  const handleCreateLocalRepo = async (
+    req: CreateLocalRepoType,
+    typedFields?: (keyof GitUserConfig)[],
+  ) => {
     const keepAccount = holdAccount(req);
     const cleanedName = slugifyPath(req.repoDirName);
     dispatch(setLoadingState(LoadingState.creatingRepo));
@@ -1368,7 +1509,6 @@ export const GitContextProvider = (props: tProviderProps) => {
           remoteRepoUrl: req.repoRemoteUrl,
         });
 
-        if (req.repoRemoteUrl) setIsRepoConnectedToRemote(true);
         keepAccount(req.repoRemoteUrl);
       } catch (error) {
         debugLogError('Error creating the local file system');
@@ -1384,10 +1524,13 @@ export const GitContextProvider = (props: tProviderProps) => {
       setLocalFileSystemLoaded(true);
       setBrowserFileSystemLoaded(true);
       await resolveCurrentRepo(r);
-      attemptGlobalGitConfigOverride({
-        authorEmail: req.authorEmail,
-        authorName: req.authorName,
-      });
+      attemptGlobalGitConfigOverride(
+        {
+          authorEmail: req.authorEmail,
+          authorName: req.authorName,
+        },
+        typedFields,
+      );
     } catch (error) {
       closeListedProject();
       throw error;
@@ -1405,13 +1548,14 @@ export const GitContextProvider = (props: tProviderProps) => {
     try {
       await gitOperator.gitCheckout(r, branch);
       dispatch(setCurrentBranch(branch));
+      await resolvePushStatus(r);
     } catch (error) {
       console.error('Could not checkout branch ', branch);
       throw error;
     }
   };
 
-  const resolveCurrentRepo = async (r: RepoAccessObject) => {
+  const resolveCurrentRepo = async (r: RepoAccessObject, clonedAt?: number) => {
     // Bounded so a stalled storage call surfaces as a named error instead of
     // an endless "Opening repository" overlay. Generous: these do real git work.
     const step = <T,>(label: string, p: Promise<T>) =>
@@ -1461,9 +1605,10 @@ export const GitContextProvider = (props: tProviderProps) => {
 
     setIsGitLoaded(true);
 
-    await step('checking remote status', resolveRemoteRepoStatus(r));
-
-    await step('checking push status', resolvePushStatus(r));
+    await step(
+      'checking push status',
+      resolvePushStatus(r, clonedAt ? { at: clonedAt } : undefined),
+    );
     await handleNavToDesigner();
   };
 
@@ -1479,6 +1624,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         isInMerge,
         hasOlderMerge,
         isRepoConnectedToRemote,
+        noPushConfirmed,
         canStage,
         currentGitConfig,
         canCommit,
@@ -1486,6 +1632,8 @@ export const GitContextProvider = (props: tProviderProps) => {
         canPop,
         canPush,
         unpushedCommits,
+        readProjectFacts,
+        checkError,
         gitRepoCommits,
         handleGetUniqueFilePath,
         handleGetUniqueDirPath,
@@ -1498,17 +1646,23 @@ export const GitContextProvider = (props: tProviderProps) => {
         handleCheckoutBranch: onOpenProject(handleCheckoutBranch),
         handleUnStageFile: onOpenProject(handleUnStageFile),
         handleRevertFile: onOpenProject(handleRevertFile),
-        handleCreateFile: onOpenProject(handleCreateFile),
-        handleUpdateFile: onOpenProject(handleUpdateFile),
-        handleDeleteFile: onOpenProject(handleDeleteFile),
+        handleCreateFile: onOpenProject(inCourseFiles(handleCreateFile)),
+        handleUpdateFile: onOpenProject(inCourseFiles(handleUpdateFile)),
+        handleDeleteFile: onOpenProject(inCourseFiles(handleDeleteFile)),
         handleGetFileContents,
-        handleCopyFile: onOpenProject(handleCopyFile),
-        handleRenameFile: onOpenProject(handleRenameFile),
+        handleCopyFile: onOpenProject(inCourseFiles(handleCopyFile)),
+        handleRenameFile: onOpenProject(inCourseFiles(handleRenameFile)),
         handleGitCommitReset: onOpenProject(handleGitCommitReset),
         handlePushRepo: onOpenProject(handlePushRepo),
-        getRemoteTargets,
-        syncCurrentCourseWithGit: onOpenProject(syncCurrentCourseWithGit),
+        getRemoteTarget,
+        syncCurrentCourseWithGit: onOpenProject(
+          (course: CourseData, hasTypedText?: () => boolean) =>
+            recordSave(getRepoAccess(repoAccessObject), () =>
+              syncCurrentCourseWithGit(course, hasTypedText),
+            ),
+        ),
         handleLoadCourse: onOpenProject(handleLoadCourse),
+        handleDiscardChanges: onOpenProject(handleDiscardChanges),
         currentRepo,
         availableRepos,
         handleChangeFileSystem,

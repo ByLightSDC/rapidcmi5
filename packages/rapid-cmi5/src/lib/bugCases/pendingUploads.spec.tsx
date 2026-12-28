@@ -656,10 +656,12 @@ describe('in a slide of a saved course', () => {
 
   /** Saves without a commit in the save dialog. */
   async function confirmSave() {
-    const commit = find(
-      '[role="dialog"] input[name="shouldAutoCommit"]',
-      HTMLInputElement,
+    const option = '[role="dialog"] input[name="shouldAutoCommit"]';
+    // Another dialog is open while the app reads where the project goes.
+    await waitUntil(() =>
+      expect(document.querySelector(option)).not.toBeNull(),
     );
+    const commit = find(option, HTMLInputElement);
     if (commit.checked) await click(commit);
     await clickInDialog('Save');
     await waitUntil(() => expect(dialog()).toBeNull());
@@ -726,17 +728,11 @@ describe('in a slide of a saved course', () => {
         }
       }, 30_000);
 
-      const isLinked = () =>
+      it('is linked once in the saved slide', () => {
         expect(downloads.slice(1)).toEqual([
           { name: guide.name, path: guide.name, type: guide.type },
         ]);
-
-      if (end === 'after the save') {
-        it('is linked once in the saved slide', isLinked);
-      } else {
-        // A download that arrives behind the save dialog is left out of the saved slide, and Save Files is then disabled.
-        it.failing('is linked once in the saved slide', isLinked);
-      }
+      });
     },
   );
 

@@ -1,5 +1,6 @@
 import { isRefusedCall, refusalMessage } from './gitIndex';
 import { AuthorError } from '../course/authorError';
+import { destinationText, type Destination } from './destinations';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -23,6 +24,21 @@ export function errorMessage(error: unknown, fallback = 'Unknown error') {
   return isRecord(error) && typeof error.message === 'string' && error.message
     ? error.message
     : fallback;
+}
+
+/**
+ * Gives the reason of a failed check in words that an author can see. An
+ * absolute path is left out, because it can name folders outside the project.
+ */
+export function failureReason(error: unknown): string {
+  const [reason] = errorMessage(error, '')
+    .replace(/^Error invoking remote method '[^']*': /, '')
+    .replace(/^.*this error message: /s, '')
+    .replace(/^(?:\w*Error: )+/, '')
+    .split(/\n|(?<![\w.])(?:[a-z]:)?[\\/]/i);
+  return (
+    reason.replace(/(?:, \w+)?[\s'"(.:,]*$/, '') || 'The app got no reason'
+  );
 }
 
 // Electron passes only the text of an error to the window, after the name of
@@ -56,6 +72,21 @@ export class StagingNotConfirmedError extends AuthorError {
       ]
         .filter(Boolean)
         .join(' '),
+    );
+  }
+}
+
+/**
+ * The author did not enter the sign-in for where the project goes. The project
+ * went elsewhere then, or it was not known where it goes.
+ */
+export class DestinationChangeError extends AuthorError {
+  constructor(
+    readonly destination: Destination,
+    wasKnown: boolean,
+  ) {
+    super(
+      `${destinationText(destination, wasKnown)} Nothing was sent. Enter the sign-in for it, then try again.`,
     );
   }
 }
