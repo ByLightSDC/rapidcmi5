@@ -192,7 +192,7 @@ function startLearner() {
     read: async (index: number) => {
       const unit = auJson(lesson);
       store.dispatch(setActiveTab(index));
-      progressAU(index, true, unit, store.dispatch, store.getState);
+      await progressAU(index, true, unit, store.dispatch, store.getState);
       await clock.settle();
       recordSlideEngagement(
         index,
@@ -335,6 +335,30 @@ async function visitBefore(lesson: Lesson, ...slides: number[]) {
   learner.results();
 }
 
+type Fields = Record<string, unknown>;
+/** The parts of a stored record that name its slides and activities. */
+interface StoredMaps {
+  slideStatus: Record<string, Fields>;
+  activityStatus: Record<string, Fields>;
+}
+const isFields = (value: unknown): value is Fields =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const isStatusMap = (value: unknown): value is Record<string, Fields> =>
+  isFields(value) && Object.values(value).every(isFields);
+
+/** Edits a copy of the stored record, which then takes its place. */
+function changeStored(edit: (maps: StoredMaps) => void) {
+  const stored = learner.lms.storedProgress();
+  if (!isFields(stored?.progress)) throw new Error('No progress is stored');
+  const progress = copy(stored.progress);
+  const { slideStatus, activityStatus } = progress;
+  if (!isStatusMap(slideStatus) || !isStatusMap(activityStatus)) {
+    throw new Error('The stored progress has no slides and activities');
+  }
+  edit({ slideStatus, activityStatus });
+  learner.lms.seedProgress(activityId, { ...stored, progress });
+}
+
 describe('in a renamed lesson', () => {
   it('a failed quiz stays failed and can be passed', async () => {
     await learner.open(before);
@@ -375,12 +399,9 @@ describe('in a renamed lesson', () => {
 
   it('a slide with only a name does not keep the others from coming back', async () => {
     await visitBefore(before, 0);
-    const stored = copy(learner.lms.storedProgress()) as unknown as {
-      progress: { slideStatus: Record<string, unknown> };
-    };
-    const { slideStatus } = stored.progress;
-    slideStatus['top.md'] = slideStatus['net/intro/one.md'];
-    learner.lms.seedProgress(activityId, stored);
+    changeStored(({ slideStatus }) => {
+      slideStatus['top.md'] = slideStatus['net/intro/one.md'];
+    });
     await learner.open(renamed);
     expect(finishedSlides()).toEqual([0]);
   });
@@ -516,29 +537,32 @@ describe('a record of v0.28.0', () => {
 });
 
 describe('a record that does not fit together stays as it is', () => {
-  type Status = Record<string, unknown>;
-  type Stored = {
-    progress: {
-      slideStatus: Record<string, Status>;
-      activityStatus: Record<string, Status>;
-    };
-  };
   const key = getActivityStatusKey('net/intro/quiz.md', quizIds['quiz.md']);
   const other = getActivityStatusKey('a/bcdef/quiz.md', quizIds['quiz.md']);
 
   /** Changes the record of a visit that finished the text and the quiz. */
-  async function change(edit: (progress: Stored['progress']) => void) {
+  async function change(edit: (maps: StoredMaps) => void) {
     await visitBefore(before, 0, 1);
-    const stored = copy(learner.lms.storedProgress()) as unknown as Stored;
-    edit(stored.progress);
-    learner.lms.seedProgress(activityId, stored);
+    changeStored(edit);
   }
 
-  it.each<[string, (progress: Stored['progress']) => void]>([
+  it.each<[string, (maps: StoredMaps) => void]>([
     [
       'a quiz name that cannot be decoded',
       ({ activityStatus }) => {
         activityStatus['%ZZ::q'] = activityStatus[key];
+      },
+    ],
+    [
+      'a quiz name whose end cannot be decoded',
+      ({ activityStatus }) => {
+        activityStatus['net%2Fintro%2Fquiz.md::%ZZ'] = activityStatus[key];
+      },
+    ],
+    [
+      'a quiz name whose end is not encoded',
+      ({ activityStatus }) => {
+        activityStatus['net%2Fintro%2Fquiz.md::a b'] = activityStatus[key];
       },
     ],
     [
@@ -610,6 +634,33 @@ describe('a record that does not fit together stays as it is', () => {
     await learner.open(renamed);
     expect(finishedSlides()).toEqual([0]);
     expect(quizResults()).toMatchObject([{ passed: false }]);
+  });
+});
+
+describe('a store that merges every level', () => {
+  it('brings progress back after the first rename only', async () => {
+    learner.lms.mergeEveryLevel();
+    await visitBefore(before, 0);
+    await learner.open(renamed);
+    expect(finishedSlides()).toEqual([0]);
+    await learner.read(2);
+
+    // The record now holds both folders, so it no longer tells which one is
+    // the newest, and the slides are looked up by their full names.
+    const again: Lesson = { ...before, folder: 'net/begin' };
+    await learner.open(again);
+    expect(isStoredProgressKnown()).toBe(true);
+    expect(finishedSlides()).toEqual([]);
+    expect(percent()).toBe(0);
+
+    // New work is saved, and what each earlier name had is still there.
+    await learner.read(2);
+    await learner.open(again);
+    expect(finishedSlides()).toEqual([2]);
+    await learner.open(renamed);
+    expect(finishedSlides()).toEqual([0, 2]);
+    await learner.open(before);
+    expect(finishedSlides()).toEqual([0]);
   });
 });
 

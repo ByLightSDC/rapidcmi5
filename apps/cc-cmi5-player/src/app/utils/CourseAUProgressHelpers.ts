@@ -1131,6 +1131,21 @@ function isProgressRecord(
 }
 
 /**
+ * Returns the id of an activity from its name in the stored record. The result
+ * is undefined when the player does not write this name for the slide.
+ */
+function readActivityId(key: string, slideGuid: string): string | undefined {
+  const start = getActivityStatusKey(slideGuid, '');
+  try {
+    const id = decodeURIComponent(key.slice(start.length));
+    return getActivityStatusKey(slideGuid, id) === key ? id : undefined;
+  } catch {
+    // The end of the name holds a percent sign that encodes nothing.
+    return undefined;
+  }
+}
+
+/**
  * A renamed lesson has its slides in another folder than the stored record says.
  * Returns the record with the slide names of the opened lesson when all stored
  * paths lie in one other folder that is as deep as the lesson folder. The rest of
@@ -1168,13 +1183,13 @@ function moveToLessonFolder(
       activities.push([key, status]);
       continue;
     }
-    // An activity counts only with the stored slide that its name starts with.
+    // An activity counts only with the stored slide that its name was made from.
     if (!stored.includes(status.slideGuid)) return record;
-    const oldStart = getActivityStatusKey(status.slideGuid, '');
-    if (!key.startsWith(oldStart)) return record;
+    const id = readActivityId(key, status.slideGuid);
+    if (id === undefined) return record;
     const slideGuid = move(status.slideGuid);
     activities.push([
-      getActivityStatusKey(slideGuid, '') + key.slice(oldStart.length),
+      getActivityStatusKey(slideGuid, id),
       { ...status, slideGuid },
     ]);
   }
