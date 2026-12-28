@@ -5,7 +5,6 @@ import { BrowserWindow, dialog, ipcMain, net, shell } from 'electron';
 import App from './app/app';
 import { checkPlayerAddress } from './app/editorLinks';
 import path, * as nodePath from 'path'; // Renamed to avoid conflicts
-import { pipeline } from 'stream/promises';
 import {
   ElectronFsHandler,
   getRapidBase,
@@ -14,7 +13,7 @@ import {
 
 import type { ProjectHolder } from './app/api/fileSystem/projectOwner';
 import { app } from 'electron';
-import { cmi5Builder } from './app/api/cmi5Builder/build';
+import { cmi5Builder, savePackage } from './app/api/cmi5Builder/build';
 import fs from 'fs';
 import {
   Credentials,
@@ -984,11 +983,7 @@ ipcMain.handle(
         return { success: false, canceled: true };
       }
 
-      await fs.promises.mkdir(nodePath.dirname(filePath), { recursive: true });
-      await pipeline(
-        fs.createReadStream(tempPath),
-        fs.createWriteStream(filePath),
-      );
+      await savePackage(tempPath, filePath);
       shell.showItemInFolder(filePath);
 
       return { success: true, canceled: false, filePath, courseData, warnings };
