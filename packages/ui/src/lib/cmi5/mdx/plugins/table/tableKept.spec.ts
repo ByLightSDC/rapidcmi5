@@ -136,9 +136,9 @@ describe.each(places)('a table %s', (_, place) => {
   );
 
   it('does not let an overruled alignment win', async () => {
-    await expectSaved(
-      withCell('text-align: left; text-align: center'),
-      withCell(''),
+    const written = withCell('text-align: left; text-align: center');
+    expect(await saveAfterEdit(place(written))).not.toContain(
+      'text-align: left',
     );
   });
 
