@@ -147,20 +147,47 @@ export async function append(page: Page, paragraph: string, suffix: string) {
   ).toBeVisible();
 }
 
+/**
+ * Waits until a row of the library is open and no other row still opens or
+ * closes. Playwright scrolls to a button that a half open row still hides, which
+ * an author cannot do, and the button then moves away before the click ends.
+ * @param place The row, or the library when no other row was open before
+ */
+export async function expectOpen(place: Locator) {
+  await expect(place.locator('.MuiCollapse-entered')).toHaveCount(1);
+  await expect(
+    place
+      .page()
+      .locator(
+        '#animation-library .MuiCollapse-root:not(.MuiCollapse-entered, .MuiCollapse-hidden)',
+      ),
+  ).toHaveCount(0);
+}
+
+/** Opens the row of an animation in the library with a click on its number. */
+export async function openAnimation(page: Page, order: number) {
+  await editor(page)
+    .getByTitle(new RegExp(`\\(Order: ${order}\\)`))
+    .click();
+  const row = page
+    .locator('#animation-library [data-animation-id]')
+    .nth(order - 1);
+  await expectOpen(row);
+  return row;
+}
+
+/** Holds the mouse button down as an author does, so a control that moves is missed. */
+export async function press(control: Locator) {
+  await control.click({ delay: 100, timeout: 15_000 });
+}
+
 export async function clearAnimation(
   page: Page,
   order: number,
   label = 'Clear Animation (unwrap content)',
 ) {
-  await editor(page)
-    .getByTitle(new RegExp(`\\(Order: ${order}\\)`))
-    .click();
-  await page
-    .locator('#animation-library [data-animation-id]')
-    .nth(order - 1)
-    .getByLabel(label)
-    .getByRole('button')
-    .click({ timeout: 15_000 });
+  const row = await openAnimation(page, order);
+  await press(row.getByLabel(label).getByRole('button'));
 }
 
 export async function expectKept(page: Page) {
