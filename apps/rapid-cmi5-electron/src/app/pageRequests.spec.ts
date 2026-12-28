@@ -1,4 +1,4 @@
-import type { IpcMainEvent, IpcMainInvokeEvent, WebContents } from 'electron';
+import type { WebContents } from 'electron';
 import { EventEmitter } from 'events';
 import fs from 'fs';
 import http from 'http';
@@ -12,12 +12,14 @@ import { ownerChannel } from './constants';
 const mockUserData = fs.realpathSync(
   fs.mkdtempSync(path.join(os.tmpdir(), 'rc5-requests-')),
 );
-type Handler = (
-  event: IpcMainInvokeEvent,
-  ...args: unknown[]
-) => Promise<unknown>;
+interface Sender {
+  sender: WebContents;
+  senderFrame: { url: string; parent: null };
+}
+type Handler = (event: Sender, ...args: unknown[]) => Promise<unknown>;
+type Listener = (event: Sender & { returnValue?: unknown }) => void;
 const mockHandlers = new Map<string, Handler>();
-const mockListeners = new Map<string, (event: IpcMainEvent) => void>();
+const mockListeners = new Map<string, Listener>();
 const mockApp = {
   getPath: () => mockUserData,
   isPackaged: false,
@@ -41,8 +43,7 @@ jest.mock('electron', () => ({
   },
   ipcMain: {
     handle: (channel: string, run: Handler) => mockHandlers.set(channel, run),
-    on: (channel: string, run: (event: IpcMainEvent) => void) =>
-      mockListeners.set(channel, run),
+    on: (channel: string, run: Listener) => mockListeners.set(channel, run),
   },
 }));
 jest.mock('@rapid-cmi5/cmi5-build-common', () => ({}));
@@ -90,10 +91,11 @@ class Page extends EventEmitter {
   }
 }
 let page: Page;
+let sender: WebContents;
 let number: unknown;
 
-const event = () => ({
-  sender: page as unknown as WebContents,
+const event = (): Sender => ({
+  sender,
   senderFrame: { url: appPage, parent: null },
 });
 
@@ -101,7 +103,7 @@ const event = () => ({
 async function call(channel: string, ...args: unknown[]) {
   const run = mockHandlers.get(channel);
   if (!run) throw new Error(`Nothing handles ${channel}.`);
-  return run(event() as unknown as IpcMainInvokeEvent, number, ...args);
+  return run(event(), number, ...args);
 }
 
 beforeAll(async () => {
@@ -111,12 +113,11 @@ beforeAll(async () => {
   const { setOwnWindow } = await import('./rendererOwner');
   await import('../main');
   page = new Page();
-  setOwnWindow(
-    page as unknown as WebContents,
-    (address: string) => address === appPage,
-  );
-  const asked = { ...event(), returnValue: undefined };
-  mockListeners.get(ownerChannel)?.(asked as unknown as IpcMainEvent);
+  // The app's window and a program use only the members that Page has.
+  sender = page as unknown as WebContents;
+  setOwnWindow(sender, (address: string) => address === appPage);
+  const asked: Parameters<Listener>[0] = event();
+  mockListeners.get(ownerChannel)?.(asked);
   number = asked.returnValue;
 });
 

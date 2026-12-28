@@ -141,13 +141,13 @@ test('the page in use saves', async () => {
   expect(fs.readFileSync(file, 'utf8')).toBe('new');
 });
 
-/** Every channel outside the settings. */
+/** Every channel that main.ts handles, outside the settings. */
 const pageChannels = () =>
   [...mockHandlers.keys()].filter(
     (name) => !name.startsWith('userSettingsApi:'),
   );
 
-test('the channels of a page cover its files, requests and programs', () => {
+test('the channels of main.ts cover the files, requests and programs', () => {
   expect(pageChannels()).toEqual(
     expect.arrayContaining([
       'fs:writeFile',
@@ -164,7 +164,7 @@ test('the channels of a page cover its files, requests and programs', () => {
   );
 });
 
-test('every channel is closed to the page before a reload', async () => {
+test('every channel that main.ts handles, outside the settings, is closed to the page before a reload', async () => {
   const before = ask(page(contents));
   ask(page(contents));
 
@@ -176,7 +176,7 @@ test('every channel is closed to the page before a reload', async () => {
   expect(mockRemoveRecentProject).not.toHaveBeenCalled();
 });
 
-test('every channel is closed to another window', async () => {
+test('every channel that main.ts handles, outside the settings, is closed to another window', async () => {
   const number = ask(page(contents));
 
   for (const channel of pageChannels())
@@ -186,7 +186,7 @@ test('every channel is closed to another window', async () => {
   expect(fs.readFileSync(file, 'utf8')).toBe('old');
 });
 
-test('the refusal fits every channel', async () => {
+test('the refusal does not name what the page asked for', async () => {
   await expect(call(page(contents), 'api:request', null, {})).rejects.toThrow(
     'This page of the app is no longer in use, so the app did not do what it asked for.',
   );
