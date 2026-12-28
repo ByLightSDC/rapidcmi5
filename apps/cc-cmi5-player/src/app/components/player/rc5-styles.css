@@ -218,3 +218,10 @@ input:focus-visible {
   outline: 3px solid var(--rc-focus);
   outline-offset: 2px;
 }
+
+/* The player moves focus to the slide when it changes, so that a screen reader starts
+   at its top. Nothing can be operated there, and the cards of the slide would cover
+   parts of a ring. */
+#main-content:focus {
+  outline: none;
+}
