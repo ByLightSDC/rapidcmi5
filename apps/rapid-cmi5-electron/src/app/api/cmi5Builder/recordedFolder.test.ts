@@ -5,11 +5,12 @@ import os from 'os';
 import path from 'path';
 import YAML from 'yaml';
 import type { CourseData, SlideType } from '@rapid-cmi5/cmi5-build-common';
-import type { cmi5Builder } from './build';
+import type { cmi5Builder, savePackage } from './build';
 import type { ElectronFsHandler } from '../fileSystem/fileSystem';
 
 interface DesktopExport {
   cmi5Builder: typeof cmi5Builder;
+  savePackage: typeof savePackage;
   ElectronFsHandler: typeof ElectronFsHandler;
 }
 
@@ -30,6 +31,9 @@ const player = {
   'favicon.ico': 'icon',
 };
 
+/** A saved package is flushed, which a busy disk can take seconds for. */
+const flushTimeout = 30_000;
+
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rc5-desktop-export-'));
 const project = path.join(root, 'RapidCMI5', 'localFileSystem', 'atlas');
 let desktop: DesktopExport;
@@ -43,7 +47,7 @@ async function loadExport(): Promise<DesktopExport> {
   const bundle = path.join(root, 'export.js');
   await build({
     stdin: {
-      contents: `export { cmi5Builder } from './build';
+      contents: `export { cmi5Builder, savePackage } from './build';
         export { ElectronFsHandler } from '../fileSystem/fileSystem';`,
       resolveDir: __dirname,
       loader: 'ts',
@@ -428,6 +432,218 @@ describe('the desktop export and the course folder recorded in RC5.yaml', () => 
     });
 });
 
+describe('the package file of the desktop export', () => {
+  const packages = path.join(root, 'rapid-cmi5-builds', 'build-output');
+  const chosen = path.join(root, 'chosen', 'atlas.zip');
+  const noSpace = Object.assign(
+    new Error('ENOSPC: no space left on device, write'),
+    { code: 'ENOSPC' },
+  );
+  type Write = (...args: unknown[]) => unknown;
+
+  /** Changes what the disk does with the bytes of every stream and open file. */
+  async function onWrite(run: (write: () => Promise<unknown>) => unknown) {
+    const handle = await fs.promises.open(__filename, 'r');
+    const ofHandles = Object.getPrototypeOf(handle);
+    await handle.close();
+    for (const name of ['write', 'writev', 'writeFile']) {
+      const write: Write = ofHandles[name];
+      jest.spyOn(ofHandles, name).mockImplementation(async function (
+        this: unknown,
+        ...args
+      ) {
+        return run(async () => write.apply(this, args));
+      });
+    }
+    for (const name of ['write', 'writev'] as const) {
+      const write = fs[name] as Write;
+      jest.spyOn(fs, name).mockImplementation(((...args: unknown[]) => {
+        const done = args.pop() as (...results: unknown[]) => void;
+        const written = () =>
+          new Promise<unknown[]>((resolve) =>
+            write(...args, (...results: unknown[]) => resolve(results)),
+          );
+        // A real disk answers later, and never while it is being asked.
+        Promise.resolve(written)
+          .then(run)
+          .then(
+            (results) => done(...(results as unknown[])),
+            (error) => done(error),
+          );
+      }) as never);
+    }
+  }
+
+  /** Runs a step when the packing looks at a slide, before or after it does. */
+  function whenPacking(
+    moment: 'before' | 'after',
+    step: (file: string) => void,
+  ) {
+    const { lstat } = fs;
+    let isDone = false;
+    jest.spyOn(fs, 'lstat').mockImplementation(((
+      file: string,
+      done: (...results: unknown[]) => void,
+    ) => {
+      if (isDone || path.basename(file) !== 'slide-1.md')
+        return lstat(file, done);
+      isDone = true;
+      if (moment === 'before') step(file);
+      lstat(file, (...results) => {
+        if (moment === 'after') step(file);
+        done(...results);
+      });
+    }) as never);
+  }
+
+  beforeEach(() => {
+    copyCourse('media');
+    fs.mkdirSync(path.dirname(chosen));
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    fs.rmSync(path.join(root, 'chosen'), { recursive: true, force: true });
+  });
+
+  test('is complete when a slow disk has the last byte', async () => {
+    const expected = await exportFiles('media');
+    await onWrite(async (write) => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      return write();
+    });
+
+    expect(await exportFiles('media')).toEqual(expected);
+  });
+
+  test('is removed when the disk is full, and the export fails', async () => {
+    let writes = 0;
+    await onWrite((write) => {
+      if (writes++) throw noSpace;
+      return write();
+    });
+
+    await expect(exportCourse('media')).rejects.toHaveProperty(
+      'code',
+      'ENOSPC',
+    );
+
+    expect(writes).toBeGreaterThan(1);
+    expect(fs.readdirSync(packages)).toEqual([]);
+  });
+
+  for (const moment of ['before', 'after'] as const)
+    test(`is removed when a slide is gone ${moment} the packing looks at it`, async () => {
+      whenPacking(moment, (file) => fs.rmSync(file));
+
+      await expect(exportCourse('media')).rejects.toHaveProperty(
+        'code',
+        'ENOENT',
+      );
+
+      expect(fs.readdirSync(packages)).toEqual([]);
+    });
+
+  test('does not take the place of a file that is already there', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(1);
+    fs.mkdirSync(packages, { recursive: true });
+    fs.writeFileSync(path.join(packages, 'atlas_1'), 'earlier file');
+
+    await expect(exportCourse('media')).rejects.toHaveProperty(
+      'code',
+      'EEXIST',
+    );
+
+    expect(fs.readFileSync(path.join(packages, 'atlas_1'), 'utf8')).toBe(
+      'earlier file',
+    );
+  });
+
+  test(
+    'replaces an earlier package at the chosen place',
+    async () => {
+      fs.writeFileSync(chosen, 'earlier package');
+      const { tempPath } = await exportCourse('media');
+
+      await desktop.savePackage(tempPath, chosen);
+
+      expect(fs.readFileSync(chosen).equals(fs.readFileSync(tempPath))).toBe(
+        true,
+      );
+      expect(fs.readdirSync(path.dirname(chosen))).toEqual(['atlas.zip']);
+    },
+    flushTimeout,
+  );
+
+  for (const earlier of ['earlier package', null])
+    test(`leaves ${earlier ? 'the earlier package' : 'nothing'} at the chosen place when the disk is full`, async () => {
+      if (earlier) fs.writeFileSync(chosen, earlier);
+      const { tempPath } = await exportCourse('media');
+      await onWrite(() => {
+        throw noSpace;
+      });
+
+      await expect(
+        desktop.savePackage(tempPath, chosen),
+      ).rejects.toHaveProperty('code', 'ENOSPC');
+
+      expect(fs.readdirSync(path.dirname(chosen))).toEqual(
+        earlier ? ['atlas.zip'] : [],
+      );
+      if (earlier) expect(fs.readFileSync(chosen, 'utf8')).toBe(earlier);
+    });
+
+  /** Lets the disk fail when it is asked to store a folder, or a file. */
+  async function failToStore(what: 'folder' | 'file') {
+    const handle = await fs.promises.open(__filename, 'r');
+    const ofHandles = Object.getPrototypeOf(handle);
+    await handle.close();
+    const { sync } = ofHandles;
+    jest.spyOn(ofHandles, 'sync').mockImplementation(async function (
+      this: fs.promises.FileHandle,
+    ) {
+      if ((await this.stat()).isDirectory() === (what === 'folder'))
+        throw Object.assign(new Error('EIO: i/o error, fsync'), {
+          code: 'EIO',
+        });
+      return sync.call(this);
+    });
+  }
+
+  // Windows has no call to store a folder.
+  (process.platform === 'win32' ? test.skip : test)(
+    'says that the new package is in place when only the folder is not stored',
+    async () => {
+      fs.writeFileSync(chosen, 'earlier package');
+      const { tempPath } = await exportCourse('media');
+      await failToStore('folder');
+
+      await expect(desktop.savePackage(tempPath, chosen)).rejects.toThrow(
+        'The new package "atlas.zip" is in place, but the disk did not confirm that it is stored (EIO).',
+      );
+
+      expect(fs.readFileSync(chosen).equals(fs.readFileSync(tempPath))).toBe(
+        true,
+      );
+      expect(fs.readdirSync(path.dirname(chosen))).toEqual(['atlas.zip']);
+    },
+    flushTimeout,
+  );
+
+  test('says that the package was not written when its bytes are not stored', async () => {
+    fs.writeFileSync(chosen, 'earlier package');
+    const { tempPath } = await exportCourse('media');
+    await failToStore('file');
+
+    await expect(desktop.savePackage(tempPath, chosen)).rejects.toThrow(
+      'Could not write "atlas.zip" (EIO).',
+    );
+
+    expect(fs.readFileSync(chosen, 'utf8')).toBe('earlier package');
+    expect(fs.readdirSync(path.dirname(chosen))).toEqual(['atlas.zip']);
+  });
+});
+
 // Making a link needs a right on Windows that the account of a test can lack.
 const describeWithLinks =
   process.platform === 'win32' ? describe.skip : describe;
@@ -487,6 +703,23 @@ describeWithLinks('the desktop export of a course with links', () => {
       'shared file',
     );
   });
+
+  test(
+    'saves the package to the file that a link at the chosen place leads to',
+    async () => {
+      const chosen = path.join(outside, 'latest.zip');
+      fs.symlinkSync(lastPackage, chosen);
+      const { tempPath } = await exportCourse('odd');
+
+      await desktop.savePackage(tempPath, chosen);
+
+      expect(fs.lstatSync(chosen).isSymbolicLink()).toBe(true);
+      expect(
+        fs.readFileSync(lastPackage).equals(fs.readFileSync(tempPath)),
+      ).toBe(true);
+    },
+    flushTimeout,
+  );
 
   const link = (target: string, name: string) =>
     fs.symlinkSync(target, path.join(course, name));

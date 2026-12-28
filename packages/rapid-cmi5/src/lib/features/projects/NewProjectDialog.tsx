@@ -28,6 +28,7 @@ import {
   NewProjectChecks,
   NewProjectField,
   newProjectFields,
+  NewProjectPlace,
   newProjectProblems,
   NewProjectProblems,
   NewProjectRequest,
@@ -43,12 +44,25 @@ export type NewProjectHost =
   | {
       kind: 'web';
       canPickFolder: boolean;
-      /** What browser storage means for the author, in the words used on every screen. */
-      browserSentence: string;
+      /**
+       * What browser storage means for the author, in the words used on every
+       * screen. Left out while the app keeps no project in the browser.
+       */
+      browserSentence?: string;
     }
   | { kind: 'desktop' };
 
 export type NewProjectStep = 'folder' | 'course' | 'opening';
+
+/** Returns the place that a chosen one stands for with what the host offers. */
+export function offeredPlace(
+  host: NewProjectHost,
+  chosen: NewProjectPlace,
+): NewProjectPlace {
+  if (host.kind === 'desktop') return 'desktop';
+  if (host.browserSentence === undefined) return 'folder';
+  return host.canPickFolder && chosen !== 'browser' ? 'folder' : 'browser';
+}
 
 /** A project that exists only in part, and the step that is still missing. */
 export interface CreatedProject {
@@ -91,8 +105,11 @@ export interface NewProjectDialogProps {
   gitAccount?: { name: string; email: string };
   /** The result for the package given to onChoosePackage, once it is known. */
   packageResult?: PackageResult;
-  /** Asks for a check of this package, which reads it and writes nothing. */
-  onChoosePackage: (file: File) => void;
+  /**
+   * Asks for a check of this package, which reads it and writes nothing.
+   * Without it every project starts with a blank course.
+   */
+  onChoosePackage?: (file: File) => void;
   /** Starts at once, inside the click or key press that a folder picker needs. */
   onCreate: (
     request: NewProjectRequest,
@@ -104,9 +121,24 @@ export interface NewProjectDialogProps {
     onStep: (step: NewProjectStep) => void,
   ) => Promise<NewProjectOutcome>;
   onOpenAsItIs: (created: CreatedProject) => Promise<NewProjectOutcome>;
-  /** Asks the running create to stop. Its outcome says what was written. */
-  onStop: () => void;
-  onOpenGitAccount: () => void;
+  /**
+   * Asks the running create to stop. Its outcome says what was written.
+   * Without it a running create cannot be cancelled, so the host must always
+   * settle the promise that it returned.
+   */
+  onStop?: () => void;
+  /** Without it the dialog offers no way to the Git account settings. */
+  onOpenGitAccount?: () => void;
+  /**
+   * Set when the app can keep a sign-in. Creating contacts no server, so
+   * without it the dialog asks for no sign-in at all.
+   */
+  offerRememberSignIn?: boolean;
+  /**
+   * Refuses an empty commit author. A host sets it while its first commit does
+   * not ask for a missing author yet.
+   */
+  requireCommitAuthor?: boolean;
   /** Called after a cancel and after the project opened. */
   onClose: () => void;
 }
@@ -183,20 +215,27 @@ function OpenNewProjectDialog({
   onOpenAsItIs,
   onStop,
   onOpenGitAccount,
+  offerRememberSignIn = false,
+  requireCommitAuthor = false,
   onClose,
 }: Omit<NewProjectDialogProps, 'open'>) {
   const idPrefix = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const browserSentence =
+    host.kind === 'web' ? host.browserSentence : undefined;
+  const canPickFolder = host.kind === 'web' && host.canPickFolder;
+  // A browser without a folder picker and without browser storage has nowhere
+  // to keep a project.
+  const hasNoPlace =
+    host.kind === 'web' && !canPickFolder && browserSentence === undefined;
+  const folderText = canPickFolder
+    ? 'You choose the folder after you press Create. The browser asks for permission again in a new session.'
+    : 'This browser cannot save to a folder. Use Chrome, Edge or the desktop app for that.';
 
   const [values, setValues] = useState<NewProjectValues>({
     name: '',
-    place:
-      host.kind === 'desktop'
-        ? 'desktop'
-        : host.canPickFolder
-          ? 'folder'
-          : 'browser',
+    place: offeredPlace(host, 'folder'),
     start: 'blank',
     packageFile: undefined,
     courseName: '',
@@ -263,6 +302,40 @@ function OpenNewProjectDialog({
     setKeptResult(packageResult);
   }
   const checked = keptResult?.file === packageFile ? keptResult : undefined;
+
+  // The host can take a switch away while the dialog is open. The form then
+  // drops what it held for it, so that no check or request goes by a choice
+  // that the author can no longer see.
+  const place = offeredPlace(host, values.place);
+  if (place !== values.place) {
+    setValues((current) => ({ ...current, place }));
+  }
+  const holdsSignIn = Boolean(
+    values.remoteUser ||
+      values.remotePassword ||
+      values.rememberSignIn ||
+      signInCleared,
+  );
+  if (!offerRememberSignIn && holdsSignIn) {
+    setSignInCleared(false);
+    setValues((current) => ({
+      ...current,
+      remoteUser: '',
+      remotePassword: '',
+      rememberSignIn: false,
+    }));
+  }
+  if (!onChoosePackage && (packageFile || values.start === 'package')) {
+    setKeptResult(undefined);
+    setAskingCourseId(false);
+    setValues((current) => ({
+      ...current,
+      start: 'blank',
+      packageFile: undefined,
+    }));
+  }
+  // The answer to the question would create, so it goes with the last place.
+  if (hasNoPlace && askingCourseId) setAskingCourseId(false);
   const notZip = Boolean(
     packageFile && !packageFile.name.toLowerCase().endsWith('.zip'),
   );
@@ -274,7 +347,10 @@ function OpenNewProjectDialog({
   const isChecking = Boolean(packageFile && !notZip && !checked);
 
   const problemsOf = (current: NewProjectValues): NewProjectProblems => {
-    const found = newProjectProblems(current, checks);
+    const found = newProjectProblems(current, {
+      ...checks,
+      requireCommitAuthor,
+    });
     if (current.start === 'package' && packageProblem) {
       found.packageFile = packageProblem;
     } else if (current.start === 'package' && isChecking) {
@@ -291,7 +367,12 @@ function OpenNewProjectDialog({
   ): NewProjectField | undefined => {
     const field = outcome?.field;
     if (!field || outcome.created || partial) return undefined;
-    if (field === 'place') return host.kind === 'web' ? field : undefined;
+    if (field === 'place') {
+      return browserSentence === undefined ? undefined : field;
+    }
+    if (field === 'remoteUser' || field === 'remotePassword') {
+      return offerRememberSignIn ? field : undefined;
+    }
     if (field === 'packageFile') {
       return values.start === 'package' ? field : undefined;
     }
@@ -332,7 +413,7 @@ function OpenNewProjectDialog({
 
   const choosePackage = (file: File) => {
     change({ packageFile: file });
-    if (file.name.toLowerCase().endsWith('.zip')) onChoosePackage(file);
+    if (file.name.toLowerCase().endsWith('.zip')) onChoosePackage?.(file);
   };
 
   const showOutcome = (outcome: NewProjectOutcome) => {
@@ -400,7 +481,7 @@ function OpenNewProjectDialog({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (runningRef.current) return;
+    if (runningRef.current || hasNoPlace) return;
     if (partial) {
       const { created } = partial;
       run((onStep) => onRetry(created, onStep));
@@ -432,7 +513,7 @@ function OpenNewProjectDialog({
 
   const answerCourseId = (useNewId: boolean) => {
     setAskingCourseId(false);
-    if (!useNewId || !packageFile) return;
+    if (!useNewId || !packageFile || hasNoPlace) return;
     const request: NewProjectRequest = {
       ...newProjectRequest(values, checks),
       start: { kind: 'package', file: packageFile, courseId: 'new' },
@@ -443,7 +524,7 @@ function OpenNewProjectDialog({
   const stop = () => {
     setWork((known) => known && { ...known, stopping: true });
     moveFocus('status');
-    onStop();
+    onStop?.();
   };
 
   const textField = (
@@ -553,6 +634,8 @@ function OpenNewProjectDialog({
                   ? `Saved in your RapidCMI5 folder as ${folderName}.`
                   : 'Saved in your RapidCMI5 folder.'}
               </Typography>
+            ) : browserSentence === undefined ? (
+              <Typography color="text.secondary">{folderText}</Typography>
             ) : (
               <FormControl
                 required
@@ -573,17 +656,13 @@ function OpenNewProjectDialog({
                   <Choice
                     value="folder"
                     title="In a folder on this computer"
-                    text={
-                      host.canPickFolder
-                        ? 'You choose the folder after you press Create. The browser asks for permission again in a new session.'
-                        : 'This browser cannot save to a folder. Use Chrome, Edge or the desktop app for that.'
-                    }
-                    disabled={locked || !host.canPickFolder}
+                    text={folderText}
+                    disabled={locked || !canPickFolder}
                   />
                   <Choice
                     value="browser"
                     title="In this browser only"
-                    text={host.browserSentence}
+                    text={browserSentence}
                     disabled={locked}
                   />
                 </RadioGroup>
@@ -616,64 +695,71 @@ function OpenNewProjectDialog({
                 spacing={2}
                 sx={{ pt: 1, display: advancedOpen ? undefined : 'none' }}
               >
-                <FormControl disabled={locked}>
-                  <FormLabel id={`${idPrefix}start`}>Start from</FormLabel>
-                  <RadioGroup
-                    aria-labelledby={`${idPrefix}start`}
-                    value={values.start}
-                    onChange={(_event, start) =>
-                      change({ start: start === 'package' ? start : 'blank' })
-                    }
-                  >
-                    <Choice
-                      value="blank"
-                      title="Blank course"
-                      disabled={locked}
-                    />
-                    <Choice
-                      value="package"
-                      title="A course package (.zip)"
-                      disabled={locked}
-                    />
-                  </RadioGroup>
-                </FormControl>
-                <Box
-                  role="group"
-                  aria-label="Course package"
-                  aria-describedby={packageProblemId}
-                  data-focus="packageFile"
-                  sx={{
-                    display: values.start === 'package' ? undefined : 'none',
-                  }}
-                >
-                  <FileUpload
-                    buttonEmphasis={false}
-                    buttonTitle={
-                      values.packageFile
-                        ? 'Choose another file'
-                        : 'Choose a file'
-                    }
-                    enabled={!locked}
-                    fileTypes=".zip"
-                    noFileSelectedMessage="No package chosen"
-                    testId={`${idPrefix}package`}
-                    onFileSelected={choosePackage}
-                  />
-                  <FormHelperText
-                    id={packageProblemId}
-                    role="status"
-                    error={Boolean(problems.packageFile)}
-                  >
-                    {isChecking
-                      ? 'Checking the package…'
-                      : problems.packageFile}
-                  </FormHelperText>
-                  {checked?.kind === 'ready' && (
-                    <Typography>
-                      Course ID in the package: {checked.archivedCourseId}
-                    </Typography>
-                  )}
-                </Box>
+                {onChoosePackage && (
+                  <>
+                    <FormControl disabled={locked}>
+                      <FormLabel id={`${idPrefix}start`}>Start from</FormLabel>
+                      <RadioGroup
+                        aria-labelledby={`${idPrefix}start`}
+                        value={values.start}
+                        onChange={(_event, start) =>
+                          change({
+                            start: start === 'package' ? start : 'blank',
+                          })
+                        }
+                      >
+                        <Choice
+                          value="blank"
+                          title="Blank course"
+                          disabled={locked}
+                        />
+                        <Choice
+                          value="package"
+                          title="A course package (.zip)"
+                          disabled={locked}
+                        />
+                      </RadioGroup>
+                    </FormControl>
+                    <Box
+                      role="group"
+                      aria-label="Course package"
+                      aria-describedby={packageProblemId}
+                      data-focus="packageFile"
+                      sx={{
+                        display:
+                          values.start === 'package' ? undefined : 'none',
+                      }}
+                    >
+                      <FileUpload
+                        buttonEmphasis={false}
+                        buttonTitle={
+                          values.packageFile
+                            ? 'Choose another file'
+                            : 'Choose a file'
+                        }
+                        enabled={!locked}
+                        fileTypes=".zip"
+                        noFileSelectedMessage="No package chosen"
+                        testId={`${idPrefix}package`}
+                        onFileSelected={choosePackage}
+                      />
+                      <FormHelperText
+                        id={packageProblemId}
+                        role="status"
+                        error={Boolean(problems.packageFile)}
+                      >
+                        {isChecking
+                          ? 'Checking the package…'
+                          : problems.packageFile}
+                      </FormHelperText>
+                      {checked?.kind === 'ready' && (
+                        <Typography>
+                          Course ID in the package: {checked.archivedCourseId}
+                        </Typography>
+                      )}
+                    </Box>
+                  </>
+                )}
                 {textField('courseName', 'First course name', {
                   hint: 'Leave it empty to use the project name.',
                 })}
@@ -693,10 +779,16 @@ function OpenNewProjectDialog({
                   Commit author
                 </Typography>
                 <Typography color="text.secondary">
-                  Optional. An empty name or email is asked at the first commit.
+                  {requireCommitAuthor
+                    ? 'Git keeps a name and an email with every commit.'
+                    : 'Optional. An empty name or email is asked at the first commit.'}
                 </Typography>
-                {textField('authorName', 'Author name')}
-                {textField('authorEmail', 'Author email')}
+                {textField('authorName', 'Author name', {
+                  required: requireCommitAuthor,
+                })}
+                {textField('authorEmail', 'Author email', {
+                  required: requireCommitAuthor,
+                })}
                 <FormControlLabel
                   control={<Checkbox />}
                   label="Remember as my Git account"
@@ -706,16 +798,18 @@ function OpenNewProjectDialog({
                     change({ rememberAuthor })
                   }
                 />
-                <Box>
-                  <Button
-                    type="button"
-                    variant="text"
-                    disabled={locked}
-                    onClick={onOpenGitAccount}
-                  >
-                    Open Git account settings
-                  </Button>
-                </Box>
+                {onOpenGitAccount && (
+                  <Box>
+                    <Button
+                      type="button"
+                      variant="text"
+                      disabled={locked}
+                      onClick={onOpenGitAccount}
+                    >
+                      Open Git account settings
+                    </Button>
+                  </Box>
+                )}
 
                 <Typography variant="h6" component="h3">
                   Remote repository
@@ -729,27 +823,31 @@ function OpenNewProjectDialog({
                   onBlur: suggestName,
                   onChange: changeRemoteUrl,
                 })}
-                {textField('remoteUser', 'User name')}
-                {textField('remotePassword', 'Personal access token', {
-                  type: 'password',
-                  autoComplete: 'new-password',
-                  hint: signInCleared
-                    ? 'Cleared because the server changed. Enter the one for this server.'
-                    : undefined,
-                  onChange: (remotePassword) => {
-                    setSignInCleared(false);
-                    change({ remotePassword });
-                  },
-                })}
-                <FormControlLabel
-                  control={<Checkbox />}
-                  label="Remember for this server"
-                  checked={values.rememberSignIn}
-                  disabled={locked || !canRememberSignIn(values, checks)}
-                  onChange={(_event, rememberSignIn) =>
-                    change({ rememberSignIn })
-                  }
-                />
+                {offerRememberSignIn && (
+                  <>
+                    {textField('remoteUser', 'User name')}
+                    {textField('remotePassword', 'Personal access token', {
+                      type: 'password',
+                      autoComplete: 'new-password',
+                      hint: signInCleared
+                        ? 'Cleared because the server changed. Enter the one for this server.'
+                        : undefined,
+                      onChange: (remotePassword) => {
+                        setSignInCleared(false);
+                        change({ remotePassword });
+                      },
+                    })}
+                    <FormControlLabel
+                      control={<Checkbox />}
+                      label="Remember for this server"
+                      checked={values.rememberSignIn}
+                      disabled={locked || !canRememberSignIn(values, checks)}
+                      onChange={(_event, rememberSignIn) =>
+                        change({ rememberSignIn })
+                      }
+                    />
+                  </>
+                )}
               </Stack>
             </Box>
 
@@ -796,12 +894,14 @@ function OpenNewProjectDialog({
               spacing={1}
               sx={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}
             >
-              <ButtonModalCancelUi
-                disabled={work?.stopping}
-                onClick={work ? stop : onClose}
-              >
-                {partial && !work ? 'Close' : 'Cancel'}
-              </ButtonModalCancelUi>
+              {(!work || onStop) && (
+                <ButtonModalCancelUi
+                  disabled={work?.stopping}
+                  onClick={work ? stop : onClose}
+                >
+                  {partial && !work ? 'Close' : 'Cancel'}
+                </ButtonModalCancelUi>
+              )}
               {partial?.stopped && partial.created.canOpen && (
                 <ButtonModalCancelUi
                   disabled={Boolean(work)}
@@ -817,7 +917,7 @@ function OpenNewProjectDialog({
                 type="submit"
                 data-focus="main"
                 startIcon={undefined}
-                disabled={Boolean(work)}
+                disabled={Boolean(work) || hasNoPlace}
                 aria-describedby={hasAlert ? messageId : undefined}
                 sx={{ px: 2 }}
               >

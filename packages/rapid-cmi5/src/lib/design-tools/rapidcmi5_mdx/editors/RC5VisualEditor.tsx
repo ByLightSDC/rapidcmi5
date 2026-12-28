@@ -72,8 +72,6 @@ import {
   QuotesContentDirectiveDescriptor,
   StatementsContainerDirectiveDescriptor,
   StatementDirectiveDescriptor,
-  lightTheme,
-  darkTheme,
   WriteCheck,
   writeCheckPlugin,
 } from '@rapid-cmi5/ui';
@@ -921,8 +919,6 @@ function SlideEditor() {
         <CoursePresentationProvider
           themeMode={themeMode}
           courseTheme={currentCourseTheme}
-          baseLightTheme={lightTheme}
-          baseDarkTheme={darkTheme}
         >
           <MDXEditor
             className={mdxTheme}
