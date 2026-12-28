@@ -2,6 +2,12 @@ import { app, dialog, MessageBoxOptions } from 'electron';
 import { autoUpdater, type UpdateInfo } from 'electron-updater';
 import App from '../app';
 
+/** Set from the moment the author's Restart reaches the installer. */
+let isInstalling = false;
+
+/** Set while the installer starts. A failure in that time stops the restart. */
+let isStarting = false;
+
 export default class UpdateEvents {
   static initAutoUpdateService() {
     if (App.isDevelopmentMode()) {
@@ -71,11 +77,20 @@ autoUpdater.on('update-downloaded', (info: UpdateInfo) => {
 
   dialog.showMessageBox(dialogOpts).then((returnValue) => {
     if (returnValue.response === 0) {
-      autoUpdater.quitAndInstall();
+      App.restartForUpdate(() => {
+        isInstalling = true;
+        isStarting = true;
+        autoUpdater.quitAndInstall();
+        isStarting = false;
+      });
     }
   });
 });
 
 autoUpdater.on('error', (error) => {
   console.error('There was a problem updating the application:', error);
+  if (!isInstalling) return;
+  isInstalling = false;
+  // Once the installer has started, only macOS keeps an app without a window open.
+  App.updateFailed(isStarting || process.platform === 'darwin');
 });

@@ -22,6 +22,7 @@ import { SuperSaveFormType } from '../../../../state/dialogs/CourseBuilderApiTyp
 import {
   cacheWarning,
   saveCourseFileModalId,
+  unsavedFieldMessage,
 } from '../../../../state/dialogs/constants';
 import {
   currentRepoAccessObjectSel,
@@ -272,7 +273,7 @@ export function SaveCourseForm({
         // A later step that read the status makes an earlier failure obsolete.
         unreadAfter.has(step) && statusNotReadAfterSaveMessage,
         unsavedPartMessage,
-        shouldStay && 'A field on the slide has a change that is not saved.',
+        shouldStay && unsavedFieldMessage,
       ]
         .filter(Boolean)
         .join(' ');

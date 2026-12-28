@@ -372,6 +372,7 @@ async function openSlideWith(content: string, anotherCourse = false) {
   Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
   fsInstance = app.createNewFsInstance(false);
   fsInstance.fs = createFsFromVolume(new Volume());
+  jest.spyOn(fsInstance, 'onStoreLost');
   await writeCourse(fsInstance, content, anotherCourse);
   store = createStore();
   store.dispatch(app.changeViewMode(app.ViewModeEnum.Designer));
@@ -655,12 +656,7 @@ it.each(['All Projects', 'another course'])(
     if (target === 'All Projects') {
       await clickLabel('repo-selection-button');
     } else {
-      await run(() => fireEvent.mouseDown(find('#courses')));
-      const option = Array.from(
-        document.querySelectorAll('[role="option"]'),
-      ).find((item) => item.textContent === 'beta');
-      if (!option) throw new Error('The other course is missing.');
-      await run(() => fireEvent.click(option));
+      await chooseAnotherCourse();
     }
     expect(store.getState().commonApp.modal.meta?.title).toBe(
       'Save Changes First?',
@@ -938,6 +934,7 @@ async function chooseSave() {
 }
 
 const unsavedField = 'A field on the slide has a change that is not saved.';
+const leaveFieldModalId = 'leaveFieldModalId';
 
 describe.each([
   ['Course Files', 'select-files', 'CodeEditor'],
@@ -959,6 +956,14 @@ describe.each([
       'Second line',
     );
     expect(await savedFiles()).toEqual(['Workbook']);
+
+    // The course is saved now, so only the text of the field can be lost.
+    await clickLabel(label);
+    expect(editor().viewMode).toBe(app.ViewModeEnum.Designer);
+    await answerFieldQuestion('Stay');
+    expect(find('[aria-label="Author Name"]').textContent).toContain(
+      'Second line',
+    );
   }, 30_000);
 
   it('goes there when the slide holds every change', async () => {
@@ -973,5 +978,130 @@ describe.each([
     expect(document.body.textContent).not.toContain(unsavedField);
     expect(editor().viewMode).toBe(app.ViewModeEnum[view]);
     expect(await savedFiles()).toEqual(['Workbook']);
+  }, 30_000);
+});
+
+/** Answers the question about a field that the slide does not hold. */
+async function answerFieldQuestion(answer: 'Stay' | 'Leave without saving') {
+  const dialog = document.querySelector('[role="dialog"]');
+  expect(dialog?.textContent).toContain(unsavedField);
+  const button = Array.from(dialog?.querySelectorAll('button') ?? []).find(
+    ({ textContent }) => textContent === answer,
+  );
+  if (!button) throw new Error(`The question does not offer ${answer}.`);
+  await run(() => fireEvent.click(button));
+  expect(store.getState().commonApp.modal.type).not.toBe(leaveFieldModalId);
+}
+
+/** Chooses the other course in the list of courses. */
+async function chooseAnotherCourse() {
+  await run(() => fireEvent.mouseDown(find('#courses')));
+  const option = Array.from(document.querySelectorAll('[role="option"]')).find(
+    (item) => item.textContent === 'beta',
+  );
+  if (!option) throw new Error('The other course is missing.');
+  await run(() => fireEvent.click(option));
+}
+
+describe.each([
+  [
+    'Course Files',
+    () => clickLabel('select-files'),
+    () => expect(editor().viewMode).toBe(app.ViewModeEnum.CodeEditor),
+  ],
+  [
+    'Git',
+    () => clickLabel('select-git'),
+    () => expect(editor().viewMode).toBe(app.ViewModeEnum.GitEditor),
+  ],
+  [
+    'All Projects',
+    () => clickLabel('repo-selection-button'),
+    () => expect(editor().viewMode).toBe(app.ViewModeEnum.RepoSelector),
+  ],
+  [
+    'another course',
+    chooseAnotherCourse,
+    () => expect(editor().courseSource?.basePath).toBe('beta'),
+  ],
+  [
+    'a new course',
+    () => clickLabel('create new course'),
+    () =>
+      expect(store.getState().commonApp.modal.type).toBe('createCourseModalId'),
+  ],
+] as const)('opening %s from a saved slide', (_name, leave, hasLeft) => {
+  it('asks when a field has text its block refuses', async () => {
+    await openSlideWith(quote, true);
+    await waitUntil(() => find('[aria-label="Author Name"]'));
+    await typeIn('Author Name', 'Second line', true);
+    expect(find('[aria-label="Save Files"]')).toHaveProperty('disabled', true);
+
+    await leave();
+    await answerFieldQuestion('Stay');
+    expect(editor().viewMode).toBe(app.ViewModeEnum.Designer);
+    expect(editor().courseSource?.basePath).toBe('alpha');
+    expect(find('[aria-label="Author Name"]').textContent).toContain(
+      'Second line',
+    );
+
+    await leave();
+    await answerFieldQuestion('Leave without saving');
+    await waitUntil(hasLeft);
+  }, 30_000);
+
+  it('does not ask when no field was changed', async () => {
+    await openSlideWith(quote, true);
+    await waitUntil(() => find('[aria-label="Author Name"]'));
+    await leave();
+    await waitUntil(hasLeft);
+    expect(document.body.textContent).not.toContain(unsavedField);
+  }, 30_000);
+});
+
+/** Tells the page that another page took the browser storage. */
+const loseStorage = async () => {
+  await run(() =>
+    jest
+      .mocked(fsInstance.onStoreLost)
+      .mock.calls.forEach(([tellLoss]) => tellLoss('browser-store')),
+  );
+  expect(git.storageEnd).toBe('lost');
+};
+
+describe.each([
+  ['a saved course', async () => undefined],
+  ['a course with changes', renameDownload],
+])('All Projects after the storage of %s was lost', (_name, prepare) => {
+  const openLost = async (change?: () => Promise<void>) => {
+    await openSlideWith([quote, block('download', downloads)].join('\n\n'));
+    await waitUntil(() => find('[name="files[1].name"]'));
+    await prepare();
+    await change?.();
+    await loseStorage();
+  };
+
+  it('asks about a field whose text its block refuses', async () => {
+    await openLost(() => typeIn('Author Name', 'Second line', true));
+
+    await clickLabel('repo-selection-button');
+    expect(store.getState().commonApp.modal.type).toBe(leaveFieldModalId);
+    await answerFieldQuestion('Stay');
+    expect(editor().viewMode).toBe(app.ViewModeEnum.Designer);
+    expect(find('[aria-label="Author Name"]').textContent).toContain(
+      'Second line',
+    );
+    expect(app.hasUnsavedText()).toBe(true);
+
+    await clickLabel('repo-selection-button');
+    await answerFieldQuestion('Leave without saving');
+    expect(editor().viewMode).toBe(app.ViewModeEnum.RepoSelector);
+  }, 30_000);
+
+  it('opens Projects at once when no field holds refused text', async () => {
+    await openLost();
+    await clickLabel('repo-selection-button');
+    expect(editor().viewMode).toBe(app.ViewModeEnum.RepoSelector);
+    expect(store.getState().commonApp.modal.type).toBe('');
   }, 30_000);
 });
