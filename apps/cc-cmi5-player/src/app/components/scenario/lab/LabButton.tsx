@@ -1,0 +1,79 @@
+import { forwardRef, type ComponentType } from 'react';
+import Button, { type ButtonProps } from '@mui/material/Button';
+import Tooltip from '@mui/material/Tooltip';
+
+/** The brand draws interface icons at 20 pixels, and 16 beside a text. */
+export const iconSize = 20;
+export const smallIconSize = 16;
+
+export type LabIcon = ComponentType<{ size?: number | string }>;
+
+/** A window too low for the full bars, such as a phone on its side. */
+export const lowWindow = '@media (max-height: 550px)';
+
+/** The bars measure themselves, because the frame can be narrow in a wide window. */
+export const barContainer = {
+  containerName: 'lab-bar',
+  containerType: 'inline-size',
+} as const;
+export const smallBar = '@container lab-bar (max-width: 479.95px)';
+
+/** A quiet button of the lab window, with a text. */
+export const LabTextButton = forwardRef<HTMLButtonElement, ButtonProps>(
+  function LabTextButton({ sx, ...props }, ref) {
+    return (
+      <Button
+        ref={ref}
+        type="button"
+        variant="text"
+        disableRipple
+        {...props}
+        sx={[
+          {
+            flex: 'none',
+            minWidth: 36,
+            minHeight: 36,
+            gap: 1,
+            paddingInline: 1,
+            paddingBlock: 0.5,
+            typography: 'body2',
+            fontWeight: 600,
+            color: 'text.primary',
+            '&:hover': {
+              color: 'primary.main',
+              backgroundColor: 'action.hover',
+            },
+            // The bars cut off what lies outside them, so the ring is drawn inside.
+            '&.Mui-focusVisible': { outlineOffset: -2 },
+            '& svg': { flex: 'none' },
+            '@media (pointer: coarse)': { minWidth: 44, minHeight: 44 },
+            '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
+          },
+          ...(Array.isArray(sx) ? sx : [sx]),
+        ]}
+      />
+    );
+  },
+);
+
+interface LabIconButtonProps extends Omit<ButtonProps, 'children'> {
+  label: string;
+  Icon: LabIcon;
+}
+
+/** An icon button whose name is also its tooltip. */
+export const LabIconButton = forwardRef<HTMLButtonElement, LabIconButtonProps>(
+  function LabIconButton({ label, Icon, ...props }, ref) {
+    return (
+      <Tooltip
+        title={label}
+        // A tooltip on the page would be missing in full screen and in another tab.
+        slotProps={{ popper: { disablePortal: true } }}
+      >
+        <LabTextButton ref={ref} aria-label={label} {...props}>
+          <Icon size={iconSize} />
+        </LabTextButton>
+      </Tooltip>
+    );
+  },
+);
