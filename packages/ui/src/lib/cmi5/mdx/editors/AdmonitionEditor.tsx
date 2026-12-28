@@ -45,6 +45,7 @@ import {
   getSeverityHexColor,
 } from '../../markdown/components/AdmonitionStyles';
 
+import { AdmonitionTypeButton } from './AdmonitionTypeButton';
 import DeleteIconButton from '../components/DeleteIconButton';
 import InsertLineReturnButton from '../components/InsertLineReturnButton';
 import { AdmonitionTypeEnum } from '@rapid-cmi5/cmi5-build-common';
@@ -366,6 +367,7 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
     >
       <Box
         sx={{
+          position: 'relative',
           width: '100%',
           // Space above and below, so two callouts in a row do not touch.
           paddingTop: '6px',
@@ -379,6 +381,11 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
             : {}),
         }}
       >
+        <AdmonitionTypeButton
+          lexicalNode={lexicalNode}
+          mdastNode={mdastNode}
+          parentEditor={parentEditor}
+        />
         <Accordion
           expanded={isCollapsible ? isOpen : true}
           onChange={onAccordionChange}
@@ -411,6 +418,13 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
           >
             {getAdmonitionIcon(adType)}
             <div
+              onKeyDownCapture={(event) => {
+                // The field would type a tab. Without it the browser goes back
+                // to the title row, and from there to the button of the type.
+                if (event.key === 'Tab' && event.shiftKey) {
+                  event.stopPropagation();
+                }
+              }}
               style={{
                 // @ts-expect-error CSS custom properties are not part of the React style types.
                 '--basePageBg': 'transparent',
@@ -484,7 +498,8 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
             position: 'absolute',
             top: backgroundColor ? blockPadding : 0,
             right: menuRight,
-            zIndex: 100,
+            // In a narrow cell these lie over the button of the type, at 101.
+            zIndex: 102,
           }}
         >
           <Tooltip title="Edit Settings">
