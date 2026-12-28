@@ -479,3 +479,31 @@ jobs:
             dist/.playwright/old-courses/report
             dist/.playwright/old-courses/results
           retention-days: 7
+
+  # Opens the player in a browser as an LMS would. The LMS and every other server
+  # are made up inside the browser, so it needs no address and no credentials.
+  e2e-player:
+    name: Player tests
+    if: startsWith(github.base_ref || github.ref_name, 'release/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - *smoke-checkout
+      - *smoke-node
+      - *smoke-python
+      - *smoke-cache
+      - *smoke-install
+      - *smoke-chromium
+
+      - name: Run the player tests
+        run: npm run test:e2e:player
+
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: player-report
+          path: |
+            dist/.playwright/player/report
+            dist/.playwright/player/results
+          retention-days: 7
