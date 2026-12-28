@@ -5,11 +5,7 @@ import type http from 'isomorphic-git/http/web';
 import os from 'os';
 import path from 'path';
 import zlib from 'zlib';
-import {
-  commitFiles,
-  readReview,
-  type Reviewed,
-} from '@rapid-cmi5/react-editor/commit-rules';
+import type { Reviewed } from '@rapid-cmi5/react-editor/commit-rules';
 import type { RemoteTarget } from '@rapid-cmi5/react-editor/pull-rules';
 import { ElectronFsHandler } from './fileSystem';
 
@@ -703,16 +699,59 @@ describe('committing while a real Git program commits too', () => {
   describe('with what the author was shown', () => {
     const second = 'second.md';
     let shown: Reviewed;
-    const commitShown = () =>
-      commitFiles(handler.commitProject(dir), {
-        from: shown,
-        message: 'Save',
-        author,
-      });
+    const commitShown = (from: unknown = shown) =>
+      handler.gitCommit(project, 'Save', author.name, author.email, from);
 
     beforeEach(async () => {
-      shown = await readReview(handler.commitProject(dir));
+      shown = await handler.readReview(project);
       fs.writeFileSync(inProject(second), 'Theirs');
+    });
+
+    it.each<[string, (from: Reviewed) => unknown]>([
+      ['no files', ({ files: _files, ...from }) => from],
+      ['files in a list', (from) => ({ ...from, files: [...from.files] })],
+      ['no branch', ({ branch: _branch, ...from }) => from],
+      ['a commit that is a name', (from) => ({ ...from, commit: 'HEAD' })],
+      [
+        'a file with other content than an ID',
+        (from) => ({ ...from, files: new Map([[slide, 'text']]) }),
+      ],
+      ['another place', () => 'changes'],
+    ])('takes no review with %s', async (_name, change) => {
+      await expect(commitShown(change(shown))).rejects.toThrow(TypeError);
+      expect(await branchTip()).toBe(before);
+    });
+
+    it('takes no file from outside the project', async () => {
+      const outside = path.join(base, 'outside.md');
+      fs.writeFileSync(outside, savedText);
+      const id = shown.files.get(slide) ?? null;
+
+      expect(
+        await commitShown({
+          ...shown,
+          files: new Map([['../../outside.md', id]]),
+        }),
+      ).toMatchObject({ status: 'refused', reason: 'changed' });
+
+      expect(await branchTip()).toBe(before);
+    });
+
+    it('is compared until it is stopped or done again', async () => {
+      const counts: number[] = [];
+      await handler.readReview(project, (count) => counts.push(count));
+      expect(counts).toEqual([1, 2]);
+
+      const stopped = handler.readReview(project, () => handler.stopReview());
+      await expect(stopped).rejects.toThrow('The comparison was stopped.');
+
+      const earlier = failureOf(() => handler.readReview(project));
+      expect((await handler.readReview(project)).files.has(second)).toBe(true);
+      expect(await earlier).toEqual(new Error('The comparison was stopped.'));
+
+      // The window can ask late to stop a comparison that it has replaced.
+      const next = handler.readReview(project, () => handler.stopReview(1), 2);
+      expect((await next).files.has(second)).toBe(true);
     });
 
     it('keeps another program out of the index until it is replaced', async () => {

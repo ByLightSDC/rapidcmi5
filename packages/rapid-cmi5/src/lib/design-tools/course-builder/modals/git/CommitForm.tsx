@@ -2,6 +2,7 @@
 import {
   FormControlTextField,
   FormControlUIProvider,
+  FormCrudType,
   FormStateType,
   MiniForm,
   ModalDialog,
@@ -14,9 +15,11 @@ import Grid from '@mui/material/Grid2';
 import { UseFormReturn } from 'react-hook-form';
 
 import { DESCRIPTION_GROUP, EMAIL_BASE, NAME_GROUP_OPT } from '@rapid-cmi5/ui';
-import { useContext } from 'react';
+import { useContext, useState } from 'react';
 import { commitChangesModalId } from '../../../../state/dialogs/constants';
 import { CreateCommitType } from '../../../../state/dialogs/CourseBuilderApiTypes';
+import { CommitNotConfirmedError } from '../../../../services/course/authorError';
+import type { Reviewed } from '../../../../services/git/commitRules';
 import { GitContext } from '../../../../state/session/GitContext';
 
 export function CommitForm({
@@ -35,12 +38,27 @@ export function CommitForm({
   ) => void;
 }) {
   const { handleCommit } = useContext(GitContext);
+  const [isUnconfirmed, setIsUnconfirmed] = useState(false);
+  const listed = modalObj.meta?.reviewed;
+  const reviewed: Reviewed | undefined = listed && {
+    ...listed,
+    files: new Map(listed.files),
+  };
 
   const validationSchema = yup.object().shape({
     commitMessage: DESCRIPTION_GROUP,
     authorName: NAME_GROUP_OPT,
     authorEmail: yup.string().matches(EMAIL_BASE.regex, EMAIL_BASE.regexError),
   });
+
+  const commit = async (req: CreateCommitType) => {
+    try {
+      await handleCommit(req, reviewed);
+    } catch (error) {
+      if (error instanceof CommitNotConfirmedError) setIsUnconfirmed(true);
+      throw error;
+    }
+  };
 
   const onCancel = () => {
     handleCloseModal();
@@ -127,11 +145,17 @@ export function CommitForm({
     >
       <FormControlUIProvider>
         <MiniForm
+          // The commit can be there, so this dialog can then only be closed.
+          crudType={isUnconfirmed ? FormCrudType.view : FormCrudType.edit}
           dataCache={defaultData}
-          doAction={handleCommit}
-          formTitle="Commit Staged Changes"
+          doAction={commit}
+          formTitle={reviewed ? 'Commit All Changes' : 'Commit Staged Changes'}
           getFormFields={getFormFields}
-          instructions=""
+          instructions={
+            reviewed
+              ? 'Everything listed in Changes goes into this commit, also what was left unstaged in Source Control.'
+              : ''
+          }
           submitButtonText="Commit"
           successToasterMessage="Changes Committed Successfully"
           onClose={onClose}

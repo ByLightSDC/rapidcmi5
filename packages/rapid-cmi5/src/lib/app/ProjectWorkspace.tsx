@@ -9,6 +9,7 @@ import { LessonDrawer } from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer
 import RC5FileEditor from '../design-tools/rapidcmi5_mdx/editors/RC5FileEditor';
 import RC5GitEditor from '../design-tools/rapidcmi5_mdx/editors/RC5GitEditor';
 import RC5VisualEditor from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor';
+import { ChangesScreen } from '../features/changes/ChangesScreen';
 import FolderTroubleNotice from '../features/projects/FolderTroubleNotice';
 import StorageLostNotice from '../features/projects/StorageLostNotice';
 import { detectIsElectron } from '../services/storage/gitFsInstance';
@@ -40,11 +41,13 @@ import type { PanelTool } from './workspaceTools';
 const viewOf: Record<PanelTool, ViewModeEnum> = {
   outline: ViewModeEnum.Designer,
   files: ViewModeEnum.CodeEditor,
+  changes: ViewModeEnum.Changes,
   'source-control': ViewModeEnum.GitEditor,
 };
 
 const toolOf: Partial<Record<ViewModeEnum, PanelTool>> = {
   [ViewModeEnum.CodeEditor]: 'files',
+  [ViewModeEnum.Changes]: 'changes',
   [ViewModeEnum.GitEditor]: 'source-control',
 };
 
@@ -119,9 +122,10 @@ export function ProjectWorkspace({
     setPanelOpen(true);
   }
 
-  const panels: Record<PanelTool, JSX.Element> = {
+  const panels: Record<PanelTool, JSX.Element | null> = {
     outline: <LessonDrawer />,
     files: <FileDrawer />,
+    changes: null,
     'source-control': <GitDrawer />,
   };
   const editors: Record<PanelTool, JSX.Element> = {
@@ -137,6 +141,7 @@ export function ProjectWorkspace({
       </CurrentLessonAssetsContextProvider>
     ),
     files: <RC5FileEditor />,
+    changes: <ChangesScreen />,
     'source-control': <RC5GitEditor />,
   };
 

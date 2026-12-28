@@ -40,6 +40,8 @@ import {
   type CommitProject,
   markOtherText,
   markOtherTextOf,
+  readReview,
+  type Reviewed,
 } from '@rapid-cmi5/react-editor/commit-rules';
 import path, { join } from 'path';
 import git from 'isomorphic-git';
@@ -296,6 +298,20 @@ async function lookOf(files: string[]) {
   return looks.every(Boolean) ? looks.join() : null;
 }
 
+/** Whether the window sent what Changes has shown, in full. */
+function isReviewed(value: unknown): value is Reviewed {
+  if (typeof value !== 'object' || value === null) return false;
+  const { branch, commit, files } = value as Partial<Reviewed>;
+  const isId = (id: unknown) =>
+    id === null || (typeof id === 'string' && commitId.test(id));
+  return (
+    (branch === null || typeof branch === 'string') &&
+    isId(commit) &&
+    files instanceof Map &&
+    [...files].every(([file, id]) => typeof file === 'string' && isId(id))
+  );
+}
+
 /** Refuses a request whose values are not the texts that the call takes. */
 function assertTexts(...values: unknown[]) {
   if (!values.every((value) => typeof value === 'string'))
@@ -332,6 +348,7 @@ export class ElectronFsHandler {
   private baseReady: Promise<void>;
   private warnedOf = new Set<DiskLimit>();
   private owner: ProjectOwner;
+  private latestReview?: { id: number };
 
   constructor(
     isTestMode: boolean,
@@ -1056,15 +1073,37 @@ export class ElectronFsHandler {
     );
   }
 
+  /**
+   * Compares every file with the last commit. A later comparison ends this one.
+   * @param onCompared Is told how many files are done. It can throw to stop.
+   * @param id Names this comparison for stopReview.
+   */
+  async readReview(p: string, onCompared?: (count: number) => void, id = 0) {
+    assertTexts(p);
+    const review = { id };
+    this.latestReview = review;
+    const project = this.commitProject(await this.getGitProjectPath(p));
+    return readReview(project, (count) => {
+      if (review !== this.latestReview)
+        throw new Error('The comparison was stopped.');
+      onCompared?.(count);
+    });
+  }
+
+  /** Stops this comparison, and leaves one that has started since. */
+  stopReview(id = 0) {
+    if (this.latestReview?.id === id) this.latestReview = undefined;
+  }
+
   async gitCommit(
     p: string,
     message: string,
     committerName: string,
     committerEmail: string,
-    from = 'sourceControl',
+    from: unknown = 'sourceControl',
     branch?: string,
   ) {
-    if (from !== 'sourceControl' && from !== 'save')
+    if (from !== 'sourceControl' && from !== 'save' && !isReviewed(from))
       throw new TypeError(notUnderstood);
     if (branch !== undefined) assertTexts(branch);
     const fullPath = await this.getGitProjectPath(p);

@@ -12,7 +12,7 @@ import {
   CertInfo,
   DirMeta,
 } from '@rapid-cmi5/cmi5-build-common';
-import type { CommitOutcome, CommitPlace } from '../git/commitRules';
+import type { CommitOutcome, CommitPlace, Reviewed } from '../git/commitRules';
 import type {
   Incoming,
   MergeOutcome,
@@ -182,9 +182,14 @@ export interface fsApi {
     message: string,
     committerName: string,
     committerEmail: string,
-    from: CommitPlace,
+    from: CommitPlace | Reviewed,
     branch?: string,
   ) => Promise<CommitOutcome>;
+  /** Tells how many files are compared. The comparison ends when that throws. */
+  readReview: (
+    dir: string,
+    onCompared?: (count: number) => void,
+  ) => Promise<Reviewed>;
   gitResetIndex: (dir: string, relFilePath: string) => Promise<void>;
   gitResolveFile: (
     dir: string,

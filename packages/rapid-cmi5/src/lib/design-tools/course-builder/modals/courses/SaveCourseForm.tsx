@@ -344,7 +344,7 @@ export function SaveCourseForm({
       });
     }
 
-    handleModalAction(modalId, 2, choices, shouldStay);
+    handleModalAction(modalId, whichButton, choices, shouldStay);
   };
 
   const validationSchema = yup.object().shape({

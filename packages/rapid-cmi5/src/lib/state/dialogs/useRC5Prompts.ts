@@ -19,7 +19,13 @@ import {
   testInPlayerModalId,
 } from './constants';
 import { useDispatch, useStore } from 'react-redux';
-import { Message, MessageType, ViewModeEnum } from './CourseBuilderTypes';
+import type { Reviewed } from '../../services/git/commitRules';
+import {
+  Message,
+  MessageType,
+  type SlidePlace,
+  ViewModeEnum,
+} from './CourseBuilderTypes';
 
 import { isDisplayDirty } from '../store/courseBuilderReducer';
 import { RootState } from '../store/store';
@@ -100,7 +106,7 @@ export const useRC5Prompts = () => {
   /**
    * Change Course
    */
-  const promptChangeCourse = (coursePath: string) => {
+  const promptChangeCourse = (coursePath: string, slide?: SlidePlace) => {
     if (hasFilesToSave()) {
       promptSaveCourseFile(
         'Save Changes First?',
@@ -108,11 +114,12 @@ export const useRC5Prompts = () => {
         {
           notify: MessageType.changeCourse,
           coursePath: coursePath,
+          slide,
         },
         saveCourseFileBeforeModalId,
       );
     } else {
-      leaveWithoutSave(MessageType.changeCourse, { coursePath });
+      leaveWithoutSave(MessageType.changeCourse, { coursePath, slide });
     }
   };
 
@@ -142,7 +149,8 @@ export const useRC5Prompts = () => {
     );
   };
 
-  const promptCommit = () => {
+  /** Asks for a commit of what the author has reviewed, or of what is staged. */
+  const promptCommit = (reviewed?: Reviewed) => {
     dispatch(
       setModal({
         type: commitChangesModalId,
@@ -150,6 +158,8 @@ export const useRC5Prompts = () => {
         name: null,
         meta: {
           title: 'Commit Staged Changes',
+          // The store holds plain data only, which a map is not.
+          reviewed: reviewed && { ...reviewed, files: [...reviewed.files] },
         },
       }),
     );

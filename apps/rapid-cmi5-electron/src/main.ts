@@ -438,7 +438,7 @@ handleOwned(
     message: string,
     name: string,
     email: string,
-    from: string,
+    from: unknown,
     branch?: string,
   ) => {
     try {
@@ -732,6 +732,19 @@ handleOwned(
     }
   },
 );
+
+handleOwned('fs:readReview', (event, repoPath: string, id: number) =>
+  getFsHandler().readReview(
+    repoPath,
+    (count) => {
+      // A message for each file would take longer than comparing a small one.
+      if (count % 50 === 1) event.sender.send('fs:reviewCount', id, count);
+    },
+    id,
+  ),
+);
+
+handleOwned('fs:stopReview', (_e, id: number) => getFsHandler().stopReview(id));
 
 handleOwned('fs:gitFacts', (_e, repoPath: string) =>
   getFsHandler().gitFacts(repoPath),

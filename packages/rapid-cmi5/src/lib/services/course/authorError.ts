@@ -7,6 +7,9 @@ export class AuthorError extends Error {}
 /** A commit that was not made, because the project is not as it was shown. */
 export class CommitRefusedError extends AuthorError {}
 
+/** A commit that can be there, although nobody can tell. */
+export class CommitNotConfirmedError extends AuthorError {}
+
 /**
  * A discard that kept the text of the editor, because the saved course cannot be
  * shown. The author can agree to close the course instead.

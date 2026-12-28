@@ -763,7 +763,7 @@ describe('the message of a commit that stops', () => {
       await run(() => git.openLocalRepo());
 
       await expect(run(commit)).rejects.toThrow(
-        `The staged content of ${name} differs from the file on disk. Tick its row to stage it before committing.`,
+        `The staged content of ${name} differs from the file on disk. Tick its row in Source Control to stage it before committing.`,
       );
 
       // GitFileStatus.test.tsx checks that a row with this status stages the

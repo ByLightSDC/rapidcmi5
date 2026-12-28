@@ -80,6 +80,7 @@ export type ControlId =
   | 'delete-project'
   | 'outline'
   | 'files'
+  | 'changes'
   | 'source-control'
   | 'terminal'
   | 'ai';

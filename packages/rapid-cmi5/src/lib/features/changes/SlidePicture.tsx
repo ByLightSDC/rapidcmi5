@@ -29,7 +29,6 @@ function picturePath(slide: string, src: string) {
         !part ||
         part.startsWith('.') ||
         part.trim() !== part ||
-        part.toLowerCase() === 'secrets' ||
         /[\\:%?#\p{Cc}]/u.test(part),
     )
   )

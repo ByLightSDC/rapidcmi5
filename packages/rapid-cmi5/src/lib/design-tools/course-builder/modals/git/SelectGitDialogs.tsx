@@ -177,7 +177,9 @@ export function SelectGitDialogs() {
             ...defaultCommitData,
             authorEmail: currentGitConfig?.authorEmail?.toLowerCase(),
             authorName: currentGitConfig?.authorName,
-            branch: currentBranch || '',
+            branch:
+              (modalObj.meta?.reviewed ?? { branch: currentBranch }).branch ||
+              '',
           }}
           modalObj={modalObj}
           handleCloseModal={handleCloseModal}

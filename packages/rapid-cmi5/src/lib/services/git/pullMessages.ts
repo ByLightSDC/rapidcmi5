@@ -102,8 +102,8 @@ export function commitFailure(outcome: CommitOutcome): string | null {
           return `Fix and stage these files first: ${nameFiles(outcome.files)}.`;
         case 'stagedDiffers':
           return outcome.files.length === 1
-            ? `The staged content of ${outcome.files[0]} differs from the file on disk. Tick its row to stage it before committing.`
-            : `The staged content of ${nameFiles(outcome.files)} differs from the files on disk. Tick their rows to stage them before committing.`;
+            ? `The staged content of ${outcome.files[0]} differs from the file on disk. Tick its row in Source Control to stage it before committing.`
+            : `The staged content of ${nameFiles(outcome.files)} differs from the files on disk. Tick their rows in Source Control to stage them before committing.`;
         case 'stagedAsDeleted':
           return `Staged as deleted, but still in the project: ${nameFiles(outcome.files)}. Nothing was committed. To keep these files, untick their rows in Source Control. To delete them, leave the rows ticked. Then commit there.`;
         case 'changed':
@@ -111,3 +111,9 @@ export function commitFailure(outcome: CommitOutcome): string | null {
       }
   }
 }
+
+/** What the author still has to do after a commit, or null when that is nothing. */
+export const commitWarning = (outcome: CommitOutcome): string | null =>
+  outcome.status === 'committed' && outcome.isIndexBehind
+    ? 'The commit is made, but Git could not update its list of staged files, so Source Control still shows the files of this commit. Click the checkbox of each of them there once before you commit again.'
+    : null;

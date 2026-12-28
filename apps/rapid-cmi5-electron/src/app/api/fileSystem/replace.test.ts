@@ -165,6 +165,11 @@ const source = `
     copy: (from, to) => replaceWithCopy(from, to, options),
     clean: (folder) => removeLeftovers(folder),
     handler: (method, ...args) => handler[method](...args),
+    commitShown: async (project) =>
+      handler.gitCommit(
+        project, 'Shown', 'Author', 'author@example.com',
+        await handler.readReview(project),
+      ),
     incoming: async (dir, project, commit) => {
       const roots = () => resolveRoots(path.join(process.env.RC5_USER_DATA, 'RapidCMI5'));
       return applyIncoming({
@@ -204,6 +209,7 @@ type Call =
   | ['clean', string]
   | ['incoming', string, string, string]
   | ['reopen', string]
+  | ['commitShown', string]
   | ['handler', keyof ElectronFsHandler, ...string[]];
 
 interface Ended {
@@ -777,6 +783,14 @@ describe('the project files of the app', () => {
     author.name,
     author.email,
   );
+  const save = call(
+    'gitCommit',
+    project,
+    'Save',
+    author.name,
+    author.email,
+    'save',
+  );
   const stage = call('gitAdd', project, 'course/slide.md');
   const gitFiles = (of = '') =>
     fs
@@ -946,6 +960,59 @@ describe('the project files of the app', () => {
         expect((await run([commit])).errors).toEqual([null]);
         expect(await damage()).toBe('');
       });
+
+  // The index follows only after the branch, so a kill between the two leaves
+  // the new file out of it. A later commit must not take that for a deletion.
+  test.each<[string, string, Fault['kill'], string[]]>([
+    ['before the branch moves', 'work.lock', 'before', []],
+    ['once the branch has moved', 'work.lock', 'after', ['new.md']],
+    ['before the index is replaced', 'index.lock', 'before', ['new.md']],
+    ['once the index is replaced', 'index.lock', 'after', ['new.md']],
+  ])(
+    'a commit from Changes that is killed %s loses no text',
+    async (_name, of, kill, committed) => {
+      const added = path.join(dir, 'new.md');
+      fs.writeFileSync(added, 'new');
+      const repo = { fs, dir };
+      const isMade = committed.length > 0;
+      const isStaged = of === 'index.lock' && kill === 'after';
+
+      const { signal } = await run([['commitShown', project]], {
+        faults: [{ step: 'rename', of, kill }],
+      });
+
+      expect(signal).toBe('SIGKILL');
+      expect(await damage()).toBe('');
+      expect(read(added)).toBe('new');
+      expect(read(file)).toBe(next);
+      const filesIn = () => git.listFiles({ ...repo, ref: 'HEAD' });
+      expect(await filesIn()).toEqual(['course/slide.md', ...committed]);
+
+      // The author opens the project, checks that nothing else uses Git here
+      // and removes the locks that the app names.
+      expect((await run([['reopen', project]])).errors).toEqual([null]);
+      for (const name of ['HEAD.lock', 'refs/heads/work.lock', 'index.lock'])
+        fs.rmSync(path.join(dir, '.git', name), { force: true });
+      fs.writeFileSync(file, 'edited after the app was opened again');
+      expect((await run([stage])).errors).toEqual([null]);
+      const [saved] = (await run([save])).results;
+
+      if (isMade && !isStaged) {
+        expect(saved).toEqual({
+          status: 'refused',
+          reason: 'stagedAsDeleted',
+          files: ['new.md'],
+        });
+        expect((await run([call('gitAdd', project, 'new.md')])).errors).toEqual(
+          [null],
+        );
+        const [again] = (await run([save])).results;
+        expect(again).toMatchObject({ status: 'committed' });
+      } else expect(saved).toMatchObject({ status: 'committed' });
+      expect(await filesIn()).toEqual(['course/slide.md', ...committed]);
+      expect(await damage()).toBe('');
+    },
+  );
 
   test.each(['EBUSY', 'EPERM'])(
     'staging reports a busy index (%s) and leaves it whole',

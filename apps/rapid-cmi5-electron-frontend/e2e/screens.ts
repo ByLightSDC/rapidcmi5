@@ -8,6 +8,7 @@ const tools = {
   design: 'Course outline',
   files: 'Project Files',
   git: 'Source Control',
+  changes: 'Changes',
 };
 
 /** The button of a tool. Its name can go on to say what waits in the tool. */

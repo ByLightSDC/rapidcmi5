@@ -592,6 +592,41 @@ describe('A commit of what Changes has shown', () => {
     expect(await statusOf('one.md')).toBe('unmodified');
   });
 
+  it('keeps a submodule that another program stages under the name of a listed file', async () => {
+    write('module', 'an ordinary file');
+    const reviewed = await review();
+    onCall = once(isStoring, () => stageModule());
+
+    expect(await commit(reviewed)).toMatchObject({ status: 'committed' });
+
+    expect(await committed('module')).toBe('an ordinary file');
+    expect(await moduleIn(git.STAGE())).toBe(reviewed.commit);
+  });
+
+  it.each<[string, () => unknown]>([
+    ['nothing else', () => undefined],
+    ['another file', () => stage('late.md')],
+  ])(
+    'keeps a submodule that was staged in place of a listed file, when %s is staged meanwhile',
+    async (_name, stageLate) => {
+      write('module', 'an ordinary file');
+      await stage('module');
+      await git.commit({ ...repo, author, message: 'File' });
+      remove('module');
+      const module = await stageModule();
+      write('one.md', 'one, edited');
+      const reviewed = await review();
+      expect(reviewed.files.get('module')).toBeNull();
+      write('late.md', 'late');
+      onCall = once(isStoring, stageLate);
+
+      expect(await commit(reviewed)).toMatchObject({ status: 'committed' });
+
+      expect(await filesIn('HEAD')).toEqual(['one.md', 'three.md', 'two.md']);
+      expect(await moduleIn(git.STAGE())).toBe(module);
+    },
+  );
+
   it('leaves out a submodule that it does not list, and keeps it staged', async () => {
     const module = await stageModule();
     write('one.md', 'one, edited');

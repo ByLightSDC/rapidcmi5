@@ -101,6 +101,7 @@ describe('which tools the rail and the project menu show', () => {
       [
         'Course outline',
         'Project Files',
+        'Changes',
         'AI Tools',
         'Source Control',
         'Terminal',
@@ -112,6 +113,7 @@ describe('which tools the rail and the project menu show', () => {
       [
         'Course outline',
         'Project Files',
+        'Changes',
         'AI Tools',
         'Source Control',
         'Terminal',
@@ -120,17 +122,23 @@ describe('which tools the rail and the project menu show', () => {
     [
       'desktop without Developer tools, where AI Tools stays',
       { desktop: true, developerTools: false },
-      ['Course outline', 'Project Files', 'AI Tools'],
+      ['Course outline', 'Project Files', 'Changes', 'AI Tools'],
     ],
     [
       'desktop with AI Tools switched off',
       { desktop: true, developerTools: true, aiEnabled: false },
-      ['Course outline', 'Project Files', 'Source Control', 'Terminal'],
+      [
+        'Course outline',
+        'Project Files',
+        'Changes',
+        'Source Control',
+        'Terminal',
+      ],
     ],
     [
       'the web',
       { desktop: false, developerTools: true },
-      ['Course outline', 'Project Files', 'Source Control'],
+      ['Course outline', 'Project Files', 'Changes', 'Source Control'],
     ],
   ])('%s', async (_name, options, expected) => {
     render(

@@ -78,7 +78,7 @@ export interface WorkspaceFrameProps {
   /** Moves to a tool and opens its panel. */
   onShowTool: (tool: PanelTool) => void;
   onHidePanel: () => void;
-  /** The content of the side panel of the active tool. */
+  /** The content of the side panel, or null for a tool that has none. */
   panel: ReactNode;
   /** The editing area of the active tool. */
   children: ReactNode;
@@ -135,8 +135,9 @@ export function WorkspaceFrame({
   // Only a choice made without room raises the panel, so a later narrowing
   // of the window does not cover the editing area.
   if (fits && raisedTool) setRaisedTool(null);
-  const inline = panelOpen && fits;
-  const raised = panelOpen && !fits && raisedTool === activeTool;
+  const hasPanel = panel !== null;
+  const inline = hasPanel && panelOpen && fits;
+  const raised = hasPanel && panelOpen && !fits && raisedTool === activeTool;
   const panelVisible = inline || raised;
 
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -187,14 +188,14 @@ export function WorkspaceFrame({
   const isPressed = (id: WorkspaceToolId) => {
     if (id === 'ai') return ai.open;
     if (id === 'terminal') return terminal.open;
-    return panelVisible && id === activeTool;
+    return id === activeTool && (panelVisible || !hasPanel);
   };
 
   const pressTool = (id: WorkspaceToolId) => {
     if (id === 'ai') ai.toggle();
     else if (id === 'terminal') terminal.toggle();
-    else if (isPressed(id)) hidePanel();
-    else showTool(id);
+    else if (!isPressed(id)) showTool(id);
+    else if (hasPanel) hidePanel();
   };
 
   // Focus follows the author's own choice once it is on screen. A choice that
@@ -204,8 +205,9 @@ export function WorkspaceFrame({
     const request = focusRequest.current;
     if (!request) return;
     if (request.to === 'heading') {
-      if (!panelVisible || activeTool !== request.tool) return;
-      headingRef.current?.focus();
+      if (activeTool !== request.tool || panelVisible !== hasPanel) return;
+      if (hasPanel) headingRef.current?.focus();
+      else document.getElementById(editorId)?.focus();
     } else if (request.to === 'editor') {
       if (panelVisible) return;
       document.getElementById(editorId)?.focus();
@@ -214,7 +216,7 @@ export function WorkspaceFrame({
       controlOf(request.tool)?.focus();
     }
     focusRequest.current = null;
-  }, [activeTool, panelVisible, failure, controlOf]);
+  }, [activeTool, hasPanel, panelVisible, failure, controlOf]);
 
   // Zooming in or narrowing the window can take away the part that has focus.
   // This runs before the browser paints, because it then drops focus from

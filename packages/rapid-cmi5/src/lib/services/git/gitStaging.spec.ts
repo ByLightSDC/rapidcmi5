@@ -292,7 +292,7 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
         const row = { name: filepath, status: 'staged_with_changes' };
         expect(await operations.gitRepoStatus(repo)).toEqual([row]);
         await expect(commit(from)).rejects.toThrow(
-          `The staged content of ${filepath} differs from the file on disk. Tick its row to stage it before committing.`,
+          `The staged content of ${filepath} differs from the file on disk. Tick its row in Source Control to stage it before committing.`,
         );
         expect(await committed()).toBe('text 1');
 
