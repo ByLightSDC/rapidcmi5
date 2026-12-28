@@ -22,6 +22,7 @@ import { SuperSaveFormType } from '../../../../state/dialogs/CourseBuilderApiTyp
 import {
   cacheWarning,
   saveCourseFileModalId,
+  unsavedFieldMessage,
 } from '../../../../state/dialogs/constants';
 import {
   currentRepoAccessObjectSel,
@@ -261,10 +262,7 @@ export function SaveCourseForm({
       // The field closes with the slide, and its text would go with it.
       shouldStay =
         leavingActions.includes(modalObj.meta?.notify) && hasUnsavedField();
-      const warning = [
-        unsavedPartMessage,
-        shouldStay && 'A field on the slide has a change that is not saved.',
-      ]
+      const warning = [unsavedPartMessage, shouldStay && unsavedFieldMessage]
         .filter(Boolean)
         .join(' ');
       displayToaster({

@@ -6,6 +6,7 @@ import {
   deleteCourseModalId,
   deleteLessonModalId,
   deleteRepoModalId,
+  leaveFieldModalId,
   saveCourseFileBeforeModalId,
   saveCourseFileModalId,
   warningModalId,
@@ -324,6 +325,23 @@ export default function RC5Modals() {
             modalObj={modalObj}
             handleCloseModal={handleCloseModal}
             handleModalAction={handleModalResponse}
+          />
+          {/* leave a field with text that its block refuses */}
+          <ModalDialog
+            testId={leaveFieldModalId}
+            buttons={['Leave without saving', 'Stay']}
+            dialogProps={{ open: modalObj.type === leaveFieldModalId }}
+            message={modalObj.meta?.message || ''}
+            title={modalObj.meta?.title || 'Warning'}
+            handleAction={(whichButton) =>
+              handleModalResponse(
+                leaveFieldModalId,
+                whichButton,
+                undefined,
+                whichButton !== 0,
+              )
+            }
+            maxWidth="xs"
           />
           {/* delete lesson */}
           <ModalDialog
