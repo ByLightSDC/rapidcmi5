@@ -296,14 +296,17 @@ export const ActivityEditor: React.FC<
               )
             : undefined;
           if (text === writtenText.current || text === previousText) return;
-        } else if (field && $isDirectiveNode(previous)) {
-          // Undo took back the save of values that the block refused. Their
-          // form may have closed, and then no other form can settle them.
+        } else if ($isDirectiveNode(previous)) {
           const [undone] = previous.getMdastNode().children;
           const [current] = node.getMdastNode().children;
+          // Undo took back something else, such as the width of the block, so
+          // the form keeps what the author typed.
+          if (undone && undone === current) return;
+          // Undo took back the save of values that the block refused. Their
+          // form may have closed, and then no other form can settle them.
           if (
+            field &&
             undone &&
-            undone !== current &&
             savedValues.has(undone) &&
             savedValues.get(undone) === field.pendingDraft()?.values
           ) {

@@ -588,31 +588,36 @@ describe('a form after Undo and Redo', () => {
     },
   );
 
-  it('keeps a refused score when Undo takes back another change', async () => {
-    await open(quiz);
-    await type('field-passingScore', '101');
-    await wait(600);
-    await reopen.Preview();
-    const slide = slideEditor();
-    await editor.act(async () => {
-      slide.update(
-        () => {
-          const [node] = editor.$getRoot().getChildren();
-          if (!editor.$isDirectiveNode(node)) throw new Error('Missing quiz');
-          node.setMdastNode({
-            ...node.getMdastNode(),
-            attributes: { contentWidth: 'small' },
-          });
-        },
-        { discrete: true, tag: 'history-push' },
-      );
-    });
-    await press('UNDO_COMMAND');
-    expect(ref.current?.getMarkdown()).not.toContain('contentWidth');
-    expect(editor.getFieldDrafts(slideEditor())).toHaveLength(1);
-    await press('UNDO_COMMAND');
-    expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
-  });
+  it.each(['left open', 'opened again'])(
+    'keeps a refused score in a form %s when Undo takes back the width',
+    async (form) => {
+      await open(quiz);
+      await type('field-passingScore', '101');
+      await wait(600);
+      if (form === 'opened again') await reopen.Preview();
+      for (const name of ['Block Appearance', 'S', 'Apply']) {
+        await editor.act(async () => {
+          fireEvent.click(screen.getByRole('button', { name }));
+        });
+      }
+      await wait(20);
+      expect(ref.current?.getMarkdown()).toContain('contentWidth="small"');
+
+      const shown = field('field-passingScore');
+      expect(shown).toBe(form === 'left open' ? '101' : '80');
+      await press('UNDO_COMMAND');
+      expect(ref.current?.getMarkdown()).not.toContain('contentWidth');
+      expect(field('field-passingScore')).toBe(shown);
+      expect(editor.getFieldDrafts(slideEditor())).toEqual([
+        expect.objectContaining({
+          values: expect.objectContaining({ passingScore: 101 }),
+        }),
+      ]);
+      await press('UNDO_COMMAND');
+      expect(field('field-passingScore')).toBe('80');
+      expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+    },
+  );
 
   it('keeps waiting text when another change has the tag of Undo', async () => {
     await open(activity('quiz', questions('Is it deep?')));

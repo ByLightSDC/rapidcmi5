@@ -134,6 +134,43 @@ for (const [action, act] of [
   });
 }
 
+for (const name of ['quiz', 'ctf']) {
+  test(`a refused ${name} score stays when Undo takes back the width`, async ({
+    page,
+  }) => {
+    await openBlock(page, block(name, quiz));
+    const score = field(page, 'passingScore');
+    const message = page.getByText('There is a maximum value of 100');
+    const narrow = richText(page).locator('[data-block-override="true"]');
+    await score.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('101');
+    await expect(message).toBeVisible();
+    // The form saves by itself in this time.
+    await page.waitForTimeout(1_000);
+
+    await page.getByRole('button', { name: 'Block Appearance' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Block Appearance' });
+    await dialog.getByRole('button', { name: 'S', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Apply' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(narrow).not.toHaveCount(0);
+    await expect(score).toHaveValue('101');
+
+    await richText(page).getByText('Intro', { exact: true }).click();
+    await undo(page);
+    await expect(narrow).toHaveCount(0);
+    // A form that takes the content again would do so in this time.
+    await page.waitForTimeout(500);
+    await expect(score).toHaveValue('101');
+    await expect(message).toBeVisible();
+
+    await undo(page);
+    await expect(score).toHaveValue('80');
+    await expect(message).toBeHidden();
+  });
+}
+
 test('Undo right after typing takes back only the typed text', async ({
   page,
 }) => {
