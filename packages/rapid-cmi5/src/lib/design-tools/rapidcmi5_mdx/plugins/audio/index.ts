@@ -1,5 +1,4 @@
 import { AudioPlaceholder } from './AudioPlaceholder';
-import { $wrapNodeInElement } from '@lexical/utils';
 import {
   Action,
   Cell,
@@ -8,12 +7,7 @@ import {
   mapTo,
   withLatestFrom,
 } from '@mdxeditor/gurx';
-import {
-  $createParagraphNode,
-  $getNodeByKey,
-  $insertNodes,
-  $isRootOrShadowRoot,
-} from 'lexical';
+import { $getNodeByKey } from 'lexical';
 
 import {
   realmPlugin,
@@ -28,6 +22,7 @@ import { EditAudioToolbar, EditAudioToolbarProps } from './EditAudioToolbar';
 import { AudioDialog } from './AudioDialog';
 import { $createAudioNode, $isAudioNode, AudioNode } from './AudioNode';
 import { LexicalAudioVisitor } from './LexicalAudioVisitor';
+import { $insertMediaNode } from '../insertMediaNode';
 import {
   MdastHtmlAudioVisitor,
   MdastJsxAudioVisitor,
@@ -118,10 +113,7 @@ const internalInsertAudio$ = Signal<SrcAudioParameters>((r) => {
           autoplay: values.autoplay,
           captionSrc: values.captionSrc,
         });
-        $insertNodes([audioNode]);
-        if ($isRootOrShadowRoot(audioNode.getParentOrThrow())) {
-          $wrapNodeInElement(audioNode, $createParagraphNode).selectEnd();
-        }
+        $insertMediaNode(audioNode);
       });
     },
   );

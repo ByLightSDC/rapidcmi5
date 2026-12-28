@@ -1,5 +1,5 @@
 import { VideoPlaceholder } from './VideoPlaceholder';
-import { $wrapNodeInElement, mergeRegister } from '@lexical/utils';
+import { mergeRegister } from '@lexical/utils';
 import {
   Action,
   Cell,
@@ -13,9 +13,7 @@ import {
   $createRangeSelection,
   $getNodeByKey,
   $getSelection,
-  $insertNodes,
   $isNodeSelection,
-  $isRootOrShadowRoot,
   $setSelection,
   COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_EDITOR,
@@ -54,6 +52,7 @@ import {
   MdastJsxVideoVisitor,
 } from './MdastVideoVisitor';
 import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
+import { $insertMediaNode } from '../insertMediaNode';
 import { insertUploads, MediaUpload } from '../insertUploads';
 
 export const videoUploadError$ = Signal<string>();
@@ -151,11 +150,7 @@ const internalInsertVideo$ = Signal<SrcVideoParameters>((r) => {
           captionSrc: values.captionSrc,
         });
 
-        $insertNodes([videoNode]);
-
-        if ($isRootOrShadowRoot(videoNode.getParentOrThrow())) {
-          $wrapNodeInElement(videoNode, $createParagraphNode).selectEnd();
-        }
+        $insertMediaNode(videoNode);
 
         // video is inserted in previous node, rarely root
         // video is the only child (majority of cases)
@@ -308,10 +303,7 @@ export const videoDialogState$ = Cell<
         INSERT_VIDEO_COMMAND,
         (payload) => {
           const videoNode = $createVideoNode(payload);
-          $insertNodes([videoNode]);
-          if ($isRootOrShadowRoot(videoNode.getParentOrThrow())) {
-            $wrapNodeInElement(videoNode, $createParagraphNode).selectEnd();
-          }
+          $insertMediaNode(videoNode);
 
           return true;
         },
