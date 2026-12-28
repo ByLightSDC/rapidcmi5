@@ -181,7 +181,8 @@ export function removeGitAccount(origin: unknown): SavedGitAccounts {
 
 /** Saves who makes the commits. */
 export function saveGitAuthor(value: unknown): GitUserConfig {
-  const checked = checkGitAuthor(value);
+  // A new project stores only the field that the author typed.
+  const checked = checkGitAuthor(value, { mayBeHalf: true });
   if ('problems' in checked) throw new Error('This author is not valid.');
   store.set({ gitUserConfig: checked.value });
   return checked.value;

@@ -41,10 +41,17 @@ function answer<T>(value: T, problems: Problems<T>): Checked<T> {
 const fieldsOf = (value: unknown): Record<string, unknown> =>
   typeof value === 'object' && value !== null ? { ...value } : {};
 
-/** Checks who makes the commits. Both fields may be empty, which saves no author. */
-export function checkGitAuthor(value: unknown): Checked<GitUserConfig> {
+/**
+ * Checks who makes the commits. Both fields may be empty, which saves no
+ * author. One of them may be empty only where the other one is all that is known.
+ */
+export function checkGitAuthor(
+  value: unknown,
+  { mayBeHalf = false } = {},
+): Checked<GitUserConfig> {
   const { authorName, authorEmail } = fieldsOf(value);
-  const check = authorName || authorEmail ? neededTextProblem : textProblem;
+  const isNeeded = !mayBeHalf && (authorName || authorEmail);
+  const check = isNeeded ? neededTextProblem : textProblem;
   const nameProblem = check(authorName, nameLimit);
   const emailProblem = check(authorEmail, nameLimit);
   // Git writes the email between these characters.

@@ -360,11 +360,21 @@ describe('the commit author', () => {
     });
   });
 
+  for (const half of [
+    { ...author, authorName: '' },
+    { ...author, authorEmail: '' },
+  ]) {
+    test(`is kept when only a part is known: ${JSON.stringify(half)}`, async () => {
+      await call('setGitUserConfig', half);
+      await launch();
+      expect(await call('getGitUserConfig')).toEqual(half);
+    });
+  }
+
   for (const [label, value] of [
     ['nothing', null],
     ['a text', 'Ada'],
     ['no email', { authorName: 'Ada' }],
-    ['an empty email', { ...author, authorEmail: '' }],
     ['a name that is no text', { ...author, authorName: 5 }],
     ['a name with a line break', { ...author, authorName: 'Ada\nGrace' }],
     ['an email in brackets', { ...author, authorEmail: '<ada@example.com>' }],
