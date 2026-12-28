@@ -29,6 +29,7 @@ import {
   COMMAND_PRIORITY_EDITOR,
   COMMAND_PRIORITY_LOW,
   FOCUS_COMMAND,
+  HISTORY_MERGE_TAG,
   KEY_ENTER_COMMAND,
   KEY_TAB_COMMAND,
   LexicalEditor,
@@ -291,6 +292,22 @@ export const TableEditor: React.FC<TableEditorProps> = ({
   React.useEffect(() => {
     lexicalTable.focusEmitter.subscribe(setActiveCellWithBoundaries);
   }, [lexicalTable, setActiveCellWithBoundaries]);
+
+  // A block that Undo brings back already holds the HTML of its table. Saving the
+  // cells again when they appear would add steps to the history each time, and
+  // Undo could then never get past them.
+  const hasAppeared = useRef(false);
+  const isCellSaved = React.useCallback(
+    () => !hasAppeared.current && !!mdastNode.data?.isStoredHtml,
+    [mdastNode],
+  );
+  // The effects of the cells run before this one.
+  React.useEffect(() => {
+    hasAppeared.current = true;
+    return () => {
+      hasAppeared.current = false;
+    };
+  }, []);
 
   const addRowToBottom = React.useCallback(
     (e: React.MouseEvent) => {
@@ -762,6 +779,7 @@ export const TableEditor: React.FC<TableEditorProps> = ({
                                   colIndex,
                                   lexicalTable,
                                   parentEditor,
+                                  isSaved: isCellSaved,
                                   activeCell: isReadOnly
                                     ? [-1, -1]
                                     : activeCell,
@@ -814,6 +832,8 @@ export interface CellProps {
   textAlign: TextAlign;
   activeCell: [number, number] | null;
   setActiveCell: (cell: [number, number] | null) => void;
+  /** Whether the block of the table already holds the cell as it is saved. */
+  isSaved: () => boolean;
   focus: boolean;
 }
 
@@ -925,6 +945,7 @@ const CellEditor: React.FC<CellProps> = ({
   colIndex,
   rowIndex,
   textAlign,
+  isSaved,
 }) => {
   const [
     importVisitors,
@@ -1009,14 +1030,14 @@ const CellEditor: React.FC<CellProps> = ({
   });
 
   const changeColor = React.useCallback(
-    (cellBgColor: string | null) => {
+    (cellBgColor: string | null, tag?: string) => {
       editor.getEditorState().read(() => {
         // we do not need full export for just color, but we need to trigger update
         parentEditor.update(
           () => {
             lexicalTable.updateCellBg(colIndex, rowIndex, cellBgColor);
           },
-          { discrete: true },
+          { discrete: true, tag },
         );
         parentEditor.dispatchCommand(NESTED_EDITOR_UPDATED_COMMAND, undefined);
       });
@@ -1134,11 +1155,15 @@ const CellEditor: React.FC<CellProps> = ({
   }, [focus, editor]);
 
   // Only persist the color that was explicitly set by the user — not computed stripe colors.
+  // This also saves a cell that was just added and a table that was just inserted
+  // or opened. The author did nothing here, so it is no step of its own for Undo.
   React.useEffect(() => {
+    if (isSaved()) return;
     changeColor(
       persistedBackgroundColor === 'transparent'
         ? null
         : persistedBackgroundColor,
+      HISTORY_MERGE_TAG,
     );
   }, [persistedBackgroundColor]);
 
