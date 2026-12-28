@@ -1,6 +1,7 @@
 import { useContext } from 'react';
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -8,7 +9,7 @@ import {
 } from '@testing-library/react';
 import { createTheme, ThemeProvider } from '@mui/material';
 import { configureStore } from '@reduxjs/toolkit';
-import { CourseData } from '@rapid-cmi5/cmi5-build-common';
+import { CourseData, parseCourseDataYaml } from '@rapid-cmi5/cmi5-build-common';
 import { commonAppReducer, commonAppTransReducer } from '@rapid-cmi5/ui';
 import JSZip from 'jszip';
 import { createFsFromVolume, Volume } from 'memfs';
@@ -17,7 +18,11 @@ import { Provider } from 'react-redux';
 import YAML from 'yaml';
 
 import CreateCourseForm from '../../design-tools/course-builder/modals/courses/CreateCourseForm';
-import { createNewCourseFS } from '../../services/course/useCourseOperationsUtils';
+import {
+  createNewCourseFS,
+  findAllCourses,
+  renameCourseInFs,
+} from '../../services/course/useCourseOperationsUtils';
 import { GitOperations } from '../../services/git/gitOperations';
 import { GitFS } from '../../services/storage/fileSystem';
 import { createNewFsInstance } from '../../services/storage/gitFsInstance';
@@ -145,8 +150,8 @@ const savedId = (name = 'field') =>
     ) as CourseData
   ).courseId;
 
-/** Exports the course and returns the ids of the two files that hold them. */
-const exportIds = async () => {
+/** Builds the package of the course. */
+const buildPackage = async () => {
   const blob = await fs.withBuildFolder(async (folder) => {
     // The exporter copies these player files into each lesson folder.
     for (const name of ['index.html', 'cfg.json', 'favicon.ico']) {
@@ -154,7 +159,12 @@ const exportIds = async () => {
     }
     return fs.buildCmi5CourseBlob(repo, 'field', folder);
   });
-  const archive = await JSZip.loadAsync(blob);
+  return JSZip.loadAsync(blob);
+};
+
+/** Exports the course and returns the ids of the two files that hold them. */
+const exportIds = async () => {
+  const archive = await buildPackage();
   const read = async (name: string) =>
     (await archive.file(name)?.async('string')) ?? '';
   const manifest = new DOMParser().parseFromString(
@@ -211,6 +221,48 @@ describe('Save', () => {
     expect(savedId()).toBe(oldId);
     expect(await exportIds()).toEqual(before);
   });
+
+  // The library that writes the course file takes each of these for a text
+  // without quotes. The one that lists the courses takes it for a number.
+  it.each(['1_000', '0b1010', '+0x1F', '1_0.5'])(
+    'keeps a course with the id %s in the list and in its package',
+    async (id) => {
+      writeCourse(`courseId: '${id}'`);
+      await openProject();
+      await openCourse();
+
+      await changeAndSave('# Changed');
+
+      const courses = await findAllCourses({ r: repo, fsInstance: fs });
+      expect(courses.map(({ basePath }) => basePath)).toEqual(['field']);
+      expect(savedId()).toBe(id);
+      // This is how the player reads the course file.
+      const files = (await buildPackage()).file(/RC5\.yaml$/);
+      expect(files).toHaveLength(1);
+      expect(parseCourseDataYaml(await files[0].async('string')).courseId).toBe(
+        id,
+      );
+
+      cleanup();
+      await openProject();
+      await openCourse();
+      await changeAndSave('# Changed again');
+      expect(volume.readFileSync(`${disk}/field/map/start.md`, 'utf8')).toBe(
+        '# Changed again',
+      );
+      expect(savedId()).toBe(id);
+
+      await renameCourseInFs({
+        r: repo,
+        fsInstance: fs,
+        oldCoursePath: 'field',
+        newCourseTitle: 'moved',
+      });
+      const renamed = await findAllCourses({ r: repo, fsInstance: fs });
+      expect(renamed.map(({ basePath }) => basePath)).toEqual(['moved']);
+      expect(savedId('moved')).toBe(id);
+    },
+  );
 
   it.each([
     ['no id', ''],

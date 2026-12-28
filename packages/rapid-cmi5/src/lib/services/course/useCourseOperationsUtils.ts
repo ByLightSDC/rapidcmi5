@@ -15,6 +15,7 @@ import {
   ScenarioContent,
   SlideType,
   parseCourseDataYaml,
+  stringifyCourseDataYaml,
 } from '@rapid-cmi5/cmi5-build-common';
 import {
   courseNameInUseMessage,
@@ -1214,7 +1215,7 @@ const writeCourseFiles = async (
     await write(
       r,
       metaPath,
-      YAML.stringify(stripSlideContent(editableCourseData)),
+      stringifyCourseDataYaml(stripSlideContent(editableCourseData)),
     );
     if (run.leftover) throw run.leftover;
 
@@ -1391,7 +1392,7 @@ const writeNewCourse = async (
   await fsInstance.createFile(
     r,
     `${courseSlug}/${RC5_FILENAME}`,
-    YAML.stringify(stripSlideContent(course)),
+    stringifyCourseDataYaml(stripSlideContent(course)),
   );
 };
 
@@ -1444,7 +1445,7 @@ export const renameCourseInFs = async ({
     await fsInstance.updateFile(
       r,
       `${oldCoursePath}/${RC5_FILENAME}`,
-      YAML.stringify(stripSlideContent(courseData)),
+      stringifyCourseDataYaml(stripSlideContent(courseData)),
     );
 
     return {
@@ -1453,7 +1454,7 @@ export const renameCourseInFs = async ({
     };
   }
 
-  const oldCourseText = YAML.stringify(stripSlideContent(courseData));
+  const oldCourseText = stringifyCourseDataYaml(stripSlideContent(courseData));
 
   // Update the course title in metadata
   courseData.courseTitle = newCourseTitle;
@@ -1484,7 +1485,7 @@ export const renameCourseInFs = async ({
   if (isInUse) throw new AuthorError(courseNameInUseMessage);
 
   const move = { from: oldCoursePath, to: cleanedCourseName };
-  const courseText = YAML.stringify(stripSlideContent(courseData));
+  const courseText = stringifyCourseDataYaml(stripSlideContent(courseData));
   let leftover: Leftover | undefined;
   try {
     // The RC5.yaml gets its new paths and title as a part of the move.

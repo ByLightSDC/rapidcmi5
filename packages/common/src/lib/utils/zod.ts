@@ -7,6 +7,7 @@ import {
   CourseDataSchemaZod,
 } from '../types';
 import * as yaml from 'js-yaml';
+import YAML from 'yaml';
 import { migrateCourseData } from './migrations';
 
 export function formatZodError(err: ZodError): {
@@ -40,6 +41,26 @@ export function parseCourseDataYaml(yamlText: string) {
     }
     throw err;
   }
+}
+
+// Whether parseCourseDataYaml takes this text for a number when it has no quotes.
+const readsAsNumber = (text: string) =>
+  /^[-+.\w]+$/.test(text) &&
+  typeof yaml.load(text, { schema: yaml.JSON_SCHEMA }) === 'number';
+
+// Write the course level RC5.yaml file. The library that writes it takes 1_000
+// for a text and leaves out the quotes, but parseCourseDataYaml uses another
+// library, which takes it for a number and then refuses the course.
+export function stringifyCourseDataYaml(course: CourseData) {
+  const document = new YAML.Document(course);
+  YAML.visit(document, {
+    Scalar: (_key, scalar) => {
+      if (typeof scalar.value === 'string' && readsAsNumber(scalar.value)) {
+        scalar.type = 'QUOTE_DOUBLE';
+      }
+    },
+  });
+  return document.toString();
 }
 
 // Parse the lesson level config.json file.
