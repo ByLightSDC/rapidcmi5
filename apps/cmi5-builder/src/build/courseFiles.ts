@@ -120,9 +120,8 @@ export async function courseFiles(
         continue;
       }
       include(asset);
-      const dir = posix.dirname(asset);
-      if (/\.html?$/i.test(asset) && dir !== '.' && prefix + dir !== page)
-        includeFolder(dir);
+      // A web page can load files from anywhere in the course.
+      if (/\.html?$/i.test(asset)) includeFolder('.');
     }
   }
 

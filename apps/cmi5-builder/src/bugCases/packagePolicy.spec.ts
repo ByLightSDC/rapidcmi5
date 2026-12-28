@@ -319,6 +319,29 @@ it.each([
   }),
 );
 
+it.each([
+  ['beside its script', 'page.html', 'start/page.html', 'start/page.js'],
+  ['in sim', 'sim/page.html', 'start/sim/page.html', 'start/shared/x.js'],
+  ['in the course root', '../page.html', 'page.html', 'page.js'],
+])(
+  'packs the files that a web page %s can load',
+  async (_, link, page, script) =>
+    fixture(async (course, player) => {
+      await writeFile(
+        join(course, 'start/text/one.md'),
+        `<iframe src="${link}"></iframe>`,
+      );
+      for (const file of [page, script, '.env', 'start/.hidden/x.js']) {
+        await mkdir(dirname(join(course, file)), { recursive: true });
+        await writeFile(join(course, file), file);
+      }
+
+      await buildCmi5(course, player);
+
+      expect(await packed(player)).toEqual([...LISTED, page, script].sort());
+    }),
+);
+
 it('names missing local files and counts omitted files', async () =>
   fixture(async (course, player) => {
     const warn = vi.spyOn(console, 'warn');
