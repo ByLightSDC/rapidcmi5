@@ -1,4 +1,12 @@
-import { ReactNode, Ref, useEffect, useState } from 'react';
+import {
+  ReactNode,
+  Ref,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Box,
   Drawer,
@@ -6,6 +14,7 @@ import {
   Stack,
   Tooltip,
   Typography,
+  useForkRef,
   useMediaQuery,
   useTheme,
 } from '@mui/material';
@@ -20,23 +29,23 @@ import {
 } from 'lucide-react';
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import ContentsList, { ContentsListProps } from './ContentsList';
+import { FramePlacesContext } from './FramePlaces';
 import SkipLink from '../Menu/SkipLink';
 import { TOOLTIP_ENTER_DELAY, TOOLTIP_ENTER_NEXT_DELAY } from '../Menu/shared';
 
 export interface PlayerFrameProps extends Omit<ContentsListProps, 'tools'> {
-  /** The logo of the course. A phone has no room for it. */
+  /** The logo of the course. A phone shows it above the slide list. */
   logo?: ReactNode;
-  /** Buttons that stay in the header at every width, such as the autograders. */
-  tools?: ReactNode;
   /** Buttons that move below the slide list in a narrow window. */
   infoTools?: ReactNode;
-  /** The previous and next buttons with the animation control. */
-  slideControls?: ReactNode;
   /** What the learner should know about saving. Leave it out while saving works. */
   saveStatus?: { text: string; isWarning?: boolean };
   /** A notice for the whole visit, such as that this is a test. */
   visitNotice?: string;
-  /** A place beside the slide for a lab. A narrow window has none. */
+  /**
+   * A place beside the slide for a lab. A narrow window has none. Leave it out while
+   * no console is docked, because the button would only open an empty place.
+   */
   dock?: {
     label: string;
     isOpen: boolean;
@@ -44,14 +53,12 @@ export interface PlayerFrameProps extends Omit<ContentsListProps, 'tools'> {
     /** Receives the element of the place, and null when the place goes away. */
     slotRef: Ref<HTMLDivElement>;
   };
-  /**
-   * A console covers the whole window. The parts of the frame that it hides then
-   * take no focus. The place of the lab stays in use, because the console may be in it.
-   */
-  isCovered?: boolean;
   /** The element that scrolls the slide. */
   contentRef?: Ref<HTMLDivElement>;
-  /** The slide or the exit page. It brings the main landmark. */
+  /**
+   * The slide or the exit page, with everything that depends on a lab around it. It
+   * brings the main landmark and reaches the rest of the frame through FramePlaces.
+   */
   children: ReactNode;
 }
 
@@ -61,6 +68,12 @@ const compactWindow = `(max-width: ${railMinWidth - 0.05}px)`;
 const phoneWindow = '@media (max-width: 740px)';
 const railWidth = 'clamp(268px, 20.6vw, 316px)';
 const iconSize = 20;
+/** The part of the width in percent that a lab gets when it opens. */
+const defaultDockShare = 45;
+const gone = { display: 'none' };
+const logoImage = {
+  '& img': { display: 'block', maxWidth: '100%', maxHeight: 32 },
+};
 
 function FrameButton({
   label,
@@ -111,13 +124,10 @@ const resultText = { passed: 'Complete', failed: 'Not passed' };
  */
 export default function PlayerFrame({
   logo,
-  tools,
   infoTools,
-  slideControls,
   saveStatus,
   visitNotice,
   dock,
-  isCovered = false,
   contentRef,
   children,
   ...contents
@@ -130,17 +140,49 @@ export default function PlayerFrame({
   });
   const [isRailShown, setIsRailShown] = useState(true);
   const [isPanelOpen, setIsPanelOpen] = useState(false);
+  const [isCovered, setIsCovered] = useState(false);
+  const [tools, setTools] = useState<HTMLElement | null>(null);
+  const [slideControls, setSlideControls] = useState<HTMLElement | null>(null);
+  const [slide, setSlide] = useState<HTMLElement | null>(null);
+  const [dockShare, setDockShare] = useState(defaultDockShare);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const slideRef = useForkRef(contentRef, setSlide);
+  const hadSlideFocus = useRef(false);
 
   // A panel that was open must not come back with a narrow window or an uncovered lesson.
   useEffect(() => {
     if (!isCompact || isCovered) setIsPanelOpen(false);
   }, [isCompact, isCovered]);
 
-  // This version of React knows no inert property and passes on the empty text, which
-  // turns the attribute on.
-  const covered = isCovered ? { inert: '' } : {};
+  // The learner chose another slide, so that one may take the focus.
+  useEffect(() => {
+    hadSlideFocus.current = false;
+  }, [activeIndex]);
+
+  // React would lift the attribute too late for the focus that a closing console
+  // gives back, so the elements change here. The state keeps the next drawing equal.
+  const setCovered = useCallback((next: boolean) => {
+    frameRef.current
+      ?.querySelectorAll('[data-lesson-part]')
+      .forEach((part) => part.toggleAttribute('inert', next));
+    setIsCovered(next);
+  }, []);
+
+  const places = useMemo(
+    () => ({ tools, slideControls, slide, setCovered, hadSlideFocus }),
+    [tools, slideControls, slide, setCovered],
+  );
+
+  // A console that covers the window hides these parts. The place of the lab is not
+  // among them, because the console may be in it. This version of React knows no
+  // inert property and passes on the empty text, which turns the attribute on.
+  const lessonPart = {
+    'data-lesson-part': '',
+    ...(isCovered ? { inert: '' } : {}),
+  };
 
   const isRailVisible = !isCompact && isRailShown;
+  const isDockShown = Boolean(dock?.isOpen) && !isCompact;
   const current = slides[activeIndex];
 
   const identity = (
@@ -151,8 +193,8 @@ export default function PlayerFrame({
             display: 'flex',
             flex: '0 1 auto',
             minWidth: 0,
-            '& img': { display: 'block', maxWidth: '100%', maxHeight: 32 },
-            [phoneWindow]: { display: 'none' },
+            ...logoImage,
+            [phoneWindow]: gone,
           }}
         >
           {logo}
@@ -178,6 +220,7 @@ export default function PlayerFrame({
 
   return (
     <Box
+      ref={frameRef}
       sx={{
         display: 'flex',
         flexDirection: 'column',
@@ -188,12 +231,12 @@ export default function PlayerFrame({
         backgroundColor: 'background.default',
       }}
     >
-      <div {...covered}>
+      <div {...lessonPart}>
         <SkipLink />
       </div>
       <Box
         component="header"
-        {...covered}
+        {...lessonPart}
         sx={{
           display: 'flex',
           alignItems: 'center',
@@ -249,7 +292,10 @@ export default function PlayerFrame({
           direction="row"
           sx={{ alignItems: 'center', flex: 'none', gap: '4px' }}
         >
-          {tools}
+          <Box
+            ref={setTools}
+            sx={{ display: 'flex', alignItems: 'center', '&:empty': gone }}
+          />
           {dock && !isCompact && (
             <FrameButton
               label="Split screen"
@@ -286,7 +332,7 @@ export default function PlayerFrame({
       <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>
         {isRailVisible && (
           <Box
-            {...covered}
+            {...lessonPart}
             sx={{
               display: 'flex',
               flex: 'none',
@@ -298,137 +344,135 @@ export default function PlayerFrame({
             <ContentsList {...contents} />
           </Box>
         )}
-        <Box
-          sx={{
-            display: 'flex',
-            flexDirection: 'column',
-            flex: 1,
-            minWidth: 0,
-          }}
-        >
-          <Box sx={{ flex: 1, minHeight: 0 }}>
-            <PanelGroup direction="horizontal">
-              <Panel id="player-slide" order={1}>
-                <Box
-                  {...covered}
-                  ref={contentRef}
-                  data-testid="player-slide-content"
-                  sx={{ height: '100%', overflow: 'auto' }}
-                >
-                  {children}
-                </Box>
-              </Panel>
-              {dock?.isOpen && !isCompact && (
-                <>
-                  <Box
-                    component={PanelResizeHandle}
-                    {...covered}
-                    aria-label={`Resize ${dock.label}`}
-                    sx={{
-                      width: '5px',
-                      backgroundColor: 'divider',
-                      '&:hover, &:focus-visible, &[data-resize-handle-state="drag"]':
-                        { backgroundColor: 'primary.main' },
-                      '&:focus-visible': {
-                        outline: '3px solid',
-                        outlineColor: 'primary.main',
-                      },
-                    }}
-                  />
-                  <Panel
-                    id="player-dock"
-                    order={2}
-                    defaultSize={45}
-                    minSize={35}
-                    maxSize={60}
-                  >
-                    <Box
-                      ref={dock.slotRef}
-                      role="region"
-                      aria-label={dock.label}
-                      sx={{ height: '100%', overflow: 'auto' }}
-                    />
-                  </Panel>
-                </>
-              )}
-            </PanelGroup>
-          </Box>
-          <Stack
-            direction="row"
-            sx={{
-              flex: 'none',
-              alignItems: 'center',
-              boxSizing: 'border-box',
-              // The height never changes. A message that made the slide shorter could
-              // move its end out of sight, and the end must be seen to count as read.
-              height: 66,
-              gap: '16px',
-              paddingInline: 'clamp(16px, 3vw, 44px)',
-              borderTop: '1px solid',
-              borderColor: 'divider',
-              typography: 'body2',
-              fontSize: '13px',
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <PanelGroup
+            direction="horizontal"
+            onLayout={([, share]) => setDockShare(share ?? defaultDockShare)}
+            // The bar stands below the slide and the lab, but between them in the page.
+            // A console keeps the Tab key for its machine, so the keyboard would not
+            // reach anything that comes after it.
+            style={{
+              display: 'grid',
+              gridTemplateRows: 'minmax(0, 1fr) auto',
+              gridTemplateColumns: isDockShown
+                ? `minmax(0, ${100 - dockShare}fr) auto minmax(0, ${dockShare}fr)`
+                : 'minmax(0, 1fr)',
             }}
           >
-            <Box
-              sx={{
-                flex: 'none',
-                color: 'text.secondary',
-                fontVariantNumeric: 'tabular-nums',
-                // A phone has room for the count or for the message.
-                ...(saveStatus && { [phoneWindow]: { display: 'none' } }),
-              }}
-            >
-              {current
-                ? `${activeIndex + 1} of ${slides.length}${
-                    current.result ? ` · ${resultText[current.result]}` : ''
-                  }`
-                : 'Exit'}
-            </Box>
-            {/* The messages while the lesson is loaded are drawn into this element. */}
-            <Box id="error-portal" sx={{ minWidth: 0, overflow: 'hidden' }} />
+            <Panel id="player-slide" order={1} style={{ position: 'relative' }}>
+              {/* The outline of the slide is drawn into this element. It lies over the
+                  slide and lets the pointer through. */}
+              <Box
+                {...lessonPart}
+                id="toc-portal-target"
+                sx={{
+                  position: 'absolute',
+                  inset: 0,
+                  pointerEvents: 'none',
+                  '& > *': { pointerEvents: 'auto' },
+                }}
+              />
+              <Box
+                {...lessonPart}
+                ref={slideRef}
+                data-testid="player-slide-content"
+                sx={{ height: '100%', overflow: 'auto' }}
+              >
+                <FramePlacesContext.Provider value={places}>
+                  {children}
+                </FramePlacesContext.Provider>
+              </Box>
+            </Panel>
             <Stack
               direction="row"
-              sx={{ flex: 1, minWidth: 0, alignItems: 'center', gap: '8px' }}
+              sx={{
+                gridRow: 2,
+                gridColumn: '1 / -1',
+                alignItems: 'center',
+                boxSizing: 'border-box',
+                // A message is never cut, so the bar grows with it.
+                minHeight: 66,
+                gap: '8px 16px',
+                paddingBlock: '8px',
+                paddingInline: 'clamp(16px, 3vw, 44px)',
+                borderTop: '1px solid',
+                borderColor: 'divider',
+                typography: 'body2',
+                fontSize: '13px',
+                ...(saveStatus && { [phoneWindow]: { flexWrap: 'wrap' } }),
+              }}
             >
-              {saveStatus && (
-                <Box
-                  aria-hidden="true"
-                  sx={{
-                    display: 'flex',
-                    flex: 'none',
-                    color: saveStatus.isWarning
-                      ? 'warning.main'
-                      : 'success.main',
-                  }}
-                >
-                  {saveStatus.isWarning ? (
-                    <TriangleAlert size={18} />
-                  ) : (
-                    <CircleCheck size={18} />
-                  )}
-                </Box>
-              )}
-              {/* The region is on the page before its text, so a change is announced. */}
               <Box
-                role="status"
-                sx={{
-                  minWidth: 0,
-                  lineHeight: '17px',
-                  display: '-webkit-box',
-                  WebkitBoxOrient: 'vertical',
-                  WebkitLineClamp: 3,
-                  overflow: 'hidden',
-                }}
-              >
-                {saveStatus?.text}
-              </Box>
-            </Stack>
-            {slideControls && (
-              <Box
-                {...covered}
                 sx={{
                   flex: 'none',
+                  color: 'text.secondary',
+                  fontVariantNumeric: 'tabular-nums',
+                  // On a phone a message takes the room of the count, but a warning
+                  // gets a row of its own.
+                  ...(saveStatus &&
+                    !saveStatus.isWarning && { [phoneWindow]: gone }),
+                }}
+              >
+                {current
+                  ? `${activeIndex + 1} of ${slides.length}${
+                      current.result ? ` · ${resultText[current.result]}` : ''
+                    }`
+                  : 'Exit'}
+              </Box>
+              {/* The messages while the lesson is loaded are drawn into this element. */}
+              <Box
+                id="error-portal"
+                sx={{ minWidth: 0, overflow: 'hidden', '&:empty': gone }}
+              />
+              <Stack
+                direction="row"
+                sx={{
+                  flex: 1,
+                  minWidth: 0,
+                  alignItems: 'center',
+                  gap: '8px',
+                  ...(saveStatus && {
+                    [phoneWindow]: { flex: '1 1 auto', order: -1 },
+                  }),
+                }}
+              >
+                {saveStatus && (
+                  <Box
+                    aria-hidden="true"
+                    sx={{
+                      display: 'flex',
+                      flex: 'none',
+                      color: saveStatus.isWarning
+                        ? 'warning.main'
+                        : 'success.main',
+                    }}
+                  >
+                    {saveStatus.isWarning ? (
+                      <TriangleAlert size={18} />
+                    ) : (
+                      <CircleCheck size={18} />
+                    )}
+                  </Box>
+                )}
+                {/* The region is on the page before its text, so a change is announced. */}
+                <Box
+                  role="status"
+                  sx={{
+                    minWidth: 0,
+                    lineHeight: '17px',
+                    overflowWrap: 'anywhere',
+                  }}
+                >
+                  {saveStatus?.text}
+                </Box>
+              </Stack>
+              <Box
+                {...lessonPart}
+                ref={setSlideControls}
+                sx={{
+                  flex: 'none',
+                  marginLeft: 'auto',
+                  '&:empty': gone,
                   // The controls float over the slide on their own. Here they have a bar.
                   '& > [role="toolbar"]': {
                     position: 'static',
@@ -436,11 +480,42 @@ export default function PlayerFrame({
                     boxShadow: 'none',
                   },
                 }}
-              >
-                {slideControls}
-              </Box>
+              />
+            </Stack>
+            {dock && isDockShown && (
+              <>
+                <Box
+                  component={PanelResizeHandle}
+                  {...lessonPart}
+                  aria-label={`Resize ${dock.label}`}
+                  sx={{
+                    width: '5px',
+                    backgroundColor: 'divider',
+                    '&:hover, &:focus-visible, &[data-resize-handle-state="drag"]':
+                      { backgroundColor: 'primary.main' },
+                    '&:focus-visible': {
+                      outline: '3px solid',
+                      outlineColor: 'primary.main',
+                    },
+                  }}
+                />
+                <Panel
+                  id="player-dock"
+                  order={2}
+                  defaultSize={defaultDockShare}
+                  minSize={35}
+                  maxSize={60}
+                >
+                  <Box
+                    ref={dock.slotRef}
+                    role="region"
+                    aria-label={dock.label}
+                    sx={{ height: '100%', overflow: 'auto' }}
+                  />
+                </Panel>
+              </>
             )}
-          </Stack>
+          </PanelGroup>
         </Box>
       </Box>
       <Drawer
@@ -480,6 +555,19 @@ export default function PlayerFrame({
             onClick={() => setIsPanelOpen(false)}
           />
         </Stack>
+        {logo && (
+          <Box
+            sx={{
+              display: 'none',
+              flex: 'none',
+              padding: '16px 24px 0',
+              ...logoImage,
+              [phoneWindow]: { display: 'flex' },
+            }}
+          >
+            {logo}
+          </Box>
+        )}
         <ContentsList
           {...contents}
           tools={infoTools}

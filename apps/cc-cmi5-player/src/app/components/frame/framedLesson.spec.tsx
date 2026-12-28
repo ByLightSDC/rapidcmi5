@@ -1,0 +1,197 @@
+import { screen, waitFor } from '@testing-library/dom';
+import { execFileSync } from 'node:child_process';
+
+type Fixture = typeof import('./frameLessonFixture');
+
+const lesson = {
+  auName: 'Lakes',
+  dirPath: 'lakes',
+  slides: ['# Lakes\n\n## Depth\n\nText', '# Rivers\n\nText'].map(
+    (content, index) => ({
+      content,
+      slideTitle: `Page ${index + 1}`,
+      filepath: `${index}.md`,
+    }),
+  ),
+};
+const fetchLesson = async () => ({
+  ok: true,
+  text: async () =>
+    JSON.stringify({
+      courseTitle: 'Lakes',
+      courseId: 'https://example.com/lakes',
+      courseDescription: '',
+      blocks: [],
+    }),
+  json: async () => lesson,
+});
+
+const isFixture = (value: object): value is Fixture =>
+  'openFramedLesson' in value && 'openLesson' in value && 'bringLab' in value;
+
+// The test setup substitutes the Markdown engine, so the real slide is bundled here,
+// as in the playback tests.
+function loadFixture(): Fixture {
+  const options = {
+    entryPoints: ['./frameLessonFixture.tsx'],
+    bundle: true,
+    minifyWhitespace: true,
+    jsx: 'automatic',
+    tsconfig: '../../../../../../tsconfig.base.json',
+    format: 'cjs',
+    platform: 'browser',
+    define: { 'process.env.NODE_ENV': '"production"' },
+    external: ['os'],
+    loader: {
+      '.png': 'empty',
+      '.svg': 'empty',
+      '.woff': 'empty',
+      '.woff2': 'empty',
+      '.ttf': 'empty',
+    },
+    outfile: 'lesson.js',
+    write: false,
+  };
+  const script = `
+    const result = require('esbuild').buildSync(${JSON.stringify(options)});
+    process.stdout.write(result.outputFiles.find(file => file.path.endsWith('.js')).text);
+  `;
+  const code = execFileSync(process.execPath, ['-e', script], {
+    cwd: __dirname,
+    encoding: 'utf8',
+    maxBuffer: 2 ** 28,
+  });
+  const bundle = { exports: {} };
+  new Function('module', 'exports', 'fetch', code)(
+    bundle,
+    bundle.exports,
+    fetchLesson,
+  );
+  if (!isFixture(bundle.exports)) throw new Error('The bundle is incomplete');
+  return bundle.exports;
+}
+
+let fixture: Fixture;
+let container: HTMLDivElement;
+let close: (() => void) | undefined;
+
+const kept = {
+  getElementById: document.getElementById,
+  support: document.queryCommandSupported,
+  scrollTo: HTMLElement.prototype.scrollTo,
+  ResizeObserver: window.ResizeObserver,
+  url: window.location.href,
+};
+
+/** jsdom has no layout, so nothing here ever changes its size. */
+class StillObserver {
+  observe() {
+    return undefined;
+  }
+  unobserve() {
+    return undefined;
+  }
+  disconnect() {
+    return undefined;
+  }
+}
+
+beforeAll(() => {
+  // The test setup of the player replaces this function.
+  document.getElementById = (id) => document.querySelector(`[id="${id}"]`);
+  document.queryCommandSupported = () => false;
+  HTMLElement.prototype.scrollTo = () => undefined;
+  window.ResizeObserver = StillObserver;
+  window.history.replaceState(
+    null,
+    '',
+    '?endpoint=test&fetch=test&actor=test&activityId=test&registration=test',
+  );
+  fixture = loadFixture();
+}, 60000);
+
+afterAll(() => {
+  document.getElementById = kept.getElementById;
+  document.queryCommandSupported = kept.support;
+  HTMLElement.prototype.scrollTo = kept.scrollTo;
+  window.ResizeObserver = kept.ResizeObserver;
+  window.history.replaceState(null, '', kept.url);
+});
+
+beforeEach(() => {
+  container = document.createElement('div');
+  document.body.append(container);
+});
+
+afterEach(() => {
+  close?.();
+  close = undefined;
+  container.remove();
+});
+
+const main = () => screen.getByRole('main');
+const outline = () =>
+  screen.findByRole('navigation', { name: 'Table of Contents' });
+const isFocused = (element: () => Element) =>
+  waitFor(() => expect(document.activeElement).toBe(element()));
+/** The slide takes the focus 150 ms after it is mounted. */
+const afterFocusDelay = () => new Promise((done) => setTimeout(done, 300));
+
+describe('the real slide', () => {
+  it('keeps its outline and its controls without a frame', async () => {
+    close = fixture.openLesson(container);
+
+    const panel = await screen.findByRole('tabpanel');
+    expect(panel.contains(await outline())).toBe(true);
+    expect(panel.contains(screen.getByRole('toolbar'))).toBe(true);
+  });
+
+  it('hands both to the frame, outside what scrolls', async () => {
+    close = fixture.openFramedLesson(container);
+
+    const list = await outline();
+    const slide = screen.getByTestId('player-slide-content');
+    const controls = screen.getByRole('toolbar', { name: 'Slide controls' });
+    expect(slide.contains(main())).toBe(true);
+    expect(slide.contains(list)).toBe(false);
+    expect(slide.contains(controls)).toBe(false);
+    expect(container.querySelectorAll('#toc-portal-target')).toHaveLength(1);
+  });
+
+  it('leaves the focus in the list when a lab arrives', async () => {
+    close = fixture.openFramedLesson(container);
+    await screen.findByRole('main');
+    await isFocused(main);
+    const before = main();
+    const row = screen.getByRole('button', { name: 'Page 2' });
+    row.focus();
+
+    fixture.bringLab();
+    await waitFor(() => expect(main()).not.toBe(before));
+    await afterFocusDelay();
+    expect(document.activeElement).toBe(row);
+  });
+
+  it('takes the focus again when the lab removed what had it', async () => {
+    close = fixture.openFramedLesson(container);
+    await screen.findByRole('main');
+    await isFocused(main);
+    const before = main();
+    screen.getByRole('button', { name: 'Next Slide' }).focus();
+
+    fixture.bringLab();
+    await waitFor(() => expect(main()).not.toBe(before));
+    await isFocused(main);
+  });
+
+  it('takes the focus when the learner chooses another slide', async () => {
+    close = fixture.openFramedLesson(container);
+    await screen.findByRole('main');
+    await isFocused(main);
+    const row = screen.getByRole('button', { name: 'Page 2' });
+    row.focus();
+    row.click();
+
+    await isFocused(main);
+  });
+});

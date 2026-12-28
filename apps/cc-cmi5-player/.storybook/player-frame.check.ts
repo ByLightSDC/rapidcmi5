@@ -15,6 +15,8 @@ const stories = [
   'passed-slide',
   'locked-slides',
   'not-saved',
+  'not-saved-longest',
+  'saving',
   'saved-again',
   'test-mode',
   'team-exercise',
@@ -22,7 +24,7 @@ const stories = [
   'exit-page',
   'long-lesson',
 ];
-const widths = [390, 768, 920, 1280];
+const widths = [320, 390, 768, 919, 920, 1280];
 const modes = ['light', 'dark'];
 
 async function openStory(
@@ -31,6 +33,7 @@ async function openStory(
   width: number,
   mode = '',
   height = 800,
+  args = '',
 ) {
   await page.setViewportSize({ width, height });
   // The browser reads the build from disk, so nothing has to serve it.
@@ -40,7 +43,7 @@ async function openStory(
     }),
   );
   await page.goto(
-    `${origin}/iframe.html?id=player-player-frame--${story}&viewMode=story&globals=playerMode:${mode || 'light'}`,
+    `${origin}/iframe.html?id=player-player-frame--${story}&viewMode=story&globals=playerMode:${mode || 'light'}&args=${args}`,
   );
   await expect(page.getByRole('banner')).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -112,19 +115,21 @@ const isInside = (inner: Locator, outer: Locator) =>
   );
 
 for (const story of stories) {
-  test(`${story} has nothing on top of something else`, async ({ page }) => {
-    for (const width of widths) {
+  for (const width of widths) {
+    test(`${story} has nothing on top of something else at ${width}`, async ({
+      page,
+    }) => {
       for (const mode of modes) {
         await openStory(page, story, width, mode);
-        expect.soft(await misplaced(page), `${width} ${mode}`).toEqual([]);
+        expect.soft(await misplaced(page), mode).toEqual([]);
         if (pictureDir) {
           await page.screenshot({
             path: path.join(pictureDir, `${story}-${width}-${mode}.png`),
           });
         }
       }
-    }
-  });
+    });
+  }
 }
 
 test('the slide shows no ring when the player moves focus to it', async ({
@@ -154,7 +159,9 @@ for (const width of [768, 1280]) {
     if (width < 920) {
       await page.getByRole('button', { name: 'Course navigation' }).click();
     }
-    const list = page.getByRole('navigation').getByRole('list');
+    const list = page
+      .getByRole('navigation', { name: 'Slides' })
+      .getByRole('list');
     await expect(list).toBeVisible();
     const current = page.locator('nav [aria-current="page"]');
     await expect.poll(() => isInside(current, list.locator('..'))).toBe(true);
@@ -181,7 +188,7 @@ for (const { story, width, height } of lowWindows) {
     if (width < 920) {
       await page.getByRole('button', { name: 'Course navigation' }).click();
     }
-    const nav = page.getByRole('navigation');
+    const nav = page.getByRole('navigation', { name: 'Slides' });
     const list = nav.getByRole('list').locator('..');
     // A row is at least 46 px high.
     await expect
@@ -255,7 +262,9 @@ for (const width of [390, 1280]) {
     }
     expect([...reached].sort()).toEqual(['Back to the lesson', 'the page']);
 
+    // The console gives the focus back before React draws the lesson again.
     await back.click();
+    await expect(page.getByRole('main')).toBeFocused();
     await page.getByRole('link', { name: 'Skip to main content' }).focus();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('main')).toBeFocused();
@@ -271,3 +280,157 @@ test('the arrow keys change the width of the lab', async ({ page }) => {
   await page.keyboard.press('ArrowLeft');
   await expect.poll(widthOf).toBeGreaterThan(before);
 });
+
+// The longest texts that the player has, on the phones they have to fit.
+for (const width of [320, 390]) {
+  test(`a warning is shown in full at ${width}`, async ({ page }) => {
+    await openStory(page, 'saving', width);
+    const status = page.getByRole('status');
+    const bar = status.locator('xpath=../..');
+    const heightOf = async () => (await bar.boundingBox())?.height;
+    // A short text takes the room of the count, and the slide keeps its height.
+    await expect(status).toHaveText('Saving');
+    await expect(page.getByText('2 of 6 · Complete')).toBeHidden();
+    expect(await heightOf()).toBe(66);
+
+    for (const story of ['not-saved', 'not-saved-longest']) {
+      await openStory(page, story, width);
+      await expect(page.getByText(/^\d of 6/)).toBeVisible();
+      expect(
+        await status.evaluate((text) => {
+          const range = document.createRange();
+          range.selectNodeContents(text);
+          const { left, right, top, bottom } = range.getBoundingClientRect();
+          // Nothing around the text may cut it.
+          for (let box = text.parentElement; box; box = box.parentElement) {
+            const edge = box.getBoundingClientRect();
+            const cuts = getComputedStyle(box).overflow !== 'visible';
+            if (
+              cuts &&
+              (left < edge.left ||
+                right > edge.right ||
+                top < edge.top ||
+                bottom > edge.bottom)
+            ) {
+              return 'cut';
+            }
+          }
+          return bottom <= window.innerHeight && right <= window.innerWidth
+            ? 'whole'
+            : 'cut';
+        }),
+        story,
+      ).toBe('whole');
+      expect(await heightOf(), story).toBeGreaterThan(66);
+    }
+  });
+}
+
+/** Scrolls until the end of the slide is this far below the lower edge of the window. */
+const scrollEndTo = (page: Page, below: number) =>
+  page.getByTestId('player-slide-content').evaluate((slide, distance) => {
+    const end = slide.querySelector('[data-testid="slide-end"]');
+    if (!end) throw new Error('The slide has no end.');
+    const offset =
+      end.getBoundingClientRect().top -
+      slide.getBoundingClientRect().top +
+      slide.scrollTop;
+    // Without the frame the slide begins at the top of the window and fills it.
+    const target = Math.round(offset - window.innerHeight - distance);
+    slide.scrollTop = target;
+    return { target, reached: slide.scrollTop };
+  }, below);
+
+// The widths cover the tall and the low header, with and without a lab, and a bar that
+// a long message makes higher.
+const slides = [
+  { story: 'not-saved-longest', width: 320 },
+  { story: 'in-progress', width: 390 },
+  { story: 'not-saved-longest', width: 390 },
+  { story: 'in-progress', width: 919 },
+  { story: 'in-progress', width: 920 },
+  { story: 'with-dock', width: 920 },
+  { story: 'in-progress', width: 1280 },
+  { story: 'with-dock', width: 1280 },
+  { story: 'long-lesson', width: 1280 },
+];
+
+for (const { story, width } of slides) {
+  test(`the end of a slide counts as without the frame: ${story} at ${width}`, async ({
+    page,
+  }) => {
+    await openStory(page, story, width, '', 720, 'paragraphs:40');
+    const end = page.getByTestId('slide-end');
+    await expect(end).toHaveAttribute('data-in-view', 'false');
+    const before = await scrollEndTo(page, 5);
+    expect(before.reached).toBe(before.target);
+    // The browser tells about the end within a few frames.
+    await page.waitForTimeout(300);
+    await expect(end).toHaveAttribute('data-in-view', 'false');
+    const after = await scrollEndTo(page, -5);
+    expect(after.reached).toBe(after.target);
+    await expect(end).toHaveAttribute('data-in-view', 'true');
+  });
+}
+
+test('a slide that fits the window counts without a scroll', async ({
+  page,
+}) => {
+  await openStory(page, 'in-progress', 1280, '', 720, 'paragraphs:7');
+  const slide = page.getByTestId('player-slide-content');
+  const [content, height] = await slide.evaluate((element) => [
+    element.scrollHeight,
+    element.clientHeight,
+  ]);
+  expect(content).toBeGreaterThan(height);
+  expect(content).toBeLessThanOrEqual(720);
+  await expect(page.getByTestId('slide-end')).toHaveAttribute(
+    'data-in-view',
+    'true',
+  );
+});
+
+test('Tab goes from the slide over its controls to the lab', async ({
+  page,
+}) => {
+  await openStory(page, 'with-dock', 1280);
+  await page.getByRole('button', { name: 'Check answer' }).focus();
+  const stops: (string | null)[] = [];
+  for (let step = 0; step < 3; step += 1) {
+    await page.keyboard.press('Tab');
+    stops.push(
+      await page.evaluate(
+        () =>
+          document.activeElement?.getAttribute('aria-label') ??
+          document.activeElement?.textContent ??
+          null,
+      ),
+    );
+  }
+  expect(stops).toEqual(['Previous slide', 'Resize Lab', 'Connect']);
+});
+
+for (const width of [320, 390, 920, 1280]) {
+  test(`the outline stays over the slide at ${width}`, async ({ page }) => {
+    await openStory(page, 'with-dock', width, '', 720, 'paragraphs:40');
+    const outline = page.getByRole('button', {
+      name: 'Open Table of Contents',
+    });
+    const slide = page.getByTestId('player-slide-content');
+    const before = await outline.boundingBox();
+    const area = await slide.boundingBox();
+    if (!before || !area) throw new Error('The outline is not on the page.');
+    expect(before.y).toBeGreaterThanOrEqual(area.y);
+    expect(before.x + before.width).toBeLessThanOrEqual(area.x + area.width);
+    await slide.evaluate((element) => {
+      element.scrollTop = 200;
+    });
+    expect(await outline.boundingBox()).toEqual(before);
+    // The layer of the outline lets the wheel and the pointer through to the slide.
+    await page.mouse.move(area.x + 60, area.y + 200);
+    await page.mouse.wheel(0, 100);
+    await expect
+      .poll(() => slide.evaluate((element) => element.scrollTop))
+      .toBeGreaterThan(200);
+  });
+}

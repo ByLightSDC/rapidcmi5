@@ -75,6 +75,7 @@ import {
   courseAUProgressSel,
   slideWidth,
 } from '../../redux/auReducer';
+import { FramePlacesContext, InFrame } from '../frame/FramePlaces';
 import SlideControlBar from './SlideControlBar';
 import { useSlideNavigation } from './useSlideNavigation';
 import { useSlideEngagement } from './useSlideEngagement';
@@ -90,6 +91,8 @@ import type { RootState } from '../../redux/store';
  */
 function RC5Player() {
   const { slideData, activeTab } = useContext(AuManagerContext);
+  const frame = useContext(FramePlacesContext);
+  const hadSlideFocus = frame?.hadSlideFocus;
   // Wait for the manager to switch the text and activity callbacks together.
   // Importing the previous slide here could leave its notice on the new one.
   const current = useSelector(auJsonSel)?.slides[activeTab]?.content;
@@ -132,6 +135,12 @@ function RC5Player() {
   useEffect(() => {
     // Wait for the new slide's editor to finish mounting before focusing
     const id = setTimeout(() => {
+      // The lesson is mounted again when a lab arrives. The slide is still the same
+      // then, so the focus stays with a learner who is in the list or the header.
+      if (hadSlideFocus?.current && document.activeElement !== document.body) {
+        return;
+      }
+      if (hadSlideFocus) hadSlideFocus.current = true;
       // Focus the <main> landmark rather than the Lexical editor element inside
       // it. Both make NVDA read from the top of the slide, but <main> sits
       // BEFORE the editor's focusables, so a single Shift+Tab from here reaches
@@ -146,7 +155,7 @@ function RC5Player() {
     }, 150);
     // Cleanup — if the user switches slides before 150ms is up, cancel the previous timeout.
     return () => clearTimeout(id);
-  }, [activeTab]);
+  }, [activeTab, hadSlideFocus]);
 
   const thePlugins = useMemo(() => {
     const initialList = [
@@ -433,7 +442,8 @@ function RC5Player() {
         {rc5Theme && <style>{lessonStyleCss}</style>}
         {thePlugins && thePlugins.length > 0 && (
           <div role="tabpanel" aria-label="Slide content" ref={slideContentRef}>
-            <div id="toc-portal-target" />
+            {/* The frame has its own place for the outline, beside what scrolls. */}
+            {!frame && <div id="toc-portal-target" />}
             {/*
               Slide controls come immediately AFTER the <main> landmark.
               On slide change focus is placed on <main> (see the effect above),
@@ -457,17 +467,19 @@ function RC5Player() {
                 style={{ height: 1 }}
               />
             </main>
-            <SlideControlBar
-              canGoPrevious={canGoPrevious}
-              canGoNext={canGoNext}
-              onPrevious={goToPrevious}
-              onNext={goToNext}
-              hasAnimations={hasAnimations}
-              isPaused={isPaused}
-              isComplete={isComplete}
-              onTogglePause={toggle}
-              onReplay={replay}
-            />
+            <InFrame place="slideControls">
+              <SlideControlBar
+                canGoPrevious={canGoPrevious}
+                canGoNext={canGoNext}
+                onPrevious={goToPrevious}
+                onNext={goToNext}
+                hasAnimations={hasAnimations}
+                isPaused={isPaused}
+                isComplete={isComplete}
+                onTogglePause={toggle}
+                onReplay={replay}
+              />
+            </InFrame>
           </div>
         )}
       </Box>

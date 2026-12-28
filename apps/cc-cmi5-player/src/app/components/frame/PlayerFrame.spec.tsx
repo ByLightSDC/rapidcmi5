@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { ReactNode, useContext, useLayoutEffect, useState } from 'react';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import {
   cleanup,
@@ -8,6 +8,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import { FramePlacesContext, InFrame } from './FramePlaces';
 import PlayerFrame, { PlayerFrameProps } from './PlayerFrame';
 import type { SlideEntry } from './ContentsList';
 
@@ -39,7 +40,21 @@ const slides: SlideEntry[] = [
 
 let selected: number[];
 
-function Subject(props: Partial<PlayerFrameProps>) {
+/** A lab window tells the frame from inside the lesson that it covers the window. */
+function Cover({ isCovered }: { isCovered: boolean }) {
+  const setCovered = useContext(FramePlacesContext)?.setCovered;
+  useLayoutEffect(() => setCovered?.(isCovered), [isCovered, setCovered]);
+  return null;
+}
+
+function Subject({
+  isCovered = false,
+  slideControls,
+  ...props
+}: Partial<PlayerFrameProps> & {
+  isCovered?: boolean;
+  slideControls?: ReactNode;
+}) {
   const [activeIndex, setActiveIndex] = useState(props.activeIndex ?? 2);
   return (
     <ThemeProvider theme={theme}>
@@ -55,6 +70,8 @@ function Subject(props: Partial<PlayerFrameProps>) {
         }}
       >
         <p>The slide</p>
+        <InFrame place="slideControls">{slideControls}</InFrame>
+        <Cover isCovered={isCovered} />
       </PlayerFrame>
     </ThemeProvider>
   );
