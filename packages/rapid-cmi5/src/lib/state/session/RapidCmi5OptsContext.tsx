@@ -30,9 +30,14 @@ export interface RapidCmi5Opts {
   userAuth?: UserAuth;
   downloadCmi5Player?: () => Promise<Pick<Response, 'blob'>>;
   fetchScenario?: (uuid: string) => Promise<ScenarioApi>;
+  /**
+   * Gets the author of a new project. `typedFields` names the parts that the
+   * person typed. The others are what the form proposed.
+   */
   handleOverrideGlobalGitConfig?: (
     config?: GitUserConfig,
     creds?: Credentials,
+    typedFields?: (keyof GitUserConfig)[],
   ) => void;
   apiUrls?: ApiUrls;
   onAiClick?: (mode: AiPanelMode) => void;
