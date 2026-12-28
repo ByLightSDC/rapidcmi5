@@ -144,7 +144,8 @@ export async function clickModalButton(
 
 export async function waitForModalToClose(window: Page): Promise<void> {
   const modal = window.getByRole('dialog');
-  await expect(modal).toBeHidden();
+  // The dialog stays until its files are written.
+  await expect(modal).toBeHidden({ timeout: 15_000 });
 }
 
 /**
