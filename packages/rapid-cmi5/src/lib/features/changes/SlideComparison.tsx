@@ -1,10 +1,12 @@
 import { Box, Paper, Typography } from '@mui/material';
+import { useMemo } from 'react';
 import Markdown from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
 import remarkDirective from 'remark-directive';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import { ErrorBoundary } from '../../design-tools/rapidcmi5_mdx/editors/ErrorBoundary';
+import { compareText, type TextRun } from './compareText';
 import { slideMarkdown } from './slideMarkdown';
 
 export interface SlideVersion {
@@ -21,6 +23,10 @@ export interface ComparisonSide {
 export interface SlideComparisonProps {
   readonly left: ComparisonSide;
   readonly right: ComparisonSide;
+  /**
+   * Returns the picture bytes of one version, or null when it has no such file.
+   * Pass the same function on every render. A new function reads every picture again.
+   */
   readonly readFile: (
     version: string,
     path: string,
@@ -28,34 +34,65 @@ export interface SlideComparisonProps {
 }
 
 function Slide({
-  slide,
+  slide: { version, path, text },
   readFile,
 }: {
   slide: SlideVersion;
   readFile: SlideComparisonProps['readFile'];
 }) {
-  const { directives, passiveOnly, components } = slideMarkdown(
-    slide,
-    readFile,
-  );
-  const body = slide.text.replace(
-    /^\uFEFF?---\r?\n[\w-]+:(?=\s)[\s\S]*?\r?\n---(?:\r?\n|$)/,
-    '',
-  );
-  return (
-    <ErrorBoundary resetKey={slide.text} fallback={<pre>{slide.text}</pre>}>
+  // New renderers would replace every picture and read it again.
+  const drawing = useMemo(() => {
+    const { directives, passiveOnly, components } = slideMarkdown(
+      { version, path, text },
+      readFile,
+    );
+    return (
       <Markdown
         remarkPlugins={[remarkGfm, remarkMath, remarkDirective, directives]}
         rehypePlugins={[rehypeRaw, passiveOnly]}
         components={components}
+        // Addresses are only shown or checked by SlidePicture, so none is hidden here.
+        urlTransform={(url) => url}
       >
-        {body}
+        {text.replace(
+          /^\uFEFF?---\r?\n[\w-]+:(?=\s)[\s\S]*?\r?\n---(?:\r?\n|$)/,
+          '',
+        )}
       </Markdown>
-      <details>
-        <summary>View slide text</summary>
-        <pre>{slide.text}</pre>
-      </details>
+    );
+  }, [version, path, text, readFile]);
+  return (
+    <ErrorBoundary resetKey={text} fallback={<pre>{text}</pre>}>
+      {drawing}
     </ErrorBoundary>
+  );
+}
+
+interface SlideTextProps {
+  side: 'left' | 'right';
+  runs: readonly TextRun[];
+  /** What differs from the other version, or nothing when the texts are equal. */
+  differences: readonly string[];
+}
+
+function SlideText({ side, runs, differences }: SlideTextProps) {
+  return (
+    <details open={differences.length > 0}>
+      <summary>{['View slide text', ...differences].join(' · ')}</summary>
+      <pre>
+        {runs.map(({ lines, ...run }, index) => {
+          const text = run[side];
+          if (!lines) return text;
+          if (text) return <mark key={index}>{text}</mark>;
+          return (
+            <em key={index}>
+              {lines === 1 ? '1 line' : lines + ' lines'} only in the other
+              version
+            </em>
+          );
+        })}
+      </pre>
+    </details>
   );
 }
 
@@ -63,7 +100,12 @@ function Side({
   label,
   slide,
   readFile,
-}: ComparisonSide & Pick<SlideComparisonProps, 'readFile'>) {
+  textKey,
+  ...text
+}: ComparisonSide &
+  Pick<SlideComparisonProps, 'readFile'> &
+  SlideTextProps & { textKey: string }) {
+  const empty = !slide?.text.trim();
   return (
     <Paper
       component="section"
@@ -78,6 +120,14 @@ function Side({
         '& th, & td': { border: 1, borderColor: 'divider', p: 1 },
         '& table': { borderCollapse: 'collapse' },
         '& summary': { cursor: 'pointer', color: 'text.secondary', mt: 2 },
+        '& details mark, & details em': {
+          display: 'block',
+          borderLeft: 3,
+          borderColor: 'warning.main',
+          pl: 1,
+        },
+        '& details mark': { bgcolor: 'action.selected', color: 'inherit' },
+        '& details em': { color: 'text.secondary', userSelect: 'none' },
       }}
     >
       <Typography variant="subtitle2" color="text.secondary">
@@ -85,10 +135,13 @@ function Side({
       </Typography>
       {!slide ? (
         'No slide in this version'
-      ) : !slide.text.trim() ? (
+      ) : empty ? (
         'Empty slide'
       ) : (
         <Slide slide={slide} readFile={readFile} />
+      )}
+      {slide && (!empty || text.differences.length > 0) && (
+        <SlideText key={textKey} {...text} />
       )}
     </Paper>
   );
@@ -99,6 +152,27 @@ export function SlideComparison({
   right,
   readFile,
 }: SlideComparisonProps) {
+  const leftText = left.slide?.text;
+  const rightText = right.slide?.text;
+  const text = useMemo(() => {
+    // A slide that only one version has is new or removed as a whole.
+    const { lines, lineBreaks, runs } = compareText(
+      leftText ?? rightText ?? '',
+      rightText ?? leftText ?? '',
+    );
+    const differences: string[] = [];
+    if (lines)
+      differences.push(
+        lines === 1 ? '1 line differs' : lines + ' lines differ',
+      );
+    if (lineBreaks) differences.push('line breaks differ');
+    // Another pair of texts opens again after the reader closed the last one.
+    return {
+      textKey: JSON.stringify([leftText, rightText]),
+      differences,
+      runs,
+    };
+  }, [leftText, rightText]);
   return (
     <Box
       sx={{
@@ -107,8 +181,8 @@ export function SlideComparison({
         gap: 2,
       }}
     >
-      <Side {...left} readFile={readFile} />
-      <Side {...right} readFile={readFile} />
+      <Side side="left" {...left} {...text} readFile={readFile} />
+      <Side side="right" {...right} {...text} readFile={readFile} />
     </Box>
   );
 }

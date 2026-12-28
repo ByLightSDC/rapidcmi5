@@ -10,7 +10,7 @@ import {
   statementFontPresets,
 } from '@rapid-cmi5/ui';
 import type { Element, Root as HtmlRoot } from 'hast';
-import type { Root } from 'mdast';
+import type { ImageReference, Root } from 'mdast';
 import type { Directives } from 'mdast-util-directive';
 import type { ReactNode } from 'react';
 import type { Components } from 'react-markdown';
@@ -165,7 +165,17 @@ export function slideMarkdown(
   let unsupported = false;
   const directives: Plugin<[], Root> = () => (tree, file) => {
     const source = String(file);
+    const addresses = new Map<string, string>();
+    const references: ImageReference[] = [];
     function walk(node: Root | Root['children'][number]) {
+      // The parser encodes a picture address, but files are named as the author wrote it.
+      if (node.type === 'image') {
+        node.data = { hProperties: { src: node.url } };
+      }
+      if (node.type === 'imageReference') references.push(node);
+      if (node.type === 'definition' && !addresses.has(node.identifier)) {
+        addresses.set(node.identifier, node.url);
+      }
       if (node.type === 'textDirective') {
         node.data = { hName: 'span' };
         if (!['anim', 'fx'].includes(node.name) || !node.children.length) {
@@ -192,6 +202,10 @@ export function slideMarkdown(
       if ('children' in node) node.children.forEach(walk);
     }
     walk(tree);
+    for (const node of references) {
+      const src = addresses.get(node.identifier);
+      if (src !== undefined) node.data = { hProperties: { src } };
+    }
   };
 
   const passiveOnly: Plugin<[], HtmlRoot> = () => (tree) => {

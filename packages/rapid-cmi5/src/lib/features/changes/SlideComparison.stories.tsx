@@ -53,3 +53,27 @@ export const AnswerKey: StoryObj<typeof meta> = {
     readFile: async () => null,
   },
 };
+
+const picture = '\n\n<img alt="Penguin" src="https://example.com/a.png" />';
+export const HiddenSetting: StoryObj<typeof meta> = {
+  args: {
+    ...AnswerKey.args,
+    left: {
+      label: 'Before',
+      slide: {
+        version: 'before',
+        path: 'birds/sea.md',
+        text: '# Birds\n\n```python\nfly()\n```\n\n<!-- Wren -->' + picture,
+      },
+    },
+    right: {
+      label: 'Current',
+      slide: {
+        version: 'current',
+        path: 'birds/sea.md',
+        text:
+          '# Birds\n\n```ruby\nfly()\n```' + picture.replace('a.png', 'b.png'),
+      },
+    },
+  },
+};

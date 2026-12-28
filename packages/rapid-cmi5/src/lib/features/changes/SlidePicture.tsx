@@ -37,11 +37,24 @@ function picturePath(slide: string, src: string) {
   return parts.join('/');
 }
 
+// Two pictures can share their text, so the address is always shown with it.
+function Caption({ state, alt, src }: Record<'state' | 'alt' | 'src', string>) {
+  return (
+    // An embedded picture can have an address of many thousand characters.
+    <span
+      style={{ display: 'inline-block', maxHeight: '8em', overflow: 'auto' }}
+    >
+      {[state, alt, src].filter(Boolean).join(' · ')}
+    </span>
+  );
+}
+
 export function SlidePicture(props: PictureProps) {
   const { slide, src, alt } = props;
   const path = picturePath(slide.path, src);
   const mime = formats.get(src.split('.').pop()?.toLowerCase() ?? '');
-  if (!path || !mime) return <span>Picture unavailable · {alt || src}</span>;
+  if (!path || !mime)
+    return <Caption state="Picture unavailable" alt={alt} src={src} />;
   return (
     <LocalPicture
       key={JSON.stringify([slide.version, path])}
@@ -89,10 +102,11 @@ function LocalPicture({
 
   if (!url)
     return (
-      <span>
-        {url === null ? 'Picture unavailable' : 'Loading picture'} ·{' '}
-        {alt || src}
-      </span>
+      <Caption
+        state={url === null ? 'Picture unavailable' : 'Loading picture'}
+        alt={alt}
+        src={src}
+      />
     );
   return (
     <img

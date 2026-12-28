@@ -8,6 +8,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import { compareText } from './compareText';
 import type { SlideComparisonProps } from './SlideComparison';
 
 // The editor test preset replaces Markdown with a paragraph. Bundle the installed parser
@@ -276,6 +277,232 @@ it('keeps markup, remote media, links and paths outside the lesson inactive', ()
     ),
   ).toBeNull();
   expect(paths).toEqual([]);
+});
+
+const compare = (left: string, right: string, readFile = read) => (
+  <SlideComparison
+    left={side('Before', left)}
+    right={side('Current', right)}
+    readFile={readFile}
+  />
+);
+const disclosure = (region: HTMLElement) => {
+  const details = region.querySelector('details');
+  if (!details) throw new Error('Expected the slide text');
+  return details;
+};
+const label = (region: HTMLElement) =>
+  disclosure(region).querySelector('summary')?.textContent;
+const marked = (region: HTMLElement) =>
+  Array.from(disclosure(region).querySelectorAll('mark')).map(
+    (mark) => mark.textContent,
+  );
+const drawn = (region: HTMLElement) =>
+  Array.from(region.childNodes)
+    .filter((child) => child.nodeName !== 'DETAILS')
+    .map((child) => child.textContent)
+    .slice(1)
+    .join(' ');
+
+const quizSource = readFileSync(
+  join(desktop, 'quizzes/quizzes/slide-2.md'),
+  'utf8',
+);
+it.each([
+  [
+    'when the learner may move on',
+    quizSource,
+    '"moveOnCriteria": "completed"',
+    '"moveOnCriteria": "not-applicable"',
+  ],
+  ['a comment', '# Birds\n\n<!-- Wren -->\n\nEnd', 'Wren', 'Swift'],
+  ['the code language', '```python\nfly()\n```', 'python', 'ruby'],
+  ['an unclosed comment', 'Birds\n\n<!--\nWren', 'Wren', 'Swift'],
+])('marks a difference in %s that the slide does not draw', (_, text, a, b) => {
+  render(compare(text, text.replace(a, b)));
+  expect(drawn(before())).toBe(drawn(current()));
+  expect(marked(before())).toEqual([expect.stringContaining(a)]);
+  expect(marked(current())).toEqual([expect.stringContaining(b)]);
+  for (const region of [before(), current()]) {
+    expect(label(region)).toBe('View slide text · 1 line differs');
+    expect(disclosure(region).open).toBe(true);
+  }
+});
+
+it('keeps the text closed and unmarked when both versions are the same', () => {
+  render(compare('# Birds\n\nWren', '# Birds\n\nWren'));
+  for (const region of [before(), current()]) {
+    expect(label(region)).toBe('View slide text');
+    expect(marked(region)).toEqual([]);
+    expect(disclosure(region).open).toBe(false);
+  }
+});
+
+it('says where lines are missing and marks a moved line', () => {
+  const view = render(compare('A\n\nB\n\nC\n', 'A\n\nC\n'));
+  expect(marked(before()).join('').trim()).toBe('B');
+  expect(marked(current())).toEqual([]);
+  expect(disclosure(current()).textContent).toContain(
+    '2 lines only in the other version',
+  );
+  expect(label(before())).toBe('View slide text · 2 lines differ');
+  expect(label(current())).toBe('View slide text · 2 lines differ');
+
+  view.rerender(compare('A\nB\n', 'B\nA\n'));
+  expect(label(before())).toBe('View slide text · 2 lines differ');
+  expect(marked(before())).toHaveLength(1);
+  expect(marked(current())).toHaveLength(1);
+});
+
+it('names different line breaks without marking every line', () => {
+  const view = render(compare('A\nB\nC\n', 'A\r\nB\r\nC\r\n'));
+  expect(label(before())).toBe('View slide text · line breaks differ');
+  expect(marked(current())).toEqual([]);
+  view.rerender(compare('A\nB\nC\n', 'A\r\nD\r\nC\r\n'));
+  expect(label(before())).toBe(
+    'View slide text · 1 line differs · line breaks differ',
+  );
+  expect(marked(current()).join('').trim()).toBe('D');
+  view.rerender(compare('A', 'A\n'));
+  expect(label(before())).toBe('View slide text · line breaks differ');
+  expect(disclosure(before()).open).toBe(true);
+});
+
+it('shows how two empty slides differ and does not mark an added slide', () => {
+  const view = render(compare('', ' \n'));
+  expect(before().textContent).toContain('Empty slide');
+  expect(label(before())).toBe('View slide text · 1 line differs');
+  expect(marked(current())).toEqual([' \n']);
+  view.rerender(
+    <SlideComparison
+      left={{ label: 'Before', slide: null }}
+      right={side('Current', 'Wren')}
+      readFile={read}
+    />,
+  );
+  expect(label(current())).toBe('View slide text');
+  expect(marked(current())).toEqual([]);
+});
+
+it('opens the text again when the next slide differs', () => {
+  const view = render(compare('A', 'B'));
+  disclosure(before()).open = false;
+  view.rerender(compare('A', 'B'));
+  expect(disclosure(before()).open).toBe(false);
+  view.rerender(compare('A', 'C'));
+  expect(disclosure(before()).open).toBe(true);
+});
+
+it('marks a very long rewrite without comparing every pair of lines', () => {
+  const lines = (word: string) =>
+    Array.from({ length: 30000 }, (_, index) => word + index).join('\n');
+  const { runs } = compareText(
+    'Same\n' + lines('a') + '\nEnd',
+    'Same\n' + lines('b') + '\nEnd',
+  );
+  expect(runs.map((run) => run.lines)).toEqual([0, 30000, 0]);
+});
+
+it.each([
+  ['https://a.example/bird.png', 'https://b.example/bird.png'],
+  ['./swan.svg', './wren.svg'],
+  ['./missing-swan.png', './missing-wren.png'],
+  ['data:image/png;base64,AAAA', 'data:image/png;base64,BBBB'],
+])('shows the text and address of a picture not drawn, %s', async (a, b) => {
+  const picture = (src: string) => '<img alt="Bird" src="' + src + '" />';
+  render(compare(picture(a), picture(b), async () => null));
+  await waitFor(() =>
+    expect(drawn(current())).toBe('Picture unavailable · Bird · ' + b),
+  );
+  expect(drawn(before())).toBe('Picture unavailable · Bird · ' + a);
+});
+
+it('reads Markdown pictures by the address the author wrote', async () => {
+  const paths = new Set<string>();
+  const source = [
+    '![Bird](./Assets/Images/vögel.png)',
+    '![Bird](<./a b.png>)',
+    '![Bird][photo]',
+    '![Bird](&#46;/&#46;&#46;/outside.png)',
+    '[photo]: <./c d.png>',
+  ].join('\n\n');
+  render(
+    compare(source, 'Normal', async (_, path) => {
+      paths.add(path);
+      return read('Before', 'media/media/Assets/Images/pattern.png');
+    }),
+  );
+  await waitFor(() => expect(before().querySelectorAll('img')).toHaveLength(3));
+  expect([...paths]).toEqual([
+    'lesson/Assets/Images/vögel.png',
+    'lesson/a b.png',
+    'lesson/c d.png',
+  ]);
+  expect(before().textContent).toContain('Bird · ./../outside.png');
+});
+
+it('keeps the pictures when the parent renders again', async () => {
+  let reads = 0;
+  const readFile: SlideComparisonProps['readFile'] = async () => {
+    reads++;
+    return read('Before', 'media/media/Assets/Images/pattern.png');
+  };
+  const text =
+    '![Bird](./bird.png)\n\n:::quoteContent{author="A" avatar="./a.png"}\nHi\n:::';
+  const view = render(compare(text, text, readFile));
+  await waitFor(() =>
+    expect(view.container.querySelectorAll('img')).toHaveLength(4),
+  );
+  const pictures = Array.from(view.container.querySelectorAll('img'));
+  for (let i = 0; i < 5; i++) view.rerender(compare(text, text, readFile));
+  expect(Array.from(view.container.querySelectorAll('img'))).toEqual(pictures);
+  expect(pictures.every((picture) => picture.isConnected)).toBe(true);
+  expect(reads).toBe(4);
+});
+
+it('never takes a missing picture from the other version', async () => {
+  const picture = '![Bird](./bird.png)';
+  render(
+    compare(picture, picture, async (version) =>
+      version === 'Current'
+        ? read(version, 'media/media/Assets/Images/pattern.png')
+        : null,
+    ),
+  );
+  await waitFor(() => expect(current().querySelector('img')).not.toBeNull());
+  await waitFor(() =>
+    expect(before().textContent).toContain('Picture unavailable · Bird'),
+  );
+  expect(before().querySelector('img')).toBeNull();
+});
+
+it('shows where a link goes', () => {
+  render(compare('[Birds](https://a.example/)', '[Birds](https://b.example/)'));
+  expect(drawn(before())).toBe('Birds (https://a.example/)');
+  expect(drawn(current())).toBe('Birds (https://b.example/)');
+});
+
+it('shows the passing score and which questions are ungraded', () => {
+  render(
+    compare(
+      quizSource,
+      quizSource
+        .replace('"passingScore": 80', '"passingScore": 65')
+        .replace('"grading": "exact"', '"grading": "none"'),
+    ),
+  );
+  expect(drawn(before())).toContain('Passing score · 80%');
+  expect(drawn(before())).not.toContain('Ungraded');
+  expect(drawn(current())).toContain('Passing score · 65%');
+  expect(current().querySelectorAll('article li em')).toHaveLength(1);
+});
+
+it('shows the text of a slide that cannot be drawn', () => {
+  const deep = '> '.repeat(5000) + 'Wren';
+  render(compare(deep, '# Still here'));
+  expect(before().querySelector(':scope > pre')?.textContent).toBe(deep);
+  expect(disclosure(before()).textContent).toContain(deep);
+  expect(current().querySelector('h1')?.textContent).toBe('Still here');
 });
 
 // Check the preview independently of the complete source inside the disclosure.
