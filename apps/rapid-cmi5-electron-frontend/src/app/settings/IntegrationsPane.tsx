@@ -7,15 +7,12 @@ import {
   type ChangeEvent,
   type ReactNode,
 } from 'react';
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Checkbox from '@mui/material/Checkbox';
-import CircularProgress from '@mui/material/CircularProgress';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { CircleAlert } from 'lucide-react';
 import type {
   GitUserConfig,
   Problems,
@@ -28,6 +25,7 @@ import {
   type SettingName,
 } from '../contexts/UserConfigContext';
 import { GitAccountDialog, type GitAccountTask } from './GitAccountDialog';
+import { Problem, ReadState } from './ReadState';
 import {
   largestImport,
   readSignInFile,
@@ -148,7 +146,7 @@ function Group({
   children: ReactNode;
 }) {
   const titleId = useId();
-  const { reads, readAgain } = useContext(UserConfigContext);
+  const { reads } = useContext(UserConfigContext);
   const read = setting && reads[setting];
   return (
     <Stack
@@ -174,31 +172,9 @@ function Group({
           </Typography>
         )}
       </Box>
-      {read?.state === 'loading' && (
-        <CircularProgress size={24} aria-label={`Reading ${title}`} />
-      )}
-      {setting && read?.state === 'failed' && (
-        <Stack sx={{ gap: 'var(--rc-row)', alignItems: 'flex-start' }}>
-          <Problem>This could not be read. {reasonOf(read.error)}</Problem>
-          <ButtonMinorUi onClick={() => readAgain(setting)}>
-            Try again
-          </ButtonMinorUi>
-        </Stack>
-      )}
+      {setting && <ReadState setting={setting} title={title} />}
       {(!read || read.state === 'loaded') && children}
     </Stack>
-  );
-}
-
-function Problem({ children }: { children: ReactNode }) {
-  return (
-    <Alert
-      severity="error"
-      icon={<CircleAlert size={20} />}
-      sx={{ width: '100%', overflowWrap: 'anywhere' }}
-    >
-      {children}
-    </Alert>
   );
 }
 

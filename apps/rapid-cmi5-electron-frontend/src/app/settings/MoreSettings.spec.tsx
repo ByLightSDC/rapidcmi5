@@ -1,10 +1,18 @@
 import '@testing-library/jest-dom';
 import { useState } from 'react';
 import { combineReducers, configureStore } from '@reduxjs/toolkit';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { MemoryRouter, useLocation } from 'react-router';
+import type { CertInfo } from '@rapid-cmi5/cmi5-build-common';
 import type { HostOptions, RapidCmi5Opts } from '@rapid-cmi5/react-editor';
 import { keycloakUiReducer } from '@rapid-cmi5/keycloak';
 import {
@@ -83,6 +91,12 @@ const session = {
   ].join('.'),
 };
 
+const certificate = (filename: string): CertInfo => ({
+  id: filename,
+  filename,
+  addedAt: '2024-01-01T00:00:00.000Z',
+});
+
 /**
  * Stands in for the desktop process, which answers the window of the app. It
  * keeps the player configuration and says who is signed in.
@@ -97,6 +111,8 @@ function installDesktop({ signOn = false, signedIn = false } = {}) {
       return session;
     },
     signedOut: 0,
+    certs: [] as CertInfo[],
+    listCerts: async () => desktop.certs,
   };
   Object.defineProperty(window, 'fsApi', {
     configurable: true,
@@ -120,7 +136,13 @@ function installDesktop({ signOn = false, signedIn = false } = {}) {
         keptAfterRestart: true,
       }),
       getSSOConfig: async () => ({ ssoEnabled: signOn }),
-      listCerts: async () => [],
+      listCerts: () => desktop.listCerts(),
+      addCert: async (filename: string) => {
+        desktop.certs = [...desktop.certs, certificate(filename)];
+      },
+      removeCert: async (id: string) => {
+        desktop.certs = desktop.certs.filter((cert) => cert.id !== id);
+      },
       loginSSO: () => desktop.signIn(),
       logoutSSO: async () => {
         desktop.signedOut += 1;
@@ -441,6 +463,91 @@ describe('cfg.json', () => {
     await act(async () => answer({}));
 
     expect(screen.queryByText('CMI5 Player Config')).not.toBeInTheDocument();
+  });
+});
+
+describe('TLS Certificates', () => {
+  const none = 'No custom certificates installed.';
+  const failure = async () => {
+    throw new Error('EACCES');
+  };
+  const openCertificates = async () => {
+    await launch();
+    await openMore();
+    await userEvent.click(button('TLS Certificates'));
+    return dialogAfterSettings();
+  };
+  const upload = (dialog: HTMLElement, name: string) =>
+    act(async () => {
+      const input = dialog.querySelector('input[type="file"]');
+      if (!input) throw new Error('There is no field for a file.');
+      fireEvent.change(input, {
+        target: { files: [{ name, text: async () => 'PEM' }] },
+      });
+    });
+
+  it('says that the list is being read', async () => {
+    const desktop = installDesktop();
+    let answer: (certs: CertInfo[]) => void = () => undefined;
+    desktop.listCerts = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    const dialog = await openCertificates();
+    expect(
+      within(dialog).getByRole('progressbar', { name: 'Reading certificates' }),
+    ).toBeInTheDocument();
+    expect(dialog).not.toHaveTextContent(none);
+
+    await act(async () => answer([]));
+    expect(dialog).toHaveTextContent(none);
+    expect(within(dialog).queryByRole('progressbar')).toBeNull();
+  });
+
+  it('says why the list could not be read, and reads it again', async () => {
+    const desktop = installDesktop();
+    desktop.certs = [certificate('own.pem')];
+    const read = desktop.listCerts;
+    desktop.listCerts = failure;
+    const dialog = await openCertificates();
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      'This could not be read. EACCES',
+    );
+    expect(dialog).not.toHaveTextContent(none);
+
+    desktop.listCerts = read;
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Try again' }),
+    );
+    expect(dialog).toHaveTextContent('own.pem');
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+  });
+
+  it('shows the whole list after a certificate was added', async () => {
+    const desktop = installDesktop();
+    desktop.certs = [certificate('own.pem')];
+    const read = desktop.listCerts;
+    desktop.listCerts = failure;
+    const dialog = await openCertificates();
+    desktop.listCerts = read;
+    await upload(dialog, 'new.pem');
+    expect(dialog).toHaveTextContent('own.pem');
+    expect(dialog).toHaveTextContent('new.pem');
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+  });
+
+  it('shows no list that could not be read after a removal', async () => {
+    const desktop = installDesktop();
+    desktop.certs = [certificate('own.pem'), certificate('other.pem')];
+    const dialog = await openCertificates();
+    desktop.listCerts = failure;
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Delete own.pem' }),
+    );
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      'This could not be read. EACCES',
+    );
+    expect(dialog).not.toHaveTextContent('own.pem');
   });
 });
 

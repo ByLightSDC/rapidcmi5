@@ -318,12 +318,7 @@ export default function UserConfig({ children }: UserConfigProps) {
     [saved],
   );
 
-  const refreshCerts = useCallback(async () => {
-    if (isElectron) {
-      const certList = await window.userSettingsApi.listCerts();
-      setCerts(certList);
-    }
-  }, [isElectron]);
+  const refreshCerts = useCallback(() => readAgain('certs'), [readAgain]);
 
   const addCert = useCallback(
     async (filename: string, contents: string) => {
