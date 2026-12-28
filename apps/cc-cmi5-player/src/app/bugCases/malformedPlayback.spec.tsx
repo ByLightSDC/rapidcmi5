@@ -220,6 +220,27 @@ describe('The style of a grid', () => {
     });
   });
 
+  it('keeps a background that a later rule with a comment repeats', async () => {
+    await openLesson([
+      grid(
+        'background-color: navy; color: white; /* higher contrast */ background-color: black !important',
+      ),
+    ]);
+    await waitFor(() => expect(main()).toContain('Lake Como'));
+    expect(drawn()?.style.backgroundColor).toBe('navy');
+    expect(drawn()?.style.color).toBe('white');
+  });
+
+  // The value ends at the second colon, as it does in the editor.
+  it('reads a full image address as the editor does', async () => {
+    await openLesson([
+      grid('background-image: url(https://example.com/lakes.png); color: red'),
+    ]);
+    await waitFor(() => expect(main()).toContain('Lake Como'));
+    expect(drawn()?.getAttribute('style')).not.toContain('example.com');
+    expect(drawn()?.style.color).toBe('red');
+  });
+
   it('keeps the rules that a grid could already have', async () => {
     await openLesson([
       grid('margin: 4px; background-color: red; maxWidth: 90px;'),
