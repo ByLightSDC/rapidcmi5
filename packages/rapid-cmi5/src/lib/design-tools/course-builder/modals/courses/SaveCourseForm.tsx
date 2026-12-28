@@ -109,9 +109,11 @@ export function SaveCourseForm({
         push: { ...before.push, repoUsername: '', repoPassword: '' },
       }));
       // The form keeps its own values while it has an edit, and its next auto
-      // save would put the earlier sign-in back.
-      form.current?.setValue('push.repoUsername', '');
-      form.current?.setValue('push.repoPassword', '');
+      // save would put the earlier sign-in back. Marked as an edit, so that the
+      // same sign-in counts as a new one when the author enters it again.
+      const edit = { shouldDirty: true };
+      form.current?.setValue('push.repoUsername', '', edit);
+      form.current?.setValue('push.repoPassword', '', edit);
     },
   );
 

@@ -448,6 +448,10 @@ describe('a dialog for the open project', () => {
     if (name === 'Save') expect(element).toHaveValue(typed[1]);
   };
 
+  /** The Save dialog takes over an edit 100 ms after the last one. */
+  const autoSaved = () =>
+    act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+
   /**
    * Sends once more, after the form had time to save. A save goes without a
    * sign-in, and the other dialogs do not send before one is entered.
@@ -455,7 +459,7 @@ describe('a dialog for the open project', () => {
   const expectNothingKept = async (name: string, transfer: jest.Mock) => {
     expect(transfer).not.toHaveBeenCalled();
     await expectSignIn('', '');
-    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    await autoSaved();
     await expectSignIn('', '');
     const next =
       name === 'Save'
@@ -568,17 +572,31 @@ describe('a dialog for the open project', () => {
     });
   });
 
-  it('drops the sign-in of a Save after Enter in one of its fields', async () => {
-    await showCourse(saveCourseFileModalId);
-    const form = (await passwordField()).closest('form');
-    if (!form) throw new Error('The dialog has no form.');
-    await act(async () => {
-      fireEvent.submit(form);
+  describe('a Save that is refused after Enter in one of its fields', () => {
+    beforeEach(async () => {
+      await showCourse(saveCourseFileModalId);
+      const form = (await passwordField()).closest('form');
+      if (!form) throw new Error('The dialog has no form.');
+      await act(async () => {
+        fireEvent.submit(form);
+      });
+      await setRemote('https://other.example.com/team/course.git');
+      await pressInDialog('Save');
+      await screen.findByText(/Nothing was sent/, undefined, slow);
     });
-    await setRemote('https://other.example.com/team/course.git');
-    await pressInDialog('Save');
-    await screen.findByText(/Nothing was sent/, undefined, slow);
-    await expectNothingKept('Save', mockPush);
+
+    it('drops the sign-in', () => expectNothingKept('Save', mockPush));
+
+    it('sends the same sign-in when the author enters it again', async () => {
+      await expectSignIn('', '');
+      await autoSaved();
+      await enterSignIn('ada', 'first');
+      await leaveForm();
+      await pressInDialog('Save');
+      await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(1), slow);
+      const { onAuth } = mockPush.mock.calls[0][0];
+      expect(onAuth()).toEqual({ username: 'ada', password: 'first' });
+    });
   });
 
   const other = 'https://other.example.com/team/course.git';
