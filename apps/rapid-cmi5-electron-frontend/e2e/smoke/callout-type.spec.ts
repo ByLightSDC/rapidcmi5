@@ -1,0 +1,240 @@
+import { expect, Page } from '@playwright/test';
+import {
+  button,
+  editor,
+  openSlide,
+  save,
+  slidePath,
+  test,
+} from './support/clearAnimation';
+import { readProjectFile } from './support/project';
+
+const attributes =
+  '{#pier .wide title="Lake" collapse="open" backgroundColor="#ffeecc" contentWidth="small" data-note="keep"}';
+const callout = (type: string, settings = '{title="Lake"}', body = 'Deep') =>
+  `:::${type}${settings}\n${body}\n:::`;
+const slideWith = (block: string) => ['Intro', block, 'Outro'].join('\n\n');
+
+const typeButton = (page: Page, type: string) =>
+  button(page, `Callout type: ${type}`);
+const list = (page: Page) => page.getByRole('menu', { name: 'Callout type' });
+const field = (page: Page, name: 'Title' | 'Content') =>
+  editor(page).getByRole('textbox', { name: `Admonition ${name}` });
+const readSlide = (page: Page) => readProjectFile(page, slidePath);
+
+async function choose(page: Page, from: string, to: string) {
+  await typeButton(page, from).click();
+  await list(page).getByRole('menuitem', { name: to, exact: true }).click();
+  await expect(list(page)).toBeHidden();
+  await expect(typeButton(page, to)).toBeFocused();
+}
+
+async function typeIn(page: Page, name: 'Title' | 'Content', text: string) {
+  await field(page, name).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(text);
+  await expect(field(page, name)).toContainText(text);
+}
+
+async function saved(page: Page) {
+  await save(page);
+  return readSlide(page);
+}
+
+test('a new type changes only the type word in the saved file', async ({
+  page,
+}) => {
+  await openSlide(page, slideWith(callout('tip', attributes)));
+  await choose(page, 'Tip', 'Danger');
+  expect(await saved(page)).toBe(slideWith(callout('danger', attributes)));
+});
+
+test('the same type and a closed list leave nothing to save', async ({
+  page,
+}) => {
+  await openSlide(page, slideWith(callout('tip')));
+  await choose(page, 'Tip', 'Tip');
+  await typeButton(page, 'Tip').click();
+  await page.keyboard.press('Escape');
+  await expect(list(page)).toBeHidden();
+  // Save Files turns on within this time after a change.
+  await page.waitForTimeout(3_000);
+  await expect(button(page, 'Save Files')).toBeDisabled();
+});
+
+for (const [name, edited] of [
+  ['Title', callout('tip', '{title="Lake shore"}')],
+  ['Content', callout('tip', undefined, 'Deep shore')],
+] as const) {
+  test(`text typed in the ${name} right before is kept and has its own Undo step`, async ({
+    page,
+  }) => {
+    await openSlide(page, slideWith(callout('tip')));
+    await typeIn(page, name, ' shore');
+    await choose(page, 'Tip', 'Warning');
+    await button(page, 'Undo').click();
+    await expect(typeButton(page, 'Tip')).toBeVisible();
+    await expect(field(page, name)).toContainText(' shore');
+    expect(await saved(page)).toBe(slideWith(edited));
+
+    await button(page, 'Redo').click();
+    await expect(typeButton(page, 'Warning')).toBeVisible();
+    expect(await saved(page)).toBe(
+      slideWith(edited.replace(':::tip', ':::warning')),
+    );
+  });
+
+  test(`text typed in the ${name} afterwards keeps the new type`, async ({
+    page,
+  }) => {
+    await openSlide(page, slideWith(callout('tip')));
+    await choose(page, 'Tip', 'Warning');
+    await typeIn(page, name, ' shore');
+    await editor(page).getByText('Outro', { exact: true }).click();
+    await expect(typeButton(page, 'Warning')).toBeVisible();
+    expect(await saved(page)).toBe(
+      slideWith(edited.replace(':::tip', ':::warning')),
+    );
+  });
+}
+
+test('one Undo takes back the type, and a visit to a field keeps that', async ({
+  page,
+}) => {
+  const before = slideWith(callout('tip'));
+  await openSlide(page, before);
+  const bar = field(page, 'Title').locator(
+    'xpath=ancestor::*[contains(@class,"MuiAccordion-root")]',
+  );
+  const color = () =>
+    bar.evaluate((element) => getComputedStyle(element).borderLeftColor);
+  const tipColor = await color();
+  await choose(page, 'Tip', 'Danger');
+  await expect.poll(color).not.toBe(tipColor);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(typeButton(page, 'Tip')).toBeVisible();
+  await expect.poll(color).toBe(tipColor);
+  await field(page, 'Title').click();
+  await field(page, 'Content').click();
+  await editor(page).getByText('Outro', { exact: true }).click();
+  await expect(typeButton(page, 'Tip')).toBeVisible();
+  await choose(page, 'Tip', 'Note');
+  expect(await saved(page)).toBe(slideWith(callout('note')));
+});
+
+for (const open of ['a click', 'Enter', 'Space']) {
+  test(`${open} opens the list and leaves a collapsed callout closed`, async ({
+    page,
+  }) => {
+    const settings = '{title="Lake" collapse="closed"}';
+    await openSlide(page, slideWith(callout('tip', settings)));
+    const row = editor(page).locator('.admonition-header');
+    await expect(row).toHaveAttribute('aria-expanded', 'false');
+    await expect(row.getByRole('button')).toHaveCount(0);
+    if (open === 'a click') {
+      await typeButton(page, 'Tip').click();
+    } else {
+      await typeButton(page, 'Tip').focus();
+      await page.keyboard.press(open);
+    }
+    await expect(list(page)).toBeVisible();
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press(open === 'Space' ? 'Space' : 'Enter');
+    await expect(typeButton(page, 'Success')).toBeFocused();
+    await expect(row).toHaveAttribute('aria-expanded', 'false');
+    expect(await saved(page)).toBe(slideWith(callout('success', settings)));
+  });
+}
+
+test('Tab reaches the button and Escape returns to it', async ({ page }) => {
+  const before = slideWith(callout('tip'));
+  await openSlide(page, before);
+  await field(page, 'Title').click();
+  const row = editor(page).locator('.admonition-header');
+  await page.keyboard.press('Shift+Tab');
+  await expect(row).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(typeButton(page, 'Tip')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(row).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  const item = (name: string) =>
+    list(page).getByRole('menuitem', { name, exact: true });
+  await expect(item('Tip')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(item('Warning')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(list(page)).toBeHidden();
+  await expect(typeButton(page, 'Tip')).toBeFocused();
+});
+
+test('keys on the button do not edit the slide at its last cursor', async ({
+  page,
+}) => {
+  await openSlide(page, slideWith(callout('tip')));
+  await editor(page).getByText('Outro', { exact: true }).click();
+  await typeButton(page, 'Tip').focus();
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Tab');
+  await expect(editor(page).locator('.admonition-header')).toBeFocused();
+  await typeButton(page, 'Tip').focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  expect(await saved(page)).toBe(slideWith(callout('warning')));
+});
+
+for (const [name, start, end] of [
+  ['tabs', ':::::tabs\n::::tabContent{title="Visit"}', '::::\n:::::'],
+  ['steps', ':::::steps\n::::stepContent{title="Visit"}', '::::\n:::::'],
+  [
+    'an accordion',
+    ':::::accordion\n::::accordionContent{title="Visit"}',
+    '::::\n:::::',
+  ],
+  ['a grid', ':::::gridContainer\n::::grid{size="6"}', '::::\n:::::'],
+  ['a layout box', '::::layout', '::::'],
+  ['another callout', '::::note{title="Outer"}', '::::'],
+]) {
+  test(`a new type and the text typed before it are saved in ${name}`, async ({
+    page,
+  }) => {
+    const slide = (type: string, body?: string) =>
+      slideWith([start, callout(type, undefined, body), end].join('\n'));
+    await openSlide(page, slide('tip'));
+    if (name === 'an accordion') await button(page, 'Visit').click();
+    await editor(page).getByText('Deep', { exact: true }).click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' shore');
+    await choose(page, 'Tip', 'Danger');
+    expect(await saved(page)).toBe(slide('danger', 'Deep shore'));
+  });
+}
+
+test('the source editor shows the new type and keeps it', async ({ page }) => {
+  await openSlide(page, slideWith(callout('tip')));
+  await choose(page, 'Tip', 'Danger');
+  await button(page, 'Edit Markdown').click();
+  await expect(page.locator('.cm-content').first()).toContainText(':::danger');
+  await button(page, 'Edit Rich Text').click();
+  await expect(typeButton(page, 'Danger')).toBeVisible();
+  expect(await saved(page)).toBe(slideWith(callout('danger')));
+});
+
+test('the list fits a narrow window, and Preview has no button', async ({
+  page,
+}) => {
+  await openSlide(page, slideWith(callout('tip')));
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await typeButton(page, 'Tip').click();
+  const last = list(page).getByRole('menuitem', { name: 'Warning' });
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await last.click();
+  await expect(typeButton(page, 'Warning')).toBeFocused();
+  if (size) await page.setViewportSize(size);
+  await button(page, 'Preview').click();
+  await expect(typeButton(page, 'Warning')).toHaveCount(0);
+});
