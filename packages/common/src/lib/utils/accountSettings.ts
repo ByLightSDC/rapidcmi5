@@ -94,7 +94,7 @@ export function checkSignInSettings(
   saved: SSOConfig | null,
 ): Checked<SSOConfig> {
   const fields = fieldsOf(value);
-  const isOn = fields.ssoEnabled === true;
+  const isOn = fields['ssoEnabled'] === true;
   const text = (field: keyof SSOConfig) =>
     (isOn ? neededTextProblem : textProblem)(fields[field], nameLimit);
   const address = (field: (typeof signInAddresses)[number]) => {
@@ -110,17 +110,17 @@ export function checkSignInSettings(
   return answer(
     {
       ssoEnabled: isOn,
-      keycloakUrl: String(fields.keycloakUrl).trim(),
-      redirectUrl: String(fields.redirectUrl).trim(),
-      rangeRestApiUrl: String(fields.rangeRestApiUrl).trim(),
-      quizBankApiUrl: String(fields.quizBankApiUrl).trim(),
-      keycloakRealm: String(fields.keycloakRealm).trim(),
-      keycloakClientId: String(fields.keycloakClientId).trim(),
-      keycloakScope: String(fields.keycloakScope).trim(),
+      keycloakUrl: String(fields['keycloakUrl']).trim(),
+      redirectUrl: String(fields['redirectUrl']).trim(),
+      rangeRestApiUrl: String(fields['rangeRestApiUrl']).trim(),
+      quizBankApiUrl: String(fields['quizBankApiUrl']).trim(),
+      keycloakRealm: String(fields['keycloakRealm']).trim(),
+      keycloakClientId: String(fields['keycloakClientId']).trim(),
+      keycloakScope: String(fields['keycloakScope']).trim(),
     },
     {
       ssoEnabled:
-        typeof fields.ssoEnabled === 'boolean'
+        typeof fields['ssoEnabled'] === 'boolean'
           ? undefined
           : 'Must be true or false.',
       keycloakUrl: address('keycloakUrl'),

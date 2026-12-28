@@ -189,7 +189,7 @@ afterAll(() => {
 });
 
 describe('the Git sign-ins', () => {
-  it('keeps one for each server over a restart, and none of it in plain text', async () => {
+  test('keeps one for each server over a restart, and none of it in plain text', async () => {
     await call('saveGitAccount', git);
     await call('saveGitAccount', {
       ...git,
@@ -211,7 +211,7 @@ describe('the Git sign-ins', () => {
     expect(onDisk()).not.toContain('grace');
   });
 
-  it('replaces and removes the one of a server and leaves the others', async () => {
+  test('replaces and removes the one of a server and leaves the others', async () => {
     const other = { ...git, origin: 'https://other.example.com' };
     await call('saveGitAccount', other);
     await call('saveGitAccount', git);
@@ -227,7 +227,7 @@ describe('the Git sign-ins', () => {
     ]);
   });
 
-  it.each([
+  for (const [label, value] of [
     ['nothing', undefined],
     ['a text', 'https://git.example.com'],
     ['no server', { ...git, origin: '' }],
@@ -242,14 +242,15 @@ describe('the Git sign-ins', () => {
     ['no token', { ...git, password: '' }],
     ['a token with a line break', { ...git, password: 'a\nb' }],
     ['a token that is too long', { ...git, password: 'a'.repeat(10_001) }],
-  ])('refuses %s and stores nothing', async (_label, value) => {
-    await expect(call('saveGitAccount', value)).rejects.toThrow('not valid');
-    expect(stored().gitAccounts ?? {}).toEqual({});
-  });
+  ]) {
+    test(`refuses ${label} and stores nothing`, async () => {
+      await expect(call('saveGitAccount', value)).rejects.toThrow('not valid');
+      expect(stored().gitAccounts ?? {}).toEqual({});
+    });
+  }
 
-  it.each([undefined, 7, { origin: git.origin }])(
-    'does not remove for %j',
-    async (value) => {
+  for (const value of [undefined, 7, { origin: git.origin }]) {
+    test(`does not remove for ${JSON.stringify(value)}`, async () => {
       await call('saveGitAccount', git);
       await expect(call('removeGitAccount', value)).rejects.toThrow(
         'not valid',
@@ -257,10 +258,10 @@ describe('the Git sign-ins', () => {
       expect((await call<SavedGitAccounts>('getGitAccounts')).accounts).toEqual(
         [git],
       );
-    },
-  );
+    });
+  }
 
-  it('reports a write that fails and keeps what was there', async () => {
+  test('reports a write that fails and keeps what was there', async () => {
     await call('saveGitAccount', git);
     refuseWrites();
     await expect(
@@ -274,7 +275,7 @@ describe('the Git sign-ins', () => {
     ]);
   });
 
-  it('names a server whose sign-in cannot be read', async () => {
+  test('names a server whose sign-in cannot be read', async () => {
     put({ gitAccounts: { [git.origin]: 'bm90IGxvY2tlZA==' } });
     expect(await call('getGitAccounts')).toMatchObject({
       accounts: [],
@@ -289,7 +290,7 @@ describe('the sign-in of an earlier version', () => {
     put({ gitCredentials: locked(JSON.stringify(credentials)) }),
   );
 
-  it('is listed without its content until its server is named', async () => {
+  test('is listed without its content until its server is named', async () => {
     expect(await call('getGitAccounts')).toEqual({
       accounts: [],
       unreadable: [],
@@ -306,7 +307,7 @@ describe('the sign-in of an earlier version', () => {
     expect(await call('getGitAccounts')).toMatchObject({ accounts: [git] });
   });
 
-  it.each(['', 'http://git.example.com', 7, null])(
+  test.each(['', 'http://git.example.com', 7, null])(
     'stays as it is when the server is %j',
     async (server) => {
       await expect(call('bindGitAccount', server)).rejects.toThrow('not valid');
@@ -317,7 +318,7 @@ describe('the sign-in of an earlier version', () => {
     },
   );
 
-  it('stays as it is when the write fails', async () => {
+  test('stays as it is when the write fails', async () => {
     refuseWrites();
     await expect(call('bindGitAccount', origin)).rejects.toThrow('EACCES');
     expect(await call('getGitAccounts')).toMatchObject({
@@ -326,14 +327,14 @@ describe('the sign-in of an earlier version', () => {
     });
   });
 
-  it('can be removed', async () => {
+  test('can be removed', async () => {
     expect(await call('removeGitAccount', null)).toMatchObject({
       hasUnboundAccount: false,
     });
     expect(stored().gitCredentials).toBeNull();
   });
 
-  it('is listed also where it cannot be read, and says so when it is used', async () => {
+  test('is listed also where it cannot be read, and says so when it is used', async () => {
     mockSafe.available = false;
     expect(await call('getGitAccounts')).toMatchObject({
       hasUnboundAccount: true,
@@ -348,7 +349,7 @@ describe('the sign-in of an earlier version', () => {
 describe('the commit author', () => {
   const author = { authorName: 'Ada', authorEmail: 'ada@example.com' };
 
-  it('is kept over a restart, and also removed', async () => {
+  test('is kept over a restart, and also removed', async () => {
     await call('setGitUserConfig', { ...author, more: 'x' });
     await launch();
     expect(await call('getGitUserConfig')).toEqual(author);
@@ -359,7 +360,7 @@ describe('the commit author', () => {
     });
   });
 
-  it.each([
+  for (const [label, value] of [
     ['nothing', null],
     ['a text', 'Ada'],
     ['no email', { authorName: 'Ada' }],
@@ -368,13 +369,17 @@ describe('the commit author', () => {
     ['a name with a line break', { ...author, authorName: 'Ada\nGrace' }],
     ['an email in brackets', { ...author, authorEmail: '<ada@example.com>' }],
     ['a name that is too long', { ...author, authorName: 'a'.repeat(501) }],
-  ])('refuses %s and keeps the author', async (_label, value) => {
-    await call('setGitUserConfig', author);
-    await expect(call('setGitUserConfig', value)).rejects.toThrow('not valid');
-    expect(await call('getGitUserConfig')).toEqual(author);
-  });
+  ]) {
+    test(`refuses ${label} and keeps the author`, async () => {
+      await call('setGitUserConfig', author);
+      await expect(call('setGitUserConfig', value)).rejects.toThrow(
+        'not valid',
+      );
+      expect(await call('getGitUserConfig')).toEqual(author);
+    });
+  }
 
-  it('reports a write that fails', async () => {
+  test('reports a write that fails', async () => {
     refuseWrites();
     await expect(call('setGitUserConfig', author)).rejects.toThrow('EACCES');
     expect(await call('getGitUserConfig')).toBeNull();
@@ -382,7 +387,7 @@ describe('the commit author', () => {
 });
 
 describe('the sign-in settings', () => {
-  it('keeps the known fields', async () => {
+  test('keeps the known fields', async () => {
     expect(await call('setSSOConfig', { ...settings, more: 1 })).toEqual({
       saved: true,
     });
@@ -390,7 +395,7 @@ describe('the sign-in settings', () => {
     expect(await call('getSSOConfig')).toEqual(settings);
   });
 
-  it.each<[string, unknown, string]>([
+  const refused: [string, unknown, string][] = [
     ['nothing', undefined, 'keycloakUrl'],
     [
       'a switch that is a text',
@@ -413,19 +418,19 @@ describe('the sign-in settings', () => {
       'quizBankApiUrl',
     ],
     ['an empty address', { ...settings, keycloakUrl: '' }, 'keycloakUrl'],
-  ])(
-    'refuses %s, names the field and keeps the rest',
-    async (_, value, field) => {
+  ];
+  for (const [label, value, field] of refused) {
+    test(`refuses ${label}, names the field and keeps the rest`, async () => {
       await call('setSSOConfig', settings);
       expect(await call('setSSOConfig', value)).toEqual({
         saved: false,
         problems: expect.objectContaining({ [field]: expect.any(String) }),
       });
       expect(await call('getSSOConfig')).toEqual(settings);
-    },
-  );
+    });
+  }
 
-  it('keeps an old http address until it is changed', async () => {
+  test('keeps an old http address until it is changed', async () => {
     const old = {
       ...settings,
       redirectUrl: 'http://app.example.com/callback',
@@ -448,7 +453,7 @@ describe('the sign-in settings', () => {
     expect(await call('getSSOConfig')).toEqual(next);
   });
 
-  it('ends the present sign-in with the same write', async () => {
+  test('ends the present sign-in with the same write', async () => {
     await call('setSSOConfig', settings);
     put({ refreshToken: locked('old-renew') });
     await call('setSSOConfig', { ...settings, keycloakRealm: 'other' });
@@ -457,7 +462,7 @@ describe('the sign-in settings', () => {
     expect(mockServer.refresh).not.toHaveBeenCalled();
   });
 
-  it('changes nothing when the write fails', async () => {
+  test('changes nothing when the write fails', async () => {
     await call('setSSOConfig', settings);
     refuseWrites();
     await expect(
@@ -488,7 +493,7 @@ describe('signing in and out', () => {
     mockServer.refresh.mockResolvedValue(tokens('renewed'));
   });
 
-  it.each([
+  test.each([
     ['the address itself', 'https://app.example.com/callback', true],
     ['a query', 'https://app.example.com/callback?code=1&state=2', true],
     ['a query and a fragment', 'https://app.example.com/callback?a=1#b', true],
@@ -510,7 +515,7 @@ describe('signing in and out', () => {
     expect(mockServer.exchange).toHaveBeenCalledWith(url);
   });
 
-  it('is renewed after a restart without a window', async () => {
+  test('is renewed after a restart without a window', async () => {
     const { window, result } = await openWindow();
     returnTo(window, settings.redirectUrl);
     await result;
@@ -521,7 +526,7 @@ describe('signing in and out', () => {
     expect(onDisk()).not.toContain('renew"');
   });
 
-  it('stays signed out over a restart until the author signs in', async () => {
+  test('stays signed out over a restart until the author signs in', async () => {
     const { window, result } = await openWindow();
     returnTo(window, settings.redirectUrl);
     await result;
@@ -546,7 +551,7 @@ describe('signing in and out', () => {
     expect(await call('loginSSO', true)).toEqual(tokens('renewed'));
   });
 
-  it('is signed out here also when the server cannot be told', async () => {
+  test('is signed out here also when the server cannot be told', async () => {
     put({ refreshToken: locked('old-renew') });
     mockServer.revoke.mockRejectedValue(new Error('No answer'));
     await call('logoutSSO');
@@ -554,12 +559,12 @@ describe('signing in and out', () => {
     expect(log).toHaveBeenCalled();
   });
 
-  it('reports a sign out that cannot be stored', async () => {
+  test('reports a sign out that cannot be stored', async () => {
     refuseWrites();
     await expect(call('logoutSSO')).rejects.toThrow('EACCES');
   });
 
-  it('drops a renewal that answers after the sign out', async () => {
+  test('drops a renewal that answers after the sign out', async () => {
     put({ refreshToken: locked('old-renew') });
     let answer: (value: unknown) => void = () => undefined;
     mockServer.refresh.mockReturnValue(
@@ -575,13 +580,13 @@ describe('signing in and out', () => {
     expect(stored().refreshToken).toBeNull();
   });
 
-  it('closes an open window when the settings change', async () => {
+  test('closes an open window when the settings change', async () => {
     const { result } = await openWindow();
     await call('setSSOConfig', { ...settings, keycloakRealm: 'other' });
     expect(await result).toBeNull();
   });
 
-  it('opens one window for two requests', async () => {
+  test('opens one window for two requests', async () => {
     const { window, result } = await openWindow(true);
     const second = call('loginSSO', false);
     await settle();
@@ -591,7 +596,7 @@ describe('signing in and out', () => {
     expect(await second).toEqual(tokens('first'));
   });
 
-  it('reports a refused sign-in', async () => {
+  test('reports a refused sign-in', async () => {
     mockServer.exchange.mockRejectedValue(new Error('invalid_grant'));
     const { window, result } = await openWindow();
     const refused = expect(result).rejects.toThrow('invalid_grant');
@@ -599,7 +604,7 @@ describe('signing in and out', () => {
     await refused;
   });
 
-  it('opens no window when a renewal during work fails', async () => {
+  test('opens no window when a renewal during work fails', async () => {
     put({ refreshToken: locked('old-renew') });
     mockServer.refresh.mockRejectedValue(new Error('invalid_grant'));
     await expect(call('renewSSO')).rejects.toThrow('invalid_grant');
@@ -613,7 +618,7 @@ describe.each([
 ])('a computer with %s', (_label, state) => {
   beforeEach(() => Object.assign(mockSafe, state));
 
-  it('keeps a Git sign-in for this session only and says so', async () => {
+  test('keeps a Git sign-in for this session only and says so', async () => {
     put({ gitAccounts: { [git.origin]: locked('{}') } });
     expect(await call('saveGitAccount', git)).toEqual({
       accounts: [git],
@@ -626,7 +631,7 @@ describe.each([
     expect(await call('getGitAccounts')).toMatchObject({ accounts: [] });
   });
 
-  it('signs in for this session and stores nothing of it', async () => {
+  test('signs in for this session and stores nothing of it', async () => {
     await call('setSSOConfig', settings);
     mockServer.exchange.mockResolvedValue(tokens('first'));
     mockServer.refresh.mockResolvedValue(tokens('renewed'));
@@ -644,7 +649,7 @@ describe.each([
     expect(stored().refreshToken).toBeNull();
   });
 
-  it('still saves the author and the sign-in settings', async () => {
+  test('still saves the author and the sign-in settings', async () => {
     const author = { authorName: 'Ada', authorEmail: 'ada@example.com' };
     await call('setGitUserConfig', author);
     expect(await call('setSSOConfig', settings)).toEqual({ saved: true });

@@ -81,23 +81,19 @@ export function useAccountOfProject(
   useEffect(() => {
     if (!action || !latest.current.accounts?.length) return;
     let isOpen = true;
-    const find = async () => {
-      const { accounts, readTargets } = latest.current;
-      let account: GitAccount | undefined;
-      try {
-        const targets = await withTimeout(
-          'reading the remote',
-          readTargets(),
-          targetTimeout,
-        );
-        account = accountForRemote(accounts, targets[action]);
-      } catch (error) {
+    const { accounts, readTargets } = latest.current;
+    const show = (remoteUrl?: string) => {
+      if (!isOpen) return;
+      setFound({ action, account: accountForRemote(accounts, remoteUrl) });
+    };
+    withTimeout('reading the remote', readTargets(), targetTimeout).then(
+      (targets) => show(targets[action]),
+      (error: unknown) => {
         // The author can still type a sign-in, so the dialog opens without one.
         debugLogError(`Could not read the remote: ${error}`);
-      }
-      if (isOpen) setFound({ action, account });
-    };
-    find();
+        show();
+      },
+    );
     return () => {
       isOpen = false;
       setFound(undefined);

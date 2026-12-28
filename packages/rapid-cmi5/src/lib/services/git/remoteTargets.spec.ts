@@ -6,6 +6,7 @@ import { GitFS } from '../storage/fileSystem';
 import { fsType, type RepoAccessObject } from '../storage/repository';
 import { getGitDirectory } from './gitMetadata';
 import { getRepoPath, GitOperations } from './gitOperations';
+import { RemoteChangeError } from './gitErrors';
 import { readRemoteTargets } from './remoteTargets';
 
 const testWindow: { fsApi?: Partial<Window['fsApi']> } = window;
@@ -136,13 +137,15 @@ describe.each([
     await expectTargets({ pull: second, push: first });
   });
 
-  it('names the remote that Git keeps when Project settings holds another', async () => {
+  it('names the remote that Git keeps when Project settings asks for another', async () => {
     await set('remote.origin.url', first);
-    await new GitOperations(gitFs).setGitConfig(r, {
-      authorName: 'Ada',
-      authorEmail: 'ada@example.com',
-      remoteRepoUrl: second,
-    });
+    await expect(
+      new GitOperations(gitFs).setGitConfig(r, {
+        authorName: 'Ada',
+        authorEmail: 'ada@example.com',
+        remoteRepoUrl: second,
+      }),
+    ).rejects.toThrow(RemoteChangeError);
     await expectTargets({ pull: first, push: first });
   });
 
