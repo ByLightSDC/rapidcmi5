@@ -1,4 +1,5 @@
 import { test, expect, Dialog, Page } from '@playwright/test';
+import { openCourse, openSlide, save } from './support/slides';
 
 // Every test gets a fresh browser context, so each one starts from an empty
 // sandbox. The page clock only moves by hand once the sandbox is open, so an
@@ -182,6 +183,40 @@ test('reload asks while invalid source prevents a save', async ({ page }) => {
   await expect(source).toContainText('Unsaved text');
   await warning.getByRole('button', { name: /^Discard all/ }).click();
   await expect(warning).toBeHidden();
+  await expect(saveButton(page)).toBeDisabled();
+  expect(await tryToLeave(page, 'reload')).toBe('left');
+});
+
+test('reload asks about a title only while the author can still see it', async ({
+  page,
+}) => {
+  await openCourse(page, ['Lake', 'Bridge', 'Tower']);
+  await page
+    .getByRole('button', { name: 'Edit Markdown', exact: true })
+    .click();
+  await page
+    .locator('.cm-content')
+    .first()
+    .fill(':::tip{title="Note"}\nLake\n:::\n');
+  await page
+    .getByRole('button', { name: 'Edit Rich Text', exact: true })
+    .click();
+  await save(page);
+  await expect(saveButton(page)).toBeDisabled();
+
+  // A title holds one paragraph, so the second one never reaches the slide.
+  await page.getByRole('textbox', { name: 'Admonition Title' }).click();
+  // Enter inside the word would shorten the title, which is an edit to save.
+  await expect
+    .poll(async () => {
+      await page.keyboard.press('End');
+      return page.evaluate(() => window.getSelection()?.focusOffset);
+    })
+    .toBe('Note'.length);
+  await page.keyboard.press('Enter');
+  expect(await tryToLeave(page, 'reload')).toBe('asked');
+
+  await openSlide(page, 2);
   await expect(saveButton(page)).toBeDisabled();
   expect(await tryToLeave(page, 'reload')).toBe('left');
 });
