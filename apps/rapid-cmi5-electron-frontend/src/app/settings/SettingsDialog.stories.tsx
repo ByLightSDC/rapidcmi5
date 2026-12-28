@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
+import { MemoryRouter } from 'react-router';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import type { StoryContext } from '@storybook/react-webpack5';
@@ -55,7 +56,9 @@ const withShellTheme = (props: StoryProps) => ({
         <ShellThemeProvider
           readStored={async () => selectThemePreference(store.getState())}
         >
-          <Story {...props} />
+          <MemoryRouter>
+            <Story {...props} />
+          </MemoryRouter>
         </ShellThemeProvider>
       </Provider>
     );
@@ -99,6 +102,13 @@ export const SavingAutomaticWithBackup = withShellTheme({
     available: true,
     run: () => undefined,
   },
+});
+
+export const MoreOnWeb = withShellTheme({ initialSection: 'more' });
+
+export const MoreOnDesktop = withShellTheme({
+  initialSection: 'more',
+  isDesktop: true,
 });
 
 export const AboutOnWeb = withShellTheme({ initialSection: 'about' });

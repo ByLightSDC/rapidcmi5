@@ -1,11 +1,9 @@
 import { AppDispatch } from '@rapid-cmi5/react-editor';
 import { useDispatch, useSelector } from 'react-redux';
-import { useNavigate } from 'react-router';
 import {
   modal,
   setModal,
   themeColor,
-  resetPersistance,
   ProductPreference,
   ModalDialog,
   RapidCmi5Icon,
@@ -30,18 +28,15 @@ import KeyIcon from '@mui/icons-material/Key';
 
 import { useContext, useMemo, useState } from 'react';
 
-import CertificateManagerModal, {
-  configureCertsModalId,
-} from '../modals/CertificateManagerModal';
+import { configureCertsModalId } from '../modals/CertificateManagerModal';
 import { detectIsElectron } from '../../utils/appType';
-import JsonFileEditorModal from '../modals/JsonFileEditorModal';
+import { configureGlobalGitConfigModalId } from '../modals/GitGlobalConfigModal';
+import { configureSSOPromptModalId } from '../modals/SsoConfigModal';
 import {
-  configureGlobalGitConfigModalId,
-  ConfigureGlobalGitConfigForm,
-} from '../modals/GitGlobalConfigModal';
-import ConfigureSSOForm, {
-  configureSSOPromptModalId,
-} from '../modals/SsoConfigModal';
+  clearStoragePromptModalId,
+  configureCmi5CFGModalId,
+  MoreSettingsDialogs,
+} from '../../settings/MoreSettingsDialogs';
 import { AuthContext } from '../../contexts/AuthContext';
 import { UserConfigContext } from '../../contexts/UserConfigContext';
 import { useTheme } from '@mui/material/styles';
@@ -54,9 +49,7 @@ interface UserInfoBoxProps {
   onClose: () => void;
 }
 
-const clearStoragePromptModalId = 'reset-persistence';
 const showVersionModalId = 'showVersionModalId';
-const configureCmi5CFGModalId = 'configureCmi5CFGModalId';
 
 const appearanceChoices: {
   preference: ProductPreference;
@@ -74,20 +67,12 @@ const appearanceChoices: {
 
 export default function UserInfoBox({ anchorEl, onClose }: UserInfoBoxProps) {
   const isElectron = detectIsElectron();
-  const navigate = useNavigate();
   const dispatch: AppDispatch = useDispatch();
   const appThemeColor = useSelector(themeColor);
   const modalObj = useSelector(modal);
 
   const { logout, token, login } = useContext(AuthContext);
-  const {
-    setGitUser,
-    gitUser,
-    setSSOConfig,
-    ssoConfig,
-    gitCredentials,
-    setGitCredentials,
-  } = useContext(UserConfigContext);
+  const { ssoConfig } = useContext(UserConfigContext);
 
   const [playerConfigContents, setPlayerConfigContents] = useState<
     Record<string, unknown>
@@ -126,14 +111,6 @@ export default function UserInfoBox({ anchorEl, onClose }: UserInfoBoxProps) {
     }
   };
 
-  const handleClearStorage = (buttonIndex: number) => {
-    if (buttonIndex === 1) {
-      dispatch(resetPersistance());
-      navigate('/');
-    }
-    handleCloseModal();
-  };
-
   const handleLogout = () => {
     logout();
     onClose();
@@ -152,18 +129,6 @@ export default function UserInfoBox({ anchorEl, onClose }: UserInfoBoxProps) {
           isOpen={aboutDialogOpen}
           onClose={() => setAboutDialogOpen(false)}
         />
-
-        {modalObj.type === clearStoragePromptModalId && (
-          <ModalDialog
-            testId={clearStoragePromptModalId}
-            buttons={['Cancel', 'Clear Data']}
-            dialogProps={{ open: true }}
-            message="This action will reset all app data including settings and form data."
-            title="Clear Data"
-            handleAction={handleClearStorage}
-            maxWidth="xs"
-          />
-        )}
 
         {modalObj.type === showVersionModalId && (
           <ModalDialog
@@ -196,62 +161,11 @@ export default function UserInfoBox({ anchorEl, onClose }: UserInfoBoxProps) {
           />
         )}
 
-        {modalObj.type === configureCertsModalId && (
-          <CertificateManagerModal
-            modalObj={modalObj}
-            handleCloseModal={handleCloseModal}
-          />
-        )}
-        {modalObj.type === configureSSOPromptModalId && (
-          <ConfigureSSOForm
-            defaultData={
-              ssoConfig || {
-                ssoEnabled: false,
-                keycloakClientId: '',
-                keycloakRealm: '',
-                keycloakScope: '',
-                keycloakUrl: '',
-                rangeRestApiUrl: '',
-                quizBankApiUrl: '',
-                redirectUrl: '',
-              }
-            }
-            modalObj={modalObj}
-            handleCloseModal={handleCloseModal}
-            handleModalAction={handleCloseModal}
-            handleSaveSSO={setSSOConfig}
-          />
-        )}
-
-        {modalObj.type === configureGlobalGitConfigModalId && (
-          <ConfigureGlobalGitConfigForm
-            defaultData={{
-              authorEmail: gitUser?.authorEmail ?? '',
-              authorName: gitUser?.authorName ?? '',
-              password: gitCredentials?.password ?? '',
-              username: gitCredentials?.username ?? '',
-            }}
-            modalObj={modalObj}
-            handleCloseModal={handleCloseModal}
-            handleModalAction={handleCloseModal}
-            handleSaveGitConfig={setGitUser}
-            handleSaveGitCredentials={setGitCredentials}
-          />
-        )}
-
-        {modalObj.type === configureCmi5CFGModalId && (
-          <JsonFileEditorModal
-            modalId={configureCmi5CFGModalId}
-            modalObj={modalObj}
-            title="CMI5 Player Config"
-            filename="cfg.json"
-            initialJson={playerConfigContents}
-            handleCloseModal={handleCloseModal}
-            handleSaveJson={(text) => {
-              window.fsApi.writePlayerConfig(text);
-            }}
-          />
-        )}
+        <MoreSettingsDialogs
+          modalObj={modalObj}
+          playerConfig={playerConfigContents}
+          onClose={handleCloseModal}
+        />
       </div>
 
       <Menu
