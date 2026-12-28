@@ -15,7 +15,12 @@ import {
   SlideType,
   parseCourseDataYaml,
 } from '@rapid-cmi5/cmi5-build-common';
-import { courseNameInUseMessage, outsideCourseMessage } from './messages';
+import {
+  courseNameInUseMessage,
+  nameInProjectMessage,
+  outsideCourseMessage,
+  projectNotListedMessage,
+} from './messages';
 import {
   GitFS,
   MAX_FS_SLUG_LENGTH,
@@ -1264,15 +1269,43 @@ interface CreateNewCourseFSOptions extends FsContextOptions {
   course: CourseData;
 }
 
-/** Creates a course for a desktop client, with the same lock as the editor. */
+// Some disks hold one entry for names that differ in case or in Unicode form.
+const foldName = (name: string) => name.normalize().toUpperCase().normalize();
+
+/** Fails when the project has an entry of that name, also one without a course. */
+const assertNameIsFree = async (
+  { r, fsInstance }: FsContextOptions,
+  name: string,
+) => {
+  const entries = await fsInstance.fs.promises
+    .readdir(getRepoPath(r))
+    .catch((error: unknown) => {
+      debugLogError(`Could not list the project, ${error}`);
+      throw new AuthorError(projectNotListedMessage);
+    });
+  const taken = entries
+    .map(String)
+    .find((entry) => foldName(entry) === foldName(name));
+  if (taken) throw new AuthorError(nameInProjectMessage(taken));
+};
+
+/**
+ * Creates a course for a desktop client, with the same lock as the editor.
+ * The client cannot ask the author, so it never writes to an existing folder.
+ */
 export const createNewCourseFS = async (options: CreateNewCourseFSOptions) =>
   runExclusiveSave(async () => {
     const origin = await readCourseOrigin(options);
-    return removeNewFolderOnError(
-      options,
-      slugifyPath(options.course.courseTitle),
-      (fsInstance) => writeNewCourse({ ...options, fsInstance }, origin),
-    );
+    const { course, r } = options;
+    const folder = slugifyPath(course.courseTitle);
+    return options.fsInstance.inOneSave(getRepoPath(r), async (fsInstance) => {
+      // This comes before the look at the folder that decides about a removal,
+      // so a folder that another program makes in between is never removed.
+      await assertNameIsFree({ r, fsInstance }, folder);
+      return removeNewFolderOnError({ r, fsInstance }, folder, (files) =>
+        writeNewCourse({ course, r, fsInstance: files }, origin),
+      );
+    });
   });
 
 const writeNewCourse = async (
