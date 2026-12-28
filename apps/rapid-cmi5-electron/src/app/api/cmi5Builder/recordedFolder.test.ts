@@ -564,6 +564,56 @@ describe('the package file of the desktop export', () => {
       );
       if (earlier) expect(fs.readFileSync(chosen, 'utf8')).toBe(earlier);
     });
+
+  /** Lets the disk fail when it is asked to store a folder, or a file. */
+  async function failToStore(what: 'folder' | 'file') {
+    const handle = await fs.promises.open(__filename, 'r');
+    const ofHandles = Object.getPrototypeOf(handle);
+    await handle.close();
+    const { sync } = ofHandles;
+    jest.spyOn(ofHandles, 'sync').mockImplementation(async function (
+      this: fs.promises.FileHandle,
+    ) {
+      if ((await this.stat()).isDirectory() === (what === 'folder'))
+        throw Object.assign(new Error('EIO: i/o error, fsync'), {
+          code: 'EIO',
+        });
+      return sync.call(this);
+    });
+  }
+
+  // Windows has no call to store a folder.
+  (process.platform === 'win32' ? test.skip : test)(
+    'says that the new package is in place when only the folder is not stored',
+    async () => {
+      fs.writeFileSync(chosen, 'earlier package');
+      const { tempPath } = await exportCourse('media');
+      await failToStore('folder');
+
+      await expect(desktop.savePackage(tempPath, chosen)).rejects.toThrow(
+        'The new package "atlas.zip" is in place, but the disk did not confirm that it is stored (EIO).',
+      );
+
+      expect(fs.readFileSync(chosen).equals(fs.readFileSync(tempPath))).toBe(
+        true,
+      );
+      expect(fs.readdirSync(path.dirname(chosen))).toEqual(['atlas.zip']);
+    },
+    flushTimeout,
+  );
+
+  test('says that the package was not written when its bytes are not stored', async () => {
+    fs.writeFileSync(chosen, 'earlier package');
+    const { tempPath } = await exportCourse('media');
+    await failToStore('file');
+
+    await expect(desktop.savePackage(tempPath, chosen)).rejects.toThrow(
+      'Could not write "atlas.zip" (EIO).',
+    );
+
+    expect(fs.readFileSync(chosen, 'utf8')).toBe('earlier package');
+    expect(fs.readdirSync(path.dirname(chosen))).toEqual(['atlas.zip']);
+  });
 });
 
 // Making a link needs a right on Windows that the account of a test can lack.

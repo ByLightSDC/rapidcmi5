@@ -12,7 +12,7 @@ import {
 import { join as joinPosix, relative as relativePosix } from 'path/posix';
 import path from 'path';
 import { pipeline } from 'stream/promises';
-import { ifThere } from '../fileSystem/onDisk';
+import { codeOf, ifThere } from '../fileSystem/onDisk';
 import { replaceWithCopy } from '../fileSystem/replace';
 import { isTemporaryFile } from '../fileSystem/temporaryFiles';
 import { assertLinksCanBeCopied } from './courseLinks';
@@ -93,17 +93,31 @@ async function packFolder(folder: string, zipPath: string) {
 
 /**
  * Copies a finished package to the place the author chose. A package that is
- * already there keeps its bytes until the new one is complete.
+ * already there keeps its bytes until the new one is complete. A failure after
+ * that leaves the new one, because another save can have followed.
  */
 export async function savePackage(packagePath: string, chosenPath: string) {
   await fs.promises.mkdir(path.dirname(chosenPath), { recursive: true });
   // A link at the chosen place keeps leading to the file that is replaced.
   const target =
     (await ifThere(fs.promises.realpath(chosenPath))) ?? chosenPath;
-  await replaceWithCopy(packagePath, target, {
-    onDiskLimit: (limit) =>
-      console.warn(`The disk of the package does not support: ${limit}`),
-  });
+  let isInPlace = false;
+  try {
+    await replaceWithCopy(packagePath, target, {
+      onDiskLimit: (limit) =>
+        console.warn(`The disk of the package does not support: ${limit}`),
+      onPlaced: () => {
+        isInPlace = true;
+      },
+    });
+  } catch (error) {
+    if (!isInPlace) throw error;
+    console.warn('Could not have the disk store the new package', error);
+    const code = codeOf(error);
+    throw new Error(
+      `The new package "${path.basename(target)}" is in place, but the disk did not confirm that it is stored${code && ` (${code})`}. Export it again to be sure.`,
+    );
+  }
 }
 
 export class cmi5Builder {
