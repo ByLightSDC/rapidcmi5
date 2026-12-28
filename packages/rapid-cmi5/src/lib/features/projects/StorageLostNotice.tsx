@@ -11,7 +11,7 @@ const texts = {
     severity: 'error',
     title: 'This tab can no longer save',
     message:
-      'Another page took over the project storage, so nothing more is saved from this tab. Keep your text with the buttons here, then open the project again from Projects.',
+      'Another page took over the project storage, so nothing more is saved from this tab. Keep your text with the buttons here, then open the project again from Recent projects.',
   },
 } as const;
 

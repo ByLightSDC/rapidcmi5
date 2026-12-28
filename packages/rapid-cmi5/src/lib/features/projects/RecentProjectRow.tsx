@@ -24,6 +24,7 @@ import {
   actionErrorText,
   backupText,
   chipText,
+  clearingText,
   createdText,
   destinationSentence,
   ProjectFacts,
@@ -39,6 +40,13 @@ import type { ProjectRow } from './useRecentProjects';
  */
 function canOpen({ entry }: ProjectRow): boolean {
   return ['ready', 'needs-permission', 'open-elsewhere', 'not-found'].includes(
+    entry.access,
+  );
+}
+
+/** Whether another folder can help. A folder that works is never replaced. */
+function hasFolderProblem({ entry }: ProjectRow): boolean {
+  return ['denied', 'unavailable', 'stalled', 'not-found'].includes(
     entry.access,
   );
 }
@@ -208,7 +216,9 @@ export function RecentProjectRow({
     : [remoteText(entry.remoteUrl)].filter((fact) => fact !== undefined);
 
   const menuItems = [
-    isShortcut && canLocate && { label: 'Locate folder…', run: onLocate },
+    isShortcut &&
+      canLocate &&
+      hasFolderProblem(row) && { label: 'Locate folder…', run: onLocate },
     onDownloadBackup &&
       canBackUp(row) && { label: 'Download backup', run: onDownloadBackup },
     isShortcut && { label: 'Remove from list', run: onForget },
@@ -336,6 +346,9 @@ export function RecentProjectRow({
           >
             {entry.tutorial && <span>Sample</span>}
             <LocationChip entry={entry} sitesExpire={sitesExpire} />
+            {destination.kind === 'browser' && (
+              <span>{clearingText(sitesExpire)}</span>
+            )}
             {backup && <span title={backup.full}>{backup.text}</span>}
             {facts.map((fact) => (
               <span key={fact}>{fact}</span>

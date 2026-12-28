@@ -73,10 +73,20 @@ describe('ElectronFsHandler.stat', () => {
     await expect(handler.stat('repo/a.md')).rejects.toThrow('EACCES');
   });
 
-  it('keeps a recent project that cannot be checked', async () => {
-    failStat('EACCES');
+  it.each([
+    ['cannot be checked', () => failStat('EACCES')],
+    ['has lost its folder', () => undefined],
+  ])('lists a recent project that %s', async (_, prepare) => {
+    prepare();
 
-    await expect(handler.getRecentProjects()).resolves.toEqual([]);
+    await expect(handler.getRecentProjects()).resolves.toEqual([
+      {
+        id: 'project',
+        name: 'project',
+        isValid: true,
+        lastAccessed: '2026-01-01',
+      },
+    ]);
     expect(mockRemoveRecentProject).not.toHaveBeenCalled();
   });
 

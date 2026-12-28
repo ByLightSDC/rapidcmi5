@@ -153,6 +153,23 @@ describe('in the browser', () => {
     expect(mockSaved.has('courses/one')).toBe(true);
   });
 
+  it('tells two folders of the same name apart by when they were added', async () => {
+    const tab = createNewFsInstance(false);
+    for (let count = 0; count < 2; count += 1) {
+      const folder = new TestFolder('Networks');
+      folder.put('.rapid-git/HEAD', 'ref: refs/heads/main\n');
+      folder.put(
+        '.rapid-git/config',
+        '[core]\n\trepositoryformatversion = 0\n',
+      );
+      window.showDirectoryPicker = async () => folder.handle();
+      await tab.openLocalRepo();
+    }
+    await tab.closeStore('picked-folders');
+    await show(false);
+    expect(screen.getAllByText(/^Added .*\d/)).toHaveLength(2);
+  });
+
   it('asks about another folder, and changes nothing on Cancel', async () => {
     const folder = new TestFolder('Networks');
     folder.isMissing = true;
@@ -205,6 +222,63 @@ describe('in the browser', () => {
     await act(async () => {
       close();
       await holding;
+    });
+  });
+
+  describe('removing a project from the list', () => {
+    const rename = [{ version: 1, copy: '.a.md.renaming' }];
+    const remove = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(await button('Project options for Networks'));
+      await user.click(
+        screen.getByRole('menuitem', { name: 'Remove from list' }),
+      );
+    };
+
+    it('waits for the other tab that has a folder open', async () => {
+      save(new TestFolder('Networks'));
+      let close: () => void = () => undefined;
+      const closed = new Promise<void>((resolve) => (close = resolve));
+      const { user } = await show(false);
+      const holding = navigator.locks.request(
+        writerLockName('picked-folders'),
+        () => closed,
+      );
+      await remove(user);
+      expect(
+        await screen.findByText(
+          "Couldn't remove Networks: Another tab has a project folder open. Close that tab, then remove this project.",
+        ),
+      ).toBeTruthy();
+      expect(mockSaved.has('courses/one')).toBe(true);
+      await act(async () => {
+        close();
+        await holding;
+      });
+
+      await remove(user);
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('button', { name: 'Open Networks' }),
+        ).toBeNull(),
+      );
+      expect(mockSaved.has('courses/one')).toBe(false);
+    });
+
+    it('keeps a project whose rename is not finished, and says what to do', async () => {
+      save(new TestFolder('Networks'));
+      mockSaved.set('temporary-names/one', rename);
+      const { user } = await show(false);
+      await remove(user);
+      expect(
+        await screen.findByText(
+          /^Couldn't remove Networks: .* reload this page and open the project to repair it\./,
+        ),
+      ).toBeTruthy();
+      expect(await button('Open Networks')).toBeTruthy();
+      expect([...mockSaved.keys()]).toEqual([
+        'courses/one',
+        'temporary-names/one',
+      ]);
     });
   });
 

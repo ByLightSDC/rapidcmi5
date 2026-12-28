@@ -96,6 +96,7 @@ export function todayProjectHost(
     destination: folder(meta.name),
     lastOpened: meta.lastAccessed,
     createdAt: meta.createdAt,
+    addedAt: meta.addedAt,
     remoteUrl:
       meta.remoteUrl === noRemote ? undefined : remoteText(meta.remoteUrl),
     pinned: false,

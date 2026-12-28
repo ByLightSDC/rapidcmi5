@@ -40,10 +40,20 @@ export async function settleOpening(page: Page, expect: Pick<Expect, 'poll'>) {
     ...behindDialog,
   });
   const dialog = page.getByRole('dialog').getByRole('heading');
+  // The start screen says beside a project, or below the button for a folder,
+  // why it did not open. Other content can use the same words.
+  const notOpened = page
+    .getByRole('region', {
+      name: 'Recent projects',
+      exact: true,
+      ...behindDialog,
+    })
+    .locator('[data-row-message], [data-pick-message]');
   const failed = page
     .getByRole('alert')
     .filter({ hasNotText: /successfully/ })
     .or(page.getByText(/^Failed to /))
+    .or(notOpened)
     .or(lessonsFailed);
   await expect
     .poll(

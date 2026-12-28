@@ -92,6 +92,9 @@ describe('the first look', () => {
       expect(isOff(name)).toBe(false);
     }
     expect(openNames()).toEqual(['Open RapidCMI5 tutorial']);
+    expect(
+      screen.getByText('A new project is empty. You create its course next.'),
+    ).toBeTruthy();
     expect(screen.queryByText(/^Opened/)).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
   });
@@ -232,7 +235,9 @@ describe('the keyboard', () => {
   });
 
   it('walks the row menu with the arrows and gives focus back on Escape', async () => {
-    const { user } = await renderScreen(two);
+    const { user } = await renderScreen({
+      recent: [folderEntry('Networks', { access: 'not-found' })],
+    });
     const options = button('Project options for Networks');
     options.focus();
     await user.keyboard('{Enter}');
@@ -823,6 +828,41 @@ describe('what a row offers', () => {
     );
   });
 
+  it.each([
+    ['ready', false],
+    ['needs-permission', false],
+    ['unreadable', false],
+    ['denied', true],
+    ['unavailable', true],
+    ['stalled', true],
+    ['not-found', true],
+  ] as const)(
+    'offers another folder only for a folder with a problem, %s',
+    async (access, isOffered) => {
+      const { user } = await renderScreen({
+        recent: [folderEntry('Networks', { access })],
+      });
+      expect(await menuOf(user, 'Networks')).toEqual([
+        ...(isOffered ? ['Locate folder…'] : []),
+        'Remove from list',
+      ]);
+    },
+  );
+
+  it('says in its text what deletes a project of the browser', async () => {
+    await renderScreen({});
+    const described = button('Open RapidCMI5 tutorial')
+      .getAttribute('aria-describedby')
+      ?.split(' ')
+      .map((id) => document.getElementById(id)?.textContent)
+      .join(' ');
+    expect(described).toContain('Kept only in this browser');
+    expect(screen.getByText('Clearing site data deletes it.')).toBeTruthy();
+    expect(described).toContain('Clearing site data deletes it.');
+    // The app has no backup to download yet.
+    expect(document.body.innerHTML).not.toMatch(/backup to keep/i);
+  });
+
   it('removes a desktop project from the list only when it was not found', async () => {
     const { user } = await renderScreen(
       {
@@ -876,6 +916,19 @@ describe('what the browser cannot do', () => {
     for (const name of ['New project', 'Clone', 'Open backup']) {
       expect(isOff(name)).toBe(false);
     }
+  });
+
+  it('asks for no other folder without a folder picker, and opens the saved one', async () => {
+    const { user } = await renderScreen(
+      { ...two, onOpen: notFound },
+      { environment: { ...browser, canPickFolder: false } },
+    );
+    await user.click(button('Open Networks'));
+    expect(await screen.findByText(/^Not found/)).toBeTruthy();
+    expect(button('Try again to open Networks')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Locate/ })).toBeNull();
+    await user.click(button('Project options for Networks'));
+    expect(screen.queryByRole('menuitem', { name: /^Locate/ })).toBeNull();
   });
 
   it('turns browser projects off without browser storage', async () => {
@@ -1058,9 +1111,10 @@ describe('when an open cannot be stopped', () => {
   const held = async (
     props: Partial<RecentProjectsProps> = {},
     onOpen?: FixtureOptions['onOpen'],
+    recent = two.recent,
   ) => {
     const view = await renderScreen(
-      { ...two, onOpen },
+      { recent, onOpen },
       { whileOpening: 'refuse', ...props },
     );
     const { open } = view.host;
@@ -1176,7 +1230,10 @@ describe('when an open cannot be stopped', () => {
       },
     ],
   ])('refuses %s meanwhile', async (_what, choose) => {
-    const { user, host } = await held();
+    const { user, host } = await held({}, undefined, [
+      folderEntry('Networks', { lastOpened: ago(hour) }),
+      folderEntry('Security', { access: 'denied' }),
+    ]);
     await choose(user);
     expect(notice()).toBeTruthy();
     await waitFor(() =>

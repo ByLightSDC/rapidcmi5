@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import Box from '@mui/material/Box';
 import { setModal } from '@rapid-cmi5/ui';
-import SelectProjectHomePage from '../features/projects/SelectProject';
+import { StartScreen } from '../features/projects/StartScreen';
 import { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
 import {
   changeViewMode,
@@ -50,7 +50,7 @@ function Editor() {
     >
       <StartHeader {...host} />
       <Box data-skip-target tabIndex={-1} sx={{ flex: 1, minHeight: 0 }}>
-        <SelectProjectHomePage />
+        <StartScreen />
       </Box>
     </Box>
   );

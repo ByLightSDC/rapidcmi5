@@ -1,4 +1,3 @@
-import { createTheme, ThemeProvider } from '@mui/material';
 import {
   act,
   fireEvent,
@@ -10,12 +9,12 @@ import { NotificationsProvider } from '@toolpad/core';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { Provider } from 'react-redux';
-import { resetPersistance } from '@rapid-cmi5/ui';
+import { ProductThemeProvider, resetPersistance } from '@rapid-cmi5/ui';
 
 import { GitContextProvider } from '../state/session/GitContext';
 import { GitFS } from '../services/storage/fileSystem';
 import { createNewFsInstance } from '../services/storage/gitFsInstance';
-import SelectProjectHomePage from '../features/projects/SelectProject';
+import { StartScreen } from '../features/projects/StartScreen';
 import { store } from '../state/store/store';
 
 // The package's test setup replaces the storage libraries with stand-ins, so
@@ -53,17 +52,6 @@ function shareBrowserStorage(storage: IDBFactory) {
   window.indexedDB = storage;
 }
 
-const theme = {
-  ...createTheme(),
-  gradients: {
-    background: 'none',
-    backgroundHover: 'none',
-    backgroundGradient: 'none',
-    backgroundPanel: 'none',
-    backgroundRadial: 'none',
-  },
-};
-
 // The editor recorded this project with an older version of its storage
 // library, so opening it converts the stored folder listings.
 const olderProject: Record<string, string> = JSON.parse(
@@ -97,15 +85,15 @@ const launchUpdateWarning = ([first, second]: unknown[]) =>
   String(first).startsWith(
     'Warning: An update to %s inside a test was not wrapped in act(...).',
   ) &&
-  (second === 'GitContextProvider' || second === 'SelectProjectHomePage');
+  ['GitContextProvider', 'StartScreen', 'RecentProjectsScreen'].includes(
+    String(second),
+  );
 
 /** The failed launch the page logs, when it failed for the named reason. */
 const launchFailure =
   (cause: string) =>
-  ([first, second]: unknown[]) =>
-    first === 'Failed to launch sandbox' &&
-    isRecord(second) &&
-    second.name === cause;
+  ([first]: unknown[]) =>
+    isRecord(first) && first.name === cause;
 
 let browserStorage: IDBFactory;
 let gitFs: GitFS;
@@ -151,36 +139,36 @@ function unmountStorage() {
 function renderProjectPage() {
   render(
     <Provider store={store}>
-      <ThemeProvider theme={theme}>
+      <ProductThemeProvider preference="light">
         <NotificationsProvider>
           <GitContextProvider>
-            <SelectProjectHomePage />
+            <StartScreen />
           </GitContextProvider>
         </NotificationsProvider>
-      </ThemeProvider>
+      </ProductThemeProvider>
     </Provider>,
   );
 }
 
 async function clickLaunch() {
   fireEvent.click(
-    await screen.findByRole('button', { name: 'Launch Sandbox' }),
+    await screen.findByRole('button', { name: 'Open RapidCMI5 tutorial' }),
   );
-  expect(
-    screen.getByRole('button', { name: 'Launching Sandbox...' }),
-  ).toHaveProperty('disabled', true);
+  expect(usableLaunchButton()).toBeUndefined();
 }
 
-/** The launch button, when the author can use it to launch again. */
+/** The tutorial's button, when the author can use it to open the tutorial. */
 function usableLaunchButton() {
-  return screen.queryByRole('button', { name: 'Launch Sandbox' });
+  return screen
+    .queryAllByRole('button', { name: 'Open RapidCMI5 tutorial' })
+    .find((button) => button.getAttribute('aria-disabled') !== 'true');
 }
 
 /** Waits until the sandbox has opened as the current project. */
 async function sandboxOpened() {
   await waitFor(
     () => {
-      expect(usableLaunchButton()).not.toBeNull();
+      expect(usableLaunchButton()).toBeDefined();
       expect(store.getState().repoManager.repoAccessObject?.repoName).toBe(
         'sandbox',
       );
@@ -332,7 +320,7 @@ describe('opening the browser storage', () => {
       await waitFor(
         () => {
           expect(request.readyState).toBe('done');
-          expect(usableLaunchButton()).not.toBeNull();
+          expect(usableLaunchButton()).toBeDefined();
           expect(gitFs.isMountStarted).toBe(false);
         },
         { timeout: 8_000 },
@@ -367,9 +355,7 @@ describe('opening the browser storage', () => {
     });
 
     it('lets the author launch again', () => {
-      expect(usableLaunchButton()).toEqual(
-        expect.objectContaining({ disabled: false }),
-      );
+      expect(usableLaunchButton()).toBeDefined();
     });
   });
 });
@@ -386,9 +372,13 @@ describe('converting a project from the older storage library', () => {
     aborted = abortNextProjectWrite();
     renderProjectPage();
     await clickLaunch();
-    await screen.findByRole('alert', {}, { timeout: 8_000 });
+    await screen.findByText(
+      /^Couldn't open RapidCMI5 tutorial: /,
+      { ignore: '[role="status"]' },
+      { timeout: 8_000 },
+    );
     expect(aborted).toEqual(['rc5DB']);
-    expect(usableLaunchButton()).not.toBeNull();
+    expect(usableLaunchButton()).toBeDefined();
     expect(store.getState().repoManager.repoAccessObject).toBeNull();
   });
 

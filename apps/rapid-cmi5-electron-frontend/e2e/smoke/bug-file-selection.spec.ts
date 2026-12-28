@@ -1,7 +1,14 @@
 import { expect, Page, test } from '@playwright/test';
 import { load } from 'js-yaml';
 import { join } from 'node:path';
-import { chooseInProjectMenu, showTool, toolButton } from '../screens';
+import {
+  chooseInProjectMenu,
+  newProjectButton,
+  openRecent,
+  showTool,
+  startNewProject,
+  toolButton,
+} from '../screens';
 import { askOtherTab, saveFiles, waitingPanel } from './support/project';
 
 async function createProject(page: Page) {
@@ -11,7 +18,7 @@ async function createProject(page: Page) {
     });
   });
   await page.goto('/');
-  await page.getByTestId('create-repo-button').click();
+  await startNewProject(page);
   await page.getByTestId('field-repoDirName').fill('workshop');
   const dialog = page.getByRole('dialog');
   await dialog.getByTestId('view-expand').click();
@@ -489,7 +496,7 @@ for (const exit of exits) {
       if (exit === 'Source Control')
         await expect(page.getByTestId('git-editor')).toBeVisible();
       if (exit === 'Recent projects' || exit === 'Close project')
-        await expect(page.getByTestId('create-repo-button')).toBeVisible();
+        await expect(newProjectButton(page)).toBeVisible();
       if (exit === 'another file')
         await expect(line).toHaveText(/course|blocks/i);
       if (
@@ -644,10 +651,7 @@ test('a file draft stays in its tab when another tab asks for the project', asyn
   const { line } = await editFile(page);
   const other = await page.context().newPage();
   await other.goto('/');
-  await other
-    .getByTestId('recent-projects-card')
-    .getByRole('button', { name: /^workshop/ })
-    .click();
+  await openRecent(other, 'workshop');
   await askOtherTab(other);
   await expect(waitingPanel(other).getByRole('alert')).toContainText(
     'The other tab has unsaved changes',
@@ -692,15 +696,9 @@ function emptyCourse(yaml: string | null, level: Emptied) {
   return JSON.stringify(course);
 }
 
-const chooseWorkshop = (page: Page) =>
-  page
-    .getByTestId('recent-projects-card')
-    .getByRole('button', { name: /^workshop/ })
-    .click();
-
 async function reopenProject(page: Page) {
   await page.reload();
-  await chooseWorkshop(page);
+  await openRecent(page, 'workshop');
 }
 
 /** Writes RC5.yaml as a tool outside the editor does. */

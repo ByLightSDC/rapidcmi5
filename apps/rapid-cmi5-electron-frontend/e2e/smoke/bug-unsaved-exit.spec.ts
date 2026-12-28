@@ -1,4 +1,5 @@
 import { test, expect, Dialog, Page } from '@playwright/test';
+import { openTutorial } from '../screens';
 import { openCourse, openSlide, save } from './support/slides';
 
 // Every test gets a fresh browser context, so each one starts from an empty
@@ -19,7 +20,7 @@ function slideEditor(page: Page) {
 async function launchWithPausedClock(page: Page) {
   await page.clock.install();
   await page.goto('/');
-  await page.getByRole('button', { name: 'Launch Sandbox' }).click();
+  await openTutorial(page);
   await expect(page.getByRole('tree', { name: 'directory tree' })).toBeVisible({
     timeout: 60_000,
   });
@@ -158,7 +159,7 @@ test('reload and close without unsaved text do not ask', async ({ page }) => {
   await page.clock.resume();
 
   expect(await tryToLeave(page, 'reload')).toBe('left');
-  await page.getByRole('button', { name: 'Launch Sandbox' }).click();
+  await openTutorial(page);
   await expect(slideEditor(page)).toContainText(typed, { timeout: 60_000 });
 
   // The reloaded page has had no user gesture, which a browser needs before

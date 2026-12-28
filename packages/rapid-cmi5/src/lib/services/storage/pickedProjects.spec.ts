@@ -3,6 +3,7 @@ import {
   type CourseData,
   type FolderStruct,
 } from '@rapid-cmi5/cmi5-build-common';
+import { waitFor } from '@testing-library/react';
 import * as git from 'isomorphic-git';
 import type httpPlugin from 'isomorphic-git/http/web';
 import JSZip from 'jszip';
@@ -23,6 +24,7 @@ import { fsType, RepoAccessObject } from './repository';
 import { UnfinishedProjectError } from './reserveRoot';
 import { TestFolder } from './test/folderHandle';
 import { createWebLocks, setWebLocks } from './test/webLocks';
+import { writerLockName } from './writerLock';
 
 // Git needs a file system that has promises, also when it only uses folders.
 jest.mock('@zenfs/core', () => {
@@ -62,6 +64,16 @@ const pick = (folder: TestFolder) => {
 const open = async (folder: TestFolder) => {
   pick(folder);
   return instance.openLocalRepo();
+};
+/** Whether another tab could open a picked folder now. */
+const isLockFree = async () => {
+  // A store is given back after the work that used it has ended.
+  await new Promise((resolve) => setTimeout(resolve));
+  return navigator.locks.request(
+    writerLockName('picked-folders'),
+    { ifAvailable: true },
+    (lock) => lock !== null,
+  );
 };
 const project = async (name = 'course') => {
   const folder = new TestFolder(name);
@@ -580,10 +592,94 @@ describe('a recent project', () => {
       .mockRejectedValue(new Error('No folder may be asked for.'));
   });
 
+  it('keeps the time when it was added', async () => {
+    const [{ addedAt }] = await instance.getRecentProjects();
+    expect(Date.parse(addedAt ?? '')).not.toBeNaN();
+    await instance.openLocalRepo(id);
+    expect(await instance.getRecentProjects()).toMatchObject([{ id, addedAt }]);
+  });
+
   it('opens from its saved folder', async () => {
     const r = await instance.openLocalRepo(id);
     await instance.createFile(r, 'a.md', 'new');
     expect(folder.text('a.md')).toBe('new');
+  });
+
+  it('leaves the list for good, and the folders to other tabs', async () => {
+    await instance.forgetRecentProject(id);
+    expect(await recents()).toEqual([]);
+    expect(folder.text('a.md')).toBe('text');
+    expect(await isLockFree()).toBe(true);
+  });
+
+  it('stays in the list while another tab has a folder open', async () => {
+    let close: () => void = () => undefined;
+    const closed = new Promise<void>((resolve) => (close = resolve));
+    const holding = navigator.locks.request(
+      writerLockName('picked-folders'),
+      () => closed,
+    );
+    await expect(instance.forgetRecentProject(id)).rejects.toThrow(
+      'Close that tab, then remove this project.',
+    );
+    expect(await recents()).toEqual([{ id, name: 'course' }]);
+    close();
+    await holding;
+    await instance.forgetRecentProject(id);
+    expect(await recents()).toEqual([]);
+  });
+
+  it('gives the folders to other tabs when the picker is closed after a removal', async () => {
+    let closePicker: () => void = () => undefined;
+    const picker = jest.fn(
+      () =>
+        new Promise<FileSystemDirectoryHandle>((_, reject) => {
+          closePicker = () => reject(new DOMException('Closed', 'AbortError'));
+        }),
+    );
+    window.showDirectoryPicker = picker;
+    const opening = instance.openLocalRepo().catch(() => 'not opened');
+    await waitFor(() => expect(picker).toHaveBeenCalled());
+    await instance.forgetRecentProject(id);
+    closePicker();
+    expect(await opening).toBe('not opened');
+    expect(await isLockFree()).toBe(true);
+  });
+
+  it('leaves the list of the desktop app without the folders of a browser', async () => {
+    const listed = new Set(['course']);
+    Reflect.set(window, 'fsApi', {
+      removeRecentProject: async (name: string) => {
+        listed.delete(name);
+      },
+    });
+    const desktop = new GitFS(true);
+    try {
+      await desktop.forgetRecentProject('course');
+      expect([...listed]).toEqual([]);
+      expect(await navigator.locks.query()).toMatchObject({ held: [] });
+    } finally {
+      await desktop.closeStore('picked-folders');
+      Reflect.deleteProperty(window, 'fsApi');
+    }
+  });
+
+  it('leaves a project alone that opens while it is removed', async () => {
+    const other = new TestFolder('other');
+    other.put('.rapid-git/HEAD', 'ref: refs/heads/main\n');
+    other.put('.rapid-git/config', '[core]\n\trepositoryformatversion = 0\n');
+    other.put('a.md', 'text');
+    pick(other);
+    const removal = instance.forgetRecentProject(id);
+    const opening = instance.openLocalRepo();
+    await removal;
+    const r = await opening;
+    expect(await isLockFree()).toBe(false);
+    await instance.createFile(r, 'a.md', 'new');
+    expect(other.text('a.md')).toBe('new');
+    expect(await recents()).toEqual([
+      { id: expect.any(String), name: 'other' },
+    ]);
   });
 
   it.each(['denied', 'prompt'] as const)(
@@ -645,6 +741,18 @@ describe('a recent project', () => {
     await instance.locateLocalRepo(id, confirm);
     expect(confirm).not.toHaveBeenCalled();
     expect(await recents()).toEqual([{ id, name: 'course' }]);
+  });
+
+  it('does not pass its place on to a folder of the same name', async () => {
+    // The browser cannot tell whether a folder that does not answer is this one.
+    folder.isSilent = true;
+    const other = new TestFolder('course');
+    other.put('.rapid-git/HEAD', 'ref: refs/heads/main\n');
+    other.put('.rapid-git/config', '[core]\n\trepositoryformatversion = 0\n');
+    await open(other);
+    expect(await recents()).toEqual([
+      { id: expect.not.stringMatching(id), name: 'course' },
+    ]);
   });
 
   describe('in another folder', () => {
@@ -723,8 +831,37 @@ describe('a recent project', () => {
       expect(other.text('a.md')).toBe('new');
       expect(other.files()).toContain('.rapid-git/HEAD');
       expect(folder.text('a.md')).toBe('text');
-      expect(await recents()).toEqual([{ id, name: 'moved' }]);
+      expect(await recents()).toEqual([
+        { id: expect.not.stringMatching(id), name: 'moved' },
+      ]);
     });
+
+    it.each(['moved', 'course'])(
+      'named %s is not opened by a list that still shows the old one',
+      async (name) => {
+        const chosen = new TestFolder(name);
+        chosen.root.set('.git', other.root.get('.git') ?? new Map());
+        pick(chosen);
+        const otherTab = new GitFS(false);
+        await otherTab.locateLocalRepo(id, async () => true);
+        await otherTab.closeStore('picked-folders');
+
+        const picker = jest.fn();
+        window.showDirectoryPicker = picker;
+        const onOpen = jest.fn();
+        await expect(
+          instance.openLocalRepo(id, undefined, onOpen),
+        ).rejects.toThrow('This project is no longer in the list.');
+        expect(onOpen).not.toHaveBeenCalled();
+        expect(picker).not.toHaveBeenCalled();
+
+        // Removing the old row leaves the project that took its place.
+        await instance.forgetRecentProject(id);
+        expect(await recents()).toEqual([
+          { id: expect.not.stringMatching(id), name },
+        ]);
+      },
+    );
 
     it('leaves one entry when that folder is in the list already', async () => {
       await open(other);
@@ -851,6 +988,39 @@ describe('the temporary copy of a rename that changes only the case', () => {
     expect(folder.text('media/a.svg')).toBe('image');
   });
 
+  it('keeps its project in the list until the project was opened again', async () => {
+    await stopHalfway('a.md', 'A.md');
+    folder.root.delete('a.md');
+    const [{ id }] = await instance.getRecentProjects();
+    await instance.closeStore('picked-folders');
+    await expect(instance.forgetRecentProject(id)).rejects.toThrow(
+      'reload this page and open the project to repair it',
+    );
+    expect(await isLockFree()).toBe(true);
+
+    await reopen();
+    expect(folder.text('a.md')).toBe('text');
+    await instance.closeStore('picked-folders');
+    await instance.forgetRecentProject(id);
+    expect([...mockSaved.keys()]).toEqual([]);
+  });
+
+  it('says to reload while the tab still has the project open', async () => {
+    await stopHalfway('a.md', 'A.md');
+    const [{ id }] = await instance.getRecentProjects();
+    // Opening it again in the same tab repairs nothing.
+    await instance.openLocalRepo(id);
+    expect(files()).toContain('.a.md.renaming');
+    await expect(instance.forgetRecentProject(id)).rejects.toThrow(
+      'Save your work, reload this page and open the project to repair it.',
+    );
+
+    await reopen();
+    expect(files()).toEqual(['a.md', 'media/a.svg']);
+    await instance.forgetRecentProject(id);
+    expect(await instance.getRecentProjects()).toEqual([]);
+  });
+
   it.each(['', 'later edit'])(
     'keeps an original containing %j and respects a later deletion',
     async (text) => {
@@ -961,10 +1131,78 @@ describe('the temporary copy of a rename that changes only the case', () => {
     other.put('.a.md.renaming', 'unrelated');
     pick(other);
     await instance.locateLocalRepo(id, async () => true);
-    expect(mockSaved.has(`temporary-names/${id}`)).toBe(false);
-    await instance.openLocalRepo(id);
+    const replacement = (await instance.getRecentProjects()).find(
+      (recent) => recent.id !== id,
+    );
+    expect(mockSaved.has(`temporary-names/${replacement?.id}`)).toBe(false);
+    await instance.openLocalRepo(replacement?.id);
     expect(other.text('a.md')).toBe('');
     expect(other.text('.a.md.renaming')).toBe('unrelated');
+
+    // The old folder stays listed, because only its record can repair it.
+    folder.root.delete('a.md');
+    await instance.closeStore('picked-folders');
+    await instance.openLocalRepo(id);
+    expect(folder.text('a.md')).toBe('text');
+  });
+
+  describe('in a full list', () => {
+    let id: string;
+    const listed = async () =>
+      (await instance.getRecentProjects()).map(({ name }) => name);
+    /** Stands for an unfinished rename whose folder is not looked at again. */
+    const leaveUnfinished = (recentId: string) =>
+      mockSaved.set(`temporary-names/${recentId}`, ['a rename']);
+
+    beforeEach(async () => {
+      await stopHalfway('a.md', 'A.md');
+      folder.root.delete('a.md');
+      [{ id }] = await instance.getRecentProjects();
+      const key = `courses/${id}`;
+      const lastAccessed = '2026-01-01T00:00:00.000Z';
+      mockSaved.set(key, { ...(mockSaved.get(key) as object), lastAccessed });
+      for (let n = 1; n <= 9; n++) await project(`other-${n}`);
+    });
+
+    it.each(['course', 'other-9'])(
+      'keeps the repair of the oldest project when %s is replaced',
+      async (name) => {
+        const replaced = (await instance.getRecentProjects()).find(
+          (recent) => recent.name === name,
+        );
+        // The oldest one has a record already, which its repair needs.
+        if (replaced?.id !== id) leaveUnfinished(replaced?.id ?? '');
+        await instance.closeStore('picked-folders');
+        const other = new TestFolder('moved');
+        other.put('.rapid-git/HEAD', 'ref: refs/heads/main\n');
+        other.put(
+          '.rapid-git/config',
+          '[core]\n\trepositoryformatversion = 0\n',
+        );
+        pick(other);
+        await instance.locateLocalRepo(replaced?.id ?? '', async () => true);
+
+        const names = await listed();
+        expect(names).toHaveLength(10);
+        expect(names).toEqual(
+          expect.arrayContaining(['course', name, 'moved']),
+        );
+        expect(names).not.toContain('other-1');
+
+        await instance.closeStore('picked-folders');
+        instance = new GitFS(false);
+        await instance.openLocalRepo(id);
+        expect(folder.text('a.md')).toBe('text');
+      },
+    );
+
+    it('keeps one more when every older project has an unfinished rename', async () => {
+      for (const recent of await instance.getRecentProjects())
+        leaveUnfinished(recent.id);
+      await project('new');
+      expect(await listed()).toHaveLength(11);
+      expect(await listed()).toContain('new');
+    });
   });
 
   it('leaves the files alone when the saved folder is invalid', async () => {

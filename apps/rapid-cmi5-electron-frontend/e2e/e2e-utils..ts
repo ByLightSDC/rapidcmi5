@@ -1,6 +1,6 @@
 import { ElectronApplication, expect, Locator, Page } from '@playwright/test';
 import { join } from 'path-browserify';
-import { showTool } from './screens';
+import { openRecent, showTool, startClone, startNewProject } from './screens';
 export const PUBLIC_TEST_REPO =
   'https://github.com/aaiirr123/rapid-cmi5-test-course.git';
 
@@ -179,10 +179,7 @@ export const createRepo = async (
   remoteUrl?: string,
   isWebApp = false,
 ) => {
-  const createRepoButton = window.getByTestId('create-repo-button');
-  await expect(createRepoButton).toBeAttached();
-  await expect(createRepoButton).toBeVisible();
-  await createRepoButton.click();
+  await startNewProject(window);
 
   // Fill out course form
   const modal = window.getByRole('dialog');
@@ -215,25 +212,7 @@ export const createRepo = async (
   await createCourse(window, 'introduction', 'https://intro', '');
 };
 
-export const selectRecentRepo = async (window: Page, projectName: string) => {
-  const recentProjectsCard = window.getByTestId('recent-projects-card');
-  await expect(recentProjectsCard).toBeVisible();
-
-  // Find the project by name using the ListItemText primary text
-  const projectButton = window.getByRole('button', {
-    name: new RegExp(projectName, 'i'),
-  });
-
-  // Ensure it's visible (may need to scroll)
-  await projectButton.scrollIntoViewIfNeeded();
-  await expect(projectButton).toBeVisible();
-
-  // Click to open the project
-  await projectButton.click();
-  // Verify course was created
-  // const courseSelector = window.getByTestId('courses-selector');
-  // await expect(courseSelector).toHaveText(courseName);
-};
+export const selectRecentRepo = openRecent;
 
 export const createCourse = async (
   window: Page,
@@ -324,10 +303,7 @@ export const cloneRepo = async (
   email: string,
   shallowClone: boolean,
 ) => {
-  const createRepoButton = window.getByTestId('clone-repo-button');
-  await expect(createRepoButton).toBeAttached();
-  await expect(createRepoButton).toBeVisible();
-  await createRepoButton.click();
+  await startClone(window);
 
   // Fill out course form
   const modal = window.getByRole('dialog');

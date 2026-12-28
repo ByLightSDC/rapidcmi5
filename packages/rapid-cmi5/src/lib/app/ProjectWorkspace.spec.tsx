@@ -65,9 +65,9 @@ jest.mock('../design-tools/rapidcmi5_mdx/editors/RC5FileEditor', () => () => (
 jest.mock('../design-tools/rapidcmi5_mdx/editors/RC5GitEditor', () => () => (
   <p>Changed files</p>
 ));
-jest.mock('../features/projects/SelectProject', () => () => (
-  <p>Start screen</p>
-));
+jest.mock('../features/projects/StartScreen', () => ({
+  StartScreen: () => <p>Start screen</p>,
+}));
 
 const createStore = () =>
   configureStore({

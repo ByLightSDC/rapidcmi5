@@ -1,10 +1,12 @@
 import {
   ChangeEvent,
   KeyboardEvent,
+  Ref,
   RefObject,
   useCallback,
   useEffect,
   useId,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -35,7 +37,12 @@ import {
   SearchBar,
   useLiveAnnouncer,
 } from '@rapid-cmi5/ui';
-import type { ProjectHost, ProjectInfo, RecentEntry } from './projectHost';
+import type {
+  OpenTarget,
+  ProjectHost,
+  ProjectInfo,
+  RecentEntry,
+} from './projectHost';
 import { HelpTopic, ProjectHelpDialog } from './ProjectHelpDialog';
 import {
   actionErrorText,
@@ -68,7 +75,20 @@ export type ProjectsEnvironment =
       sitesExpire: boolean;
     };
 
+/** What can be opened from outside the screen. */
+export type RecentTarget = Exclude<OpenTarget, { kind: 'browser' }>;
+
+export interface RecentProjectsControls {
+  /**
+   * Opens the target as its own button does, so its row tells how it goes.
+   * @returns False when the screen does not list the target.
+   */
+  open: (target: RecentTarget) => boolean;
+}
+
 export interface RecentProjectsProps {
+  /** Lets the page around the screen try an opening again. */
+  controls?: Ref<RecentProjectsControls>;
   /** Keep the same object between renders, because a new one starts the screen again. */
   host: ProjectHost;
   environment: ProjectsEnvironment;
@@ -177,7 +197,11 @@ function ProjectActions({
     <Box
       sx={{
         display: 'grid',
-        gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, auto)' },
+        gridTemplateColumns: {
+          xs: '1fr',
+          sm: '1fr 1fr',
+          md: 'repeat(4, auto)',
+        },
         gap: 'var(--rc-gap)',
         alignItems: 'start',
         width: { xs: '100%', md: 'auto' },
@@ -221,6 +245,7 @@ function ProjectActions({
               <>
                 <Typography
                   ref={pickMessageRef}
+                  data-pick-message
                   id={problemId}
                   component="div"
                   variant="body2"
@@ -349,6 +374,7 @@ function StorageWarning({
 }
 
 function RecentProjectsScreen({
+  controls,
   host,
   environment,
   onNewProject,
@@ -537,6 +563,22 @@ function RecentProjectsScreen({
     projects.open(row);
   };
 
+  useImperativeHandle(controls, () => ({
+    open: (target) => {
+      if (target.kind === 'pick-folder') {
+        projects.pickFolder();
+        return true;
+      }
+      const row = rows.find(({ ref }) =>
+        target.kind === 'tutorial'
+          ? !ref
+          : ref?.kind === 'shortcut' && ref.id === target.id,
+      );
+      if (row) openRow(row);
+      return row !== undefined;
+    },
+  }));
+
   // The buttons that start these actions leave or turn off at once, so the row
   // itself keeps the focus until there is something to say.
   const focusRow = ({ key }: ProjectRow) => items.current.get(key)?.focus();
@@ -674,7 +716,7 @@ function RecentProjectsScreen({
                 Create your first project
               </Typography>
               <Typography component="div" color="text.secondary">
-                A new project opens on a blank slide.
+                A new project is empty. You create its course next.
               </Typography>
             </Box>
           )}
@@ -893,7 +935,7 @@ function RecentProjectsScreen({
                         isOpening={projects.openingKey === row.key}
                         isDisabled={isRowDisabled(row)}
                         isRemoving={projects.removing.has(row.key)}
-                        canLocate={canLocate}
+                        canLocate={canLocate && canPickFolder}
                         refusal={
                           refused?.key === row.key ? stillOpening : undefined
                         }

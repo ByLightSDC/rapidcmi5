@@ -17,7 +17,12 @@ import {
   uncheckAutoCommit,
   waitForModalToClose,
 } from '../e2e-utils.';
-import { openSettingsItem, openSettingsSection } from '../screens';
+import {
+  newProjectButton,
+  openSettingsItem,
+  openSettingsSection,
+  startNewProject,
+} from '../screens';
 
 // Settings shows Sign out only on the desktop, with single sign-on turned on and
 // an author signed in. The main process answers those requests here with a
@@ -214,7 +219,7 @@ async function saveAndReadSlide(window: Page): Promise<string> {
 
 /** Opens the form of a new project and gives the author that it proposes. */
 async function proposedAuthor(window: Page): Promise<string> {
-  await window.getByTestId('create-repo-button').click();
+  await startNewProject(window);
   const form = window.getByRole('dialog');
   await form.getByTestId('view-expand').click();
   const author = await form.getByTestId('field-authorName').inputValue();
@@ -373,7 +378,7 @@ async function restartApp(): Promise<Page> {
   electronApp = undefined;
   const window = await startWithService();
   // A new start loads the whole app before it shows the start screen.
-  await expect(window.getByTestId('create-repo-button')).toBeVisible({
+  await expect(newProjectButton(window)).toBeVisible({
     timeout: 30_000,
   });
   return window;
@@ -390,7 +395,7 @@ test('a sign-out lasts when the window is closed and opened again', async () => 
   await expect.poll(() => readMain('TEST_REVOCATION')).toBe('waits');
   const second = await reopenWindow(first);
   // A new window loads the whole app before it shows the start screen.
-  await expect(second.getByTestId('create-repo-button')).toBeVisible({
+  await expect(newProjectButton(second)).toBeVisible({
     timeout: 30_000,
   });
   expect(await proposedAuthor(second)).toBe('');

@@ -1,16 +1,12 @@
-import { createTheme, ThemeOptions, ThemeProvider } from '@mui/material';
-import { render, waitFor } from '@testing-library/react';
+import { ProductThemeProvider } from '@rapid-cmi5/ui';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { createNewFsInstance } from '../../services/storage/gitFsInstance';
 import { GitContextProvider } from '../../state/session/GitContext';
 import { store } from '../../state/store/store';
-import SelectProjectHomePage from './SelectProject';
+import { StartScreen } from './StartScreen';
 
-const mockToaster = jest.fn();
-jest.mock('@rapid-cmi5/ui', () => ({
-  ...jest.requireActual('@rapid-cmi5/ui'),
-  useToaster: () => mockToaster,
-}));
 jest.mock('../../state/dialogs/useRC5Prompts', () => ({
   useRC5Prompts: () => ({}),
 }));
@@ -20,30 +16,42 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it('tells the author on desktop that the recent projects could not be read', async () => {
+it('tells the author on desktop that the recent projects could not be read, and reads them again', async () => {
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  const getRecentProjects = jest.fn().mockResolvedValue([
+    {
+      id: 'Networks',
+      name: 'Networks',
+      isValid: true,
+      lastAccessed: '2026-01-01T00:00:00.000Z',
+    },
+  ]);
+  getRecentProjects.mockRejectedValueOnce(new Error('EACCES'));
   Reflect.set(window, 'fsApi', {
     closeProject: async () => undefined,
-    getRecentProjects: () => Promise.reject(new Error('EACCES')),
+    getRecentProjects,
   });
   createNewFsInstance(true);
   render(
     <Provider store={store}>
-      <ThemeProvider theme={createTheme({ gradients: {} } as ThemeOptions)}>
+      <ProductThemeProvider preference="light">
         <GitContextProvider>
-          <SelectProjectHomePage />
+          <StartScreen />
         </GitContextProvider>
-      </ThemeProvider>
+      </ProductThemeProvider>
     </Provider>,
   );
 
-  await waitFor(() =>
-    expect(mockToaster).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message:
-          'Could not load recent projects: RapidCMI5 could not read its list. Your projects are not affected.',
-        severity: 'warning',
-      }),
+  expect(
+    await screen.findByText(
+      /^Couldn't read your recent projects\. Your projects are not affected\./,
+      { ignore: '[role="status"]' },
     ),
-  );
+  ).toBeTruthy();
+  // The tutorial belongs to the storage of a browser.
+  expect(screen.queryByText('RapidCMI5 tutorial')).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(
+    await screen.findByRole('button', { name: 'Open Networks' }),
+  ).toBeTruthy();
 });

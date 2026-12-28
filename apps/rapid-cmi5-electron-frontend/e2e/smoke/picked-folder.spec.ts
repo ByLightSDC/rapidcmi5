@@ -1,4 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
+import { settleOpening } from '@rapid-cmi5/storage-contract';
 import { join } from 'node:path';
 import {
   chooseProject,
@@ -7,7 +8,12 @@ import {
   readProjectFile,
   saveFiles,
 } from './support/project';
-import { showTool } from '../screens';
+import {
+  projectMessage,
+  recentProject,
+  showTool,
+  toRecentProjects,
+} from '../screens';
 
 // The private file system of the browser stands in for a folder on the disk of
 // the author. Its handles are real, and the faults are put on their prototypes.
@@ -16,7 +22,6 @@ const diskIsFull = `"${slide}": the disk is full.`;
 const isRefused = `"${slide}": the browser refused access to it.`;
 
 const troubleNotice = (page: Page) => page.getByTestId('folder-trouble-notice');
-const problemPanel = (page: Page) => page.getByTestId('folder-problem-panel');
 
 async function typeText(page: Page, text: string) {
   await page
@@ -195,16 +200,28 @@ test('a project whose folder does not answer opens from the folder that the auth
   });
   await page.goto('/');
   await chooseProject(page);
-  await expect(problemPanel(page)).toContainText('does not answer');
+  const problem = projectMessage(page, 'This project did not answer in time.');
+  await expect(problem).toBeVisible();
+  // The storage contract reads a failed opening from the same row.
+  expect(await settleOpening(page, expect)).toBe(
+    'the editor showed the error "This project did not answer in time."',
+  );
 
   const choose = () =>
-    problemPanel(page).getByRole('button', { name: 'Choose folder' }).click();
-  const question = page.getByRole('dialog', { name: 'Is this the project?' });
+    page
+      .getByRole('button', { name: 'Project options for local-project' })
+      .click()
+      .then(() =>
+        page.getByRole('menuitem', { name: 'Locate folder…' }).click(),
+      );
+  const question = page.getByRole('dialog', {
+    name: 'Is this the right project?',
+  });
   await choose();
   await expect(question).toContainText('moved-project');
   await expect(question).toContainText('first');
   await question.getByRole('button', { name: 'Cancel' }).click();
-  await expect(problemPanel(page)).toBeVisible();
+  await expect(problem).toBeVisible();
   expect(await readMoved('.rapid-git')).toBe(false);
 
   await choose();
@@ -299,6 +316,65 @@ test('a project with an unfinished rename opens when the browser stores no recor
   await chooseProject(page);
   await expect(courseDirectory(page)).toHaveValue('first');
   await checkFiles();
+});
+
+test('a project with an unfinished rename leaves the list after the reload that repairs it', async ({
+  page,
+}) => {
+  await createFirstCourse(page);
+  // The record of a rename that ended before its last step.
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const folder = await root.getDirectoryHandle('local-project');
+    const open = indexedDB.open('keyval-store');
+    await new Promise((resolve) => (open.onsuccess = resolve));
+    const store = open.result
+      .transaction('keyval', 'readwrite')
+      .objectStore('keyval');
+    const keys = store.getAllKeys();
+    await new Promise<void>((resolve) => {
+      keys.onsuccess = () => {
+        const course = keys.result
+          .map(String)
+          .find((key) => key.startsWith('courses/'));
+        store.put(
+          [
+            {
+              version: 1,
+              operation: 'rename-1',
+              folder,
+              digest: '',
+              copy: '.notes.md.renaming',
+              originals: ['notes.md', 'Notes.md'],
+            },
+          ],
+          `temporary-names/${course?.slice('courses/'.length)}`,
+        );
+        store.transaction.oncomplete = () => resolve();
+      };
+    });
+    open.result.close();
+  });
+  const remove = async () => {
+    await page
+      .getByRole('button', { name: 'Project options for local-project' })
+      .click();
+    await page.getByRole('menuitem', { name: 'Remove from list' }).click();
+  };
+  const advice = projectMessage(
+    page,
+    /Save your work, reload this page and open the project to repair it\./,
+  );
+  await toRecentProjects(page);
+  await remove();
+  await expect(advice).toBeVisible();
+
+  await page.reload();
+  await chooseProject(page);
+  await expect(courseDirectory(page)).toHaveValue('first');
+  await toRecentProjects(page);
+  await remove();
+  await expect(recentProject(page, 'local-project')).toBeHidden();
 });
 
 test('discard restores the lesson and saving its deletion keeps unlisted slides', async ({

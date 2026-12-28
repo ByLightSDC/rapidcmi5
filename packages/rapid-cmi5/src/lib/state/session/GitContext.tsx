@@ -1025,10 +1025,9 @@ export const GitContextProvider = (props: tProviderProps) => {
     }
   };
 
-  // Will delete the project on electron application
-  // Will simply remove from the recent project list in the web application
+  // Takes the project off the recent project list and leaves its folder.
   const deleteRecentProject = async (id: string) => {
-    await gitFs.removeRecentProject(id);
+    await gitFs.forgetRecentProject(id);
   };
 
   const getDirHandle = async () => {
@@ -1731,7 +1730,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         openSandbox: asOneStep(trackOpening(openSandbox)),
         openLocalRepo: asOneStep(trackOpening(openLocalRepo)),
         locateLocalRepo: asOneStep(trackOpening(locateLocalRepo)),
-        deleteRecentProject,
+        deleteRecentProject: asOneStep(deleteRecentProject),
         getDirHandle,
         downloadCmi5Player: rapidCmi5Opts.downloadCmi5Player,
         heldStore,

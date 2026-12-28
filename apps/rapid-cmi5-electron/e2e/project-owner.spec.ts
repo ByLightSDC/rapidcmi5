@@ -3,7 +3,15 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { projectId, save, test, type Profile } from './app-profile';
+import {
+  openFolderButton,
+  projectId,
+  recentProject,
+  recentProjects,
+  save,
+  test,
+  type Profile,
+} from './app-profile';
 
 const saved = ({ projects }: Profile) =>
   fs.readFileSync(path.join(projects, projectId, 'a.md'), 'utf8');
@@ -232,8 +240,8 @@ function makeRepository(folder: string) {
 }
 
 const name = 'other-project';
-const isLink = `Open repository failed: The project folder "${name}" is a link to another place. Nothing was changed.`;
-const hasOtherGitData = `Open repository failed: The project folder "${name}" keeps its Git data in another place, as a linked worktree or a submodule does. Nothing was changed. Open a normal clone of the repository instead.`;
+const isLink = `The project folder "${name}" is a link to another place. Nothing was changed.`;
+const hasOtherGitData = `The project folder "${name}" keeps its Git data in another place, as a linked worktree or a submodule does. Nothing was changed. Open a normal clone of the repository instead.`;
 
 interface Refused {
   title: string;
@@ -289,9 +297,7 @@ async function launchWithRecent(profile: Profile) {
   fs.writeFileSync(settings, JSON.stringify({ recentProjects: listed }));
   const app = await profile.launch();
   const window = await app.firstWindow();
-  const entry = window
-    .getByTestId('recent-projects-card')
-    .getByText(name, { exact: true });
+  const entry = recentProject(window, name);
   await expect(entry).toBeVisible();
   return {
     window,
@@ -312,13 +318,18 @@ async function launchWithRecent(profile: Profile) {
           },
           path.join(profile.projects, name),
         );
-        await window.getByTestId('open-repo-button').click();
+        await openFolderButton(window).click();
       },
     },
   };
 }
 
 const places = ['Recent projects', 'the folder picker'] as const;
+/** How the message starts, on the row and under the button. */
+const failures = {
+  'Recent projects': `Can't open ${name}: `,
+  'the folder picker': "Couldn't open the folder: ",
+};
 
 for (const place of places) {
   for (const { title, message, arrange, change } of refused)
@@ -334,11 +345,17 @@ for (const place of places) {
 
       await app.openFrom[place]();
 
-      await expect(app.window.getByText(message)).toBeVisible();
+      await expect(
+        recentProjects(app.window)
+          .getByText(failures[place] + message)
+          .and(app.window.locator(':not([role="status"])')),
+      ).toBeVisible();
       await expect(
         app.window.getByTestId('repository-compatibility-dialog'),
       ).toHaveCount(0);
-      await expect(app.entry).toBeVisible();
+      await expect(
+        recentProjects(app.window).getByText(name, { exact: true }),
+      ).toBeVisible();
       expect([contents(project), contents(elsewhere)]).toEqual(before);
       expect(app.readListed()).toEqual(app.listed);
     });
@@ -349,9 +366,7 @@ for (const place of places) {
 
     await app.openFrom[place]();
 
-    await expect(
-      app.window.getByText('Repository opened successfully.'),
-    ).toBeVisible();
+    await expect(app.window).toHaveTitle(`${name} · RapidCMI5`);
     expect(app.readListed()).toMatchObject([{ id: name }]);
     expect(app.readListed()).not.toEqual(app.listed);
   });

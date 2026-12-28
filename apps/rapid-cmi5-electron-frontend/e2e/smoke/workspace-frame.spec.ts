@@ -381,11 +381,22 @@ test('a file chosen in the raised panel is not left under it', async ({
 test('the skip link passes the controls of the header', async ({ page }) => {
   const skip = page.getByRole('link', { name: 'Skip to main content' });
   const inHeader = page.locator('header :focus');
+  /** Goes back with the keyboard, past the few controls between here and the link. */
+  const reachLink = async () => {
+    const isReached = () =>
+      skip.evaluate((link) => link === document.activeElement);
+    for (let step = 0; step < 20 && !(await isReached()); step += 1)
+      await page.keyboard.press('Shift+Tab');
+    await expect(skip).toBeFocused();
+  };
   await page.goto('/');
   await expect(tutorialButton(page)).toBeVisible();
   const address = page.url();
-  await page.keyboard.press('Tab');
-  await expect(skip).toBeFocused();
+  // The start screen opens with the focus on its heading, after the link.
+  await expect(
+    page.getByRole('heading', { name: 'Recent projects', level: 1 }),
+  ).toBeFocused();
+  await reachLink();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
   await expect(inHeader).toHaveCount(0);
@@ -394,7 +405,10 @@ test('the skip link passes the controls of the header', async ({ page }) => {
 
   await openTutorial(page);
   await expect(saveButton(page)).toBeVisible({ timeout: 30_000 });
-  await skip.focus();
+  await page
+    .getByRole('button', { name: 'Recent projects', exact: true })
+    .focus();
+  await reachLink();
   await page.keyboard.press('Enter');
   const editor = page.getByRole('region', { name: 'Editor' });
   await expect(editor).toBeFocused();

@@ -50,7 +50,7 @@ export class StorageLocksMissingError extends StorageAccessError {
 export class StorageNotOwnedError extends StorageAccessError {
   constructor() {
     super(
-      'This tab may no longer write the project storage, so nothing was saved. Open the project again from Projects.',
+      'This tab may no longer write the project storage, so nothing was saved. Open the project again from Recent projects.',
     );
     this.name = 'StorageNotOwnedError';
   }

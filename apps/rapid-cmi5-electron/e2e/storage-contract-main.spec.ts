@@ -38,6 +38,7 @@ import git from 'isomorphic-git';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { openFolderButton } from './app-profile';
 import { desktopMatrix } from '../src/app/api/fileSystem/fileSystem.contract.marks';
 import {
   allowKeptLocks,
@@ -214,7 +215,7 @@ async function openProject(
       filePaths: [folder],
     });
   }, root);
-  await window.getByTestId('open-repo-button').first().click();
+  await openFolderButton(window).click();
   return settleOpening(window, expect);
 }
 
@@ -261,6 +262,22 @@ async function receipt(window: Page): Promise<SaveReceipt> {
     : dialogFailure(await failed.innerText());
 }
 
+/**
+ * Closes the app after a save. A refused one leaves text that is not saved, so
+ * the app asks first, and the author chooses Close without saving.
+ */
+async function closeWithoutSaving(app: ElectronApplication) {
+  // Electron answers this dialog itself. Playwright would otherwise answer it
+  // again after the native question has closed.
+  app.context().on('dialog', (dialog) => {
+    expect(dialog.type()).toBe('beforeunload');
+  });
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBoxSync = () => 1;
+  });
+  await app.close();
+}
+
 interface AppRun extends ContractRun {
   faults: StepLog['faults'];
   signal: string | null;
@@ -303,7 +320,7 @@ async function runScenario(
       await exited;
     } else {
       saved = await receipt(window);
-      await app.close();
+      await closeWithoutSaving(app);
     }
     const signal = await exited;
     const { steps, faults } = readStepLog(log);
