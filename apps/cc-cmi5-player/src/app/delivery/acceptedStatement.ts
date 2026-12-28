@@ -31,6 +31,6 @@ export function provesAcceptance(
   return (
     !!sentId &&
     Array.isArray(data) &&
-    data.some((id) => String(id).toLowerCase() === sentId)
+    data.some((id) => typeof id === 'string' && id.toLowerCase() === sentId)
   );
 }

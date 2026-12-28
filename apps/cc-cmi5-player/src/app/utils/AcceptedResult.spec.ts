@@ -11,6 +11,7 @@ import {
 import Cmi5 from '@xapi/cmi5';
 
 import { refreshLoggingConfig } from '../debug';
+import { saveLine } from '../delivery/SaveLine';
 import { installFakeClock } from '../delivery/testSupport/fakeClock';
 import {
   createFakeStore,
@@ -287,6 +288,17 @@ function startLearner(
         await clock.settle();
       };
     },
+    /** Answers every later save only after this time. */
+    slowSaves: (ms: number) => {
+      const send = globalThis.fetch;
+      globalThis.fetch = async (url, init) => {
+        const response = await send(url, init);
+        const isSave =
+          init?.method === 'POST' && String(url).includes('courseAUProgress');
+        if (isSave) await new Promise((resolve) => setTimeout(resolve, ms));
+        return response;
+      };
+    },
     /** Leaves the record as an older player does after a failed retake. */
     lowerRecord: (quizName: string) => {
       const slideGuid = pathOf(quizName);
@@ -536,6 +548,23 @@ describe.each(rulesWithPass)(
     });
   },
 );
+
+describe.each(allRules)('saves that take long, with the rule %s', (rule) => {
+  it.each([300, 1_000, 6_000])(
+    'are confirmed to the learner who finished: %d ms',
+    async (ms) => {
+      learner = startLearner(rule);
+      learner.slowSaves(ms);
+      await learner.finish({ intro: text, lake: Passed });
+      expect(learner.results()).toEqual(firstResults[rule]);
+      expect(learner.lms.storedProgress()).toMatchObject({
+        progress: { auProgress: 100 },
+      });
+      expect(learner.accepted()).toEqual(firstFacts[rule]);
+      expect(saveLine.getState()).toBe('saved');
+    },
+  );
+});
 
 describe('a pass that was accepted without a completion', () => {
   const lesson: Lesson = { intro: text, lake: Passed };
@@ -943,6 +972,14 @@ describe.each<[string, (verb: 'passed' | 'completed') => void]>([
   ['a page', (verb) => learner.lms.answerAll(verb, 200, page)],
   ['a promise to do it later', (verb) => learner.lms.answerAll(verb, 202, {})],
   ['another address', (verb) => learner.lms.redirectAll(verb)],
+  [
+    'a list with a list of its id',
+    (verb) => learner.lms.answerWithId(verb, (id) => [[id]]),
+  ],
+  [
+    'a list with an object that cannot be a text',
+    (verb) => learner.lms.answerAll(verb, 200, [{ toString: null }]),
+  ],
 ])('a result that is answered by %s', (_answer, answerBy) => {
   const lesson: Lesson = { intro: text, lake: Passed };
   const longer = { ...lesson, river: Passed };

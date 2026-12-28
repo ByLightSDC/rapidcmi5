@@ -10,6 +10,8 @@ interface Answer {
   status: number;
   /** A text is sent as it is, like a page. Everything else is sent as JSON. */
   body?: unknown;
+  /** Makes the body from the id of the statement that is answered. */
+  toBody?: (id: unknown) => unknown;
   /** Where the browser was sent to for this answer, if not to the asked address. */
   address?: string;
 }
@@ -134,7 +136,8 @@ export function createFakeStore() {
         return;
       }
       const answer = answers.get(verb) ?? answers.get(kind);
-      if (answer) handler.answer(answer);
+      const body = answer?.toBody?.(data?.id) ?? answer?.body;
+      if (answer) handler.answer({ ...answer, body });
       else handler.accept();
     });
   };
@@ -164,6 +167,10 @@ export function createFakeStore() {
       body?: unknown,
     ) => {
       answers.set(kind, { status, body });
+    },
+    /** Answers every later statement like this with 200, and stores nothing. */
+    answerWithId: (verb: StatementVerb, toBody: (id: unknown) => unknown) => {
+      answers.set(verb, { status: 200, toBody });
     },
     /**
      * Sends every later request of this kind on to another address, which only

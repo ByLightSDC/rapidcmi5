@@ -1035,7 +1035,9 @@ async function writeProgressDocument(
         ...accepted,
       },
     });
-    saveLine.trackSave(write, JSON.stringify({ ...progress, ...accepted }));
+    // The learner reads about completion and scores, so the accepted results do
+    // not make this save differ from an older one with the same progress.
+    saveLine.trackSave(write, JSON.stringify(progress));
     await write;
   } catch (error) {
     logger.error(

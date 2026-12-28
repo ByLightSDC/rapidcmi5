@@ -163,6 +163,14 @@ it.each<[string, Rule]>([
   ['an empty object', { first: () => ({ status: 200, text: '{}' }) }],
   ['an empty list', { first: () => ({ status: 200, text: '[]' }) }],
   ['another id', { first: () => ({ status: 200, text: list(otherId) }) }],
+  [
+    'a list with a list of the id',
+    { first: (id) => ({ status: 200, text: JSON.stringify([[id]]) }) },
+  ],
+  [
+    'a list with an object that cannot be a text',
+    { first: () => ({ status: 200, text: '[{"toString":null}]' }) },
+  ],
   ['no content with 200', { first: () => ({ status: 200 }) }],
   ['202', { first: () => ({ status: 202, text: '{}' }) }],
   ['202 with the id', { first: (id) => ({ status: 202, text: list(id) }) }],
