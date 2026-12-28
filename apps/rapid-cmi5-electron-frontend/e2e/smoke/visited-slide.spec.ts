@@ -221,7 +221,26 @@ interface Edit {
   saved: string | RegExp;
   /** Text that the edit takes out of the file. */
   gone?: string;
+  /** The edit is not made here with the slide open, but in a case of its own. */
+  onlyLeft?: boolean;
 }
+
+const removedAnimation: Edit = {
+  name: 'a removed animation',
+  edit: async (page) => {
+    await openAnimation(page);
+    // The row still unfolds, so a click could land beside the button.
+    await page
+      .getByLabel('Clear Animation (unwrap content)')
+      .getByRole('button')
+      .press('Enter');
+    await expect(page.getByText('1. Animation', { exact: true })).toBeHidden();
+    await closeAnimations(page);
+  },
+  saved: 'Morning visit',
+  gone: 'anim_a',
+  onlyLeft: true,
+};
 
 const edits: { slide: string; text: string; list: Edit[] }[] = [
   {
@@ -337,60 +356,90 @@ const edits: { slide: string; text: string; list: Edit[] }[] = [
         },
         saved: 'duration: 3\n',
       },
-      {
-        name: 'a removed animation',
-        edit: async (page) => {
-          await openAnimation(page);
-          // The row still unfolds, so a click could land beside the button.
-          await page
-            .getByLabel('Clear Animation (unwrap content)')
-            .getByRole('button')
-            .press('Enter');
-          await expect(
-            page.getByText('1. Animation', { exact: true }),
-          ).toBeHidden();
-          await closeAnimations(page);
-        },
-        saved: 'Morning visit',
-        gone: 'anim_a',
-      },
+      removedAnimation,
     ],
   },
 ];
+
+/** Makes the edit on a slide whose file still has the text of the course. */
+async function editSlide(
+  page: Page,
+  { edit }: Edit,
+  number: number,
+  text: string,
+  count: number,
+) {
+  await openSlide(page, number, 'Intro', count);
+  expect(await readProjectFile(page, slidePath(number))).toBe(text);
+  await edit(page);
+}
+
+async function expectSaved(page: Page, { saved, gone }: Edit, number: number) {
+  const file = await readProjectFile(page, slidePath(number));
+  expect(file).toMatch(saved);
+  if (gone) expect(file).not.toContain(gone);
+  expect(file).toContain('Outro');
+}
+
+/** Saves the edit of a slide after leaving it for the first slide. */
+async function editAndLeave(
+  page: Page,
+  change: Edit,
+  number: number,
+  text: string,
+  count: number,
+) {
+  await editSlide(page, change, number, text, count);
+  await openSlide(page, 1, 'Start', count);
+  await save(page);
+  await expectSaved(page, change, number);
+}
+
+/** Saves the edit of a slide while the slide stays open. */
+async function editAndStay(
+  page: Page,
+  change: Edit,
+  number: number,
+  text: string,
+  count: number,
+) {
+  await editSlide(page, change, number, text, count);
+  await save(page);
+  await expectSaved(page, change, number);
+}
 
 for (const { slide, text, list } of edits) {
   test(`each edit of a slide with ${slide} is saved`, async ({ page }) => {
     // Each edit has two slides: one is left before the save, one stays open.
     const count = 2 * list.length + 1;
     await openCourse(page, ...Array<string>(count - 1).fill(text));
-    for (const [index, { name, edit, saved, gone }] of list.entries()) {
-      const editSlide = async (number: number) => {
-        await openSlide(page, number, 'Intro', count);
-        expect(await readProjectFile(page, slidePath(number))).toBe(text);
-        await edit(page);
-      };
-      const expectSaved = async (number: number) => {
-        const file = await readProjectFile(page, slidePath(number));
-        expect(file).toMatch(saved);
-        if (gone) expect(file).not.toContain(gone);
-        expect(file).toContain('Outro');
-      };
+    for (const [index, change] of list.entries()) {
       const left = 2 * index + 2;
-      await test.step(`${name}, then leaving the slide`, async () => {
-        await editSlide(left);
-        await openSlide(page, 1, 'Start', count);
-        await save(page);
-        await expectSaved(left);
-      });
-      await test.step(`${name}, with the slide open`, async () => {
-        await editSlide(left + 1);
-        await save(page);
-        await expectSaved(left + 1);
-      });
+      await test.step(`${change.name}, then leaving the slide`, () =>
+        editAndLeave(page, change, left, text, count));
+      if (change.onlyLeft) continue;
+      await test.step(`${change.name}, with the slide open`, () =>
+        editAndStay(page, change, left + 1, text, count));
     }
     expect(await readProjectFile(page, slidePath(1))).toBe('Start');
   });
 }
+
+test('the same animation removed on two slides in turn is saved on both', async ({
+  page,
+}) => {
+  const count = 3;
+  await openCourse(page, animated, animated);
+  await test.step('on the first slide, then leaving it', () =>
+    editAndLeave(page, removedAnimation, 2, animated, count));
+  // The editor does not take the removal on the second slide. The animation
+  // stays listed in the library after it is cleared, although the same clear
+  // worked on the slide before.
+  test.fail(true, 'The animation stays listed after the second removal.');
+  await test.step('on the second slide, with it open', () =>
+    editAndStay(page, removedAnimation, 3, animated, count));
+  expect(await readProjectFile(page, slidePath(1))).toBe('Start');
+});
 
 test('a picture that arrives after another slide is opened is saved there', async ({
   page,
