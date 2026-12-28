@@ -153,9 +153,9 @@ describe.each([
     add: 'Add Step',
   },
 ])('$name dialog', ({ name, section, Editor, edit, add }) => {
-  function editBlock(body: string) {
+  function editBlock(body: string, attributes = '{style="color: red"}') {
     const mdastNode = openBlock(
-      `::::${name}{style="color: red"}\n:::${section}{title="Original"}\n${body}\n:::\n::::`,
+      `::::${name}${attributes}\n:::${section}{title="Original"}\n${body}\n:::\n::::`,
     );
     const slide = { block: mdastNode, revisions: 0 };
     const saveRequests: unknown[] = [];
@@ -220,6 +220,20 @@ describe.each([
     });
     expect(saved).toContain(body);
     expect(saveBlock(reopened)).toBe(saved);
+  });
+
+  it.each([
+    '{#plan .wide.tall contentWidth="medium" note="a & b" style="color: red" marked}',
+    '{color="blue"}',
+    '',
+  ])('keeps the attributes %s of the block', (attributes) => {
+    const { slide } = editBlock('Original body', attributes);
+    const opening = `::::${name}${attributes}`;
+    expect(saveBlock(slide.block).split('\n')[0]).toBe(opening);
+    fireEvent.click(screen.getByText('Apply'));
+    const saved = saveBlock(slide.block);
+    expect(saved.split('\n')[0]).toBe(opening);
+    expect(saved).toContain('title="Renamed"');
   });
 
   it('asks a surrounding container to save after the block is replaced', () => {
