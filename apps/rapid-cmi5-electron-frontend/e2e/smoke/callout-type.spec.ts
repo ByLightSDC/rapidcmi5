@@ -256,23 +256,55 @@ for (const [name, start, end] of [
   // In these two the slide has steps of its own, which Undo takes back first.
   if (name === 'a layout box' || name === 'another callout') continue;
 
-  test(`one Undo right after the choice takes back the type in ${name}`, async ({
+  // One press of the button does not reach the choice here, while Ctrl+Z does.
+  test(`text typed after the Undo button is saved with the new type in ${name}`, async ({
     page,
   }) => {
-    const slide = (type: string) =>
-      slideWith([start, callout(type), end].join('\n'));
+    const slide = (type: string, body?: string) =>
+      slideWith([start, callout(type, undefined, body), end].join('\n'));
     await openSlide(page, slide('tip'));
     if (name === 'an accordion') await button(page, 'Visit').click();
+    await append(page, 'Outro', ' now');
     await choose(page, 'Tip', 'Danger');
     await button(page, 'Undo').click();
-    await expect(typeButton(page, 'Tip')).toBeVisible();
-    // A visit to a field writes the type that the block shows.
-    await editor(page).getByText('Deep', { exact: true }).click();
-    await append(page, 'Outro', ' now');
-    await expect(typeButton(page, 'Tip')).toBeVisible();
-    expect(await saved(page)).toBe(slide('tip').replace('Outro', 'Outro now'));
+    await append(page, 'Deep', ' shore');
+    await expect(typeButton(page, 'Danger')).toBeVisible();
+    expect(await saved(page)).toBe(
+      slide('danger', 'Deep shore').replace('Outro', 'Outro now'),
+    );
   });
 }
+
+test('a table goes below the paragraph of the cursor after a choice in a tab', async ({
+  page,
+}) => {
+  const slide = (type: string, last: string) =>
+    slideWith(
+      [
+        ':::::tabs\n::::tabContent{title="Visit"}',
+        callout(type),
+        '::::\n:::::',
+      ].join('\n'),
+    ).replace('Outro', last);
+  await openSlide(page, slide('tip', 'Outro'));
+  await append(page, 'Outro', ' now');
+  await choose(page, 'Tip', 'Danger');
+  // The cursor is already here, so the browser reports no new selection.
+  const last = editor(page).getByText('Outro now', { exact: true });
+  const end = await last.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const { right } = range.getBoundingClientRect();
+    const box = element.getBoundingClientRect();
+    return { x: right - box.left - 1, y: box.height / 2 };
+  });
+  await last.click({ position: end });
+  await button(page, 'Insert Table').click();
+  await expect(editor(page).getByRole('table')).toBeVisible();
+  const [above, ...tables] = (await saved(page))?.split('<table') ?? [];
+  expect(above).toBe(`${slide('danger', 'Outro now')}\n\n`);
+  expect(tables).toHaveLength(1);
+});
 
 test('the source editor shows the new type and keeps it', async ({ page }) => {
   await openSlide(page, slideWith(callout('tip')));

@@ -17,7 +17,6 @@ jest.mock('@mdxeditor/editor', () => ({
   Cell: jest.fn(),
   useCellValues: () => [mockCells.isPlayback, mockCells.readOnly, null],
   useMdastNodeUpdater: jest.fn(),
-  useRealm: jest.fn(),
 }));
 
 setUpEditor({ plugins: ['directives', 'thematicBreak', 'codeBlock'] });

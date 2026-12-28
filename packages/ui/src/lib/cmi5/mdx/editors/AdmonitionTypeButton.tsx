@@ -1,12 +1,10 @@
 import {
   $isDirectiveNode,
-  activeEditor$,
   DirectiveEditorProps,
   readOnly$,
   rootEditor$,
   useCellValues,
   useMdastNodeUpdater,
-  useRealm,
 } from '@mdxeditor/editor';
 import {
   IconButton,
@@ -16,7 +14,7 @@ import {
   MenuItem,
   Tooltip,
 } from '@mui/material';
-import { $getNodeByKey, CAN_UNDO_COMMAND, HISTORY_MERGE_TAG } from 'lexical';
+import { $getNodeByKey, HISTORY_MERGE_TAG } from 'lexical';
 import { useEffect, useRef, useState } from 'react';
 import {
   admonitionLabels,
@@ -43,7 +41,6 @@ export function AdmonitionTypeButton({
     rootEditor$,
   );
   const updateMdastNode = useMdastNodeUpdater();
-  const realm = useRealm();
 
   const hidden = isPlayback || readOnly;
 
@@ -92,12 +89,6 @@ export function AdmonitionTypeButton({
     });
     if (!stored) return;
     updateMdastNode({ ...stored, name: type });
-    // The toolbar sends Undo to the active editor. In another block the step is
-    // in the history of the editor that holds the callout.
-    if (parentEditor !== rootEditor) {
-      realm.getValue(activeEditor$)?.dispatchCommand(CAN_UNDO_COMMAND, true);
-      realm.pub(activeEditor$, parentEditor);
-    }
   };
 
   return (
