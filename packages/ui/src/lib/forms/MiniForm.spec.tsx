@@ -310,6 +310,22 @@ describe('MiniForm autosave', () => {
     expect(screen.getByText('Saved')).toBeTruthy();
   });
 
+  it('counts an unsaved edit only while its form is open', async () => {
+    const drafts = renderHook(() => useHasFieldDrafts(editor));
+    const first = renderForm(doAction, true, dataCache, undefined, 'quiz');
+    await settle();
+    await change('title', 'New title');
+    expect(drafts.result.current).toBe(true);
+    first.unmount();
+    expect(drafts.result.current).toBe(false);
+
+    renderForm(doAction, true, dataCache, undefined, 'quiz');
+    await settle();
+    expect(drafts.result.current).toBe(false);
+    await change('title', 'Next title');
+    expect(drafts.result.current).toBe(true);
+  });
+
   it('captures every autosaved form of the slide without focus and nothing else', async () => {
     const other = jest.fn();
     const manual = jest.fn();

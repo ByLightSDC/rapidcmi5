@@ -91,7 +91,7 @@ class FieldScope extends Map<string, FieldAttachment> {
     return () => this.listeners.delete(listener);
   };
 
-  hasDrafts = () => [...this.values()].some((field) => field.hasDraft);
+  hasOpenDrafts = () => [...this.values()].some((field) => field.hasOpenDraft);
 
   changed() {
     this.listeners.forEach((listener) => listener());
@@ -121,8 +121,13 @@ export class FieldAttachment {
     private readonly scope: FieldScope,
   ) {}
 
-  get hasDraft() {
-    return this.draft !== undefined;
+  /** Whether the form or nested editor that holds the draft is still open. */
+  get hasOpenDraft() {
+    return (
+      this.draft !== undefined &&
+      this.owner !== undefined &&
+      this.connections.has(this.owner)
+    );
   }
 
   /** Returns the draft unless the parent editor already holds it. */
@@ -138,11 +143,11 @@ export class FieldAttachment {
         this.revision += 1;
         this.stalled = false;
         this.saved = false;
-        const firstEdit = !this.draft;
+        const wasOpen = this.hasOpenDraft;
         this.draft = { key: this.key, values };
         this.owner = connection;
         this.scope.set(this.key, this);
-        if (firstEdit) this.scope.changed();
+        if (!wasOpen) this.scope.changed();
       },
       clean: () => {
         // A save that ends after a capture gave up must not count as
@@ -152,8 +157,10 @@ export class FieldAttachment {
         this.confirmSaved();
       },
       disconnect: () => {
+        const wasOpen = this.hasOpenDraft;
         this.connections.delete(connection);
         this.release();
+        if (wasOpen && !this.hasOpenDraft) this.scope.changed();
       },
     };
     this.connections.set(connection, settle);
@@ -330,10 +337,13 @@ export function useFieldVerifier(verifier: FieldVerifier): void {
   useVerifier(useContext(FieldCaptureContext), verifier);
 }
 
-/** Tracks edits that have not reached the slide yet. */
+/**
+ * Tracks edits in open fields that have not reached the slide yet. The author
+ * can no longer see or save the draft of a field that has closed.
+ */
 export function useHasFieldDrafts(editor: object) {
   const scope = scopeOf(editor);
-  return useSyncExternalStore(scope.subscribe, scope.hasDrafts);
+  return useSyncExternalStore(scope.subscribe, scope.hasOpenDrafts);
 }
 
 /** Returns the raw values of every field under the editor that it may not hold. */
