@@ -121,9 +121,10 @@ export class TestFolder {
     const name = parts.pop() ?? '';
     let folder = this.root;
     for (const part of parts) {
-      const next = folder.get(part) ?? new Map();
+      const key = this.key(folder, part);
+      const next = folder.get(key) ?? new Map();
       if (!(next instanceof Map)) throw otherKind();
-      folder.set(part, next);
+      folder.set(key, next);
       folder = next;
     }
     folder.set(this.key(folder, name), {
