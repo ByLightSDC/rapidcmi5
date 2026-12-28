@@ -50,7 +50,7 @@ describe('useCTFCache', () => {
     );
   });
 
-  it('ignores cache state belonging to another slide or invalid question', async () => {
+  it('keeps answers of another slide or question stored without showing them', async () => {
     const options = baseOptions();
     options.getActivityCache.mockResolvedValue({
       ...cachedState,
@@ -58,10 +58,12 @@ describe('useCTFCache', () => {
       currentQuestion: 8,
     });
 
-    renderHook(() => useCTFCache(options));
+    const { result, unmount } = renderHook(() => useCTFCache(options));
 
-    await waitFor(() => expect(options.setActivityCache).toHaveBeenCalled());
+    await waitFor(() => expect(result.current.keepsStored).toBe(true));
+    unmount();
     expect(options.hydrate).not.toHaveBeenCalled();
+    expect(options.setActivityCache).not.toHaveBeenCalled();
   });
 
   it('persists the complete state after hydration and on question changes', async () => {
@@ -134,13 +136,56 @@ describe('useCTFCache', () => {
     await waitFor(() => expect(options.setActivityCache).toHaveBeenCalled());
   });
 
-  it('logs cache load failures and then enables saving', async () => {
+  it('logs cache load failures and enables saving once the learner answers', async () => {
     const options = baseOptions();
     options.getActivityCache.mockRejectedValue(new Error('offline'));
 
-    renderHook(() => useCTFCache(options));
+    const { rerender, result, unmount } = renderHook(
+      ({ answers }) => useCTFCache({ ...options, answers }),
+      { initialProps: { answers: options.answers } },
+    );
 
     await waitFor(() => expect(debugLogError).toHaveBeenCalled());
-    expect(options.setActivityCache).toHaveBeenCalled();
+    expect(result.current.keepsStored).toBe(true);
+    expect(options.setActivityCache).not.toHaveBeenCalled();
+
+    const answers = { 0: 'flag' };
+    rerender({ answers });
+    expect(result.current.keepsStored).toBe(false);
+    unmount();
+    expect(options.setActivityCache).toHaveBeenCalledTimes(1);
+    expect(options.setActivityCache).toHaveBeenCalledWith(
+      RC5ActivityTypeEnum.ctf,
+      expect.objectContaining({ answers }),
+    );
+  });
+
+  it('protects each slide on its own when the activity stays on the page', async () => {
+    const options = baseOptions();
+    options.getActivityCache.mockRejectedValue(new Error('offline'));
+    const { rerender, result, unmount } = renderHook(
+      ({ activeTab, answers }) =>
+        useCTFCache({ ...options, activeTab, answers }),
+      { initialProps: { activeTab: 2, answers: options.answers } },
+    );
+    await waitFor(() => expect(result.current.keepsStored).toBe(true));
+    const answers = { 0: 'flag' };
+    rerender({ activeTab: 2, answers });
+    expect(result.current.keepsStored).toBe(false);
+
+    rerender({ activeTab: 3, answers });
+    await waitFor(() => expect(result.current.keepsStored).toBe(true));
+
+    options.getActivityCache.mockResolvedValueOnce(null);
+    rerender({ activeTab: 4, answers });
+    await waitFor(() => expect(options.setActivityCache).toHaveBeenCalled());
+    options.setActivityCache.mockClear();
+    rerender({ activeTab: 3, answers });
+    await waitFor(() => expect(result.current.keepsStored).toBe(true));
+    expect(
+      options.getActivityCache.mock.calls.map(([, state]) => state.slideNumber),
+    ).toEqual([2, 3, 4, 3]);
+    unmount();
+    expect(options.setActivityCache).not.toHaveBeenCalled();
   });
 });

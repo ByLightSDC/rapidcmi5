@@ -3,6 +3,7 @@ import { fromMarkdown } from 'mdast-util-from-markdown';
 import { directive } from 'micromark-extension-directive';
 import { EXIT, SKIP, visit } from 'unist-util-visit';
 import { httpStatus } from './httpStatus';
+import { isMissingDocument } from './isMissingDocument';
 import {
   CourseAU,
   getValidDirectiveMap,
@@ -1206,18 +1207,6 @@ function moveToLessonFolder(
       activityStatus: Object.fromEntries(activities),
     },
   };
-}
-
-/**
- * Status 404 means that the document does not exist, unless the answer is about
- * the session. The Moodle plugin sends the same status for a session that it
- * cannot find, and that says nothing about the document.
- */
-function isMissingDocument(error: unknown): boolean {
-  if (httpStatus(error) !== 404) return false;
-  const body = (error as { response?: { data?: unknown } }).response?.data;
-  const text = typeof body === 'string' ? body : (JSON.stringify(body) ?? '');
-  return !/session not found/i.test(text);
 }
 
 /**

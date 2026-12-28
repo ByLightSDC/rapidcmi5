@@ -25,6 +25,7 @@ import {
 import { debugLog } from '../../utility/logger';
 import QuizReview from './QuizReview';
 import QuestionNav from './QuestionNav';
+import { SavedAnswersNotice } from '../SavedAnswersNotice';
 import { usePersistQuizProgress } from './hooks/usePersistQuiz';
 import { understoodAnswers, useHydrateQuiz } from './hooks/useHydrateQuiz';
 import {
@@ -109,12 +110,16 @@ export function AuQuiz({
   }, [isTestMode, isAuthenticated]);
 
   const [isLoading, setIsLoading] = useState(true);
+  const [keepsStored, setKeepsStored] = useState(false);
 
   // This cache autoloads the quiz with previous entries
   // Data is stored between window closes through LRS state
   // The cache is also stored in redux to allow for lower latency by skipping network calls
 
   const readyToPersist = useRef(false);
+  // The slide on which the learner has answered. An answer counts from the moment the
+  // quiz is drawn, which can be before it is connected.
+  const answeredOn = useRef<number | undefined>(undefined);
   // A number that is empty or only half typed stays on the page, and is stored as
   // not answered.
   const answersToStore = useMemo(
@@ -139,7 +144,9 @@ export function AuQuiz({
     setAllAnswers,
     setCurrentQuestion,
     readyToPersist,
+    answeredOn,
     setIsLoading,
+    setKeepsStored,
     questions: content.questions,
   });
 
@@ -225,6 +232,7 @@ export function AuQuiz({
 
   const handleReset = () => {
     debugLog('[Quiz] reset');
+    answeredOn.current = undefined;
     setCurrentQuestion(0);
     setIsSubmitted(false);
     setShowScore(false);
@@ -237,6 +245,7 @@ export function AuQuiz({
   /** The learner empties the quiz, which replaces what is stored. */
   const startAgain = () => {
     readyToPersist.current = true;
+    setKeepsStored(false);
     handleReset();
   };
 
@@ -249,6 +258,8 @@ export function AuQuiz({
     // From here on the answers on the page replace the stored ones, also when those
     // could not be read or shown. Before the quiz is connected nothing was read yet.
     readyToPersist.current = Boolean(getActivityCache);
+    answeredOn.current = activeTab;
+    setKeepsStored(false);
 
     if (qtype === QuestionResponse.SelectAll) {
       const answerIndex = answer as number;
@@ -345,6 +356,7 @@ export function AuQuiz({
         )}
         {!isLoading && activeQuestion && (
           <>
+            {keepsStored && <SavedAnswersNotice />}
             {showQuestion && (
               <>
                 <AuQuizQuestion

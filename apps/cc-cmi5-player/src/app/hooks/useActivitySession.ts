@@ -33,19 +33,26 @@ export const useActivitySession = (isTestMode: boolean) => {
 
   const handleGetCTFProgress = async (state: CTFStateKey) => {
     const cacheKey = `${state.slideNumber}/${state.ctfId}`;
-    const cachedResult = (store.getState() as RootState).activitySession
-      .ctfCache[cacheKey];
+    const getCached = () =>
+      (store.getState() as RootState).activitySession.ctfCache[cacheKey];
 
+    const cachedResult = getCached();
     if (cachedResult) return cachedResult;
 
     try {
-      const response = await getCTFProgress(state);
-      dispatch(setEntireCTFState({ key: cacheKey, value: response }));
+      const response = await getCTFProgress(state, { rejectFailure: true });
+      // A slow read can end after the learner has opened the slide again and
+      // answered. Those answers are newer.
+      if (!getCached()) {
+        dispatch(setEntireCTFState({ key: cacheKey, value: response }));
+      }
       return response;
     } catch (error) {
       debugLogError('Could not get CTF progress', {
         status: httpStatus(error),
       });
+      // A test launch stores nothing, so it always begins without answers.
+      if (!isTestMode) throw error;
       return null;
     }
   };
