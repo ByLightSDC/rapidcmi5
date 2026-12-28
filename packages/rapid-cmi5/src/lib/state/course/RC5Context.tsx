@@ -635,8 +635,8 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     // The rendered course can be older than the last save, which can have
     // given the course its id.
     const { courseData } = store.getState().courseBuilder;
-    // A learning platform knows a course by its id, so an id is never changed.
-    // A course without one cannot have been published.
+    // A learning platform can take a course with another id for a new course,
+    // so an id is never changed. Only an empty one is replaced.
     return await syncCurrentCourseWithGit(
       courseData.courseId.trim()
         ? courseData
