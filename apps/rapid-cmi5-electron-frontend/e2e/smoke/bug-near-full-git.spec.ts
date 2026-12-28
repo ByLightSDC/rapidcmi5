@@ -1,12 +1,13 @@
 import { expect, Page, test } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { build } from 'esbuild';
+import { openTutorial } from '../screens';
 
 const slide = 'sandbox/intro/slide-1.md';
 
 async function retryCommit(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Launch Sandbox' }).click();
+  await openTutorial(page);
   const save = page.getByRole('button', { name: 'Save Files', exact: true });
   await expect(save).toBeVisible({ timeout: 30_000 });
 

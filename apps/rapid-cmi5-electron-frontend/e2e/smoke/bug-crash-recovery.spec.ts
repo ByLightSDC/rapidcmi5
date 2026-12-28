@@ -1,4 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
+import { openRecent, showTool, startNewProject } from '../screens';
 
 const saved = 'Saved itinerary';
 const draft = 'Revised itinerary';
@@ -59,7 +60,7 @@ async function createProject(page: Page) {
   });
   await page.goto('/');
   const dialog = page.getByRole('dialog');
-  await page.getByTestId('create-repo-button').click();
+  await startNewProject(page);
   await page.getByTestId('field-repoDirName').fill('visits');
   await page.getByTestId('field-repoBranch').fill('main');
   await dialog.getByTestId('view-expand').click();
@@ -77,10 +78,7 @@ async function createProject(page: Page) {
 
 async function reopen(page: Page) {
   await page.reload();
-  await page
-    .getByTestId('recent-projects-card')
-    .getByRole('button', { name: /^visits/ })
-    .click();
+  await openRecent(page, 'visits');
   await expect(button(page, 'Save Files')).toBeVisible({ timeout: 30_000 });
 }
 
@@ -184,7 +182,7 @@ async function loseDraft(page: Page) {
   await page.clock.fastForward(1_500);
   await expect(button(page, 'Save Files')).toBeEnabled();
   await failMount(page);
-  await button(page, 'select-files').click();
+  await showTool(page, 'files');
   await expect(page.getByRole('dialog')).toContainText(crashText);
   return original;
 }
@@ -195,7 +193,7 @@ test('saving after a failed mount preserves the last good slide on disk', async 
   const original = await loseDraft(page);
   await button(page, 'Ok').click();
   await expect(page.getByRole('dialog')).toBeHidden();
-  await button(page, 'select-files').click();
+  await showTool(page, 'files');
   // The save dialog has a known gap just after its option timer fires, where a click uses the old choice.
   // The paused clock keeps that timer from firing, so leaving the checkbox passes the new choice on.
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
@@ -203,7 +201,7 @@ test('saving after a failed mount preserves the last good slide on disk', async 
   await button(page, 'Save').click();
   await page.clock.resume();
   await expect(page.getByRole('dialog')).toBeHidden();
-  await button(page, 'select-design').click();
+  await showTool(page, 'design');
   await expect(editor(page)).toContainText(saved);
   await reopen(page);
   expect(await readOrReplaceSlideFile(page, 2)).toBe(original);
@@ -273,10 +271,10 @@ test('a saved slide can be left after a failed mount without a warning', async (
 }) => {
   await twoSlides(page);
   await failMount(page);
-  await button(page, 'select-files').click();
+  await showTool(page, 'files');
   await expect(page.getByText(failed)).toBeHidden();
   await expect(page.getByRole('dialog')).toBeHidden();
-  await button(page, 'select-design').click();
+  await showTool(page, 'design');
   await expect(editor(page)).toContainText(saved);
 });
 

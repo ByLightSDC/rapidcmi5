@@ -1,4 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
+import { openRecent, showTool, startNewProject } from '../screens';
 
 // The folder of the author stands in the private file system of the browser. It
 // gives real directory handles without the folder dialog of the system, which a
@@ -50,7 +51,7 @@ async function createFirstCourse(page: Page) {
   const dialog = page.getByRole('dialog');
 
   await test.step('create a project, which has no course yet', async () => {
-    await page.getByTestId('create-repo-button').click();
+    await startNewProject(page);
     await page.getByTestId('field-repoDirName').fill(projectName);
     await page.getByTestId('field-repoBranch').fill('main');
     await dialog.getByTestId('view-expand').click();
@@ -102,10 +103,7 @@ test('the first course of a new local project is saved to its folder', async ({
 
   await test.step('reload and find the text in the reopened project', async () => {
     await page.reload();
-    await page
-      .getByTestId('recent-projects-card')
-      .getByRole('button', { name: new RegExp(`^${projectName}`) })
-      .click();
+    await openRecent(page, projectName);
     await expect(slideEditor(page)).toContainText('Text of the second save');
   });
 });
@@ -129,7 +127,7 @@ test('opening Git right after an edit of the first course asks to save it', asyn
   // Nothing else has marked the course, so only the edit can ask for the save.
   await expect(saveButton(page)).toBeDisabled();
 
-  await page.getByRole('button', { name: 'select-git' }).click();
+  await showTool(page, 'git');
   await expect(
     dialog.getByRole('heading', { name: 'Save Changes First?' }),
   ).toBeVisible();
@@ -139,12 +137,12 @@ test('opening Git right after an edit of the first course asks to save it', asyn
   await expect(page.getByTestId('git-editor')).toBeVisible();
   expect(await slideOnDisk(page)).toContain(text);
 
-  await page.getByRole('button', { name: 'select-design' }).click();
+  await showTool(page, 'design');
   await expect(slideEditor(page)).toContainText(text);
   // A late mark would appear within this time.
   await page.clock.runFor(1_500);
   await expect(saveButton(page)).toBeDisabled();
-  await page.getByRole('button', { name: 'select-git' }).click();
+  await showTool(page, 'git');
   await expect(page.getByTestId('git-editor')).toBeVisible();
   await expect(dialog).toBeHidden();
 });
