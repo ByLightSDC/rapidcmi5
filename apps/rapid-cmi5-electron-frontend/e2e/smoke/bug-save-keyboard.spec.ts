@@ -1,6 +1,7 @@
 import { expect, Locator, Page, test } from '@playwright/test';
 import { inflateSync } from 'node:zlib';
 import { readProjectFile, submitCourse } from './support/project';
+import { startNewProject } from '../screens';
 
 type SaveOption = 'shouldAutoCommit' | 'shouldAutoPush';
 
@@ -92,7 +93,7 @@ async function openSaveDialog(page: Page, withRemote: boolean) {
   await page.clock.install();
   await page.goto('/');
   const dialog = page.getByRole('dialog');
-  await page.getByTestId('create-repo-button').click();
+  await startNewProject(page);
   await page.getByTestId('field-repoDirName').fill('local-project');
   await page.getByTestId('field-repoBranch').fill('main');
   await dialog.getByTestId('view-expand').click();

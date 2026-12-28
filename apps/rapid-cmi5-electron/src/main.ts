@@ -50,7 +50,8 @@ import {
   type StartOptions,
 } from './app/api/claude/cli';
 import { startCodexSession } from './app/api/codex/cli';
-import { startMcp } from './app/api/mcp/main';
+import { createProjectsFolder } from './app/api/codex/projectsFolder';
+import { createToolService, type ToolAccess } from './app/api/mcp/toolService';
 import { takeInstanceLock } from './app/instanceLock';
 import { handleOwned } from './app/rendererOwner';
 import type { Incoming } from '@rapid-cmi5/react-editor/pull-rules';
@@ -146,86 +147,31 @@ detail; don't surface them to the user.
   healthcare), tag content with KSAT codes when known.
 `;
 
-function toTomlString(value: string): string {
-  return JSON.stringify(value);
-}
-
-function upsertCodexMcpConfig(config: string, url: string): string {
-  const rapidCmi5Block = `[mcp_servers.rapidcmi5]\nurl = ${toTomlString(url)}\n`;
-  const blockPattern =
-    /(^|\n)\[mcp_servers\.rapidcmi5\]\n(?:[^\n]*\n)*(?=\n?\[|\s*$)/m;
-
-  if (blockPattern.test(config)) {
-    return `${config.replace(blockPattern, `$1${rapidCmi5Block}`).trimEnd()}\n`;
-  }
-
-  const prefix = config.trimEnd();
-  return `${prefix ? `${prefix}\n\n` : ''}${rapidCmi5Block}`;
-}
-
-async function startMcpServer(): Promise<void> {
-  const base = getLocalFsBase();
-  await fs.promises.mkdir(base, { recursive: true });
-
-  const { url } = await startMcp({
-    rootDir: base,
-    getMainWindow: () => App.mainWindow ?? null,
-  });
-
-  const mcpJson = {
-    mcpServers: {
-      rapidcmi5: {
-        type: 'http',
-        url,
-      },
-    },
-  };
-  await fs.promises.writeFile(
-    path.join(base, '.mcp.json'),
-    JSON.stringify(mcpJson, null, 2) + '\n',
-    'utf-8',
-  );
-  await fs.promises.writeFile(
-    path.join(base, 'AGENTS.md'),
-    rapidCmi5AgentInstructions,
-    'utf-8',
-  );
-  await fs.promises.writeFile(
-    path.join(base, 'CLAUDE.md'),
-    rapidCmi5AgentInstructions,
-    'utf-8',
-  );
-
-  const codexDir = path.join(base, '.codex');
-  const codexConfigPath = path.join(codexDir, 'config.toml');
-  await fs.promises.mkdir(codexDir, { recursive: true });
-
-  let existingCodexConfig = '';
-  try {
-    existingCodexConfig = await fs.promises.readFile(codexConfigPath, 'utf-8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-      throw error;
+let codexParts:
+  | {
+      tools: ReturnType<typeof createToolService>;
+      folder: ReturnType<typeof createProjectsFolder>;
     }
-  }
+  | undefined;
 
-  await fs.promises.writeFile(
-    codexConfigPath,
-    upsertCodexMcpConfig(existingCodexConfig, url),
-    'utf-8',
-  );
-}
-
-let mcpServerReady: Promise<void> | null = null;
-
-function ensureMcpServer(): Promise<void> {
-  if (!mcpServerReady) {
-    mcpServerReady = startMcpServer().catch((error) => {
-      mcpServerReady = null;
-      throw error;
-    });
-  }
-  return mcpServerReady;
+/**
+ * Prepares what Codex starts with, or waits until that is done. It fails when
+ * the folder of the projects is not available.
+ */
+async function prepareCodex(): Promise<ToolAccess> {
+  const rootDir = getLocalFsBase();
+  codexParts ??= {
+    tools: createToolService({
+      rootDir,
+      getMainWindow: () => App.mainWindow ?? null,
+    }),
+    folder: createProjectsFolder(rootDir, rapidCmi5AgentInstructions),
+  };
+  const [access] = await Promise.all([
+    codexParts.tools.access(),
+    codexParts.folder(),
+  ]);
+  return access;
 }
 
 const builder = new cmi5Builder();
@@ -1024,12 +970,22 @@ ipcMain.handle('claude:stop', (_e, sessionId: string) => {
 });
 
 // Codex CLI Handlers
-ipcMain.handle('codex:start', async (e, opts: StartOptions = {}) => {
-  await ensureMcpServer();
-  return startCodexSession(e.sender, {
-    ...opts,
-    cwd: opts.cwd ?? getLocalFsBase(),
-  });
+// The page chooses only the size, because Codex gets a password.
+ipcMain.handle('codex:start', async (e, { cols, rows }: StartOptions = {}) => {
+  const access = await prepareCodex();
+  if (e.sender.isDestroyed())
+    throw new Error('The window was closed before Codex started.');
+  const size = { cols, rows, cwd: getLocalFsBase() };
+  if (access.tools === 'ready')
+    return {
+      ...startCodexSession(e.sender, size, access),
+      tools: access.tools,
+    };
+  return {
+    ...startCodexSession(e.sender, size),
+    tools: access.tools,
+    problem: access.problem,
+  };
 });
 
 ipcMain.handle('codex:input', (_e, sessionId: string, data: string) => {
@@ -1094,9 +1050,7 @@ export default class Main {
   static bootstrapServices() {
     applyCustomCerts();
     app.whenReady().then(() => {
-      ensureMcpServer().catch((e) =>
-        console.error('Failed to start MCP server:', e),
-      );
+      prepareCodex().catch((e) => console.error('Could not prepare Codex:', e));
     });
   }
 

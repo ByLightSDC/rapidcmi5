@@ -292,9 +292,9 @@ async function createProject(withRemote: boolean) {
 }
 
 // The author types in the slide and opens the save dialog from the toolbar.
-async function openSaveDialog() {
+async function openSaveDialog(text = draft) {
   act(() => {
-    expect(lessons.saveMarkdownToCurrentSlide(draft)).toBe(true);
+    expect(lessons.saveMarkdownToCurrentSlide(text)).toBe(true);
     store.dispatch(updateDirtyDisplay({ reason: 'edit' }));
   });
   const button = await screen.findByRole('button', { name: 'Save Files' });
@@ -393,6 +393,72 @@ afterEach(() => {
 
 describe('without a remote', () => {
   beforeEach(() => createProject(false));
+
+  it('uses the slide list when the edit arrives after the dialog opens', async () => {
+    const dialog = await openSaveDialog(original);
+    const field = within(dialog).getByRole('textbox', {
+      name: 'Commit Message',
+    });
+    expect(field).toHaveProperty('value', '');
+    act(() => {
+      expect(lessons.saveMarkdownToCurrentSlide(draft)).toBe(true);
+    });
+    const message = `File: ${slide}, Operation: Edit`;
+    await waitFor(() => expect(field).toHaveProperty('value', message));
+    await click(within(dialog).getByRole('button', { name: 'Save' }));
+    await outcome();
+    expect(await subject()).toBe(message);
+    expect(await committed()).toBe(draft);
+  });
+
+  it('commits staged work when there are no slide edits to list', async () => {
+    const path = 'notes.md';
+    disk.writeFileSync(`${dir}/${path}`, 'Course notes');
+    await git.add({ fs: disk, dir, gitdir, filepath: path });
+    const dialog = await openSaveDialog(original);
+    await click(within(dialog).getByRole('button', { name: 'Save' }));
+    await outcome();
+    expect(await subject()).toBe('Save course');
+    expect(await fileAt(disk, gitdir, await head(), path)).toBe('Course notes');
+  });
+
+  it('uses the message the author typed when there are no slide edits to list', async () => {
+    const dialog = await openSaveDialog(original);
+    const field = within(dialog).getByRole('textbox', {
+      name: 'Commit Message',
+    });
+    const value = 'Save for review';
+    await saveAfter(
+      dialog,
+      () => userEvent(() => fireEvent.change(field, { target: { value } })),
+      100,
+    );
+    await outcome();
+    expect(await subject()).toBe(value);
+  });
+
+  it('keeps the dialog open when the author clears the slide list', async () => {
+    const before = await head();
+    const dialog = await openSaveDialog();
+    const field = within(dialog).getByRole('textbox', {
+      name: 'Commit Message',
+    });
+    expect(field).toHaveProperty('value', `File: ${slide}, Operation: Edit`);
+    await saveAfter(
+      dialog,
+      () => userEvent(() => fireEvent.change(field, { target: { value: '' } })),
+      100,
+    );
+    const missing = /requires a "message" parameter/;
+    await within(dialog).findByText(missing);
+    expect(await head()).toBe(before);
+
+    await click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(within(dialog).queryByText(missing)).toBeNull();
+    await click(within(dialog).getByRole('button', { name: 'Save' }));
+    await within(dialog).findByText(missing);
+    expect(await head()).toBe(before);
+  });
 
   it.each([99, 100])(
     'saves without a commit when Commit Changes is cleared %i ms before Save',
