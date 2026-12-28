@@ -1,10 +1,11 @@
 import { test, expect } from '@playwright/test';
+import { openTutorial } from '../screens';
 
 test('Backspace in an empty block title keeps the block and its neighbour', async ({
   page,
 }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Launch Sandbox' }).click();
+  await openTutorial(page);
   // The save button replaces its spinner once Git has loaded the project.
   await expect(
     page.getByRole('button', { name: 'Save Files', exact: true }),

@@ -40,12 +40,15 @@ interface DemoArgs extends FixtureOptions {
   environment?: ProjectsEnvironment;
   /** Passes the backup action in, as the app does once backups exist. */
   withBackup?: boolean;
+  /** Runs the screen with what the app can do today. */
+  asToday?: boolean;
 }
 
 /** Runs the screen on the fixture host and shows what the author asked for last. */
 function Demo({
   environment = browser,
   withBackup = false,
+  asToday = false,
   ...fixture
 }: DemoArgs) {
   const [last, setLast] = useState('nothing yet');
@@ -59,7 +62,7 @@ function Demo({
           environment={environment}
           onNewProject={() => setLast('New project')}
           onClone={() => setLast('Clone')}
-          onOpenBackup={() => setLast('Open backup')}
+          onOpenBackup={asToday ? undefined : () => setLast('Open backup')}
           onDownloadBackup={
             withBackup
               ? ({ name }) => setLast(`Download backup of ${name}`)
@@ -67,6 +70,10 @@ function Demo({
           }
           onOpened={({ name }) => setLast(`Opened ${name}`)}
           desktopAppUrl="https://github.com/ByLightSDC/rapidcmi5/releases"
+          canLocate={!asToday || environment.kind === 'browser'}
+          offerTutorial={!asToday || environment.kind === 'browser'}
+          newProjectNeedsFolder={asToday}
+          whileOpening={asToday ? 'refuse' : 'replace'}
         />
         <Typography
           component="div"
@@ -472,5 +479,32 @@ export const LongNames: Story = {
         },
       ),
     ],
+  },
+};
+
+/** Open the first project, then the second one, to see it refused. */
+export const TodayInBrowser: Story = {
+  args: {
+    asToday: true,
+    recent: [networks(), folderEntry('Incident response')],
+    onOpen: { 'Network foundations': { kind: 'hang' } },
+  },
+};
+
+export const TodayWithoutFolderPicker: Story = {
+  args: {
+    asToday: true,
+    environment: { ...browser, canPickFolder: false },
+  },
+};
+
+export const TodayOnDesktop: Story = {
+  args: {
+    asToday: true,
+    environment: { kind: 'desktop' },
+    recent: [desktopEntry('Network foundations'), desktopEntry('Moved away')],
+    onOpen: {
+      'Moved away': { kind: 'failed', error: { reason: 'not-found' } },
+    },
   },
 };
