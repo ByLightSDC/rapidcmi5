@@ -18,6 +18,7 @@ export function SearchBar({
   inputLabel = placeholder,
   clearLabel = 'Clear search',
   inputRef,
+  inputProps,
   handleSearchChange,
   handleClearSearch,
 }: {
@@ -29,6 +30,7 @@ export function SearchBar({
   inputLabel?: string;
   clearLabel?: string;
   inputRef?: React.Ref<HTMLInputElement>;
+  inputProps?: React.InputHTMLAttributes<HTMLInputElement>;
   handleSearchChange: React.ChangeEventHandler<
     HTMLInputElement | HTMLTextAreaElement
   >;
@@ -83,7 +85,7 @@ export function SearchBar({
         },
       }}
       slotProps={{
-        htmlInput: { 'aria-label': inputLabel },
+        htmlInput: { 'aria-label': inputLabel, ...inputProps },
         input: {
           startAdornment: (
             <InputAdornment position="start">

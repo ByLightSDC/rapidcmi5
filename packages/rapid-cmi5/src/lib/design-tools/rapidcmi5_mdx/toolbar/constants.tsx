@@ -12,7 +12,7 @@ export const MarkdownIconSvg = (aColor?: string) => (
 );
 
 export const insertSelectionInstructions =
-  'Click an item below to add it to the slide. Expand topics for more options.';
+  'Choose a block to add it to the slide.';
 
 export const insertNoSelectionMessage = `Block elements can't be inserted into selections. Click in the content area to insert a cursor.`;
 

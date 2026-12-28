@@ -15,28 +15,14 @@ import TabIcon from '@mui/icons-material/Tab';
 import type { BlockContent } from 'mdast';
 import { ContainerDirective } from 'mdast-util-directive';
 
-/**
- * Icons
- */
-import AddIcon from '@mui/icons-material/Add';
-import { useTheme } from '@mui/material';
-import {
-  convertMarkdownToMdast,
-  ButtonMinorUi,
-  DEFAULT_TABS,
-} from '@rapid-cmi5/ui';
+import { convertMarkdownToMdast, DEFAULT_TABS } from '@rapid-cmi5/ui';
 import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
 import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
 
-/**
- * A toolbar button component that inserts a tab structure into the editor.
- * @component
- * @returns A button with a tooltip labeled "Tabs" and a tab icon.
- */
-export const InsertTabs = ({ isDrawer }: { isDrawer?: boolean }) => {
+/** Gives the action that inserts tabs at the cursor. */
+export const useInsertTabs = () => {
   const editor = useCellValue(rootEditor$) as LexicalEditor | null;
   const [syntaxExtensions] = useCellValues(syntaxExtensions$);
-  const theme = useTheme();
   const selectionHelper = useSelectionHelper();
   /**
    * Inserts default Tabs at the current selection
@@ -80,40 +66,18 @@ export const InsertTabs = ({ isDrawer }: { isDrawer?: boolean }) => {
     });
   };
 
-  return isDrawer ? (
-    <ButtonMinorUi
-      title="Insert Tabs"
-      aria-label="insert-tabs"
-      startIcon={
-        <>
-          <AddIcon
-            fontSize="large"
-            sx={{
-              color: theme.palette.primary.main,
-              fill: theme.palette.primary.main,
-            }}
-          />
+  return insertAtSelection;
+};
 
-          <TabIcon
-            fontSize="small"
-            sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
-          />
-        </>
-      }
-      sx={{
-        display: 'flex',
-        justifyContent: 'flex-start',
-        alignItems: 'center',
-        margin: 1,
-        padding: 1,
-      }}
-      onClick={() => {
-        insertAtSelection();
-      }}
-    >
-      Tabs
-    </ButtonMinorUi>
-  ) : (
+/**
+ * A toolbar button component that inserts a tab structure into the editor.
+ * @component
+ * @returns A button with a tooltip labeled "Tabs" and a tab icon.
+ */
+export const InsertTabs = () => {
+  const insertAtSelection = useInsertTabs();
+
+  return (
     <MUIButtonWithTooltip
       title="Insert Tabs"
       aria-label="insert-tabs"

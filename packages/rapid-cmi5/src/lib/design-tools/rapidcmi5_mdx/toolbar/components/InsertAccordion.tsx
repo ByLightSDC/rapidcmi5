@@ -10,14 +10,8 @@ import type { LexicalEditor } from 'lexical';
 import { useCellValue, useCellValues } from '@mdxeditor/gurx';
 import type { BlockContent } from 'mdast';
 import { ContainerDirective } from 'mdast-util-directive';
-import { ButtonMinorUi } from '@rapid-cmi5/ui';
 
-/**
- * Icons
- */
-import AddIcon from '@mui/icons-material/Add';
 import ViewStreamIcon from '@mui/icons-material/ViewStream';
-import { useTheme } from '@mui/material';
 import { convertMarkdownToMdast } from '@rapid-cmi5/ui';
 import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
 import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
@@ -39,15 +33,10 @@ Accordion 2 Content Goes Here
 Accordion 3 Content Goes Here
 :::`;
 
-/**
- * A toolbar button component that inserts an accordion structure into the editor.
- * @component
- * @returns A button with a tooltip labeled "Accordion" and an Accordion icon.
- */
-export const InsertAccordion = ({ isDrawer }: { isDrawer?: boolean }) => {
+/** Gives the action that inserts an accordion at the cursor. */
+export const useInsertAccordion = () => {
   const editor = useCellValue(rootEditor$) as LexicalEditor | null;
   const [syntaxExtensions] = useCellValues(syntaxExtensions$);
-  const theme = useTheme();
   const selectionHelper = useSelectionHelper();
   /**
    * Inserts default Accordion at the current selection
@@ -87,40 +76,18 @@ export const InsertAccordion = ({ isDrawer }: { isDrawer?: boolean }) => {
     });
   };
 
-  return isDrawer ? (
-    <ButtonMinorUi
-      title="Insert Accordion"
-      aria-label="insert-accordion"
-      startIcon={
-        <>
-          <AddIcon
-            fontSize="large"
-            sx={{
-              color: theme.palette.primary.main,
-              fill: theme.palette.primary.main,
-            }}
-          />
+  return insertAtSelection;
+};
 
-          <ViewStreamIcon
-            fontSize="small"
-            sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
-          />
-        </>
-      }
-      sx={{
-        display: 'flex',
-        justifyContent: 'flex-start',
-        alignItems: 'center',
-        margin: 1,
-        padding: 1,
-      }}
-      onClick={() => {
-        insertAtSelection();
-      }}
-    >
-      Accordion
-    </ButtonMinorUi>
-  ) : (
+/**
+ * A toolbar button component that inserts an accordion structure into the editor.
+ * @component
+ * @returns A button with a tooltip labeled "Accordion" and an Accordion icon.
+ */
+export const InsertAccordion = () => {
+  const insertAtSelection = useInsertAccordion();
+
+  return (
     <MUIButtonWithTooltip
       title="Insert Accordion"
       aria-label="insert-accordion"

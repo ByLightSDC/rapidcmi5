@@ -416,10 +416,7 @@ test('Code Runner edits Python without a connection', async ({
   const library = page.locator('#block-library');
   if (!(await library.isVisible()))
     await page.getByRole('button', { name: 'Block Library' }).click();
-  const insert = library.getByTestId('insert-activity-codeRunner');
-  if (!(await insert.isVisible()))
-    await library.getByText('Activities...', { exact: true }).click();
-  await insert.click();
+  await library.getByTestId('insert-activity-codeRunner').click();
   await page.getByRole('button', { name: 'Close Block Library' }).click();
   const editor = page.locator('.monaco-editor').filter({
     has: page.getByRole('textbox', { name: 'Student Code' }),

@@ -7,14 +7,8 @@ import {
   useTranslation,
 } from '@mdxeditor/editor';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
-import { ButtonMinorUi, insertTable$ } from '@rapid-cmi5/ui';
+import { insertTable$ } from '@rapid-cmi5/ui';
 
-/**
- * Icons
- */
-import AddIcon from '@mui/icons-material/Add';
-import TableChartIcon from '@mui/icons-material/TableChart';
-import { useTheme } from '@mui/material';
 import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
 
 const disableInsertTableButton$ = Cell<boolean>(false, (r) => {
@@ -31,15 +25,20 @@ const disableInsertTableButton$ = Cell<boolean>(false, (r) => {
   );
 });
 
+/** Gives the action that inserts a table at the cursor. */
+export const useInsertTable = () => {
+  const insertTable = usePublisher(insertTable$);
+  return () => insertTable({ rows: 3, columns: 3 });
+};
+
 /**
  * A toolbar button that allows the user to insert a table.
  * For this button to work, you need to have the `tablePlugin` plugin enabled.
  * @group Toolbar Components
  */
-export const InsertTable = ({ isDrawer }: { isDrawer?: boolean }) => {
+export const InsertTable = () => {
   const iconComponentFor = useCellValue(iconComponentFor$);
-  const insertTable = usePublisher(insertTable$);
-  const theme = useTheme();
+  const insertTable = useInsertTable();
   const t = useTranslation();
 
   // Do not allow inserting a table inside a table cell, markdown does not support it
@@ -54,44 +53,11 @@ export const InsertTable = ({ isDrawer }: { isDrawer?: boolean }) => {
     });
   }, [editor]);
 
-  return isDrawer ? (
-    <ButtonMinorUi
-      title="Insert Table"
-      aria-label="insert-table"
-      //startIcon={iconComponentFor('table')}
-      startIcon={
-        <>
-          <AddIcon
-            fontSize="large"
-            sx={{
-              color: theme.palette.primary.main,
-              fill: theme.palette.primary.main,
-            }}
-          />
-          <TableChartIcon
-            fontSize="small"
-            sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
-          />
-        </>
-      }
-      sx={{
-        display: 'flex',
-        justifyContent: 'flex-start',
-        alignItems: 'center',
-        margin: 1,
-        padding: 1,
-      }}
-      onClick={() => {
-        insertTable({ rows: 3, columns: 3 });
-      }}
-    >
-      Table
-    </ButtonMinorUi>
-  ) : (
+  return (
     <MUIButtonWithTooltip
       title={t('toolbar.table', 'Insert Table')}
       onClick={() => {
-        insertTable({ rows: 3, columns: 3 });
+        insertTable();
       }}
       {...(isDisabled
         ? { 'aria-disabled': true, 'data-disabled': true, disabled: true }

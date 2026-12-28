@@ -2,17 +2,16 @@
  * @jest-environment jsdom
  */
 import { usePublisher } from '@mdxeditor/gurx';
-import { ThemeProvider } from '@mui/material';
+import { RC5ActivityTypeEnum } from '@rapid-cmi5/cmi5-build-common';
 import {
   defaultCodeRunnerContent,
   defaultCTFContent,
   defaultQuizContent,
   defaultScenarioContentStr,
   jsonFormatSpaces,
-  lightTheme,
 } from '@rapid-cmi5/ui';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { InsertActivities } from './InsertActivities';
+import { renderHook } from '@testing-library/react';
+import { useInsertActivity } from './InsertActivities';
 
 jest.mock('@mdxeditor/gurx', () => ({
   Signal: jest.fn(),
@@ -20,37 +19,28 @@ jest.mock('@mdxeditor/gurx', () => ({
   Action: jest.fn(),
   usePublisher: jest.fn(),
 }));
-jest.mock('react-redux', () => ({
-  ...jest.requireActual('react-redux'),
-  useSelector: () => undefined,
-}));
-jest.mock('../../../../state/store/courseBuilderReducer', () => ({}));
 
 const insertActivity = jest.fn();
 
-/** Clicks each label in turn and returns the JSON text of each insert. */
-const insertAll = (...labels: string[]): string[] => {
-  render(
-    <ThemeProvider theme={lightTheme}>
-      <InsertActivities />
-    </ThemeProvider>,
-  );
-  labels.forEach((label) => fireEvent.click(screen.getByText(label)));
+/** Inserts each activity in turn and returns the JSON text of each insert. */
+const insertAll = (...activities: RC5ActivityTypeEnum[]): string[] => {
+  const { result } = renderHook(() => useInsertActivity());
+  activities.forEach((activity) => result.current(activity));
   return insertActivity.mock.calls.map(([node]) => node.children[0].value);
 };
 
-describe('InsertActivities', () => {
+describe('useInsertActivity', () => {
   beforeEach(() => {
     insertActivity.mockClear();
     (usePublisher as jest.Mock).mockReturnValue(insertActivity);
   });
 
   it.each([
-    ['Quiz', 'quiz-', defaultQuizContent],
-    ['Capture The Flag', 'ctf-', defaultCTFContent],
-    ['Code Runner', 'code-runner-', defaultCodeRunnerContent],
-  ])('gives every new %s its own id', (label, prefix, defaults) => {
-    const inserted = insertAll(label, label);
+    [RC5ActivityTypeEnum.quiz, 'quiz-', defaultQuizContent],
+    [RC5ActivityTypeEnum.ctf, 'ctf-', defaultCTFContent],
+    [RC5ActivityTypeEnum.codeRunner, 'code-runner-', defaultCodeRunnerContent],
+  ])('gives every new %s its own id', (activity, prefix, defaults) => {
+    const inserted = insertAll(activity, activity);
     const ids = inserted.map((json) => JSON.parse(json).cmi5QuizId);
 
     expect(ids[0]).not.toBe(ids[1]);
@@ -67,6 +57,8 @@ describe('InsertActivities', () => {
   });
 
   it('inserts other activities unchanged', () => {
-    expect(insertAll('Scenario')).toEqual([defaultScenarioContentStr]);
+    expect(insertAll(RC5ActivityTypeEnum.scenario)).toEqual([
+      defaultScenarioContentStr,
+    ]);
   });
 });

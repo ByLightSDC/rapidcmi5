@@ -14,14 +14,8 @@ import FormatQuoteIcon from '@mui/icons-material/FormatQuote';
 
 import { ContainerDirective } from 'mdast-util-directive';
 
-/**
- * Icons
- */
-import AddIcon from '@mui/icons-material/Add';
-import { useTheme } from '@mui/material';
 import {
   convertMarkdownToMdast,
-  ButtonMinorUi,
   QuotesSettings,
   DEFAULT_QUOTES,
   QuotePreset,
@@ -37,15 +31,10 @@ import { AuthorError } from '../../../../services/course/authorError';
 
 const PLACEHOLDER_AVATAR_FILENAME = 'quoteAuthorPlaceholder.png';
 
-/**
- * A toolbar button component that inserts a quotes into the editor.
- * @component
- * @returns A button with a tooltip labeled "Quotes" and a quote icon.
- */
-export const InsertQuotes = ({ isDrawer }: { isDrawer?: boolean }) => {
+/** Gives the action that asks for a layout and inserts quotes, and its form. */
+export const useInsertQuotes = () => {
   const editor = useCellValue(rootEditor$) as LexicalEditor | null;
   const [syntaxExtensions] = useCellValues(syntaxExtensions$);
-  const theme = useTheme();
   const selectionHelper = useSelectionHelper();
   const [isConfiguring, setIsConfiguring] = useState(false);
   const displayToaster = useToaster();
@@ -157,58 +146,33 @@ export const InsertQuotes = ({ isDrawer }: { isDrawer?: boolean }) => {
     setIsConfiguring(true);
   };
 
+  const form = isConfiguring && (
+    <QuotesSettings handleCancel={handleCancel} handleSubmit={handleSelect} />
+  );
+
+  return { selectLayout, form };
+};
+
+/**
+ * A toolbar button component that inserts a quotes into the editor.
+ * @component
+ * @returns A button with a tooltip labeled "Quotes" and a quote icon.
+ */
+export const InsertQuotes = () => {
+  const { selectLayout, form } = useInsertQuotes();
+
   return (
     <>
-      {isDrawer ? (
-        <ButtonMinorUi
-          title="Insert Tabs"
-          aria-label="insert-tabs"
-          startIcon={
-            <>
-              <AddIcon
-                fontSize="large"
-                sx={{
-                  color: theme.palette.primary.main,
-                  fill: theme.palette.primary.main,
-                }}
-              />
-
-              <FormatQuoteIcon
-                fontSize="small"
-                sx={{ fill: theme.palette.primary.main, marginRight: 1 }}
-              />
-            </>
-          }
-          sx={{
-            display: 'flex',
-            justifyContent: 'flex-start',
-            alignItems: 'center',
-            margin: 1,
-            padding: 1,
-          }}
-          onClick={() => {
-            selectLayout();
-          }}
-        >
-          Quotes
-        </ButtonMinorUi>
-      ) : (
-        <MUIButtonWithTooltip
-          title="Insert Quotes"
-          aria-label="insert-quotes"
-          onClick={() => {
-            selectLayout();
-          }}
-        >
-          <FormatQuoteIcon fontSize="small" />
-        </MUIButtonWithTooltip>
-      )}
-      {isConfiguring && (
-        <QuotesSettings
-          handleCancel={handleCancel}
-          handleSubmit={handleSelect}
-        />
-      )}
+      <MUIButtonWithTooltip
+        title="Insert Quotes"
+        aria-label="insert-quotes"
+        onClick={() => {
+          selectLayout();
+        }}
+      >
+        <FormatQuoteIcon fontSize="small" />
+      </MUIButtonWithTooltip>
+      {form}
     </>
   );
 };
