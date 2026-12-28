@@ -103,6 +103,10 @@ import {
   StalledReadError,
 } from '../../services/storage/folderStore';
 
+// Counts the courses that were asked for, also by the assistant, which has its
+// own instance of this hook. A slow read must not replace a later choice.
+let newestChoice = 0;
+
 /** What a read of a course found, with its data or why it cannot be shown. */
 type CourseRead =
   | { status: 'read'; courseData: CourseData }
@@ -254,9 +258,22 @@ export const useCourseOperations = (
   };
 
   /**
+   * Makes a course the newest choice. The result tells whether it still is, in
+   * the project that is open now.
+   */
+  const chooseCourse = useCallback(() => {
+    const choice = ++newestChoice;
+    const project = store.getState().repoManager.repoAccessObject;
+    return () =>
+      choice === newestChoice &&
+      store.getState().repoManager.repoAccessObject === project;
+  }, [store]);
+
+  /**
    * Opens a course from disk, and tells what the read of it found.
    * @param isWanted Is asked after each read. If it returns false, the author
-   * opened something else in the meantime, and nothing changes.
+   * opened something else in the meantime, and nothing changes. Without it, the
+   * course is a new choice, which a later choice replaces.
    * @param isAlwaysInEditor Puts the course in the editor in every view. The
    * project puts the selected course there itself outside of the designer.
    */
@@ -264,7 +281,7 @@ export const useCourseOperations = (
     async (
       coursePath: string,
       r: RepoAccessObject,
-      isWanted: () => boolean = () => true,
+      isWanted: () => boolean = chooseCourse(),
       isAlwaysInEditor = false,
     ): Promise<CourseRead | { status: 'unwanted' }> => {
       const read = async () => {
@@ -312,13 +329,12 @@ export const useCourseOperations = (
           return course;
         });
       } catch (error) {
-        if (isWanted()) {
-          refuseSaves(unsafeToSaveMessages.unreadable(coursePath));
-        }
+        if (!isWanted()) return { status: 'unwanted' };
+        refuseSaves(unsafeToSaveMessages.unreadable(coursePath));
         throw Error(String(error));
       }
     },
-    [dispatch, fsInstance, readCourse, readUnchanged, store],
+    [chooseCourse, dispatch, fsInstance, readCourse, readUnchanged, store],
   );
 
   /**
@@ -341,7 +357,7 @@ export const useCourseOperations = (
   const openChosenCourse = async (basePath: string, r: RepoAccessObject) => {
     assertCourseCanBeReplaced();
     const course = await loadCourse(basePath, r);
-    if (course.status === 'read') return;
+    if (course.status === 'read' || course.status === 'unwanted') return;
     const { selectedCourse } = store.getState().repoManager.fileState;
     if (selectedCourse?.basePath === basePath) {
       const { unsafeToSaveMessage } = store.getState().courseBuilder;
@@ -376,7 +392,7 @@ export const useCourseOperations = (
       debugLogError(`Could not read ${basePath}: ${error}`);
       return { status: 'unreadable' };
     });
-    if (status === 'read') return null;
+    if (status === 'read' || status === 'unwanted') return null;
     if (canClose) return await rereadOpenCourse(r);
     throw new SavedCourseHiddenError(
       status === 'conflicts'
@@ -531,6 +547,7 @@ export const useCourseOperations = (
       courseAu: firstAuName,
     });
 
+    chooseCourse();
     // The files are the ones that were just written, so nothing has to read them
     // again. The author can already type in the new course by then.
     if (viewMode === ViewModeEnum.Designer && course.courseData) {
