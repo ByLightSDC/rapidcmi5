@@ -34,25 +34,25 @@ for (const [how, own] of ownNotes)
     expect(read()).toBe(own);
   });
 
-test('a failure does not hold Codex up, and the next start tries again', async () => {
+test('a folder that cannot be made fails the start, and the next one tries again', async () => {
   fs.writeFileSync(folder, 'A file is in the way');
-  const prepared = createProjectsFolder(folder, 'Notes');
+  const prepare = createProjectsFolder(folder, 'Notes');
 
-  await prepared();
+  await expect(prepare()).rejects.toThrow(folder);
 
   fs.rmSync(folder);
-  await prepared();
+  await prepare();
   expect(read()).toBe('Notes');
 });
 
-test('a disk that does not answer holds Codex up for a limited time', async () => {
-  const { mkdir } = fs.promises;
-  fs.promises.mkdir = () => new Promise<undefined>(() => undefined);
+test('notes that the disk does not take hold Codex up for a limited time', async () => {
+  const { writeFile } = fs.promises;
+  fs.promises.writeFile = () => new Promise<void>(() => undefined);
   try {
     await createProjectsFolder(folder, 'Notes', 20)();
   } finally {
-    fs.promises.mkdir = mkdir;
+    fs.promises.writeFile = writeFile;
   }
 
-  expect(fs.existsSync(folder)).toBe(false);
+  expect(fs.readdirSync(folder)).toEqual([]);
 });

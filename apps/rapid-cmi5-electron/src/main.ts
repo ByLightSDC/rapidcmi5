@@ -153,7 +153,10 @@ let codexParts:
     }
   | undefined;
 
-/** Prepares what Codex starts with, or waits until that is done. */
+/**
+ * Prepares what Codex starts with, or waits until that is done. It fails when
+ * the folder of the projects is not available.
+ */
 async function prepareCodex(): Promise<ToolAccess> {
   const rootDir = getLocalFsBase();
   codexParts ??= {

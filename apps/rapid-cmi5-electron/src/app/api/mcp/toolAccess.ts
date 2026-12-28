@@ -12,7 +12,8 @@ export function createPassword(): string {
 
 /**
  * What an assistant gets in its environment to use the tools. Its calls to the
- * service carry the password, so they go straight there and not to a proxy.
+ * service carry the password, so the address of the service is added to those
+ * that the environment names for calls without a proxy.
  */
 export function assistantEnvironment(password: string): Record<string, string> {
   const direct = [process.env['NO_PROXY'], process.env['no_proxy'], TOOLS_HOST]
