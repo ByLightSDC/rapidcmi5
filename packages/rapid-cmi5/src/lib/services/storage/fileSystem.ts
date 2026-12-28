@@ -38,6 +38,7 @@ import {
 import { PickedFolders } from './pickedFolders';
 import {
   checkProjectName,
+  nameInUse,
   reserveRoot,
   UnfinishedProjectError,
 } from './reserveRoot';
@@ -61,11 +62,18 @@ import {
   prepareLocalGitDirectory,
 } from '../git/gitMetadata';
 import {
+  assertCanBeSaved,
   getRc5Content,
+  ImportedCourse,
   isExcludedAuFile,
   resolveCourseZipPaths,
   updateCourseData,
 } from '../course/courseImport';
+import {
+  courseFolderInUseMessage,
+  importRefusedMessage,
+} from '../course/messages';
+import { createClashCheck, staysBelow } from './archivePaths';
 import {
   isCaseRename,
   readTemporaryNames,
@@ -1660,24 +1668,19 @@ export class GitFS {
   };
 
   /**
-   * Imports a deployed cmi5 course through a zip file
+   * Imports a deployed cmi5 course through a zip file, into a new folder. The
+   * whole package is checked before that folder is made.
+   * @param onFolderMade Called once the folder is there and belongs to this import.
    */
   importCmi5CourseZip = async (
     zip: JSZip,
     r: RepoAccessObject,
-    courseName: string,
-    courseDescription: string,
-    courseId: string,
+    course: ImportedCourse,
+    onFolderMade?: () => void,
   ): Promise<void> => {
     if (this.savesTogether(getRepoPath(r))) {
       return this.inOneSave(getRepoPath(r), (files) =>
-        files.importCmi5CourseZip(
-          zip,
-          r,
-          courseName,
-          courseDescription,
-          courseId,
-        ),
+        files.importCmi5CourseZip(zip, r, course, onFolderMade),
       );
     }
     const courseData = await getRc5Content(zip);
@@ -1696,37 +1699,91 @@ export class GitFS {
       const repoPath = getRepoPath(r);
 
       const incoming = [];
+      const clashes = createClashCheck();
       for (const [relativePath, entry] of Object.entries(zip.files)) {
-        const paths = resolveCourseZipPaths(relativePath, courseName);
+        // The entry of the package itself has no name, and nothing to write.
+        if (entry.name === '/') continue;
+        // The library tidies the name of a file and keeps the original beside it.
+        const name = entry.unsafeOriginalName ?? entry.name;
+        if (!staysBelow(name)) {
+          throw new AuthorError(
+            importRefusedMessage(name, 'has no place in the course folder'),
+          );
+        }
+        const paths = resolveCourseZipPaths(relativePath, course.folder);
         if (!paths || isExcludedAuFile(paths.pathInZip, auDirPaths)) continue;
-        const { pathInRepo } = paths;
+        const { pathInZip, pathInRepo } = paths;
         if (!entry.dir) await this.assertShownName(join(repoPath, pathInRepo));
-        incoming.push({ entry, pathInRepo });
+        // Finder leaves a file in each folder that is opened, also beside the
+        // course folder. The last one is kept, and so is the last loose file.
+        const isCompared =
+          pathInZip.includes('/') && basename(pathInZip) !== '.DS_Store';
+        const segments = pathInRepo.split('/').filter(Boolean);
+        if (isCompared && clashes(segments, entry.dir)) {
+          throw new AuthorError(
+            importRefusedMessage(name, 'has the same name as another entry'),
+          );
+        }
+        // We need to regenerate the RC5.yaml file to reflect the new name, course id, and description
+        const courseFile =
+          !entry.dir && basename(entry.name) === RC5_FILENAME
+            ? await updateCourseData(courseData, course, entry.name)
+            : undefined;
+        // The next course file changes the same data, so each keeps its own copy.
+        const written = courseFile && structuredClone(courseData);
+        incoming.push({ entry, name, pathInRepo, courseFile, written });
+      }
+      for (const { name, written } of incoming) {
+        if (written) assertCanBeSaved(written, course.folder, name);
       }
 
-      for (const { entry, pathInRepo } of incoming) {
+      await this.makeCourseFolder(repoPath, course.folder);
+      onFolderMade?.();
+
+      for (const { entry, pathInRepo, courseFile } of incoming) {
         if (entry.dir) {
           await this.createDirRecursive(`${repoPath}/${pathInRepo}`);
         } else {
-          // We need to regenerate the RC5.yaml file to reflect the new name, course id, and description
-          const content =
-            basename(entry.name) === RC5_FILENAME
-              ? await updateCourseData(
-                  courseData,
-                  courseName,
-                  courseId,
-                  courseDescription,
-                  entry.name,
-                )
-              : await entry.async('uint8array');
-
+          const content = courseFile ?? (await entry.async('uint8array'));
           await this.createFile(r, pathInRepo, content);
         }
       }
     } catch (error) {
-      if (error instanceof AuthorError) throw error;
+      if (
+        error instanceof AuthorError ||
+        error instanceof UnfinishedProjectError
+      ) {
+        throw error;
+      }
       console.error('Could not import course', error);
-      throw Error('Could not complete the course import process');
+      throw Error('Could not complete the course import process.');
+    }
+  };
+
+  /** Makes the folder of a new course, or fails when anything has its name. */
+  private makeCourseFolder = async (repoPath: string, folder: string) => {
+    const { promises } = this.fs;
+    const taken = nameInUse(await promises.readdir(repoPath), folder);
+    if (taken !== undefined) {
+      throw new AuthorError(courseFolderInUseMessage(taken));
+    }
+    const path = join(repoPath, folder);
+    try {
+      await promises.mkdir(path);
+    } catch (error) {
+      // Another program can have made it since the folder was listed.
+      if (await statIfExists(this.fs, path)) {
+        throw new AuthorError(courseFolderInUseMessage(folder));
+      }
+      throw error;
+    }
+    // A browser gives a folder that another program just made as a new one.
+    const names = await promises.readdir(path).catch((error: unknown) => {
+      // Nothing shows whose folder it is, so it stays and is named.
+      throw new UnfinishedProjectError(folder, error);
+    });
+    if (names.length > 0) {
+      throw new AuthorError(courseFolderInUseMessage(folder));
     }
   };
 
@@ -3134,5 +3191,3 @@ export type FileContent = {
   content: string;
   type: string;
 };
-
-export const MAX_FS_SLUG_LENGTH = 100;

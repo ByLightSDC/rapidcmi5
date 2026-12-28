@@ -1,6 +1,11 @@
 import type { PromiseFsClient } from 'isomorphic-git';
 import { repoNameInUseMessage } from '../course/messages';
 
+/**
+ * Some disks hold one entry for names that differ in case or in Unicode form.
+ * Upper case also makes some other letters equal, such as "ß" and "ss", so a
+ * name can be refused that the disk would keep apart.
+ */
 const folded = (name: string) => name.normalize().toUpperCase().normalize();
 
 /** The entry that has the name already, perhaps in another spelling. */

@@ -1,7 +1,14 @@
-import { CourseData, RC5_FILENAME } from '@rapid-cmi5/cmi5-build-common';
+import {
+  CourseData,
+  RC5_FILENAME,
+  stringifyCourseDataYaml,
+} from '@rapid-cmi5/cmi5-build-common';
 import JSZip from 'jszip';
 import { basename, dirname, join } from 'path-browserify';
 import YAML from 'yaml';
+import { AuthorError } from './authorError';
+import { staysInCourse } from './coursePaths';
+import { importRefusedMessage } from './messages';
 import { movedPath } from './saveProgress';
 
 export const COMPILED_COURSE_PREFIX = 'compiled_course/blocks';
@@ -13,6 +20,15 @@ const EXCLUDED_AU_FILES = [
   'index.html',
   'favicon.ico',
 ];
+
+/** What the author chose for the course that an import makes. */
+export interface ImportedCourse {
+  /** The new folder in the project that holds every file of the course. */
+  folder: string;
+  title: string;
+  id: string;
+  description: string;
+}
 
 export interface CourseZipPaths {
   /** Path under the prefix, preserving the original course folder name. Used to match against AU dir paths. */
@@ -79,9 +95,7 @@ export async function getRc5Content(zip: JSZip) {
  */
 export async function updateCourseData(
   courseData: CourseData,
-  courseName: string,
-  courseId: string,
-  courseDescription: string,
+  { folder, title, id, description }: ImportedCourse,
   rc5ZipPath: string,
 ) {
   const encoder = new TextEncoder();
@@ -91,21 +105,21 @@ export async function updateCourseData(
   const moveToCourse = (path: string) =>
     zipCourseFolder === ''
       ? undefined
-      : movedPath({ from: zipCourseFolder, to: courseName }, path);
+      : movedPath({ from: zipCourseFolder, to: folder }, path);
 
-  courseData.courseId = courseId;
-  courseData.courseDescription = courseDescription;
-  courseData.courseTitle = courseName;
+  courseData.courseId = id;
+  courseData.courseDescription = description;
+  courseData.courseTitle = title;
 
   for (const block of courseData.blocks) {
-    block.blockName = courseName;
+    block.blockName = title;
 
     for (const au of block.aus) {
       // The import keeps the folders of lessons and slides, so their paths keep them
       // too. A path outside the course folder is shortened, as in a copied course.
       const index = au.dirPath.indexOf('/');
       const oldCoursePathRemoved = index > 0 ? au.dirPath.slice(index) : '';
-      const shortPath = join(courseName, oldCoursePathRemoved);
+      const shortPath = join(folder, oldCoursePathRemoved);
       au.dirPath = moveToCourse(au.dirPath) ?? shortPath;
 
       for (const slide of au.slides) {
@@ -116,5 +130,31 @@ export async function updateCourseData(
     }
   }
 
-  return encoder.encode(YAML.stringify(courseData));
+  return encoder.encode(stringifyCourseDataYaml(courseData));
+}
+
+/**
+ * Refuses an imported course unless all its lessons and slides are in the course
+ * folder, by the rule that every save applies to the paths of a course. A lesson
+ * that has the course folder as its own is taken, although it blocks every save
+ * of the course.
+ *
+ * @param entry - The name of RC5.yaml in the zip.
+ */
+export function assertCanBeSaved(
+  courseData: CourseData,
+  folder: string,
+  entry: string,
+) {
+  for (const au of courseData.blocks.flatMap((block) => block.aus)) {
+    const paths = [au.dirPath, ...au.slides.map((slide) => slide.filepath)];
+    if (!paths.every((path) => staysInCourse(folder, path))) {
+      throw new AuthorError(
+        importRefusedMessage(
+          entry,
+          'names files that are not in the folder of the course',
+        ),
+      );
+    }
+  }
 }

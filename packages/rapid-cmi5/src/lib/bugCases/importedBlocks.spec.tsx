@@ -50,7 +50,12 @@ async function importBlocks(blockNames: string[]) {
     'compiled_course/blocks/original/RC5.yaml',
     YAML.stringify(original),
   );
-  await fsInstance.importCmi5CourseZip(zip, r, 'training', '', courseId);
+  await fsInstance.importCmi5CourseZip(zip, r, {
+    folder: 'training',
+    title: 'training',
+    id: courseId,
+    description: '',
+  });
   const reopened = await getCourseDataInFs({
     r,
     fsInstance,

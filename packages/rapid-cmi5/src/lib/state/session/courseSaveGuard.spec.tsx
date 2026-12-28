@@ -3,6 +3,7 @@ import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
 import { NotificationsProvider } from '@toolpad/core';
 import { Provider } from 'react-redux';
+import JSZip from 'jszip';
 import { createFsFromVolume, Volume } from 'memfs';
 import YAML from 'yaml';
 import { CourseData, Operation } from '@rapid-cmi5/cmi5-build-common';
@@ -483,6 +484,49 @@ it('refuses to move a lesson out of the course folder before it writes', async (
   await expectRefusal(save, message('intro'));
   await discard();
   expect(shownTexts()).toEqual(['text of voyage']);
+});
+
+it('imports its own export of a lesson in the course folder, and keeps the text of a refused save', async () => {
+  // The encoder of the test environment returns an array of another realm.
+  const { encode } = TextEncoder.prototype;
+  jest.spyOn(TextEncoder.prototype, 'encode').mockImplementation(function (
+    this: TextEncoder,
+    text,
+  ) {
+    return Uint8Array.from(encode.call(this, text));
+  });
+  const buildFolder = '/gitfs/export';
+  volume.fromJSON(
+    { 'index.html': '<html></html>', 'cfg.json': '{}', 'favicon.ico': 'icon' },
+    buildFolder,
+  );
+  await writeCourse('voyage', ['']);
+  await startEditor('voyage');
+  const exported = await JSZip.loadAsync(
+    await fs.buildCmi5CourseBlob(repo, 'voyage', buildFolder),
+  );
+  const content = await exported.generateAsync({ type: 'arraybuffer' });
+  // The File of the test environment cannot be read as an array buffer.
+  const zipFile = Object.assign(new File([], 'voyage.zip'), {
+    arrayBuffer: async () => content,
+  });
+
+  await act(() =>
+    project.handleCreateCourse({
+      courseName: 'journey',
+      courseId: 'https://example.com/journey',
+      courseDescription: '',
+      firstAuName: '',
+      zipFile,
+    }),
+  );
+  expect(editor().courseSource?.basePath).toBe('journey');
+  expect(shownTexts()).toEqual(['text of voyage']);
+  expect(file('journey/start.md')).toBe('text of voyage');
+
+  typeText('new text');
+  await expectRefusal(save, message('intro'));
+  expect(shownTexts()).toEqual(['new text']);
 });
 
 it('stores an edit that is still unsaved when a course is renamed', async () => {

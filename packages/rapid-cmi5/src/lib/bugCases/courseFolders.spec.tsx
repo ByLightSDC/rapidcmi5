@@ -74,12 +74,9 @@ async function archive() {
   return file;
 }
 
-async function refuseMetadata(folder: 'new' | 'locked' | 'existing') {
+async function refuseMetadata(folder: 'new' | 'locked') {
   const { fs, fsInstance, volume } = await project();
   const path = `${root}/training`;
-  if (folder === 'existing') {
-    await fsInstance.createFile(r, 'training/notes.txt', original);
-  }
   const before = volume.toJSON(path);
   const { promises } = fs;
   const write = promises.writeFile.bind(promises);
@@ -140,8 +137,7 @@ describe('A new folder that cannot be cleaned up', () => {
     message = result.message;
   });
 
-  // The author gets no direction to check the files left behind.
-  it.failing('tells the author which folder needs attention', () => {
+  it('tells the author which folder needs attention', () => {
     expect({
       differs: message !== cleanedMessage,
       namesFolder: /\btraining\b/.test(message),
@@ -149,21 +145,23 @@ describe('A new folder that cannot be cleaned up', () => {
   });
 });
 
-describe('A folder with existing work', () => {
-  let folder: Awaited<ReturnType<typeof refuseMetadata>>;
-
-  beforeEach(async () => {
-    folder = await refuseMetadata('existing');
-    expect(folder.before).toEqual({ [`${folder.path}/notes.txt`]: original });
-  });
-
-  // A failed import leaves an unwanted lesson alongside the author’s work.
-  it.failing(
-    'restores the entire folder after a refused metadata write',
-    () => {
-      expect(folder.after).toEqual(folder.before);
-    },
-  );
+it('keeps a folder with existing work when its name is imported', async () => {
+  const { fsInstance, volume } = await project();
+  await fsInstance.createFile(r, 'training/notes.txt', original);
+  const before = volume.toJSON(root);
+  await expect(
+    createCourseInFs({
+      r,
+      fsInstance,
+      availableCourses: [],
+      courseTitle: 'training',
+      courseId,
+      courseDescription: '',
+      courseAu: '',
+      zipFile: await archive(),
+    }),
+  ).rejects.toThrow('"training"');
+  expect(volume.toJSON(root)).toEqual(before);
 });
 
 async function importBesideDraft(courseTitle: string) {
@@ -175,25 +173,15 @@ async function importBesideDraft(courseTitle: string) {
   const options = { r, fsInstance };
   const availableCourses = await findAllCourses(options);
   expect(availableCourses).toEqual([]);
-  try {
-    await createCourseInFs({
-      ...options,
-      availableCourses,
-      courseTitle,
-      courseId,
-      courseDescription: '',
-      courseAu: '',
-      zipFile: await archive(),
-    });
-  } catch (error) {
-    // A completed import can report failure when it looks in a different folder.
-    if (
-      courseTitle !== 'My Course' ||
-      !(error instanceof Error) ||
-      error.message !== 'Course Data Could Not Be Created'
-    )
-      throw error;
-  }
+  await createCourseInFs({
+    ...options,
+    availableCourses,
+    courseTitle,
+    courseId,
+    courseDescription: '',
+    courseAu: '',
+    zipFile: await archive(),
+  });
   const courses = await findAllCourses(options);
   expect(courses).toHaveLength(1);
   const coursePath = courses[0].basePath;
@@ -203,27 +191,12 @@ async function importBesideDraft(courseTitle: string) {
   return { coursePath, draft: readDraft() };
 }
 
-it('reopens a course imported by folder name beside the original draft', async () => {
-  expect(await importBesideDraft('my-course')).toEqual({
-    coursePath: 'my-course',
-    draft: original,
-  });
-});
-
-describe('Importing a title with spaces', () => {
-  let result: Awaited<ReturnType<typeof importBesideDraft>>;
-
-  beforeEach(async () => {
-    result = await importBesideDraft('My Course');
-  });
-
-  // The author cannot reopen the course at its expected path.
-  it.failing('reopens the course in the folder checked for conflicts', () => {
-    expect(result.coursePath).toBe('my-course');
-  });
-
-  // The import overwrites the author’s draft in a different folder.
-  it.failing('preserves the draft in the folder named after the title', () => {
-    expect(result.draft).toBe(original);
-  });
-});
+it.each(['my-course', 'My Course'])(
+  'reopens a course imported as "%s" beside the original draft',
+  async (title) => {
+    expect(await importBesideDraft(title)).toEqual({
+      coursePath: 'my-course',
+      draft: original,
+    });
+  },
+);
