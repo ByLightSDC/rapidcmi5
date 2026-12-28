@@ -1,0 +1,238 @@
+import { expect, Page, test } from '@playwright/test';
+import {
+  folderButton,
+  newProjectButton,
+  openTutorial,
+  projectMessage,
+  recentProject,
+  recentProjects,
+  toRecentProjects,
+  tutorialButton,
+} from '../screens';
+import {
+  courseDirectory,
+  createFirstCourse,
+  readProjectFile,
+} from './support/project';
+
+const project = 'local-project';
+
+/** Keeps the next question about the folder waiting until it is let go. */
+async function holdFolder(page: Page) {
+  const held = await page.evaluateHandle(() => {
+    const query = FileSystemHandle.prototype.queryPermission;
+    let release: () => void = () => undefined;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    FileSystemHandle.prototype.queryPermission = async function (options) {
+      await released;
+      return query.call(this, options);
+    };
+    return () => release();
+  });
+  return () => held.evaluate((release) => release());
+}
+
+test('a second project waits while the first one opens', async ({ page }) => {
+  await createFirstCourse(page);
+  await page.goto('/');
+  await expect(recentProject(page, project)).toBeVisible();
+  const release = await holdFolder(page);
+  await recentProject(page, project).click();
+  await expect(recentProject(page, project)).toBeDisabled();
+
+  // The keyboard reaches the list also while the loading picture covers it.
+  await tutorialButton(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(
+    projectMessage(page, /^Another project is still being opened/),
+  ).toBeVisible();
+  await release();
+  await expect(courseDirectory(page)).toHaveValue('first');
+});
+
+test('removing a project from the list leaves its folder', async ({ page }) => {
+  await createFirstCourse(page);
+  await toRecentProjects(page);
+  await page
+    .getByRole('button', { name: `Project options for ${project}` })
+    .click();
+  await page.getByRole('menuitem', { name: 'Remove from list' }).click();
+  await expect(recentProject(page, project)).toBeHidden();
+  await page.reload();
+  await expect(tutorialButton(page)).toBeVisible();
+  await expect(recentProject(page, project)).toBeHidden();
+  expect(await readProjectFile(page, 'first/RC5.yaml')).toContain('First');
+});
+
+test('a browser that cannot choose a folder still opens the tutorial', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(window, 'showDirectoryPicker');
+  });
+  await page.goto('/');
+  await expect(
+    recentProjects(page).getByText('Needs Chrome or Edge on a computer'),
+  ).toBeVisible();
+  await expect(folderButton(page)).toBeDisabled();
+  await expect(newProjectButton(page)).toBeDisabled();
+  await openTutorial(page);
+  await expect(courseDirectory(page)).toHaveValue('sandbox');
+});
+
+test('the tutorial says in plain sight what deletes it', async ({ page }) => {
+  await page.goto('/');
+  const warning = recentProjects(page).getByText(
+    'Clearing site data deletes it.',
+  );
+  await expect(warning).toBeVisible();
+  await expect(tutorialButton(page)).toHaveAccessibleDescription(
+    /Kept only in this browser.*Clearing site data deletes it\./,
+  );
+});
+
+test('a project stays listed while another tab has a folder open', async ({
+  page,
+  context,
+}) => {
+  await createFirstCourse(page);
+  const other = await context.newPage();
+  await other.goto('/');
+  const remove = async () => {
+    await other
+      .getByRole('button', { name: `Project options for ${project}` })
+      .click();
+    // A folder that works is not replaced.
+    await expect(
+      other.getByRole('menuitem', { name: /^Locate folder/ }),
+    ).toHaveCount(0);
+    await other.getByRole('menuitem', { name: 'Remove from list' }).click();
+  };
+  await remove();
+  await expect(
+    projectMessage(other, /Close that tab, then remove this project\.$/),
+  ).toBeVisible();
+  await expect(recentProject(other, project)).toBeVisible();
+
+  await page.close();
+  await remove();
+  await expect(recentProject(other, project)).toBeHidden();
+});
+
+test('a row opens nothing after another tab chose another folder for it', async ({
+  page,
+  context,
+}) => {
+  await createFirstCourse(page);
+  await page.goto('/');
+  await expect(recentProject(page, project)).toBeVisible();
+
+  // The folder is moved away, and another project has the same name elsewhere.
+  await page.evaluate(async (name) => {
+    const root = await navigator.storage.getDirectory();
+    const elsewhere = await root.getDirectoryHandle('elsewhere', {
+      create: true,
+    });
+    const other = await elsewhere.getDirectoryHandle(name, { create: true });
+    const git = await other.getDirectoryHandle('.rapid-git', { create: true });
+    for (const [file, text] of [
+      ['HEAD', 'ref: refs/heads/main\n'],
+      ['config', '[core]\n\trepositoryformatversion = 0\n'],
+    ]) {
+      const handle = await git.getFileHandle(file, { create: true });
+      const writer = await handle.createWritable();
+      await writer.write(text);
+      await writer.close();
+    }
+    await root.removeEntry(name, { recursive: true });
+  }, project);
+  await recentProject(page, project).click();
+  await expect(projectMessage(page, /^Not found/)).toBeVisible();
+
+  const other = await context.newPage();
+  await other.addInitScript((name) => {
+    Object.defineProperty(window, 'showDirectoryPicker', {
+      value: async () => {
+        const root = await navigator.storage.getDirectory();
+        const elsewhere = await root.getDirectoryHandle('elsewhere');
+        return elsewhere.getDirectoryHandle(name);
+      },
+    });
+  }, project);
+  await other.goto('/');
+  await recentProject(other, project).click();
+  await other
+    .getByRole('button', { name: `Locate folder… for ${project}` })
+    .click();
+  await other.getByRole('button', { name: 'Use this folder' }).click();
+  await expect(recentProjects(other)).toBeHidden();
+  await other.close();
+  // The browser gives the lock of a closed tab back a moment later.
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const { held = [] } = await navigator.locks.query();
+        return held.filter(({ name }) => name?.includes('picked-folders'));
+      }),
+    )
+    .toEqual([]);
+
+  await page
+    .getByRole('button', { name: `Try again to open ${project}` })
+    .click();
+  await expect(
+    projectMessage(page, /This project is no longer in the list\./),
+  ).toBeVisible();
+  await page.reload();
+  await recentProject(page, project).click();
+  await expect(recentProjects(page)).toBeHidden();
+});
+
+test('the start screen has one main landmark, a title and the focus on it', async ({
+  page,
+}) => {
+  await page.goto('/?nav_disabled=true');
+  await expect(tutorialButton(page)).toBeVisible();
+  await expect(page).toHaveTitle('Recent projects · RapidCMI5');
+  await expect(page.getByRole('main')).toHaveCount(1);
+  await expect(
+    page.getByRole('heading', { name: 'Recent projects', level: 1 }),
+  ).toBeFocused();
+});
+
+test('the help says what the browser and desktop copies of a project share', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'About Open folder' }).click();
+  const open = page.getByRole('region', { name: 'Help for Open folder' });
+  for (const fact of [
+    'copies its Git history, staging state and configuration into .rapid-git once',
+    'browser and desktop Git history and settings are independent',
+    'Use push and pull to share commits through your remote',
+    'Back up the entire folder, including hidden files',
+    'Only rename when no .git folder exists',
+    'Hooks and submodules are not supported in the browser',
+  ])
+    await expect(open).toContainText(fact);
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(open).toBeHidden();
+
+  await page.getByRole('button', { name: 'About Clone' }).click();
+  const clone = page.getByRole('region', { name: 'Help for Clone' });
+  for (const fact of [
+    'In the browser, you then choose the folder to save it in',
+    'The desktop app saves it in your RapidCMI5 folder',
+  ])
+    await expect(clone).toContainText(fact);
+});
+
+test('every button of the start screen fits a narrow window', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/');
+  await expect(tutorialButton(page)).toBeVisible();
+  for (const button of await recentProjects(page).getByRole('button').all())
+    await expect(button).toBeInViewport({ ratio: 1 });
+});

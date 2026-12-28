@@ -6,7 +6,9 @@ import {
 } from '@playwright/test';
 import { createRepo, electronTestArgs, electronTestEnv } from '../e2e-utils.';
 import {
+  newProjectButton,
   openSettingsItem,
+  recentProject,
   showTool,
   toolButton,
   toRecentProjects,
@@ -30,7 +32,7 @@ const test = base.extend<{ app: ElectronApplication; page: Page }>({
   },
   page: async ({ app }, use) => {
     const page = await app.firstWindow();
-    await expect(page.getByTestId('create-repo-button')).toBeVisible({
+    await expect(newProjectButton(page)).toBeVisible({
       timeout: 60_000,
     });
     await use(page);
@@ -82,7 +84,7 @@ test('one terminal session lasts while the author moves through the project', as
     await expect(output).toContainText('Still running');
   }
   await toRecentProjects(page);
-  await expect(page.getByTestId('recent-projects-card')).toBeVisible();
+  await expect(recentProject(page, 'desk-project')).toBeVisible();
   await expect(output).toContainText('Still running');
   expect(await starts.jsonValue()).toEqual(started);
 });

@@ -1,4 +1,4 @@
-import { createTheme, ThemeOptions, ThemeProvider } from '@mui/material';
+import { ProductThemeProvider } from '@rapid-cmi5/ui';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { GitContextProvider } from '../../state/session/GitContext';
@@ -8,7 +8,7 @@ import {
   setCurrentRepo,
 } from '../../state/store/repoManagerReducer';
 import { store } from '../../state/store/store';
-import SelectProjectHomePage from './SelectProject';
+import { StartScreen } from './StartScreen';
 
 const mockToaster = jest.fn();
 jest.mock('@rapid-cmi5/ui', () => ({
@@ -29,7 +29,6 @@ const refused = (
   text = reason,
 ) => new Error(`Error invoking remote method '${channel}': ${name}: ${text}`);
 
-const theme = createTheme({ gradients: {} } as ThemeOptions);
 const stat = jest.fn();
 const projectLocation = jest.fn();
 const openProject = jest.fn();
@@ -72,11 +71,11 @@ beforeEach(() => {
   createNewFsInstance(true);
   render(
     <Provider store={store}>
-      <ThemeProvider theme={theme}>
+      <ProductThemeProvider preference="light">
         <GitContextProvider>
-          <SelectProjectHomePage />
+          <StartScreen />
         </GitContextProvider>
-      </ThemeProvider>
+      </ProductThemeProvider>
     </Provider>,
   );
 });
@@ -86,18 +85,13 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-const toast = () =>
-  waitFor(() => {
-    expect(mockToaster).toHaveBeenCalled();
-    return mockToaster.mock.calls[0][0];
-  });
-
 /** The project is not opened, not looked into and still listed, and the author is told why. */
-async function expectRefused() {
-  expect(await toast()).toMatchObject({
-    message: `Open repository failed: ${reason}`,
-    severity: 'error',
-  });
+async function expectRefused(action: string) {
+  expect(
+    await screen.findByText(`${action}: ${reason}`, {
+      ignore: '[role="status"]',
+    }),
+  ).toBeTruthy();
   expect(screen.queryByText('linked')).not.toBeNull();
   expect(screen.queryByTestId('repository-compatibility-dialog')).toBeNull();
   expect(stat).not.toHaveBeenCalled();
@@ -116,34 +110,43 @@ for (const [where, look] of [
 
     fireEvent.click(await screen.findByText('linked'));
 
-    await expectRefused();
+    await expectRefused("Can't open linked");
     expect(projectLocation).toHaveBeenCalledWith('linked');
   });
 
 it('says why a chosen project does not open', async () => {
   chooseProject.mockRejectedValue(refused('fs:chooseProject'));
 
-  fireEvent.click(await screen.findByTestId('open-repo-button'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Open folder' }));
 
-  await expectRefused();
+  await expectRefused("Couldn't open the folder");
 });
 
 it('says why a chosen project does not open when it changed after it was chosen', async () => {
   chooseProject.mockResolvedValue('linked');
   projectLocation.mockRejectedValue(refused('fs:projectLocation'));
 
-  fireEvent.click(await screen.findByTestId('open-repo-button'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Open folder' }));
 
-  await expectRefused();
+  await expectRefused("Couldn't open the folder");
 });
 
-it('still drops a recent project whose folder is gone', async () => {
+it('keeps a recent project whose folder is gone until the author removes it', async () => {
   stat.mockResolvedValue(null);
 
   fireEvent.click(await screen.findByText('linked'));
 
-  expect((await toast()).message).toContain('has been moved or deleted');
+  expect(
+    await screen.findByText(/^Not found/, { ignore: '[role="status"]' }),
+  ).toBeTruthy();
+  expect(removeRecentProject).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: /^Locate/ })).toBeNull();
+
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Remove from list: linked' }),
+  );
   await waitFor(() => expect(screen.queryByText('linked')).toBeNull());
+  expect(removeRecentProject).toHaveBeenCalledWith('linked');
 });
 
 it('keeps a recent project that the author leaves to another app, and says nothing', async () => {

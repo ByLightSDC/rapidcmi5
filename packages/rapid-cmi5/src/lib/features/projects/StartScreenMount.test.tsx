@@ -1,5 +1,5 @@
-import { createTheme, ThemeOptions, ThemeProvider } from '@mui/material';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { ProductThemeProvider } from '@rapid-cmi5/ui';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createFsFromVolume, Volume } from 'memfs';
 import { Provider } from 'react-redux';
 
@@ -10,21 +10,13 @@ import { createNewFsInstance } from '../../services/storage/gitFsInstance';
 import { projectsOn } from '../../services/storage/test/browserProjects';
 import { setCurrentRepo } from '../../state/store/repoManagerReducer';
 import { store } from '../../state/store/store';
-import SelectProjectHomePage from './SelectProject';
+import { StartScreen } from './StartScreen';
 
-const mockToaster = jest.fn();
-
-jest.mock('@rapid-cmi5/ui', () => ({
-  ...jest.requireActual('@rapid-cmi5/ui'),
-  useToaster: () => mockToaster,
-}));
 jest.mock('../../state/dialogs/useRC5Prompts', () => ({
   useRC5Prompts: () => ({}),
 }));
 
-const theme = createTheme({ gradients: {} } as ThemeOptions);
-
-describe('launching the sandbox', () => {
+describe('opening the tutorial', () => {
   let gitFs: GitFS;
 
   beforeEach(() => {
@@ -40,15 +32,13 @@ describe('launching the sandbox', () => {
 
   async function launch() {
     const button = await screen.findByRole('button', {
-      name: 'Launch Sandbox',
+      name: 'Open RapidCMI5 tutorial',
     });
     fireEvent.click(button);
-    await screen.findByRole('button', { name: 'Launching Sandbox...' });
-    await screen.findByRole(
-      'button',
-      { name: 'Launch Sandbox' },
-      { timeout: 10_000 },
-    );
+    await screen.findByText('Opening…');
+    await waitFor(() => expect(screen.queryByText('Opening…')).toBeNull(), {
+      timeout: 10_000,
+    });
   }
 
   const sandboxExists = () => gitFs.dirExists('/inBrowser/sandbox');
@@ -56,11 +46,11 @@ describe('launching the sandbox', () => {
   function renderPage() {
     render(
       <Provider store={store}>
-        <ThemeProvider theme={theme}>
+        <ProductThemeProvider preference="light">
           <GitContextProvider>
-            <SelectProjectHomePage />
+            <StartScreen />
           </GitContextProvider>
-        </ThemeProvider>
+        </ProductThemeProvider>
       </Provider>,
     );
   }
@@ -72,21 +62,20 @@ describe('launching the sandbox', () => {
     renderPage();
 
     for (let attempt = 0; attempt < 2; attempt++) {
-      mockToaster.mockClear();
       await launch();
 
       expect(await sandboxExists()).toBe(false);
       expect(store.getState().repoManager.repoAccessObject).toBeNull();
-      expect(mockToaster).toHaveBeenCalledWith(
-        expect.objectContaining({
-          severity: 'error',
-          message: expect.stringContaining('Storage is blocked'),
-        }),
-      );
+      expect(
+        screen.getByText(
+          /^Couldn't open RapidCMI5 tutorial: .*Storage is blocked/,
+          { ignore: '[role="status"]' },
+        ),
+      ).toBeTruthy();
     }
   });
 
-  it('opens the sandbox from the project storage when only the cache fails', async () => {
+  it('opens the tutorial from the project storage when only the cache fails', async () => {
     jest
       .spyOn(BrowserStore, 'open')
       .mockResolvedValue(projectsOn(() => gitFs.fs));
@@ -99,6 +88,6 @@ describe('launching the sandbox', () => {
 
     expect(gitFs.isBrowserFsLoaded).toBe(true);
     expect(await sandboxExists()).toBe(true);
-    expect(mockToaster).not.toHaveBeenCalled();
+    expect(screen.queryByText(/^Couldn't open/)).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createGitRemote } from '../git-remote';
-import { showTool } from '../screens';
+import { showTool, startClone } from '../screens';
 import { readProjectFile } from './support/project';
 
 const remoteUrl = 'https://git.example.org/course.git';
@@ -41,7 +41,7 @@ test('a save after a pull keeps what the remote changed in the open course', asy
       });
     });
     await page.goto('/');
-    await page.getByTestId('clone-repo-button').click();
+    await startClone(page);
     const dialog = page.getByRole('dialog');
     await dialog.getByTestId('field-repoRemoteUrl').fill(remoteUrl);
     await dialog.getByTestId('field-repoDirName').fill('local-project');

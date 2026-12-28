@@ -14,7 +14,7 @@ const help: Record<HelpTopic, { title: string; content: string }> = {
 
 1. Enter the repository URL. It starts with https://
 2. If the server asks you to sign in, enter your user name and a personal access token
-3. Choose where the project is saved
+3. Enter a name for the project. In the browser, you then choose the folder to save it in. The desktop app saves it in your RapidCMI5 folder
 
 If the repository is already on this computer, use **Open folder** instead.
 

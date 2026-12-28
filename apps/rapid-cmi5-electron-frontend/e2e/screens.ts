@@ -64,34 +64,55 @@ export async function openSettingsItem(
 }
 
 export const tutorialButton = (page: Page) =>
-  page.getByRole('button', { name: 'Launch Sandbox' });
+  page.getByRole('button', { name: 'Open RapidCMI5 tutorial', exact: true });
 
 export async function openTutorial(page: Page) {
   await tutorialButton(page).click();
 }
 
 export const recentProjects = (page: Page) =>
-  page.getByTestId('recent-projects-card');
+  page.getByRole('region', { name: 'Recent projects', exact: true });
 
-/** Opens the recent project whose entry starts with the name. */
+/** The button that opens a recent project. */
+export const recentProject = (page: Page, name: string) =>
+  recentProjects(page).getByRole('button', {
+    name: `Open ${name}`,
+    exact: true,
+  });
+
 export async function openRecent(page: Page, name: string) {
-  // The entry also says when the project was opened, so only its start is
-  // matched. The name is escaped so that each of its characters means itself.
-  const start = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  await recentProjects(page)
-    .getByRole('button', { name: new RegExp('^' + start) })
-    .click();
+  await recentProject(page, name).click();
 }
 
+/**
+ * What the start screen says about a project, beside its name or its button.
+ * Screen readers hear the same text from another element, which is left out.
+ */
+export const projectMessage = (page: Page, text: string | RegExp) =>
+  recentProjects(page)
+    .getByText(text)
+    .and(page.locator(':not([role="status"])'));
+
+export const newProjectButton = (page: Page) =>
+  recentProjects(page).getByRole('button', { name: 'New project' });
+
 export async function startNewProject(page: Page) {
-  await page.getByTestId('create-repo-button').click();
+  await newProjectButton(page).click();
 }
 
 export async function startClone(page: Page) {
-  await page.getByTestId('clone-repo-button').click();
+  await recentProjects(page)
+    .getByRole('button', { name: 'Clone', exact: true })
+    .click();
 }
 
-/** Opens a project from a folder that the author picks. */
+/** The button for a project from a folder that the author picks. */
+export const folderButton = (page: Page) =>
+  recentProjects(page).getByRole('button', {
+    name: 'Open folder',
+    exact: true,
+  });
+
 export async function pickFolder(page: Page) {
-  await page.getByTestId('open-repo-button').click();
+  await folderButton(page).click();
 }

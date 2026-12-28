@@ -581,6 +581,8 @@ describe('a theme that cannot be saved', () => {
 describe('closing', () => {
   const stillFading = () => screen.queryByTestId('settings-dialog');
 
+  afterEach(() => jest.useRealTimers());
+
   it.each([
     ['Escape', () => fireEvent.keyDown(radio('Dark'), { key: 'Escape' })],
     ['Cancel', () => fireEvent.click(button('Cancel'))],
@@ -618,18 +620,25 @@ describe('closing', () => {
     await userEvent.click(radio('Dark'));
     await userEvent.click(button('About'));
 
-    await userEvent.keyboard('{Escape}');
+    // The fade runs on a timer, so it is held here until the case lets it run
+    // out. A busy machine could otherwise end it before the next step.
+    jest.useFakeTimers();
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    await user.keyboard('{Escape}');
     expect(stillFading()).toBeInTheDocument();
-    await userEvent.keyboard('{Enter}');
+    await user.keyboard('{Enter}');
 
-    const title = await screen.findByRole('heading', { name: 'Appearance' });
+    const title = screen.getByRole('heading', { name: 'Appearance' });
     expect(title).toHaveFocus();
     expect(radio('Follow device')).toBeChecked();
     expect(button('Done')).toBeEnabled();
     expect(shell.shown()).toBe('light');
 
     // The fade that was under way must not take the new dialog with it.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 450)));
+    act(() => {
+      jest.advanceTimersByTime(450);
+    });
+    jest.useRealTimers();
     expect(title).toHaveFocus();
     await userEvent.click(radio('Dark'));
     expect(shell.shown()).toBe('dark');

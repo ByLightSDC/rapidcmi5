@@ -93,6 +93,7 @@ import { askForStore, TakeOverRequest, TakeOverResult } from './writerHandover';
 import {
   acquireWriter,
   runStorageWork,
+  StorageHeldError,
   StorageNotOwnedError,
   StorageRoot,
   WriterLease,
@@ -200,6 +201,10 @@ export class GitFS {
     string,
     { id: string; folder: FileSystemDirectoryHandle }
   >();
+  /** How much work needs the lock of the picked folders now. */
+  private pickedFolderWork = 0;
+  /** Whether that lock stays once the work has ended. */
+  private keepsPickedFolders = false;
   /** The project database, from the request to open it until it is mounted. */
   private openingProjects?: Promise<BrowserStore>;
   /** The browser projects, while they are mounted. */
@@ -496,27 +501,29 @@ export class GitFS {
     );
   }
 
-  private openingFolders = 0;
-  private keepFolders = false;
-
   /**
-   * Runs work that opens a picked folder. The lock comes first, so an author who
-   * has to wait for another tab is not asked for a folder.
+   * Runs work that needs the picked folders. The lock comes first, so an author
+   * who has to wait for another tab is not asked for a folder. The lock stays
+   * when a project was opened or when this tab had it before.
    */
-  private async withPickedFolders<T>(work: () => Promise<T>): Promise<T> {
+  private async withPickedFolders<T>(
+    work: () => Promise<T>,
+    { opensProject = true } = {},
+  ): Promise<T> {
     if (this.isElectron) return work();
-    // One picker can be refused while another is still using the same lease.
-    if (!this.openingFolders)
-      this.keepFolders = !!writerLease('picked-folders')?.isHeld;
-    this.openingFolders++;
+    // A removal can run beside an opening, so only the last of them gives the
+    // lock back.
+    if (this.pickedFolderWork === 0)
+      this.keepsPickedFolders = Boolean(writerLease('picked-folders')?.isHeld);
+    this.pickedFolderWork += 1;
     try {
       await this.own('picked-folders');
       const result = await work();
-      this.keepFolders = true;
+      if (opensProject) this.keepsPickedFolders = true;
       return result;
     } finally {
-      this.openingFolders--;
-      if (!this.openingFolders && !this.keepFolders)
+      this.pickedFolderWork -= 1;
+      if (this.pickedFolderWork === 0 && !this.keepsPickedFolders)
         this.giveUp('picked-folders');
     }
   }
@@ -975,8 +982,8 @@ export class GitFS {
   };
 
   /**
-   * @param options.id The recent project that gets this folder. It keeps its old
-   * one until everything else that can fail has worked.
+   * @param options.id The recent project whose place this folder takes. It stays
+   * in the list until everything else that can fail has worked.
    */
   private async openPickedFolder(
     folder: FileSystemDirectoryHandle,
@@ -1060,7 +1067,7 @@ export class GitFS {
   restoreAccess = (r: RepoAccessObject) =>
     this.folders.requestPermission(getRepoPath(r));
 
-  // This will just remove a recent local project
+  // This will just remove a recent local project. The caller has the writer lock.
   async removeRecentProject(id: string) {
     if (this.isElectron) {
       await window.fsApi.removeRecentProject(id);
@@ -1069,6 +1076,46 @@ export class GitFS {
       // listed can still be opened. It has no time limit, because it could
       // still remove them after a failure was reported.
       await listAnswer(delMany(['courses/' + id, temporaryNamesKey(id)]));
+    }
+  }
+
+  /**
+   * Takes a project off the list to make room, or because another folder took
+   * its place. One with an unfinished rename stays, because only its record can
+   * repair its folder. Says whether the project was removed.
+   */
+  private async removeUnlessRenaming(id: string): Promise<boolean> {
+    if ((await listAnswer(readTemporaryNames(id))).length > 0) return false;
+    await this.removeRecentProject(id);
+    return true;
+  }
+
+  /**
+   * Takes a project off the list because the author asks for it. The record of
+   * an unfinished rename is found only through the list, and the first opening
+   * after a reload uses it to repair the file, so such a project stays.
+   */
+  async forgetRecentProject(id: string) {
+    try {
+      await this.withPickedFolders(
+        async () => {
+          const isRenaming =
+            !this.isElectron &&
+            (await listAnswer(readTemporaryNames(id))).length > 0;
+          if (isRenaming)
+            throw new AuthorError(
+              'A rename in this project was not finished. Save your work, reload this page and open the project to repair it. Then remove it from the list.',
+            );
+          await this.removeRecentProject(id);
+        },
+        { opensProject: false },
+      );
+    } catch (error) {
+      if (error instanceof StorageHeldError)
+        throw new AuthorError(
+          'Another tab has a project folder open. Close that tab, then remove this project.',
+        );
+      throw error;
     }
   }
 
@@ -1203,7 +1250,7 @@ export class GitFS {
   }
 
   // save the local file access directory handle so we dont have to ask for it each time
-  // replacedId names the recent project that gets the folder.
+  // replacedId names the recent project whose place the folder takes.
   setDirHandle = async (
     dirHandle: FileSystemDirectoryHandle,
     replacedId: string | undefined,
@@ -1235,20 +1282,24 @@ export class GitFS {
       }),
     );
 
-    // Prefer a live match; otherwise replace a stale entry with the same name
-    // in place, so re-picking a folder repairs its recents entry, not duplicates it.
+    // Prefer a live match; otherwise take a stale entry with the same name off
+    // the list, so re-picking a folder repairs its recents entry, not duplicates it.
     const same = probes.find((p) => p.result === 'same')?.meta;
     // A replaced link is never the identity used for recovery.
     await open?.(same?.id);
-    const existing =
-      same ??
-      dirMetas.find(({ id }) => id === replacedId) ??
-      probes.find((p) => p.result === 'stale' && p.meta.name === dirHandle.name)
-        ?.meta;
+    // Another folder gets an id of its own, because a list in another tab still
+    // shows the old folder under the old id.
+    const replaced =
+      replacedId ??
+      (same
+        ? undefined
+        : probes.find(
+            (p) => p.result === 'stale' && p.meta.name === dirHandle.name,
+          )?.meta.id);
 
-    if (existing) {
+    if (same) {
       const updatedMeta: DirMeta = {
-        ...existing,
+        ...same,
         name: dirHandle.name,
         lastAccessed: new Date().toISOString(),
         isValid: true,
@@ -1256,28 +1307,23 @@ export class GitFS {
       };
       await withTimeout(
         'saving recent project (IndexedDB)',
-        set('courses/' + existing.id, updatedMeta),
+        set('courses/' + same.id, updatedMeta),
         IDB_TIMEOUT_MS,
       );
-      if (!same)
-        await saveTemporaryNames(existing.id, []).catch((error) =>
-          console.error(
-            'Could not forget the previous folder’s renames:',
-            error,
-          ),
-        );
-      this.recentFolders.set(root, { id: existing.id, folder: dirHandle });
-      this.currentProjectRecentsId = existing.id;
-      if (replacedId && replacedId !== existing.id)
-        await this.removeRecentProject(replacedId);
+      this.recentFolders.set(root, { id: same.id, folder: dirHandle });
+      this.currentProjectRecentsId = same.id;
+      if (replaced && replaced !== same.id)
+        await this.removeUnlessRenaming(replaced);
       return;
     }
 
     // No existing entry found — create a new one
     const id = crypto.randomUUID();
 
+    const now = new Date().toISOString();
     const dirMeta: DirMeta = {
-      lastAccessed: new Date().toISOString(),
+      lastAccessed: now,
+      addedAt: now,
       dirHandle,
       id,
       name: dirHandle.name,
@@ -1297,6 +1343,7 @@ export class GitFS {
     );
     this.recentFolders.set(root, { id, folder: dirHandle });
     this.currentProjectRecentsId = id;
+    if (replaced) await this.removeUnlessRenaming(replaced);
 
     // Enforce 10-project limit: remove oldest entries beyond the cap
     const updatedKeys = await withTimeout(
@@ -1317,9 +1364,12 @@ export class GitFS {
             new Date(a.lastAccessed).getTime() -
             new Date(b.lastAccessed).getTime(),
         );
-      const toRemove = sorted.slice(0, sorted.length - 10);
-      for (const old of toRemove) {
-        await this.removeRecentProject(old.id);
+      let excess = sorted.length - 10;
+      for (const old of sorted) {
+        if (excess <= 0) break;
+        // The project that was just opened stays, even if no other one can go.
+        if (old.id !== id && (await this.removeUnlessRenaming(old.id)))
+          excess--;
       }
     }
   };
@@ -1406,7 +1456,12 @@ export class GitFS {
   /** The folder of a recent project, once the author can write it again. */
   private reconnect = async (id: string) => {
     const saved = await this.readRecentProject(id);
-    const folder = saved?.dirHandle;
+    // Another tab can have removed the project, or given its place to another folder.
+    if (!saved)
+      throw new AuthorError(
+        'This project is no longer in the list. Reload this page to see the current list.',
+      );
+    const folder = saved.dirHandle;
     if (!folder) return undefined;
 
     // Some browser versions never answer for a saved folder. The bound also

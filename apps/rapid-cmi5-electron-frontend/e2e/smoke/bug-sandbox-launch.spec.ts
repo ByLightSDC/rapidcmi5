@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
-import { openTutorial, tutorialButton } from '../screens';
+import { openTutorial, recentProjects, tutorialButton } from '../screens';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -37,17 +37,11 @@ test('a saved sandbox slide reopens in a new tab', async ({ page }) => {
   ).toContainText('Saved itinerary');
 });
 
-test('the launch notice allows for work surviving a closed tab', async ({
+test('the start screen says that the tutorial is kept in this browser', async ({
   page,
 }) => {
-  const card = page
-    .getByRole('navigation', { name: 'Sandbox Mode' })
-    .locator('..');
-  const notice = await card.innerText();
-  // The launch notice tells authors they will lose work that the browser keeps.
-  test.fail(
-    true,
-    'The notice promises that closing the session removes the work.',
-  );
-  expect(notice).not.toMatch(/work will be lost when you close/i);
+  await expect(recentProjects(page)).toContainText('Kept only in this browser');
+  await expect(
+    page.getByText(/work will be lost when you close/i),
+  ).toBeHidden();
 });

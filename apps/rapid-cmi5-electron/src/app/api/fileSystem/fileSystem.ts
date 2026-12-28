@@ -1391,21 +1391,25 @@ export class ElectronFsHandler {
     const metas: DirMeta[] = [];
     for (const project of recentProjects) {
       try {
-        // A project that cannot be checked is skipped, but stays in the list.
+        // A project that is gone or cannot be checked is listed without the
+        // facts of its folder. Opening it tells the author what is wrong.
         const stats = await this.stat(
           join('localFileSystem', project.id),
         ).catch(() => null);
-        if (!stats) continue;
 
         metas.push({
-          createdAt: new Date(stats.birthtimeMs).toISOString(),
+          createdAt: stats
+            ? new Date(stats.birthtimeMs).toISOString()
+            : undefined,
           lastAccessed: project.lastAccessed,
           id: project.id,
           isValid: true,
           name: project.id,
-          remoteUrl: await this.getGitRemoteUrlElectron(
-            join('localFileSystem', project.id),
-          ),
+          remoteUrl: stats
+            ? await this.getGitRemoteUrlElectron(
+                join('localFileSystem', project.id),
+              )
+            : undefined,
         });
       } catch (error: any) {
         console.error('could not get stats for project', error);

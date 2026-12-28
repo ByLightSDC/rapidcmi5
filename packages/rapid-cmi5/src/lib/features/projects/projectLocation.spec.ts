@@ -41,6 +41,7 @@ describe('the place of a project', () => {
       'Clearing site data deletes it.',
     );
     expect(destinationSentence(destination)).not.toContain('Safari');
+    expect(destinationSentence(destination)).not.toContain('backup');
     expect(destinationSentence(destination, true)).toContain('seven days');
   });
 

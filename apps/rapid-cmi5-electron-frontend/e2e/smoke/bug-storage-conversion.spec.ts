@@ -1,7 +1,7 @@
 import { expect, Page, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { openTutorial, tutorialButton } from '../screens';
+import { openTutorial, projectMessage, tutorialButton } from '../screens';
 
 // The editor converts a project that an older version stored when it first
 // opens the sandbox. These tests interrupt that conversion in the browser's own
@@ -60,7 +60,7 @@ async function interruptConversion(page: Page) {
     'data-aborted-record',
     '1',
   );
-  const message = page.getByRole('alert');
+  const message = projectMessage(page, /^Couldn't open RapidCMI5 tutorial: /);
   await expect(message).toBeVisible({ timeout: 30_000 });
   await expect(tutorialButton(page)).toBeEnabled();
   return message.innerText();

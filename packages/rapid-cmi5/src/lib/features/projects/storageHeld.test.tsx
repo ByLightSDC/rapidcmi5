@@ -1,6 +1,5 @@
 import '@testing-library/jest-dom';
-import { ContextType, useContext, useEffect } from 'react';
-import { createTheme, ThemeOptions, ThemeProvider } from '@mui/material';
+import { ContextType, useContext, useEffect, useState } from 'react';
 import {
   act,
   fireEvent,
@@ -8,11 +7,16 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import { NotificationsProvider } from '@toolpad/core';
 import { createFsFromVolume, Volume } from 'memfs';
 import { Provider } from 'react-redux';
 
 import { GitContext, GitContextProvider } from '../../state/session/GitContext';
-import { defaultCourseData } from '@rapid-cmi5/ui';
+import {
+  defaultCloneRepoData,
+  defaultCourseData,
+  ProductThemeProvider,
+} from '@rapid-cmi5/ui';
 import { BrowserStore } from '../../services/storage/browserStore';
 import { projectsOn } from '../../services/storage/test/browserProjects';
 import { fenceWrites } from '../../services/storage/writeFence';
@@ -34,19 +38,21 @@ import {
   currentViewMode,
 } from '../../state/store/courseBuilderReducer';
 import { ViewModeEnum } from '../../state/dialogs/CourseBuilderTypes';
+import { createLocalRepoModalId } from '../../state/dialogs/constants';
 import { store } from '../../state/store/store';
-import SelectProjectHomePage from './SelectProject';
+import CreateLocalRepoForm from './dialogs/CreateLocalRepoForm';
+import { StartScreen } from './StartScreen';
 
 const mockToaster = jest.fn();
 jest.mock('@rapid-cmi5/ui', () => ({
   ...jest.requireActual('@rapid-cmi5/ui'),
   useToaster: () => mockToaster,
 }));
+let mockShowForm: () => void = () => undefined;
 jest.mock('../../state/dialogs/useRC5Prompts', () => ({
-  useRC5Prompts: () => ({ promptCloneRepo: () => undefined }),
+  useRC5Prompts: () => ({ promptCreateLocalRepo: () => mockShowForm() }),
 }));
 
-const theme = createTheme({ gradients: {} } as ThemeOptions);
 const recentProject = {
   id: 'recent-1',
   name: 'field-course',
@@ -68,6 +74,30 @@ function Session() {
     session = value;
   });
   return null;
+}
+
+/** The form that the app shows beside this screen. */
+function NewProjectForm() {
+  const [isOpen, setIsOpen] = useState(false);
+  useEffect(() => {
+    mockShowForm = () => setIsOpen(true);
+  }, []);
+  if (!isOpen) return null;
+  return (
+    <NotificationsProvider>
+      <CreateLocalRepoForm
+        defaultData={{
+          ...defaultCloneRepoData,
+          repoRemoteUrl: '',
+          authorName: 'Author',
+          authorEmail: 'author@example.com',
+        }}
+        modalObj={{ type: createLocalRepoModalId, id: null, name: null }}
+        handleCloseModal={() => setIsOpen(false)}
+        handleModalAction={() => setIsOpen(false)}
+      />
+    </NotificationsProvider>
+  );
 }
 
 /** Holds a store as another tab does, until it is closed. */
@@ -102,8 +132,10 @@ const sandboxIsOpen = () =>
       ),
     { timeout: 8000 },
   );
-const launchIsDone = () =>
-  screen.findByRole('button', { name: 'Launch Sandbox' }, { timeout: 8000 });
+const openingIsDone = () =>
+  waitFor(() => expect(screen.queryByText('Opening…')).toBeNull(), {
+    timeout: 8000,
+  });
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -130,14 +162,15 @@ afterEach(async () => {
 function renderPage() {
   return render(
     <Provider store={store}>
-      <ThemeProvider theme={theme}>
+      <ProductThemeProvider preference="light">
         <GitContextProvider>
           <>
-            <SelectProjectHomePage />
+            <StartScreen />
+            <NewProjectForm />
             <Session />
           </>
         </GitContextProvider>
-      </ThemeProvider>
+      </ProductThemeProvider>
     </Provider>,
   );
 }
@@ -145,21 +178,29 @@ function renderPage() {
 it('keeps a recent project in the list while another tab has a folder open', async () => {
   const close = await otherTab('picked-folders');
   renderPage();
-  await click(/field-course/);
+  await click('Open field-course');
 
   expect(await panel()).toHaveTextContent(
     'Another tab has a project folder open',
   );
   expect(gitFs.removeRecentProject).not.toHaveBeenCalled();
   expect(screen.getByText('field-course')).toBeInTheDocument();
+  await openingIsDone();
+  expect(screen.queryByText(/Couldn't open/)).toBeNull();
   expect(mockToaster).not.toHaveBeenCalled();
+
+  // The panel tries the same project again.
+  await click('Retry');
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'The other tab still has it open.',
+  );
   await close();
 });
 
 it('retries until the other tab has closed', async () => {
   const close = await otherTab('browser-store');
   renderPage();
-  await click('Launch Sandbox');
+  await click('Open RapidCMI5 tutorial');
   expect(await panel()).toHaveTextContent('The list of these projects is in');
   expect(screen.queryByRole('alert')).toBeNull();
 
@@ -172,14 +213,66 @@ it('retries until the other tab has closed', async () => {
   await close();
   await click('Retry');
   await sandboxIsOpen();
-  await launchIsDone();
+  await openingIsDone();
   expect(screen.queryByTestId('storage-held-panel')).toBeNull();
+});
+
+it('does not send a refused form again, and asks to choose the project again', async () => {
+  const picker = window.showDirectoryPicker;
+  window.showDirectoryPicker = jest.fn();
+  const opening = jest.spyOn(gitFs, 'openLocalRepo');
+  const creating = jest.spyOn(gitFs, 'createRepoInDir');
+  const close = await otherTab('picked-folders');
+  renderPage();
+  await click('Open field-course');
+  await panel();
+  await openingIsDone();
+
+  // The form takes the place of the project that was refused before it.
+  await click('New project');
+  expect(screen.queryByTestId('storage-held-panel')).toBeNull();
+  for (const [name, value] of [
+    [/New Project Name/, 'new-course'],
+    [/Remote Branch/, 'main'],
+  ] as const)
+    fireEvent.change(await screen.findByRole('textbox', { name }), {
+      target: { value },
+    });
+  const submit = await screen.findByTestId('submit-button');
+  await waitFor(() => expect(submit).toBeEnabled());
+  fireEvent.click(submit);
+  await panel();
+  expect(creating).toHaveBeenCalledTimes(1);
+  await click('Cancel');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  opening.mockClear();
+  creating.mockClear();
+
+  await click('Retry');
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'The other tab still has it open.',
+  );
+  await close();
+  await click('Retry');
+  await waitFor(() =>
+    expect(mockToaster).toHaveBeenCalledWith({
+      message:
+        'This tab can open project folders now. Choose the project again.',
+      severity: 'success',
+    }),
+  );
+  expect(screen.queryByTestId('storage-held-panel')).toBeNull();
+  expect(opening).not.toHaveBeenCalled();
+  expect(creating).not.toHaveBeenCalled();
+  expect(window.showDirectoryPicker).not.toHaveBeenCalled();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  window.showDirectoryPicker = picker;
 });
 
 it('goes back to the projects', async () => {
   const close = await otherTab('browser-store');
   renderPage();
-  await click('Launch Sandbox');
+  await click('Open RapidCMI5 tutorial');
   await panel();
   await click('Projects');
 
@@ -197,12 +290,12 @@ it('opens the sandbox once the other tab has handed it over', async () => {
     }
   };
   renderPage();
-  await click('Launch Sandbox');
+  await click('Open RapidCMI5 tutorial');
   await panel();
   await click('Ask the other tab to hand over');
 
   await sandboxIsOpen();
-  await launchIsDone();
+  await openingIsDone();
   await closing;
   channel.close();
 });
@@ -214,7 +307,7 @@ it('says that the other tab has text to save', async () => {
     if (data.type === 'ask') channel.postMessage({ ...data, type: 'refused' });
   };
   renderPage();
-  await click('Launch Sandbox');
+  await click('Open RapidCMI5 tutorial');
   await panel();
   await click('Ask the other tab to hand over');
 
@@ -244,9 +337,9 @@ describe('with the sandbox open', () => {
 
   beforeEach(async () => {
     renderPage();
-    await click('Launch Sandbox');
+    await click('Open RapidCMI5 tutorial');
     await sandboxIsOpen();
-    await launchIsDone();
+    await openingIsDone();
   });
 
   it('closes the project for a tab that asks, and says so', async () => {
@@ -259,9 +352,9 @@ describe('with the sandbox open', () => {
     expect(store.getState().repoManager.repoAccessObject).toBeNull();
     channel.close();
 
-    await click('Launch Sandbox');
+    await click('Open RapidCMI5 tutorial');
     await sandboxIsOpen();
-    await launchIsDone();
+    await openingIsDone();
     expect(screen.queryByTestId('storage-lost-notice')).toBeNull();
   });
 
@@ -328,9 +421,9 @@ it('says that the storage was lost while the project was opening', async () => {
     stop();
     writerLease('browser-store')?.lose();
   });
-  await click('Launch Sandbox');
+  await click('Open RapidCMI5 tutorial');
   await sandboxIsOpen();
-  await launchIsDone();
+  await openingIsDone();
 
   expect(await screen.findByTestId('storage-lost-notice')).toHaveTextContent(
     'This tab can no longer save',
@@ -340,15 +433,14 @@ it('says that the storage was lost while the project was opening', async () => {
 it('refuses to open anything in a browser without Web Locks', async () => {
   setWebLocks(undefined);
   renderPage();
-  await click(/field-course/);
+  await click('Open field-course');
 
-  await waitFor(() =>
-    expect(mockToaster).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: expect.stringContaining('still stored and unchanged'),
-      }),
+  expect(
+    await screen.findByText(
+      /^Couldn't open field-course: .*still stored and unchanged/,
+      { ignore: '[role="status"]' },
     ),
-  );
+  ).toBeInTheDocument();
   expect(gitFs.removeRecentProject).not.toHaveBeenCalled();
   expect(screen.queryByTestId('storage-held-panel')).toBeNull();
 });

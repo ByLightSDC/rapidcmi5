@@ -15,7 +15,12 @@ import {
   submitCourse,
   waitingPanel,
 } from './support/project';
-import { openTutorial, toRecentProjects, tutorialButton } from '../screens';
+import {
+  openTutorial,
+  projectMessage,
+  toRecentProjects,
+  tutorialButton,
+} from '../screens';
 
 const lockName = 'rapidcmi5:browser-store';
 
@@ -309,7 +314,10 @@ test('a stalled opening keeps the lock, and a retry opens the sandbox', async ({
   await page.goto('/');
   await openTutorial(page);
   await expect(
-    page.getByText(/Timed out after 15s waiting for: opening the browser/),
+    projectMessage(
+      page,
+      /Timed out after 15s waiting for: opening the browser/,
+    ),
   ).toBeVisible({ timeout: 20_000 });
   expect(await heldLocks(page)).toContain(lockName);
 

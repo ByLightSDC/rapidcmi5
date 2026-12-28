@@ -58,6 +58,16 @@ export function chipText(entry: ProjectFacts): string {
   }
 }
 
+/** Says what deletes a project that only this browser has. */
+export function clearingText(sitesExpire: boolean): string {
+  return (
+    'Clearing site data deletes it.' +
+    (sitesExpire
+      ? ' Safari also deletes it after seven days of use without a visit here.'
+      : '')
+  );
+}
+
 /**
  * Says what the destination means for the author.
  * @param sitesExpire Whether this browser deletes the data of sites that are not visited.
@@ -68,12 +78,7 @@ export function destinationSentence(
 ): string {
   switch (destination.kind) {
     case 'browser':
-      return (
-        'Kept only in this browser. Clearing site data deletes it. Download a backup to keep a copy.' +
-        (sitesExpire
-          ? ' Safari also deletes it after seven days of use without a visit here.'
-          : '')
-      );
+      return `Kept only in this browser. ${clearingText(sitesExpire)}`;
     case 'folder':
       return 'Saved to the folder you chose. The browser asks for permission again in a new session.';
     case 'desktop':

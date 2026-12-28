@@ -4,6 +4,7 @@ import {
   type Page,
 } from '@playwright/test';
 import { workspaceRoot } from '@nx/devkit';
+import git from 'isomorphic-git';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -60,6 +61,28 @@ export const test = base.extend<{ profile: Profile }>({
   },
 });
 
+/** The settings of the app, which hold its list of recent projects. */
+export const settingsFile = ({ folder }: Profile) =>
+  path.join(folder, 'config.json');
+
+/** Makes a repository with one commit that the app lists from an earlier visit. */
+export async function makeListedProject(profile: Profile) {
+  const dir = path.join(profile.projects, projectId);
+  await git.init({ fs, dir, defaultBranch: 'main' });
+  fs.writeFileSync(path.join(dir, 'a.md'), 'first');
+  await git.add({ fs, dir, filepath: 'a.md' });
+  await git.commit({
+    fs,
+    dir,
+    message: 'First',
+    author: { name: 'Author', email: 'author@example.com' },
+  });
+  const recentProjects = [
+    { id: projectId, lastAccessed: '2026-01-01T00:00:00.000Z' },
+  ];
+  fs.writeFileSync(settingsFile(profile), JSON.stringify({ recentProjects }));
+}
+
 /** Has the page of the app's window save a file, and returns why that failed, or null. */
 export function save(app: ElectronApplication, text: string, window = 0) {
   return app.evaluate(
@@ -73,6 +96,23 @@ export function save(app: ElectronApplication, text: string, window = 0) {
     { file: `/localFileSystem/${projectId}/a.md`, text, window },
   );
 }
+
+/** The list of the start screen, with the buttons above it. */
+export const recentProjects = (window: Page) =>
+  window.getByRole('region', { name: 'Recent projects', exact: true });
+
+/** The button that opens a project of the list. */
+export const recentProject = (window: Page, name: string) =>
+  recentProjects(window).getByRole('button', {
+    name: `Open ${name}`,
+    exact: true,
+  });
+
+export const openFolderButton = (window: Page) =>
+  recentProjects(window).getByRole('button', {
+    name: 'Open folder',
+    exact: true,
+  });
 
 /** Starts the shell of the Terminal from the page and types a command into it. */
 export function runInTerminal(window: Page, commandLine: string[]) {
@@ -94,7 +134,9 @@ export function runInTerminal(window: Page, commandLine: string[]) {
 
 /** Fills in and sends the form for a new project, as an author does. */
 export async function makeProject(window: Page, name: string) {
-  await window.getByTestId('create-repo-button').click();
+  await recentProjects(window)
+    .getByRole('button', { name: 'New project' })
+    .click();
   await window.getByText('Git Credentials').click();
   for (const [field, text] of [
     ['repoDirName', name],

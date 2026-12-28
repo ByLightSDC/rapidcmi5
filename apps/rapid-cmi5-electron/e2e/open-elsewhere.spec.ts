@@ -1,10 +1,12 @@
 import { expect, type ElectronApplication } from '@playwright/test';
-import git from 'isomorphic-git';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  makeListedProject,
   makeProject,
+  openFolderButton,
   projectId,
+  recentProject,
   save,
   test,
   type Profile,
@@ -17,25 +19,7 @@ const recordFile = (profile: Profile) =>
   path.join(folder(profile), '.git', 'rapidcmi5-owner');
 const read = (profile: Profile) => fs.readFileSync(recordFile(profile), 'utf8');
 
-test.beforeEach(async ({ profile }) => {
-  const dir = folder(profile);
-  await git.init({ fs, dir, defaultBranch: 'main' });
-  fs.writeFileSync(path.join(dir, 'a.md'), 'first');
-  await git.add({ fs, dir, filepath: 'a.md' });
-  await git.commit({
-    fs,
-    dir,
-    message: 'First',
-    author: { name: 'Author', email: 'author@example.com' },
-  });
-  const recentProjects = [
-    { id: projectId, lastAccessed: '2026-01-01T00:00:00.000Z' },
-  ];
-  fs.writeFileSync(
-    path.join(profile.folder, 'config.json'),
-    JSON.stringify({ recentProjects }),
-  );
-});
+test.beforeEach(({ profile }) => makeListedProject(profile));
 
 /** Answers the question of the main process, and keeps what it asked. */
 const answer = (app: ElectronApplication, response: number) =>
@@ -52,9 +36,7 @@ const asked = (app: ElectronApplication) =>
 
 /** The project in the list of recent projects. */
 const recent = async (app: ElectronApplication) =>
-  (await app.firstWindow())
-    .getByTestId('recent-projects-card')
-    .getByText(projectId, { exact: true });
+  recentProject(await app.firstWindow(), projectId);
 
 test('a project that is open in another RapidCMI5 opens only when the author goes on', async ({
   profile,
@@ -143,7 +125,7 @@ test('a chosen project that the author leaves to another RapidCMI5 is not listed
   }, folder(profile));
   const readListed = () =>
     JSON.parse(fs.readFileSync(settings, 'utf8')).recentProjects;
-  const open = (await app.firstWindow()).getByTestId('open-repo-button');
+  const open = openFolderButton(await app.firstWindow());
 
   await open.click();
   await expect.poll(() => asked(app)).toHaveLength(1);
@@ -171,7 +153,5 @@ test('a project made in the app has a record until the author goes back to the l
     .getByRole('button', { name: 'Recent projects', exact: true })
     .click();
   await expect.poll(() => fs.existsSync(record)).toBe(false);
-  await expect(
-    window.getByTestId('recent-projects-card').getByText('made'),
-  ).toBeVisible();
+  await expect(recentProject(window, 'made')).toBeVisible();
 });

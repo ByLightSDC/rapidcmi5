@@ -116,9 +116,7 @@ export const createRepo = async (
   authorEmail: string,
   remoteUrl?: string,
 ) => {
-  const createRepoButton = window.getByTestId('create-repo-button');
-  await expect(createRepoButton).toBeVisible();
-  createRepoButton.click();
+  await window.getByRole('button', { name: 'New project' }).click();
 
   // Fill out course form
   const modal = window.getByRole('dialog');
@@ -205,7 +203,7 @@ export const cloneRepo = async (
   email: string,
   shallowClone: boolean,
 ) => {
-  await window.getByTestId('clone-repo-button').click();
+  await window.getByRole('button', { name: 'Clone', exact: true }).click();
 
   // Fill out course form
   const modal = window.getByRole('dialog');

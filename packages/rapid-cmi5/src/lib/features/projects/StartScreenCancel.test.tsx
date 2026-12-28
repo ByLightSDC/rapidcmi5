@@ -1,4 +1,4 @@
-import { createTheme, ThemeOptions, ThemeProvider } from '@mui/material';
+import { ProductThemeProvider } from '@rapid-cmi5/ui';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
@@ -11,7 +11,7 @@ import {
 } from '../../services/storage/test/webLocks';
 import { GitContextProvider } from '../../state/session/GitContext';
 import { store } from '../../state/store/store';
-import SelectProjectHomePage from './SelectProject';
+import { StartScreen } from './StartScreen';
 
 const mockToaster = jest.fn();
 jest.mock('@rapid-cmi5/ui', () => ({
@@ -56,13 +56,11 @@ beforeEach(async () => {
   gitFs = createNewFsInstance(false);
   render(
     <Provider store={store}>
-      <ThemeProvider
-        theme={createTheme({ gradients: {}, button: {} } as ThemeOptions)}
-      >
+      <ProductThemeProvider preference="light">
         <GitContextProvider>
-          <SelectProjectHomePage />
+          <StartScreen />
         </GitContextProvider>
-      </ThemeProvider>
+      </ProductThemeProvider>
     </Provider>,
   );
   await screen.findByText('Networks');
@@ -81,24 +79,22 @@ const settle = () => act(() => gitFs.closeStore('picked-folders'));
 it('says that a project was not opened when the read of its shortcut is aborted', async () => {
   mockReadError = aborted();
   await userEvent.click(screen.getByText('Networks'));
-  await waitFor(() =>
-    expect(mockToaster).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message:
-          'Open repository failed: The browser could not use its list of projects. Try again.',
-        severity: 'error',
-      }),
+  expect(
+    await screen.findByText(
+      "Couldn't open Networks: The browser could not use its list of projects. Try again.",
+      { ignore: '[role="status"]' },
     ),
-  );
+  ).toBeTruthy();
 });
 
 it('says nothing when the author closes the folder picker', async () => {
-  await userEvent.click(screen.getByTestId('open-repo-button'));
+  await userEvent.click(screen.getByRole('button', { name: 'Open folder' }));
   await waitFor(() =>
     expect(window.showDirectoryPicker).toHaveBeenCalledTimes(1),
   );
   await settle();
   expect(mockToaster).not.toHaveBeenCalled();
+  expect(screen.queryByText(/Couldn't open/)).toBeNull();
 });
 
 it('says nothing when the author answers a question with Cancel', async () => {
@@ -107,5 +103,6 @@ it('says nothing when the author answers a question with Cancel', async () => {
   await userEvent.click(within(dialog).getByText('Cancel'));
   await settle();
   expect(mockToaster).not.toHaveBeenCalled();
+  expect(screen.queryByText(/Couldn't open/)).toBeNull();
   expect(folder.files()).toEqual(['.git/HEAD']);
 });
