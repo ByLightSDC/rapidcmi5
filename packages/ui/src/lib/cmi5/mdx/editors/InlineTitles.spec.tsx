@@ -7,7 +7,6 @@ import * as conversion from '../util/conversion';
 import { AdmonitionEditor } from './AdmonitionEditor';
 import { ImageLabelEditor } from '../plugins/image-label/ImageLabelEditor';
 import { QuoteContentEditor } from '../plugins/quotes/QuoteContentEditor';
-import { QuotesContext } from '../plugins/quotes/QuotesContext';
 import { RC5NestedLexicalEditor } from '../plugins/shared/RC5NestedLexicalEditor';
 
 jest.mock('@mdxeditor/editor', () => ({
@@ -301,57 +300,37 @@ describe.each([
   });
 });
 
-it.each([
-  {
-    key: 'first',
-    avatar: 'new.png',
-    author: 'Jane **Doe**',
-    expected: 'new.png',
-  },
-  { key: 'second', avatar: 'new.png', author: 'Jane', expected: 'old.png' },
-  { key: 'first', avatar: undefined, author: 'Jane', expected: 'old.png' },
-])(
-  'keeps $expected on $key quote author blur with $avatar selected',
-  ({ key, avatar, author, expected }) => {
-    const node: ContainerDirective = {
-      type: 'containerDirective',
-      name: 'quoteContent',
-      attributes: { author, avatar: 'old.png' },
-      children: [],
-    };
-    const props = {
-      mdastNode: node,
-      parentEditor: { update: (fn: () => void) => fn() },
-      lexicalNode: {
-        getKey: () => key,
-        getParent: () => ({ getChildrenKeys: () => ['first', 'second'] }),
-      },
-    } as unknown as React.ComponentProps<typeof QuoteContentEditor>;
-    const quote = (selected?: string) => (
-      <QuotesContext.Provider
-        value={{ preset: '1', carouselIndex: 0, avatar: selected }}
-      >
-        <QuoteContentEditor {...props} />
-      </QuotesContext.Provider>
-    );
-    const save = jest.fn();
-    nestedEditor.mockImplementation(
-      ({ contentEditableProps, getUpdatedMdastNode }) => (
-        <input
-          aria-label={contentEditableProps?.['aria-label']}
-          onBlur={() =>
-            save(getUpdatedMdastNode(node, formattedName.children, jest.fn()))
-          }
-        />
-      ),
-    );
-    const view = render(quote('old.png'));
-    view.rerender(quote(avatar));
-    fireEvent.blur(view.getByRole('textbox', { name: 'Author Name' }));
-    expect(save).toHaveBeenCalledWith(
-      expect.objectContaining({
-        attributes: { author: 'Jane **Doe**', avatar: expected },
-      }),
-    );
-  },
-);
+it('writes only the name when a quote author is left', () => {
+  const node: ContainerDirective = {
+    type: 'containerDirective',
+    name: 'quoteContent',
+    attributes: { author: 'Jane', avatar: 'old.png' },
+    children: [],
+  };
+  const props = {
+    mdastNode: node,
+    parentEditor: { update: (fn: () => void) => fn() },
+    lexicalNode: {
+      getKey: () => 'first',
+      getParent: () => ({ getChildrenKeys: () => ['first', 'second'] }),
+    },
+  } as unknown as React.ComponentProps<typeof QuoteContentEditor>;
+  const save = jest.fn();
+  nestedEditor.mockImplementation(
+    ({ contentEditableProps, getUpdatedMdastNode }) => (
+      <input
+        aria-label={contentEditableProps?.['aria-label']}
+        onBlur={() =>
+          save(getUpdatedMdastNode(node, formattedName.children, jest.fn()))
+        }
+      />
+    ),
+  );
+  const view = render(<QuoteContentEditor {...props} />);
+  fireEvent.blur(view.getByRole('textbox', { name: 'Author Name' }));
+  expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({
+      attributes: { author: 'Jane **Doe**', avatar: 'old.png' },
+    }),
+  );
+});

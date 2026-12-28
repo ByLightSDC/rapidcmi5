@@ -57,6 +57,7 @@ function loadEditor(): Bundle {
         import { ActivityDirectiveDescriptor } from './ActivityDirectiveDescriptor';
         import { LayoutBoxDirectiveDescriptor } from './layout-box/LayoutBoxDirectiveDescriptor';
         import { useAskBeforeUnload } from '../../../../services/storage/useAskBeforeUnload';
+        import { imageUploadHandler$ } from '../../../../../../../ui/src/lib/cmi5/mdx/plugins/image/methods';
         export { FootnoteReferenceNode } from '../../../../../../../ui/src/lib/cmi5/mdx/plugins/footnote/FootnoteReferenceNode';
         export * from '@mdxeditor/editor';
         export { $createParagraphNode, $createTextNode, $getRoot, $isElementNode, $isTextNode, getNearestEditorFromDOMNode, KEY_BACKSPACE_COMMAND, KEY_DELETE_COMMAND, REDO_COMMAND, UNDO_COMMAND } from 'lexical';
@@ -79,6 +80,7 @@ function loadEditor(): Bundle {
           const edit = realmPlugin({ init: realm => {
             setPreview = open => realm.pub(ui.editorInPlayback$, open);
             setPreview(false);
+            realm.pub(imageUploadHandler$, async file => './' + file.name);
           } });
           return <ThemeProvider theme={ui.lightTheme}>
             <Provider store={store}><QueryClientProvider client={new QueryClient()}>
@@ -1528,6 +1530,124 @@ describe('a field of each block on the slide', () => {
     expect(names[0]).not.toBe(names[1]);
     // The styles of the app name the fields of the blocks by this class.
     expect(element('Bank').className).toContain('_nestedEditor_1e2ox_961');
+  });
+
+  describe('a new photo of a quote', () => {
+    // The page loads no pictures, so each one is there at once.
+    beforeEach(() => {
+      jest
+        .spyOn(HTMLImageElement.prototype, 'src', 'set')
+        .mockImplementation(function (this: HTMLImageElement, address) {
+          this.setAttribute('src', address);
+          setImmediate(() => this.onload?.(new Event('load')));
+        });
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    const quoteOf = (author: string, text: string, photo?: string) =>
+      `:::quoteContent{author="${author}"${photo ? ` avatar="./${photo}"` : ''}}\n${text}\n:::`;
+    const slideOf = (...content: string[]) =>
+      `Intro\n\n::::quotes{preset="1"}\n${content.join('\n\n')}\n::::`;
+    const list = 'Quote layout sections';
+
+    /** Opens the slide, picks a photo in the settings and waits until they close. */
+    const openAndPick = async (file: string) => {
+      await open(file);
+      await wait(100);
+      expect(ref.current?.getMarkdown()).toBe(file);
+      await editor.act(async () =>
+        screen.getByRole('button', { name: 'Edit Quotes Layout' }).click(),
+      );
+      const input = screen
+        .getByRole('dialog')
+        .querySelector('input[type=file]');
+      if (!input) throw new Error('Missing file field');
+      const photo = new File(['photo'], 'new.png', { type: 'image/png' });
+      await editor.act(async () => {
+        fireEvent.change(input, { target: { files: [photo] } });
+      });
+      await editor.act(async () =>
+        screen.getByRole('button', { name: 'Apply' }).click(),
+      );
+      for (let turn = 0; screen.queryByRole('dialog'); turn++) {
+        if (turn === 100) throw new Error('The settings stay open');
+        await wait(20);
+      }
+    };
+    const visit = async (label: string) => {
+      await focus(element(label));
+      await focus(slide());
+    };
+    const removeFirstQuote = async () => {
+      await focus(element(list));
+      await editor.act(async () => {
+        nestedEditor(list).update(
+          () => editor.$getRoot().getFirstChild()?.remove(),
+          { discrete: true },
+        );
+      });
+      await focus(slide());
+    };
+
+    it.each([
+      ['the text', [], 'old.png', 'Quote 1, content'],
+      ['the author', [], 'old.png', 'Author Name'],
+      ['the list of quotes', [], 'old.png', list],
+      [
+        'the text of a quote without a photo',
+        [],
+        undefined,
+        'Quote 1, content',
+      ],
+      ['a paragraph before the quote', ['Lead'], 'old.png', list],
+      ['the text after a paragraph', ['Lead'], 'old.png', 'Quote 2, content'],
+    ])('stays when the author leaves %s', async (_, lead, photo, label) => {
+      const file = slideOf(...lead, quoteOf('Ada', 'Lake', photo));
+      const changed = slideOf(...lead, quoteOf('Ada', 'Lake', 'new.png'));
+      await openAndPick(file);
+      expect(ref.current?.getMarkdown()).toBe(changed);
+      await visit(label);
+      expect(ref.current?.getMarkdown()).toBe(changed);
+
+      expect(await pressUntil(editor.UNDO_COMMAND, file)).toBeDefined();
+      expect(await pressUntil(editor.REDO_COMMAND, changed)).toBeDefined();
+    });
+
+    it('is not back in a slide where the author took it back', async () => {
+      const file = slideOf(quoteOf('Ada', 'Lake', 'old.png'));
+      await openAndPick(file);
+      await visit('Quote 1, content');
+      expect(await pressUntil(editor.UNDO_COMMAND, file)).toBeDefined();
+      await visit('Quote 1, content');
+      await visit('Author Name');
+      expect(ref.current?.getMarkdown()).toBe(file);
+    });
+
+    it('stays when the author takes back the removal of the quote', async () => {
+      await openAndPick(slideOf(quoteOf('Ada', 'Lake', 'old.png')));
+      await removeFirstQuote();
+      expect(ref.current?.getMarkdown()).not.toContain('Lake');
+      const hasQuote = () => document.querySelector('[role=quote]') !== null;
+      for (let press = 0; !hasQuote(); press++) {
+        if (press === 12) throw new Error('The quote does not come back');
+        await editor.act(async () => {
+          slideEditor().dispatchCommand(editor.UNDO_COMMAND, undefined);
+        });
+      }
+      await visit('Author Name');
+      expect(ref.current?.getMarkdown()).toBe(
+        slideOf(quoteOf('Ada', 'Lake', 'new.png')),
+      );
+    });
+
+    it('does not go to another quote when its own is removed', async () => {
+      const second = quoteOf('Ben', 'Shore', 'old.png');
+      await openAndPick(slideOf(quoteOf('Ada', 'Lake', 'old.png'), second));
+      await removeFirstQuote();
+      expect(ref.current?.getMarkdown()).toBe(slideOf(second));
+      await visit('Author Name');
+      expect(ref.current?.getMarkdown()).toBe(slideOf(second));
+    });
   });
 
   it('gives no waiting text of its own to a list of sections', async () => {

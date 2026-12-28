@@ -1,4 +1,7 @@
-import { ContainerDirective } from 'mdast-util-directive';
+import {
+  ContainerDirective,
+  ContainerDirectiveData,
+} from 'mdast-util-directive';
 
 /**
  * Grid layout preset configuration.
@@ -40,6 +43,12 @@ export interface QuoteContentDirectiveNode extends ContainerDirective {
    * The directive name used in markdown (e.g. :::grid).
    */
   name: 'quoteContent';
+
+  /** What the editor notes about the quote. It is not part of the file. */
+  data?: ContainerDirectiveData & {
+    /** The key of the quote in the list of quotes. */
+    quoteKey?: string;
+  };
 
   /**
    * Optional attributes for the grid cell.
