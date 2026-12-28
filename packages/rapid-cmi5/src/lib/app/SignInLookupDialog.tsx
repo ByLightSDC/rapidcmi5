@@ -17,7 +17,13 @@ export function SignInLookupDialog({
     <ModalDialog
       testId="sign-in-lookup"
       buttons={['Cancel']}
-      dialogProps={{ fullWidth: true, open: true }}
+      dialogProps={{
+        fullWidth: true,
+        open: true,
+        onClose: (_event, reason) => {
+          if (reason === 'escapeKeyDown') onCancel();
+        },
+      }}
       message="Looking for a saved sign-in…"
       title={title}
       handleAction={onCancel}

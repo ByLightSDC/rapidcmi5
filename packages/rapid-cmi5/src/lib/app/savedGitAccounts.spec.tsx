@@ -271,9 +271,16 @@ describe('a dialog for the open project', () => {
       );
     });
 
-    it('can be cancelled', async () => {
+    it.each([
+      ['Cancel', () => pressInDialog('Cancel')],
+      [
+        'Escape',
+        async () =>
+          fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' }),
+      ],
+    ])('can be cancelled with %s', async (_way, cancel) => {
       const release = await showSlowly();
-      await pressInDialog('Cancel');
+      await cancel();
       await closed();
       expect(store.getState().commonApp.modal).toMatchObject({ type: '' });
       expect(store.getState().commonApp.modal.meta).toBeUndefined();
