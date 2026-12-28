@@ -90,7 +90,7 @@ async function openSignInWindow(): Promise<{
   const opened = new Promise<FakeWindow>((resolve) => {
     electron.BrowserWindow.onOpen = resolve;
   });
-  const result = loginSSORedirect(colours);
+  const result = loginSSORedirect(colours, new AbortController().signal);
   // The window opens after the identity provider has been discovered. A sign-in
   // that settles first ends the wait with its own outcome.
   const settledFirst = result.then(() => {
