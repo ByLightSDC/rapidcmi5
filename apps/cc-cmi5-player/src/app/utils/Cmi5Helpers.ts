@@ -736,12 +736,19 @@ export async function getQuizProgress(
   );
 
   try {
-    const [questionResult, answersResult] = await Promise.all([
-      xapi.getState({
-        agent: actor,
-        activityId,
-        stateId: currentQuestionId,
-      }) as AxiosPromise<{ currentQuestion: number }>,
+    const [currentQuestion, answersResult] = await Promise.all([
+      // Answers can be stored without a question number. The quiz then decides
+      // whether it can show them.
+      (
+        xapi.getState({
+          agent: actor,
+          activityId,
+          stateId: currentQuestionId,
+        }) as AxiosPromise<{ currentQuestion?: number }>
+      ).then(
+        ({ data }) => data?.currentQuestion,
+        () => undefined,
+      ),
       xapi.getState({
         agent: actor,
         activityId,
@@ -753,7 +760,7 @@ export async function getQuizProgress(
 
     return {
       ...quizState,
-      currentQuestion: questionResult.data.currentQuestion,
+      currentQuestion,
       answers: answersResult.data.answers.map(restoreAnswer),
     };
   } catch (error) {

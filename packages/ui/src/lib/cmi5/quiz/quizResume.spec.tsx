@@ -230,6 +230,39 @@ describe('a quiz that is opened again partway through', () => {
   });
 });
 
+describe('a shuffled question that is opened again', () => {
+  const chosen = () =>
+    options
+      .map(({ text }) => text)
+      .filter((text) =>
+        screen.getByText(text).className.includes('bg-blue-600'),
+      );
+
+  // The two values of Math.random keep and turn the order of two options.
+  it.each([0, 0.99])(
+    'shows the option that was chosen in any order (%s)',
+    async (random) => {
+      const learner = learnerWith(
+        question('Lake?', QuestionResponse.MultipleChoice, {
+          options,
+          shuffleAnswers: true,
+        }),
+      );
+      const order = jest.spyOn(Math, 'random').mockReturnValue(0.99);
+      try {
+        await learner.launch();
+        pick('Lake Como');
+        order.mockReturnValue(random);
+        await learner.launch();
+        expect(chosen()).toEqual(['Lake Como']);
+        expect(learner.saves.at(-1)?.answers).toEqual([0]);
+      } finally {
+        order.mockRestore();
+      }
+    },
+  );
+});
+
 describe('a quiz that was submitted', () => {
   const submitted = async () => {
     const learner = learnerWith(plain('First lake?'), plain('Second lake?'));
@@ -282,15 +315,15 @@ describe('what is sent for a quiz that is opened again', () => {
   it('is the place and the answers as they were', async () => {
     const learner = await partway();
     const place = { ...at, currentQuestion: 1, answers: ['Como', null] };
-    // Going on, closing and opening again each save the same progress.
-    expect(learner.saves).toEqual([place, place, place]);
+    // Going on and closing each save the same progress. Opening again saves nothing.
+    expect(learner.saves).toEqual([place, place]);
   });
 
   it('is every answer once the quiz is submitted', async () => {
     const learner = await partway();
     type(' Garda ');
     press('Submit');
-    expect(learner.saves).toHaveLength(3);
+    expect(learner.saves).toHaveLength(2);
     expect(learner.scores.map((score) => score.scoreData)).toEqual([
       { allAnswers: ['Como', 'Garda'] },
     ]);

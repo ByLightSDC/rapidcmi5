@@ -1,12 +1,30 @@
 import { renderHook, waitFor } from '@testing-library/react';
-import { RC5ActivityTypeEnum } from '@rapid-cmi5/cmi5-build-common';
-import type { AnswerType } from '@rapid-cmi5/cmi5-build-common';
+import {
+  QuestionGrading,
+  QuestionResponse,
+  RC5ActivityTypeEnum,
+} from '@rapid-cmi5/cmi5-build-common';
+import type { AnswerType, QuizQuestion } from '@rapid-cmi5/cmi5-build-common';
 import { debugLogError } from '../../../utility/logger';
 import { useHydrateQuiz } from './useHydrateQuiz';
 
 jest.mock('../../../utility/logger', () => ({ debugLogError: jest.fn() }));
 
 const mockDebugLogError = debugLogError as jest.Mock;
+
+const question = (
+  type = QuestionResponse.FreeResponse,
+  attributes: Partial<QuizQuestion['typeAttributes']> = {},
+): QuizQuestion => ({
+  question: 'Lake?',
+  cmi5QuestionId: 'lake',
+  type,
+  typeAttributes: {
+    correctAnswer: 'Como',
+    grading: QuestionGrading.Exact,
+    ...attributes,
+  },
+});
 
 function baseOptions() {
   return {
@@ -18,7 +36,7 @@ function baseOptions() {
     setCurrentQuestion: jest.fn(),
     readyToPersist: { current: false },
     setIsLoading: jest.fn(),
-    allAnswers: [null, null] as AnswerType[],
+    questions: [question(), question()],
   };
 }
 
@@ -66,7 +84,7 @@ describe('useHydrateQuiz', () => {
     expect(options.setIsLoading).toHaveBeenCalledWith(false);
   });
 
-  it('rejects stale or invalid cached progress but finishes loading', async () => {
+  it('rejects stale or invalid cached progress but finishes loading, and saves no new place', async () => {
     const options = baseOptions();
     options.getActivityCache.mockResolvedValue({
       quizId: 'quiz-id',
@@ -82,17 +100,17 @@ describe('useHydrateQuiz', () => {
     );
     expect(options.setAllAnswers).not.toHaveBeenCalled();
     expect(options.setCurrentQuestion).not.toHaveBeenCalled();
-    expect(options.readyToPersist.current).toBe(true);
+    expect(options.readyToPersist.current).toBe(false);
   });
 
-  it('reports cache errors and still enables persistence', async () => {
+  it('reports cache errors and ends the loading', async () => {
     const options = baseOptions();
     options.getActivityCache.mockRejectedValue(new Error('offline'));
 
     renderHook(() => useHydrateQuiz(options));
 
     await waitFor(() => expect(mockDebugLogError).toHaveBeenCalled());
-    expect(options.readyToPersist.current).toBe(true);
+    expect(options.readyToPersist.current).toBe(false);
     expect(options.setIsLoading).toHaveBeenCalledWith(false);
   });
 
@@ -114,5 +132,86 @@ describe('useHydrateQuiz', () => {
     expect(options.setAllAnswers).not.toHaveBeenCalled();
     expect(options.setIsLoading).not.toHaveBeenCalled();
     expect(options.readyToPersist.current).toBe(false);
+  });
+
+  it('ends the loading after ten seconds without an answer to the read', () => {
+    jest.useFakeTimers();
+    try {
+      const options = baseOptions();
+      options.getActivityCache.mockReturnValue(new Promise(() => undefined));
+      renderHook(() => useHydrateQuiz(options));
+      jest.advanceTimersByTime(9_999);
+      expect(options.setIsLoading).not.toHaveBeenCalled();
+      jest.advanceTimersByTime(1);
+      expect(options.setIsLoading).toHaveBeenCalledWith(false);
+      expect(options.readyToPersist.current).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+
+describe('answers that are stored without a question number', () => {
+  const options = [
+    { text: 'Como', correct: true },
+    { text: 'Garda', correct: false },
+  ];
+  const matching = [
+    { option: 'Italy', response: 'Garda' },
+    { option: 'Hungary', response: 'Balaton' },
+  ];
+  const choice = question(QuestionResponse.MultipleChoice, { options });
+  const shuffled = question(QuestionResponse.MultipleChoice, {
+    options,
+    shuffleAnswers: true,
+  });
+  const several = question(QuestionResponse.SelectAll, { options });
+  const pairs = question(QuestionResponse.Matching, { matching });
+  const trueFalse = question(QuestionResponse.TrueFalse);
+  const number = question(QuestionResponse.Number);
+
+  const restore = async (questions: QuizQuestion[], answers: unknown[]) => {
+    const props = { ...baseOptions(), questions };
+    props.getActivityCache.mockResolvedValue({
+      quizId: 'quiz-id',
+      slideNumber: 2,
+      answers,
+    });
+    renderHook(() => useHydrateQuiz(props));
+    await waitFor(() => expect(props.setIsLoading).toHaveBeenCalled());
+    return props;
+  };
+
+  it.each<[string, QuizQuestion, AnswerType]>([
+    ['a text', question(), 'Como'],
+    ['a typed number', number, '0'],
+    ['the first choice', choice, 0],
+    ['a choice of a shuffled question', shuffled, 1],
+    ['several choices', several, [1, 0]],
+    ['no choice any more', several, []],
+    ['a partial match', pairs, ['', 'Balaton']],
+    ['true', trueFalse, 'true'],
+  ])('are shown at the first question with %s', async (_name, item, answer) => {
+    const props = await restore([question(), item], [null, answer]);
+    expect(props.setAllAnswers).toHaveBeenCalledWith([null, answer]);
+    expect(props.setCurrentQuestion).toHaveBeenCalledWith(0);
+    expect(props.readyToPersist.current).toBe(true);
+  });
+
+  it.each<[string, QuizQuestion, AnswerType]>([
+    ['a choice for a text', question(), 1],
+    ['a list for a number', number, [1]],
+    ['a choice that is not there', choice, 2],
+    ['a text for a choice', choice, 'Como'],
+    ['one of the choices that is not there', several, [0, 2]],
+    ['one choice where several are possible', several, 0],
+    ['too few matches', pairs, ['Garda']],
+    ['a match that is not there', pairs, ['Garda', 'Como']],
+    ['a text for true or false', trueFalse, 'Como'],
+  ])('are not shown with %s', async (_name, item, answer) => {
+    const props = await restore([question(), item], ['Como', answer]);
+    expect(props.setAllAnswers).not.toHaveBeenCalled();
+    expect(props.setCurrentQuestion).not.toHaveBeenCalled();
+    expect(props.readyToPersist.current).toBe(false);
   });
 });

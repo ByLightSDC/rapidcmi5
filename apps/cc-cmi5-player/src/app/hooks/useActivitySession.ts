@@ -77,7 +77,13 @@ export const useActivitySession = (isTestMode: boolean) => {
 
     try {
       const response = await getQuizProgress(quizState);
-      dispatch(setEntireQuizState({ key: quizKey, value: response }));
+      // The learner can answer while a slow read is open. Those answers are newer.
+      const newer = (store.getState() as RootState).activitySession.quizCache[
+        quizKey
+      ]?.answers;
+      if (!newer?.length) {
+        dispatch(setEntireQuizState({ key: quizKey, value: response }));
+      }
       return response;
     } catch (e) {
       debugLogError('Could not get quiz content', { status: httpStatus(e) });

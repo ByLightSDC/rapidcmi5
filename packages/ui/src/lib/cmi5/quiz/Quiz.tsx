@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isEqual } from 'lodash';
 
 import useQuizGrader from './hooks/useQuizGrader';
 
@@ -26,6 +27,7 @@ import { debugLog } from '../../utility/logger';
 import QuizReview from './QuizReview';
 import QuestionNav from './QuestionNav';
 import { usePersistQuizProgress } from './hooks/usePersistQuiz';
+import type { QuizChanges } from './hooks/usePersistQuiz';
 import { useHydrateQuiz } from './hooks/useHydrateQuiz';
 import {
   AnswerType,
@@ -107,9 +109,32 @@ export function AuQuiz({
   // The cache is also stored in redux to allow for lower latency by skipping network calls
 
   const readyToPersist = useRef(false);
+  const changes = useRef<QuizChanges>({ answers: new Set(), hasMoved: false });
+
+  // A slow read can end after the learner has started. It then fills only the
+  // questions that are still untouched, and leaves the learner where they are.
+  const shown = useRef({ allAnswers, currentQuestion });
+  shown.current = { allAnswers, currentQuestion };
+  const [restoredCount, setRestoredCount] = useState(0);
+  const restoreAnswers = useCallback((stored: AnswerType[]) => {
+    const { allAnswers, currentQuestion } = shown.current;
+    const restored = stored.map((answer, index) =>
+      changes.current.answers.has(index) ? allAnswers[index] : answer,
+    );
+    setAllAnswers(restored);
+    // Some questions read their answer only when they are drawn for the first time.
+    if (!isEqual(restored[currentQuestion], allAnswers[currentQuestion])) {
+      setRestoredCount((count) => count + 1);
+    }
+  }, []);
+  const restorePlace = useCallback((place: number) => {
+    const { answers, hasMoved } = changes.current;
+    if (!hasMoved && answers.size === 0) setCurrentQuestion(place);
+  }, []);
 
   usePersistQuizProgress({
     readyToPersist,
+    changes,
     setActivityCache,
     currentQuestion,
     allAnswers,
@@ -122,11 +147,11 @@ export function AuQuiz({
     getActivityCache,
     quizId: content.cmi5QuizId,
     activeTab,
-    setAllAnswers,
-    setCurrentQuestion,
+    setAllAnswers: restoreAnswers,
+    setCurrentQuestion: restorePlace,
     readyToPersist,
     setIsLoading,
-    allAnswers,
+    questions: content.questions,
   });
 
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -146,13 +171,14 @@ export function AuQuiz({
     hasAnswer(question, allAnswers[index]) ? [] : [index + 1],
   );
 
-  const handleNextQuestion = () => {
-    setCurrentQuestion(currentQuestion + 1);
+  const moveTo = (index: number) => {
+    changes.current.hasMoved = true;
+    setCurrentQuestion(index);
   };
 
-  const handlePrevQuestion = () => {
-    setCurrentQuestion(currentQuestion - 1);
-  };
+  const handleNextQuestion = () => moveTo(currentQuestion + 1);
+
+  const handlePrevQuestion = () => moveTo(currentQuestion - 1);
 
   const submitQuiz = () => {
     setIsSubmitted(true);
@@ -220,11 +246,21 @@ export function AuQuiz({
     setAllAnswers(Array(content.questions.length).fill(null));
   };
 
+  /** The learner empties the quiz, so every question has changed. */
+  const startAgain = () => {
+    changes.current = {
+      answers: new Set(content.questions.keys()),
+      hasMoved: true,
+    };
+    handleReset();
+  };
+
   const goToQuestion = (question: number) => {
-    setCurrentQuestion(question - 1);
+    moveTo(question - 1);
   };
 
   const handlePickAnswer = (answer: AnswerType) => {
+    changes.current.answers.add(currentQuestion);
     const qtype = content.questions[currentQuestion].type;
 
     if (qtype === QuestionResponse.SelectAll) {
@@ -273,6 +309,8 @@ export function AuQuiz({
     !showReviewAnswers && unansweredQuestions.length === 0;
 
   useEffect(() => {
+    // The learner has not changed anything in this content yet.
+    changes.current = { answers: new Set(), hasMoved: false };
     handleReset();
   }, [content]);
 
@@ -336,6 +374,7 @@ export function AuQuiz({
             {showQuestion && (
               <>
                 <AuQuizQuestion
+                  key={restoredCount}
                   question={activeQuestion}
                   currentQuestion={currentQuestion}
                   numQuestions={content.questions.length}
@@ -373,7 +412,7 @@ export function AuQuiz({
                       <IconButton
                         aria-label="Reset"
                         color="primary"
-                        onClick={handleReset}
+                        onClick={startAgain}
                       >
                         <Tooltip
                           arrow
@@ -462,7 +501,7 @@ export function AuQuiz({
                     <ButtonMainUi
                       sxProps={{ maxWidth: '180px' }}
                       startIcon={<RestartAltIcon />}
-                      onClick={handleReset}
+                      onClick={startAgain}
                     >
                       Retake
                     </ButtonMainUi>
@@ -507,7 +546,7 @@ export function AuQuiz({
                 <ButtonMainUi
                   sxProps={{ maxWidth: '180px' }}
                   startIcon={<RestartAltIcon />}
-                  onClick={handleReset}
+                  onClick={startAgain}
                 >
                   Try Again
                 </ButtonMainUi>
