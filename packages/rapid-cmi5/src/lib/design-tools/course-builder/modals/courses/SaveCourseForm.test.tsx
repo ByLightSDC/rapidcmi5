@@ -242,6 +242,8 @@ it('does not wait for browser storage when saving a picked folder', async () => 
   } finally {
     await act(async () => release());
   }
+});
+
 it('names the slide that the save left as it was', async () => {
   let message: string | undefined = 'The slide "Tides" was left as it was.';
   const actions = {

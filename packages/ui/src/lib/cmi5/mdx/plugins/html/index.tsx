@@ -13,6 +13,7 @@ import { LexicalIFrameVisitor } from './LexicalIFrameVisitor';
 import { MdastIFrameVisitor } from './MdastIFrameVisitor';
 import { LexicalGenericHtmlVisitor } from './LexicalGenericHtmlVisitor';
 import { MdastGenericHtmlVisitor } from './MdastGenericHtmlVisitor';
+import { createRawHtmlVisitor } from './MdastRawHtmlVisitor';
 
 export const htmlPlugin = realmPlugin({
   init(realm) {
@@ -23,7 +24,11 @@ export const htmlPlugin = realmPlugin({
       // the generic visitors (priority -100) handle every other raw HTML
       // element — notably `<span lang="…">` for the Language of Parts feature —
       // so it round-trips instead of throwing on export.
-      [addImportVisitor$]: [MdastIFrameVisitor, MdastGenericHtmlVisitor],
+      [addImportVisitor$]: [
+        MdastIFrameVisitor,
+        MdastGenericHtmlVisitor,
+        createRawHtmlVisitor(realm),
+      ],
       [addExportVisitor$]: [LexicalIFrameVisitor, LexicalGenericHtmlVisitor],
       // Serialize mdxJsxTextElement/FlowElement nodes (our generic spans) WITH
       // their attributes. RC5 does not register MDXEditor's jsxPlugin, so this

@@ -556,13 +556,26 @@ const everything = () => {
       // An object or a fetched branch that nothing uses yet changes nothing.
       if (/\.git\/(objects|refs\/remotes|FETCH_HEAD|shallow)/.test(full))
         continue;
-      const { mode } = fs.lstatSync(full);
-      const name = `${path.relative(dir, full)} ${mode.toString(8)}`;
+      const nameWith = ({ mode }: fs.Stats) =>
+        `${path.relative(dir, full)} ${mode.toString(8)}`;
       if (entry.isDirectory()) {
-        found[name] = '';
+        found[nameWith(fs.lstatSync(full))] = '';
         look(full);
-      } else if (entry.isSymbolicLink()) found[name] = fs.readlinkSync(full);
-      else found[name] = fs.readFileSync(full, 'hex');
+      } else if (entry.isSymbolicLink())
+        found[nameWith(fs.lstatSync(full))] = fs.readlinkSync(full);
+      else {
+        // One handle gives the mode and the content of the same file, never of a link's target.
+        const { O_RDONLY, O_NOFOLLOW } = fs.constants;
+        const handle = fs.openSync(full, O_RDONLY | O_NOFOLLOW);
+        try {
+          found[nameWith(fs.fstatSync(handle))] = fs.readFileSync(
+            handle,
+            'hex',
+          );
+        } finally {
+          fs.closeSync(handle);
+        }
+      }
     }
   };
   look(dir);
