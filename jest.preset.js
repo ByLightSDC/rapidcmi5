@@ -22,6 +22,7 @@ module.exports = {
         // csvReportPath: 'performance-report.csv',
       },
     ],
+    path.join(__dirname, 'scripts/ci/test-results-reporter.mjs'),
   ],
   transformIgnorePatterns: [
     'node_modules/(?!remark-gfm|remark-parse|unified|unist-util-visit|react-directive|mdast-util-from-markdown|mdast-util-gfm-footnote)',

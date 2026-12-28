@@ -27,7 +27,9 @@
               // Remove this entry once the fonts live inside a project.
               "^[.][.]/[.][.]/[.][.]/assets/brand/fonts/fonts[.]css$",
               // Vitest configs may extend the shared one of the workspace, which belongs to no project.
-              "^[.][.]/[.][.]/(?:[.][.]/)?vitest[.]shared$"
+              "^[.][.]/[.][.]/(?:[.][.]/)?vitest[.]shared$",
+              // They also load the reporter for failed tests, which belongs to no project either.
+              "^[.][.]/[.][.]/scripts/ci/test-results-reporter[.]mjs$"
             ],
             "depConstraints": [
               {

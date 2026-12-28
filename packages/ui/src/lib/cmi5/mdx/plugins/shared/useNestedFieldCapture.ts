@@ -35,9 +35,9 @@ const severalParagraphsReason =
   'This field holds one paragraph, so the later paragraphs were not saved.';
 
 /** Says whether the block keeps its Markdown node, as directives and footnotes do. */
-const holdsMdast = (
+export const holdsMdast = (
   node: LexicalNode,
-): node is LexicalNode & { getMdastNode: () => unknown } =>
+): node is LexicalNode & { getMdastNode: () => Mdast.Nodes } =>
   'getMdastNode' in node && typeof node.getMdastNode === 'function';
 
 const isParagraph = (node: unknown): node is Mdast.Paragraph =>

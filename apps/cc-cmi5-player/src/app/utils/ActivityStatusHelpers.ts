@@ -10,7 +10,11 @@ export async function updateActivityStatus(
   payload: ActivityCompletionPayload,
   passed = false,
 ): Promise<void> {
-  logger.debug('Activity.updateActivityStatus', { payload, passed }, 'lms');
+  logger.debug(
+    'Activity.updateActivityStatus',
+    { type: payload.type, passed },
+    'lms',
+  );
 
   // Update Redux state directly
   const currentState = store.getState();
@@ -32,7 +36,6 @@ export async function updateActivityStatus(
       ...(passed && { passedAt: new Date().toISOString() }), // Add passedAt if passed is true
     };
 
-    console.log('updating activity status to ', activityStatus);
     // Update the Redux state
     store.dispatch({
       type: 'au/updateActivityStatus',

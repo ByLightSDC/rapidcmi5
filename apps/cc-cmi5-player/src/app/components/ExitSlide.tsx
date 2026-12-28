@@ -1,12 +1,13 @@
 import { httpStatus } from '../utils/httpStatus';
 import { useState } from 'react';
-import { Box, Button, CircularProgress, Typography } from '@mui/material';
+import { Alert, Box, CircularProgress, Typography } from '@mui/material';
 import ExitToAppIcon from '@mui/icons-material/ExitToApp';
 import { cmi5Instance } from '../session/cmi5';
 import { sendTerminatedVerb } from '../utils/LmsStatementManager';
 import { checkForDevMode } from '../utils/DevMode';
 import { logger } from '../debug';
 import { ButtonMainUi } from '@rapid-cmi5/ui';
+import { statusText, useDeliveryStatus } from '../delivery/deliveryStatus';
 
 /**
  * ExitSlide is a synthetic final slide always injected by the player.
@@ -20,6 +21,7 @@ import { ButtonMainUi } from '@rapid-cmi5/ui';
  */
 export default function ExitSlide() {
   const [isExiting, setIsExiting] = useState(false);
+  const { exit: text, isWarning } = statusText[useDeliveryStatus()];
 
   const handleExit = async () => {
     setIsExiting(true);
@@ -65,7 +67,7 @@ export default function ExitSlide() {
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        height: '100%',
+        minHeight: '100%',
         gap: 3,
         padding: 4,
       }}
@@ -73,10 +75,16 @@ export default function ExitSlide() {
       <Typography variant="h4" color="text.primary" align="center">
         Ready to Leave?
       </Typography>
-      <Typography variant="body1" color="text.secondary" align="center">
-        Your progress has been saved. You can return and pick up where you left
-        off at any time.
-      </Typography>
+      {isWarning ? (
+        // The toolbar announces the change, so this text does not do it again.
+        <Alert severity="warning" role="presentation" sx={{ maxWidth: 600 }}>
+          {text}
+        </Alert>
+      ) : (
+        <Typography variant="body1" color="text.secondary" align="center">
+          {text}
+        </Typography>
+      )}
       <ButtonMainUi
         startIcon={
           isExiting ? (

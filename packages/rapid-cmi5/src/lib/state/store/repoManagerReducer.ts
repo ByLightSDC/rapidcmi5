@@ -60,22 +60,22 @@ export const repoManagerSlice = createSlice({
     setLoadingState: (state, action: PayloadAction<LoadingState>) => {
       state.loadingState = action.payload;
     },
-    setCurrentRepo: (state, action: PayloadAction<string | null>) => {
-      const repoName = action.payload;
+    // A picked folder needs its whole place, because its name does not tell it
+    // apart from another folder.
+    setCurrentRepo: (
+      state,
+      { payload }: PayloadAction<RepoAccessObject | string | null>,
+    ) => {
+      const { fileSystemType } = state.repoAccessObject ?? state;
       state.fileState = initFileState;
-
-      if (!repoName) {
+      if (!payload) {
         state.repoAccessObject = null;
         return;
       }
-      if (state.repoAccessObject) {
-        state.repoAccessObject.repoName = repoName;
-      } else {
-        state.repoAccessObject = {
-          fileSystemType: state.fileSystemType,
-          repoName,
-        };
-      }
+      state.repoAccessObject =
+        typeof payload === 'string'
+          ? { fileSystemType, repoName: payload }
+          : payload;
     },
     setCurrentFileSystemType: (state, action: PayloadAction<fsType>) => {
       state.fileSystemType = action.payload;

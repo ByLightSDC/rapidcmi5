@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Menu, MenuItem, TextField, IconButton } from '@mui/material';
+import { ignoreUntilReleased } from '@rapid-cmi5/ui';
 import type { ILessonNode } from '../../../../state/course/lessonNode';
 
 import Check from '@mui/icons-material/Check';
@@ -70,13 +71,22 @@ export function Renamer({
           onChange={(e) => setNewName(e.target.value)}
           onKeyDown={(e) => {
             e.stopPropagation();
-            if (e.key === 'Enter') handleSave();
+            if (e.key === 'Enter') {
+              // The options button gets the focus back while the key is still down, and
+              // the rest of the key press would click it.
+              e.preventDefault();
+              ignoreUntilReleased(e.nativeEvent);
+              handleSave();
+            }
           }}
           autoFocus
         />
         <IconButton
           sx={{ '&:focus': { outline: 'none' } }}
           size="small"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') ignoreUntilReleased(e.nativeEvent);
+          }}
           onClick={(e) => {
             e.stopPropagation();
             handleSave();
