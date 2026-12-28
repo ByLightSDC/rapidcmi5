@@ -1269,8 +1269,11 @@ export class GitFS {
     if (this.isElectron) {
       try {
         return await window.fsApi.getRecentProjects();
-      } catch {
-        return [];
+      } catch (error) {
+        console.error('Could not read the recent projects:', error);
+        throw new AuthorError(
+          'RapidCMI5 could not read its list. Your projects are not affected.',
+        );
       }
     } else {
       const dirMetas = await this.readRecentMetas();
