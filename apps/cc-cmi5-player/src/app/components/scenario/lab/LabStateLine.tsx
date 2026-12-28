@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import Box from '@mui/material/Box';
-import type { ButtonProps } from '@mui/material/Button';
-import { Grip } from 'lucide-react';
-import { LabIconButton, lowWindow } from './LabButton';
+import { lowWindow } from './LabButton';
 import { connectionText, type LabMachine } from './labTypes';
 
 /** The time since the start as hours, minutes and seconds. */
@@ -36,14 +34,11 @@ interface LabStateLineProps {
   machine: LabMachine;
   /** The start of the session while the clock is shown. */
   clockFrom?: number;
-  /** The handlers of the corner grip of a floating window. */
-  grip?: Pick<
-    ButtonProps,
-    'onPointerDown' | 'onPointerMove' | 'onLostPointerCapture' | 'onKeyDown'
-  >;
+  /** Leaves the corner free for the grip of a floating window. */
+  grip: boolean;
 }
 
-/** The line below the console: its state, the clock and the grip for the size. */
+/** The line below the console: its state and the clock. */
 export function LabStateLine({ machine, clockFrom, grip }: LabStateLineProps) {
   const connected = machine.connection.kind === 'connected';
   return (
@@ -92,24 +87,10 @@ export function LabStateLine({ machine, clockFrom, grip }: LabStateLineProps) {
           alignItems: 'center',
           gap: 1,
           marginInlineStart: 'auto',
-          paddingInlineEnd: grip ? 0 : 1.75,
+          paddingInlineEnd: grip ? 5.5 : 1.75,
         }}
       >
         {clockFrom !== undefined && <SessionClock startedAt={clockFrom} />}
-        {grip && (
-          <LabIconButton
-            label="Resize console with arrow keys"
-            Icon={Grip}
-            {...grip}
-            sx={{
-              minHeight: 32,
-              color: 'text.secondary',
-              cursor: 'nwse-resize',
-              touchAction: 'none',
-              [lowWindow]: { minHeight: 26 },
-            }}
-          />
-        )}
       </Box>
     </Box>
   );

@@ -21,7 +21,7 @@ async function openStory(page: Page, story: string, mode = 'light') {
   await page.goto(
     `${origin}/iframe.html?id=player-lab-window--${story}&viewMode=story&globals=productMode:${mode}`,
   );
-  await expect(frame(page)).toBeVisible();
+  await expect(page.getByText('Find the delay')).toBeAttached();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
@@ -154,6 +154,43 @@ test.describe('a floating window', () => {
     expect(await misplaced(page)).toEqual([]);
   });
 
+  test('ends a drag that the page getting narrow cuts off', async ({
+    page,
+  }) => {
+    const before = await boxOf(page);
+    await page.mouse.move(before.x + 120, before.y + 26);
+    await page.mouse.down();
+    await page.mouse.move(before.x + 100, before.y + 26);
+    const moved = { ...before, x: before.x - 20 };
+    expect(await boxOf(page)).toEqual(moved);
+    // Neither another finger nor a move without the button is part of the drag.
+    const header = page.getByRole('heading', { level: 2 });
+    for (const other of [{ pointerId: 9, buttons: 1 }, { pointerId: 1 }]) {
+      await header.dispatchEvent('pointermove', { ...other, bubbles: true });
+      expect(await boxOf(page)).toEqual(moved);
+    }
+    await page.setViewportSize({ width: 800, height: 800 });
+    await expect(button(page, 'Back to the lesson')).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect.poll(() => boxOf(page)).toEqual(moved);
+    await page.mouse.move(before.x + 60, before.y + 40);
+    await page.mouse.up();
+    await page.mouse.move(before.x + 140, before.y + 30);
+    expect(await boxOf(page)).toEqual(moved);
+  });
+
+  test('gives its size to the keyboard before the machine takes Tab', async ({
+    page,
+  }) => {
+    const before = await boxOf(page);
+    await button(page, 'Web service').focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('ArrowLeft');
+    expect(await boxOf(page)).toEqual({ ...before, width: before.width - 12 });
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('application')).toBeFocused();
+  });
+
   test('does not move when a drag begins on a button', async ({ page }) => {
     const before = await boxOf(page);
     await button(page, 'Expand console').hover();
@@ -193,6 +230,58 @@ test.describe('a floating window', () => {
     await last.focus();
     await expect(last).toBeInViewport({ ratio: 1 });
   });
+});
+
+test('closes one machine with a double click', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openStory(page, 'docked');
+  await button(page, 'Close Workstation 01').dblclick();
+  await expect(frame(page)).toHaveAccessibleName('Web service console');
+});
+
+test('keeps a window inside that began without a machine', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openStory(page, 'empty');
+  await page.setViewportSize({ width: 960, height: 480 });
+  await button(page, 'Open console').click();
+  await page.setViewportSize({ width: 940, height: 400 });
+  await expect.poll(() => misplaced(page)).toEqual([]);
+});
+
+test('gives the tasks a view of their own in a very low window', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 180 });
+  await openStory(page, 'many-machines');
+  // By its attribute, because a hidden element has no role to be found by.
+  const display = page.locator('[role="application"]');
+  const tasks = page.getByRole('region', { name: 'Autograders' });
+  await button(page, 'Autograders').press('Enter');
+  expect((await tasks.boundingBox())?.height).toBeGreaterThan(40);
+  await tasks.press('Tab');
+  await expect(display).not.toBeFocused();
+  await button(page, 'Autograders').press('Enter');
+  await display.focus();
+  await expect(display).toBeFocused();
+});
+
+test('keeps the machine in use on screen when the window gets very low', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openStory(page, 'docked');
+  const display = page.getByRole('application');
+  await button(page, 'Autograders').click();
+  await display.focus();
+  await page.setViewportSize({ width: 320, height: 180 });
+  await expect(button(page, 'Back to the lesson')).toBeVisible();
+  await page.keyboard.press('a');
+  await expect(display).toHaveText('Last key: a');
+  const seen = await display.evaluate((element) => {
+    const { x, y } = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(x + 60, y + 20));
+  });
+  expect(seen).toBe(true);
 });
 
 test('works by keyboard alone, into the machine and out of it', async ({

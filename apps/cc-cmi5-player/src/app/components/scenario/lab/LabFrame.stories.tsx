@@ -26,6 +26,9 @@ export default {
 
 export const Docked = { render: () => <Story /> };
 export const Floating = { render: () => <Story view="floating" /> };
+export const Empty = {
+  render: () => <Story view="floating" machines={[]} />,
+};
 export const Full = { render: () => <Story view="full" /> };
 export const OwnTab = { render: () => <Story view="tab" /> };
 export const Narrow = { render: () => <Story narrow /> };

@@ -14,13 +14,19 @@ import {
   ClipboardPaste,
   Clock,
   ExternalLink,
+  Grip,
   Keyboard,
   LogIn,
   Maximize,
   Minimize,
   RefreshCw,
 } from 'lucide-react';
-import { barContainer } from './LabButton';
+import {
+  barContainer,
+  LabIconButton,
+  lowWindow,
+  shortWindow,
+} from './LabButton';
 import { LabHeader } from './LabHeader';
 import { LabMachineBar } from './LabMachineBar';
 import { LabOptions, type LabOption } from './LabOptions';
@@ -161,11 +167,11 @@ export const LabFrame = forwardRef<LabFrameHandle, LabFrameProps>(
     const [tasksOpen, setTasksOpen] = useState(false);
     const [clockShown, setClockShown] = useState(false);
 
-    const space = useWindowSpace(root, floating);
+    const space = useWindowSpace(root, floating && Boolean(active));
     // The chosen place is kept, so a window that grows again gives it back.
     const place = rect ? fitRect(rect, space) : startRect(space);
-    const move = useRectGrip(moveRect, place, space, onRectChange);
-    const size = useRectGrip(sizeRect, place, space, onRectChange);
+    const move = useRectGrip(moveRect, place, space, onRectChange, floating);
+    const size = useRectGrip(sizeRect, place, space, onRectChange, floating);
 
     useImperativeHandle(ref, () => ({
       focusHeader: () => optionsButton.current?.focus(),
@@ -178,7 +184,7 @@ export const LabFrame = forwardRef<LabFrameHandle, LabFrameProps>(
     // React removes an element without a blur event, so what these hold after a
     // change is the control that had the focus and is gone.
     const heldControl = useRef<Element | null>(null);
-    const panelHeld = useRef(false);
+    const heldInPanel = useRef<Element | null>(null);
     const keepControl = {
       onFocus: (event: FocusEvent) => {
         heldControl.current = event.target;
@@ -198,9 +204,11 @@ export const LabFrame = forwardRef<LabFrameHandle, LabFrameProps>(
       if (!connected && area.contains(area.ownerDocument.activeElement)) {
         panel.current?.focus();
       }
-      if (connected && panelHeld.current) {
-        panelHeld.current = false;
+      if (connected && heldInPanel.current) {
+        heldInPanel.current = null;
         onFocusConsole();
+      } else if (heldInPanel.current?.isConnected === false) {
+        panel.current?.focus();
       }
     });
 
@@ -323,6 +331,7 @@ export const LabFrame = forwardRef<LabFrameHandle, LabFrameProps>(
             restoresTo={restoresTo}
             onViewChange={onViewChange}
             onBack={onBack}
+            closes={active.id}
             closeLabel={
               machines.length > 1 ? `Close ${active.name}` : 'Close console'
             }
@@ -353,65 +362,109 @@ export const LabFrame = forwardRef<LabFrameHandle, LabFrameProps>(
             onShowMachine={onShowMachine}
           />
         </Box>
-        {tasks && tasksOpen && (
+        {floating && (
+          // Drawn in the lower corner, but before the console, which takes Tab.
           <Box
-            role="region"
-            aria-label="Autograders"
-            // A long list scrolls, so the keyboard has to reach it.
-            tabIndex={0}
-            sx={{
-              flex: 'none',
-              maxHeight: '34%',
-              overflow: 'auto',
-              paddingInline: 2,
-              paddingBlock: 1.5,
-              borderTop: 1,
-              borderColor: 'divider',
-              '&:focus-visible': {
-                outline: '2px solid',
-                outlineColor: 'primary.main',
-                outlineOffset: -2,
-              },
-            }}
+            {...keepControl}
+            sx={{ position: 'absolute', right: 0, bottom: 0, zIndex: 1 }}
           >
-            {tasks.list}
+            <LabIconButton
+              label="Resize console with arrow keys"
+              Icon={Grip}
+              {...size.drag}
+              onKeyDown={size.onKeyDown}
+              sx={{
+                minHeight: 32,
+                color: 'text.secondary',
+                cursor: 'nwse-resize',
+                touchAction: 'none',
+                [lowWindow]: { minHeight: 26 },
+              }}
+            />
           </Box>
         )}
-        <Box sx={{ position: 'relative', flex: 1, minHeight: 0 }}>
-          <Box
-            ref={consoleArea}
-            // It keeps its size while hidden, so the display need not be fitted again.
-            style={{ visibility: connected ? undefined : 'hidden' }}
-            sx={{ position: 'absolute', inset: 0, overflow: 'hidden' }}
-          >
-            {children}
-          </Box>
-          {!connected && (
+        <Box
+          sx={{
+            position: 'relative',
+            display: 'flex',
+            flexDirection: 'column',
+            flex: 1,
+            minHeight: 0,
+          }}
+        >
+          {tasks && tasksOpen && (
             <Box
-              onFocus={() => {
-                panelHeld.current = true;
-              }}
-              onBlur={() => {
-                panelHeld.current = false;
+              role="region"
+              aria-label="Autograders"
+              // A long list scrolls, so the keyboard has to reach it.
+              tabIndex={0}
+              sx={{
+                flex: 'none',
+                maxHeight: '40%',
+                [shortWindow]: { flex: 1, maxHeight: 'none' },
+                overflow: 'auto',
+                paddingInline: 2,
+                paddingBlock: 1.5,
+                borderTop: 1,
+                borderColor: 'divider',
+                '&:focus-visible': {
+                  outline: '2px solid',
+                  outlineColor: 'primary.main',
+                  outlineOffset: -2,
+                },
               }}
             >
-              <LabStatePanel
-                machine={active}
-                panel={panel}
-                onReconnect={onReconnect}
-              />
+              {tasks.list}
             </Box>
           )}
+          <Box
+            sx={{
+              position: 'relative',
+              flex: 1,
+              minHeight: 0,
+              // There the tasks take the place of the console, which keeps its size
+              // and shows only while the learner is using it.
+              ...(tasks &&
+                tasksOpen && {
+                  [shortWindow]: {
+                    position: 'absolute',
+                    inset: 0,
+                    '&:not(:focus-within)': { visibility: 'hidden' },
+                  },
+                }),
+            }}
+          >
+            <Box
+              ref={consoleArea}
+              // It keeps its size while hidden, so the display need not be fitted again.
+              style={{ visibility: connected ? undefined : 'hidden' }}
+              sx={{ position: 'absolute', inset: 0, overflow: 'hidden' }}
+            >
+              {children}
+            </Box>
+            {!connected && (
+              <Box
+                onFocus={(event) => {
+                  heldInPanel.current = event.target;
+                }}
+                onBlur={() => {
+                  heldInPanel.current = null;
+                }}
+              >
+                <LabStatePanel
+                  machine={active}
+                  panel={panel}
+                  onReconnect={onReconnect}
+                />
+              </Box>
+            )}
+          </Box>
         </Box>
-        <Box {...keepControl} sx={{ flex: 'none' }}>
-          <LabStateLine
-            machine={active}
-            clockFrom={clockShown ? startedAt : undefined}
-            grip={
-              floating ? { ...size.drag, onKeyDown: size.onKeyDown } : undefined
-            }
-          />
-        </Box>
+        <LabStateLine
+          machine={active}
+          clockFrom={clockShown ? startedAt : undefined}
+          grip={floating}
+        />
       </Box>
     );
   },

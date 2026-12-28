@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   type KeyboardEventHandler,
   type RefObject,
@@ -61,6 +62,14 @@ export function LabOptions({
     };
   }, [button]);
 
+  // An option can go away while it has the focus, and that sends no blur event.
+  const held = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (held.current?.isConnected !== false) return;
+    button.current?.focus();
+    onClose();
+  });
+
   return (
     <Box
       ref={list}
@@ -69,6 +78,12 @@ export function LabOptions({
       // A click on the text keeps the focus here, so that Escape still works.
       tabIndex={-1}
       onKeyDown={onKeyDown}
+      onFocus={(event) => {
+        held.current = event.target;
+      }}
+      onBlur={() => {
+        held.current = null;
+      }}
       sx={{
         position: 'absolute',
         top: 48,

@@ -1,6 +1,7 @@
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
+import useMediaQuery from '@mui/material/useMediaQuery';
 import { LabFrame, type LabFrameHandle, type LabFrameProps } from './LabFrame';
 import type { LabConnection, LabMachine, LabRect } from './labTypes';
 
@@ -69,14 +70,18 @@ export type LabDemoProps = Partial<
   Omit<LabFrameProps, 'children' | 'onReconnect' | 'machines'>
 > & { machines?: LabMachine[]; asked?: (what: string) => void };
 
+const both = [machine('desktop', 'Workstation 01'), service];
+
 /** The frame beside a lesson, with a caller that does what the frame asks. */
 export function LabDemo({
-  machines: given = [machine('desktop', 'Workstation 01'), service],
+  machines: given = both,
   asked = () => undefined,
   ...props
 }: LabDemoProps) {
   const [machines, setMachines] = useState(given);
-  const [activeId, setActiveId] = useState(props.activeId ?? given[0].id);
+  const [activeId, setActiveId] = useState(props.activeId);
+  const shown = machines.find(({ id }) => id === activeId) ?? machines[0];
+  const small = useMediaQuery('(max-width: 919.95px)');
   const [view, setView] = useState(props.view ?? 'docked');
   const [restoresTo, setRestoresTo] = useState<'docked' | 'floating'>('docked');
   const [rect, setRect] = useState<LabRect | null>(props.rect ?? null);
@@ -86,9 +91,14 @@ export function LabDemo({
   const frame = useRef<LabFrameHandle>(null);
   const display = useRef<HTMLDivElement>(null);
 
+  const reconnecting = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(reconnecting.current), []);
+
   const connect = (connection: LabConnection) =>
     setMachines((before) =>
-      before.map((one) => (one.id === activeId ? { ...one, connection } : one)),
+      before.map((one) =>
+        one.id === shown?.id ? { ...one, connection } : one,
+      ),
     );
 
   return (
@@ -108,7 +118,12 @@ export function LabDemo({
         <Typography>
           Open the workstation, capture the requests and save the report.
         </Typography>
-        <button onClick={() => frame.current?.focusConsole()}>
+        <button
+          onClick={() => {
+            if (shown) frame.current?.focusConsole();
+            else setMachines(both);
+          }}
+        >
           Open console
         </button>
         <button
@@ -136,9 +151,10 @@ export function LabDemo({
           startedAt={startedAt}
           stack={0}
           {...props}
+          narrow={small || props.narrow}
           ref={frame}
           machines={machines}
-          activeId={activeId}
+          activeId={shown?.id ?? ''}
           onShowMachine={setActiveId}
           view={view}
           restoresTo={restoresTo}
@@ -148,7 +164,10 @@ export function LabDemo({
             setView(next);
           }}
           onBack={() => asked('back')}
-          onClose={() => asked('close')}
+          onClose={() => {
+            asked('close');
+            setMachines(machines.filter((one) => one !== shown));
+          }}
           fullScreen={fullScreen}
           onFullScreenChange={setFullScreen}
           rect={rect}
@@ -156,7 +175,10 @@ export function LabDemo({
           onReconnect={() => {
             asked('reconnect');
             connect({ kind: 'connecting' });
-            setTimeout(() => connect({ kind: 'connected' }), 300);
+            reconnecting.current = setTimeout(
+              () => connect({ kind: 'connected' }),
+              300,
+            );
           }}
           onFocusConsole={() => display.current?.focus()}
           onPaste={() => asked('paste')}

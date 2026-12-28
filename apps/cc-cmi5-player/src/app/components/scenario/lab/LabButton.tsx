@@ -11,6 +11,9 @@ export type LabIcon = ComponentType<{ size?: number | string }>;
 /** A window too low for the full bars, such as a phone on its side. */
 export const lowWindow = '@media (max-height: 550px)';
 
+/** A window with no room for the tasks and the console, such as one at 400 % zoom. */
+export const shortWindow = '@media (max-height: 320px)';
+
 /** The bars measure themselves, because the frame can be narrow in a wide window. */
 export const barContainer = {
   containerName: 'lab-bar',

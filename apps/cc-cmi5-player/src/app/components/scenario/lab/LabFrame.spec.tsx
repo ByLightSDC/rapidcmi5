@@ -140,6 +140,27 @@ describe('the header', () => {
     expect(asked).toEqual(['back', 'close']);
   });
 
+  it('closes one machine with a double click', async () => {
+    const { user, asked } = demo();
+    await user.click(button('Close Workstation 01'));
+    // The second click lands on the button that has taken the place of the first.
+    fireEvent.click(button('Close console'), { detail: 2 });
+    expect(asked).toEqual(['close']);
+    expect(region()).toHaveAccessibleName('Web service console');
+    // A click of its own still closes the next one.
+    await user.click(button('Close console'));
+    expect(asked).toEqual(['close', 'close']);
+  });
+
+  it('leads the focus from Close to Options once the machine is gone', async () => {
+    const { user, asked } = demo();
+    act(() => button('Close Workstation 01').focus());
+    await user.keyboard('{Enter}');
+    expect(button('Console options')).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(asked).toEqual(['close']);
+  });
+
   it('shows the task count only once it is known, and opens the list', async () => {
     const { rerender } = render(frame());
     expect(screen.queryByRole('button', { name: /^Autograders/ })).toBeNull();
@@ -214,6 +235,22 @@ describe('the options', () => {
     await userEvent.click(button('Console options'));
     await userEvent.click(button('Paste'));
     expect(button('Machine display')).toHaveFocus();
+  });
+
+  it.each<[string, string, Partial<FrameProps>]>([
+    ['Open in new tab', 'the page gets narrow', { narrow: true }],
+    [
+      'Reconnect',
+      'the lab ends',
+      { machines: [workstation({ kind: 'ended' })] },
+    ],
+  ])('close when %s goes away because %s', async (name, _why, after) => {
+    const { rerender } = render(frame());
+    await userEvent.click(button('Console options'));
+    act(() => button(name).focus());
+    rerender(frame(after));
+    expect(screen.queryByRole('group', { name: 'Console options' })).toBeNull();
+    expect(button('Console options')).toHaveFocus();
   });
 
   it('do nothing for a machine that is not connected', async () => {
@@ -340,6 +377,23 @@ describe('the state', () => {
     expect(screen.queryByRole('button', { name: 'Reconnect' })).toBeNull();
   });
 
+  it('keeps the same console in every view', async () => {
+    const { user } = demo();
+    const before = display();
+    for (const name of [
+      'Float console',
+      'Expand console',
+      'Restore console',
+      'Dock console',
+      'Console options',
+      'Open in new tab',
+      'Dock',
+    ]) {
+      await user.click(button(name));
+      expect(display()).toBe(before);
+    }
+  });
+
   it('keeps the console mounted while it is lost', () => {
     const { rerender } = render(frame());
     const before = button('Machine display');
@@ -363,6 +417,26 @@ describe('the state', () => {
     expect(screen.getByRole('group', { name: 'Connecting' })).toHaveFocus();
     await screen.findByText('Connected');
     expect(display()).toHaveFocus();
+  });
+
+  it.each([
+    ['takes the focus when it is still in the panel', false, 1],
+    ['leaves the focus where the learner took it', true, 0],
+  ])('after a retry by itself %s', (_name, goesAway, taken) => {
+    let focused = 0;
+    const at = (connection: LabConnection) =>
+      frame({
+        machines: [workstation(connection)],
+        onFocusConsole: () => (focused += 1),
+      });
+    const retry = { attempt: 1, of: 3, seconds: 1 };
+    const { rerender } = render(at({ kind: 'lost', retry }));
+    act(() => button('Reconnect now').focus());
+    rerender(at({ kind: 'connecting' }));
+    expect(screen.getByRole('group', { name: 'Connecting' })).toHaveFocus();
+    if (goesAway) act(() => button('Console options').focus());
+    rerender(at({ kind: 'connected' }));
+    expect(focused).toBe(taken);
   });
 
   it('leaves the focus alone when it is elsewhere', async () => {

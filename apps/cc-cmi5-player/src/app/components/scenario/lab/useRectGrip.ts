@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -37,25 +38,40 @@ export function useWindowSpace(
   return space;
 }
 
-/** Changes a place by dragging and by the arrow keys. */
+/** Changes a place by dragging and by the arrow keys, while the window floats. */
 export function useRectGrip(
   change: RectChange,
   rect: LabRect,
   space: LabSpace,
   onRectChange: (rect: LabRect) => void,
+  floating: boolean,
 ) {
-  const start = useRef<{ x: number; y: number; rect: LabRect } | null>(null);
+  const start = useRef<{
+    pointer: number;
+    x: number;
+    y: number;
+    rect: LabRect;
+  } | null>(null);
+  // The end of a drag is not reported once the window stops floating.
+  useEffect(() => {
+    if (!floating) start.current = null;
+  }, [floating]);
   return {
     drag: {
       onPointerDown: (event: PointerEvent<HTMLElement>) => {
         if (event.button !== 0) return;
-        start.current = { x: event.clientX, y: event.clientY, rect };
+        start.current = {
+          pointer: event.pointerId,
+          x: event.clientX,
+          y: event.clientY,
+          rect,
+        };
         // The console under the pointer would take the movement otherwise.
         event.currentTarget.setPointerCapture(event.pointerId);
       },
       onPointerMove: (event: PointerEvent<HTMLElement>) => {
         const from = start.current;
-        if (!from) return;
+        if (event.pointerId !== from?.pointer || event.buttons !== 1) return;
         onRectChange(
           change(
             from.rect,
