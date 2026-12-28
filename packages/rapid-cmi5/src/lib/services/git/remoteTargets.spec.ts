@@ -1,7 +1,5 @@
-import * as nodeFs from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import * as git from 'isomorphic-git';
+import { createFsFromVolume, Volume } from 'memfs';
 import { GitFS } from '../storage/fileSystem';
 import { fsType, type RepoAccessObject } from '../storage/repository';
 import { getGitDirectory } from './gitMetadata';
@@ -21,16 +19,15 @@ describe.each([
   { host: 'desktop', isElectron: true },
   { host: 'web', isElectron: false },
 ])('where a pull and a push go on $host', ({ isElectron }) => {
-  let folder: string;
-  let gitdir: string;
+  const dir = getRepoPath(r);
+  const gitdir = getGitDirectory(dir, isElectron);
+  let fs: ReturnType<typeof createFsFromVolume>;
   let gitFs: GitFS;
 
   beforeEach(async () => {
-    folder = nodeFs.mkdtempSync(join(tmpdir(), 'remote-targets-'));
-    const dir = join(folder, getRepoPath(r));
-    gitdir = getGitDirectory(dir, isElectron);
-    nodeFs.mkdirSync(dir, { recursive: true });
-    const repo = { fs: nodeFs, dir, gitdir };
+    fs = createFsFromVolume(new Volume());
+    fs.mkdirSync(dir, { recursive: true });
+    const repo = { fs, dir, gitdir };
     await git.init({ ...repo, defaultBranch: 'main' });
     await git.commit({
       ...repo,
@@ -38,22 +35,7 @@ describe.each([
       author: { name: 'Ada', email: 'ada@example.com' },
     });
     gitFs = new GitFS(isElectron);
-    // The browser keeps projects under the root of its own store, which is the
-    // temporary folder here.
-    const inFolder = new Proxy(nodeFs.promises, {
-      get: (target, method) => {
-        const original = Reflect.get(target, method);
-        return typeof original === 'function'
-          ? async (path: string, ...rest: unknown[]) =>
-              original.call(target, join(folder, path), ...rest)
-          : original;
-      },
-    });
-    jest
-      .spyOn(gitFs, 'getFs')
-      .mockReturnValue({ promises: inFolder } as unknown as ReturnType<
-        GitFS['getFs']
-      >);
+    gitFs.fs = fs;
     // These calls do what the desktop app does with the project's folder.
     testWindow.fsApi = {
       getGitConfig: (_dir, path) => git.getConfig({ ...repo, path }),
@@ -66,13 +48,11 @@ describe.each([
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
     delete testWindow.fsApi;
-    nodeFs.rmSync(folder, { recursive: true, force: true });
   });
 
   const set = (path: string, value: string) =>
-    git.setConfig({ fs: nodeFs, gitdir, path, value });
+    git.setConfig({ fs, gitdir, path, value });
 
   /** Lets the Git library make its first request and returns the address of it. */
   async function requested(run: 'fetch' | 'pull' | 'push') {
@@ -85,10 +65,10 @@ describe.each([
     };
     await expect(
       git[run]({
-        fs: nodeFs,
+        fs,
         gitdir,
         http,
-        dir: folder,
+        dir,
         author: { name: 'Ada', email: 'ada@example.com' },
         ...(run !== 'push' && { ref: 'main', singleBranch: true }),
       }),
