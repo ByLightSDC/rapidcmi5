@@ -5,6 +5,7 @@ import sha256 from 'crypto-js/sha256';
 import { basename, dirname, join, normalize } from 'path-browserify';
 import { AuthorError } from '../course/authorError';
 import { hasErrorCode, hasErrorName } from '../git/gitErrors';
+import { UnfinishedProjectError } from './reserveRoot';
 import { StepTimeoutError, withTimeout } from './withTimeout';
 import { StorageNotOwnedError } from './writerLock';
 
@@ -854,12 +855,20 @@ export class FolderStore {
       const folder = await parent.getDirectoryHandle(name, { create: true });
       if (this.rememberCreations && !parentPath) {
         // The picker API also returns an existing directory on creation.
-        const current = await parent.getDirectoryHandle(name);
-        if (
-          !(await folder.isSameEntry(current)) ||
-          !(await folder.keys().next()).done
-        )
-          throw new FolderFileError('EEXIST', target);
+        let isNew: boolean;
+        try {
+          const current = await parent.getDirectoryHandle(name);
+          isNew =
+            (await folder.isSameEntry(current)) &&
+            !!(await folder.keys().next()).done;
+        } catch (error) {
+          // Nothing shows whose folder it is, so it stays and is named.
+          throw new UnfinishedProjectError(
+            name,
+            await this.explain(target, error),
+          );
+        }
+        if (!isNew) throw new FolderFileError('EEXIST', target);
       }
       this.folders.set(target, folder);
       if (this.rememberCreations) this.made.set(target, 'folder');

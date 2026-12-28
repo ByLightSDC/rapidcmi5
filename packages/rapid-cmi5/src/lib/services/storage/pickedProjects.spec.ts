@@ -239,10 +239,45 @@ describe('a new project in a picked folder', () => {
       )
         throw new DOMException('Refused', 'NotAllowedError');
     };
-    await expect(make(parent)).rejects.toThrow('course');
+    const creating = make(parent);
+    await expect(creating).rejects.toBeInstanceOf(UnfinishedProjectError);
+    await expect(creating).rejects.toMatchObject({ folderName: 'course' });
     expect(parent.root.has('course')).toBe(true);
     expect(await instance.getRecentProjects()).toEqual([]);
   });
+
+  it.each(['found again', 'listed'])(
+    'names the new folder when it cannot be %s',
+    async (check) => {
+      const parent = new TestFolder('projects');
+      const unreadable = () => new DOMException('Bad', 'NotReadableError');
+      let lookups = 0;
+      if (check === 'listed')
+        parent.beforeRead = (call, path) => {
+          if (call === 'keys' && path === 'course') throw unreadable();
+        };
+      else
+        parent.before = (call, path) => {
+          // The first two look for the name and make the folder.
+          if (
+            call === 'getDirectoryHandle' &&
+            path === 'course' &&
+            ++lookups === 3
+          )
+            throw unreadable();
+        };
+
+      const creating = make(parent);
+
+      await expect(creating).rejects.toBeInstanceOf(UnfinishedProjectError);
+      await expect(creating).rejects.toMatchObject({
+        folderName: 'course',
+        message: expect.stringContaining('it could not be read'),
+      });
+      expect([...parent.root.keys()]).toEqual(['course']);
+      expect(await instance.getRecentProjects()).toEqual([]);
+    },
+  );
 
   it('keeps the original failure and the name of the unfinished folder', async () => {
     const parent = new TestFolder('projects');
