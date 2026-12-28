@@ -130,6 +130,9 @@ export class StalledReadError extends FolderFileError {
 
 /** A write that the browser never finished. It can still end later. */
 export class StalledWriteError extends FolderFileError {
+  /** The new project whose folder may still be receiving this write. */
+  folderName?: string;
+
   /** @param settled Ends when the browser no longer holds the path. */
   constructor(
     path: string,
@@ -213,7 +216,9 @@ const isSame = (a: Uint8Array, b: Uint8Array) => {
 /** Records what belongs to a pending operation without retaining the file. */
 export const contentDigest = (bytes: Uint8Array) =>
   sha256(CryptoJS.lib.WordArray.create(bytes)).toString();
-type CreatedEntry = 'folder' | { lastModified: number; digest: string };
+type CreatedEntry =
+  | 'folder'
+  | { handle: FileSystemFileHandle; lastModified: number; digest: string };
 
 /** Hears that work on a file got on, so that it is not taken for a stall. */
 type OnProgress = () => void;
@@ -630,6 +635,8 @@ export class FolderStore {
     if (!path) throw new FolderFileError('EISDIR', this.root.name);
     const place = await this.locate(path);
     const existing = await this.findFile(place, path);
+    if (this.rememberCreations && existing && !this.made.has(path))
+      throw new FolderFileError('EEXIST', path);
     assertWanted();
     const handle =
       existing ??
@@ -644,6 +651,7 @@ export class FolderStore {
       );
       if (this.rememberCreations && (!existing || this.made.has(path)))
         this.made.set(path, {
+          handle,
           lastModified: saved.lastModified,
           digest: contentDigest(bytes),
         });
@@ -730,6 +738,11 @@ export class FolderStore {
   ) {
     try {
       if (!this.isWritable || (await handle.getFile()).size > 0) return;
+      if (
+        this.rememberCreations &&
+        !(await handle.isSameEntry(await parent.getFileHandle(name)))
+      )
+        return;
       if (this.isWritable) await parent.removeEntry(name);
     } catch (error) {
       // The failed write is what the author hears about.
@@ -838,13 +851,28 @@ export class FolderStore {
         throw new FolderFileError('EEXIST', target);
       }
       assertWanted();
-      this.folders.set(
-        target,
-        await parent.getDirectoryHandle(name, { create: true }),
-      );
+      const folder = await parent.getDirectoryHandle(name, { create: true });
+      if (this.rememberCreations && !parentPath) {
+        // The picker API also returns an existing directory on creation.
+        const current = await parent.getDirectoryHandle(name);
+        if (
+          !(await folder.isSameEntry(current)) ||
+          !(await folder.keys().next()).done
+        )
+          throw new FolderFileError('EEXIST', target);
+      }
+      this.folders.set(target, folder);
       if (this.rememberCreations) this.made.set(target, 'folder');
     });
   };
+
+  /** The handle returned when this store made the folder. */
+  madeFolder(path: string) {
+    const target = this.relative(path);
+    return this.made.get(target) === 'folder'
+      ? this.folders.get(target)
+      : undefined;
+  }
 
   /**
    * Takes back a folder that this store made. A file that another program wrote
@@ -853,20 +881,31 @@ export class FolderStore {
   removeMade = (path: string): Promise<void> => {
     const target = this.relative(path);
     const inside = [...this.made].filter(([made]) => isWithin(made, target));
-    // A folder was made before what is in it, so the last one goes first.
-    const removal = this.removeUnchanged(inside.reverse());
+    const removal = this.removeUnchanged(inside);
     this.keepBusyWith(removal);
     return removal;
   };
 
   private async removeUnchanged(entries: [string, CreatedEntry][]) {
     for (const [path, written] of entries) {
+      if (written !== 'folder') continue;
+      const { parent, name } = await this.locate(path);
+      const original = this.folders.get(path);
+      if (
+        !original ||
+        !(await original.isSameEntry(await parent.getDirectoryHandle(name)))
+      )
+        return;
+    }
+    // A folder was made before what is in it, so the last one goes first.
+    for (const [path, written] of entries.reverse()) {
       const removal =
         written === 'folder'
           ? this.rmdir(path)
           : this.removeFile(
               path,
               async (file) =>
+                (await written.handle.isSameEntry(await this.getFile(path))) &&
                 file.lastModified === written.lastModified &&
                 contentDigest(new Uint8Array(await file.arrayBuffer())) ===
                   written.digest,
@@ -897,7 +936,12 @@ export class FolderStore {
     this.assertSettled(path);
     const { parent, name } = await this.locate(path);
     // Without this check, a file of this name would be removed.
-    await parent.getDirectoryHandle(name);
+    const current = await parent.getDirectoryHandle(name);
+    if (this.rememberCreations) {
+      const original = this.folders.get(path);
+      if (!original || !(await original.isSameEntry(current)))
+        throw new FolderFileError('EBUSY', path);
+    }
     assertWanted();
     await parent.removeEntry(name, { recursive: isRecursive });
     for (const kept of [this.folders, this.files, this.modes, this.made])

@@ -4,6 +4,7 @@ import {
   type FolderStruct,
 } from '@rapid-cmi5/cmi5-build-common';
 import * as git from 'isomorphic-git';
+import type httpPlugin from 'isomorphic-git/http/web';
 import JSZip from 'jszip';
 import YAML from 'yaml';
 import { defaultCourseData } from '@rapid-cmi5/ui';
@@ -19,6 +20,7 @@ import {
 import { GitOperations } from '../git/gitOperations';
 import { getRepoPath, GitFS } from './fileSystem';
 import { fsType, RepoAccessObject } from './repository';
+import { UnfinishedProjectError } from './reserveRoot';
 import { TestFolder } from './test/folderHandle';
 import { createWebLocks, setWebLocks } from './test/webLocks';
 
@@ -142,6 +144,119 @@ it('makes a project in the chosen folder and then only writes the project', asyn
   await expect(
     instance.fs.promises.readdir(getRepoPath({ ...r, repoName: '' })),
   ).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+describe('a new project in a picked folder', () => {
+  const make = (parent: TestFolder, name = 'course') => {
+    pick(parent);
+    return instance.createRepoInDir(name, (place) =>
+      new GitOperations(instance).initGitRepo(place, 'work'),
+    );
+  };
+
+  it.each([
+    ['course', 'course'],
+    ['COURSE', 'course'],
+    ['Cafe\u0301', 'Café'],
+  ])('keeps %s when creating %s', async (existing, name) => {
+    const parent = new TestFolder('projects');
+    parent.put(`${existing}/.rapid-git/HEAD`, 'Original');
+    await expect(make(parent, name)).rejects.toThrow(repoNameInUseMessage);
+    expect(parent.files()).toEqual([`${existing}/.rapid-git/HEAD`]);
+    expect(parent.text(parent.files()[0])).toBe('Original');
+  });
+
+  it('leaves the folder alone when it cannot finish listing projects', async () => {
+    const parent = new TestFolder('projects');
+    parent.put('course/lesson.md', 'Original');
+    parent.beforeRead = (call, path) => {
+      if (call === 'keys' && !path)
+        throw new DOMException('Unreadable', 'NotReadableError');
+    };
+    await expect(make(parent)).rejects.toThrow();
+    expect(parent.files()).toEqual(['course/lesson.md']);
+    expect(parent.text('course/lesson.md')).toBe('Original');
+  });
+
+  it('gives a name to just one of two simultaneous creations', async () => {
+    const parent = new TestFolder('projects');
+    const results = await Promise.allSettled([
+      make(parent),
+      make(parent, 'COURSE'),
+    ]);
+    expect(
+      results.filter((result) => result.status === 'fulfilled'),
+    ).toHaveLength(1);
+    expect(parent.root.size).toBe(1);
+  });
+
+  it('leaves files that arrive as the browser creates the folder', async () => {
+    const parent = new TestFolder('projects');
+    let lookups = 0;
+    parent.before = (call, path) => {
+      if (call === 'getDirectoryHandle' && path === 'course' && ++lookups === 2)
+        parent.put('course/lesson.md', 'Original');
+    };
+    await expect(make(parent)).rejects.toThrow();
+    expect(parent.files()).toEqual(['course/lesson.md']);
+    expect(parent.text('course/lesson.md')).toBe('Original');
+  });
+
+  it('takes back only its own files after the first write fails', async () => {
+    const parent = new TestFolder('projects');
+    parent.put('other/lesson.md', 'Original');
+    parent.before = (call, path) => {
+      if (call === 'close' && path.endsWith('/HEAD'))
+        throw new DOMException('Full', 'QuotaExceededError');
+    };
+    await expect(make(parent)).rejects.toThrow();
+    expect([...parent.root.keys()]).toEqual(['other']);
+    expect(parent.text('other/lesson.md')).toBe('Original');
+  });
+
+  it('opens only the folder it made after the last write', async () => {
+    const parent = new TestFolder('projects');
+    pick(parent);
+    await expect(
+      instance.createRepoInDir('course', async (place) => {
+        await new GitOperations(instance).initGitRepo(place, 'work');
+        parent.refusesCompare = true;
+      }),
+    ).rejects.toThrow('course');
+    expect(parent.text('course/.rapid-git/HEAD')).toContain('refs/heads/work');
+    expect(await instance.getRecentProjects()).toEqual([]);
+  });
+
+  it('names an unfinished project when creation and cleanup both fail', async () => {
+    const parent = new TestFolder('projects');
+    parent.before = (call, path) => {
+      if (
+        (call === 'close' && path.endsWith('/HEAD')) ||
+        call === 'removeEntry'
+      )
+        throw new DOMException('Refused', 'NotAllowedError');
+    };
+    await expect(make(parent)).rejects.toThrow('course');
+    expect(parent.root.has('course')).toBe(true);
+    expect(await instance.getRecentProjects()).toEqual([]);
+  });
+
+  it('keeps the original failure and the name of the unfinished folder', async () => {
+    const parent = new TestFolder('projects');
+    pick(parent);
+    const cause = new Error('Offline');
+    const creating = instance.createRepoInDir('course', async () => {
+      parent.put('course/notes.md', 'Keep');
+      throw cause;
+    });
+    await expect(creating).rejects.toMatchObject({
+      folderName: 'course',
+      cause,
+      message:
+        'Offline Check the folder "course" before trying again. It may contain unfinished files.',
+    });
+    await expect(creating).rejects.toBeInstanceOf(UnfinishedProjectError);
+  });
 });
 
 it('does not clone over a folder that has the name already', async () => {
@@ -993,14 +1108,14 @@ describe('a clone that fails', () => {
       throw new Error('The server is down.');
     },
   };
-  const clone = (parent: TestFolder, http = failingHttp) => {
+  const clone = (parent: TestFolder, http: typeof httpPlugin = failingHttp) => {
     pick(parent);
     return instance.createRepoInDir('course', async ({ folderKey }) => {
       await new GitOperations(instance, http).cloneRepo(
         'course',
         fsType.localFileSystem,
         'https://example.com/course.git',
-        'main',
+        'work',
         '',
         '',
         false,
@@ -1022,6 +1137,61 @@ describe('a clone that fails', () => {
       };
       await expect(clone(parent)).rejects.toThrow();
       expect(parent.files()).toEqual(['course/my-work.md']);
+    },
+  );
+
+  it('keeps new files in the Git folder and names the remaining project', async () => {
+    const parent = new TestFolder('projects');
+    const request = async () => {
+      parent.put('course/.rapid-git/notes', 'Original');
+      throw new Error('Offline');
+    };
+    await expect(clone(parent, { request })).rejects.toThrow(/Offline.*course/);
+    expect(parent.text('course/.rapid-git/notes')).toBe('Original');
+  });
+
+  it('refuses a clone when the parent cannot be listed', async () => {
+    const parent = new TestFolder('projects');
+    parent.beforeRead = (call, path) => {
+      if (call === 'keys' && !path)
+        throw new DOMException('Unreadable', 'NotReadableError');
+    };
+    await expect(clone(parent)).rejects.toThrow(/read/i);
+    expect(parent.root.size).toBe(0);
+  });
+
+  it.each(['network', 'sign-in'])(
+    'can clone with the same name after a %s failure',
+    async (reason) => {
+      const parent = new TestFolder('projects');
+      const denied: typeof httpPlugin = {
+        request: async ({ url }) => ({
+          url,
+          statusCode: 401,
+          statusMessage: 'Unauthorized',
+          headers: {},
+        }),
+      };
+      await expect(
+        clone(parent, reason === 'network' ? failingHttp : denied),
+      ).rejects.toThrow();
+      const request = async () => ({
+        url: 'https://example.com/course.git',
+        statusCode: 200,
+        statusMessage: 'OK',
+        headers: {
+          'content-type': 'application/x-git-upload-pack-advertisement',
+        },
+        body: (async function* () {
+          yield new TextEncoder().encode(
+            '001e# service=git-upload-pack\n00000000',
+          );
+        })(),
+      });
+      await clone(parent, { request });
+      expect(parent.text('course/.rapid-git/config')).toContain(
+        'example.com/course.git',
+      );
     },
   );
 
@@ -1759,16 +1929,18 @@ describe('a folder that stops answering', () => {
     const parent = new TestFolder('courses');
     pick(parent);
     const writing = parent.pause('close', 'course/a.md');
-    parent.put('course/.rapid-git/HEAD', 'ref: refs/heads/main\n');
-    parent.put('course/.rapid-git/config', '[core]\n');
     const cloning = ending(
       instance.createRepoInDir('course', async (place) => {
+        await new GitOperations(instance).initGitRepo(place, 'work');
         await instance.createFile(place, 'a.md', 'older');
       }),
     );
     await writing.started;
     await jest.advanceTimersByTimeAsync(61_000);
-    expect(await cloning).toMatchObject({ name: 'StalledWriteError' });
+    expect(await cloning).toMatchObject({
+      name: 'StalledWriteError',
+      folderName: 'course',
+    });
 
     window.showDirectoryPicker = async () => parent.handle('course');
     await expect(instance.openLocalRepo()).rejects.toMatchObject({

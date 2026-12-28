@@ -36,6 +36,11 @@ import {
   StalledWriteError,
 } from './folderStore';
 import { PickedFolders } from './pickedFolders';
+import {
+  checkProjectName,
+  reserveRoot,
+  UnfinishedProjectError,
+} from './reserveRoot';
 import { set, get, keys, getMany, del } from 'idb-keyval';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import { DirEntry, electronFs } from './ElectronFsApi';
@@ -475,19 +480,28 @@ export class GitFS {
     );
   }
 
+  private openingFolders = 0;
+  private keepFolders = false;
+
   /**
    * Runs work that opens a picked folder. The lock comes first, so an author who
    * has to wait for another tab is not asked for a folder.
    */
   private async withPickedFolders<T>(work: () => Promise<T>): Promise<T> {
     if (this.isElectron) return work();
-    const wasOwner = writerLease('picked-folders')?.isHeld;
-    await this.own('picked-folders');
+    // One picker can be refused while another is still using the same lease.
+    if (!this.openingFolders)
+      this.keepFolders = !!writerLease('picked-folders')?.isHeld;
+    this.openingFolders++;
     try {
-      return await work();
-    } catch (error) {
-      if (!wasOwner) this.giveUp('picked-folders');
-      throw error;
+      await this.own('picked-folders');
+      const result = await work();
+      this.keepFolders = true;
+      return result;
+    } finally {
+      this.openingFolders--;
+      if (!this.openingFolders && !this.keepFolders)
+        this.giveUp('picked-folders');
     }
   }
 
@@ -1070,18 +1084,21 @@ export class GitFS {
     repoName: string,
     create: (r: RepoAccessObject) => Promise<void>,
   ): Promise<RepoAccessObject> {
+    checkProjectName([], repoName);
     const fileSystemType = fsType.localFileSystem;
     if (this.isElectron) {
       const r = { fileSystemType, repoName };
       // The folder that holds the projects can be missing before the first one.
       await window.fsApi.makeProjectsFolder();
-      // A folder of this name can be there and open elsewhere, so this is asked
-      // before anything is written to it.
-      await this.openOnDesktop(repoName);
+      // The main process reserves the name before Git writes. Opening an
+      // existing project here could change its ownership and temporary files.
       await create(r);
-      // Only now is there Git data that can record who has the project open.
-      await this.openOnDesktop(repoName);
-      await window.fsApi.addRecentProject(repoName);
+      try {
+        await this.openOnDesktop(repoName);
+        await window.fsApi.addRecentProject(repoName);
+      } catch (error) {
+        throw new UnfinishedProjectError(repoName, error);
+      }
       return r;
     }
     const dirHandle = await pickFolder();
@@ -1092,27 +1109,52 @@ export class GitFS {
     const parentPath = dirname(getRepoPath(r));
     this.openLocalDirectory(dirHandle, parentPath, true);
     try {
-      // Not bounded here: clone time depends on repo size and network. Its
-      // individual file operations are bounded in the folder store.
-      await create(r);
-
-      // verify repo dir actually exits
+      const dir = getRepoPath(r);
+      await reserveRoot(
+        repoName,
+        () => this.fs.promises.readdir(parentPath),
+        () => this.fs.promises.mkdir(dir),
+      );
       try {
-        const repoDir = await withTimeout(
+        await create(r);
+      } catch (error) {
+        if (error instanceof StalledWriteError) throw error;
+        let remains: boolean;
+        try {
+          await withTimeout(
+            'cleaning up the new project',
+            this.folders.removeMade(dir),
+            30_000,
+          );
+          remains = !!(await statIfExists(this.fs, dir));
+        } catch {
+          throw new UnfinishedProjectError(repoName, error);
+        }
+        if (remains) throw new UnfinishedProjectError(repoName, error);
+        throw error;
+      }
+
+      try {
+        const repoDir = this.folders.madeFolder(dir);
+        const same = await withTimeout(
           `finding the new "${repoName}" folder`,
-          dirHandle.getDirectoryHandle(repoName),
+          dirHandle
+            .getDirectoryHandle(repoName)
+            .then((current) => repoDir?.isSameEntry(current)),
           FS_STEP_TIMEOUT_MS,
         );
+        if (!repoDir || !same) throw new Error('The project folder changed.');
 
         await this.setDirHandle(repoDir, undefined, getRepoPath(r));
         this.openLocalDirectory(repoDir, getRepoPath(r));
       } catch (error) {
         console.error(error);
         this.currentProjectRecentsId = undefined;
-        throw Error(
-          'The create project operation failed to save files to your local computer.',
-        );
+        throw new UnfinishedProjectError(repoName, error);
       }
+    } catch (error) {
+      if (error instanceof StalledWriteError) error.folderName = repoName;
+      throw error;
     } finally {
       this.folders.unmount(parentPath);
     }
@@ -1364,21 +1406,9 @@ export class GitFS {
     return folder;
   };
 
-  /**
-   * Makes the folder of a new project in a folder that the author picked. It
-   * fails when the name is in use, also when that happened a moment ago.
-   * @returns Whether there is a picked folder that the project belongs in.
-   */
-  makePickedProject = async (r: RepoAccessObject): Promise<boolean> => {
-    const path = getRepoPath(r);
-    if (this.isElectron || !this.folders.isOpen(path)) return false;
-    await this.fs.promises.mkdir(path);
-    return true;
-  };
-
-  /** Takes back the files of a project that could not be made. */
-  removeMadeProject = (r: RepoAccessObject) =>
-    this.folders.removeMade(getRepoPath(r));
+  /** The parent mount remembers exactly which folder this operation made. */
+  isCreatingPickedProject = (r: RepoAccessObject) =>
+    !!r.folderKey && !!this.folders.madeFolder(getRepoPath(r));
 
   /**
    * Deletes a local repository directory by name.

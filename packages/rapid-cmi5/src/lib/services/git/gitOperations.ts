@@ -13,13 +13,18 @@ import {
   stagedStatuses,
 } from './StatusMatrix';
 import { SaveNotConfirmedError } from '../storage/browserStore';
-import { GitFS, statIfExists } from '../storage/fileSystem';
+import { GitFS } from '../storage/fileSystem';
 import {
   getGitDirectory,
   isGitMetadataPath,
   isUnfinishedSave,
 } from './gitMetadata';
-import { withTimeout } from '../storage/withTimeout';
+import {
+  checkProjectName,
+  cloneFiles,
+  makeGitProject,
+  reserveRoot,
+} from '../storage/reserveRoot';
 import { AuthorError } from '../course/authorError';
 import { runPull } from '../course/exclusiveSave';
 import {
@@ -43,10 +48,10 @@ import * as git from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
 import type { GitConfigType } from './types';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
-import { join } from 'path-browserify';
+import { dirname, join } from 'path-browserify';
 import { fsType, getRepoPath, RepoAccessObject } from '../storage/repository';
 import { slugifyPath } from '../course/useCourseOperationsUtils';
-import { repoNameInUseMessage, sandBoxName } from '../course/messages';
+import { sandBoxName } from '../course/messages';
 
 export { getRepoPath };
 
@@ -117,31 +122,12 @@ export class GitOperations {
   };
 
   listRepos = async (fileSystem: fsType): Promise<string[]> => {
-    try {
-      const raw = await this.gitFs.fs.promises.readdir(
-        '/' + fileSystem.toString(),
-      );
-      const repos = raw.map((repo) => repo.toString());
-      return repos;
-    } catch (error) {
-      debugLogError(`Could not list repos ${error}`);
-      return [];
-    }
+    const names = await this.gitFs.fs.promises.readdir('/' + fileSystem);
+    return names.map(String);
   };
 
-  checkSandBox = async (): Promise<boolean> => {
-    try {
-      const raw = await this.gitFs.fs.promises.readdir(
-        '/' + fsType.inBrowser.toString(),
-      );
-
-      const folders = raw.map((folder) => folder.toString());
-      return folders.some((folder) => folder === sandBoxName);
-    } catch (error) {
-      debugLogError(`Could not list repos ${error}`);
-      return false;
-    }
-  };
+  checkSandBox = async (): Promise<boolean> =>
+    (await this.listRepos(fsType.inBrowser)).includes(sandBoxName);
 
   cloneRepo = async (
     repoDirName: string,
@@ -161,10 +147,17 @@ export class GitOperations {
     };
     const dir = getRepoPath(r);
 
-    // Only a name that is known to be free is used. A folder that cannot be read
-    // may hold the work of the author.
-    if (await statIfExists(this.gitFs.fs, dir)) {
-      throw Error(repoNameInUseMessage);
+    checkProjectName([], cleanedName);
+    if (this.gitFs.isElectron) {
+      await window.fsApi.cloneRepo(
+        dir,
+        repoRemoteUrl,
+        branch,
+        shallowClone,
+        username,
+        password,
+      );
+      return r;
     }
 
     const source = {
@@ -176,48 +169,27 @@ export class GitOperations {
       onAuth: () => ({ username, password }),
     };
     if (this.savesTogether(r)) {
+      checkProjectName(await this.listRepos(fileSystemType), cleanedName);
       await this.cloneInOneSave(r, source);
       return r;
     }
 
-    const isPicked = await this.gitFs.makePickedProject(r);
-    try {
-      if (this.gitFs.isElectron) {
-        await window.fsApi.cloneRepo(
-          dir,
-          repoRemoteUrl,
-          branch,
-          shallowClone,
-          username,
-          password,
-        );
-      } else {
-        await this.gitFs.runGitWork(dir, () =>
-          git.clone({
-            ...source,
-            fs: this.gitFs.getFs(),
-            gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-            dir,
-            cache: this.cache,
-          }),
-        );
-        await this.gitFs.ignoreBrowserGitDirectory(dir);
-      }
-    } catch (err) {
-      // If there was an error lets clean up anything that was created
-      try {
-        // Bounded so a stalled cleanup can't swallow the original clone error
-        await withTimeout(
-          'cleaning up the failed clone',
-          isPicked ? this.gitFs.removeMadeProject(r) : this.gitFs.deleteRepo(r),
-          30_000,
-        );
-      } catch (cleanupError) {
-        debugLogError(String(cleanupError));
-      }
-      throw err;
+    const gitdir = getGitDirectory(dir);
+    const clone = async (fs: git.PromiseFsClient) => {
+      await git.clone({ ...source, fs, gitdir, dir, cache: this.cache });
+      await this.gitFs.ignoreBrowserGitDirectory(dir);
+    };
+    if (this.gitFs.isCreatingPickedProject(r)) {
+      await clone(cloneFiles(this.gitFs.getFs()));
+    } else {
+      await makeGitProject(
+        this.gitFs.fs.promises,
+        dir,
+        gitdir,
+        this.gitFs.getFs(),
+        clone,
+      );
     }
-
     return r;
   };
 
@@ -248,7 +220,11 @@ export class GitOperations {
         },
       );
       await this.inOneSave(r, async (scoped, files) => {
-        if (await files.dirExists(dir)) throw Error(repoNameInUseMessage);
+        await reserveRoot(
+          r.repoName,
+          () => files.fs.promises.readdir(dirname(dir)),
+          () => files.fs.promises.mkdir(dir),
+        );
         await memory.copyTo(files, gitdir);
         if (hasCommit) {
           const { cache } = scoped;
@@ -264,9 +240,15 @@ export class GitOperations {
     defaultBranch = 'main',
   ): Promise<void> => {
     if (this.savesTogether(r)) {
-      return this.inOneSave(r, (scoped) =>
-        scoped.initGitRepo(r, defaultBranch),
-      );
+      return this.inOneSave(r, async (scoped, files) => {
+        const dir = getRepoPath(r);
+        await reserveRoot(
+          r.repoName,
+          () => files.fs.promises.readdir(dirname(dir)),
+          () => files.fs.promises.mkdir(dir),
+        );
+        await scoped.initGitRepo(r, defaultBranch);
+      });
     }
     const dir = getRepoPath(r);
 

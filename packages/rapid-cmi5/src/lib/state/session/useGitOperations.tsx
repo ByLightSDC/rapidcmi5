@@ -29,7 +29,6 @@ import {
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import { AppDispatch, RootState } from '../store/store';
 import { cloneFailMessage, pullFailMessage } from './constants';
-import { repoNameInUseMessage } from '../../services/course/messages';
 import {
   handleRepoDeletion,
   setRepoViewScrollTop,
@@ -37,6 +36,8 @@ import {
 import { getRepoAccess } from './GitContext';
 import { useGitOperator } from './useGitOperator';
 import { GitFS } from '../../services/storage/fileSystem';
+import { StalledWriteError } from '../../services/storage/folderStore';
+import { UnfinishedProjectError } from '../../services/storage/reserveRoot';
 import { slugifyPath } from '../../services/course/useCourseOperationsUtils';
 
 export const useGitOperations = (
@@ -48,7 +49,7 @@ export const useGitOperations = (
   const dispatch = useDispatch<AppDispatch>();
   const gitOperator = useGitOperator(fsInstance, repoAccessObject);
 
-  const { currentBranch, fileSystemType }: RepoState = useSelector(
+  const { currentBranch }: RepoState = useSelector(
     (state: RootState) => state.repoManager,
   );
 
@@ -60,12 +61,6 @@ export const useGitOperations = (
   const cloneRemoteRepo = async (req: CreateCloneType, folderKey?: string) => {
     // Redact: req carries the git password/token
     debugLog('clone repo', { ...req, repoPassword: '[redacted]' });
-    const currentRepos = await gitOperator.listRepos(fileSystemType);
-
-    if (currentRepos.includes(req.repoDirName)) {
-      throw Error(repoNameInUseMessage);
-    }
-
     try {
       const r = await gitOperator.cloneRepo(
         req.repoDirName,
@@ -83,6 +78,11 @@ export const useGitOperations = (
       dispatch(addRepo(r.repoName));
     } catch (error) {
       debugLog('Failed to add repo ', req.repoDirName);
+      if (
+        error instanceof StalledWriteError ||
+        error instanceof UnfinishedProjectError
+      )
+        throw error;
       const errorMessage = gitErrorMessage(error, cloneFailMessage);
       throw Error(errorMessage);
     }

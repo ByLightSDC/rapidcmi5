@@ -246,6 +246,8 @@ beforeEach(() => {
     writable: true,
   });
   volume = new LinkVolume();
+  volume.mkdirSync('/localFileSystem');
+  volume.mkdirSync('/inBrowser');
   fs = createNewFsInstance(false);
   fs.fs = createFsFromVolume(volume);
   operations = new GitOperations(fs);
@@ -1478,6 +1480,19 @@ it('offers the stashed files of a project whose history cannot be read', async (
   expect(git.canPop).toBe(true);
   expect(git.stashFiles).toEqual([{ name: slide, status: 'modified' }]);
 });
+
+it.each(['Sandbox', '.sandbox-setup', '.SANDBOX-SETUP'])(
+  'keeps the existing folder %s when starting the sandbox',
+  async (name) => {
+    jest.spyOn(BrowserStore, 'open').mockResolvedValue(projectsOn(() => fs.fs));
+    volume.mkdirSync(`/inBrowser/${name}`);
+    volume.writeFileSync(`/inBrowser/${name}/lesson.md`, 'Original');
+    const before = volume.toJSON();
+    openEditor();
+    expect(await failureOf(() => git.openSandbox())).toBeInstanceOf(Error);
+    expect(volume.toJSON()).toEqual(before);
+  },
+);
 
 describe('a new sandbox', () => {
   const sandbox = { repoName: sandBoxName, fileSystemType: fsType.inBrowser };

@@ -57,6 +57,10 @@ import {
   statusNotReadAfterCommitMessage,
   statusNotReadAgainMessage,
 } from './constants';
+import {
+  checkProjectName,
+  UnfinishedProjectError,
+} from '../../services/storage/reserveRoot';
 import { sandBoxName, sandBoxSetupName } from '../../services/course/messages';
 import { AuthorError } from '../../services/course/authorError';
 import { FileRenameError } from '../../services/course/partialSaveError';
@@ -747,7 +751,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         });
       } catch {
         throw new AuthorError(
-          'The project was cloned, but its settings were not saved.',
+          `The project was cloned into "${r.repoName}", but its settings were not saved.`,
         );
       }
       dispatch(setCurrentFileSystemType(fsType.localFileSystem));
@@ -1267,6 +1271,10 @@ export const GitContextProvider = (props: tProviderProps) => {
     // Only the finished repository should be visible to checkSandBox.
     const r = { ...repo, repoName: sandBoxSetupName };
     await gitOperator.inOneSave(r, async (git, files) => {
+      const names = await files.fs.promises.readdir('/' + fsType.inBrowser);
+      checkProjectName(names, sandBoxName);
+      checkProjectName(names, sandBoxSetupName);
+      await files.fs.promises.mkdir(getRepoPath(r));
       await git.initGitRepo(r);
 
       await createNewCourseInFs({
@@ -1298,7 +1306,11 @@ export const GitContextProvider = (props: tProviderProps) => {
       authorName: currentGitConfig.authorName,
       remoteRepoUrl: '',
     };
-    await setConfig(r, config || defaultConfig);
+    try {
+      await setConfig(r, config || defaultConfig);
+    } catch (error) {
+      throw new UnfinishedProjectError(r.repoName, error);
+    }
 
     // if (!gitFs.isElectron) {
     //   await gitFs.writeModifiedFiles(r, []);

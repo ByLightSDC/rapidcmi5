@@ -19,6 +19,7 @@ import {
   fetchIncoming,
   finishMerge,
   GitRefusedError,
+  makeGitProject,
   type MergeOutcome,
   type Incoming,
   type PullOutcome,
@@ -69,6 +70,28 @@ const AuthenticationErrorMessage =
 const AuthorizationErrorMessage =
   'The credentials provided do not have proper access; authorization has failed. Please give the personal access token proper repository access.';
 const fsp = fs.promises;
+
+// Keep the full file identity when checking the entries of a failed clone.
+const projectDisk = {
+  lstat: (file: string) => fsp.lstat(file, { bigint: true }),
+  readFile: (file: string) => fsp.readFile(file),
+  readdir: async (folder: string) => {
+    try {
+      return await fsp.readdir(folder);
+    } catch (error) {
+      throw safeError('Could not list the project folders', error);
+    }
+  },
+  mkdir: async (folder: string) => {
+    try {
+      await fsp.mkdir(folder);
+    } catch (error) {
+      throw safeError('Could not create the project folder', error);
+    }
+  },
+  unlink: (file: string) => fsp.unlink(file),
+  rmdir: (folder: string) => fsp.rmdir(folder),
+};
 
 function toPosix(p: string) {
   return path.posix.normalize(p.replace(/\\/g, '/'));
@@ -847,10 +870,23 @@ export class ElectronFsHandler {
     );
   }
 
-  async gitInitRepo(p: string, defaultBranch: string) {
-    const fullPath = await this.getGitProjectPath(p);
+  private async newProjectPath(p: string) {
+    if (!p.startsWith('/' + projectsFolder + '/'))
+      throw new ProjectPathError('Choose a project folder name.');
+    const id = p.slice(projectsFolder.length + 2);
+    return (await this.getProjectLocation(id)).path;
+  }
 
-    await git.init({ fs: this.gitFs, dir: fullPath, defaultBranch });
+  async gitInitRepo(p: string, defaultBranch: string) {
+    const fullPath = await this.newProjectPath(p);
+
+    await makeGitProject(
+      projectDisk,
+      fullPath,
+      path.join(fullPath, '.git'),
+      this.gitFs,
+      (files) => git.init({ fs: files, dir: fullPath, defaultBranch }),
+    );
   }
 
   async gitResolveRef(p: string, branch: string) {
@@ -880,18 +916,25 @@ export class ElectronFsHandler {
     username: string,
     password: string,
   ) {
-    const fullPath = await this.getGitProjectPath(p);
-    await withFirstReason(() =>
-      git.clone({
-        fs: this.getWorkingFs(fullPath, async () => branch, true),
-        http,
-        dir: fullPath,
-        url,
-        ref: branch,
-        depth: shallowClone ? 1 : undefined,
-        singleBranch: true,
-        onAuth: () => ({ username, password }),
-      }),
+    const fullPath = await this.newProjectPath(p);
+    await makeGitProject(
+      projectDisk,
+      fullPath,
+      path.join(fullPath, '.git'),
+      this.getWorkingFs(fullPath, async () => branch, true),
+      (files) =>
+        withFirstReason(() =>
+          git.clone({
+            fs: files,
+            http,
+            dir: fullPath,
+            url,
+            ref: branch,
+            depth: shallowClone ? 1 : undefined,
+            singleBranch: true,
+            onAuth: () => ({ username, password }),
+          }),
+        ),
     );
   }
 

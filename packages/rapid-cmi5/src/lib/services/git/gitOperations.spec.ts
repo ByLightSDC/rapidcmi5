@@ -738,6 +738,8 @@ describe('GitOperations', () => {
   describe('Repository Cloning', () => {
     beforeEach(async () => {
       ctx = await setupTestContext();
+      vol.mkdirSync('/inBrowser');
+      vol.mkdirSync('/localFileSystem');
     });
 
     describe('Successful Cloning', () => {

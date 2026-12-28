@@ -148,7 +148,7 @@ function createRemote() {
   remote = mkdtempSync(`${tmpdir()}/rapidcmi5-clone-`);
   const run = (...args: string[]) =>
     execFileSync('git', ['-C', remote, ...args], { stdio: 'pipe' });
-  run('init', '-b', 'main');
+  run('init', '-b', 'work');
   writeFileSync(`${remote}/lesson.md`, 'The cloned lesson');
   run('add', '.');
   run(
@@ -181,7 +181,7 @@ const cloneProject = (request = serveRepository(remote)) =>
     'cloned',
     fsType.inBrowser,
     'https://example.com/cloned.git',
-    'main',
+    'work',
     '',
     '',
     false,
@@ -612,6 +612,91 @@ describe('a folder that an older tab made under the same name', () => {
   });
 });
 
+it('declines a clone when browser storage cannot list the projects', async () => {
+  const before = await allFiles();
+  const listing = new Proxy(storage.fs.promises, {
+    get(target, method) {
+      if (method === 'readdir')
+        return async () => {
+          throw new Error('Could not read the project names.');
+        };
+      return Reflect.get(target, method);
+    },
+  });
+  storage.fs = new Proxy(storage.fs, {
+    get: (target, key) =>
+      key === 'promises' ? listing : Reflect.get(target, key),
+  });
+  await expect(cloneProject()).rejects.toThrow(
+    'Could not read the project names.',
+  );
+  expect(await allFiles()).toEqual(before);
+});
+
+it('keeps a browser project created while a clone is fetching', async () => {
+  const serve = serveRepository(remote);
+  let first = true;
+  const other = { ...repo, repoName: 'Cloned' };
+  await expect(
+    cloneProject(async (request) => {
+      if (first) {
+        first = false;
+        await operations.initGitRepo(other, 'work');
+        await storage.createFile(other, 'lesson.md', 'Other text');
+      }
+      return serve(request);
+    }),
+  ).rejects.toThrow(repoNameInUseMessage);
+  await reload();
+  expect(
+    await storage.fs.promises.readFile('/inBrowser/Cloned/lesson.md', 'utf8'),
+  ).toBe('Other text');
+  expect(await storage.dirExists('/inBrowser/cloned')).toBe(false);
+});
+
+it('keeps a browser folder when the new name has another Unicode form', async () => {
+  await storage.fs.promises.mkdir('/inBrowser/Cafe\u0301');
+  const before = await allFiles();
+  await expect(
+    operations.initGitRepo({ ...repo, repoName: 'Café' }, 'work'),
+  ).rejects.toThrow(repoNameInUseMessage);
+  expect(await allFiles()).toEqual(before);
+});
+
+it('keeps a project with a different spelling when cloning', async () => {
+  const files = storage.fs.promises;
+  await files.mkdir('/inBrowser/CLONED');
+  await files.writeFile('/inBrowser/CLONED/lesson.md', 'Original');
+  await expect(cloneProject()).rejects.toThrow(repoNameInUseMessage);
+  await reload();
+  expect(
+    await storage.fs.promises.readFile('/inBrowser/CLONED/lesson.md', 'utf8'),
+  ).toBe('Original');
+  expect(await storage.dirExists('/inBrowser/cloned')).toBe(false);
+});
+
+it.each(['network', 'sign-in'])(
+  'can clone to the same name after a %s failure',
+  async (reason) => {
+    await expect(
+      cloneProject(async ({ url }) => {
+        if (reason === 'network') throw new Error('Offline');
+        return {
+          url,
+          statusCode: 401,
+          statusMessage: 'Unauthorized',
+          headers: {},
+        };
+      }),
+    ).rejects.toThrow();
+    await cloneProject();
+    await reload();
+    expect(
+      await storage.fs.promises.readFile('/inBrowser/cloned/lesson.md', 'utf8'),
+    ).toBe('The cloned lesson');
+  },
+);
+
 it('clones a project that has nothing to commit', async () => {
   const cloned = await cloneProject();
   await reload();
@@ -619,7 +704,7 @@ it('clones a project that has nothing to commit', async () => {
   expect(await storage.getFileContent(cloned, 'lesson.md')).toMatchObject({
     content: 'The cloned lesson',
   });
-  expect(await operations.getCurrentGitBranch(cloned)).toBe('main');
+  expect(await operations.getCurrentGitBranch(cloned)).toBe('work');
   expect(await operations.gitCommits(cloned)).toHaveLength(1);
   expect(await operations.gitRepoStatus(cloned)).toEqual([]);
 });
@@ -627,7 +712,7 @@ it('clones a project that has nothing to commit', async () => {
 it('clones a project that has no commit yet', async () => {
   const empty = mkdtempSync(`${tmpdir()}/rapidcmi5-empty-`);
   try {
-    execFileSync('git', ['-C', empty, 'init', '-b', 'main'], { stdio: 'pipe' });
+    execFileSync('git', ['-C', empty, 'init', '-b', 'work'], { stdio: 'pipe' });
     const cloned = await cloneProject(serveRepository(empty));
     await reload();
 
@@ -699,7 +784,7 @@ describe('a pull that stops at a conflict', () => {
   const pull = () =>
     new GitOperations(storage, { request: serveRepository(remote) }).gitPull(
       cloned,
-      'main',
+      'work',
       '',
       '',
       true,
