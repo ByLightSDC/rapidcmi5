@@ -25,15 +25,17 @@ export default class App {
     App.mainWindow.close();
   }
 
-  /** Tells the author that the update failed and brings the editor back. */
-  static updateFailed() {
+  /** Tells the author that the update failed. An app that stays open also gets its editor back. */
+  static updateFailed(staysOpen: boolean) {
     // A window that opens before the last one is gone also keeps the app running.
-    if (!App.mainWindow) App.onReady();
+    if (staysOpen && !App.mainWindow) App.onReady();
     // The box waits for an answer, so the old window finishes closing first.
     setImmediate(() =>
       dialog.showErrorBox(
         'Could not install the update',
-        'You can keep working in this version of RapidCMI5.',
+        staysOpen
+          ? 'You can keep working in this version of RapidCMI5.'
+          : 'RapidCMI5 is closing. Start it again to keep working.',
       ),
     );
   }

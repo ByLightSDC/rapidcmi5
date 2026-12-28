@@ -21,20 +21,25 @@ EventEmitter.prototype.on = function (name, listener) {
     typeof this.addQuitHandler === 'function'
   ) {
     EventEmitter.prototype.on = on;
-    app.on('download-for-test', (fails) => download(this, fails));
+    app.on('download-for-test', (failure) => download(this, failure));
   }
   return on.call(this, name, listener);
 };
 
-function download(updater, fails) {
+function download(updater, failure) {
   updater.downloadedUpdateHelper = { file: 'update', downloadedFileInfo: {} };
   updater.doInstall = ({ isSilent, isForceRunAfter }) => {
     record({ isSilent, isForceRunAfter });
     // An installer starts by removing the old app, which this path cannot do.
-    if (fails) unlinkSync(`${process.env.EXIT_LOG}/app`);
+    if (failure === 'early') unlinkSync(`${process.env.EXIT_LOG}/app`);
+    // The Windows installer reports a file that cannot run after it returned.
+    if (failure === 'late')
+      updater
+        .spawnLog(`${process.env.EXIT_LOG}/installer`)
+        .catch((error) => updater.dispatchError(error));
     return true;
   };
-  dialog.showErrorBox = (error) => record({ error });
+  dialog.showErrorBox = (error, advice) => record({ error, advice });
   dialog.showMessageBox = async () => ({ response: 0 });
   updater.emit('update-downloaded', { version: '2.0.0' });
   updater.addQuitHandler();

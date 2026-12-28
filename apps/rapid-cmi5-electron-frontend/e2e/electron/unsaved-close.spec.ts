@@ -128,12 +128,16 @@ test('an update that cannot be installed brings the editor back', async () => {
     await createRepo(page, 'atlas', 'main', 'Author', 'author@example.com');
     const reopened = app.waitForEvent('window');
     await app.evaluate(({ app }) => {
-      app.emit('download-for-test', true);
+      app.emit('download-for-test', 'early');
     });
     const editor = await reopened;
-    await expect
-      .poll(events)
-      .toEqual([restart, { error: 'Could not install the update' }]);
+    await expect.poll(events).toEqual([
+      restart,
+      {
+        error: 'Could not install the update',
+        advice: 'You can keep working in this version of RapidCMI5.',
+      },
+    ]);
 
     // The project of the closed window is free for the new one.
     await selectRecentRepo(editor, 'atlas');
@@ -148,6 +152,29 @@ test('an update that cannot be installed brings the editor back', async () => {
     });
     expect(await finished).toBe(0);
     expect(events().at(-1)).toEqual(later);
+  } finally {
+    if (child.exitCode === null) child.kill('SIGKILL');
+  }
+});
+
+test('an update that fails while the app quits asks to start it again', async () => {
+  const { app, child, events, finished } = await launch();
+  try {
+    await app.firstWindow();
+    let reopened = false;
+    app.on('window', () => (reopened = true));
+    await app.evaluate(({ app }) => {
+      app.emit('download-for-test', 'late');
+    });
+    expect(await finished).toBe(0);
+    expect(events()).toEqual([
+      restart,
+      {
+        error: 'Could not install the update',
+        advice: 'RapidCMI5 is closing. Start it again to keep working.',
+      },
+    ]);
+    expect(reopened).toBe(false);
   } finally {
     if (child.exitCode === null) child.kill('SIGKILL');
   }
