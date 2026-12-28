@@ -20,6 +20,7 @@ type Bundle = typeof Editor &
     | 'KEY_BACKSPACE_COMMAND'
     | 'KEY_DELETE_COMMAND'
     | 'REDO_COMMAND'
+    | 'TextNode'
     | 'UNDO_COMMAND'
   > &
   Pick<typeof React, 'act' | 'createRef'> &
@@ -60,7 +61,7 @@ function loadEditor(): Bundle {
         import { imageUploadHandler$ } from '../../../../../../../ui/src/lib/cmi5/mdx/plugins/image/methods';
         export { FootnoteReferenceNode } from '../../../../../../../ui/src/lib/cmi5/mdx/plugins/footnote/FootnoteReferenceNode';
         export * from '@mdxeditor/editor';
-        export { $createParagraphNode, $createTextNode, $getRoot, $isElementNode, $isTextNode, getNearestEditorFromDOMNode, KEY_BACKSPACE_COMMAND, KEY_DELETE_COMMAND, REDO_COMMAND, UNDO_COMMAND } from 'lexical';
+        export { $createParagraphNode, $createTextNode, $getRoot, $isElementNode, $isTextNode, getNearestEditorFromDOMNode, KEY_BACKSPACE_COMMAND, KEY_DELETE_COMMAND, REDO_COMMAND, TextNode, UNDO_COMMAND } from 'lexical';
         export { act, createRef } from 'react';
         export { createRoot } from 'react-dom/client';
         export { captureFields, flushPendingFields, getFieldDrafts, takeFieldDrafts } from '@rapid-cmi5/ui';
@@ -1459,6 +1460,26 @@ describe('a field of each block on the slide', () => {
       '<th style="text-align: left">Depth</th>',
     );
     expect(ref.current?.getMarkdown()).not.toContain(':---:');
+  });
+
+  it.each([
+    ['Admonition Title', 'title="Note shore"'],
+    ['Admonition Content', 'Lake shore'],
+  ])('takes an edit that moves the focus out of %s', async (label, text) => {
+    await open(`Intro\n\n${tip}`);
+    await wait(100);
+    await focus(element(label));
+    // A video that is put in a field takes the focus while it is drawn.
+    const stop = nestedEditor(label).registerMutationListener(
+      editor.TextNode,
+      () => slide().focus(),
+      { skipInitialization: true },
+    );
+    await typeInNested(label, ' shore');
+    stop();
+    await wait(100);
+    expect(ref.current?.getMarkdown()).toContain(text);
+    expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
   });
 
   it('takes back the edit of a visited callout with its first spelling', async () => {
