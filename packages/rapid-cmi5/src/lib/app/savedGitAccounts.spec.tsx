@@ -15,6 +15,7 @@ import { commonAppReducer, lightTheme, setModal } from '@rapid-cmi5/ui';
 import * as git from 'isomorphic-git';
 import { createFsFromVolume, Volume } from 'memfs';
 import { Provider } from 'react-redux';
+import YAML from 'yaml';
 
 import courseBuilder from '../state/store/courseBuilderReducer';
 import repoManager, {
@@ -28,7 +29,6 @@ import { RapidCmi5OptsProvider } from '../state/session/RapidCmi5OptsContext';
 import { createNewFsInstance } from '../services/storage/gitFsInstance';
 import { getRepoPath, GitOperations } from '../services/git/gitOperations';
 import { getGitDirectory } from '../services/git/gitMetadata';
-import * as remoteTargets from '../services/git/remoteTargets';
 import { forgetTypedAccounts } from '../services/git/typedAccounts';
 import { RC5ContextProvider } from '../state/course/RC5Context';
 import {
@@ -142,7 +142,8 @@ afterEach(() => {
   forgetTypedAccounts();
 });
 
-const nameField = () => screen.findByRole('textbox', { name: /^User Name/ });
+const field = (label: RegExp) => screen.findByRole('textbox', { name: label });
+const nameField = () => field(/^User Name/);
 const passwordField = () =>
   screen.findByLabelText(/^Password/, { selector: 'input' });
 
@@ -164,10 +165,11 @@ async function pressInDialog(name: string) {
   fireEvent.click(button);
 }
 
+/** A save writes, stages and commits before it pushes. */
+const slow = { timeout: 5000 };
+
 const closed = () =>
-  waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), {
-    timeout: 5000,
-  });
+  waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), slow);
 
 describe('a dialog for the open project', () => {
   const show = async (type: string, url?: string, saved = accounts) => {
@@ -281,16 +283,151 @@ describe('a dialog for the open project', () => {
     });
   });
 
-  it('pushes when the remote cannot be named beforehand', async () => {
-    await show(gitPushModalId, course, []);
-    await expectSignIn('', '');
-    await enterSignIn('typed', 'typed-too');
-    jest
-      .spyOn(remoteTargets, 'readRemoteTargets')
-      .mockRejectedValue(new Error('Locked'));
-    await pressInDialog('Push');
-    await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(1));
-    await closed();
+  const setRemote = (value: string) =>
+    git.setConfig({ fs, gitdir, path: 'remote.origin.url', value });
+
+  /** Opens the dialog for a project with a course, which a save needs. */
+  const showCourse = async (type: string) => {
+    const gitFs = createNewFsInstance(false);
+    gitFs.fs = fs;
+    await gitFs.createFile(
+      repo,
+      'intro/RC5.yaml',
+      YAML.stringify({
+        courseTitle: 'Intro',
+        courseId: 'https://example.com/intro',
+        blocks: [
+          {
+            blockName: 'Intro',
+            aus: [
+              {
+                auName: 'Start',
+                dirPath: 'intro/start',
+                slides: [
+                  { slideTitle: 'Start', filepath: 'intro/start/start.md' },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    await gitFs.createFile(repo, 'intro/start/start.md', 'Hello');
+    for (const [path, value] of [
+      ['user.name', 'Ada'],
+      ['user.email', 'ada@example.com'],
+    ]) {
+      await git.setConfig({ fs, gitdir, path, value });
+    }
+    await show(type, course);
+    await waitFor(() =>
+      expect(store.getState().courseBuilder.courseSource).not.toBeNull(),
+    );
+    await expectSignIn('ada', 'first');
+    if (type === saveCourseFileModalId) {
+      fireEvent.change(await field(/^Commit Message/), {
+        target: { value: 'Add a course' },
+      });
+      await leaveForm();
+    }
+  };
+
+  /** The Save dialog takes over what was entered when the focus leaves it. */
+  const leaveForm = async () => {
+    await act(() => Promise.resolve());
+    fireEvent.blur(await passwordField());
+  };
+
+  describe.each([
+    ['Pull', gitPullModalId, mockFetch],
+    ['Push', gitPushModalId, mockPush],
+    ['Save', saveCourseFileModalId, mockPush],
+  ])('when the project goes elsewhere before a %s', (name, type, transfer) => {
+    it('asks for the sign-in of the other server', async () => {
+      await showCourse(type);
+      await setRemote('https://other.example.com/team/course.git');
+      await pressInDialog(name);
+
+      expect(
+        await screen.findByText(
+          /now goes to https:\/\/other\.example\.com\./,
+          undefined,
+          slow,
+        ),
+      ).toBeVisible();
+      expect(transfer).not.toHaveBeenCalled();
+      await expectSignIn('', '');
+
+      await enterSignIn('other', 'other-too');
+      await leaveForm();
+      await pressInDialog(name);
+      await waitFor(() => expect(transfer).toHaveBeenCalledTimes(1), slow);
+      const { onAuth } = transfer.mock.calls[0][0];
+      expect(onAuth()).toEqual({ username: 'other', password: 'other-too' });
+    });
+
+    it('does not repeat an address that holds a password', async () => {
+      await showCourse(type);
+      await setRemote('https://ada:hidden@other.example.com/course.git');
+      await pressInDialog(name);
+      await screen.findByText(/now goes to another address/, undefined, slow);
+      expect(document.body).not.toHaveTextContent('hidden');
+      expect(transfer).not.toHaveBeenCalled();
+    });
+
+    it('goes on for another path of the same server', async () => {
+      await showCourse(type);
+      await setRemote('https://git.example.com/team/other.git');
+      await pressInDialog(name);
+      await waitFor(() => expect(transfer).toHaveBeenCalledTimes(1), slow);
+    });
+  });
+
+  describe.each([
+    ['Pull', gitPullModalId, mockFetch],
+    ['Push', gitPushModalId, mockPush],
+  ])('when the remote cannot be read for a %s', (name, type, transfer) => {
+    afterEach(() => jest.useRealTimers());
+
+    // Other files are read at the same time, so only the settings fail.
+    const failSettings = (fail: () => Promise<never>) => {
+      const { readFile } = fs.promises;
+      return jest
+        .spyOn(fs.promises, 'readFile')
+        .mockImplementation((path, ...rest) =>
+          String(path).endsWith('/config') ? fail() : readFile(path, ...rest),
+        );
+    };
+
+    const isAskedAgain = async (settings: jest.SpyInstance) => {
+      expect(
+        await screen.findByText(/could not be read, so nothing was sent/),
+      ).toBeVisible();
+      expect(transfer).not.toHaveBeenCalled();
+      await expectSignIn('ada', 'first');
+      settings.mockRestore();
+      await pressInDialog(name);
+      await waitFor(() => expect(transfer).toHaveBeenCalledTimes(1));
+    };
+
+    it('says so and sends it with the next press', async () => {
+      await show(type, course);
+      await expectSignIn('ada', 'first');
+      const settings = failSettings(() => Promise.reject(new Error('Locked')));
+      await pressInDialog(name);
+      await isAskedAgain(settings);
+    });
+
+    it('does not wait for ever', async () => {
+      await show(type, course);
+      await expectSignIn('ada', 'first');
+      const settings = failSettings(() => new Promise(() => undefined));
+      jest.useFakeTimers();
+      fireEvent.click(screen.getByRole('button', { name }));
+      await act(() => jest.advanceTimersByTimeAsync(10_000));
+      jest.useRealTimers();
+      await isAskedAgain(settings);
+    });
   });
 
   it('opens without a sign-in when the project cannot be read', async () => {
@@ -308,8 +445,6 @@ describe.each([
   ['Clone', cloneRepoModalId],
   ['Create', createLocalRepoModalId],
 ])('%s', (name, type) => {
-  const field = (label: RegExp) =>
-    screen.findByRole('textbox', { name: label });
   const enter = async (label: RegExp, value: string) =>
     fireEvent.change(await field(label), { target: { value } });
   const enterUrl = (value: string) => enter(/^Remote Repository URL/, value);

@@ -60,6 +60,18 @@ export class StagingNotConfirmedError extends AuthorError {
   }
 }
 
+/** The project goes elsewhere than when the author was asked for a sign-in. */
+export class DestinationChangeError extends AuthorError {
+  constructor(
+    readonly destination: string,
+    server?: string,
+  ) {
+    super(
+      `This project now goes to ${server ?? 'another address'}. Nothing was sent. Enter the sign-in for it, then try again.`,
+    );
+  }
+}
+
 export class RemoteChangeError extends AuthorError {
   constructor() {
     super(

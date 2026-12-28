@@ -34,6 +34,7 @@ import {
   errorMessage,
   StagingNotConfirmedError,
 } from '../../../../services/git/gitErrors';
+import { useDestination } from '../../../../services/git/savedAccounts';
 import { RC5Context } from '../../../../state/course/RC5Context';
 import {
   courseOperations,
@@ -44,12 +45,15 @@ import {
 
 export function SaveCourseForm({
   defaultData,
+  destination: openedDestination,
   modalId = saveCourseFileModalId,
   modalObj,
   handleCloseModal,
   handleModalAction,
 }: {
   defaultData: SuperSaveFormType;
+  /** Where the project goes when the dialog is opened, once that is known. */
+  destination?: string;
   modalId?: string;
   modalObj: CommonAppModalState;
   handleCloseModal: () => void;
@@ -78,6 +82,13 @@ export function SaveCourseForm({
 
   const [superSaveData, setSuperData] =
     useState<SuperSaveFormType>(defaultData);
+
+  const runWithDestination = useDestination(openedDestination, () =>
+    setSuperData((before) => ({
+      ...before,
+      push: { ...before.push, repoUsername: '', repoPassword: '' },
+    })),
+  );
 
   const [saveError, setSaveErrorMessage] = useState<string | null>(null);
   const [saveProgressMessage, setSaveProgressMessage] = useState('');
@@ -198,7 +209,9 @@ export function SaveCourseForm({
         if (superSaveData.shouldAutoPush && isRepoConnectedToRemote) {
           setSaveProgressMessage('Pushing to Remote...');
           // Never log superSaveData.push: it carries the git password/token
-          await handlePushRepo(superSaveData.push);
+          await runWithDestination((destination) =>
+            handlePushRepo({ ...superSaveData.push, destination }),
+          );
         }
 
         setIsSaving(false);

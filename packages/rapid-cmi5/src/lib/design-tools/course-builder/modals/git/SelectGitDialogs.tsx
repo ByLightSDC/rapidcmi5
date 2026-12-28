@@ -273,6 +273,7 @@ export function SelectGitDialogs() {
             branch: currentBranch || '',
             allowConflicts: false,
           }}
+          destination={savedAccount.destination}
           modalObj={modalObj}
           handleCloseModal={handleCloseModal}
           handleModalAction={handleModalResponse}
@@ -315,6 +316,7 @@ export function SelectGitDialogs() {
             branch: currentBranch || '',
             force: false,
           }}
+          destination={savedAccount.destination}
           modalObj={modalObj}
           handleCloseModal={handleCloseModal}
           handleModalAction={handleModalResponse}

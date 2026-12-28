@@ -16,6 +16,7 @@ import {
   CourseData,
   DirMeta,
   GitUserConfig,
+  serverOfRemote,
 } from '@rapid-cmi5/cmi5-build-common';
 import {
   CreateCloneType,
@@ -28,6 +29,7 @@ import {
   PushType,
 } from '../dialogs/CourseBuilderApiTypes';
 import {
+  DestinationChangeError,
   errorMessage,
   StagingNotConfirmedError,
 } from '../../services/git/gitErrors';
@@ -36,6 +38,7 @@ import {
   holdTypedAccount,
   type TypedSignIn,
 } from '../../services/git/typedAccounts';
+import { destinationOf } from '../../services/git/savedAccounts';
 import {
   readRemoteTargets,
   type RemoteTargets,
@@ -127,6 +130,8 @@ import {
 import { useRapidCmi5Opts } from './RapidCmi5OptsContext';
 
 const RESOLVE_STEP_TIMEOUT_MS = 90_000;
+/** Reading where a project goes takes this long at most before a Git action. */
+const remoteReadTimeout = 10_000;
 
 interface IGitContext {
   currentCourse?: Course | null;
@@ -995,7 +1000,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     const keepAccount = holdAccount(req);
 
     try {
-      const { pull } = await findRemoteTargets();
+      const pull = await confirmDestination('pull', req);
       await pullRepo(req);
       keepAccount(pull);
     } finally {
@@ -1008,7 +1013,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     const r = getRepoAccess(repoAccessObject);
     const keepAccount = holdAccount(req);
 
-    const { push } = await findRemoteTargets();
+    const push = await confirmDestination('push', req);
     await pushRepo(req);
     keepAccount(push);
     await resolveGitRepoStatus(r);
@@ -1020,12 +1025,34 @@ export const GitContextProvider = (props: tProviderProps) => {
       ? readRemoteTargets(gitFs, repoAccessObject, currentBranch)
       : {};
 
-  /** Names the remote of an action, which also runs when this cannot be read. */
-  const findRemoteTargets = (): Promise<RemoteTargets> =>
-    getRemoteTargets().catch((error) => {
+  /**
+   * Names the remote that an action goes to, before a sign-in is sent there.
+   * The action stops when the project goes elsewhere than when the author was
+   * asked for that sign-in, and when its remote cannot be read in time.
+   */
+  const confirmDestination = async (
+    action: keyof RemoteTargets,
+    { destination }: PullType | PushType,
+  ): Promise<string | undefined> => {
+    const { [action]: remoteUrl } = await withTimeout(
+      'reading the remote',
+      getRemoteTargets(),
+      remoteReadTimeout,
+    ).catch((error) => {
       debugLogError(`Could not read the remote: ${error}`);
-      return {};
+      throw new AuthorError(
+        'The remote of this project could not be read, so nothing was sent. Try again.',
+      );
     });
+    const current = destinationOf(remoteUrl);
+    if (destination !== undefined && destination !== current) {
+      throw new DestinationChangeError(
+        current,
+        remoteUrl && serverOfRemote(remoteUrl),
+      );
+    }
+    return remoteUrl;
+  };
 
   const handleNavToFile = async (filePath: string) => {
     const r = getRepoAccess(repoAccessObject);

@@ -3,6 +3,7 @@ import type { UseFormReturn } from 'react-hook-form';
 import { serverOfRemote, type GitAccount } from '@rapid-cmi5/cmi5-build-common';
 import { debugLogError } from '@rapid-cmi5/ui';
 import { withTimeout } from '../storage/withTimeout';
+import { DestinationChangeError } from './gitErrors';
 import type { RemoteTargets } from './remoteTargets';
 import { hasTypedAccounts, typedAccountFor } from './typedAccounts';
 
@@ -78,20 +79,25 @@ export function useAccountOfTypedUrl(
   };
 }
 
+interface AccountOfProject {
+  account?: GitAccount;
+  /** Where the action goes, and undefined while that is not known. */
+  destination?: string;
+}
+
 /**
  * Finds the sign-in for a pull or a push of the open project each time a
  * dialog needs it. The dialog waits until ready, so that nothing changes under
- * the author's hands.
+ * the author's hands. Without any sign-in to fill in it opens at once.
  */
 export function useAccountOfProject(
   action: keyof RemoteTargets | undefined,
   accounts: GitAccount[] | undefined,
   readTargets: () => Promise<RemoteTargets>,
-): { ready: boolean; account?: GitAccount } {
-  const [found, setFound] = useState<{
-    action: keyof RemoteTargets;
-    account?: GitAccount;
-  }>();
+): AccountOfProject & { ready: boolean } {
+  const [found, setFound] = useState<
+    AccountOfProject & { action: keyof RemoteTargets }
+  >();
   // An open dialog keeps what it was opened with.
   const latest = useRef({ accounts, readTargets });
   useLayoutEffect(() => {
@@ -102,22 +108,29 @@ export function useAccountOfProject(
     if (!action) return;
     let isOpen = true;
     const { accounts, readTargets } = latest.current;
-    const show = (remoteUrl?: string) => {
+    // A dialog that is open already keeps its sign-in and learns only where
+    // the action goes.
+    const show = (result: AccountOfProject) => {
       if (!isOpen) return;
-      setFound({ action, account: accountForRemote(accounts, remoteUrl) });
-    };
-    if (accounts?.length || hasTypedAccounts()) {
-      withTimeout('reading the remote', readTargets(), targetTimeout).then(
-        (targets) => show(targets[action]),
-        (error: unknown) => {
-          // The author can still type a sign-in, so the dialog opens without one.
-          debugLogError(`Could not read the remote: ${error}`);
-          show();
-        },
+      setFound((shown) =>
+        shown
+          ? { ...shown, destination: result.destination }
+          : { action, ...result },
       );
-    } else {
-      show();
-    }
+    };
+    if (!accounts?.length && !hasTypedAccounts()) show({});
+    withTimeout('reading the remote', readTargets(), targetTimeout).then(
+      ({ [action]: remoteUrl }) =>
+        show({
+          account: accountForRemote(accounts, remoteUrl),
+          destination: destinationOf(remoteUrl),
+        }),
+      (error: unknown) => {
+        // The author can still type a sign-in, so the dialog opens without one.
+        debugLogError(`Could not read the remote: ${error}`);
+        show({});
+      },
+    );
     return () => {
       isOpen = false;
       setFound(undefined);
@@ -128,5 +141,29 @@ export function useAccountOfProject(
   return {
     ready: !action || isFound,
     account: isFound ? found.account : undefined,
+    destination: isFound ? found.destination : undefined,
+  };
+}
+
+/**
+ * Runs the Git action of a dialog with where the project went when the author
+ * was asked for the sign-in. When it goes elsewhere now, the sign-in is taken
+ * out, and what the author enters then is for the new destination.
+ */
+export function useDestination(
+  opened: string | undefined,
+  clearSignIn: () => void,
+) {
+  const changed = useRef<string>();
+  return async (run: (destination?: string) => Promise<void>) => {
+    try {
+      await run(changed.current ?? opened);
+    } catch (error) {
+      if (error instanceof DestinationChangeError) {
+        changed.current = error.destination;
+        clearSignIn();
+      }
+      throw error;
+    }
   };
 }

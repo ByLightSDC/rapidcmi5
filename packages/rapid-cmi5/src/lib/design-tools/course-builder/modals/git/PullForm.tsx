@@ -15,18 +15,22 @@ import * as yup from 'yup';
 import Grid from '@mui/material/Grid2';
 
 import { UseFormReturn } from 'react-hook-form';
-import { useContext } from 'react';
+import { useContext, useRef } from 'react';
 import { gitPullModalId } from '../../../../state/dialogs/constants';
 import { PullType } from '../../../../state/dialogs/CourseBuilderApiTypes';
 import { GitContext } from '../../../../state/session/GitContext';
+import { useDestination } from '../../../../services/git/savedAccounts';
 
 export function PullForm({
   defaultData,
+  destination: openedDestination,
   modalObj,
   handleCloseModal,
   handleModalAction,
 }: {
   defaultData: PullType;
+  /** Where the project goes when the dialog is opened, once that is known. */
+  destination?: string;
   modalObj: CommonAppModalState;
   handleCloseModal: () => void;
   handleModalAction: (
@@ -36,6 +40,11 @@ export function PullForm({
   ) => void;
 }) {
   const { handlePull } = useContext(GitContext);
+  const form = useRef<UseFormReturn>();
+  const runWithDestination = useDestination(openedDestination, () => {
+    form.current?.setValue('repoUsername', '');
+    form.current?.setValue('repoPassword', '');
+  });
 
   const validationSchema = yup.object().shape({
     username: NAME_GROUP_OPT,
@@ -65,6 +74,7 @@ export function PullForm({
     formMethods: UseFormReturn,
     formState: FormStateType,
   ): JSX.Element => {
+    form.current = formMethods;
     const { control } = formMethods;
     const { errors } = formState;
     return (
@@ -127,7 +137,11 @@ export function PullForm({
       <FormControlUIProvider>
         <MiniForm
           dataCache={defaultData}
-          doAction={handlePull}
+          doAction={(req: PullType) =>
+            runWithDestination((destination) =>
+              handlePull({ ...req, destination }),
+            )
+          }
           formTitle="Pull Git Repo"
           getFormFields={pullFormFields}
           instructions=""

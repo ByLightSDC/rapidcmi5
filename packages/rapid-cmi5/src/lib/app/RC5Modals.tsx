@@ -44,7 +44,11 @@ export default function RC5Modals() {
   const isSaveOpen =
     modalObj.type === saveCourseFileModalId ||
     modalObj.type === saveCourseFileBeforeModalId;
-  const { ready: isAccountReady, account } = useAccountOfProject(
+  const {
+    ready: isAccountReady,
+    account,
+    destination,
+  } = useAccountOfProject(
     isSaveOpen ? 'push' : undefined,
     currentAuth?.gitAccounts,
     getRemoteTargets,
@@ -319,6 +323,7 @@ export default function RC5Modals() {
           {modalObj.type === saveCourseFileModalId && isAccountReady && (
             <SaveCourseForm
               defaultData={defaultSaveData}
+              destination={destination}
               modalObj={modalObj}
               handleCloseModal={handleCloseModal}
               handleModalAction={handleModalResponse}
@@ -331,6 +336,7 @@ export default function RC5Modals() {
               defaultData={{
                 ...defaultSaveData,
               }}
+              destination={destination}
               modalId={saveCourseFileBeforeModalId}
               modalObj={modalObj}
               handleCloseModal={handleCloseModal}
