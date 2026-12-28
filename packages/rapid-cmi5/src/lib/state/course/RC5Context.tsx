@@ -547,13 +547,6 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       return false;
     }
 
-    // A slide that the editor cannot write only changes in source mode.
-    if (
-      editorRef.current?.getUnwritablePart?.() === 'slide' &&
-      slideContent === lessonSlides[currentSlideIndex]?.content
-    ) {
-      return true;
-    }
     if (editorRef.current?.takeRefusedEdit?.()) {
       dispatch(
         setModal({
@@ -569,14 +562,14 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       return false;
     }
 
+    // A slide without a change stays out of the save. This also lets the author
+    // leave a slide that was already invalid in its file without repairing it.
+    if (slideContent === lessonSlides[currentSlideIndex]?.content) return true;
+
     const validationResult = validateYamlFrontmatter(slideContent);
     // The text of a lost project is never written, only downloaded, so there it
     // is kept as it was typed and does not stop the author.
     if (!validationResult.isValid && storageEnd !== 'lost') {
-      // A slide that was already invalid in its file has no edit to lose, so
-      // the author can leave it without repairing it.
-      if (slideContent === lessonSlides[currentSlideIndex]?.content)
-        return true;
       warnInvalidFrontmatter(validationResult, true);
       return false;
     }
@@ -621,6 +614,9 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       return false;
     }
 
+    // A text that the slide already has is nothing to save.
+    if (markdown === openSlide(store.getState())?.content) return true;
+
     markTextChanged();
     dispatch(
       saveSlideContent({
@@ -630,6 +626,8 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       }),
     );
     dispatch(updateDisplayText(markdown));
+    // The text editor reports only what the author types, not a text it is given.
+    dispatch(updateDirtyDisplay({ reason: 'slide updated by the assistant' }));
     return true;
   };
 
