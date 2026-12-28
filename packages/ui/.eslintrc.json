@@ -51,6 +51,10 @@
             "message": "This name exists only inside this repository, so npm users of the package could not load it."
           },
           {
+            "name": "@rapid-cmi5/react-editor/pull-review",
+            "message": "This name exists only inside this repository, so npm users of the package could not load it."
+          },
+          {
             "name": "@rapid-cmi5/react-editor/pull-rules",
             "message": "This name exists only inside this repository, so npm users of the package could not load it."
           }

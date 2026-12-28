@@ -18,9 +18,11 @@ import {
 } from '../state/dialogs/constants';
 import { useRC5Prompts } from '../state/dialogs/useRC5Prompts';
 import { GitContext } from '../state/session/GitContext';
+import { isHoldingFiles } from '../state/session/useGitRepoStatus';
 import {
   changeViewMode,
   currentViewMode,
+  isDisplayDirty,
 } from '../state/store/courseBuilderReducer';
 import type { RootState } from '../state/store/store';
 import type { CloseProjectResult, EditorActions } from './hostOptions';
@@ -143,7 +145,7 @@ export function useLeaveStep() {
   const dispatch = useDispatch();
   const store = useStore<RootState>();
   const view = useSelector(currentViewMode);
-  const { storageEnd } = useContext(GitContext);
+  const { storageEnd, pullReview } = useContext(GitContext);
   const { saveSlide } = useContext(RC5Context);
   const { promptNavAway } = useRC5Prompts();
   const ask = useFileStep();
@@ -152,8 +154,11 @@ export function useLeaveStep() {
     if (view === destination) return 'moved';
     if (view === ViewModeEnum.Designer) {
       // A lost store takes no save, so the way to Projects does not offer one.
+      // Neither does a project with an open review. Its slide keeps the text.
       const canSave =
-        destination !== ViewModeEnum.RepoSelector || storageEnd !== 'lost';
+        destination === ViewModeEnum.Changes
+          ? !isHoldingFiles(pullReview)
+          : destination !== ViewModeEnum.RepoSelector || storageEnd !== 'lost';
       // The next step asks once about a field with refused text.
       if (!saveSlide(true)) return 'stayed';
       promptNavAway(destination, canSave);
@@ -162,6 +167,16 @@ export function useLeaveStep() {
         : 'asking';
     }
     if (!(await ask('navigate'))) return 'stayed';
+    // A slide can wait with its text behind another view, and only the way out
+    // of the project loses it.
+    if (
+      destination === ViewModeEnum.RepoSelector &&
+      storageEnd !== 'lost' &&
+      isDisplayDirty(store.getState())
+    ) {
+      promptNavAway(destination);
+      return 'asking';
+    }
     dispatch(changeViewMode(destination));
     return 'moved';
   };

@@ -2296,6 +2296,11 @@ describe('pulling on desktop', () => {
       { name: 'GitRefusedError', reason: 'gitHeld' },
     ],
     [
+      'the open branch is locked',
+      () => fs.writeFileSync(path.join(gitdir, 'HEAD.lock'), ''),
+      { name: 'GitRefusedError', reason: 'gitHeld' },
+    ],
+    [
       'the branches are in another place',
       () => {
         const heads = path.join(gitdir, 'refs', 'heads');

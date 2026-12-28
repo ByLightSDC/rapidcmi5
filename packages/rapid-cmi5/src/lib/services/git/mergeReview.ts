@@ -1,6 +1,6 @@
 import type * as Git from 'isomorphic-git';
 import * as YAML from 'yaml';
-import { joinBuildTime } from './buildTime';
+import { joinAppVersion, joinBuildTime } from './buildTime';
 import {
   Entry,
   Fields,
@@ -278,6 +278,12 @@ function merge({ commits, files }: Sources, decisions: readonly Decision[]) {
         else if (!same(z, old) && !same(a, z)) {
           if (children === 'blocks' && names.join() === 'buildTime')
             value = joinBuildTime(a, z);
+          else if (
+            children === 'blocks' &&
+            names.join() === 'rc5Version' &&
+            joinAppVersion(a, z)
+          )
+            value = joinAppVersion(a, z);
           else if (object(a) && object(z) && (old === undefined || object(old)))
             value = join(old ?? {}, a, z, names);
           else if (pick) value = pick === 2 ? z : a;

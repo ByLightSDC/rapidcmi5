@@ -1,5 +1,6 @@
 import type * as Git from 'isomorphic-git';
 import { isBytes, isSame } from './gitIndex';
+import { hasOpenReview } from './pullNote';
 import {
   clearMergeNotes,
   emptyTree,
@@ -30,7 +31,10 @@ type CommitFs = PullProject['fs'] & {
 /** A project with what its host can do to keep other programs out. */
 export interface CommitProject extends PullProject {
   git: PullProject['git'] &
-    Pick<typeof Git, 'isIgnored' | 'statusMatrix' | 'updateIndex' | 'WORKDIR'>;
+    Pick<
+      typeof Git,
+      'hashBlob' | 'isIgnored' | 'statusMatrix' | 'updateIndex' | 'WORKDIR'
+    >;
   fs: CommitFs;
   /** Whether a file is never shown, such as the Git data of the browser. */
   isHidden?: (file: string, isTracked: boolean) => boolean;
@@ -72,7 +76,21 @@ export interface CommitRequest {
   /** The branch that the author was shown, when the place shows one. */
   branch?: string;
   message: string;
-  author: { name: string; email: string };
+  /** Without one, Git takes the author that the project is set up with. */
+  author?: { name: string; email: string };
+  /**
+   * The commit of the remote that the files of a review bring in. The commit
+   * joins both, so it is also made when all files stay as they are.
+   */
+  merge?: string;
+  /** Runs right before the branch moves, and stops the commit when it fails. */
+  beforeMove?: (made: MadeCommit) => Promise<unknown>;
+}
+
+/** A commit, and the content ID of the index that it has to replace. */
+export interface MadeCommit {
+  commit: string;
+  index: string | null;
 }
 
 type RefusedFiles =
@@ -94,7 +112,12 @@ export type CommitOutcome =
   | { status: 'notConfirmed'; commit: string }
   | {
       status: 'refused';
-      reason: 'openMerge' | 'noBranch' | 'otherBranch' | 'otherCommit';
+      reason:
+        | 'openMerge'
+        | 'openReview'
+        | 'noBranch'
+        | 'otherBranch'
+        | 'otherCommit';
     }
   | { status: 'refused'; reason: RefusedFiles; files: string[] };
 
@@ -127,6 +150,13 @@ async function readIndex(project: CommitProject): Promise<Uint8Array | null> {
   if (!isBytes(bytes)) throw new TypeError('The Git index has no bytes.');
   return bytes;
 }
+
+/** The content ID that Git gives to bytes. */
+export const idOf = async (
+  { git }: CommitProject,
+  bytes: Uint8Array | null,
+): Promise<string | null> =>
+  bytes && (await git.hashBlob({ object: bytes })).oid;
 
 /**
  * The project with an index of its own. What Git writes to it stays in memory,
@@ -359,6 +389,63 @@ async function setEntries(
       });
 }
 
+/**
+ * Puts the files of a commit in the index, after an app that was stopped has
+ * moved the branch only. An index that is not the one from before the commit
+ * can hold what somebody staged on purpose, so it stays as it is.
+ * @param earlier The commit that the index was made from.
+ * @returns The files that such an index may still hold as they were before.
+ */
+export async function stageLastCommit(
+  project: CommitProject,
+  earlier: string,
+  { commit, index }: MadeCommit,
+): Promise<string[]> {
+  let isOther = false;
+  const readBehind = async (own: CommitProject) => {
+    const before = (await readTracked(own, earlier)).files;
+    const now = (await readTracked(own, commit)).files;
+    return [...new Set([...before.keys(), ...now.keys()])].flatMap((file) => {
+      const [old, entry] = [before.get(file), now.get(file)];
+      const isBehind =
+        !isSameEntry(old?.head, entry?.head) &&
+        isSameEntry(old?.head, old?.index);
+      return isBehind ? [{ file, old: old?.head, entry: entry?.head }] : [];
+    });
+  };
+  try {
+    await (project.replaceIndex ?? replaceInPlace(project))(
+      async (current) => {
+        if ((await readTip(project)).commit !== commit)
+          throw new Error('Another program changed the branch.');
+        isOther = (await idOf(project, current)) !== index;
+        if (isOther) throw new Error('Another program changed the index.');
+        const own = withIndex(project, current);
+        const behind = await readBehind(own.project);
+        await setEntries(
+          own.project,
+          behind.map(({ file, entry }) => [file, entry ?? null]),
+        );
+        const bytes = own.bytes();
+        if (!bytes) throw new Error('The project has no Git index.');
+        return bytes;
+      },
+      async () => undefined,
+    );
+    return [];
+  } catch (error) {
+    if (!isOther) throw error;
+  }
+  const behind = await readBehind(project);
+  const tracked = await readTracked(project, commit);
+  const names = new Set(behind.map(({ file }) => file));
+  const disk = await readDisk(project, tracked, names);
+  // Staged as it is on the disk, a file is an ordinary change of the author.
+  return behind.flatMap(({ file, old }) =>
+    disk.get(file) === old?.id ? [] : [file],
+  );
+}
+
 /** Whether a branch holds a commit, or null when nobody can tell. */
 async function isOnBranch(
   project: CommitProject,
@@ -412,13 +499,16 @@ const replaceInPlace =
  */
 export async function commitFiles(
   project: CommitProject,
-  { from, branch: shown, message, author }: CommitRequest,
+  { from, branch: shown, message, author, merge, beforeMove }: CommitRequest,
 ): Promise<CommitOutcome> {
   const { git, dir, gitdir } = project;
   const reviewed = typeof from === 'string' ? null : from;
   // This commit would claim only one side of the merge.
   if ((await readOpenMerge(project)).length)
     return { status: 'refused', reason: 'openMerge' };
+  // The decisions are about the last commit, and another one would end them.
+  if (!merge && (await hasOpenReview(project)))
+    return { status: 'refused', reason: 'openReview' };
   const tip = await readTip(project);
   const { branch, ref, commit } = tip;
   if (reviewed && !branch) return { status: 'refused', reason: 'noBranch' };
@@ -493,7 +583,9 @@ export async function commitFiles(
     const removed = names.filter((file) => listed.get(file) === null);
     const added = names.filter((file) => listed.get(file) !== null);
     if (removed.length) await git.remove({ ...repo, filepath: removed });
-    if (added.length) await git.add({ ...repo, filepath: added });
+    // The remote can hold files that are ignored.
+    if (added.length)
+      await git.add({ ...repo, filepath: added, force: Boolean(merge) });
     built = await readTracked(own.project, commit);
     // A program can write a file while it is staged.
     const files = names.filter(
@@ -537,7 +629,7 @@ export async function commitFiles(
   const hasChanges = reviewed
     ? listed.size > 0
     : staged.length + modules.length > leftOut.length;
-  if (!hasChanges && (reviewed || isOver)) {
+  if (!hasChanges && !merge && (reviewed || isOver)) {
     await clearMergeNotes(project);
     return { status: 'nothingToCommit' };
   }
@@ -546,12 +638,13 @@ export async function commitFiles(
     ...repo,
     message,
     author,
-    parent: commit ? [commit] : [],
+    parent: [commit, merge].flatMap((each) => each ?? []),
     noUpdateBranch: true,
   });
 
   let state: 'waiting' | 'unknown' | 'made' = 'waiting';
   let moved: 'otherBranch' | 'otherCommit' | null = null;
+  let replaced = before;
   const moveBranch = async () => {
     try {
       await (project.holdBranch ?? ((_ref, work) => work(project.fs)))(
@@ -561,6 +654,8 @@ export async function commitFiles(
           if (now.ref !== ref) moved = 'otherBranch';
           else if (now.commit !== commit) moved = 'otherCommit';
           if (moved) throw new Error('Another program changed the branch.');
+          const index = await idOf(project, replaced);
+          await beforeMove?.({ commit: made, index });
           await git.writeRef({
             fs,
             dir,
@@ -581,6 +676,7 @@ export async function commitFiles(
   };
   /** The index that another program may have changed, with the files of this commit. */
   const publish = async (current: Uint8Array | null) => {
+    replaced = current;
     if (isSameIndex(current, before) && after) return after;
     const theirs = withIndex(project, current);
     const now = await readTracked(theirs.project, commit);

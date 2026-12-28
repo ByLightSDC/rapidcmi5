@@ -18,6 +18,7 @@ import { UseFormReturn } from 'react-hook-form';
 import { useContext, useRef } from 'react';
 import { gitPullModalId } from '../../../../state/dialogs/constants';
 import { PullType } from '../../../../state/dialogs/CourseBuilderApiTypes';
+import { inSourceControlLabel } from '../../../../services/git/pullMessages';
 import { GitContext } from '../../../../state/session/GitContext';
 import type { Destination } from '../../../../services/git/destinations';
 import { useDestination } from '../../../../services/git/savedAccounts';
@@ -111,7 +112,7 @@ export function PullForm({
           <FormControlCheckboxField
             control={control}
             error={errors?.allowConflicts}
-            label="Attempt Merge with Conflicts"
+            label={inSourceControlLabel}
             name="allowConflicts"
           />
         </Grid>
@@ -150,7 +151,6 @@ export function PullForm({
           getFormFields={pullFormFields}
           instructions={destinationNotice}
           submitButtonText="Pull"
-          successToasterMessage="Pulled Successfully"
           onClose={onClose}
           onCancel={onCancel}
           onResponse={onResponse}

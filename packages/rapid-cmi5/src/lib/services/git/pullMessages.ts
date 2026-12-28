@@ -1,4 +1,5 @@
 import type { CommitOutcome } from './commitRules';
+import type { ApplyOutcome } from './pullReview';
 import type { MergeOutcome, PullOutcome } from './pullRules';
 
 export const signInRefusedMessages = {
@@ -9,11 +10,23 @@ export const signInRefusedMessages = {
 export const openMergeMessage =
   'A merge is waiting to be finished. Fix the files with conflicts, stage them, and click "Merge Changes".';
 
+/** The choice in the pull dialog that leaves conflicts to Source Control. */
+export const inSourceControlLabel = 'Resolve conflicts in Source Control';
+
+export const openReviewMessage =
+  'A pull is waiting for your decisions. Finish or end it in Changes, then try again.';
+
+export const outdatedReviewMessage =
+  'The project has other commits now, so the decisions were dropped. Pull again.';
+
 export const olderMergeMessage =
-  'An older version left changes without recording which commit it was merging. Your files are still here. Resolve any conflicts, stage the changes and commit your files. Then pull again with "Attempt Merge with Conflicts" checked.';
+  'An older version left changes without recording which commit it was merging. Your files are still here. Resolve any conflicts, stage the changes and commit your files. Then pull again.';
 
 const otherBranchMessage =
   'The project is on another branch now, so nothing was changed. Open the project again, then try again.';
+
+const otherCommitMessage =
+  'Another program made a commit in this project meanwhile, so the pull was stopped. That commit is kept. Look at the changes in Source Control, then pull again.';
 
 /** Names files, but not so many that the reason for them is lost. */
 function nameFiles(files: string[]) {
@@ -29,6 +42,7 @@ export function pullFailure(
   switch (outcome.status) {
     case 'pulled':
     case 'upToDate':
+    case 'review':
       return null;
     case 'conflicts':
       return [
@@ -53,17 +67,82 @@ export function pullFailure(
           return `The folder "${outcome.folder}" does not allow new files, and the pull needs to create one there. Nothing was pulled. Allow this for your account and pull again.`;
         case 'openMerge':
           return openMergeMessage;
-        case 'diverged':
-          return 'The remote has commits that you do not have, and you have commits that it does not have, so nothing was pulled. To bring both together, pull again with "Attempt Merge with Conflicts" checked.';
+        case 'openReview':
+          return openReviewMessage;
+        case 'cannotReview':
+          return `The app cannot compare your version and the remote version of this project, so nothing was pulled. You can still merge them by hand: pull again with "${inSourceControlLabel}" checked.`;
+        case 'check':
+          return [
+            ...outcome.messages.map((message) =>
+              // No pull is open yet that the author could end.
+              message.replace(
+                ' End the pull to keep everything as it was.',
+                '',
+              ),
+            ),
+            `To do that, pull again with "${inSourceControlLabel}" checked.`,
+          ].join('\n');
         case 'cannotMerge':
           return isElectron
             ? 'The app cannot combine these changes. Nothing was pulled. Open the project folder in another Git program and pull there.'
             : 'The app cannot combine these changes. Nothing was pulled. Clone the remote into a new folder and copy your changes into it. Keep the original project until you have checked the new copy.';
         case 'otherBranch':
           return otherBranchMessage;
+        case 'otherCommit':
+          return otherCommitMessage;
       }
   }
 }
+
+/** Why the decisions of a pull were not applied, or null when they were. */
+export function applyFailure(
+  outcome: ApplyOutcome,
+  isElectron: boolean,
+): string | null {
+  if (outcome.status === 'applied') return null;
+  if (outcome.status === 'halfway') {
+    const start = 'Your decisions were not applied to the end.';
+    const written = 'Some files already hold the result of your decisions.';
+    const wayBack = 'or choose "Go back to my version" to end the pull later.';
+    if ('files' in outcome)
+      return `${start} Another program changed these files meanwhile: ${nameFiles(outcome.files)}. ${written} Undo the other changes and apply again, ${wayBack}`;
+    if ('reason' in outcome)
+      return `${start} The app cannot change some of the files now. ${written} Close other programs that use them and apply again, ${wayBack}`;
+    const { commit } = outcome;
+    // The files are written, so this must not say that nothing was changed.
+    if (commit.status === 'refused' && commit.reason === 'otherBranch')
+      return `${start} The project is on another branch now, so nothing was committed.`;
+    return `${start} ${commitFailure(commit) ?? commitWarning(commit) ?? ''}`.trim();
+  }
+  switch (outcome.reason) {
+    case 'changedFiles':
+      return `These files have changed since the pull: ${nameFiles(outcome.files)}. Nothing was applied. Undo their changes in Source Control, then apply again. To keep them, end the pull, commit them and pull again.`;
+    case 'filesInTheWay':
+      return `Your decisions would write over these files, which are not in Git: ${nameFiles(outcome.files)}. Nothing was applied. Move them, then apply again.`;
+    case 'check':
+      return outcome.messages.join('\n');
+    case 'openMerge':
+      return openMergeMessage;
+    case 'undecided':
+      return 'A decision is still missing, so nothing was applied.';
+    case 'outdated':
+      return outdatedReviewMessage;
+    case 'unreadable':
+      return 'The app cannot tell any more what your decisions lead to, so nothing was applied. Go back to your version if some files were written already. Then end the pull and pull again.';
+    case 'cannotMerge':
+      return isElectron
+        ? 'The app cannot change some of the files now. Nothing was applied. Close other programs that use them, then apply again.'
+        : 'The app cannot change some of the files now. Nothing was applied. Try again.';
+  }
+}
+
+/** Says that an index which another program changed was left as it is. */
+export const notStagedMessage = (files: string[]) =>
+  `Your decisions are committed. Another program changed the list of staged files meanwhile, so the app left it alone. Stage these files in Source Control, then choose "Apply again" in Changes. Until then, a commit would take them back: ${files.join(', ')}.`;
+
+/** Names the files that the way back to the own version did not touch. */
+export const notPutBackMessage = (files: string[]) =>
+  `These files hold another text than the app can explain and stay as they are: ${files.join(', ')}. Check them in Source Control.`;
 
 /** Why a merge was not finished, or null when it was. */
 export function mergeRefusal(outcome: MergeOutcome): string | null {
@@ -92,6 +171,8 @@ export function commitFailure(outcome: CommitOutcome): string | null {
       switch (outcome.reason) {
         case 'openMerge':
           return openMergeMessage;
+        case 'openReview':
+          return openReviewMessage;
         case 'noBranch':
           return 'The project has no branch open, so nothing was committed. Check out a branch, then try again.';
         case 'otherBranch':

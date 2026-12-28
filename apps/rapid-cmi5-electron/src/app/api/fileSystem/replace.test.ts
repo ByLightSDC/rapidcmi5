@@ -52,8 +52,9 @@ interface Fault {
   kill?: 'before' | 'half way' | 'after';
   code?: string;
   times?: number;
-  /** A file that another program creates just before the step. */
+  /** A file that another program writes just before the step. */
   creates?: string;
+  text?: string;
   /** Changes what the disk holds before the step. */
   damages?: boolean;
   /** Another program gives the file this length once the step is done. */
@@ -89,7 +90,7 @@ const hook = `
     for (const fault of faults) {
       if (fault.times === 0) continue;
       if (fault.times) fault.times--;
-      if (fault.creates) fs.writeFileSync(fault.creates, 'of another program');
+      if (fault.creates) fs.writeFileSync(fault.creates, fault.text ?? 'of another program');
       if (fault.damages) fs.appendFileSync(file, 'damage');
       if (fault.kill === 'before') die();
       if (fault.kill === 'half way') {
@@ -140,8 +141,10 @@ const hook = `
 const replaced: Record<string, string> = {
   electron: `export const app = { getPath: () => process.env.RC5_USER_DATA };
     export const dialog = {};`,
-  '@rapid-cmi5/cmi5-build-common':
-    'export const sortProjectMetas = (metas) => metas;',
+  '@rapid-cmi5/cmi5-build-common': `
+    export const sortProjectMetas = (metas) => metas;
+    export const hasCredentials = () => false;
+    export const serverOfRemote = () => '';`,
   '../cmi5Builder/build': 'export const getAssetPath = () => "";',
   '../userSettings/recentProjects': `export const recentProjectsStore = {};
     export const addRecentProject = () => undefined;
@@ -176,7 +179,8 @@ const source = `
         git, dir, gitdir: path.join(dir, '.git'),
         filesOf: () => createGitFs(roots, options.onDiskLimit, { writesHistory: true }),
         readStatus: () => handler.getStatus(project),
-      }, { commit, description: 'Incoming' }, { branch: 'work', attemptMerge: true });
+        combine: async () => null,
+      }, { commit, description: 'Incoming' }, { branch: 'work' });
     },
     reopen: async (project) => {
       await handler.openProject(path.basename(project), async () => true);
@@ -210,7 +214,7 @@ type Call =
   | ['incoming', string, string, string]
   | ['reopen', string]
   | ['commitShown', string]
-  | ['handler', keyof ElectronFsHandler, ...string[]];
+  | ['handler', keyof ElectronFsHandler, ...unknown[]];
 
 interface Ended {
   signal: string | null;
@@ -771,7 +775,7 @@ describe('the project files of the app', () => {
   let dir: string;
   let file: string;
 
-  const call = (method: keyof ElectronFsHandler, ...args: string[]): Call => [
+  const call = (method: keyof ElectronFsHandler, ...args: unknown[]): Call => [
     'handler',
     method,
     ...args,
@@ -867,6 +871,203 @@ describe('the project files of the app', () => {
       fs.unlinkSync(lock);
     }
   }
+
+  describe('Applying the decisions of a pull', () => {
+    const note = 'rapid-review.json';
+    const inCourse = (name: string) => path.join(dir, 'course', name);
+    const texts = () =>
+      Object.fromEntries(
+        fs
+          .readdirSync(path.join(dir, 'course'))
+          .filter((name) => !isTemporary(name))
+          .map((name) => [name, read(inCourse(name))]),
+      );
+    const own = { 'slide.md': 'mine', 'gone.md': 'gone' };
+    const joined = { 'slide.md': 'theirs', 'new.md': 'new' };
+    let commits: { base: string; mine: string; theirs: string };
+    let decisions: object[];
+    const tip = () => git.resolveRef({ fs, dir, ref: 'HEAD' });
+    const apply = () =>
+      call(
+        'applyReview',
+        project,
+        commits,
+        decisions,
+        author.name,
+        author.email,
+      );
+    const state = async () =>
+      (await run([call('readPullReview', project, [])])).results[0];
+    /** The author has checked that no other program uses Git here. */
+    const removeLocks = () => {
+      for (const name of ['index.lock', 'HEAD.lock', 'refs/heads/work.lock'])
+        fs.rmSync(path.join(dir, '.git', name), { force: true });
+    };
+
+    beforeEach(async () => {
+      const save = async (files: Record<string, string | null>) => {
+        for (const [name, text] of Object.entries(files)) {
+          const filepath = `course/${name}`;
+          if (text === null) {
+            fs.unlinkSync(inCourse(name));
+            await git.remove({ fs, dir, filepath });
+          } else {
+            fs.writeFileSync(inCourse(name), text);
+            await git.add({ fs, dir, filepath });
+          }
+        }
+        return git.commit({ fs, dir, message: 'Side', author });
+      };
+      const base = await save({ 'slide.md': 'base', 'gone.md': 'gone' });
+      await git.branch({ fs, dir, ref: 'incoming', checkout: true });
+      const theirs = await save({ ...joined, 'gone.md': null });
+      await git.checkout({ fs, dir, ref: 'work' });
+      commits = { base, mine: await save({ 'slide.md': 'mine' }), theirs };
+      fs.writeFileSync(
+        path.join(dir, '.git', note),
+        JSON.stringify({
+          version: 1,
+          branch: 'work',
+          commits,
+          description: 'work',
+        }),
+      );
+      const found = (await state()) as { items: { id: string }[] };
+      decisions = found.items.map(({ id }) => ({ id, choice: 'theirs' }));
+    });
+
+    const expectApplied = async () => {
+      expect(texts()).toEqual(joined);
+      const { commit } = await git.readCommit({ fs, dir, oid: await tip() });
+      expect(commit.parent).toEqual([commits.mine, commits.theirs]);
+      expect(await state()).toEqual({ status: 'none' });
+      const [rows] = (await run([call('getStatus', project)])).results;
+      expect(rows).toEqual([
+        ['course/new.md', 1, 1, 1],
+        ['course/slide.md', 1, 1, 1],
+      ]);
+      expect(await damage()).toBe('');
+    };
+
+    test('ends in the checked files and one commit', async () => {
+      const { errors, results } = await run([apply()]);
+      expect(errors).toEqual([null]);
+      expect(results).toEqual([{ status: 'applied' }]);
+      await expectApplied();
+    });
+
+    test('refuses decisions that it does not understand', async () => {
+      decisions = [{ id: 'one', choice: 'all' }];
+      expect((await run([apply()])).errors[0]?.name).toBe('TypeError');
+      expect(texts()).toEqual(own);
+    });
+
+    test('refuses commits that it does not understand', async () => {
+      commits = { ...commits, base: 'work' };
+      expect((await run([apply()])).errors[0]?.name).toBe('TypeError');
+      expect(texts()).toEqual(own);
+    });
+
+    test.each(['HEAD.lock', 'index.lock', 'refs/heads/work.lock'])(
+      'writes nothing while another program holds %s',
+      async (name) => {
+        const lock = path.join(dir, '.git', name);
+        fs.writeFileSync(lock, '');
+        const { message } = (await run([apply()])).errors[0] ?? {};
+        expect(message).toContain(name);
+        expect(texts()).toEqual(own);
+        expect(await state()).toMatchObject({ status: 'open' });
+        expect(fs.existsSync(lock)).toBe(true);
+      },
+    );
+
+    /** Another program writes a file right before the app writes the new slide. */
+    const applyBeside = async (creates: string, text: string) => {
+      const step = { step: 'open', of: 'new.md', times: 1 } as const;
+      return (await run([apply()], { faults: [{ ...step, creates, text }] }))
+        .results[0];
+    };
+
+    test('stops at a file that another program edits meanwhile', async () => {
+      expect(await applyBeside(inCourse('slide.md'), 'by hand')).toEqual({
+        status: 'halfway',
+        files: ['course/slide.md'],
+      });
+      expect(await tip()).toBe(commits.mine);
+      expect((await run([call('putBackReview', project)])).results).toEqual([
+        ['course/slide.md'],
+      ]);
+      expect(texts()).toEqual({ ...own, 'slide.md': 'by hand' });
+    });
+
+    test('does not write over a commit that another program makes meanwhile', async () => {
+      const branch = path.join(dir, '.git', 'refs', 'heads', 'work');
+      const { mine } = commits;
+      const other = await git.commit({
+        fs,
+        dir,
+        message: 'Other',
+        author,
+        noUpdateBranch: true,
+      });
+      expect(await applyBeside(branch, `${other}\n`)).toEqual({
+        status: 'halfway',
+        commit: { status: 'refused', reason: 'otherCommit' },
+      });
+      expect(await tip()).toBe(other);
+      expect(other).not.toBe(mine);
+      expect(await state()).toEqual({
+        status: 'outdated',
+        isHalfway: true,
+        commits,
+      });
+      expect((await run([call('putBackReview', project)])).results).toEqual([
+        [],
+      ]);
+      expect(texts()).toEqual(own);
+      expect(await state()).toEqual({ status: 'none' });
+    });
+
+    const kills: [string, Fault][] = [
+      ['before the note', { step: 'open', of: note, kill: 'before' }],
+      ['after the note', { step: 'rename', of: note, kill: 'after' }],
+      ['in a file', { step: 'write', of: 'slide.md', kill: 'half way' }],
+      ['after a file', { step: 'rename', of: 'slide.md', kill: 'after' }],
+      ['in a new file', { step: 'write', of: 'new.md', kill: 'half way' }],
+      ['before the branch', { step: 'open', of: 'work.lock', kill: 'before' }],
+      ['after the branch', { step: 'rename', of: 'work.lock', kill: 'after' }],
+      ['after the index', { step: 'rename', of: 'index.lock', kill: 'after' }],
+    ];
+    test.each(kills)(
+      'killed %s goes on to the same end, or goes back',
+      async (name, fault) => {
+        const kill = async () => {
+          const { signal } = await run([apply()], { faults: [fault] });
+          expect(signal).toBe('SIGKILL');
+          removeLocks();
+        };
+        await kill();
+        const isCommitted = ['after the branch', 'after the index'].includes(
+          name,
+        );
+        expect(await state()).toMatchObject({
+          status: name === 'before the note' ? 'open' : 'halfway',
+          isCommitted,
+        });
+        if (!isCommitted) {
+          const back = await run([call('putBackReview', project)]);
+          expect(back.errors).toEqual([null]);
+          expect(back.results).toEqual([[]]);
+          expect(texts()).toEqual(own);
+          expect(await tip()).toBe(commits.mine);
+          await kill();
+        }
+        expect((await run([apply()])).results).toEqual([{ status: 'applied' }]);
+        await expectApplied();
+      },
+      30_000,
+    );
+  });
 
   async function interruptedPull(conflict: boolean) {
     const repo = { fs, dir };

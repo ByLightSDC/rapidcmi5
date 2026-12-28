@@ -14,7 +14,6 @@ import {
 } from '../userSettings/recentProjects';
 
 import {
-  applyIncoming,
   readGitFacts,
   pushBranch,
   pushRefusal,
@@ -28,6 +27,7 @@ import {
   type MergeOutcome,
   type Incoming,
   type PullOutcome,
+  type PullPlan,
   readOpenMerge,
   readRemoteTarget,
   type RemoteAction,
@@ -43,6 +43,17 @@ import {
   readReview,
   type Reviewed,
 } from '@rapid-cmi5/react-editor/commit-rules';
+import {
+  applyReview,
+  type Decision,
+  endReview,
+  isAnswers,
+  isCommits,
+  pullIncoming,
+  putBack,
+  readPullReview,
+  type ReviewProject,
+} from '@rapid-cmi5/react-editor/pull-review';
 import path, { join } from 'path';
 import git from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
@@ -316,6 +327,12 @@ function isReviewed(value: unknown): value is Reviewed {
 function assertTexts(...values: unknown[]) {
   if (!values.every((value) => typeof value === 'string'))
     throw new TypeError(notUnderstood);
+}
+
+/** Refuses decisions that are not a list of answers. */
+function answersOf(value: unknown): Decision[] {
+  if (!isAnswers(value)) throw new TypeError(notUnderstood);
+  return value;
 }
 
 /** Without an address, the Git library would take one from the project. */
@@ -1204,6 +1221,72 @@ export class ElectronFsHandler {
     });
   }
 
+  /** Asks before the first change whether all files of a pull can be replaced. */
+  private async canChange(
+    { dir, gitdir }: Pick<CommitProject, 'dir' | 'gitdir'>,
+    branch: string,
+    { written, named }: PullPlan,
+  ) {
+    // The end of a pull and its commit need all three.
+    const inGit = ['index', 'HEAD', `refs/heads/${branch}`].map((file) =>
+      path.join(gitdir, file),
+    );
+    const inProject = (file: string) => path.join(dir, file);
+    await assertNotHeld(inGit);
+    return canReplaceAll(
+      [...inGit, ...written.map(inProject)],
+      named.map(inProject),
+    );
+  }
+
+  /** The project as the review of a pull sees it. */
+  private async reviewProject(p: string): Promise<ReviewProject> {
+    const dir = await resolveGitProject(await this.getRoots(), p, true);
+    const project = this.commitProject(dir);
+    return {
+      ...project,
+      git,
+      fs: this.gitFs,
+      readStatus: () => this.getStatus(p),
+      canChange: async (plan) => {
+        const branch = await git.currentBranch({ fs: this.gitFs, dir });
+        return this.canChange(project, branch ?? 'HEAD', plan);
+      },
+    };
+  }
+
+  /** Says what the author has to decide after a pull. */
+  async readPullReview(p: string, decisions: unknown) {
+    return readPullReview(await this.reviewProject(p), answersOf(decisions));
+  }
+
+  /** Writes and commits what the decisions make of both versions. */
+  async applyReview(
+    p: string,
+    commits: unknown,
+    decisions: unknown,
+    name: string,
+    email: string,
+  ) {
+    assertTexts(p, name, email);
+    if (!isCommits(commits)) throw new TypeError(notUnderstood);
+    return applyReview(await this.reviewProject(p), {
+      commits,
+      decisions: answersOf(decisions),
+      author: { name, email },
+    });
+  }
+
+  /** Takes back the files of a review that was not applied to its end. */
+  async putBackReview(p: string): Promise<string[]> {
+    return putBack(await this.reviewProject(p));
+  }
+
+  /** Ends a pull that waits for decisions, and changes no file. */
+  async endReview(p: string): Promise<void> {
+    return endReview(await this.reviewProject(p));
+  }
+
   /** Brings the project to a commit that was fetched before. */
   async applyIncoming(
     p: string,
@@ -1214,29 +1297,16 @@ export class ElectronFsHandler {
     assertTexts(p, branch, incoming?.commit, incoming?.description);
     if (typeof attemptMerge !== 'boolean' || !commitId.test(incoming.commit))
       throw new TypeError(notUnderstood);
-    const project = this.pullProject(
-      await resolveGitProject(await this.getRoots(), p, true),
-    );
-    const inGit = ['index', `refs/heads/${branch}`].map((file) =>
-      path.join(project.gitdir, file),
-    );
-    const inProject = (file: string) => path.join(project.dir, file);
+    const project = await this.reviewProject(p);
     let isUnchanged = true;
     const apply = () =>
-      applyIncoming(
+      pullIncoming(
         {
           ...project,
           changeLimit: pullChangeLimit,
           filesOf: (commit) =>
             this.getWorkingFs(project.dir, async () => commit, true),
-          readStatus: () => this.getStatus(p),
-          canChange: async ({ written, named }) => {
-            await assertNotHeld(inGit);
-            return canReplaceAll(
-              [...inGit, ...written.map(inProject)],
-              named.map(inProject),
-            );
-          },
+          canChange: (plan) => this.canChange(project, branch, plan),
           onChange: () => {
             isUnchanged = false;
           },

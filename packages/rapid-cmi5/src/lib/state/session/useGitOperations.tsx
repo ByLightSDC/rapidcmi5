@@ -268,6 +268,7 @@ export const useGitOperations = (
       );
       const failure = pullFailure(outcome, fsInstance.isElectron);
       if (failure) throw new Error(failure);
+      return outcome;
     } catch (error) {
       debugLog('Failed to pull repo', r.repoName);
       const errorMessage = gitErrorMessage(error, pullFailMessage);

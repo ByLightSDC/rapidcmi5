@@ -14,6 +14,12 @@ import {
 } from '@rapid-cmi5/cmi5-build-common';
 import type { CommitOutcome, CommitPlace, Reviewed } from '../git/commitRules';
 import type {
+  ApplyOutcome,
+  ApplyRequest,
+  Decision,
+  ReviewState,
+} from '../git/pullReview';
+import type {
   Incoming,
   MergeOutcome,
   PullOutcome,
@@ -248,6 +254,22 @@ export interface fsApi {
     branch: string,
     attemptMerge: boolean,
   ) => Promise<PullOutcome>;
+  /** Says what the author has to decide after a pull. */
+  readPullReview: (
+    dir: string,
+    decisions: readonly Decision[],
+  ) => Promise<ReviewState>;
+  /** Writes and commits what the decisions make of both versions. */
+  applyReview: (
+    dir: string,
+    commits: ApplyRequest['commits'],
+    decisions: readonly Decision[],
+    name: string,
+    email: string,
+  ) => Promise<ApplyOutcome>;
+  /** Gives the files that hold neither version. They stay as they are. */
+  putBackReview: (dir: string) => Promise<string[]>;
+  endReview: (dir: string) => Promise<void>;
   /** Whether a merge waits for the author to finish it. */
   isInMerge: (dir: string) => Promise<boolean>;
   /** The files that have to be fixed and staged before a merge is finished. */

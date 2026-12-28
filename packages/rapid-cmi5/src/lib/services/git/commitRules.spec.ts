@@ -791,6 +791,95 @@ describe('A commit of what Changes has shown', () => {
   });
 });
 
+describe('A commit that joins the commit of the remote', () => {
+  let theirs: string;
+  const merge = async () =>
+    commitFiles(project, {
+      from: await review(),
+      message: 'Merge',
+      author,
+      merge: theirs,
+    });
+  const parents = async () => {
+    const { commit } = await git.readCommit({ ...repo, oid: await tip() });
+    return commit.parent;
+  };
+
+  beforeEach(async () => {
+    const mine = await start({ 'one.md': 'one', '.gitignore': '*.log' });
+    theirs = await git.commit({
+      ...repo,
+      author: colleague,
+      message: 'Theirs',
+      parent: [mine],
+      noUpdateBranch: true,
+    });
+  });
+
+  it('has both as its parents, the own one first', async () => {
+    const mine = await tip();
+    write('one.md', 'both');
+    expect(await merge()).toMatchObject({ status: 'committed' });
+    expect(await parents()).toEqual([mine, theirs]);
+    expect(await committed('one.md')).toBe('both');
+  });
+
+  it('is made when no file changes', async () => {
+    expect(await merge()).toMatchObject({ status: 'committed' });
+    expect(await parents()).toHaveLength(2);
+  });
+
+  it('holds a new file that the project ignores', async () => {
+    write('run.log', 'theirs');
+    const reviewed = await review();
+    const { oid } = await git.hashBlob({ object: 'theirs' });
+    reviewed.files.set('run.log', oid);
+    expect(
+      await commitFiles(project, {
+        from: reviewed,
+        message: 'Merge',
+        author,
+        merge: theirs,
+      }),
+    ).toMatchObject({ status: 'committed' });
+    expect(await committed('run.log')).toBe('theirs');
+  });
+
+  describe('while the pull waits for decisions', () => {
+    beforeEach(async () => {
+      const mine = await tip();
+      disk.writeFileSync(
+        `${gitdir}/rapid-review.json`,
+        JSON.stringify({
+          version: 1,
+          branch: 'main',
+          commits: { base: mine, mine, theirs },
+          description: 'main',
+        }),
+      );
+      write('one.md', 'edited');
+      await stage('one.md');
+    });
+
+    it.each(['Changes', 'sourceControl', 'save'] as const)(
+      'is the only one that is made, and none from %s',
+      async (place) => {
+        const mine = await tip();
+        expect(
+          await commit(place === 'Changes' ? await review() : place),
+        ).toEqual({ status: 'refused', reason: 'openReview' });
+        expect(await tip()).toBe(mine);
+        expect(await merge()).toMatchObject({ status: 'committed' });
+      },
+    );
+
+    it('lets others commit on another branch', async () => {
+      await git.branch({ ...repo, ref: 'other', checkout: true });
+      expect(await commit('save')).toMatchObject({ status: 'committed' });
+    });
+  });
+});
+
 describe('Reading the list for Changes', () => {
   it('tells how many files are compared, and stops when asked', async () => {
     await start({ 'one.md': 'one', 'two.md': 'two', 'three.md': 'three' });

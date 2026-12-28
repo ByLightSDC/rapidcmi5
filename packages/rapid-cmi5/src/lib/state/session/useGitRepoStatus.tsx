@@ -13,11 +13,19 @@ import {
   GitFS,
 } from '../../services/storage/fileSystem';
 import { useGitOperator } from './useGitOperator';
+import { setReviewOpen } from '../../services/course/exclusiveSave';
+import type { ReviewState } from '../../services/git/pullReview';
+
+const noReview: ReviewState = { status: 'none' };
 
 // A new file has nothing to stash or to compare once it is deleted, although
 // the index still holds it.
 const isOnlyNew = (file: ModifiedFile) =>
   file.status === 'untracked' || file.status === 'added_then_deleted';
+
+/** Whether the files have to stay as they are for a review. */
+export const isHoldingFiles = (review: ReviewState) =>
+  review.status === 'outdated' ? review.isHalfway : review.status !== 'none';
 
 export function useGitRepoStatus(
   repoAccessObject: RepoAccessObject | null,
@@ -39,6 +47,7 @@ export function useGitRepoStatus(
   const [stashFiles, setStashFiles] = useState<ModifiedFile[]>([]);
   const [hasOlderMerge, setHasOlderMerge] = useState(false);
   const [isInMerge, setIsInMerge] = useState<boolean>(false);
+  const [pullReview, setPullReview] = useState(noReview);
 
   const [gitRepoCommits, setGitRepoCommits] = useState<ReadCommitResult[]>([]);
   const [isHistoryUnread, setIsHistoryUnread] = useState(false);
@@ -61,6 +70,8 @@ export function useGitRepoStatus(
     facts.resetFacts();
     setNumStaged(0);
     setIsInMerge(false);
+    setPullReview(noReview);
+    setReviewOpen(false);
     setHasOlderMerge(false);
     setGitRepoCommits([]);
     setIsHistoryUnread(false);
@@ -160,6 +171,12 @@ export function useGitRepoStatus(
       setIsGettingRepoStatus(true);
 
       try {
+        const review = await gitOperator.readPullReview(r, []);
+        const open = openRepoRef.current;
+        if (open && getRepoPath(open) === getRepoPath(r)) {
+          setPullReview(review);
+          setReviewOpen(isHoldingFiles(review));
+        }
         const repoPath = getRepoPath(r);
         let status: ModifiedFile[];
 
@@ -338,6 +355,7 @@ export function useGitRepoStatus(
       ? 'The local commit history could not be read.'
       : facts.checkError,
     isInMerge,
+    pullReview,
     hasOlderMerge,
     markStatusStale: (r: RepoAccessObject) => {
       const open = openRepoRef.current;

@@ -102,6 +102,29 @@ const settingName = (key: string) => {
   return typeof name === 'string' ? name : `Another setting (${key})`;
 };
 
+/** Lists the settings of a course, block or lesson that have a value, one in a line. */
+export function settingLines(text: string): string {
+  let fields: unknown;
+  try {
+    fields = JSON.parse(text);
+  } catch {
+    // A course file with faults is shown as it is.
+    return text;
+  }
+  if (typeof fields !== 'object' || !fields || Array.isArray(fields))
+    return typeof fields === 'string' ? fields : text;
+  return Object.entries(fields)
+    .map(([key, value]: [string, unknown]) => [
+      ['courseTitle', 'blockName', 'auName'].includes(key)
+        ? 'Title'
+        : settingName(key),
+      typeof value === 'string' ? value : JSON.stringify(value),
+    ])
+    .filter(([, value]) => value && !['[]', '{}', 'null'].includes(value))
+    .map((line) => line.join(': '))
+    .join('\n');
+}
+
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/') + 1);
 const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);

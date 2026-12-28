@@ -1,5 +1,5 @@
 import * as YAML from 'yaml';
-import { joinBuildTime } from './buildTime';
+import { joinAppVersion, joinBuildTime } from './buildTime';
 import type { Location, Snapshot } from './courseComparison';
 import type { Choice, ReviewItem, Sources } from './mergeReview';
 
@@ -525,6 +525,11 @@ export function checkMerge(input: MergeCheckInput): Refusal[] {
     if (unit.kind === 'course' && name === 'buildTime') {
       const [mine, theirs] = sides.map((v) => unit[v]?.values.buildTime);
       if (same(now, joinBuildTime(mine, theirs))) return [];
+    }
+    if (unit.kind === 'course' && name === 'rc5Version') {
+      const [mine, theirs] = sides.map((v) => unit[v]?.values.rc5Version);
+      const newer = joinAppVersion(mine, theirs);
+      if (newer && same(now, newer)) return [];
     }
     if (name && fieldChoice(unit, keys) === other(side))
       return same(now, others) ? [] : [name];

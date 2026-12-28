@@ -165,8 +165,10 @@ function buildProcess(source: string) {
           const replaced: Record<string, string> = {
             electron: `export const app = { getPath: () => process.env.RC5_USER_DATA };
               export const dialog = {};`,
-            '@rapid-cmi5/cmi5-build-common':
-              'export const sortProjectMetas = (metas) => metas;',
+            '@rapid-cmi5/cmi5-build-common': `
+              export const sortProjectMetas = (metas) => metas;
+              export const hasCredentials = () => false;
+              export const serverOfRemote = () => '';`,
             '../cmi5Builder/build': 'export const getAssetPath = () => "";',
             '../userSettings/recentProjects': `export const recentProjectsStore = { get: () => [] };
               export const addRecentProject = () => undefined;
