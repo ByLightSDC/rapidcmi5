@@ -36,6 +36,7 @@ import {
   createLocalRepoModalId,
   gitPullModalId,
   gitPushModalId,
+  saveCourseFileBeforeModalId,
   saveCourseFileModalId,
 } from '../state/dialogs/constants';
 import RC5Modals from './RC5Modals';
@@ -230,6 +231,56 @@ describe('a dialog for the open project', () => {
       await expectSignIn('', '');
     },
   );
+
+  describe.each([
+    ['Pull', gitPullModalId],
+    ['Push', gitPushModalId],
+    ['Save', saveCourseFileModalId],
+    ['Save before another action', saveCourseFileBeforeModalId],
+  ])('%s, while the settings of the project are being read', (_name, type) => {
+    const showSlowly = async () => {
+      await setRemote(course);
+      const { readFile } = fs.promises;
+      let release: () => void = () => undefined;
+      const waiting = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      jest
+        .spyOn(fs.promises, 'readFile')
+        .mockImplementation(async (path, ...rest) => {
+          if (String(path).endsWith('/config')) await waiting;
+          return readFile(path, ...rest);
+        });
+      await show(type);
+      return () => act(async () => release());
+    };
+
+    it('covers the editor and then asks for the sign-in', async () => {
+      const release = await showSlowly();
+      const dialog = screen.getByRole('dialog');
+      expect(dialog).toHaveTextContent('Looking for a saved sign-in');
+      expect(
+        screen.getByTestId('sign-in-lookup').contains(document.activeElement),
+      ).toBe(true);
+
+      await release();
+      await expectSignIn('ada', 'first');
+      expect(screen.getAllByRole('dialog')).toHaveLength(1);
+      expect(screen.getByRole('dialog')).not.toHaveTextContent(
+        'Looking for a saved sign-in',
+      );
+    });
+
+    it('can be cancelled', async () => {
+      const release = await showSlowly();
+      await pressInDialog('Cancel');
+      await closed();
+      expect(store.getState().commonApp.modal).toMatchObject({ type: '' });
+      expect(store.getState().commonApp.modal.meta).toBeUndefined();
+      await release();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+  });
 
   it('fills in the sign-in of the server a push goes to', async () => {
     await git.setConfig({

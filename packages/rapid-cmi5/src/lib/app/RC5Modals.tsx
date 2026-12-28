@@ -25,6 +25,7 @@ import { updateDirtyDisplay } from '../state/store/courseBuilderReducer';
 import SaveCourseForm from '../design-tools/course-builder/modals/courses/SaveCourseForm';
 import { SuperSaveFormType } from '../state/dialogs/CourseBuilderApiTypes';
 import SelectGitDialogs from '../design-tools/course-builder/modals/git/SelectGitDialogs';
+import { SignInLookupDialog } from './SignInLookupDialog';
 
 export default function RC5Modals() {
   const modalObj = useSelector(modal);
@@ -319,6 +320,12 @@ export default function RC5Modals() {
       {modalObj.type !== '' && (
         <>
           <SelectGitDialogs />
+          {isSaveOpen && !isAccountReady && (
+            <SignInLookupDialog
+              title={modalObj.meta?.title}
+              onCancel={handleCloseModal}
+            />
+          )}
           {/* prompt apply changes to code editor view */}
           {modalObj.type === saveCourseFileModalId && isAccountReady && (
             <SaveCourseForm
