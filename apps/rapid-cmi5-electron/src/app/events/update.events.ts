@@ -71,7 +71,7 @@ autoUpdater.on('update-downloaded', (info: UpdateInfo) => {
 
   dialog.showMessageBox(dialogOpts).then((returnValue) => {
     if (returnValue.response === 0) {
-      autoUpdater.quitAndInstall();
+      App.restartForUpdate(() => autoUpdater.quitAndInstall());
     }
   });
 });

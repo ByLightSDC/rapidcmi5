@@ -118,8 +118,6 @@ for (const exit of ['reload', 'close'] as const) {
     await typeOnSlide(page);
     const outcome = await tryToLeave(page, exit);
 
-    // The author who leaves the tab right after typing loses the text without a question.
-    test.fail(true, `A ${exit} drops an edit made within the last second.`);
     expect(outcome).toBe('asked');
     await expect(slideEditor(page)).toContainText(typed);
   });
@@ -131,8 +129,6 @@ for (const exit of ['reload', 'close'] as const) {
     await expect(saveButton(page)).toBeEnabled();
     const outcome = await tryToLeave(page, exit);
 
-    // The author who leaves the tab with unsaved text loses it without a question.
-    test.fail(true, `A ${exit} drops an unsaved edit.`);
     expect(outcome).toBe('asked');
     await expect(slideEditor(page)).toContainText(typed);
   });
@@ -168,4 +164,24 @@ test('reload and close without unsaved text do not ask', async ({ page }) => {
   // it asks, so a click in the editor gives it one.
   await slideEditor(page).click();
   expect(await tryToLeave(page, 'close')).toBe('left');
+});
+
+test('reload asks while invalid source prevents a save', async ({ page }) => {
+  await launchWithPausedClock(page);
+  await page.clock.resume();
+  await page
+    .getByRole('button', { name: 'Edit Markdown', exact: true })
+    .click();
+  const source = page.locator('.cm-content').first();
+  await source.fill('---\ntitle: one: two\n---\n\nUnsaved text');
+  await expect(saveButton(page)).toBeEnabled();
+  await saveButton(page).click();
+  const warning = page.getByRole('dialog');
+  await expect(warning).toContainText('Invalid YAML Frontmatter');
+  expect(await tryToLeave(page, 'reload')).toBe('asked');
+  await expect(source).toContainText('Unsaved text');
+  await warning.getByRole('button', { name: /^Discard all/ }).click();
+  await expect(warning).toBeHidden();
+  await expect(saveButton(page)).toBeDisabled();
+  expect(await tryToLeave(page, 'reload')).toBe('left');
 });

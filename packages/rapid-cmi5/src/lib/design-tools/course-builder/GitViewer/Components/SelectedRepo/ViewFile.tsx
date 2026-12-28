@@ -9,6 +9,7 @@ import {
   setSelectedFile,
 } from '../../../../../state/store/repoManagerReducer';
 import { RootState, AppDispatch } from '../../../../../state/store/store';
+import { useAskBeforeUnload } from '../../../../../services/storage/useAskBeforeUnload';
 import { registerUnsavedText } from '../../../../../services/storage/unsavedText';
 import { ButtonModalCancelUi } from '@rapid-cmi5/ui';
 
@@ -118,6 +119,7 @@ export default function ViewFile() {
   }, [editorRef, editorContent]);
 
   const { selectedFile } = fileState;
+  useAskBeforeUnload(Boolean(selectedFile) && isSavable);
   useEffect(() => {
     if (!selectedFile) return undefined;
     return registerUnsavedText({

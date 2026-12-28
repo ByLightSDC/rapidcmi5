@@ -1,4 +1,4 @@
-import { BrowserWindow, shell, screen, nativeImage } from 'electron';
+import { BrowserWindow, dialog, shell, screen, nativeImage } from 'electron';
 import { rendererAppName } from './constants';
 import { editorAddress, isEditorPage } from './editorPage';
 import { isWaitingForUpdate } from './instanceLock';
@@ -13,6 +13,16 @@ export default class App {
   static mainWindow: Electron.BrowserWindow;
   static application: Electron.App;
   static BrowserWindow: typeof BrowserWindow;
+  private static installAfterClose?: () => void;
+
+  // Some installers start the new app before they ask this one to quit.
+  // The editor must finish closing before the installer starts.
+  static restartForUpdate(install: () => void) {
+    if (!App.mainWindow) return install();
+    if (App.installAfterClose) return;
+    App.installAfterClose = install;
+    App.mainWindow.close();
+  }
 
   public static isDevelopmentMode() {
     const isEnvironmentSet: boolean = 'ELECTRON_IS_DEV' in process.env;
@@ -42,6 +52,9 @@ export default class App {
     // when you should delete the corresponding element.
     // @ts-expect-error The field type does not include null.
     App.mainWindow = null;
+    const install = App.installAfterClose;
+    App.installAfterClose = undefined;
+    install?.();
   }
 
   private static onRedirect(event: any, url: string) {
@@ -123,6 +136,25 @@ export default class App {
     );
     App.mainWindow.setMenu(null);
     addZoomKeys(App.mainWindow.webContents);
+    let asking = false;
+    App.mainWindow.webContents.on('will-prevent-unload', (event) => {
+      if (asking) return;
+      asking = true;
+      try {
+        const choice = dialog.showMessageBoxSync(App.mainWindow, {
+          type: 'warning',
+          buttons: ['Stay', 'Close without saving'],
+          defaultId: 0,
+          cancelId: 0,
+          message: 'You have changes that are not saved.',
+        });
+        // Preventing this event overrides the editor's request to stay.
+        if (choice === 1) event.preventDefault();
+        else App.installAfterClose = undefined;
+      } finally {
+        asking = false;
+      }
+    });
     App.mainWindow.center();
 
     // if main window is ready to show, close the splash window and show the main window

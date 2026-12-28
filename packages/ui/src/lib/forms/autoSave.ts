@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useSyncExternalStore,
 } from 'react';
 
 type AutoSave = {
@@ -82,7 +83,20 @@ export type FieldConnection = {
   disconnect: () => void;
 };
 
-type FieldScope = Map<string, FieldAttachment>;
+class FieldScope extends Map<string, FieldAttachment> {
+  private listeners = new Set<() => void>();
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  hasDrafts = () => [...this.values()].some((field) => field.hasDraft);
+
+  changed() {
+    this.listeners.forEach((listener) => listener());
+  }
+}
 
 const scopes = new WeakMap<object, FieldScope>();
 
@@ -107,6 +121,10 @@ export class FieldAttachment {
     private readonly scope: FieldScope,
   ) {}
 
+  get hasDraft() {
+    return this.draft !== undefined;
+  }
+
   /** Returns the draft unless the parent editor already holds it. */
   pendingDraft(): FieldDraft | undefined {
     if (this.draft && this.saved) this.confirmSaved();
@@ -120,9 +138,11 @@ export class FieldAttachment {
         this.revision += 1;
         this.stalled = false;
         this.saved = false;
+        const firstEdit = !this.draft;
         this.draft = { key: this.key, values };
         this.owner = connection;
         this.scope.set(this.key, this);
+        if (firstEdit) this.scope.changed();
       },
       clean: () => {
         // A save that ends after a capture gave up must not count as
@@ -231,6 +251,7 @@ export class FieldAttachment {
     this.stalled = false;
     this.saved = false;
     this.draft = undefined;
+    this.scope.changed();
     this.owner = undefined;
     this.release();
   }
@@ -250,7 +271,7 @@ const reasonOf = (error: unknown) =>
 const scopeOf = (editor: object): FieldScope => {
   let scope = scopes.get(editor);
   if (!scope) {
-    scope = new Map();
+    scope = new FieldScope();
     scopes.set(editor, scope);
   }
   return scope;
@@ -307,6 +328,12 @@ export function useFieldAttachment(
  */
 export function useFieldVerifier(verifier: FieldVerifier): void {
   useVerifier(useContext(FieldCaptureContext), verifier);
+}
+
+/** Tracks edits that have not reached the slide yet. */
+export function useHasFieldDrafts(editor: object) {
+  const scope = scopeOf(editor);
+  return useSyncExternalStore(scope.subscribe, scope.hasDrafts);
 }
 
 /** Returns the raw values of every field under the editor that it may not hold. */

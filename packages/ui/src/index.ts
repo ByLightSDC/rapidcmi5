@@ -64,6 +64,7 @@ export {
   getFieldDrafts,
   takeFieldDrafts,
   useFieldAttachment,
+  useHasFieldDrafts,
   useFieldVerifier,
 } from './lib/forms/autoSave';
 export type { FieldDraft, FieldVerifier } from './lib/forms/autoSave';

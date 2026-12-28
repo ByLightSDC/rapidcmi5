@@ -10,6 +10,7 @@ import {
   act,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
 } from '@testing-library/react';
@@ -31,6 +32,7 @@ import {
   flushPendingAutoSaves,
   getFieldDrafts,
   useFieldAttachment,
+  useHasFieldDrafts,
 } from './autoSave';
 
 const dataCache = { title: 'Old title', passingScore: 80 };
@@ -278,7 +280,10 @@ describe('MiniForm autosave', () => {
     const flushed = jest.fn();
     renderForm(doAction, true, dataCache, undefined, 'quiz');
     await settle();
+    const drafts = renderHook(() => useHasFieldDrafts(editor));
+    expect(drafts.result.current).toBe(false);
     await change('title', 'New title');
+    expect(drafts.result.current).toBe(true);
     expect(getFieldDrafts(editor)).toEqual([
       { key: 'quiz', values: { ...dataCache, title: 'New title' } },
     ]);
@@ -294,12 +299,14 @@ describe('MiniForm autosave', () => {
     await advance(1000);
     expect(flushed).not.toHaveBeenCalled();
     expect(holds).not.toHaveBeenCalled();
+    expect(drafts.result.current).toBe(true);
     finish();
     await act(() => pending);
     expect(flushed).toHaveBeenCalledTimes(1);
     expect(holds).toHaveBeenCalledTimes(1);
     expect(doAction).toHaveBeenCalledTimes(1);
     expect(getFieldDrafts(editor)).toEqual([]);
+    expect(drafts.result.current).toBe(false);
     expect(screen.getByText('Saved')).toBeTruthy();
   });
 

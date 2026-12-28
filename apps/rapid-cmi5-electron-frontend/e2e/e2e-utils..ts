@@ -1,4 +1,4 @@
-import { expect, Locator, Page } from '@playwright/test';
+import { ElectronApplication, expect, Locator, Page } from '@playwright/test';
 import { join } from 'path-browserify';
 export const PUBLIC_TEST_REPO =
   'https://github.com/aaiirr123/rapid-cmi5-test-course.git';
@@ -22,6 +22,15 @@ export function electronTestEnv(): Record<string, string> {
     }
   }
   return env;
+}
+
+// A case can end with edits still in its disposable project. Answer the
+// native question only during teardown so that Quit can finish unattended.
+export async function closeTestApp(app: ElectronApplication) {
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBoxSync = () => 1;
+  });
+  await app.close();
 }
 
 // Playwright loads a script into every Electron app it launches that adds the
