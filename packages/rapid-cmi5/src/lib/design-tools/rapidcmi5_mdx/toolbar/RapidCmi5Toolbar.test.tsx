@@ -94,9 +94,10 @@ jest.mock('@lexical/react/LexicalComposerContext', () => ({
   useLexicalComposerContext: () => [mockEditor],
 }));
 jest.mock('../../../state/course/RC5Context', () => ({
-  RC5Context: jest
-    .requireActual('react')
-    .createContext({ getMarkdownData: () => '' }),
+  RC5Context: jest.requireActual('react').createContext({
+    askAboutUnsavedField: () => false,
+    getMarkdownData: () => '',
+  }),
 }));
 jest.mock('../../../state/store/courseBuilderReducer', () => ({}));
 jest.mock('../../../state/dialogs/useRC5Prompts', () => ({

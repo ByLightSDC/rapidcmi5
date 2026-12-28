@@ -17,7 +17,6 @@ import {
   saveCourseFileModalId,
   setGitConfigModalId,
   testInPlayerModalId,
-  unsavedFieldMessage,
 } from './constants';
 import { useDispatch, useStore } from 'react-redux';
 import { Message, MessageType, ViewModeEnum } from './CourseBuilderTypes';
@@ -33,7 +32,7 @@ export const useRC5Prompts = () => {
   // The click that prompts also stores the open slide, which can mark the course
   // as unsaved, so the rendered value would be too old here.
   const hasFilesToSave = () => isDisplayDirty(store.getState());
-  const { hasUnsavedField, sendMessage } = useContext(RC5Context);
+  const { getUnsavedFieldMessage, sendMessage } = useContext(RC5Context);
 
   /**
    * Goes on to an action that closes the open slide when there is nothing to
@@ -41,7 +40,8 @@ export const useRC5Prompts = () => {
    * and its block refuses, so the author chooses between that text and leaving.
    */
   const leaveWithoutSave = (notify: MessageType, meta?: Message['meta']) => {
-    if (!hasUnsavedField()) {
+    const fieldMessage = getUnsavedFieldMessage();
+    if (!fieldMessage) {
       sendMessage({ type: notify, meta });
       return;
     }
@@ -53,7 +53,7 @@ export const useRC5Prompts = () => {
         meta: {
           ...meta,
           title: 'Leave Without Saving?',
-          message: `${unsavedFieldMessage} It is lost when you leave.`,
+          message: `${fieldMessage} What you typed there is lost when you leave.`,
           notify,
         },
       }),

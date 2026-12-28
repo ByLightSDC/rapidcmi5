@@ -28,6 +28,7 @@ import { FormControlUIContext } from './FormControlUIContext';
 import Form from './Form';
 import {
   FieldCaptureContext,
+  FieldEditContext,
   FieldConnection,
   registerAutoSave,
 } from './autoSave';
@@ -134,6 +135,7 @@ export function MiniForm({
   const [initialData, setInitialData] = useState<any>(null);
   const { setFormMethods } = useContext(FormControlUIContext);
   const field = useContext(FieldCaptureContext);
+  const onFieldEdit = useContext(FieldEditContext);
   const [submitError, setSubmitError] = useState<string | JSX.Element>('');
   const [isLoaded, setIsLoaded] = useState(false);
   const displayToaster = useToaster();
@@ -557,8 +559,14 @@ export function MiniForm({
     if (!shouldAutoSave) return;
     // A previous save cannot confirm or reject the newly edited values.
     currentSave.current = undefined;
-    cancelPendingAutoSave();
+    const wasPending = cancelPendingAutoSave();
     if (!isDirty) {
+      // The author took the change back before it was saved, so the draft has
+      // to give way to the values that the form shows again.
+      if (wasPending && connection.current) {
+        connection.current.change(getValues());
+        onFieldEdit?.();
+      }
       connection.current?.clean();
       return;
     }
@@ -583,6 +591,7 @@ export function MiniForm({
     autoSave,
     cancelPendingAutoSave,
     getValues,
+    onFieldEdit,
   ]);
 
   return (

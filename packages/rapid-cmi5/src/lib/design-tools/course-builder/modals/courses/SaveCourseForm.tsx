@@ -22,7 +22,6 @@ import { SuperSaveFormType } from '../../../../state/dialogs/CourseBuilderApiTyp
 import {
   cacheWarning,
   saveCourseFileModalId,
-  unsavedFieldMessage,
 } from '../../../../state/dialogs/constants';
 import {
   currentRepoAccessObjectSel,
@@ -36,6 +35,7 @@ import { statusNotReadAfterSaveMessage } from '../../../../state/session/constan
 import { useDispatch, useSelector } from 'react-redux';
 import {
   errorMessage,
+  SlideChangedError,
   StagingNotConfirmedError,
 } from '../../../../services/git/gitErrors';
 import type { Destination } from '../../../../services/git/destinations';
@@ -44,7 +44,9 @@ import { RC5Context } from '../../../../state/course/RC5Context';
 import {
   courseOperations,
   hasRefusedSave,
+  filesLeftToStage,
   hasUnfinishedSave,
+  setFilesLeftToStage,
   updateDirtyDisplay,
 } from '../../../../state/store/courseBuilderReducer';
 
@@ -85,8 +87,8 @@ export function SaveCourseForm({
   } = useContext(GitContext);
   const {
     discardLessonChanges,
+    getUnsavedFieldMessage,
     getUnsavedPartMessage,
-    hasUnsavedField,
     saveCourseFile,
   } = useContext(RC5Context);
 
@@ -94,6 +96,7 @@ export function SaveCourseForm({
   const dispatch = useDispatch();
   const repo = useSelector(currentRepoAccessObjectSel);
   const courseOperationsSet = useSelector(courseOperations);
+  const leftFiles = useSelector(filesLeftToStage);
   const isDiscardBlocked = useSelector(hasUnfinishedSave);
   const isSaveRefused = useSelector(hasRefusedSave);
 
@@ -126,6 +129,7 @@ export function SaveCourseForm({
   const canCloseCourse = useRef(false);
   // Saving clears the operations before a retry, even if the author cleared the message.
   const hadChangeList = useRef(false);
+  const readForm = useRef<() => Partial<SuperSaveFormType>>();
   const isOpen = modalObj.type === modalId;
   useEffect(() => {
     // Another project can be open the next time that the form is shown.
@@ -169,6 +173,13 @@ export function SaveCourseForm({
     if (isSaving) return;
     setSaveError(null);
     let shouldStay = false;
+    // The form passes a change on after a delay, and Save can come before that.
+    // So a save does what the form shows at this moment. A form that is still
+    // loading has no values yet.
+    const choices: SuperSaveFormType = structuredClone({
+      ...superSaveData,
+      ...readForm.current?.(),
+    });
     if (whichButton === 0) {
       setIsSaving(true);
       try {
@@ -188,14 +199,15 @@ export function SaveCourseForm({
       return;
     } else if (whichButton === 2) {
       setIsSaving(true);
-      const commit = superSaveData.shouldAutoCommit;
-      const push = superSaveData.shouldAutoPush && isRepoConnectedToRemote;
+      const commit = choices.shouldAutoCommit;
+      const push = choices.shouldAutoPush && isRepoConnectedToRemote;
       let step: 'save' | 'stage' | 'commit' | 'push' = 'save';
       let successMessage = 'Files Saved Locally';
       // The steps after which the Git status could not be read.
       const unreadAfter = new Set<string>();
       // The save clears the list of changed slides that this message needs.
       const unsavedPartMessage = getUnsavedPartMessage();
+      let areFilesWritten = false;
       try {
         const fs = getFsInstance();
         const browserProject =
@@ -204,11 +216,16 @@ export function SaveCourseForm({
         setSaveProgressMessage('Saving Project Files...');
 
         const changedFiles = await saveCourseFile();
+        areFilesWritten = true;
         step = 'stage';
 
         setSaveProgressMessage('Staging Files...');
         filesToStage.current = [
-          ...new Set([...filesToStage.current, ...changedFiles]),
+          ...new Set([
+            ...(leftFiles ?? []),
+            ...filesToStage.current,
+            ...changedFiles,
+          ]),
         ];
 
         // A fetch can hold the browser Git queue indefinitely. Leave staging
@@ -224,16 +241,25 @@ export function SaveCourseForm({
           if (error instanceof StagingNotConfirmedError) {
             throw new Error(`Your files are saved. ${error.message}`);
           }
+          // The same attempt would be refused again, so the author closes the
+          // dialog, and the other files wait for the next save.
+          const isSlideChanged = error instanceof SlideChangedError;
+          if (isSlideChanged)
+            dispatch(setFilesLeftToStage(filesToStage.current));
+          const advice = isSlideChanged
+            ? ''
+            : ' Choose Save to stage them again.';
           throw new Error(
-            `Your files are saved, but not staged in Git. ${errorMessage(error)} Choose Save to stage them again.`,
+            `Your files are saved, but not staged in Git. ${errorMessage(error)}${advice}`,
           );
         }
         filesToStage.current = [];
+        dispatch(setFilesLeftToStage([]));
 
         if (commit) {
           step = 'commit';
           setSaveProgressMessage('Committing Changes...');
-          const { commit: commitForm } = superSaveData;
+          const { commit: commitForm } = choices;
           await handleCommit(
             commitForm.commitMessage || hadChangeList.current
               ? commitForm
@@ -246,9 +272,9 @@ export function SaveCourseForm({
         if (push) {
           step = 'push';
           setSaveProgressMessage('Pushing to Remote...');
-          // Never log superSaveData.push: it carries the git password/token
+          // Never log choices.push: it carries the git password/token
           await runWithDestination((destination) =>
-            handlePushRepo({ ...superSaveData.push, destination }, () =>
+            handlePushRepo({ ...choices.push, destination }, () =>
               unreadAfter.add('push'),
             ),
           );
@@ -285,19 +311,29 @@ export function SaveCourseForm({
           .filter(Boolean)
           .join(' ');
         // A staging refusal already states what was saved.
-        setSaveError(step === 'stage' ? [message, detail] : [detail, message]);
+        const [first, last] =
+          step === 'stage' ? [message, detail] : [detail, message];
+        // The files are saved without the text in the field, whatever failed.
+        const fieldMessage = areFilesWritten && getUnsavedFieldMessage();
+        setSaveError([
+          first,
+          fieldMessage
+            ? `${last && last.replace(/\.?$/, '.')} ${fieldMessage}`.trim()
+            : last,
+        ]);
         return;
       } finally {
         setIsSaving(false);
       }
+      const unsavedFieldMessage = getUnsavedFieldMessage();
       // The field closes with the slide, and its text would go with it.
       shouldStay =
-        leavingActions.includes(modalObj.meta?.notify) && hasUnsavedField();
+        leavingActions.includes(modalObj.meta?.notify) && !!unsavedFieldMessage;
       const warning = [
         // A later step that read the status makes an earlier failure obsolete.
         unreadAfter.has(step) && statusNotReadAfterSaveMessage,
         unsavedPartMessage,
-        shouldStay && unsavedFieldMessage,
+        unsavedFieldMessage,
       ]
         .filter(Boolean)
         .join(' ');
@@ -307,7 +343,7 @@ export function SaveCourseForm({
       });
     }
 
-    handleModalAction(modalId, 2, superSaveData, shouldStay);
+    handleModalAction(modalId, 2, choices, shouldStay);
   };
 
   const validationSchema = yup.object().shape({
@@ -327,6 +363,7 @@ export function SaveCourseForm({
     form.current = formMethods;
     const { control, getValues, watch } = formMethods;
     const { errors } = formState;
+    readForm.current = getValues;
 
     const theData = getValues();
     if (Object.keys(theData).length === 0) {

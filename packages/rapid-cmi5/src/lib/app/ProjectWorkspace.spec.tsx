@@ -128,6 +128,14 @@ function Session({
   );
 }
 
+/** A field with text that its block refuses, as the editor reports it. */
+const fieldMessage = 'The field "Author Name" has a change that is not saved.';
+const refusedField = {
+  getUnsavedFieldMessage: () => fieldMessage,
+  // The slide can be stored, but the step that closes it has to ask first.
+  saveSlide: (staysOpen = false) => staysOpen,
+};
+
 const course = { basePath: 'maps' };
 const browserRepo = { repoName: 'network', fileSystemType: fsType.inBrowser };
 
@@ -307,6 +315,31 @@ describe('the project menu', () => {
   });
 });
 
+it.each<[string, () => Promise<void>]>([
+  ['Project Files', () => press(control('Project Files'))],
+  ['Source Control', () => press(control(/^Source Control/))],
+  ['Recent projects', () => press(control('Recent projects'))],
+  ['Recent projects in the menu', () => choose('Recent projects')],
+  ['Close project in the menu', () => choose('Close project')],
+])(
+  '%s asks each time about a field with refused text, by its name',
+  async (_name, leave) => {
+    open({ slides: refusedField });
+    for (let asked = 0; asked < 2; asked += 1) {
+      await leave();
+      expect(dialog()).toMatchObject({
+        type: leaveFieldModalId,
+        meta: {
+          title: 'Leave Without Saving?',
+          message: expect.stringContaining(fieldMessage),
+        },
+      });
+      await answerQuestion();
+      expect(view()).toBe(ViewModeEnum.Designer);
+    }
+  },
+);
+
 describe('closing the project for the host', () => {
   let actions: EditorActions | null;
   const host = {
@@ -356,7 +389,7 @@ describe('closing the project for the host', () => {
       open({
         host,
         git: { storageEnd },
-        slides: { hasUnsavedField: () => true },
+        slides: refusedField,
       });
       const results: unknown[] = [];
       const closeAndRecord = () =>

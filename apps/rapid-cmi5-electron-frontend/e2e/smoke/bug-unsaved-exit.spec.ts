@@ -217,6 +217,12 @@ test('reload asks about a title only while the author can still see it', async (
   await page.keyboard.press('Enter');
   expect(await tryToLeave(page, 'reload')).toBe('asked');
 
+  // The title closes with its slide, so the author first decides about it.
+  await page.getByTestId('course-tree').getByText('Slide 2').click();
+  const question = page.getByRole('dialog');
+  await expect(question).toContainText('Changes Not Saved');
+  await question.getByRole('button', { name: 'Discard this text' }).click();
+  await expect(question).toBeHidden();
   await openSlide(page, 2);
   await expect(saveButton(page)).toBeDisabled();
   expect(await tryToLeave(page, 'reload')).toBe('left');

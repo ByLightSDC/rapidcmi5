@@ -9,6 +9,7 @@ import { computeCourseFromJsonFs } from '../../services/course/useCourseOperatio
 import { fsType, initFileState } from '../store/repoManagerReducer';
 import courseBuilder, {
   addCourseOperation,
+  markSlideEdited,
   openCourse,
 } from '../store/courseBuilderReducer';
 
@@ -83,6 +84,7 @@ describe('syncCurrentCourseWithGit', () => {
     mockCompute.mockResolvedValue({
       changedFiles,
       courseData: saved,
+      matchedSlides: {},
       steps: [],
     });
 
@@ -93,5 +95,94 @@ describe('syncCurrentCourseWithGit', () => {
     );
     expect(store.getState().courseBuilder.courseData).toEqual(saved);
     expect(store.getState().courseBuilder.courseOperations).toEqual({});
+  });
+
+  describe('with a slide whose edit was undone', () => {
+    const slide = 'course/lesson/undone.md';
+    const later = 'course/lesson/later.md';
+    const edited = (store: ReturnType<typeof createStore>) =>
+      store.getState().courseBuilder.editedSlides;
+    const saved = {
+      changedFiles: [],
+      courseData,
+      matchedSlides: {},
+      steps: [],
+    };
+
+    it('gives it to the save and forgets it afterwards', async () => {
+      const store = createStore();
+      store.dispatch(markSlideEdited(slide));
+      store.dispatch(markSlideEdited(slide));
+      mockCompute.mockResolvedValue(saved);
+
+      await save(store);
+
+      expect(mockCompute).toHaveBeenCalledWith(
+        expect.objectContaining({ editedSlides: [slide] }),
+      );
+      expect(edited(store)).toEqual([]);
+    });
+
+    it('keeps it for the next save when the save fails', async () => {
+      const store = createStore();
+      store.dispatch(markSlideEdited(slide));
+      mockCompute.mockImplementation(async () => {
+        store.dispatch(markSlideEdited(later));
+        throw new Error('Quota exceeded');
+      });
+
+      await expect(save(store)).rejects.toThrow('Quota exceeded');
+
+      expect(edited(store)).toEqual([slide, later]);
+    });
+
+    it('keeps an edit that was made while the save was running', async () => {
+      const store = createStore();
+      store.dispatch(markSlideEdited(slide));
+      mockCompute.mockImplementation(async () => {
+        store.dispatch(markSlideEdited(slide));
+        return saved;
+      });
+
+      await save(store);
+
+      expect(edited(store)).toEqual([slide]);
+    });
+
+    it('follows a slide that the running save moves', async () => {
+      const store = createStore();
+      mockCompute.mockImplementation(async () => {
+        store.dispatch(markSlideEdited(slide));
+        const move = { from: 'course/lesson', to: 'course/harbour' };
+        return { ...saved, steps: [{ type: 'move', move }] };
+      });
+
+      await save(store);
+
+      expect(edited(store)).toEqual(['course/harbour/undone.md']);
+    });
+
+    it('forgets it with its course', () => {
+      const store = createStore();
+      store.dispatch(markSlideEdited(slide));
+      store.dispatch(openCourse({ courseData, source: null }));
+      expect(edited(store)).toEqual([]);
+    });
+
+    it('saves a course that an older version of the app stored', async () => {
+      const store = createStore();
+      const older = { ...store.getState().courseBuilder };
+      Reflect.deleteProperty(older, 'editedSlides');
+      const oldStore = configureStore({
+        reducer: { courseBuilder },
+        preloadedState: { courseBuilder: older },
+      });
+      mockCompute.mockResolvedValue(saved);
+
+      await save(oldStore);
+      oldStore.dispatch(markSlideEdited(slide));
+
+      expect(edited(oldStore)).toEqual([slide]);
+    });
   });
 });

@@ -28,6 +28,12 @@ export interface SaveProgress {
   steps: SaveStep[];
   /** The paths that were changed on disk and still have to be staged. */
   changedFiles: string[];
+  /**
+   * The slides that belong to the save only because their file already held the
+   * text of the editor, with that text. Nothing was written into them, so they
+   * are not in the list above and their file is compared again to stage it.
+   */
+  matchedSlides?: Record<string, string>;
   /** A move that failed, and of which the result could not be established. */
   pendingMove?: PendingMove;
   /** Whether the storage kept every old file, so that nothing was saved. */
@@ -38,6 +44,8 @@ export interface SaveProgress {
 export interface EditorCourse {
   courseData: CourseData;
   courseOperations: Record<string, Operation>;
+  /** The slides that the author edited, also when the text ended as it was. */
+  editedSlides?: string[];
 }
 
 const findSlide = (courseData: CourseData, path: string) =>
@@ -94,6 +102,7 @@ export const applyMove = (editor: EditorCourse, move: Move) => {
       operation,
     ]),
   );
+  editor.editedSlides = editor.editedSlides?.map(movePath);
 };
 
 /**

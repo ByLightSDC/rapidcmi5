@@ -27,7 +27,10 @@ import {
   setIsLessonMounted,
   updateDirtyDisplay,
   currentViewMode,
+  clearEditedSlides,
   resetCourseOperations,
+  restoreEditedSlides,
+  setMatchedSlides,
   recordSaveProgress,
   hasUnfinishedSave,
   CourseSource,
@@ -890,20 +893,25 @@ export const useCourseOperations = (
     const isStillOpen = () =>
       store.getState().courseBuilder.courseSource === editor.courseSource;
 
+    const { editedSlides } = editor;
+    dispatch(clearEditedSlides());
     // If there are no course operations, then we are not updating any files, only things such as ordering
     try {
-      const { changedFiles, courseData, steps, keptSlides } =
+      const { changedFiles, courseData, matchedSlides, steps, keptSlides } =
         await computeCourseFromJsonFs({
           r,
           fsInstance,
           course: { basePath, courseData: editor.courseData },
           courseOperationsSet: editor.courseOperations,
+          editedSlides,
           earlierChangedFiles: editor.unstagedSavedFiles,
+          earlierMatchedSlides: editor.matchedSlides,
           pendingMove: editor.pendingMove,
         });
 
       const current = store.getState().courseBuilder;
       if (!isStillOpen()) return changedFiles;
+      dispatch(setMatchedSlides(matchedSlides));
       if (keptSlides?.length)
         displayToaster({
           message: `The lesson is deleted. Its folder has slides that the course doesn't list, so they were kept: ${keptSlides.join(', ')}.`,
@@ -912,7 +920,8 @@ export const useCourseOperations = (
         });
       if (
         current.courseData === editor.courseData &&
-        current.courseOperations === editor.courseOperations
+        current.courseOperations === editor.courseOperations &&
+        current.editedSlides.length === 0
       ) {
         // update our current course data in visual designer
         dispatch(updateCourseData(courseData));
@@ -929,6 +938,7 @@ export const useCourseOperations = (
       debugLogError(
         `Could not compute from course object to directory structure, ${err}`,
       );
+      if (isStillOpen()) dispatch(restoreEditedSlides(editedSlides));
       // A failed save can be retried from the state that it left on disk.
       if (err instanceof PartialSaveError && isStillOpen()) {
         dispatch(recordSaveProgress(err.progress));

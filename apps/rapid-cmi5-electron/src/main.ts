@@ -604,9 +604,15 @@ handleOwned('fs:gitAdd', async (_e, repoPath: string, filePath: string) => {
 
 handleOwned(
   'fs:gitStage',
-  async (_e, repoPath: string, added: string[], removed: string[]) => {
+  async (
+    _e,
+    repoPath: string,
+    added: string[],
+    removed: string[],
+    texts: Record<string, string>,
+  ) => {
     try {
-      return await getFsHandler().gitStage(repoPath, added, removed);
+      return await getFsHandler().gitStage(repoPath, added, removed, texts);
     } catch (error) {
       console.error('Error staging files:', error);
       throw error;

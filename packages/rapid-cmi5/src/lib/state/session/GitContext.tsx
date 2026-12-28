@@ -123,6 +123,7 @@ import {
   currentViewMode,
   hasUnfinishedSave,
   setIsChangingFiles,
+  setMatchedSlides,
 } from '../store/courseBuilderReducer';
 import {
   RepoAccessObject,
@@ -696,7 +697,16 @@ export const GitContextProvider = (props: tProviderProps) => {
             );
           });
 
-      const stagedFiles = await stageFiles(filesForStaging);
+      // The author did not choose these files one by one, so a slide that the
+      // save did not write must still have the text that the save found.
+      const { matchedSlides = {} } = store.getState().courseBuilder;
+      const texts = Object.fromEntries(
+        Object.entries(matchedSlides).filter(([path]) =>
+          changedFiles?.includes(path),
+        ),
+      );
+      const stagedFiles = await stageFiles(filesForStaging, texts);
+      dispatch(setMatchedSlides({}));
       await resolveFile(
         r,
         filesForStaging.map((file) => file.name),

@@ -76,6 +76,13 @@ export class StagingNotConfirmedError extends AuthorError {
   }
 }
 
+/** A slide has another text than the editor, so nothing was staged. */
+export class SlideChangedError extends AuthorError {}
+
+/** Whether staging was refused because a slide has another text than the editor. */
+export const isSlideChanged = (error: unknown) =>
+  isRecord(error) && error.reason === 'slideChanged';
+
 /**
  * The author did not enter the sign-in for where the project goes. The project
  * went elsewhere then, or it was not known where it goes.

@@ -151,10 +151,11 @@ export function useLeaveStep() {
   return async (destination: ViewModeEnum): Promise<LeaveResult> => {
     if (view === destination) return 'moved';
     if (view === ViewModeEnum.Designer) {
-      if (!saveSlide()) return 'stayed';
       // A lost store takes no save, so the way to Projects does not offer one.
       const canSave =
         destination !== ViewModeEnum.RepoSelector || storageEnd !== 'lost';
+      // The next step asks once about a field with refused text.
+      if (!saveSlide(true)) return 'stayed';
       promptNavAway(destination, canSave);
       return currentViewMode(store.getState()) === destination
         ? 'moved'

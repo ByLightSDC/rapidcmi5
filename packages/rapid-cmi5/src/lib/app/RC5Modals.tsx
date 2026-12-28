@@ -34,10 +34,15 @@ import { SignInLookupDialog } from './SignInLookupDialog';
 export default function RC5Modals() {
   const modalObj = useSelector(modal);
   const dispatch = useDispatch();
-  const { deleteLesson, discardLessonChanges, sendMessage } =
-    useContext(RC5Context);
+  const {
+    deleteLesson,
+    discardLessonChanges,
+    discardUnsavedFields,
+    sendMessage,
+  } = useContext(RC5Context);
   const [isDiscarding, setIsDiscarding] = useState(false);
   const canDiscardCourse = modalObj.meta?.canDiscardCourse === true;
+  const canDiscardFields = modalObj.meta?.canDiscardFields === true;
   const {
     currentGitConfig,
     deletingCourse,
@@ -167,11 +172,14 @@ export default function RC5Modals() {
 
   /**
    * Handles the warning buttons. A slide that cannot be stored offers to
-   * reload the saved course, which drops the edits that block the author.
+   * reload the saved course, which drops the edits that block the author. A
+   * field with text that its block refuses offers to drop only that text.
    */
   const handleWarningAction = async (whichButton: number) => {
     if (!canDiscardCourse || whichButton !== 0) {
       handleCloseModal();
+      // This can open a warning of its own, so the question closes first.
+      if (canDiscardFields && whichButton === 0) discardUnsavedFields();
       return;
     }
 
@@ -481,7 +489,9 @@ export default function RC5Modals() {
             buttons={
               canDiscardCourse
                 ? ['Discard all unsaved course changes', 'Ok']
-                : ['Ok']
+                : canDiscardFields
+                  ? ['Discard this text', 'Ok']
+                  : ['Ok']
             }
             disableButtons={isDiscarding}
             dialogProps={{
@@ -490,7 +500,7 @@ export default function RC5Modals() {
             message={modalObj.meta?.message || ''}
             title={modalObj.meta?.title || 'Warning'}
             handleAction={handleWarningAction}
-            maxWidth={canDiscardCourse ? 'sm' : 'xs'}
+            maxWidth={canDiscardCourse || canDiscardFields ? 'sm' : 'xs'}
           />
         </>
       )}

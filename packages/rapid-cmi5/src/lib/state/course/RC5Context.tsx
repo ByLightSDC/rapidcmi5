@@ -26,6 +26,7 @@ import {
   saveCourseFileModalId,
   testInPlayerModalId,
   warningModalId,
+  unsavedFieldMessage,
 } from '../dialogs/constants';
 import type { ILessonNode } from './lessonNode';
 import { getOpenSlide, unsavedSlides } from './unsavedSlides';
@@ -78,8 +79,8 @@ interface tProviderProps {
 export interface SlideEditorRef extends RefObject<MDXEditorMethods> {
   /** Writes waiting block edits into the open slide before it is saved. */
   flushPendingFields?: () => void;
-  /** Tells whether an open field has a change that the slide does not hold. */
-  hasUnsavedField?: () => boolean;
+  /** Names the open fields with a change that the slide does not hold. */
+  getUnsavedFields?: () => (string | undefined)[];
   /** Marks the course as unsaved now if an edit is still waiting for that. */
   markPendingEdit?: () => void;
   /** Forgets an edit that is still waiting, because its slide is deleted. */
@@ -117,13 +118,21 @@ interface IRC5Context {
   /** Closes a course that cannot be shown only if the author agreed to that. */
   discardLessonChanges: (canClose?: boolean) => Promise<void>;
   saveCourseFile: () => Promise<string[]>;
-  saveSlide: () => boolean;
+  /**
+   * Stores the open slide and tells whether the author can go on. It asks about
+   * a field that would lose its text, unless the slide stays open for now.
+   */
+  saveSlide: (staysOpen?: boolean) => boolean;
   saveMarkdownToCurrentSlide: (markdown: string) => boolean;
   getMarkdownData: () => string | undefined;
   /** Says which part of the open slide a save leaves out, if there is one. */
   getUnsavedPartMessage: () => string | undefined;
-  /** Tells whether leaving the open slide would lose the text of a field. */
-  hasUnsavedField: () => boolean;
+  /** Names the fields that would lose their text with the open slide. */
+  getUnsavedFieldMessage: () => string | undefined;
+  /** Asks about those fields, and tells whether there was one to ask about. */
+  askAboutUnsavedField: () => boolean;
+  /** Shows the open slide again without the text of those fields. */
+  discardUnsavedFields: () => void;
   hasEditorCrashed: () => boolean;
   sendMessage: (message: Message) => void;
 }
@@ -174,7 +183,11 @@ export const RC5Context = createContext<IRC5Context>({
     return undefined;
   },
   getUnsavedPartMessage: () => undefined,
-  hasUnsavedField: () => false,
+  getUnsavedFieldMessage: () => undefined,
+  askAboutUnsavedField: () => false,
+  discardUnsavedFields: () => {
+    // The default context does nothing until a provider supplies this.
+  },
   hasEditorCrashed: () => false,
   sendMessage: (message: Message) => {
     // The default context does nothing until a provider supplies this.
@@ -342,8 +355,8 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       debugLogError('Current AU not found');
       return;
     }
-    // Removing a lesson can reload the open slide, so its text is stored
-    // first unless the open slide is removed with its lesson.
+    // Removing a lesson opens a slide again, so the open one is stored first
+    // unless it is removed with its lesson.
     if (lessonIndex !== currentAuIndex && !onSaveSlide()) return;
 
     dispatch(
@@ -373,7 +386,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     // the open one stored first.
     const isOpenSlide =
       lessonIndex === currentAuIndex && slideIndex === currentSlideIndex;
-    if (!isOpenSlide && !onSaveSlide()) return;
+    if (!isOpenSlide && !onSaveSlide(true)) return;
     const currentSlideMarkdown = isOpenSlide ? getMarkdownData() : undefined;
     // An edit of the deleted slide must not count as one of the next slide.
     if (isOpenSlide) editorRef.current?.cancelPendingEdit?.();
@@ -539,7 +552,10 @@ export const RC5ContextProvider = (props: tProviderProps) => {
    * cannot be stored. Changes lost in a crash stop the author only once,
    * because there is nothing left to correct.
    */
-  const onSaveSlide = () => {
+  const onSaveSlide = (staysOpen = false) =>
+    storeOpenSlide() && (staysOpen || !askAboutUnsavedField());
+
+  const storeOpenSlide = () => {
     if (editorRef.current?.isOpenSlideLoaded?.() !== false) {
       editorRef.current?.flushPendingFields?.();
     }
@@ -620,6 +636,42 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       !onlyRenamedSlidesRef.current.has(slide.filepath)
       ? undefined
       : `The slide "${slide.slideTitle}" was left as it was, because it cannot be edited in rich text.`;
+  };
+
+  const getUnsavedFieldMessage = () => {
+    const fields = [...new Set(editorRef.current?.getUnsavedFields?.())];
+    if (fields.length === 0) return undefined;
+    if (fields.includes(undefined)) {
+      return unsavedFieldMessage;
+    }
+    const names = fields.map((name) => `"${name}"`);
+    const last = names.pop();
+    return names.length === 0
+      ? `The field ${last} has a change that is not saved.`
+      : `The fields ${names.join(', ')} and ${last} have changes that are not saved.`;
+  };
+
+  const askAboutUnsavedField = () => {
+    const message = getUnsavedFieldMessage();
+    if (!message) return false;
+    dispatch(
+      setModal({
+        type: warningModalId,
+        id: null,
+        name: null,
+        meta: {
+          title: 'Changes Not Saved',
+          message: `${message} Correct the text to keep it. To go on without it, discard it and repeat the action. Discarding it also clears the Undo steps of this slide.`,
+          canDiscardFields: true,
+        },
+      }),
+    );
+    return true;
+  };
+
+  /** Stores the slide first, so that only the refused text is lost. */
+  const discardUnsavedFields = () => {
+    if (storeOpenSlide()) setEditorRevision((value) => value + 1);
   };
 
   const saveMarkdownToCurrentSlide = (markdown: string) => {
@@ -785,7 +837,9 @@ export const RC5ContextProvider = (props: tProviderProps) => {
         saveMarkdownToCurrentSlide,
         getMarkdownData,
         getUnsavedPartMessage,
-        hasUnsavedField: () => editorRef.current?.hasUnsavedField?.() ?? false,
+        getUnsavedFieldMessage,
+        askAboutUnsavedField,
+        discardUnsavedFields,
         hasEditorCrashed,
         sendMessage,
       }}

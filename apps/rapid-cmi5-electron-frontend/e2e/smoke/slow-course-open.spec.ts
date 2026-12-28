@@ -186,6 +186,38 @@ for (const [field, markdown] of [
   });
 }
 
+test('text a field refuses stays while another course opens, and is named when the author leaves', async ({
+  page,
+}) => {
+  await createCourses(page, 'Second');
+  await writeSlide(
+    page,
+    'Intro\n\n::::quotes\n:::quoteContent{author="Alex"}\nLake\n:::\n::::\n',
+  );
+  const second = await chooseSlow(page, 'second');
+  const author = page.getByLabel('Author Name');
+  await author.click();
+  await author.press('End');
+  await author.press('Enter');
+  await page.keyboard.type('Second line');
+  await second.release();
+
+  await expect(notice(page, 'second')).toHaveCount(1);
+  await expect(courseDirectory(page)).toHaveValue('first');
+  await expect(author).toContainText('Second line');
+
+  await choose(page, 'second');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveCount(1);
+  await expect(dialog).toContainText('Leave Without Saving?');
+  await expect(dialog).toContainText(
+    'The field "Author Name" has a change that is not saved.',
+  );
+  await dialog.getByRole('button', { name: 'Leave without saving' }).click();
+  await expect(courseDirectory(page)).toHaveValue('second');
+  await expect(editor(page)).toContainText(welcome('second'));
+});
+
 test('text typed after each of two slow choices stays', async ({ page }) => {
   await createCourses(page, 'Second', 'Third');
   const second = await chooseSlow(page, 'second');

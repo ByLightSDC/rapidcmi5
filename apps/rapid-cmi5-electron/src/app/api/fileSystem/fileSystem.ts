@@ -1181,11 +1181,21 @@ export class ElectronFsHandler {
   }
 
   /** Stages files and takes others out of the index with one write of it. */
-  async gitStage(p: string, added: string[], removed: string[]) {
-    if (!Array.isArray(added) || !Array.isArray(removed))
+  async gitStage(
+    p: string,
+    added: string[],
+    removed: string[],
+    texts: Record<string, string> = {},
+  ) {
+    if (
+      !Array.isArray(added) ||
+      !Array.isArray(removed) ||
+      typeof texts !== 'object' ||
+      texts === null
+    )
       throw new TypeError(notUnderstood);
-    assertTexts(p, ...added, ...removed);
-    await this.stageFiles(p, 'stage files in', added, removed);
+    assertTexts(p, ...added, ...removed, ...Object.values(texts));
+    await this.stageFiles(p, 'stage files in', added, removed, texts);
   }
 
   private async stageFiles(
@@ -1193,6 +1203,7 @@ export class ElectronFsHandler {
     action: string,
     added: string[],
     removed: string[],
+    texts: Record<string, string> = {},
   ) {
     await this.withProjectPath(
       p,
@@ -1204,7 +1215,10 @@ export class ElectronFsHandler {
               'This is a temporary file of a save that was interrupted. It is not staged, and is removed when the project is next opened.',
             );
         await this.changeIndex(dir, (fs) =>
-          stageTogether({ ...this.pullProject(dir), fs }, { added, removed }),
+          stageTogether(
+            { ...this.pullProject(dir), fs },
+            { added, removed, texts },
+          ),
         );
       },
       async () => {

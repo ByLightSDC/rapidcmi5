@@ -468,6 +468,154 @@ describe('Course Operations', () => {
   });
 
   // --------------------------------------------------------------------------
+  // Slides whose edit was undone
+  // --------------------------------------------------------------------------
+
+  describe('A slide that was edited and ends with its stored text', () => {
+    const setupEdited = async () => {
+      const course = await createTestCourse(ctx);
+      const courseData = await verifyCourseStructure(
+        ctx,
+        course.basePath,
+        'test',
+      );
+      const [lesson] = courseData.blocks[0].aus;
+      const [slide] = lesson.slides;
+      const disk = `/inBrowser/repo/${slide.filepath}`;
+      const save = (editedSlides?: string[]) =>
+        computeCourseFromJsonFs({
+          course: { basePath: course.basePath, courseData },
+          courseOperationsSet: {},
+          editedSlides,
+          fsInstance: ctx.instance,
+          r: ctx.r,
+        });
+      return { course, courseData, disk, lesson, save, slide };
+    };
+
+    it('belongs to the save, which does not write it again', async () => {
+      const { disk, save, slide } = await setupEdited();
+      const text = await memfs.promises.readFile(disk, 'utf8');
+      expect(slide.content).toBe(text);
+      const write = jest.spyOn(memfs.promises, 'writeFile');
+
+      const { changedFiles } = await save([slide.filepath]);
+
+      expect(changedFiles).toContain(slide.filepath);
+      expect(write.mock.calls.map(([path]) => String(path))).not.toContain(
+        disk,
+      );
+      write.mockRestore();
+    });
+
+    it('stays out of the save when nobody edited it', async () => {
+      const { save, slide } = await setupEdited();
+      expect((await save()).changedFiles).not.toContain(slide.filepath);
+      expect((await save([])).changedFiles).not.toContain(slide.filepath);
+    });
+
+    it('stays out of the save when its file was changed outside the app', async () => {
+      const { disk, save, slide } = await setupEdited();
+      await memfs.promises.writeFile(disk, 'Written by another program');
+
+      const { changedFiles } = await save([slide.filepath]);
+
+      expect(changedFiles).not.toContain(slide.filepath);
+      expect(await memfs.promises.readFile(disk, 'utf8')).toBe(
+        'Written by another program',
+      );
+    });
+
+    it.each([
+      ['belongs to the save', undefined, true],
+      [
+        'stays out when another program changed its file',
+        'Written by another program',
+        false,
+      ],
+    ])('%s in the desktop app', async (_name, outsideText, isSaved) => {
+      const { course, courseData, disk, slide } = await setupEdited();
+      if (outsideText) await memfs.promises.writeFile(disk, outsideText);
+      const { promises } = memfs;
+      // The desktop app reads and writes the files in its main process.
+      Object.assign(window, {
+        fsApi: {
+          getCurrentBranch: async () => 'work',
+          listRemotes: async () => [],
+          mkdir: (path: string) => promises.mkdir(path, { recursive: true }),
+          readFile: (path: string) => promises.readFile(path),
+          stat: async (path: string) => {
+            const stat = await promises.stat(path);
+            return { isFile: stat.isFile(), isDirectory: stat.isDirectory() };
+          },
+          writeFile: (path: string, data: string) =>
+            promises.writeFile(path, data),
+        },
+      });
+      try {
+        const { changedFiles } = await computeCourseFromJsonFs({
+          course: { basePath: course.basePath, courseData },
+          courseOperationsSet: {},
+          editedSlides: [slide.filepath],
+          fsInstance: createNewFsInstance(true),
+          r: ctx.r,
+        });
+        expect(changedFiles.includes(slide.filepath)).toBe(isSaved);
+      } finally {
+        Reflect.deleteProperty(window, 'fsApi');
+      }
+    });
+
+    it('stays out of the save when its file is gone', async () => {
+      const { disk, save, slide } = await setupEdited();
+      await memfs.promises.unlink(disk);
+
+      const { changedFiles } = await save([slide.filepath]);
+
+      expect(changedFiles).not.toContain(slide.filepath);
+    });
+
+    it('stays out of the save when its file cannot be read', async () => {
+      const { disk, save, slide } = await setupEdited();
+      const { promises } = memfs;
+      const readFile = promises.readFile.bind(promises);
+      const refusal = jest
+        .spyOn(promises, 'readFile')
+        .mockImplementation(async (...args) => {
+          if (args[0] === disk) throw new Error('EACCES: permission denied');
+          return readFile(...args);
+        });
+      try {
+        const { changedFiles } = await save([slide.filepath]);
+        expect(refusal.mock.calls.some(([path]) => path === disk)).toBe(true);
+        expect(changedFiles).not.toContain(slide.filepath);
+      } finally {
+        refusal.mockRestore();
+      }
+    });
+
+    it('stays out of the save when it is no longer in the course', async () => {
+      const { lesson, save, slide } = await setupEdited();
+      lesson.slides = [];
+
+      const { changedFiles } = await save([slide.filepath]);
+
+      expect(changedFiles).not.toContain(slide.filepath);
+    });
+
+    it('is saved under its new path when its lesson was renamed', async () => {
+      const { lesson, save, slide } = await setupEdited();
+      lesson.auName = 'harbour';
+
+      const { changedFiles, courseData } = await save([slide.filepath]);
+
+      const [moved] = courseData.blocks[0].aus[0].slides;
+      expect(moved.filepath).not.toBe(slide.filepath);
+      expect(changedFiles).toContain(moved.filepath);
+    });
+  });
+
+  // --------------------------------------------------------------------------
   // Failed Creation Tests
   // --------------------------------------------------------------------------
 

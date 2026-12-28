@@ -1,4 +1,10 @@
-import { fireEvent } from '@testing-library/dom';
+import {
+  fireEvent,
+  getByRole,
+  getByTestId,
+  getByText,
+} from '@testing-library/dom';
+import * as isomorphicGit from 'isomorphic-git';
 import { createFsFromVolume, Volume } from 'memfs';
 import YAML from 'yaml';
 import {
@@ -6,6 +12,7 @@ import {
   loadEditor,
   realTimeout,
 } from './editorBundle.spec.helper';
+import { getGitDirectory } from '../services/git/gitMetadata';
 import type { CourseData } from '@rapid-cmi5/cmi5-build-common';
 import type * as Ui from '@rapid-cmi5/ui';
 import type * as Mui from '@mui/material';
@@ -241,6 +248,12 @@ function GitLoaded({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** Shows a new editor when the page asks for one, as the Visual Designer does. */
+function SlideEditor() {
+  const { editorRevision } = app.useContext(app.RC5Context);
+  return app.createElement(app.RC5VisualEditor, { key: editorRevision });
+}
+
 const editor = () => store.getState().courseBuilder;
 
 /** Runs an action of the author and lets the page settle. */
@@ -420,7 +433,7 @@ async function openSlideWith(content: string, anotherCourse = false) {
       h(
         GitLoaded,
         null,
-        h(app.CurrentLessonAssetsContextProvider, null, h(app.RC5VisualEditor)),
+        h(app.CurrentLessonAssetsContextProvider, null, h(SlideEditor)),
       ),
     ),
   );
@@ -929,26 +942,32 @@ it.each([
   30_000,
 );
 
-/** Chooses Save in the open dialog without a commit or a push. */
-async function chooseSave() {
-  // Another dialog is open while the app looks for a saved sign-in.
-  await waitUntil(() =>
+/** Another dialog is open while the app looks for a saved sign-in. */
+const saveDialogOpened = () =>
+  waitUntil(() =>
     expect(
       document.querySelector('[role="dialog"] input[type="checkbox"]'),
     ).not.toBeNull(),
   );
+
+/** Chooses Save in the open dialog without a commit or a push. */
+async function chooseSave() {
+  await saveDialogOpened();
   const dialog = document.querySelector('[role="dialog"]');
-  const choices = dialog?.querySelectorAll('input[type="checkbox"]');
+  const choices = dialog?.querySelectorAll<HTMLInputElement>(
+    'input[type="checkbox"]',
+  );
   const save = Array.from(dialog?.querySelectorAll('button') ?? []).find(
     ({ textContent }) => textContent === 'Save',
   );
   if (!choices?.length || !save) {
     throw new Error('The save dialog is not open.');
   }
-  await run(() => choices.forEach((choice) => fireEvent.click(choice)));
-  // The form of the dialog passes its choices on after 100 ms.
-  await app.act(
-    () => new Promise<void>((resolve) => realTimeout(resolve, 200)),
+  // The dialog keeps the choices of the last save.
+  await run(() =>
+    choices.forEach((choice) => {
+      if (choice.checked) fireEvent.click(choice);
+    }),
   );
   await run(() => fireEvent.click(save));
   await waitUntil(() => {
@@ -957,7 +976,7 @@ async function chooseSave() {
   });
 }
 
-const unsavedField = 'A field on the slide has a change that is not saved.';
+const unsavedField = 'The field "Author Name" has a change that is not saved.';
 const leaveFieldModalId = 'leaveFieldModalId';
 
 describe.each([
@@ -1003,6 +1022,782 @@ describe.each([
     expect(editor().viewMode).toBe(app.ViewModeEnum[view]);
     expect(await savedFiles()).toEqual(['Workbook']);
   }, 30_000);
+});
+
+/** Tells whether the window closes without a question. */
+const canClose = () =>
+  window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+
+describe('a field with text its block refuses', () => {
+  const author = () => find('[aria-label="Author Name"]').textContent;
+  const modal = () => store.getState().commonApp.modal;
+  const isAsked = (title = 'Changes Not Saved') => {
+    expect(modal().meta?.title).toBe(title);
+    expect(getByRole(document.body, 'dialog').textContent).toContain(
+      unsavedField,
+    );
+  };
+  const choose = (name: string) =>
+    run(() =>
+      fireEvent.click(
+        getByRole(getByRole(document.body, 'dialog'), 'button', { name }),
+      ),
+    );
+  const discard = () => choose('Discard this text');
+  const refuse = () => typeIn('Author Name', 'Second line', true);
+  const removeSecondLine = () =>
+    run(() =>
+      lexicalOf('[aria-label="Author Name"]').update(
+        () => app.$getRoot().getLastChild()?.remove(),
+        { discrete: true },
+      ),
+    );
+  const saveAtOnce = async () => {
+    await clickLabel('Save Files');
+    await chooseSave();
+  };
+  const message = () => document.body.textContent ?? '';
+  const slideFile = () =>
+    fsInstance.fs.promises.readFile(`${root}/${formsPath}`, 'utf8');
+
+  /** Leaves a refused text in the field, next to a change that can be saved. */
+  async function open(anotherCourse = false) {
+    await openSlideWith(
+      [quote, block('download', downloads)].join('\n\n'),
+      anotherCourse,
+    );
+    await waitUntil(() => find('[name="files[1].name"]'));
+    await renameDownload();
+    await refuse();
+    await edits.download.remove();
+  }
+
+  const renameCourse = async () => {
+    await clickLabel('course options');
+    await run(() => fireEvent.click(getByText(document.body, 'Rename Course')));
+    const input = getByTestId(document.body, 'renamer').querySelector('input');
+    if (!input) throw new Error('The course name cannot be typed.');
+    await run(() => fireEvent.change(input, { target: { value: 'gamma' } }));
+    await run(() => fireEvent.keyDown(input, { key: 'Enter' }));
+  };
+
+  it('is named by a save that leaves the author on the slide', async () => {
+    await open();
+    await saveAtOnce();
+
+    expect(message().split(unsavedField)).toHaveLength(2);
+    expect(modal().type).toBe('');
+    expect(author()).toContain('Second line');
+    expect(await savedFiles()).toEqual(['Workbook']);
+    expect(await slideFile()).not.toContain('Second line');
+  }, 30_000);
+
+  describe.each<[string, () => Promise<void>]>([
+    ['Project Files', () => clickLabel('Project Files')],
+    ['Source Control', () => clickLabel('Source Control')],
+    ['Recent projects', () => clickLabel('Recent projects')],
+    ['another course', chooseAnotherCourse],
+    ['Create Course', () => clickLabel('create new course')],
+    ['Next Slide', () => clickLabel('Next Slide')],
+    ['Previous Slide', () => clickLabel('Previous Slide')],
+    ['a slide in the lesson tree', () => clickTree('End')],
+    [
+      'another lesson',
+      async () => {
+        // A second click would close the lesson again.
+        if (
+          !find('[aria-label="directory tree"]').textContent?.includes('Other')
+        ) {
+          await clickTree('second');
+        }
+        await clickTree('Other');
+      },
+    ],
+    ['Add Slide', () => clickLabel('Add Slide')],
+    ['a new lesson', () => clickLabel('create new lesson')],
+    ['a new name for the course', renameCourse],
+    ['deleting another lesson', () => run(() => lessons.deleteLesson(1))],
+    ['Preview', () => clickLabel('Preview')],
+    ['Edit Markdown', () => clickLabel('Edit Markdown')],
+  ])('before %s', (name, leave) => {
+    // These ways close the course or its view, so the author can also leave
+    // without the text. The others keep the view open.
+    const [title, stay] = [
+      'Project Files',
+      'Source Control',
+      'Recent projects',
+      'another course',
+      'Create Course',
+    ].includes(name)
+      ? ['Leave Without Saving?', 'Stay']
+      : ['Changes Not Saved', 'Ok'];
+    const asks = async () => {
+      await leave();
+      isAsked(title);
+      expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+      await choose(stay);
+      expect(modal().type).toBe('');
+      expect(editor()).toMatchObject({
+        viewMode: app.ViewModeEnum.Designer,
+        currentAuIndex: 0,
+        currentSlideIndex: 1,
+        courseSource: { basePath: 'alpha' },
+      });
+      expect(editor().courseData.blocks[0].aus).toHaveLength(2);
+      expect(author()).toContain('Second line');
+      expect(find('[aria-label="Edit Rich Text"]')).toHaveProperty(
+        'disabled',
+        true,
+      );
+    };
+    const asksEachTime = async () => {
+      await asks();
+      await asks();
+    };
+
+    it('brings a question each time after a save', async () => {
+      await open(true);
+      await saveAtOnce();
+      await asksEachTime();
+    }, 30_000);
+
+    it('brings a question each time when nothing else was changed', async () => {
+      await openSlideWith(quote, true);
+      await waitUntil(() => find('[aria-label="Author Name"]'));
+      await run(() => fireEvent.keyDown(find('[aria-label="Author Name"]')));
+      await refuse();
+      expect(find('[aria-label="Save Files"]')).toHaveProperty(
+        'disabled',
+        true,
+      );
+      await asksEachTime();
+    }, 30_000);
+  });
+
+  it('is left without a question once the text is corrected and saved', async () => {
+    await open();
+    await saveAtOnce();
+    await removeSecondLine();
+    // The editor counts a change as an edit after a real key.
+    await run(() => fireEvent.keyDown(find('[aria-label="Author Name"]')));
+    await typeIn('Author Name', ' Jones');
+    await run(() => fireEvent.blur(find('[aria-label="Author Name"]')));
+    await waitUntil(() =>
+      expect(find('[aria-label="Save Files"]')).toHaveProperty(
+        'disabled',
+        false,
+      ),
+    );
+    await saveAtOnce();
+    expect(await slideFile()).toContain('author="Alex Jones"');
+    await clickLabel('Project Files');
+    expect(modal().type).toBe('');
+    expect(editor().viewMode).toBe(app.ViewModeEnum.CodeEditor);
+  }, 30_000);
+
+  it('is left without a question once the author discarded the text', async () => {
+    await open();
+    await saveAtOnce();
+    await clickLabel('Next Slide');
+    await discard();
+    await waitUntil(() => expect(author()).toBe('Alex'));
+    await clickLabel('Project Files');
+    expect(modal().type).toBe('');
+    expect(editor().viewMode).toBe(app.ViewModeEnum.CodeEditor);
+  }, 30_000);
+
+  it.each(['Next Slide', 'Preview', 'Edit Markdown'])(
+    'goes alone when the author discards it before %s and a save',
+    async (way) => {
+      await open();
+      await clickLabel(way);
+      isAsked();
+      await discard();
+      await waitUntil(() => {
+        expect(author()).toBe('Alex');
+        expect(find('[name="files[0].name"]')).toHaveProperty(
+          'value',
+          'Workbook',
+        );
+      });
+      edits.download.removed();
+      await clickLabel('Next Slide');
+      await waitUntil(openSlide(0, 2));
+      await saveFiles();
+      expect(await savedFiles()).toEqual(['Workbook']);
+      expect(await slideFile()).toContain('author="Alex"');
+    },
+    30_000,
+  );
+
+  it('brings one message at the save and one question on leaving', async () => {
+    await open();
+    await saveAtOnce();
+    expect(message().split(unsavedField)).toHaveLength(2);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    // The files are saved, but the window would still take the text with it.
+    expect(app.hasUnsavedText()).toBe(true);
+    expect(canClose()).toBe(false);
+
+    await clickLabel('Project Files');
+    isAsked('Leave Without Saving?');
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+    await choose('Leave without saving');
+    expect(modal().type).toBe('');
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(editor().viewMode).toBe(app.ViewModeEnum.CodeEditor);
+  }, 30_000);
+
+  it('is named together with a refused passing score', async () => {
+    await openSlideWith([quote, block('quiz', quiz)].join('\n\n'));
+    await waitUntil(() => find('[name="passingScore"]'));
+    await run(() =>
+      fireEvent.change(find('[name="title"]'), { target: { value: 'Tides' } }),
+    );
+    await waitUntil(() =>
+      expect(find('[aria-label="Save Files"]')).toHaveProperty(
+        'disabled',
+        false,
+      ),
+    );
+    await run(() =>
+      fireEvent.change(find('[name="passingScore"]'), {
+        target: { value: '150' },
+      }),
+    );
+    await refuse();
+    await saveAtOnce();
+    const both = message().match(
+      /The fields "(.+?)" and "(.+?)" have changes that are not saved\./,
+    );
+    expect(both?.slice(1).sort()).toEqual(['Author Name', 'Passing %']);
+    expect((await savedBlock('quiz')).passingScore).toBe(80);
+  }, 30_000);
+
+  it('is named once when two fields have the same name', async () => {
+    await openSlideWith([quote, quote].join('\n\n'));
+    const fields = () =>
+      Array.from(container.querySelectorAll('[aria-label="Author Name"]'));
+    await waitUntil(() => expect(fields()).toHaveLength(2));
+    const addLine = (field: Element) =>
+      run(() =>
+        app.getNearestEditorFromDOMNode(field)?.update(
+          () => {
+            const line = app.$createParagraphNode();
+            app.$getRoot().append(line.append(app.$createTextNode('More')));
+          },
+          { discrete: true },
+        ),
+      );
+    for (const field of fields()) await addLine(field);
+    await clickLabel('Next Slide');
+    isAsked();
+  }, 30_000);
+
+  it('lets the author delete another lesson once the text is discarded', async () => {
+    await open();
+    await run(() => lessons.deleteLesson(1));
+    await discard();
+    await waitUntil(() => expect(author()).toBe('Alex'));
+    await run(() => lessons.deleteLesson(1));
+    expect(modal().type).toBe('');
+    expect(editor().courseData.blocks[0].aus).toHaveLength(1);
+  }, 30_000);
+
+  it('is offered to be discarded with a word about the Undo steps', async () => {
+    await open();
+    await clickLabel('Next Slide');
+    isAsked();
+    expect(getByRole(document.body, 'dialog').textContent).toContain(
+      'Discarding it also clears the Undo steps of this slide.',
+    );
+  }, 30_000);
+
+  it('goes with its slide when the author deletes the slide', async () => {
+    await open();
+    await run(() => lessons.deleteSlide(0, 1));
+    expect(modal().type).toBe('');
+    expect(
+      editor().courseData.blocks[0].aus[0].slides.map(
+        ({ slideTitle }) => slideTitle,
+      ),
+    ).toEqual(['Start', 'End']);
+  }, 30_000);
+});
+
+describe('a save after the author undid an edit', () => {
+  const endPath = 'alpha/intro/end.md';
+  const original = 'Forms text';
+  const staged = 'An older staged text';
+  const gitFiles = () => ({
+    fs: fsInstance.fs,
+    dir: root,
+    gitdir: getGitDirectory(root),
+  });
+  const onDisk = (path: string) =>
+    fsInstance.fs.promises.readFile(`${root}/${path}`, 'utf8');
+  const write = (path: string, text: string) =>
+    fsInstance.fs.promises.writeFile(`${root}/${path}`, text);
+  const head = () =>
+    isomorphicGit.resolveRef({ ...gitFiles(), ref: 'HEAD' }).catch(() => null);
+  async function committed(path: string) {
+    const oid = await head();
+    if (!oid) throw new Error('The project has no commit.');
+    const { blob } = await isomorphicGit.readBlob({
+      ...gitFiles(),
+      oid,
+      filepath: path,
+    });
+    return new TextDecoder().decode(blob);
+  }
+  /** The text that the next commit would hold for a file. */
+  async function stagedText(path: string) {
+    const [text] = await isomorphicGit.walk({
+      ...gitFiles(),
+      trees: [isomorphicGit.STAGE()],
+      map: async (name, [entry]) => {
+        if (name !== path) return undefined;
+        const { blob } = await isomorphicGit.readBlob({
+          ...gitFiles(),
+          oid: String(await entry?.oid()),
+        });
+        return new TextDecoder().decode(blob);
+      },
+    });
+    return text;
+  }
+  /** The HEAD, WORKDIR and STAGE columns that Git gives for a file. */
+  async function gitStatus(path: string) {
+    const [[, ...columns]] = await isomorphicGit.statusMatrix({
+      ...gitFiles(),
+      filepaths: [path],
+    });
+    return columns;
+  }
+
+  /** Stages a text of a slide, and then puts another text in its file. */
+  async function stageOlderText(path: string, text: string) {
+    await write(path, staged);
+    await isomorphicGit.add({ ...gitFiles(), filepath: path });
+    await write(path, text);
+  }
+
+  /**
+   * Commits every file of the course. The slide has another text there than
+   * its file, and the change of the file is not staged.
+   */
+  async function commitOlderText(text = original) {
+    await write(formsPath, staged);
+    await isomorphicGit.add({ ...gitFiles(), filepath: '.' });
+    await isomorphicGit.commit({
+      ...gitFiles(),
+      message: 'Start',
+      author: { name: 'Author', email: 'author@example.com' },
+    });
+    await write(formsPath, text);
+  }
+
+  const slideText = () => find('[contenteditable=true]').textContent;
+  const type = async (text: string) => {
+    await run(() => fireEvent.keyDown(find('[contenteditable=true]')));
+    await run(() =>
+      lexicalOf('[contenteditable=true]').update(
+        () => {
+          const first = app.$getRoot().getFirstChild();
+          if (!app.$isElementNode(first)) throw new Error('Missing paragraph');
+          first.append(app.$createTextNode(text));
+        },
+        { discrete: true },
+      ),
+    );
+    expect(slideText()).toContain(text);
+  };
+  const undo = () =>
+    run(() =>
+      fireEvent.keyDown(find('[contenteditable=true]'), {
+        key: 'z',
+        code: 'KeyZ',
+        keyCode: 90,
+        ctrlKey: true,
+      }),
+    );
+  const typeAndUndo = async (text: string) => {
+    await type(' and more');
+    await undo();
+    await waitUntil(() => expect(slideText()).toBe(text));
+  };
+
+  /** The error in the dialog, which can stand below a standing warning. */
+  const saveError = (dialog: HTMLElement) =>
+    dialog.querySelector('.MuiAlert-standardError')?.textContent;
+
+  /** Saves from the toolbar, and gives the error that the dialog shows. */
+  async function save(isCommitted = true) {
+    await waitUntil(() =>
+      expect(find('[aria-label="Save Files"]')).toHaveProperty(
+        'disabled',
+        false,
+      ),
+    );
+    await clickLabel('Save Files');
+    await saveDialogOpened();
+    const dialog = getByRole(document.body, 'dialog');
+    const choose = async (name: string, isChosen: boolean) => {
+      const box = dialog.querySelector(`[name="${name}"]`);
+      if (!(box instanceof HTMLInputElement)) throw new Error(`No ${name}`);
+      if (box.checked !== isChosen) await run(() => fireEvent.click(box));
+    };
+    await choose('shouldAutoCommit', isCommitted);
+    // The dialog offers no push for a project without a remote.
+    expect(dialog.querySelector('[name="shouldAutoPush"]')).toBeNull();
+    await run(() =>
+      fireEvent.click(getByRole(dialog, 'button', { name: 'Save' })),
+    );
+    await waitUntil(() =>
+      expect(
+        saveError(dialog) ?? document.body.textContent?.includes('Files Saved'),
+      ).toBeTruthy(),
+    );
+    return saveError(dialog);
+  }
+
+  beforeEach(async () => {
+    await openSlideWith(original);
+    await waitUntil(() => expect(slideText()).toBe(original));
+    await run(() =>
+      git.handleGitSetConfig({
+        authorName: 'Author',
+        authorEmail: 'author@example.com',
+        remoteRepoUrl: '',
+      }),
+    );
+    await waitUntil(() =>
+      expect(git.currentGitConfig.authorName).toBe('Author'),
+    );
+  });
+
+  it('commits a slide of a new course that had an older staged text', async () => {
+    await stageOlderText(formsPath, original);
+    await typeAndUndo(original);
+    expect(await save()).toBeUndefined();
+    expect(await committed(formsPath)).toBe(original);
+  }, 30_000);
+
+  it('commits a slide whose change was never staged', async () => {
+    await commitOlderText();
+    await typeAndUndo(original);
+    expect(await save()).toBeUndefined();
+    expect(await committed(formsPath)).toBe(original);
+  }, 30_000);
+
+  it('commits it when the author typed the old text again', async () => {
+    await stageOlderText(formsPath, original);
+    await type('x');
+    await run(() =>
+      lexicalOf('[contenteditable=true]').update(
+        () => {
+          const first = app.$getRoot().getFirstChild();
+          if (!app.$isElementNode(first)) throw new Error('Missing paragraph');
+          first.clear().append(app.$createTextNode(original));
+        },
+        { discrete: true },
+      ),
+    );
+    expect(slideText()).toBe(original);
+    expect(await save()).toBeUndefined();
+    expect(await committed(formsPath)).toBe(original);
+  }, 30_000);
+
+  it('commits an earlier edit that could not be staged', async () => {
+    await commitOlderText();
+    await type(' and more');
+    const { promises } = fsInstance.fs;
+    const writeFile = promises.writeFile.bind(promises);
+    // A full store refuses the new Git object of the slide.
+    const refusal = jest
+      .spyOn(promises, 'writeFile')
+      .mockImplementation(async (...args) => {
+        if (String(args[0]).includes('/objects/')) throw Error('Write denied');
+        return Reflect.apply(writeFile, promises, args);
+      });
+    expect(await save()).toContain('not staged in Git');
+    refusal.mockRestore();
+    await run(() =>
+      fireEvent.click(getByRole(document.body, 'button', { name: 'Cancel' })),
+    );
+
+    await type(' words');
+    await undo();
+    await waitUntil(() => expect(slideText()).toBe(`${original} and more`));
+    expect(await save()).toBeUndefined();
+    expect(await committed(formsPath)).toBe(`${original} and more`);
+  }, 30_000);
+
+  it('makes no commit when Commit Changes is not ticked', async () => {
+    await commitOlderText();
+    const before = await head();
+    await typeAndUndo(original);
+    expect(await save(false)).toBeUndefined();
+    expect(await head()).toBe(before);
+    expect(await onDisk(formsPath)).toBe(original);
+  }, 30_000);
+
+  it('commits it after a save that made no commit', async () => {
+    await commitOlderText();
+    await typeAndUndo(original);
+    expect(await save(false)).toBeUndefined();
+    await typeAndUndo(original);
+    expect(await save()).toBeUndefined();
+    // The message of the first save can still be there.
+    await waitUntil(() =>
+      expect(document.body.textContent).toContain(
+        'Files Saved & Committed Locally',
+      ),
+    );
+    expect(await committed(formsPath)).toBe(original);
+  }, 30_000);
+
+  it('commits both of two slides of which one was undone', async () => {
+    await stageOlderText(formsPath, original);
+    await stageOlderText(endPath, 'End text');
+    await typeAndUndo(original);
+    await clickLabel('Next Slide');
+    await waitUntil(() => expect(slideText()).toBe('End text'));
+    await type(' and more');
+    expect(await save()).toBeUndefined();
+    expect(await committed(formsPath)).toBe(original);
+    expect(await committed(endPath)).toBe('End text and more');
+  }, 30_000);
+
+  it('commits what is left of an edit that was undone in part', async () => {
+    await stageOlderText(formsPath, original);
+    await type(' and more');
+    await clickLabel('Previous Slide');
+    await clickLabel('Next Slide');
+    await waitUntil(() => expect(slideText()).toBe(`${original} and more`));
+    await type(' words');
+    await undo();
+    await waitUntil(() => expect(slideText()).toBe(`${original} and more`));
+    expect(await save()).toBeUndefined();
+    expect(await committed(formsPath)).toBe(`${original} and more`);
+  }, 30_000);
+
+  it('refuses the commit when another program changed the file since', async () => {
+    await stageOlderText(formsPath, original);
+    await typeAndUndo(original);
+    await write(formsPath, 'Written by another program');
+    expect(await save()).toContain(
+      `The staged content of ${formsPath} differs`,
+    );
+    expect(await onDisk(formsPath)).toBe('Written by another program');
+    expect(await gitStatus(formsPath)).toEqual([0, 2, 3]);
+    expect(await head()).toBeNull();
+  }, 30_000);
+
+  it('refuses the commit for a slide that nobody edited', async () => {
+    await stageOlderText(endPath, 'End text');
+    await type(' and more');
+    expect(await save()).toContain(`The staged content of ${endPath} differs`);
+    expect(await gitStatus(endPath)).toEqual([0, 2, 3]);
+    expect(await head()).toBeNull();
+  }, 30_000);
+
+  describe('when another program changes the file before it is staged', () => {
+    const outside = 'Written by another program';
+    const changed = `${formsPath} was changed outside the editor`;
+
+    /** Makes the next writes of the matching files fail, or runs work first. */
+    function onWrite(part: string, work: () => void | Promise<void>) {
+      const { promises } = fsInstance.fs;
+      const writeFile = promises.writeFile.bind(promises);
+      return jest
+        .spyOn(promises, 'writeFile')
+        .mockImplementation(async (...args) => {
+          if (String(args[0]).includes(part)) await work();
+          return Reflect.apply(writeFile, promises, args);
+        });
+    }
+    const deny = () => {
+      throw new Error('Write denied');
+    };
+
+    /** Chooses Save in the dialog that shows the error of the last attempt. */
+    async function saveAgain() {
+      const dialog = getByRole(document.body, 'dialog');
+      // The dialog clears the error of the last attempt when a save starts.
+      await run(() =>
+        fireEvent.click(getByRole(dialog, 'button', { name: 'Save' })),
+      );
+      await waitUntil(() =>
+        expect(
+          saveError(dialog) ??
+            document.body.textContent?.includes('Files Saved'),
+        ).toBeTruthy(),
+      );
+      return saveError(dialog);
+    }
+
+    // The new Git object of the slide, or the course file, cannot be written.
+    describe.each([
+      ['staging', '/objects/', 'not staged in Git'],
+      ['writing the course file', 'RC5.yaml', 'Write denied'],
+    ])('after %s failed', (_name, part, failure) => {
+      const failOnce = async () => {
+        const refusal = onWrite(part, deny);
+        expect(await save()).toContain(failure);
+        refusal.mockRestore();
+      };
+
+      it('refuses the commit and keeps the older staged text', async () => {
+        await stageOlderText(formsPath, original);
+        const before = await gitStatus(formsPath);
+        await typeAndUndo(original);
+        await failOnce();
+        await write(formsPath, outside);
+        expect(await saveAgain()).toContain(changed);
+        expect(await head()).toBeNull();
+        expect(await gitStatus(formsPath)).toEqual(before);
+        expect(await onDisk(formsPath)).toBe(outside);
+        expect(await stagedText(formsPath)).toBe(staged);
+      }, 30_000);
+
+      it('refuses the commit when nothing was staged before', async () => {
+        await commitOlderText();
+        const before = await head();
+        await typeAndUndo(original);
+        await failOnce();
+        await write(formsPath, outside);
+        expect(await saveAgain()).toContain(changed);
+        expect(await head()).toBe(before);
+        expect(await stagedText(formsPath)).toBe(staged);
+      }, 30_000);
+
+      it('refuses the commit when the file is gone', async () => {
+        await commitOlderText();
+        const before = await head();
+        await typeAndUndo(original);
+        await failOnce();
+        await fsInstance.fs.promises.unlink(`${root}/${formsPath}`);
+        expect(await saveAgain()).toContain(changed);
+        expect(await head()).toBe(before);
+        expect(await stagedText(formsPath)).toBe(staged);
+      }, 30_000);
+
+      it('commits the slide when nothing changed its file', async () => {
+        await commitOlderText();
+        await typeAndUndo(original);
+        await failOnce();
+        expect(await saveAgain()).toBeUndefined();
+        expect(await committed(formsPath)).toBe(original);
+      }, 30_000);
+    });
+
+    it('refuses the commit of the save that checked the file', async () => {
+      await commitOlderText();
+      const before = await head();
+      await typeAndUndo(original);
+      onWrite('RC5.yaml', () => write(formsPath, outside));
+      expect(await save()).toContain(changed);
+      expect(await head()).toBe(before);
+      expect(await stagedText(formsPath)).toBe(staged);
+    }, 30_000);
+
+    it('commits the text of the editor once the author changed the slide', async () => {
+      await commitOlderText();
+      await typeAndUndo(original);
+      const refusal = onWrite('/objects/', deny);
+      expect(await save()).toContain('not staged in Git');
+      refusal.mockRestore();
+      await write(formsPath, outside);
+      expect(await saveAgain()).toContain(changed);
+      await run(() =>
+        fireEvent.click(getByRole(document.body, 'button', { name: 'Cancel' })),
+      );
+      await type(' and more');
+      expect(await save()).toBeUndefined();
+      expect(await committed(formsPath)).toBe(`${original} and more`);
+    }, 30_000);
+
+    it('asks before the window closes until a save has reached the files', async () => {
+      expect(canClose()).toBe(true);
+      await type(' and more');
+      const refusal = onWrite('RC5.yaml', deny);
+      expect(await save()).toContain('Write denied');
+      refusal.mockRestore();
+      expect(canClose()).toBe(false);
+      expect(await saveAgain()).toBeUndefined();
+      expect(canClose()).toBe(true);
+      expect(await committed(formsPath)).toBe(`${original} and more`);
+    }, 30_000);
+
+    it('commits the other slide of the refused save with the next one', async () => {
+      await commitOlderText();
+      await typeAndUndo(original);
+      await clickLabel('Next Slide');
+      await waitUntil(() => expect(slideText()).toBe('End text'));
+      await type(' and more');
+      const change = onWrite('RC5.yaml', () => write(formsPath, outside));
+      expect(await save()).toContain(changed);
+      change.mockRestore();
+      await run(() =>
+        fireEvent.click(getByRole(document.body, 'button', { name: 'Cancel' })),
+      );
+      // The files are saved, so the author can still discard or leave.
+      expect(store.getState().courseBuilder.unstagedSavedFiles).toEqual([]);
+
+      await clickLabel('Previous Slide');
+      await waitUntil(() => expect(slideText()).toBe(original));
+      await type(' and more');
+      expect(await save()).toBeUndefined();
+      expect(await committed(formsPath)).toBe(`${original} and more`);
+      expect(await committed(endPath)).toBe('End text and more');
+    }, 30_000);
+  });
+
+  describe.each([100, 250])('with a value typed back after %i ms', (delay) => {
+    const slide = block('quiz', quiz);
+
+    /** Opens a quiz that is changed since the last commit, but not edited. */
+    async function openQuiz() {
+      await run(() => lessons.saveMarkdownToCurrentSlide(slide));
+      await saveFiles();
+      await waitUntil(() => find('[name="passingScore"]'));
+      await commitOlderText(slide);
+    }
+    async function typeAndTypeBack(name: string, text: string) {
+      const input = find(`[name="${name}"]`);
+      if (!(input instanceof HTMLInputElement)) throw new Error(`No ${name}`);
+      const { value } = input;
+      startFakeClock();
+      await run(() => fireEvent.keyDown(input));
+      await run(() => fireEvent.change(input, { target: { value: text } }));
+      await wait(delay);
+      await run(() => fireEvent.change(input, { target: { value } }));
+      await wait(2000);
+      jest.useRealTimers();
+      expect(input.value).toBe(value);
+    }
+
+    it.each([
+      ['passingScore', '800'],
+      ['title', 'Checksx'],
+    ])(
+      'commits the slide of %s with the next slide',
+      async (name, text) => {
+        await openQuiz();
+        await typeAndTypeBack(name, text);
+        expect(lessons.getUnsavedFieldMessage()).toBeUndefined();
+        await clickLabel('Next Slide');
+        expect(store.getState().commonApp.modal.type).toBe('');
+        await waitUntil(() => expect(slideText()).toBe('End text'));
+        await type(' and more');
+        expect(await save()).toBeUndefined();
+        expect(await committed(endPath)).toBe('End text and more');
+        expect(await committed(formsPath)).toBe(slide);
+      },
+      30_000,
+    );
+  });
 });
 
 /** Answers the question about a field that the slide does not hold. */

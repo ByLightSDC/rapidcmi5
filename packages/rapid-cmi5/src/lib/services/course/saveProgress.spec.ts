@@ -1,4 +1,5 @@
 import { CourseData } from '@rapid-cmi5/cmi5-build-common';
+import { defaultCourseData } from '@rapid-cmi5/ui';
 import { applyMove, isInside } from './saveProgress';
 
 it.each([
@@ -47,4 +48,17 @@ it.each([
     { from: 'voyage', to: 'journey' },
   );
   expect(courseData.blocks[0].aus[0].dirPath).toBe(expected);
+});
+
+it('moves the edited slides with their folder', () => {
+  const editor = {
+    courseData: { ...defaultCourseData, blocks: [] },
+    courseOperations: {},
+    editedSlides: ['voyage/map/start.md', 'other/map/start.md'],
+  };
+  applyMove(editor, { from: 'voyage', to: 'journey' });
+  expect(editor.editedSlides).toEqual([
+    'journey/map/start.md',
+    'other/map/start.md',
+  ]);
 });

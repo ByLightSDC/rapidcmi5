@@ -47,7 +47,7 @@ import {
   debugLog,
   flushPendingFields,
   getFieldDrafts,
-  hasOpenFieldDraft,
+  getOpenFieldNames,
   useHasFieldDrafts,
   useCoursePresentation,
 } from '@rapid-cmi5/ui';
@@ -90,8 +90,8 @@ import { useRC5Prompts } from '../../../state/dialogs/useRC5Prompts';
 export type SlideFields = {
   /** Writes waiting changes into the slide. */
   flush: () => void;
-  /** Tells whether an open field has a change that the slide does not hold. */
-  hasUnsaved: () => boolean;
+  /** Names the open fields with a change that the slide does not hold. */
+  getUnsavedNames: () => (string | undefined)[];
 };
 
 /**
@@ -106,7 +106,8 @@ export const RapidCmi5Toolbar = ({
   slideFieldsRef?: React.Ref<SlideFields>;
 }) => {
   const changeViewMode = usePublisher(viewMode$);
-  const { getMarkdownData, saveSlide } = useContext(RC5Context);
+  const { askAboutUnsavedField, getMarkdownData, saveSlide } =
+    useContext(RC5Context);
   const { rc5Theme } = useCoursePresentation();
   const realm = useRealm();
   const viewmode = useCellValue(viewMode$);
@@ -135,7 +136,7 @@ export const RapidCmi5Toolbar = ({
     slideFieldsRef,
     () => ({
       flush: flushFields,
-      hasUnsaved: () => hasOpenFieldDraft(editor),
+      getUnsavedNames: () => getOpenFieldNames(editor),
     }),
     [editor, flushFields],
   );
@@ -473,6 +474,8 @@ export const RapidCmi5Toolbar = ({
                   title="Preview"
                   onClick={() => {
                     flushFields();
+                    // The preview closes the fields and their unsaved text.
+                    if (askAboutUnsavedField()) return;
                     changeViewMode('rich-text');
                     realm.pub(editorInPlayback$, true);
                   }}
@@ -502,6 +505,8 @@ export const RapidCmi5Toolbar = ({
                   title="Edit Markdown"
                   onClick={() => {
                     flushFields();
+                    // An edit of the source would replace the fields.
+                    if (askAboutUnsavedField()) return;
                     changeViewMode('source');
                   }}
                   disabled={viewMode === 'source'}
@@ -518,7 +523,7 @@ export const RapidCmi5Toolbar = ({
                   <MUIButtonWithTooltip
                     title="Launch CMI5 Player"
                     onClick={() => {
-                      if (!saveSlide()) return;
+                      if (!saveSlide(true)) return;
                       promptTestInPlayer();
                     }}
                   >
