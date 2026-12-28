@@ -229,8 +229,6 @@ test.describe('undo, redo and saving around a tabs block', () => {
     await save(page);
     const bytes = await readProjectFile(page, slidePath);
     expect(bytes).toContain('Intro!');
-    // The tab body edit is still on screen, but the saved slide does not have it.
-    test.fail(true, 'The tab body edit is not saved.');
     expect(bytes).toBe(editedTabs.replace('Intro', 'Intro!'));
   });
 
@@ -253,8 +251,6 @@ test.describe('undo, redo and saving around a tabs block', () => {
       await page.keyboard.type(' shore');
       await expect(tabBody(page)).toHaveText('Lake shore');
     });
-    // Without the question the editor closes and the tab body edit is gone.
-    test.fail(true, 'The editor closes without asking to save.');
     expect(asked).toBe(true);
   });
 

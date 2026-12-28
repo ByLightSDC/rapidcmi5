@@ -1,25 +1,26 @@
 import {
   auth,
   authError,
-  authRefreshError,
   authToken,
   authIdToken,
   isAuthenticated,
-  KeycloakUi,
+  OpenSession,
   setIsLoggingOut,
 } from '@rapid-cmi5/keycloak';
-import { ModalDialog, resetPersistance, useToaster } from '@rapid-cmi5/ui';
+import { resetPersistance, useToaster } from '@rapid-cmi5/ui';
 import {
   createContext,
   ReactNode,
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from 'react';
 import { detectIsElectron } from '../utils/appType';
 import { useDispatch, useSelector } from 'react-redux';
 import { UserConfigContext } from './UserConfigContext';
+import { SignInNoticeBar } from './SignInNoticeBar';
 import { Credentials } from '@rapid-cmi5/cmi5-build-common';
 
 import { AppDispatch } from '@rapid-cmi5/react-editor';
@@ -88,6 +89,10 @@ export default function Auth(props: AuthProps) {
   const [electronIsAuthenticated, setElectronIsAuthenticated] = useState(false);
   const [electronParsedUserToken, setElectronParsedUserToken] = useState<any>();
 
+  // Identifies the desktop session that a sign-in belongs to. It is empty after
+  // a sign-out until the person signs in again, and no earlier answer matches it.
+  const electronSession = useRef<object | undefined>({});
+
   // Web auth state (from Redux/Keycloak)
   const webAppToken = useSelector(authToken);
   const webAppIdToken = useSelector(authIdToken);
@@ -149,35 +154,50 @@ export default function Auth(props: AuthProps) {
     setElectronUsername(undefined);
     setElectronRoles([]);
     setElectronIsAuthenticated(false);
+    setElectronParsedUserToken(undefined);
   }, []);
 
   // Login for the web app is taken care of through another library
-  const login = useCallback(async () => {
-    if (isElectron) {
-      try {
-        const tokenResponse = await window.userSettingsApi.loginSSO();
-        processTokenResponse(tokenResponse);
-        toaster({
-          message: 'SSO Login Success',
-          severity: 'success',
-          autoHideDuration: 4,
-        });
-      } catch (err: any) {
-        setElectronError({ error: err?.message ?? String(err), id: '0' });
-        setElectronIsAuthenticated(false);
-        toaster({
-          message: 'SSO Login Failed',
-          severity: 'error',
-          autoHideDuration: 8,
-        });
+  const signIn = useCallback(
+    async (chosen: boolean) => {
+      if (isElectron) {
+        const session = (electronSession.current ??= {});
+        try {
+          const tokenResponse = await window.userSettingsApi.loginSSO(
+            true,
+            chosen,
+          );
+          if (electronSession.current !== session) return;
+          // The person signed out, perhaps in a window that is closed now.
+          if (!tokenResponse) return;
+          processTokenResponse(tokenResponse);
+          toaster({
+            message: 'SSO Login Success',
+            severity: 'success',
+            autoHideDuration: 4,
+          });
+        } catch (err: any) {
+          if (electronSession.current !== session) return;
+          setElectronError({ error: err?.message ?? String(err), id: '0' });
+          setElectronIsAuthenticated(false);
+          toaster({
+            message: 'SSO Login Failed',
+            severity: 'error',
+            autoHideDuration: 8,
+          });
+        }
+      } else {
+        throw Error('loginElectron called in non-Electron environment');
       }
-    } else {
-      throw Error('loginElectron called in non-Electron environment');
-    }
-  }, [isElectron, processTokenResponse]);
+    },
+    [isElectron, processTokenResponse],
+  );
+
+  const login = useCallback(() => signIn(true), [signIn]);
 
   const logout = useCallback(() => {
     if (isElectron) {
+      electronSession.current = undefined;
       clearElectronAuth();
       window.userSettingsApi.logoutSSO();
     } else {
@@ -191,7 +211,7 @@ export default function Auth(props: AuthProps) {
   useEffect(() => {
     const attemptLogin = async () => {
       try {
-        await login();
+        await signIn(false);
       } catch (err) {
         toaster({
           message: 'Could not login via SSO',
@@ -201,6 +221,8 @@ export default function Auth(props: AuthProps) {
     };
 
     if (!isElectron || !ssoConfig?.ssoEnabled) return;
+    // Who signed out signs in again only by choice.
+    if (!electronSession.current) return;
 
     const needsLogin = () => {
       if (!electronToken) return true;
@@ -218,7 +240,7 @@ export default function Auth(props: AuthProps) {
     if (needsLogin()) {
       attemptLogin();
     }
-  }, [isElectron, ssoConfig, electronToken, dispatch, login]);
+  }, [isElectron, ssoConfig, electronToken, dispatch, signIn]);
 
   // Auto-refresh before token expiry (uses stored creds, no modal).
   // Only for Electron
@@ -233,11 +255,14 @@ export default function Auth(props: AuthProps) {
       if (expiresInMs <= 0) return;
 
       const refreshIn = Math.max(expiresInMs - 60_000, 0);
+      const session = electronSession.current;
       const timeout = setTimeout(async () => {
         try {
           const tokenResponse = await window.userSettingsApi.loginSSO(true);
+          if (electronSession.current !== session || !tokenResponse) return;
           processTokenResponse(tokenResponse);
         } catch (err) {
+          if (electronSession.current !== session) return;
           throw Error(`SSO Login Failed ${err}`);
         }
       }, refreshIn);
@@ -276,30 +301,19 @@ export default function Auth(props: AuthProps) {
 
 function WebAuth(props: AuthProps) {
   const { ssoConfig } = useContext(UserConfigContext);
-  const authRefreshErrorSel = useSelector(authRefreshError);
-  const authErrorSel = useSelector(authError);
-  const hasError = !!(authErrorSel.error || authRefreshErrorSel.error);
-  const ssoNotEnabled = !ssoConfig || !ssoConfig.ssoEnabled;
 
-  if (hasError || ssoNotEnabled) {
+  if (!ssoConfig?.ssoEnabled) {
     return props.children;
   }
 
   return (
-    <KeycloakUi
+    <OpenSession
       url={ssoConfig.keycloakUrl}
       realm={ssoConfig.keycloakRealm}
       clientId={ssoConfig.keycloakClientId}
-      scope={ssoConfig.keycloakScope}
-      renderError={(message) => (
-        <ModalDialog
-          dialogProps={{ open: true }}
-          message={message}
-          title="Login Error"
-        />
-      )}
+      renderNotice={(notice) => <SignInNoticeBar {...notice} />}
     >
       {props.children}
-    </KeycloakUi>
+    </OpenSession>
   );
 }

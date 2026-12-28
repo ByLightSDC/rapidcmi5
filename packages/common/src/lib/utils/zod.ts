@@ -7,6 +7,7 @@ import {
   CourseDataSchemaZod,
 } from '../types';
 import * as yaml from 'js-yaml';
+import YAML from 'yaml';
 import { migrateCourseData } from './migrations';
 
 export function formatZodError(err: ZodError): {
@@ -24,8 +25,30 @@ export function formatZodError(err: ZodError): {
 
 // Parse the course level RC5.yaml file.
 export function parseCourseDataYaml(yamlText: string) {
+  return parseCourseYaml(yamlText, (course) => course);
+}
+
+// Parse the course level RC5.yaml file for the editor. It also opens a course
+// without an id, because the first save gives an empty id a value.
+export function parseCourseDataYamlForEditor(yamlText: string) {
+  return parseCourseYaml(yamlText, fillMissingCourseId);
+}
+
+// Give a course without an id the empty one. Any other id stays as it is.
+function fillMissingCourseId<Course>(course: Course): Course {
+  if (typeof course !== 'object' || course === null) return course;
+  const { courseId } = course as { courseId?: unknown };
+  return courseId == null ? { ...course, courseId: '' } : course;
+}
+
+function parseCourseYaml(
+  yamlText: string,
+  prepare: (parsedYaml: unknown) => unknown,
+) {
   try {
-    const parsedYaml = yaml.load(yamlText, { schema: yaml.JSON_SCHEMA });
+    const parsedYaml = prepare(
+      yaml.load(yamlText, { schema: yaml.JSON_SCHEMA }),
+    );
 
     const migratedYaml = migrateCourseData(parsedYaml);
 
@@ -40,6 +63,26 @@ export function parseCourseDataYaml(yamlText: string) {
     }
     throw err;
   }
+}
+
+// Whether parseCourseDataYaml takes this text for a number when it has no quotes.
+const readsAsNumber = (text: string) =>
+  /^[-+.\w]+$/.test(text) &&
+  typeof yaml.load(text, { schema: yaml.JSON_SCHEMA }) === 'number';
+
+// Write the course level RC5.yaml file. The library that writes it takes 1_000
+// for a text and leaves out the quotes, but parseCourseDataYaml uses another
+// library, which takes it for a number and then refuses the course.
+export function stringifyCourseDataYaml(course: CourseData) {
+  const document = new YAML.Document(course);
+  YAML.visit(document, {
+    Scalar: (_key, scalar) => {
+      if (typeof scalar.value === 'string' && readsAsNumber(scalar.value)) {
+        scalar.type = 'QUOTE_DOUBLE';
+      }
+    },
+  });
+  return document.toString();
 }
 
 // Parse the lesson level config.json file.

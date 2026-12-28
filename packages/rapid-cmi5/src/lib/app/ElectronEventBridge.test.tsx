@@ -1,11 +1,21 @@
 import { render } from '@testing-library/react';
 import { AuthorError } from '../services/course/authorError';
+import { slideChangedMessage } from '../services/course/messages';
 import { ElectronEventsBridge } from './ElectronEventBridge';
 
 const mockWrite = jest.fn();
 const mockHasEditorCrashed = jest.fn();
-jest.mock('react-redux', () => ({ useSelector: () => ({}) }));
-jest.mock('../state/store/courseBuilderReducer', () => ({}));
+const mockSaveSlide = jest.fn();
+const mockEditor = { revision: 0, slide: 'one.md' };
+jest.mock('react-redux', () => ({
+  useSelector: () => ({}),
+  useStore: () => ({ getState: () => ({}) }),
+}));
+jest.mock('../state/store/courseBuilderReducer', () => ({
+  courseRevision: () => mockEditor.revision,
+  currentCourse: () => 'course',
+  openSlidePath: () => mockEditor.slide,
+}));
 jest.mock('../state/store/repoManagerReducer', () => ({ fsType: {} }));
 jest.mock('../state/session/GitContext', () => ({
   GitContext: jest.requireActual('react').createContext({}),
@@ -14,6 +24,7 @@ jest.mock('../state/course/RC5Context', () => ({
   RC5Context: jest.requireActual('react').createContext({
     saveCourseFile: () => mockWrite(),
     getMarkdownData: () => mockWrite(),
+    saveMarkdownToCurrentSlide: (text: string) => mockSaveSlide(text),
     hasEditorCrashed: () => mockHasEditorCrashed(),
   }),
 }));
@@ -23,10 +34,12 @@ jest.mock('../services/storage/gitFsInstance', () => ({
 jest.mock('../state/session/useCourseOperations', () => ({
   useCourseOperations: () => ({
     assertCourseCanBeReplaced: () => undefined,
+    loadCourse: async () => undefined,
   }),
 }));
 jest.mock('../services/course/useCourseOperationsUtils', () => ({
   createNewCourseFS: () => mockWrite(),
+  slugifyPath: (title: string) => title,
 }));
 
 const originalEvents = window.electronEvents;
@@ -114,3 +127,67 @@ it.each([
     });
   },
 );
+
+it('tells a desktop client the id that its new course got', async () => {
+  const send = jest.fn();
+  const on = jest.fn();
+  window.electronEvents = { send, on };
+  mockWrite.mockReturnValue('https://example.com/field/own');
+  render(<ElectronEventsBridge />);
+
+  await on.mock.calls.find(([name]) => name === 'course:createCourse')?.[1]({
+    requestId: 'id',
+    course: { courseTitle: 'field', courseId: 'https://example.com/field' },
+  });
+
+  expect(send).toHaveBeenCalledWith('course:createCourse:done', {
+    requestId: 'id',
+    ok: true,
+    courseId: 'https://example.com/field/own',
+  });
+});
+
+describe('an update of the slide that a desktop client has read', () => {
+  let send: jest.Mock;
+  let ask: (channel: string, markdown?: string) => Promise<void>;
+
+  beforeEach(async () => {
+    send = jest.fn();
+    const on = jest.fn();
+    window.electronEvents = { send, on };
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockSaveSlide.mockReset().mockReturnValue(true);
+    mockWrite.mockReturnValue('text');
+    render(<ElectronEventsBridge />);
+    ask = (channel, markdown) =>
+      on.mock.calls.find(([name]) => name === channel)?.[1]({
+        requestId: 'id',
+        markdown,
+      });
+    await ask('slide:readCurrent');
+  });
+
+  it.each([
+    ['its files were changed', () => (mockEditor.revision += 1)],
+    ['another slide was opened', () => (mockEditor.slide = 'two.md')],
+  ])('is refused after %s, until it is read again', async (_what, change) => {
+    change();
+    await ask('slide:updateCurrent', 'answer');
+
+    expect(send).toHaveBeenLastCalledWith('slide:updateCurrent:done', {
+      requestId: 'id',
+      ok: false,
+      error: slideChangedMessage,
+    });
+    expect(mockSaveSlide).not.toHaveBeenCalled();
+
+    await ask('slide:readCurrent');
+    await ask('slide:updateCurrent', 'answer');
+    expect(mockSaveSlide).toHaveBeenCalledWith('answer');
+  });
+
+  it('is stored while nothing has changed', async () => {
+    await ask('slide:updateCurrent', 'answer');
+    expect(mockSaveSlide).toHaveBeenCalledWith('answer');
+  });
+});

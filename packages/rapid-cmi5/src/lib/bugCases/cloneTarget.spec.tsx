@@ -25,8 +25,8 @@ const otherText = 'Text the author wrote in another tab';
 
 const request = {
   repoDirName: 'course',
-  repoRemoteUrl: 'https://example.invalid/course.git',
-  repoBranch: 'main',
+  repoRemoteUrl: 'https://example.com/course.git',
+  repoBranch: 'work',
   repoUsername: '',
   repoPassword: '',
   authorName: 'Author',
@@ -188,8 +188,7 @@ describe('cloning a project when the network fails', () => {
       slide = await readIfPresent(otherSlide);
     });
 
-    // A clone that fails after another tab created the same project deletes that project.
-    it.failing('keeps the project of the other tab', () => {
+    it('keeps the project of the other tab', () => {
       expect(slide).toBe(otherText);
     });
   });

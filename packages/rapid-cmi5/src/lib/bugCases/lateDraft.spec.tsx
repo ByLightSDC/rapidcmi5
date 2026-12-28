@@ -95,6 +95,8 @@ const removeLayoutGaps = () => {
 
 // Product warnings that every case prints and that these cases do not judge.
 const expectedErrors = [
+  // The lesson tree saves a scenario from inside its selection effect.
+  /flushSync was called from inside a lifecycle method/,
   /changing the uncontrolled value state of Autocomplete/,
   /Each child in a list should have a unique "key" prop/,
   /Cannot update a component .* while rendering a different component/,
@@ -166,7 +168,7 @@ const openCourse = async (lessonList: Lesson[]) => {
   volume = new Volume();
   const fs = editor.createNewFsInstance(false);
   fs.fs = createFsFromVolume(volume);
-  await new editor.GitOperations(fs).initGitRepo(repo);
+  await new editor.GitOperations(fs).initGitRepo(repo, 'work');
   const courseFile = [
     'courseTitle: course',
     'courseId: https://example.org/course/0b5c1f8e-4a9e-4a57-9a7e-2f1d3c4b5a69',
@@ -503,8 +505,7 @@ describe('a scenario edit that waits for its autosave', () => {
           expect(labClassId).toBeUndefined();
         });
 
-        // The edit made just before the author left the lesson is lost.
-        it.failing('keeps the edit in the slide that was left', () => {
+        it('keeps the edit in the slide that was left', () => {
           expect(introClassId).toBe('class-a');
         });
       });

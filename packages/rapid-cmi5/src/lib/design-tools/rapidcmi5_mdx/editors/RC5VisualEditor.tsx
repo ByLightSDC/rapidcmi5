@@ -98,6 +98,7 @@ import {
   updateDirtyDisplay,
   updateTeamScenario,
   courseDataCache,
+  courseHiddenMessage,
   openSlide,
   openSlideMark,
 } from '../../../state/store/courseBuilderReducer';
@@ -118,11 +119,12 @@ import { LayoutBoxDirectiveDescriptor } from './directives/layout-box/LayoutBoxD
 import { CoursePresentationProvider } from '@rapid-cmi5/ui';
 
 import { RC5Context } from '../../../state/course/RC5Context';
-import { RapidCmi5Toolbar } from '../toolbar/RapidCmi5Toolbar';
+import { RapidCmi5Toolbar, SlideFields } from '../toolbar/RapidCmi5Toolbar';
 import { ErrorBoundary } from './ErrorBoundary';
 import { linkDialogPlugin } from '../plugins/link-dialog';
 import { draggableBlockPlugin } from '../plugins/draggable-block';
 import { gutterClickPlugin } from '../plugins/gutter-click/GutterClickPlugin';
+import { slideFocusPlugin } from '../plugins/slide-focus/slideFocusPlugin';
 import { ScenarioContent } from '@rapid-cmi5/cmi5-build-common';
 
 /** Every edit of an author begins with one of these events. */
@@ -138,10 +140,13 @@ const authorEvents = [
   'drop',
 ];
 
-/** The height that is left below the app header and the editor toolbar. */
+/**
+ * The height that is left below the app header, the editor toolbar and a notice
+ * that the host shows above them.
+ */
 const useEditorHeight = () => {
   const isAppHeaderShowing = useSelector(appHeaderVisible);
-  return `calc(100vh - ${(isAppHeaderShowing ? 40 : 0) + 87}px)`;
+  return `calc(100vh - var(--host-notice-height, 0px) - ${(isAppHeaderShowing ? 40 : 0) + 87}px)`;
 };
 
 /**
@@ -151,6 +156,7 @@ const useEditorHeight = () => {
  */
 function SlideEditor() {
   const ref = React.useRef<MDXEditorMethods>(null);
+  const slideFieldsRef = useRef<SlideFields>(null);
   const dispatch = useDispatch();
   const { addEditor, removeEditor } = useContext(RC5Context);
 
@@ -527,6 +533,7 @@ function SlideEditor() {
       rc5TablePlugin(),
       thematicBreakPlugin(),
       gutterClickPlugin(),
+      slideFocusPlugin(),
       headingsPlugin({ topOffset: 112 }),
     ];
 
@@ -556,7 +563,9 @@ function SlideEditor() {
         }),
         toolbarPlugin({
           toolbarClassName: 'mdxeditor-editor-toolbar',
-          toolbarContents: () => <RapidCmi5Toolbar />,
+          toolbarContents: () => (
+            <RapidCmi5Toolbar slideFieldsRef={slideFieldsRef} />
+          ),
         }),
       );
     }
@@ -643,8 +652,11 @@ function SlideEditor() {
     // A crashed editor stays registered, so that it is not taken for no editor.
     if (ref.current || hasCrashedRef.current) {
       addEditor({
+        flushPendingFields: () => slideFieldsRef.current?.flush(),
+        hasUnsavedField: () => slideFieldsRef.current?.hasUnsaved() ?? false,
         markPendingEdit,
         cancelPendingEdit,
+        hasEdit: () => editedTextRef.current !== null,
         takeLostEdit: () => {
           const editedText = editedTextRef.current;
           editedTextRef.current = null;
@@ -937,9 +949,10 @@ function SlideEditor() {
  */
 function RC5VisualEditor() {
   const { currentCourse } = useContext(GitContext);
+  const hiddenMessage = useSelector(courseHiddenMessage);
   const editorHeight = useEditorHeight();
 
-  if (currentCourse) return <SlideEditor />;
+  if (currentCourse && !hiddenMessage) return <SlideEditor />;
   return (
     <Box
       sx={{
@@ -957,7 +970,7 @@ function RC5VisualEditor() {
           letterSpacing: '0.02em',
         }}
       >
-        Please create or open a course to begin editing
+        {hiddenMessage ?? 'Please create or open a course to begin editing'}
       </Typography>
     </Box>
   );

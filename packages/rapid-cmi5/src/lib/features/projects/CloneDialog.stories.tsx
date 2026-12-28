@@ -26,6 +26,8 @@ interface HostStory {
   progress?: CloneProgress;
   /** The answer to Cancel while the clone runs. */
   stopOutcome?: CloneOutcome;
+  /** Leaves out every optional part of the dialog outside of the host. */
+  withoutExtras?: boolean;
 }
 
 const web: DialogProps['host'] = {
@@ -80,6 +82,7 @@ function CloneStory({
   retryOutcome = { kind: 'done' },
   progress,
   stopOutcome = { kind: 'cancelled' },
+  withoutExtras = false,
 }: HostStory) {
   const [open, setOpen] = useState(true);
   const [request, setRequest] = useState('');
@@ -126,8 +129,9 @@ function CloneStory({
           });
         }}
         onRetry={async () => retryOutcome}
-        onStop={() => stopRef.current()}
-        onOpenGitAccount={() => undefined}
+        onStop={withoutExtras ? undefined : () => stopRef.current()}
+        onOpenGitAccount={withoutExtras ? undefined : () => undefined}
+        offerRememberSignIn={!withoutExtras}
         onClose={() => setOpen(false)}
       />
     </Box>
@@ -164,6 +168,16 @@ export const WithGitAccount: Story = {
 /** The commit author is needed until the first commit asks for it. */
 export const AuthorRequired: Story = {
   args: { requireCommitAuthor: true, outcomes: done },
+};
+
+/** What an app shows that keeps projects only in folders and has no extras. */
+export const WithoutExtras: Story = {
+  args: {
+    host: { kind: 'web', canPickFolder: true },
+    withoutExtras: true,
+    requireCommitAuthor: true,
+    outcomes: done,
+  },
 };
 
 /** Type a URL of git.example.com to see the saved account. */

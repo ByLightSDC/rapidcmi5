@@ -23,12 +23,9 @@ import {
 import {
   decryptCredentials,
   encryptCredentials,
-  decryptToken,
-  encryptToken,
-  logoutSSO,
+  signIn,
+  signOut,
   store,
-  loginWithRefreshOrRedirect,
-  loginSSORedirect,
 } from './app/api/userSettings/sso';
 import { signInColoursFrom } from './app/api/userSettings/loginPortal';
 import { productTokens } from '@rapid-cmi5/ui/tokens';
@@ -328,6 +325,15 @@ handleOwned('fs:isInMerge', async (_e, repoPath: string) => {
     return await getFsHandler().isInMerge(repoPath);
   } catch (error) {
     console.error('Error checking for an open merge:', error);
+    throw error;
+  }
+});
+
+handleOwned('fs:findUnresolved', async (_e, repoPath: string) => {
+  try {
+    return await getFsHandler().findUnresolved(repoPath);
+  } catch (error) {
+    console.error('Error reading the conflicts of a merge:', error);
     throw error;
   }
 });
@@ -679,16 +685,8 @@ handleOwned(
   },
 );
 
-handleOwned(
-  'fs:gitResolveRef',
-  async (_e, repoPath: string, branch: string) => {
-    try {
-      return await getFsHandler().gitResolveRef(repoPath, branch);
-    } catch (error) {
-      console.error('Error resolving ref:', error);
-      throw error;
-    }
-  },
+handleOwned('fs:gitFacts', (_e, repoPath: string) =>
+  getFsHandler().gitFacts(repoPath),
 );
 
 // File System Operations (continued)
@@ -769,38 +767,13 @@ ipcMain.handle('userSettingsApi:setSSOConfig', (_e, config: SSOConfig) => {
 // The sign-in window takes its colours from the product tokens in both appearances.
 const signInColours = signInColoursFrom(productTokens);
 
-ipcMain.handle('userSettingsApi:loginSSO', async (_e, refresh = true) => {
-  if (refresh) {
-    const enc = store.get('refreshToken');
-    const storedRefreshToken = enc ? decryptToken(enc) : null;
-    const tokens = await loginWithRefreshOrRedirect(
-      storedRefreshToken,
-      signInColours,
-    );
-    store.set('refreshToken', encryptToken(tokens.refresh_token));
-    return tokens;
-  } else {
-    const tokens = await loginSSORedirect(signInColours);
-    return tokens;
-  }
-});
+ipcMain.handle(
+  'userSettingsApi:loginSSO',
+  (_e, refresh = true, chosen = false) =>
+    signIn(refresh, signInColours, chosen === true),
+);
 
-ipcMain.handle('userSettingsApi:logoutSSO', async () => {
-  const enc = store.get('refreshToken');
-  const refreshToken = enc ? decryptToken(enc) : null;
-
-  if (refreshToken) {
-    try {
-      await logoutSSO(refreshToken);
-    } catch (err) {
-      console.error('SSO logout failed:', err);
-    }
-  }
-
-  // Clean up stored tokens regardless of whether the server logout succeeded
-  store.delete('refreshToken');
-  store.delete('ssoCredentials');
-});
+ipcMain.handle('userSettingsApi:logoutSSO', () => signOut());
 
 ipcMain.handle(
   'userSettingsApi:setGitCredentials',

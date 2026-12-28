@@ -28,6 +28,9 @@ interface HostStory {
   step?: NewProjectStep;
   /** The result of every package check, or nothing for one that never ends. */
   packageResult?: (file: File) => PackageResult;
+  requireCommitAuthor?: boolean;
+  /** Leaves out every optional part of the dialog outside of the host. */
+  withoutExtras?: boolean;
 }
 
 const web: DialogProps['host'] = {
@@ -88,6 +91,8 @@ function NewProjectStory({
   retryOutcome = { kind: 'done' },
   step,
   packageResult,
+  requireCommitAuthor,
+  withoutExtras = false,
 }: HostStory) {
   const [open, setOpen] = useState(true);
   const [result, setResult] = useState<PackageResult>();
@@ -124,7 +129,9 @@ function NewProjectStory({
         suggestedCourseId="https://course/0b7f3c1e"
         gitAccount={gitAccount}
         packageResult={result}
-        onChoosePackage={(file) => setResult(packageResult?.(file))}
+        onChoosePackage={
+          withoutExtras ? undefined : (file) => setResult(packageResult?.(file))
+        }
         onCreate={(next, onStep) => {
           setRequest(JSON.stringify(requestSummary(next), null, 2));
           if (step) onStep(step);
@@ -135,8 +142,12 @@ function NewProjectStory({
         }}
         onRetry={async () => retryOutcome}
         onOpenAsItIs={async () => ({ kind: 'done' })}
-        onStop={() => stopRef.current()}
-        onOpenGitAccount={() => setSettingsOpen(true)}
+        onStop={withoutExtras ? undefined : () => stopRef.current()}
+        onOpenGitAccount={
+          withoutExtras ? undefined : () => setSettingsOpen(true)
+        }
+        offerRememberSignIn={!withoutExtras}
+        requireCommitAuthor={requireCommitAuthor}
         onClose={() => setOpen(false)}
       />
       {/* Stands in for the settings, which open over the dialog and leave it mounted. */}
@@ -301,5 +312,15 @@ export const PackageIdUsed: Story = {
       archivedCourseId: 'https://course/archived-7',
       existingCourse: 'Network essentials',
     }),
+  },
+};
+
+/** What an app shows that keeps projects only in folders and has no extras. */
+export const WithoutExtras: Story = {
+  args: {
+    host: { kind: 'web', canPickFolder: true },
+    withoutExtras: true,
+    requireCommitAuthor: true,
+    outcome: { kind: 'done' },
   },
 };

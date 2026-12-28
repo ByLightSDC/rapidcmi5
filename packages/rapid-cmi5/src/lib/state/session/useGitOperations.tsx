@@ -5,6 +5,7 @@ import {
   gitErrorMessage,
   RemoteChangeError,
 } from '../../services/git/gitErrors';
+import type { runPull } from '../../services/course/exclusiveSave';
 import type { ModifiedFile } from '../../services/git/types';
 import {
   CreateCloneType,
@@ -17,7 +18,6 @@ import { useDispatch, useSelector } from 'react-redux';
 import {
   addRepo,
   fsType,
-  recalculateFileTree,
   removeRepo,
   RepoAccessObject,
   RepoState,
@@ -29,7 +29,6 @@ import {
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import { AppDispatch, RootState } from '../store/store';
 import { cloneFailMessage, pullFailMessage } from './constants';
-import { repoNameInUseMessage } from '../../services/course/messages';
 import {
   handleRepoDeletion,
   setRepoViewScrollTop,
@@ -37,6 +36,8 @@ import {
 import { getRepoAccess } from './GitContext';
 import { useGitOperator } from './useGitOperator';
 import { GitFS } from '../../services/storage/fileSystem';
+import { StalledWriteError } from '../../services/storage/folderStore';
+import { UnfinishedProjectError } from '../../services/storage/reserveRoot';
 import { slugifyPath } from '../../services/course/useCourseOperationsUtils';
 
 export const useGitOperations = (
@@ -48,7 +49,7 @@ export const useGitOperations = (
   const dispatch = useDispatch<AppDispatch>();
   const gitOperator = useGitOperator(fsInstance, repoAccessObject);
 
-  const { currentBranch, fileSystemType }: RepoState = useSelector(
+  const { currentBranch }: RepoState = useSelector(
     (state: RootState) => state.repoManager,
   );
 
@@ -60,12 +61,6 @@ export const useGitOperations = (
   const cloneRemoteRepo = async (req: CreateCloneType, folderKey?: string) => {
     // Redact: req carries the git password/token
     debugLog('clone repo', { ...req, repoPassword: '[redacted]' });
-    const currentRepos = await gitOperator.listRepos(fileSystemType);
-
-    if (currentRepos.includes(req.repoDirName)) {
-      throw Error(repoNameInUseMessage);
-    }
-
     try {
       const r = await gitOperator.cloneRepo(
         req.repoDirName,
@@ -83,6 +78,11 @@ export const useGitOperations = (
       dispatch(addRepo(r.repoName));
     } catch (error) {
       debugLog('Failed to add repo ', req.repoDirName);
+      if (
+        error instanceof StalledWriteError ||
+        error instanceof UnfinishedProjectError
+      )
+        throw error;
       const errorMessage = gitErrorMessage(error, cloneFailMessage);
       throw Error(errorMessage);
     }
@@ -176,7 +176,12 @@ export const useGitOperations = (
 
   const pushRepo = async (req: PushType) => {
     const r: RepoAccessObject = getRepoAccess(repoAccessObject);
-    await gitOperator.gitPush(r, req.repoUsername, req.repoPassword, req.force);
+    return gitOperator.gitPush(
+      r,
+      req.repoUsername,
+      req.repoPassword,
+      req.force,
+    );
   };
 
   const setConfig = async (r: RepoAccessObject, req: GitConfigType) => {
@@ -229,7 +234,11 @@ export const useGitOperations = (
     await gitOperator.resetBranch(r, currentBranch, commitHash);
   };
 
-  const pullRepo = async (req: PullType) => {
+  const pullRepo = async (
+    req: PullType,
+    replaceFiles: typeof runPull,
+    onFetched: (commit: string) => void,
+  ) => {
     if (!currentBranch) return;
     const r: RepoAccessObject = getRepoAccess(repoAccessObject);
     debugLog('pulling repo', r.repoName);
@@ -241,16 +250,15 @@ export const useGitOperations = (
         req.repoUsername,
         req.repoPassword,
         req.allowConflicts,
+        replaceFiles,
+        onFetched,
       );
       const failure = pullFailure(outcome, fsInstance.isElectron);
       if (failure) throw new Error(failure);
-      // Need to show the new files created or deleted from the pull
     } catch (error) {
       debugLog('Failed to pull repo', r.repoName);
       const errorMessage = gitErrorMessage(error, pullFailMessage);
       throw Error(errorMessage);
-    } finally {
-      void dispatch(recalculateFileTree(r));
     }
   };
 

@@ -1,6 +1,13 @@
 import '@testing-library/jest-dom';
 import { useState } from 'react';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createProductTheme } from '@rapid-cmi5/ui';
 import { ThemeProvider } from '@mui/material/styles';
@@ -104,13 +111,14 @@ function setup(changed: Partial<NewProjectDialogProps> = {}) {
       browserSentence: 'Kept only in this browser.',
     },
     checks,
-    suggestedCourseId: 'https://course/1',
+    suggestedCourseId: 'https://course/0b5c1f8e-4a9e-4a57-9a7e-2f1d3c4b5a69',
     onChoosePackage: jest.fn(),
     onCreate: jest.fn(async () => ({ kind: 'done' as const })),
     onRetry: jest.fn(async () => ({ kind: 'done' as const })),
     onOpenAsItIs: jest.fn(async () => ({ kind: 'done' as const })),
     onStop: jest.fn(),
     onOpenGitAccount: jest.fn(),
+    offerRememberSignIn: true,
     onClose: jest.fn(),
     ...changed,
   };
@@ -162,7 +170,7 @@ describe('New project dialog, what it asks', () => {
         place: 'folder',
         start: {
           kind: 'blank',
-          courseId: 'https://course/1',
+          courseId: 'https://course/0b5c1f8e-4a9e-4a57-9a7e-2f1d3c4b5a69',
           lessonName: 'Lesson 1',
         },
         courseName: 'My Course',
@@ -866,7 +874,7 @@ describe('New project dialog, closing', () => {
           open={open}
           host={{ kind: 'desktop' }}
           checks={checks}
-          suggestedCourseId="https://course/1"
+          suggestedCourseId="https://course/0b5c1f8e-4a9e-4a57-9a7e-2f1d3c4b5a69"
           onChoosePackage={() => undefined}
           onCreate={never}
           onRetry={never}
@@ -896,5 +904,356 @@ describe('New project dialog, closing', () => {
     if (container) await user.click(container);
     expect(container).toBeInTheDocument();
     expect(props.onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('New project dialog, what a host can leave out', () => {
+  const onlyFolders = { kind: 'web' as const, canPickFolder: true };
+  const browserChoice = () =>
+    screen.queryByRole('radio', { name: /In this browser only/ });
+  const folderSentence =
+    'You choose the folder after you press Create. The browser asks for permission again in a new session.';
+
+  it('offers browser storage when the host says what it means', () => {
+    setup();
+    expect(browserChoice()).toHaveAccessibleName(/Kept only in this browser/);
+  });
+
+  it('names the folder in one sentence without browser storage', async () => {
+    const { props, user } = setup({ host: onlyFolders });
+    expect(screen.queryByRole('radio', { name: /folder/ })).toBeNull();
+    expect(browserChoice()).toBeNull();
+    expect(screen.getByText(folderSentence)).toBeVisible();
+    await fill(user, nameField(), 'My Course');
+    await user.click(button('Create'));
+    expect(jest.mocked(props.onCreate).mock.calls[0][0].place).toBe('folder');
+  });
+
+  it('cannot create without a folder picker and browser storage', async () => {
+    const { props, user } = setup({
+      host: { kind: 'web', canPickFolder: false },
+    });
+    expect(
+      screen.getByText(/This browser cannot save to a folder/),
+    ).toBeVisible();
+    expect(button('Create')).toBeDisabled();
+    await fill(user, nameField(), 'My Course');
+    await user.keyboard('{Enter}');
+    expect(props.onCreate).not.toHaveBeenCalled();
+  });
+
+  it('shows a failure of a place that is only a sentence as a message', async () => {
+    const { user } = setup({
+      host: onlyFolders,
+      onCreate: jest.fn(async () => ({
+        kind: 'failed' as const,
+        field: 'place' as const,
+        message: 'The folder could not be written.',
+      })),
+    });
+    await fill(user, nameField(), 'My Course');
+    await user.click(button('Create'));
+    expect(await failureAlert()).toHaveTextContent(
+      'The folder could not be written.',
+    );
+  });
+
+  it('offers a course package when the host can check one', async () => {
+    const { user } = setup();
+    await user.click(advanced());
+    expect(
+      screen.getByRole('radiogroup', { name: 'Start from' }),
+    ).toBeVisible();
+  });
+
+  it('starts blank when the host cannot check a package', async () => {
+    const { props, user } = setup({ onChoosePackage: undefined });
+    await user.click(advanced());
+    expect(screen.queryByRole('radiogroup', { name: 'Start from' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Course package' })).toBeNull();
+    await fill(user, nameField(), 'My Course');
+    await user.click(button('Create'));
+    expect(jest.mocked(props.onCreate).mock.calls[0][0].start.kind).toBe(
+      'blank',
+    );
+  });
+
+  it.each([
+    ['offers', jest.fn(), 1],
+    ['has no', undefined, 0],
+  ])(
+    '%s Cancel while it runs, as the host can stop or not',
+    async (_name, onStop, shown) => {
+      const held = heldCall();
+      const { user } = setup({ onStop, onCreate: held.call });
+      await fill(user, nameField(), 'My Course');
+      await user.click(button('Create'));
+      expect(screen.queryAllByRole('button', { name: 'Cancel' })).toHaveLength(
+        shown,
+      );
+      await held.answer({ kind: 'failed', message: 'The disk is full.' });
+      expect(button('Cancel')).toBeEnabled();
+    },
+  );
+
+  it.each([
+    ['offers', jest.fn(), 1],
+    ['has no', undefined, 0],
+  ])(
+    '%s way to the Git account settings, as the host has them or not',
+    async (_name, onOpenGitAccount, shown) => {
+      const { user } = setup({ onOpenGitAccount });
+      await user.click(advanced());
+      expect(
+        screen.queryAllByRole('button', { name: 'Open Git account settings' }),
+      ).toHaveLength(shown);
+    },
+  );
+
+  it('asks for a sign-in when the host can keep one', async () => {
+    const { user } = setup();
+    await user.click(advanced());
+    expect(field(/User name/)).toBeVisible();
+    expect(accessField()).toBeVisible();
+    expect(remember('Remember for this server')).toBeInTheDocument();
+  });
+
+  it('asks for no sign-in when the host cannot keep one', async () => {
+    const { props, user } = setup({ offerRememberSignIn: undefined });
+    await user.click(advanced());
+    expect(screen.queryByRole('textbox', { name: /User name/ })).toBeNull();
+    expect(screen.queryByLabelText(/Personal access token/)).toBeNull();
+    expect(
+      screen.queryByRole('checkbox', { name: 'Remember for this server' }),
+    ).toBeNull();
+    await fill(user, nameField(), 'My Course');
+    await fill(user, field(/Remote URL/), 'https://example.com/course.git');
+    await user.click(button('Create'));
+    expect(jest.mocked(props.onCreate).mock.calls[0][0].remote).toEqual({
+      url: 'https://example.com/course.git',
+      signIn: undefined,
+    });
+  });
+
+  it('shows a failure of a sign-in it did not ask for as a message', async () => {
+    const { user } = setup({
+      offerRememberSignIn: undefined,
+      onCreate: jest.fn(async () => ({
+        kind: 'failed' as const,
+        field: 'remotePassword' as const,
+        message: 'The sign-in could not be kept.',
+      })),
+    });
+    await fill(user, nameField(), 'My Course');
+    await user.click(button('Create'));
+    expect(await failureAlert()).toHaveTextContent(
+      'The sign-in could not be kept.',
+    );
+  });
+
+  it('requires a commit author while the host asks for one', async () => {
+    const { props, user } = setup({ requireCommitAuthor: true });
+    await fill(user, nameField(), 'My Course');
+    await user.click(button('Create'));
+    expect(advanced()).toHaveAttribute('aria-expanded', 'true');
+    expect(field(/Author name/)).toBeRequired();
+    expect(field(/Author name/)).toHaveAccessibleDescription(
+      'Enter your name.',
+    );
+    expect(field(/Author email/)).toHaveAccessibleDescription(
+      'Enter your email.',
+    );
+    await waitFor(() => expect(field(/Author name/)).toHaveFocus());
+    expect(
+      screen.getByText('Git keeps a name and an email with every commit.'),
+    ).toBeVisible();
+    await fill(user, field(/Author name/), 'Ann');
+    await fill(user, field(/Author email/), 'ann');
+    await user.click(button('Create'));
+    expect(field(/Author email/)).toHaveAccessibleDescription(
+      'Enter an email address such as name@example.com.',
+    );
+    expect(props.onCreate).not.toHaveBeenCalled();
+    await fill(user, field(/Author email/), '@example.com');
+    await user.click(button('Create'));
+    expect(jest.mocked(props.onCreate).mock.calls[0][0].author).toEqual({
+      name: 'Ann',
+      email: 'ann@example.com',
+      remember: false,
+    });
+  });
+
+  it('keeps the commit author optional while the host does not ask', async () => {
+    const { props, user } = setup();
+    await user.click(advanced());
+    expect(field(/Author name/)).not.toBeRequired();
+    expect(field(/Author email/)).not.toBeRequired();
+    await fill(user, nameField(), 'My Course');
+    await user.click(button('Create'));
+    expect(jest.mocked(props.onCreate).mock.calls[0][0].author).toBeUndefined();
+  });
+});
+
+describe('New project dialog, what a host takes away while it is open', () => {
+  const zip = new File(['zip'], 'course.zip');
+  const remoteUrl = 'https://example.com/course.git';
+  const ready = {
+    file: zip,
+    kind: 'ready' as const,
+    archivedCourseId: 'https://old/7',
+    existingCourse: 'Networks',
+  };
+  const question = () =>
+    screen.queryByRole('dialog', { name: 'This course ID is already used' });
+
+  async function enterRemote(user: ReturnType<typeof setupUser>) {
+    await fill(user, nameField(), 'My Course');
+    await user.click(advanced());
+    await fill(user, field(/Remote URL/), remoteUrl);
+  }
+
+  async function choosePackage(view: ReturnType<typeof setup>) {
+    await view.user.click(screen.getByRole('radio', { name: /package/ }));
+    await view.user.upload(fileInput(), zip);
+  }
+
+  it('sends no sign-in once the host cannot keep one', async () => {
+    const { props, user, update } = setup();
+    await enterRemote(user);
+    await fill(user, field(/User name/), 'ann');
+    await fill(user, accessField(), 'zz-marker');
+    await user.click(remember('Remember for this server'));
+    update({ offerRememberSignIn: undefined });
+    await user.click(button('Create'));
+    expect(jest.mocked(props.onCreate).mock.calls[0][0].remote).toEqual({
+      url: remoteUrl,
+      signIn: undefined,
+    });
+  });
+
+  it('is not blocked by half a sign-in that it no longer shows', async () => {
+    const { props, user, update } = setup();
+    await enterRemote(user);
+    await fill(user, field(/User name/), 'ann');
+    update({ offerRememberSignIn: undefined });
+    await user.click(button('Create'));
+    expect(props.onCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts with an empty sign-in when the host offers it again', async () => {
+    const { user, update } = setup();
+    await enterRemote(user);
+    await fill(user, field(/User name/), 'ann');
+    await fill(user, accessField(), 'zz-marker');
+    await user.click(remember('Remember for this server'));
+    update({ offerRememberSignIn: undefined });
+    update({ offerRememberSignIn: true });
+    expect(field(/User name/)).toHaveValue('');
+    expect(accessField()).toHaveValue('');
+    expect(remember('Remember for this server')).not.toBeChecked();
+  });
+
+  it('creates a blank course once the host cannot check a package', async () => {
+    const view = setup();
+    const { props, user, update } = view;
+    await fill(user, nameField(), 'My Course');
+    await user.click(advanced());
+    await user.clear(field(/First lesson/));
+    await choosePackage(view);
+    update({ onChoosePackage: undefined });
+    // The blank fields show again, so they are checked again.
+    await user.click(button('Create'));
+    expect(field(/First lesson/)).toHaveAccessibleDescription(
+      'Enter a lesson name.',
+    );
+    await fill(user, field(/First lesson/), 'Start');
+    await user.click(button('Create'));
+    expect(jest.mocked(props.onCreate).mock.calls[0][0].start).toEqual({
+      kind: 'blank',
+      courseId: 'https://course/0b5c1f8e-4a9e-4a57-9a7e-2f1d3c4b5a69',
+      lessonName: 'Start',
+    });
+  });
+
+  it('drops the package and its question, also when support returns', async () => {
+    const view = setup();
+    const { props, user, update } = view;
+    await fill(user, nameField(), 'My Course');
+    await user.click(advanced());
+    await choosePackage(view);
+    update({ packageResult: ready });
+    await user.click(button('Create'));
+    expect(question()).toBeInTheDocument();
+    update({ packageResult: ready, onChoosePackage: undefined });
+    expect(question()).not.toBeInTheDocument();
+    update({ packageResult: ready, onChoosePackage: jest.fn() });
+    expect(question()).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Blank course' })).toBeChecked();
+    await user.click(screen.getByRole('radio', { name: /package/ }));
+    expect(button('Choose a file')).toBeInTheDocument();
+    expect(screen.queryByText(/Course ID in the package/)).toBeNull();
+    await user.click(button('Create'));
+    expect(props.onCreate).not.toHaveBeenCalled();
+  });
+
+  const bothPlaces = {
+    kind: 'web' as const,
+    canPickFolder: true,
+    browserSentence: 'Kept only in this browser.',
+  };
+  const inBrowser = () =>
+    screen.getByRole('radio', { name: /In this browser only/ });
+  const inFolder = () =>
+    screen.getByRole('radio', { name: /In a folder on this computer/ });
+
+  it('creates in a folder once browser storage is gone', async () => {
+    const { props, user, update } = setup();
+    await fill(user, nameField(), 'My Course');
+    await user.click(inBrowser());
+    update({ host: { kind: 'web', canPickFolder: true } });
+    await user.click(button('Create'));
+    expect(jest.mocked(props.onCreate).mock.calls[0][0].place).toBe('folder');
+  });
+
+  it('keeps the folder chosen when browser storage returns', async () => {
+    const { user, update } = setup();
+    await user.click(inBrowser());
+    update({ host: { kind: 'web', canPickFolder: true } });
+    update({ host: bothPlaces });
+    expect(inFolder()).toBeChecked();
+    expect(inBrowser()).not.toBeChecked();
+  });
+
+  it('sends nothing while there is no place, and uses the one that returns', async () => {
+    const onlyBrowser = { ...bothPlaces, canPickFolder: false };
+    const { props, user, update } = setup({ host: onlyBrowser });
+    await fill(user, nameField(), 'My Course');
+    update({ host: { kind: 'web', canPickFolder: false } });
+    expect(button('Create')).toBeDisabled();
+    // A form can be submitted without its button.
+    fireEvent.submit(nameField());
+    expect(props.onCreate).not.toHaveBeenCalled();
+    update({ host: onlyBrowser });
+    expect(inBrowser()).toBeChecked();
+    await user.click(button('Create'));
+    expect(jest.mocked(props.onCreate).mock.calls[0][0].place).toBe('browser');
+  });
+
+  it('drops the course ID question once there is no place', async () => {
+    const view = setup({ host: { ...bothPlaces, canPickFolder: false } });
+    const { props, user, update } = view;
+    await fill(user, nameField(), 'My Course');
+    await user.click(advanced());
+    await choosePackage(view);
+    update({ packageResult: ready });
+    await user.click(button('Create'));
+    const answer = button('Use a new course ID');
+    update({
+      packageResult: ready,
+      host: { kind: 'web', canPickFolder: false },
+    });
+    fireEvent.click(answer);
+    expect(props.onCreate).not.toHaveBeenCalled();
+    expect(question()).not.toBeInTheDocument();
   });
 });

@@ -75,3 +75,27 @@ it('detects a same-size rewrite in the millisecond the file was staged', async (
     [filepath, 0, 2, 3],
   ]);
 });
+
+it('finds no change in a link that was written in the millisecond it was staged', async () => {
+  const link = 'link.md';
+  await fs.promises.symlink(filepath, `${dir}/${link}`);
+  // The link always looks just written, so Git compares its text each time.
+  const lstat = new Proxy(fs.promises.lstat, {
+    async apply(_target, _context, [file]) {
+      const stats = await fs.promises.lstat(file);
+      if (file === `${dir}/${link}`) stats.mtimeMs = stats.ctimeMs = Date.now();
+      return stats;
+    },
+  });
+  const promises = { ...fs.promises, lstat };
+  const readlink = jest.spyOn(promises, 'readlink');
+  const browserFs = wrapBrowserGitFs({ ...fs, promises });
+  const repo = { fs: browserFs, dir, gitdir, cache: {} };
+  await git.add({ ...repo, filepath: link });
+  readlink.mockClear();
+
+  expect(await git.statusMatrix({ ...repo, filepaths: [link] })).toEqual([
+    [link, 0, 2, 2],
+  ]);
+  expect(readlink).toHaveBeenCalled();
+});

@@ -14,9 +14,16 @@ import {
   RC5_VERSION,
   ScenarioContent,
   SlideType,
-  parseCourseDataYaml,
+  parseCourseDataYamlForEditor,
+  stringifyCourseDataYaml,
 } from '@rapid-cmi5/cmi5-build-common';
-import { courseNameInUseMessage, outsideCourseMessage } from './messages';
+import {
+  courseNameInUseMessage,
+  courseTitleMissingMessage,
+  nameInProjectMessage,
+  outsideCourseMessage,
+  projectNotListedMessage,
+} from './messages';
 import {
   GitFS,
   MAX_FS_SLUG_LENGTH,
@@ -55,6 +62,7 @@ import JSZip from 'jszip';
 import { errorMessage } from '../git/gitErrors';
 import { getRepoPath, GitOperations } from '../git/gitOperations';
 import slug from 'slug';
+import { newCourseId, withUuid } from '../../shared/courseId';
 
 export interface FsContextOptions {
   r: RepoAccessObject;
@@ -150,11 +158,13 @@ const readCourseOrigin = async ({
  *
  * Call this with the lock of a save, and only around the work that writes to
  * the folder. Otherwise a course that gets this name in the meantime is removed.
+ * A caller that has just seen that the folder is not there says so with isFree.
  */
 const removeNewFolderOnError = async <T>(
   { r, fsInstance }: FsContextOptions,
   folder: string,
   create: (fsInstance: GitFS) => Promise<T>,
+  isFree = false,
 ): Promise<T> => {
   const repoPath = getRepoPath(r);
   if (fsInstance.savesTogether(repoPath)) {
@@ -166,7 +176,7 @@ const removeNewFolderOnError = async <T>(
   const exists = () =>
     // A folder that cannot be checked could hold the work of the author.
     statIfExists(fsInstance.fs, fullPath).then(Boolean, () => true);
-  const isNew = isInside(repoPath, fullPath) && !(await exists());
+  const isNew = isInside(repoPath, fullPath) && (isFree || !(await exists()));
 
   try {
     return await create(fsInstance);
@@ -379,15 +389,21 @@ const writeCourse = async ({
 };
 
 /**
- * Returns a list of all courses present in a repo
+ * Returns a list of all courses present in a repo. It keeps a course of which
+ * the file cannot be read, because that can be repaired.
  *
  * @param repoName - The name of the directory where the repo exists.
  *
  */
-export const findAllCourses = async ({
-  r,
-  fsInstance,
-}: FsContextOptions): Promise<Course[]> => {
+export const findAllCourses = async (
+  options: FsContextOptions,
+): Promise<Course[]> =>
+  (await readCourseFiles(options)).map(({ basePath, rc5Meta }) =>
+    rc5Meta ? { basePath } : { basePath, isUnreadable: true },
+  );
+
+/** Reads every course file of a project. One that cannot be read has no data. */
+const readCourseFiles = async ({ r, fsInstance }: FsContextOptions) => {
   const repoPath = getRepoPath(r);
 
   const folderStructure = await fsInstance.getFolderStructure(repoPath, '');
@@ -395,18 +411,12 @@ export const findAllCourses = async ({
 
   const rc5Nodes = flatFolder.filter((n) => n.name === RC5_FILENAME);
 
-  const courses = await Promise.all(
-    rc5Nodes.map(async (node) => {
-      const rc5Meta = await readRC5Meta(r, fsInstance, node.id);
-      if (!rc5Meta) return null;
-
-      return {
-        basePath: dirname(normalize(node.id)),
-      } as Course;
-    }),
+  return Promise.all(
+    rc5Nodes.map(async (node) => ({
+      basePath: dirname(normalize(node.id)),
+      rc5Meta: await readRC5Meta(r, fsInstance, node.id),
+    })),
   );
-
-  return courses.filter((c): c is Course => c !== null);
 };
 
 /**
@@ -426,7 +436,7 @@ export const readRC5Meta = async (
     const navContent = await fsInstance.getFileContent(r, join(metaPath));
     if (!navContent?.content) throw new Error('No content in metadata');
 
-    const courseData = parseCourseDataYaml(navContent.content);
+    const courseData = parseCourseDataYamlForEditor(navContent.content);
     return courseData;
   } catch (err) {
     rethrowStall(err);
@@ -1205,7 +1215,7 @@ const writeCourseFiles = async (
     await write(
       r,
       metaPath,
-      YAML.stringify(stripSlideContent(editableCourseData)),
+      stringifyCourseDataYaml(stripSlideContent(editableCourseData)),
     );
     if (run.leftover) throw run.leftover;
 
@@ -1276,24 +1286,75 @@ interface CreateNewCourseFSOptions extends FsContextOptions {
   course: CourseData;
 }
 
-/** Creates a course for a desktop client, with the same lock as the editor. */
+/**
+ * Some disks hold one entry for names that differ in case or in Unicode form.
+ * Upper case also makes some other letters equal, such as "ß" and "ss", so a
+ * name can be refused that the disk would keep apart.
+ */
+const foldName = (name: string) => name.normalize().toUpperCase().normalize();
+
+/**
+ * Fails when the project shows an entry of that name, also one without a
+ * course, and when the project or the place of the folder cannot be read.
+ * This does not reserve the name. Another program can still take it afterwards.
+ */
+const assertNameIsFree = async (
+  { r, fsInstance }: FsContextOptions,
+  name: string,
+) => {
+  const repoPath = getRepoPath(r);
+  const refuseUnread = (error: unknown) => {
+    debugLogError(`Could not read the project, ${error}`);
+    throw new AuthorError(projectNotListedMessage);
+  };
+  const entries = await fsInstance.fs.promises
+    .readdir(repoPath)
+    .catch(refuseUnread);
+  const taken = entries
+    .map(String)
+    .find((entry) => foldName(entry) === foldName(name));
+  if (taken) throw new AuthorError(nameInProjectMessage(taken));
+
+  const place = join(repoPath, name);
+  if (await statIfExists(fsInstance.fs, place).catch(refuseUnread)) {
+    throw new AuthorError(nameInProjectMessage(name));
+  }
+};
+
+/**
+ * Creates a course for a desktop client, with the same lock as the editor.
+ * The client cannot ask the author, so a name that is seen to be in use is
+ * refused. On a disk, a folder that another program makes after that check can
+ * still be written to, and is removed when the creation fails.
+ * @returns The id that the course got, which can differ from the given one.
+ */
 export const createNewCourseFS = async (options: CreateNewCourseFSOptions) =>
   runExclusiveSave(async () => {
-    return removeNewFolderOnError(
-      options,
-      slugifyPath(options.course.courseTitle),
-      async (fsInstance) =>
-        writeNewCourse(
-          { ...options, fsInstance },
-          await readCourseOrigin({ r: options.r, fsInstance }),
-        ),
-    );
+    const { course, r } = options;
+    const folder = slugifyPath(course.courseTitle);
+    // Without a name the files would go to the top of the project.
+    if (!folder) throw new AuthorError(courseTitleMissingMessage);
+    return options.fsInstance.inOneSave(getRepoPath(r), async (fsInstance) => {
+      await assertNameIsFree({ r, fsInstance }, folder);
+      return removeNewFolderOnError(
+        { r, fsInstance },
+        folder,
+        async (files) =>
+          writeNewCourse(
+            { course, r, fsInstance: files },
+            await readCourseOrigin({ r, fsInstance: files }),
+          ),
+        // A second look could fail, and a failed creation would then leave a
+        // folder that blocks the next try.
+        true,
+      );
+    });
   });
 
 const writeNewCourse = async (
   { course, r, fsInstance }: CreateNewCourseFSOptions,
   origin: CourseOrigin,
-) => {
+): Promise<string> => {
   const repoPath = getRepoPath(r);
   const courseSlug = slugifyPath(course.courseTitle);
 
@@ -1322,6 +1383,15 @@ const writeNewCourse = async (
     }
   }
 
+  // A client can move a published course here, which has to keep its id. It can
+  // also pass the id of a course that stays, and then this one gets its own.
+  const courseFiles = await readCourseFiles({ r, fsInstance });
+  const isIdInUse = courseFiles.some(
+    ({ rc5Meta }) => rc5Meta?.courseId === course.courseId,
+  );
+  course.courseId = isIdInUse
+    ? newCourseId(course.courseId)
+    : withUuid(course.courseId);
   course.rc5Version = RC5_VERSION;
   Object.assign(course, origin);
   course.buildTime = new Date().toISOString();
@@ -1330,8 +1400,9 @@ const writeNewCourse = async (
   await fsInstance.createFile(
     r,
     `${courseSlug}/${RC5_FILENAME}`,
-    YAML.stringify(stripSlideContent(course)),
+    stringifyCourseDataYaml(stripSlideContent(course)),
   );
+  return course.courseId;
 };
 
 export interface RenameCourseInFsOptions extends FsContextOptions {
@@ -1383,7 +1454,7 @@ export const renameCourseInFs = async ({
     await fsInstance.updateFile(
       r,
       `${oldCoursePath}/${RC5_FILENAME}`,
-      YAML.stringify(stripSlideContent(courseData)),
+      stringifyCourseDataYaml(stripSlideContent(courseData)),
     );
 
     return {
@@ -1392,7 +1463,7 @@ export const renameCourseInFs = async ({
     };
   }
 
-  const oldCourseText = YAML.stringify(stripSlideContent(courseData));
+  const oldCourseText = stringifyCourseDataYaml(stripSlideContent(courseData));
 
   // Update the course title in metadata
   courseData.courseTitle = newCourseTitle;
@@ -1423,7 +1494,7 @@ export const renameCourseInFs = async ({
   if (isInUse) throw new AuthorError(courseNameInUseMessage);
 
   const move = { from: oldCoursePath, to: cleanedCourseName };
-  const courseText = YAML.stringify(stripSlideContent(courseData));
+  const courseText = stringifyCourseDataYaml(stripSlideContent(courseData));
   let leftover: Leftover | undefined;
   try {
     // The RC5.yaml gets its new paths and title as a part of the move.

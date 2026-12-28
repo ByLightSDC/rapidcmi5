@@ -19,8 +19,10 @@ import {
 } from '../../../../state/session/GitContext';
 import { createNewFsInstance } from '../../../../services/storage/gitFsInstance';
 import { fsType } from '../../../../services/storage/repository';
+import { SavedCourseHiddenError } from '../../../../services/course/authorError';
 import { RC5Context } from '../../../../state/course/RC5Context';
 import { saveCourseFileModalId } from '../../../../state/dialogs/constants';
+import { MessageType } from '../../../../state/dialogs/CourseBuilderTypes';
 import { getFsInstance } from '../../../../services/storage/gitFsInstance';
 import { SaveCourseForm } from './SaveCourseForm';
 
@@ -42,9 +44,14 @@ const renderForm = (
   store: ComponentProps<typeof Provider>['store'],
   discardLessonChanges: () => Promise<void>,
   actions: {
+    currentGitConfig?: { remoteRepoUrl: string };
+    isRepoConnectedToRemote?: boolean;
+    handleCommit?: jest.Mock;
+    handlePushRepo?: jest.Mock;
     handleStageAll?: jest.Mock;
     saveCourseFile?: jest.Mock;
     getUnsavedPartMessage?: () => string | undefined;
+    hasUnsavedField?: () => boolean;
   } = {},
   GitProvider = ({ children }: ComponentProps<typeof GitContextProvider>) => (
     <GitContext.Provider
@@ -53,6 +60,8 @@ const renderForm = (
       {children}
     </GitContext.Provider>
   ),
+  notify?: MessageType,
+  options: { shouldAutoCommit?: boolean; shouldAutoPush?: boolean } = {},
 ) => {
   const handleCloseModal = jest.fn();
   const handleModalAction = jest.fn();
@@ -72,8 +81,12 @@ const renderForm = (
             }
           >
             <SaveCourseForm
-              defaultData={{ commit: { commitMessage: 'message' } } as never}
-              modalObj={{ type: saveCourseFileModalId } as never}
+              defaultData={
+                { commit: { commitMessage: 'message' }, ...options } as never
+              }
+              modalObj={
+                { type: saveCourseFileModalId, meta: { notify } } as never
+              }
               handleCloseModal={handleCloseModal}
               handleModalAction={handleModalAction}
             />
@@ -108,6 +121,24 @@ it('discards the changes when the files match the last save', async () => {
   expect(discard).toHaveBeenCalled();
   expect(handleModalAction).toHaveBeenCalled();
   expect(store.getState().courseBuilder.dirtyDisplay).toBe(0);
+});
+
+it('asks before it closes a course that cannot be shown', async () => {
+  const discard = jest
+    .fn()
+    .mockRejectedValueOnce(new SavedCourseHiddenError('Discard again.'))
+    .mockResolvedValue(undefined);
+  const { handleModalAction } = renderForm(createStore(), discard);
+
+  await act(async () => fireEvent.click(discardButton()));
+  expect(discard).toHaveBeenLastCalledWith(false);
+  expect(screen.getByText('Discard again.')).toBeTruthy();
+  expect(handleModalAction).not.toHaveBeenCalled();
+
+  await act(async () => fireEvent.click(discardButton()));
+  expect(discard).toHaveBeenLastCalledWith(true);
+  expect(screen.queryByText('Discard again.')).toBeNull();
+  expect(handleModalAction).toHaveBeenCalled();
 });
 
 it('does not offer Discard after a save that stopped part way', () => {
@@ -252,6 +283,150 @@ it('names the slide that the save left as it was', async () => {
     severity: 'success',
   });
 });
+
+it.each([
+  [MessageType.navigate, true],
+  [MessageType.changeCourse, true],
+  [MessageType.createCourse, true],
+  [MessageType.downloadCourseZip, false],
+  [MessageType.testInPlayer, false],
+  [MessageType.remountLesson, false],
+])(
+  'before %s with an unsaved field, asks to stay on the slide: %s',
+  async (notify, shouldStay) => {
+    const { handleModalAction } = renderForm(
+      createStore(),
+      jest.fn(),
+      {
+        handleStageAll: jest.fn().mockResolvedValue(undefined),
+        saveCourseFile: jest.fn().mockResolvedValue([]),
+        hasUnsavedField: () => true,
+      },
+      undefined,
+      notify,
+    );
+
+    await save();
+    expect(handleModalAction).toHaveBeenCalledWith(
+      saveCourseFileModalId,
+      2,
+      expect.anything(),
+      shouldStay,
+    );
+    expect(mockToast).toHaveBeenLastCalledWith(
+      shouldStay
+        ? {
+            message: expect.stringMatching(
+              /^Files Saved.*\. A field on the slide has a change that is not saved\.$/,
+            ),
+            severity: 'warning',
+          }
+        : {
+            message: expect.stringMatching(/^Files Saved[^.]*$/),
+            severity: 'success',
+          },
+    );
+  },
+);
+
+it.each([
+  [true, true, 'Files Saved, Committed & Pushed to Remote'],
+  [true, false, 'Files Saved & Committed Locally'],
+  [
+    false,
+    true,
+    'Files Saved Locally. Only earlier commits were pushed. These edits are not committed',
+  ],
+])(
+  'names the steps and the unsaved field in one notice (commit %s, push %s)',
+  async (shouldAutoCommit, shouldAutoPush, steps) => {
+    mockToast.mockClear();
+    const handleCommit = jest.fn().mockResolvedValue(undefined);
+    const handlePushRepo = jest.fn().mockResolvedValue(undefined);
+    const { handleModalAction } = renderForm(
+      createStore(),
+      jest.fn(),
+      {
+        currentGitConfig: { remoteRepoUrl: 'https://example.com/course.git' },
+        isRepoConnectedToRemote: true,
+        handleCommit,
+        handlePushRepo,
+        handleStageAll: jest.fn().mockResolvedValue(undefined),
+        saveCourseFile: jest.fn().mockResolvedValue([]),
+        hasUnsavedField: () => true,
+      },
+      undefined,
+      MessageType.navigate,
+      { shouldAutoCommit, shouldAutoPush },
+    );
+
+    await save();
+
+    expect(handleCommit).toHaveBeenCalledTimes(Number(shouldAutoCommit));
+    expect(handlePushRepo).toHaveBeenCalledTimes(Number(shouldAutoPush));
+    expect(mockToast.mock.calls).toEqual([
+      [
+        {
+          message: `${steps}. A field on the slide has a change that is not saved.`,
+          severity: 'warning',
+        },
+      ],
+    ]);
+    expect(handleModalAction).toHaveBeenCalledWith(
+      saveCourseFileModalId,
+      2,
+      expect.anything(),
+      true,
+    );
+  },
+);
+
+it.each([
+  ['the commit', true, false, true],
+  ['the commit and the push', true, true, true],
+  ['only the commit before a push', true, false, false],
+])(
+  'tells once that the Git status was not read after %s',
+  async (_name, isUnreadAfterCommit, isUnreadAfterPush, isWarning) => {
+    mockToast.mockClear();
+    const step = (isUnread: boolean) =>
+      jest.fn(async (_request: unknown, onStatusUnread?: () => void) => {
+        if (isUnread) onStatusUnread?.();
+      });
+    const shouldAutoPush = isUnreadAfterPush || !isWarning;
+    renderForm(
+      createStore(),
+      jest.fn(),
+      {
+        currentGitConfig: { remoteRepoUrl: 'https://example.com/course.git' },
+        isRepoConnectedToRemote: true,
+        handleCommit: step(isUnreadAfterCommit),
+        handlePushRepo: step(isUnreadAfterPush),
+        handleStageAll: jest.fn().mockResolvedValue(undefined),
+        saveCourseFile: jest.fn().mockResolvedValue([]),
+      },
+      undefined,
+      undefined,
+      { shouldAutoCommit: true, shouldAutoPush },
+    );
+
+    await save();
+
+    const steps = shouldAutoPush
+      ? 'Files Saved, Committed & Pushed to Remote'
+      : 'Files Saved & Committed Locally';
+    expect(mockToast.mock.calls).toEqual([
+      [
+        isWarning
+          ? {
+              message: `${steps}. Couldn't check the Git status. Read Status Again in Source Control.`,
+              severity: 'warning',
+            }
+          : { message: steps, severity: 'success' },
+      ],
+    ]);
+  },
+);
 
 it('shows why the changes could not be discarded and keeps them', async () => {
   const store = createStore();

@@ -83,8 +83,7 @@ export const fsApi = {
     invokeOwned('fs:gitStash', path, op),
   gitResetIndex: (path: string, relFilePath: string) =>
     invokeOwned('fs:gitResetIndex', path, relFilePath),
-  gitResolveRef: (path: string, branch: string) =>
-    invokeOwned('fs:gitResolveRef', path, branch),
+  gitFacts: (path: string) => invokeOwned('fs:gitFacts', path),
   getCurrentBranch: (path: string) => invokeOwned('fs:getCurrentBranch', path),
   getGitConfig: (path: string, configPath: string) =>
     invokeOwned('fs:getGitConfig', path, configPath),
@@ -149,6 +148,7 @@ export const fsApi = {
     attemptMerge: boolean,
   ) => invokeOwned('fs:applyIncoming', dir, incoming, branch, attemptMerge),
   isInMerge: (dir: string) => invokeOwned('fs:isInMerge', dir),
+  findUnresolved: (dir: string) => invokeOwned('fs:findUnresolved', dir),
   completeMerge: (
     dir: string,
     branch: string,
@@ -182,8 +182,8 @@ export const userSettingsApi = {
     ipcRenderer.invoke('userSettingsApi:setGitUserConfig', data),
   getGitUserConfig: () =>
     ipcRenderer.invoke('userSettingsApi:getGitUserConfig'),
-  loginSSO: (refresh?: boolean) =>
-    ipcRenderer.invoke('userSettingsApi:loginSSO', refresh),
+  loginSSO: (refresh?: boolean, chosen?: boolean) =>
+    ipcRenderer.invoke('userSettingsApi:loginSSO', refresh, chosen),
   logoutSSO: () => ipcRenderer.invoke('userSettingsApi:logoutSSO'),
   getGitCredentials: () =>
     ipcRenderer.invoke('userSettingsApi:getGitCredentials'),

@@ -217,23 +217,42 @@ describe('opening two courses', () => {
   });
 });
 
+// Startup builds the file tree after it has put the course in the editor.
+function pauseStartup() {
+  let release: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const { promises } = disk;
+  const list = promises.readdir.bind(promises) as (
+    ...args: unknown[]
+  ) => Promise<never>;
+  let held = false;
+  jest.spyOn(promises, 'readdir').mockImplementation(async (...args) => {
+    if (!held && text() === 'Welcome to alpha') {
+      held = true;
+      await gate;
+    }
+    return list(...args);
+  });
+  return { isHeld: () => held, resume: () => release() };
+}
+
 async function duringStartup(work?: () => Promise<void>) {
-  const startup = pauseSlide('alpha', 2);
+  const startup = pauseStartup();
+  // A second read of the course would end only after the work.
+  const secondRead = pauseSlide('alpha', 2);
   mount();
   try {
-    // These cases need a second read before startup finishes building the tree.
-    await waitFor(() => {
-      const treeReady = git.directoryTree.some((node) => node.id === 'alpha');
-      expect(startup.isHeld() || treeReady).toBe(true);
-    });
-    if (!startup.isHeld()) {
-      throw new Error('Setup requires a second startup read of alpha.');
-    }
+    await waitFor(() =>
+      expect(startup.isHeld() || secondRead.isHeld()).toBe(true),
+    );
     expect(git.currentCourse?.basePath).toBe('alpha');
     expect(text()).toBe('Welcome to alpha');
     await work?.();
   } finally {
-    await startup.resume();
+    startup.resume();
+    await secondRead.resume();
   }
 }
 
@@ -287,8 +306,7 @@ describe('a save fails during startup', () => {
     expect(editor().dirtyDisplay).toBeGreaterThan(0);
   });
 
-  // Finishing startup replaces the unsaved slide with its last saved version.
-  it.failing('keeps the draft in the editor', () => {
+  it('keeps the draft in the editor', () => {
     expect(content).toBe(draft);
   });
 
@@ -299,8 +317,7 @@ describe('a save fails during startup', () => {
       written = saved('alpha');
     });
 
-    // Retrying the failed save leaves the old text on disk.
-    it.failing('writes the draft to disk', () => {
+    it('writes the draft to disk', () => {
       expect(written).toBe(draft);
     });
   });

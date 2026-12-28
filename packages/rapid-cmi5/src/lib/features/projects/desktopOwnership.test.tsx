@@ -1,7 +1,9 @@
+import { repoNameInUseMessage } from '../../services/course/messages';
 import { useContext } from 'react';
 import { act, render } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { GitContext, GitContextProvider } from '../../state/session/GitContext';
+import { known } from '../../services/git/projectFacts';
 import { createNewFsInstance } from '../../services/storage/gitFsInstance';
 import { ViewModeEnum } from '../../state/dialogs/CourseBuilderTypes';
 import { changeViewMode } from '../../state/store/courseBuilderReducer';
@@ -21,7 +23,7 @@ const author = { authorName: 'Author', authorEmail: 'author@example.com' };
 const local = {
   ...author,
   repoDirName: 'made',
-  repoBranch: 'main',
+  repoBranch: 'work',
   repoRemoteUrl: '',
 };
 const clone = {
@@ -35,6 +37,7 @@ const clone = {
 let git: React.ContextType<typeof GitContext>;
 let calls: string[];
 let held: string | null;
+let folders: Set<string>;
 let opens: jest.Mock;
 let answers: Record<string, (...args: string[]) => unknown>;
 
@@ -61,7 +64,11 @@ beforeEach(() => {
   calls = [];
   held = null;
   opens = jest.fn().mockReturnValue(true);
-  const folders = new Set(['course']);
+  folders = new Set(['course']);
+  const make = () => {
+    if (folders.has('made')) throw new Error(repoNameInUseMessage);
+    folders.add('made');
+  };
   answers = {
     chooseProject: () => 'course',
     openProject: (name) => {
@@ -70,14 +77,20 @@ beforeEach(() => {
       return true;
     },
     closeProject: () => (held = null),
-    gitInitRepo: () => folders.add('made'),
-    cloneRepo: () => folders.add('made'),
+    gitInitRepo: make,
+    cloneRepo: make,
     stat: (path) =>
       folders.has(path.split('/')[2]) ? { isDirectory: true } : null,
     readdir: () => [],
     getFolderStructure: () => [],
     getStatus: () => [],
     gitLog: () => [],
+    gitFacts: () => ({
+      branch: 'main',
+      committed: known(null),
+      remote: known(false),
+      unpushed: known(0),
+    }),
     listRepoRemotes: () => [],
     getAllGitBranches: () => ['main'],
     getCurrentBranch: () => 'main',
@@ -165,12 +178,9 @@ describe.each(making)('a project that is %s', (_how, method, make) => {
     await run(make);
 
     const made = changes();
-    expect(made.slice(0, 3)).toEqual([
+    expect(made.slice(0, 4)).toEqual([
       'makeProjectsFolder',
-      'openProject made',
       `${method} /localFileSystem/made`,
-    ]);
-    expect(made.filter((call) => /^(open|add)/.test(call)).slice(1)).toEqual([
       'openProject made',
       'addRecentProject made',
     ]);
@@ -179,13 +189,37 @@ describe.each(making)('a project that is %s', (_how, method, make) => {
   });
 
   it('changes nothing when one of its name is open elsewhere', async () => {
+    folders.add('made');
     opens.mockReturnValue(false);
+    await expect(run(make)).rejects.toThrow(repoNameInUseMessage);
+    expect(changes()).toEqual([
+      'makeProjectsFolder',
+      `${method} /localFileSystem/made`,
+    ]);
+    expect(held).toBeNull();
+    expect(viewMode()).toBe(ViewModeEnum.RepoSelector);
+  });
 
-    await expect(run(make)).rejects.toThrow(
-      'The project is open in another RapidCMI5, so nothing was changed.',
-    );
+  it('names the new folder if another app opens it first', async () => {
+    opens.mockReturnValue(false);
+    await expect(run(make)).rejects.toThrow(/another RapidCMI5.*"made"/);
+    expect(folders.has('made')).toBe(true);
+    expect(held).toBeNull();
+    expect(changes()).toEqual([
+      'makeProjectsFolder',
+      `${method} /localFileSystem/made`,
+      'openProject made',
+    ]);
+  });
 
-    expect(changes()).toEqual(['makeProjectsFolder', 'openProject made']);
+  it('is named when it is there but cannot be read', async () => {
+    answers.getAllGitBranches = () => {
+      throw new Error('The disk is gone');
+    };
+    await expect(run(make)).rejects.toThrow(/The disk is gone.*"made"/);
+    expect(folders.has('made')).toBe(true);
+    expect(held).toBeNull();
+    expect(viewMode()).toBe(ViewModeEnum.RepoSelector);
   });
 });
 
@@ -194,7 +228,7 @@ it('says that the project was cloned when only the settings write failed', async
     throw new Error('Disk full');
   };
   await expect(run(() => git.handleCloneRepo(clone))).rejects.toThrow(
-    'The project was cloned, but its settings were not saved.',
+    'The project was cloned into "made", but its settings were not saved.',
   );
   expect(await answers.stat('/localFileSystem/made')).toEqual({
     isDirectory: true,

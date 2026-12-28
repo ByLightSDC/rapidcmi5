@@ -1,4 +1,10 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   $isDirectiveNode,
   DirectiveEditorProps,
@@ -25,7 +31,13 @@ import { QuizForm } from '../../../../features/quiz/components/QuizForm';
 import { useAuContext } from '../../../../state/course/useAuContext';
 import DeleteIconButton from '../components/DeleteIconButton';
 import { useDispatch } from 'react-redux';
-import { $getNodeByKey } from 'lexical';
+import {
+  $getNodeByKey,
+  COMMAND_PRIORITY_CRITICAL,
+  LexicalCommand,
+  REDO_COMMAND,
+  UNDO_COMMAND,
+} from 'lexical';
 import PaletteIcon from '@mui/icons-material/Palette';
 
 import { DownloadFilesForm } from './DownloadFilesForm';
@@ -101,6 +113,13 @@ const parseActivityText = (
     return undefined;
   }
 };
+
+/**
+ * The form values behind each content that a save wrote. A form can close and
+ * leave values that the block refused, and this tells which save they belong
+ * to, also after the block was deleted and restored.
+ */
+const savedValues = new WeakMap<object, unknown>();
 
 /**
  * MDX Editor for Activities
@@ -206,6 +225,8 @@ export const ActivityEditor: React.FC<
       lang: 'json',
       value: updatedJson,
     };
+    const draft = field?.pendingDraft();
+    if (draft) savedValues.set(updatedCodeBlock, draft.values);
 
     updateMdastNode({
       ...mdastNode,
@@ -234,8 +255,10 @@ export const ActivityEditor: React.FC<
       if (!$isDirectiveNode(node) || !node.isAttached()) {
         return 'The block was removed before its change was saved.';
       }
-      const [child] = node.getMdastNode().children;
-      return child?.type === 'code' && child.value === writtenText.current
+      const text = getActivityText(
+        (node.getMdastNode() as ActivityDirectiveNode).children,
+      );
+      return text !== undefined && text === writtenText.current
         ? undefined
         : 'The block does not hold the saved change.';
     });
@@ -244,6 +267,92 @@ export const ActivityEditor: React.FC<
     `${lexicalNode.getKey()}:activity`,
     holdsWrittenText,
   );
+
+  const nodeKey = lexicalNode.getKey();
+  // A lab also changes the lesson, which Undo in the slide does not reach.
+  const followsHistory =
+    name !== scenarioDirectiveName && name !== teamDirectiveName;
+
+  /**
+   * Gives the form the content of the block after Undo, Redo or another change
+   * from outside. Otherwise its next save would bring the old content back.
+   */
+  useEffect(() => {
+    if (!followsHistory) return;
+    return parentEditor.registerUpdateListener(
+      ({ editorState, prevEditorState, tags }) => {
+        const node = $getNodeByKey(nodeKey, editorState);
+        const previous = $getNodeByKey(nodeKey, prevEditorState);
+        if (node === previous || !$isDirectiveNode(node)) return;
+        const text = getActivityText(
+          (node.getMdastNode() as ActivityDirectiveNode).children,
+        );
+        // Undo can also take back a save that left the text as it was, because
+        // the form held a value that the block does not accept.
+        if (!tags.has('historic')) {
+          const previousText = $isDirectiveNode(previous)
+            ? getActivityText(
+                (previous.getMdastNode() as ActivityDirectiveNode).children,
+              )
+            : undefined;
+          if (text === writtenText.current || text === previousText) return;
+        } else if ($isDirectiveNode(previous)) {
+          const [undone] = previous.getMdastNode().children;
+          const [current] = node.getMdastNode().children;
+          // Undo took back something else, such as the width of the block, so
+          // the form keeps what the author typed.
+          if (undone && undone === current) return;
+          // Undo took back the save of values that the block refused. Their
+          // form may have closed, and then no other form can settle them.
+          if (
+            field &&
+            undone &&
+            savedValues.has(undone) &&
+            savedValues.get(undone) === field.pendingDraft()?.values
+          ) {
+            field.take();
+          }
+        }
+        const content = parseActivityText(text);
+        if (!content) return;
+        writtenText.current = text;
+        setFromJson(content);
+      },
+    );
+  }, [field, followsHistory, nodeKey, parentEditor]);
+
+  /**
+   * Saves text that still waits in the form before Undo or Redo runs, so that
+   * it is a step of its own. The slide handles these keys in a form field too.
+   */
+  useEffect(() => {
+    if (!followsHistory || !rootEditor || !field) return;
+    const saveBefore = (command: LexicalCommand<void>) =>
+      rootEditor.registerCommand(
+        command,
+        (_payload, editor) => {
+          const draft = field.pendingDraft();
+          // A draft with an error was saved already and the block refused it.
+          if (!draft || draft.error) return false;
+          const repeat = () => {
+            editor.dispatchCommand(command, undefined);
+          };
+          // The save reads the editor, which is not possible inside a command.
+          // The field keeps the reason of a failure and shows it on a save.
+          Promise.resolve()
+            .then(() => field.capture(new AbortController().signal))
+            .then(repeat, repeat);
+          return true;
+        },
+        COMMAND_PRIORITY_CRITICAL,
+      );
+    const removeUndo = saveBefore(UNDO_COMMAND);
+    const removeRedo = saveBefore(REDO_COMMAND);
+    return () => {
+      removeUndo();
+      removeRedo();
+    };
+  }, [field, followsHistory, rootEditor]);
 
   /**
    * Save callback for all activities

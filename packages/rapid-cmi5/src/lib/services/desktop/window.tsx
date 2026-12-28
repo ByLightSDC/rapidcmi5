@@ -1,3 +1,4 @@
+import type { GitFacts, PushReceipt } from '../git/projectFacts';
 import {
   CourseData,
   FolderStruct,
@@ -39,7 +40,11 @@ export interface UserSettingsApi {
   setSSOConfig: (data: SSOConfig) => Promise<void>;
   getSSOConfig: () => Promise<SSOConfig>;
   setSSOCredentials: (creds: Credentials) => void;
-  loginSSO: (refresh?: boolean) => Promise<TokenResponse>;
+  /** After a sign-out this answers null unless the person has chosen to sign in. */
+  loginSSO: (
+    refresh?: boolean,
+    chosen?: boolean,
+  ) => Promise<TokenResponse | null>;
   logoutSSO: () => Promise<void>;
   getGitCredentials: () => Promise<Credentials>;
   setGitCredentials: (creds: Credentials) => void;
@@ -185,7 +190,7 @@ export interface fsApi {
       url: string;
     }>
   >;
-  gitResolveRef: (dir: string, branch: string) => Promise<string>;
+  gitFacts: (dir: string) => Promise<GitFacts>;
   revertFileToHEAD: (dir: string, filePath: string) => Promise<string>;
   cloneRepo: (
     dir: string,
@@ -212,6 +217,8 @@ export interface fsApi {
   ) => Promise<PullOutcome>;
   /** Whether a merge waits for the author to finish it. */
   isInMerge: (dir: string) => Promise<boolean>;
+  /** The files that have to be fixed and staged before a merge is finished. */
+  findUnresolved: (dir: string) => Promise<string[]>;
   /** Commits the merge that a pull left open. */
   completeMerge: (
     dir: string,
@@ -220,7 +227,11 @@ export interface fsApi {
     authorEmail: string,
   ) => Promise<MergeOutcome>;
 
-  pushRepo: (dir: string, username: string, password: string) => Promise<void>;
+  pushRepo: (
+    dir: string,
+    username: string,
+    password: string,
+  ) => Promise<PushReceipt>;
   chooseProject: () => Promise<string>;
   getRecentProjects: () => Promise<DirMeta[]>;
   removeRecentProject: (id: string) => Promise<void>;
