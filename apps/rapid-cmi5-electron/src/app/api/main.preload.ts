@@ -1,18 +1,28 @@
-import {
-  Credentials,
+import type {
+  GitAccount,
   GitUserConfig,
   SSOConfig,
 } from '@rapid-cmi5/cmi5-build-common';
 import { contextBridge, ipcRenderer } from 'electron';
 import { ownerChannel } from '../constants';
+import {
+  isRefusedCall,
+  type Incoming,
+} from '@rapid-cmi5/react-editor/pull-rules';
 
 // This page works on the project files with the number it gets here, before its
 // own code runs. The page that asks next retires this one, as a reload does.
 const owner: number | null = ipcRenderer.sendSync(ownerChannel);
 
-/** Calls the main process to work on the project files. */
-const invokeOwned = (channel: string, ...args: unknown[]) =>
-  ipcRenderer.invoke(channel, owner, ...args);
+/**
+ * Calls the main process to work on the project files. A refused call is
+ * rejected with plain data, because the fields of an error do not reach the
+ * page.
+ */
+const invokeOwned = async (channel: string, ...args: unknown[]) => {
+  const result = await ipcRenderer.invoke(channel, owner, ...args);
+  return isRefusedCall(result) ? Promise.reject(result) : result;
+};
 
 contextBridge.exposeInMainWorld('electron', {
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),
@@ -90,6 +100,8 @@ export const fsApi = {
     invokeOwned('fs:revertFileToHEAD', path, filePath),
   gitRemove: (path: string, filePath: string) =>
     invokeOwned('fs:gitRemove', path, filePath),
+  gitStage: (path: string, added: string[], removed: string[]) =>
+    invokeOwned('fs:gitStage', path, added, removed),
   gitAddRemote: (path: string, remoteUrl: string) =>
     invokeOwned('fs:gitAddRemote', path, remoteUrl),
   getAllGitBranches: (path: string) =>
@@ -124,8 +136,25 @@ export const fsApi = {
   ) => invokeOwned('fs:gitCommit', dir, message, committerName, committerEmail),
   pushRepo: (dir: string, username: string, password: string) =>
     invokeOwned('fs:pushRepo', dir, username, password),
-  pullRepo: (dir: string, branch: string, username: string, password: string) =>
-    invokeOwned('fs:pullRepo', dir, branch, username, password),
+  fetchIncoming: (
+    dir: string,
+    branch: string,
+    username: string,
+    password: string,
+  ) => invokeOwned('fs:fetchIncoming', dir, branch, username, password),
+  applyIncoming: (
+    dir: string,
+    incoming: Incoming,
+    branch: string,
+    attemptMerge: boolean,
+  ) => invokeOwned('fs:applyIncoming', dir, incoming, branch, attemptMerge),
+  isInMerge: (dir: string) => invokeOwned('fs:isInMerge', dir),
+  completeMerge: (
+    dir: string,
+    branch: string,
+    authorName: string,
+    authorEmail: string,
+  ) => invokeOwned('fs:completeMerge', dir, branch, authorName, authorEmail),
   getStatus: (path: string) => invokeOwned('fs:getStatus', path),
   getStashStatus: (path: string) => invokeOwned('fs:getStashStatus', path),
   chooseProject: () => invokeOwned('fs:chooseProject'),
@@ -153,15 +182,17 @@ export const userSettingsApi = {
     ipcRenderer.invoke('userSettingsApi:setGitUserConfig', data),
   getGitUserConfig: () =>
     ipcRenderer.invoke('userSettingsApi:getGitUserConfig'),
-  loginSSO: (refresh?: boolean) =>
-    ipcRenderer.invoke('userSettingsApi:loginSSO', refresh),
+  loginSSO: (byItself?: boolean) =>
+    ipcRenderer.invoke('userSettingsApi:loginSSO', byItself),
+  renewSSO: () => ipcRenderer.invoke('userSettingsApi:renewSSO'),
   logoutSSO: () => ipcRenderer.invoke('userSettingsApi:logoutSSO'),
-  getGitCredentials: () =>
-    ipcRenderer.invoke('userSettingsApi:getGitCredentials'),
-  setGitCredentials: (creds: Credentials) =>
-    ipcRenderer.invoke('userSettingsApi:setGitCredentials', creds),
-  setSSOCredentials: (creds: Credentials) =>
-    ipcRenderer.invoke('userSettingsApi:setSSOCredentials', creds),
+  getGitAccounts: () => ipcRenderer.invoke('userSettingsApi:getGitAccounts'),
+  saveGitAccount: (account: GitAccount) =>
+    ipcRenderer.invoke('userSettingsApi:saveGitAccount', account),
+  bindGitAccount: (server: string) =>
+    ipcRenderer.invoke('userSettingsApi:bindGitAccount', server),
+  removeGitAccount: (origin: string | null) =>
+    ipcRenderer.invoke('userSettingsApi:removeGitAccount', origin),
   listCerts: () => ipcRenderer.invoke('userSettingsApi:listCerts'),
   addCert: (filename: string, contents: string) =>
     ipcRenderer.invoke('userSettingsApi:addCert', filename, contents),

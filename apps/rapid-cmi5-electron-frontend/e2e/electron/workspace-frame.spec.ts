@@ -136,7 +136,7 @@ test('cfg.json can be opened again after a failed read, and keeps its change', a
   await expect(text).toHaveValue(/bright/);
 });
 
-for (const item of ['SSO Config', 'TLS Certificates', 'Git Config']) {
+for (const item of ['TLS Certificates', 'Clear Data']) {
   test(`${item} opens from Settings and gives the focus back`, async ({
     page,
   }) => {

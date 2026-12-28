@@ -4,10 +4,16 @@ import { BrowserWindow, nativeTheme, safeStorage } from 'electron';
 import * as oidc from 'openid-client';
 
 import {
-  Credentials,
-  GitUserConfig,
-  SSOConfig,
-  TokenResponse,
+  checkGitAccount,
+  checkGitAuthor,
+  checkSignInSettings,
+  readServerAddress,
+  type Credentials,
+  type GitUserConfig,
+  type SavedGitAccounts,
+  type SaveSSOResult,
+  type SSOConfig,
+  type TokenResponse,
 } from '@rapid-cmi5/cmi5-build-common';
 import { SignInColours, standardSplash } from './loginPortal';
 
@@ -15,8 +21,13 @@ interface StoreSchema {
   ssoConfig: SSOConfig | null;
   gitUserConfig: GitUserConfig | null;
   ssoCredentials: string | null;
+  /** The sign-in of an earlier version, which names no server. */
   gitCredentials: string | null;
+  /** One encrypted sign-in for each server, under the server's origin. */
+  gitAccounts: Record<string, string>;
   refreshToken: string | null;
+  /** Whether the author signed out, so that no start signs in by itself. */
+  signedOut: boolean;
 }
 
 export const store = new Store<StoreSchema>({
@@ -26,6 +37,8 @@ export const store = new Store<StoreSchema>({
     refreshToken: null,
     ssoCredentials: null,
     gitCredentials: null,
+    gitAccounts: {},
+    signedOut: false,
   },
 });
 
@@ -46,65 +59,293 @@ async function getOidcConfig(): Promise<oidc.Configuration> {
   return config;
 }
 
-export function encryptCredentials(credentials: Credentials): string {
-  if (!safeStorage.isEncryptionAvailable()) {
-    throw new Error('Encryption not available on this system');
-  }
-  const json = JSON.stringify(credentials);
-  const encrypted = safeStorage.encryptString(json);
-  return encrypted.toString('base64');
+/**
+ * Whether this computer keeps a sign-in safe on its disk. On Linux without a
+ * password store, Electron would use a fixed password, which protects nothing.
+ */
+function canStoreSafely(): boolean {
+  return (
+    safeStorage.isEncryptionAvailable() &&
+    (process.platform !== 'linux' ||
+      safeStorage.getSelectedStorageBackend() !== 'basic_text')
+  );
 }
 
-export function decryptCredentials(encrypted: string): Credentials | null {
-  if (!safeStorage.isEncryptionAvailable()) {
-    throw new Error('Encryption not available on this system');
-  }
+const encrypt = (text: string) =>
+  safeStorage.encryptString(text).toString('base64');
+
+/** Returns null for a value that cannot be read on this computer now. */
+function decrypt(encrypted: string): string | null {
   try {
-    const buffer = Buffer.from(encrypted, 'base64');
-    const decrypted = safeStorage.decryptString(buffer);
-    return JSON.parse(decrypted);
+    return safeStorage.decryptString(Buffer.from(encrypted, 'base64'));
   } catch {
     return null;
   }
 }
 
-export function encryptToken(token: string): string {
-  if (!safeStorage.isEncryptionAvailable()) {
-    throw new Error('Encryption not available on this system');
-  }
-  const encrypted = safeStorage.encryptString(token);
-  return encrypted.toString('base64');
-}
-
-export function decryptToken(encrypted: string): string | null {
-  if (!safeStorage.isEncryptionAvailable()) {
-    throw new Error('Encryption not available on this system');
-  }
+function decryptCredentials(encrypted: string): Credentials | null {
+  const text = decrypt(encrypted);
+  if (text === null) return null;
   try {
-    const buffer = Buffer.from(encrypted, 'base64');
-    return safeStorage.decryptString(buffer);
+    const { username, password } = JSON.parse(text) as Partial<Credentials>;
+    return typeof username === 'string' && typeof password === 'string'
+      ? { username, password }
+      : null;
   } catch {
     return null;
   }
 }
 
-export async function loginWithRefreshOrRedirect(
-  currentRefreshToken: string | null,
+// Sign-ins that this computer cannot store safely live here until the app ends.
+const sessionAccounts = new Map<string, Credentials>();
+let sessionRefreshToken: string | undefined;
+
+/** Lists the Git sign-ins, each with the server it belongs to. */
+export function readGitAccounts(): SavedGitAccounts {
+  const stored = store.get('gitAccounts') ?? {};
+  const accounts: SavedGitAccounts['accounts'] = [];
+  const unreadable: string[] = [];
+  const origins = new Set([...Object.keys(stored), ...sessionAccounts.keys()]);
+  for (const origin of [...origins].sort()) {
+    const credentials =
+      sessionAccounts.get(origin) ?? decryptCredentials(stored[origin]);
+    if (credentials) accounts.push({ origin, ...credentials });
+    else unreadable.push(origin);
+  }
+  return {
+    accounts,
+    unreadable,
+    hasUnboundAccount: Boolean(store.get('gitCredentials')),
+    keptAfterRestart: canStoreSafely(),
+  };
+}
+
+/** Keeps a sign-in for its server, in place of the one that was there. */
+export function saveGitAccount(value: unknown): SavedGitAccounts {
+  const checked = checkGitAccount(value);
+  if ('problems' in checked) throw new Error('This sign-in is not valid.');
+  const { origin, ...credentials } = checked.value;
+  keepGitAccount(origin, credentials);
+  return readGitAccounts();
+}
+
+function keepGitAccount(
+  origin: string,
+  credentials: Credentials,
+  alsoStore: { gitCredentials?: null } = {},
+) {
+  const { [origin]: _replaced, ...others } = store.get('gitAccounts') ?? {};
+  if (canStoreSafely()) {
+    store.set({
+      ...alsoStore,
+      gitAccounts: {
+        ...others,
+        [origin]: encrypt(JSON.stringify(credentials)),
+      },
+    });
+    sessionAccounts.delete(origin);
+  } else {
+    store.set({ ...alsoStore, gitAccounts: others });
+    sessionAccounts.set(origin, credentials);
+  }
+}
+
+/** Gives the sign-in of an earlier version to the server that the author names. */
+export function bindGitAccount(server: unknown): SavedGitAccounts {
+  const old = store.get('gitCredentials');
+  const credentials = old ? decryptCredentials(old) : null;
+  if (!credentials) {
+    throw new Error(
+      'The saved token cannot be read. Remove it and add it again.',
+    );
+  }
+  const checked = checkGitAccount({ ...credentials, origin: server });
+  if ('problems' in checked) throw new Error('This server is not valid.');
+  keepGitAccount(checked.value.origin, credentials, { gitCredentials: null });
+  return readGitAccounts();
+}
+
+/** Removes the sign-in of a server, or with null the one that names no server. */
+export function removeGitAccount(origin: unknown): SavedGitAccounts {
+  if (origin === null) {
+    store.set({ gitCredentials: null });
+  } else if (typeof origin === 'string') {
+    const { [origin]: _removed, ...others } = store.get('gitAccounts') ?? {};
+    store.set({ gitAccounts: others });
+    sessionAccounts.delete(origin);
+  } else {
+    throw new Error('This server is not valid.');
+  }
+  return readGitAccounts();
+}
+
+/** Saves who makes the commits. */
+export function saveGitAuthor(value: unknown): GitUserConfig {
+  const checked = checkGitAuthor(value);
+  if ('problems' in checked) throw new Error('This author is not valid.');
+  store.set({ gitUserConfig: checked.value });
+  return checked.value;
+}
+
+/**
+ * Tells why an address may not be set as the return address of the sign-in, or
+ * nothing when it may. Every change of that address asks here first.
+ */
+function returnAddressProblem(address: string): string | undefined {
+  const read = readServerAddress(address);
+  return 'problem' in read ? read.problem : undefined;
+}
+
+/**
+ * Saves the sign-in settings. They are used only after a new sign-in, so the
+ * present one ends with the same write.
+ */
+export function saveSSOConfig(value: unknown): SaveSSOResult {
+  const saved = store.get('ssoConfig');
+  const checked = checkSignInSettings(value, saved);
+  if ('problems' in checked) return { saved: false, ...checked };
+  const { redirectUrl } = checked.value;
+  const problem =
+    redirectUrl && redirectUrl !== saved?.redirectUrl
+      ? returnAddressProblem(redirectUrl)
+      : undefined;
+  if (problem) return { saved: false, problems: { redirectUrl: problem } };
+  store.set({
+    ssoConfig: checked.value,
+    refreshToken: null,
+    ssoCredentials: null,
+  });
+  endSignIn();
+  return { saved: true };
+}
+
+function readRefreshToken(): string | null {
+  const stored = store.get('refreshToken');
+  return sessionRefreshToken ?? (stored ? decrypt(stored) : null);
+}
+
+/** Keeps what renews the sign-in, on the disk only where that is safe. */
+function keepRefreshToken(token: string | undefined) {
+  sessionRefreshToken = token;
+  try {
+    store.set({
+      refreshToken: token && canStoreSafely() ? encrypt(token) : null,
+      signedOut: false,
+    });
+  } catch (error) {
+    // The author is signed in all the same and signs in again after a restart.
+    console.error('The sign-in could not be stored:', error);
+  }
+}
+
+// Goes up whenever the present sign-in ends, so that an answer which is still
+// under way for it is dropped.
+let signInRun = 0;
+let signInWindow: BrowserWindow | undefined;
+let signingIn: Promise<TokenResponse | null> | undefined;
+
+class SignInCancelled extends Error {
+  constructor() {
+    super('Login cancelled');
+  }
+}
+
+/** Ends the present sign-in in memory and closes a sign-in window that is open. */
+function endSignIn() {
+  signInRun += 1;
+  signingIn = undefined;
+  sessionRefreshToken = undefined;
+  signInWindow?.close();
+}
+
+/**
+ * Signs in with what is kept of the last sign-in, or else in a window. Returns
+ * null when nothing changed: the author cancelled or, when the app asks by
+ * itself, has signed out before.
+ */
+export async function signIn(
+  byItself: boolean,
+  colours: SignInColours,
+): Promise<TokenResponse | null> {
+  if (byItself && store.get('signedOut')) return null;
+  if (!signingIn) {
+    const started = runSignIn(colours).finally(() => {
+      if (signingIn === started) signingIn = undefined;
+    });
+    signingIn = started;
+  }
+  return signingIn;
+}
+
+async function runSignIn(
+  colours: SignInColours,
+): Promise<TokenResponse | null> {
+  const run = signInRun;
+  try {
+    const tokens = await loginWithRefreshOrRedirect(colours);
+    if (run !== signInRun) return null;
+    keepRefreshToken(tokens.refresh_token);
+    return tokens;
+  } catch (error) {
+    if (run !== signInRun || error instanceof SignInCancelled) return null;
+    throw error;
+  }
+}
+
+/** Renews the present sign-in without a window. Returns null when it has ended. */
+export async function renewSignIn(): Promise<TokenResponse | null> {
+  const run = signInRun;
+  const kept = readRefreshToken();
+  if (!kept) throw new Error('The session expired');
+  const tokens = await refreshToken(kept);
+  if (run !== signInRun) return null;
+  keepRefreshToken(tokens.refresh_token ?? kept);
+  return tokens;
+}
+
+/** Signs out on this computer first, and then tells the sign-in server. */
+export async function signOut(): Promise<void> {
+  const kept = readRefreshToken();
+  endSignIn();
+  store.set({ signedOut: true, refreshToken: null, ssoCredentials: null });
+  if (!kept) return;
+  try {
+    const config = await getOidcConfig();
+    await oidc.tokenRevocation(config, kept);
+  } catch (error) {
+    // The author is signed out here, whether or not the server could be told.
+    console.error('SSO logout failed:', error);
+  }
+}
+
+async function loginWithRefreshOrRedirect(
   colours: SignInColours,
 ): Promise<TokenResponse> {
-  if (currentRefreshToken) {
+  const run = signInRun;
+  const kept = readRefreshToken();
+  if (kept) {
     try {
-      return await refreshToken(currentRefreshToken);
+      return await refreshToken(kept);
     } catch (err) {
+      if (run !== signInRun) throw new SignInCancelled();
       console.warn(
         'Refresh token failed, falling back to redirect login:',
         err,
       );
+      sessionRefreshToken = undefined;
       store.delete('refreshToken');
     }
   }
 
   return loginSSORedirect(colours);
+}
+
+/** The address without its query and fragment, in the form that a request has. */
+function withoutQuery(address: string): string {
+  const url = new URL(address);
+  url.search = '';
+  url.hash = '';
+  return url.href;
 }
 
 export async function loginSSORedirect(
@@ -122,10 +363,8 @@ export async function loginSSORedirect(
   // stripped, which silently rewrites missing paths, default ports, and case
   // — if we don't normalize here too, Keycloak rejects with invalid_grant
   // "Incorrect redirect_uri".
-  const normalized = new URL(ssoConfig.redirectUrl);
-  normalized.search = '';
-  normalized.hash = '';
-  const redirectUri = normalized.href;
+  const redirectUri = withoutQuery(ssoConfig.redirectUrl);
+  const run = signInRun;
   const config = await getOidcConfig();
 
   const codeVerifier = oidc.randomPKCECodeVerifier();
@@ -139,6 +378,9 @@ export async function loginSSORedirect(
     code_challenge_method: 'S256',
     state,
   });
+
+  // The author signed out or changed the settings in the meantime.
+  if (run !== signInRun) throw new SignInCancelled();
 
   // The window opens in the appearance the device asks for, like the splash page it shows.
   const palette = nativeTheme.shouldUseDarkColors
@@ -164,6 +406,7 @@ export async function loginSSORedirect(
         contextIsolation: true,
       },
     });
+    signInWindow = win;
 
     // Keycloak requests a client certificate for CAC login.
     // Only update the title — do NOT loadURL here or it cancels the auth navigation.
@@ -173,7 +416,7 @@ export async function loginSSORedirect(
     });
 
     const handleRedirect = async (url: string) => {
-      if (handled || !url.startsWith(redirectUri)) return;
+      if (handled) return;
       handled = true;
       win.close();
 
@@ -191,14 +434,15 @@ export async function loginSSORedirect(
     // will-redirect fires before the browser makes a request to the redirect URI —
     // we capture the code and close the window without ever loading the web app.
     win.webContents.on('will-redirect', (event, url) => {
-      if (url.startsWith(redirectUri)) {
+      if (withoutQuery(url) === redirectUri) {
         event.preventDefault();
         handleRedirect(url);
       }
     });
 
     win.on('closed', () => {
-      if (!handled) reject(new Error('Login cancelled'));
+      if (signInWindow === win) signInWindow = undefined;
+      if (!handled) reject(new SignInCancelled());
     });
 
     // Show generic splash, then navigate to auth URL once it renders.
@@ -211,15 +455,8 @@ export async function loginSSORedirect(
   });
 }
 
-export async function refreshToken(token: string): Promise<TokenResponse> {
+async function refreshToken(token: string): Promise<TokenResponse> {
   const config = await getOidcConfig();
   const tokens = await oidc.refreshTokenGrant(config, token);
   return tokens as unknown as TokenResponse;
-}
-
-export async function logoutSSO(token: string): Promise<void> {
-  const config = await getOidcConfig();
-  await oidc.tokenRevocation(config, token);
-  store.delete('ssoCredentials');
-  store.delete('refreshToken');
 }

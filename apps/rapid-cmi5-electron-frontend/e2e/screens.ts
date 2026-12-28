@@ -38,20 +38,27 @@ export async function chooseInProjectMenu(page: Page, item: string) {
   await page.getByRole('menuitem', { name: item, exact: true }).click();
 }
 
+/** Opens Settings at the section and returns its dialog. */
+export async function openSettingsSection(page: Page, section: string) {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const settings = page.getByTestId('settings-dialog');
+  await settings.getByRole('button', { name: section, exact: true }).click();
+  return settings;
+}
+
 /**
- * Opens More settings and presses the item, when one is named. A spec that
- * holds the clock passes afterClick to run the animation that follows a click.
+ * Opens More settings and presses the item. A spec that holds the clock passes
+ * afterClick to run the animation that follows a click.
  */
 export async function openSettingsItem(
   page: Page,
-  item?: string,
+  item: string,
   afterClick?: () => Promise<void>,
 ) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await afterClick?.();
   const settings = page.getByTestId('settings-dialog');
   await settings.getByRole('button', { name: 'More settings' }).click();
-  if (!item) return;
   await settings.getByRole('button', { name: item, exact: true }).click();
   await afterClick?.();
 }

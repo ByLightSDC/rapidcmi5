@@ -37,13 +37,16 @@ jest.mock('mdast-util-gfm-table', () => ({
   gfmTableToMarkdown: jest.fn(),
 }));
 
-// Settings takes only its logo and its words from the editor.
+// Settings takes only its logo, its words and the typed accounts from the editor.
 jest.mock('@rapid-cmi5/react-editor', () => ({
   ...jest.requireActual(
     '../../../../../packages/rapid-cmi5/src/lib/app/projectLocationText',
   ),
   ...jest.requireActual(
     '../../../../../packages/rapid-cmi5/src/lib/app/BrandArtwork',
+  ),
+  ...jest.requireActual(
+    '../../../../../packages/rapid-cmi5/src/lib/services/git/typedAccounts',
   ),
 }));
 

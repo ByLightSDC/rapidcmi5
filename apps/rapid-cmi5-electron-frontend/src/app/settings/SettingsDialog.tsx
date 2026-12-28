@@ -16,6 +16,7 @@ import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
 import {
+  Cable,
   CircleAlert,
   Ellipsis,
   Info,
@@ -32,12 +33,14 @@ import {
   EditingSavingPane,
   type EditingSavingPaneProps,
 } from './EditingSavingPane';
+import { IntegrationsPane } from './IntegrationsPane';
 import { MoreSettingsDialogs } from './MoreSettingsDialogs';
 import {
   MoreSettingsPane,
   type MoreSettingsPaneProps,
 } from './MoreSettingsPane';
-import { usePreferences } from './usePreferences';
+import type { ChangedAddress } from './settingsChecks';
+import { usePreferences, type ApplyOutcome } from './usePreferences';
 
 interface Section {
   id: SettingsSection;
@@ -53,7 +56,12 @@ const appearanceSection: Section = {
   Icon: Palette,
 };
 
-const groups: { caption?: string; sections: Section[] }[] = [
+interface SectionGroup {
+  caption?: string;
+  sections: Section[];
+}
+
+const groups: SectionGroup[] = [
   {
     caption: 'Personal',
     sections: [
@@ -67,13 +75,32 @@ const groups: { caption?: string; sections: Section[] }[] = [
     ],
   },
   {
+    caption: 'Workspace',
+    sections: [
+      {
+        id: 'integrations',
+        title: 'Integrations',
+        description: 'Your Git accounts and your sign-in.',
+        Icon: Cable,
+      },
+    ],
+  },
+  {
     sections: [
       { id: 'more', title: 'More settings', Icon: Ellipsis },
       { id: 'about', title: 'About', Icon: Info },
     ],
   },
 ];
-const sections = groups.flatMap((group) => group.sections);
+
+/** Editing & saving is listed only when the host opened Settings there. */
+const groupsFor = (initialSection: SettingsSection) =>
+  groups.map((group) => ({
+    ...group,
+    sections: group.sections.filter(
+      ({ id }) => id !== 'editing-saving' || id === initialSection,
+    ),
+  }));
 
 export interface SettingsDialogProps extends EditingSavingPaneProps {
   open: boolean;
@@ -152,9 +179,15 @@ function SettingsWindow({
     noSsr: true,
   });
   const preferences = usePreferences(open);
+  const [section, setSection] = useState(initialSection);
+  // Every field that Apply can refuse is in this section.
+  const { fieldToFocus } = preferences;
+  useEffect(() => {
+    if (fieldToFocus) setSection('integrations');
+  }, [fieldToFocus]);
 
-  const apply = async () => {
-    if (await preferences.apply()) onClose();
+  const closeWhenSaved = async (result: Promise<boolean>) => {
+    if (await result) onClose();
   };
   const buttons = preferences.changed ? ['Cancel', 'Apply settings'] : ['Done'];
 
@@ -165,7 +198,9 @@ function SettingsWindow({
       maxWidth="md"
       buttons={buttons}
       handleAction={(index) =>
-        index === buttons.length - 1 ? apply() : onClose()
+        index === buttons.length - 1
+          ? closeWhenSaved(preferences.apply())
+          : onClose()
       }
       dialogProps={{
         open,
@@ -223,47 +258,133 @@ function SettingsWindow({
           <X size={20} />
         </IconButton>
         <Sections
-          initialSection={initialSection}
+          groups={groupsFor(initialSection)}
+          section={section}
+          onSelect={setSection}
           narrow={narrow}
-          failed={preferences.failed}
+          outcome={preferences.outcome}
           panes={{
             appearance: (
               <AppearancePane
                 preference={preferences.appearance}
-                shown={!preferences.failed}
+                shown={!preferences.themeFailed}
                 onPreview={preferences.previewAppearance}
               />
             ),
             'editing-saving': <EditingSavingPane {...editingSaving} />,
+            integrations: (
+              <IntegrationsPane
+                isDesktop={isDesktop}
+                author={preferences.author}
+                onAuthorChange={preferences.changeAuthor}
+                signIn={preferences.signIn}
+                onSignInChange={preferences.changeSignIn}
+                problems={preferences.problems}
+                fieldToFocus={fieldToFocus}
+                onFieldFocused={preferences.onFieldFocused}
+              />
+            ),
             more: (
               <MoreSettingsPane
                 open={open}
                 isDesktop={isDesktop}
                 onOpenDialog={onOpenDialog}
-                onClose={onClose}
               />
             ),
             about: <AboutPane isDesktop={isDesktop} />,
           }}
         />
+        {preferences.review && (
+          <AddressReview
+            addresses={preferences.review}
+            onCancel={preferences.endReview}
+            onConfirm={() => closeWhenSaved(preferences.confirmReview())}
+          />
+        )}
       </>
+    </ModalDialog>
+  );
+}
+
+/** Shows which addresses change, because the app sends the next sign-in there. */
+function AddressReview({
+  addresses,
+  onCancel,
+  onConfirm,
+}: {
+  addresses: ChangedAddress[];
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const titleId = useId();
+  return (
+    <ModalDialog
+      testId="settings-address-review"
+      title={<span id={titleId}>Use these addresses?</span>}
+      buttons={['Cancel', 'Use addresses']}
+      handleAction={(index) => (index === 1 ? onConfirm() : onCancel())}
+      dialogProps={{
+        open: true,
+        fullWidth: true,
+        'aria-labelledby': titleId,
+        onClose: (_event, reason) => {
+          if (reason === 'escapeKeyDown') onCancel();
+        },
+      }}
+    >
+      <Box
+        sx={{
+          display: 'grid',
+          gap: 'var(--rc-row)',
+          padding: 'var(--rc-row) var(--rc-panel-pad)',
+          overflowWrap: 'anywhere',
+        }}
+      >
+        <Typography variant="body2">
+          Your sign-in and the services you use go to these addresses. You sign
+          in again after this change.
+        </Typography>
+        <Box component="dl" sx={{ margin: 0 }}>
+          {addresses.map(({ label, from, to }) => (
+            <Box key={label} sx={{ marginBlockEnd: 'var(--rc-row)' }}>
+              <Typography component="dt" variant="body2" fontWeight="bold">
+                {label}
+              </Typography>
+              <Typography component="dd" variant="body2" sx={{ margin: 0 }}>
+                New: {to || 'none'}
+              </Typography>
+              <Typography
+                component="dd"
+                variant="body2"
+                sx={{ margin: 0, color: 'text.secondary' }}
+              >
+                Before: {from || 'none'}
+              </Typography>
+            </Box>
+          ))}
+        </Box>
+      </Box>
     </ModalDialog>
   );
 }
 
 /** The list of sections beside the current one, or a select above it in a narrow window. */
 function Sections({
-  initialSection,
+  groups,
+  section,
+  onSelect,
   narrow,
-  failed,
+  outcome,
   panes,
 }: {
-  initialSection: SettingsSection;
+  groups: SectionGroup[];
+  section: SettingsSection;
+  onSelect: (section: SettingsSection) => void;
   narrow: boolean;
-  failed: boolean;
+  outcome: ApplyOutcome | undefined;
   panes: Partial<Record<SettingsSection, ReactNode>>;
 }) {
-  const [section, setSection] = useState(initialSection);
+  const sections = groups.flatMap((group) => group.sections);
   const titleRef = useRef<HTMLHeadingElement>(null);
   // The host can ask for a section that this version does not have.
   const current =
@@ -280,20 +401,21 @@ function Sections({
             options={sections.map(({ title }) => title)}
             onSelect={(title) => {
               const chosen = sections.find((entry) => entry.title === title);
-              if (chosen) setSection(chosen.id);
+              if (chosen) onSelect(chosen.id);
             }}
           />
         </Box>
       ) : (
         <SectionList
+          groups={groups}
           current={current.id}
           onSelect={(next) => {
-            setSection(next);
+            onSelect(next);
             titleRef.current?.focus();
           }}
         />
       )}
-      <SectionBody section={current} titleRef={titleRef} failed={failed}>
+      <SectionBody section={current} titleRef={titleRef} outcome={outcome}>
         {panes[current.id]}
       </SectionBody>
     </>
@@ -301,9 +423,11 @@ function Sections({
 }
 
 function SectionList({
+  groups,
   current,
   onSelect,
 }: {
+  groups: SectionGroup[];
   current: SettingsSection;
   onSelect: (section: SettingsSection) => void;
 }) {
@@ -367,12 +491,12 @@ function SectionList({
 function SectionBody({
   section: { title, description },
   titleRef,
-  failed,
+  outcome,
   children,
 }: {
   section: Section;
   titleRef: RefObject<HTMLHeadingElement>;
-  failed: boolean;
+  outcome: ApplyOutcome | undefined;
   children: ReactNode;
 }) {
   const titleId = useId();
@@ -423,14 +547,26 @@ function SectionBody({
         <Box sx={{ marginBlockStart: 'var(--rc-panel-pad)' }}>{children}</Box>
       </Box>
       {/* It stands in every section, next to the button that was pressed. */}
-      {failed && (
+      {outcome && (
         <Alert
           severity="error"
           icon={<CircleAlert size={20} />}
-          sx={{ flex: 'none', marginInline: 'var(--rc-panel-pad)' }}
+          sx={{
+            flex: 'none',
+            maxHeight: '40%',
+            overflowY: 'auto',
+            marginInline: 'var(--rc-panel-pad)',
+            overflowWrap: 'anywhere',
+          }}
         >
-          Your theme could not be saved, so the app looks as it did before. Free
-          up some storage space, then apply it again.
+          {outcome.saved.length > 0 && (
+            <div>Saved: {outcome.saved.join(', ')}.</div>
+          )}
+          {outcome.failed.map(({ item, reason }) => (
+            <div key={item}>
+              Not saved: {item}. {reason}
+            </div>
+          ))}
         </Alert>
       )}
       <Typography

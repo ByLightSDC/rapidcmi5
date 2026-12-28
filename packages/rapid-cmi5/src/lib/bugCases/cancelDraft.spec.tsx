@@ -615,6 +615,9 @@ describe('deleting work while a scenario edit waits for its autosave', () => {
         },
       ]);
       await scenarioForm();
+    });
+
+    beforeEach(async () => {
       await openActivities();
       expect(canInsertScenario()).toBe(true);
       holdTimers();

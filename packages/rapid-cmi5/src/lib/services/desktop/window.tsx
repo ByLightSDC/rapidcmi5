@@ -1,13 +1,16 @@
 import {
   CourseData,
   FolderStruct,
-  Credentials,
+  GitAccount,
   GitUserConfig,
+  SavedGitAccounts,
+  SaveSSOResult,
   SSOConfig,
   TokenResponse,
   CertInfo,
   DirMeta,
 } from '@rapid-cmi5/cmi5-build-common';
+import type { Incoming, MergeOutcome, PullOutcome } from '../git/pullRules';
 import type { ModifiedFile } from '../git/types';
 import { DirEntry } from '../storage/ElectronFsApi';
 import { ReadCommitResult, StatusRow } from 'isomorphic-git';
@@ -35,16 +38,25 @@ export interface ipc {
 }
 
 export interface UserSettingsApi {
-  setSSOConfig: (data: SSOConfig) => Promise<void>;
-  getSSOConfig: () => Promise<SSOConfig>;
-  setSSOCredentials: (creds: Credentials) => void;
-  loginSSO: (refresh?: boolean) => Promise<TokenResponse>;
+  /** A refused field leaves everything as it was. A change ends the sign-in. */
+  setSSOConfig: (data: SSOConfig) => Promise<SaveSSOResult>;
+  getSSOConfig: () => Promise<SSOConfig | null>;
+  /**
+   * Returns null when nothing changed, because the author cancelled. A start by
+   * the app itself also returns null after the author has signed out.
+   */
+  loginSSO: (byItself?: boolean) => Promise<TokenResponse | null>;
+  /** Renews the sign-in without a window. Returns null when it has ended. */
+  renewSSO: () => Promise<TokenResponse | null>;
   logoutSSO: () => Promise<void>;
-  getGitCredentials: () => Promise<Credentials>;
-  setGitCredentials: (creds: Credentials) => void;
-  getGitUserConfig: () => Promise<GitUserConfig>;
-  setGitUserConfig: (config: GitUserConfig) => void;
-  clearGitCredentials: () => void;
+  getGitAccounts: () => Promise<SavedGitAccounts>;
+  saveGitAccount: (account: GitAccount) => Promise<SavedGitAccounts>;
+  /** Gives the sign-in of an earlier version to a server. */
+  bindGitAccount: (server: string) => Promise<SavedGitAccounts>;
+  /** With null, removes the sign-in of an earlier version. */
+  removeGitAccount: (origin: string | null) => Promise<SavedGitAccounts>;
+  getGitUserConfig: () => Promise<GitUserConfig | null>;
+  setGitUserConfig: (config: GitUserConfig) => Promise<GitUserConfig>;
   listCerts: () => Promise<CertInfo[]>;
   addCert: (filename: string, contents: string) => Promise<CertInfo>;
   removeCert: (id: string) => Promise<void>;
@@ -95,6 +107,8 @@ export interface fsApi {
   gitCheckout: (path: string, branch: string) => Promise<void>;
   gitAdd: (path: string, filePath: string) => Promise<void>;
   gitRemove: (path: string, filePath: string) => Promise<void>;
+  /** Stages files and takes others out of the index with one write of it. */
+  gitStage: (path: string, added: string[], removed: string[]) => Promise<void>;
   gitAddRemote: (path: string, remoteUrl: string) => Promise<void>;
   getGitConfig: (
     path: string,
@@ -185,12 +199,29 @@ export interface fsApi {
     password: string,
   ) => Promise<void>;
 
-  pullRepo: (
+  /** Brings the commits of the remote in, and changes no project files. */
+  fetchIncoming: (
     dir: string,
     branch: string,
     username: string,
     password: string,
-  ) => Promise<void>;
+  ) => Promise<Incoming | PullOutcome>;
+  /** Brings the project to a commit that was fetched before. */
+  applyIncoming: (
+    dir: string,
+    incoming: Incoming,
+    branch: string,
+    attemptMerge: boolean,
+  ) => Promise<PullOutcome>;
+  /** Whether a merge waits for the author to finish it. */
+  isInMerge: (dir: string) => Promise<boolean>;
+  /** Commits the merge that a pull left open. */
+  completeMerge: (
+    dir: string,
+    branch: string,
+    authorName: string,
+    authorEmail: string,
+  ) => Promise<MergeOutcome>;
 
   pushRepo: (dir: string, username: string, password: string) => Promise<void>;
   chooseProject: () => Promise<string>;

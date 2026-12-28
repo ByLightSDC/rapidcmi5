@@ -46,6 +46,9 @@ let mockHost: RapidCmi5Opts & Partial<HostOptions>;
 let mockSetDraft: (text: string) => void;
 const mockUseState = useState;
 jest.mock('@rapid-cmi5/react-editor', () => ({
+  ...jest.requireActual(
+    '../../../../../packages/rapid-cmi5/src/lib/services/git/typedAccounts',
+  ),
   RapidCmi5: (props: RapidCmi5Opts & Partial<HostOptions>) => {
     const [draft, setDraft] = mockUseState('');
     mockHost = props;
@@ -109,7 +112,12 @@ function installDesktop({ signOn = false, signedIn = false } = {}) {
     configurable: true,
     value: {
       getGitUserConfig: async () => ({ authorName: '', authorEmail: '' }),
-      getGitCredentials: async () => undefined,
+      getGitAccounts: async () => ({
+        accounts: [],
+        unreadable: [],
+        hasUnboundAccount: false,
+        keptAfterRestart: true,
+      }),
       getSSOConfig: async () => ({ ssoEnabled: signOn }),
       listCerts: async () => [],
       loginSSO: () => desktop.signIn(),
@@ -221,9 +229,9 @@ afterEach(() => {
 });
 
 describe('the items', () => {
-  it('offers Git Config and Clear Data on the web', async () => {
+  it('offers Clear Data on the web', async () => {
     await launch();
-    expect(itemsOf(await openMore())).toEqual(['Git Config', 'Clear Data']);
+    expect(itemsOf(await openMore())).toEqual(['Clear Data']);
   });
 
   it('offers no sign-in item to a signed in author on the web', async () => {
@@ -250,30 +258,22 @@ describe('the items', () => {
       </UserConfigContext.Consumer>,
     );
     expect(screen.getByLabelText('session')).toHaveTextContent('signed in');
-    expect(itemsOf(await openMore())).toEqual(['Git Config', 'Clear Data']);
+    expect(itemsOf(await openMore())).toEqual(['Clear Data']);
   });
 
   it.each([
-    { state: 'without sign-on', options: {}, last: [] },
-    {
-      state: 'with sign-on and signed out',
-      options: { signOn: true },
-      last: ['Login'],
-    },
+    { state: 'without sign-on', options: {} },
+    { state: 'with sign-on and signed out', options: { signOn: true } },
     {
       state: 'with sign-on and signed in',
       options: { signOn: true, signedIn: true },
-      last: ['Logout'],
     },
-  ])('offers every desktop item $state', async ({ options, last }) => {
+  ])('offers every desktop item $state', async ({ options }) => {
     installDesktop(options);
     await launch();
     expect(itemsOf(await openMore())).toEqual([
-      'Git Config',
-      'SSO Config',
       'Edit cfg.json',
       'TLS Certificates',
-      ...last,
       'Clear Data',
     ]);
   });
@@ -281,8 +281,6 @@ describe('the items', () => {
 
 describe('a dialog opened from More settings', () => {
   it.each([
-    { item: 'Git Config', text: 'Configure Git Credentials', leave: 'Cancel' },
-    { item: 'SSO Config', text: 'Keycloak URL', leave: 'Cancel' },
     { item: 'Edit cfg.json', text: 'CMI5 Player Config', leave: 'Cancel' },
     {
       item: 'TLS Certificates',
@@ -317,33 +315,10 @@ describe('a dialog opened from More settings', () => {
     expect(app.mode()).toBe('dark');
     await userEvent.click(button('More settings'));
 
-    await userEvent.click(button('Git Config'));
+    await userEvent.click(button('Clear Data'));
 
     await dialogAfterSettings();
     expect(app.mode()).toBe('light');
-  });
-
-  it('keeps the name and email that were saved in Git Config', async () => {
-    await launch();
-    await openMore();
-    await userEvent.click(button('Git Config'));
-    const dialog = await dialogAfterSettings();
-    const field = (name: RegExp) =>
-      within(dialog).getByRole('textbox', { name });
-    await userEvent.type(field(/Git Username/), 'author');
-    await userEvent.type(
-      within(dialog).getByPlaceholderText('personal access token'),
-      'word',
-    );
-    await userEvent.type(field(/Author Name/), 'Test Author');
-    await userEvent.type(field(/Author Email/), 'test@example.com');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-
-    await dialogsGone();
-    expect(mockHost.userAuth).toMatchObject({
-      userName: 'Test Author',
-      userEmail: 'test@example.com',
-    });
   });
 });
 
@@ -432,38 +407,48 @@ describe('cfg.json', () => {
   });
 });
 
-describe('signing in and out', () => {
-  it('signs in and closes Settings', async () => {
+describe('signing in and out in Integrations', () => {
+  it('signs in at once', async () => {
     const desktop = installDesktop({ signOn: true });
     await launch();
     await openMore();
+    await userEvent.click(button('Integrations'));
     desktop.signIn = async () => session;
 
-    await userEvent.click(button('Login'));
+    await userEvent.click(button('Sign in'));
 
-    await dialogsGone();
     expect(screen.getByLabelText('session')).toHaveTextContent('signed in');
   });
 
-  it('signs out at once, closes Settings and keeps the project open', async () => {
+  it('signs out at once and keeps the project open', async () => {
     const desktop = installDesktop({ signOn: true, signedIn: true });
     await launch();
     expect(screen.getByLabelText('session')).toHaveTextContent('signed in');
-    // The app asks for a new session after it, which the author closes.
-    desktop.signIn = async () => {
-      throw new Error('Login cancelled');
-    };
     openProject({ safe: false, what: 'A slide' });
     await openMore();
+    await userEvent.click(button('Integrations'));
 
-    await userEvent.click(button('Logout'));
+    await userEvent.click(button('Sign out'));
 
-    await dialogsGone();
     expect(screen.getByLabelText('session')).toHaveTextContent('signed out');
     expect(desktop.signedOut).toBe(1);
     expect(screen.getByLabelText('draft')).toHaveTextContent(unsavedText);
   });
 });
+
+const typedAccounts = jest.requireActual<{
+  holdTypedAccount: (signIn: {
+    repoUsername: string;
+    repoPassword: string;
+  }) => (remoteUrl: string) => void;
+  typedAccountFor: (origin: string) => unknown;
+}>('../../../../../packages/rapid-cmi5/src/lib/services/git/typedAccounts');
+const typedFor = 'https://git.example.com';
+const typeAccount = () =>
+  typedAccounts.holdTypedAccount({
+    repoUsername: 'ada',
+    repoPassword: 'typed',
+  })(`${typedFor}/course.git`);
 
 describe('Clear Data', () => {
   it.each([
@@ -500,10 +485,12 @@ describe('Clear Data', () => {
     await userEvent.click(button('Clear Data'));
     const dialog = await dialogAfterSettings();
 
+    typeAccount();
     await userEvent.click(within(dialog).getByRole('button', { name: answer }));
 
     await dialogsGone();
     expect(app.holdsData()).toBe(holds);
+    expect(!!typedAccounts.typedAccountFor(typedFor)).toBe(holds);
     expect(screen.getByLabelText('address')).toHaveTextContent(
       new RegExp(`^${address}$`),
     );

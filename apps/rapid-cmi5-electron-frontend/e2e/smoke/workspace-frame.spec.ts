@@ -211,9 +211,9 @@ test('a dialog of More settings gives the focus back to Settings', async ({
   page,
 }) => {
   await launchSandbox(page);
-  await openSettingsItem(page, 'Git Config');
-  const dialog = page.getByRole('dialog').filter({ hasText: 'Git' });
-  await expect(dialog.getByTestId('field-authorName')).toBeVisible();
+  await openSettingsItem(page, 'Clear Data');
+  const dialog = page.getByTestId('reset-persistence');
+  await expect(dialog).toBeVisible();
   await expect(page.getByTestId('settings-dialog')).toBeHidden();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();

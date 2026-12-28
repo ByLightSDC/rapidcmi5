@@ -25,6 +25,8 @@ import ReportProblemIcon from '@mui/icons-material/ReportProblem';
 import { cloneRepoModalId } from '../../../state/dialogs/constants';
 import { CreateCloneType } from '../../../state/dialogs/CourseBuilderApiTypes';
 import { GitContext } from '../../../state/session/GitContext';
+import { useRapidCmi5Opts } from '../../../state/session/RapidCmi5OptsContext';
+import { useAccountOfTypedUrl } from '../../../services/git/savedAccounts';
 
 const validationSchema = yup.object().shape({
   repoDirName: NAME_GROUP,
@@ -49,6 +51,8 @@ function CloneRepoFields({
 }) {
   const { control, getValues, setValue, watch } = formMethods;
   const { errors } = formState;
+  const { userAuth } = useRapidCmi5Opts();
+  useAccountOfTypedUrl(formMethods, userAuth?.gitAccounts);
 
   /**
    * Defaults the repo name based on a valid repo url (if not already filled in)

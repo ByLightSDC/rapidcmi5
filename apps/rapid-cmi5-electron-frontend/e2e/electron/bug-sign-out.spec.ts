@@ -16,9 +16,9 @@ import {
   uncheckAutoCommit,
   waitForModalToClose,
 } from '../e2e-utils.';
-import { openSettingsItem } from '../screens';
+import { openSettingsItem, openSettingsSection } from '../screens';
 
-// Settings shows Logout only on the desktop, with single sign-on turned on and
+// Settings shows Sign out only on the desktop, with single sign-on turned on and
 // an author signed in. The main process answers those requests here with a
 // made up session, so no account, sign-in page or stored setting is used.
 
@@ -27,9 +27,9 @@ const typed = 'Typed before signing out';
 let electronApp: ElectronApplication | undefined;
 
 /**
- * Signs a made up author in once. A later sign-in ends as if it was closed,
- * unless the case renews it. The app then asks for a new token a few seconds
- * after it got the last one, and waits until the case answers.
+ * Signs a made up author in once. A later sign-in ends as if it was closed.
+ * When the case renews it, the app asks for a new token a few seconds after it
+ * got the last one, and waits until the case answers.
  */
 async function stubSignIn(
   app: ElectronApplication,
@@ -53,25 +53,28 @@ async function stubSignIn(
     let signedInBefore = false;
     let renewals = 0;
 
-    for (const channel of ['getSSOConfig', 'loginSSO', 'logoutSSO']) {
+    for (const channel of [
+      'getSSOConfig',
+      'loginSSO',
+      'renewSSO',
+      'logoutSSO',
+    ]) {
       ipcMain.removeHandler(`userSettingsApi:${channel}`);
     }
     ipcMain.handle('userSettingsApi:getSSOConfig', () => ({
       ssoEnabled: true,
     }));
     ipcMain.handle('userSettingsApi:loginSSO', () => {
-      if (signedInBefore) {
-        if (!renews) throw new Error('Login cancelled');
-        renewals += 1;
-        process.env['TEST_RENEWALS'] = String(renewals);
-        return new Promise((resolve) => {
-          ipcMain.once('test:renew', () =>
-            resolve({ access_token: newToken() }),
-          );
-        });
-      }
+      if (signedInBefore) return null;
       signedInBefore = true;
       return { access_token: newToken() };
+    });
+    ipcMain.handle('userSettingsApi:renewSSO', () => {
+      renewals += 1;
+      process.env['TEST_RENEWALS'] = String(renewals);
+      return new Promise((resolve) => {
+        ipcMain.once('test:renew', () => resolve({ access_token: newToken() }));
+      });
     });
     ipcMain.handle('userSettingsApi:logoutSSO', () => undefined);
   }, renews);
@@ -94,13 +97,12 @@ function slideEditor(window: Page) {
   return window.getByRole('textbox', { name: 'editable markdown' });
 }
 
-/** Waits for the button that signs in or out in More settings, then closes Settings. */
+/** Waits for the button that signs in or out in Integrations, then closes Settings. */
 async function expectSignInButton(
   window: Page,
-  name: 'Login' | 'Logout',
+  name: 'Sign in' | 'Sign out',
 ): Promise<void> {
-  await openSettingsItem(window);
-  const settings = window.getByTestId('settings-dialog');
+  const settings = await openSettingsSection(window, 'Integrations');
   await expect(
     settings.getByRole('button', { name, exact: true }),
   ).toBeVisible();
@@ -122,8 +124,8 @@ async function openWithUnsavedEdit({ renews = false } = {}): Promise<Page> {
   await stubSignIn(electronApp, renews);
   // The app asks for the session when it loads, so it loads again with the stub.
   await window.reload();
-  // Settings offers Logout once the author is signed in.
-  await expectSignInButton(window, 'Logout');
+  // Settings offers Sign out once the author is signed in.
+  await expectSignInButton(window, 'Sign out');
 
   await createRepo(window, 'e2e-sign-out', 'main', 'test', 'test@example.com');
   await selectFirstTreeNodeInDesigner(window);
@@ -181,8 +183,11 @@ test('signing out keeps an unsaved edit, which can then be saved', async () => {
   const before = await slideEditor(window).allInnerTexts();
   expect(before).toHaveLength(1);
 
-  await openSettingsItem(window, 'Logout');
-  await expectSignInButton(window, 'Login');
+  const settings = await openSettingsSection(window, 'Integrations');
+  await settings.getByRole('button', { name: 'Sign out' }).click();
+  await settings.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(settings).toBeHidden();
+  await expectSignInButton(window, 'Sign in');
 
   expect(await slideEditor(window).allInnerTexts()).toEqual(before);
   expect(await saveAndReadSlide(window)).toContain(typed);
@@ -198,7 +203,7 @@ test('a renewed sign-in keeps an unsaved edit', async () => {
   await answerRenewal();
   await expect.poll(renewals).toBe(2);
 
-  await expectSignInButton(window, 'Logout');
+  await expectSignInButton(window, 'Sign out');
   expect(await slideEditor(window).allInnerTexts()).toEqual(before);
 });
 
@@ -207,8 +212,7 @@ test('other service addresses keep an unsaved edit', async () => {
   const before = await slideEditor(window).allInnerTexts();
   expect(before).toHaveLength(1);
 
-  await openSettingsItem(window, 'SSO Config');
-  const form = window.getByRole('dialog');
+  const form = await openSettingsSection(window, 'Integrations');
   await form.locator('input[type="file"]').setInputFiles({
     name: 'addresses.json',
     mimeType: 'application/json',
@@ -227,8 +231,11 @@ test('other service addresses keep an unsaved edit', async () => {
   await expect(form.locator('[name="rangeRestApiUrl"]')).toHaveValue(
     'https://range.example.com',
   );
-  await clickModalButton(window, 'Save');
-  await waitForModalToClose(window);
+  await form.getByRole('button', { name: 'Apply settings' }).click();
+  const review = window.getByRole('dialog', { name: 'Use these addresses?' });
+  await expect(review).toContainText('https://range.example.com');
+  await review.getByRole('button', { name: 'Use addresses' }).click();
+  await expect(window.getByRole('dialog')).toHaveCount(0);
 
   expect(await slideEditor(window).allInnerTexts()).toEqual(before);
 });

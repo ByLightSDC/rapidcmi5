@@ -39,6 +39,16 @@ jest.mock('electron', () => {
   };
 });
 
+// The index of this package also loads modules that Jest cannot read here.
+jest.mock('@rapid-cmi5/cmi5-build-common', () => ({
+  ...jest.requireActual(
+    '../../../../../../packages/common/src/lib/utils/accountSettings',
+  ),
+  ...jest.requireActual(
+    '../../../../../../packages/common/src/lib/utils/serverAddress',
+  ),
+}));
+
 const electron = jest.requireMock<FakeElectron>('electron');
 
 jest.mock('electron-store', () =>

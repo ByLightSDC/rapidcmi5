@@ -55,12 +55,21 @@ async function fillStorage(space: 'full' | 'near') {
       }
       // Chromium can report the usage from before a write for a moment after
       // the write completes, so read again until the filler is counted.
-      const deadline = performance.now() + 15_000;
-      let remaining: number;
-      do {
-        const { usage: filled } = await navigator.storage.estimate();
-        remaining = quota - (filled ?? 0);
-      } while (remaining > 150_000 && performance.now() < deadline);
+      const readRemaining = async () => {
+        const deadline = performance.now() + 15_000;
+        let remaining: number;
+        do {
+          const { usage: filled } = await navigator.storage.estimate();
+          remaining = quota - (filled ?? 0);
+        } while (remaining > 150_000 && performance.now() < deadline);
+        return remaining;
+      };
+      let remaining = await readRemaining();
+      // Chromium can also count too much before the write and give that space
+      // back during it, so a second filler takes what was given back.
+      if (remaining > 150_000 && (await write(1, remaining - 95_000))) {
+        remaining = await readRemaining();
+      }
       if (remaining < 30_000 || remaining > 150_000) {
         throw new Error('Unexpected free space: ' + remaining);
       }
