@@ -1752,6 +1752,100 @@ describe('a save after the author undid an edit', () => {
       expect(await committed(formsPath)).toBe(`${original} and more`);
       expect(await committed(endPath)).toBe('End text and more');
     }, 30_000);
+
+    describe.each([
+      ['an older staged text', true, [0, 2, 3]],
+      ['a change that was never staged', false, [1, 2, 1]],
+    ])('beside another undone slide with %s', (_name, isStaged, columns) => {
+      /** What Source Control lists for the two slides. */
+      const listed = () =>
+        git.modifiedFiles
+          .map(({ name }) => name)
+          .filter((name) => [formsPath, endPath].includes(name))
+          .sort();
+      const closeDialog = () =>
+        run(() =>
+          fireEvent.click(
+            getByRole(document.body, 'button', { name: 'Cancel' }),
+          ),
+        );
+      /** Ticks the other slide in Source Control and commits there. */
+      const commitOtherSlide = async () => {
+        await run(() => git.handleStageFile(endPath));
+        await run(() =>
+          git.handleCommit({
+            authorName: 'Author',
+            authorEmail: 'author@example.com',
+            commitMessage: 'The other slide',
+          }),
+        );
+      };
+
+      beforeEach(async () => {
+        await write(endPath, staged);
+        if (isStaged) {
+          await stageOlderText(formsPath, original);
+          await isomorphicGit.add({ ...gitFiles(), filepath: endPath });
+        } else await commitOlderText();
+        await write(endPath, 'End text');
+        await typeAndUndo(original);
+        await clickLabel('Next Slide');
+        await waitUntil(() => expect(slideText()).toBe('End text'));
+        await typeAndUndo('End text');
+        const change = onWrite('RC5.yaml', () => write(formsPath, outside));
+        expect(await save()).toContain(changed);
+        change.mockRestore();
+        await closeDialog();
+      }, 30_000);
+
+      it('lists both slides in Source Control after the refusal', () => {
+        expect(listed()).toEqual([endPath, formsPath]);
+      });
+
+      it('lists the slide that the next save leaves out, until it is committed', async () => {
+        await clickLabel('Previous Slide');
+        await waitUntil(() => expect(slideText()).toBe(original));
+        await type(' and more');
+        const refusal = await save();
+        if (isStaged) {
+          expect(refusal).toContain(`The staged content of ${endPath} differs`);
+          await closeDialog();
+        } else expect(refusal).toBeUndefined();
+        expect(listed()).toContain(endPath);
+        expect(await gitStatus(endPath)).toEqual(columns);
+
+        await commitOtherSlide();
+        expect(await committed(formsPath)).toBe(`${original} and more`);
+        expect(await committed(endPath)).toBe('End text');
+        expect(listed()).toEqual([]);
+      }, 30_000);
+    });
+
+    it('lists the other slide of the refused save after the course is opened again', async () => {
+      await commitOlderText();
+      await typeAndUndo(original);
+      await clickLabel('Next Slide');
+      await waitUntil(() => expect(slideText()).toBe('End text'));
+      await type(' and more');
+      const change = onWrite('RC5.yaml', () => write(formsPath, outside));
+      expect(await save()).toContain(changed);
+      change.mockRestore();
+      await run(() =>
+        fireEvent.click(getByRole(document.body, 'button', { name: 'Cancel' })),
+      );
+      await run(() => git.handleLoadCourse('alpha'));
+      // The opened course no longer knows which files the save left out.
+      expect(store.getState().courseBuilder.filesLeftToStage).toBeUndefined();
+      const listed = () => git.modifiedFiles.map(({ name }) => name);
+      expect(listed()).toEqual(expect.arrayContaining([endPath, formsPath]));
+
+      await clickTree('Start');
+      await waitUntil(() => expect(slideText()).toBe('Start text'));
+      await type(' again');
+      expect(await save()).toBeUndefined();
+      expect(listed()).toEqual(expect.arrayContaining([endPath, formsPath]));
+      expect(await committed(endPath)).toBe('End text');
+    }, 30_000);
   });
 
   describe.each([100, 250])('with a value typed back after %i ms', (delay) => {

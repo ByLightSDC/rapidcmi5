@@ -438,9 +438,18 @@ handleOwned(
     message: string,
     name: string,
     email: string,
+    from: string,
+    branch?: string,
   ) => {
     try {
-      return await getFsHandler().gitCommit(repoPath, message, name, email);
+      return await getFsHandler().gitCommit(
+        repoPath,
+        message,
+        name,
+        email,
+        from,
+        branch,
+      );
     } catch (error) {
       console.error('Error committing changes:', error);
       throw error;
@@ -500,14 +509,17 @@ handleOwned('fs:getStashStatus', async (_e, repoPath: string) => {
   }
 });
 
-handleOwned('fs:getStatus', async (_e, repoPath: string) => {
-  try {
-    return await getFsHandler().getStatus(repoPath);
-  } catch (error) {
-    console.error('Error getting git status:', error);
-    throw error;
-  }
-});
+handleOwned(
+  'fs:getStatus',
+  async (_e, repoPath: string, written?: string[]) => {
+    try {
+      return await getFsHandler().getStatus(repoPath, written);
+    } catch (error) {
+      console.error('Error getting git status:', error);
+      throw error;
+    }
+  },
+);
 
 handleOwned(
   'fs:gitInitRepo',

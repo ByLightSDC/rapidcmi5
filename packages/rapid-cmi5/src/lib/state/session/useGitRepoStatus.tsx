@@ -14,10 +14,10 @@ import {
 } from '../../services/storage/fileSystem';
 import { useGitOperator } from './useGitOperator';
 
-// A new file that was staged and then deleted leaves the index at the next
-// commit, so it is not a change to list. Reading the status never writes the
-// index.
-const isListed = (file: ModifiedFile) => file.status !== 'added_then_deleted';
+// A new file has nothing to stash or to compare once it is deleted, although
+// the index still holds it.
+const isOnlyNew = (file: ModifiedFile) =>
+  file.status === 'untracked' || file.status === 'added_then_deleted';
 
 export function useGitRepoStatus(
   repoAccessObject: RepoAccessObject | null,
@@ -84,10 +84,7 @@ export function useGitRepoStatus(
 
       const affected = new Set(paths);
       const changed = status.filter(
-        (file) =>
-          isListed(file) &&
-          file.status !== 'unknown' &&
-          file.status !== 'unmodified',
+        (file) => file.status !== 'unknown' && file.status !== 'unmodified',
       );
       setModifiedFiles((previous) => [
         ...previous.filter((file) => !affected.has(file.name)),
@@ -100,8 +97,7 @@ export function useGitRepoStatus(
   );
 
   const resolveDir = async (r: RepoAccessObject, dirpath: string) => {
-    const status = await gitOperator.gitRepoStatus(r, [dirpath]);
-    const changedFiles = status.filter(isListed);
+    const changedFiles = await gitOperator.gitRepoStatus(r, [dirpath]);
     const open = openRepoRef.current;
     // Another project can be opened while the status is read.
     if (!open || getRepoPath(open) !== getRepoPath(r)) return;
@@ -147,7 +143,7 @@ export function useGitRepoStatus(
         });
       }
 
-      const stashableFiles = status.filter((f) => f.status !== 'untracked');
+      const stashableFiles = status.filter((f) => !isOnlyNew(f));
 
       const hasModified = stashableFiles.length > 0;
       const hasStashes = stashList.length > 0;
@@ -170,7 +166,7 @@ export function useGitRepoStatus(
         let status: ModifiedFile[];
 
         if (fsInstance.isElectron) {
-          status = (await gitOperator.gitRepoStatus(r)).filter(isListed);
+          status = await gitOperator.gitRepoStatus(r);
         } else {
           const folderStructure = await fsInstance.getFolderStructureWithMtime(
             repoPath,
@@ -183,7 +179,6 @@ export function useGitRepoStatus(
           // Get all file paths
           const allFilePaths = flattenedStruct.map((folder) => folder.id);
 
-          // A new file that was staged and then deleted is in neither list.
           const { untracked, deleted } =
             await gitOperator.gitGetUntrackedAndDeletedFiles(r, allFilePaths);
 
@@ -228,7 +223,7 @@ export function useGitRepoStatus(
           // An older version noted only that the merge had failed.
           const isOlderMerge =
             !isMerging &&
-            status.some((file) => file.status !== 'untracked') &&
+            status.some((file) => !isOnlyNew(file)) &&
             (await fsInstance.getFileContent(
               r,
               getFailedMergePath(fsInstance.isElectron),

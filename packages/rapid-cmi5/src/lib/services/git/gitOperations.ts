@@ -34,16 +34,23 @@ import {
   makeGitProject,
   reserveRoot,
 } from '../storage/reserveRoot';
-import { AuthorError } from '../course/authorError';
+import { AuthorError, CommitRefusedError } from '../course/authorError';
 import { runPull } from '../course/exclusiveSave';
 import {
+  commitFiles,
+  type CommitOutcome,
+  type CommitPlace,
+  type CommitProject,
+  markOtherText,
+  markOtherTextOf,
+} from './commitRules';
+import {
+  commitFailure,
   mergeRefusal,
-  openMergeMessage,
   signInRefusedMessages,
 } from './pullMessages';
 import {
   applyIncoming,
-  commitStaged,
   isRefusedCall,
   fetchIncoming,
   findConflicts,
@@ -56,6 +63,7 @@ import {
   type RemoteTarget,
   requestOptions,
   stageTogether,
+  type StatusRow,
 } from './pullRules';
 import type { StagedFiles } from './gitIndex';
 import type { ModifiedFile } from './types';
@@ -370,6 +378,16 @@ export class GitOperations {
     };
   };
 
+  private commitProject = (r: RepoAccessObject): CommitProject => {
+    const hidesUnfinished = this.gitFs.hidesUnfinished(getRepoPath(r));
+    return {
+      ...this.pullProject(r),
+      isHidden: (file, isTracked) =>
+        isGitMetadataPath(file) ||
+        (hidesUnfinished && !isTracked && isUnfinishedSave(file)),
+    };
+  };
+
   /**
    * Whether a merge waits for the author to finish it. The desktop window
    * cannot tell a missing file of Git from one it could not read, so its main
@@ -523,11 +541,18 @@ export class GitOperations {
     }
   };
 
+  /**
+   * Reads what differs from the last commit.
+   * @param changedFiles The only files and folders to list, or all without it.
+   * @param written Files that were just written. Their text is compared, because
+   * an edit can keep the size and the time.
+   */
   gitRepoStatus = async (
     r: RepoAccessObject,
     changedFiles?: string[],
+    written?: string[],
   ): Promise<ModifiedFile[]> =>
-    (await this.readStatusRows(r, changedFiles))
+    (await this.readStatusRows(r, changedFiles, written))
       .map(([file, HEAD, WORKDIR, STAGE]) => ({
         name: file,
         status: getFileStatus(HEAD, WORKDIR, STAGE),
@@ -540,15 +565,16 @@ export class GitOperations {
   private readStatusRows = async (
     r: RepoAccessObject,
     changedFiles?: string[],
-  ): Promise<[string, number, number, number][]> => {
+    written?: string[],
+  ): Promise<StatusRow[]> => {
+    // With no paths to walk, statusMatrix returns undefined.
+    if (changedFiles?.length === 0) return [];
     const dir = getRepoPath(r);
     let status;
 
     if (this.gitFs.isElectron) {
-      status = await window.fsApi.getStatus(dir);
+      status = await window.fsApi.getStatus(dir, written);
     } else {
-      // With no paths to walk, statusMatrix returns undefined.
-      if (changedFiles?.length === 0) return [];
       status = await git.statusMatrix({
         fs: this.gitFs.getFs(),
         gitdir: getGitDirectory(dir, this.gitFs.isElectron),
@@ -569,13 +595,26 @@ export class GitOperations {
 
     if (!status) throw new Error('Could not read repository status');
     if (!this.gitFs.isElectron)
-      status = await markUnmerged(this.pullProject(r), status);
+      status = await markUnmerged(
+        this.pullProject(r),
+        await markOtherText(this.commitProject(r), status, written),
+      );
 
     // The browser writes the files of a save into a picked folder. One counts
     // only once it was committed.
     const hidesUnfinished = this.gitFs.hidesUnfinished(dir);
+    // The desktop app reads every file, and Git also takes a longer name that
+    // starts like a wanted one. Staging either would change what the author
+    // staged.
+    const isWanted = (file: string) =>
+      !changedFiles ||
+      changedFiles.some(
+        (wanted) =>
+          ['', '.', file].includes(wanted) || file.startsWith(`${wanted}/`),
+      );
     return status.filter(
       ([file, head, , stage]) =>
+        isWanted(file) &&
         !isGitMetadataPath(file) &&
         !(
           hidesUnfinished &&
@@ -649,7 +688,11 @@ export class GitOperations {
       status = await markUnmergedFile(
         project,
         filepath,
-        await git.status({ ...project, filepath, cache: {}, refresh: false }),
+        await markOtherTextOf(
+          this.commitProject(r),
+          filepath,
+          await git.status({ ...project, filepath, cache: {}, refresh: false }),
+        ),
       );
     }
 
@@ -1010,16 +1053,12 @@ export class GitOperations {
 
   /**
    * Takes out of the index the new files that were staged and then deleted, so
-   * that a commit does not bring them back. Reading the status leaves the index
-   * alone, so every commit does this first.
+   * that finishing a merge does not bring them back.
    */
-  private removeDeletedNewFiles = async (
-    r: RepoAccessObject,
-    rows?: [string, number, number, number][],
-  ) => {
+  private removeDeletedNewFiles = async (r: RepoAccessObject) => {
     await this.gitRemoveFromIndex(
       r,
-      (rows ?? (await this.readStatusRows(r)))
+      (await this.readStatusRows(r))
         .filter(
           ([, HEAD, WORKDIR, STAGE]) =>
             getFileStatus(HEAD, WORKDIR, STAGE) === 'added_then_deleted',
@@ -1029,68 +1068,46 @@ export class GitOperations {
   };
 
   /**
-   * Makes sure that the commit holds only what the list shows. A file whose
-   * staged content differs from both the last commit and the file on disk
-   * would be committed in a state that the author no longer sees, so the
-   * commit stops and names it.
+   * Commits the staged files, or fails with the reason for the author.
+   * @param from The place that commits, which decides what it refuses.
+   * @param branch The branch that the author was shown, when there is one.
    */
-  private prepareCommit = async (r: RepoAccessObject) => {
-    const rows = await this.readStatusRows(r);
-    const hidden = rows
-      .filter(
-        ([, HEAD, WORKDIR, STAGE]) =>
-          STAGE === 3 &&
-          getFileStatus(HEAD, WORKDIR, STAGE) !== 'added_then_deleted',
-      )
-      .map(([file]) => file);
-    // Every such row is unticked, and its tick stages the file on disk, which
-    // is the one action that all of them offer.
-    if (hidden.length === 1) {
-      throw new AuthorError(
-        `The staged content of ${hidden[0]} differs from the file on disk. Tick its row to stage it before committing.`,
-      );
-    }
-    if (hidden.length > 1) {
-      throw new AuthorError(
-        `The staged content of ${hidden.join(', ')} differs from the files on disk. Tick their rows to stage them before committing.`,
-      );
-    }
-    await this.removeDeletedNewFiles(r, rows);
-  };
-
   gitCommit = async (
     r: RepoAccessObject,
     message: string,
     committerEmail: string,
     committerName: string,
+    from: CommitPlace = 'sourceControl',
+    branch?: string,
   ): Promise<void> => {
-    if (this.savesTogether(r)) {
-      return this.inOneSave(r, (scoped) =>
-        scoped.gitCommit(r, message, committerEmail, committerName),
-      );
-    }
-    // This commit would claim only one side of the merge.
-    if (await this.isInMerge(r)) throw new AuthorError(openMergeMessage);
-    const dir = getRepoPath(r);
+    let outcome: CommitOutcome;
     try {
-      await this.prepareCommit(r);
-      if (this.gitFs.isElectron) {
-        await window.fsApi.gitCommit(
-          dir,
-          message,
-          committerName,
-          committerEmail,
-        );
-      } else {
-        await commitStaged(this.pullProject(r), {
-          message,
-          author: { name: committerName, email: committerEmail },
-        });
-      }
+      outcome = this.gitFs.isElectron
+        ? await window.fsApi.gitCommit(
+            getRepoPath(r),
+            message,
+            committerName,
+            committerEmail,
+            from,
+            branch,
+          )
+        : await this.inOneSave(r, (scoped) =>
+            commitFiles(scoped.commitProject(r), {
+              from,
+              branch,
+              message,
+              author: { name: committerName, email: committerEmail },
+            }),
+          );
     } catch (error) {
       debugLog('Could not create commit');
       reportRefusal(error);
     }
+    const failure = commitFailure(outcome);
+    if (!failure) return;
+    throw outcome.status === 'refused'
+      ? new CommitRefusedError(failure)
+      : new AuthorError(failure);
   };
 
   gitPush = async (
@@ -1411,9 +1428,9 @@ export class GitOperations {
     return files;
   }
   /**
-   * Lists the files that are not in the index and the committed files that are
-   * not in the working tree. A failed read throws, because an empty answer would
-   * hide those changes from the author.
+   * Lists the files that are neither committed nor staged, and the committed or
+   * staged files that are not in the working tree. A failed read throws,
+   * because an empty answer would hide those changes from the author.
    */
   gitGetUntrackedAndDeletedFiles = async (
     r: RepoAccessObject,
@@ -1444,10 +1461,12 @@ export class GitOperations {
 
     const workingFiles = allFiles.filter((file) => !isGitMetadataPath(file));
     const workingSet = new Set(workingFiles);
-    const deleted = commitFiles.filter((file) => !workingSet.has(file));
-
-    const trackedSet = new Set(await git.listFiles(repo));
-    const untracked = workingFiles.filter((file) => !trackedSet.has(file));
+    const knownFiles = new Set([
+      ...commitFiles,
+      ...(await git.listFiles(repo)),
+    ]);
+    const deleted = [...knownFiles].filter((file) => !workingSet.has(file));
+    const untracked = workingFiles.filter((file) => !knownFiles.has(file));
 
     return { untracked, deleted };
   };

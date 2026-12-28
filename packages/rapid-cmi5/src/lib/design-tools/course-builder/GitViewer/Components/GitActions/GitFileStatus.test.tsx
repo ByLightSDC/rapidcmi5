@@ -1,4 +1,13 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { GitOperations } from '../../../../../services/git/gitOperations';
+import { createNewFsInstance } from '../../../../../services/storage/gitFsInstance';
+import { fsType } from '../../../../../services/storage/repository';
 import { StorageNotOwnedError } from '../../../../../services/storage/writerLock';
 import GitFileStatus from './GitFileStatus';
 
@@ -131,6 +140,76 @@ it('turns off the actions of a list that is out of date until it is read again',
 
   fireEvent.click(screen.getByRole('button', { name: 'Read Status Again' }));
   expect(readStatus).toHaveBeenCalledTimes(1);
+});
+
+it('offers only the tick for a new file that was staged and then deleted', async () => {
+  const stage = jest.fn().mockResolvedValue(undefined);
+  render(
+    <GitFileStatus
+      modifiedFiles={[{ name: 'lesson/new.md', status: 'added_then_deleted' }]}
+      gettingRepoStatus={false}
+      handeleStageFile={stage}
+      handeleUnStageFile={jest.fn()}
+      handleRemoveFile={jest.fn()}
+      handleRevertFile={jest.fn()}
+    />,
+  );
+
+  expect(screen.getByText('Added Then Deleted')).toBeTruthy();
+  expect(screen.queryByRole('button')).toBeNull();
+  const checkbox = screen.getByRole<HTMLInputElement>('checkbox');
+  expect(checkbox.checked).toBe(false);
+  fireEvent.click(checkbox);
+  await waitFor(() => expect(stage).toHaveBeenCalledWith('lesson/new.md'));
+});
+
+it('shows on desktop what a stopped branch switch left staged, with a tick', async () => {
+  // The desktop app reports these rows after it stopped a switch by Git.
+  Object.defineProperty(window, 'fsApi', {
+    configurable: true,
+    value: {
+      getStatus: async () => [
+        ['added.md', 0, 2, 2],
+        ['changed.md', 1, 2, 2],
+        ['edited.md', 1, 2, 1],
+        ['removed.md', 1, 0, 0],
+        ['slide.md', 1, 1, 1],
+        ['untracked.md', 0, 2, 0],
+      ],
+    },
+  });
+  const desktop = createNewFsInstance(false);
+  desktop.isElectron = true;
+  const modifiedFiles = await new GitOperations(desktop)
+    .gitRepoStatus({
+      repoName: 'project',
+      fileSystemType: fsType.localFileSystem,
+    })
+    .finally(() => Reflect.deleteProperty(window, 'fsApi'));
+  const stage = jest.fn();
+  render(
+    <GitFileStatus
+      modifiedFiles={modifiedFiles}
+      gettingRepoStatus={false}
+      handeleStageFile={stage}
+      handeleUnStageFile={stage}
+    />,
+  );
+
+  const [, ...rows] = screen.getAllByRole('row');
+  expect(
+    rows.map((row) => {
+      const [, , file, status] = within(row).getAllByRole('cell');
+      const { checked } = within(row).getByRole<HTMLInputElement>('checkbox');
+      return [file.textContent, status.textContent, checked];
+    }),
+  ).toEqual([
+    ['added.md', 'Added', true],
+    ['changed.md', 'Staged', true],
+    ['edited.md', 'Modified', false],
+    ['removed.md', 'Deleted', true],
+    ['untracked.md', 'Untracked', false],
+  ]);
 });
 
 it('distinguishes unread changes from a clean project', () => {

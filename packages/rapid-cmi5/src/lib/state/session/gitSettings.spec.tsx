@@ -14,6 +14,7 @@ import { PropsWithChildren, useContext, useState } from 'react';
 import { Provider } from 'react-redux';
 import { lightTheme } from '@rapid-cmi5/ui';
 import { GitConfigForm } from '../../design-tools/course-builder/modals/git/GitConfigForm';
+import { commitFiles, type CommitPlace } from '../../services/git/commitRules';
 import { getGitDirectory } from '../../services/git/gitMetadata';
 import { getRepoPath } from '../../services/git/gitOperations';
 import { GitFS } from '../../services/storage/fileSystem';
@@ -58,7 +59,12 @@ describe.each(['picked folder', 'desktop'])('Git settings in a %s', (host) => {
           message: string,
           name: string,
           email: string,
-        ) => git.commit({ fs, dir, message, author: { name, email } }),
+          from: CommitPlace,
+        ) =>
+          commitFiles(
+            { git, fs, dir, gitdir: `${dir}/.git` },
+            { from, message, author: { name, email } },
+          ),
       });
     }
     await git.init({ ...project, defaultBranch: 'main' });

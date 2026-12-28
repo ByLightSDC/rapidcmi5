@@ -327,7 +327,8 @@ export async function chosenProject(
 }
 
 export interface GitFsOptions {
-  indexLock?: GitLock;
+  /** A lock that the caller holds on the file that Git writes. */
+  gitLock?: GitLock;
   /**
    * The call writes files of the project that are in its history, as a
    * checkout, a clone and a pull do. They do not wait for the disk to store
@@ -366,7 +367,7 @@ function placeInGit(target: string) {
 export function createGitFs(
   getRoots: () => Promise<Roots>,
   onDiskLimit: ReplaceOptions['onDiskLimit'],
-  { writesHistory = false, holdsInTheEnd, indexLock }: GitFsOptions = {},
+  { writesHistory = false, holdsInTheEnd, gitLock: held }: GitFsOptions = {},
 ) {
   const { promises } = fs;
   const busyTime = createBusyTime();
@@ -433,8 +434,7 @@ export function createGitFs(
             isRestorable: writesHistory && !isGitData,
           });
         try {
-          if (indexLock && path.normalize(target) === indexLock.target)
-            await write(indexLock);
+          if (held && path.normalize(target) === held.target) await write(held);
           else if (needsLock) await withGitLock(target, write);
           else await write();
         } catch (error) {

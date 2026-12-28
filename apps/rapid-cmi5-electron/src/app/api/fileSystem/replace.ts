@@ -168,8 +168,17 @@ export async function withGitLock<T>(
     return await work(lock);
   } finally {
     await file.close();
-    // A lock replaced by another program belongs to that program.
-    if (!lock.published && (await ownsFile())) await fs.promises.unlink(name);
+    // A lock that stays keeps Git out of the project, so its removal is tried
+    // again after a disk error too.
+    if (!lock.published)
+      await retryWhileBusy(
+        [...busyCodes, 'EIO'],
+        createBusyTime(),
+        async () => {
+          // A lock replaced by another program belongs to that program.
+          if (await ownsFile()) await fs.promises.unlink(name);
+        },
+      );
   }
 }
 

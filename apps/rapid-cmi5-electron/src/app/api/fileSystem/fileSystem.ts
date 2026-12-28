@@ -18,7 +18,6 @@ import {
   readGitFacts,
   pushBranch,
   pushRefusal,
-  commitStaged,
   fetchIncoming,
   findConflicts,
   finishMerge,
@@ -36,6 +35,12 @@ import {
   requestOptions,
   stageTogether,
 } from '@rapid-cmi5/react-editor/pull-rules';
+import {
+  commitFiles,
+  type CommitProject,
+  markOtherText,
+  markOtherTextOf,
+} from '@rapid-cmi5/react-editor/commit-rules';
 import path, { join } from 'path';
 import git from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
@@ -57,6 +62,7 @@ import {
   resolveProject,
   resolveRoots,
 } from './projectPath';
+import { ifThere, lstatIfThere } from './onDisk';
 import { ProjectOwner, type ProjectHolder } from './projectOwner';
 import {
   assertNotHeld,
@@ -275,6 +281,21 @@ function holdFetchedBranches(
 const notUnderstood = 'The window sent a request that cannot be understood.';
 const commitId = /^[0-9a-f]{40}$/;
 
+/** How long two changes can get the same time. Some disks store every second one. */
+const settledAfter = 3_000;
+
+/** What files look like, or null while a later change could look the same. */
+async function lookOf(files: string[]) {
+  const found = await Promise.all(files.map(lstatIfThere));
+  const looks = found.map(
+    (at) =>
+      at?.ctimeNs &&
+      Date.now() - Number(at.ctimeMs) > settledAfter &&
+      [at.dev, at.ino, at.size, at.mtimeNs, at.ctimeNs].join(),
+  );
+  return looks.every(Boolean) ? looks.join() : null;
+}
+
 /** Refuses a request whose values are not the texts that the call takes. */
 function assertTexts(...values: unknown[]) {
   if (!values.every((value) => typeof value === 'string'))
@@ -435,6 +456,71 @@ export class ElectronFsHandler {
   /** The project as the pull rules see it. */
   private pullProject(dir: string) {
     return { git, fs: this.gitFs, dir, gitdir: path.join(dir, '.git') };
+  }
+
+  /** The project as the commit rules see it. */
+  commitProject(dir: string): CommitProject {
+    const project = this.pullProject(dir);
+    const index = path.join(project.gitdir, 'index');
+    const head = path.join(project.gitdir, 'HEAD');
+    return {
+      ...project,
+      replaceIndex: async (change, moveBranch) => {
+        let failure: unknown;
+        await this.changeIndex(dir, async (fs, lock) => {
+          // The branch can have moved, so nothing is tried a second time.
+          if (failure) throw failure;
+          lock.beforePublish = moveBranch;
+          try {
+            await fs.promises.writeFile(
+              index,
+              await change(await ifThere(fsp.readFile(index))),
+            );
+          } catch (error) {
+            failure = error;
+            throw error;
+          }
+        });
+      },
+      // A commit by Git takes these two locks in this order too. The index stays
+      // free, so an app that is stopped here does not keep files from being staged.
+      holdBranch: async (ref, work) => {
+        const target = path.join(project.gitdir, ref);
+        for (const file of [head, target])
+          await assertChangeable(await this.getRoots(), file);
+        // The folder is missing while Git keeps the branch in its packed list.
+        await fsp.mkdir(path.dirname(target), { recursive: true });
+        const run = (gitLock: GitLock) =>
+          work(createGitFs(this.getRoots, this.onDiskLimit, { gitLock }));
+        // Without a branch the commit is written to HEAD itself.
+        await withGitLock(head, (headLock) =>
+          target === head ? run(headLock) : withGitLock(target, run),
+        );
+      },
+    };
+  }
+
+  /** The content IDs of files that a status has read, with what they looked like. */
+  private readonly knownIds = new Map<string, { look: string; id: string }>();
+
+  /** The project for a status, which reads a file only once while it is as it was. */
+  private statusProject(dir: string): CommitProject {
+    return {
+      ...this.commitProject(dir),
+      recallId: async (file, read) => {
+        const full = path.join(dir, file);
+        // The settings decide which line ends the ID is made of.
+        const look = () => lookOf([full, path.join(dir, '.git', 'config')]);
+        const before = await look();
+        const known = this.knownIds.get(full);
+        if (before && known?.look === before) return known.id;
+        const id = await read();
+        if (before && before === (await look()))
+          this.knownIds.set(full, { look: before, id });
+        else this.knownIds.delete(full);
+        return id;
+      },
+    };
   }
 
   private async withProjectPath<T>(
@@ -891,13 +977,18 @@ export class ElectronFsHandler {
     }
   }
 
-  async getStatus(p: string): Promise<any[]> {
+  async getStatus(p: string, written: string[] = []): Promise<any[]> {
+    if (!Array.isArray(written)) throw new TypeError(notUnderstood);
     // Reading the status must not write the index, so its stat cache is left
     // as it is.
     return this.withProjectPath(p, 'read status for', async (dir) =>
       markUnmerged(
         this.pullProject(dir),
-        await git.statusMatrix({ fs: this.gitFs, dir, refresh: false }),
+        await markOtherText(
+          this.statusProject(dir),
+          await git.statusMatrix({ fs: this.gitFs, dir, refresh: false }),
+          written,
+        ),
       ),
     );
   }
@@ -970,10 +1061,17 @@ export class ElectronFsHandler {
     message: string,
     committerName: string,
     committerEmail: string,
+    from = 'sourceControl',
+    branch?: string,
   ) {
+    if (from !== 'sourceControl' && from !== 'save')
+      throw new TypeError(notUnderstood);
+    if (branch !== undefined) assertTexts(branch);
     const fullPath = await this.getGitProjectPath(p);
 
-    await commitStaged(this.pullProject(fullPath), {
+    return commitFiles(this.commitProject(fullPath), {
+      from,
+      branch,
       message,
       author: { name: committerName, email: committerEmail },
     });
@@ -1167,7 +1265,11 @@ export class ElectronFsHandler {
       markUnmergedFile(
         this.pullProject(dir),
         filepath,
-        await git.status({ fs, dir, filepath, refresh: false }),
+        await markOtherTextOf(
+          this.statusProject(dir),
+          filepath,
+          await git.status({ fs, dir, filepath, refresh: false }),
+        ),
       ),
     );
   }
@@ -1250,7 +1352,9 @@ export class ElectronFsHandler {
           held = indexLock;
           return withFirstReason(() =>
             change(
-              createGitFs(this.getRoots, this.onDiskLimit, { indexLock }),
+              createGitFs(this.getRoots, this.onDiskLimit, {
+                gitLock: indexLock,
+              }),
               indexLock,
             ),
           );

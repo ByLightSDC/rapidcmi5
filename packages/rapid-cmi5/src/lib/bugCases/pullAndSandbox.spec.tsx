@@ -759,13 +759,15 @@ describe('pulling into a cloned project', () => {
     const staged = readIndex();
 
     expect(await pull()).toMatchObject({
-      message: expect.stringMatching(/draft.md.*nothing was pulled.*commit/i),
+      message: expect.stringMatching(/draft.md.*nothing was pulled.*tick/i),
     });
     expect(await branchTip()).toBe(before);
     expect(readIndex()).toEqual(staged);
 
-    // Committing another change clears the deleted addition.
+    // A commit of another change leaves it staged, and the tick clears it.
     await commitOwn(slide, 'Next edit');
+    expect(await isomorphicGit.listFiles(repo())).toContain('draft.md');
+    await run(() => git.handleStageAll(true));
     expect(await pull(true)).toBeNull();
     expect(await isomorphicGit.listFiles(repo())).toEqual(['remote.md', slide]);
     expect(
@@ -2078,7 +2080,10 @@ describe.each([
 
     expect(await failureOf(() => git.handleRemoveFile(file))).toBeNull();
 
-    expect(git.canStage).toBe(false);
+    // Git still holds the text of the remote until the merge is finished.
+    expect(git.modifiedFiles).toEqual([
+      { name: file, status: 'added_then_deleted' },
+    ]);
     expect(
       await failureOf(async () => git.handleLoadCourse('course')),
     ).toBeNull();
@@ -2092,6 +2097,7 @@ describe.each([
       await isomorphicGit.listFiles({ ...repo(), ref: 'HEAD' }),
     ).not.toContain(file);
     expect(volume.existsSync(`${dir}/${file}`)).toBe(false);
+    expect(git.modifiedFiles).toEqual([]);
   });
 
   it('opens a course with a link to a file that is not there', async () => {

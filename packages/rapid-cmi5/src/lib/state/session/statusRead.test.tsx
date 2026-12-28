@@ -11,6 +11,12 @@ import repoManager, { fsType } from '../store/repoManagerReducer';
 import { warningModalId } from '../dialogs/constants';
 import { createNewFsInstance } from '../../services/storage/gitFsInstance';
 import { GitFS } from '../../services/storage/fileSystem';
+import {
+  commitFiles,
+  type CommitPlace,
+  markOtherText,
+} from '../../services/git/commitRules';
+import { stageTogether } from '../../services/git/gitIndex';
 import { GitOperations } from '../../services/git/gitOperations';
 import { createNewCourseInFs } from '../../services/course/useCourseOperationsUtils';
 import { gitStatusNotReadTitle } from './constants';
@@ -150,7 +156,7 @@ describe('reading the status', () => {
         await operations.gitStageFile(repo, 'new.txt');
         await fs.deleteFile(repo, 'new.txt');
       },
-      [],
+      [{ name: 'new.txt', status: 'added_then_deleted' }],
     ],
     [
       'an edit of equal size',
@@ -189,8 +195,16 @@ describe('reading the status', () => {
 
     await run(() => git.handleRemoveFile('new.txt'));
 
-    expect(git.modifiedFiles).toEqual([]);
+    expect(git.modifiedFiles).toEqual([
+      { name: 'new.txt', status: 'added_then_deleted' },
+    ]);
+    expect(git.canCommit).toBe(false);
     expect(readIndex()).toEqual(before);
+
+    // The tick of its row takes it out of the index.
+    await run(() => git.handleStageAll(true));
+    expect(git.modifiedFiles).toEqual([]);
+    expect(await statusInIndex()).toEqual([]);
   });
 
   it('lists the changes when the index cannot be written', async () => {
@@ -205,6 +219,7 @@ describe('reading the status', () => {
 
     expect(modal().type).toBe('');
     expect(git.modifiedFiles).toEqual([
+      { name: 'new.txt', status: 'added_then_deleted' },
       { name: 'notes.txt', status: 'deleted_unstaged' },
     ]);
   });
@@ -223,7 +238,7 @@ describe('reading the status', () => {
 });
 
 describe('committing', () => {
-  it('leaves out a new file that was staged and then deleted', async () => {
+  it('leaves a new file staged that was staged and then deleted', async () => {
     await run(() => git.openLocalRepo());
     await fs.createFile(repo, 'new.txt', 'new');
     await fs.createFile(repo, 'notes.txt', 'changed');
@@ -246,51 +261,65 @@ describe('committing', () => {
     });
     expect(committed).toContain('notes.txt');
     expect(committed).not.toContain('new.txt');
-    expect(await isomorphicGit.listFiles(options)).not.toContain('new.txt');
-    expect(git.modifiedFiles).toEqual([]);
+    expect(await isomorphicGit.listFiles(options)).toContain('new.txt');
+    expect(git.modifiedFiles).toEqual([
+      { name: 'new.txt', status: 'added_then_deleted' },
+    ]);
   });
 });
+
+const options = (dir: string) => ({
+  fs: fs.getFs(),
+  dir,
+  gitdir: `${dir}/.rapid-git`,
+});
+
+/** Gives the operations of the desktop host, over the same files. */
+const desktopOperations = () => {
+  // The desktop host runs these Git calls in its main process.
+  Object.defineProperty(window, 'fsApi', {
+    configurable: true,
+    value: {
+      getStatus: async (dir: string, written?: string[]) =>
+        markOtherText(
+          { git: isomorphicGit, ...options(dir) },
+          await isomorphicGit.statusMatrix({
+            ...options(dir),
+            refresh: false,
+          }),
+          written,
+        ),
+      gitStage: (dir: string, added: string[], removed: string[]) =>
+        stageTogether(
+          { git: isomorphicGit, ...options(dir) },
+          { added, removed },
+        ),
+      setGitConfig: (dir: string, path: string, value: string) =>
+        isomorphicGit.setConfig({ ...options(dir), path, value }),
+      gitCommit: (
+        dir: string,
+        message: string,
+        name: string,
+        email: string,
+        from: CommitPlace,
+        branch?: string,
+      ) =>
+        commitFiles(
+          { git: isomorphicGit, ...options(dir) },
+          { from, message, branch, author: { name, email } },
+        ),
+    },
+  });
+  const desktop = createNewFsInstance(false);
+  desktop.fs = fs.fs;
+  desktop.isElectron = true;
+  return new GitOperations(desktop);
+};
 
 describe('committing on desktop', () => {
   afterEach(() => Reflect.deleteProperty(window, 'fsApi'));
 
-  const options = (dir: string) => ({
-    fs: fs.getFs(),
-    dir,
-    gitdir: `${dir}/.rapid-git`,
-  });
-
-  /** Gives the operations of the desktop host, over the same files. */
-  const desktopOperations = () => {
-    // The desktop host runs these Git calls in its main process.
-    Object.defineProperty(window, 'fsApi', {
-      configurable: true,
-      value: {
-        getStatus: (dir: string) =>
-          isomorphicGit.statusMatrix({ ...options(dir), refresh: false }),
-        gitStage: (dir: string, _added: string[], removed: string[]) =>
-          isomorphicGit.remove({ ...options(dir), filepath: removed }),
-        isInMerge: async () => false,
-        gitCommit: (
-          dir: string,
-          message: string,
-          name: string,
-          email: string,
-        ) =>
-          isomorphicGit.commit({
-            ...options(dir),
-            message,
-            author: { name, email },
-          }),
-      },
-    });
-    const desktop = createNewFsInstance(false);
-    desktop.fs = fs.fs;
-    desktop.isElectron = true;
-    return new GitOperations(desktop);
-  };
-
-  it('leaves out a new file that was staged and then deleted', async () => {
+  it('leaves a new file staged that was staged and then deleted', async () => {
     await fs.createFile(repo, 'new.txt', 'new');
     await fs.createFile(repo, 'notes.txt', 'changed');
     await operations.gitStageFile(repo, 'new.txt');
@@ -310,9 +339,7 @@ describe('committing on desktop', () => {
     });
     expect(committed).toContain('notes.txt');
     expect(committed).not.toContain('new.txt');
-    expect(await isomorphicGit.listFiles(options(disk))).not.toContain(
-      'new.txt',
-    );
+    expect(await isomorphicGit.listFiles(options(disk))).toContain('new.txt');
   });
 
   it('stops for a staged edit of a file that was then deleted', async () => {
@@ -385,6 +412,174 @@ const readCommitted = async (filepath: string) => {
     () => null,
   );
 };
+
+describe('saving with a commit on desktop', () => {
+  const save = () =>
+    git.handleCommit({ ...author, commitMessage: 'Save' }, 'save');
+  const draft = ['draft.txt', 0, 0, 3];
+
+  beforeEach(async () => {
+    await fs.createFile(repo, 'old.txt', 'slide');
+    await operations.gitStageFile(repo, 'old.txt');
+    await operations.gitCommit(repo, 'Slide', author.authorEmail, 'Author');
+    await run(() => git.openLocalRepo());
+    // The slide is renamed by the save, and the rest was staged before it.
+    await fs.createFile(repo, 'new.txt', 'slide');
+    await fs.deleteFile(repo, 'old.txt');
+    await fs.createFile(repo, 'draft.txt', 'the only copy');
+    await operations.gitStageFile(repo, 'draft.txt');
+    await fs.deleteFile(repo, 'draft.txt');
+    desktopOperations();
+    fs.isElectron = true;
+  });
+
+  afterEach(() => Reflect.deleteProperty(window, 'fsApi'));
+
+  it('stages both names of a renamed slide and nothing else', async () => {
+    await fs.createFile(repo, 'part.txt', 'a part');
+    await isomorphicGit.add({ ...gitOptions(), filepath: 'part.txt' });
+    await fs.createFile(repo, 'part.txt', 'a part and more');
+    await isomorphicGit.remove({ ...gitOptions(), filepath: 'notes.txt' });
+    const others = [draft, ['notes.txt', 1, 1, 0], ['part.txt', 0, 2, 3]];
+
+    await run(() => git.handleStageAll(false, []));
+    expect(await statusInIndex()).toEqual(
+      expect.arrayContaining([
+        ...others,
+        ['new.txt', 0, 2, 0],
+        ['old.txt', 1, 0, 1],
+      ]),
+    );
+
+    await run(() => git.handleStageAll(false, ['new.txt', 'old.txt']));
+    const staged = await statusInIndex();
+    expect(staged).toEqual(
+      expect.arrayContaining([
+        ...others,
+        ['new.txt', 0, 2, 2],
+        ['old.txt', 1, 0, 0],
+      ]),
+    );
+
+    await expect(run(save)).rejects.toThrow('part.txt');
+    expect(await statusInIndex()).toEqual(staged);
+    expect(await readCommitted('new.txt')).toBeNull();
+  });
+
+  it('keeps the staged copy of a deleted draft when the branch refuses, and when it does not', async () => {
+    const { writeFile } = fs.fs.promises;
+    const refusal = jest
+      .spyOn(fs.fs.promises, 'writeFile')
+      .mockImplementation(async (...args: unknown[]) => {
+        if (String(args[0]).endsWith('refs/heads/main'))
+          throw Object.assign(new Error('Disk full'), { code: 'ENOSPC' });
+        return Reflect.apply(writeFile, fs.fs.promises, args);
+      });
+    await run(() => git.handleStageAll(false, ['new.txt', 'old.txt']));
+
+    await expect(run(save)).rejects.toThrow();
+    expect(await statusInIndex()).toContainEqual(draft);
+
+    refusal.mockRestore();
+    await run(save);
+    expect(await statusInIndex()).toEqual([draft]);
+    expect(await readCommitted('new.txt')).toBe('slide');
+    expect(await readCommitted('old.txt')).toBeNull();
+  });
+});
+
+describe('a committed file that is only staged as deleted', () => {
+  it.each([
+    ['notes', 'deleted_staged_with_rename'],
+    ['later text', 'deleted_staged_with_changes'],
+  ] as const)(
+    'has a ticked row that a refused save can point to, with the text "%s"',
+    async (text, status) => {
+      await fs.createFile(repo, 'notes.txt', text);
+      await isomorphicGit.remove({ ...gitOptions(), filepath: 'notes.txt' });
+      await fs.createFile(repo, 'other.txt', 'other');
+      await fs.createFile(repo, 'new.txt', 'new');
+      await run(() => git.openLocalRepo());
+      await run(() => git.handleStageFile('other.txt'));
+      const save = () =>
+        git.handleCommit({ ...author, commitMessage: 'Save' }, 'save');
+      const row = { name: 'notes.txt', status };
+      expect(git.modifiedFiles).toContainEqual(row);
+      expect(git.modifiedFiles).toContainEqual({
+        name: 'new.txt',
+        status: 'untracked',
+      });
+
+      await expect(run(save)).rejects.toThrow('notes.txt');
+      await run(() => git.handleReadStatus());
+      expect(git.modifiedFiles).toContainEqual(row);
+      expect(git.numStaged).toBe(2);
+
+      await run(() => git.handleUnStageFile('notes.txt'));
+      expect(git.numStaged).toBe(1);
+      await run(save);
+      expect(await readCommitted('notes.txt')).toBe('notes');
+      expect(await readCommitted('other.txt')).toBe('other');
+    },
+  );
+});
+
+describe('a commit that is refused after the list was read', () => {
+  const editAfterStaging = async () => {
+    await run(() => git.openLocalRepo());
+    await fs.createFile(repo, 'notes.txt', 'text 1');
+    await run(() => git.handleStageFile('notes.txt'));
+    await fs.createFile(repo, 'notes.txt', 'text 2');
+    expect(git.modifiedFiles).toEqual([
+      { name: 'notes.txt', status: 'staged' },
+    ]);
+  };
+
+  it('shows the row as it is now', async () => {
+    await editAfterStaging();
+
+    await run(() =>
+      expect(commit()).rejects.toThrow('The staged content of notes.txt'),
+    );
+
+    expect(git.modifiedFiles).toEqual([
+      { name: 'notes.txt', status: 'staged_with_changes' },
+    ]);
+  });
+
+  it('marks the list as out of date when it cannot be read', async () => {
+    await editAfterStaging();
+    jest
+      .spyOn(fs, 'getFolderStructureWithMtime')
+      .mockRejectedValue(new Error('Cannot read'));
+
+    await run(() =>
+      expect(commit()).rejects.toThrow('The staged content of notes.txt'),
+    );
+
+    expect(git.isStatusStale).toBe(true);
+    expect(git.canCommit).toBe(false);
+  });
+
+  it('is not made on another branch than the dialog shows', async () => {
+    await run(() => git.openLocalRepo());
+    await fs.createFile(repo, 'notes.txt', 'text 1');
+    await run(() => git.handleStageFile('notes.txt'));
+    await isomorphicGit.branch({
+      ...gitOptions(),
+      ref: 'other',
+      checkout: true,
+    });
+
+    await expect(
+      run(() =>
+        git.handleCommit({ ...author, commitMessage: 'Next', branch: 'main' }),
+      ),
+    ).rejects.toThrow('The project is on another branch now');
+
+    expect(await readCommitted('notes.txt')).toBe('notes');
+  });
+});
 
 describe('committing after a stage that failed', () => {
   it('leaves the refused change out of the index and the commit', async () => {

@@ -5,6 +5,11 @@ import type http from 'isomorphic-git/http/web';
 import os from 'os';
 import path from 'path';
 import zlib from 'zlib';
+import {
+  commitFiles,
+  readReview,
+  type Reviewed,
+} from '@rapid-cmi5/react-editor/commit-rules';
 import type { RemoteTarget } from '@rapid-cmi5/react-editor/pull-rules';
 import { ElectronFsHandler } from './fileSystem';
 
@@ -114,6 +119,7 @@ function refuseWrites(isRefused: (file: string) => boolean) {
 function refuseMove(
   from: string,
   meanwhile: () => Promise<unknown> = async () => undefined,
+  code = 'EPERM',
 ) {
   const { rename } = fs.promises;
   const spy = jest
@@ -121,8 +127,8 @@ function refuseMove(
     .mockImplementation(async (...args) => {
       if (args[0] !== from) return rename(...args);
       await meanwhile();
-      throw Object.assign(new Error('EPERM: operation not permitted'), {
-        code: 'EPERM',
+      throw Object.assign(new Error(`${code}: operation not permitted`), {
+        code,
       });
     });
   return () => spy.mockRestore();
@@ -430,12 +436,397 @@ describe('committing while another Git program holds the branch', () => {
   });
 
   it('is refused with the reason', () => {
-    expect(refusal).toEqual(heldBy('.git/refs/heads/work.lock'));
+    // Git holds HEAD too while it changes the branch that is open.
+    expect(refusal).toEqual(heldBy('.git/HEAD.lock'));
   });
 
   it('leaves the branch as it was', () => {
     expect(after).toBe(before);
   });
+});
+
+describe('committing while a real Git program commits too', () => {
+  const runGit = (...args: string[]) =>
+    spawnSync('git', [
+      '-C',
+      dir,
+      '-c',
+      'user.name=Other',
+      '-c',
+      'user.email=other@example.com',
+      ...args,
+    ]).status;
+  const lock = path.join(gitdir, 'refs', 'heads', 'work.lock');
+  let before: string;
+
+  /** Runs a Git command once, right before or after the app takes a lock. */
+  const runAtLock = (
+    held: string,
+    when: 'before' | 'after',
+    ...args: string[]
+  ) => {
+    const { open } = fs.promises;
+    const statuses: unknown[] = [];
+    jest.spyOn(fs.promises, 'open').mockImplementation(async (...opened) => {
+      const isLock = opened[0] === held && !statuses.length;
+      if (isLock && when === 'before') statuses.push(runGit(...args));
+      const file = await open(...opened);
+      if (isLock && when === 'after') statuses.push(runGit(...args));
+      return file;
+    });
+    return statuses;
+  };
+  const headLock = path.join(gitdir, 'HEAD.lock');
+  const indexLock = `${index}.lock`;
+  const openBranch = () => git.currentBranch(repo);
+  const theirCommit = ['commit', '--allow-empty', '-m', 'Theirs'];
+
+  beforeEach(async () => {
+    before = await branchTip();
+    await write(slide, savedText);
+    await handler.gitAdd(project, slide);
+  });
+
+  it('is refused when the other commit was first, and keeps that one', async () => {
+    const statuses = runAtLock(headLock, 'before', ...theirCommit);
+
+    expect(await commit()).toEqual({
+      status: 'refused',
+      reason: 'otherCommit',
+    });
+
+    expect(statuses).toEqual([0]);
+    const [last, first] = await handler.gitLog(project);
+    expect(last.commit.message).toBe('Theirs\n');
+    expect(first.oid).toBe(before);
+  });
+
+  it('keeps the other one out once it holds the branch', async () => {
+    const statuses = runAtLock(lock, 'after', ...theirCommit);
+
+    expect(await commit()).toMatchObject({
+      status: 'committed',
+      commit: await branchTip(),
+    });
+
+    expect(statuses).toEqual([128]);
+    expect(await readBlob(await branchTip(), slide)).toBe(savedText);
+    expect(runGit('fsck', '--strict')).toBe(0);
+    expect(fs.existsSync(lock)).toBe(false);
+  });
+
+  it('is refused when another program opened another branch first', async () => {
+    expect(runGit('branch', 'other')).toBe(0);
+    const statuses = runAtLock(headLock, 'before', 'switch', 'other');
+
+    expect(await commit()).toEqual({
+      status: 'refused',
+      reason: 'otherBranch',
+    });
+
+    expect(statuses).toEqual([0]);
+    expect(await branchTip()).toBe(before);
+    expect(fs.readdirSync(gitdir)).not.toContain('HEAD.lock');
+  });
+
+  it.each([
+    ['HEAD', headLock],
+    ['branch', lock],
+  ])('keeps the branch open once it holds the %s', async (_name, held) => {
+    expect(runGit('branch', 'other')).toBe(0);
+    const statuses = runAtLock(held, 'after', 'switch', 'other');
+
+    expect(await commit()).toMatchObject({ status: 'committed' });
+
+    expect(statuses).toEqual([128]);
+    expect(await openBranch()).toBe('work');
+    expect(await readBlob(await branchTip(), slide)).toBe(savedText);
+    expect(await handler.getStatus(project)).toEqual([[slide, 1, 1, 1]]);
+    for (const file of [headLock, lock])
+      expect(fs.existsSync(file)).toBe(false);
+  });
+
+  it.each([
+    ['HEAD', headLock],
+    ['branch', lock],
+  ])(
+    'loses no text when it stops a switch to other files at the %s, and the switch can be repeated',
+    async (_name, held) => {
+      const [changed, removed, added] = [
+        'changed.md',
+        'removed.md',
+        'added.md',
+      ];
+      const [edited, untracked] = ['edited.md', 'untracked.md'];
+      const put = (file: string, text: string) =>
+        fs.writeFileSync(inProject(file), text);
+      const read = (file: string) => fs.readFileSync(inProject(file), 'utf8');
+      const readIn = async (branch: string, file: string) =>
+        readBlob(
+          await git.resolveRef({ ...repo, ref: `refs/heads/${branch}` }),
+          file,
+        );
+      // Both branches get their own files, and the slide stays staged.
+      for (const file of [changed, removed, edited]) put(file, `Work ${file}`);
+      const ours = [changed, removed, edited];
+      expect(runGit('add', ...ours)).toBe(0);
+      expect(runGit('commit', '-m', 'Work', '--', ...ours)).toBe(0);
+      expect(runGit('switch', '-c', 'other')).toBe(0);
+      put(changed, 'Other changed.md');
+      put(added, 'Other added.md');
+      expect(runGit('rm', '-q', removed)).toBe(0);
+      expect(runGit('add', changed, added)).toBe(0);
+      const theirs = [changed, removed, added];
+      expect(runGit('commit', '-m', 'Other', '--', ...theirs)).toBe(0);
+      expect(runGit('switch', 'work')).toBe(0);
+      put(edited, 'An edit that is not staged');
+      put(untracked, 'A new file');
+      const statuses = runAtLock(held, 'after', 'switch', 'other');
+
+      expect(await commit()).toMatchObject({ status: 'committed' });
+
+      // Git replaces the files before it finds that it cannot open the branch.
+      expect(statuses).toEqual([128]);
+      expect(await openBranch()).toBe('work');
+      expect(read(changed)).toBe('Other changed.md');
+      // Every text is still on the disk or in its branch.
+      const expectAllText = async () => {
+        expect(read(edited)).toBe('An edit that is not staged');
+        expect(read(untracked)).toBe('A new file');
+        expect(await readIn('work', slide)).toBe(savedText);
+        for (const file of ours)
+          expect(await readIn('work', file)).toBe(`Work ${file}`);
+        for (const file of [changed, added])
+          expect(await readIn('other', file)).toBe(`Other ${file}`);
+      };
+      await expectAllText();
+      expect(read(slide)).toBe(savedText);
+      // Source Control lists these rows, so the author sees what is staged.
+      expect(await handler.getStatus(project)).toEqual([
+        [added, 0, 2, 2],
+        [changed, 1, 2, 2],
+        [edited, 1, 2, 1],
+        [removed, 1, 0, 0],
+        [slide, 1, 1, 1],
+        [untracked, 0, 2, 0],
+      ]);
+      for (const file of [headLock, lock, indexLock])
+        expect(fs.existsSync(file)).toBe(false);
+
+      expect(runGit('switch', 'other')).toBe(0);
+      expect(await openBranch()).toBe('other');
+      await expectAllText();
+      expect(read(changed)).toBe('Other changed.md');
+      expect(read(added)).toBe('Other added.md');
+      expect(fs.existsSync(inProject(removed))).toBe(false);
+      expect(read(slide)).toBe('The first text');
+      expect(gitStatus()).toBe(` M ${edited}\n?? ${untracked}\n`);
+    },
+  );
+
+  it('is refused while another program holds the branch only', async () => {
+    fs.writeFileSync(lock, 'held');
+
+    expect(await failureOf(commit)).toEqual(
+      heldBy('.git/refs/heads/work.lock'),
+    );
+
+    expect(await branchTip()).toBe(before);
+    expect(fs.readFileSync(lock, 'utf8')).toBe('held');
+    expect(fs.existsSync(headLock)).toBe(false);
+  });
+
+  it('leaves the index free while it holds the branch', async () => {
+    fs.writeFileSync(inProject('second.md'), 'Theirs');
+    const statuses = runAtLock(lock, 'after', 'add', 'second.md');
+
+    expect(await commit()).toMatchObject({ status: 'committed' });
+
+    expect(statuses).toEqual([0]);
+    expect(await handler.getStatus(project)).toEqual([
+      ['second.md', 0, 2, 2],
+      [slide, 1, 1, 1],
+    ]);
+  });
+
+  it('leaves no lock when another program has it open for a moment', async () => {
+    const { unlink } = fs.promises;
+    let tries = 0;
+    jest.spyOn(fs.promises, 'unlink').mockImplementation(async (target) => {
+      if (target === headLock && ++tries === 1)
+        throw Object.assign(new Error('EBUSY: file is busy'), {
+          code: 'EBUSY',
+        });
+      return unlink(target);
+    });
+
+    expect(await commit()).toMatchObject({ status: 'committed' });
+
+    expect(tries).toBe(2);
+    expect(fs.existsSync(headLock)).toBe(false);
+  });
+
+  it('can be made without a branch', async () => {
+    expect(runGit('checkout', '--detach')).toBe(0);
+
+    expect(await commit()).toEqual({
+      status: 'committed',
+      commit: await git.resolveRef({ ...repo, ref: 'HEAD' }),
+      isIndexBehind: false,
+    });
+
+    expect(await branchTip()).toBe(before);
+    expect(await openBranch()).toBeUndefined();
+    expect(fs.existsSync(headLock)).toBe(false);
+  });
+
+  it('is refused on another branch than the author was shown', async () => {
+    const commitOn = (branch: unknown) =>
+      Reflect.apply(handler.gitCommit, handler, [
+        project,
+        'Save',
+        author.name,
+        author.email,
+        'sourceControl',
+        branch,
+      ]);
+
+    expect(await commitOn('other')).toEqual({
+      status: 'refused',
+      reason: 'otherBranch',
+    });
+    await expect(commitOn(['work'])).rejects.toThrow(TypeError);
+    expect(await branchTip()).toBe(before);
+    expect(await commitOn('work')).toMatchObject({ status: 'committed' });
+  });
+
+  describe('with what the author was shown', () => {
+    const second = 'second.md';
+    let shown: Reviewed;
+    const commitShown = () =>
+      commitFiles(handler.commitProject(dir), {
+        from: shown,
+        message: 'Save',
+        author,
+      });
+
+    beforeEach(async () => {
+      shown = await readReview(handler.commitProject(dir));
+      fs.writeFileSync(inProject(second), 'Theirs');
+    });
+
+    it('keeps another program out of the index until it is replaced', async () => {
+      const statuses = runAtLock(lock, 'after', 'add', second);
+
+      expect(await commitShown()).toMatchObject({
+        status: 'committed',
+        isIndexBehind: false,
+      });
+
+      expect(statuses).toEqual([128]);
+      expect(runGit('add', second)).toBe(0);
+      expect(await handler.getStatus(project)).toEqual([
+        [second, 0, 2, 2],
+        [slide, 1, 1, 1],
+      ]);
+    });
+
+    it('keeps what another program staged before it held the index', async () => {
+      const statuses = runAtLock(indexLock, 'before', 'add', second);
+
+      expect(await commitShown()).toMatchObject({ status: 'committed' });
+
+      expect(statuses).toEqual([0]);
+      expect(await handler.getStatus(project)).toEqual([
+        [second, 0, 2, 2],
+        [slide, 1, 1, 1],
+      ]);
+    });
+
+    it.each(['EPERM', 'EIO'])(
+      'is made once when the index cannot take its place (%s)',
+      async (code) => {
+        jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const allow = refuseMove(indexLock, undefined, code);
+
+        expect(await commitShown()).toEqual({
+          status: 'committed',
+          commit: await branchTip(),
+          isIndexBehind: true,
+        });
+        allow();
+
+        const [last, first] = await handler.gitLog(project);
+        expect(last.commit.message).toBe('Save\n');
+        expect(first.oid).toBe(before);
+        expect(fs.existsSync(indexLock)).toBe(false);
+      },
+    );
+  });
+
+  describe('with the note of a merge', () => {
+    const note = path.join(gitdir, 'MERGE_HEAD');
+    const bytes = () => fs.readFileSync(index);
+    let staged: Buffer;
+
+    beforeEach(() => {
+      staged = bytes();
+    });
+
+    it('waits for an open merge, and changes nothing', async () => {
+      const theirs = await git.commit({
+        ...repo,
+        author,
+        message: 'Theirs',
+        parent: [before],
+        ref: 'refs/heads/theirs',
+      });
+      fs.writeFileSync(note, `${theirs}\n`);
+
+      expect(await commit()).toEqual({
+        status: 'refused',
+        reason: 'openMerge',
+      });
+
+      expect(await branchTip()).toBe(before);
+      expect(bytes()).toEqual(staged);
+      expect(fs.readFileSync(note, 'utf8')).toBe(`${theirs}\n`);
+    });
+
+    it('fails when it cannot be read, and changes nothing', async () => {
+      fs.mkdirSync(note);
+
+      await expect(commit()).rejects.toThrow('EISDIR');
+
+      expect(await branchTip()).toBe(before);
+      expect(bytes()).toEqual(staged);
+      expect(fs.existsSync(note)).toBe(true);
+    });
+  });
+
+  it('finds a branch in a folder that Git has packed away', async () => {
+    expect(runGit('checkout', '-b', 'team/lesson')).toBe(0);
+    expect(runGit('pack-refs', '--all')).toBe(0);
+    fs.rmSync(path.join(gitdir, 'refs', 'heads', 'team'), {
+      recursive: true,
+      force: true,
+    });
+
+    expect(await commit()).toMatchObject({ status: 'committed' });
+
+    const [last, first] = await handler.gitLog(project);
+    expect(last.commit.message).toBe('Save\n');
+    expect(first.oid).toBe(before);
+    expect(await branchTip()).toBe(before);
+  });
+});
+
+it('refuses a commit from a place that it does not know', async () => {
+  const before = await branchTip();
+  await expect(
+    handler.gitCommit(project, 'Save', author.name, author.email, 'other'),
+  ).rejects.toThrow(TypeError);
+  expect(await branchTip()).toBe(before);
 });
 
 it('does not offer a lock left by an interrupted commit as a branch', async () => {

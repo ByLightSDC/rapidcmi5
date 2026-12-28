@@ -57,7 +57,7 @@ const statusLabels: Record<FileStatus, string> = {
   deleted_staged: 'Deleted',
   deleted_staged_with_changes: 'Deleted (Staged, Modified)',
   deleted_staged_with_rename: 'Deleted (Staged, Renamed)',
-  added_then_deleted: 'Added Then Delete',
+  added_then_deleted: 'Added Then Deleted',
   unknown: 'Unknown',
 };
 
@@ -382,28 +382,34 @@ export default function GitFileStatus({
                   </TableCell>
 
                   <TableCell sx={{ py: 1.5, textAlign: 'right' }}>
-                    {handleRemoveFile && handleRevertFile && (
-                      <Button
-                        variant="outlined"
-                        size="small"
-                        color={isUntracked ? 'error' : 'primary'}
-                        disabled={isLocked}
-                        sx={{
-                          textTransform: 'none',
-                          minWidth: 'auto',
-                        }}
-                        startIcon={
-                          isUntracked ? <DeleteOutlineIcon /> : <RestoreIcon />
-                        }
-                        onClick={() =>
-                          isUntracked
-                            ? handleRemoveFile(file.name)
-                            : handleRevertFile(file.name)
-                        }
-                      >
-                        {isUntracked ? 'Remove' : 'Revert'}
-                      </Button>
-                    )}
+                    {handleRemoveFile &&
+                      handleRevertFile &&
+                      file.status !== 'added_then_deleted' && (
+                        <Button
+                          variant="outlined"
+                          size="small"
+                          color={isUntracked ? 'error' : 'primary'}
+                          disabled={isLocked}
+                          sx={{
+                            textTransform: 'none',
+                            minWidth: 'auto',
+                          }}
+                          startIcon={
+                            isUntracked ? (
+                              <DeleteOutlineIcon />
+                            ) : (
+                              <RestoreIcon />
+                            )
+                          }
+                          onClick={() =>
+                            isUntracked
+                              ? handleRemoveFile(file.name)
+                              : handleRevertFile(file.name)
+                          }
+                        >
+                          {isUntracked ? 'Remove' : 'Revert'}
+                        </Button>
+                      )}
                   </TableCell>
                 </TableRow>
               );

@@ -222,7 +222,7 @@ async function isStaged() {
   return headStatus === 1 && workdir === 2 && stage === 2;
 }
 
-async function createProject(withRemote: boolean) {
+async function createProject(withRemote: boolean, isDetached = false) {
   disk = createFsFromVolume(new Volume());
   const fsInstance = createNewFsInstance(false);
   fsInstance.fs = disk;
@@ -269,6 +269,10 @@ async function createProject(withRemote: boolean) {
       url: remoteUrl,
     });
     expect(await remoteHead()).toBe(await head());
+  }
+  if (isDetached) {
+    await git.branch({ fs: disk, gitdir, ref: 'other' });
+    await git.checkout({ fs: disk, dir, gitdir, ref: await head() });
   }
 
   store = createStore();
@@ -548,6 +552,34 @@ describe('without a remote', () => {
       expect(await committed()).toBe(draft);
     },
   );
+});
+
+describe('without a branch', () => {
+  beforeEach(() => createProject(false, true));
+
+  it('commits on the open commit and moves no branch', async () => {
+    const branchTips = () =>
+      Promise.all(
+        ['main', 'other'].map((ref) =>
+          git.resolveRef({ fs: disk, gitdir, ref: `refs/heads/${ref}` }),
+        ),
+      );
+    const before = await head();
+    expect(await git.currentBranch({ fs: disk, gitdir })).toBeUndefined();
+    const dialog = await openSaveDialog();
+    await click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(await outcome()).toBe('Files Saved & Committed Locally');
+    expect(await committed()).toBe(draft);
+    const { commit } = await git.readCommit({
+      fs: disk,
+      gitdir,
+      oid: await head(),
+    });
+    expect(commit.parent).toEqual([before]);
+    expect(await git.currentBranch({ fs: disk, gitdir })).toBeUndefined();
+    expect(await branchTips()).toEqual([before, before]);
+  });
 });
 
 describe('with a remote', () => {

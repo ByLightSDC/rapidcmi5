@@ -1,0 +1,613 @@
+import type * as Git from 'isomorphic-git';
+import { isBytes, isSame } from './gitIndex';
+import {
+  clearMergeNotes,
+  emptyTree,
+  type FileStatus,
+  findUnmerged,
+  foldersOf,
+  lstatIfThere,
+  mergeHead,
+  oldMarker,
+  type PullProject,
+  readOpenMerge,
+  type StatusRow,
+  tipOf,
+} from './pullRules';
+
+// How every commit of the app is made. It is built beside the index and only
+// then takes its place, so a commit that is refused has changed nothing. The
+// browser and the main process of the desktop app both run this file, so it
+// imports no Git and no file system: each host passes its own in.
+
+type CommitFs = PullProject['fs'] & {
+  promises: {
+    readFile: (path: string) => Promise<unknown>;
+    writeFile: (path: string, data: string | Uint8Array) => Promise<unknown>;
+  };
+};
+
+/** A project with what its host can do to keep other programs out. */
+export interface CommitProject extends PullProject {
+  git: PullProject['git'] &
+    Pick<typeof Git, 'isIgnored' | 'statusMatrix' | 'updateIndex' | 'WORKDIR'>;
+  fs: CommitFs;
+  /** Whether a file is never shown, such as the Git data of the browser. */
+  isHidden?: (file: string, isTracked: boolean) => boolean;
+  /**
+   * Stores the changed index beside the old one, moves the branch, and then
+   * puts the new index in place with one step. A branch that does not move
+   * leaves the old index. A host with locks holds the one of the index.
+   */
+  replaceIndex?: (
+    change: (current: Uint8Array | null) => Promise<Uint8Array>,
+    moveBranch: () => Promise<void>,
+  ) => Promise<void>;
+  /** Runs work while no other program can change a branch or open another one. */
+  holdBranch?: (
+    ref: string,
+    work: (fs: CommitFs) => Promise<void>,
+  ) => Promise<void>;
+  /**
+   * Gives the content ID of a file that was read before and is as it was, or
+   * reads it. Only a status uses this. A commit reads every file that it takes.
+   */
+  recallId?: (file: string, read: () => Promise<string>) => Promise<string>;
+}
+
+/** What the author was shown, and so what a commit of it holds. */
+export interface Reviewed {
+  branch: string | null;
+  commit: string | null;
+  /** The content ID of each file that differs from the commit, or null for a deleted one. */
+  files: Map<string, string | null>;
+}
+
+/** A place that commits what is staged. */
+export type CommitPlace = 'sourceControl' | 'save';
+
+export interface CommitRequest {
+  /** The place that commits. Only a review names its files, the others commit what is staged. */
+  from: CommitPlace | Reviewed;
+  /** The branch that the author was shown, when the place shows one. */
+  branch?: string;
+  message: string;
+  author: { name: string; email: string };
+}
+
+type RefusedFiles =
+  /** Conflicts that nobody has resolved. */
+  | 'unresolved'
+  /** The staged text is not the one on the disk. */
+  | 'stagedDiffers'
+  /** Staged as deleted, and on the disk all the same. */
+  | 'stagedAsDeleted'
+  /** Not what the author was shown any more. */
+  | 'changed';
+
+/** What a commit did. One that fails with an error has committed nothing. */
+export type CommitOutcome =
+  /** With an index that is behind, each new file has to be staged once more. */
+  | { status: 'committed'; commit: string; isIndexBehind: boolean }
+  | { status: 'nothingToCommit' }
+  /** The branch could not be read after an error, so the commit may be there. */
+  | { status: 'notConfirmed'; commit: string }
+  | {
+      status: 'refused';
+      reason: 'openMerge' | 'noBranch' | 'otherBranch' | 'otherCommit';
+    }
+  | { status: 'refused'; reason: RefusedFiles; files: string[] };
+
+/** A file in a commit or in the index. */
+interface Entry {
+  id: string;
+  mode: number;
+}
+
+/** The files that Git knows, and the places that are no files. */
+interface Tracked {
+  files: Map<string, { head: Entry | null; index: Entry | null }>;
+  folders: Set<string>;
+  repositories: Map<string, { head: Entry | null; index: Entry | null }>;
+}
+
+const isSameEntry = (one?: Entry | null, other?: Entry | null) =>
+  one?.id === other?.id && one?.mode === other?.mode;
+
+const isSameIndex = (one: Uint8Array | null, other: Uint8Array | null) =>
+  one && other ? isSame(one, other) : one === other;
+
+const indexOf = ({ gitdir }: PullProject) => `${gitdir}/index`;
+
+/** The bytes of the index, or null before the first file is staged. */
+async function readIndex(project: CommitProject): Promise<Uint8Array | null> {
+  const { fs } = project;
+  if (!(await lstatIfThere(fs, indexOf(project)))) return null;
+  const bytes = await fs.promises.readFile(indexOf(project));
+  if (!isBytes(bytes)) throw new TypeError('The Git index has no bytes.');
+  return bytes;
+}
+
+/**
+ * The project with an index of its own. What Git writes to it stays in memory,
+ * and what other programs stage meanwhile does not get in.
+ */
+function withIndex(project: CommitProject, first: Uint8Array | null) {
+  let bytes = first;
+  const promises = new Proxy(project.fs.promises, {
+    get(target, method) {
+      const original = Reflect.get(target, method);
+      if (method !== 'readFile' && method !== 'writeFile') return original;
+      return async (...args: unknown[]) => {
+        if (args[0] !== indexOf(project))
+          return Reflect.apply(original, target, args);
+        if (method === 'readFile') {
+          if (bytes) return bytes;
+          throw Object.assign(new Error('ENOENT: no index'), {
+            code: 'ENOENT',
+          });
+        }
+        if (isBytes(args[1])) bytes = args[1];
+        return undefined;
+      };
+    },
+  });
+  return { project: { ...project, fs: { promises } }, bytes: () => bytes };
+}
+
+/** Reads the files of a commit and of the index, and nothing from the disk. */
+async function readTracked(
+  { git, fs, dir, gitdir }: CommitProject,
+  commit: string | null,
+): Promise<Tracked> {
+  const files: Tracked['files'] = new Map();
+  const folders = new Set<string>();
+  const repositories: Tracked['repositories'] = new Map();
+  await git.walk({
+    fs,
+    dir,
+    gitdir,
+    trees: [git.TREE({ ref: commit ?? emptyTree }), git.STAGE()],
+    map: async (file, entries) => {
+      const types = await Promise.all(entries.map((entry) => entry?.type()));
+      if (types.includes('tree')) folders.add(file);
+      for (const [type, found] of [
+        ['blob', files],
+        ['commit', repositories],
+      ] as const) {
+        const [head, index] = await Promise.all(
+          entries.map(async (entry, at) =>
+            entry && types[at] === type
+              ? { id: await entry.oid(), mode: await entry.mode() }
+              : null,
+          ),
+        );
+        if (head || index) found.set(file, { head, index });
+      }
+    },
+  });
+  return { files, folders, repositories };
+}
+
+/**
+ * Reads the content IDs of files on the disk. Size and time are not trusted,
+ * because an edit can keep both.
+ * @param wanted The only files to read. Without it, every file that Git knows
+ * or that the project does not ignore is read.
+ * @param onCompared Is told how many files are done. It can throw to stop.
+ */
+async function readDisk(
+  project: CommitProject,
+  { files, folders, repositories }: Tracked,
+  wanted?: Set<string>,
+  onCompared?: (count: number) => void,
+): Promise<Map<string, string>> {
+  const { git, fs, dir, gitdir, isHidden } = project;
+  const onTheWay = new Set([...(wanted ?? [])].flatMap(foldersOf));
+  const isLeftOut = async (file: string) => {
+    if (repositories.has(file)) return true;
+    const isTracked = files.has(file) || folders.has(file);
+    if (isHidden?.(file, isTracked)) return true;
+    if (wanted) return !wanted.has(file) && !onTheWay.has(file);
+    return (
+      !isTracked && (await git.isIgnored({ fs, dir, gitdir, filepath: file }))
+    );
+  };
+  const found: [string, Git.WalkerEntry][] = [];
+  await git.walk({
+    // Git reads the content of every file that its index does not know.
+    fs: withIndex(project, null).project.fs,
+    dir,
+    gitdir,
+    trees: [git.WORKDIR({ refresh: false })],
+    map: async (file, [entry]) => {
+      if (file === '.') return undefined;
+      // Null keeps Git out of a folder.
+      if (await isLeftOut(file)) return null;
+      if (entry && (await entry.type()) === 'blob') found.push([file, entry]);
+      return undefined;
+    },
+  });
+  const ids = new Map<string, string>();
+  // An entry keeps the content it has read, so each is let go before the next.
+  for (let next = found.pop(); next; next = found.pop()) {
+    const [file, entry] = next;
+    const read = () => entry.oid();
+    ids.set(file, await (project.recallId?.(file, read) ?? read()));
+    onCompared?.(ids.size);
+  }
+  return ids;
+}
+
+/** The branch that is open, and its last commit. */
+async function readTip(project: CommitProject) {
+  const { git, fs, dir, gitdir } = project;
+  const branch = (await git.currentBranch({ fs, dir, gitdir })) ?? null;
+  const ref = branch ? `refs/heads/${branch}` : 'HEAD';
+  return { branch, ref, commit: await tipOf(project, ref) };
+}
+
+/**
+ * Finds every file that differs from the last commit, by its content.
+ * @param onCompared Is told how many files are done. It can throw to stop.
+ */
+export async function readReview(
+  project: CommitProject,
+  onCompared?: (count: number) => void,
+): Promise<Reviewed> {
+  const { branch, commit } = await readTip(project);
+  const tracked = await readTracked(project, commit);
+  const disk = await readDisk(project, tracked, undefined, onCompared);
+  const files: Reviewed['files'] = new Map();
+  for (const file of new Set([...tracked.files.keys(), ...disk.keys()])) {
+    if (project.isHidden?.(file, tracked.files.has(file))) continue;
+    const id = disk.get(file) ?? null;
+    if (id !== (tracked.files.get(file)?.head?.id ?? null)) files.set(file, id);
+  }
+  return { branch, commit, files };
+}
+
+/** The files whose staged text differs from the disk by size and time too. */
+async function findPlainDifferences(
+  { git, fs, dir, gitdir }: CommitProject,
+  files: string[],
+): Promise<string[]> {
+  if (!files.length) return [];
+  const rows = await git.statusMatrix({
+    fs,
+    dir,
+    gitdir,
+    filepaths: files,
+    refresh: false,
+  });
+  return rows
+    .filter(([file, , , index]) => index === 3 && files.includes(file))
+    .map(([file]) => file);
+}
+
+/** The files that the index holds with another text than the disk. */
+async function findOtherText(
+  project: CommitProject,
+  files: string[],
+): Promise<Set<string>> {
+  if (!files.length) return new Set();
+  const tracked = await readTracked(project, null);
+  const disk = await readDisk(project, tracked, new Set(files));
+  return new Set(
+    files.filter(
+      (file) =>
+        disk.has(file) && disk.get(file) !== tracked.files.get(file)?.index?.id,
+    ),
+  );
+}
+
+/**
+ * Shows a staged file as changed since when its text differs from the disk. An
+ * edit can keep the size and the time, which is all that Git compares, and a
+ * commit would then refuse a file that looks ready.
+ * @param written Files that were just written, which are compared as well.
+ */
+export async function markOtherText(
+  project: CommitProject,
+  rows: StatusRow[],
+  written: string[] = [],
+): Promise<StatusRow[]> {
+  const others = await findOtherText(
+    project,
+    rows
+      .filter(
+        ([file, , disk, index]) =>
+          disk === index &&
+          (disk === 2 || (disk === 1 && written.includes(file))),
+      )
+      .map(([file]) => file),
+  );
+  return rows.map((row) => {
+    const [file, head, , index] = row;
+    return others.has(file) ? [file, head, 2, index === 1 ? 1 : 3] : row;
+  });
+}
+
+/** Does the same for the status of one file, where a star means not staged. */
+export async function markOtherTextOf(
+  project: CommitProject,
+  file: string,
+  status: FileStatus,
+): Promise<FileStatus> {
+  const isStaged = status === 'modified' || status === 'added';
+  return isStaged && (await findOtherText(project, [file])).has(file)
+    ? `*${status}`
+    : status;
+}
+
+/** Gives files in the index the entries that they have in a commit. */
+async function setEntries(
+  { git, fs, dir, gitdir }: CommitProject,
+  entries: [file: string, entry: Entry | null][],
+) {
+  const repo = { fs, dir, gitdir };
+  const removed = entries.filter(([, entry]) => !entry).map(([file]) => file);
+  if (removed.length) await git.remove({ ...repo, filepath: removed });
+  for (const [filepath, entry] of entries)
+    if (entry)
+      await git.updateIndex({
+        ...repo,
+        filepath,
+        oid: entry.id,
+        mode: entry.mode,
+        add: true,
+      });
+}
+
+/** Whether a branch holds a commit, or null when nobody can tell. */
+async function isOnBranch(
+  project: CommitProject,
+  { ref, commit }: { ref: string; commit: string | null },
+  own: string,
+): Promise<boolean | null> {
+  const { git, fs, dir, gitdir } = project;
+  try {
+    const tip = await tipOf(project, ref);
+    if (tip === commit) return false;
+    if (tip === null) return null;
+    return (
+      tip === own ||
+      (await git.isDescendent({ fs, dir, gitdir, oid: tip, ancestor: own }))
+    );
+  } catch (error) {
+    console.warn('Could not look up a commit', error);
+    return null;
+  }
+}
+
+/** Replaces the index on a host without locks. */
+const replaceInPlace =
+  (project: CommitProject): NonNullable<CommitProject['replaceIndex']> =>
+  async (change, moveBranch) => {
+    const { promises } = project.fs;
+    const beside = `${indexOf(project)}.next`;
+    const first = await readIndex(project);
+    const bytes = await change(first);
+    try {
+      // A disk without room refuses this copy while nothing is committed yet.
+      await promises.writeFile(beside, bytes);
+      await moveBranch();
+      // Another program can stage a file while the branch moves.
+      const latest = await readIndex(project);
+      await promises.writeFile(
+        indexOf(project),
+        isSameIndex(latest, first) ? bytes : await change(latest),
+      );
+    } finally {
+      await promises.unlink(beside).catch((error: unknown) => {
+        console.warn('Could not remove the copy of the index', error);
+      });
+    }
+  };
+
+/**
+ * Commits what the author was shown, or what is staged. Everything is checked
+ * and built before the branch moves, and the branch moves only from the commit
+ * that was checked.
+ */
+export async function commitFiles(
+  project: CommitProject,
+  { from, branch: shown, message, author }: CommitRequest,
+): Promise<CommitOutcome> {
+  const { git, dir, gitdir } = project;
+  const reviewed = typeof from === 'string' ? null : from;
+  // This commit would claim only one side of the merge.
+  if ((await readOpenMerge(project)).length)
+    return { status: 'refused', reason: 'openMerge' };
+  const tip = await readTip(project);
+  const { branch, ref, commit } = tip;
+  if (reviewed && !branch) return { status: 'refused', reason: 'noBranch' };
+  const expected = reviewed ? reviewed.branch : (shown ?? branch);
+  if (branch !== expected) return { status: 'refused', reason: 'otherBranch' };
+  if (reviewed && commit !== reviewed.commit)
+    return { status: 'refused', reason: 'otherCommit' };
+
+  const before = await readIndex(project);
+  const own = withIndex(project, before);
+  const repo = { fs: own.project.fs, dir, gitdir };
+  const tracked = await readTracked(own.project, commit);
+  const listed: Reviewed['files'] = reviewed?.files ?? new Map();
+  const staged = [...tracked.files].flatMap(([file, { head, index }]) =>
+    isSameEntry(head, index) || project.isHidden?.(file, true)
+      ? []
+      : [{ file, head, index }],
+  );
+  const disk = await readDisk(
+    own.project,
+    tracked,
+    new Set([...listed.keys(), ...staged.map(({ file }) => file)]),
+  );
+  const headOf = (file: string) => tracked.files.get(file)?.head ?? null;
+  // A new file that was staged and then deleted is in no list of changes that
+  // the author commits, so it stays staged and out of the commit.
+  const isGone = (file: string) => !headOf(file) && !disk.has(file);
+
+  const unresolved = (await findUnmerged(own.project)).filter(
+    (file) => !isGone(file),
+  );
+  const differing = staged
+    .filter(
+      ({ file, head, index }) =>
+        index &&
+        index.id !== head?.id &&
+        index.id !== disk.get(file) &&
+        !isGone(file),
+    )
+    .map(({ file }) => file);
+  const refusals: [RefusedFiles, string[]][] = [
+    ['unresolved', unresolved],
+    [
+      'stagedDiffers',
+      // Nobody can have staged a part on purpose where size and time hide the
+      // difference, so a review commits the text that it has shown.
+      reviewed ? await findPlainDifferences(own.project, differing) : differing,
+    ],
+    [
+      'stagedAsDeleted',
+      from === 'sourceControl'
+        ? []
+        : staged
+            .filter(({ file, index }) => !index && disk.has(file))
+            .map(({ file }) => file),
+    ],
+    [
+      'changed',
+      [...listed]
+        .filter(([file, id]) =>
+          id === null ? disk.has(file) || !headOf(file) : disk.get(file) !== id,
+        )
+        .map(([file]) => file),
+    ],
+  ];
+  for (const [reason, files] of refusals)
+    if (files.length) return { status: 'refused', reason, files };
+
+  let built = tracked;
+  if (reviewed) {
+    const names = [...listed.keys()];
+    const removed = names.filter((file) => listed.get(file) === null);
+    const added = names.filter((file) => listed.get(file) !== null);
+    if (removed.length) await git.remove({ ...repo, filepath: removed });
+    if (added.length) await git.add({ ...repo, filepath: added });
+    built = await readTracked(own.project, commit);
+    // A program can write a file while it is staged.
+    const files = names.filter(
+      (file) => (built.files.get(file)?.index?.id ?? null) !== listed.get(file),
+    );
+    if (files.length) return { status: 'refused', reason: 'changed', files };
+  }
+  const after = own.bytes();
+  const leftOut = staged.filter(({ file }) =>
+    reviewed ? !listed.has(file) : isGone(file),
+  );
+  // No list shows a submodule, so a commit of a list leaves it out as well.
+  const modules = [...tracked.repositories].flatMap(
+    ([file, { head, index }]) =>
+      isSameEntry(head, index) ? [] : [{ file, head }],
+  );
+  await setEntries(
+    own.project,
+    [...leftOut, ...(reviewed ? modules : [])].map(({ file, head }) => [
+      file,
+      head,
+    ]),
+  );
+
+  // A note of a merge can be left over from a commit that holds all of it.
+  const notes = [mergeHead(project), oldMarker(gitdir)];
+  const isOver =
+    commit !== null &&
+    (
+      await Promise.all(notes.map((note) => lstatIfThere(project.fs, note)))
+    ).some(Boolean);
+  const hasChanges = reviewed
+    ? listed.size > 0
+    : staged.length + modules.length > leftOut.length;
+  if (!hasChanges && (reviewed || isOver)) {
+    await clearMergeNotes(project);
+    return { status: 'nothingToCommit' };
+  }
+
+  const made = await git.commit({
+    ...repo,
+    message,
+    author,
+    parent: commit ? [commit] : [],
+    noUpdateBranch: true,
+  });
+
+  let state: 'waiting' | 'unknown' | 'made' = 'waiting';
+  let moved: 'otherBranch' | 'otherCommit' | null = null;
+  const moveBranch = async () => {
+    try {
+      await (project.holdBranch ?? ((_ref, work) => work(project.fs)))(
+        ref,
+        async (fs) => {
+          const now = await readTip(project);
+          if (now.ref !== ref) moved = 'otherBranch';
+          else if (now.commit !== commit) moved = 'otherCommit';
+          if (moved) throw new Error('Another program changed the branch.');
+          await git.writeRef({
+            fs,
+            dir,
+            gitdir,
+            ref,
+            value: made,
+            force: true,
+          });
+        },
+      );
+    } catch (error) {
+      if (moved) throw error;
+      const isMade = await isOnBranch(project, tip, made);
+      if (isMade === null) state = 'unknown';
+      if (!isMade) throw error;
+    }
+    state = 'made';
+  };
+  /** The index that another program may have changed, with the files of this commit. */
+  const publish = async (current: Uint8Array | null) => {
+    if (isSameIndex(current, before) && after) return after;
+    const theirs = withIndex(project, current);
+    const now = await readTracked(theirs.project, commit);
+    await setEntries(
+      theirs.project,
+      [...listed.keys()]
+        .filter((file) =>
+          isSameEntry(
+            now.files.get(file)?.index,
+            tracked.files.get(file)?.index,
+          ),
+        )
+        .map((file) => [file, built.files.get(file)?.index ?? null]),
+    );
+    const bytes = theirs.bytes();
+    if (!bytes) throw new Error('The Git index was removed.');
+    return bytes;
+  };
+  let isIndexBehind = false;
+  try {
+    // Without a review the index holds the commit already.
+    if (reviewed)
+      await (project.replaceIndex ?? replaceInPlace(project))(
+        publish,
+        moveBranch,
+      );
+    else await moveBranch();
+  } catch (error) {
+    // TypeScript does not see that the calls above change the state.
+    const reached: string = state;
+    if (moved) return { status: 'refused', reason: moved };
+    if (reached === 'unknown') return { status: 'notConfirmed', commit: made };
+    if (reached !== 'made') throw error;
+    console.warn('The commit is made, but its files are not staged', error);
+    isIndexBehind = true;
+  }
+  await clearMergeNotes(project);
+  return { status: 'committed', commit: made, isIndexBehind };
+}

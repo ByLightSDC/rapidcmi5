@@ -740,11 +740,15 @@ describe('uploading media into a lesson', () => {
     await run(remove);
 
     const kept = 'course/intro/Assets/Images/kept.png';
-    expect(git.modifiedFiles).toEqual([{ name: kept, status: 'added' }]);
+    const deleted = { name: image, status: 'added_then_deleted' };
+    expect(git.modifiedFiles).toHaveLength(2);
+    expect(git.modifiedFiles).toEqual(
+      expect.arrayContaining([{ name: kept, status: 'added' }, deleted]),
+    );
     await commitAll();
     expect(await readCommitted(kept)).toEqual(Array.from(media));
     expect(await readCommitted(image)).toBeNull();
-    expect(git.modifiedFiles).toEqual([]);
+    expect(git.modifiedFiles).toEqual([deleted]);
   });
 
   it('leaves out an upload that is deleted with its folder', async () => {
@@ -753,7 +757,10 @@ describe('uploading media into a lesson', () => {
     await run(() => git.handleDeleteFile('course/intro/Assets/Images', true));
 
     const kept = 'course/intro/Assets/Audio/kept.mp3';
-    expect(git.modifiedFiles).toEqual([{ name: kept, status: 'added' }]);
+    expect(git.modifiedFiles).toEqual([
+      { name: kept, status: 'added' },
+      { name: image, status: 'added_then_deleted' },
+    ]);
     await commitAll();
     expect(await readCommitted(kept)).toEqual(Array.from(media));
     expect(await readCommitted(image)).toBeNull();
@@ -858,7 +865,7 @@ describe('uploading media into a lesson', () => {
     },
   );
 
-  it('writes the index once, at the commit, for a deleted folder of new files', async () => {
+  it('leaves the index to the author for a deleted folder of new files', async () => {
     const names = ['a.png', 'b.png', 'c.png'];
     await run(() =>
       Promise.all(
@@ -871,7 +878,9 @@ describe('uploading media into a lesson', () => {
       write.mock.calls.filter(([path]) => String(path).endsWith('/index'));
     await run(() => git.handleDeleteFile('course/intro/Assets', true));
 
-    expect(git.modifiedFiles).toEqual([]);
+    expect(git.modifiedFiles.map(({ status }) => status)).toEqual(
+      names.map(() => 'added_then_deleted'),
+    );
     expect(indexWrites()).toHaveLength(0);
 
     await fs.createFile(repo, 'notes.txt', 'changed');
@@ -879,8 +888,7 @@ describe('uploading media into a lesson', () => {
     write.mockClear();
     await commitAll();
 
-    // One write takes the deleted files out, and the staged file is committed.
-    expect(indexWrites()).toHaveLength(1);
+    expect(indexWrites()).toHaveLength(0);
     for (const name of names) {
       expect(
         await readCommitted(`course/intro/Assets/Images/${name}`),
@@ -889,6 +897,11 @@ describe('uploading media into a lesson', () => {
     expect(await readCommitted('notes.txt')).toEqual(
       Array.from(new TextEncoder().encode('changed')),
     );
+
+    // One write takes the deleted files out once the author ticks them.
+    await run(() => git.handleStageAll(true));
+    expect(indexWrites()).toHaveLength(1);
+    expect(git.modifiedFiles).toEqual([]);
   });
 });
 

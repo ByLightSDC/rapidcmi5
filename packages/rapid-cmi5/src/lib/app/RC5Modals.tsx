@@ -273,7 +273,8 @@ export default function RC5Modals() {
         ...defaultCommitData,
         authorEmail: currentGitConfig?.authorEmail?.toLowerCase(),
         authorName: currentGitConfig?.authorName,
-        branch: currentBranch || 'main',
+        // A project can be open without a branch, and the commit then names none.
+        branch: currentBranch || '',
         commitMessage: '',
       },
       push: {

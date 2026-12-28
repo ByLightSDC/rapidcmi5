@@ -1,3 +1,4 @@
+import type { CommitOutcome } from './commitRules';
 import type { MergeOutcome, PullOutcome } from './pullRules';
 
 export const signInRefusedMessages = {
@@ -43,7 +44,7 @@ export function pullFailure(
     case 'refused':
       switch (outcome.reason) {
         case 'deletedAdditions':
-          return `These new files were deleted after staging: ${nameFiles(outcome.files)}. Nothing was pulled. Git still has the staged copies. Restore any files you want to keep and stage them before committing. Your next commit clears the deleted files from staging. Then pull again.`;
+          return `These new files were deleted after staging: ${nameFiles(outcome.files)}. Nothing was pulled. Git still has the staged copies. Restore any files you want to keep, or tick their rows in Source Control to clear them from staging. Then pull again.`;
         case 'changedFiles':
           return `These files have changes that are not committed: ${nameFiles(outcome.files)}. Nothing was pulled. Commit the changes or undo them, then pull again.`;
         case 'filesInTheWay':
@@ -76,5 +77,37 @@ export function mergeRefusal(outcome: MergeOutcome): string | null {
       return `Fix and stage these files first: ${nameFiles(outcome.files)}.`;
     case 'otherBranch':
       return otherBranchMessage;
+  }
+}
+
+/** Why a commit was not made, or null when nothing is left to do. */
+export function commitFailure(outcome: CommitOutcome): string | null {
+  switch (outcome.status) {
+    case 'committed':
+    case 'nothingToCommit':
+      return null;
+    case 'notConfirmed':
+      return 'Could not confirm the commit. Open the project again and check its history before you commit again.';
+    case 'refused':
+      switch (outcome.reason) {
+        case 'openMerge':
+          return openMergeMessage;
+        case 'noBranch':
+          return 'The project has no branch open, so nothing was committed. Check out a branch, then try again.';
+        case 'otherBranch':
+          return otherBranchMessage;
+        case 'otherCommit':
+          return 'Another program changed the branch, so nothing was committed. Check the list of changes, then commit again.';
+        case 'unresolved':
+          return `Fix and stage these files first: ${nameFiles(outcome.files)}.`;
+        case 'stagedDiffers':
+          return outcome.files.length === 1
+            ? `The staged content of ${outcome.files[0]} differs from the file on disk. Tick its row to stage it before committing.`
+            : `The staged content of ${nameFiles(outcome.files)} differs from the files on disk. Tick their rows to stage them before committing.`;
+        case 'stagedAsDeleted':
+          return `Staged as deleted, but still in the project: ${nameFiles(outcome.files)}. Nothing was committed. To keep these files, untick their rows in Source Control. To delete them, leave the rows ticked. Then commit there.`;
+        case 'changed':
+          return `Changed since you were shown the list: ${nameFiles(outcome.files)}. Nothing was committed. Check the list of changes, then commit again.`;
+      }
   }
 }
