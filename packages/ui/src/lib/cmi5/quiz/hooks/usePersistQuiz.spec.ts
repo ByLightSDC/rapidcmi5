@@ -41,12 +41,13 @@ describe('usePersistQuizProgress', () => {
     expect(setActivityCache).not.toHaveBeenCalled();
 
     act(() => jest.advanceTimersByTime(1));
-    expect(setActivityCache).toHaveBeenCalledWith(RC5ActivityTypeEnum.quiz, {
-      currentQuestion: 0,
-      answers: ['answer'],
-      quizId: 'quiz-id',
-      slideNumber: 3,
-    });
+    // Only the answers are saved here, without the question number.
+    expect(setActivityCache.mock.calls).toStrictEqual([
+      [
+        RC5ActivityTypeEnum.quiz,
+        { answers: ['answer'], quizId: 'quiz-id', slideNumber: 3 },
+      ],
+    ]);
   });
 
   it('cancels stale answer saves when answers change', () => {

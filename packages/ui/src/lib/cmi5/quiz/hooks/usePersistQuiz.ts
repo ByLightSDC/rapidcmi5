@@ -23,7 +23,7 @@ type UsePersistQuizOptions = {
 
 type PersistSnapshot = Omit<UsePersistQuizOptions, 'readyToPersist'>;
 
-/** Saves the quiz as it is on the page. The question number goes with the answers. */
+/** Saves the quiz as it is on the page, with the question number unless told otherwise. */
 function saveProgress(
   {
     setActivityCache,
@@ -33,14 +33,15 @@ function saveProgress(
     allAnswers,
   }: PersistSnapshot,
   isReady: boolean,
+  place: Pick<QuizState, 'currentQuestion'> = { currentQuestion },
 ) {
   if (!setActivityCache || !isReady || activeTab === undefined) return;
 
   const state: QuizState = {
     quizId,
     slideNumber: activeTab,
-    currentQuestion,
     answers: allAnswers,
+    ...place,
   };
   setActivityCache(RC5ActivityTypeEnum.quiz, state);
 }
@@ -72,8 +73,10 @@ export function usePersistQuizProgress({
   useEffect(() => {
     if (!readyToPersist.current) return;
 
+    // Only the answers, because a question number that arrives late would replace the
+    // one of a newer save.
     const saveAnswers = debounce(
-      () => saveProgress(latest.current, readyToPersist.current),
+      () => saveProgress(latest.current, readyToPersist.current, {}),
       5000,
     );
 
