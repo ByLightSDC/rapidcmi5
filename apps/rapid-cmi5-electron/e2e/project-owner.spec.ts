@@ -51,14 +51,19 @@ test('the page saves after it is loaded again', async ({ profile }) => {
   expect(saved(profile)).toBe('reloaded');
 });
 
-test('the page saves after a crash and a reload', async ({ profile }) => {
+test('the page saves after renderer loss and a reload', async ({ profile }) => {
   const app = await profile.launch();
   await app.evaluate(async ({ BrowserWindow }) => {
     const { webContents } = BrowserWindow.getAllWindows()[0];
     const gone = new Promise<void>((resolve) =>
       webContents.once('render-process-gone', () => resolve()),
     );
-    webContents.forcefullyCrashRenderer();
+    // The page's process is killed from outside, so that it does not have to do
+    // anything itself to end.
+    const pid = webContents.getOSProcessId();
+    // A signal to 0 would reach the whole process group, the app included.
+    if (!(pid > 0)) throw new Error('The page has no process to kill.');
+    process.kill(pid, 'SIGKILL');
     await gone;
   });
   await reload(app);
