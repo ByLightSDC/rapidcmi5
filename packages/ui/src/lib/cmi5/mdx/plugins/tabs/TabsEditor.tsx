@@ -1,6 +1,5 @@
 import {
   DirectiveEditorProps,
-  NestedLexicalEditor,
   readOnly$,
   syntaxExtensions$,
   useCellValues,
@@ -65,6 +64,7 @@ import { SHAPE_PRESET_COLORS } from '../../constants/colors';
 import { DIRECTIVE_INNER_BOX_SHADOW } from '../../constants/directiveLayout';
 import { BackgroundColorTrigger } from '../../../../colors/BackgroundColorTrigger';
 import { useBackgroundColors } from '../../../../hooks/useBackgroundColors';
+import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 
 /**
  * Tabs Editor for tabs directive
@@ -368,7 +368,8 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
           </Tabs>
 
           <TabsContext.Provider value={{ tab, idPrefix }}>
-            <NestedLexicalEditor<ContainerDirective>
+            <RC5NestedLexicalEditor<ContainerDirective>
+              ownsBlock
               block={true}
               getContent={(node) => {
                 return node.children;

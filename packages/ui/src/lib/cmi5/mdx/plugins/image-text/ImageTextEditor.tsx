@@ -1,6 +1,5 @@
 import {
   DirectiveEditorProps,
-  NestedLexicalEditor,
   readOnly$,
   syntaxExtensions$,
   useCellValues,
@@ -22,7 +21,7 @@ import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
 import { ImageTextDirectiveNode } from './types';
 import { debugLog } from '../../../../utility/logger';
 import { editorInPlayback$ } from '../../state/vars';
-import { useNestedFieldCapture } from '../shared/useNestedFieldCapture';
+import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 
 /**
  * Accordion Editor for accordion directives
@@ -50,19 +49,6 @@ export const ImageTextEditor: React.FC<
   // reads the current node and updater from here.
   const latestRef = useRef({ mdastNode, updateMdastNode });
   latestRef.current = { mdastNode, updateMdastNode };
-
-  // The overlay text is a field of this block, which a capture of the
-  // document passes to the parent editor even while it has focus.
-  const textCapture = useNestedFieldCapture<ContainerDirective>({
-    lexicalNode,
-    parentEditor,
-    name: 'text',
-    block: true,
-    getUpdatedMdastNode: (node, children: any) => ({
-      ...node,
-      children,
-    }),
-  });
 
   /**
    * Safely retrieves the value of a specific attribute from a node's attributes object.
@@ -268,15 +254,19 @@ export const ImageTextEditor: React.FC<
             )}
           </Stack>
 
-          <NestedLexicalEditor<ContainerDirective>
+          <RC5NestedLexicalEditor<ContainerDirective>
+            ownsBlock
             block={true}
             getContent={(node) => {
               return node.children;
             }}
-            getUpdatedMdastNode={textCapture.track}
+            name="text"
+            getUpdatedMdastNode={(node, children: any) => ({
+              ...node,
+              children,
+            })}
             contentEditableProps={{
               'aria-label': 'Image text overlay',
-              ref: textCapture.ref,
             }}
           />
           {!readOnly && !isPlayback && isHovered && (

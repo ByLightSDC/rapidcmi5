@@ -1,10 +1,6 @@
 import React, { useState, useRef, useEffect, ChangeEvent } from 'react';
 
-import {
-  DirectiveEditorProps,
-  NestedLexicalEditor,
-  useMdastNodeUpdater,
-} from '@mdxeditor/editor';
+import { DirectiveEditorProps, useMdastNodeUpdater } from '@mdxeditor/editor';
 
 import { ContainerDirective } from 'mdast-util-directive';
 import { LayoutBoxToolbar } from './LayoutBoxToolbar';
@@ -26,7 +22,7 @@ import VerticalAlignBottomIcon from '@mui/icons-material/VerticalAlignBottom';
 import VerticalAlignTopIcon from '@mui/icons-material/VerticalAlignTop';
 import {
   ModalDialog,
-  useNestedFieldCapture,
+  RC5NestedLexicalEditor,
   useUnwrapBlock,
 } from '@rapid-cmi5/ui';
 
@@ -55,18 +51,6 @@ export const LayoutBoxEditor: React.FC<
   const attrs = mdastNode.attributes ?? {};
 
   const [isFocused, setIsFocused] = useState(false);
-  // The content is a field of this box, which a capture of the document
-  // passes to the parent editor even while it has focus.
-  const contentCapture = useNestedFieldCapture<ContainerDirective>({
-    lexicalNode,
-    parentEditor,
-    name: 'content',
-    block: true,
-    getUpdatedMdastNode: (node, children) => ({
-      ...node,
-      children: children as ContainerDirective['children'],
-    }),
-  });
   const [styleDialogOpen, setStyleDialogOpen] = useState(false);
 
   const contentRef = useRef<HTMLDivElement>(null);
@@ -261,14 +245,18 @@ export const LayoutBoxEditor: React.FC<
         />
       )}
 
-      <NestedLexicalEditor<ContainerDirective>
+      <RC5NestedLexicalEditor<ContainerDirective>
+        ownsBlock
         block={true}
         getContent={(node) => node.children}
-        getUpdatedMdastNode={contentCapture.track}
+        name="content"
+        getUpdatedMdastNode={(node, children) => ({
+          ...node,
+          children: children as ContainerDirective['children'],
+        })}
         contentEditableProps={{
           className: ceClass,
           style: editorStyles,
-          ref: contentCapture.ref,
         }}
       />
 

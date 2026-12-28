@@ -4,9 +4,11 @@ import { ImageTextEditor } from './ImageTextEditor';
 const mockUpdateMdastNode = jest.fn();
 
 jest.mock('@mdxeditor/editor', () => ({
-  NestedLexicalEditor: () => null,
   useCellValues: () => [false, false],
   useMdastNodeUpdater: () => mockUpdateMdastNode,
+}));
+jest.mock('../shared/RC5NestedLexicalEditor', () => ({
+  RC5NestedLexicalEditor: () => null,
 }));
 jest.mock('@lexical/react/LexicalComposerContext', () => ({
   useLexicalComposerContext: () => [{}],
