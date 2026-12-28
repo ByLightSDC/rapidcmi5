@@ -274,7 +274,9 @@ function removeRow(fieldName: string) {
   let row = find(`[name="${fieldName}"]`).parentElement;
   const deletes = () =>
     Array.from(
-      row?.querySelectorAll('[aria-label="Delete Item From Array"]') ?? [],
+      row?.querySelectorAll(
+        '[aria-label="Delete Item From Array"], [aria-label^="Remove option"]',
+      ) ?? [],
     );
   while (row && deletes().length !== 1) row = row.parentElement;
   const [button] = deletes();
@@ -395,7 +397,6 @@ async function openFormsSlide() {
   });
   await clickLabel('Next Slide');
   await waitUntil(() => find('[name="title"]'));
-  await click('[data-testid="array-expand"]');
   await waitUntil(() => {
     expect(editor().currentSlideIndex).toBe(1);
     find(`[name="${option(2)}"]`);
@@ -448,27 +449,22 @@ async function leaveByNext(form: Form, delay: number) {
   return saved[form].read();
 }
 
-// The quiz saves an edit 500 ms after it was made, the downloads after 1,000 ms.
+// The quiz saves a removed option at once, the downloads after 1,000 ms.
+describe('a download row removed 999 ms before Next Slide', () => {
+  let result: string[];
+  beforeEach(async () => {
+    result = await leaveByNext('download', 999);
+  }, 30_000);
+
+  // Going on to the next slide before the form saves brings the removed row back.
+  it.failing('stays removed in the saved slide', () => {
+    expect(result).toEqual(saved.download.expected);
+  });
+});
+
 describe.each([
   ['quiz', 0],
   ['quiz', 499],
-  ['download', 999],
-] as [Form, number][])(
-  'a %s row removed %i ms before Next Slide',
-  (form, delay) => {
-    let result: string[];
-    beforeEach(async () => {
-      result = await leaveByNext(form, delay);
-    }, 30_000);
-
-    // Going on to the next slide before the form saves brings the removed row back.
-    it.failing('stays removed in the saved slide', () => {
-      expect(result).toEqual(saved[form].expected);
-    });
-  },
-);
-
-describe.each([
   ['quiz', 999],
   ['download', 1000],
 ] as [Form, number][])(

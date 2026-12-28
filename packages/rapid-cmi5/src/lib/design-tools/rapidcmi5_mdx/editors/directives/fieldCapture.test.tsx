@@ -647,9 +647,6 @@ describe('a form after Undo and Redo', () => {
   it('keeps the cursor in the question, so that Undo works again', async () => {
     await open(activity('quiz', questions('Is it deep?')));
     const name = 'field-questions[0].question';
-    await editor.act(async () => {
-      fireEvent.click(screen.getByTestId('array-expand'));
-    });
     await type(name, 'Is it cold?');
     await wait(600);
     await type(name, 'Is it wide?');

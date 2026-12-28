@@ -252,7 +252,9 @@ function removeRow(fieldName: string) {
   let row = find(`[name="${fieldName}"]`).parentElement;
   const deletes = () =>
     Array.from(
-      row?.querySelectorAll('[aria-label="Delete Item From Array"]') ?? [],
+      row?.querySelectorAll(
+        '[aria-label="Delete Item From Array"], [aria-label^="Remove option"]',
+      ) ?? [],
     );
   while (row && deletes().length !== 1) row = row.parentElement;
   const [button] = deletes();
@@ -328,7 +330,6 @@ async function openFormsSlide() {
   });
   await clickLabel('Next Slide');
   await waitUntil(() => find('[name="title"]'));
-  await click('[data-testid="array-expand"]');
   await waitUntil(() => {
     expect(editor().currentSlideIndex).toBe(1);
     find(`[name="${option(2)}"]`);
@@ -459,8 +460,7 @@ describe('an option removed right before Preview', () => {
     choices = await previewAfter();
   }, 30_000);
 
-  // The preview shows the question with the option that the author just removed.
-  it.failing('is not in the preview', () => {
+  it('is not in the preview', () => {
     expect(choices).toEqual(savedChoices);
   });
 });
@@ -493,8 +493,7 @@ describe('an option removed right before Preview and Edit Rich Text', () => {
     shown = shownOptions();
   }, 30_000);
 
-  // Coming back from the preview brings back the option that the author removed.
-  it.failing('stays removed in the form', () => {
+  it('stays removed in the form', () => {
     expect(shown).toEqual(['Red', 'Green']);
   });
 });
@@ -517,8 +516,7 @@ describe('an option removed right before Edit Markdown', () => {
     opened = await sourceOptionsAfter();
   }, 30_000);
 
-  // The Markdown source opens with the option that the author just removed.
-  it.failing('is not in the source when it opens', () => {
+  it('is not in the source when it opens', () => {
     expect(opened).toEqual(['Red', 'Green']);
   });
 });
@@ -585,8 +583,7 @@ describe('text typed in the source right after an option was removed', () => {
     source = await typeInSource();
   }, 30_000);
 
-  // The form saves the removed option late and rebuilds the source without the text the author typed.
-  it.failing('stays in the source', () => {
+  it('stays in the source', () => {
     expect(source).toContain(typedNote);
   });
 });

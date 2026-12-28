@@ -1,5 +1,5 @@
 import SearchIcon from '@mui/icons-material/Search';
-import { MenuItem, SxProps } from '@mui/material';
+import { Box, MenuItem, SxProps } from '@mui/material';
 import { UseFormReturn } from 'react-hook-form';
 
 /* MUI */
@@ -13,8 +13,6 @@ import {
   CTFContent,
   QuizCompletionEnum,
   MoveOnCriteriaEnum,
-  QuestionResponse,
-  QuestionGrading,
   moveOnCriteriaOptions,
   QuizQuestion,
   QuestionBankApi,
@@ -28,6 +26,7 @@ import {
   REQUIRED_ENTRY,
   SPECIFY_AT_LEAST_ONE_ERROR,
   defaultQuestion,
+  FieldCaptureContext,
   FormControlIntegerField,
   FormControlSelectField,
   FormControlTextField,
@@ -38,22 +37,22 @@ import {
   MiniForm,
   tFormFieldRendererProps,
   ButtonModalMinorUi,
+  debugLogError,
   useFieldVerifier,
   useQuizBankApi,
 } from '@rapid-cmi5/ui';
 
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { featureFlagShouldShowKSATs } from '../../../featureFlags';
 import { toTitleCase } from '../../../shared/forms/formUtils';
 import LrsHeaderWithDetails from '../../../shared/forms/LrsStatementHelper';
 import { KSATsFieldGroup } from '../../ksats/components/KSATsFieldGroup';
 import AddToQuizBankForm from '../../quizBank/components/AddToQuizBankModal';
 import QuizBankSearchForm from '../../quizBank/components/SearchQuizBankModal';
+import { QuizQuestionCard } from './QuizQuestionCard';
 import { QuizQuestionsFieldGroup } from './QuizQuestionsFieldGroup';
-import {
-  isMissingCorrectOption,
-  NO_CORRECT_OPTION_ERROR,
-} from './quizQuestionRules';
+import { questionSchema } from './quizQuestionProblems';
 
 const MIN_PASSING_SCORE = 0;
 const MAX_PASSING_SCORE = 100;
@@ -138,46 +137,62 @@ export const QuizForm = ({
     ),
     questions: yup
       .array()
-      .of(
-        yup
-          .object()
-          .shape({
-            question: REQUIRED_ENTRY,
-            type: ENUM_GROUP(QuestionResponse, true),
-            typeAttributes: yup.object().shape({
-              correctAnswer: yup.mixed(), // string or number
-              grading: ENUM_GROUP(QuestionGrading, true),
-              options: yup
-                .array()
-                .of(
-                  yup.object().shape({
-                    text: REQUIRED_ENTRY,
-                  }),
-                )
-                .typeError(SPECIFY_AT_LEAST_ONE_ERROR)
-                .min(1, SPECIFY_AT_LEAST_ONE_ERROR),
-            }),
-          })
-          .test('has-correct-option', (value, context) => {
-            return isMissingCorrectOption(
-              value?.type,
-              value?.typeAttributes?.grading,
-              value?.typeAttributes?.options,
-            )
-              ? context.createError({
-                  path: `${context.path}.typeAttributes.options`,
-                  message: NO_CORRECT_OPTION_ERROR,
-                })
-              : true;
-          }),
-      )
+      .of(questionSchema)
       .typeError(SPECIFY_AT_LEAST_ONE_ERROR)
       .min(1, SPECIFY_AT_LEAST_ONE_ERROR),
   });
 
+  const field = useContext(FieldCaptureContext);
+  /** Saves what the form still holds back, unless the block refused it. */
+  const saveWaiting = () => {
+    const draft = field?.pendingDraft();
+    if (!field || !draft || draft.error) return;
+    // The field keeps the reason of a failure and shows it on a save.
+    field
+      .capture(new AbortController().signal)
+      .catch((error) => debugLogError(error));
+  };
+  /**
+   * Makes a change that is one step of Undo. Text that still waits is saved
+   * before it, and the change itself is saved once the form has taken it.
+   */
+  const saveAtOnce = (change: () => void) => {
+    saveWaiting();
+    flushSync(change);
+    saveWaiting();
+  };
+
+  const form = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = form.current;
+    if (!element) return;
+    // The slide acts on keys while the focus is in a text field of this form.
+    // Enter splits a paragraph and Tab indents it. The slide listens on an
+    // element around the form, below React.
+    const keepKey = (event: KeyboardEvent) => {
+      const { target, key } = event;
+      const isLine = target instanceof HTMLInputElement;
+      if (key !== 'Tab') {
+        if (!isLine && !(target instanceof HTMLTextAreaElement)) return;
+        const isShortcut = event.ctrlKey || event.metaKey;
+        // The slide does Undo and Redo for the form. It ignores characters, and
+        // the number field checks them.
+        if (isShortcut ? /^[yz]$/i.test(key) : key.length === 1) return;
+        // Enter would submit the form.
+        if (isLine && key === 'Enter') event.preventDefault();
+      }
+      event.stopPropagation();
+    };
+    element.addEventListener('keydown', keepKey);
+    return () => element.removeEventListener('keydown', keepKey);
+  }, []);
+
   const onSaveAction = (data: QuizContent | CTFContent) => {
     // rename questionids to match quizName
-    if (data?.questions && data.questions.length > 0) {
+    if (data && !data.questions) {
+      data.questions = [];
+    }
+    if (data?.questions.length > 0) {
       const idPrefix = `${data.cmi5QuizId}_q`;
       data.questions.forEach((question, index) => {
         question.cmi5QuestionId = `${idPrefix}${index + 1}`;
@@ -262,29 +277,35 @@ export const QuizForm = ({
         }),
       );
 
-      setValue('questions', updatedQuestions, {
-        shouldDirty: true,
-        shouldValidate: true,
-      });
+      const addQuestions = () =>
+        setValue('questions', updatedQuestions, {
+          shouldDirty: true,
+          shouldValidate: true,
+        });
+      if (activityType === RC5ActivityTypeEnum.quiz) saveAtOnce(addQuestions);
+      else addQuestions();
 
       setIsSearchBankOpen(false);
     };
     return (
       <>
-        <Grid size={3}>
+        <Grid size={{ xs: 12, sm: 3 }}>
           <FormControlTextField
             control={control}
             placeholder="Activity Id"
             name={'cmi5QuizId'}
             label="Activity Id"
             error={Boolean(errors?.cmi5QuizId)}
-            helperText={errors?.cmi5QuizId?.message}
+            helperText={
+              errors?.cmi5QuizId?.message ??
+              "Changing this id starts learners' attempts again."
+            }
             readOnly={crudType === FormCrudType.view}
             required
           />
         </Grid>
 
-        <Grid size={4}>
+        <Grid size={{ xs: 12, sm: 4 }}>
           <FormControlIntegerField
             {...formMethods}
             control={control}
@@ -296,7 +317,7 @@ export const QuizForm = ({
             required
           />
         </Grid>
-        <Grid size={4}>
+        <Grid size={{ xs: 12, sm: 4 }}>
           <FormControlSelectField
             control={control}
             name={'moveOnCriteria'}
@@ -313,7 +334,7 @@ export const QuizForm = ({
             ))}
           </FormControlSelectField>
         </Grid>
-        <Grid size={11}>
+        <Grid size={{ xs: 12, sm: 11 }}>
           <FormControlTextField
             control={control}
             placeholder="Title"
@@ -338,57 +359,73 @@ export const QuizForm = ({
             activityType={activityType}
           />
         )}
-        <Grid size={12}>
-          <FormFieldArray
-            errors={questionListErrors}
-            allowReOrder={true}
-            allowSingleItemView={true}
-            arrayFieldName={`questions`}
-            additionalButtons={
-              isQuizBankEnabled
-                ? [
-                    <ButtonModalMinorUi
-                      aria-label="search-question-bank"
-                      id="search-question-bank-button"
-                      size="small"
-                      onClick={() => setIsSearchBankOpen(true)}
-                      startIcon={<SearchIcon fontSize="small" />}
-                    >
-                      Quiz Bank
-                    </ButtonModalMinorUi>,
-                  ]
-                : []
-            }
-            arrayRenderItem={(props: tFormFieldRendererProps) => {
-              return (
-                <QuizQuestionsFieldGroup
-                  crudType={crudType}
-                  formProps={{
-                    ...props,
-                    // The list gets no errors of single questions, so the
-                    // errors of each question are passed on here.
-                    indexedErrors: errors?.questions?.[props.rowIndex ?? 0],
-                  }}
-                  activityType={activityType}
-                  onAddToBank={
-                    isQuizBankEnabled ? (q) => setBankQuestion(q) : undefined
-                  }
-                />
-              );
-            }}
-            defaultValues={{
-              ...defaultQuestion,
-              cmi5QuestionId: `q${getValues('questions')?.length + 1 || 1}`,
-            }}
-            defaultIsExpanded={false}
-            defaultSingleItemView={true}
-            deleteTooltip="Delete Question"
-            expandId={`questions`}
-            isExpandable={true}
-            title="Questions"
-            formMethods={formMethods}
-            onReorderEntry={handleReorderQuestions}
-          />
+        <Grid
+          size={
+            activityType === RC5ActivityTypeEnum.quiz ? { xs: 12, sm: 11 } : 12
+          }
+        >
+          {activityType === RC5ActivityTypeEnum.quiz ? (
+            <QuizQuestionCard
+              formMethods={formMethods}
+              readOnly={crudType === FormCrudType.view}
+              saveAtOnce={saveAtOnce}
+              onAddToBank={isQuizBankEnabled ? setBankQuestion : undefined}
+              onSearchBank={
+                isQuizBankEnabled ? () => setIsSearchBankOpen(true) : undefined
+              }
+            />
+          ) : (
+            <FormFieldArray
+              errors={questionListErrors}
+              allowReOrder={true}
+              allowSingleItemView={true}
+              arrayFieldName={`questions`}
+              additionalButtons={
+                isQuizBankEnabled
+                  ? [
+                      <ButtonModalMinorUi
+                        aria-label="search-question-bank"
+                        id="search-question-bank-button"
+                        size="small"
+                        onClick={() => setIsSearchBankOpen(true)}
+                        startIcon={<SearchIcon fontSize="small" />}
+                      >
+                        Quiz Bank
+                      </ButtonModalMinorUi>,
+                    ]
+                  : []
+              }
+              arrayRenderItem={(props: tFormFieldRendererProps) => {
+                return (
+                  <QuizQuestionsFieldGroup
+                    crudType={crudType}
+                    formProps={{
+                      ...props,
+                      // The list gets no errors of single questions, so the
+                      // errors of each question are passed on here.
+                      indexedErrors: errors?.questions?.[props.rowIndex ?? 0],
+                    }}
+                    activityType={activityType}
+                    onAddToBank={
+                      isQuizBankEnabled ? (q) => setBankQuestion(q) : undefined
+                    }
+                  />
+                );
+              }}
+              defaultValues={{
+                ...defaultQuestion,
+                cmi5QuestionId: `q${getValues('questions')?.length + 1 || 1}`,
+              }}
+              defaultIsExpanded={false}
+              defaultSingleItemView={true}
+              deleteTooltip="Delete Question"
+              expandId={`questions`}
+              isExpandable={true}
+              title="Questions"
+              formMethods={formMethods}
+              onReorderEntry={handleReorderQuestions}
+            />
+          )}
         </Grid>
         {featureFlagShouldShowKSATs && (
           <Grid size={11.5}>
@@ -409,26 +446,28 @@ export const QuizForm = ({
 
   return (
     <FormControlUIProvider>
-      <MiniForm
-        className="paper-activity"
-        contextMenu={contextMenu}
-        outerSx={outerSx}
-        outerStyle={outerStyle}
-        dataCache={defaultFormData}
-        titleEndChildren={deleteButton}
-        doAction={onSaveAction}
-        formTitle={activityType === RC5ActivityTypeEnum.quiz ? 'Quiz' : 'CTF'}
-        formWidth={null}
-        formSxProps={{ width: '100%', flexGrow: 1, ...innerSx, margin: 0 }}
-        getFormFields={getFormFields}
-        loadingButtonText="Saving"
-        shouldAutoSave={true}
-        shouldCheckIsDirty={true}
-        shouldDisplaySave={false}
-        showPaper={false}
-        submitButtonText="Save"
-        validationSchema={validationSchema}
-      />
+      <Box ref={form} sx={{ display: 'contents' }}>
+        <MiniForm
+          className="paper-activity"
+          contextMenu={contextMenu}
+          outerSx={outerSx}
+          outerStyle={outerStyle}
+          dataCache={defaultFormData}
+          titleEndChildren={deleteButton}
+          doAction={onSaveAction}
+          formTitle={activityType === RC5ActivityTypeEnum.quiz ? 'Quiz' : 'CTF'}
+          formWidth={null}
+          formSxProps={{ width: '100%', flexGrow: 1, ...innerSx, margin: 0 }}
+          getFormFields={getFormFields}
+          loadingButtonText="Saving"
+          shouldAutoSave={true}
+          shouldCheckIsDirty={true}
+          shouldDisplaySave={false}
+          showPaper={false}
+          submitButtonText="Save"
+          validationSchema={validationSchema}
+        />
+      </Box>
     </FormControlUIProvider>
   );
 };

@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect } from 'react';
 import { toTitleCase } from '../../../shared/forms/formUtils';
 import { useWatch } from 'react-hook-form';
 
@@ -27,7 +27,10 @@ import {
   ButtonInfoField,
   debugLogError,
 } from '@rapid-cmi5/ui';
-import { isMissingCorrectOption } from './quizQuestionRules';
+import {
+  isCompleteQuestion,
+  isMissingCorrectOption,
+} from './quizQuestionRules';
 
 /**
  * @interface fieldGroupProps
@@ -82,41 +85,15 @@ export function QuizQuestionsFieldGroup(props: fieldGroupProps) {
     name: `${indexedArrayField}.typeAttributes.matching`,
   }) as MatchingOption[] | undefined;
 
-  const isQuestionValid = useMemo(() => {
-    if (!watchQuestion?.trim() || !watchQuestionType) return false;
-    if (
-      watchQuestionType === QuestionResponse.MultipleChoice ||
-      watchQuestionType === QuestionResponse.SelectAll
-    ) {
-      if (!Array.isArray(watchOptions)) return false;
-      if (watchOptions.length <= 0) return false;
-      const allOptionsSet = watchOptions.every((o) => o?.text?.trim());
-      const atLeastOneCorrect = watchOptions.some((o) => o?.correct);
-
-      return allOptionsSet && atLeastOneCorrect;
-    }
-    if (watchQuestionType === QuestionResponse.TrueFalse) {
-      // Ensures that it is not null or undefined
-      return !!watchCorrectAnswer;
-    }
-    if (watchQuestionType === QuestionResponse.Matching) {
-      if (!Array.isArray(watchMatching)) return false;
-      if (watchMatching.length <= 0) return false;
-
-      const allOptionsSet = watchMatching.every(
-        (o) => o.option?.trim() && o.response?.trim(),
-      );
-
-      return allOptionsSet;
-    }
-    return !!watchCorrectAnswer?.toString().trim();
-  }, [
-    watchQuestion,
-    watchQuestionType,
-    watchCorrectAnswer,
-    watchOptions,
-    watchMatching,
-  ]);
+  const isQuestionValid = isCompleteQuestion({
+    question: watchQuestion,
+    type: watchQuestionType,
+    typeAttributes: {
+      correctAnswer: watchCorrectAnswer,
+      options: watchOptions,
+      matching: watchMatching,
+    },
+  });
 
   // this effect is for focusing on question field when added as row to array
   useEffect(() => {
