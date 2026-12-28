@@ -48,6 +48,7 @@ import {
   dialogSx,
   focusableIn,
   NewProjectHost,
+  offeredPlace,
 } from './NewProjectDialog';
 import { ProjectHelpDialog } from './ProjectHelpDialog';
 import { projectFolderName, projectNameFromUrl } from './projectName';
@@ -123,7 +124,8 @@ export interface CloneDialogProps {
   ) => Promise<CloneOutcome>;
   /**
    * Asks the running clone to stop. Its outcome says what was received.
-   * Without it a running clone cannot be cancelled.
+   * Without it a running clone cannot be cancelled, so the host must always
+   * settle the promise that it returned.
    */
   onStop?: () => void;
   /** Without it the dialog offers no way to the Git account settings. */
@@ -236,12 +238,7 @@ function OpenCloneDialog({
   const [values, setValues] = useState<CloneValues>({
     url: '',
     name: '',
-    place:
-      host.kind === 'desktop'
-        ? 'desktop'
-        : canPickFolder || browserSentence === undefined
-          ? 'folder'
-          : 'browser',
+    place: offeredPlace(host, 'folder'),
     branch: '',
     rememberSignIn: false,
     authorName: gitAccount?.name ?? '',
@@ -304,6 +301,18 @@ function OpenCloneDialog({
     requireCommitAuthor,
     signInAskedFor,
   };
+  // The host can take a switch away while the dialog is open. The form then
+  // drops what it held for it, so that no request goes by a choice that the
+  // author can no longer see.
+  const place = offeredPlace(host, values.place);
+  if (place !== values.place) {
+    // A folder picked before belongs to the choice that the form leaves.
+    setPickedFolder(undefined);
+    setValues((current) => ({ ...current, place }));
+  }
+  if (!offerRememberSignIn && values.rememberSignIn) {
+    setValues((current) => ({ ...current, rememberSignIn: false }));
+  }
   const signIn = shownSignIn(values, savedSignIns);
   const isSavedSignIn = !values.typedSignIn && signIn.user !== '';
   const serverName = server?.replace(/^https?:\/\//, '') ?? '';
@@ -500,7 +509,7 @@ function OpenCloneDialog({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (runningRef.current) return;
+    if (runningRef.current || hasNoPlace) return;
     setSubmitted(true);
     // Enter in the URL clones before the field is left, so it suggests here too.
     const complete = partial ? values : withSuggestedName();

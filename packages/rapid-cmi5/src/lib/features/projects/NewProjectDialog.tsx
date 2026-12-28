@@ -28,6 +28,7 @@ import {
   NewProjectChecks,
   NewProjectField,
   newProjectFields,
+  NewProjectPlace,
   newProjectProblems,
   NewProjectProblems,
   NewProjectRequest,
@@ -52,6 +53,16 @@ export type NewProjectHost =
   | { kind: 'desktop' };
 
 export type NewProjectStep = 'folder' | 'course' | 'opening';
+
+/** Returns the place that a chosen one stands for with what the host offers. */
+export function offeredPlace(
+  host: NewProjectHost,
+  chosen: NewProjectPlace,
+): NewProjectPlace {
+  if (host.kind === 'desktop') return 'desktop';
+  if (host.browserSentence === undefined) return 'folder';
+  return host.canPickFolder && chosen !== 'browser' ? 'folder' : 'browser';
+}
 
 /** A project that exists only in part, and the step that is still missing. */
 export interface CreatedProject {
@@ -112,7 +123,8 @@ export interface NewProjectDialogProps {
   onOpenAsItIs: (created: CreatedProject) => Promise<NewProjectOutcome>;
   /**
    * Asks the running create to stop. Its outcome says what was written.
-   * Without it a running create cannot be cancelled.
+   * Without it a running create cannot be cancelled, so the host must always
+   * settle the promise that it returned.
    */
   onStop?: () => void;
   /** Without it the dialog offers no way to the Git account settings. */
@@ -223,12 +235,7 @@ function OpenNewProjectDialog({
 
   const [values, setValues] = useState<NewProjectValues>({
     name: '',
-    place:
-      host.kind === 'desktop'
-        ? 'desktop'
-        : canPickFolder || browserSentence === undefined
-          ? 'folder'
-          : 'browser',
+    place: offeredPlace(host, 'folder'),
     start: 'blank',
     packageFile: undefined,
     courseName: '',
@@ -295,6 +302,38 @@ function OpenNewProjectDialog({
     setKeptResult(packageResult);
   }
   const checked = keptResult?.file === packageFile ? keptResult : undefined;
+
+  // The host can take a switch away while the dialog is open. The form then
+  // drops what it held for it, so that no check or request goes by a choice
+  // that the author can no longer see.
+  const place = offeredPlace(host, values.place);
+  if (place !== values.place) {
+    setValues((current) => ({ ...current, place }));
+  }
+  const holdsSignIn = Boolean(
+    values.remoteUser ||
+      values.remotePassword ||
+      values.rememberSignIn ||
+      signInCleared,
+  );
+  if (!offerRememberSignIn && holdsSignIn) {
+    setSignInCleared(false);
+    setValues((current) => ({
+      ...current,
+      remoteUser: '',
+      remotePassword: '',
+      rememberSignIn: false,
+    }));
+  }
+  if (!onChoosePackage && (packageFile || values.start === 'package')) {
+    setKeptResult(undefined);
+    setAskingCourseId(false);
+    setValues((current) => ({
+      ...current,
+      start: 'blank',
+      packageFile: undefined,
+    }));
+  }
   const notZip = Boolean(
     packageFile && !packageFile.name.toLowerCase().endsWith('.zip'),
   );
@@ -440,7 +479,7 @@ function OpenNewProjectDialog({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (runningRef.current) return;
+    if (runningRef.current || hasNoPlace) return;
     if (partial) {
       const { created } = partial;
       run((onStep) => onRetry(created, onStep));
