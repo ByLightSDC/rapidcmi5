@@ -986,7 +986,7 @@ describe('text typed while another course opens', () => {
     fireEvent.mouseDown(list());
     fireEvent.click(screen.getByRole('option', { name: course }));
     fireEvent.blur(list());
-    await settle();
+    await waitForFiles();
   };
   const notices = () =>
     screen.queryAllByRole('alert').map(({ textContent }) => textContent);
@@ -1014,7 +1014,7 @@ describe('text typed while another course opens', () => {
       isHeld: () => isHeld,
       release: async (error?: Error) => {
         await run(() => end(error));
-        await settle();
+        await waitForFiles();
       },
     };
   };
@@ -1065,7 +1065,7 @@ describe('text typed while another course opens', () => {
     store.dispatch(selectCourse({ basePath: 'first' }));
     renderEditor(<LessonDrawer />);
     await waitFor(() => expectFirstWith('Welcome to first'));
-    await settle();
+    await waitForFiles();
   });
 
   it('keeps an edit that is less than a second old, and says why', async () => {
@@ -1115,7 +1115,7 @@ describe('text typed while another course opens', () => {
         meta: { coursePath: 'third' },
       });
     });
-    await settle();
+    await waitForFiles();
     expect(third.isHeld()).toBe(true);
     type('more text');
     await second.release();
@@ -1148,7 +1148,7 @@ describe('text typed while another course opens', () => {
         firstAuName: 'Introduction',
       }),
     );
-    await settle();
+    await waitForFiles();
     type('typed text');
     await second.release();
 
@@ -1171,7 +1171,7 @@ describe('text typed while another course opens', () => {
     act(() => {
       store.dispatch(changeViewMode(ViewModeEnum.Designer));
     });
-    await settle();
+    await waitForFiles();
     type('typed text');
     await again.release();
 
