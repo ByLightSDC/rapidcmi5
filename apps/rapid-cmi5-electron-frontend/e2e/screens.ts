@@ -48,8 +48,11 @@ export const recentProjects = (page: Page) =>
 
 /** Opens the recent project whose entry starts with the name. */
 export async function openRecent(page: Page, name: string) {
+  // The entry also says when the project was opened, so only its start is
+  // matched. The name is escaped so that each of its characters means itself.
+  const start = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   await recentProjects(page)
-    .getByRole('button', { name: new RegExp('^' + name) })
+    .getByRole('button', { name: new RegExp('^' + start) })
     .click();
 }
 
