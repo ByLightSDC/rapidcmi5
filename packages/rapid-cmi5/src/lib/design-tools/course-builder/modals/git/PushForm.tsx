@@ -45,7 +45,7 @@ export function PushForm({
 }) {
   const { handlePushRepo } = useContext(GitContext);
   const form = useRef<UseFormReturn>();
-  const { proxyNotice, runWithDestination } = useDestination(
+  const { destinationNotice, runWithDestination } = useDestination(
     openedDestination,
     () => {
       form.current?.setValue('repoUsername', '');
@@ -165,7 +165,7 @@ export function PushForm({
           }
           formTitle="Push Git Repo"
           getFormFields={pushFormFields}
-          instructions={proxyNotice}
+          instructions={destinationNotice}
           submitButtonText="Push"
           successToasterMessage="Pushed Successfully"
           onClose={onClose}

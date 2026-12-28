@@ -65,7 +65,6 @@ export function SaveCourseForm({
   ) => void;
 }) {
   const {
-    currentGitConfig,
     handleCommit,
     handlePushRepo,
     handleStageAll,
@@ -84,7 +83,7 @@ export function SaveCourseForm({
   const [superSaveData, setSuperData] =
     useState<SuperSaveFormType>(defaultData);
 
-  const { proxyNotice, runWithDestination } = useDestination(
+  const { destinationNotice, runWithDestination } = useDestination(
     openedDestination,
     () =>
       setSuperData((before) => ({
@@ -333,7 +332,7 @@ export function SaveCourseForm({
                   <>
                     Push commits to the linked remote repository
                     <br />
-                    <i>{currentGitConfig.remoteRepoUrl}</i>
+                    <i>{destinationNotice}</i>
                   </>
                 }
               />
@@ -427,7 +426,7 @@ export function SaveCourseForm({
           formTitle={modalObj?.meta?.title || 'Save Changes?'}
           formWidth="100%"
           getFormFields={getFormFields}
-          instructions={proxyNotice}
+          instructions={destinationNotice}
           isOverrideSubmitting={isSaving}
           savingButtonText={saveProgressMessage}
           submitButtonText="Save"

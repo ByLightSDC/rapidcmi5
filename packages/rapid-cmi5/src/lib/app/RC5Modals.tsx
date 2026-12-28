@@ -37,7 +37,7 @@ export default function RC5Modals() {
   const {
     currentGitConfig,
     deletingCourse,
-    getRemoteTargets,
+    getRemoteTarget,
     handleDeleteCourse,
     handleDeleteCurrentRepo,
   } = useContext(GitContext);
@@ -52,7 +52,7 @@ export default function RC5Modals() {
   } = useAccountOfProject(
     isSaveOpen ? 'push' : undefined,
     currentAuth?.gitAccounts,
-    getRemoteTargets,
+    getRemoteTarget,
   );
 
   const { currentBranch }: RepoState = useSelector(

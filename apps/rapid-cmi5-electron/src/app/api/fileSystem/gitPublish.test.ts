@@ -1088,6 +1088,63 @@ describe('pulling on desktop', () => {
     });
   });
 
+  describe('where a pull and a push go', () => {
+    const upstream = 'https://upstream.example.com/course.git';
+    const write = 'https://write.example.com/course.git';
+    const proxy = 'https://proxy.example.com';
+
+    beforeEach(async () => {
+      for (const [setting, value] of [
+        ['remote.origin.pushurl', write],
+        ['remote.upstream.url', upstream],
+        ['branch.work.remote', 'upstream'],
+        ['http.corsProxy', proxy],
+      ])
+        await git.setConfig({ ...repo, path: setting, value });
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it.each([450, 2_100])(
+      'is known after one read that takes %i ms',
+      async (delay) => {
+        let reads = 0;
+        const { readFile } = fs.promises;
+        jest
+          .spyOn(fs.promises, 'readFile')
+          .mockImplementation(async (...args) => {
+            if (args[0] === path.join(gitdir, 'config')) {
+              reads++;
+              await new Promise((resolve) => setTimeout(resolve, delay));
+            }
+            return Reflect.apply(readFile, fs.promises, args);
+          });
+
+        expect(await handler.getRemoteTarget(project, 'pull', 'work')).toEqual({
+          url: upstream,
+          proxy,
+        });
+        expect(reads).toBe(1);
+        expect(await handler.getRemoteTarget(project, 'push', 'work')).toEqual({
+          url: write,
+          proxy,
+        });
+        expect(reads).toBe(2);
+      },
+      15_000,
+    );
+
+    it('is not looked up for another action', async () => {
+      await expect(
+        Reflect.apply(handler.getRemoteTarget, handler, [
+          project,
+          'clone',
+          'work',
+        ]),
+      ).rejects.toThrow('The window sent a request that cannot be understood.');
+    });
+  });
+
   describe('a branch that is only behind', () => {
     let remoteTip: string;
 

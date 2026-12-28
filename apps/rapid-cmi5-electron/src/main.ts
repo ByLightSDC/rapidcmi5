@@ -53,6 +53,7 @@ import { takeInstanceLock } from './app/instanceLock';
 import { handleOwned } from './app/rendererOwner';
 import type {
   Incoming,
+  RemoteAction,
   RemoteTarget,
 } from '@rapid-cmi5/react-editor/pull-rules';
 
@@ -273,6 +274,18 @@ handleOwned(
       );
     } catch (error) {
       console.error('Error cloning repository:', error);
+      throw error;
+    }
+  },
+);
+
+handleOwned(
+  'fs:getRemoteTarget',
+  async (_e, repoPath: string, action: RemoteAction, branch: string) => {
+    try {
+      return await getFsHandler().getRemoteTarget(repoPath, action, branch);
+    } catch (error) {
+      console.error('Error reading the remote:', error);
       throw error;
     }
   },

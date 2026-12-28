@@ -54,6 +54,7 @@ type PullGit = Pick<
   | 'Errors'
   | 'fetch'
   | 'findMergeBase'
+  | 'getConfig'
   | 'isDescendent'
   | 'listFiles'
   | 'merge'
@@ -101,6 +102,56 @@ export const requestOptions = ({ url, proxy = '' }: RemoteTarget) => ({
   url,
   corsProxy: proxy,
 });
+
+/** What is asked of the remote of a project. */
+export type RemoteAction = 'pull' | 'push';
+
+/** Reads each file once, so that all answers come from the same text. */
+function readOnce(fs: PullFs): PullFs {
+  const texts = new Map<string, Promise<unknown>>();
+  const promises = new Proxy(fs.promises, {
+    get(target, method) {
+      const original = Reflect.get(target, method);
+      if (method !== 'readFile') return original;
+      return (...args: unknown[]) => {
+        const path = String(args[0]);
+        const text =
+          texts.get(path) ??
+          Promise.resolve(Reflect.apply(original, target, args));
+        texts.set(path, text);
+        return text;
+      };
+    },
+  });
+  return { promises };
+}
+
+/**
+ * Reads from the Git settings of a project where an action on a branch goes. A
+ * pull goes to the remote of the branch and a push always to origin. The
+ * settings are read once, also on a slow disk. Without an address there is no
+ * target.
+ */
+export async function readRemoteTarget(
+  { git, fs, dir, gitdir }: PullProject,
+  action: RemoteAction,
+  branch: string | null | undefined,
+): Promise<RemoteTarget | undefined> {
+  const settings = { fs: readOnce(fs), dir, gitdir };
+  const read = async (path: string): Promise<string | undefined> => {
+    const value: unknown = await git.getConfig({ ...settings, path });
+    return typeof value === 'string' && value ? value : undefined;
+  };
+  const urlOfPull = async () => {
+    const remote = branch && (await read(`branch.${branch}.remote`));
+    return read(`remote.${remote || 'origin'}.url`);
+  };
+  const urlOfPush = async () =>
+    (await read('remote.origin.pushurl')) ?? (await read('remote.origin.url'));
+
+  const url = await (action === 'pull' ? urlOfPull() : urlOfPush());
+  return url ? { url, proxy: await read('http.corsProxy') } : undefined;
+}
 
 interface PullRequest {
   branch: string;

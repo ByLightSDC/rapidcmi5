@@ -8,6 +8,7 @@ import { ownerChannel } from '../constants';
 import {
   isRefusedCall,
   type Incoming,
+  type RemoteAction,
   type RemoteTarget,
 } from '@rapid-cmi5/react-editor/pull-rules';
 
@@ -141,6 +142,8 @@ export const fsApi = {
     password: string,
     target: RemoteTarget,
   ) => invokeOwned('fs:pushRepo', dir, username, password, target),
+  getRemoteTarget: (dir: string, action: RemoteAction, branch: string) =>
+    invokeOwned('fs:getRemoteTarget', dir, action, branch),
   fetchIncoming: (
     dir: string,
     branch: string,

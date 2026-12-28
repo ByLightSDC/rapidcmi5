@@ -14,6 +14,7 @@ import type {
   Incoming,
   MergeOutcome,
   PullOutcome,
+  RemoteAction,
   RemoteTarget,
 } from '../git/pullRules';
 import type { ModifiedFile } from '../git/types';
@@ -212,6 +213,12 @@ export interface fsApi {
     password: string,
   ) => Promise<void>;
 
+  /** Reads from the project where an action on a branch goes. */
+  getRemoteTarget: (
+    dir: string,
+    action: RemoteAction,
+    branch: string,
+  ) => Promise<RemoteTarget | undefined>;
   /** Brings the commits of the remote in, and changes no project files. */
   fetchIncoming: (
     dir: string,

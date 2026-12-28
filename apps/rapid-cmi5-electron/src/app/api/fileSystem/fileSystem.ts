@@ -23,6 +23,8 @@ import {
   type Incoming,
   type PullOutcome,
   readOpenMerge,
+  readRemoteTarget,
+  type RemoteAction,
   type RemoteTarget,
   requestOptions,
   stageTogether,
@@ -963,6 +965,19 @@ export class ElectronFsHandler {
 
       throw error;
     }
+  }
+
+  /** Reads from the project where an action on a branch goes. */
+  async getRemoteTarget(
+    p: string,
+    action: RemoteAction,
+    branch: string,
+  ): Promise<RemoteTarget | undefined> {
+    assertTexts(p, branch);
+    if (action !== 'pull' && action !== 'push')
+      throw new TypeError(notUnderstood);
+    const project = this.pullProject(await this.getFullPath(p));
+    return readRemoteTarget({ ...project, fs }, action, branch);
   }
 
   /** Brings the commits of the remote in, and changes no project files. */

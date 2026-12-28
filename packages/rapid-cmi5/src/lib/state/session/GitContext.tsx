@@ -38,10 +38,10 @@ import {
   type TypedSignIn,
 } from '../../services/git/typedAccounts';
 import { describeTarget } from '../../services/git/destinations';
-import type { RemoteTarget } from '../../services/git/pullRules';
+import type { RemoteAction, RemoteTarget } from '../../services/git/pullRules';
 import {
-  readRemoteTargets,
-  type RemoteTargets,
+  findRemoteTarget,
+  remoteReadTimeout,
 } from '../../services/git/remoteTargets';
 
 import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
@@ -130,8 +130,6 @@ import {
 import { useRapidCmi5Opts } from './RapidCmi5OptsContext';
 
 const RESOLVE_STEP_TIMEOUT_MS = 90_000;
-/** Reading where a project goes takes this long at most before a Git action. */
-const remoteReadTimeout = 10_000;
 
 interface IGitContext {
   currentCourse?: Course | null;
@@ -221,8 +219,8 @@ interface IGitContext {
   handleNavToGitView: () => Promise<void>;
   handleNavToFile: (filePath: string) => void;
   handlePushRepo: (req: PushType) => Promise<void>;
-  /** Reads where a pull and a push of the open project go. */
-  getRemoteTargets: () => Promise<RemoteTargets>;
+  /** Reads where a pull or a push of the open project goes. */
+  getRemoteTarget: (action: RemoteAction) => Promise<RemoteTarget | undefined>;
   modifiedFiles: ModifiedFile[];
   stashFiles: ModifiedFile[];
   isInMerge: boolean;
@@ -362,7 +360,7 @@ const defaultGitContext: IGitContext = {
   syncCurrentCourseWithGit: async () => [],
   handleCreateCourse: async () => {},
   handlePushRepo: async () => {},
-  getRemoteTargets: async () => ({}),
+  getRemoteTarget: async () => undefined,
   handleGetCourseData: async (_coursePath: string): Promise<CourseData> =>
     defaultCourseData,
   directoryTree: [],
@@ -1020,10 +1018,12 @@ export const GitContextProvider = (props: tProviderProps) => {
     await resolvePushStatus(r);
   };
 
-  const getRemoteTargets = async (): Promise<RemoteTargets> =>
+  const getRemoteTarget = async (
+    action: RemoteAction,
+  ): Promise<RemoteTarget | undefined> =>
     repoAccessObject
-      ? readRemoteTargets(gitFs, repoAccessObject, currentBranch)
-      : {};
+      ? findRemoteTarget(gitFs, repoAccessObject, action, currentBranch)
+      : undefined;
 
   /**
    * Finds where an action goes, before a sign-in is sent there. The action
@@ -1031,12 +1031,12 @@ export const GitContextProvider = (props: tProviderProps) => {
    * before the destination was known, and when it cannot be read in time.
    */
   const confirmDestination = async (
-    action: keyof RemoteTargets,
+    action: RemoteAction,
     { destination, repoUsername, repoPassword }: PullType | PushType,
   ): Promise<RemoteTarget> => {
-    const { [action]: target } = await withTimeout(
+    const target = await withTimeout(
       'reading the remote',
-      getRemoteTargets(),
+      getRemoteTarget(action),
       remoteReadTimeout,
     ).catch((error) => {
       debugLogError(`Could not read the remote: ${error}`);
@@ -1512,7 +1512,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         handleRenameFile: onOpenProject(handleRenameFile),
         handleGitCommitReset: onOpenProject(handleGitCommitReset),
         handlePushRepo: onOpenProject(handlePushRepo),
-        getRemoteTargets,
+        getRemoteTarget,
         syncCurrentCourseWithGit: onOpenProject(syncCurrentCourseWithGit),
         handleLoadCourse: onOpenProject(handleLoadCourse),
         currentRepo,

@@ -5,12 +5,14 @@ import { fsType, type RepoAccessObject } from '../storage/repository';
 import { getGitDirectory } from './gitMetadata';
 import { getRepoPath, GitOperations } from './gitOperations';
 import { RemoteChangeError } from './gitErrors';
-import type { RemoteTarget } from './pullRules';
-import { readRemoteTargets } from './remoteTargets';
+import { withTimeout } from '../storage/withTimeout';
+import { readRemoteTarget, type RemoteTarget } from './pullRules';
+import { findRemoteTarget, remoteReadTimeout } from './remoteTargets';
 
 const testWindow: { fsApi?: Partial<Window['fsApi']> } = window;
 const first = 'https://first.example.com/course.git';
 const second = 'https://second.example.com/course.git';
+const third = 'https://third.example.com/course.git';
 const r: RepoAccessObject = {
   repoName: 'course',
   fileSystemType: fsType.localFileSystem,
@@ -40,6 +42,8 @@ describe.each([
     // These calls do what the desktop app does with the project's folder.
     testWindow.fsApi = {
       getGitConfig: (_dir, path) => git.getConfig({ ...repo, path }),
+      getRemoteTarget: (_dir, action, branch) =>
+        readRemoteTarget({ git, ...repo }, action, branch),
       setGitConfig: (_dir, path, value) =>
         git.setConfig({ ...repo, path, value }),
       gitAddRemote: (_dir, url) =>
@@ -50,6 +54,12 @@ describe.each([
 
   afterEach(() => {
     delete testWindow.fsApi;
+  });
+
+  /** Finds where both actions go, each with a lookup of its own. */
+  const findTargets = async (branch: string | null = 'main') => ({
+    pull: await findRemoteTarget(gitFs, r, 'pull', branch),
+    push: await findRemoteTarget(gitFs, r, 'push', branch),
   });
 
   const set = (path: string, value: string) =>
@@ -78,7 +88,7 @@ describe.each([
   }
 
   const expectTargets = async (targets: { pull: string; push: string }) => {
-    expect(await readRemoteTargets(gitFs, r, 'main')).toEqual({
+    expect(await findTargets()).toEqual({
       pull: { url: targets.pull },
       push: { url: targets.push },
     });
@@ -138,7 +148,7 @@ describe.each([
     await set('remote.origin.url', first);
     await set('remote.origin.pushurl', second);
     await set('http.corsProxy', proxy);
-    expect(await readRemoteTargets(gitFs, r, 'main')).toEqual({
+    expect(await findTargets()).toEqual({
       pull: { url: first, proxy },
       push: { url: second, proxy },
     });
@@ -148,7 +158,7 @@ describe.each([
 
   it('finds where a push goes while no branch is checked out', async () => {
     await set('remote.origin.url', first);
-    expect(await readRemoteTargets(gitFs, r, null)).toEqual({
+    expect(await findTargets(null)).toEqual({
       pull: { url: first },
       push: { url: first },
     });
@@ -156,7 +166,7 @@ describe.each([
 
   it('sends a pull and a push to what was read, also after a change', async () => {
     await set('remote.origin.url', first);
-    const { pull, push } = await readRemoteTargets(gitFs, r, 'main');
+    const { pull, push } = await findTargets();
     if (!pull || !push) throw new Error('No remote was found.');
     await set('remote.origin.url', second);
     await set('remote.origin.pushurl', second);
@@ -200,7 +210,46 @@ describe.each([
     expect(fromWindow).toEqual(isElectron ? [pull, push] : []);
   });
 
+  it.each([450, 2_100])(
+    'reads the settings once when each read takes %i ms',
+    async (delay) => {
+      const proxy = 'https://proxy.example.com';
+      await set('remote.origin.url', first);
+      await set('remote.origin.pushurl', second);
+      await set('remote.upstream.url', third);
+      await set('branch.main.remote', 'upstream');
+      await set('http.corsProxy', proxy);
+      let reads = 0;
+      const { readFile } = fs.promises;
+      jest
+        .spyOn(fs.promises, 'readFile')
+        .mockImplementation(async (path, ...rest) => {
+          if (String(path).endsWith('/config')) {
+            reads++;
+            await new Promise((resolve) => setTimeout(resolve, delay));
+          }
+          return readFile(path, ...rest);
+        });
+
+      for (const [action, url] of [
+        ['pull', third],
+        ['push', second],
+      ] as const) {
+        reads = 0;
+        expect(
+          await withTimeout(
+            'reading the remote',
+            findRemoteTarget(gitFs, r, action, 'main'),
+            remoteReadTimeout,
+          ),
+        ).toEqual({ url, proxy });
+        expect(reads).toBe(1);
+      }
+    },
+    15_000,
+  );
+
   it('names no address without a remote', async () => {
-    expect(await readRemoteTargets(gitFs, r, 'main')).toEqual({});
+    expect(await findTargets()).toEqual({ pull: undefined, push: undefined });
   });
 });

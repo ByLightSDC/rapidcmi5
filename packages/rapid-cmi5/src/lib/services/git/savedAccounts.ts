@@ -10,11 +10,9 @@ import {
   type Destination,
 } from './destinations';
 import { DestinationChangeError } from './gitErrors';
-import type { RemoteTargets } from './remoteTargets';
+import type { RemoteAction, RemoteTarget } from './pullRules';
+import { remoteReadTimeout } from './remoteTargets';
 import { typedAccountFor } from './typedAccounts';
-
-/** Reading the settings of a project takes this long at most before a dialog opens. */
-const targetTimeout = 2_000;
 
 /**
  * Returns the sign-in that may be used for a remote, which is the one typed for
@@ -88,28 +86,32 @@ interface AccountOfProject {
  * project behind a proxy, which would receive it too.
  */
 export function useAccountOfProject(
-  action: keyof RemoteTargets | undefined,
+  action: RemoteAction | undefined,
   accounts: GitAccount[] | undefined,
-  readTargets: () => Promise<RemoteTargets>,
+  readTarget: (action: RemoteAction) => Promise<RemoteTarget | undefined>,
 ): AccountOfProject & { ready: boolean } {
   const [found, setFound] = useState<
-    AccountOfProject & { action: keyof RemoteTargets }
+    AccountOfProject & { action: RemoteAction }
   >();
   // An open dialog keeps what it was opened with.
-  const latest = useRef({ accounts, readTargets });
+  const latest = useRef({ accounts, readTarget });
   useLayoutEffect(() => {
-    latest.current = { accounts, readTargets };
+    latest.current = { accounts, readTarget };
   });
 
   useEffect(() => {
     if (!action) return;
     let isOpen = true;
-    const { accounts, readTargets } = latest.current;
+    const { accounts, readTarget } = latest.current;
     const show = (result: AccountOfProject) => {
       if (isOpen) setFound({ action, ...result });
     };
-    withTimeout('reading the remote', readTargets(), targetTimeout).then(
-      ({ [action]: target }) =>
+    withTimeout(
+      'reading the remote',
+      readTarget(action),
+      remoteReadTimeout,
+    ).then(
+      (target) =>
         show({
           account: target?.proxy
             ? undefined
@@ -141,7 +143,8 @@ export function useAccountOfProject(
  * Runs the Git action of a dialog with where the project went when the author
  * was asked for the sign-in. When it goes elsewhere now, or that was not known,
  * the sign-in is taken out, and what the author enters then is for the new
- * destination. The dialog shows the notice, which names a proxy on the way.
+ * destination. The dialog shows the notice, which names the server and a proxy
+ * on the way, and which is empty while the project goes nowhere that is known.
  */
 export function useDestination(
   opened: Destination | undefined,
@@ -150,7 +153,7 @@ export function useDestination(
   const [changed, setChanged] = useState<Destination>();
   const destination = changed ?? opened;
   return {
-    proxyNotice: destination?.proxy ? destinationText(destination) : '',
+    destinationNotice: destination?.id ? destinationText(destination) : '',
     runWithDestination: async (
       run: (destinationId?: string) => Promise<void>,
     ) => {

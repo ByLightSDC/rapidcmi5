@@ -42,7 +42,7 @@ export function PullForm({
 }) {
   const { handlePull } = useContext(GitContext);
   const form = useRef<UseFormReturn>();
-  const { proxyNotice, runWithDestination } = useDestination(
+  const { destinationNotice, runWithDestination } = useDestination(
     openedDestination,
     () => {
       form.current?.setValue('repoUsername', '');
@@ -148,7 +148,7 @@ export function PullForm({
           }
           formTitle="Pull Git Repo"
           getFormFields={pullFormFields}
-          instructions={proxyNotice}
+          instructions={destinationNotice}
           submitButtonText="Pull"
           successToasterMessage="Pulled Successfully"
           onClose={onClose}

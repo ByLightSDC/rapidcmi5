@@ -520,6 +520,18 @@ describe('a dialog for the open project', () => {
     return settings;
   };
 
+  /** Gives a pull, a push and the plain address of origin servers of their own. */
+  const setSeparateServers = async () => {
+    await setPushUrl('https://write.example.com/team/course.git');
+    for (const [path, value] of [
+      ['remote.upstream.url', 'https://upstream.example.com/team/course.git'],
+      ['branch.main.remote', 'upstream'],
+    ])
+      await git.setConfig({ fs, gitdir, path, value });
+  };
+  const serverOf = (name: string) =>
+    `https://${name === 'Pull' ? 'upstream' : 'write'}.example.com`;
+
   const enterMessage = async () => {
     fireEvent.change(await field(/^Commit Message/), {
       target: { value: 'Add a course' },
@@ -541,7 +553,10 @@ describe('a dialog for the open project', () => {
       const isAskedFor = async (server: string) => {
         expect(
           await screen.findByText(
-            (text) => text.includes(`This project goes to ${server}.`),
+            (text) =>
+              text.startsWith(
+                `This project goes to ${server}. Nothing was sent.`,
+              ),
             undefined,
             slow,
           ),
@@ -578,7 +593,7 @@ describe('a dialog for the open project', () => {
         });
         jest.useFakeTimers();
         const settings = await reopen(type, () => waiting);
-        await act(() => jest.advanceTimersByTimeAsync(2_000));
+        await act(() => jest.advanceTimersByTimeAsync(10_000));
         jest.useRealTimers();
         await expectSignIn('', '');
         if (name === 'Save') await enterMessage();
@@ -591,6 +606,80 @@ describe('a dialog for the open project', () => {
         await isAskedFor('https://git.example.com');
       });
     },
+  );
+
+  it.each(actions)(
+    'names the server of a %s before a sign-in is typed',
+    async (name, type, transfer) => {
+      await showCourse(type);
+      await setSeparateServers();
+      await reopen(type, () => Promise.resolve());
+      await expectSignIn('', '');
+      expect(
+        screen.getByText(`This project goes to ${serverOf(name)}.`),
+      ).toBeVisible();
+      if (name === 'Save') {
+        await enterMessage();
+        // Commit Changes comes first and Push to Remote second.
+        const [, pushInfo] = screen.getAllByRole('button', {
+          name: 'button-info',
+        });
+        fireEvent.focus(pushInfo);
+        const tooltip = await screen.findByRole('tooltip');
+        expect(tooltip).toHaveTextContent(
+          `This project goes to ${serverOf(name)}.`,
+        );
+        expect(tooltip).not.toHaveTextContent('git.example.com');
+      }
+
+      await enterSignIn('typed', 'typed-too');
+      await leaveForm();
+      await pressInDialog(name);
+      await waitFor(() => expect(transfer).toHaveBeenCalledTimes(1), slow);
+      expect(transfer.mock.calls[0][0].url).toBe(
+        `${serverOf(name)}/team/course.git`,
+      );
+    },
+  );
+
+  it.each(
+    actions.flatMap(([name, type, transfer]) =>
+      [450, 2_100].map((delay) => ({ name, type, transfer, delay })),
+    ),
+  )(
+    'asks once for the sign-in of a $name when each read takes $delay ms',
+    async ({ name, type, transfer, delay }) => {
+      await showCourse(type);
+      await setSeparateServers();
+      await setProxy(proxy);
+      let slowReads = 0;
+      // A save also reads the settings to stage and commit, which is not slowed
+      // down here, because only the lookups have a limit.
+      await reopen(type, async () => {
+        if (screen.queryByText(/^(Saving|Staging|Committing) .+\.\.\./)) return;
+        slowReads++;
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      });
+      await screen.findByText(
+        (text) =>
+          text.startsWith(`This project goes to ${serverOf(name)} through`),
+        undefined,
+        { timeout: 10_000 },
+      );
+      if (name === 'Save') await enterMessage();
+      await enterSignIn('typed', 'typed-too');
+      await leaveForm();
+      await pressInDialog(name);
+      await waitFor(() => expect(transfer).toHaveBeenCalledTimes(1), {
+        timeout: 15_000,
+      });
+      // One read when the dialog opens and one before the sign-in is sent.
+      expect(slowReads).toBe(2);
+      const { onAuth, url } = transfer.mock.calls[0][0];
+      expect(url).toBe(`${serverOf(name)}/team/course.git`);
+      expect(onAuth()).toEqual({ username: 'typed', password: 'typed-too' });
+    },
+    40_000,
   );
 
   it.each(actions)(

@@ -68,7 +68,7 @@ export function SelectGitDialogs() {
   const {
     currentCourse,
     currentGitConfig,
-    getRemoteTargets,
+    getRemoteTarget,
     handleGitCommitReset,
   } = useContext(GitContext);
   const { userAuth: currentAuth } = useRapidCmi5Opts();
@@ -81,7 +81,7 @@ export function SelectGitDialogs() {
   const savedAccount = useAccountOfProject(
     remoteAction,
     currentAuth?.gitAccounts,
-    getRemoteTargets,
+    getRemoteTarget,
   );
   const { session } = useRangeClient();
 
