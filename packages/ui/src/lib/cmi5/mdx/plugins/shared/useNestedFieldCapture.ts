@@ -1,11 +1,4 @@
-import {
-  $getNodeByKey,
-  $getRoot,
-  getEditorPropertyFromDOMNode,
-  isLexicalEditor,
-  LexicalEditor,
-  LexicalNode,
-} from 'lexical';
+import { $getNodeByKey, $getRoot, LexicalEditor, LexicalNode } from 'lexical';
 import * as Mdast from 'mdast';
 import {
   NESTED_EDITOR_UPDATED_COMMAND,
@@ -15,14 +8,7 @@ import {
   rootEditor$,
   useCellValues,
 } from '@mdxeditor/editor';
-import {
-  RefCallback,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { exportLexicalTreeToMdast } from '../../util/exportMarkdownFromLexical';
 import {
   FieldConnection,
@@ -59,40 +45,47 @@ const inlineContent = (paragraphs: unknown): unknown[] | undefined => {
     : undefined;
 };
 
+const singleParagraphEditors = new WeakSet<LexicalEditor>();
+
+/**
+ * Says whether the editor is a field that saves one paragraph only, such as the
+ * title of a tip. A second paragraph in it would be lost.
+ */
+export const holdsOneParagraph = (editor: LexicalEditor) =>
+  singleParagraphEditors.has(editor);
+
 /**
  * Makes the text of a nested editor a field of its block, so that a capture
  * of the document passes it to the parent editor even while it has focus.
  * The draft holds every paragraph the author typed, and it is cleared only
  * once the block holds exactly what the field wrote.
  *
- * Give the editor when the component owns it. Otherwise put the returned ref
- * on the editor's ContentEditable, which finds the editor that renders it.
  * Wrap the nested editor's getUpdatedMdastNode with the returned track, so
  * that the field sees what it writes. getUpdatedMdastNode calls refuse with
  * the reason when the block cannot take the content, which a capture then
  * gives as its own.
  * @param options.lexicalNode The block that holds the field
  * @param options.parentEditor The editor that holds the block
- * @param options.name Tells the fields of one block apart
+ * @param options.name Tells the fields of one block apart. Text without a
+ * name is no field of its own, as the list of sections in a container.
  * @param options.block Whether the field holds blocks or a single paragraph
- * @param options.editor The nested editor, when the caller creates it
+ * @param options.editor The nested editor
  * @param options.blockContent What the block keeps of the field's content,
  * when it keeps it in another form, as a table cell does
  */
 export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
   lexicalNode: LexicalNode;
   parentEditor: LexicalEditor;
-  name: string;
+  name: string | undefined;
   block: boolean;
   getUpdatedMdastNode: (
     node: T,
     children: Mdast.RootContent[],
     refuse: (reason: string) => void,
   ) => T;
-  editor?: LexicalEditor;
+  editor: LexicalEditor;
   blockContent?: (content: unknown) => unknown;
 }): {
-  ref: RefCallback<HTMLElement>;
   track: (node: T, children: Mdast.RootContent[]) => T;
 } {
   const {
@@ -100,7 +93,7 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
     parentEditor,
     name,
     block,
-    editor: givenEditor,
+    editor,
     blockContent = (content: unknown) => content,
   } = options;
   const [rootEditor, exportVisitors, jsxComponentDescriptors, jsxIsAvailable] =
@@ -123,24 +116,32 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
     latestUpdate.current = options.getUpdatedMdastNode;
   });
 
+  // The block as the parent editor holds it while this field settles.
+  const currentNode = useRef<Mdast.Nodes>();
   const track = useCallback((node: T, children: Mdast.RootContent[]) => {
     let refused: string | undefined;
-    const updated = latestUpdate.current(node, children, (reason) => {
-      refused = reason;
-    });
+    const updated = latestUpdate.current(
+      { ...node, ...currentNode.current },
+      children,
+      (reason) => {
+        refused = reason;
+      },
+    );
     written.current = { node: updated, content: children, refused };
     // The nested editor writes the node right after this returns.
     queueMicrotask(() => connection.current?.clean());
     return updated;
   }, []);
 
-  // A field exists only under the editor of a document.
+  // A field exists only under the editor of a document. The key stays the same
+  // while an edit replaces the node object.
+  const blockKey = rootEditor ? lexicalNode.getKey() : '';
   const field = useFieldAttachment(
-    rootEditor,
-    rootEditor ? `${lexicalNode.getKey()}:${name}` : '',
+    name === undefined ? null : rootEditor,
+    rootEditor ? `${blockKey}:${name}` : '',
     (values) =>
       parentEditor.read(() => {
-        const node = $getNodeByKey(lexicalNode.getKey());
+        const node = $getNodeByKey(blockKey);
         if (!node?.isAttached()) return removedReason;
         const expected = block ? values : inlineContent(values);
         if (expected === undefined) return severalParagraphsReason;
@@ -159,15 +160,29 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
       }),
   );
 
-  const [element, setElement] = useState<HTMLElement | null>(null);
   useEffect(() => {
-    const found = getEditorPropertyFromDOMNode(element);
-    const editor = givenEditor ?? (isLexicalEditor(found) ? found : undefined);
-    if (!field || !editor) return;
+    if (!block) singleParagraphEditors.add(editor);
+    if (!field) return;
 
     const connected = field.connect(async () => {
-      // Both nested editors pass their text to the block on this command.
-      editor.dispatchCommand(NESTED_EDITOR_UPDATED_COMMAND, undefined);
+      // A block inside this field passes its change on through the field, so
+      // the text can be written already. Writing it again would add an Undo step.
+      connected.clean();
+      if (!field.pendingDraft()) return;
+      // Another field can have written to the block since it was drawn.
+      currentNode.current = parentEditor.read(() => {
+        const node = $getNodeByKey(blockKey);
+        return node && holdsMdast(node)
+          ? structuredClone(node.getMdastNode())
+          : undefined;
+      });
+      try {
+        // Both nested editors pass their text to the block on this command.
+        editor.dispatchCommand(NESTED_EDITOR_UPDATED_COMMAND, undefined);
+      } finally {
+        currentNode.current = undefined;
+      }
+      connected.written();
     });
     connection.current = connected;
 
@@ -204,13 +219,15 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
       connected.disconnect();
     };
   }, [
-    element,
-    givenEditor,
+    editor,
+    block,
     field,
     exportVisitors,
     jsxComponentDescriptors,
     jsxIsAvailable,
+    blockKey,
+    parentEditor,
   ]);
 
-  return { ref: setElement, track };
+  return { track };
 }

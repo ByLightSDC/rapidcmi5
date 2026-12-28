@@ -12,8 +12,15 @@ import {
   RepoAccessObject,
   FileState,
 } from '../store/repoManagerReducer';
+import { failureReason } from '../../services/git/gitErrors';
 import {
   openCourse,
+  closeCourse,
+  reopenCourse,
+  markUnsafeToSave,
+  raiseCourseRevision,
+  courseRevision,
+  openSlidePath,
   updateCourseData,
   setIsLessonMounted,
   updateDirtyDisplay,
@@ -33,12 +40,22 @@ import {
   gitStatusNotReadMessage,
   gitStatusNotReadTitle,
   lastCourseMessage,
+  courseNotReadMessage,
   noCourseToSaveMessage,
   otherCourseOpenMessage,
   unfinishedSaveMessage,
 } from './constants';
 import {
+  courseConflictsMessage,
+  courseUncheckedMessage,
   courseNameInUseMessage,
+  courseRemovedMessage,
+  courseUnreadableMessage,
+  discardConflictsMessage,
+  discardNotReadMessage,
+  discardUncheckedMessage,
+  slideGoneMessage,
+  unsafeToSaveMessages,
   viewedCourseIncompleteMessage,
   viewedCourseUnchangedMessage,
 } from '../../services/course/messages';
@@ -48,10 +65,12 @@ import {
   GitFS,
   statIfExists,
 } from '../../services/storage/fileSystem';
+import { hasUnsavedText } from '../../services/storage/unsavedText';
 import { warningModalId } from '../dialogs/constants';
 import { defaultCourseData, setModal, useToaster } from '@rapid-cmi5/ui';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import { getRepoAccess } from './GitContext';
+import { useGitOperator } from './useGitOperator';
 import {
   computeCourseFromJsonFs,
   createCourseInFs,
@@ -59,10 +78,14 @@ import {
   findPathOutsideCourse,
   flattenSlides,
   getCourseDataInFs,
+  readRC5Meta,
   renameCourseInFs,
   slugifyPath,
 } from '../../services/course/useCourseOperationsUtils';
-import { AuthorError } from '../../services/course/authorError';
+import {
+  AuthorError,
+  SavedCourseHiddenError,
+} from '../../services/course/authorError';
 import {
   assertNoExclusiveWork,
   runCourseDeletion,
@@ -75,7 +98,23 @@ import {
 import {
   KeptFileError,
   StalledMoveError,
+  StalledReadError,
 } from '../../services/storage/folderStore';
+
+/** What a read of a course found, with its data or why it cannot be shown. */
+type CourseRead =
+  | { status: 'read'; courseData: CourseData }
+  | ClosedCourse
+  | { status: 'removed'; unsafeMessage: string };
+
+/** A course that is there, but of which the files cannot be shown. */
+interface ClosedCourse {
+  status: 'conflicts' | 'unchecked' | 'unreadable';
+  /** Tells the author why the course is closed and what they can do. */
+  message: string;
+  /** The same for a course that stays in the editor with the author's text. */
+  unsafeMessage: string;
+}
 
 const isCourseSource = (
   source: CourseSource | null,
@@ -95,6 +134,7 @@ export const useCourseOperations = (
   const displayToaster = useToaster();
   const viewMode = useSelector(currentViewMode);
   const store = useStore<RootState>();
+  const gitOperator = useGitOperator(fsInstance, repoAccessObject);
   // The last selected course of which the data was also put in the editor.
   const openedCourse = useRef<Course | null>(null);
   const [deletingCourse, setDeletingCourse] = useState<string | null>(null);
@@ -104,7 +144,7 @@ export const useCourseOperations = (
       const courses = await findAllCourses({ r, fsInstance });
       dispatch(setCourseList(courses));
       if (!courses || courses.length === 0) return null;
-      return courses[0];
+      return courses.find(({ isUnreadable }) => !isUnreadable) ?? courses[0];
     },
     [dispatch, fsInstance],
   );
@@ -126,6 +166,85 @@ export const useCourseOperations = (
   );
 
   /**
+   * Reads a course for the editor. A save would replace the conflicts in a file
+   * with the text of the editor, so a course that has any, or of which that is
+   * not known, is not shown.
+   */
+  const readCourse = useCallback(
+    async (r: RepoAccessObject, basePath: string): Promise<CourseRead> => {
+      try {
+        if (await gitOperator.hasConflictIn(r, basePath)) {
+          return {
+            status: 'conflicts',
+            message: courseConflictsMessage(basePath),
+            unsafeMessage: unsafeToSaveMessages.conflicts(basePath),
+          };
+        }
+      } catch (error) {
+        debugLogError(`Could not look for conflicts: ${error}`);
+        const reason = failureReason(error);
+        return {
+          status: 'unchecked',
+          message: courseUncheckedMessage(basePath, reason),
+          unsafeMessage: unsafeToSaveMessages.unchecked(basePath, reason),
+        };
+      }
+      // The next read accepts more than a save does. A course that no save would
+      // accept stays closed, because the author's text in it would be lost.
+      const metaPath = join(basePath, RC5_FILENAME);
+      const courseData =
+        (await readRC5Meta(r, fsInstance, metaPath)) &&
+        (await getCourseData(r, basePath));
+      if (courseData?.blocks?.length) return { status: 'read', courseData };
+      const isThere = await statIfExists(
+        fsInstance.fs,
+        join(getRepoPath(r), metaPath),
+      ).then(Boolean, () => true);
+      const unsafeMessage = unsafeToSaveMessages.unreadable(basePath);
+      if (!isThere) return { status: 'removed', unsafeMessage };
+      const message = courseUnreadableMessage(basePath);
+      return { status: 'unreadable', message, unsafeMessage };
+    },
+    [fsInstance, getCourseData, gitOperator],
+  );
+
+  /**
+   * Reads files and uses the result at once. It reads them again when an action
+   * changed the project in the meantime, because a part can be from before it.
+   */
+  const readUnchanged = useCallback(
+    async <Read, Result>(
+      read: () => Promise<Read>,
+      use: (result: Read) => Result,
+    ): Promise<Result> => {
+      for (;;) {
+        const revision = courseRevision(store.getState());
+        const result = await read();
+        if (courseRevision(store.getState()) === revision) return use(result);
+      }
+    },
+    [store],
+  );
+
+  /** Keeps a course selected of which the files cannot be shown. */
+  const showWhyClosed = useCallback(
+    (basePath: string, { message }: ClosedCourse) => {
+      openedCourse.current = null;
+      dispatch(closeCourse(message));
+      dispatch(selectCourse({ basePath }));
+      // The list leaves out a folder that could not be read, and the author has
+      // to be able to choose the course again.
+      const { availableCourses } = store.getState().repoManager.fileState;
+      if (!availableCourses.some((course) => course.basePath === basePath)) {
+        const closed = { basePath, isUnreadable: true };
+        dispatch(setCourseList([...availableCourses, closed]));
+      }
+      return message;
+    },
+    [dispatch, store],
+  );
+
+  /**
    * Fails when the editor holds the only course data that matches the files.
    * Call this before the author opens a course or goes back to the saved one.
    */
@@ -137,52 +256,144 @@ export const useCourseOperations = (
   };
 
   /**
-   * Opens a course from disk, and tells whether it was opened.
+   * Opens a course from disk, and tells what the read of it found.
    * @param isWanted Is asked after each read. If it returns false, the author
    * opened something else in the meantime, and nothing changes.
+   * @param isAlwaysInEditor Puts the course in the editor in every view. The
+   * project puts the selected course there itself outside of the designer.
    */
   const loadCourse = useCallback(
     async (
       coursePath: string,
       r: RepoAccessObject,
       isWanted: () => boolean = () => true,
-    ): Promise<boolean> => {
-      try {
+      isAlwaysInEditor = false,
+    ): Promise<CourseRead | { status: 'unwanted' }> => {
+      const read = async () => {
         const courses = await findAllCourses({ r, fsInstance });
-        if (!isWanted()) return false;
-        dispatch(setCourseList(courses));
-        const course = courses?.find((c) => c.basePath === coursePath);
-        const courseData = course
-          ? await getCourseData(r, course.basePath)
-          : null;
-        if (!isWanted()) return false;
-
-        if (!course || !courseData) {
-          debugLogError('Course not found or could not fetch course data');
-          return false;
+        // The list leaves out what could not be read, so the disk is asked.
+        const course = isWanted() ? await readCourse(r, coursePath) : null;
+        return { courses, course };
+      };
+      // The course can stay in the editor after this, where every save of it
+      // would write over files that nobody could look at.
+      const refuseSaves = (message: string) => {
+        const { courseSource } = store.getState().courseBuilder;
+        if (isCourseSource(courseSource, r, coursePath)) {
+          dispatch(markUnsafeToSave(message));
         }
+      };
+      try {
+        return await readUnchanged(read, ({ courses, course }) => {
+          if (!course || !isWanted()) return { status: 'unwanted' };
+          dispatch(setCourseList(courses));
+          if (course.status !== 'read') {
+            debugLogError(`Could not open ${coursePath}: ${course.status}`);
+            refuseSaves(course.unsafeMessage);
+            return course;
+          }
 
-        const selection = { courseData, basePath: course.basePath };
-        dispatch(selectCourse(selection));
+          const { courseData } = course;
+          const selection = { courseData, basePath: coursePath };
+          dispatch(selectCourse(selection));
 
-        if (currentViewMode(store.getState()) === ViewModeEnum.Designer) {
-          openedCourse.current = selection;
-          dispatch(
-            openCourse({
-              courseData,
-              source: { repoPath: getRepoPath(r), basePath: course.basePath },
-            }),
-          );
-          dispatch(setIsLessonMounted(false));
-          dispatch(updateDirtyDisplay({ counter: 0 }));
-        }
-        return true;
+          if (
+            isAlwaysInEditor ||
+            currentViewMode(store.getState()) === ViewModeEnum.Designer
+          ) {
+            openedCourse.current = selection;
+            dispatch(
+              openCourse({
+                courseData,
+                source: { repoPath: getRepoPath(r), basePath: coursePath },
+              }),
+            );
+            dispatch(setIsLessonMounted(false));
+            dispatch(updateDirtyDisplay({ counter: 0 }));
+          }
+          return course;
+        });
       } catch (error) {
+        if (isWanted()) {
+          refuseSaves(unsafeToSaveMessages.unreadable(coursePath));
+        }
         throw Error(String(error));
       }
     },
-    [dispatch, fsInstance, getCourseData, store],
+    [dispatch, fsInstance, readCourse, readUnchanged, store],
   );
+
+  /**
+   * Puts the selected course in the editor when a project opens, or shows why
+   * its files cannot be shown.
+   */
+  const showSelectedCourse = useCallback(
+    async (r: RepoAccessObject, basePath: string, isWanted: () => boolean) => {
+      const course = await loadCourse(basePath, r, isWanted, true);
+      if (course.status === 'removed') {
+        dispatch(openCourse({ courseData: defaultCourseData, source: null }));
+      } else if ('message' in course) {
+        showWhyClosed(basePath, course);
+      }
+    },
+    [dispatch, loadCourse, showWhyClosed],
+  );
+
+  /** Opens the course that the author chose, or says why it stays closed. */
+  const openChosenCourse = async (basePath: string, r: RepoAccessObject) => {
+    assertCourseCanBeReplaced();
+    const course = await loadCourse(basePath, r);
+    if (course.status === 'read') return;
+    const { selectedCourse } = store.getState().repoManager.fileState;
+    if (selectedCourse?.basePath === basePath) {
+      const { unsafeToSaveMessage } = store.getState().courseBuilder;
+      if (hasUnsavedText()) {
+        if (unsafeToSaveMessage) throw new AuthorError(unsafeToSaveMessage);
+      } else if ('message' in course) {
+        throw new AuthorError(showWhyClosed(basePath, course));
+      }
+    }
+    throw new AuthorError(
+      course.status === 'conflicts' || course.status === 'unchecked'
+        ? course.message
+        : courseNotReadMessage,
+    );
+  };
+
+  /**
+   * Goes back to the saved course. When that cannot be shown, the editor can
+   * hold the only copy of the text, so it is kept until the author agrees.
+   * @param canClose Whether the author agreed to close the course then.
+   * @returns What the author has to know, or null.
+   */
+  const discardChanges = async (
+    r: RepoAccessObject,
+    canClose: boolean,
+  ): Promise<string | null> => {
+    assertCourseCanBeReplaced();
+    const { selectedCourse } = store.getState().repoManager.fileState;
+    if (!selectedCourse) throw new AuthorError(noCourseToSaveMessage);
+    const { basePath } = selectedCourse;
+    const { status } = await loadCourse(basePath, r).catch((error: unknown) => {
+      debugLogError(`Could not read ${basePath}: ${error}`);
+      return { status: 'unreadable' };
+    });
+    if (status === 'read') return null;
+    if (canClose) return await rereadOpenCourse(r);
+    throw new SavedCourseHiddenError(
+      status === 'conflicts'
+        ? discardConflictsMessage
+        : status === 'unchecked'
+          ? discardUncheckedMessage
+          : discardNotReadMessage,
+    );
+  };
+
+  /** Fails when the files hold something that a save of the course would lose. */
+  const assertSafeToSave = () => {
+    const { unsafeToSaveMessage } = store.getState().courseBuilder;
+    if (unsafeToSaveMessage) throw new AuthorError(unsafeToSaveMessage);
+  };
 
   /**
    * Tells whether the load of the selected course also put it in the editor.
@@ -202,6 +413,7 @@ export const useCourseOperations = (
       ) {
         throw new AuthorError(courseNameInUseMessage);
       }
+      assertSafeToSave();
 
       // The slide on screen always counts as edited. If the course names files
       // outside its folder, the save is refused, but this rename can repair it.
@@ -270,17 +482,20 @@ export const useCourseOperations = (
       return;
     }
 
-    await loadCourse(firstCourse.basePath, r);
+    const course = await loadCourse(firstCourse.basePath, r);
+    if ('message' in course) showWhyClosed(firstCourse.basePath, course);
     // dispatch(recalculateFileTree(r));
   };
 
   /**
    * Saves the course that is in the editor now.
    * @param newCourseData The same course, which can hold a new course ID.
+   * @param hasTypedText Whether the open slide has text that is not stored.
    * @returns The changed files, which still have to be staged.
    */
   const syncCurrentCourseWithGit = async (
     newCourseData: CourseData,
+    hasTypedText?: () => boolean,
   ): Promise<string[]> => {
     const r = getRepoAccess(repoAccessObject);
     if (!currentCourse) {
@@ -292,6 +507,7 @@ export const useCourseOperations = (
         r,
         currentCourse.basePath,
         newCourseData.courseId,
+        hasTypedText,
       );
 
       await dispatch(recalculateFileTree(r));
@@ -317,6 +533,11 @@ export const useCourseOperations = (
       courseAu: firstAuName,
     });
 
+    // The files are the ones that were just written, so nothing has to read them
+    // again. The author can already type in the new course by then.
+    if (viewMode === ViewModeEnum.Designer && course.courseData) {
+      openedCourse.current = course;
+    }
     dispatch(selectCourse(course));
     dispatch(pushCourseList(course));
     void dispatch(recalculateFileTree(r));
@@ -334,6 +555,7 @@ export const useCourseOperations = (
         }),
       );
       dispatch(setIsLessonMounted(false));
+      dispatch(updateDirtyDisplay({ counter: 0 }));
     }
 
     return course;
@@ -359,12 +581,93 @@ export const useCourseOperations = (
     for (const { basePath } of courses) {
       if (!isDeletedCourseOpen()) return;
       // Opening a course also drops the pending work of the deleted one.
-      await loadCourse(basePath, r, isDeletedCourseOpen).catch(() => false);
+      await loadCourse(basePath, r, isDeletedCourseOpen, true).catch(
+        (error: unknown) =>
+          debugLogError(`Could not open ${basePath}: ${error}`),
+      );
     }
     if (!isDeletedCourseOpen()) return;
     dispatch(unselectCourse());
     dispatch(openCourse({ courseData: defaultCourseData, source: null }));
     dispatch(updateDirtyDisplay({ counter: 0 }));
+  };
+
+  /**
+   * Reads the courses and the open course again, after an action has changed
+   * the files of the project. The course is put in the editor in every view,
+   * because the next save would otherwise write the text from before the action.
+   * @returns What the author has to know, or null.
+   */
+  const rereadOpenCourse = async (
+    r: RepoAccessObject,
+  ): Promise<string | null> => {
+    const isProjectOpen = () => {
+      const { repoAccessObject: open } = store.getState().repoManager;
+      return !!open && getRepoPath(open) === getRepoPath(r);
+    };
+    const selected = () =>
+      store.getState().repoManager.fileState.selectedCourse;
+
+    for (;;) {
+      const selection = selected();
+      const courses = await findAllCourses({ r, fsInstance }).catch(
+        (error: unknown) => {
+          debugLogError(`Could not list the courses again: ${error}`);
+          return null;
+        },
+      );
+      // The files may already have changed when a picked folder stops answering.
+      const course =
+        selection &&
+        (await readCourse(r, selection.basePath).catch(
+          (error: unknown): ClosedCourse => {
+            if (!(error instanceof StalledReadError)) throw error;
+            return {
+              status: 'unreadable',
+              message: `${courseUnreadableMessage(selection.basePath)} ${error.message}`,
+              unsafeMessage: unsafeToSaveMessages.unreadable(
+                selection.basePath,
+              ),
+            };
+          },
+        ));
+      if (!isProjectOpen()) return null;
+      // A course that was being opened before the action can appear meanwhile.
+      if (selected() !== selection) continue;
+
+      if (courses) dispatch(setCourseList(courses));
+      if (!course) {
+        dispatch(raiseCourseRevision());
+        return null;
+      }
+      const { basePath } = selection;
+      if (course.status === 'read') {
+        const source = { repoPath: getRepoPath(r), basePath };
+        const isInEditor = isCourseSource(
+          store.getState().courseBuilder.courseSource,
+          r,
+          basePath,
+        );
+        const slide = openSlidePath(store.getState());
+        const opened = { basePath, courseData: course.courseData };
+        openedCourse.current = opened;
+        dispatch(selectCourse(opened));
+        dispatch(reopenCourse({ courseData: course.courseData, source }));
+        return isInEditor && openSlidePath(store.getState()) !== slide
+          ? slideGoneMessage
+          : null;
+      }
+      dispatch(raiseCourseRevision());
+      if (course.status !== 'removed') {
+        return showWhyClosed(basePath, course);
+      }
+      await openSurvivingCourse(
+        r,
+        courses ?? [],
+        () => isProjectOpen() && selected() === selection,
+      );
+      return courseRemovedMessage(basePath, selected()?.basePath);
+    }
   };
 
   /**
@@ -467,16 +770,20 @@ export const useCourseOperations = (
    * @param r - The repository that holds the course.
    * @param basePath - The folder of the course.
    * @param courseId - A course ID that replaces the one in the editor.
+   * @param hasTypedText - Whether the open slide has text that is not stored.
+   * This save leaves it out, so a course that is marked as unsaved stays so.
    */
   const writeEditorCourse = async (
     r: RepoAccessObject,
     basePath: string,
     courseId?: string,
+    hasTypedText = () => false,
   ): Promise<string[]> => {
     let editor = store.getState().courseBuilder;
     if (!isCourseSource(editor.courseSource, r, basePath)) {
       throw new AuthorError(otherCourseOpenMessage);
     }
+    assertSafeToSave();
     if (courseId && courseId !== editor.courseData.courseId) {
       dispatch(updateCourseData({ ...editor.courseData, courseId }));
       editor = store.getState().courseBuilder;
@@ -514,7 +821,7 @@ export const useCourseOperations = (
         dispatch(updateCourseData(courseData));
         dispatch(resetCourseOperations());
         // Typing only raises the counter until the slide is stored.
-        if (current.dirtyDisplay === editor.dirtyDisplay) {
+        if (current.dirtyDisplay === editor.dirtyDisplay && !hasTypedText()) {
           dispatch(updateDirtyDisplay({ counter: 0 }));
         }
       } else {
@@ -536,6 +843,10 @@ export const useCourseOperations = (
   return {
     assertCourseCanBeReplaced,
     loadCourse,
+    openChosenCourse,
+    discardChanges,
+    rereadOpenCourse,
+    showSelectedCourse,
     isCourseInEditor,
     syncCurrentCourseWithGit,
     createCourse,

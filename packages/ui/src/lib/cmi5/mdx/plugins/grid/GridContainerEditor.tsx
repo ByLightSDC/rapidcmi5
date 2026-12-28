@@ -2,7 +2,6 @@ import {
   $createDirectiveNode,
   DirectiveEditorProps,
   NESTED_EDITOR_UPDATED_COMMAND,
-  NestedLexicalEditor,
   useCellValues,
 } from '@mdxeditor/editor';
 
@@ -60,6 +59,7 @@ import { ColorSelectionPopover } from '../../../../colors/ColorSelectionPopover'
 import { SHAPE_PRESET_COLORS } from '../../constants/colors';
 import { BackgroundColorTrigger } from '../../../../colors/BackgroundColorTrigger';
 import { useBackgroundColors } from '../../../../hooks/useBackgroundColors';
+import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 
 /**
  * Grid Container Editor for grid layout directive.
@@ -348,7 +348,8 @@ export const GridContainerEditor: React.FC<
                 },
               }}
             >
-              <NestedLexicalEditor<ContainerDirective>
+              <RC5NestedLexicalEditor<ContainerDirective>
+                ownsBlock
                 block={true}
                 getContent={(node) => node.children}
                 getUpdatedMdastNode={(node, children: any) => ({

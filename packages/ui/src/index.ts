@@ -62,14 +62,17 @@ export {
   cancelPendingAutoSaves,
   captureFields,
   flushPendingAutoSaves,
+  flushPendingFields,
   getFieldDrafts,
+  hasOpenFieldDraft,
   takeFieldDrafts,
   useFieldAttachment,
   useFieldVerifier,
 } from './lib/forms/autoSave';
 export type { FieldDraft, FieldVerifier } from './lib/forms/autoSave';
-export { useNestedFieldCapture } from './lib/cmi5/mdx/plugins/shared/useNestedFieldCapture';
+export { RC5NestedLexicalEditor } from './lib/cmi5/mdx/plugins/shared/RC5NestedLexicalEditor';
 export { useUnwrapBlock } from './lib/cmi5/mdx/plugins/shared/useUnwrapBlock';
+export { holdsOneParagraph } from './lib/cmi5/mdx/plugins/shared/useNestedFieldCapture';
 export * from './lib/forms/FormControlCheckboxField';
 export * from './lib/forms/FormControlTextField';
 export * from './lib/forms/FormControlCodeField';

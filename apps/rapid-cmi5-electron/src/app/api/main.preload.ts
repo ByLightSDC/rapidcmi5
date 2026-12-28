@@ -149,6 +149,7 @@ export const fsApi = {
     attemptMerge: boolean,
   ) => invokeOwned('fs:applyIncoming', dir, incoming, branch, attemptMerge),
   isInMerge: (dir: string) => invokeOwned('fs:isInMerge', dir),
+  findUnresolved: (dir: string) => invokeOwned('fs:findUnresolved', dir),
   completeMerge: (
     dir: string,
     branch: string,

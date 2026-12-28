@@ -2,7 +2,6 @@ import {
   $createDirectiveNode,
   DirectiveDescriptor,
   editorInFocus$,
-  NestedLexicalEditor,
   $isDirectiveNode,
   NESTED_EDITOR_UPDATED_COMMAND,
   useCellValues,
@@ -18,8 +17,8 @@ import { useEffect, useState } from 'react';
 
 import { CHANGE_TEXT_FX, selFxNode$, showTextFx$ } from '../plugins/fx/vars';
 import { FxDirectiveAttributes, FxDirectiveNode } from '../plugins/fx/types';
-import { useNestedFieldCapture } from '../plugins/shared/useNestedFieldCapture';
 import { useUnwrapBlock } from '../plugins/shared/useUnwrapBlock';
+import { RC5NestedLexicalEditor } from '../plugins/shared/RC5NestedLexicalEditor';
 
 /**
  * MDX Fx plugin using the Rough Notation library which allows you to animate circling, underlining, etc text
@@ -50,19 +49,6 @@ export const FxDirectiveDescriptor: DirectiveDescriptor<FxDirectiveNode> = {
       editorInFocus$,
       showTextFx$,
     );
-
-    // The text is a field of this effect, which a capture of the document
-    // passes to the parent editor even while it has focus.
-    const textCapture = useNestedFieldCapture<MdxJsxTextElement>({
-      lexicalNode,
-      parentEditor,
-      name: 'text',
-      block: false,
-      getUpdatedMdastNode: (mdastNode, children: any) => ({
-        ...mdastNode,
-        children,
-      }),
-    });
 
     const unwrapBlock = useUnwrapBlock({
       lexicalNode,
@@ -188,13 +174,17 @@ export const FxDirectiveDescriptor: DirectiveDescriptor<FxDirectiveNode> = {
         show={showTextFx}
       >
         <div style={{ display: 'inline-block', position: 'relative' }}>
-          <NestedLexicalEditor<MdxJsxTextElement | MdxJsxTextElement>
+          <RC5NestedLexicalEditor<MdxJsxTextElement | MdxJsxTextElement>
+            ownsBlock
             getContent={(node) => node.children}
-            getUpdatedMdastNode={textCapture.track}
+            name="text"
+            getUpdatedMdastNode={(mdastNode, children: any) => ({
+              ...mdastNode,
+              children,
+            })}
             block={false} // explicit, but same as default here
             contentEditableProps={{
               'aria-label': 'Text effect content',
-              ref: textCapture.ref,
             }}
           />
         </div>

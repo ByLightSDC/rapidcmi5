@@ -3,27 +3,24 @@ import { Operation } from '@rapid-cmi5/cmi5-build-common';
 import type { UnsavedText } from '../../services/storage/unsavedText';
 import type { RootState } from '../store/store';
 
+type CourseState = Pick<RootState, 'courseBuilder'>;
+
+/** The stored slide that the slide editor shows. */
+export const getOpenSlide = ({ courseBuilder }: CourseState) =>
+  courseBuilder.courseData.blocks[courseBuilder.currentBlockIndex]?.aus[
+    courseBuilder.currentAuIndex
+  ]?.slides[courseBuilder.currentSlideIndex];
+
 /**
  * The slides whose text is not in the course files yet.
  * @param openText The text in the slide editor, when a slide is open.
  */
 export function unsavedSlides(
-  { courseBuilder }: Pick<RootState, 'courseBuilder'>,
+  state: CourseState,
   openText: string | undefined,
 ): UnsavedText[] {
-  const {
-    courseData,
-    courseOperations,
-    currentBlockIndex,
-    currentAuIndex,
-    currentSlideIndex,
-  } = courseBuilder;
-  const openSlide =
-    openText === undefined
-      ? undefined
-      : courseData.blocks[currentBlockIndex]?.aus[currentAuIndex]?.slides[
-          currentSlideIndex
-        ];
+  const { courseData, courseOperations } = state.courseBuilder;
+  const openSlide = openText === undefined ? undefined : getOpenSlide(state);
 
   return courseData.blocks
     .flatMap((block) => block.aus)

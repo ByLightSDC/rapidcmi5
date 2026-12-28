@@ -17,14 +17,26 @@ type Bundle = typeof Editor &
     | '$isElementNode'
     | '$isTextNode'
     | 'getNearestEditorFromDOMNode'
+    | 'KEY_BACKSPACE_COMMAND'
+    | 'KEY_DELETE_COMMAND'
+    | 'REDO_COMMAND'
+    | 'UNDO_COMMAND'
   > &
   Pick<typeof React, 'act' | 'createRef'> &
   Pick<typeof ReactDom, 'createRoot'> &
-  Pick<typeof Ui, 'captureFields' | 'getFieldDrafts' | 'takeFieldDrafts'> & {
+  Pick<
+    typeof Ui,
+    | 'captureFields'
+    | 'flushPendingFields'
+    | 'getFieldDrafts'
+    | 'takeFieldDrafts'
+  > & {
     FootnoteReferenceNode: new (
       mdastNode: FootnoteReference,
       label: string,
     ) => Lexical.LexicalNode;
+    /** Shows the blocks as a learner sees them, or their forms again. */
+    setPreview: (open: boolean) => void;
     slide: (
       ref: React.RefObject<Editor.MDXEditorMethods>,
     ) => React.ReactElement;
@@ -45,18 +57,22 @@ function loadEditor(): Bundle {
         import { LayoutBoxDirectiveDescriptor } from './layout-box/LayoutBoxDirectiveDescriptor';
         export { FootnoteReferenceNode } from '../../../../../../../ui/src/lib/cmi5/mdx/plugins/footnote/FootnoteReferenceNode';
         export * from '@mdxeditor/editor';
-        export { $createParagraphNode, $createTextNode, $getRoot, $isElementNode, $isTextNode, getNearestEditorFromDOMNode } from 'lexical';
+        export { $createParagraphNode, $createTextNode, $getRoot, $isElementNode, $isTextNode, getNearestEditorFromDOMNode, KEY_BACKSPACE_COMMAND, KEY_DELETE_COMMAND, REDO_COMMAND, UNDO_COMMAND } from 'lexical';
         export { act, createRef } from 'react';
         export { createRoot } from 'react-dom/client';
-        export { captureFields, getFieldDrafts, takeFieldDrafts } from '@rapid-cmi5/ui';
+        export { captureFields, flushPendingFields, getFieldDrafts, takeFieldDrafts } from '@rapid-cmi5/ui';
 
         const directiveDescriptors = [
           ActivityDirectiveDescriptor,
           LayoutBoxDirectiveDescriptor,
           ...Object.entries(ui).filter(([key]) => key.endsWith('DirectiveDescriptor')).map(([, value]) => value)
         ];
+        export let setPreview;
         export function slide(ref) {
-          const edit = realmPlugin({ init: realm => realm.pub(ui.editorInPlayback$, false) });
+          const edit = realmPlugin({ init: realm => {
+            setPreview = open => realm.pub(ui.editorInPlayback$, open);
+            setPreview(false);
+          } });
           return <ThemeProvider theme={ui.lightTheme}>
             <Provider store={store}><QueryClientProvider client={new QueryClient()}>
               <MDXEditor ref={ref} markdown="Ready" plugins={[
@@ -139,6 +155,11 @@ beforeAll(() => {
     }),
   });
   document.queryCommandSupported = () => false;
+  // The editor scrolls to the selection, which has no position in jsdom.
+  Range.prototype.getBoundingClientRect = () =>
+    document.body.getBoundingClientRect();
+  // Deleting a letter asks the page for the next one, which jsdom does not know.
+  Object.assign(Selection.prototype, { modify: () => undefined });
   editor = loadEditor();
   Object.assign(window, {
     MessageChannel: TaskChannel,
@@ -360,6 +381,401 @@ it('keeps nothing of saved slides when the content is replaced', async () => {
   expect(editor.getFieldDrafts(lexical)).toEqual([]);
 });
 
+describe('a form after Undo and Redo', () => {
+  const activity = (name: string, content: object) =>
+    `:::${name}\n\`\`\`json\n${JSON.stringify(content)}\n\`\`\`\n:::`;
+  const question = (text: string) => ({
+    title: text,
+    question: text,
+    type: 'freeResponse',
+    typeAttributes: { correctAnswer: 'yes', note: 'kept' },
+  });
+  const questions = (...texts: string[]) => ({
+    title: 'Lake',
+    cmi5QuizId: 'quiz',
+    questions: texts.map(question),
+    passingScore: 80,
+    completionRequired: 'passed',
+    moveOnCriteria: 'passed',
+    extra: { keep: 'me' },
+  });
+  const press = async (command: 'UNDO_COMMAND' | 'REDO_COMMAND') => {
+    await editor.act(async () => {
+      slideEditor().dispatchCommand(editor[command], undefined);
+    });
+    await wait(20);
+  };
+  const field = (testId: string) =>
+    screen.getByTestId<HTMLInputElement>(testId).value;
+  /** The content that the block holds in the slide. */
+  const stored = () =>
+    JSON.parse(
+      /```json\n([\s\S]*?)\n```/.exec(ref.current?.getMarkdown() ?? '')?.[1] ??
+        '',
+    );
+
+  it.each([
+    ['quiz', questions('Is it deep?')],
+    ['ctf', questions('Is it deep?')],
+    [
+      'codeRunner',
+      { title: 'Lake', description: 'Old', moveOnCriteria: 'passed' },
+    ],
+  ])('shows the undone title of a %s and keeps it', async (name, content) => {
+    await open(activity(name, content));
+    await type('field-title', 'Mountain');
+    await wait(600);
+    expect(stored().title).toBe('Mountain');
+
+    await press('UNDO_COMMAND');
+    expect(field('field-title')).toBe('Lake');
+    expect(stored().title).toBe('Lake');
+
+    await press('REDO_COMMAND');
+    expect(field('field-title')).toBe('Mountain');
+    await press('UNDO_COMMAND');
+
+    // The next save writes the whole form.
+    const other = name === 'codeRunner' ? 'description' : 'passingScore';
+    await type(`field-${other}`, '70');
+    await wait(600);
+    expect(String(stored()[other])).toBe('70');
+    expect(stored().title).toBe('Lake');
+    expect(stored().extra).toEqual(Reflect.get(content, 'extra'));
+  });
+
+  it('shows the undone name of a download file and keeps it', async () => {
+    await open(
+      activity('download', {
+        files: ['One', 'Two'].map((name) => ({ name, path: name, type: '' })),
+      }),
+    );
+    await type('field-files[0].name', 'Map');
+    await wait(1100);
+    await press('UNDO_COMMAND');
+    expect(field('field-files[0].name')).toBe('One');
+    await type('field-files[1].name', 'Plan');
+    await wait(1100);
+    const names = stored().files.map((file: { name: string }) => file.name);
+    expect(names).toEqual(['One', 'Plan']);
+  });
+
+  it('takes back text that was not saved yet, and nothing older', async () => {
+    await open(activity('quiz', questions('Is it deep?')));
+    await type('field-title', 'Mountain');
+    await wait(600);
+    await type('field-title', 'River');
+    await press('UNDO_COMMAND');
+    expect(field('field-title')).toBe('Mountain');
+    await wait(600);
+    expect(stored().title).toBe('Mountain');
+
+    await press('UNDO_COMMAND');
+    expect(field('field-title')).toBe('Lake');
+    await press('REDO_COMMAND');
+    await press('REDO_COMMAND');
+    expect(field('field-title')).toBe('River');
+    expect(stored().title).toBe('River');
+  });
+
+  it('keeps text that was not saved yet when Redo is pressed', async () => {
+    await open(activity('quiz', questions('Is it deep?')));
+    await type('field-title', 'Mountain');
+    await wait(600);
+    await press('UNDO_COMMAND');
+    await type('field-title', 'River');
+    await press('REDO_COMMAND');
+    await wait(600);
+    expect(field('field-title')).toBe('River');
+    expect(stored().title).toBe('River');
+  });
+
+  it('writes nothing by itself, so that Redo stays possible', async () => {
+    const content = questions('Is it deep?');
+    // The form shows this answer as True without writing it.
+    content.questions[0].type = 'trueFalse';
+    content.questions[0].typeAttributes.correctAnswer = 'true';
+    await open(activity('quiz', content));
+    await type('field-title', 'Mountain');
+    await wait(600);
+    await press('UNDO_COMMAND');
+    const undone = ref.current?.getMarkdown();
+    await editor.act(async () => {
+      fireEvent.blur(screen.getByTestId('field-title'));
+    });
+    await wait(600);
+    expect(ref.current?.getMarkdown()).toBe(undone);
+    await press('REDO_COMMAND');
+    expect(stored().title).toBe('Mountain');
+  });
+
+  it.each([0, 600])(
+    'replaces a score out of range and lets the slide save after %s ms',
+    async (ms) => {
+      await open(quiz);
+      await type('field-passingScore', '101');
+      await wait(ms);
+      await press('UNDO_COMMAND');
+      expect(field('field-passingScore')).toBe('80');
+      expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+      await capture();
+    },
+  );
+
+  it.each([0, 600])(
+    'leaves a quiz saved as a paragraph as it was after %s ms',
+    async (ms) => {
+      const content = {
+        ...questions(),
+        questions: [{ ...question('Deep?'), cmi5QuestionId: 'my-own-id' }],
+      };
+      await open(`:::quiz\n${JSON.stringify(content)}\n:::`);
+      const before = ref.current?.getMarkdown();
+      expect(before).toContain('my-own-id');
+      expect(before).not.toContain('```');
+      await type('field-passingScore', '101');
+      await wait(ms);
+      await press('UNDO_COMMAND');
+      expect(field('field-passingScore')).toBe('80');
+      expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+      await capture();
+      expect(ref.current?.getMarkdown()).toBe(before);
+    },
+  );
+
+  /** Closes the form of the block and opens a new one. */
+  const reopen = {
+    Preview: async () => {
+      await editor.act(async () => editor.setPreview(true));
+      await wait(20);
+      expect(screen.queryByTestId('field-title')).toBeNull();
+      await editor.act(async () => editor.setPreview(false));
+      await wait(20);
+    },
+    'an undone deletion': async () => {
+      const slide = slideEditor();
+      await editor.act(async () => {
+        slide.update(() => editor.$getRoot().getFirstChild()?.remove(), {
+          discrete: true,
+          tag: 'history-push',
+        });
+      });
+      expect(screen.queryByTestId('field-title')).toBeNull();
+      await press('UNDO_COMMAND');
+      await wait(20);
+    },
+  };
+  const ways = ['Preview', 'an undone deletion'] as const;
+
+  it.each(ways)(
+    'replaces a score out of range after %s opened a new form',
+    async (way) => {
+      await open(quiz);
+      const before = ref.current?.getMarkdown();
+      await type('field-passingScore', '101');
+      await wait(600);
+      await reopen[way]();
+      expect(editor.getFieldDrafts(slideEditor())).toHaveLength(1);
+      await press('UNDO_COMMAND');
+      expect(field('field-passingScore')).toBe('80');
+      expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+      await capture();
+      expect(ref.current?.getMarkdown()).toBe(before);
+    },
+  );
+
+  it.each(ways)(
+    'keeps a title that was never saved after %s opened a new form',
+    async (way) => {
+      await open(quiz);
+      await type('field-passingScore', '101');
+      await wait(600);
+      await type('field-title', 'River');
+      await reopen[way]();
+      await press('UNDO_COMMAND');
+      expect(editor.getFieldDrafts(slideEditor())).toEqual([
+        expect.objectContaining({
+          values: expect.objectContaining({ title: 'River' }),
+        }),
+      ]);
+    },
+  );
+
+  it.each(['left open', 'opened again'])(
+    'keeps a refused score in a form %s when Undo takes back the width',
+    async (form) => {
+      await open(quiz);
+      await type('field-passingScore', '101');
+      await wait(600);
+      if (form === 'opened again') await reopen.Preview();
+      for (const name of ['Block Appearance', 'S', 'Apply']) {
+        await editor.act(async () => {
+          fireEvent.click(screen.getByRole('button', { name }));
+        });
+      }
+      await wait(20);
+      expect(ref.current?.getMarkdown()).toContain('contentWidth="small"');
+
+      const shown = field('field-passingScore');
+      expect(shown).toBe(form === 'left open' ? '101' : '80');
+      await press('UNDO_COMMAND');
+      expect(ref.current?.getMarkdown()).not.toContain('contentWidth');
+      expect(field('field-passingScore')).toBe(shown);
+      expect(editor.getFieldDrafts(slideEditor())).toEqual([
+        expect.objectContaining({
+          values: expect.objectContaining({ passingScore: 101 }),
+        }),
+      ]);
+      await press('UNDO_COMMAND');
+      expect(field('field-passingScore')).toBe('80');
+      expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+    },
+  );
+
+  /** Writes waiting text as Save Files and a switch of view do. */
+  const flush = async () => {
+    let markdown: string | undefined;
+    await editor.act(async () => {
+      editor.flushPendingFields(slideEditor());
+      markdown = ref.current?.getMarkdown();
+    });
+    await wait(20);
+    return markdown;
+  };
+
+  it.each([
+    ['at the top of the slide', (text: string) => text],
+    ['in a tab', tabs],
+  ])('stays undone when a save writes a quiz %s at once', async (_, place) => {
+    await open(place(activity('quiz', questions('Is it deep?'))));
+    // Undo in a tab belongs to the editor of the tab.
+    const undo = async () => {
+      const owner = editor.getNearestEditorFromDOMNode(
+        screen.getByTestId('field-title').closest('[contenteditable=true]'),
+      );
+      await editor.act(async () => {
+        owner?.dispatchCommand(editor.UNDO_COMMAND, undefined);
+      });
+      await wait(20);
+    };
+    await type('field-title', 'Mountain');
+    expect(await flush()).toMatch(/"title": ?"Mountain"/);
+    await undo();
+    expect(field('field-title')).toBe('Lake');
+    expect(await flush()).toMatch(/"title": ?"Lake"/);
+
+    // The text typed last is written, and the undone title stays away.
+    await type('field-passingScore', '70');
+    const saved = await flush();
+    expect(saved).toMatch(/"passingScore": ?70/);
+    expect(saved).toMatch(/"title": ?"Lake"/);
+    await wait(600);
+    expect(ref.current?.getMarkdown()).toBe(saved);
+    expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+  });
+
+  it('keeps Redo possible when a save follows Undo', async () => {
+    await open(activity('quiz', questions('Is it deep?')));
+    await type('field-title', 'Mountain');
+    await press('UNDO_COMMAND');
+    expect(await flush()).toMatch(/"title": ?"Lake"/);
+    await press('REDO_COMMAND');
+    expect(field('field-title')).toBe('Mountain');
+    expect(await flush()).toMatch(/"title": ?"Mountain"/);
+  });
+
+  it.each([
+    [0, 'left open'],
+    [600, 'left open'],
+    [0, 'opened again'],
+    [600, 'opened again'],
+  ])(
+    'replaces a refused score that a save tried after %s ms in a form %s',
+    async (ms, form) => {
+      await open(quiz);
+      const before = ref.current?.getMarkdown();
+      await type('field-passingScore', '101');
+      await wait(ms);
+      expect(await flush()).toMatch(/"passingScore": ?80/);
+      expect(editor.getFieldDrafts(slideEditor())).toHaveLength(1);
+      if (form === 'opened again') await reopen.Preview();
+      await press('UNDO_COMMAND');
+      expect(field('field-passingScore')).toBe('80');
+      expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+      await flush();
+      await capture();
+      await press('UNDO_COMMAND');
+      expect(ref.current?.getMarkdown()).toBe(before);
+    },
+  );
+
+  it('keeps waiting text when another change has the tag of Undo', async () => {
+    await open(activity('quiz', questions('Is it deep?')));
+    await type('field-title', 'Mountain');
+    const slide = slideEditor();
+    await editor.act(async () => {
+      // Clearing an animation changes the block with this tag.
+      slide.update(
+        () => {
+          const [node] = editor.$getRoot().getChildren();
+          if (!editor.$isDirectiveNode(node)) throw new Error('Missing quiz');
+          node.setMdastNode({
+            ...node.getMdastNode(),
+            attributes: { class: 'plain' },
+          });
+        },
+        { discrete: true, tag: 'historic' },
+      );
+    });
+    expect(field('field-title')).toBe('Mountain');
+    await wait(600);
+    expect(field('field-title')).toBe('Mountain');
+    expect(stored().title).toBe('Mountain');
+    expect(ref.current?.getMarkdown()).toContain('plain');
+  });
+
+  it('keeps the cursor in the question, so that Undo works again', async () => {
+    await open(activity('quiz', questions('Is it deep?')));
+    const name = 'field-questions[0].question';
+    await editor.act(async () => {
+      fireEvent.click(screen.getByTestId('array-expand'));
+    });
+    await type(name, 'Is it cold?');
+    await wait(600);
+    await type(name, 'Is it wide?');
+    await wait(600);
+    await press('UNDO_COMMAND');
+    expect(field(name)).toBe('Is it cold?');
+    expect(document.activeElement).toBe(screen.getByTestId(name));
+  });
+
+  it('loads the form again after content that could not be read', async () => {
+    await open(activity('quiz', questions('Is it deep?')));
+    await type('field-title', 'Mountain');
+    await wait(600);
+    const slide = slideEditor();
+    await editor.act(async () => {
+      slide.update(
+        () => {
+          const [node] = editor.$getRoot().getChildren();
+          if (!editor.$isDirectiveNode(node)) throw new Error('Missing quiz');
+          node.setMdastNode({
+            type: 'containerDirective',
+            name: 'quiz',
+            children: [{ type: 'code', lang: 'json', value: '{' }],
+          });
+        },
+        { discrete: true, tag: 'history-push' },
+      );
+    });
+    expect(screen.queryByTestId('field-title')).toBeNull();
+    await press('UNDO_COMMAND');
+    expect(field('field-title')).toBe('Mountain');
+    await press('UNDO_COMMAND');
+    expect(field('field-title')).toBe('Lake');
+  });
+});
+
 describe('a passing score out of range', () => {
   const pendingScore = [
     expect.objectContaining({
@@ -462,7 +878,7 @@ it('captures the text over an image that still has focus', async () => {
   }
 });
 
-describe('the other blocks that use the upstream nested editor', () => {
+describe('the other blocks with a field of their own', () => {
   it('captures a footnote definition that still has focus', async () => {
     await open('Look[^1]\n\n[^1]: Lake');
     const definition = nestedEditor('Footnote 1 definition');
@@ -773,5 +1189,219 @@ describe('a scenario form when its type changes', () => {
     expect(ref.current?.getMarkdown()).toContain(':::scenario');
     expect(ref.current?.getMarkdown()).toContain('"promptClassId": true');
     expect(ref.current?.getMarkdown()).toContain('"defaultClassId": "class-b"');
+  });
+});
+
+describe('a field of each block on the slide', () => {
+  // The images draw the layer that their texts and labels are placed in.
+  let layer: HTMLElement;
+  beforeEach(() => {
+    layer = document.body.appendChild(document.createElement('div'));
+    layer.id = 'image-labels-pic';
+  });
+  afterEach(() => layer.remove());
+
+  const element = (label: string) => {
+    const found = Array.from(
+      document.querySelectorAll<HTMLElement>('[contenteditable=true]'),
+    ).filter(
+      (field) =>
+        field.getAttribute('aria-label') === label ||
+        (!field.hasAttribute('aria-label') && field.textContent === label),
+    );
+    const [field] = found.slice(-1);
+    if (!field) throw new Error(`Missing field ${label}`);
+    return field;
+  };
+  const focus = (field: HTMLElement) =>
+    editor.act(async () => {
+      field.focus();
+      editor
+        .getNearestEditorFromDOMNode(field)
+        ?.update(() => editor.$getRoot().getFirstDescendant()?.selectEnd(), {
+          discrete: true,
+        });
+    });
+  const slide = () => slideEditor().getRootElement() ?? container;
+  /** Types at the end of the field, and goes back to the slide. */
+  const typeAndLeave = async (label: string, text: string) => {
+    await focus(element(label));
+    await editor.act(async () => {
+      editor.getNearestEditorFromDOMNode(element(label))?.update(
+        () => {
+          const last = editor.$getRoot().getLastDescendant();
+          if (!editor.$isTextNode(last)) throw new Error('Missing text');
+          last.setTextContent(`${last.getTextContent()}${text}`);
+        },
+        { discrete: true },
+      );
+    });
+    await focus(slide());
+  };
+  /** Counts the presses on the slide until its file holds the text. */
+  const pressUntil = async (
+    command: Lexical.LexicalCommand<void>,
+    file: string | undefined,
+  ) => {
+    for (let count = 1; count <= 12; count++) {
+      await editor.act(async () => {
+        slideEditor().dispatchCommand(command, undefined);
+      });
+      if (ref.current?.getMarkdown() === file) return count;
+    }
+    return undefined;
+  };
+
+  it.each([
+    [
+      'callout title',
+      ':::tip{title="Lake"}\nWater\n:::',
+      'Admonition Title',
+      4,
+    ],
+    ['callout', ':::tip{title="Note"}\nLake\n:::', 'Admonition Content', 4],
+    [
+      'accordion',
+      '::::accordion\n:::accordionContent{title="Visit"}\nLake\n:::\n::::',
+      'Visit content',
+      3,
+    ],
+    [
+      'grid',
+      '::::gridContainer\n:::grid\nLake\n:::\n::::',
+      'Grid cell 1 content',
+      3,
+    ],
+    [
+      'quotes',
+      '::::quotes{preset="1"}\n:::quoteContent{author="Alex"}\nLake\n:::\n::::',
+      'Quote 1, content',
+      3,
+    ],
+    [
+      'statements',
+      '::::statements{preset="1"}\n:::statement\nLake\n:::\n::::',
+      'Statement 1 content',
+      3,
+    ],
+    [
+      'steps',
+      '::::steps\n:::stepContent{title="Visit"}\nLake\n:::\n::::',
+      'Visit step content',
+      3,
+    ],
+    ['tabs', tabs('Lake'), 'Visit tab content', 3],
+    ['footnote', 'Look[^1]\n\n\n\n\n\n[^1]: Lake', 'Footnote 1 definition', 3],
+    [
+      'effect',
+      'Look :fx[Lake]{type="underline"} here',
+      'Text effect content',
+      3,
+    ],
+    [
+      'animated text',
+      'Look :anim[Lake]{#wave} here',
+      'Animated text content',
+      3,
+    ],
+    ['layout box', ':::layout\nLake\n:::', 'Lake', 3],
+    [
+      'image text',
+      ':::imageText{imageId="pic" x="0" y="0"}\nLake\n:::',
+      'Image text overlay',
+      3,
+    ],
+    [
+      'image label title',
+      ':::imageLabel{title="Lake" imageId="pic" x="0" y="0"}\nWater\n:::',
+      'Image label title',
+      4,
+    ],
+    [
+      'image label',
+      ':::imageLabel{title="Step" imageId="pic" x="0" y="0"}\nLake\n:::',
+      'Step label content',
+      4,
+    ],
+  ])(
+    'saves the edit of a %s and takes it back',
+    async (_, block, label, presses) => {
+      const file = `Intro\n\n${block}`;
+      await open(file);
+      await wait(100);
+      expect(ref.current?.getMarkdown()).toBe(file);
+
+      await typeAndLeave(label, ' shore');
+      const edited = file.replace('Lake', 'Lake shore');
+      expect(ref.current?.getMarkdown()).toBe(edited);
+
+      const undo = await pressUntil(editor.UNDO_COMMAND, file);
+      const redo = await pressUntil(editor.REDO_COMMAND, edited);
+      expect([undo, redo]).toEqual([presses, presses]);
+    },
+  );
+
+  it.each([
+    ['Backspace', false],
+    ['Delete', true],
+  ])('handles %s in an empty callout', async (key, isKept) => {
+    await open('Intro\n\n:::tip{title="Note"}\n:::');
+    const field = element('Admonition Content');
+    // The page has no layout here, so it cannot work out the visible text.
+    Object.assign(field, { innerText: '\n' });
+    await focus(field);
+    await editor.act(async () => {
+      editor
+        .getNearestEditorFromDOMNode(field)
+        ?.dispatchCommand(
+          isKept ? editor.KEY_DELETE_COMMAND : editor.KEY_BACKSPACE_COMMAND,
+          new KeyboardEvent('keydown', { key }),
+        );
+    });
+    expect(ref.current?.getMarkdown().includes(':::tip')).toBe(isKept);
+  });
+
+  it('keeps a section when Backspace is pressed in it while it is empty', async () => {
+    await open(tabs(''));
+    const field = element('Visit tab content');
+    Object.assign(field, { innerText: '\n' });
+    await focus(field);
+    await editor.act(async () => {
+      editor
+        .getNearestEditorFromDOMNode(field)
+        ?.dispatchCommand(
+          editor.KEY_BACKSPACE_COMMAND,
+          new KeyboardEvent('keydown', { key: 'Backspace' }),
+        );
+    });
+    expect(ref.current?.getMarkdown()).toContain('tabContent');
+  });
+
+  it('shares the clipboard with the other fields and not with the slide', async () => {
+    await open(`${tip}\n\n${tabs('Shore')}\n\n:::layout\nBank\n:::`);
+    const names = [
+      slide(),
+      element('Admonition Content'),
+      element('Visit tab content'),
+      element('Bank'),
+    ].map(
+      (field) => editor.getNearestEditorFromDOMNode(field)?._config.namespace,
+    );
+    expect(names).toEqual([expect.any(String), names[1], names[1], names[1]]);
+    expect(names[0]).not.toBe(names[1]);
+    // The styles of the app name the fields of the blocks by this class.
+    expect(element('Bank').className).toContain('_nestedEditor_1e2ox_961');
+  });
+
+  it('gives no waiting text of its own to a list of sections', async () => {
+    await open(`Intro\n\n${tabs('Lake')}`);
+    await typeAndLeave('Visit tab content', ' shore');
+    // The second press takes the tab back in the list, and so not in the slide.
+    for (let press = 0; press < 2; press++) {
+      await editor.act(async () => {
+        slideEditor().dispatchCommand(editor.UNDO_COMMAND, undefined);
+      });
+      expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+    }
   });
 });

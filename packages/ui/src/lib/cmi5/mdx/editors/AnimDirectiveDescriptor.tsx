@@ -5,7 +5,6 @@
 
 import {
   DirectiveDescriptor,
-  NestedLexicalEditor,
   useCellValue,
   readOnly$,
   $isFrontmatterNode,
@@ -14,10 +13,7 @@ import {
 } from '@mdxeditor/editor';
 import { useRealm } from '@mdxeditor/gurx';
 import { RC5NestedLexicalEditor } from '../plugins/shared/RC5NestedLexicalEditor';
-import {
-  holdsMdast,
-  useNestedFieldCapture,
-} from '../plugins/shared/useNestedFieldCapture';
+import { holdsMdast } from '../plugins/shared/useNestedFieldCapture';
 import { useUnwrapBlock } from '../plugins/shared/useUnwrapBlock';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
@@ -493,18 +489,6 @@ export const InlineAnimDirectiveDescriptor: DirectiveDescriptor<TextDirective> =
     hasChildren: true,
     Editor: ({ mdastNode, lexicalNode, parentEditor }) => {
       const animId = mdastNode.attributes?.['id'] || 'unknown';
-      // The text is a field of this animation, which a capture of the
-      // document passes to the parent editor even while it has focus.
-      const textCapture = useNestedFieldCapture<MdxJsxTextElement>({
-        lexicalNode,
-        parentEditor,
-        name: 'text',
-        block: false,
-        getUpdatedMdastNode: (mdastNode, children: any) => ({
-          ...mdastNode,
-          children,
-        }),
-      });
       const containerRef = useRef<HTMLSpanElement>(null);
       const [isHovered, setIsHovered] = useState(false);
       const [isSelected, setIsSelected] = useState(false);
@@ -735,13 +719,17 @@ export const InlineAnimDirectiveDescriptor: DirectiveDescriptor<TextDirective> =
 
           {/* Generic inline content rendering - handles ALL PhrasingContent types */}
           {/* Uses MdxJsxTextElement (like FxDirective) to prevent consuming entire line width */}
-          <NestedLexicalEditor<MdxJsxTextElement | MdxJsxTextElement>
+          <RC5NestedLexicalEditor<MdxJsxTextElement | MdxJsxTextElement>
+            ownsBlock
             getContent={(node) => node.children}
-            getUpdatedMdastNode={textCapture.track}
+            name="text"
+            getUpdatedMdastNode={(mdastNode, children: any) => ({
+              ...mdastNode,
+              children,
+            })}
             block={false}
             contentEditableProps={{
               'aria-label': 'Animated text content',
-              ref: textCapture.ref,
             }}
           />
         </span>

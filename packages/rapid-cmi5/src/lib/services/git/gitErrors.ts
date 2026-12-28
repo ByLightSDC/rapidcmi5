@@ -25,6 +25,21 @@ export function errorMessage(error: unknown, fallback = 'Unknown error') {
     : fallback;
 }
 
+/**
+ * Gives the reason of a failed check in words that an author can see. An
+ * absolute path is left out, because it can name folders outside the project.
+ */
+export function failureReason(error: unknown): string {
+  const [reason] = errorMessage(error, '')
+    .replace(/^Error invoking remote method '[^']*': /, '')
+    .replace(/^.*this error message: /s, '')
+    .replace(/^(?:\w*Error: )+/, '')
+    .split(/\n|(?<![\w.])(?:[a-z]:)?[\\/]/i);
+  return (
+    reason.replace(/(?:, \w+)?[\s'"(.:,]*$/, '') || 'The app got no reason'
+  );
+}
+
 // Electron passes only the text of an error to the window, after the name of
 // the call. The desktop app writes the texts of these calls for the author.
 const stagingFailure =
