@@ -27,6 +27,7 @@ export default function StudentInfoButton({ color }: { color?: string }) {
 
   const [password, setPassword] = useState('');
   const [clearUserName, setCleanUserName] = useState('');
+  const [isOpen, setIsOpen] = useState(false);
 
   const getStrippedUserName = useCallback((inputName: string) => {
     const pcteCharindex = inputName.indexOf('@pcte.mil');
@@ -110,15 +111,22 @@ export default function StudentInfoButton({ color }: { color?: string }) {
   }
 
   return (
-    <IconButton aria-label="Student Information" sx={{ color }}>
-      <Tooltip
-        enterDelay={TOOLTIP_ENTER_DELAY}
-        enterNextDelay={TOOLTIP_ENTER_NEXT_DELAY}
-        sx={{ maxWidth: '480px' }}
-        title={infoRows}
+    <Tooltip
+      open={isOpen}
+      onOpen={() => setIsOpen(true)}
+      onClose={() => setIsOpen(false)}
+      enterDelay={TOOLTIP_ENTER_DELAY}
+      enterNextDelay={TOOLTIP_ENTER_NEXT_DELAY}
+      sx={{ maxWidth: '480px' }}
+      title={infoRows}
+    >
+      <IconButton
+        aria-label="Student Information"
+        sx={{ color }}
+        onClick={() => setIsOpen(true)}
       >
         <AccountCircleIcon color="inherit" />
-      </Tooltip>
-    </IconButton>
+      </IconButton>
+    </Tooltip>
   );
 }

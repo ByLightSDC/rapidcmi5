@@ -1,0 +1,303 @@
+import type { Locator, Page } from '@playwright/test';
+import { expect, test } from './support/test';
+
+const block = (kind: string, content: object) =>
+  `:::${kind}\n\`\`\`json\n${JSON.stringify(content)}\n\`\`\`\n:::`;
+
+const slide = (...text: string[]) => ({
+  labs: [],
+  isSetUp: false,
+  text: text.join('\n\n'),
+});
+
+const question = (type: string, text: string, typeAttributes: object) => ({
+  cmi5QuestionId: text,
+  type,
+  question: text,
+  typeAttributes,
+});
+
+const quiz = block('quiz', {
+  cmi5QuizId: 'quiz',
+  title: 'Rivers',
+  completionRequired: 'attempted',
+  moveOnCriteria: 'completed',
+  passingScore: 60,
+  questions: [
+    question('trueFalse', 'Is water wet?', { correctAnswer: 'true' }),
+    question('selectAll', 'Which are rivers?', {
+      options: [
+        { text: 'Rhine', correct: true },
+        { text: 'Etna', correct: false },
+        { text: 'Po', correct: true },
+      ],
+    }),
+    question('multipleChoice', 'Which is a lake?', {
+      options: [
+        { text: 'Alps', correct: false },
+        { text: 'Como', correct: true },
+      ],
+    }),
+    question('matching', 'Match them', {
+      matching: [
+        { option: 'Italy', response: 'Rome' },
+        { option: 'France', response: 'Paris' },
+      ],
+    }),
+    question('freeResponse', 'Name a sea', {
+      correctAnswer: 'North',
+      grading: 'exact',
+    }),
+  ],
+});
+
+const flags = block('ctf', {
+  cmi5QuizId: 'flags',
+  title: 'Flags',
+  completionRequired: 'attempted',
+  moveOnCriteria: 'completed',
+  passingScore: 80,
+  questions: ['alpha', 'bravo'].map((correctAnswer, index) =>
+    question('freeResponse', `Flag question ${index + 1}?`, {
+      correctAnswer,
+      grading: 'exact',
+    }),
+  ),
+});
+
+const runner = block('codeRunner', {
+  cmi5QuizId: 'code',
+  title: 'Add numbers',
+  description: 'Write add.',
+  programmingLanguage: 'python',
+  languageVersion: '3',
+  student: 'x = 1',
+  evaluator: 'print(x)',
+  completionRequired: 'attempted',
+});
+
+/** Presses Tab, or Shift+Tab, until the control has the focus. */
+async function tabTo(page: Page, control: Locator, key = 'Tab') {
+  await expect(control).toBeAttached();
+  for (let step = 0; step < 40; step++) {
+    if (await control.evaluate((item) => item === document.activeElement)) {
+      return;
+    }
+    await page.keyboard.press(key);
+  }
+  await expect(control).toBeFocused();
+}
+
+const button = (page: Page, name: string) =>
+  page.getByRole('button', { name, exact: true });
+
+test('a quiz is answered, submitted and reviewed from the keyboard', async ({
+  page,
+  openLesson,
+}) => {
+  await openLesson(slide(quiz));
+  const next = async (text: string) => {
+    await tabTo(page, button(page, 'Next Question'));
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('group', { name: text })).toBeFocused();
+  };
+
+  await tabTo(page, page.getByRole('radio', { name: 'True', exact: true }));
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('radio', { name: 'True' })).toBeChecked();
+
+  await next('Which are rivers?');
+  for (const river of ['Rhine', 'Po']) {
+    await tabTo(page, page.getByRole('checkbox', { name: river }));
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('checkbox', { name: river })).toBeChecked();
+  }
+  await expect(page.getByRole('checkbox', { name: 'Etna' })).not.toBeChecked();
+
+  await next('Which is a lake?');
+  await tabTo(page, page.getByRole('radio', { name: 'Alps' }));
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('radio', { name: 'Como' })).toBeChecked();
+
+  await next('Match them');
+  for (const [option, match] of [
+    ['Italy', 'Rome'],
+    ['France', 'Paris'],
+  ]) {
+    await tabTo(page, page.getByRole('combobox', { name: option }));
+    await page.keyboard.press('Enter');
+    await tabTo(page, page.getByRole('option', { name: match }), 'ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('combobox', { name: option })).toHaveText(
+      match,
+    );
+  }
+
+  await tabTo(page, button(page, 'Next Question'));
+  await page.keyboard.press('Enter');
+  await expect(
+    page.getByRole('textbox', { name: 'Your answer' }),
+  ).toBeFocused();
+  await page.keyboard.type('North');
+
+  await tabTo(page, button(page, 'Submit'));
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('group', { name: 'Quiz result' })).toBeFocused();
+
+  await tabTo(page, button(page, 'Review Answers'));
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('group', { name: 'Name a sea' })).toBeFocused();
+  await tabTo(page, button(page, 'View question 2, correct'));
+  await page.keyboard.press('Enter');
+  await expect(
+    page.getByRole('group', { name: 'Which are rivers?' }),
+  ).toBeFocused();
+
+  await tabTo(page, button(page, 'Close Question Nav'));
+  await page.keyboard.press('Enter');
+  await expect(button(page, 'find unanswered')).toBeFocused();
+});
+
+test('the code editor says how to leave it, and that works', async ({
+  page,
+  openLesson,
+}) => {
+  await openLesson(slide(runner));
+  await expect(page.getByText(/^To leave the editor/)).toBeVisible();
+  const editor = page.getByRole('textbox', { name: /Add numbers editor/ });
+  await tabTo(page, editor);
+
+  await page.keyboard.press('Control+m');
+  await page.keyboard.press('Tab');
+
+  await expect(editor).not.toBeFocused();
+  await expect(editor).toHaveValue(/^x = 1/);
+  await tabTo(page, button(page, 'Submit'));
+});
+
+test('flag questions are chosen and answered from the keyboard', async ({
+  page,
+  openLesson,
+}) => {
+  await openLesson(slide(flags));
+  const card = (number: number) =>
+    page.getByRole('button', { name: `Flag question ${number}?` });
+  const field = (number: number) =>
+    page.getByRole('textbox', { name: `Answer: Flag question ${number}?` });
+
+  await expect(field(1)).toBeFocused();
+  await expect(field(1)).toHaveAccessibleDescription(/arrow keys/);
+  await tabTo(page, card(2), 'Shift+Tab');
+  await page.keyboard.press('Enter');
+  await expect(field(2)).toBeFocused();
+  await field(2).fill('bravo');
+  await page.keyboard.press('Enter');
+  await tabTo(page, card(1), 'Shift+Tab');
+  await page.keyboard.press('Enter');
+  await expect(field(1)).toBeFocused();
+
+  // The last right answer closes the field, and its card shows the result.
+  await field(1).fill('alpha');
+  await page.keyboard.press('Enter');
+  await expect(card(1)).toBeFocused();
+  await expect(card(1)).toHaveAccessibleName(/Correct/);
+  await tabTo(page, button(page, 'Submit Score'), 'Shift+Tab');
+  await page.keyboard.press('Enter');
+  await expect(card(1)).toBeFocused();
+});
+
+test('a flag that is right shows no moving pieces when motion is reduced', async ({
+  page,
+  openLesson,
+}) => {
+  // Counts the pieces that the effect draws.
+  await page.addInitScript(() => {
+    const { arc } = CanvasRenderingContext2D.prototype;
+    CanvasRenderingContext2D.prototype.arc = function (...values) {
+      document.body.dataset['drawn'] = 'yes';
+      return arc.apply(this, values);
+    };
+  });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openLesson(slide(flags));
+  await page
+    .getByRole('textbox', { name: 'Answer: Flag question 1?' })
+    .fill('alpha');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('1/2')).toBeVisible();
+  await page.waitForTimeout(300);
+  await expect(page.locator('body')).not.toHaveAttribute('data-drawn');
+});
+
+test('the contents of a slide keep the keyboard where the learner is', async ({
+  page,
+  openLesson,
+}) => {
+  await openLesson(slide('## Part one', 'One.', '## Part two', 'Two.'));
+  const contents = page.getByRole('button', { name: /Contents/ }).first();
+  await tabTo(page, contents);
+  await page.keyboard.press('Enter');
+  await tabTo(page, page.getByRole('link', { name: 'Part two' }));
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Part two' })).toBeFocused();
+
+  await tabTo(page, page.getByRole('button', { name: /^Close/ }), 'Shift+Tab');
+  await page.keyboard.press('Enter');
+  await expect(contents).toBeFocused();
+  await expect(contents).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('the student information opens from the keyboard', async ({
+  page,
+  openLesson,
+}) => {
+  await openLesson(slide('Text.'));
+  const information = button(page, 'Student Information');
+  const details = page.getByRole('tooltip').filter({ hasText: 'User Name' });
+  await tabTo(page, information);
+  await expect(details).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(details).toBeHidden();
+  await page.keyboard.press('Enter');
+  await expect(details).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(details).toBeHidden();
+  await expect(information).toBeFocused();
+});
+
+test('a step and the activities fit on a phone', async ({
+  page,
+  openLesson,
+}) => {
+  await page.setViewportSize({ width: 360, height: 700 });
+  const steps =
+    '::::steps\n:::stepContent{title="First step"}\nThis step has a longer text.\n:::\n:::stepContent{title="Second step"}\nMore.\n:::\n::::';
+  await openLesson(slide(steps, quiz, flags));
+
+  const text = page.getByText('This step has a longer text.');
+  await expect(text).toBeVisible();
+  expect((await text.boundingBox())?.width).toBeGreaterThan(200);
+
+  for (const name of ['Submit', 'Submit Score', 'Score Answer']) {
+    const box = await button(page, name).boundingBox();
+    expect(box?.x, name).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 0), name).toBeLessThanOrEqual(360);
+  }
+});
+
+test('the text of a slide is not announced as a field', async ({
+  page,
+  openLesson,
+}) => {
+  await openLesson(
+    slide(
+      'Text.',
+      '::::accordion\n:::accordionContent{title="More"}\nInside.\n:::\n::::',
+    ),
+  );
+  await page.getByRole('button', { name: 'More' }).click();
+  await expect(page.getByText('Inside.')).toBeVisible();
+  await expect(
+    page.locator('[aria-readonly], [aria-autocomplete]'),
+  ).toHaveCount(0);
+});

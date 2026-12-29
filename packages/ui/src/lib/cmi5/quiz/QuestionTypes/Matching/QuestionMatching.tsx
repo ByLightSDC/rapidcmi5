@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import Grid from '@mui/material/Grid2';
 import Typography from '@mui/material/Typography';
 
@@ -23,6 +23,7 @@ function Matching({
   isGraded: boolean;
 }) {
   const pairs = question.typeAttributes?.matching || [];
+  const idPrefix = useId();
   const [answers, setAnswers] = useState<string[]>([]);
   const [selectedAnswers, setSelectedAnswers] = useState<string[]>(
     new Array(pairs.length).fill(''),
@@ -88,7 +89,10 @@ function Matching({
                   </div>
                 )}
 
-                <Typography sx={{ whiteSpace: 'pre-wrap', fontWeight: 'bold' }}>
+                <Typography
+                  id={`${idPrefix}-option-${index}`}
+                  sx={{ whiteSpace: 'pre-wrap', fontWeight: 'bold' }}
+                >
                   {p.option}
                 </Typography>
               </>
@@ -98,6 +102,13 @@ function Matching({
                 allowItemWrapping={true}
                 disabled={isGraded}
                 label="Select Correct Match"
+                // The option and the chosen match name the field together.
+                SelectProps={{
+                  SelectDisplayProps: {
+                    id: `${idPrefix}-match-${index}`,
+                    'aria-labelledby': `${idPrefix}-option-${index} ${idPrefix}-match-${index}`,
+                  },
+                }}
                 defaultValue={selectedAnswers[index] || ''}
                 options={answers}
                 onSelect={(newValue: string) => {

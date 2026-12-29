@@ -17,6 +17,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useRef,
   useState,
 } from 'react';
@@ -167,7 +168,10 @@ function CTFActivity({
 
   const [isFocused, setIsFocused] = useState(currentQuestionIndex >= 0);
   const [focused, setFocused] = useState<Element | null>(null);
+  const hintId = useId();
   const answerRef = useRef<HTMLInputElement>(null);
+  const chosenCardRef = useRef<HTMLButtonElement>(null);
+  const hasJustAnswered = useRef(false);
   /** The question at the start or chosen in this activity, until another one is shown. */
   const ownQuestion = useRef<number | null>(currentQuestionIndex);
   const displayToaster = useToaster();
@@ -302,6 +306,8 @@ function CTFActivity({
     ownQuestion.current = index;
     dispatch(setCurrentQuestion(index));
     setIsFocused(true);
+    // Another question takes the focus when it is shown.
+    if (index === currentQuestionIndex) focusAnswer();
   };
 
   const handleAnswerChange = (input: AnswerType) => {
@@ -316,6 +322,7 @@ function CTFActivity({
     debugLog('[CTF] Submit Answer');
     dispatch(setCurrentAnswer(input));
     gradeAnswer(input, currentQuestionIndex);
+    hasJustAnswered.current = true;
     setIsFocused(false);
     handleNextQuestion();
   };
@@ -349,6 +356,8 @@ function CTFActivity({
       message: submitScoreMessage,
       severity: 'success',
     });
+    // The button that was pressed is disabled now.
+    chosenCardRef.current?.focus();
   };
 
   //#region UE
@@ -362,6 +371,17 @@ function CTFActivity({
       focusAnswer();
     }
   }, [currentQuestionIndex]);
+
+  /**
+   * A right answer closes its field and its button. When no question is left to go
+   * to, the focus moves to the card, which shows the result.
+   */
+  useEffect(() => {
+    if (hasJustAnswered.current && currentGrades[currentQuestionIndex] === 1) {
+      chosenCardRef.current?.focus();
+    }
+    hasJustAnswered.current = false;
+  }, [currentGrades, currentQuestionIndex]);
 
   /**
    * UE updates accuracy score
@@ -401,6 +421,7 @@ function CTFActivity({
       }}
       message={`A score of ${passingScore}% is required to pass this activity`}
       props={{
+        'aria-label': 'Required score',
         sx: {
           margin: 0,
         },
@@ -446,13 +467,16 @@ function CTFActivity({
               <Stack
                 direction="row"
                 spacing={4}
+                useFlexGap
                 sx={{
+                  flexWrap: 'wrap',
                   padding: '8px',
                   displat: 'flex',
                   alignItems: 'flex-start',
+                  justifyContent: 'center',
+                  rowGap: 1,
                 }}
               >
-                <div style={{ flexGrow: 1 }} />
                 <ScoreLabel
                   label={attemptedLabel}
                   value={`${numAttempted}/${ctfContent.questions.length}`}
@@ -473,14 +497,18 @@ function CTFActivity({
                           color="success"
                           sx={{ marginLeft: '8px' }}
                         />
-                        <Typography color="success" variant="h6">
+                        <Typography
+                          component="span"
+                          color="success"
+                          variant="h6"
+                        >
                           Pass
                         </Typography>
                       </>
                     ) : numAttempted === ctfContent.questions.length ? (
                       <>
                         <ReportIcon color="error" sx={{ marginLeft: '8px' }} />
-                        <Typography color="error" variant="h6">
+                        <Typography component="span" color="error" variant="h6">
                           Fail
                         </Typography>
                       </>
@@ -491,6 +519,7 @@ function CTFActivity({
                           sx={{ marginLeft: '8px' }}
                         />
                         <Typography
+                          component="span"
                           color="info"
                           variant="h6"
                           sx={{ lineHeight: 1.1 }}
@@ -501,8 +530,6 @@ function CTFActivity({
                     )}
                   </>
                 </ScoreLabel>
-
-                <div style={{ flexGrow: 1 }} />
               </Stack>
               {/* aria-live region */}
               <div aria-live="polite" className="sr-only">
@@ -511,6 +538,7 @@ function CTFActivity({
               </div>
               <QuestionInput
                 display={ctfContent.display}
+                hintId={hintId}
                 answer={currentAnswer}
                 answerRef={answerRef}
                 currentGrades={currentGrades}
@@ -526,8 +554,10 @@ function CTFActivity({
 
               <Stack
                 spacing={2}
+                useFlexGap
                 direction="row"
                 sx={{
+                  flexWrap: 'wrap',
                   margin: 1,
                   flexGrow: 1,
                   display: 'flex',
@@ -565,7 +595,7 @@ function CTFActivity({
               <Typography
                 color="text.primary"
                 variant="caption"
-                id="keyboard-hint"
+                id={hintId}
                 sx={{
                   display: 'flex',
                   justifyContent: 'center',
@@ -593,6 +623,13 @@ function CTFActivity({
 
                     return (
                       <Grid
+                        component="button"
+                        type="button"
+                        ref={
+                          currentQuestionIndex === index
+                            ? chosenCardRef
+                            : undefined
+                        }
                         aria-pressed={currentQuestionIndex === index}
                         key={`q${index}`}
                         size={answerBoxGridSize}
@@ -602,6 +639,8 @@ function CTFActivity({
                           margin: '4px',
                           padding: '8px',
 
+                          font: 'inherit',
+                          textAlign: 'left',
                           borderRadius: 2,
                           background:
                             currentQuestionIndex === index && isFocused
@@ -664,6 +703,7 @@ function CTFActivity({
                               {grade === 1 && <FlagEffect />}
                             </div>
                             <Typography
+                              component="span"
                               variant="h6"
                               sx={{
                                 lineHeight: 1.3,
@@ -685,6 +725,7 @@ function CTFActivity({
                             )}
 
                             <Typography
+                              component="span"
                               variant="h6"
                               sx={{
                                 lineHeight: 1.3,

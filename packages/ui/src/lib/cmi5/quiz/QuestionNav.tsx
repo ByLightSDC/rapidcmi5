@@ -116,7 +116,17 @@ export default function QuestionNav({
                       sxProps={{ width: '88%' }}
                     />
                   </div>
-                  <IconButton aria-label="find unanswered" color="primary">
+                  <IconButton
+                    aria-label={`Edit question ${index + 1}${
+                      unansweredQuestions?.includes(index + 1)
+                        ? ', not answered'
+                        : ''
+                    }`}
+                    aria-current={
+                      currentQuestion === index ? 'true' : undefined
+                    }
+                    color="primary"
+                  >
                     <Tooltip
                       arrow
                       enterDelay={200}

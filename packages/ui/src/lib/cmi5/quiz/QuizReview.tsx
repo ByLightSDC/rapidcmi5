@@ -1,4 +1,3 @@
-import React from 'react';
 import { Paper, Typography, IconButton, Tooltip, Divider } from '@mui/material';
 import { Stack } from '@mui/system';
 import { OverflowTypography } from '../../data-display/OverflowTypography';
@@ -59,78 +58,81 @@ export default function QuizReview({
 
           <ul style={{ width: '100%' }}>
             {content.questions.map((question, index) => (
-              <React.Fragment key={index}>
-                <li
-                  key={index}
-                  className="flex"
-                  style={{
+              <li
+                key={index}
+                style={{
+                  display: 'block',
+                  width: '100%',
+                }}
+              >
+                {/* div X qId Question Edit */}
+                <Stack
+                  direction="row"
+                  sx={{
                     width: '100%',
+                    display: 'flex',
+                    justifyContent: 'space-between',
                   }}
                 >
-                  {/* div X qId Question Edit */}
+                  {/* div X qId Question*/}
                   <Stack
                     direction="row"
+                    onClick={() => goToQuestion(index + 1)}
                     sx={{
-                      width: '100%',
                       display: 'flex',
-                      justifyContent: 'space-between',
+                      justifyContent: 'flex-start',
+
+                      width: '95%', //DO NOT CHANGE 95% takes padding into account
                     }}
                   >
-                    {/* div X qId Question*/}
-                    <Stack
-                      direction="row"
-                      onClick={() => goToQuestion(index + 1)}
-                      sx={{
-                        display: 'flex',
-                        justifyContent: 'flex-start',
-
-                        width: '95%', //DO NOT CHANGE 95% takes padding into account
-                      }}
-                    >
-                      {currentQuestion === index && (
-                        <DoubleArrowIcon
-                          color="primary"
-                          sx={{
-                            position: 'sticky',
-                            margin: 0,
-                            padding: 0,
-                            marginLeft: '-24px',
-                          }}
-                        />
-                      )}
-                      {getGrade(index) ? (
-                        <DoneIcon color="success" />
-                      ) : (
-                        <CloseIcon color="error" />
-                      )}
-                      <Typography
-                        sx={{ minWidth: '48px' }}
-                      >{`Q${index + 1}`}</Typography>
-                      <OverflowTypography
-                        color="inherit"
-                        title={`${question.question}`}
-                        sxProps={{ width: '88%' }} //DO NOT CHANGE 88% takes padding into account
+                    {currentQuestion === index && (
+                      <DoubleArrowIcon
+                        color="primary"
+                        sx={{
+                          position: 'sticky',
+                          margin: 0,
+                          padding: 0,
+                          marginLeft: '-24px',
+                        }}
                       />
-                    </Stack>
-                    <IconButton
-                      aria-label="View Question"
-                      color="primary"
-                      onClick={() => goToQuestion(index + 1)}
-                    >
-                      <Tooltip
-                        arrow
-                        enterDelay={200}
-                        enterNextDelay={500}
-                        title="View Question"
-                        placement="bottom"
-                      >
-                        <EditIcon color="inherit" />
-                      </Tooltip>
-                    </IconButton>
+                    )}
+                    {getGrade(index) ? (
+                      <DoneIcon color="success" />
+                    ) : (
+                      <CloseIcon color="error" />
+                    )}
+                    <Typography
+                      sx={{ minWidth: '48px' }}
+                    >{`Q${index + 1}`}</Typography>
+                    <OverflowTypography
+                      color="inherit"
+                      title={`${question.question}`}
+                      sxProps={{ width: '88%' }} //DO NOT CHANGE 88% takes padding into account
+                    />
                   </Stack>
-                </li>
+                  <IconButton
+                    aria-label={`View question ${index + 1}, ${
+                      getGrade(index) ? 'correct' : 'not correct'
+                    }`}
+                    aria-current={
+                      currentQuestion === index ? 'true' : undefined
+                    }
+                    color="primary"
+                    onClick={() => goToQuestion(index + 1)}
+                  >
+                    <Tooltip
+                      arrow
+                      enterDelay={200}
+                      enterNextDelay={500}
+                      title="View Question"
+                      placement="bottom"
+                    >
+                      <EditIcon color="inherit" />
+                    </Tooltip>
+                  </IconButton>
+                </Stack>
                 <Divider sx={{ padding: 0, marginBottom: '12px' }} />
-              </React.Fragment>
+              </li>
             ))}
           </ul>
         </>

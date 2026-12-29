@@ -77,6 +77,7 @@ function FreeResponse({
           }
           slotProps={{
             inputLabel: { shrink: true }, // always put label above box even if empty
+            htmlInput: { 'aria-label': 'Your answer' },
           }}
           autoComplete="off"
           type="text"

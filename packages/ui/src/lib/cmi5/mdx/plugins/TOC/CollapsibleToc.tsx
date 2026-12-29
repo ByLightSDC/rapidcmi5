@@ -1,4 +1,4 @@
-import { MouseEvent, useEffect, useState } from 'react';
+import { MouseEvent, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import {
@@ -63,6 +63,7 @@ export const TOCComponent = ({
     window.location.pathname + window.location.search,
   );
   const theme = useTheme();
+  const summaryRef = useRef<HTMLDivElement>(null);
 
   const toggleExpanded = () => {
     setIsExpanded((prev) => !prev);
@@ -132,6 +133,12 @@ export const TOCComponent = ({
       behavior: reduceMotion ? 'auto' : 'smooth',
       block: 'start',
     });
+    // The keyboard and a screen reader go on from the section. In an open editor the
+    // focus belongs to the text, not to one heading.
+    if (!heading.isContentEditable) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
     // The heading is tinted in the brand colour for a moment, so the eye finds
     // it. The tint starts a little late so that it is still strong when the
     // scroll arrives.
@@ -191,6 +198,7 @@ export const TOCComponent = ({
         }}
       >
         <AccordionSummary
+          ref={summaryRef}
           aria-label={
             isExpanded ? 'Table of Contents' : 'Open Table of Contents'
           }
@@ -268,6 +276,8 @@ export const TOCComponent = ({
                 onClick={(e) => {
                   e.stopPropagation();
                   setIsExpanded(false);
+                  // This button goes away, so the focus returns to the one that opened it.
+                  summaryRef.current?.focus();
                 }}
                 aria-label="Close Table of Contents"
               >

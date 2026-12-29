@@ -168,15 +168,39 @@ export function AuQuiz({
     hasAnswer(question, allAnswers[index]) ? [] : [index + 1],
   );
 
+  // The question or the result that is shown, and how often the learner asked for one.
+  const viewRef = useRef<HTMLDivElement>(null);
+  const navToggleRef = useRef<HTMLButtonElement>(null);
+  const [moves, setMoves] = useState(0);
+  const moveFocus = () => setMoves((count) => count + 1);
+
+  /**
+   * Moves the focus to what the learner opened. The button that was pressed can be
+   * gone or disabled by then. A field that took the focus itself keeps it.
+   */
+  useEffect(() => {
+    if (moves > 0 && !viewRef.current?.contains(document.activeElement)) {
+      viewRef.current?.focus();
+    }
+  }, [moves]);
+
+  const closeQuestionNav = (show: boolean) => {
+    setShowQuestionNav(show);
+    navToggleRef.current?.focus();
+  };
+
   const handleNextQuestion = () => {
+    moveFocus();
     setCurrentQuestion(currentQuestion + 1);
   };
 
   const handlePrevQuestion = () => {
+    moveFocus();
     setCurrentQuestion(currentQuestion - 1);
   };
 
   const submitQuiz = () => {
+    moveFocus();
     setIsSubmitted(true);
 
     // Trim whitespace from string answers before grading
@@ -225,6 +249,7 @@ export function AuQuiz({
   };
 
   const reviewAnswers = () => {
+    moveFocus();
     setShowQuestion(true);
     setShowScore(false);
     setShowReviewAnswers(true);
@@ -246,12 +271,14 @@ export function AuQuiz({
 
   /** The learner empties the quiz, which replaces what is stored. */
   const startAgain = () => {
+    moveFocus();
     readyToPersist.current = true;
     setKeepsStored(false);
     handleReset();
   };
 
   const goToQuestion = (question: number) => {
+    moveFocus();
     setCurrentQuestion(question - 1);
   };
 
@@ -350,7 +377,7 @@ export function AuQuiz({
             justifyContent="center"
             minHeight="200px"
           >
-            <CircularProgress />
+            <CircularProgress aria-label="Loading quiz" />
             <Typography variant="body1" sx={{ marginTop: 2 }}>
               Loading quiz...
             </Typography>
@@ -364,6 +391,7 @@ export function AuQuiz({
                 <AuQuizQuestion
                   // A question keeps its picked choices, so each attempt gets a new one.
                   key={attempt}
+                  viewRef={viewRef}
                   question={activeQuestion}
                   currentQuestion={currentQuestion}
                   numQuestions={content.questions.length}
@@ -376,10 +404,12 @@ export function AuQuiz({
                   isCorrect={isSubmitted ? getGrade(currentQuestion) : false}
                   isGraded={isSubmitted}
                 />
-                <div className="flex flex-row py-4 space-x-4">
+                <div className="flex flex-row flex-wrap py-4 gap-4">
                   <div style={{ minWidth: '80px' }}>
                     <IconButton
+                      ref={navToggleRef}
                       aria-label="find unanswered"
+                      aria-expanded={showQuestionNav}
                       //size={'small'}
                       color="primary"
                       onClick={toggleQuestionNav}
@@ -423,6 +453,7 @@ export function AuQuiz({
                     }}
                   >
                     <ButtonMinorUi
+                      aria-label="Previous Question"
                       startIcon={null}
                       sxProps={{ marginRight: '4px' }}
                       endIcon={
@@ -440,6 +471,7 @@ export function AuQuiz({
                     ></ButtonMinorUi>
 
                     <ButtonMinorUi
+                      aria-label="Next Question"
                       onClick={handleNextQuestion}
                       disabled={
                         currentQuestion >= content.questions.length - 1
@@ -502,7 +534,7 @@ export function AuQuiz({
                     currentQuestion={currentQuestion}
                     unansweredQuestions={unansweredQuestions}
                     goToQuestion={goToQuestion}
-                    setShowQuestionNav={setShowQuestionNav}
+                    setShowQuestionNav={closeQuestionNav}
                   />
                 )}
                 {showReviewAnswers && showQuestionNav && (
@@ -511,7 +543,7 @@ export function AuQuiz({
                     currentQuestion={currentQuestion}
                     getGrade={getGrade}
                     goToQuestion={goToQuestion}
-                    setShowQuestionNav={setShowQuestionNav}
+                    setShowQuestionNav={closeQuestionNav}
                   />
                 )}
               </>
@@ -519,6 +551,10 @@ export function AuQuiz({
 
             {showScore && (
               <Stack
+                ref={viewRef}
+                role="group"
+                aria-label="Quiz result"
+                tabIndex={-1}
                 direction="column"
                 sx={{ justifyContent: 'center', alignItems: 'center' }}
                 spacing={1}
