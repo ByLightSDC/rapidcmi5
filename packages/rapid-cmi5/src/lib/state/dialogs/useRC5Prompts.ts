@@ -59,6 +59,7 @@ export const useRC5Prompts = () => {
           title: 'Leave Without Saving?',
           message: `${fieldMessage} What you typed there is lost when you leave.`,
           notify,
+          leftFields: fieldMessage,
         },
       }),
     );

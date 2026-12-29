@@ -96,7 +96,6 @@ jest.mock('react-dnd-html5-backend', () => ({}));
 const repo = { repoName: 'training', fileSystemType: fsType.inBrowser };
 const root = '/inBrowser/training/';
 const before = 'Text typed before the rename';
-const during = 'Text typed while the rename runs';
 const after = 'Text typed after the rename';
 
 const createStore = () =>
@@ -125,6 +124,8 @@ function Probe() {
 
 const editor = () => store.getState().courseBuilder;
 const field = () => screen.getByLabelText<HTMLTextAreaElement>('slide');
+/** Whether the page takes no input here. */
+const isLocked = (element: HTMLElement) => element.closest('[inert]') !== null;
 const saved = (course: string) =>
   disk.readFileSync(root + course + '/intro/slide-1.md', 'utf8');
 const type = (text: string) => {
@@ -287,53 +288,44 @@ it('keeps text typed after a held rename has finished', async () => {
   expect(saved('renamed')).toBe(after);
 });
 
-describe('typing in the open slide while the rename runs', () => {
-  let shown: string;
-  let dirty: number;
+describe('while the rename runs', () => {
+  let finish: () => Promise<void>;
   beforeEach(async () => {
-    const finish = await renameHeld();
-    jest.useFakeTimers({
-      doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'],
-    });
-    type(during);
-    // The unsaved mark follows one second after the last keystroke.
-    act(() => {
-      jest.advanceTimersByTime(1500);
-    });
-    jest.useRealTimers();
-    expect(editor().dirtyDisplay).toBeGreaterThan(0);
+    expect(isLocked(field())).toBe(false);
+    if (!screen.queryByText('Slide 2')) {
+      fireEvent.click(screen.getByText('Intro'));
+    }
+    finish = await renameHeld();
+  });
+
+  it('takes no text in the open slide, and takes it again afterwards', async () => {
+    expect(isLocked(field())).toBe(true);
+    expect(field().value).toBe(before);
     await finish();
-    shown = field().value;
-    dirty = editor().dirtyDisplay;
+
+    expect(isLocked(field())).toBe(false);
+    expect(field().value).toBe(before);
+    type(after);
+    await saveFiles();
+    expect(saved('renamed')).toBe(after);
   });
 
-  // Finishing the rename replaces the text in the open slide with the earlier copy.
-  it.failing('keeps the text in the open slide', () => {
-    expect(shown).toBe(during);
+  it('leaves nothing marked as unsaved, as all text is in the renamed course', async () => {
+    await finish();
+
+    expect(saved('renamed')).toBe(before);
+    expect(editor().dirtyDisplay).toBe(0);
   });
 
-  // Finishing the rename leaves the author with nothing marked as unsaved.
-  it.failing('keeps the text marked as unsaved', () => {
-    expect(dirty).toBeGreaterThan(0);
-  });
-});
+  it('opens no other slide, and keeps the text of a slide that is left afterwards', async () => {
+    expect(isLocked(screen.getByText('Slide 2'))).toBe(true);
+    await finish();
 
-describe('typing and opening another slide while the rename runs', () => {
-  let shown: string;
-  beforeEach(async () => {
-    const finish = await renameHeld();
-    type(during);
+    expect(isLocked(screen.getByText('Slide 2'))).toBe(false);
+    type(after);
     await openSlide('Slide 2');
     expect(field().value).toBe('Saved text of Slide 2');
-    const stored = editor().courseData.blocks[0].aus[0].slides[0];
-    expect(stored.content).toBe(during);
-    await finish();
     await openSlide('Slide 1');
-    shown = field().value;
-  });
-
-  // Finishing the rename puts the earlier copy back into the slide the author left.
-  it.failing('keeps the text of the slide that was left', () => {
-    expect(shown).toBe(during);
+    expect(field().value).toBe(after);
   });
 });

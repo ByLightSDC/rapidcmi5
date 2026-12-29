@@ -171,7 +171,8 @@ async function renameSections(page: Page) {
   }
 }
 
-// Typing outside the blocks gives Save something to write even when a nested change is lost.
+// Typing outside the blocks gives Save something to write even when a nested
+// change is not in the slide.
 async function typeAfterAndSave(page: Page) {
   await editor(page).getByText('After', { exact: true }).click();
   await page.keyboard.press('End');

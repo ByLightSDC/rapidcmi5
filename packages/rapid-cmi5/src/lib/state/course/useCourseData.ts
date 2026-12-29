@@ -8,6 +8,7 @@ import {
   currentBlock,
   currentSlideNum,
   handleCacheChange,
+  isCourseLoading,
   isLessonMounted,
   reorderLesson,
   reorderSlide,
@@ -21,14 +22,20 @@ import {
   updateScenario,
 } from '../store/courseBuilderReducer';
 import { useContext, useEffect } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector, useStore } from 'react-redux';
 import { GitContext } from '../session/GitContext';
 import { RC5Context } from './RC5Context';
 import { Operation, ScenarioContent } from '@rapid-cmi5/cmi5-build-common';
 import { CreateLessonType } from '../dialogs/CourseBuilderApiTypes';
 
 import { currentRepoAccessObjectSel } from '../store/repoManagerReducer';
-import { runExclusiveSave } from '../../services/course/exclusiveSave';
+import type { RootState } from '../store/store';
+import { AuthorError } from '../../services/course/authorError';
+import {
+  assertNoExclusiveWork,
+  runExclusiveSave,
+} from '../../services/course/exclusiveSave';
+import { courseLoadingMessage } from '../../services/course/messages';
 import { createLesson } from '../../services/course/useCourseOperationsUtils';
 import { getFsInstance } from '../../services/storage/gitFsInstance';
 import { runProjectWork } from '../../services/storage/projectWork';
@@ -39,6 +46,7 @@ import { runProjectWork } from '../../services/storage/projectWork';
  */
 export const useCourseData = (shouldUseEffects?: boolean) => {
   const dispatch = useDispatch();
+  const store = useStore<RootState>();
   const courseData = useSelector(courseDataCache);
   const currentAuIndex = useSelector(currentAu);
   const currentBlockIndex = useSelector(currentBlock);
@@ -76,6 +84,11 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
   const handleCreateLesson = async (req: CreateLessonType) => {
     // TODO lesson name must be unique
     if (!repoAccessObject) return;
+    assertNoExclusiveWork();
+    // The read would replace the course data that names the new lesson.
+    if (isCourseLoading(store.getState())) {
+      throw new AuthorError(courseLoadingMessage);
+    }
     const fsInstance = getFsInstance();
 
     // A save that is running can move another lesson to the folder that is chosen

@@ -859,19 +859,22 @@ describe('Saving again after a failed save', () => {
   });
 
   it('only lets another course be opened when nothing is unfinished', async () => {
-    const check = () => renderCourseOperations().assertCourseCanBeReplaced();
+    const open = jest.fn(async () => undefined);
+    const replace = () => renderCourseOperations().replaceCourse(open);
     changeLesson({ auName: 'Renamed' });
     const { reached, fail } = pauseOn('writeFile', metaPath);
     const saving = save();
     await reached;
-    expect(check).toThrow('already being saved');
+    await expect(replace()).rejects.toThrow('already being saved');
 
     fail();
     await expect(saving).rejects.toThrow('Storage failed');
-    expect(check).toThrow('stopped part way');
+    await expect(replace()).rejects.toThrow('stopped part way');
+    expect(open).not.toHaveBeenCalled();
 
     await save();
-    expect(check).not.toThrow();
+    await replace();
+    expect(open).toHaveBeenCalledTimes(1);
   });
 
   it('treats a slide that was half written as changed', async () => {
@@ -882,9 +885,9 @@ describe('Saving again after a failed save', () => {
     });
 
     await expect(save()).rejects.toThrow('Storage failed');
-    expect(() => renderCourseOperations().assertCourseCanBeReplaced()).toThrow(
-      'stopped part way',
-    );
+    await expect(
+      renderCourseOperations().replaceCourse(async () => undefined),
+    ).rejects.toThrow('stopped part way');
 
     await save();
     expectDiskMatchesEditor();

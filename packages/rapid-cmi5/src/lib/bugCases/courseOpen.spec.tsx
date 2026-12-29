@@ -27,6 +27,7 @@ import { GitContext, GitContextProvider } from '../state/session/GitContext';
 import { createNewFsInstance } from '../services/storage/gitFsInstance';
 import { GitOperations } from '../services/git/gitOperations';
 import { createNewCourseInFs } from '../services/course/useCourseOperationsUtils';
+import { courseLoadingMessage } from '../services/course/messages';
 import { SaveCourseForm } from '../design-tools/course-builder/modals/courses/SaveCourseForm';
 import { RC5Context, RC5ContextProvider } from '../state/course/RC5Context';
 import { useCourseData } from '../state/course/useCourseData';
@@ -184,7 +185,9 @@ describe('opening two courses', () => {
     try {
       await act(() => git.handleLoadCourse('gamma'));
       await ready('gamma');
-      edit();
+      // The first read can still replace what is typed now.
+      if (order === 'in order') edit();
+      else expect(edit).toThrow(courseLoadingMessage);
     } finally {
       if (order === 'reversed') await first.resume(loading);
     }
@@ -198,43 +201,58 @@ describe('opening two courses', () => {
 
   describe('when the first selection finishes last', () => {
     let selected: string | undefined;
-    let content: ReturnType<typeof text>;
     beforeEach(async () => {
       await choose('reversed');
       selected = git.currentCourse?.basePath;
-      content = text();
     });
 
     it('keeps the last course selected', () => {
       expect(selected).toBe('gamma');
     });
 
-    it('keeps the latest slide text', () => {
-      expect(content).toBe(draft);
+    it('keeps the latest slide text, and takes text again', () => {
+      expect(text()).toBe('Welcome to gamma');
+      edit();
     });
   });
 
-  it.each([
-    ['opens', 'another course was chosen', 'gamma'],
-    ['fails', 'another course was chosen', 'gamma'],
-    ['opens', 'a new course was created', 'delta'],
-    ['fails', 'a new course was created', 'delta'],
-  ])('ignores a course that %s after %s', async (outcome, _choice, name) => {
+  it.each(['opens', 'fails'])(
+    'ignores a course that %s after another course was chosen',
+    async (outcome) => {
+      mount();
+      await ready('alpha');
+      const slow = pauseSlide('beta', 1);
+      const loading = git.handleLoadCourse('beta');
+      await act(() => slow.paused);
+      await act(() => git.handleLoadCourse('gamma'));
+      expect(edit).toThrow(courseLoadingMessage);
+      const { runningReads, ...before } = editor();
+      expect(runningReads).toBe(1);
+      // The course that was asked for first cannot be read any more.
+      if (outcome === 'fails') disk.rmSync(root + 'beta', { recursive: true });
+      await slow.resume(loading);
+      expect(git.currentCourse?.basePath).toBe('gamma');
+      expect(editor()).toEqual({ ...before, runningReads: 0 });
+      edit();
+    },
+  );
+
+  it('creates no course while another one opens, and creates it afterwards', async () => {
     mount();
     await ready('alpha');
     const slow = pauseSlide('beta', 1);
     const loading = git.handleLoadCourse('beta');
     await act(() => slow.paused);
     await act(() =>
-      name === 'delta' ? createDelta() : git.handleLoadCourse(name),
+      expect(createDelta()).rejects.toThrow(courseLoadingMessage),
     );
-    edit();
-    const before = editor();
-    // The course that was asked for first cannot be read any more.
-    if (outcome === 'fails') disk.rmSync(root + 'beta', { recursive: true });
+    expect(disk.existsSync(root + 'delta')).toBe(false);
     await slow.resume(loading);
-    expect(git.currentCourse?.basePath).toBe(name);
-    expect(editor()).toEqual(before);
+    await ready('beta');
+
+    await act(() => createDelta());
+    expect(git.currentCourse?.basePath).toBe('delta');
+    edit();
   });
 });
 

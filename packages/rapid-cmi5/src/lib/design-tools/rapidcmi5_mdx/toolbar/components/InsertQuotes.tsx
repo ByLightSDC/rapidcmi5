@@ -28,6 +28,7 @@ import quoteAuthorPlaceholder from './assets/quoteAuthorPlaceholder.png';
 import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
 import { useLessonAssets } from '../../../../state/course/LessonAssetsContext';
 import { AuthorError } from '../../../../services/course/authorError';
+import { runUpload } from '../../../../services/course/exclusiveSave';
 
 const PLACEHOLDER_AVATAR_FILENAME = 'quoteAuthorPlaceholder.png';
 
@@ -99,23 +100,25 @@ export const useInsertQuotes = () => {
         avatar || (await getAsset('image', PLACEHOLDER_AVATAR_FILENAME));
       // Upload the default avatar if none was supplied.
       if (!finalAvatar) {
-        const res = await fetch(quoteAuthorPlaceholder);
-        // The body of a failed answer is an error page and not the picture.
-        if (!res.ok) {
-          throw new Error(`The avatar download failed with ${res.status}`);
-        }
-        // A server can also answer a missing file with a page and status 200.
-        // The desktop app reads the picture from a file: address, which
-        // Electron answers with the type image/png.
-        const contentType = res.headers.get('content-type') ?? '';
-        if (!/^image\/[\w.+-]+/i.test(contentType)) {
-          throw new Error('The avatar download is not a picture');
-        }
-        finalAvatar = await uploadAsset(
-          'image',
-          PLACEHOLDER_AVATAR_FILENAME,
-          new Uint8Array(await res.arrayBuffer()),
-        );
+        finalAvatar = await runUpload(async () => {
+          const res = await fetch(quoteAuthorPlaceholder);
+          // The body of a failed answer is an error page and not the picture.
+          if (!res.ok) {
+            throw new Error(`The avatar download failed with ${res.status}`);
+          }
+          // A server can also answer a missing file with a page and status 200.
+          // The desktop app reads the picture from a file: address, which
+          // Electron answers with the type image/png.
+          const contentType = res.headers.get('content-type') ?? '';
+          if (!/^image\/[\w.+-]+/i.test(contentType)) {
+            throw new Error('The avatar download is not a picture');
+          }
+          return uploadAsset(
+            'image',
+            PLACEHOLDER_AVATAR_FILENAME,
+            new Uint8Array(await res.arrayBuffer()),
+          );
+        });
       }
       insertAtSelection(preset.id, finalAvatar);
       setIsConfiguring(false);

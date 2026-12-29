@@ -109,6 +109,9 @@ async function createAfterRename(
   if (!stall) {
     await gate.resume();
     await expect(courseDirectory(page)).toHaveValue('renamed');
+    // The rename ends with a read of the course, and the editor is locked until
+    // then. A new course is refused during that read.
+    await expect(page.locator('[inert]')).toHaveCount(0);
   }
   await page.clock.fastForward('02:00');
   if (stall)

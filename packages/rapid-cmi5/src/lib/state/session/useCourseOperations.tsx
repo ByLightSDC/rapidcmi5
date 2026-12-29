@@ -37,6 +37,9 @@ import {
   setMatchedSlides,
   recordSaveProgress,
   hasUnfinishedSave,
+  startCourseRead,
+  endCourseRead,
+  isCourseLoading,
   CourseSource,
 } from '../store/courseBuilderReducer';
 
@@ -64,6 +67,7 @@ import {
 } from './constants';
 import {
   courseConflictsMessage,
+  courseLoadingMessage,
   courseUncheckedMessage,
   courseNameInUseMessage,
   courseRemovedMessage,
@@ -75,6 +79,8 @@ import {
   slideGoneMessage,
   slideUnreadableMessage,
   unsafeToSaveMessages,
+  unsavedFieldBlocksMessage,
+  unsavedTextMessage,
   viewedCourseIncompleteMessage,
   viewedCourseUnchangedMessage,
 } from '../../services/course/messages';
@@ -84,7 +90,11 @@ import {
   GitFS,
   statIfExists,
 } from '../../services/storage/fileSystem';
-import { hasUnsavedSlides } from '../../services/storage/unsavedText';
+import {
+  hasUnsavedEdits,
+  hasUnsavedFields,
+  hasUnsavedSlides,
+} from '../../services/storage/unsavedText';
 import { warningModalId } from '../dialogs/constants';
 import { defaultCourseData, setModal, useToaster } from '@rapid-cmi5/ui';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
@@ -110,6 +120,7 @@ import {
   assertNoExclusiveWork,
   runCourseDeletion,
   runExclusiveSave,
+  waitForUploads,
 } from '../../services/course/exclusiveSave';
 import {
   CourseRenameError,
@@ -323,6 +334,29 @@ export const useCourseOperations = (
     }
   };
 
+  /** Fails when a field of the slide has a change that the slide lacks. */
+  const assertFieldsAreSaved = () => {
+    if (hasUnsavedFields()) throw new AuthorError(unsavedFieldBlocksMessage);
+  };
+
+  /**
+   * Fails when another course would replace text that is only in the editor.
+   * @param canLeaveFields Whether the author agreed to lose the text that the
+   * fields of the slide hold now.
+   */
+  const assertTextCanBeReplaced = (canLeaveFields = () => false) => {
+    assertCourseCanBeReplaced();
+    if (!canLeaveFields()) assertFieldsAreSaved();
+    if (hasUnsavedEdits()) throw new AuthorError(unsavedTextMessage);
+  };
+
+  /** Fails while a read is running that can replace the text in the editor. */
+  const assertNoCourseRead = () => {
+    if (isCourseLoading(store.getState())) {
+      throw new AuthorError(courseLoadingMessage);
+    }
+  };
+
   /**
    * Tells why a slide of a course that was just read cannot be shown. The read
    * shows a lost file as an empty slide or as a file with a similar path, so its
@@ -370,23 +404,68 @@ export const useCourseOperations = (
       store.getState().repoManager.repoAccessObject === project;
   }, [store]);
 
+  /** Runs work during which nothing can be typed in the course. */
+  const lockEditor = useCallback(
+    async <T,>(work: () => Promise<T>): Promise<T> => {
+      dispatch(startCourseRead());
+      try {
+        return await work();
+      } finally {
+        dispatch(endCourseRead());
+      }
+    },
+    [dispatch],
+  );
+
   /**
-   * Opens a course from disk, and tells what the read of it found.
-   * @param isWanted Is asked after each read. If it returns false, the author
-   * did something else in the meantime, and nothing changes. Without it, the
-   * course is a new choice, which a later choice replaces.
-   * @param isAlwaysInEditor Puts the course in the editor in every view. The
-   * project puts the selected course there itself outside of the designer.
+   * Runs work that reads a course into the editor. Nothing can be typed until
+   * it has ended, because the read would replace that text. An upload that is
+   * running ends first, because its picture would be missing in the slide.
+   */
+  const runCourseRead = useCallback(
+    <T,>(work: () => Promise<T>): Promise<T> =>
+      lockEditor(async () => {
+        await waitForUploads();
+        return work();
+      }),
+    [lockEditor],
+  );
+
+  /**
+   * Shows the course that was just opened in a new editor when the author left
+   * text in a field of the old one. That text would still count as unsaved.
+   */
+  const dropLeftFields = () => {
+    if (hasUnsavedFields()) dispatch(raiseCourseRevision());
+  };
+
+  /** Runs work that opens another course, unless the editor has unsaved text. */
+  const replaceCourse = async <T,>(
+    work: () => Promise<T>,
+    canLeaveFields?: () => boolean,
+  ): Promise<T> => {
+    assertTextCanBeReplaced(canLeaveFields);
+    return runCourseRead(async () => {
+      // An upload can have put a picture in the slide.
+      assertTextCanBeReplaced(canLeaveFields);
+      const result = await work();
+      dropLeftFields();
+      return result;
+    });
+  };
+
+  /**
+   * Reads a course and shows it, as part of a read that is already running.
    * @param slide Is shown in the designer, which stays away until the course is
    * there. The course is only opened when it still has the slide as it was shown.
    * @param isDiscard Whether the author agreed to drop the edits there are now.
    * An edit that comes during the read is newer, so the course then stays open.
    */
-  const loadCourse = useCallback(
+  const readIntoEditor = useCallback(
     async (
       coursePath: string,
       r: RepoAccessObject,
-      isWanted: () => boolean = chooseCourse(),
+      isWanted: () => boolean,
       isAlwaysInEditor = false,
       slide?: SlidePlace,
       isDiscard = false,
@@ -482,15 +561,28 @@ export const useCourseOperations = (
         throw Error(String(error));
       }
     },
-    [
-      chooseCourse,
-      dispatch,
-      fsInstance,
-      readCourse,
-      readUnchanged,
-      store,
-      whyNoSlide,
-    ],
+    [dispatch, fsInstance, readCourse, readUnchanged, store, whyNoSlide],
+  );
+
+  /**
+   * Opens a course from disk, and tells what the read of it found.
+   * @param isWanted Is asked after each read. If it returns false, the author
+   * did something else in the meantime, and nothing changes. Without it, the
+   * course is a new choice, which a later choice replaces.
+   * @param isAlwaysInEditor Puts the course in the editor in every view. The
+   * project puts the selected course there itself outside of the designer.
+   */
+  const loadCourse = useCallback(
+    (
+      coursePath: string,
+      r: RepoAccessObject,
+      isWanted: () => boolean = chooseCourse(),
+      isAlwaysInEditor = false,
+    ) =>
+      runCourseRead(() =>
+        readIntoEditor(coursePath, r, isWanted, isAlwaysInEditor),
+      ),
+    [chooseCourse, readIntoEditor, runCourseRead],
   );
 
   /**
@@ -511,9 +603,11 @@ export const useCourseOperations = (
 
   /**
    * Opens the course that the author chose, or fails with the reason why it
-   * stays closed. The open course stays when the author changed it since then.
+   * stays closed. The open course stays when it was changed since then.
    * @param slide Is shown in the designer once the course is open.
    * @param isSlideWanted Whether the author still waits for the slide.
+   * @param canLeaveFields Whether the author agreed to lose the text that the
+   * fields of the slide hold now.
    * @returns What the author has to know, or null.
    */
   const openChosenCourse = async (
@@ -521,25 +615,25 @@ export const useCourseOperations = (
     r: RepoAccessObject,
     slide?: SlidePlace,
     isSlideWanted = () => true,
+    canLeaveFields = () => false,
   ): Promise<string | null> => {
-    assertCourseCanBeReplaced();
+    assertTextCanBeReplaced(canLeaveFields);
     const isNewestChoice = chooseCourse();
-    // This also marks an edit of which the mark would follow a moment later. Text
-    // in an open field of a block has no mark until the author leaves the field.
-    const countEdits = () =>
-      hasUnsavedSlides()
-        ? Math.max(store.getState().courseBuilder.dirtyDisplay, 1)
-        : 0;
-    const editsBefore = countEdits();
-    const isWanted = () => {
-      // The load itself says why an edit keeps the slide away.
-      if (slide) return isNewestChoice() && isSlideWanted();
-      const edits = countEdits();
-      return isNewestChoice() && (edits === 0 || edits === editsBefore);
-    };
-    // The course goes to the editor in every view. Otherwise the author could go
-    // back to the old one and type there while the project reads this one again.
-    const course = await loadCourse(basePath, r, isWanted, true, slide);
+    // Nothing can be typed during the read, but an upload can end before it and
+    // put a picture in the slide.
+    const hasNewText = () =>
+      hasUnsavedEdits() || (hasUnsavedFields() && !canLeaveFields());
+    const isWanted = () =>
+      isNewestChoice() && (slide ? isSlideWanted() : !hasNewText());
+    const course = await runCourseRead(async () => {
+      assertCourseCanBeReplaced();
+      if (slide && hasNewText()) throw new AuthorError(editsBeforeSlideMessage);
+      // The course goes to the editor in every view. Otherwise the author could
+      // go back to the old one while the project reads this one again.
+      const read = await readIntoEditor(basePath, r, isWanted, true, slide);
+      if (read.status === 'read') dropLeftFields();
+      return read;
+    });
     if (course.status === 'read') return null;
     if (course.status === 'unwanted') {
       return !slide && isNewestChoice()
@@ -580,36 +674,40 @@ export const useCourseOperations = (
     const { selectedCourse } = store.getState().repoManager.fileState;
     if (!selectedCourse) throw new AuthorError(noCourseToSaveMessage);
     const { basePath } = selectedCourse;
-    const { courseData: discarded } = store.getState().courseBuilder;
-    const assertNoNewEdit = () => {
-      const { courseData } = store.getState().courseBuilder;
-      if (!hasNoNewEdit(discarded, courseData)) {
+    const isWanted = chooseCourse();
+    return runCourseRead(async () => {
+      const { courseData: discarded } = store.getState().courseBuilder;
+      const assertNoNewEdit = () => {
+        const { courseData } = store.getState().courseBuilder;
+        if (!hasNoNewEdit(discarded, courseData)) {
+          throw new AuthorError(editsBeforeDiscardMessage);
+        }
+      };
+      // The edits have to leave the editor in every view, or a later save would
+      // still write them.
+      const { status } = await readIntoEditor(
+        basePath,
+        r,
+        isWanted,
+        true,
+        undefined,
+        true,
+      ).catch((error: unknown) => {
+        debugLogError(`Could not read ${basePath}: ${error}`);
+        return { status: 'unreadable' };
+      });
+      if (status === 'read' || status === 'unwanted') return null;
+      if (status === 'refused')
         throw new AuthorError(editsBeforeDiscardMessage);
-      }
-    };
-    // The edits have to leave the editor in every view, or a later save would
-    // still write them.
-    const { status } = await loadCourse(
-      basePath,
-      r,
-      undefined,
-      true,
-      undefined,
-      true,
-    ).catch((error: unknown) => {
-      debugLogError(`Could not read ${basePath}: ${error}`);
-      return { status: 'unreadable' };
+      if (canClose) return await rereadOpenCourse(r, assertNoNewEdit);
+      throw new SavedCourseHiddenError(
+        status === 'conflicts'
+          ? discardConflictsMessage
+          : status === 'unchecked'
+            ? discardUncheckedMessage
+            : discardNotReadMessage,
+      );
     });
-    if (status === 'read' || status === 'unwanted') return null;
-    if (status === 'refused') throw new AuthorError(editsBeforeDiscardMessage);
-    if (canClose) return await rereadOpenCourse(r, assertNoNewEdit);
-    throw new SavedCourseHiddenError(
-      status === 'conflicts'
-        ? discardConflictsMessage
-        : status === 'unchecked'
-          ? discardUncheckedMessage
-          : discardNotReadMessage,
-    );
   };
 
   /** Fails when the files hold something that a save of the course would lose. */
@@ -627,7 +725,7 @@ export const useCourseOperations = (
     return !!selectedCourse && selectedCourse === openedCourse.current;
   }, [store]);
 
-  const renameCourse = (r: RepoAccessObject, newCourseName: string) =>
+  const renameFiles = (r: RepoAccessObject, newCourseName: string) =>
     runExclusiveSave(async () => {
       if (!currentCourse?.basePath) throw Error('No course selected');
       const cleanedCourseName = slugifyPath(newCourseName);
@@ -699,6 +797,46 @@ export const useCourseOperations = (
       dispatch(renameCurrentCourse(newCourseName));
     });
 
+  /**
+   * Renames the open course and reads it again.
+   * @param storeSlide Stores the text of the open slide, and returns false when
+   * that is not possible.
+   */
+  const renameCourse = async (
+    r: RepoAccessObject,
+    newCourseName: string,
+    storeSlide: () => boolean = () => true,
+  ) => {
+    assertNoExclusiveWork();
+    assertNoCourseRead();
+    await runCourseRead(async () => {
+      if (!storeSlide()) throw new AuthorError(unsavedTextMessage);
+      // The read at the end would drop it, such as a file that a form lists.
+      assertFieldsAreSaved();
+      const selected = () =>
+        store.getState().repoManager.fileState.selectedCourse;
+      const before = selected();
+      try {
+        await renameFiles(r, newCourseName);
+      } finally {
+        // The project reads a selected course that is not in the editor yet. This
+        // one is read here, so that nothing can be typed between the two. It can
+        // also have moved when the rename fails, because old files were left.
+        const renamed = selected();
+        if (renamed && renamed !== before) {
+          openedCourse.current = renamed;
+          await showSelectedCourse(
+            r,
+            renamed.basePath,
+            () => selected() === renamed,
+          ).catch((error: unknown) =>
+            debugLogError(`Could not read the renamed course: ${error}`),
+          );
+        }
+      }
+    });
+  };
+
   const handleAutoSelectCourse = async (r: RepoAccessObject) => {
     const firstCourse = await getFirstCoursePath(r);
     if (!firstCourse) {
@@ -738,8 +876,16 @@ export const useCourseOperations = (
     });
   };
 
-  const createCourse = async (req: CreateCourseType) => {
+  const createCourse = async (
+    req: CreateCourseType,
+    canLeaveFields?: () => boolean,
+  ) => {
     assertCourseCanBeReplaced();
+    assertNoCourseRead();
+    return replaceCourse(() => createAndOpenCourse(req), canLeaveFields);
+  };
+
+  const createAndOpenCourse = async (req: CreateCourseType) => {
     const r = getRepoAccess(repoAccessObject);
 
     const { courseName, courseDescription, firstAuName, courseId, zipFile } =
@@ -804,10 +950,13 @@ export const useCourseOperations = (
   ) => {
     for (const { basePath } of courses) {
       if (!isDeletedCourseOpen()) return;
-      // Opening a course also drops the pending work of the deleted one.
-      await loadCourse(basePath, r, isDeletedCourseOpen, true).catch(
-        (error: unknown) =>
-          debugLogError(`Could not open ${basePath}: ${error}`),
+      // Opening a course also drops the pending work of the deleted one. This
+      // does not wait for uploads, because a file save counts as one and can
+      // be what opens the course.
+      await lockEditor(() =>
+        readIntoEditor(basePath, r, isDeletedCourseOpen, true),
+      ).catch((error: unknown) =>
+        debugLogError(`Could not open ${basePath}: ${error}`),
       );
     }
     if (!isDeletedCourseOpen()) return;
@@ -927,10 +1076,13 @@ export const useCourseOperations = (
         'Copy your file text, then choose Discard when returning to the Visual Designer. Save or discard your slide changes before pasting the text back into Project Files.',
       );
     }
-    return runExclusiveSave(async () => {
-      await write();
-      return rereadOpenCourse(r);
-    });
+    // The author can go back to the designer before the new file is shown there.
+    return lockEditor(() =>
+      runExclusiveSave(async () => {
+        await write();
+        return rereadOpenCourse(r);
+      }),
+    );
   };
 
   /**
@@ -991,6 +1143,8 @@ export const useCourseOperations = (
             ({ basePath }) => basePath !== courseName,
           );
         dispatch(setCourseList(survivors));
+        // A picture that is still being uploaded belongs to the deleted course.
+        if (isDeletedCourseOpen()) await waitForUploads();
         await openSurvivingCourse(r, survivors, isDeletedCourseOpen);
       }
 
@@ -1119,6 +1273,8 @@ export const useCourseOperations = (
 
   return {
     assertCourseCanBeReplaced,
+    assertNoCourseRead,
+    replaceCourse,
     updateFile,
     loadCourse,
     openChosenCourse,

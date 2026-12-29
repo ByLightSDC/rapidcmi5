@@ -146,6 +146,8 @@ function Probe() {
 
 const editor = () => store.getState().courseBuilder;
 const field = () => screen.getByLabelText<HTMLTextAreaElement>('slide');
+/** Whether the page takes no input here. */
+const isLocked = (element: HTMLElement) => element.closest('[inert]') !== null;
 const saved = (course: string) => disk.readFileSync(slide(course), 'utf8');
 const type = (text: string) => {
   fireEvent.keyDown(field());
@@ -334,7 +336,7 @@ async function rename() {
     waitFor(() =>
       expect(
         store.getState().repoManager.fileState.selectedCourse?.basePath,
-      ).toBe('renamed'),
+      ).not.toBe('alpha'),
     ),
   );
 }
@@ -406,35 +408,26 @@ describe('choosing another course while a rename moves the folder', () => {
     });
   });
 
-  describe('with a newer edit saved from the warning', () => {
-    const newer = 'Text typed while the rename runs';
-    beforeEach(async () => {
-      jest.useFakeTimers({
-        doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'],
-      });
-      type(newer);
-      // The unsaved mark follows one second after the last keystroke.
-      act(() => {
-        jest.advanceTimersByTime(1500);
-      });
-      jest.useRealTimers();
-      expect(editor().dirtyDisplay).toBeGreaterThan(0);
-      await chooseBeta();
-      expect(await screen.findByText('Save Changes First?')).toBeTruthy();
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-      });
-      expect(await screen.findByText(saveRunningMessage)).toBeTruthy();
-      expect(editor().courseSource?.basePath).toBe('alpha');
-      expect(field().value).toBe(newer);
-      await move.release();
-      await renamed();
-    });
+  it('takes no text until the rename has ended, and then saves newer text from the warning', async () => {
+    const newer = 'Text typed after the rename';
+    expect(isLocked(field())).toBe(true);
+    await chooseBeta();
+    expect(await screen.findByText(saveRunningMessage)).toBeTruthy();
+    await move.release();
+    await renamed();
+    expect(isLocked(field())).toBe(false);
+    expect(field().value).toBe('Saved text of alpha');
 
-    // Finishing the rename replaces the text the author could not save with the earlier copy.
-    it.failing('keeps the newer text in the open slide', () => {
-      expect(field().value).toBe(newer);
+    type(newer);
+    await chooseBeta();
+    expect(await screen.findByText('Save Changes First?')).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     });
+    await waitFor(() => expect(editor().courseSource?.basePath).toBe('beta'));
+    expect(field().value).toBe('Saved text of beta');
+    expect(saved('renamed')).toBe(newer);
+    expect(saved('beta')).toBe('Saved text of beta');
   });
 });
 

@@ -3,6 +3,7 @@ import { useEffect, useMemo } from 'react';
 import { AssetType, useLessonAssets } from './LessonAssetsContext';
 import { debugLogError, useToaster } from '@rapid-cmi5/ui';
 import { AuthorError } from '../../services/course/authorError';
+import { runUpload } from '../../services/course/exclusiveSave';
 import { runStorageWork } from '../../services/storage/writerLock';
 
 export type AssetUploadHandler = (file: File) => Promise<string>;
@@ -57,8 +58,10 @@ export const useAssetUploadHandlers = (): Record<
       async (file) => {
         try {
           // A handover must not come between reading the file and storing it.
-          const path = await runStorageWork(async () =>
-            uploadAsset(type, file.name, await readFileAsBytes(file)),
+          const path = await runStorageWork(() =>
+            runUpload(async () =>
+              uploadAsset(type, file.name, await readFileAsBytes(file)),
+            ),
           );
           if (!path) throw new Error('No saved path');
           return path;

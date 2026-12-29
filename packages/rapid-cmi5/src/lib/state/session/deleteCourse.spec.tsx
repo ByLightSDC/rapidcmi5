@@ -22,7 +22,10 @@ import { RC5Context, RC5ContextProvider } from '../course/RC5Context';
 import { useCourseData } from '../course/useCourseData';
 import { CreateCourseType } from '../dialogs/CourseBuilderApiTypes';
 import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
-import { runExclusiveSave } from '../../services/course/exclusiveSave';
+import {
+  runExclusiveSave,
+  runUpload,
+} from '../../services/course/exclusiveSave';
 import { createNewFsInstance } from '../../services/storage/gitFsInstance';
 import { GitFS } from '../../services/storage/fileSystem';
 import { GitOperations } from '../../services/git/gitOperations';
@@ -248,6 +251,25 @@ it('deletes the rest of a course when the first attempt failed halfway', async (
   expect(volume.existsSync(`${disk}alpha`)).toBe(false);
   expect(selected()).toBe('beta');
   expect(text()).toBe('text of beta');
+});
+
+it('opens the next course after a running upload has reached the slide', async () => {
+  const picture = createGate();
+  const upload = runUpload(() => picture.passed).then(() =>
+    edit('text of alpha with a picture'),
+  );
+  const removal = startRemoval('alpha');
+  await waitFor(() => expect(courses()).toEqual(['beta', 'gamma']));
+  // The next course would be open by the end of this wait.
+  await run(() => new Promise((resolve) => setTimeout(resolve, 200)));
+  const selectedDuringUpload = selected();
+  picture.open();
+  await run(() => Promise.all([upload, removal]));
+
+  expect(selectedDuringUpload).toBe('alpha');
+  expect(selected()).toBe('beta');
+  expect(text()).toBe('text of beta');
+  expect(editor().dirtyDisplay).toBe(0);
 });
 
 it('refuses to delete the only course', async () => {

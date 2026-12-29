@@ -654,6 +654,24 @@ describe('saving a file in Project Files', () => {
     expect(shownTexts()[1]).toBe('recovered text');
   });
 
+  it('opens the next course when the files of the open one are gone', async () => {
+    await fs.deleteFile(repo, 'voyage/RC5.yaml');
+    let isDone = false;
+    const saving = project.handleUpdateFile(path, 'a new trail').then(() => {
+      isDone = true;
+    });
+    await waitFor(() => expect(isDone).toBe(true));
+    await act(() => saving);
+    expect(file(path)).toBe('a new trail');
+    expect(editor().courseSource?.basePath).toBe('voyages');
+    expect(shownTexts()).toEqual(['text of voyages/other']);
+    expect(editor().runningReads).toBe(0);
+    // The next save is not refused as one that runs beside another save.
+    typeText('typed later');
+    await act(save);
+    expect(file('voyages/other/start.md')).toBe('typed later');
+  });
+
   it('closes an unreadable course beside an unsaved file and keeps the text', async () => {
     const forget = registerUnsavedText({
       isUnsaved: () => true,

@@ -14,6 +14,7 @@ import {
 import Grid from '@mui/material/Grid2';
 import React, { useContext, useMemo, useState } from 'react';
 import { AuthorError } from '../../../services/course/authorError';
+import { CourseReadLock } from '../editors/CourseReadLock';
 import { GitContext } from '../../../state/session/GitContext';
 
 import CourseSelector from '../../course-builder/selectors/CourseSelector';
@@ -476,7 +477,12 @@ export const LessonDrawer = () => {
             </Typography>
           }
         >
-          <LessonTree courseData={courseData} onCreateLesson={onCreateLesson} />
+          <CourseReadLock>
+            <LessonTree
+              courseData={courseData}
+              onCreateLesson={onCreateLesson}
+            />
+          </CourseReadLock>
         </ErrorBoundary>
       ) : (
         <Typography

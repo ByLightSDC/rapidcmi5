@@ -806,6 +806,10 @@ describe('a project of which the git status cannot be read', () => {
 
   it('keeps a created course and says that it is not staged', async () => {
     await run(() => git.openLocalRepo());
+    // No course can be created while the project still reads its own.
+    await waitFor(() =>
+      expect(store.getState().courseBuilder.runningReads).toBe(0),
+    );
     await run(() =>
       git.handleCreateCourse({
         courseName: 'Second',
