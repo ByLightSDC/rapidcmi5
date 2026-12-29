@@ -1,5 +1,6 @@
 import { readFile, readdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
+import { parse } from 'yaml';
 import { test, expect } from './fixtures';
 import {
   selectFirstTreeNodeInDesigner,
@@ -100,6 +101,34 @@ test('native local handles read, write, enumerate, delete and survive Chrome res
   expect(await readdir(join(localFolder.folder, 'native-api'))).toEqual([]);
 });
 
+test('folder permission errors are queued, deduplicated and dismissible', async ({
+  localFolder,
+}) => {
+  const { page } = localFolder;
+  // Simulate native picker failures without changing OS permissions.
+  await page.evaluate(() => {
+    const errors = ['Access denied', 'Access denied', 'Folder unavailable'];
+    Object.defineProperty(window, 'showDirectoryPicker', {
+      configurable: true,
+      value: async () => {
+        throw new DOMException(errors.shift(), 'NotAllowedError');
+      },
+    });
+  });
+  const open = page.getByTestId('open-repo-button');
+  const toast = page.getByRole('alert');
+  await open.click();
+  await expect(toast).toHaveText('Open repository failed: Access denied');
+  await open.click();
+  await open.click();
+  await expect(toast).toHaveText('Open repository failed: Access denied');
+  await toast.getByRole('button', { name: 'Close' }).click();
+  await expect(toast).toHaveText('Open repository failed: Folder unavailable');
+  await page.keyboard.press('Escape');
+  await expect(toast).toHaveCount(0);
+  await expect(open).toBeEnabled();
+});
+
 test('create local project, save a slide, and reopen recent project after Chrome restart', async ({
   localFolder,
 }) => {
@@ -137,11 +166,14 @@ test('create local project, save a slide, and reopen recent project after Chrome
   const source = page.locator('.cm-content').first();
   await expect(source).toBeVisible();
   const marker = 'Saved through Chrome File System Access';
-  await source.fill(`# Local folder regression\n\n${marker}\n`);
+  await source.fill(
+    `# Local folder regression\n\n${marker}\n\nArea is $x^2$.\n`,
+  );
   await page
     .getByRole('button', { name: 'Edit Rich Text', exact: true })
     .click();
   const save = page.getByRole('button', { name: /^Save Files$/i });
+  await expect(page.locator('.katex math annotation')).toHaveText('x^2');
   await expect(save).toBeEnabled();
   await save.click();
   await expect(page.getByRole('dialog')).toBeVisible();
@@ -168,6 +200,16 @@ test('create local project, save a slide, and reopen recent project after Chrome
     )
     .toBe(true);
 
+  const manifest = parse(
+    await readFile(join(repoPath, 'introduction', 'RC5.yaml'), 'utf8'),
+  );
+  expect(manifest.courseId).toMatch(
+    /^https:\/\/e2e\.example\/course\/[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/,
+  );
+  expect(manifest.blocks[0].aus[0].slides[0].filepath).toBe(
+    relative(repoPath, savedPath!).split(sep).join('/'),
+  );
+
   page = await localFolder.restart();
   // Do not inject another handle: this must use the application's saved handle.
   await selectRecentRepo(page, repoName);
@@ -179,6 +221,7 @@ test('create local project, save a slide, and reopen recent project after Chrome
     0,
   );
   expect(await readFile(savedPath!, 'utf8')).toContain(marker);
+  await expect(page.locator('.katex math annotation')).toHaveText('x^2');
 
   // Also exercise explicit folder selection with the same on-disk project.
   await page.getByTestId('repo-selection-button').click();

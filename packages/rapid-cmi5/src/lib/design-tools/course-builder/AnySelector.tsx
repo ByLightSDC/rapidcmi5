@@ -47,7 +47,8 @@ export default function AnySelector({
       }))
     : [];
 
-  const selectedOption = options.find((opt) => opt.value === theValue) ?? undefined;
+  // Keep the autocomplete controlled while the first course is being loaded.
+  const selectedOption = options.find((opt) => opt.value === theValue) ?? null;
 
   return (
     <div style={{ display: 'flex', alignItems: 'center', ...styleProps }}>
@@ -57,7 +58,7 @@ export default function AnySelector({
           options={options}
           value={selectedOption}
           disabled={disabled || hasNoOptions}
-          disableClearable
+          disableClearable={selectedOption !== null}
           getOptionLabel={(opt) => opt.label}
           isOptionEqualToValue={(opt, val) => opt.value === val.value}
           onChange={(_, newVal) => {

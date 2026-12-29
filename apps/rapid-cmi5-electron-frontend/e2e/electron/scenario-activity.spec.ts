@@ -1,11 +1,5 @@
-import {
-  test,
-  expect,
-  _electron as electron,
-  Locator,
-  Page,
-  ElectronApplication,
-} from '@playwright/test';
+import { test, expect } from './fixtures';
+import type { Page, Locator } from '@playwright/test';
 import { createRepo, selectFirstTreeNodeInDesigner } from '../e2e-utils.';
 
 /**
@@ -26,34 +20,6 @@ const REPO_NAME = 'e2e-scenario-repo';
 // MiniForm autosave debounce is 500ms
 const AUTOSAVE_SETTLE_MS = 1000;
 
-let electronApp: ElectronApplication;
-
-test.describe.configure({ mode: 'serial' });
-
-async function getElectronWindow(): Promise<Page> {
-  electronApp = await electron.launch({
-    args: ['./dist/apps/rapid-cmi5-electron/main.js'],
-    env: {
-      ELECTRON_IS_TEST: 'true',
-    },
-  });
-
-  await electronApp.evaluate(async ({ session }) => {
-    await session.defaultSession.clearStorageData();
-  });
-
-  const window = await electronApp.firstWindow();
-  await window.waitForLoadState('domcontentloaded');
-  await expect(window.locator('body')).toBeVisible();
-  return window;
-}
-
-async function closeElectronWindow(): Promise<void> {
-  if (electronApp) {
-    await electronApp.close();
-  }
-}
-
 /** New repo, first slide open in the visual editor, cursor in the slide */
 async function openSlideInEditor(window: Page): Promise<void> {
   await createRepo(window, REPO_NAME, 'main', 'test', 'test@gmai.com');
@@ -70,13 +36,15 @@ async function openSlideInEditor(window: Page): Promise<void> {
 async function getInsertScenarioButton(window: Page): Promise<Locator> {
   const drawer = window.locator('#block-library');
   if (!(await drawer.isVisible())) {
-    await window.getByRole('button', { name: 'Block Library' }).click();
+    await window
+      .getByRole('button', { name: 'Block Library', exact: true })
+      .click();
   }
   await expect(drawer).toBeVisible();
 
   const scenarioButton = drawer.getByTestId('insert-activity-scenario');
   if (!(await scenarioButton.isVisible())) {
-    await drawer.getByText('Activities', { exact: true }).click();
+    await drawer.getByRole('heading', { name: /^Activities/ }).click();
   }
   await expect(scenarioButton).toBeVisible();
   return scenarioButton;
@@ -113,126 +81,118 @@ async function readSlideMarkdown(window: Page): Promise<string> {
 }
 
 test.describe('Scenario activity form', () => {
-  test('Block Library offers a single Scenario entry', async () => {
-    const window = await getElectronWindow();
+  test('Block Library offers a single Scenario entry', async ({
+    page: window,
+  }) => {
+    await openSlideInEditor(window);
+    const scenarioButton = await getInsertScenarioButton(window);
 
-    try {
-      await openSlideInEditor(window);
-      const scenarioButton = await getInsertScenarioButton(window);
-
-      await expect(scenarioButton).toBeEnabled();
-      // Team Exercise is now a deployment type inside the Scenario form
-      await expect(
-        window
-          .locator('#block-library')
-          .getByTestId('insert-activity-consoles'),
-      ).toHaveCount(0);
-    } finally {
-      await closeElectronWindow();
-    }
+    await expect(scenarioButton).toBeEnabled();
+    // Team Exercise is now a deployment type inside the Scenario form
+    await expect(
+      window.locator('#block-library').getByTestId('insert-activity-consoles'),
+    ).toHaveCount(0);
   });
 
-  test('New scenario starts on the type chooser and saves each type', async () => {
-    const window = await getElectronWindow();
+  test('New scenario starts on the type chooser and saves each type', async ({
+    page: window,
+  }) => {
+    await openSlideInEditor(window);
+    await (await getInsertScenarioButton(window)).click();
+    await window.getByRole('button', { name: 'Close Block Library' }).click();
 
-    try {
-      await openSlideInEditor(window);
-      await (await getInsertScenarioButton(window)).click();
-
-      // 1. Three panels, nothing selected, no settings section yet
-      for (const type of ['individual', 'class', 'team']) {
-        const card = window.getByTestId(`scenario-type-${type}`);
-        await expect(card).toBeVisible();
-        await expect(card).toHaveAttribute('data-selected', 'false');
-      }
-      await expect(
-        window.getByRole('heading', { name: /Settings$/ }),
-      ).toHaveCount(0);
-
-      // 2. Team Exercise -> :::consoles
-      await selectScenarioType(window, 'team');
-      await expect(
-        window.getByRole('heading', { name: 'Team Exercise Settings' }),
-      ).toBeVisible();
-      let markdown = await readSlideMarkdown(window);
-      expect(markdown).toContain(':::consoles');
-      expect(markdown).not.toContain(':::scenario');
-      expect(markdown).not.toContain('promptClass');
-
-      // round trip: the reloaded form re-derives Team from the markdown
-      await expect(window.getByTestId('scenario-type-team')).toHaveAttribute(
-        'data-selected',
-        'true',
-      );
-
-      // 3. Class Deployment -> :::scenario with promptClass true + Class Id
-      await selectScenarioType(window, 'class');
-      await expect(
-        window.getByRole('heading', { name: 'Class Deployment Settings' }),
-      ).toBeVisible();
-      await expect(
-        getScenarioForm(window).getByLabel(/Class Id/),
-      ).toBeVisible();
-      markdown = await readSlideMarkdown(window);
-      expect(markdown).toContain(':::scenario');
-      expect(markdown).not.toContain(':::consoles');
-      expect(markdown).toMatch(/"promptClass":\s*true/);
-      await expect(window.getByTestId('scenario-type-class')).toHaveAttribute(
-        'data-selected',
-        'true',
-      );
-
-      // 4. Individual Training -> :::scenario with promptClass false
-      await selectScenarioType(window, 'individual');
-      await expect(
-        window.getByRole('heading', { name: 'Individual Training Settings' }),
-      ).toBeVisible();
-      await expect(getScenarioForm(window).getByLabel(/Class Id/)).toHaveCount(
-        0,
-      );
-      markdown = await readSlideMarkdown(window);
-      expect(markdown).toContain(':::scenario');
-      expect(markdown).toMatch(/"promptClass":\s*false/);
-      expect(markdown).not.toContain('defaultClassId');
-      await expect(
-        window.getByTestId('scenario-type-individual'),
-      ).toHaveAttribute('data-selected', 'true');
-    } finally {
-      await closeElectronWindow();
+    // 1. Three panels, nothing selected, no settings section yet
+    for (const type of ['individual', 'class', 'team']) {
+      const card = window.getByTestId(`scenario-type-${type}`);
+      await expect(card).toBeVisible();
+      await expect(card).toHaveAttribute('data-selected', 'false');
     }
+    await expect(
+      window.getByRole('heading', { name: /Settings$/ }),
+    ).toHaveCount(0);
+
+    // 2. Team Exercise -> :::consoles
+    await selectScenarioType(window, 'team');
+    await expect(
+      window.getByRole('heading', { name: 'Team Exercise Settings' }),
+    ).toBeVisible();
+    let markdown = await readSlideMarkdown(window);
+    expect(markdown).toContain(':::consoles');
+    expect(markdown).not.toContain(':::scenario');
+    expect(markdown).not.toContain('promptClass');
+
+    // round trip: the reloaded form re-derives Team from the markdown
+    await expect(window.getByTestId('scenario-type-team')).toHaveAttribute(
+      'data-selected',
+      'true',
+    );
+
+    // 3. Class Deployment -> :::scenario with promptClass true + Class Id
+    await selectScenarioType(window, 'class');
+    await expect(
+      window.getByRole('heading', { name: 'Class Deployment Settings' }),
+    ).toBeVisible();
+    const classId = getScenarioForm(window).getByRole('textbox', {
+      name: 'Class Id',
+    });
+    await classId.fill('E2E-Class');
+    await window.waitForTimeout(AUTOSAVE_SETTLE_MS);
+    markdown = await readSlideMarkdown(window);
+    expect(markdown).toContain(':::scenario');
+    expect(markdown).not.toContain(':::consoles');
+    expect(markdown).toMatch(/"promptClass":\s*true/);
+    expect(markdown).toMatch(/"defaultClassId":\s*"E2E-Class"/);
+    await expect(classId).toHaveValue('E2E-Class');
+    await expect(window.getByTestId('scenario-type-class')).toHaveAttribute(
+      'data-selected',
+      'true',
+    );
+
+    // 4. Individual Training -> :::scenario with promptClass false
+    await selectScenarioType(window, 'individual');
+    await expect(
+      window.getByRole('heading', { name: 'Individual Training Settings' }),
+    ).toBeVisible();
+    await expect(
+      getScenarioForm(window).getByRole('textbox', { name: 'Class Id' }),
+    ).toHaveCount(0);
+    markdown = await readSlideMarkdown(window);
+    expect(markdown).toContain(':::scenario');
+    expect(markdown).toMatch(/"promptClass":\s*false/);
+    expect(markdown).not.toContain('defaultClassId');
+    await expect(
+      window.getByTestId('scenario-type-individual'),
+    ).toHaveAttribute('data-selected', 'true');
   });
 
-  test('Scenario entry is disabled while the lesson has a scenario', async () => {
-    const window = await getElectronWindow();
+  test('Scenario entry is disabled while the lesson has a scenario', async ({
+    page: window,
+  }) => {
+    await openSlideInEditor(window);
+    let scenarioButton = await getInsertScenarioButton(window);
+    await expect(scenarioButton).toBeEnabled();
 
-    try {
-      await openSlideInEditor(window);
-      let scenarioButton = await getInsertScenarioButton(window);
-      await expect(scenarioButton).toBeEnabled();
+    await scenarioButton.click();
+    await selectScenarioType(window, 'individual');
 
-      await scenarioButton.click();
-      await selectScenarioType(window, 'individual');
+    // Individual / Class block a second scenario
+    scenarioButton = await getInsertScenarioButton(window);
+    await expect(scenarioButton).toBeDisabled();
+    await scenarioButton.hover({ force: true });
+    await expect(window.getByRole('tooltip')).toHaveText(
+      'This lesson already has a scenario',
+    );
 
-      // Individual / Class block a second scenario
-      scenarioButton = await getInsertScenarioButton(window);
-      await expect(scenarioButton).toBeDisabled();
-      await scenarioButton.hover({ force: true });
-      await expect(window.getByRole('tooltip')).toHaveText(
-        'This lesson already has a scenario',
-      );
+    // switching to Team (SSO) keeps it blocked
+    await selectScenarioType(window, 'team');
+    await expect(await getInsertScenarioButton(window)).toBeDisabled();
 
-      // switching to Team (SSO) keeps it blocked
-      await selectScenarioType(window, 'team');
-      await expect(await getInsertScenarioButton(window)).toBeDisabled();
-
-      // deleting the activity frees the slot
-      await getScenarioForm(window)
-        .getByRole('button', { name: 'delete' })
-        .click();
-      await expect(window.getByTestId('scenario-type-team')).toHaveCount(0);
-      await expect(await getInsertScenarioButton(window)).toBeEnabled();
-    } finally {
-      await closeElectronWindow();
-    }
+    // deleting the activity frees the slot
+    await window.getByRole('button', { name: 'Close Block Library' }).click();
+    await getScenarioForm(window)
+      .getByRole('button', { name: 'delete' })
+      .click();
+    await expect(window.getByTestId('scenario-type-team')).toHaveCount(0);
+    await expect(await getInsertScenarioButton(window)).toBeEnabled();
   });
 });

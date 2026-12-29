@@ -7,18 +7,18 @@
   "implicitDependencies": ["cc-cmi5-player"],
   "targets": {
     "e2e": {
-      "executor": "@nx/cypress:cypress",
+      "executor": "@nx/playwright:playwright",
+      "outputs": ["{workspaceRoot}/dist/.playwright/apps/cc-cmi5-player-e2e"],
       "options": {
-        "cypressConfig": "apps/cc-cmi5-player-e2e/cypress.config.ts",
-        "devServerTarget": "cc-cmi5-player:serve:development",
-        "testingType": "e2e"
+        "config": "apps/cc-cmi5-player-e2e/playwright.config.ts",
+        "skipInstall": true,
+        "passWithNoTests": false
       },
       "configurations": {
-        "production": {
-          "devServerTarget": "cc-cmi5-player:serve:production"
-        },
+        "production": {},
         "ci": {
-          "devServerTarget": "cc-cmi5-player:serve-static"
+          "forbidOnly": true,
+          "workers": 1
         }
       }
     },

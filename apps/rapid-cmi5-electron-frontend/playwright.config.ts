@@ -1,4 +1,4 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig } from '@playwright/test';
 import { nxE2EPreset } from '@nx/playwright/preset';
 import { workspaceRoot } from '@nx/devkit';
 
@@ -14,7 +14,8 @@ export default defineConfig({
   webServer: [
     {
       command: 'npx nx serve rapid-cmi5-electron-frontend',
-      url: 'http://localhost:4200',
+      url: baseURL,
+      env: { NX_PUBLIC_KEYCLOAK_URL: '' },
       reuseExistingServer: !process.env.CI,
       cwd: workspaceRoot,
     },
@@ -25,8 +26,7 @@ export default defineConfig({
       cwd: workspaceRoot,
     },
   ],
-  // Electron instances share one userData dir and every test clears storage
-  // on launch, so spec files must not run in parallel
+  // Keep a single foreground Electron window while exercising native controls.
   workers: 1,
   projects: [
     {
@@ -34,10 +34,9 @@ export default defineConfig({
       testDir: './e2e/electron',
       use: {},
     },
-    // {
-    //   name: 'chromium',
-    //   testDir: './e2e/web',
-    //   use: { ...devices['Desktop Chrome'], headless: false, },
-    // },
+    {
+      name: 'web',
+      testDir: './e2e/web',
+    },
   ],
 });

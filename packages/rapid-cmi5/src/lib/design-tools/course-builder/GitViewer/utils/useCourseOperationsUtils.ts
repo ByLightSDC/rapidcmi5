@@ -223,6 +223,7 @@ export const createCourseInFs = async ({
       courseTitle,
       courseDescription,
       courseId,
+      coursePath,
     );
 
     const courseData = await getCourseDataInFs({ r, fsInstance, coursePath });

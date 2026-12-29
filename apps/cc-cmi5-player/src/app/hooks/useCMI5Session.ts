@@ -185,10 +185,8 @@ export const useCMI5Session = () => {
    * 1. Short-circuits to test mode if `fetch === 'test'`.
    * 2. Looks up an existing session in sessionStorage keyed by `registration + activityId`.
    *    If the stored `fetchUrl` doesn't match the current launch params, the cache is discarded.
-   * 3. Attempts `cmi5Instance.initialize(cachedSession)`. If that fails, falls back to a
-   *    fresh `cmi5Instance.initialize()`. A failure on both is fatal — sets `cmi5ErrorMessage`
-   *    and returns early.
-   * 4. Sends the `Initialized` xAPI verb to the LRS (non-fatal if this fails).
+   * 3. Tries the cached session when present, with at most one fresh initialization.
+   * 4. The cmi5 library sends the `Initialized` statement for a fresh launch.
    * 5. Stores the auth token (unless SSO is enabled) and persists session data to sessionStorage
    *    so subsequent page loads can skip the fetch step.
    * 6. Sets `isInitSessionCmi5Complete` to `true` to signal downstream state machines.
@@ -204,7 +202,7 @@ export const useCMI5Session = () => {
       endpoint: launchParams.endpoint,
     });
 
-    if (cmi5Instance.getLaunchParameters().fetch === 'test') {
+    if (launchParams.fetch === 'test' || !Cmi5.isCmiAvailable) {
       debugLog('Cmi5 is in test mode');
       setIsTestMode(true);
       setIsInitSessionCmi5Complete(true);
@@ -252,66 +250,18 @@ export const useCMI5Session = () => {
       console.log('🆕 No existing session found, will create new session');
     }
 
-    // Try to initialize the CMI5 session with the session storage data, it might not be valid
-    let initializeData:
-      | Awaited<ReturnType<typeof cmi5Instance.initialize>>
-      | undefined = undefined;
-
-    console.log('🎯 Attempting CMI5 initialization:', {
-      hasExistingSession: !!cmi5InitSession,
-      currentActivityId: launchParams.activityId,
-      registration: launchParams.registration,
-    });
-
     try {
-      if (Cmi5.isCmiAvailable) {
-        console.log(
-          '🔄 Calling cmi5Instance.initialize with existing session data...',
-        );
-        initializeData = await cmi5Instance.initialize(cmi5InitSession);
-        console.log(
-          '✅ CMI5 initialization with existing session succeeded:',
-          initializeData,
-        );
-      } else {
-        debugLog(
-          'Cmi5 Data is not available, assuming testing, no progress will be saved',
-        );
-        setIsTestMode(true);
-      }
+      await cmi5Instance.initialize(cmi5InitSession).catch((error) => {
+        // A fresh initialization may already have consumed the single-use URL.
+        if (!cmi5InitSession) throw error;
+        return cmi5Instance.initialize();
+      });
     } catch (error) {
-      console.warn(
-        '❌ Error initializing CMI5 with sessionStorage data, assume new session: ',
-        error,
-      );
-      try {
-        if (Cmi5.isCmiAvailable) {
-          console.log(
-            '🔄 Fallback: Calling cmi5Instance.initialize() without session data...',
-          );
-          initializeData = await cmi5Instance.initialize();
-          console.log(
-            '✅ CMI5 fallback initialization succeeded:',
-            initializeData,
-          );
-        } else {
-          debugLog(
-            'Cmi5 Data is not available, assuming testing, no progress will be saved',
-          );
-          setIsTestMode(true);
-        }
-      } catch (error) {
-        console.error(
-          '💥 FATAL: Error initializing CMI5 with new session, this is a fatal error',
-          error,
-        );
-        const errorMsg = 'Error initializing CMI5 with new session';
-        setCMI5ErrorMessage(errorMsg);
-        return;
-      }
+      console.error('Error initializing CMI5 with new session', error);
+      setCMI5ErrorMessage('Error initializing CMI5 with new session');
+      return;
     }
 
-    debugLog('Successful CMI5 Session initialization', initializeData);
     setCMI5ErrorMessage('');
 
     // CRITICAL LOGGING: Track xAPI instance status
@@ -588,7 +538,12 @@ export const useCMI5Session = () => {
         getConsoleCredentials(cmi5Instance, rangeData);
       }
     }
-  }, [savedRangeConsoleDataAttempts, getConsoleCredentials, rangeData, isTestMode]);
+  }, [
+    savedRangeConsoleDataAttempts,
+    getConsoleCredentials,
+    rangeData,
+    isTestMode,
+  ]);
 
   return {
     initializeCmi5WithRange,

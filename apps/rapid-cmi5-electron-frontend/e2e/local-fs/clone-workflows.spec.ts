@@ -19,6 +19,7 @@ const token = settings.NX_E2E_TOKEN;
 const branch = settings.NX_E2E_BRANCH?.trim() || 'main';
 
 test.use({
+  crossOriginGit: true,
   recordTrace: false,
   trace: 'off',
   screenshot: 'off',

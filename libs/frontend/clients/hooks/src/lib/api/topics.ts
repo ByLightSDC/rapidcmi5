@@ -12,8 +12,6 @@ import {
   queryKeyContainerSpecs,
 } from './useContainerSpecs';
 
-
-
 import {
   useGetRangeConsole,
   useDeleteRangeConsole,
@@ -28,7 +26,6 @@ import {
   useGetRangeResourceContainers,
   queryKeyRangeResourceContainers,
 } from './useRangeResourceContainers';
-
 
 import {
   useGetRangeResourceScenario,
@@ -49,7 +46,6 @@ import {
   usePutAutoGrader,
 } from './useAutoGraders';
 
-
 import { queryKeyCMI5Scenarios, useGetCMI5Scenarios } from './useCMI5Scenarios';
 import { queryKeyKSATs, useGetKSATs } from './lms/useKSATs';
 //#endregion
@@ -67,7 +63,7 @@ export enum Category {
   Traffic = 'Traffic',
   RangeContent = 'Range Content',
   PKI = 'PKI',
-  Routers = 'Routers ', // purposeful space so cypress can distinguish lower level topic in menu
+  Routers = 'Routers ', // The trailing space distinguishes the lower-level menu topic.
 }
 
 /**
@@ -350,7 +346,6 @@ export const apiTopicsHookData: iApiHooks = {
     queryKey: queryKeyAutoGraders,
   },
 
-
   [Topic.Console]: {
     apiHook: useGetRangeConsole,
     beTypeStr: 'RangeConsole',
@@ -369,8 +364,7 @@ export const apiTopicsHookData: iApiHooks = {
     putApiHook: usePutContainerSpec,
     queryKey: queryKeyContainerSpecs,
   },
-  
- 
+
   [Topic.KSAT]: {
     apiHook: null,
     listApiHook: useGetKSATs,
@@ -423,7 +417,6 @@ export const apiTopicsHookData: iApiHooks = {
 
   //#region CMI5
 
-
   [Topic.CMI5Scenario]: {
     apiHook: null,
     listApiHook: useGetCMI5Scenarios,
@@ -433,7 +426,6 @@ export const apiTopicsHookData: iApiHooks = {
   //#endregion CMI5
 
   //#region KeyCloak
-
 
   //#endregion KeyCloak
 };

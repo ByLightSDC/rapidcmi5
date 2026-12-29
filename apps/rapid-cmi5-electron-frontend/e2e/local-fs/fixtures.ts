@@ -52,10 +52,19 @@ type LocalFolder = {
 export const test = base.extend<{
   localFolder: LocalFolder;
   recordTrace: boolean;
+  crossOriginGit: boolean;
 }>({
   recordTrace: [true, { option: true }],
+  crossOriginGit: [false, { option: true }],
   localFolder: async (
-    { baseURL, headless, httpCredentials, recordTrace },
+    {
+      baseURL,
+      headless,
+      httpCredentials,
+      launchOptions,
+      recordTrace,
+      crossOriginGit,
+    },
     use,
     testInfo,
   ) => {
@@ -85,9 +94,13 @@ export const test = base.extend<{
     let launchCount = 0;
     const launch = async () => {
       context = await chromium.launchPersistentContext(profile, {
-        channel: process.env.LOCAL_FS_CHANNEL || 'chrome',
+        channel: process.env.LOCAL_FS_CHANNEL || 'chromium',
         headless,
-        args: ['--disable-web-security'],
+        // Direct Git HTTP requests need CORS relief only in the clone tests.
+        args: [
+          ...(crossOriginGit ? ['--disable-web-security'] : []),
+          ...(launchOptions.args ?? []),
+        ],
         baseURL,
         httpCredentials,
         viewport: { width: 1440, height: 1000 },
@@ -97,11 +110,11 @@ export const test = base.extend<{
       await testInfo.attach(`browser-${++launchCount}`, {
         body: JSON.stringify(
           {
-            channel: process.env.LOCAL_FS_CHANNEL || 'chrome',
+            channel: process.env.LOCAL_FS_CHANNEL || 'chromium',
             version: context.browser()?.version(),
             platform: process.platform,
             headless,
-            webSecurityDisabled: true,
+            webSecurityDisabled: crossOriginGit,
           },
           null,
           2,
