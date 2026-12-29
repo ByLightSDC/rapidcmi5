@@ -49,6 +49,9 @@ export const initialState: RepoState = {
   endedActions: 0,
 };
 
+const isOpenProject = ({ repoAccessObject }: RepoState, r: RepoAccessObject) =>
+  repoAccessObject !== null && getRepoPath(repoAccessObject) === getRepoPath(r);
+
 export const repoManagerSlice = createSlice({
   name: 'repoManager',
   initialState,
@@ -159,12 +162,15 @@ export const repoManagerSlice = createSlice({
   },
   extraReducers(builder) {
     // The last tree stays until the new one is read, so it does not disappear
-    // for the author at each file action. Opening another project empties it.
+    // for the author at each file action. Opening another project empties it,
+    // and a read of the project before it can still end after that.
     builder
       .addCase(recalculateFileTree.fulfilled, (state, action) => {
+        if (!isOpenProject(state, action.meta.arg)) return;
         state.fileState.directoryTree = action.payload;
       })
       .addCase(recalculateFileTree.rejected, (state, action) => {
+        if (!isOpenProject(state, action.meta.arg)) return;
         state.fileState.directoryTree = [
           { name: 'Root', id: '/', children: [], isBranch: true, parent: null },
         ];
@@ -194,6 +200,7 @@ export const recalculateFileTree = createAsyncThunk.withTypes<{
         const fileContent = await gitFs.getFileContent(r, selectedFile);
         const current = getState().repoManager;
         if (
+          !isOpenProject(current, r) ||
           current.repoAccessObject !== state.repoManager.repoAccessObject ||
           current.fileState.selectedFile !== selectedFile ||
           unsavedFile()
