@@ -22,14 +22,12 @@ export function QuizScore({
     quiz.completionRequired === QuizCompletionEnum.Passed ||
     quiz.completionRequired === QuizCompletionEnum.CompletedAndPassed;
 
-  const maybePassingColor =
-    mustPass && quiz.passingScore && theScore >= quiz.passingScore
-      ? 'success'
-      : 'warning';
-
-  // A pass mark only exists when the quiz must be passed to complete.
-  const hasPassMark = mustPass && Boolean(quiz.passingScore);
-  const isPassed = hasPassMark && theScore >= (quiz.passingScore || 0);
+  // A pass mark only exists when the quiz must be passed to complete. It can be
+  // 0, and a course that was written by hand can leave it out.
+  const passMark = mustPass ? (quiz.passingScore ?? undefined) : undefined;
+  const hasPassMark = passMark !== undefined;
+  const isPassed = hasPassMark && theScore >= passMark;
+  const maybePassingColor = isPassed ? 'success' : 'warning';
 
   return (
     // The score screen replaces the questions in one step; fade it in so the
@@ -96,7 +94,7 @@ export function QuizScore({
               />
             </Box>
             {/* show passing score in pie fill */}
-            {mustPass && quiz.passingScore && (
+            {hasPassMark && (
               <Box
                 sx={{
                   color: 'primary.main',
@@ -108,7 +106,7 @@ export function QuizScore({
                   color="inherit"
                   thickness={10}
                   size={pieSize}
-                  value={quiz.passingScore || 0}
+                  value={passMark}
                   className="z-2 absolute top-0 left-0"
                 />
               </Box>

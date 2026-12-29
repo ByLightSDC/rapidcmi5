@@ -100,6 +100,8 @@ export function CodeRunner({
   const [successStr, setSuccessStr] = useState('');
   const [errorStr, setErrorStr] = useState('');
   const [compileStr, setCompileStr] = useState('');
+  const [isNotRun, setIsNotRun] = useState(false);
+  const [isRunning, setIsRunning] = useState(false);
 
   useEffect(() => {
     setSubmissionStr(content.student ?? '');
@@ -130,45 +132,46 @@ export function CodeRunner({
     setSuccessStr('');
     setErrorStr('');
     setCompileStr('');
+    setIsNotRun(false);
+    setIsRunning(true);
 
     const activityContent = buildActivityContent(content);
 
+    let result: Awaited<ReturnType<typeof executeCode>>;
     try {
-      const { cmpinfo, stderr, stdout, success } = await executeCode(
-        submissionStr,
-        content,
-      );
-      // Compilation issue
-      if (cmpinfo) {
-        setCompileStr(cmpinfo);
-        submitActivityScore(false, cmpinfo, activityContent);
-        return;
-      }
-
-      // Full success
-      if (success) {
-        setSuccessStr(stdout || 'Submission passed successfully.');
-        setProgress?.(true);
-        submitActivityScore(true, stdout || 'Success', activityContent);
-        return;
-      }
-
-      // Failure: show both stdout and stderr
-      const failureMessage = [stdout, stderr].filter(Boolean).join('\n\n');
-      setErrorStr(failureMessage || 'Submission failed.');
-      submitActivityScore(
-        false,
-        failureMessage || 'Submission failed.',
-        activityContent,
-      );
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : 'An unexpected error occurred.';
-      setErrorStr(message);
-      submitActivityScore(false, message, activityContent);
+      result = await executeCode(submissionStr, content);
+    } catch {
+      // This says nothing about the code of the learner, so it is not a result.
+      setIsNotRun(true);
+      return;
+    } finally {
+      setIsRunning(false);
     }
+
+    const { cmpinfo, stderr, stdout, success } = result;
+    // Compilation issue
+    if (cmpinfo) {
+      setCompileStr(cmpinfo);
+      submitActivityScore(false, cmpinfo, activityContent);
+      return;
+    }
+
+    // Full success
+    if (success) {
+      setSuccessStr(stdout || 'Submission passed successfully.');
+      setProgress?.(true);
+      submitActivityScore(true, stdout || 'Success', activityContent);
+      return;
+    }
+
+    // Failure: show both stdout and stderr
+    const failureMessage = [stdout, stderr].filter(Boolean).join('\n\n');
+    setErrorStr(failureMessage || 'Submission failed.');
+    submitActivityScore(
+      false,
+      failureMessage || 'Submission failed.',
+      activityContent,
+    );
   };
 
   if (!isTestMode && (!isAuthenticated || !isCodeRunnerEnabled))
@@ -280,6 +283,14 @@ export function CodeRunner({
             {errorStr}
           </Alert>
         )}
+
+        {isNotRun && (
+          <Alert sx={{ m: 1 }} severity="warning">
+            <AlertTitle>Your code could not be run</AlertTitle>
+            The code runner has a problem. Nothing was submitted and your code
+            is still here, so you can try again.
+          </Alert>
+        )}
         {content.evaluator && (
           <Box
             sx={{
@@ -290,7 +301,9 @@ export function CodeRunner({
               mt: 1.5,
             }}
           >
-            <ButtonMainUi onClick={handleSubmit}>Submit</ButtonMainUi>
+            <ButtonMainUi onClick={handleSubmit} disabled={isRunning}>
+              {isRunning ? 'Running…' : 'Submit'}
+            </ButtonMainUi>
           </Box>
         )}
       </Box>

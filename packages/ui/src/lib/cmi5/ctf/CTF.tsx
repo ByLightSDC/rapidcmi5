@@ -8,6 +8,7 @@ import {
   OuterStyle,
   QuizCompletionEnum,
   RC5ActivityTypeEnum,
+  defaultPassingScore,
 } from '@rapid-cmi5/cmi5-build-common';
 
 import Grid from '@mui/material/Grid2';
@@ -178,7 +179,7 @@ function CTFActivity({
 
   /* Constants */
   const noneFound = 'No Questions Found';
-  const passingScore = ctfContent.passingScore || 80;
+  const passingScore = ctfContent.passingScore ?? defaultPassingScore;
 
   /* Lesson Theme */
   const { rc5Theme } = useCoursePresentation();

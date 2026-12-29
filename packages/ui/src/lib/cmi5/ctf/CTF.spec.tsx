@@ -4,9 +4,14 @@ import {
   Theme,
   ThemeProvider,
 } from '@mui/material/styles';
-import { CTFContent, CTFContentSchema } from '@rapid-cmi5/cmi5-build-common';
+import {
+  CTFContent,
+  CTFContentSchema,
+  QuizCompletionEnum,
+} from '@rapid-cmi5/cmi5-build-common';
 import { configureStore } from '@reduxjs/toolkit';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { ComponentProps } from 'react';
 import { Provider } from 'react-redux';
 import { lightTheme } from '../../styles/muiTheme';
 import { darkTheme } from '../../styles/muiThemeDark';
@@ -18,6 +23,8 @@ jest.mock('./FlagEffect', () => ({
   FlagEffect: ({ isSuccess = true }: { isSuccess?: boolean }) =>
     isSuccess ? 'Right' : 'Wrong',
 }));
+
+jest.mock('../../utility/useToaster', () => ({ useToaster: () => jest.fn() }));
 
 const question = (id: string, text: string) => ({
   cmi5QuestionId: id,
@@ -50,11 +57,15 @@ function over(fill: string, surface: string) {
 const readableOn = (surface: string, text: HTMLElement) =>
   getContrastRatio(getComputedStyle(text).color, surface);
 
-const renderCTF = (theme: Theme = lightTheme) =>
+const renderCTF = (
+  theme: Theme = lightTheme,
+  shown = content,
+  auProps: ComponentProps<typeof AuCTF>['auProps'] = {},
+) =>
   render(
     <Provider store={configureStore({ reducer: { auCTF: ctfReducer } })}>
       <ThemeProvider theme={theme}>
-        <AuCTF auProps={{ activeTab: 0 }} content={content} />
+        <AuCTF auProps={{ activeTab: 0, ...auProps }} content={shown} />
       </ThemeProvider>
     </Provider>,
   );
@@ -129,4 +140,42 @@ describe('AuCTF', () => {
 
     expect(field.value).toBe('');
   });
+
+  it.each([
+    ['0 passes 0%', 0, 0, '0%', 'Pass', [true]],
+    ['70, when it has none, passes 75%', undefined, 3, '70%', 'Pass', [true]],
+    ['70, when it has none, fails 50%', undefined, 2, '70%', 'Fail', []],
+  ])(
+    'with a passing mark of %s',
+    (_, passingScore, rightAnswers, shownMark, result, expectedProgress) => {
+      const progress: boolean[] = [];
+      const questions = [1, 2, 3, 4].map((number) =>
+        question(`q${number}`, `Flag ${number}?`),
+      );
+      renderCTF(
+        lightTheme,
+        {
+          ...content,
+          questions,
+          completionRequired: QuizCompletionEnum.Passed,
+          passingScore,
+        } as CTFContent,
+        { setProgress: (isDone: boolean) => progress.push(isDone) },
+      );
+      for (let index = 0; index < questions.length; index++) {
+        const field = typeAnswer(index < rightAnswers ? 'flag' : 'wrong');
+        fireEvent.keyDown(field, { key: 'Enter', keyCode: 13 });
+      }
+
+      expect(screen.queryByText(result)).not.toBeNull();
+      fireEvent.mouseEnter(screen.getByTestId('InfoIcon'));
+      expect(
+        screen.queryByText(
+          `A score of ${shownMark} is required to pass this activity`,
+        ),
+      ).not.toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Submit Score' }));
+      expect(progress).toEqual(expectedProgress);
+    },
+  );
 });

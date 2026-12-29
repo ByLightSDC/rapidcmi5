@@ -29,6 +29,9 @@ export enum QuizCompletionEnum {
   NotApplicable = 'not-applicable',
 }
 
+/** The percentage that passes a quiz or a CTF without a passing mark of its own. */
+export const defaultPassingScore = 70;
+
 export const AnswerSchema = z.union([
   z.number(),
   z.array(z.number()),
