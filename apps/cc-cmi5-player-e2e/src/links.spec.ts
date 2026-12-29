@@ -119,6 +119,8 @@ test('a link opens a new window with the keyboard', async ({
   await servePages(context);
   await openLesson(slide('See <a href="./guide.html">Guide</a>'));
   await mark(page);
+  // A slide that opens takes the focus once, a moment after it is shown.
+  await expect(page.locator('#main-content')).toBeFocused();
   await page.getByRole('link', { name: 'Guide' }).focus();
   const [opened] = await Promise.all([
     context.waitForEvent('page'),
