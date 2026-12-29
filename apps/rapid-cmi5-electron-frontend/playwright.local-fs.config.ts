@@ -22,8 +22,9 @@ export default defineConfig({
   webServer: {
     command: 'npx nx serve rapid-cmi5-electron-frontend',
     url: baseURL,
+    env: { NX_PUBLIC_KEYCLOAK_URL: '' },
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
   },
-  projects: [{ name: process.env.LOCAL_FS_CHANNEL || 'chrome' }],
+  projects: [{ name: process.env.LOCAL_FS_CHANNEL || 'chromium' }],
 });

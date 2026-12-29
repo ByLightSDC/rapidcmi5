@@ -15,7 +15,7 @@ export const ScenarioApiSchema = z.object({
   description: z.string().optional(),
   name: z.string().optional(),
   author: z.string().optional(),
-  metadata: z.record(z.any()).optional(),
+  metadata: z.record(z.string(), z.any()).optional(),
   metadata_tags: z.array(z.string()).optional(),
 });
 

@@ -16,7 +16,7 @@ const EXCLUDED_AU_FILES = [
 export interface CourseZipPaths {
   /** Path under the prefix, preserving the original course folder name. Used to match against AU dir paths. */
   pathInZip: string;
-  /** Path with the original course folder replaced by the new course name. Used for writing to the repo. */
+  /** Path under the new course directory, relative to the repository. */
   pathInRepo: string;
 }
 
@@ -26,7 +26,7 @@ export interface CourseZipPaths {
  */
 export function resolveCourseZipPaths(
   relativePath: string,
-  newCourseName: string,
+  coursePath: string,
 ): CourseZipPaths | null {
   // We can throw away everything in the zip that is not markdown related
   // This includes stuff like the js and cmi5.xml, this will be regenerated later
@@ -39,7 +39,7 @@ export function resolveCourseZipPaths(
 
   return {
     pathInZip: pathUnderPrefix,
-    pathInRepo: join(newCourseName, pathWithoutOrigCourse),
+    pathInRepo: join(coursePath, pathWithoutOrigCourse),
   };
 }
 
@@ -76,6 +76,7 @@ export async function updateCourseData(
   courseName: string,
   courseId: string,
   courseDescription: string,
+  coursePath = courseName,
 ) {
   const encoder = new TextEncoder();
 
@@ -84,13 +85,13 @@ export async function updateCourseData(
   courseData.courseTitle = courseName;
 
   for (const block of courseData.blocks) {
-    block.blockName = courseName;
+    block.blockName = coursePath;
 
     for (const au of block.aus) {
       const index = au.dirPath.indexOf('/');
       const oldCoursePathRemoved = index > 0 ? au.dirPath.slice(index) : '';
 
-      au.dirPath = join(courseName, oldCoursePathRemoved);
+      au.dirPath = join(coursePath, oldCoursePathRemoved);
 
       for (const slide of au.slides) {
         slide.filepath = join(au.dirPath, basename(slide.filepath));

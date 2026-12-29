@@ -81,13 +81,6 @@
       "name": "replace-removed-matcher-aliases"
     },
     {
-      "version": "21.0.0-beta.10",
-      "description": "Removes the `tsConfig` and `copyFiles` options from the `@nx/cypress:cypress` executor.",
-      "implementation": "./src/migrations/update-21-0-0/remove-tsconfig-and-copy-files-options-from-cypress-executor",
-      "package": "@nx/cypress",
-      "name": "remove-tsconfig-and-copy-files-options-from-cypress-executor"
-    },
-    {
       "cli": "nx",
       "version": "21.2.0-beta.3",
       "description": "Update workspace to use Storybook v9",

@@ -1,11 +1,10 @@
-/* Material */
-import { NotificationsProvider } from '@toolpad/core';
 import AppRoutes from './AppRoutes';
 
 import { LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import {
   CoursePresentationProvider,
+  ToasterProvider,
   darkTheme,
   lightTheme,
   themeColor,
@@ -26,15 +25,9 @@ export function App() {
       courseTheme={courseData?.courseTheme}
     >
       <LocalizationProvider dateAdapter={AdapterDateFns}>
-        <NotificationsProvider
-          slotProps={{
-            snackbar: {
-              anchorOrigin: { vertical: 'bottom', horizontal: 'right' },
-            },
-          }}
-        >
+        <ToasterProvider>
           <AppRoutes />
-        </NotificationsProvider>
+        </ToasterProvider>
       </LocalizationProvider>
     </CoursePresentationProvider>
   );

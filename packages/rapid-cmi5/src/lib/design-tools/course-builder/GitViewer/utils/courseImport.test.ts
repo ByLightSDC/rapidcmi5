@@ -217,6 +217,30 @@ describe('getRc5Content', () => {
 // ============================================================================
 
 describe('updateCourseData', () => {
+  it('keeps the display title while using the course directory for every lesson and slide', async () => {
+    const encoded = await updateCourseData(
+      makeCourseData(),
+      'Imported Course',
+      'https://example.com/imported',
+      'New description',
+      'imported-course',
+    );
+    const result: CourseData = YAML.parse(new TextDecoder().decode(encoded));
+
+    expect(result.courseTitle).toBe('Imported Course');
+    expect(result.blocks[0].blockName).toBe('imported-course');
+    expect(result.blocks[0].aus).toMatchObject([
+      {
+        dirPath: 'imported-course/au1',
+        slides: [{ filepath: 'imported-course/au1/lesson1.md' }],
+      },
+      {
+        dirPath: 'imported-course/au2',
+        slides: [{ filepath: 'imported-course/au2/lesson2.md' }],
+      },
+    ]);
+  });
+
   it('updates courseTitle, courseId, and courseDescription', async () => {
     const courseData = makeCourseData();
 

@@ -119,6 +119,18 @@ This will run all unit tests in rapid cmi5
 
 ### E2E testing
 
+#### Local player
+
+Install Chromium once with `npx playwright install chromium --no-shell`.
+Run `npm run test:e2e:player` or use `npm run test:e2e:player -- --ui` for
+Playwright's interactive runner. The suite starts the player on port 4273
+and supplies its own course data. It needs no Moodle account.
+
+The Nx target `npx nx run cc-cmi5-player-e2e:e2e` also accepts
+`:production` for the production webpack server and `:ci` for the static build.
+
+#### Electron editor
+
 `npx nx serve rapid-cmi5-electron-frontend`
 `npx nx run rapid-cmi5-electron:e2e`
 

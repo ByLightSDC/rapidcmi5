@@ -1,195 +1,83 @@
 import '@testing-library/jest-dom';
-import {
-  fireEvent,
-  render,
-  waitForElementToBeRemoved,
-} from '@testing-library/react';
-import { NotificationsProvider } from '@toolpad/core';
-import { useToaster } from '../utility/useToaster';
+import { act, fireEvent, renderHook, screen } from '@testing-library/react';
+import { ToasterProvider, useToaster } from '../utility/useToaster';
 
-const UseToasterHookWrapper = ({
-  message,
-  severity,
-  autoHideDuration = 5000,
-}: {
-  message: string;
-  severity?: 'error' | 'success' | 'warning' | 'info' | undefined;
-  autoHideDuration?: number | undefined;
-}) => {
-  const displayToaster = useToaster();
+function setup() {
+  const { result } = renderHook(useToaster, { wrapper: ToasterProvider });
+  return result.current;
+}
 
-  const onClick = () => {
-    displayToaster({
-      message: message,
-      severity: severity,
-      autoHideDuration: autoHideDuration,
-    });
-  };
-  return (
-    <div style={{ display: 'flex', flexDirection: 'row' }}>
-      <button onClick={onClick}>toaster</button>
-    </div>
+describe('useToaster', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it.each(['success', 'info', 'warning', 'error'] as const)(
+    'shows a dismissible %s alert in the bottom right',
+    (severity) => {
+      const show = setup();
+      act(() => show({ message: 'Course saved', severity }));
+
+      const alert = screen.getByRole('alert');
+      expect(alert).toHaveTextContent('Course saved');
+      expect(
+        alert.closest('.MuiSnackbar-anchorOriginBottomRight'),
+      ).toBeTruthy();
+      expect(alert.className).toMatch(
+        new RegExp(`MuiAlert-color${severity}\\b`, 'i'),
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    },
   );
-};
 
-xdescribe('useToaster hook', () => {
-  it('should show success toaster', async () => {
-    const { baseElement, getByText, findByRole } = render(
-      <NotificationsProvider
-        slotProps={{
-          snackbar: {
-            anchorOrigin: { vertical: 'bottom', horizontal: 'right' },
-          },
-        }}
-      >
-        <UseToasterHookWrapper message="success message" severity="success" />
-      </NotificationsProvider>,
-    );
+  it('keeps Unicode text and line breaks in plain messages', () => {
+    const show = setup();
+    const message = 'Quiz passed\nDon’t Panic — you scored 92%';
+    act(() => show({ message }));
 
-    expect(baseElement).toBeTruthy();
-
-    const button = getByText('toaster');
-    expect(button).toBeTruthy();
-    fireEvent.click(button);
-    const toaster = await findByRole('alert');
-    expect(toaster).toHaveClass('SnackbarItem-variantSuccess');
-    const message = getByText('success message');
-    expect(message).toBeTruthy();
+    const text = screen.getByText('Quiz passed Don’t Panic — you scored 92%');
+    expect(text.textContent).toBe(message);
+    expect(text).toHaveStyle({ whiteSpace: 'pre-line' });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('should show info toaster', async () => {
-    const { baseElement, getByText, findByRole } = render(
-      <NotificationsProvider
-        slotProps={{
-          snackbar: {
-            anchorOrigin: { vertical: 'bottom', horizontal: 'right' },
-          },
-        }}
-      >
-        <UseToasterHookWrapper message="info message" severity="info" />
-      </NotificationsProvider>,
-    );
+  it('queues distinct messages in order and ignores active and queued duplicates', () => {
+    const show = setup();
+    act(() => {
+      show({ message: 'First' });
+      show({ message: 'Second' });
+      show({ message: 'First' });
+      show({ message: 'Second' });
+    });
 
-    expect(baseElement).toBeTruthy();
-
-    const button = getByText('toaster');
-    expect(button).toBeTruthy();
-    fireEvent.click(button);
-    const toaster = await findByRole('alert');
-    expect(toaster).toHaveClass('SnackbarItem-variantInfo');
-    const message = getByText('info message');
-    expect(message).toBeTruthy();
+    expect(screen.getByRole('alert')).toHaveTextContent('First');
+    expect(screen.getByText('2')).toBeInTheDocument();
+    fireEvent.click(document.body);
+    expect(screen.getByRole('alert')).toHaveTextContent('First');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('alert')).toHaveTextContent('Second');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('should show warning toaster', async () => {
-    const { baseElement, getByText, findByRole } = render(
-      <NotificationsProvider
-        slotProps={{
-          snackbar: {
-            anchorOrigin: { vertical: 'bottom', horizontal: 'right' },
-          },
-        }}
-      >
-        <UseToasterHookWrapper message="warning message" severity="warning" />
-      </NotificationsProvider>,
-    );
+  it('gives repeated progress messages their own timeouts when requested', () => {
+    jest.useFakeTimers();
+    const show = setup();
+    const toast = { message: 'Activity complete', preventDuplicate: false };
+    act(() => {
+      show(toast);
+      show({ ...toast, autoHideDuration: 1500 });
+    });
 
-    expect(baseElement).toBeTruthy();
-
-    const button = getByText('toaster');
-    expect(button).toBeTruthy();
-    fireEvent.click(button);
-    const toaster = await findByRole('alert');
-    expect(toaster).toHaveClass('SnackbarItem-variantWarning');
-    const message = getByText('warning message');
-    expect(message).toBeTruthy();
-  });
-
-  it('should show error toaster', async () => {
-    const { baseElement, getByText, findByRole } = render(
-      <NotificationsProvider
-        slotProps={{
-          snackbar: {
-            anchorOrigin: { vertical: 'bottom', horizontal: 'right' },
-          },
-        }}
-      >
-        <UseToasterHookWrapper message="error message" severity="error" />
-      </NotificationsProvider>,
-    );
-
-    expect(baseElement).toBeTruthy();
-
-    const button = getByText('toaster');
-    expect(button).toBeTruthy();
-    fireEvent.click(button);
-    const toaster = await findByRole('alert');
-    expect(toaster).toHaveClass('SnackbarItem-variantError');
-    const message = getByText('error message');
-    expect(message).toBeTruthy();
-  });
-
-  it('should close toaster on click', async () => {
-    const { baseElement, getByText, findByRole } = render(
-      <NotificationsProvider
-        slotProps={{
-          snackbar: {
-            anchorOrigin: { vertical: 'bottom', horizontal: 'right' },
-          },
-        }}
-      >
-        <UseToasterHookWrapper message="error message" severity="error" />
-      </NotificationsProvider>,
-    );
-
-    expect(baseElement).toBeTruthy();
-
-    const button = getByText('toaster');
-    expect(button).toBeTruthy();
-    fireEvent.click(button);
-    const toaster = await findByRole('alert');
-    fireEvent.click(toaster);
-    await waitForElementToBeRemoved(toaster);
-  });
-
-  it('should render toaster at given anchor position', async () => {
-    const { baseElement, getByText, findByRole, asFragment } = render(
-      <NotificationsProvider
-        slotProps={{
-          snackbar: {
-            anchorOrigin: { vertical: 'bottom', horizontal: 'right' },
-          },
-        }}
-      >
-        <UseToasterHookWrapper message="error message" severity="error" />
-      </NotificationsProvider>,
-    );
-
-    expect(baseElement).toBeTruthy();
-
-    const button = getByText('toaster');
-    expect(button).toBeTruthy();
-    fireEvent.click(button);
-    const toaster = await findByRole('alert');
-    // since there is no actual painted element in a browser,
-    // we can't verify the actual position
-    // we will just snapshot the "rendered" fragment
-    expect(asFragment()).toMatchSnapshot();
-  });
-});
-
-describe('useToaster Unicode messages', () => {
-  it('shows authored copy containing Unicode characters', async () => {
-    const message = 'Quiz passed — Don’t Panic, you scored 92%';
-
-    const { getByText, findByText } = render(
-      <NotificationsProvider>
-        <UseToasterHookWrapper message={message} severity="success" />
-      </NotificationsProvider>,
-    );
-
-    fireEvent.click(getByText('toaster'));
-
-    expect(await findByText(message)).toBeTruthy();
+    act(() => jest.advanceTimersByTime(4999));
+    expect(screen.getByText('2')).toBeInTheDocument();
+    act(() => jest.advanceTimersByTime(1));
+    expect(screen.queryByText('2')).not.toBeInTheDocument();
+    act(() => jest.advanceTimersByTime(1499));
+    expect(screen.getByRole('alert')).toHaveTextContent(toast.message);
+    act(() => jest.advanceTimersByTime(1));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

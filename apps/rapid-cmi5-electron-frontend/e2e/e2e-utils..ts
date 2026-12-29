@@ -1,5 +1,4 @@
 import { expect, Page } from '@playwright/test';
-import { join } from 'path-browserify';
 export const PUBLIC_TEST_REPO =
   'https://github.com/aaiirr123/rapid-cmi5-test-course.git';
 // ============================================================================
@@ -53,7 +52,10 @@ export async function selectFirstTreeNodeInDesigner(
 // ============================================================================
 
 export async function openSaveModal(window: Page): Promise<void> {
-  const saveFilesButton = window.getByTestId('save-files-button');
+  const saveFilesButton = window.getByRole('button', {
+    name: 'Save Files',
+    exact: true,
+  });
   await expect(saveFilesButton).toBeEnabled({ timeout: 5000 });
   await saveFilesButton.click();
 
@@ -73,7 +75,9 @@ export async function clickModalButton(
   window: Page,
   buttonName: 'Save' | 'Cancel' | 'Delete',
 ): Promise<void> {
-  const button = window.getByTestId(`modal_button_${buttonName}`);
+  const button = window
+    .getByRole('dialog')
+    .getByRole('button', { name: buttonName, exact: true });
   await expect(button).toBeVisible();
   await expect(button).toBeEnabled();
   await button.click();
@@ -84,29 +88,6 @@ export async function waitForModalToClose(window: Page): Promise<void> {
   await expect(modal).toBeHidden();
 }
 
-/**
- * Workaround for input validation issue where typing causes cursor to jump.
- * Simulates user pressing Backspace to trigger validation.
- */
-export async function typeInConfirmationField(
-  window: Page,
-  text: string,
-): Promise<void> {
-  const confirmField = window.getByTestId('field-name-confirmation');
-  await confirmField.fill(text);
-  await confirmField.click();
-
-  // Workaround: trigger validation by simulating backspace
-  await confirmField.press('End');
-  await confirmField.press('Backspace');
-}
-
-export async function waitForInitializationModal(window: Page): Promise<void> {
-  const initModal = window.getByTestId('initializing-fs-modal');
-  await expect(initModal).toBeVisible();
-  await expect(initModal).toBeHidden({ timeout: 30000 });
-}
-
 export const createRepo = async (
   window: Page,
   repoName: string,
@@ -114,7 +95,6 @@ export const createRepo = async (
   authorName: string,
   authorEmail: string,
   remoteUrl?: string,
-  isWebApp = false,
 ) => {
   const createRepoButton = window.getByTestId('create-repo-button');
   await expect(createRepoButton).toBeAttached();
@@ -167,9 +147,6 @@ export const selectRecentRepo = async (window: Page, projectName: string) => {
 
   // Click to open the project
   await projectButton.click();
-  // Verify course was created
-  // const courseSelector = window.getByTestId('courses-selector');
-  // await expect(courseSelector).toHaveText(courseName);
 };
 
 export const createCourse = async (
@@ -199,12 +176,14 @@ export const createCourse = async (
   await waitForModalToClose(window);
 
   // Verify course was created
-  const courseSelector = window.getByTestId('courses-selector');
-  await expect(courseSelector).toHaveText(courseName);
+  const courseSelector = window.getByRole('combobox', {
+    name: 'Course Directory',
+  });
+  await expect(courseSelector).toHaveValue(courseName);
 };
 
 export const createLesson = async (window: Page, lessonName: string) => {
-  await window.getByTestId('create-lesson-button').click();
+  await window.getByTestId('create-lesson').click();
 
   // Fill out course form
   const modal = window.getByRole('dialog');
@@ -222,8 +201,9 @@ export const createLesson = async (window: Page, lessonName: string) => {
   await expect(treeNode).toBeVisible();
 };
 export const verifyRepoName = async (window: Page, expectedName: string) => {
-  const repoDisplay = window.getByTestId('current-repo-name');
-  await expect(repoDisplay).toHaveText(expectedName);
+  await expect(
+    window.getByRole('heading', { name: expectedName, exact: true, level: 1 }),
+  ).toBeVisible();
 };
 
 export const cloneRepo = async (
@@ -255,6 +235,9 @@ export const cloneRepo = async (
   await repoNameField.fill(repoUrl);
   await window.getByTestId('field-repoDirName').fill(repoName);
   await window.getByTestId('field-repoBranch').fill(branch);
+  if (!(await modal.getByTestId('field-repoUsername').isVisible())) {
+    await modal.getByTestId('view-expand').click();
+  }
   await window.getByTestId('field-repoUsername').fill(username);
   await window.getByTestId('field-repoPassword').fill(password);
   await window.getByTestId('field-authorName').fill(authorName);
@@ -266,7 +249,5 @@ export const cloneRepo = async (
   const submitButton = window.getByTestId('submit-button');
   await expect(submitButton).toBeEnabled();
   await submitButton.click();
-  const repoSelectButton = window.getByTestId('modal_button_Done');
-  repoSelectButton.click();
-  await waitForModalToClose(window);
+  await expect(modal).toBeHidden({ timeout: 30000 });
 };

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   setAuJson,
   setCourseAUProgress,
@@ -33,9 +33,10 @@ const courseConfigPath = join('..', RC5_FILENAME);
 export const useAuContent = () => {
   const [isContentLoaded, setIsLoaded] = useState(false);
   const [contentErrorMessage, setContentErrorMessage] = useState('');
+  const pendingLoad = useRef<Promise<void> | null>(null);
   const dispatch = useDispatch();
 
-  const loadContent = async () => {
+  const fetchContent = async () => {
     // load course level config
 
     try {
@@ -88,6 +89,15 @@ export const useAuContent = () => {
       setIsLoaded(false);
       setContentErrorMessage(`Error loading ${LESSON_CONFIG_FILENAME}`);
     }
+  };
+
+  // Strict Mode can replay the mount effect in either player window. Share
+  // the in-flight load so only one result triggers the single-use cmi5 launch.
+  const loadContent = () => {
+    pendingLoad.current ??= fetchContent().finally(() => {
+      pendingLoad.current = null;
+    });
+    return pendingLoad.current;
   };
 
   return { isContentLoaded, contentErrorMessage, loadContent };

@@ -1044,6 +1044,7 @@ export class GitFS {
     courseName: string,
     courseDescription: string,
     courseId: string,
+    coursePath: string,
   ) => {
     const courseData = await getRc5Content(zip);
 
@@ -1061,7 +1062,7 @@ export class GitFS {
       const repoPath = getRepoPath(r);
 
       for (const relativePath of Object.keys(zip.files)) {
-        const paths = resolveCourseZipPaths(relativePath, courseName);
+        const paths = resolveCourseZipPaths(relativePath, coursePath);
         if (!paths) continue;
 
         const { pathInZip, pathInRepo } = paths;
@@ -1080,6 +1081,7 @@ export class GitFS {
                   courseName,
                   courseId,
                   courseDescription,
+                  coursePath,
                 )
               : await entry.async('uint8array');
 

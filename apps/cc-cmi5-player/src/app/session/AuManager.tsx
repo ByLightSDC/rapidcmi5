@@ -254,19 +254,20 @@ function AuManager() {
 
   const getReadyDisplay = useCallback(() => {
     if (auManagerState === AuManagerState.error) {
-      if (portalTarget) {
-        return createPortal(
-          <Stack direction="row" sx={{ padding: 1, width: '70%' }}>
-            <Alert severity="error">
-              <AlertTitle>{loadingMessage}</AlertTitle>
-            </Alert>
-            <Box sx={{ minWidth: '48px' }} />
-          </Stack>,
-          portalTarget, // Render the children into the portalTarget DOM node
-        );
-      } else {
-        return null;
-      }
+      // A lesson can fail validation before the toolbar mounts its portal.
+      const error = (
+        <Alert severity="error">
+          <AlertTitle>{loadingMessage}</AlertTitle>
+        </Alert>
+      );
+      if (!portalTarget) return <Box sx={{ p: 2 }}>{error}</Box>;
+      return createPortal(
+        <Stack direction="row" sx={{ padding: 1, width: '70%' }}>
+          {error}
+          <Box sx={{ minWidth: '48px' }} />
+        </Stack>,
+        portalTarget,
+      );
     }
     if (auManagerState !== AuManagerState.ready) {
       if (portalTarget) {
@@ -556,7 +557,7 @@ function AuManager() {
       <>
         {getReadyDisplay()}
         {isDisplayInitialized && <MenuLayout />}
-        {!isDisplayInitialized && (
+        {!isDisplayInitialized && auManagerState !== AuManagerState.error && (
           <Typography color="textPrimary">Authenticating...</Typography>
         )}
       </>
