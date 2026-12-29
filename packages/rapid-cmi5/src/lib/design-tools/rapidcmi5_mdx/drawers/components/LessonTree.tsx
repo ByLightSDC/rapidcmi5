@@ -492,6 +492,10 @@ function LessonTree({
                       isOpen={isExpanded}
                       element={element}
                       isReadOnly={isReadOnly}
+                      isOnlySlide={
+                        courseData?.blocks[0]?.aus[element.parent as number]
+                          ?.slides.length === 1
+                      }
                       currentLesson={currentAuIndex}
                       currentSlide={currentSlideIndex}
                       onAction={handleNodeAction}

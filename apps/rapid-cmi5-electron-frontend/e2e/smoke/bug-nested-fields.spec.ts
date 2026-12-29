@@ -122,8 +122,6 @@ test.describe('a single line title', () => {
     });
     // All three words must still be in the field, on one line or two.
     expect(shown.replace(/\s+/g, ' ')).toBe('North East South');
-    // The author sees a second line in the title that the saved slide drops.
-    test.fail(true, 'The word after Enter is not saved.');
     expect(reopened).toBe(shown);
   });
 });
@@ -295,8 +293,6 @@ test.describe('a selected image as the only content of a statement', () => {
 
   test('Delete removes only the image', async ({ page }) => {
     const source = await pressOnSelectedImage(page, 'Delete');
-    // Delete does nothing to the selected image, so the author has to use Backspace.
-    test.fail(true, 'Delete leaves the selected image in the statement.');
     expect(source).toBe(withoutImage);
   });
 });

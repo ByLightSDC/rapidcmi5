@@ -6,7 +6,13 @@ import {
   readProjectFile,
 } from './support/project';
 import { field, stored } from './support/quiz';
-import { moveToEnd, saveButton, slidePath, writeFiles } from './support/slides';
+import {
+  moveToEnd,
+  pasteSecondLine,
+  saveButton,
+  slidePath,
+  writeFiles,
+} from './support/slides';
 
 const quiz = {
   cmi5QuizId: 'colours',
@@ -220,9 +226,7 @@ const quoteBefore = (content: string) =>
 async function typeSecondLine(page: Page) {
   await authorName(page).click();
   await moveToEnd(authorName(page));
-  await authorName(page).press('Enter');
-  await page.keyboard.type('Second line');
-  await expect(authorName(page)).toContainText('Second line');
+  await pasteSecondLine(authorName(page), 'Second line');
 }
 
 /** Leaving the slide asks once about the field, and the slide stays open. */

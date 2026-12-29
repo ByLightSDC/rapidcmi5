@@ -430,6 +430,7 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
             >
               <RC5NestedLexicalEditor<ContainerDirective>
                 ownsBlock
+                singleLine
                 getContent={titleField.getContent}
                 name="title"
                 getUpdatedMdastNode={(node, paragraphChildren, refuse) => {

@@ -101,6 +101,7 @@ import {
   currentAuPath,
   displayData,
   updateDirtyDisplay,
+  updateScenario,
   updateTeamScenario,
   courseDataCache,
   courseHiddenMessage,
@@ -225,6 +226,8 @@ function SlideEditor() {
   const lastFrontmatterRef = useRef<string | null>(null);
   // A replaced text does not pass through the load of a slide.
   const hasReplacedTextRef = useRef(false);
+  // Whether the text of the open slide had a scenario before the last change.
+  const hadScenarioRef = useRef(false);
   // A block can still show the text from before an Undo on the slide.
   const hasUndoneRef = useRef(false);
 
@@ -739,6 +742,13 @@ function SlideEditor() {
     }
 
     if (hasReplacedTextRef.current) followTeamScenario(e);
+    // A scenario can leave with the block around it, such as tabs, and then its
+    // own delete button is not used.
+    const hasScenario = e.includes(':::scenario');
+    if (hadScenarioRef.current && !hasScenario) {
+      dispatch(updateScenario({ scenario: undefined }));
+    }
+    hadScenarioRef.current = hasScenario;
 
     if (isEdit) scheduleDirtyFlag();
   };
@@ -961,6 +971,8 @@ function SlideEditor() {
             'editor',
           );
           try {
+            // Another slide without a scenario does not remove the one before.
+            hadScenarioRef.current = content.includes(':::scenario');
             debugLog('updateTeamScenario (load slide)');
 
             dispatch(updateTeamScenario({ scenario: teamScenarioOf(content) }));

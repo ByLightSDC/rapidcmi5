@@ -22,6 +22,16 @@ import { ImageTextDirectiveNode } from './types';
 import { debugLog } from '../../../../utility/logger';
 import { editorInPlayback$ } from '../../state/vars';
 import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
+import { BROKEN_IMG_URI } from '../image/constants';
+
+/**
+ * Whether a placeholder is shown because the image cannot be loaded. Its size
+ * says nothing about where a text belongs on the image.
+ */
+const isMissingImage = (element: HTMLElement) =>
+  element instanceof HTMLImageElement &&
+  (element.src === BROKEN_IMG_URI ||
+    (element.complete && element.naturalWidth === 0));
 
 /**
  * Accordion Editor for accordion directives
@@ -93,9 +103,8 @@ export const ImageTextEditor: React.FC<
     (e: React.MouseEvent<HTMLButtonElement, MouseEvent>) => {
       // store image rect dimensions for the purpose of keeping text inside image area
       const imgEl = document.getElementById(imageId);
-      if (imgEl) {
-        imageBounds.current = imgEl.getBoundingClientRect();
-      }
+      imageBounds.current =
+        imgEl && !isMissingImage(imgEl) ? imgEl.getBoundingClientRect() : null;
 
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
@@ -140,7 +149,7 @@ export const ImageTextEditor: React.FC<
               e.clientX,
             ),
           )
-        : e.clientX;
+        : Math.max(currentOffset.current[0], e.clientX);
       const newClientY = imageBounds.current
         ? Math.max(
             imageBounds.current.top,
@@ -149,7 +158,7 @@ export const ImageTextEditor: React.FC<
               e.clientY,
             ),
           )
-        : e.clientX;
+        : Math.max(currentOffset.current[1], e.clientY);
       const xx = newClientX - currentOffset.current[0];
       const yy = newClientY - currentOffset.current[1];
       setCurrentPosition([xx, yy]);

@@ -144,6 +144,7 @@ export const QuoteContentEditor: React.FC<
 
   const authorEl = (
     <RC5NestedLexicalEditor<QuoteContentDirectiveNode>
+      singleLine
       getContent={authorField.getContent}
       getUpdatedMdastNode={(node, paragraphChildren, refuse) => {
         const author = authorField.serialize(paragraphChildren, refuse);

@@ -11,6 +11,8 @@ import {
   createEditor,
   COMMAND_PRIORITY_LOW,
   KEY_DELETE_COMMAND,
+  INSERT_LINE_BREAK_COMMAND,
+  INSERT_PARAGRAPH_COMMAND,
   EditorState,
 } from 'lexical';
 import * as Mdast from 'mdast';
@@ -124,6 +126,12 @@ export const RC5NestedLexicalEditor = function <
   block?: boolean;
 
   /**
+   * Whether the content is stored as plain text on one line, such as a title.
+   * The field then takes no line break either.
+   */
+  singleLine?: boolean;
+
+  /**
    * Whether the field belongs to a block that the author adds and removes as a
    * whole, and not to a section inside one. It then shares the Undo history of
    * the slide, and Backspace in the empty field removes the block.
@@ -141,6 +149,7 @@ export const RC5NestedLexicalEditor = function <
     getUpdatedMdastNode,
     contentEditableProps,
     block = false,
+    singleLine = false,
     ownsBlock = false,
     name,
   } = props;
@@ -377,6 +386,18 @@ export const RC5NestedLexicalEditor = function <
         ownsBlock ? () => false : onCheckDelete,
         COMMAND_PRIORITY_CRITICAL,
       ),
+      // Only the first paragraph of a field without blocks is saved, so the
+      // author cannot start another one.
+      editor.registerCommand(
+        INSERT_PARAGRAPH_COMMAND,
+        () => !block,
+        COMMAND_PRIORITY_CRITICAL,
+      ),
+      editor.registerCommand(
+        INSERT_LINE_BREAK_COMMAND,
+        () => singleLine,
+        COMMAND_PRIORITY_CRITICAL,
+      ),
     );
   }, [
     block,
@@ -390,6 +411,7 @@ export const RC5NestedLexicalEditor = function <
     mdastNode,
     removeNode,
     setEditorInFocus,
+    singleLine,
     updateMdastNode,
     rootEditor,
   ]);
