@@ -590,3 +590,34 @@ test('a console in full screen stays there while the width of the page changes',
   ).toBeVisible();
   await expectSameSession(window, consoles);
 });
+
+test('a tab that stays open after the exit says that the lesson has ended', async ({
+  page,
+  context,
+  playerOrigin,
+  openLesson,
+}) => {
+  // A browser closes no tab that the learner has used for another page before.
+  await context.route(`${playerOrigin}/lms-page`, (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<title>LMS</title>' }),
+  );
+  const ends: string[] = [];
+  page.on('request', (request) => {
+    if (request.postData()?.includes('verbs/terminated')) {
+      ends.push(request.url());
+    }
+  });
+  await page.goto(`${playerOrigin}/lms-page`);
+  await openLesson();
+  const list = page.getByRole('navigation', { name: 'Slides' });
+  await list.getByRole('button', { name: 'Exit' }).click();
+  const exit = page.getByTestId('player-exit-slide');
+  await exit.getByRole('button', { name: 'Exit Course' }).click();
+
+  await expect(exit.getByRole('status')).toHaveText(
+    'This lesson has ended. You can close this tab.',
+  );
+  await expect(exit.getByRole('button')).toHaveCount(0);
+  expect(page.isClosed()).toBe(false);
+  expect(ends).toHaveLength(1);
+});

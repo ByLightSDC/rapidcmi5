@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 import { notSavedYetNoticeMs, savedAgainNoticeMs } from '../delivery/policy';
 import { startVisit, type UnitVisit } from '../delivery/testSupport/unitVisit';
@@ -397,4 +397,28 @@ it('leaves the text of a test to the frame, and promises nothing', async () => {
   expect(shown).toEqual(['']);
   expect(page().textContent).toBe('Ready to Leave?Exit Course');
   expect(visit.lms.log).toEqual([]);
+});
+
+it('says that the lesson has ended when the tab stays open', async () => {
+  const close = jest.spyOn(window, 'close').mockImplementation(() => undefined);
+  openExitPage();
+  await visit.openUnit();
+  await visit.finishSlide(1);
+
+  await visit.step(() =>
+    fireEvent.click(screen.getByRole('button', { name: 'Exit Course' })),
+  );
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('status').textContent).toBe('');
+
+  await visit.wait(longTimeMs);
+  expect(screen.getByRole('status').textContent).toBe(
+    'This lesson has ended. You can close this tab.',
+  );
+  expect(screen.queryByRole('button')).toBeNull();
+  expect(screen.queryByText('Ready to Leave?')).toBeNull();
+  expect(
+    visit.lms.log.filter((entry) => entry.endsWith('terminated')),
+  ).toHaveLength(1);
+  close.mockRestore();
 });
