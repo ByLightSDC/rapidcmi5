@@ -4,6 +4,7 @@ import fs from 'fs/promises';
 import YAML from 'yaml';
 import { CourseMeta } from '../build/courseOverrides';
 import { buildCmi5, zipOutputPath } from '../build/buildCmi5';
+import { AuMappingService } from '../services/auMappingService';
 import { MoodleUploadServiceV2 } from '../services/moodle/moodleUploadServiceV2';
 
 export function registerBuildMoodle(program: Command): void {
@@ -17,7 +18,7 @@ export function registerBuildMoodle(program: Command): void {
     .argument('<endpoint>', 'moodle endpoint')
     .option(
       '--apply-au-mappings <endpoint>',
-      'Create AU mappings Specific to Opendash Format (AU ID -> Scenario) at endpoint',
+      'Create AU mappings (AU ID -> Scenario) at endpoint after the upload',
     )
     .option(
       '--course-meta <yamlPath>',
@@ -26,6 +27,25 @@ export function registerBuildMoodle(program: Command): void {
     .option('--zip <path>', 'Create a ZIP of the output directory')
     .option('--convert', 'convert from mkdocs')
     .action(async (coursePath, distPath, endpoint, options) => {
+      const mappingEndpoint: string | undefined = options.applyAuMappings;
+      const mappingJwt = process.env['JWT_DEVOPS_API'];
+      const moodleWsToken = process.env['MOODLE_WS_TOKEN'];
+
+      // This is checked before the upload, so that a course is not published
+      // without the lab mappings that were asked for.
+      if (mappingEndpoint !== undefined) {
+        const missing = [
+          !mappingEndpoint && 'an endpoint',
+          !mappingJwt && 'JWT_DEVOPS_API',
+          !moodleWsToken && 'MOODLE_WS_TOKEN',
+        ].filter(Boolean);
+        if (missing.length > 0) {
+          throw new Error(
+            `--apply-au-mappings needs ${missing.join(' and ')}. Nothing was built or uploaded.`,
+          );
+        }
+      }
+
       console.log(`Uploading to moodle at ${endpoint}...`);
 
       const inputPath = path.resolve(coursePath);
@@ -53,8 +73,6 @@ export function registerBuildMoodle(program: Command): void {
       );
       if (courseData === null) return;
 
-      const moodleWsToken = process.env['MOODLE_WS_TOKEN'];
-
       if (moodleWsToken) {
         console.log('📊  Uploading zip to moodle...');
         const uploader = new MoodleUploadServiceV2({
@@ -67,6 +85,15 @@ export function registerBuildMoodle(program: Command): void {
           projectName: courseData.courseTitle,
           zipPath,
         });
+
+        if (mappingEndpoint && mappingJwt) {
+          console.log('📊  Generating AU mappings...');
+          const auMappingService = new AuMappingService({
+            baseUrl: mappingEndpoint,
+            jwt: mappingJwt,
+          });
+          await auMappingService.resolveAllAus(courseData);
+        }
       } else {
         console.log(
           `❌  No TOKEN was provided for moodleWsToken ${moodleWsToken}`,

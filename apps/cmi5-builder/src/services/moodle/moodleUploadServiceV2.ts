@@ -77,9 +77,7 @@ export class MoodleUploadServiceV2 {
     const item = Array.isArray(data) ? data[0] : data;
 
     if (!item || item.itemid === undefined) {
-      throw new Error(
-        `Upload did not return an itemid: ${JSON.stringify(data)}`,
-      );
+      throw new Error('Moodle did not accept the course file.');
     }
 
     return item.itemid as number;
@@ -111,6 +109,11 @@ export class MoodleUploadServiceV2 {
     const response = await axios.post(url, params.toString(), {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     });
+
+    // Moodle reports a refused call with status 200 and an exception.
+    if (response.data?.exception) {
+      throw new Error('Moodle did not accept the deployment of the course.');
+    }
 
     return response.data;
   }
