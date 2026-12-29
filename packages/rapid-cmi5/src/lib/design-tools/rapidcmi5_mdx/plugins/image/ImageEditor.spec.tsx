@@ -34,7 +34,7 @@ afterEach(() => {
   URL.revokeObjectURL = originalRevoke;
 });
 
-function editor(src: string) {
+function editor(src: string, id?: string) {
   return (
     <LexicalComposer
       initialConfig={{
@@ -48,6 +48,7 @@ function editor(src: string) {
         nodeKey="image"
         alt="Preview"
         src={src}
+        id={id}
         width="inherit"
         height="inherit"
         rest={[]}
@@ -55,6 +56,19 @@ function editor(src: string) {
     </LexicalComposer>
   );
 }
+
+it('provides an overlay target for a picture with a source and an empty id', async () => {
+  mockPreview.mockResolvedValueOnce('blob:lake');
+  render(editor('./lake.png', ''));
+  await screen.findByAltText('Preview');
+  expect(document.getElementById('image-labels-')).toBeTruthy();
+});
+
+it('omits the overlay target for a picture without a source', async () => {
+  render(editor('', 'lake'));
+  await screen.findByAltText('Preview');
+  expect(document.getElementById('image-labels-lake')).toBeNull();
+});
 
 it('discards and releases a late preview while keeping the current one until unmount', async () => {
   let finish: (url: string) => void;

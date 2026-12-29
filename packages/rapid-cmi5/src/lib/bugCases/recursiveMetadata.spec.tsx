@@ -114,8 +114,8 @@ describe('a route that refers to itself', () => {
     beforeEach(() => {
       slide = open(recursive, false);
     });
-    // The author loses access to the original header and body when the editor crashes.
-    it.failing('keeps the entire source available for repair', () => {
+    // The author can repair the header in source mode without losing the body.
+    it('keeps the entire source available for repair', () => {
       expect(slide.saved).toBe(recursive);
     });
   });

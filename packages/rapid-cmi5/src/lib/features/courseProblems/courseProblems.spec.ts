@@ -174,3 +174,40 @@ describe('findCourseProblems', () => {
     });
   });
 });
+
+describe('the setup of a saved team exercise', () => {
+  const team = block('consoles', lab);
+  const blocked = ' Learners cannot complete this lesson until you do.';
+  const individual =
+    'Lesson "Basics": This lesson is set up for an individual lab. Move the team exercise to a separate lesson or remove the individual lab settings.';
+  const signOn =
+    'Lesson "Basics": The team exercise needs team sign-on. Select the exercise again and save the lesson before exporting.';
+
+  it.each([
+    { rangeosScenarioName: 'Previous lab' },
+    { rangeosScenarioUUID: 'previous' },
+  ])('reports individual settings left in the lesson %j', async (settings) => {
+    const course = courseOf([team], { ...settings, teamSSOEnabled: true });
+    expect(await findCourseProblems(course)).toEqual([individual + blocked]);
+  });
+
+  it('reports missing sign-on only when a team exercise needs it', async () => {
+    const incomplete = block('consoles', { name: 'Lab' });
+    const setup = { teamSSOEnabled: false };
+    expect(await findCourseProblems(courseOf([incomplete], setup))).toEqual([
+      signOn + blocked,
+    ]);
+    expect(
+      await findCourseProblems(
+        courseOf([incomplete], {
+          ...setup,
+          moveOn: 'NotApplicable',
+        }),
+      ),
+    ).toEqual([signOn]);
+    expect(await findCourseProblems(courseOf(['Text'], setup))).toEqual([]);
+    expect(
+      await findCourseProblems(courseOf([team], { teamSSOEnabled: true })),
+    ).toEqual([]);
+  });
+});

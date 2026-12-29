@@ -29,15 +29,22 @@ const escapeAttribute = (value: string) =>
  */
 const getOuterImgHtml = (img: HTMLImageElement, imgSource: string) => {
   const openTag = img.outerHTML.replace(/>$/, '');
-  if (img.hasAttribute('src')) {
-    return `${openTag}/>`;
-  }
+  if (!imgSource) return `${openTag} />`;
+  if (img.hasAttribute('src')) return `${openTag}/>`;
   return `${openTag} src="${escapeAttribute(imgSource)}" />`;
 };
 
 /** Writes a picture as an element with every attribute that it has. */
 const getImageHtml = (node: ImageNode) => {
   const img = new Image();
+  // Reserve the positions of the placeholder attributes before filling in the fields.
+  if (!node.getSrc()) {
+    for (const attr of node.getRest()) {
+      if (attr.type === 'mdxJsxAttribute') {
+        img.setAttribute(attrToDataMap[attr.name] ?? attr.name, '');
+      }
+    }
+  }
   for (const [name, size] of [
     ['width', node.getWidth()],
     ['height', node.getHeight()],
@@ -48,7 +55,7 @@ const getImageHtml = (node: ImageNode) => {
       img.setAttribute(name, size);
     }
   }
-  img.alt = node.getAltText();
+  if (node.getSrc() || node.getAltText()) img.alt = node.getAltText();
   const title = node.getTitle();
   if (title) {
     img.title = title;
@@ -59,6 +66,8 @@ const getImageHtml = (node: ImageNode) => {
   }
   for (const attr of node.getRest()) {
     if (attr.type !== 'mdxJsxAttribute') continue;
+    if (['src', 'alt', 'title', 'height', 'width', 'id'].includes(attr.name))
+      continue;
     const name = attrToDataMap[attr.name] ?? attr.name;
     if (typeof attr.value === 'string') {
       img.setAttribute(name, attr.value);
@@ -67,7 +76,7 @@ const getImageHtml = (node: ImageNode) => {
       img.setAttribute(name, '');
     }
   }
-  // The source is not set on the element, because that would resolve blob URLs.
+  // A real source is not set on the element, because that would resolve blob URLs.
   return getOuterImgHtml(img, node.getSrc());
 };
 

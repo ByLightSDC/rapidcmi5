@@ -62,7 +62,13 @@ export const getLinkAttributes = (element: MediaElement): MdxJsxAttribute[] => {
  */
 export function $keepLinkAttributes(link: LinkNode, element: MediaElement) {
   const attributes = getLinkAttributes(element);
-  if (!attributes.length) return;
+  if (!attributes.length) {
+    // Markdown would change the spelling of an escaped entity in an HTML address.
+    if (/&#?\w+;/.test(link.getURL())) {
+      $setState(link, linkAttributes, readAttributes(element.attributes));
+    }
+    return;
+  }
   const target: MdxJsxAttribute = {
     type: 'mdxJsxAttribute',
     name: 'target',

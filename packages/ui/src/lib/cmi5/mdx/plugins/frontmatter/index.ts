@@ -6,6 +6,7 @@ import {
 } from '@mdxeditor/editor';
 import yaml, { YAMLException } from 'js-yaml';
 import * as Mdast from 'mdast';
+import { getSelfReferenceError } from '../write-check/selfReference';
 
 /**
  * Tells why the frontmatter editor of MDXEditor cannot show this YAML. It must
@@ -17,7 +18,8 @@ function getFrontmatterError(text: string): string | undefined {
     const value = yaml.load(text);
     return value === null || value === undefined
       ? 'it has no entries'
-      : undefined;
+      : // The message goes on in a sentence that has its own full stop.
+        getSelfReferenceError(value)?.replace(/\.$/, '');
   } catch (error) {
     if (!(error instanceof YAMLException)) return String(error);
     // The mark counts from zero, and the opening fence is the line before it.

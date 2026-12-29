@@ -371,3 +371,29 @@ describe('the styles of a picture', () => {
     expect(await slide.apply('palette')).toBe(styled('opacity: 0.5; '));
   });
 });
+
+it('keeps a tab in a new title when the picture form opens again', async () => {
+  const slide = await openSlide(picture(''));
+  await slide.open('img');
+  await slide.fill('image-title', 'North\tPier');
+  const saved = await slide.apply('img');
+  expect(saved).toBe(
+    picture('').replace('id="harbour"', 'title="North\tPier" id="harbour"'),
+  );
+  await close();
+  const reopened = await openSlide(saved);
+  await reopened.open('img');
+  expect(reopened.field('image-title').value).toBe('North\tPier');
+  expect(await reopened.apply('img')).toBe(saved);
+});
+
+it.each(['', ' src=""'])(
+  'edits the title of a picture without a file in <img%s />',
+  async (src) => {
+    const block = `<img alt="Lake" title="Pier"${src} />`;
+    const slide = await openSlide(block);
+    await slide.open('img');
+    await slide.fill('image-title', 'North');
+    expect(await slide.apply('img')).toBe(block.replace('Pier', 'North'));
+  },
+);

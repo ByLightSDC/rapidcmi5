@@ -85,7 +85,7 @@ async function start({ folder, projects, launch }: Profile, text?: string) {
     }
     await window.reload();
     await recentProject(window, 'first').click();
-    await expect(slideOf(window).or(window.getByText(failed))).toBeVisible();
+    await expect(slideOf(window).or(window.getByText(refused))).toBeVisible();
   }
   await buttonOf(window, 'AI Tools').click();
 
@@ -114,6 +114,9 @@ async function start({ folder, projects, launch }: Profile, text?: string) {
 const failed = 'Editor failed to load';
 const slideOf = (window: Page) =>
   window.getByRole('textbox', { name: 'editable markdown' }).first();
+/** What the page shows above a text that rich text would not keep. */
+const refused = 'cannot be edited in rich text';
+const sourceOf = (window: Page) => window.locator('.cm-content').first();
 const cardOf = (window: Page) =>
   window.getByRole('region', { name: 'Suggested edit' });
 
@@ -121,6 +124,28 @@ const buttonOf = (window: Page, name: string) =>
   window.getByRole('button', { name, exact: true });
 const openSlide = (window: Page, name: string) =>
   window.getByTestId('course-tree').getByText(name, { exact: true }).click();
+
+/** Opens rich text while the page cannot make a button, so that the editor fails to load. */
+async function failRichText(window: Page) {
+  await window.evaluate(() => {
+    const create = document.createElement;
+    Object.defineProperty(document, 'createElement', {
+      configurable: true,
+      value(tag: string, options?: ElementCreationOptions) {
+        if (tag === 'button') throw new Error('The button cannot be made.');
+        return Reflect.apply(create, document, [tag, options]);
+      },
+    });
+  });
+  try {
+    await buttonOf(window, 'Edit Rich Text').click();
+    await expect(window.getByText(failed)).toBeVisible();
+  } finally {
+    await window.evaluate(() =>
+      Reflect.deleteProperty(document, 'createElement'),
+    );
+  }
+}
 
 /** Replaces the text of the slide in Project Files, and saves it there. */
 async function writeFile(
@@ -665,11 +690,12 @@ for (const error of [undefined, 'Disk busy']) {
 test('the assistant reads a slide that the editor cannot show, and the author corrects its file', async ({
   profile,
 }) => {
-  // The value refers to itself, so it has no end.
-  const stored = '---\nroute: &route [*route]\n---\n\nA walk around the lake\n';
+  const stored = 'A walk around the lake\n';
   const { window, read, suggest, slideFile } = await start(profile, stored);
+  await buttonOf(window, 'Edit Markdown').click();
+  await expect(sourceOf(window)).toContainText('A walk around the lake');
+  await failRichText(window);
 
-  await expect(window.getByText(failed)).toBeVisible();
   const { markdown, revision, problem } = await read();
   expect(markdown).toBe(stored);
   expect(revision).toBeUndefined();
@@ -680,13 +706,36 @@ test('the assistant reads a slide that the editor cannot show, and the author co
   await expect(cardOf(window)).toBeHidden();
   expect(fs.readFileSync(slideFile, 'utf8')).toBe(stored);
 
-  await writeFile(window, slideFile, 'route', 'A walk around the bay');
+  await writeFile(window, slideFile, 'lake', 'A walk around the bay');
   await buttonOf(window, 'Course outline').click();
   await expect(slideOf(window)).toHaveText('A walk around the bay');
   const corrected = await read();
   expect(corrected.problem).toBeUndefined();
   await suggest('A walk to the bay', corrected.revision);
   await expect(cardOf(window)).toBeVisible();
+});
+
+test('a stored header that refers to itself is kept, and an edit of the assistant corrects it', async ({
+  profile,
+}) => {
+  // The value refers to itself, so it has no end.
+  const stored = '---\nroute: &route [*route]\n---\n\nA walk around the lake\n';
+  const { window, read, suggest, slideFile } = await start(profile, stored);
+
+  await expect(window.getByText(refused)).toBeVisible();
+  await expect(
+    window.getByText('The header "route" refers to itself'),
+  ).toBeVisible();
+  const { markdown, revision, problem } = await read();
+  expect(markdown).toBe(stored);
+  expect(problem).toBeUndefined();
+
+  await suggest('---\nroute: lake\n---\n\nA walk around the lake', revision);
+  await expect(cardOf(window)).toContainText('Your slide has not changed.');
+  expect(fs.readFileSync(slideFile, 'utf8')).toBe(stored);
+  await buttonOf(window, 'Apply').click();
+  await expect(slideOf(window)).toHaveText('A walk around the lake');
+  await expect(window.getByText(refused)).toBeHidden();
 });
 
 test('an edit with a header that refers to itself is refused, and can be corrected', async ({

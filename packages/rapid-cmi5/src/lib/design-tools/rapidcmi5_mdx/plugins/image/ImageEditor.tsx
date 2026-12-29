@@ -400,7 +400,7 @@ export function ImageEditor({
 
   const imageElement = (
     <LazyImage
-      id={id}
+      id={id || undefined}
       width={width}
       height={height}
       className={classNames(
@@ -419,8 +419,8 @@ export function ImageEditor({
   );
 
   useEffect(() => {
-    if (!imagePreviewHandler) {
-      setImageSource(src);
+    if (!src || !imagePreviewHandler) {
+      setImageSource(src || BROKEN_IMG_URI);
       return;
     }
 
@@ -596,7 +596,7 @@ export function ImageEditor({
       >
         <div className={styles['imageWrapper']} {...layout.frame}>
           <div
-            id={`image-labels-${id}`}
+            id={src ? `image-labels-${id}` : undefined}
             ref={labelsRef}
             style={{
               position: 'absolute',

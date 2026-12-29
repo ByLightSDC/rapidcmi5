@@ -340,6 +340,20 @@ const keepsContent = (node: Mdast.Nodes) =>
  * the slide share these nodes, so a changed node is a copy.
  */
 function keepSpans<T extends Mdast.Nodes>(node: T, isInside = false): T {
+  // A link in an untouched field has not gone through the link visitor.
+  // Media content and table cells have their own attribute writers.
+  if (
+    !isInside &&
+    isElement(node) &&
+    node.name === 'a' &&
+    !node.data?.isEscaped
+  ) {
+    node = {
+      ...node,
+      attributes: escapeAttributes(node.attributes),
+      data: { ...node.data, isEscaped: true },
+    };
+  }
   if (!('children' in node)) return node;
   const isKept = isInside || keepsContent(node);
   const children: Mdast.Nodes[] = node.children.map((child) =>
