@@ -939,7 +939,7 @@ function SlideEditor() {
   }, [shownSlideMark]);
 
   /**
-   * UE injects markdown from lesson into editor and resets focus
+   * UE injects markdown from lesson into editor, and a load resets focus
    */
   useEffect(() => {
     // The text of the open slide comes with a later run.
@@ -949,6 +949,7 @@ function SlideEditor() {
       if (typeof content !== 'string') {
         debugLogError('Attempting to inject non string data into MdxEditor');
         ref.current.setMarkdown('This slide data could not be presented ');
+        needsFocusRef.current = true;
       } else {
         // Another slide can have the same text, but the editor can still show
         // or undo changes of the slide before.
@@ -974,6 +975,8 @@ function SlideEditor() {
         // An edit can still arrive after the save of an earlier one, so only a
         // new text waits for the next action of the author.
         if (isLoadNeeded) {
+          // After a save that loads nothing, the focus belongs to its dialog.
+          needsFocusRef.current = true;
           shownTextRef.current = null;
           hasReplacedTextRef.current = false;
           hasUndoneRef.current = false;
@@ -1055,7 +1058,6 @@ function SlideEditor() {
       }
 
       loadedSlideMarkRef.current = shownSlideMark;
-      needsFocusRef.current = true;
     }
   }, [
     content,

@@ -164,3 +164,83 @@ for (const [what, text] of [
     await expect(lab).toBeEnabled();
   });
 }
+
+const withFootnote = (text: string) =>
+  `${text.trimEnd().replace('Intro!', 'Intro![^1]\n\nLine')}\n\n[^1]: Note`;
+const tip = 'Intro!\n\n:::tip{title="Tides"}\nMorning visit\n:::\n\nOutro';
+
+/** Counts from now on how often the slide or a field in it takes the focus. */
+const watchSlideFocus = async (page: Page) => {
+  const count = await richText(page).evaluateHandle((slide) => {
+    const taken = { times: 0 };
+    slide.addEventListener('focusin', () => (taken.times += 1));
+    return taken;
+  });
+  return () => count.evaluate(({ times }) => times);
+};
+
+for (const [what, text, isUndone] of [
+  ['a callout', withFootnote(tip), false],
+  ['a callout after an Undo', withFootnote(tip), true],
+  ['a callout on a slide without a footnote', tip, false],
+  ['an animated block', withFootnote(animated), false],
+] as const) {
+  test(`the save dialog keeps the focus after typing in ${what}`, async ({
+    page,
+  }) => {
+    await openCourse(page, ['Start', text]);
+    await openSlide(page, 2, 2);
+    if (isUndone) {
+      await typeAfter(page, 'Outro', ' taken back');
+      await page.keyboard.press('Control+z');
+      await expect(richText(page)).not.toContainText('taken back');
+    }
+    await richText(page).getByText('Outro').click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' revised');
+    // The slide has no caret of its own while the caret is in a block.
+    await typeAfter(page, 'Morning visit', ' typed');
+
+    const slideFocus = await watchSlideFocus(page);
+    await save(page);
+    expect(await slideFocus()).toBe(0);
+    await expect(saveButton(page)).toBeDisabled();
+    const file = await readProjectFile(page, slidePath(2));
+    expect(file).toMatch(/^Morning visit typed$/m);
+    expect(file).toMatch(/^Outro.* revised$/m);
+    if (text.includes('[^1]')) expect(file).toMatch(/^\[\^1\]: Note$/m);
+  });
+}
+
+for (const [what, text] of [
+  ['with a footnote', withFootnote('Intro!\n\nOutro')],
+  ['without a footnote', 'Intro!\n\nLine\n\nOutro'],
+]) {
+  test(`typing right after a save reaches no other line of a slide ${what}`, async ({
+    page,
+  }) => {
+    await openCourse(page, ['Start', text]);
+    await openSlide(page, 2, 2);
+    await typeAfter(page, 'Line', ' one');
+    const lines = await richText(page).innerText();
+
+    await save(page);
+    await page.keyboard.type(' two');
+    // The slide takes text only while it has the focus.
+    await page.waitForTimeout(500);
+    expect([lines, lines.replace('Line one', 'Line one two')]).toContain(
+      await richText(page).innerText(),
+    );
+
+    await richText(page).focus();
+    await page.keyboard.type(' three');
+    await expect(richText(page)).toContainText(/Line one( two)? three/);
+  });
+}
+
+test('a slide takes the focus when it is opened', async ({ page }) => {
+  await openCourse(page, ['Start', withFootnote(tip)]);
+  await openSlide(page, 2, 2);
+  await expect(richText(page)).toContainText('Outro');
+  await expect(richText(page)).toBeFocused();
+});
