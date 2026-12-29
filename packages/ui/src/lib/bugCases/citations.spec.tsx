@@ -169,7 +169,8 @@ async function saveTwice(markdown: string) {
   slide = await open(first.replace('!', ''));
   await slide.type('Deep', `td ${EDITABLE}`);
   const second = slide.save();
-  expect(second).toContain('!</td>');
+  // Without the image plugin, words typed at the end of a link belong to it.
+  expect(second).toMatch(/!(<\/a>)?<\/td>/);
   return [first, second].map((saved) => {
     const [tableLine, , paragraph] = saved.replace('!', '').split('\n');
     expect(paragraph).toBe('North[^depth] shore');

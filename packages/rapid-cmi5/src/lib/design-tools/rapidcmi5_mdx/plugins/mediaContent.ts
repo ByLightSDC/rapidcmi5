@@ -205,7 +205,7 @@ export const readMediaContent = (
  * Writes an ampersand so that it is read back as one. The writer of elements
  * leaves it as it is, and with the letters after it it could be an entity.
  */
-const escapeAttributes = (attributes: Attributes): Attributes =>
+export const escapeAttributes = (attributes: Attributes): Attributes =>
   attributes.map((attribute) =>
     typeof attribute.value === 'string' && attribute.type === 'mdxJsxAttribute'
       ? {

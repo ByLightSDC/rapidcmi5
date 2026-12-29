@@ -5,6 +5,7 @@ import { $createLinkNode } from '@lexical/link';
 import { parseMediaSize } from '@rapid-cmi5/cmi5-build-common';
 import { getAttributeValue } from '../mediaContent';
 import { $createImageNode } from './ImageNode';
+import { $keepLinkAttributes, getLinkAttributes } from './linkAttributes';
 import { MdxJsxTextElement, MdxJsxFlowElement } from 'mdast-util-mdx';
 import { $createParagraphNode, ElementNode, RootNode } from 'lexical';
 
@@ -34,17 +35,28 @@ type JsxElement = MdxJsxTextElement | MdxJsxFlowElement;
 const isJsxElement = (node: Mdast.Nodes): node is JsxElement =>
   node.type === 'mdxJsxTextElement' || node.type === 'mdxJsxFlowElement';
 
+const mediaElements = ['img', 'video', 'audio'];
+/** The elements that show an icon when nothing is inside them. */
+const iconElements = ['i', 'span', 'b', 'em'];
+
 /**
  * Moves a link that spans several lines into the blocks it contains, because a
  * link node can hold only inline content. Blocks without inline content, such
- * as code, are kept without the link.
+ * as code, are kept without the link. Only the first of the new links keeps the
+ * id, which has to be unique.
  */
 const moveLinkIntoBlock = (
   link: JsxElement,
   block: Mdast.Nodes,
 ): Mdast.Nodes => {
-  const wrap = (children: Mdast.Nodes[]) =>
-    ({ ...link, type: 'mdxJsxTextElement', children }) as MdxJsxTextElement;
+  const wrap = (children: Mdast.Nodes[]) => {
+    const part = { ...link, type: 'mdxJsxTextElement', children };
+    link.attributes = link.attributes.filter(
+      (attribute) =>
+        attribute.type !== 'mdxJsxAttribute' || attribute.name !== 'id',
+    );
+    return part as MdxJsxTextElement;
+  };
 
   if (
     block.type === 'paragraph' ||
@@ -53,11 +65,15 @@ const moveLinkIntoBlock = (
   ) {
     return { ...block, children: [wrap(block.children)] };
   }
-  if (
-    isJsxElement(block) &&
-    ['img', 'video', 'audio'].includes(block.name ?? '')
-  ) {
-    return { type: 'paragraph', children: [wrap([block])] };
+  if (isJsxElement(block)) {
+    const name = block.name ?? '';
+    if (mediaElements.includes(name)) {
+      return { type: 'paragraph', children: [wrap([block])] };
+    }
+    if (iconElements.includes(name) && block.children.length === 0) {
+      const icon = { ...block, type: 'mdxJsxTextElement' } as MdxJsxTextElement;
+      return { type: 'paragraph', children: [wrap([icon])] };
+    }
   }
   if ('children' in block) {
     return {
@@ -94,8 +110,9 @@ const $importLink = ({ mdastNode, lexicalParent, actions }: JsxVisitParams) => {
   if (typeof href !== 'string') {
     actions.visitChildren(mdastNode, lexicalParent);
   } else if (mdastNode.type === 'mdxJsxFlowElement') {
+    const link = { ...mdastNode };
     const children = mdastNode.children.map((child) =>
-      moveLinkIntoBlock(mdastNode, child),
+      moveLinkIntoBlock(link, child),
     );
     actions.visitChildren(
       { ...mdastNode, children } as MdxJsxFlowElement,
@@ -105,6 +122,7 @@ const $importLink = ({ mdastNode, lexicalParent, actions }: JsxVisitParams) => {
     const link = $createLinkNode(href, {
       title: typeof title === 'string' ? title : undefined,
     });
+    $keepLinkAttributes(link, mdastNode);
     (lexicalParent as ElementNode).append(link);
     actions.visitChildren(mdastNode, link);
   }
@@ -181,30 +199,77 @@ const isBlank = (node: Mdast.Nodes): boolean => {
 };
 
 /**
+ * Puts the words of a picture in its place when it has no file, because such a
+ * picture shows nothing else. One without words is left out.
+ */
+const showMissingPicture = (node: Mdast.Nodes): Mdast.Nodes[] => {
+  if (
+    isJsxElement(node) &&
+    node.name === 'img' &&
+    !getAttributeValue(node, 'src')
+  ) {
+    const value = getAttributeValue(node, 'alt');
+    if (typeof value !== 'string' || !value.trim()) {
+      return [];
+    }
+    const text: Mdast.Text = { type: 'text', value };
+    return node.type === 'mdxJsxFlowElement'
+      ? [{ type: 'paragraph', children: [text] }]
+      : [text];
+  }
+  return 'children' in node
+    ? [
+        {
+          ...node,
+          children: node.children.flatMap(showMissingPicture),
+        } as Mdast.Nodes,
+      ]
+    : [node];
+};
+
+/**
  * Imports a link without the elements that the editor cannot import, such as an
  * inline svg, because their error would stop the whole slide from being edited
- * and saved. The link is left out when nothing else is in it.
+ * and saved. The link is left out when nothing else is in it. A link is tried
+ * in a paragraph that is never added to the document, because a list places its
+ * items beside the parent, where a failed import could not be taken back.
  */
 const $importSupportedLink = (params: JsxVisitParams) => {
   const { mdastNode, actions } = params;
-  const parent = params.lexicalParent as ElementNode;
-  const size = parent.getChildrenSize();
-  const $undo = () => parent.splice(size, parent.getChildrenSize() - size, []);
+  const $isSupported = (link: JsxElement) =>
+    $canImport(() =>
+      $importLink({
+        ...params,
+        mdastNode: link,
+        lexicalParent: $createParagraphNode(),
+      }),
+    );
+  const withChildren = (children: Mdast.Nodes[]) =>
+    ({ ...mdastNode, children }) as JsxElement;
 
-  if ($canImport(() => $importLink(params))) {
+  const shown = withChildren(mdastNode.children.flatMap(showMissingPicture));
+  const isEmptied =
+    shown.children.every(isBlank) && !mdastNode.children.every(isBlank);
+  if (!isEmptied && $isSupported(shown)) {
+    $importLink({ ...params, mdastNode: shown });
     return;
   }
-  $undo();
 
-  const children = $removeUnsupported(mdastNode.children, actions);
-  const link = { ...mdastNode, children } as JsxElement;
-  if (
-    !children.every(isBlank) &&
-    !$canImport(() => $importLink({ ...params, mdastNode: link }))
-  ) {
-    $undo();
+  const rest = withChildren($removeUnsupported(shown.children, actions));
+  if (!rest.children.every(isBlank) && $isSupported(rest)) {
+    $importLink({ ...params, mdastNode: rest });
   }
 };
+
+/**
+ * Tells whether a picture can hold the link itself. It has room for the address
+ * only and is always written with a target that opens a new window.
+ */
+const isPictureLink = (link: JsxElement) =>
+  getLinkAttributes(link).every(
+    ({ name, value }) =>
+      name === 'href' || (name === 'target' && value === '_blank'),
+  );
 
 //<img <a href
 export const MdastJsxImageVisitor: MdastImportVisitor<
@@ -227,7 +292,9 @@ export const MdastJsxImageVisitor: MdastImportVisitor<
         mdastNode.children.length !== 1 ||
         !isJsxElement(child) ||
         child.name !== 'img' ||
-        typeof getAttributeValue(mdastNode, 'title') === 'string'
+        !getAttributeValue(child, 'src') ||
+        typeof getAttributeValue(mdastNode, 'title') === 'string' ||
+        !isPictureLink(mdastNode)
       ) {
         $importSupportedLink(params);
         return;

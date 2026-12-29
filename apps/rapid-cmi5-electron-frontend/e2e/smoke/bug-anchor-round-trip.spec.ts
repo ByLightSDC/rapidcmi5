@@ -309,14 +309,10 @@ test.describe('links that the editor changes across saves', () => {
   });
 
   test('a linked nested list beside an unsupported icon saves each item once', () => {
-    // The author finds every linked list item saved twice in the slide.
-    test.fail(true, 'The linked list items are duplicated.');
     expect(second.List).toBe(savedList);
   });
 
   test('a linked nested list beside an unsupported icon shows each item once after a reopen', () => {
-    // After a reopen the author sees every linked list item twice.
-    test.fail(true, 'The linked list items are shown twice.');
     expect(listItems).toEqual([
       { text: 'one', href: './guide.html' },
       { text: 'two', href: './guide.html' },
@@ -324,26 +320,18 @@ test.describe('links that the editor changes across saves', () => {
   });
 
   test('a link around an icon and an image without a file keeps the image text as its label', () => {
-    // The learner gets a link with nothing to see or click.
-    test.fail(true, 'An empty link is saved.');
     expect(second.Picture).toBe('See [Guide](./guide.html) here.');
   });
 
   test('a text link keeps its download attribute', () => {
-    // The learner opens the file instead of downloading it under its name.
-    test.fail(true, 'The download attribute is dropped.');
     expect(notesLink.download).toBe('notes.pdf');
   });
 
   test('a text link keeps its ID', () => {
-    // Links to this link by its ID no longer find it.
-    test.fail(true, 'The ID is dropped.');
     expect(notesLink.id).toBe('notes-link');
   });
 
   test('a text link keeps its target and rel', () => {
-    // The link opens in the same tab, without the rel the author set for it.
-    test.fail(true, 'The target and rel are dropped.');
     expect({ target: notesLink.target, rel: notesLink.rel }).toEqual({
       target: '_blank',
       rel: 'noopener',
@@ -351,14 +339,10 @@ test.describe('links that the editor changes across saves', () => {
   });
 
   test('an icon link on its own line keeps its destination', () => {
-    // The icon stays on the slide but no longer leads anywhere.
-    test.fail(true, 'The icon loses its link.');
     expect(iconLinks).toEqual(['./next.html']);
   });
 
   test('an icon link on its own line opens its destination', () => {
-    // The author clicks the icon and is offered no link to open or edit.
-    test.fail(true, 'The icon does not open its link.');
     expect(iconOpened).toBe('/next.html');
   });
 
@@ -449,14 +433,10 @@ test.describe('a titled link around an image', () => {
   });
 
   test('the image dialog shows the link around the image', () => {
-    // The author finds the link field empty and cannot see where the image leads.
-    test.fail(true, 'The dialog does not show the titled link.');
     expect(shown).toBe('./map.html');
   });
 
   test('the image dialog changes the titled link', () => {
-    // The new target is saved inside the old link instead of replacing it.
-    test.fail(true, 'The titled link is not changed.');
     expect(links).toEqual([{ href: './atlas.html', title: 'Map page' }]);
   });
 });

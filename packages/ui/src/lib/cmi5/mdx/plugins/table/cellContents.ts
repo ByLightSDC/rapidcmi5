@@ -14,7 +14,17 @@ import {
 } from 'mdast-util-to-hast';
 import { toMarkdown } from 'mdast-util-to-markdown';
 
+declare module 'mdast' {
+  interface Data {
+    /** Whether a link was read from a table cell. */
+    isInCell?: boolean;
+  }
+}
+
 type JsxElement = MdxJsxFlowElement | MdxJsxTextElement;
+
+/** Tells whether a link was read from a table cell. */
+export const isLinkInCell = (link: JsxElement) => !!link.data?.isInCell;
 
 export const isJsxElement = (node: { type: string }): node is JsxElement =>
   node.type === 'mdxJsxFlowElement' || node.type === 'mdxJsxTextElement';
@@ -237,10 +247,22 @@ function elementToMarkdown(node: JsxElement): Mdast.PhrasingContent[] {
       return typeof value === 'string' ? value : undefined;
     };
     const url = getValue('href');
-    // The image plugin claims every link element and drops its text, so none
-    // may reach the editor, not even one without an address.
-    return url === undefined
-      ? children
+    if (url === undefined) return children;
+    // A Markdown link has no room for other attributes, so the element stays.
+    // The mark tells the image plugin, which reads it, to add no target.
+    return attributes.some(
+      (attribute) =>
+        attribute.type === 'mdxJsxAttribute' &&
+        !['href', 'title'].includes(attribute.name.toLowerCase()),
+    )
+      ? [
+          {
+            ...node,
+            type: 'mdxJsxTextElement',
+            children,
+            data: { ...node.data, isInCell: true },
+          } as Mdast.PhrasingContent,
+        ]
       : [{ type: 'link', url, title: getValue('title'), children }];
   }
   return name && name in markdownTypes && attributes.length === 0
