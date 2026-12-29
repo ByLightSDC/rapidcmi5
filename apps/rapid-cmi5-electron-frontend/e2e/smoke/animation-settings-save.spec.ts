@@ -78,6 +78,14 @@ function expectOwnKeys(list: Entry[]) {
   expect(new Set(keys).size).toBe(keys.length);
 }
 
+/** Whether the editor itself holds a cursor and not a selected range. */
+const hasCursor = (page: Page): Promise<boolean> =>
+  editor(page).evaluate((element) =>
+    Reflect.get(element, '__lexicalEditor')
+      .getEditorState()
+      ._selection.isCollapsed(),
+  );
+
 /** The directive of each animated block on the page, by the key of the block. */
 const blocksByKey = (page: Page) =>
   editor(page).evaluate((element) => {
@@ -187,6 +195,9 @@ const cases: Case[] = [
       await page.keyboard.press('ControlOrMeta+a');
       await page.keyboard.press('ControlOrMeta+c');
       await page.keyboard.press('ArrowRight');
+      // The editor takes in the moved cursor a moment after the browser. A paste
+      // before that replaces the whole slide.
+      await expect.poll(() => hasCursor(page)).toBe(true);
       await page.keyboard.press('ControlOrMeta+v');
       await expect(animations(page)).toHaveCount(6);
     },
