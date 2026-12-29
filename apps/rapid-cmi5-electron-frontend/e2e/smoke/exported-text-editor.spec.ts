@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from './support/test';
 import { workspaceRoot } from '@nx/devkit';
 import JSZip from 'jszip';
 import { execFileSync } from 'node:child_process';
