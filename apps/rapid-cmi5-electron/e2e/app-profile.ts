@@ -1,4 +1,5 @@
 import {
+  expect,
   test as base,
   type ElectronApplication,
   type Page,
@@ -132,18 +133,28 @@ export function runInTerminal(window: Page, commandLine: string[]) {
   }, typed);
 }
 
-/** Fills in and sends the form for a new project, as an author does. */
+/** Makes a project with the course Maps, as an author does, and waits until it is open. */
 export async function makeProject(window: Page, name: string) {
   await recentProjects(window)
     .getByRole('button', { name: 'New project' })
     .click();
-  await window.getByText('Git Credentials').click();
-  for (const [field, text] of [
-    ['repoDirName', name],
-    ['repoBranch', 'main'],
-    ['authorName', 'Author'],
-    ['authorEmail', 'author@example.com'],
+  const dialog = window.getByTestId('new-project-dialog');
+  await dialog.getByRole('button', { name: 'Advanced' }).click();
+  for (const [label, text] of [
+    ['Project name', name],
+    ['First course name', 'Maps'],
+    ['First lesson name', 'Introduction'],
+    ['Course ID', 'https://example.com/maps'],
+    ['Branch', 'main'],
+    ['Author name', 'Author'],
+    ['Author email', 'author@example.com'],
   ])
-    await window.getByTestId(`field-${field}`).fill(text);
-  await window.getByTestId('submit-button').click();
+    await dialog
+      .getByRole('textbox', { name: new RegExp(`^${label}`) })
+      .fill(text);
+  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    window.getByRole('textbox', { name: 'editable markdown' }),
+  ).toBeVisible();
 }
