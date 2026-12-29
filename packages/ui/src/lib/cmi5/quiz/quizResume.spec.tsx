@@ -422,16 +422,16 @@ describe('what is sent for a quiz that is opened again', () => {
   it('is the place and the answers as they were', async () => {
     const learner = await partway();
     const place = { ...at, currentQuestion: 1, answers: ['Como', null] };
-    // Going on, closing and opening again each save the same progress.
-    expect(learner.saves).toEqual([place, place, place]);
+    // Going on and closing each save the same progress. Opening it saves nothing.
+    expect(learner.saves).toEqual([place, place]);
   });
 
   it('is every answer once the quiz is submitted', async () => {
     const learner = await partway();
     type(' Garda ');
     press('Submit');
-    expect(learner.saves).toHaveLength(4);
-    expect(learner.saves[3]).toMatchObject({ answers: ['Como', ' Garda '] });
+    expect(learner.saves).toHaveLength(3);
+    expect(learner.saves[2]).toMatchObject({ answers: ['Como', ' Garda '] });
     expect(learner.scores.map((score) => score.scoreData)).toEqual([
       { allAnswers: ['Como', 'Garda'] },
     ]);

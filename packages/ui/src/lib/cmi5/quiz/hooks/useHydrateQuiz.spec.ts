@@ -35,6 +35,7 @@ function baseOptions() {
     setAllAnswers: jest.fn(),
     setCurrentQuestion: jest.fn(),
     readyToPersist: { current: false },
+    isReading: { current: false },
     answeredOn: { current: undefined },
     setIsLoading: jest.fn(),
     setKeepsStored: jest.fn(),

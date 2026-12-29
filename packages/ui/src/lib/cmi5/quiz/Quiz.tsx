@@ -118,6 +118,7 @@ export function AuQuiz({
   // The cache is also stored in redux to allow for lower latency by skipping network calls
 
   const readyToPersist = useRef(false);
+  const isReading = useRef(false);
   // The slide on which the learner has answered. An answer counts from the moment the
   // quiz is drawn, which can be before it is connected.
   const answeredOn = useRef<number | undefined>(undefined);
@@ -146,6 +147,7 @@ export function AuQuiz({
     setAllAnswers,
     setCurrentQuestion,
     readyToPersist,
+    isReading,
     answeredOn,
     setIsLoading,
     setKeepsStored,
@@ -274,7 +276,7 @@ export function AuQuiz({
   /** The learner empties the quiz, which replaces what is stored. */
   const startAgain = () => {
     moveFocus();
-    readyToPersist.current = true;
+    readyToPersist.current = !isReading.current;
     setKeepsStored(false);
     handleReset();
   };
@@ -287,8 +289,8 @@ export function AuQuiz({
   const handlePickAnswer = (answer: AnswerType) => {
     const qtype = content.questions[currentQuestion].type;
     // From here on the answers on the page replace the stored ones, also when those
-    // could not be read or shown. Before the quiz is connected nothing was read yet.
-    readyToPersist.current = Boolean(getActivityCache);
+    // could not be read or shown. Until the read has ended they wait.
+    readyToPersist.current = Boolean(getActivityCache) && !isReading.current;
     answeredOn.current = activeTab;
     setKeepsStored(false);
 

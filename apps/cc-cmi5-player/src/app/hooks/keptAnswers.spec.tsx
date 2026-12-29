@@ -546,6 +546,78 @@ describe('stored answers', () => {
     },
   );
 
+  describe('of a quiz that is answered while they are read', () => {
+    /** Draws the quiz before it is connected, so that it can be answered at once. */
+    const answerEarly = async () => {
+      lms.holdsReads = true;
+      await show([quiz], { isConnected: false });
+      await show([quiz]);
+      await type('Como');
+    };
+
+    it('stay stored until the read ends, and are then shown', async () => {
+      lms.documents.set(quizDocument, quizAnswers);
+      await answerEarly();
+      await nextQuestion();
+      await show([quiz]);
+      await clock.advance(10_000);
+      expect(lms.writes).toEqual([]);
+
+      await endReads();
+      await clock.advance(10_000);
+      expect(fields()).toEqual(['Garda']);
+      expect(lms.writes).toEqual([]);
+    });
+
+    it('stay stored when the learner leaves before the read ends', async () => {
+      lms.documents.set(quizDocument, quizAnswers);
+      await answerEarly();
+      await setVisibility('hidden');
+      await show(null);
+      await endReads();
+      expect(lms.writes).toEqual([]);
+    });
+
+    it('stay stored when the learner resets before the read ends', async () => {
+      lms.documents.set(quizDocument, quizAnswers);
+      await answerEarly();
+      await press('Reset');
+      await clock.advance(10_000);
+      expect(lms.writes).toEqual([]);
+      await endReads();
+      expect(fields()).toEqual(['Garda']);
+    });
+
+    it.each(['before', 'during'])(
+      'do not exist, and an answer given %s the read is written five seconds after it',
+      async (time) => {
+        lms.holdsReads = true;
+        await show([quiz], { isConnected: false });
+        if (time === 'before') await type('Como');
+        await show([quiz]);
+        if (time === 'during') await type('Como');
+        await endReads();
+        expect(fields()).toEqual(['Como']);
+        await clock.advance(4_999);
+        expect(lms.writes).toEqual([]);
+        await clock.advance(1);
+        expect(lms.writes).toEqual([
+          { id: quizDocument, state: { answers: ['Como', null] } },
+        ]);
+      },
+    );
+
+    it('do not exist, and an answer given before is written when the page is hidden', async () => {
+      await show([quiz], { isConnected: false });
+      await type('Como');
+      await show([quiz]);
+      await setVisibility('hidden');
+      expect(lms.documents.get(quizDocument)).toEqual({
+        answers: ['Como', null],
+      });
+    });
+  });
+
   describe('of a flag activity', () => {
     const flagWrites = () => lms.writes.map(({ state }) => state);
     const oneRight = flagState({
