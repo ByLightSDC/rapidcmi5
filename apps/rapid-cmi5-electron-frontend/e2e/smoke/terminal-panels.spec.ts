@@ -575,3 +575,62 @@ for (const panel of ['TerminalPanel', 'CodingAgentsPanel']) {
     });
   }
 }
+
+for (const mode of ['light', 'dark']) {
+  test(`AI Tools keeps the session and actions apart in ${mode}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 512, height: 400 });
+    await openPanel(page, 'CodingAgentsPanel', mode);
+    await expect(
+      page.getByRole('button', { name: 'End', exact: true }),
+    ).toBeVisible();
+    await page.addStyleTag({
+      path: 'apps/rapid-cmi5-electron-frontend/src/styles.css',
+    });
+    const panel = page.locator('#panel');
+    const checkStrip = async () => {
+      // The side panel starts at thirty percent and can shrink to eighteen percent.
+      for (const width of [154, 90]) {
+        await panel.evaluate((element, width) => {
+          element.style.width = `${width}px`;
+        }, width);
+        const fits = await panel.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          const items = Array.from(
+            element.querySelectorAll('h2,h3,button'),
+          ).map((item) => item.getBoundingClientRect());
+          return items.every(
+            (item, i) =>
+              item.left >= box.left &&
+              item.right <= box.right &&
+              items
+                .slice(0, i)
+                .every(
+                  (other) =>
+                    other.right <= item.left ||
+                    item.right <= other.left ||
+                    other.bottom <= item.top ||
+                    item.bottom <= other.top,
+                ),
+          );
+        });
+        expect.soft(fits, `Strip at ${width}px`).toBe(true);
+        const intro = page.getByRole('region', { name: 'Assistant' });
+        const canRead = await intro.evaluate((element) => {
+          element.scrollTop = element.scrollHeight;
+          return (
+            element.scrollTop + element.clientHeight >= element.scrollHeight - 1
+          );
+        });
+        expect.soft(canRead, `Introduction at ${width}px`).toBe(true);
+      }
+    };
+    await checkStrip();
+    await tell(page, 'exit', { sessionId: 'codex1', code: 0 });
+    await expect(
+      page.getByRole('button', { name: 'Start again' }),
+    ).toBeVisible();
+    await checkStrip();
+  });
+}
