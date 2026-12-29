@@ -30,12 +30,23 @@ import repoManager, {
   setCurrentBranch,
   setCurrentRepo,
 } from '../state/store/repoManagerReducer';
-import { fsType } from '../services/storage/repository';
+import {
+  fsType,
+  getRepoPath,
+  type RepoAccessObject,
+} from '../services/storage/repository';
 import { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
-import { saveRunningMessage } from '../services/course/messages';
+import {
+  courseLoadingMessage,
+  saveRunningMessage,
+} from '../services/course/messages';
+import { runUpload } from '../services/course/exclusiveSave';
 import { GitContext, GitContextProvider } from '../state/session/GitContext';
 import { RapidCmi5OptsProvider } from '../state/session/RapidCmi5OptsContext';
-import { createNewFsInstance } from '../services/storage/gitFsInstance';
+import {
+  createNewFsInstance,
+  getFsInstance,
+} from '../services/storage/gitFsInstance';
 import { GitOperations } from '../services/git/gitOperations';
 import { createNewCourseInFs } from '../services/course/useCourseOperationsUtils';
 import { RC5Context, RC5ContextProvider } from '../state/course/RC5Context';
@@ -429,6 +440,344 @@ describe('choosing another course while a rename moves the folder', () => {
     expect(saved('renamed')).toBe(newer);
     expect(saved('beta')).toBe('Saved text of beta');
   });
+});
+
+/** Lets an upload run until the case ends it. */
+const startUpload = () => {
+  let end: () => void = () => undefined;
+  const upload = runUpload(
+    () => new Promise<void>((resolve) => (end = resolve)),
+  );
+  const release = () =>
+    act(async () => {
+      end();
+      await upload;
+    });
+  settle.push(release);
+  return release;
+};
+
+describe('a new project from the project list', () => {
+  const made = { repoName: 'made', fileSystemType: fsType.localFileSystem };
+  const folder = '/localFileSystem/made';
+
+  beforeEach(() => {
+    // The project is made in memory, where the browser would ask for a folder.
+    jest
+      .spyOn(getFsInstance(), 'createRepoInDir')
+      .mockImplementation(async (_name, create) => {
+        disk.mkdirSync(folder, { recursive: true });
+        await create(made);
+        return made;
+      });
+  });
+
+  const createProject = () =>
+    git.createProject(
+      {
+        name: 'made',
+        branch: 'work',
+        author: { name: 'Author', email: 'author@example.com' },
+        course: {
+          name: 'Made',
+          id: 'https://example.com/made',
+          description: '',
+          lessonName: 'intro',
+        },
+      },
+      () => undefined,
+    );
+
+  it.each([
+    {
+      work: 'a rename moves the folder',
+      message: saveRunningMessage,
+      begin: async () => {
+        const move = hold('rename', root + 'alpha');
+        await rename();
+        await waitFor(() => expect(move.isHeld()).toBe(true));
+        return move.release;
+      },
+      ended: 'renamed',
+    },
+    {
+      work: 'a rename waits for an upload',
+      message: courseLoadingMessage,
+      begin: async () => {
+        const release = startUpload();
+        await rename();
+        await waitFor(() => expect(isLocked(field())).toBe(true));
+        return release;
+      },
+      ended: 'renamed',
+    },
+    {
+      work: 'another course is read',
+      message: courseLoadingMessage,
+      begin: async () => {
+        const read = hold('readFile', slide('beta'));
+        await chooseBeta();
+        await waitFor(() => expect(read.isHeld()).toBe(true));
+        return read.release;
+      },
+      ended: 'beta',
+    },
+  ])(
+    'is not started while $work, and opens after that',
+    async ({ begin, message, ended }) => {
+      const release = await begin();
+      act(() => {
+        store.dispatch(changeViewMode(ViewModeEnum.RepoSelector));
+      });
+
+      let failure: unknown;
+      let attempt: Promise<unknown> = Promise.resolve();
+      await act(async () => {
+        attempt = createProject().catch((error: unknown) => (failure = error));
+      });
+      await release();
+      await act(async () => {
+        await attempt;
+      });
+      await waitFor(() => expect(isLocked(field())).toBe(false));
+
+      expect(failure).toHaveProperty('message', message);
+      expect(disk.existsSync(folder)).toBe(false);
+      await waitFor(() =>
+        expect(
+          store.getState().repoManager.fileState.selectedCourse?.basePath,
+        ).toBe(ended),
+      );
+
+      await act(createProject);
+      expect(editor().viewMode).toBe(ViewModeEnum.Designer);
+      expect(editor().courseSource).toEqual({
+        repoPath: folder,
+        basePath: 'made',
+      });
+      expect(isLocked(field())).toBe(false);
+    },
+  );
+});
+
+describe('another project that opens while a rename runs', () => {
+  const other = { repoName: 'other', fileSystemType: fsType.localFileSystem };
+  const empty = { repoName: 'empty', fileSystemType: fsType.localFileSystem };
+  const otherText = 'Saved text of other';
+
+  beforeEach(async () => {
+    const files = getFsInstance();
+    // The files are in memory already, so the sandbox has nothing to mount.
+    files.isBrowserFsLoaded = true;
+    for (const project of [other, empty]) {
+      disk.mkdirSync(getRepoPath(project), { recursive: true });
+      await new GitOperations(files).initGitRepo(project);
+    }
+    await createNewCourseInFs({
+      r: other,
+      fsInstance: files,
+      courseTitle: 'other',
+      coursePath: 'other',
+      courseAu: 'intro',
+      courseDescription: 'other',
+      courseId: 'https://example.org/other',
+      baseSlideContent: otherText,
+    });
+  });
+
+  /** Opens a folder as a picked one, where the browser would ask for it. */
+  const openFolder = (project: RepoAccessObject) => {
+    jest
+      .spyOn(getFsInstance(), 'openLocalRepo')
+      .mockImplementation(async (_id, _warn, onOpen) => {
+        await onOpen?.(project, []);
+        return { ...project, folderKey: project.repoName };
+      });
+    return git.openLocalRepo();
+  };
+
+  const routes = [
+    {
+      route: 'the sandbox',
+      open: () => git.openSandbox(),
+      source: { repoPath: '/inBrowser/sandbox', basePath: 'sandbox' },
+    },
+    {
+      route: 'an opened folder',
+      open: () => openFolder(other),
+      source: { repoPath: '/localFileSystem/other', basePath: 'other' },
+    },
+    {
+      route: 'a located folder',
+      open: () => {
+        jest
+          .spyOn(getFsInstance(), 'locateLocalRepo')
+          .mockImplementation(async (_id, confirm, _warn, onOpen) => {
+            expect(await confirm(other)).toBe(true);
+            await onOpen?.(other, []);
+            return { ...other, folderKey: 'other' };
+          });
+        return git.locateLocalRepo('recent', async () => true);
+      },
+      source: { repoPath: '/localFileSystem/other', basePath: 'other' },
+    },
+    {
+      route: 'a clone',
+      open: () => {
+        // The files are there already, where the clone would download them.
+        jest
+          .spyOn(getFsInstance(), 'createRepoInDir')
+          .mockImplementation(async () => other);
+        return git.cloneProject(
+          {
+            name: 'other',
+            url: 'https://example.com/other.git',
+            branch: 'main',
+            author: { name: 'Author', email: 'author@example.com' },
+            shallow: false,
+          },
+          () => undefined,
+        );
+      },
+      source: { repoPath: '/localFileSystem/other', basePath: 'other' },
+    },
+  ];
+
+  const stages = [
+    {
+      stage: 'moves the folder',
+      begin: async () => {
+        const move = hold('rename', root + 'alpha');
+        await rename();
+        await waitFor(() => expect(move.isHeld()).toBe(true));
+        return move.release;
+      },
+    },
+    {
+      stage: 'reads the renamed course',
+      begin: async () => {
+        const read = hold('readFile', slide('renamed'));
+        await rename();
+        await waitFor(() => expect(read.isHeld()).toBe(true));
+        return read.release;
+      },
+    },
+    {
+      stage: 'waits for an upload',
+      begin: async () => {
+        const release = startUpload();
+        await rename();
+        await waitFor(() => expect(isLocked(field())).toBe(true));
+        return release;
+      },
+    },
+  ];
+
+  /** Leaves for the project list, and opens a project before the rename ends. */
+  async function openDuring(
+    begin: () => Promise<() => Promise<void>>,
+    open: () => Promise<void>,
+    checkBeforeEnd?: () => void,
+  ) {
+    const release = await begin();
+    act(() => {
+      store.dispatch(changeViewMode(ViewModeEnum.RepoSelector));
+    });
+    const before = store.getState().repoManager.repoAccessObject;
+    let opening: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      opening = open();
+    });
+    await waitFor(() => {
+      const project = store.getState().repoManager.repoAccessObject;
+      expect(project).not.toBeNull();
+      expect(project).not.toBe(before);
+    });
+    // Without an upload to wait for, the project shows its course right away.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    if (checkBeforeEnd) await waitFor(checkBeforeEnd);
+    await release();
+    await act(async () => {
+      await opening;
+    });
+    await waitFor(() => expect(Boolean(editor().runningReads)).toBe(false));
+  }
+
+  /** Checks that the renamed course is whole and staged in its own project. */
+  async function expectRenamedOnDisk() {
+    await waitFor(async () => {
+      const status = await new GitOperations(getFsInstance()).gitRepoStatus(
+        repo,
+        ['alpha', 'renamed'],
+      );
+      expect(
+        status.map(({ name, status: state }) => [name, state]).sort(),
+      ).toEqual([
+        ['renamed/RC5.yaml', 'added'],
+        ['renamed/intro/slide-1.md', 'added'],
+      ]);
+    });
+    expect(disk.existsSync(root + 'alpha')).toBe(false);
+    expect(saved('renamed')).toBe('Saved text of alpha');
+    const course = String(disk.readFileSync(root + 'renamed/RC5.yaml', 'utf8'));
+    expect(course).toContain('courseTitle: Renamed');
+    expect(course).toContain('filepath: renamed/intro/slide-1.md');
+    expect(course).not.toContain('alpha/');
+  }
+
+  describe.each(routes)('$route', ({ open, source }) => {
+    it.each(stages)(
+      'keeps its own course when the rename $stage',
+      async ({ begin }) => {
+        await openDuring(begin, open);
+        await expectRenamedOnDisk();
+
+        const { repoAccessObject, fileState } = store.getState().repoManager;
+        expect(repoAccessObject && getRepoPath(repoAccessObject)).toBe(
+          source.repoPath,
+        );
+        expect(fileState.selectedCourse?.basePath).toBe(source.basePath);
+        expect(
+          fileState.availableCourses.map(({ basePath }) => basePath),
+        ).toEqual([source.basePath]);
+        expect(editor().courseSource).toEqual(source);
+        expect(disk.readdirSync(source.repoPath)).not.toContain('renamed');
+      },
+    );
+  });
+
+  it('follows the course when the same project opens again before it moves', async () => {
+    await openDuring(stages[0].begin, () => openFolder({ ...repo }));
+    await expectRenamedOnDisk();
+
+    expect(
+      store.getState().repoManager.fileState.selectedCourse?.basePath,
+    ).toBe('renamed');
+    expect(editor().courseSource).toEqual({
+      repoPath: '/inBrowser/training',
+      basePath: 'renamed',
+    });
+  });
+
+  it.each(stages)(
+    'shows no course in a project without one when the rename $stage',
+    async ({ begin }) => {
+      const expectNoOutline = () => {
+        expect(editor().viewMode).toBe(ViewModeEnum.Designer);
+        expect(screen.queryByText('intro')).toBeNull();
+        expect(
+          screen.getByText('Please create a course to get started.'),
+        ).toBeTruthy();
+      };
+      expect(screen.getByText('intro')).toBeTruthy();
+      await openDuring(begin, () => openFolder(empty), expectNoOutline);
+      await expectRenamedOnDisk();
+      expectNoOutline();
+
+      expect(store.getState().repoManager.fileState.selectedCourse).toBeFalsy();
+      expect(editor().courseSource).toBeNull();
+    },
+  );
 });
 
 /** Opens Publish for the clean course and submits Download. */

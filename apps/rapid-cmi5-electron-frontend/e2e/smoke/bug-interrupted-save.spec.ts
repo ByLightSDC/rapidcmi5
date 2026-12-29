@@ -204,11 +204,5 @@ test('opening another project after a rename selects its course', async ({
 test('a late rename leaves the course in the newly opened project selected', async ({
   page,
 }) => {
-  const menu = await switchProject(page, true);
-  // The author loses the course selection in the new project when the old rename finishes.
-  test.fail(
-    true,
-    'The late rename changes the course selection in a different project.',
-  );
-  expect(menu).toContain('sandbox');
+  expect(await switchProject(page, true)).toContain('sandbox');
 });
