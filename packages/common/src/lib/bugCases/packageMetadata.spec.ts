@@ -4,8 +4,66 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { CopyAssetsHandler } from '@nx/js/src/utils/assets/copy-assets-handler';
 import { expect, it } from 'vitest';
+import { parse } from 'yaml';
 
 const workspace = resolve(__dirname, '../../../../..');
+const read = (file: string) => readFileSync(join(workspace, file), 'utf8');
+
+type Step = { run?: string; 'working-directory'?: string };
+
+it('publishes each package after the packages it depends on', () => {
+  const steps: Step[] = parse(read('.github/workflows/release.yml')).jobs
+    .publish.steps;
+  const published = steps
+    .filter((step) => step.run?.startsWith('npm publish'))
+    .map((step) =>
+      JSON.parse(
+        read(
+          join(
+            String(step['working-directory']).replace('dist/', ''),
+            'package.json',
+          ),
+        ),
+      ),
+    );
+  const names = published.map((manifest) => manifest.name);
+
+  expect(names).toHaveLength(3);
+  published.forEach((manifest, position) => {
+    const needed = Object.keys(manifest.dependencies ?? {}).filter((name) =>
+      names.includes(name),
+    );
+    expect(names.slice(0, position), manifest.name).toEqual(
+      expect.arrayContaining(needed),
+    );
+  });
+});
+
+it('names every released platform in the installation guide', () => {
+  const labels: Record<string, string> = {
+    mac: 'macOS',
+    win: 'Windows',
+    linux: 'Linux',
+  };
+  const maker = JSON.parse(
+    read('apps/rapid-cmi5-electron/src/app/options/maker.options.json'),
+  );
+  const released = Object.keys(labels).filter((key) => maker[key]);
+  const readme = read('README.md');
+  const guide = readme.split('## Getting Started')[1].split('\n## ')[0];
+  const [download, install] = guide.split('2. Install RapidCMI5');
+  const badge = readme
+    .split('\n')
+    .find((line) => line.includes('badge/platform'));
+
+  expect(released).toHaveLength(3);
+  for (const key of released) {
+    const label = labels[key];
+    expect(badge?.toLowerCase()).toContain(label.toLowerCase());
+    expect(download).toContain(`- ${label} `);
+    expect(install).toContain(`- ${label}: `);
+  }
+});
 
 it.each(['common', 'rapid-cmi5', 'ui'])(
   'ships the project licence in the %s npm archive',
