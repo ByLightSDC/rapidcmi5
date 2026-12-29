@@ -18,6 +18,7 @@ import { createFsFromVolume, Volume } from 'memfs';
 
 import courseBuilder, {
   changeViewMode,
+  saveSlideContent,
   updateDirtyDisplay,
 } from '../state/store/courseBuilderReducer';
 import repoManager from '../state/store/repoManagerReducer';
@@ -338,7 +339,10 @@ async function saveClosedDialog() {
 // The author types in the slide and opens the save dialog from the toolbar.
 async function openSaveDialog(text = draft) {
   act(() => {
-    expect(lessons.saveMarkdownToCurrentSlide(text)).toBe(true);
+    // A text that the slide already has is no edit.
+    if (text !== original) {
+      store.dispatch(saveSlideContent({ position: 0, content: text }));
+    }
     store.dispatch(updateDirtyDisplay({ reason: 'edit' }));
   });
   const button = await screen.findByRole('button', { name: 'Save Files' });
@@ -450,7 +454,7 @@ describe('without a remote', () => {
     });
     expect(field).toHaveProperty('value', '');
     act(() => {
-      expect(lessons.saveMarkdownToCurrentSlide(draft)).toBe(true);
+      store.dispatch(saveSlideContent({ position: 0, content: draft }));
     });
     const message = `File: ${slide}, Operation: Edit`;
     await waitFor(() => expect(field).toHaveProperty('value', message));
@@ -843,7 +847,7 @@ describe('with a remote', () => {
       },
     });
     act(() => {
-      expect(lessons.saveMarkdownToCurrentSlide(draft)).toBe(true);
+      store.dispatch(saveSlideContent({ position: 0, content: draft }));
       store.dispatch(updateDirtyDisplay({ reason: 'edit' }));
       lessons.addEditor({ current: null, getUnsavedFields: () => [undefined] });
     });

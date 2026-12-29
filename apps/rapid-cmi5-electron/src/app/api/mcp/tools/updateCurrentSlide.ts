@@ -7,6 +7,22 @@ import {
   validateDirectivesInMarkdown,
 } from '../directiveValidation';
 
+interface SuggestReply extends RendererReply {
+  status: 'waiting' | 'unchanged';
+  hasReplacedEarlier?: boolean;
+}
+
+function answerOf({ status, hasReplacedEarlier }: SuggestReply): string {
+  if (status === 'unchanged') {
+    return 'Nothing to change: the slide already has this text.';
+  }
+  const answer =
+    'The suggested edit is waiting for the author. The slide has not changed.';
+  return hasReplacedEarlier
+    ? `${answer} It replaced your earlier suggestion, which was not applied.`
+    : answer;
+}
+
 export function registerUpdateCurrentSlide(
   server: McpServer,
   ctx: McpContext,
@@ -14,24 +30,30 @@ export function registerUpdateCurrentSlide(
   server.registerTool(
     'rc5_update_current_slide',
     {
-      title: 'Update current slide',
+      title: 'Suggest an edit of the current slide',
       description:
-        "Replace the markdown of the slide currently open in the editor. Use this for any 'update', 'rewrite', 'improve', 'fix', or 'add to' request targeting the current slide. The change appears LIVE in the editor — not yet saved to disk; call rc5_save_course afterward (or let the user save) to persist. The editor validates YAML frontmatter before accepting; malformed input is rejected with an error you should report back to the user.",
+        "Suggest a new text for the slide currently open in the editor. Use this for any 'update', 'rewrite', 'improve', 'fix', or 'add to' request targeting the current slide. This does NOT change the slide: the author sees the suggestion beside the slide and applies or declines it, and also saves the course. It answers at once and does not wait for the author, so tell the author that a suggestion is waiting, never that the slide was changed. A new suggestion replaces one that still waits. Text that the editor cannot show is refused with a reason; correct it and suggest it again with the same revision.",
       inputSchema: {
         markdown: z
           .string()
           .describe(
-            'Full markdown content to write into the current slide. PRESERVE any existing YAML frontmatter (between `---` markers at the top) unless the user explicitly asked to change it. To see what is currently there before replacing, call rc5_read_current_slide first.',
+            'The full new markdown of the current slide. PRESERVE any existing YAML frontmatter (between `---` markers at the top) unless the user explicitly asked to change it. Start from the text that rc5_read_current_slide returned.',
+          ),
+        expectedRevision: z
+          .string()
+          .describe(
+            'The revision from your last rc5_read_current_slide. A suggestion for a slide that has changed since then is refused.',
           ),
       },
       outputSchema: {
         ok: z.boolean(),
+        status: z.enum(['waiting', 'unchanged']),
       },
       annotations: {
-        idempotentHint: true,
+        destructiveHint: false,
       },
     },
-    async ({ markdown }) => {
+    async ({ markdown, expectedRevision }) => {
       const win = ctx.getMainWindow();
       if (!win || win.isDestroyed()) {
         return {
@@ -61,10 +83,10 @@ export function registerUpdateCurrentSlide(
         };
       }
 
-      const reply = await requestFromRenderer<RendererReply>(win, {
-        sendChannel: 'slide:updateCurrent',
-        replyChannel: 'slide:updateCurrent:done',
-        payload: { markdown },
+      const reply = await requestFromRenderer<SuggestReply>(win, {
+        sendChannel: 'slide:suggest',
+        replyChannel: 'slide:suggest:done',
+        payload: { markdown, expectedRevision },
       });
 
       if (!reply.ok) {
@@ -73,7 +95,7 @@ export function registerUpdateCurrentSlide(
             {
               type: 'text',
               text:
-                reply.error ?? 'The editor failed to update the current slide.',
+                reply.error ?? 'The editor could not take the suggested edit.',
             },
           ],
           isError: true,
@@ -81,8 +103,8 @@ export function registerUpdateCurrentSlide(
       }
 
       return {
-        content: [{ type: 'text', text: 'Updated current slide.' }],
-        structuredContent: { ok: true },
+        content: [{ type: 'text', text: answerOf(reply) }],
+        structuredContent: { ok: true, status: reply.status },
       };
     },
   );

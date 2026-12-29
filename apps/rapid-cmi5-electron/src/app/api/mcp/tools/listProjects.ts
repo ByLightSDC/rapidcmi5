@@ -9,7 +9,7 @@ export function registerListProjects(server: McpServer, ctx: McpContext): void {
     {
       title: 'List projects',
       description:
-        'List the projects (top-level repo directories) in the workspace. A project is a container that may hold zero or more courses. Use this when you need a project name to scaffold a new course (input to rc5_create_course). For listing actual courses, use rc5_list_courses instead.',
+        'List the projects (top-level repo directories) in the workspace. A project is a container that may hold zero or more courses. For listing the courses in them, use rc5_list_courses instead.',
       inputSchema: {},
       outputSchema: {
         projects: z

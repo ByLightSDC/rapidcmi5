@@ -27,12 +27,7 @@ interface Events {
   send(channel: string, data: unknown): void;
 }
 const events = () => mockPage['electronEvents'] as Events;
-const tasks = [
-  'course:saveCourse',
-  'course:createCourse',
-  'slide:readCurrent',
-  'slide:updateCurrent',
-];
+const tasks = ['slide:readCurrent', 'slide:suggest'];
 
 beforeAll(async () => {
   await import('./main.preload');
@@ -51,25 +46,31 @@ test.each(tasks)('the page hears %s and answers with its number', (task) => {
   expect(mockSent.mock.calls).toEqual([[`${task}:done`, number, { ok: true }]]);
 });
 
-test.each(['fs:readFile', 'quit', 'course:saveCourse:done', '__proto__'])(
-  'the page cannot listen to %s',
-  (channel) => {
-    expect(() => events().on(channel, jest.fn())).toThrow(
-      `The app has no event "${channel}".`,
-    );
-    expect(mockHeard.listenerCount(channel)).toBe(0);
-  },
-);
+test.each([
+  'fs:readFile',
+  'quit',
+  'course:saveCourse',
+  'slide:suggest:done',
+  '__proto__',
+])('the page cannot listen to %s', (channel) => {
+  expect(() => events().on(channel, jest.fn())).toThrow(
+    `The app has no event "${channel}".`,
+  );
+  expect(mockHeard.listenerCount(channel)).toBe(0);
+});
 
-test.each(['quit', 'renderer:own', 'course:saveCourse', '__proto__'])(
-  'the page cannot send %s',
-  (channel) => {
-    expect(() => events().send(channel, {})).toThrow(
-      `The app has no event "${channel}".`,
-    );
-    expect(mockSent).not.toHaveBeenCalled();
-  },
-);
+test.each([
+  'quit',
+  'renderer:own',
+  'course:saveCourse:done',
+  'slide:suggest',
+  '__proto__',
+])('the page cannot send %s', (channel) => {
+  expect(() => events().send(channel, {})).toThrow(
+    `The app has no event "${channel}".`,
+  );
+  expect(mockSent).not.toHaveBeenCalled();
+});
 
 /** Every call that the page can make in a group, with nothing given to it. */
 const calls = (group: string) =>

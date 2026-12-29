@@ -1272,8 +1272,6 @@ export const useCourseOperations = (
   };
 
   return {
-    assertCourseCanBeReplaced,
-    assertNoCourseRead,
     replaceCourse,
     updateFile,
     loadCourse,

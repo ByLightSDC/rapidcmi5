@@ -71,8 +71,8 @@ const runExclusively = async <T>(
 };
 
 /**
- * Runs work that writes the course. The save form, the desktop events and a
- * course rename all write the same files, so only one of them runs at a time.
+ * Runs work that writes the course. The save form and a course rename write the
+ * same files, so only one of them runs at a time.
  * Another one is refused, because it would work with paths that are changing.
  */
 export const runExclusiveSave = async <T>(work: () => Promise<T>) => {

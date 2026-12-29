@@ -36,6 +36,7 @@ export * from './plugins/code/MermaidCodeBlockDescriptor';
 export * from './plugins/code/MermaidDiagram';
 export * from './plugins/code/vars';
 export * from './plugins/diff-source';
+export * from './plugins/diff-source/changedLines';
 export * from './plugins/footnote';
 export * from './plugins/footnote/FootnoteDefinitionDescriptor';
 export * from './plugins/footnote/FootnoteDefinitionEditor';

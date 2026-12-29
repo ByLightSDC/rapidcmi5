@@ -49,7 +49,10 @@ type Bundle = Pick<typeof React, 'act' | 'createElement' | 'useContext'> &
     | 'commonAppTransReducer'
     | 'TableNode'
   > &
-  Pick<typeof CourseBuilder, 'changeViewMode' | 'navigateSlide'> &
+  Pick<
+    typeof CourseBuilder,
+    'changeViewMode' | 'navigateSlide' | 'saveSlideContent'
+  > &
   Pick<typeof RepoManager, 'selectCourse' | 'setCurrentRepo'> &
   Pick<typeof Repository, 'fsType'> &
   Pick<typeof Types, 'ViewModeEnum'> &
@@ -84,7 +87,7 @@ const entry = `
   export { configureStore } from '@reduxjs/toolkit';
   export { createTheme, ThemeProvider } from '@mui/material';
   export { ApiProviders, AppNotificationsProvider, commonAppReducer, commonAppTransReducer, TableNode } from '@rapid-cmi5/ui';
-  export { default as courseBuilder, changeViewMode, navigateSlide } from '../state/store/courseBuilderReducer';
+  export { default as courseBuilder, changeViewMode, navigateSlide, saveSlideContent } from '../state/store/courseBuilderReducer';
   export { default as repoManager, selectCourse, setCurrentRepo } from '../state/store/repoManagerReducer';
   export { fsType } from '../services/storage/repository';
   export { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
@@ -1889,7 +1892,9 @@ describe('a save after the author undid an edit', () => {
 
     /** Opens a quiz that is changed since the last commit, but not edited. */
     async function openQuiz() {
-      await run(() => lessons.saveMarkdownToCurrentSlide(slide));
+      await run(() =>
+        store.dispatch(app.saveSlideContent({ position: 0, content: slide })),
+      );
       await saveFiles();
       await waitUntil(() => find('[name="passingScore"]'));
       await commitOlderText(slide);

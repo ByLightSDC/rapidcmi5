@@ -38,6 +38,7 @@ export function RapidCmi5Wrapper() {
     closeAiPanel,
     toggleTerminalPanel,
     setTerminalOpen,
+    setSuggestedEdit,
   } = useAppUi();
   const { preference, choose } = useAppearance();
   const resolvedMode = useSelector(themeColor);
@@ -132,6 +133,7 @@ export function RapidCmi5Wrapper() {
         settings={settings}
         onProjectChange={setProject}
         onEditorActionsChange={setEditorActions}
+        onSuggestedEditChange={isElectron ? setSuggestedEdit : undefined}
         terminal={{
           available: isElectron,
           open: terminalOpen,

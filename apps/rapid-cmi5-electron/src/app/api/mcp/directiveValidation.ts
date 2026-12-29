@@ -2,10 +2,7 @@ import { fromMarkdown } from 'mdast-util-from-markdown';
 import { directive } from 'micromark-extension-directive';
 import { directiveFromMarkdown } from 'mdast-util-directive';
 import { visit } from 'unist-util-visit';
-import {
-  CourseData,
-  isSupportedDirectiveName,
-} from '@rapid-cmi5/cmi5-build-common';
+import { isSupportedDirectiveName } from '@rapid-cmi5/cmi5-build-common';
 
 import { desktopDirectiveSchemas } from './desktopDirectiveSchemas';
 
@@ -89,38 +86,6 @@ export function validateDirectivesInMarkdown(
   });
 
   return { ok: errors.length === 0, errors };
-}
-
-export function validateCourseDirectives(
-  course: CourseData,
-): DirectiveValidationResult {
-  const groups: string[] = [];
-  for (const block of course.blocks ?? []) {
-    for (const au of block.aus ?? []) {
-      for (const slide of au.slides ?? []) {
-        if (typeof slide.content !== 'string' || slide.content.length === 0) {
-          continue;
-        }
-        const { errors } = validateDirectivesInMarkdown(slide.content);
-        if (errors.length > 0) {
-          const detail = errors
-            .map((e) => `    - line ${e.line}: ${e.message}`)
-            .join('\n');
-          groups.push(
-            `Slide "${slide.slideTitle}" in lesson "${au.auName}":\n${detail}`,
-          );
-        }
-      }
-    }
-  }
-  return {
-    ok: groups.length === 0,
-    errors: groups.map((message) => ({
-      directiveName: '',
-      line: 0,
-      message,
-    })),
-  };
 }
 
 export function formatValidationError(

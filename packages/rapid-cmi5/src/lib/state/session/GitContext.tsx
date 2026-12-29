@@ -144,6 +144,7 @@ import {
   changeViewMode,
   currentViewMode,
   hasUnfinishedSave,
+  raiseCourseRevision,
   setIsChangingFiles,
   setOpeningSlide,
   setMatchedSlides,
@@ -583,8 +584,11 @@ export const GitContextProvider = (props: tProviderProps) => {
   // A change in Project Files cannot run beside an action that replaces files.
   const inCourseFiles =
     <A extends unknown[], T>(change: (...args: A) => Promise<T>) =>
-    (...args: A) =>
-      runUpload(() => change(...args));
+    (...args: A) => {
+      // The author can change the file of a slide that was read before.
+      dispatch(raiseCourseRevision());
+      return runUpload(() => change(...args));
+    };
 
   const isFsLoaded = useMemo(() => {
     if (fileSystemType === fsType.inBrowser) return browserFileSystemLoaded;

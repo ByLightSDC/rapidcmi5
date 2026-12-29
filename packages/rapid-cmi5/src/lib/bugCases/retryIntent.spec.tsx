@@ -19,6 +19,7 @@ import { createFsFromVolume, Volume } from 'memfs';
 import courseBuilder, {
   addASlide,
   changeViewMode,
+  saveSlideContent,
   updateDirtyDisplay,
 } from '../state/store/courseBuilderReducer';
 import repoManager from '../state/store/repoManagerReducer';
@@ -58,12 +59,10 @@ const createStore = () =>
 let store: ReturnType<typeof createStore>;
 let disk: ReturnType<typeof createFsFromVolume>;
 let gitView: React.ContextType<typeof GitContext>;
-let lessons: React.ContextType<typeof RC5Context>;
 
 function Editor() {
   useCourseData();
   gitView = useContext(GitContext);
-  lessons = useContext(RC5Context);
   return null;
 }
 
@@ -159,7 +158,7 @@ async function click(element: HTMLElement) {
 
 function editFirstSlide() {
   act(() => {
-    expect(lessons.saveMarkdownToCurrentSlide(draft)).toBe(true);
+    store.dispatch(saveSlideContent({ position: 0, content: draft }));
     store.dispatch(updateDirtyDisplay({ reason: 'edit' }));
   });
 }

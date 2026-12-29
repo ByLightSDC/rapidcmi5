@@ -5,12 +5,7 @@ export const rendererAppName = 'rapid-cmi5-electron-frontend';
 export const ownerChannel = 'renderer:own';
 
 /** The tasks that the page does for an assistant. The terminal and the assistants have streams of their own. */
-export const pageTasks = [
-  'course:saveCourse',
-  'course:createCourse',
-  'slide:readCurrent',
-  'slide:updateCurrent',
-] as const;
+export const pageTasks = ['slide:readCurrent', 'slide:suggest'] as const;
 export type PageTask = (typeof pageTasks)[number];
 
 /** How the page answers a task of an assistant. */

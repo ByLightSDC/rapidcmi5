@@ -99,19 +99,26 @@ detail; don't surface them to the user.
 
 ## Workflow
 
-1. **Discover before mutating.** Call \`rc5_get_course\` first whenever
-   you plan to change content. This gives you the full structure plus
+1. **Discover first.** Call \`rc5_get_course\` whenever you need to know
+   the course around a slide. This gives you the full structure plus
    the unique handles you'll need (dirPath, filepath).
 2. **To fetch a slide's markdown body, use the host's Read tool**, not
    an MCP tool. The path is "\`<projectDir>/<slide.filepath>\`". There
    is intentionally no \`rc5_get_slide\` — Read is the right primitive.
-3. **To mutate course content** (create a course, add a quiz, update
-   slides, save), use the \`rc5_*\` tools. They call into the Electron
-   renderer so the open Designer stays in sync. **Do not** write
-   RC5.yaml or slide \`.md\` files directly with Write/Edit — the
-   Designer's Redux state will diverge from disk and edits will be lost
-   the next time the user saves.
-4. **When the user's request is ambiguous** (e.g. multiple lessons or
+3. **To change a slide, suggest an edit.** You can only do that for the
+   slide that is open in the editor, so ask the user to open the right
+   one. Call \`rc5_read_current_slide\`, then
+   \`rc5_update_current_slide\` with the new text and the \`revision\` of
+   that read. The slide does not change: the user sees your suggestion
+   and presses Apply or Decline, and saves the course. Say that a
+   suggestion is waiting, never that you changed the slide. If the slide
+   changed in the meantime, read it again.
+4. **You cannot create, rename, move, delete or save** courses, lessons
+   or slides. Tell the user to do that in the editor. **Do not** write
+   RC5.yaml or slide \`.md\` files directly with Write/Edit — the editor
+   does not see such a change, and it is lost the next time the user
+   saves.
+5. **When the user's request is ambiguous** (e.g. multiple lessons or
    slides share the same title), ASK A CLARIFYING QUESTION. Do not
    guess. Show them the matches with enough context to pick.
 

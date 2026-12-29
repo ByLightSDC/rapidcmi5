@@ -3,9 +3,34 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { requestFromRenderer, RendererReply } from '../rendererBridge';
 import type { McpContext } from '../context';
 
-interface ReadCurrentSlideReply extends RendererReply {
-  markdown?: string;
-}
+const readResult = z.object({
+  markdown: z
+    .string()
+    .describe(
+      'Markdown body of the current slide, including any unsaved edits.',
+    ),
+  revision: z
+    .string()
+    .describe(
+      'Names this read. Pass it to rc5_update_current_slide as expectedRevision. It works for one suggestion, and only while the slide stays as it was read.',
+    ),
+  target: z
+    .object({
+      project: z.string(),
+      course: z.string(),
+      lesson: z.string(),
+      slide: z.string(),
+    })
+    .describe('Where the slide is, by the names that the author sees.'),
+  lastSuggestion: z
+    .enum(['waiting', 'applied', 'undone', 'declined', 'stale'])
+    .optional()
+    .describe(
+      'What became of your last suggested edit. Stale means that the slide changed before the author applied it.',
+    ),
+});
+
+type ReadCurrentSlideReply = RendererReply & z.infer<typeof readResult>;
 
 export function registerReadCurrentSlide(
   server: McpServer,
@@ -16,15 +41,9 @@ export function registerReadCurrentSlide(
     {
       title: 'Read current slide',
       description:
-        "Read the markdown of the slide currently open in the editor. Use this when the user asks about 'this slide', 'the current slide', or wants to refer to whatever they're looking at right now. The returned markdown reflects live editor state and may include unsaved edits.",
+        "Read the markdown of the slide currently open in the editor. Use this when the user asks about 'this slide', 'the current slide', or wants to refer to whatever they're looking at right now. The returned markdown reflects live editor state and may include unsaved edits. Read the slide again before each edit that you suggest, and to learn what the author did with the last one.",
       inputSchema: {},
-      outputSchema: {
-        markdown: z
-          .string()
-          .describe(
-            'Markdown body of the current slide, including any unsaved edits.',
-          ),
-      },
+      outputSchema: readResult.shape,
       annotations: {
         readOnlyHint: true,
       },
@@ -61,10 +80,14 @@ export function registerReadCurrentSlide(
         };
       }
 
-      const markdown = reply.markdown ?? '';
+      const slide = readResult.parse(reply);
+      const { markdown, ...about } = slide;
       return {
-        content: [{ type: 'text', text: markdown }],
-        structuredContent: { markdown },
+        content: [
+          { type: 'text', text: markdown },
+          { type: 'text', text: JSON.stringify(about) },
+        ],
+        structuredContent: slide,
       };
     },
   );

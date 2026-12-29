@@ -6,8 +6,6 @@ import { registerListCourses } from './listCourses';
 import { registerGetCourse } from './getCourse';
 import { registerReadCurrentSlide } from './readCurrentSlide';
 import { registerUpdateCurrentSlide } from './updateCurrentSlide';
-import { registerSaveCourse } from './saveCourse';
-import { registerCreateCourse } from './createCourse';
 import { registerGetDirectiveFormat } from './getDirectiveFormat';
 
 export function registerAllTools(server: McpServer, ctx: McpContext): void {
@@ -17,7 +15,5 @@ export function registerAllTools(server: McpServer, ctx: McpContext): void {
   registerGetCourse(server, ctx);
   registerReadCurrentSlide(server, ctx);
   registerUpdateCurrentSlide(server, ctx);
-  registerSaveCourse(server, ctx);
-  registerCreateCourse(server, ctx);
   registerGetDirectiveFormat(server);
 }

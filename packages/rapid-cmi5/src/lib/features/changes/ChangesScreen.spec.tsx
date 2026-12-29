@@ -28,10 +28,7 @@ import { Provider } from 'react-redux';
 import * as YAML from 'yaml';
 import SelectGitDialogs from '../../design-tools/course-builder/modals/git/SelectGitDialogs';
 import { AuthorError } from '../../services/course/authorError';
-import {
-  courseLoadingMessage,
-  unsavedTextMessage,
-} from '../../services/course/messages';
+import { unsavedTextMessage } from '../../services/course/messages';
 import { GitOperations } from '../../services/git/gitOperations';
 import {
   fileRow,
@@ -424,7 +421,8 @@ describe('opening a slide', () => {
   const editAndSave = async () => {
     const text = `${openSlide(store.getState())?.content} extra`;
     await act(async () => {
-      rc5.saveMarkdownToCurrentSlide(text);
+      const position = store.getState().courseBuilder.currentSlideIndex;
+      store.dispatch(saveSlideContent({ position, content: text }));
     });
     await act(async () => {
       await rc5.saveCourseFile();
@@ -755,9 +753,7 @@ describe('opening a slide', () => {
       });
       await reading.started();
       act(() => {
-        expect(() => rc5.saveMarkdownToCurrentSlide('newer')).toThrow(
-          courseLoadingMessage,
-        );
+        expect(store.getState().courseBuilder.runningReads).toBeTruthy();
         store.dispatch(saveSlideContent({ position: 0, content: 'newer' }));
         store.dispatch(updateDirtyDisplay({ reason: 'edit' }));
       });

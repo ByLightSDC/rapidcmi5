@@ -75,6 +75,7 @@ it('shows Developer tools and offers no desktop panel on the web', () => {
   expect(mockPassed.developerTools).toBe(true);
   expect(mockPassed.terminal?.available).toBe(false);
   expect(mockPassed.ai?.available).toBe(false);
+  expect(mockPassed.onSuggestedEditChange).toBeUndefined();
 });
 
 it('opens and hides the panels of the desktop app', () => {
@@ -86,6 +87,8 @@ it('opens and hides the panels of the desktop app', () => {
     open: false,
     thinking: false,
   });
+
+  expect(mockPassed.onSuggestedEditChange).toEqual(expect.any(Function));
 
   act(() => mockPassed.terminal?.toggle());
   expect(mockPassed.terminal?.open).toBe(true);

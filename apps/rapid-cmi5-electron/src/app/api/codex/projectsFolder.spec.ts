@@ -34,6 +34,23 @@ for (const [how, own] of ownNotes)
     expect(read()).toBe(own);
   });
 
+test('notes that an earlier version wrote are replaced while they are unchanged', async () => {
+  const file = path.join(folder, 'AGENTS.md');
+  fs.mkdirSync(folder);
+  const earlier = fs.readFileSync(
+    path.join(__dirname, 'fixtures', 'earlier-notes.txt'),
+    'utf8',
+  );
+
+  fs.writeFileSync(file, `${earlier}\nMy own line`);
+  await createProjectsFolder(folder, 'Notes')();
+  expect(read()).toBe(`${earlier}\nMy own line`);
+
+  fs.writeFileSync(file, earlier);
+  await createProjectsFolder(folder, 'Notes')();
+  expect(read()).toBe('Notes');
+});
+
 test('a folder that cannot be made fails the start, and the next one tries again', async () => {
   fs.writeFileSync(folder, 'A file is in the way');
   const prepare = createProjectsFolder(folder, 'Notes');

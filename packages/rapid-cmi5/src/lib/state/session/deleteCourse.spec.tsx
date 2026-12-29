@@ -52,7 +52,6 @@ let volume: InstanceType<typeof Volume>;
 let fs: GitFS;
 let git: React.ContextType<typeof GitContext>;
 let discard: () => Promise<void>;
-let saveMarkdown: (markdown: string) => boolean;
 let lessonContext: React.ContextType<typeof RC5Context>;
 let createLesson: ReturnType<typeof useCourseData>['handleCreateLesson'];
 
@@ -63,7 +62,6 @@ const Probe = () => {
   const lessons = useContext(RC5Context);
   lessonContext = lessons;
   discard = lessons.discardLessonChanges;
-  saveMarkdown = lessons.saveMarkdownToCurrentSlide;
   return null;
 };
 
@@ -479,7 +477,6 @@ describe('while a course is being deleted', () => {
             coursePath: 'alpha',
           }),
       ],
-      ['edit from the desktop', async () => saveMarkdown('new text')],
     ];
     const refusals: Record<string, boolean> = {};
     for (const [name, action] of actions) {
@@ -734,8 +731,10 @@ describe('a new text for the slide', () => {
     const editor = slideEditor();
     lessonContext.addEditor(editor);
     expect(await lessonContext.settleSlideFields()).toEqual(settled);
-    expect(await lessonContext.replaceSlideText('new text')).toEqual(replaced);
-    expect(editor.replaceText).toHaveBeenCalledWith('new text');
+    expect(await lessonContext.replaceSlideText('new text', true)).toEqual(
+      replaced,
+    );
+    expect(editor.replaceText).toHaveBeenCalledWith('new text', true);
   });
 
   it.each([

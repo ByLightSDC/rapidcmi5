@@ -120,7 +120,8 @@ slide that already has a \`:::quiz\` directive:
 3. Parse the JSON inside.
 4. Modify the \`questions\` array in place (append, replace at index, etc.).
 5. Re-emit the directive with the merged JSON.
-6. Call \`rc5_update_current_slide\` with the modified slide markdown.
+6. Call \`rc5_update_current_slide\` with the modified slide markdown and
+   the \`revision\` from step 1. The author then applies or declines it.
 
 DO NOT add a second \`:::quiz\` directive to the same slide — that creates
 a duplicate quiz, not a merge.

@@ -17,6 +17,7 @@ export type {
   OpenProject,
   ProjectDestination,
   SettingsSection,
+  SuggestedEdit,
 } from './lib/app/hostOptions';
 export { backupText } from './lib/app/projectLocationText';
 export { hasUnsavedText } from './lib/services/storage/unsavedText';

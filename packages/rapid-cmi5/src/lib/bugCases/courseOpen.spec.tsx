@@ -15,6 +15,7 @@ import { createFsFromVolume, Volume } from 'memfs';
 
 import courseBuilder, {
   changeViewMode,
+  saveSlideContent,
   updateDirtyDisplay,
 } from '../state/store/courseBuilderReducer';
 import repoManager, {
@@ -47,13 +48,11 @@ const createStore = () =>
 let store: ReturnType<typeof createStore>;
 let disk: ReturnType<typeof createFsFromVolume>;
 let git: React.ContextType<typeof GitContext>;
-let lessons: React.ContextType<typeof RC5Context>;
 
 function Editor() {
   // Discard gets the name of the open course from the lesson cache.
   useCourseData();
   git = useContext(GitContext);
-  lessons = useContext(RC5Context);
   return null;
 }
 
@@ -68,7 +67,7 @@ const save = async () => {
 
 function edit() {
   act(() => {
-    expect(lessons.saveMarkdownToCurrentSlide(draft)).toBe(true);
+    store.dispatch(saveSlideContent({ position: 0, content: draft }));
     store.dispatch(updateDirtyDisplay({ reason: 'edit' }));
   });
   expect(text()).toBe(draft);
@@ -187,7 +186,7 @@ describe('opening two courses', () => {
       await ready('gamma');
       // The first read can still replace what is typed now.
       if (order === 'in order') edit();
-      else expect(edit).toThrow(courseLoadingMessage);
+      else expect(editor().runningReads).toBe(1);
     } finally {
       if (order === 'reversed') await first.resume(loading);
     }
@@ -225,7 +224,6 @@ describe('opening two courses', () => {
       const loading = git.handleLoadCourse('beta');
       await act(() => slow.paused);
       await act(() => git.handleLoadCourse('gamma'));
-      expect(edit).toThrow(courseLoadingMessage);
       const { runningReads, ...before } = editor();
       expect(runningReads).toBe(1);
       // The course that was asked for first cannot be read any more.

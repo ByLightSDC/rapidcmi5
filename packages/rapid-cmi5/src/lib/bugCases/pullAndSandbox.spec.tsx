@@ -69,7 +69,6 @@ import { StalledReadError } from '../services/storage/folderStore';
 import { createNewFsInstance } from '../services/storage/gitFsInstance';
 import { projectsOn } from '../services/storage/test/browserProjects';
 import { GitContext, GitContextProvider } from '../state/session/GitContext';
-import { ElectronEventsBridge } from '../app/ElectronEventBridge';
 import { gitIndicator, Rail } from '../app/Rail';
 import { useFixtureHost } from '../app/test/hostFixture';
 import { availableTools } from '../app/workspaceTools';
@@ -484,7 +483,7 @@ describe('pulling into a cloned project', () => {
     });
   });
 
-  // The desktop assistant can ask for a save while the pull dialog is open.
+  // A save can start in another way while the pull dialog is open.
   describe('while the course is saved', () => {
     const incomingText = 'The text of the remote';
     let courseSlide: string;
@@ -542,47 +541,16 @@ describe('pulling into a cloned project', () => {
       );
     });
 
-    /** Gives a save as the desktop assistant asks for it, with its answer. */
-    const openAssistant = () => {
-      const send = jest.fn();
-      const on = jest.fn();
-      window.electronEvents = { send, on };
-      render(
-        <Provider store={store}>
-          <GitContext.Provider value={git}>
-            <RC5ContextProvider>
-              <ElectronEventsBridge />
-            </RC5ContextProvider>
-          </GitContext.Provider>
-        </Provider>,
-      );
-      return async () => {
-        const saves = on.mock.calls.filter(
-          ([name]) => name === 'course:saveCourse',
-        );
-        await saves[saves.length - 1][1]({ requestId: 'id' });
-        return send.mock.calls;
-      };
-    };
-    const originalEvents = window.electronEvents;
-    afterEach(() => (window.electronEvents = originalEvents));
-
-    it('refuses the save of the assistant, and shows the text of the remote', async () => {
+    it('refuses another save, and shows the text of the remote', async () => {
       const tip = commitRemote(courseSlide, incomingText);
-      const saveAsAssistant = openAssistant();
-      let answer: unknown = 'not started';
+      let refusal: unknown = 'not started';
       beforeWriting(incomingText, async () => {
-        answer = await saveAsAssistant();
+        refusal = await saveCourse().catch((error: unknown) => error);
       });
 
       expect(await pull()).toBeNull();
 
-      expect(answer).toEqual([
-        [
-          'course:saveCourse:done',
-          { requestId: 'id', ok: false, error: pullRunningMessage },
-        ],
-      ]);
+      expect(refusal).toEqual(new AuthorError(pullRunningMessage));
       expect(await branchTip()).toBe(tip);
       expect(readProjectFile(courseSlide)).toBe(incomingText);
       const { courseData } = store.getState().courseBuilder;
@@ -1056,7 +1024,6 @@ describe.each([
       <RC5ContextProvider>
         <Editor />
         <ViewFile />
-        <ElectronEventsBridge />
       </RC5ContextProvider>
     );
     if (fileSystemType === fsType.localFileSystem) {
@@ -1861,12 +1828,13 @@ describe.each([
     expect(readProjectFile(slides[1])).toBe(ownText);
   });
 
-  describe('with text of the assistant that is not saved', () => {
-    const answer = 'Written by the assistant';
+  describe('with text in the course that is not saved', () => {
+    const answer = 'Written by the author';
 
     beforeEach(() =>
       run(() => {
-        expect(lessons.saveMarkdownToCurrentSlide(answer)).toBe(true);
+        store.dispatch(saveSlideContent({ position: 0, content: answer }));
+        store.dispatch(updateDirtyDisplay({ reason: 'slide edited' }));
       }),
     );
 
@@ -1890,7 +1858,7 @@ describe.each([
     });
   });
 
-  it('stops a pull for text typed before a save by the assistant', async () => {
+  it('stops a pull for text typed before a save that left it out', async () => {
     commitRemote(slides[0], incomingText);
     await run(() => {
       lessons.addEditor({
@@ -1900,7 +1868,7 @@ describe.each([
       store.dispatch(updateDirtyDisplay({ reason: 'slide edited' }));
     });
 
-    // The assistant saves without the text on the screen. The menu stores that
+    // This saves without the text on the screen. The menu stores that
     // text before it shows Version Control.
     expect(await failureOf(() => lessons.saveCourseFile())).toBeNull();
     expect(readProjectFile(slides[0])).toBe('First');
@@ -1921,9 +1889,10 @@ describe.each([
     expect(editor().dirtyDisplay).toBe(0);
   });
 
-  it('hides the Designer and refuses the assistant during a pull', async () => {
+  it('hides the Designer and refuses a new slide text during a pull', async () => {
     commitRemote(slides[0], incomingText);
     let refusal: unknown;
+    const replaceText = jest.fn();
     let shown: string | null = null;
     const isDone = afterReading(slides[0], incomingText, async () => {
       const page = document.createElement('div');
@@ -1940,18 +1909,17 @@ describe.each([
       );
       shown = page.textContent;
       root.unmount();
-      try {
-        lessons.saveMarkdownToCurrentSlide(ownText);
-      } catch (error) {
-        refusal = error;
-      }
+      lessons.addEditor({ current: {} as never, replaceText });
+      refusal = await lessons.replaceSlideText(ownText);
+      lessons.removeEditor();
     });
 
     expect(await pull()).toBeNull();
 
     expect(isDone()).toBe(true);
     expect(shown).toBe(filesChangingMessage);
-    expect(refusal).toEqual(new AuthorError(pullRunningMessage));
+    expect(refusal).toEqual({ status: 'refused', reason: pullRunningMessage });
+    expect(replaceText).not.toHaveBeenCalled();
     expect(openSlide().content).toBe(incomingText);
   });
 

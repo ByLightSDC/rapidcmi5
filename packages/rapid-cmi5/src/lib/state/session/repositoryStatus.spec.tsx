@@ -12,7 +12,10 @@ import {
   CurrentLessonAssetsContextProvider,
   useLessonAssets,
 } from '../course/LessonAssetsContext';
-import courseBuilder, { updateAuPath } from '../store/courseBuilderReducer';
+import courseBuilder, {
+  courseRevision,
+  updateAuPath,
+} from '../store/courseBuilderReducer';
 import repoManager, { fsType, LoadingState } from '../store/repoManagerReducer';
 import { warningModalId } from '../dialogs/constants';
 import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
@@ -401,6 +404,14 @@ describe('renaming in the file tree', () => {
     await expect(run(remove)).rejects.toThrow('notes.txt could not be deleted');
     expect(volume.existsSync(`${disk}notes.txt`)).toBe(true);
     await waitFor(() => expect(treePaths()).toContain('notes.txt'));
+  });
+
+  it('makes what was read of the course before out of date', async () => {
+    const revision = () => courseRevision(store.getState() as never);
+    const before = revision();
+    await run(() => git.handleUpdateFile('notes.txt', 'More notes'));
+    expect(volume.readFileSync(`${disk}notes.txt`, 'utf8')).toBe('More notes');
+    expect(revision()).toBeGreaterThan(before);
   });
 
   it('reports a folder that cannot be deleted', async () => {
