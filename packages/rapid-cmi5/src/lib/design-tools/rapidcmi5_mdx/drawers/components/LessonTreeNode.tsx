@@ -38,10 +38,9 @@ import {
 interface NodeProps {
   isOpen: boolean;
   isReadOnly?: boolean;
-  /** The only slide of a lesson cannot be deleted. */
-  isOnlySlide?: boolean;
   element: ILessonNode; //INode<IFlatMetadata>;
   currentCourse?: string;
+  currentBlock?: number;
   currentLesson?: number;
   currentSlide?: number;
   onAction?: (
@@ -139,9 +138,9 @@ export const ItemTypes = {
 export const LessonTreeNode: React.FC<NodeProps> = ({
   isOpen,
   isReadOnly,
-  isOnlySlide = false,
   element,
   currentCourse,
+  currentBlock,
   currentLesson,
   currentSlide,
   onAction,
@@ -150,6 +149,10 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
   const [insertionDirection, setInsertionDirection] = React.useState<
     'above' | 'below' | null
   >(null);
+
+  // Every tree action works on the open block, so the lessons and slides of
+  // another block offer none until the author opens one of its slides.
+  const isInOpenBlock = element.block === currentBlock;
 
   const ref = useRef<HTMLDivElement>(null);
   const [{ handlerId }, drop] = useDrop<
@@ -168,6 +171,7 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
     },
     hover(item: ILessonNode, monitor) {
       if (!ref.current || item.id === element.id) return;
+      if (item.block !== element.block) return;
 
       const isLesson =
         item.type === LessonTreeNodeType.Lesson &&
@@ -190,8 +194,8 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
       setInsertionDirection(hoverClientY < hoverMiddleY ? 'above' : 'below');
 
       // Calculate drag & hover indexes
-      const dragIndex = isLesson ? item.id : item.slide;
-      const hoverIndex = isLesson ? element.id : element.slide;
+      const dragIndex = isLesson ? item.lesson : item.slide;
+      const hoverIndex = isLesson ? element.lesson : element.slide;
       if (typeof dragIndex !== 'number' || typeof hoverIndex !== 'number')
         return;
 
@@ -222,12 +226,9 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
         item.type === LessonTreeNodeType.Lesson &&
         element.type === LessonTreeNodeType.Lesson
       ) {
-        const dragLessonIndex = item.id;
-        const hoverLessonIndex = element.id;
-        if (
-          typeof dragLessonIndex !== 'number' ||
-          typeof hoverLessonIndex !== 'number'
-        )
+        const dragLessonIndex = item.lesson;
+        const hoverLessonIndex = element.lesson;
+        if (dragLessonIndex === undefined || hoverLessonIndex === undefined)
           return;
         if (dragLessonIndex === hoverLessonIndex) return;
 
@@ -238,7 +239,7 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
         if (dragLessonIndex < hoverLessonIndex) {
           dropIndex -= 1;
         }
-        moveNode(item, { ...element, id: dropIndex });
+        moveNode(item, { ...element, lesson: dropIndex });
         setInsertionDirection(null);
         return;
       }
@@ -272,6 +273,7 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
   const [{ opacity }, drag] = useDrag({
     type: ItemTypes.slide,
     item: element,
+    canDrag: isInOpenBlock,
     collect: (monitor) => ({
       opacity: monitor.isDragging() ? 0.5 : 1,
       isDragging: monitor.isDragging(),
@@ -279,12 +281,16 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
   });
 
   const isCurrentLessonFolder =
-    typeof currentLesson !== 'undefined' && currentLesson === element.id;
+    element.type === LessonTreeNodeType.Lesson &&
+    isInOpenBlock &&
+    typeof currentLesson !== 'undefined' &&
+    currentLesson === element.lesson;
 
   const focusColor = 'primary.main';
 
   const isCurrentSlide =
     element.type === LessonTreeNodeType.Slide &&
+    isInOpenBlock &&
     typeof currentLesson !== 'undefined' &&
     typeof currentSlide !== 'undefined' &&
     currentLesson === element.lesson &&
@@ -384,7 +390,7 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
         </Typography>
 
         <Box sx={{ flexGrow: 1 }} />
-        {element.type === LessonTreeNodeType.Slide && (
+        {element.type === LessonTreeNodeType.Slide && isInOpenBlock && (
           <ButtonOptions
             optionButton={(
               handleClick: React.MouseEventHandler<HTMLButtonElement>,
@@ -431,7 +437,8 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
                     {index > 0 && <Divider />}
                     <ListItemButton
                       disabled={
-                        isOnlySlide && index === SlideNodeActionEnum.Delete
+                        index === SlideNodeActionEnum.Delete &&
+                        element.isOnlySlide
                       }
                       sx={{
                         height: 30,
@@ -464,7 +471,7 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
           </ButtonOptions>
         )}
 
-        {element.type === LessonTreeNodeType.Lesson && (
+        {element.type === LessonTreeNodeType.Lesson && isInOpenBlock && (
           <>
             {isCurrentLessonFolder && (
               <Tooltip title="Add Slide">

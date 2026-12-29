@@ -5,8 +5,7 @@ import { render, screen } from '@testing-library/react';
 import TreeView, { INode } from 'react-accessible-treeview';
 import { ErrorBoundary } from './ErrorBoundary';
 
-// Mirrors LessonTree on a multi-block course: lesson ids are only unique
-// within a block, so two lessons share id 0 and TreeView throws on render.
+// Two lessons share id 0, so TreeView throws on render.
 const duplicateIdTree: INode[] = [
   { id: 'course', name: 'Course', parent: null, children: [0, 1] },
   { id: 0, name: 'Block 1 lesson', parent: 'course', children: [] },

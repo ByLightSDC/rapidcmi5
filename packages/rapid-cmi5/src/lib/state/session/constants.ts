@@ -4,6 +4,14 @@ export const lastCourseMessage =
 export const deleteCourseFailMessage = 'Could not delete this course';
 export const addSlideFailMessage =
   'The slide could not be added, because the lesson folder could not be read.';
+export const addSlideLessonGoneMessage =
+  'The slide was not added, because its lesson was moved or closed in the meantime.';
+export const createLessonCourseGoneMessage =
+  'The lesson was not created, because its course was closed in the meantime.';
+export const createLessonBlockChangedMessage =
+  'The lesson was not created, because its block was changed in the meantime.';
+export const deleteLessonBlockChangedMessage =
+  'The lesson was not deleted, because its block was changed in the meantime.';
 export const otherCourseOpenMessage =
   'The editor does not hold the course that is selected in this project. Open the course again before you save.';
 export const noCourseToSaveMessage =

@@ -309,12 +309,13 @@ export function SelectGitDialogs() {
           defaultData={{
             ...defaultCreateLessonData,
             courseName: modalObj.meta.courseName,
-            blockName: modalObj.meta.blockName,
+            blockIndex: modalObj.meta.blockIndex,
+            repoPath: modalObj.meta.repoPath,
             coursePath: modalObj.meta.coursePath,
             existingAuNames:
-              courseData?.blocks
-                ?.find((block) => block.blockName === modalObj.meta.blockName)
-                ?.aus?.map((au) => au.auName) ?? [],
+              courseData?.blocks?.[modalObj.meta.blockIndex]?.aus?.map(
+                (au) => au.auName,
+              ) ?? [],
             existingAuFolders: courseData?.blocks?.flatMap((block) =>
               block.aus.flatMap((au) =>
                 [basename(au.dirPath), slugifyPath(au.auName)].map((folder) =>
@@ -326,7 +327,10 @@ export function SelectGitDialogs() {
           modalObj={modalObj}
           handleCloseModal={handleCloseModal}
           handleModalAction={handleModalResponse}
-          onCreateLesson={handleCreateLesson}
+          onCreateLesson={(req) =>
+            // The form gives back copies, which do not tell a new read apart.
+            handleCreateLesson({ ...req, openedFor: modalObj.meta.openedFor })
+          }
         />
       )}
     </div>

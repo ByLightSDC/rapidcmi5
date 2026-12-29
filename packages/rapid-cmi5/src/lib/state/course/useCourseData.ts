@@ -8,6 +8,7 @@ import {
   currentBlock,
   currentSlideNum,
   handleCacheChange,
+  isBlockInPlace,
   isCourseLoading,
   isLessonMounted,
   reorderLesson,
@@ -36,6 +37,10 @@ import {
   runExclusiveSave,
 } from '../../services/course/exclusiveSave';
 import { courseLoadingMessage } from '../../services/course/messages';
+import {
+  createLessonBlockChangedMessage,
+  createLessonCourseGoneMessage,
+} from '../session/constants';
 import { createLesson } from '../../services/course/useCourseOperationsUtils';
 import { getFsInstance } from '../../services/storage/gitFsInstance';
 import { runProjectWork } from '../../services/storage/projectWork';
@@ -89,14 +94,26 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
     if (isCourseLoading(store.getState())) {
       throw new AuthorError(courseLoadingMessage);
     }
+    const getSource = () => store.getState().courseBuilder.courseSource;
+    const source = getSource();
+    // The author can open another course while the form is shown.
+    if (
+      source?.repoPath !== req.repoPath ||
+      source.basePath !== req.coursePath
+    ) {
+      throw new AuthorError(createLessonCourseGoneMessage);
+    }
+    // The course can also be read again with its blocks in another order.
+    if (req.openedFor && !isBlockInPlace(store.getState(), req.openedFor)) {
+      throw new AuthorError(createLessonBlockChangedMessage);
+    }
     const fsInstance = getFsInstance();
 
     // A save that is running can move another lesson to the folder that is chosen
     // here, and the course data below would replace the paths that it changed.
     const create = async () => {
-      const blockIndex = courseData.blocks.findIndex(
-        (block) => block.blockName === req.blockName,
-      );
+      // Blocks can have equal names, so only the index tells them apart.
+      const { blockIndex } = req;
 
       const newCourseData = await createLesson({
         auName: req.auName,
@@ -110,6 +127,10 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
 
       if (!newCourseData) {
         throw Error('Could not create a new lesson');
+      }
+      // Another course can also be opened while the folder is looked for.
+      if (getSource() !== source) {
+        throw new AuthorError(createLessonCourseGoneMessage);
       }
 
       // A new lesson is always appended to the end of its block.
@@ -127,8 +148,8 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
         addNewLesson(newCourseData.blocks[blockIndex].aus[newAuIndex].dirPath),
       );
       dispatch(updateCourseData(newCourseData));
-      dispatch(updateAuIndex(newAuIndex));
       dispatch(updateBlockIndex(blockIndex));
+      dispatch(updateAuIndex(newAuIndex));
       dispatch(setIsLessonMounted(false));
       dispatch(updateDirtyDisplay({ reason: 'created lesson' }));
     };
@@ -200,55 +221,32 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
   };
 
   /**
-   *  Handle Selection
-   * set indexes from block and lesson names
-   * @param blockName
-   * @param auName
+   * Opens a lesson, which is found by its place because names can repeat.
+   * @param blockIndex
+   * @param auIndex
+   * @param slideIndex
    * @returns
    */
   const changeLesson = (
-    blockName: string,
-    auName: string,
+    blockIndex: number,
+    auIndex: number,
     slideIndex?: number,
   ) => {
     //before changing lesson, we should save the current slide data
     if (!saveSlide()) return;
 
-    debugLog('changeLesson blockName= ', blockName);
-    debugLog('auName= ', auName);
-    if (!blockName || !auName) {
-      debugLog('Could not change lesson, missing block or au name');
-
-      return;
-    }
-    const blockIndex = courseData.blocks.findIndex(
-      (block) => block.blockName === blockName,
-    );
-    debugLog('blockIndex', blockIndex);
-    if (blockIndex) {
-      console.log('missing', courseData);
-    }
-    if (courseData.blocks.length <= blockIndex) {
-      console.error(`Block of index ${blockIndex} is invalid`);
+    if (!courseData.blocks[blockIndex]?.aus?.[auIndex]) {
+      console.error(`Lesson ${auIndex} of block ${blockIndex} does not exist`);
       return;
     }
 
-    const auIndex = courseData.blocks[blockIndex].aus.findIndex(
-      (au) => au.auName === auName,
-    );
-    debugLog('auIndex', auIndex);
-    if (courseData.blocks[blockIndex].aus.length <= auIndex) {
-      console.error(`AU of index ${auIndex} is invalid`);
-      return;
-    }
-
+    // The lesson index is looked up in the open block, so that one goes first.
+    dispatch(updateBlockIndex(blockIndex));
     if (typeof slideIndex !== 'undefined') {
       dispatch(updateAuAndSlideIndex([auIndex, slideIndex]));
-      // }
     } else {
       dispatch(updateAuIndex(auIndex));
     }
-    dispatch(updateBlockIndex(blockIndex));
     dispatch(setIsLessonMounted(false));
   };
 

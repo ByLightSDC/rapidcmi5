@@ -253,8 +253,9 @@ describe.each([
     await act(() =>
       courseActions.handleCreateLesson({
         auName: 'Reef',
-        blockName: 'voyage',
+        blockIndex: 0,
         courseName: 'voyage',
+        repoPath: editor().courseSource?.repoPath ?? '',
         coursePath: editor().courseSource?.basePath ?? '',
       }),
     );

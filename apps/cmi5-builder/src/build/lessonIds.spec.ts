@@ -1,5 +1,6 @@
 import { createServer, Server } from 'node:http';
 import { AddressInfo } from 'node:net';
+import { readdirSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -18,6 +19,24 @@ import { buildCmi5 } from './buildCmi5';
 import { applyOverrides } from './courseOverrides';
 
 const COURSE_ID = 'https://example.test/course';
+
+const OLD_COURSE_IDS: Record<string, string[]> = {
+  'v0.28.0-web/blocks': ['new_name/text', 'new_name/containers'],
+  'v0.28.0-web/media': ['new_name/media'],
+  'v0.28.0-web/nested': ['new_name/nested'],
+  'v0.28.0-web/twin-one': ['new_name/start'],
+  'v0.28.0-web/twin-two': ['new_name/start'],
+  'v0.28.0/animations': ['new_name/animations'],
+  'v0.28.0/blocks': ['new_name/text', 'new_name/containers'],
+  'v0.28.0/lab': ['new_name/lab', 'new_name/team'],
+  'v0.28.0/media': ['new_name/media'],
+  'v0.28.0/nested': ['new_name/nested'],
+  'v0.28.0/odd-text': ['new_name/odd_text'],
+  'v0.28.0/quizzes': ['new_name/quizzes'],
+  'v0.28.0/twin-one': ['new_name/start'],
+  'v0.28.0/twin-two': ['new_name/start'],
+  'v0.28.0/windows-lines': ['new_name/lines'],
+};
 
 type Lesson = Pick<CourseAU, 'auName' | 'keptId'>;
 
@@ -124,6 +143,28 @@ describe('building with another course name', () => {
 
     expect(result.blocks[0].aus[0].keptId).toBe('net/intro');
   });
+});
+
+// These courses were written by an older release. Learners can have credit in a
+// package that was built from them with another course name.
+const oldCourses = path.resolve(__dirname, '../../../../test/old-courses');
+
+it('gives the lessons of old courses their ids with another course name', async () => {
+  const ids: Record<string, string[]> = {};
+  for (const release of ['v0.28.0', 'v0.28.0-web']) {
+    const projects = path.join(oldCourses, release, 'projects');
+    for (const project of readdirSync(projects)) {
+      for (const name of readdirSync(path.join(projects, project))) {
+        const file = path.join(projects, project, name, 'RC5.yaml');
+        const course: CourseData = YAML.parse(await fs.readFile(file, 'utf8'));
+        ids[`${release}/${name}`] = idsOf(
+          applyOverrides(course, { courseName: 'New Name' }),
+        );
+      }
+    }
+  }
+
+  expect(ids).toEqual(OLD_COURSE_IDS);
 });
 
 it('gives a renamed lesson its old names under another course id', () => {
@@ -425,6 +466,100 @@ describe('a course folder', () => {
       ]);
     },
   );
+
+  it.each([undefined, 42])(
+    'is built with another course name when a block has the name %s',
+    async (blockName) => {
+      const course = makeCourse({ net: [{ auName: 'Intro' }] });
+      Reflect.set(course.blocks[0], 'blockName', blockName);
+      await writeCourse(course);
+
+      await buildCmi5(source, player, { courseName: 'Ops' });
+
+      expect(listIds(await read('cmi5.xml'))).toEqual([
+        `${COURSE_ID}/ops/intro`,
+      ]);
+    },
+  );
+
+  describe('with lessons of one name in two blocks', () => {
+    const intro = { auName: 'Intro' };
+    const failure = async (blocks: Record<string, Lesson[]>) => {
+      await writeCourse(makeCourse(blocks));
+      return buildCmi5(source, player, { courseName: 'Ops' }).then(
+        () => undefined,
+        (error: Error) => error.message,
+      );
+    };
+
+    it('stops with both blocks and the ways out, and changes no output', async () => {
+      expect(await failure({ net: [intro], Web: [{ auName: 'INTRO' }] })).toBe(
+        'The course cannot be built with the courseName "Ops". It replaces the name of every block, so the lessons "Intro" in block "net" and "INTRO" in block "Web" would have the same cmi5 id, "https://example.test/course/ops/intro". ' +
+          'Give one of them another name, best one that learners have not taken yet, or build the course without a courseName. ' +
+          'Without it, the ids have the names of the blocks, so learners do not keep the credit of a package with this courseName.',
+      );
+      expect((await fs.readdir(player)).sort()).toEqual([
+        'cfg.json',
+        'favicon.ico',
+        'index.html',
+      ]);
+    });
+
+    it.each<[string, Lesson[]]>([
+      ['has another name', [{ auName: 'Basics' }]],
+      // The editor writes this line for a lesson that is renamed.
+      ['is renamed in the editor', [{ auName: 'Basics', keptId: 'web/intro' }]],
+    ])('is built when one of them %s', async (_name, web) => {
+      expect(await failure({ net: [intro], web })).toBeUndefined();
+      expect(listIds(await read('cmi5.xml'))).toEqual([
+        `${COURSE_ID}/ops/intro`,
+        `${COURSE_ID}/ops/basics`,
+      ]);
+    });
+
+    it('is built without a course name', async () => {
+      await writeCourse(makeCourse({ net: [intro], web: [intro] }));
+      await buildCmi5(source, player);
+
+      expect(listIds(await read('cmi5.xml'))).toEqual([
+        `${COURSE_ID}/net/intro`,
+        `${COURSE_ID}/web/intro`,
+      ]);
+    });
+
+    it.each<[string, Record<string, Lesson[]>]>([
+      ['are in one block', { net: [intro, { auName: 'Intro' }] }],
+      ['are in blocks of one name', { net: [intro], NET: [intro] }],
+    ])(
+      'does not offer a build without a name when they %s',
+      async (_, course) => {
+        const message = await failure(course);
+
+        expect(message).toMatch(/some names produce the same cmi5 id/);
+        expect(message).not.toMatch(/without/);
+      },
+    );
+  });
+
+  it('names no courseName when a block without a name takes the course title', async () => {
+    const course = makeCourse({
+      net: [{ auName: 'Intro' }],
+      web: [{ auName: 'Intro' }],
+    });
+    const [first, second] = course.blocks;
+    Reflect.deleteProperty(first, 'blockName');
+    second.blockName = course.courseTitle;
+    await writeCourse(course);
+
+    const error = await buildCmi5(source, player, {
+      courseDescription: 'Other text',
+    }).then(
+      () => undefined,
+      (reason: Error) => reason.message,
+    );
+
+    expect(error).toMatch(/some names produce the same cmi5 id/);
+  });
 
   it('names a lesson that loses its kept id only once', async () => {
     await writeCourse(makeCourse({ net: [start], web: [{ auName: 'Intro' }] }));

@@ -151,8 +151,7 @@ describe.each([
       path = await switchLesson('blocks');
     });
 
-    // The author cannot switch to the first slide in another block.
-    it.failing('opens the first slide in the other block', () => {
+    it('opens the first slide in the other block', () => {
       expect(path).toBe(expected);
     });
   });
@@ -165,8 +164,7 @@ describe('expanding two populated blocks', () => {
     visible = expandLessons();
   });
 
-  // The author cannot see both blocks in the lesson tree.
-  it.failing('shows both first slides together', () => {
+  it('shows both first slides together', () => {
     expect(visible).toEqual(['Lake', 'Hill']);
   });
 });
@@ -190,8 +188,7 @@ describe('lessons with the same name', () => {
     path = await selectMap('Hill');
   });
 
-  // The author opens the first lesson instead of the one they selected.
-  it.failing('opens the lesson that owns the selected slide', () => {
+  it('opens the lesson that owns the selected slide', () => {
     expect(path).toBe(hill);
   });
 });

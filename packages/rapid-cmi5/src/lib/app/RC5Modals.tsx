@@ -25,7 +25,10 @@ import { useRapidCmi5Opts } from '../state/session/RapidCmi5OptsContext';
 
 import { RootState } from '../state/store/store';
 import { RepoState } from '../state/store/repoManagerReducer';
-import { updateDirtyDisplay } from '../state/store/courseBuilderReducer';
+import {
+  type BlockPlace,
+  updateDirtyDisplay,
+} from '../state/store/courseBuilderReducer';
 import SaveCourseForm from '../design-tools/course-builder/modals/courses/SaveCourseForm';
 import { SuperSaveFormType } from '../state/dialogs/CourseBuilderApiTypes';
 import SelectGitDialogs from '../design-tools/course-builder/modals/git/SelectGitDialogs';
@@ -215,7 +218,11 @@ export default function RC5Modals() {
   const handleDeleteActions = async (
     type: string,
     whichButton: number,
-    meta?: { lessonIndex?: number; coursePath?: string },
+    meta?: {
+      lessonIndex?: number;
+      openedFor?: BlockPlace;
+      coursePath?: string;
+    },
   ) => {
     handleCloseModal();
 
@@ -226,7 +233,8 @@ export default function RC5Modals() {
     if (whichButton === 1) {
       switch (type) {
         case deleteLessonModalId:
-          if (meta?.lessonIndex !== undefined) deleteLesson(meta.lessonIndex);
+          if (meta?.lessonIndex !== undefined)
+            deleteLesson(meta.lessonIndex, meta.openedFor);
           break;
         case deleteCourseModalId:
           if (meta?.coursePath) await handleDeleteCourse(meta.coursePath);

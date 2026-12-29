@@ -3,6 +3,7 @@ import {
   SlideType,
   Operation,
   CourseAU,
+  CourseBlock,
   ScenarioContent,
 } from '@rapid-cmi5/cmi5-build-common';
 import {
@@ -18,8 +19,10 @@ import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
 import {
   applySaveSteps,
   dropFolderOperations,
+  movedPath,
   PendingMove,
   SaveProgress,
+  SaveStep,
   slideText,
 } from '../../services/course/saveProgress';
 
@@ -39,6 +42,13 @@ export type CourseSandbox = {
 export type CourseSource = {
   repoPath: string;
   basePath: string;
+};
+
+/** The block that a dialog was opened for. */
+export type BlockPlace = {
+  source: CourseSource | null;
+  blockIndex: number;
+  block?: CourseBlock;
 };
 
 export type CourseBuilderState = {
@@ -92,6 +102,11 @@ export type CourseBuilderState = {
    * the editor whether the text it holds is of the open slide.
    */
   openSlideMark: number;
+  /**
+   * Changes each time a lesson is moved or deleted. Two lessons can share a
+   * folder, so only this tells whether a place still holds the same lesson.
+   */
+  lessonOrderMark?: number;
   dirtyDisplay: number;
   dirtyReason: string;
   gitViewCurrentTab: number;
@@ -359,6 +374,47 @@ export const courseBuilderSlice = createSlice({
       // There is still something to save, so leaving the course has to warn.
       state.dirtyDisplay = Math.max(state.dirtyDisplay, 1);
     },
+    /**
+     * Lets the remembered lesson and slide follow the folders that a save moved.
+     * Another lesson can take over an old folder, and would be opened instead.
+     */
+    moveRememberedPaths: (
+      state,
+      action: PayloadAction<{
+        repoName: string;
+        basePath: string;
+        steps: SaveStep[];
+        /** Whether the editor still holds the course that was saved. */
+        isOpen: boolean;
+      }>,
+    ) => {
+      const { repoName, basePath, steps, isOpen } = action.payload;
+      // A course that was opened again during the save can have the new paths.
+      if (
+        !isOpen &&
+        state.currentRepo === repoName &&
+        state.currentCourse === basePath
+      ) {
+        return;
+      }
+
+      const follow = (path: string) =>
+        steps.reduce(
+          (current, step) =>
+            step.type === 'move'
+              ? (movedPath(step.move, current) ?? current)
+              : current,
+          path,
+        );
+      const remembered = state.repoCache?.[repoName]?.courses[basePath];
+      if (remembered) {
+        remembered.lastAuPath = follow(remembered.lastAuPath);
+        remembered.lastSlidePath = follow(remembered.lastSlidePath);
+      }
+      if (isOpen && state.currentAuPath) {
+        state.currentAuPath = follow(state.currentAuPath);
+      }
+    },
     addASlide: (
       state,
       action: PayloadAction<{
@@ -388,7 +444,10 @@ export const courseBuilderSlice = createSlice({
 
       // Decide if we should move our current slide index
       // We dont want to move if the slide was added to a different lesson
-      if (state.currentAuIndex === auIndex) {
+      if (
+        state.currentBlockIndex === blockIndex &&
+        state.currentAuIndex === auIndex
+      ) {
         if (insertionPoint) {
           state.currentSlideIndex = insertionPoint;
         } else {
@@ -458,6 +517,7 @@ export const courseBuilderSlice = createSlice({
 
       const [movedAu] = aus.splice(currentAuIndex, 1);
       aus.splice(newAuIndex, 0, movedAu);
+      state.lessonOrderMark = (state.lessonOrderMark ?? 0) + 1;
 
       state.currentAuIndex = getReindexedPosition(
         state.currentAuIndex,
@@ -593,11 +653,26 @@ export const courseBuilderSlice = createSlice({
         1,
       );
       if (!removedAu) return;
+      state.lessonOrderMark = (state.lessonOrderMark ?? 0) + 1;
       dropFolderOperations(state, removedAu.dirPath);
       // A save can move another lesson into this folder.
       state.newLessons = state.newLessons?.filter(
         (folder) => folder !== removedAu.dirPath,
       );
+
+      if (blockIndex !== state.currentBlockIndex) return;
+      if (lessonIndex < state.currentAuIndex) state.currentAuIndex -= 1;
+      else if (lessonIndex === state.currentAuIndex) {
+        const { aus } = state.courseData.blocks[blockIndex];
+        state.currentAuIndex = Math.max(
+          0,
+          Math.min(lessonIndex, aus.length - 1),
+        );
+        state.currentSlideIndex = 0;
+        state.currentAuPath = aus[state.currentAuIndex]?.dirPath;
+        state.isLessonMounted = false;
+        updateLastSlideAndAuPath(state);
+      }
     },
     updateDirtyDisplay: (state, action: PayloadAction<tDirtyState>) => {
       state.dirtyReason = action.payload.reason || '';
@@ -672,12 +747,12 @@ export const courseBuilderSlice = createSlice({
         state.currentSlideIndex = action.payload[1];
         state.currentAuIndex = action.payload[0];
       }
-      updateLastAuPath(state);
+      updateLastSlideAndAuPath(state);
     },
     updateAuIndex: (state, action: PayloadAction<number>) => {
       state.currentSlideIndex = 0;
       state.currentAuIndex = action.payload;
-      updateLastAuPath(state);
+      updateLastSlideAndAuPath(state);
     },
     updateAuPath: (state, action: PayloadAction<string | undefined>) => {
       state.currentAuPath = action.payload;
@@ -756,24 +831,26 @@ export const courseBuilderSlice = createSlice({
       const lastPlace = state.repoCache[currentRepo].courses[currentCourse];
       if (lastPlace) {
         // The block that is open now can belong to another course.
-        const blockIndex = state.courseData.blocks.findIndex(({ aus }) =>
-          aus.some((au) => au?.dirPath === lastPlace.lastAuPath),
+        const places = state.courseData.blocks.flatMap(({ aus }, blockIndex) =>
+          aus.flatMap((au, auIndex) => {
+            if (au?.dirPath !== lastPlace.lastAuPath) return [];
+            const slideIndex = au.slides.findIndex(
+              ({ filepath }) => filepath === lastPlace.lastSlidePath,
+            );
+            return [{ blockIndex, auIndex, slideIndex }];
+          }),
         );
+        // Lessons can share a folder, and even its slides.
+        const withSlide = places.filter(({ slideIndex }) => slideIndex !== -1);
+        const found = withSlide.length ? withSlide : places;
+        const place =
+          found.find(
+            ({ blockIndex }) => blockIndex === lastPlace.currentBlockIndex,
+          ) ?? found[0];
         state.repoCache[currentRepo].lastCourse = currentCourse;
-        if (blockIndex !== -1) {
-          const auIndex = state.courseData.blocks[blockIndex].aus.findIndex(
-            (au) => au?.dirPath === lastPlace.lastAuPath,
-          );
+        if (place) {
+          const { blockIndex, auIndex, slideIndex } = place;
           lastPlace.currentBlockIndex = blockIndex;
-
-          const slideIndex = getSlideIndexFromCache(
-            state,
-            blockIndex,
-            auIndex,
-            currentRepo,
-            currentCourse,
-          );
-
           state.currentBlockIndex = blockIndex;
           state.currentAuIndex = auIndex;
           state.currentSlideIndex = slideIndex !== -1 ? slideIndex : 0;
@@ -833,19 +910,6 @@ function deleteSlideOperation(filepath: string, state: CourseBuilderState) {
 }
 function addSlideOperation(filepath: string, state: CourseBuilderState) {
   state.courseOperations[filepath] = Operation.Add;
-}
-
-function getSlideIndexFromCache(
-  state: CourseBuilderState,
-  blockIndex: number,
-  auIndex: number,
-  repo: string,
-  course: string,
-): number {
-  const lastSlidePath = state.repoCache[repo].courses[course].lastSlidePath;
-  return state.courseData.blocks[blockIndex].aus[auIndex].slides.findIndex(
-    (slide) => slide.filepath === lastSlidePath,
-  );
 }
 
 function setDefaultCache(
@@ -928,20 +992,6 @@ function getReindexedPosition(
   return currentIndex;
 }
 
-function updateLastAuPath(state: CourseBuilderState) {
-  if (
-    state.currentRepo &&
-    state.repoCache[state.currentRepo] &&
-    state.repoCache[state.currentRepo].courses[state.currentCourse]
-  ) {
-    const currentBlock = state.courseData.blocks[state.currentBlockIndex];
-    const currentAu = currentBlock.aus[state.currentAuIndex];
-
-    state.repoCache[state.currentRepo].courses[state.currentCourse].lastAuPath =
-      currentAu.dirPath;
-  }
-}
-
 // Export actions to dispatch from components
 export const {
   openCourse,
@@ -958,6 +1008,7 @@ export const {
   setOpeningSlide,
   resetCourseOperations,
   recordSaveProgress,
+  moveRememberedPaths,
   addCourseOperation,
   markSlideEdited,
   clearEditedSlides,
@@ -1023,6 +1074,29 @@ export const courseHiddenMessage = (state: RootState) =>
   state.courseBuilder.isChangingFiles
     ? filesChangingMessage
     : courseClosedMessage(state);
+export const blockPlace = (
+  { courseBuilder: { courseData, courseSource } }: RootState,
+  blockIndex: number,
+): BlockPlace => ({
+  source: courseSource,
+  blockIndex,
+  block: courseData.blocks[blockIndex],
+});
+/** Tells whether a dialog that was opened for a block can still change it. */
+export const isBlockInPlace = (state: RootState, place: BlockPlace) => {
+  const { source, block } = blockPlace(state, place.blockIndex);
+  if (!block || !place.block) return false;
+  // Only a read replaces the source. A save keeps it, and can move the folders.
+  if (source === place.source) return true;
+  const lessons = ({ aus }: CourseBlock) =>
+    JSON.stringify(aus.map((au) => [au?.auName, au?.dirPath]));
+  return (
+    source?.repoPath === place.source?.repoPath &&
+    source?.basePath === place.source?.basePath &&
+    block.blockName === place.block.blockName &&
+    lessons(block) === lessons(place.block)
+  );
+};
 /** Tells whether a read is running that can replace the text in the editor. */
 export const isCourseLoading = (state: RootState) =>
   Boolean(state.courseBuilder.runningReads);

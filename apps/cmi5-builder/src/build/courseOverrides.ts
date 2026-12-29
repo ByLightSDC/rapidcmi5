@@ -106,6 +106,61 @@ export function applyOverrides(course: CourseData, o: CourseMeta): CourseData {
 }
 
 /**
+ * Stops the build when lessons share an id only because the override gives all
+ * blocks one name. The output shows no other block name, so the author learns
+ * here which blocks hold the lessons.
+ */
+export function checkOverriddenNames(
+  course: CourseData,
+  overridden: CourseData,
+  { courseName }: CourseMeta,
+) {
+  if (typeof courseName !== 'string') return;
+
+  type Unit = { auName: string; blockName: string; ownId: string };
+  const unitsById = new Map<string, Unit[]>();
+  overridden.blocks.forEach(({ blockName, aus }, blockIndex) => {
+    const blockId = generateBlockId({
+      courseId: overridden.courseId,
+      blockName,
+    });
+    const original = course.blocks[blockIndex];
+    // A file can have a number as the name or none, and builds with the override.
+    const originalName = String(original.blockName ?? course.courseTitle);
+    const originalBlockId = generateBlockId({
+      courseId: course.courseId,
+      blockName: originalName,
+    });
+    aus.forEach((au, auIndex) => {
+      const id = getLessonId({ blockId, au });
+      const unit = {
+        auName: au.auName,
+        blockName: originalName,
+        ownId: getLessonId({
+          blockId: originalBlockId,
+          au: original.aus[auIndex],
+        }),
+      };
+      unitsById.set(id, [...(unitsById.get(id) ?? []), unit]);
+    });
+  });
+
+  for (const [id, units] of unitsById) {
+    // Lessons that share an id without the override too get another message.
+    const ownIds = new Set(units.map(({ ownId }) => ownId));
+    if (units.length < 2 || ownIds.size < units.length) continue;
+    const lessons = units
+      .map(({ auName, blockName }) => `"${auName}" in block "${blockName}"`)
+      .join(' and ');
+    throw new Error(
+      `The course cannot be built with the courseName "${courseName}". It replaces the name of every block, so the lessons ${lessons} would have the same cmi5 id, "${id}". ` +
+        'Give one of them another name, best one that learners have not taken yet, or build the course without a courseName. ' +
+        'Without it, the ids have the names of the blocks, so learners do not keep the credit of a package with this courseName.',
+    );
+  }
+}
+
+/**
  * Puts the kept ids under the block name of the override, so that a renamed lesson
  * has the id of the package that was built with this name before. If another lesson
  * has the same id there, the renamed one gets the id from its name.

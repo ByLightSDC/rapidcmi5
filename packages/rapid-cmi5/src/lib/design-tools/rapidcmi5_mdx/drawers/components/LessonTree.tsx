@@ -8,7 +8,6 @@ import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 import { useContext, useEffect, useReducer, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
-  addASlide,
   currentBlock,
   navigateSlide,
 } from '../../../../state/store/courseBuilderReducer';
@@ -17,6 +16,7 @@ import { AppDispatch } from '../../../../state/store/store';
 
 //REF if we want to change colors
 // import './tree-view.css';
+import { useAddSlide } from '../../../../state/course/useAddSlide';
 import { useCourseData } from '../../../../state/course/useCourseData';
 import {
   ILessonNode,
@@ -28,11 +28,7 @@ import {
   LessonTreeNode,
   SlideNodeActionEnum,
 } from './LessonTreeNode';
-import {
-  CourseData,
-  defaultSlideContent,
-  MoveOnCriteriaEnum,
-} from '@rapid-cmi5/cmi5-build-common';
+import { CourseData, MoveOnCriteriaEnum } from '@rapid-cmi5/cmi5-build-common';
 
 import { RC5Context } from '../../../../state/course/RC5Context';
 import { useRC5Prompts } from '../../../../state/dialogs/useRC5Prompts';
@@ -41,14 +37,17 @@ import { MoveOnCriteriaForm } from './MoveOnCriteriaForm';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 
-import { GitContext } from '../../../../state/session/GitContext';
-import { addSlideFailMessage } from '../../../../state/session/constants';
-import { currentRepoAccessObjectSel } from '../../../../state/store/repoManagerReducer';
-import { slugifyPath } from '../../../../services/course/useCourseOperationsUtils';
 import { useToaster } from '@rapid-cmi5/ui';
 import { Box } from '@mui/system';
 
 const textColor = 'text.hint';
+
+/** The tree needs one id for each lesson, also when blocks have equal names. */
+const getLessonId = (blockIndex: number, lessonIndex: number) =>
+  `lesson-${blockIndex}-${lessonIndex}`;
+
+/** The prefix keeps a course ID from being equal to the id of a lesson. */
+const getRootId = (courseId: string) => `course-${courseId}`;
 
 interface LessonTreeViewProps {
   courseData?: CourseData;
@@ -79,14 +78,13 @@ function LessonTree({
     saveSlide,
   } = useContext(RC5Context);
 
-  const repoAccessObject = useSelector(currentRepoAccessObjectSel);
   const dispatch = useDispatch<AppDispatch>();
   const displayToaster = useToaster();
+  const addSlide = useAddSlide();
   const [treeData, setTreeData] = useState<INode<IFlatMetadata>[]>([]);
   const currentExpandedNodes = useRef<NodeId[]>([]);
   const { promptDeleteLesson } = useRC5Prompts();
   const currentBlockIndex = useSelector(currentBlock);
-  const { handleGetUniqueFilePath } = useContext(GitContext);
 
   const [menuNode, setMenuNode] = useState<ILessonNode | null>(null);
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
@@ -115,11 +113,11 @@ function LessonTree({
       changeSlideName(newName, element);
     } else if (element.type === LessonTreeNodeType.Lesson) {
       // Prevent renaming a lesson to a name already used by another lesson in
-      // the same block (case-insensitive). Duplicate AU names break navigation
-      // because lessons are resolved by name. See changeLesson() in useCourseData.
+      // the same block (case-insensitive). The two would share one cmi5 id, and
+      // the course could not be exported.
       const blockIndex =
         typeof element.block === 'number' ? element.block : currentBlockIndex;
-      const lessonIndex = element.id as number;
+      const lessonIndex = element.lesson;
       const normalized = newName.trim().toLowerCase();
       const isDuplicate = courseData?.blocks?.[blockIndex]?.aus?.some(
         (au, index) =>
@@ -157,44 +155,15 @@ function LessonTree({
           if (!saveSlide()) return;
           const slideTitle = `Slide ${element.children.length + 1}`;
 
-          if (!courseData) {
-            throw new Error('Course Data object is required');
+          if (element.block == null || element.lesson == null) {
+            throw new Error('Slide could not be added: missing lesson');
           }
 
-          if (!repoAccessObject) {
-            throw new Error('Repo access object is required');
-          }
-
-          if (element.block == null) {
-            throw new Error('Slide could not be added: missing block');
-          }
-
-          let filepath: string;
-          try {
-            filepath = await handleGetUniqueFilePath(
-              repoAccessObject,
-              slugifyPath(slideTitle),
-              courseData.blocks[currentBlockIndex].aus[Number(element.id)]
-                .dirPath,
-            );
-          } catch (error) {
-            console.error('Failed to find a file name', error);
-            displayToaster({ message: addSlideFailMessage, severity: 'error' });
-            return;
-          }
-
-          dispatch(
-            addASlide({
-              auIndex: Number(element.id),
-              blockIndex: element.block,
-              slide: {
-                content: defaultSlideContent,
-                slideTitle: slideTitle,
-                filepath,
-              },
-            }),
-          );
-
+          await addSlide({
+            blockIndex: element.block,
+            auIndex: element.lesson,
+            slideTitle,
+          });
           break;
         }
         case LessonNodeActionEnum.Rename:
@@ -205,7 +174,9 @@ function LessonTree({
           setMoveOnCriteriaForm(element);
           break;
         case LessonNodeActionEnum.Delete:
-          promptDeleteLesson(element.name, element.id as number);
+          if (element.lesson !== undefined && element.block !== undefined) {
+            promptDeleteLesson(element.name, element.lesson, element.block);
+          }
           break;
       }
     }
@@ -213,12 +184,11 @@ function LessonTree({
       switch (whichAction) {
         case SlideNodeActionEnum.Delete:
           if (
-            (courseData?.blocks[0]?.aus[element.parent as number]?.slides
-              .length || 0) > 1
+            !element.isOnlySlide &&
+            element.slide !== undefined &&
+            element.lesson !== undefined
           ) {
-            if (element.slide !== undefined && element.lesson !== undefined) {
-              deleteSlide(element.lesson, element.slide);
-            }
+            deleteSlide(element.lesson, element.slide);
           }
           break;
         case SlideNodeActionEnum.TriggerRename:
@@ -246,16 +216,15 @@ function LessonTree({
         renderTreeAgain();
         return;
       }
-      if (currentAuIndex !== element.lesson) {
-        const blockName = courseData?.blocks[element.block].blockName;
-        const lessonName =
-          courseData?.blocks[element.block]?.aus?.[element.lesson]?.auName;
-        if (blockName && lessonName) {
-          if (!currentExpandedNodes.current.includes(element.lesson)) {
-            currentExpandedNodes.current.push(element.lesson);
-          }
-          changeLesson(blockName, lessonName, element.slide);
+      if (
+        currentBlockIndex !== element.block ||
+        currentAuIndex !== element.lesson
+      ) {
+        const lessonId = getLessonId(element.block, element.lesson);
+        if (!currentExpandedNodes.current.includes(lessonId)) {
+          currentExpandedNodes.current.push(lessonId);
         }
+        changeLesson(element.block, element.lesson, element.slide);
       } else {
         if (typeof element.slide !== 'undefined') {
           dispatch(navigateSlide(element.slide));
@@ -296,13 +265,11 @@ function LessonTree({
    */
   useEffect(() => {
     if (courseData && courseData.blocks) {
-      const theLessons: number[] = [];
+      const theLessons: string[] = [];
       const theTreeData = [];
 
-      // A course can have no id before its first save, and the tree needs one.
-      const courseNodeId = courseData.courseId ?? '';
       const theCourse = {
-        id: courseNodeId,
+        id: getRootId(courseData.courseId),
         name: courseData.courseTitle,
         children: theLessons,
         parent: null,
@@ -322,7 +289,7 @@ function LessonTree({
         }
         for (let j = 0; j < currentBlock.aus.length; j++) {
           theSlidesChildren = [];
-          const lessonId = j;
+          const lessonId = getLessonId(i, j);
           const currentAu = currentBlock.aus[j];
           if (!currentAu || !currentAu.slides) {
             continue; // Skip this AU if it doesn't have slides
@@ -332,10 +299,11 @@ function LessonTree({
             id: lessonId,
             name: currentAu.auName,
             children: theSlidesChildren,
-            parent: courseNodeId,
+            parent: getRootId(courseData.courseId),
             isBranch: true,
             type: LessonTreeNodeType.Lesson,
             block: i,
+            lesson: j,
           };
           theLessons.push(lessonId);
           theTreeData.push(lesson);
@@ -361,6 +329,7 @@ function LessonTree({
               lesson: j,
               block: i,
               slide: k,
+              isOnlySlide: theSlides.length <= 1,
               hasActivity: hasActivity,
             });
           }
@@ -377,22 +346,28 @@ function LessonTree({
    */
   useEffect(() => {
     // expand current selected lesson if it is not already expanded
-    if (!currentExpandedNodes.current.includes(currentAuIndex)) {
+    const lessonId = getLessonId(currentBlockIndex, currentAuIndex);
+    if (!currentExpandedNodes.current.includes(lessonId)) {
       const currentlyExpanded: NodeId[] = [...currentExpandedNodes.current];
-      currentlyExpanded.push(currentAuIndex);
+      currentlyExpanded.push(lessonId);
       currentExpandedNodes.current = currentlyExpanded;
     }
-  }, [currentSlideIndex, currentAuIndex, courseData]);
+  }, [currentSlideIndex, currentAuIndex, currentBlockIndex, courseData]);
 
   const moveNode = (drag: ILessonNode, hover: ILessonNode) => {
+    // Every reorder works on the open block.
+    if (drag.block !== currentBlockIndex || hover.block !== currentBlockIndex) {
+      return;
+    }
+
     // === Lesson Reordering ===
     if (
       drag.type === LessonTreeNodeType.Lesson &&
       hover.type === LessonTreeNodeType.Lesson
     ) {
-      if (drag.id === undefined || hover.id === undefined) return;
-      if (drag.id === hover.id) return;
-      handleReorderLesson(drag.id as number, hover.id as number);
+      if (drag.lesson === undefined || hover.lesson === undefined) return;
+      if (drag.lesson === hover.lesson) return;
+      handleReorderLesson(drag.lesson, hover.lesson);
       return;
     }
 
@@ -423,11 +398,11 @@ function LessonTree({
       if (
         drag.lesson === undefined ||
         drag.slide === undefined ||
-        hover.id === undefined
+        hover.lesson === undefined
       )
         return;
 
-      if (hover.id === drag.lesson) {
+      if (hover.lesson === drag.lesson) {
         return;
       }
 
@@ -492,10 +467,7 @@ function LessonTree({
                       isOpen={isExpanded}
                       element={element}
                       isReadOnly={isReadOnly}
-                      isOnlySlide={
-                        courseData?.blocks[0]?.aus[element.parent as number]
-                          ?.slides.length === 1
-                      }
+                      currentBlock={currentBlockIndex}
                       currentLesson={currentAuIndex}
                       currentSlide={currentSlideIndex}
                       onAction={handleNodeAction}
@@ -520,18 +492,18 @@ function LessonTree({
                   }}
                   handleModalAction={handleMoveOn}
                   currentMoveOn={
-                    moveOnCriteriaForm.id !== undefined &&
+                    moveOnCriteriaForm.lesson !== undefined &&
                     moveOnCriteriaForm.block !== undefined
                       ? courseData?.blocks?.[moveOnCriteriaForm.block]?.aus?.[
-                          moveOnCriteriaForm.id as number
+                          moveOnCriteriaForm.lesson
                         ]?.moveOnCriteria
                       : undefined
                   }
                   currentSlideDwellSeconds={
-                    moveOnCriteriaForm.id !== undefined &&
+                    moveOnCriteriaForm.lesson !== undefined &&
                     moveOnCriteriaForm.block !== undefined
                       ? courseData?.blocks?.[moveOnCriteriaForm.block]?.aus?.[
-                          moveOnCriteriaForm.id as number
+                          moveOnCriteriaForm.lesson
                         ]?.slideDwellSeconds
                       : undefined
                   }
