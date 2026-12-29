@@ -256,6 +256,154 @@ describe('The style of a grid', () => {
   });
 });
 
+describe('Playing the animations of a slide', () => {
+  const lakes = ['Como', 'Garda', 'Iseo'];
+  const entry = (lake: string, order: string, key = `"${lake}"`) =>
+    [
+      `  - id: entry_${lake}`,
+      `    order: ${order}`,
+      `    targetNodeKey: ${key}`,
+      `    directiveId: anim_${lake}`,
+      '    entranceEffect: fadeIn',
+      '    trigger: onPreviousComplete',
+      '    duration: 0.01',
+      '    delay: 0',
+      '    enabled: true',
+    ].join('\n');
+  const slideWith = (...entries: string[]) =>
+    [
+      '---\nanimations:',
+      ...entries,
+      '---\n\n# Lake Orta\n',
+      ...lakes.map((lake) => `:::anim{#anim_${lake}}\nLake ${lake}\n:::\n`),
+    ].join('\n');
+  const block = (lake: string) =>
+    container.querySelector(`[data-anim-directive-id="anim_${lake}"]`);
+
+  beforeEach(() => {
+    // The outline needs its real place instead of the test stub.
+    document.getElementById = Document.prototype.getElementById;
+    // The test DOM cannot tell whether a learner asks for less motion.
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: () => ({ matches: false }),
+    });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(window, 'matchMedia');
+  });
+
+  /** Opens the slide and gives the text of each block in the order they start. */
+  async function play(slide: string, count: number) {
+    const started: string[] = [];
+    const observer = new MutationObserver((changes) => {
+      for (const { target } of changes) {
+        const text = target.textContent?.trim() ?? '';
+        if (
+          target instanceof Element &&
+          target.className.includes('anim-entrance-') &&
+          !started.includes(text)
+        ) {
+          started.push(text);
+        }
+      }
+    });
+    observer.observe(container, {
+      attributeFilter: ['class'],
+      subtree: true,
+    });
+    try {
+      await openLesson([slide]);
+      await waitFor(() => expect(started).toHaveLength(count), {
+        timeout: 4000,
+      });
+      // The last block has played when nothing is left to pause.
+      await waitFor(() =>
+        expect(
+          container.querySelector('button[aria-label*="eplay"]'),
+        ).not.toBeNull(),
+      );
+    } finally {
+      observer.disconnect();
+    }
+    return started;
+  }
+
+  Object.entries({
+    'no enabled field': entry('Garda', '2').replace('\n    enabled: true', ''),
+    'an unknown trigger': entry('Garda', '2').replace(
+      'onPreviousComplete',
+      'onClick',
+    ),
+    'a word as order': entry('Garda', 'later'),
+  }).forEach(([name, garda]) => {
+    it('shows the block and keeps the order beside ' + name, async () => {
+      const slide = slideWith(entry('Iseo', '3'), garda, entry('Como', '1'));
+      expect(await play(slide, 2)).toEqual(['Lake Como', 'Lake Iseo']);
+      expect(block('Garda')?.textContent).toContain('Lake Garda');
+      expect(container.querySelector('.anim-hidden')).toBeNull();
+    });
+  });
+
+  it('plays beside entries that hold no settings', async () => {
+    const slide = slideWith('  - null', '  - false', entry('Como', '1'));
+    expect(await play(slide, 1)).toEqual(['Lake Como']);
+  });
+
+  it('leaves the target to an older entry that shares its key', async () => {
+    const older = entry('Como', '1', '"5"').replace(
+      'directiveId: anim_Como',
+      'stableId: heading\n    targetLabel: "Heading: Lake Orta"',
+    );
+    const unreadable = slideWith(entry('Garda', 'later', '"5"'), older);
+    expect(await play(unreadable, 1)).toEqual(['Lake Orta']);
+    close?.();
+    const quoted = slideWith(entry('Garda', '"2"', '"5"'), older);
+    expect(await play(quoted, 2)).toEqual(['Lake Orta', 'Lake Garda']);
+  });
+
+  it('plays effects that the editor does not know', async () => {
+    const effects = (order: number, text: string) =>
+      entry(lakes[order - 1], `${order}`).replace(
+        'entranceEffect: fadeIn',
+        text,
+      );
+    const slide = slideWith(
+      effects(1, 'entranceEffect: zoomIn'),
+      effects(2, 'entranceEffect: slideIn\n    direction: left'),
+      effects(3, 'entranceEffect: fadeIn\n    exitEffect: zoomOut'),
+    );
+    await play(slide, 3);
+    expect(lakes.map((lake) => block(lake)?.className)).toEqual([
+      expect.stringMatching(/ anim-entrance-zoomIn$/),
+      expect.stringMatching(/ anim-entrance-slideIn-left$/),
+      expect.stringMatching(/ anim-exit-zoomOut$/),
+    ]);
+  });
+
+  it('plays entries with a quoted order, without an id or a delay', async () => {
+    const slide = slideWith(
+      entry('Iseo', '"3"'),
+      entry('Garda', '2').replace('- id: entry_Garda\n    ', '- '),
+      // The next animation does not wait for one without a delay.
+      entry('Como', '1')
+        .replace('duration: 0.01', 'duration: 60')
+        .replace('\n    delay: 0', ''),
+    );
+    expect(await play(slide, 3)).toEqual(lakes.map((lake) => `Lake ${lake}`));
+    expect(container.querySelector('.anim-hidden')).toBeNull();
+  });
+
+  it('finds the block of each entry without a key of its own', async () => {
+    const slide = slideWith(
+      entry('Como', '1', '""'),
+      entry('Garda', '2', '6'),
+      entry('Iseo', '3', '7'),
+    );
+    expect(await play(slide, 3)).toEqual(lakes.map((lake) => `Lake ${lake}`));
+  });
+});
+
 describe('Reading a lesson', () => {
   Object.entries({
     missing: undefined,
