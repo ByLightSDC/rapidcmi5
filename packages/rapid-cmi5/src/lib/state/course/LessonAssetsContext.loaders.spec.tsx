@@ -5,7 +5,7 @@ import {
 } from './LessonAssetsContext';
 
 const mockCourse = { currentAuPath: 'lesson', currentSlideIndex: 0 };
-const mockRepo = { repoAccessObject: { repoName: 'course' } };
+const mockRepo = { repoAccessObject: { repoName: 'course' }, fileState: {} };
 const mockFs = { blobImageFile: jest.fn(), listDirectoryFiles: jest.fn() };
 
 jest.mock('react-redux', () => ({

@@ -254,3 +254,6 @@ export const currentFsTypeSel = (state: RootState) =>
 
 export const currentRepoAccessObjectSel = (state: RootState) =>
   state.repoManager.repoAccessObject;
+
+export const selectedCoursePathSel = (state: RootState) =>
+  state.repoManager.fileState.selectedCourse?.basePath;
