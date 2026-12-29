@@ -487,12 +487,14 @@ function RC5Player() {
             alignItems: 'center',
           }}
         >
-          {/* image will not scale beyond is source dimensions which prevents pixelation
-          user should include images with the highest resolution they wish to display
-          and use style tag to shrink inline, when not full screen */}
+          {/* The slide dimensions apply only on the slide. */}
           <img
             style={{
               ...fullScreenImageStyle,
+              width: 'auto',
+              height: 'auto',
+              aspectRatio: 'auto',
+              maxWidth: '96%',
               display: 'block',
               margin: 'auto',
               maxHeight: '96%',

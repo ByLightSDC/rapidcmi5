@@ -104,3 +104,46 @@ for (const width of [1440, 360]) {
     expect(scrolling).toEqual([]);
   });
 }
+
+for (const [name, size, width, height] of [
+  ['small', 'width="400" height="200"', 400, 200],
+  ['wide', 'width="1200" height="600"', 768, 384],
+  ['tall', 'width="600" height="1800"', 192, 576],
+  ['scalable', 'viewBox="0 0 2 1"', 768, 384],
+] as const) {
+  test(`a ${name} picture uses its own proportions in full screen`, async ({
+    page,
+    context,
+    openLesson,
+  }) => {
+    await page.setViewportSize({ width: 800, height: 600 });
+    await context.route('**/lake.svg', (route) =>
+      route.fulfill({
+        contentType: 'image/svg+xml',
+        body: `<svg xmlns="http://www.w3.org/2000/svg" ${size}><rect width="100%" height="100%" fill="teal"/></svg>`,
+      }),
+    );
+    const overlay =
+      name === 'small'
+        ? '\n\n:::imageText{title="Lake" imageId="photo" x="10" y="10"}\nLake view\n:::'
+        : '';
+    await openLesson({
+      labs: [],
+      isSetUp: false,
+      text: `<img alt="Lake" id="photo" src="./lake.svg" width="180" height="90" />${overlay}`,
+    });
+    const picture = page.locator('img[alt="Lake"]').first();
+    await expect(picture).toHaveCSS('width', '180px');
+    await picture.press('Enter');
+    const large = page
+      .getByRole('dialog', { name: /Full screen image/ })
+      .getByRole('img');
+    await expect(large).toBeVisible();
+    expect(await large.boundingBox()).toMatchObject({ width, height });
+    await page.keyboard.press('Escape');
+    await expect(picture).toBeFocused();
+    await expect(picture).toHaveCSS('width', '180px');
+    if (overlay)
+      await expect(page.getByText('Lake view').first()).toBeVisible();
+  });
+}
