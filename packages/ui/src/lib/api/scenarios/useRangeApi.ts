@@ -1,7 +1,9 @@
 import {
   CourseAU,
   createAuMappingNameWithAuId,
+  findLab,
   getLessonId,
+  labNameHelp,
 } from '@rapid-cmi5/cmi5-build-common';
 import { useRangeClient } from '../../contexts/ApiContext';
 import { scenarioKey } from './queryKeys';
@@ -38,17 +40,24 @@ export function useRangeApi() {
     }
 
     if (au.rangeosScenarioName) {
-      const { status, body } = await client.listScenarios.query({
-        query: { search: au.rangeosScenarioName },
+      const search = au.rangeosScenarioName;
+      const uuid = await findLab(search, au.auName, async (offset, limit) => {
+        const { status, body } = await client.listScenarios.query({
+          query: { search, offset, limit },
+        });
+        if (status !== 200) {
+          throw new Error(
+            `Could not look up lab "${search}" for lesson "${au.auName}". Try again.`,
+          );
+        }
+        return body;
       });
-
-      if (status !== 200 || !body.data || body.totalCount === 0) {
+      if (!uuid) {
         throw new Error(
-          `No scenario found with name "${au.rangeosScenarioName}" for AU "${au.auName}". ` +
-            `Check that the scenario name is correct and exists in this environment.`,
+          `No scenario found with name "${search}" for lesson "${au.auName}". ${labNameHelp}`,
         );
       }
-      return body.data.at(0)?.uuid;
+      return uuid;
     }
     return null;
   };

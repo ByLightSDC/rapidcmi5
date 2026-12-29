@@ -37,6 +37,7 @@ let address: string;
 /** The mappings that the service holds, by lesson id. */
 let mappings: Map<string, string>;
 let writes: string[];
+let matches: Lab[] | undefined;
 let moodleCalls: string[];
 /** Gives a status to answer instead of the normal answer. */
 let fail: (kind: Kind, id: string) => number | undefined;
@@ -81,9 +82,15 @@ function answer(method: string, url: URL, sent: string) {
   const id = name ?? path.split('/').filter(Boolean).pop() ?? '';
   const status = fail(name === null ? 'lab' : 'labName', id);
   if (status) return { status, body: 'sample-response-value' };
+  if (name === null) return { status: 200, body: { uuid: id } };
+  const offset = Number(url.searchParams.get('offset'));
+  const labs = matches ?? [{ name, uuid: `by name ${name}` }];
   return {
     status: 200,
-    body: name === null ? { uuid: id } : { data: [{ uuid: `by name ${id}` }] },
+    body: {
+      totalCount: labs.length,
+      data: labs.slice(offset, offset + 1),
+    },
   };
 }
 
@@ -123,6 +130,7 @@ afterAll(async () => {
 beforeEach(() => {
   mappings = new Map();
   writes = [];
+  matches = undefined;
   moodleCalls = [];
   fail = () => undefined;
 });
@@ -213,7 +221,9 @@ describe('lab mappings', () => {
       expect(writes).toEqual([lessonId('First'), lessonId('Last')]);
       expect(result.output).toContain(
         '1 of 3 lessons with a lab could not be mapped:\n' +
-          '- Could not map lesson Middle: its lab was not found\n',
+          '- Could not map lesson Middle: no lab named "Middle lab" was found. ' +
+          'The lab name must match exactly, including capitals and spaces. ' +
+          'Choose the lab again in the lesson.\n',
       );
       expect(result.code).toBe(1);
     },
@@ -263,8 +273,48 @@ describe('lab mappings', () => {
   );
 
   it(
+    'leaves a lesson with two labs of the same name unmapped',
+    async () => {
+      fail = (kind) => (kind === 'lab' ? 404 : undefined);
+      matches = [
+        { name: 'First lab', uuid: 'one' },
+        { name: 'First lab', uuid: 'two' },
+      ];
+      const { run } = await prepare([lessonWithLab('First')]);
+      const result = await run('build', ['--apply-au-mappings', address]);
+      expect(result.output).toMatch(
+        /First.*More than one lab.*First lab.*choose.*again/i,
+      );
+      expect(result.code).toBe(1);
+      expect(writes).toEqual([]);
+    },
+    LIMIT,
+  );
+
+  it(
+    'reports an incomplete search when another page repeats the same lab',
+    async () => {
+      fail = (kind) => (kind === 'lab' ? 404 : undefined);
+      const lab = { name: 'First lab', uuid: 'one' };
+      matches = [lab, lab];
+      const { run } = await prepare([lessonWithLab('First')]);
+      const result = await run('build', ['--apply-au-mappings', address]);
+      expect(result.output).toMatch(
+        /Could not check all labs.*First lab.*First/,
+      );
+      expect(result.code).toBe(1);
+      expect(writes).toEqual([]);
+    },
+    LIMIT,
+  );
+
+  it(
     'finds a lab by its name and skips a lesson without a lab',
     async () => {
+      matches = [
+        { name: 'First lab exercise', uuid: 'other' },
+        { name: 'First lab', uuid: 'by name First lab' },
+      ];
       fail = (kind, id) =>
         kind === 'lab' && id === 'First-lab' ? 404 : undefined;
       const { run } = await prepare([
@@ -393,6 +443,7 @@ describe('build-moodle', () => {
 
       fail = () => undefined;
       writes = [];
+      matches = undefined;
       expect((await run('build-moodle', options)).code).toBe(0);
       expect(writes).toEqual([lessonId('Middle')]);
       expect(mappings.size).toBe(3);
