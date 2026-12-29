@@ -3,14 +3,11 @@ import KeyboardArrowLeftIcon from '@mui/icons-material/KeyboardArrowLeft';
 import KeyboardArrowRightIcon from '@mui/icons-material/KeyboardArrowRight';
 import VerticalSplitIcon from '@mui/icons-material/VerticalSplit';
 import ReorderIcon from '@mui/icons-material/Reorder';
-import DarkModeIcon from '@mui/icons-material/DarkMode';
-import LightModeIcon from '@mui/icons-material/LightMode';
-import { alpha, Box, Stack, Switch, Tooltip, useTheme } from '@mui/material';
-import { useDispatch, useSelector } from 'react-redux';
-import { setTheme, themeColor } from '@rapid-cmi5/ui';
+import { alpha, Box, Stack, Tooltip, useTheme } from '@mui/material';
 import StudentInfoButton from './StudentInfoButton';
 import AutograderButton from './AutograderButton';
 import BuildInfoButton from './BuildInfoButton';
+import ThemeSwitch from './ThemeSwitch';
 import SaveStatus from '../SaveStatus';
 import { TOOLTIP_ENTER_DELAY, TOOLTIP_ENTER_NEXT_DELAY } from './shared';
 
@@ -31,8 +28,6 @@ export default function LessonToolbar({
   onSplitOn,
   onSplitOff,
 }: LessonToolbarProps) {
-  const dispatch = useDispatch();
-  const currentTheme = useSelector(themeColor);
   const { button, palette } = useTheme();
 
   return (
@@ -106,56 +101,7 @@ export default function LessonToolbar({
       </Tooltip>
       <AutograderButton />
       <StudentInfoButton color={button.iconColor} />
-      <Tooltip
-        title={
-          currentTheme === 'dark'
-            ? 'Switch to Light Mode'
-            : 'Switch to Dark Mode'
-        }
-        enterDelay={TOOLTIP_ENTER_DELAY}
-        enterNextDelay={TOOLTIP_ENTER_NEXT_DELAY}
-      >
-        <Switch
-          checked={currentTheme === 'dark'}
-          slotProps={{
-            input: {
-              'aria-label':
-                currentTheme === 'dark'
-                  ? 'Switch to Light Mode'
-                  : 'Switch to Dark Mode',
-              role: 'switch',
-            },
-          }}
-          icon={
-            <LightModeIcon
-              name="Light Mode"
-              fontSize="small"
-              sx={{
-                backgroundColor: 'background.default',
-                borderRadius: '12px',
-                borderStyle: 1,
-              }}
-              style={{ fill: button.iconColor }}
-            />
-          }
-          checkedIcon={
-            <DarkModeIcon
-              name="Dark Mode"
-              fontSize="small"
-              sx={{
-                backgroundColor: 'background.default',
-                borderRadius: '12px',
-                borderStyle: 1,
-              }}
-              style={{ fill: button.iconColor }}
-            />
-          }
-          onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
-            dispatch(setTheme(event.target.checked ? 'dark' : 'light'));
-          }}
-        />
-      </Tooltip>
-
+      <ThemeSwitch />
       <BuildInfoButton color={button.iconColor} />
       <Box
         id="error-portal"

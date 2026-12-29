@@ -76,6 +76,7 @@ import {
   slideWidth,
 } from '../../redux/auReducer';
 import { FramePlacesContext, InFrame } from '../frame/FramePlaces';
+import { useSlideFocus } from '../frame/useSlideFocus';
 import SlideControlBar from './SlideControlBar';
 import { useSlideNavigation } from './useSlideNavigation';
 import { useSlideEngagement } from './useSlideEngagement';
@@ -92,7 +93,6 @@ import type { RootState } from '../../redux/store';
 function RC5Player() {
   const { slideData, activeTab } = useContext(AuManagerContext);
   const frame = useContext(FramePlacesContext);
-  const hadSlideFocus = frame?.hadSlideFocus;
   // Wait for the manager to switch the text and activity callbacks together.
   // Importing the previous slide here could leave its notice on the new one.
   const current = useSelector(auJsonSel)?.slides[activeTab]?.content;
@@ -121,7 +121,8 @@ function RC5Player() {
     `lesson-theme-${Math.random().toString(36).slice(2, 9)}`,
   ).current;
 
-  const slideContentRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  useSlideFocus(activeTab, mainRef);
   // marks the end of the slide; seeing it credits a slide without activities
   const slideEndRef = useRef<HTMLDivElement>(null);
   useSlideEngagement(activeTab, slideData, slideEndRef);
@@ -129,33 +130,6 @@ function RC5Player() {
   // remembers whatever had focus (usually the image) so it can be restored
   // when the full screen dialog closes
   const fullScreenTriggerRef = useRef<HTMLElement | null>(null);
-
-  // Move focus into the slide region so NVDA starts reading from the top when a slide changes.
-  // useEffect listens for activeTab, only fires when the active slide changes.
-  useEffect(() => {
-    // Wait for the new slide's editor to finish mounting before focusing
-    const id = setTimeout(() => {
-      // The lesson is mounted again when a lab arrives. The slide is still the same
-      // then, so the focus stays with a learner who is in the list or the header.
-      if (hadSlideFocus?.current && document.activeElement !== document.body) {
-        return;
-      }
-      if (hadSlideFocus) hadSlideFocus.current = true;
-      // Focus the <main> landmark rather than the Lexical editor element inside
-      // it. Both make NVDA read from the top of the slide, but <main> sits
-      // BEFORE the editor's focusables, so a single Shift+Tab from here reaches
-      // the slide controls. Focusing the editor itself put the controls behind
-      // the user's position, effectively burying the WCAG 2.2.2 pause control.
-      const el =
-        slideContentRef.current?.querySelector<HTMLElement>('#main-content');
-      if (el) {
-        // preventScroll stops the page from jumping visually when focus moves.
-        el.focus({ preventScroll: true });
-      }
-    }, 150);
-    // Cleanup — if the user switches slides before 150ms is up, cancel the previous timeout.
-    return () => clearTimeout(id);
-  }, [activeTab, hadSlideFocus]);
 
   const thePlugins = useMemo(() => {
     const initialList = [
@@ -441,18 +415,18 @@ function RC5Player() {
       >
         {rc5Theme && <style>{lessonStyleCss}</style>}
         {thePlugins && thePlugins.length > 0 && (
-          <div role="tabpanel" aria-label="Slide content" ref={slideContentRef}>
+          <div>
             {/* The frame has its own place for the outline, beside what scrolls. */}
             {!frame && <div id="toc-portal-target" />}
             {/*
               Slide controls come immediately AFTER the <main> landmark.
-              On slide change focus is placed on <main> (see the effect above),
+              On slide change focus is placed on <main> (see useSlideFocus),
               so this ordering makes the controls the very next forward Tab stop
               — the pause control required by WCAG 2.2.2 is reachable with one
               Tab instead of being buried behind the slide's content.
             */}
             {/* Add main landmark for ease of nav and skip link to use */}
-            <main id="main-content" tabIndex={-1}>
+            <main id="main-content" tabIndex={-1} ref={mainRef}>
               <PlaybackBoundary key={activeTab} reason="slide">
                 <SlideContent
                   {...slide}

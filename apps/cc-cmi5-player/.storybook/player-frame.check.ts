@@ -341,18 +341,15 @@ const scrollEndTo = (page: Page, below: number) =>
     return { target, reached: slide.scrollTop };
   }, below);
 
-// The widths cover the tall and the low header, with and without a lab, and a bar that
-// a long message makes higher.
+// The widths cover the tall and the low header, with and without a lab.
 const slides = [
-  { story: 'not-saved-longest', width: 320 },
+  { story: 'in-progress', width: 320 },
   { story: 'in-progress', width: 390 },
-  { story: 'not-saved-longest', width: 390 },
   { story: 'in-progress', width: 919 },
   { story: 'in-progress', width: 920 },
   { story: 'with-dock', width: 920 },
   { story: 'in-progress', width: 1280 },
   { story: 'with-dock', width: 1280 },
-  { story: 'long-lesson', width: 1280 },
 ];
 
 for (const { story, width } of slides) {
@@ -369,6 +366,32 @@ for (const { story, width } of slides) {
     await expect(end).toHaveAttribute('data-in-view', 'false');
     const after = await scrollEndTo(page, -5);
     expect(after.reached).toBe(after.target);
+    await expect(end).toHaveAttribute('data-in-view', 'true');
+  });
+}
+
+// A bar or a notice that takes more height must not let the slide count earlier.
+for (const { story, width } of [
+  { story: 'not-saved', width: 320 },
+  { story: 'not-saved-longest', width: 320 },
+  { story: 'not-saved', width: 390 },
+  { story: 'not-saved-longest', width: 390 },
+  { story: 'long-lesson', width: 1280 },
+]) {
+  test(`a message leaves the end of a slide where it counts: ${story} at ${width}`, async ({
+    page,
+  }) => {
+    await openStory(page, story, width, '', 720, 'paragraphs:40');
+    const end = page.getByTestId('slide-end');
+    // The height of the header and of a bar with one row.
+    const usual = 131;
+    const slide = await page.getByTestId('player-slide-content').boundingBox();
+    const lost = 720 - (slide?.height ?? 720);
+    expect(lost).toBeGreaterThan(usual);
+    await scrollEndTo(page, usual - lost + 5);
+    await page.waitForTimeout(300);
+    await expect(end).toHaveAttribute('data-in-view', 'false');
+    await scrollEndTo(page, usual - lost - 5);
     await expect(end).toHaveAttribute('data-in-view', 'true');
   });
 }
@@ -391,9 +414,14 @@ test('a slide that fits the window counts without a scroll', async ({
 });
 
 /** Opens a story in a page of an LMS on another origin that shows it 1400 px high. */
-async function openInTallLmsFrame(page: Page, args: string) {
-  await openStory(page, 'in-progress', 1280, '', 720, args);
-  const story = page.url();
+async function openInTallLmsFrame(
+  page: Page,
+  args: string,
+  story = 'in-progress',
+  width = 1280,
+) {
+  await openStory(page, story, width, '', 720, args);
+  const address = page.url();
   await page.route('http://lms.test/', (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -403,7 +431,7 @@ async function openInTallLmsFrame(page: Page, args: string) {
   await page.goto('http://lms.test/');
   await page
     .locator('iframe')
-    .evaluate((frame, url) => frame.setAttribute('src', url), story);
+    .evaluate((frame, url) => frame.setAttribute('src', url), address);
   const lesson = page.frameLocator('iframe');
   await expect(lesson.getByRole('banner')).toBeVisible();
   return lesson;
@@ -426,6 +454,55 @@ for (const paragraphs of [40, 20]) {
     await expect(end).toHaveAttribute('data-in-view', 'true');
   });
 }
+
+for (const width of [320, 390, 1280]) {
+  test(`the save status is in view in a tall LMS frame at ${width}`, async ({
+    page,
+  }) => {
+    const lesson = await openInTallLmsFrame(
+      page,
+      'paragraphs:40',
+      'not-saved-longest',
+      width,
+    );
+    const text = lesson.getByText(/^Your earlier lesson progress is not/);
+    const status = lesson.getByRole('status');
+    await expect(text).toHaveCount(2);
+    await expect(text.first()).toBeInViewport({ ratio: 1 });
+    await expect(status).toHaveCount(1);
+    await expect(status).not.toBeInViewport();
+    if (pictureDir) {
+      await page.screenshot({
+        path: path.join(pictureDir, `tall-frame-top-${width}.png`),
+      });
+    }
+
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(status).toBeInViewport({ ratio: 1 });
+    await expect(text).toHaveCount(1);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(text.first()).toBeInViewport({ ratio: 1 });
+  });
+}
+
+test('a short slide after Next has to be seen in a tall LMS frame', async ({
+  page,
+}) => {
+  const lesson = await openInTallLmsFrame(page, 'paragraphs:2');
+  const end = lesson.getByTestId('slide-end');
+  await expect(end).toHaveAttribute('data-in-view', 'true');
+  // The learner scrolls the page of the LMS down to the slide controls.
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await lesson.getByRole('button', { name: 'Next slide' }).click();
+  await expect(lesson.getByRole('heading', { level: 1 })).toHaveText(
+    'Check your understanding',
+  );
+  await page.waitForTimeout(500);
+  await expect(end).toHaveAttribute('data-in-view', 'false');
+
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(end).toHaveAttribute('data-in-view', 'true');
+});
 
 test('Tab goes from the slide over its controls to the lab', async ({
   page,

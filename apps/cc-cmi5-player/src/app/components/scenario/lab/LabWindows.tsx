@@ -166,9 +166,14 @@ function OpenWindows() {
   const covering = windows.some(({ key }) => key === filling) ? filling : null;
   const isHidden = (key: string) =>
     covering === null ? narrow : covering !== key;
-  // Floating windows can lie over all the others, so only the one in front counts.
-  const front = Math.max(...windows.map(({ stack }) => stack));
   const wanted = !narrow && inMain.length > 0;
+  /** The learner can hide the place beside the slide. Its consoles stay connected. */
+  const isAway = (key: string) =>
+    key === main && wanted && expanded !== main && slot === null;
+  // Floating windows can lie over all the others, so only the one in front counts.
+  const front = Math.max(
+    ...windows.filter(({ key }) => !isAway(key)).map(({ stack }) => stack),
+  );
 
   useLayoutEffect(() => {
     setWanted(wanted);
@@ -190,7 +195,11 @@ function OpenWindows() {
     if (count === answered.current) return;
     answered.current = count;
     setLessonAsked(false);
-    if (!floats(id)) setMainId(id);
+    if (!floats(id)) {
+      setMainId(id);
+      // The learner may have hidden the place beside the slide.
+      setWanted(wanted);
+    }
     raise(floating.includes(id) ? id : main);
     setExpanded((key) => (key === id || key === windowOf(id) ? key : null));
     focusNext.current = { on: 'console', id };
@@ -265,7 +274,9 @@ function OpenWindows() {
       inSight: windows
         .filter(
           ({ key, stack }) =>
-            !isHidden(key) && (covering !== null || stack === front),
+            !isHidden(key) &&
+            !isAway(key) &&
+            (covering !== null || stack === front),
         )
         .map(({ active }) => active.id),
       close: (id) => {
@@ -308,6 +319,8 @@ function OpenWindows() {
     if (view === 'docked' && key !== main) {
       setFloating((before) => before.filter((other) => other !== id));
       setMainId(id);
+      // The learner may have hidden the place beside the slide.
+      setWanted(true);
       focusNext.current = { on: 'button', id, label: 'Float console' };
     }
   };

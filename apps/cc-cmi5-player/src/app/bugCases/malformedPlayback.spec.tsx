@@ -1088,12 +1088,13 @@ describe('A lesson whose token changes', () => {
     await waitFor(() => expect(answer()?.checked).toBe(true));
     const chosen = answer();
 
-    // The layout reads the token whenever it renders, as when the menu closes.
+    // The layout reads the token whenever it renders, as when the record arrives.
     player.setToken('second');
-    const named = (name: string) =>
-      container.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`);
-    named('Collapse Navigation')?.click();
-    await waitFor(() => expect(named('Open Navigation')).toBeTruthy());
+    const reads = player.countTokenReads();
+    await player.readRecord(player.progress());
+    await waitFor(() =>
+      expect(player.countTokenReads()).toBeGreaterThan(reads),
+    );
 
     expect(answer()).toBe(chosen);
     expect(answer()?.checked).toBe(true);

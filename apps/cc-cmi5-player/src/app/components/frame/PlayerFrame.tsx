@@ -36,15 +36,19 @@ import { TOOLTIP_ENTER_DELAY, TOOLTIP_ENTER_NEXT_DELAY } from '../Menu/shared';
 export interface PlayerFrameProps extends Omit<ContentsListProps, 'tools'> {
   /** The logo of the course. A phone shows it above the slide list. */
   logo?: ReactNode;
-  /** Buttons that move below the slide list in a narrow window. */
+  /**
+   * Buttons that move below the slide list in a narrow window. They take their colour
+   * from around them, because the list can be dark on a light page.
+   */
   infoTools?: ReactNode;
   /** What the learner should know about saving. Leave it out while saving works. */
   saveStatus?: { text: string; isWarning?: boolean };
   /** A notice for the whole visit, such as that this is a test. */
   visitNotice?: string;
   /**
-   * A place beside the slide for a lab. A narrow window has none. Leave it out while
-   * no console is docked, because the button would only open an empty place.
+   * A place beside the slide for a lab. Leave it out while no console is docked,
+   * because the button would only open an empty place. The lab gives the place up in
+   * a narrow window, once its console has left it with the focus.
    */
   dock?: {
     label: string;
@@ -101,7 +105,7 @@ function FrameButton({
           width: 40,
           height: 40,
           borderRadius: 1,
-          color: 'text.primary',
+          color: 'inherit',
           '&[aria-pressed="true"]': {
             color: 'primary.main',
             backgroundColor: 'action.selected',
@@ -113,6 +117,50 @@ function FrameButton({
       </IconButton>
     </Tooltip>
   );
+}
+
+/** A row below the header. Its text is never cut, so the row grows with it. */
+function NoticeRow(row: {
+  role?: 'note';
+  'aria-hidden'?: 'true';
+  children: ReactNode;
+}) {
+  return (
+    <Stack
+      direction="row"
+      {...row}
+      sx={{
+        flex: 'none',
+        alignItems: 'center',
+        gap: '8px',
+        padding: '8px 24px',
+        typography: 'body2',
+        fontSize: '13px',
+        lineHeight: '18px',
+        overflowWrap: 'anywhere',
+        backgroundColor: 'action.selected',
+        borderBottom: '1px solid',
+        borderColor: 'divider',
+        '& svg': { flex: 'none' },
+      }}
+    />
+  );
+}
+
+/** Tells whether the LMS shows only a part of the lesson, without this element. */
+function useIsOutOfView(element: HTMLElement | null) {
+  const [isOutOfView, setIsOutOfView] = useState(false);
+  useEffect(() => {
+    if (!element) return undefined;
+    const observer = new IntersectionObserver(
+      (entries) =>
+        setIsOutOfView(entries[entries.length - 1].intersectionRatio < 0.9),
+      { threshold: 0.9 },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return isOutOfView;
 }
 
 const resultText = { passed: 'Complete', failed: 'Not passed' };
@@ -133,7 +181,7 @@ export default function PlayerFrame({
   ...contents
 }: PlayerFrameProps) {
   const { lessonTitle, slides, activeIndex, onSelect } = contents;
-  const { nav } = useTheme();
+  const { nav, button } = useTheme();
   const isCompact = useMediaQuery(compactWindow, { noSsr: true });
   const isStill = useMediaQuery('(prefers-reduced-motion: reduce)', {
     noSsr: true,
@@ -144,6 +192,8 @@ export default function PlayerFrame({
   const [tools, setTools] = useState<HTMLElement | null>(null);
   const [slideControls, setSlideControls] = useState<HTMLElement | null>(null);
   const [slide, setSlide] = useState<HTMLElement | null>(null);
+  const [bar, setBar] = useState<HTMLElement | null>(null);
+  const isBarOutOfView = useIsOutOfView(bar);
   const [dockShare, setDockShare] = useState(defaultDockShare);
   const frameRef = useRef<HTMLDivElement>(null);
   const slideRef = useForkRef(contentRef, setSlide);
@@ -182,8 +232,25 @@ export default function PlayerFrame({
   };
 
   const isRailVisible = !isCompact && isRailShown;
-  const isDockShown = Boolean(dock?.isOpen) && !isCompact;
+  const isDockShown = Boolean(dock?.isOpen);
   const current = slides[activeIndex];
+
+  const statusIcon = saveStatus && (
+    <Box
+      aria-hidden="true"
+      sx={{
+        display: 'flex',
+        flex: 'none',
+        color: saveStatus.isWarning ? 'warning.main' : 'success.main',
+      }}
+    >
+      {saveStatus.isWarning ? (
+        <TriangleAlert size={18} />
+      ) : (
+        <CircleCheck size={18} />
+      )}
+    </Box>
+  );
 
   const identity = (
     <>
@@ -304,30 +371,33 @@ export default function PlayerFrame({
               onClick={() => dock.onOpenChange(!dock.isOpen)}
             />
           )}
-          {!isCompact && infoTools}
+          {!isCompact && (
+            <Box
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px',
+                color: button.iconColor,
+              }}
+            >
+              {infoTools}
+            </Box>
+          )}
         </Stack>
       </Box>
       {visitNotice && (
-        <Stack
-          role="note"
-          direction="row"
-          sx={{
-            flex: 'none',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '8px 24px',
-            typography: 'body2',
-            fontSize: '13px',
-            lineHeight: '18px',
-            backgroundColor: 'action.selected',
-            borderBottom: '1px solid',
-            borderColor: 'divider',
-            '& svg': { flex: 'none' },
-          }}
-        >
+        <NoticeRow role="note">
           <FlaskConical size={16} aria-hidden="true" />
           {visitNotice}
-        </Stack>
+        </NoticeRow>
+      )}
+      {/* An LMS can show the lesson taller than the window. The status in the bar is
+          then out of view at the top. It alone is read out, so this is for the eye. */}
+      {saveStatus && isBarOutOfView && (
+        <NoticeRow aria-hidden="true">
+          {statusIcon}
+          <span>{saveStatus.text}</span>
+        </NoticeRow>
       )}
       <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>
         {isRailVisible && (
@@ -384,6 +454,7 @@ export default function PlayerFrame({
               </Box>
             </Panel>
             <Stack
+              ref={setBar}
               direction="row"
               sx={{
                 gridRow: 2,
@@ -436,24 +507,7 @@ export default function PlayerFrame({
                   }),
                 }}
               >
-                {saveStatus && (
-                  <Box
-                    aria-hidden="true"
-                    sx={{
-                      display: 'flex',
-                      flex: 'none',
-                      color: saveStatus.isWarning
-                        ? 'warning.main'
-                        : 'success.main',
-                    }}
-                  >
-                    {saveStatus.isWarning ? (
-                      <TriangleAlert size={18} />
-                    ) : (
-                      <CircleCheck size={18} />
-                    )}
-                  </Box>
-                )}
+                {statusIcon}
                 {/* The region is on the page before its text, so a change is announced. */}
                 <Box
                   role="status"
@@ -488,6 +542,8 @@ export default function PlayerFrame({
                   component={PanelResizeHandle}
                   {...lessonPart}
                   aria-label={`Resize ${dock.label}`}
+                  // A mouse can hit the first pixels of the console beside it.
+                  hitAreaMargins={{ fine: 0, coarse: 15 }}
                   sx={{
                     width: '5px',
                     backgroundColor: 'divider',
@@ -529,6 +585,7 @@ export default function PlayerFrame({
             'aria-label': 'Course navigation',
             sx: {
               width: 'min(100%, 450px)',
+              color: nav.deselectedTabText,
               backgroundColor: nav.tabPanel,
               backgroundImage: 'none',
             },

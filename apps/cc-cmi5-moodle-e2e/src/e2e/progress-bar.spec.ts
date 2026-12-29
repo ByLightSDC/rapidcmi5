@@ -49,7 +49,7 @@ test.describe('player progress bar @chrome', () => {
     await expect(bar).toBeVisible({ timeout: 15_000 });
 
     // MUI maps `value` onto aria-valuenow for variant="determinate".
-    const inner = player.getByLabel('Course Progress');
+    const inner = player.getByLabel('Slide progress');
     await expect(inner).toHaveAttribute('aria-valuenow', /^\d+$/);
   });
 
@@ -111,11 +111,8 @@ test.describe('player progress bar @chrome', () => {
    *
    * So on a content-only AU, engaging every slide must reach exactly 100%.
    *
-   * NOTE ON AU CHOICE: this walks the slide NAV, which contains a trailing
-   * "Exit" tab that is NOT a slide (Components:Basic logs totalSlides:1 but
-   * renders 2 tabs). Clicking Exit navigates to "Ready to Leave?" and records
-   * nothing, so the nav count must NOT be used as the slide count — filter it
-   * out, or a 1-slide AU looks like a 2-slide AU stuck at 0%.
+   * NOTE ON AU CHOICE: the slide nav holds only the slides of the AU. The button
+   * for the Exit page stands below it, and that page records nothing.
    */
   /**
    * Mirrors a learner: on every content slide, scroll to the bottom and stay
@@ -129,33 +126,21 @@ test.describe('player progress bar @chrome', () => {
       timeout: 15_000,
     });
 
-    const tabs = player.getByTestId('player-slide-nav').getByRole('tab');
-    const total = await tabs.count();
-    expect(total, 'nav exposed no tabs').toBeGreaterThan(0);
-
-    // Identify the Exit tab by name; everything else is a content slide.
-    const names: string[] = [];
-    for (let i = 0; i < total; i++) {
-      names.push(((await tabs.nth(i).textContent()) ?? '').trim());
-    }
-    const exitIdx = names.findIndex((n) => n.toLowerCase() === 'exit');
-    const contentIdx = names.map((_, i) => i).filter((i) => i !== exitIdx);
-
-    expect(contentIdx.length, 'AU exposed no content slides').toBeGreaterThan(
-      0,
-    );
+    const slides = player.getByTestId('player-slide-nav').getByRole('button');
+    const total = await slides.count();
+    expect(total, 'AU exposed no content slides').toBeGreaterThan(0);
 
     // Engage each content slide: scroll its bottom sentinel into view and WAIT
     // for the credit before moving on (leaving early cancels it). Each slide is
     // worth 100/n, so after the k-th slide progress is at least floor(k/n*100).
     // A lower bound, not equality: progress restored from earlier runs may
     // already be higher (see the sticky-progress note at the top).
-    for (const [visited, i] of contentIdx.entries()) {
-      await tabs.nth(i).click();
+    for (let i = 0; i < total; i++) {
+      await slides.nth(i).click();
       await expect(player.getByTestId('player-slide-content')).toBeVisible();
       await player.getByTestId('slide-end-sentinel').scrollIntoViewIfNeeded();
 
-      const atLeast = Math.floor(((visited + 1) / contentIdx.length) * 100);
+      const atLeast = Math.floor(((i + 1) / total) * 100);
       await expect
         .poll(() => readProgress(player), {
           message: `slide ${i} was not credited after scrolling to its end`,
@@ -169,9 +154,7 @@ test.describe('player progress bar @chrome', () => {
     await dismissUnitResultDialog(player);
 
     // Land on Exit to settle, exactly as the manual repro does.
-    if (exitIdx !== -1) {
-      await tabs.nth(exitIdx).click();
-    }
+    await player.getByTestId('player-exit-tab').click();
 
     await expect
       .poll(() => readProgress(player), { timeout: 30_000 })

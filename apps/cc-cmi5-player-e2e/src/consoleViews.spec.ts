@@ -163,9 +163,7 @@ test('the docked console stands beside the slide and below its toolbar', async (
   await openLesson();
   const window = await openConsole(page, 'Workstation');
   const slide = page.locator('#main-content');
-  const bar = await boxOf(
-    page.getByRole('toolbar', { name: 'Lesson Options' }),
-  );
+  const bar = await boxOf(page.getByRole('group', { name: 'Lesson options' }));
   const box = await boxOf(window);
   expect(box.x).toBeGreaterThanOrEqual(
     (await boxOf(slide)).x + (await boxOf(slide)).width,
@@ -177,7 +175,7 @@ test('the docked console stands beside the slide and below its toolbar', async (
   ).toBeLessThanOrEqual(wide.width);
 
   const divider = page.getByRole('separator', {
-    name: 'Resize the console and the lesson',
+    name: 'Resize Lab',
   });
   await divider.focus();
   await page.keyboard.press('ArrowLeft');
@@ -196,13 +194,13 @@ test('the docked console stands beside the slide and below its toolbar', async (
 const notConfirmed =
   'Progress not confirmed. You may have to repeat your last steps.';
 
-/** Buttons of the lesson toolbar that lie over another one, are too small or out of their place. */
+/** Buttons of the header that lie over another one, are too small or out of their place. */
 function misplacedTools(page: Page) {
   return page
-    .getByRole('toolbar', { name: 'Lesson Options' })
-    .evaluate((toolbar) => {
-      const end = toolbar.getBoundingClientRect().right;
-      const tools = Array.from(toolbar.querySelectorAll('button')).map(
+    .getByRole('group', { name: 'Lesson options' })
+    .evaluate((group) => {
+      const end = group.getBoundingClientRect().right;
+      const tools = Array.from(group.querySelectorAll('button')).map(
         (tool) => ({
           name: tool.getAttribute('aria-label') ?? tool.textContent,
           box: tool.getBoundingClientRect(),
@@ -230,7 +228,7 @@ function readableTimes(page: Page, text: string) {
         return hit !== null && hit.contains(element);
       });
     };
-    return Array.from(document.querySelectorAll('p')).filter(
+    return Array.from(document.querySelectorAll('[role="status"]')).filter(
       (one) =>
         one.textContent === wanted &&
         getComputedStyle(one).clipPath === 'none' &&
@@ -261,12 +259,13 @@ for (const width of [925, 1024, 1100, 1280, 1440]) {
 
     const window = await openConsole(page, 'Workstation');
     await expectRoom();
-    await page.getByRole('button', { name: 'Collapse Navigation' }).click();
+    await page.getByRole('button', { name: 'Hide navigation' }).click();
     await expectRoom();
-    await page.getByRole('button', { name: 'Turn Split Screen On' }).click();
-    await page.getByRole('button', { name: 'Open Navigation' }).click();
+    await page.getByRole('button', { name: 'Split screen' }).click();
+    await page.getByRole('button', { name: 'Course navigation' }).click();
     await expectRoom();
-    await page.getByRole('button', { name: 'Turn Split Screen Off' }).click();
+    await page.getByRole('button', { name: 'Split screen' }).click();
+    await expectRoom();
     await press(window, 'Close console');
     await expectRoom();
   });
@@ -279,9 +278,7 @@ test('the lesson toolbar has room beside the widest console', async ({
   await page.setViewportSize({ width: 925, height: 900 });
   await openLesson();
   await openConsole(page, 'Workstation');
-  await page
-    .getByRole('separator', { name: 'Resize the console and the lesson' })
-    .focus();
+  await page.getByRole('separator', { name: 'Resize Lab' }).focus();
   const slide = page.getByTestId('player-slide-content');
   const { width } = await boxOf(slide);
   // The key goes to the end, where the slide keeps 40 of its 55 percent.
@@ -312,7 +309,7 @@ test('the left edge of a docked picture belongs to the machine', async ({
 
   // The divider can still be dragged.
   const divider = await boxOf(
-    page.getByRole('separator', { name: 'Resize the console and the lesson' }),
+    page.getByRole('separator', { name: 'Resize Lab' }),
   );
   await page.mouse.move(divider.x + divider.width / 2, 500);
   await page.mouse.down();
@@ -322,24 +319,25 @@ test('the left edge of a docked picture belongs to the machine', async ({
   expect(clicks).toHaveLength(before + 5);
 });
 
-test('an empty split screen makes room for a docked console', async ({
+test('the slide has all the room again once no console is docked', async ({
   page,
   consoles,
   openLesson,
 }) => {
   await openLesson();
-  await page.getByRole('button', { name: 'Turn Split Screen On' }).click();
-  const slide = page.locator('#main-content');
+  const split = page.getByRole('button', { name: 'Split screen' });
+  const slide = page.getByTestId('player-slide-content');
+  await expect(consoleButton(page, 'Workstation')).toBeVisible();
+  await expect(split).toHaveCount(0);
   const { width } = await boxOf(slide);
   const window = await openConsole(page, 'Workstation');
-  const { x } = await boxOf(window);
-  expect(x + (await boxOf(window)).width).toBeGreaterThan(wide.width - 2);
+  await expect(split).toHaveAttribute('aria-pressed', 'true');
+  const { x, width: dock } = await boxOf(window);
+  expect(x + dock).toBeGreaterThan(wide.width - 2);
   await expectInput(window, consoles);
   await press(window, 'Close console');
-  await expect(window).toBeHidden();
-  await expect
-    .poll(async () => Math.abs((await boxOf(slide)).width - width))
-    .toBeLessThan(80);
+  await expect(split).toHaveCount(0);
+  await expect.poll(async () => (await boxOf(slide)).width).toBe(width);
 });
 
 test('the page is not wider than the window', async ({ page, openLesson }) => {
@@ -653,7 +651,9 @@ test('the divider behind a full page console is out of reach', async ({
   const window = await openConsole(page, 'Workstation');
   const dividerTakesFocus = () =>
     page.evaluate(() => {
-      const divider = document.querySelector<HTMLElement>('#lab-dock-divider');
+      const divider = document.querySelector<HTMLElement>(
+        '[aria-label="Resize Lab"]',
+      );
       divider?.focus();
       return divider && document.activeElement === divider;
     });

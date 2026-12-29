@@ -141,9 +141,8 @@ describe('the real slide', () => {
   it('keeps its outline and its controls without a frame', async () => {
     close = fixture.openLesson(container);
 
-    const panel = await screen.findByRole('tabpanel');
-    expect(panel.contains(await outline())).toBe(true);
-    expect(panel.contains(screen.getByRole('toolbar'))).toBe(true);
+    expect(container.contains(await outline())).toBe(true);
+    expect(container.contains(screen.getByRole('toolbar'))).toBe(true);
   });
 
   it('hands both to the frame, outside what scrolls', async () => {

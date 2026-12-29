@@ -6,7 +6,14 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { Box, Button, IconButton, Paper, Typography } from '@mui/material';
+import {
+  Box,
+  Button,
+  IconButton,
+  Paper,
+  Typography,
+  useMediaQuery,
+} from '@mui/material';
 import type { Meta, StoryObj } from '@storybook/react-webpack5';
 import { CircleUserRound, Info, List, ListChecks } from 'lucide-react';
 import { RapidCmi5Icon, RapidCmi5Title } from '@rapid-cmi5/ui';
@@ -124,6 +131,7 @@ function Lesson({
   const [isDockOpen, setIsDockOpen] = useState(Boolean(hasDock));
   const [isCovered, setIsCovered] = useState(Boolean(hasCover));
   const [dock, setDock] = useState<HTMLElement | null>(null);
+  const isNarrow = useMediaQuery('(max-width: 919.95px)', { noSsr: true });
   const slide = frame.slides[activeIndex];
 
   return (
@@ -150,7 +158,8 @@ function Lesson({
         }
         dock={{
           label: 'Lab',
-          isOpen: isDockOpen,
+          // The lab gives its place up in a narrow window.
+          isOpen: isDockOpen && !isNarrow,
           onOpenChange: setIsDockOpen,
           slotRef: setDock,
         }}

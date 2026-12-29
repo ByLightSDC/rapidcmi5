@@ -9,6 +9,8 @@ export interface Lesson {
   /** False leaves the block on the slide without the setup that the lesson needs for it. */
   isSetUp: boolean;
   asksForClass: boolean;
+  /** Colours of an organisation, over those of the player. */
+  theme?: object;
 }
 
 const usualLesson: Lesson = {
@@ -98,6 +100,7 @@ export async function serveLesson(
               KEYCLOAK_REALM: 'course',
               KEYCLOAK_CLIENT_ID: 'player',
               KEYCLOAK_SCOPE: 'profile',
+              THEME: lesson.theme,
             },
           },
         ],

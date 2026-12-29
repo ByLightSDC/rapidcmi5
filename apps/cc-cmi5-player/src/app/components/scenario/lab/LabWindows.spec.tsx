@@ -111,7 +111,7 @@ const wanted: boolean[] = [];
 const setCovered = (is: boolean) => covered.push(is);
 const setWanted = (is: boolean) => wanted.push(is);
 let labs: Record<string, { name: string; status?: string }> = {};
-let slot: HTMLElement;
+let slot: HTMLElement | null;
 
 function Lesson({
   isTeam = false,
@@ -195,7 +195,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  slot.remove();
+  slot?.remove();
   jest.restoreAllMocks();
   jest.useRealTimers();
 });
@@ -353,6 +353,55 @@ describe('the lesson', () => {
     expect(seen()).toBe('Router');
     rerender(<Lesson hasWindows={false} />);
     expect(seen()).toBe('');
+  });
+
+  it('does not see a docked console whose place is hidden', async () => {
+    const { rerender } = render(<Lesson />);
+    await open('Workstation');
+    await open('Router');
+    fireEvent.click(button('Float console'));
+    fireEvent.click(button('Open Workstation'));
+    expect(seen()).toBe('Workstation');
+    const place = slot;
+    slot = null;
+    rerender(<Lesson />);
+    // The floating console is behind it by its order, but nothing covers it now.
+    expect(seen()).toBe('Router');
+
+    // A lesson that asks for the hidden console asks for its place as well.
+    const asked = wanted.length;
+    fireEvent.click(button('Open Workstation'));
+    expect(wanted.slice(asked)).toEqual([true]);
+    slot = place;
+    rerender(<Lesson />);
+    expect(seen()).toBe('Workstation');
+    expect(screen.getByLabelText('Workstation')).toHaveFocus();
+    expect(mockPopups['Workstation'].opened).toBe(1);
+    expect(mockPopups['Router'].opened).toBe(1);
+  });
+
+  it('shows the hidden place again for a floating console that is docked', async () => {
+    const { rerender } = render(<Lesson />);
+    await open('Workstation');
+    await open('Router');
+    fireEvent.click(button('Float console'));
+    const place = slot;
+    slot = null;
+    rerender(<Lesson />);
+    expect(seen()).toBe('Router');
+
+    const asked = wanted.length;
+    fireEvent.click(button('Dock console'));
+    expect(wanted.slice(asked)).toEqual([true]);
+    slot = place;
+    rerender(<Lesson />);
+    expect(seen()).toBe('Router');
+    expect(region()).toHaveAccessibleName('Router console');
+    expect(button('Float console')).toHaveFocus();
+    const machines = within(screen.getByRole('group', { name: 'Machines' }));
+    expect(machines.getAllByRole('button')).toHaveLength(2);
+    expect(mockPopups['Workstation'].opened).toBe(1);
+    expect(mockPopups['Router'].opened).toBe(1);
   });
 
   const layer = (name: string) =>

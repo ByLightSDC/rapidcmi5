@@ -23,6 +23,7 @@ const themeWith = (shouldColorTabIndicator: boolean) =>
       primary: { main: 'rgb(0, 0, 200)', contrastText: white },
       background: { paper },
     },
+    button: { iconColor: '' },
     nav: {
       fill: '',
       icon: '',

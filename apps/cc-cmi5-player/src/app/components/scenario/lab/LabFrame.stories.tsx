@@ -1,22 +1,8 @@
-import CssBaseline from '@mui/material/CssBaseline';
-import { useTheme } from '@mui/material/styles';
-import { CoursePresentationProvider } from '@rapid-cmi5/ui';
-import { LabDemo, machine, service, type LabDemoProps } from './LabDemo';
+import { LabDemo, machine, service } from './LabDemo';
 import type { LabConnection } from './labTypes';
 
-/** The look of the player, in the mode of the toolbar. */
-function Story(props: LabDemoProps) {
-  const { mode } = useTheme().palette;
-  return (
-    <CoursePresentationProvider themeMode={mode}>
-      <CssBaseline />
-      <LabDemo {...props} />
-    </CoursePresentationProvider>
-  );
-}
-
 const inState = (connection: LabConnection) => () => (
-  <Story machines={[machine('desktop', 'Workstation 01', connection)]} />
+  <LabDemo machines={[machine('desktop', 'Workstation 01', connection)]} />
 );
 
 export default {
@@ -24,15 +10,15 @@ export default {
   parameters: { layout: 'fullscreen' },
 };
 
-export const Docked = { render: () => <Story /> };
-export const Floating = { render: () => <Story view="floating" /> };
+export const Docked = { render: () => <LabDemo /> };
+export const Floating = { render: () => <LabDemo view="floating" /> };
 export const Empty = {
-  render: () => <Story view="floating" machines={[]} />,
+  render: () => <LabDemo view="floating" machines={[]} />,
 };
-export const Full = { render: () => <Story view="full" /> };
-export const OwnTab = { render: () => <Story view="tab" /> };
-export const Narrow = { render: () => <Story narrow /> };
-export const FullScreen = { render: () => <Story fullScreen /> };
+export const Full = { render: () => <LabDemo view="full" /> };
+export const OwnTab = { render: () => <LabDemo view="tab" /> };
+export const Narrow = { render: () => <LabDemo narrow /> };
+export const FullScreen = { render: () => <LabDemo fullScreen /> };
 export const Connecting = { render: inState({ kind: 'connecting' }) };
 export const StillConnecting = {
   render: inState({ kind: 'connecting', slow: true }),
@@ -48,7 +34,7 @@ export const Disconnected = { render: inState({ kind: 'lost' }) };
 export const Ended = { render: inState({ kind: 'ended' }) };
 export const NarrowDisconnected = {
   render: () => (
-    <Story
+    <LabDemo
       narrow
       machines={[
         machine('desktop', 'Workstation 01', { kind: 'lost' }),
@@ -61,7 +47,7 @@ export const NarrowDisconnected = {
 /** A team exercise with more machines than one row holds, and long names. */
 export const ManyMachines = {
   render: () => (
-    <Story
+    <LabDemo
       title="Regional incident response exercise for the second blue team"
       machines={[
         machine('a', 'Domain controller for the northern branch office'),
