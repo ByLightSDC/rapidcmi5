@@ -3,8 +3,12 @@ import { useContext } from 'react';
 import { act, render } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { GitContext, GitContextProvider } from '../../state/session/GitContext';
-import { known } from '../../services/git/projectFacts';
+import type { NewProject } from '../../services/course/writeNewProject';
 import { createNewFsInstance } from '../../services/storage/gitFsInstance';
+import {
+  desktopProjects,
+  desktopRoot,
+} from '../../services/storage/test/desktopProjects';
 import { ViewModeEnum } from '../../state/dialogs/CourseBuilderTypes';
 import { changeViewMode } from '../../state/store/courseBuilderReducer';
 import { setCurrentRepo } from '../../state/store/repoManagerReducer';
@@ -20,11 +24,16 @@ jest.mock('@rapid-cmi5/ui', () => ({
 // window calls it, and keeps the project that it was last told about.
 
 const author = { authorName: 'Author', authorEmail: 'author@example.com' };
-const local = {
-  ...author,
-  repoDirName: 'made',
-  repoBranch: 'work',
-  repoRemoteUrl: '',
+const local: NewProject = {
+  name: 'made',
+  branch: 'work',
+  author: { name: author.authorName, email: author.authorEmail },
+  course: {
+    name: 'Made',
+    id: 'https://example.com/made',
+    description: '',
+    lessonName: 'Lesson 1',
+  },
 };
 const clone = {
   name: 'made',
@@ -37,9 +46,12 @@ const clone = {
 let git: React.ContextType<typeof GitContext>;
 let calls: string[];
 let held: string | null;
-let folders: Set<string>;
+let desktop: ReturnType<typeof desktopProjects>;
 let opens: jest.Mock;
-let answers: Record<string, (...args: string[]) => unknown>;
+let answers: typeof desktop.calls & {
+  chooseProject: () => string;
+  cloneRepo: (dir: string) => Promise<void>;
+};
 
 const Probe = () => {
   git = useContext(GitContext);
@@ -51,6 +63,8 @@ const run = async (work: () => unknown) => {
     await work();
   });
 };
+const hasFolder = (name: string) =>
+  desktop.disk.existsSync(`${desktopRoot}/${name}`);
 /** The calls that change or list a project, in their order. */
 const changes = () =>
   calls.filter((call) =>
@@ -59,55 +73,47 @@ const changes = () =>
     ),
   );
 
+/** The same calls without those that write the settings of a project. */
+const ownership = () =>
+  changes().filter((call) => !call.startsWith('setGitConfig'));
+
 beforeEach(() => {
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
   calls = [];
   held = null;
   opens = jest.fn().mockReturnValue(true);
-  folders = new Set(['course']);
-  const make = () => {
-    if (folders.has('made')) throw new Error(repoNameInUseMessage);
-    folders.add('made');
-  };
+  desktop = desktopProjects();
+  desktop.disk.mkdirSync(`${desktopRoot}/course`, { recursive: true });
   answers = {
+    ...desktop.calls,
     chooseProject: () => 'course',
-    openProject: (name) => {
+    openProject: async (name) => {
       if (!opens(name)) return false;
-      if (folders.has(name)) held = name;
+      if (hasFolder(name)) held = name;
       return true;
     },
-    closeProject: () => (held = null),
-    gitInitRepo: make,
-    cloneRepo: make,
-    stat: (path) =>
-      folders.has(path.split('/')[2]) ? { isDirectory: true } : null,
-    readdir: () => [],
-    getFolderStructure: () => [],
-    getStatus: () => [],
-    gitLog: () => [],
-    gitFacts: () => ({
-      branch: 'main',
-      committed: known(null),
-      remote: known(false),
-      unpushed: known(0),
-    }),
-    listRepoRemotes: () => [],
-    getAllGitBranches: () => ['main'],
-    getCurrentBranch: () => 'main',
-    getRecentProjects: () => [],
+    closeProject: async () => {
+      held = null;
+    },
+    cloneRepo: (dir) => desktop.calls.gitInitRepo(dir, 'main'),
+    getStatus: async () => [],
+    listRepoRemotes: async () => [],
+    getAllGitBranches: async () => ['main'],
+    getCurrentBranch: async () => 'main',
   };
-  const desktop = new Proxy(
+  const app = new Proxy(
     {},
     {
       get:
         (_target, name: string) =>
-        async (...args: string[]) => {
+        async (...args: unknown[]) => {
           calls.push(`${name} ${args[0] ?? ''}`.trim());
-          return answers[name]?.(...args);
+          const answer: unknown = Reflect.get(answers, name);
+          return typeof answer === 'function' ? answer(...args) : undefined;
         },
     },
   );
-  Reflect.set(window, 'fsApi', desktop);
+  Reflect.set(window, 'fsApi', app);
   store.dispatch(setCurrentRepo(null));
   store.dispatch(changeViewMode(ViewModeEnum.RepoSelector));
   createNewFsInstance(true);
@@ -174,8 +180,8 @@ const making: [string, string, () => unknown, RegExp][] = [
   [
     'made',
     'gitInitRepo',
-    () => git.handleCreateLocalRepo(local),
-    /The disk is gone.*"made"/,
+    () => git.createProject(local, () => undefined),
+    /created in made, but it could not be opened/,
   ],
   [
     'cloned',
@@ -188,8 +194,7 @@ describe.each(making)('a project that is %s', (_how, method, make, unread) => {
   it('opens once it is there', async () => {
     await run(make);
 
-    const made = changes();
-    expect(made.slice(0, 4)).toEqual([
+    expect(ownership()).toEqual([
       'makeProjectsFolder',
       `${method} /localFileSystem/made`,
       'openProject made',
@@ -200,7 +205,7 @@ describe.each(making)('a project that is %s', (_how, method, make, unread) => {
   });
 
   it('changes nothing when one of its name is open elsewhere', async () => {
-    folders.add('made');
+    desktop.disk.mkdirSync(`${desktopRoot}/made`);
     opens.mockReturnValue(false);
     await expect(run(make)).rejects.toThrow(repoNameInUseMessage);
     expect(changes()).toEqual([
@@ -214,9 +219,9 @@ describe.each(making)('a project that is %s', (_how, method, make, unread) => {
   it('names the new folder if another app opens it first', async () => {
     opens.mockReturnValue(false);
     await expect(run(make)).rejects.toThrow(/another RapidCMI5.*"made"/);
-    expect(folders.has('made')).toBe(true);
+    expect(hasFolder('made')).toBe(true);
     expect(held).toBeNull();
-    expect(changes()).toEqual([
+    expect(ownership()).toEqual([
       'makeProjectsFolder',
       `${method} /localFileSystem/made`,
       'openProject made',
@@ -228,7 +233,7 @@ describe.each(making)('a project that is %s', (_how, method, make, unread) => {
       throw new Error('The disk is gone');
     };
     await expect(run(make)).rejects.toThrow(unread);
-    expect(folders.has('made')).toBe(true);
+    expect(hasFolder('made')).toBe(true);
     expect(held).toBeNull();
     expect(viewMode()).toBe(ViewModeEnum.RepoSelector);
   });
@@ -241,8 +246,6 @@ it('says that the project was cloned when only the settings write failed', async
   await expect(run(cloneMade)).rejects.toThrow(
     'The project was cloned into "made", but its settings were not saved.',
   );
-  expect(await answers.stat('/localFileSystem/made')).toEqual({
-    isDirectory: true,
-  });
+  expect(hasFolder('made')).toBe(true);
   expect(calls).toContain('addRecentProject made');
 });

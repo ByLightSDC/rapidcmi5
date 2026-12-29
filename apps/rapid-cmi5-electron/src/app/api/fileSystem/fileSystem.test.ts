@@ -195,6 +195,20 @@ describe('ElectronFsHandler.stat', () => {
     expect(modeOf('over/b.md')).toBe(0o600);
   });
 
+  it('keeps a file that is there when a new one is asked for', async () => {
+    await handler.writeFile('fresh/a.md', 'first', true);
+
+    await expect(
+      handler.writeFile('fresh/a.md', 'second', true),
+    ).rejects.toThrow(
+      'A file with this name was created at the same moment, so it was left as it is.',
+    );
+
+    expect(String(await handler.readFile('fresh/a.md'))).toBe('first');
+    await handler.writeFile('fresh/a.md', 'third');
+    expect(String(await handler.readFile('fresh/a.md'))).toBe('third');
+  });
+
   it('returns only a project-relative path in file metadata', async () => {
     await handler.writeFile(manifest, 'title: course');
     expect((await handler.stat(manifest))?.path).toBe('course/RC5.yaml');

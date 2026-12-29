@@ -15,7 +15,7 @@ import type { GitAccount } from '@rapid-cmi5/cmi5-build-common';
 import { commonAppReducer, lightTheme, setModal } from '@rapid-cmi5/ui';
 import * as git from 'isomorphic-git';
 import { createFsFromVolume, Volume } from 'memfs';
-import { dirname } from 'path-browserify';
+import { type FieldValues, useForm } from 'react-hook-form';
 import { Provider } from 'react-redux';
 import YAML from 'yaml';
 
@@ -31,10 +31,10 @@ import { RapidCmi5OptsProvider } from '../state/session/RapidCmi5OptsContext';
 import { createNewFsInstance } from '../services/storage/gitFsInstance';
 import { getRepoPath, GitOperations } from '../services/git/gitOperations';
 import { getGitDirectory } from '../services/git/gitMetadata';
+import { useAccountOfTypedUrl } from '../services/git/savedAccounts';
 import { forgetTypedAccounts } from '../services/git/typedAccounts';
 import { RC5ContextProvider } from '../state/course/RC5Context';
 import {
-  createLocalRepoModalId,
   gitPullModalId,
   gitPushModalId,
   saveCourseFileBeforeModalId,
@@ -47,24 +47,13 @@ jest.mock('../state/session/usePublishActions', () => ({
 }));
 const mockPush = jest.fn();
 const mockFetch = jest.fn();
-// Only the transfer is replaced. It leaves the project that a clone would.
+// Only the transfer is replaced.
 jest.mock('isomorphic-git', () => {
   const actual = jest.requireActual<typeof git>('isomorphic-git');
   return {
     ...actual,
     push: (options: unknown) => mockPush(options),
     fetch: (options: unknown) => mockFetch(options),
-    clone: async (options: Parameters<typeof git.clone>[0]) => {
-      const { fs, dir, gitdir, url = '' } = options;
-      const repo = { fs, dir, gitdir };
-      await actual.init({ ...repo, defaultBranch: 'main' });
-      await actual.addRemote({ ...repo, remote: 'origin', url });
-      await actual.commit({
-        ...repo,
-        message: 'Start',
-        author: { name: 'Ada', email: 'ada@example.com' },
-      });
-    },
   };
 });
 
@@ -78,7 +67,6 @@ const course = 'https://git.example.com/team/course.git';
 
 let store: ReturnType<typeof createStore>;
 let fs: ReturnType<typeof createFsFromVolume>;
-let saveAuthor: jest.Mock;
 let readStatus: () => Promise<void>;
 
 const createStore = () =>
@@ -93,7 +81,6 @@ function Status() {
 }
 
 function renderDialogs(gitAccounts: GitAccount[] | undefined = accounts) {
-  saveAuthor = jest.fn();
   render(
     <RapidCmi5OptsProvider
       opts={{
@@ -104,7 +91,6 @@ function renderDialogs(gitAccounts: GitAccount[] | undefined = accounts) {
           // It names no server, so it is never filled in.
           gitCredentials: { username: 'any', password: 'server' },
         },
-        handleOverrideGlobalGitConfig: saveAuthor,
       }}
     >
       <Provider store={store}>
@@ -134,15 +120,6 @@ beforeEach(async () => {
   const gitFs = createNewFsInstance(false);
   fs = createFsFromVolume(new Volume());
   gitFs.fs = fs;
-  // The author picks a folder of this computer here, which jsdom cannot offer.
-  jest
-    .spyOn(gitFs, 'createRepoInDir')
-    .mockImplementation(async (repoName, create) => {
-      const made = { fileSystemType: fsType.localFileSystem, repoName };
-      await fs.promises.mkdir(dirname(getRepoPath(made)), { recursive: true });
-      await create(made);
-      return made;
-    });
   await new GitOperations(gitFs).initGitRepo(repo);
   store = createStore();
   mockPush.mockReset().mockResolvedValue({ ok: true, refs: {} });
@@ -1004,15 +981,36 @@ describe('a dialog for the open project', () => {
   });
 });
 
-describe.each([['Create', createLocalRepoModalId]])('%s', (name, type) => {
+describe('a form with a typed URL', () => {
   const enter = async (label: RegExp, value: string) =>
     fireEvent.change(await field(label), { target: { value } });
   const enterUrl = (value: string) => enter(/^Remote Repository URL/, value);
 
-  const show = async (saved?: GitAccount[]) => {
-    renderDialogs(saved);
-    open(type);
-    fireEvent.click(await screen.findByText(/Git Credentials/));
+  function Form({ saved }: { saved: GitAccount[] }) {
+    const form = useForm<FieldValues>({
+      defaultValues: { repoRemoteUrl: '', repoUsername: '', repoPassword: '' },
+    });
+    const leaveUrl = useAccountOfTypedUrl(form, saved);
+    return (
+      <>
+        <label>
+          Remote Repository URL
+          <input {...form.register('repoRemoteUrl', { onBlur: leaveUrl })} />
+        </label>
+        <label>
+          User Name
+          <input {...form.register('repoUsername')} />
+        </label>
+        <label>
+          Password
+          <input type="password" {...form.register('repoPassword')} />
+        </label>
+      </>
+    );
+  }
+
+  const show = async (saved = accounts) => {
+    render(<Form saved={saved} />);
     await expectSignIn('', '');
   };
 
@@ -1104,45 +1102,5 @@ describe.each([['Create', createLocalRepoModalId]])('%s', (name, type) => {
     await show([]);
     await enterUrl(course);
     await expectSignIn('', '');
-  });
-
-  const makeProject = async () => {
-    await show([]);
-    await enterUrl(course);
-    await enter(/^Remote Branch/, 'main');
-    await enter(/^New Project Name/, 'new-course');
-    await enterSignIn('typed', 'typed-too');
-    await pressInDialog(name);
-    await waitFor(() => expect(saveAuthor).toHaveBeenCalledTimes(1), {
-      timeout: 5000,
-    });
-  };
-
-  it('fills in the typed sign-in for the first push', async () => {
-    await makeProject();
-    await closed();
-    open(gitPushModalId);
-    await expectSignIn('typed', 'typed-too');
-  });
-
-  it('keeps the typed sign-in out of the store, the storage and the log', async () => {
-    await makeProject();
-    await closed();
-    const written = [
-      JSON.stringify(store.getState()),
-      JSON.stringify({ ...localStorage, ...sessionStorage }),
-      JSON.stringify(jest.mocked(console.log).mock.calls),
-      JSON.stringify(jest.mocked(console.error).mock.calls),
-    ];
-    expect(written.join()).not.toContain('typed-too');
-  });
-
-  it('passes on the author and nothing of the typed sign-in', async () => {
-    await makeProject();
-    expect(saveAuthor.mock.calls[0]).toEqual([
-      { authorName: 'Shown Name', authorEmail: 'shown@example.com' },
-      undefined,
-      [],
-    ]);
   });
 });

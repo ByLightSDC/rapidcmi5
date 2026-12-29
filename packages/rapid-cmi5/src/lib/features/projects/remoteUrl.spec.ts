@@ -111,7 +111,7 @@ describe('checkRemoteUrl', () => {
   ])('refuses a sign-in with %s and does not repeat it', (_label, text) => {
     const check = checkRemoteUrl(text);
     expect(check).toEqual({
-      problem: expect.stringMatching(/^Remove the user name and password/),
+      problem: 'Remove the user name and password from the URL.',
     });
     expect(JSON.stringify(check)).not.toContain(marker);
     expect(serverOf(text)).toBeUndefined();

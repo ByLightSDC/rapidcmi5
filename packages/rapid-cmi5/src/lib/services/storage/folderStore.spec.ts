@@ -122,6 +122,16 @@ describe('reading', () => {
 });
 
 describe('writing', () => {
+  it('keeps a file that is there when a new one is asked for', async () => {
+    await store.writeFile('/new.md', 'first', { flag: 'wx' });
+
+    await expect(
+      store.writeFile('/new.md', 'second', { flag: 'wx' }),
+    ).rejects.toMatchObject({ code: 'EEXIST' });
+
+    expect(folder.text('new.md')).toBe('first');
+  });
+
   const image = new Uint8Array([137, 80, 78, 71, 0, 255]);
 
   it('writes the bytes of the call although the caller changes them', async () => {

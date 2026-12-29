@@ -21,7 +21,6 @@ import {
 import {
   CreateCommitType,
   CreateCourseType,
-  CreateLocalRepoType,
   DownloadCmi5Outcome,
   DownloadCmi5Type,
   PullType,
@@ -57,6 +56,11 @@ import {
 import { warningModalId } from '../dialogs/constants';
 import type { CloneProject, ModifiedFile } from '../../services/git/types';
 import { ReadCommitResult } from 'isomorphic-git';
+import {
+  type NewProject,
+  ProjectNotOpenedError,
+  writeNewProject,
+} from '../../services/course/writeNewProject';
 import { sandboxIntro } from '../../services/course/sandboxIntro';
 import type { ProjectFacts } from '../../services/git/projectFacts';
 import {
@@ -309,9 +313,10 @@ interface IGitContext {
   handleGetCourseData: (coursePath: string) => Promise<CourseData>;
   directoryTree: INode<IFlatMetadata>[];
   handleRenameCourse: (newCourseName: string) => Promise<void>;
-  handleCreateLocalRepo: (
-    req: CreateLocalRepoType,
-    typedFields?: (keyof GitUserConfig)[],
+  /** Makes a project with its first course, and resolves when it is open. */
+  createProject: (
+    project: NewProject,
+    onStep: (step: 'folder' | 'course' | 'opening') => void,
   ) => Promise<void>;
   openSandbox: () => Promise<void>;
   getLocalFolders: () => Promise<DirMeta[]>;
@@ -466,7 +471,7 @@ const defaultGitContext: IGitContext = {
     defaultCourseData,
   directoryTree: [],
   handleRenameCourse: async () => {},
-  handleCreateLocalRepo: async () => {},
+  createProject: async () => {},
   numStaged: 0,
   getLocalFolders: async (): Promise<DirMeta[]> => [],
   openSandbox: async (): Promise<void> => {},
@@ -996,6 +1001,16 @@ export const GitContextProvider = (props: tProviderProps) => {
     }
   };
 
+  const warnNotStaged = (error: unknown) =>
+    displayToaster({
+      message:
+        error instanceof StagingNotConfirmedError
+          ? `The course was created. ${error.message}`
+          : courseCreatedNotStagedMessage,
+      severity: 'warning',
+      autoHideDuration: 8000,
+    });
+
   const handleCreateCourse = async (req: CreateCourseType) => {
     const r = getRepoAccess(repoAccessObject);
 
@@ -1012,14 +1027,7 @@ export const GitContextProvider = (props: tProviderProps) => {
       );
     } catch (error) {
       debugLogError(`Created ${course.basePath} without staging it: ${error}`);
-      displayToaster({
-        message:
-          error instanceof StagingNotConfirmedError
-            ? `The course was created. ${error.message}`
-            : courseCreatedNotStagedMessage,
-        severity: 'warning',
-        autoHideDuration: 8000,
-      });
+      warnNotStaged(error);
     }
   };
   /*
@@ -1725,53 +1733,34 @@ export const GitContextProvider = (props: tProviderProps) => {
     dispatch(setCurrentRepo(r));
   };
 
-  // This function creates an environment where the user can test changes without being connected to a remote git repo
-  // It needs to not use the handle functions as most of those use the current repo variable set in redux,
-  // instead this function expliciltly calls filesystem functions itself to get around having to wait for redux state
-  const handleCreateLocalRepo = async (
-    req: CreateLocalRepoType,
-    typedFields?: (keyof GitUserConfig)[],
+  const createProject: IGitContext['createProject'] = async (
+    project,
+    onStep,
   ) => {
-    const keepAccount = holdAccount(req);
-    const cleanedName = slugifyPath(req.repoDirName);
     dispatch(setLoadingState(LoadingState.creatingRepo));
-
     try {
-      let r: RepoAccessObject;
-
+      let stagingError: unknown;
+      const r = await gitFs.createRepoInDir(project.name, async (place) => {
+        ({ stagingError } = await writeNewProject(place, project, {
+          fsInstance: gitFs,
+          git: gitOperator,
+          onStep,
+        }));
+      });
+      onStep('opening');
       try {
-        r = await gitFs.createRepoInDir(cleanedName, (place) =>
-          gitOperator.initGitRepo(place, req.repoBranch),
-        );
-
-        await configureNewCourse(r, {
-          authorEmail: req.authorEmail,
-          authorName: req.authorName,
-          remoteRepoUrl: req.repoRemoteUrl,
-        });
-
-        keepAccount(req.repoRemoteUrl);
+        dispatch(addRepo(r.repoName));
+        dispatch(setCurrentFileSystemType(fsType.localFileSystem));
+        await resetRepoStatus();
+        dispatch(setCurrentRepo(r));
+        setIsGitLoaded(false);
+        setLocalFileSystemLoaded(true);
+        setBrowserFileSystemLoaded(true);
+        await resolveCurrentRepo(r);
       } catch (error) {
-        debugLogError('Error creating the local file system');
-        throw error;
+        throw new ProjectNotOpenedError(r.repoName, error);
       }
-
-      dispatch(setCurrentFileSystemType(fsType.localFileSystem));
-
-      await resetRepoStatus();
-      dispatch(setCurrentRepo(r));
-      setIsGitLoaded(false);
-
-      setLocalFileSystemLoaded(true);
-      setBrowserFileSystemLoaded(true);
-      await openNewProject(r);
-      attemptGlobalGitConfigOverride(
-        {
-          authorEmail: req.authorEmail,
-          authorName: req.authorName,
-        },
-        typedFields,
-      );
+      if (stagingError) warnNotStaged(stagingError);
     } catch (error) {
       closeListedProject();
       throw error;
@@ -1936,7 +1925,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         handleGetCourseData,
         directoryTree,
         handleRenameCourse: onOpenProject(handleRenameCourse),
-        handleCreateLocalRepo: asOneStep(trackOpening(handleCreateLocalRepo)),
+        createProject: asOneStep(trackOpening(createProject)),
         handleRemoveFile: onOpenProject(handleRemoveFile),
         handleGetDiff,
         numStaged,

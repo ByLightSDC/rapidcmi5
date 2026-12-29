@@ -1,28 +1,41 @@
 import { expect, Page } from '@playwright/test';
-import { openRecent, startNewProject } from '../../screens';
+import { createProject, openRecent } from '../../screens';
 
 const project = 'local-project';
 
 // The picker returns a real directory in this browser context, as in the local project smoke test.
-export async function launchProject(page: Page, branch = 'main') {
+/** Makes the project with its first course and lesson, which are then open. */
+export async function createFirstCourse(page: Page, branch = 'main') {
   await page.addInitScript(() => {
     Object.defineProperty(window, 'showDirectoryPicker', {
       value: () => navigator.storage.getDirectory(),
     });
   });
   await page.goto('/');
-  const dialog = page.getByRole('dialog');
-  await startNewProject(page);
-  await page.getByTestId('field-repoDirName').fill(project);
-  await page.getByTestId('field-repoBranch').fill(branch);
-  await dialog.getByTestId('view-expand').click();
-  await page.getByTestId('field-authorName').fill('Smoke Author');
-  await page.getByTestId('field-authorEmail').fill('author@example.com');
-  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await createProject(page, {
+    name: project,
+    course: 'First',
+    courseId: 'https://example.com/first',
+    branch,
+  });
+  await expect(page.getByRole('dialog')).toBeHidden({ timeout: 30_000 });
   await expect(
-    page.getByText('Please create or open a course to begin editing'),
+    page.getByRole('textbox', { name: 'editable markdown' }),
   ).toBeVisible();
+}
+
+/** Leaves a project without a course, for a case that brings its own files. */
+export async function launchEmptyProject(page: Page) {
+  await createFirstCourse(page);
+  await page.evaluate(async (project) => {
+    const folder = await (
+      await navigator.storage.getDirectory()
+    ).getDirectoryHandle(project);
+    await folder.removeEntry('first', { recursive: true });
+    // Git must not list the removed files as deleted ones.
+    const git = await folder.getDirectoryHandle('.rapid-git');
+    await git.removeEntry('index');
+  }, project);
 }
 
 export async function openProject(page: Page) {
@@ -71,15 +84,6 @@ export async function submitCourse(page: Page, name: string, id: string) {
     .getByRole('dialog')
     .getByRole('button', { name: 'Create', exact: true })
     .click();
-}
-
-export async function createFirstCourse(page: Page, branch?: string) {
-  await launchProject(page, branch);
-  await submitCourse(page, 'First', 'first');
-  await expect(page.getByRole('dialog')).toBeHidden();
-  await expect(
-    page.getByRole('textbox', { name: 'editable markdown' }),
-  ).toBeVisible();
 }
 
 export async function renameCourse(page: Page, name: string) {

@@ -576,13 +576,17 @@ export class ElectronFsHandler {
     }
   }
 
-  async writeFile(p: string, data: FileData) {
+  /** @param isNew Whether a file that is there already stays, and this fails. */
+  async writeFile(p: string, data: FileData, isNew = false) {
     return this.withProjectPath(
       p,
       'write',
       async (full) => {
         await fsp.mkdir(path.dirname(full), { recursive: true });
-        await replaceFile(full, data, { onDiskLimit: this.onDiskLimit });
+        await replaceFile(full, data, {
+          onDiskLimit: this.onDiskLimit,
+          isNew,
+        });
         return true;
       },
       () => this.getChangeablePath(p),

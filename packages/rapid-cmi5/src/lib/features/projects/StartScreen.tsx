@@ -5,7 +5,7 @@ import { useSelector } from 'react-redux';
 import { errorMessage } from '../../services/git/gitErrors';
 import { accountsForRemotes } from '../../services/git/savedAccounts';
 import { StorageHeldError } from '../../services/storage/writerLock';
-import { useRC5Prompts } from '../../state/dialogs/useRC5Prompts';
+import { newCourseId } from '../../shared/courseId';
 import { GitContext } from '../../state/session/GitContext';
 import { useRapidCmi5Opts } from '../../state/session/RapidCmi5OptsContext';
 import { useKeepText } from '../../state/session/useKeepText';
@@ -13,19 +13,25 @@ import { isDisplayDirty } from '../../state/store/courseBuilderReducer';
 import type { RootState } from '../../state/store/store';
 import { CloneDialog } from './CloneDialog';
 import CloneLoadingOverlay from './LoadingOverlay';
+import { NewProjectDialog } from './NewProjectDialog';
 import {
   RecentProjects,
   RecentProjectsControls,
   RecentTarget,
 } from './RecentProjects';
+import { branchProblem, checkRemoteUrl } from './remoteUrl';
 import StorageHeldPanel from './StorageHeldPanel';
 import StorageLostNotice from './StorageLostNotice';
 import { todayClone } from './todayClone';
+import { todayCreate } from './todayCreate';
 import { Opening, TodayCalls, todayProjectHost } from './todayProjectHost';
 
 const pageTitle = 'Recent projects · RapidCMI5';
 const desktopAppUrl = 'https://github.com/ByLightSDC/rapidcmi5/releases';
 const stillHeldMessage = 'The other tab still has it open.';
+const courseIdBase = 'https://course';
+// The folder is chosen after the form, so its names are checked while creating.
+const newProjectChecks = { takenNames: [], checkRemoteUrl, branchProblem };
 const chooseAgainMessage =
   'This tab can open project folders now. Choose the project again.';
 
@@ -58,7 +64,6 @@ export function StartScreen() {
     takeOverStore,
   } = git;
   const displayToaster = useToaster();
-  const { promptCreateLocalRepo } = useRC5Prompts();
   const { userAuth, handleOverrideGlobalGitConfig } = useRapidCmi5Opts();
   const { downloadText } = useKeepText();
   const hasUnsavedCourse = useSelector(isDisplayDirty);
@@ -67,6 +72,8 @@ export function StartScreen() {
   );
   const [isTutorialOpening, setIsTutorialOpening] = useState(false);
   const [isAsking, setIsAsking] = useState(false);
+  // Every opening of the dialog suggests another course ID.
+  const [newProject, setNewProject] = useState<{ courseId: string }>();
   const [isCloning, setIsCloning] = useState(false);
   const [heldProblem, setHeldProblem] = useState<string>();
   // What another tab kept this one from opening.
@@ -168,6 +175,24 @@ export function StartScreen() {
 
   const canPickFolder = typeof window.showDirectoryPicker === 'function';
 
+  const createProject = todayCreate(
+    () => {
+      heldBefore.current = latest.current.heldStore;
+      return latest.current;
+    },
+    {
+      onHeld: () => {
+        setHeldProblem(
+          heldBefore.current === 'picked-folders'
+            ? stillHeldMessage
+            : undefined,
+        );
+      },
+      onNotOpened: () => recentProjects.current?.reload(),
+      rememberAuthor: (author) => handleOverrideGlobalGitConfig?.(author),
+    },
+  );
+
   const cloneProject = todayClone(
     () => {
       heldBefore.current = latest.current.heldStore;
@@ -240,7 +265,9 @@ export function StartScreen() {
                   sitesExpire: false,
                 }
           }
-          onNewProject={handleFormPrompt(promptCreateLocalRepo)}
+          onNewProject={handleFormPrompt(() =>
+            setNewProject({ courseId: newCourseId(courseIdBase) }),
+          )}
           onClone={handleFormPrompt(() => setIsCloning(true))}
           // The project shows by itself, because opening it changes the view.
           onOpened={() => undefined}
@@ -251,6 +278,23 @@ export function StartScreen() {
           whileOpening="refuse"
         />
       </Box>
+      {newProject && (
+        <NewProjectDialog
+          open
+          host={
+            isElectron ? { kind: 'desktop' } : { kind: 'web', canPickFolder }
+          }
+          checks={newProjectChecks}
+          suggestedCourseId={newProject.courseId}
+          gitAccount={{
+            name: userAuth?.userName ?? '',
+            email: userAuth?.userEmail?.toLowerCase() ?? '',
+          }}
+          onCreate={createProject}
+          requireCommitAuthor
+          onClose={() => setNewProject(undefined)}
+        />
+      )}
       <CloneDialog
         open={isCloning}
         host={isElectron ? { kind: 'desktop' } : { kind: 'web', canPickFolder }}

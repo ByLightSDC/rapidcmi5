@@ -62,8 +62,14 @@ export const electronFs = {
       // If backend returns ArrayBuffer
       return new Uint8Array(data);
     },
-    async writeFile(path: string, data: string | Uint8Array): Promise<void> {
-      await window.fsApi.writeFile(path, data);
+    async writeFile(
+      path: string,
+      data: string | Uint8Array,
+      options?: string | { flag?: string },
+    ): Promise<void> {
+      if (typeof options === 'object' && options.flag === 'wx')
+        await window.fsApi.writeFile(path, data, true);
+      else await window.fsApi.writeFile(path, data);
     },
     async unlink(path: string): Promise<void> {
       await window.fsApi.rm(path);

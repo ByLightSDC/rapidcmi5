@@ -1,13 +1,16 @@
 import '@testing-library/jest-dom';
+import type { ReactNode } from 'react';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import type { GitAccount } from '@rapid-cmi5/cmi5-build-common';
 import type http from 'isomorphic-git/http/web';
-import { ProductThemeProvider } from '@rapid-cmi5/ui';
+import { ProductThemeProvider, setModal } from '@rapid-cmi5/ui';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { NotificationsProvider } from '@toolpad/core';
 import { Provider } from 'react-redux';
+import { SelectGitDialogs } from '../../design-tools/course-builder/modals/git/SelectGitDialogs';
 import { repoNameInUseMessage } from '../../services/course/messages';
 import { signInRefusedMessages } from '../../services/git/pullMessages';
 import { accountForRemote } from '../../services/git/savedAccounts';
@@ -23,6 +26,7 @@ import {
   createWebLocks,
   setWebLocks,
 } from '../../services/storage/test/webLocks';
+import { gitPushModalId } from '../../state/dialogs/constants';
 import { ViewModeEnum } from '../../state/dialogs/CourseBuilderTypes';
 import { GitContextProvider } from '../../state/session/GitContext';
 import { RapidCmi5OptsProvider } from '../../state/session/RapidCmi5OptsContext';
@@ -141,7 +145,10 @@ const answer = (statusCode: number, text = '') => ({
   })(),
 });
 
-async function show(gitAccounts = [{ origin, username: '', password: '' }]) {
+async function show(
+  gitAccounts = [{ origin, username: '', password: '' }],
+  dialogs?: ReactNode,
+) {
   gitFs = createNewFsInstance(false);
   render(
     <Provider store={store}>
@@ -157,7 +164,10 @@ async function show(gitAccounts = [{ origin, username: '', password: '' }]) {
           }}
         >
           <GitContextProvider>
-            <StartScreen />
+            <>
+              <StartScreen />
+              {dialogs}
+            </>
           </GitContextProvider>
         </RapidCmi5OptsProvider>
       </ProductThemeProvider>
@@ -346,6 +356,41 @@ describe('a repository that needs a sign-in', () => {
     expect(written()).not.toContain(signedIn);
   });
 
+  it('sends the typed sign-in with a Push of the cloned project', async () => {
+    // The repository on the server has its branch checked out.
+    inRemote('config', 'receive.denyCurrentBranch', 'ignore');
+    await show(
+      [],
+      <NotificationsProvider>
+        <SelectGitDialogs />
+      </NotificationsProvider>,
+    );
+    await fillIn();
+    await press('Advanced');
+    await enterSignIn('ada', password);
+    await press('Clone');
+    await expectOpen();
+    mockServer.mockClear();
+
+    act(() => {
+      store.dispatch(
+        setModal({ type: gitPushModalId, id: null, name: null, meta: {} }),
+      );
+    });
+    await waitFor(() => expect(field(/^User Name/)).toHaveValue('ada'));
+    expect(
+      dialog().getByLabelText(/^Password/, { selector: 'input' }),
+    ).toHaveValue(password);
+    await waitFor(() => expect(button('Push')).toBeEnabled());
+    await press('Push');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), {
+      timeout: 10_000,
+    });
+    const sent = mockServer.mock.calls.map(([request]) => request);
+    expect(sent.some((one) => one.url.includes('git-receive-pack'))).toBe(true);
+    expect(signInOf(sent[sent.length - 1])).toBe(`Basic ${signedIn}`);
+  });
+
   describe('after one was typed for its server', () => {
     const replaced = { origin, username: 'ada', password: 'other-made-up' };
 
@@ -472,6 +517,22 @@ describe('the commit author', () => {
       [{ authorName: 'Pen Name', authorEmail: 'ada@example.com' }],
     ]);
     expect(parent.text('harbor/.rapid-git/config')).toContain('Pen Name');
+  });
+
+  it('is kept without the sign-in that was typed for the clone', async () => {
+    mockServer.mockImplementation(protectedServer);
+    await show();
+    await fillIn();
+    await press('Advanced');
+    await enterSignIn('ada', password);
+    await userEvent.click(
+      dialog().getByRole('checkbox', { name: 'Remember as my Git account' }),
+    );
+    await press('Clone');
+    await expectOpen();
+    expect(keepAuthor.mock.calls).toStrictEqual([
+      [{ authorName: 'Ada', authorEmail: 'ada@example.com' }],
+    ]);
   });
 });
 

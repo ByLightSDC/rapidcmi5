@@ -1,5 +1,11 @@
 import { test, expect, Page } from './support/test';
-import { openTutorial, startNewProject, tutorialButton } from '../screens';
+import {
+  newProjectField,
+  openTutorial,
+  showAdvanced,
+  startNewProject,
+  tutorialButton,
+} from '../screens';
 import { readProjectFile, saveFiles } from './support/project';
 
 // The web app signs in with its real sign-in client. Only the answers of the
@@ -186,12 +192,15 @@ async function fillStorage(page: Page) {
 const storedAuthor = (page: Page) =>
   page.evaluate(() => localStorage.getItem('rapidcmi5.gitUser'));
 
+const rememberAuthor = (page: Page) =>
+  page.getByRole('checkbox', { name: 'Remember as my Git account' }).check();
+
 async function openAuthorFields(page: Page) {
   await startNewProject(page);
-  await page.getByRole('dialog').getByTestId('view-expand').click();
+  await showAdvanced(page);
   return {
-    name: page.getByTestId('field-authorName'),
-    email: page.getByTestId('field-authorEmail'),
+    name: newProjectField(page, 'author'),
+    email: newProjectField(page, 'email'),
   };
 }
 
@@ -327,7 +336,7 @@ test('a refused renewal keeps an open dialog, and the next one names nobody', as
   await page.goto('/');
   await signIn(page);
   await openAuthorFields(page);
-  const project = page.getByTestId('field-repoDirName');
+  const project = newProjectField(page, 'name');
   await project.pressSequentially('my-pro');
   state.answer = 'refuses';
   await endSignIn(page, state);
@@ -356,11 +365,9 @@ test('an open form follows the sign-in until an author is typed', async ({
   await page.goto('/');
   await signIn(page);
   const author = await openAuthorFields(page);
-  const project = page.getByTestId('field-repoDirName');
+  const project = newProjectField(page, 'name');
   await project.fill('local-project');
-  await page.getByTestId('field-repoBranch').fill('main');
   const create = button(page, 'Create');
-  await expect(create).toBeEnabled();
 
   state.person = 'Ann Married';
   await endSignIn(page, state);
@@ -371,10 +378,12 @@ test('an open form follows the sign-in until an author is typed', async ({
   await expect(author.name).toHaveValue('');
   await expect(author.email).toHaveValue('');
   await expect(project).toHaveValue('local-project');
-  await expect(create).toBeDisabled();
+  await create.click();
+  await expect(author.name).toHaveAttribute('aria-invalid', 'true');
 
   await author.name.fill('Pen Name');
   await author.email.fill('pen@example.com');
+  await rememberAuthor(page);
   await create.click();
   await expect(page.getByRole('dialog')).toBeHidden({ timeout: 30_000 });
   await expect
@@ -400,8 +409,7 @@ test('an open form keeps a typed author that the sign-in proposes later', async 
   await page.goto('/');
   await signIn(page);
   const author = await openAuthorFields(page);
-  await page.getByTestId('field-repoDirName').fill('local-project');
-  await page.getByTestId('field-repoBranch').fill('main');
+  await newProjectField(page, 'name').fill('local-project');
   await author.email.fill('ben@example.com');
 
   state.person = 'Ben Builder';
@@ -413,6 +421,7 @@ test('an open form keeps a typed author that the sign-in proposes later', async 
   await expect(author.email).toHaveValue('ben@example.com');
 
   await author.name.fill('Pen Name');
+  await rememberAuthor(page);
   await button(page, 'Create').click();
   await expect(page.getByRole('dialog')).toBeHidden({ timeout: 30_000 });
   await expect

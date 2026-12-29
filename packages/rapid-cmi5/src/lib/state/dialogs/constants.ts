@@ -6,7 +6,6 @@ export const unsavedFieldMessage =
   'A field on the slide has a change that is not saved.';
 
 // modal ids
-export const createLocalRepoModalId = 'createLocalRepoModalId';
 export const commitChangesModalId = 'commitChangesModalId';
 export const createCourseModalId = 'createCourseModalId';
 export const createNewLessonModalId = 'createNewLessonModalId';

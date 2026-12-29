@@ -102,6 +102,7 @@ export interface NewProjectDialogProps {
   checks: NewProjectChecks;
   /** A new and unique course ID, which the author can change. */
   suggestedCourseId: string;
+  /** Fills the author that was not typed, also when it changes later. */
   gitAccount?: { name: string; email: string };
   /** The result for the package given to onChoosePackage, once it is known. */
   packageResult?: PackageResult;
@@ -115,12 +116,15 @@ export interface NewProjectDialogProps {
     request: NewProjectRequest,
     onStep: (step: NewProjectStep) => void,
   ) => Promise<NewProjectOutcome>;
-  /** Repeats only the missing step, in the same folder. */
-  onRetry: (
+  /**
+   * Repeats only the missing step, in the same folder. A host needs this and
+   * onOpenAsItIs only when its outcomes name a project created in part.
+   */
+  onRetry?: (
     created: CreatedProject,
     onStep: (step: NewProjectStep) => void,
   ) => Promise<NewProjectOutcome>;
-  onOpenAsItIs: (created: CreatedProject) => Promise<NewProjectOutcome>;
+  onOpenAsItIs?: (created: CreatedProject) => Promise<NewProjectOutcome>;
   /**
    * Asks the running create to stop. Its outcome says what was written.
    * Without it a running create cannot be cancelled, so the host must always
@@ -251,6 +255,27 @@ function OpenNewProjectDialog({
     remotePassword: '',
     rememberSignIn: false,
   });
+  // A sign-in can change or end while the form is open. Its author must not stay
+  // in the form then, but what a person typed does.
+  const [typedAuthor, setTypedAuthor] = useState({ name: false, email: false });
+  const [shownAccount, setShownAccount] = useState(gitAccount);
+  if (
+    gitAccount?.name !== shownAccount?.name ||
+    gitAccount?.email !== shownAccount?.email
+  ) {
+    setShownAccount(gitAccount);
+    setValues((current) => ({
+      ...current,
+      authorName: typedAuthor.name
+        ? current.authorName
+        : (gitAccount?.name ?? ''),
+      authorEmail: typedAuthor.email
+        ? current.authorEmail
+        : (gitAccount?.email ?? ''),
+      rememberAuthor:
+        current.rememberAuthor && typedAuthor.name && typedAuthor.email,
+    }));
+  }
   const [submitted, setSubmitted] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [signInCleared, setSignInCleared] = useState(false);
@@ -391,6 +416,10 @@ function OpenNewProjectDialog({
     setValues((current) =>
       withoutStaleConsent({ ...current, ...changed }, checks),
     );
+    setTypedAuthor(({ name, email }) => ({
+      name: name || changed.authorName !== undefined,
+      email: email || changed.authorEmail !== undefined,
+    }));
     setFailure(undefined);
   };
 
@@ -482,7 +511,7 @@ function OpenNewProjectDialog({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (runningRef.current || hasNoPlace) return;
-    if (partial) {
+    if (partial && onRetry) {
       const { created } = partial;
       run((onStep) => onRetry(created, onStep));
       return;
@@ -902,7 +931,7 @@ function OpenNewProjectDialog({
                   {partial && !work ? 'Close' : 'Cancel'}
                 </ButtonModalCancelUi>
               )}
-              {partial?.stopped && partial.created.canOpen && (
+              {partial?.stopped && partial.created.canOpen && onOpenAsItIs && (
                 <ButtonModalCancelUi
                   disabled={Boolean(work)}
                   onClick={() => {

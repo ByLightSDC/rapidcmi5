@@ -1,7 +1,6 @@
 import { setModal } from '@rapid-cmi5/ui';
 import {
   commitChangesModalId,
-  createLocalRepoModalId,
   createNewLessonModalId,
   deleteAllSlidesModalId,
   deleteCourseModalId,
@@ -120,19 +119,6 @@ export const useRC5Prompts = () => {
     } else {
       leaveWithoutSave(MessageType.changeCourse, { coursePath, slide });
     }
-  };
-
-  const promptCreateLocalRepo = () => {
-    dispatch(
-      setModal({
-        type: createLocalRepoModalId,
-        id: null,
-        name: null,
-        meta: {
-          title: 'Create Local Repo',
-        },
-      }),
-    );
   };
 
   /** Asks for a commit of what the author has reviewed, or of what is staged. */
@@ -344,7 +330,6 @@ export const useRC5Prompts = () => {
 
   return {
     promptChangeCourse,
-    promptCreateLocalRepo,
     promptCommit,
     promptRevertToCommit,
     promptDeleteAllSlides,

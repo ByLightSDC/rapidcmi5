@@ -2864,11 +2864,15 @@ export class GitFS {
     }
   };
 
-  // Function to create a file, ensuring directories exist
+  /**
+   * Writes a file, ensuring directories exist.
+   * @param isNew Whether a file that is there already stays, and this fails.
+   */
   createFile = async (
     r: RepoAccessObject,
     filePath: string,
     content: string | Uint8Array,
+    isNew = false,
   ) => {
     try {
       const repoPath = getRepoPath(r);
@@ -2879,7 +2883,11 @@ export class GitFS {
       await this.assertShownName(fullPath);
       await this.inOneSave(fullPath, async (files) => {
         await files.createDirRecursive(dirPath);
-        await files.fs.promises.writeFile(fullPath, content);
+        await files.fs.promises.writeFile(
+          fullPath,
+          content,
+          isNew ? { flag: 'wx' } : undefined,
+        );
       });
     } catch (error) {
       console.error('Error writing file:', error);

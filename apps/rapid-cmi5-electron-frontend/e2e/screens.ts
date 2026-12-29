@@ -101,6 +101,64 @@ export async function startNewProject(page: Page) {
   await newProjectButton(page).click();
 }
 
+const newProjectDialog = (page: Page) => page.getByTestId('new-project-dialog');
+
+const newProjectLabels = {
+  name: 'Project name',
+  course: 'First course name',
+  lesson: 'First lesson name',
+  courseId: 'Course ID',
+  branch: 'Branch',
+  author: 'Author name',
+  email: 'Author email',
+  remoteUrl: 'Remote URL',
+};
+export type NewProjectField = keyof typeof newProjectLabels;
+
+/** A field of the New project dialog. A required one has a star in its name. */
+export const newProjectField = (page: Page, field: NewProjectField) =>
+  newProjectDialog(page).getByRole('textbox', {
+    name: new RegExp(`^${newProjectLabels[field]}`),
+  });
+
+/** Shows every field of New project except its name, which always shows. */
+export async function showAdvanced(page: Page) {
+  const button = newProjectDialog(page).getByRole('button', {
+    name: 'Advanced',
+  });
+  if ((await button.getAttribute('aria-expanded')) !== 'true')
+    await button.click();
+}
+
+export async function pressCreate(page: Page) {
+  await newProjectDialog(page)
+    .getByRole('button', { name: 'Create', exact: true })
+    .click();
+}
+
+/**
+ * Opens New project, fills it in and creates the project. A case that names no
+ * lesson gets Introduction, as in a course that is added later.
+ */
+export async function createProject(
+  page: Page,
+  project: { name: string } & Partial<Record<NewProjectField, string>>,
+) {
+  await startNewProject(page);
+  await showAdvanced(page);
+  const values = {
+    lesson: 'Introduction',
+    author: 'Smoke Author',
+    email: 'author@example.com',
+    ...project,
+  };
+  for (const field of Object.keys(newProjectLabels) as NewProjectField[]) {
+    const value = values[field];
+    if (value !== undefined) await newProjectField(page, field).fill(value);
+  }
+  await pressCreate(page);
+}
+
 export async function startClone(page: Page) {
   await recentProjects(page)
     .getByRole('button', { name: 'Clone', exact: true })

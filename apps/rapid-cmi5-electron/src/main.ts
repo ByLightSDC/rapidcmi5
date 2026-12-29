@@ -219,14 +219,17 @@ function getFsHandler() {
 }
 
 // File System Operations
-handleOwned('fs:writeFile', async (_e, filePath: string, data: any) => {
-  try {
-    return await getFsHandler().writeFile(filePath, data);
-  } catch (error) {
-    console.error('Error writing file:', error);
-    throw error;
-  }
-});
+handleOwned(
+  'fs:writeFile',
+  async (_e, filePath: string, data: any, isNew: boolean) => {
+    try {
+      return await getFsHandler().writeFile(filePath, data, isNew);
+    } catch (error) {
+      console.error('Error writing file:', error);
+      throw error;
+    }
+  },
+);
 
 handleOwned('fs:readFile', async (_e, filePath: string) => {
   try {

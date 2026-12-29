@@ -1,6 +1,6 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { ProductThemeProvider } from '@rapid-cmi5/ui';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createFsFromVolume, Volume } from 'memfs';
 import { Provider } from 'react-redux';
@@ -11,11 +11,6 @@ import { GitContextProvider } from '../../state/session/GitContext';
 import courseBuilder from '../../state/store/courseBuilderReducer';
 import repoManager from '../../state/store/repoManagerReducer';
 import { StartScreen } from './StartScreen';
-
-const mockPrompts = { promptCreateLocalRepo: jest.fn() };
-jest.mock('../../state/dialogs/useRC5Prompts', () => ({
-  useRC5Prompts: () => mockPrompts,
-}));
 
 const originalPicker = window.showDirectoryPicker;
 
@@ -123,14 +118,27 @@ it('names the page', async () => {
   expect(document.title).toBe('Recent projects · RapidCMI5');
 });
 
-it.each([['New project', 'promptCreateLocalRepo']] as const)(
-  'starts "%s" with its form',
-  async (name, prompt) => {
-    renderProjects();
-    await userEvent.click(await screen.findByRole('button', { name }));
-    expect(mockPrompts[prompt]).toHaveBeenCalledTimes(1);
-  },
-);
+it('starts "New project" with its dialog and another course ID each time', async () => {
+  renderProjects();
+  const courseId = async () => {
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'New project' }),
+    );
+    const dialog = within(await screen.findByRole('dialog'));
+    // The folder is the only place, so there is nothing to choose.
+    expect(dialog.queryByRole('radio')).toBeNull();
+    await userEvent.click(dialog.getByRole('button', { name: 'Advanced' }));
+    const { value } = dialog.getByRole<HTMLInputElement>('textbox', {
+      name: /Course ID/,
+    });
+    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    return value;
+  };
+  const first = await courseId();
+  expect(first).toMatch(/^https:\/\/course\/./);
+  expect(await courseId()).not.toBe(first);
+});
 
 it('starts "Clone" with its dialog, which can be closed again', async () => {
   renderProjects();
