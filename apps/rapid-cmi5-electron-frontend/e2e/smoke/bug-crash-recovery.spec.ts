@@ -4,6 +4,7 @@ import {
   openRecent,
   showTool,
 } from '../screens';
+import { failRichText } from './support/failedEditor';
 
 const saved = 'Saved itinerary';
 const draft = 'Revised itinerary';
@@ -133,34 +134,8 @@ async function failMount(page: Page) {
   const rich = button(page, 'Edit Rich Text');
   await expect(rich).toBeVisible();
   await closeNotices(page);
-  // Fail toolbar construction through React's render retries, then restore the DOM immediately.
-  await page.evaluate(() => {
-    const create = document.createElement;
-    Object.defineProperty(document, 'createElement', {
-      configurable: true,
-      value(tag: string, options?: ElementCreationOptions) {
-        if (tag === 'button') {
-          document.documentElement.dataset.mountFailed = 'true';
-          throw new Error('Toolbar button unavailable');
-        }
-        return Reflect.apply(create, document, [tag, options]);
-      },
-    });
-  });
-  try {
-    await rich.click();
-    await expect(page.getByText(failed)).toBeVisible();
-  } finally {
-    await page.evaluate(() =>
-      Reflect.deleteProperty(document, 'createElement'),
-    );
-  }
-  await expect(page.locator('html')).toHaveAttribute(
-    'data-mount-failed',
-    'true',
-  );
+  await failRichText(page);
   await expect(slide(page, 2)).toBeVisible();
-  await dismissOverlay(page);
 }
 
 const crashText = /crash|changes not saved/i;
@@ -344,24 +319,28 @@ test('a different spelling of untouched invalid Markdown still allows leaving', 
   expect(result).toContain(first + edit);
 });
 
-const broken = [
+const incomplete = [
   ':::steps\nA walk\n:::',
   ':::statement\nA detour\n:::',
   ':::quoteContent\nA remark\n:::',
+];
+const unreadable = [
   '<video src={clip} />',
   '<audio src={song} />',
   '<table>Schedule</table>',
 ];
 
+/** The notice in the place of a slide that rich text refuses. */
+function refusal(page: Page) {
+  return page.getByRole('alert').filter({ hasText: 'on line' });
+}
+
 async function roundTrip(page: Page, blocks: string[]) {
   await createProject(page);
   await writeSource(page, [first, ...blocks, 'Evening'].join('\n\n'));
   await button(page, 'Edit Rich Text').click();
-  await expect(
-    editor(page).getByText(first).or(page.getByText(failed)),
-  ).toBeVisible();
-  if (await page.getByText(failed).isVisible())
-    return page.getByText(failed).innerText();
+  await expect(editor(page).getByText(first).or(refusal(page))).toBeVisible();
+  if (await refusal(page).isVisible()) return refusal(page).innerText();
   await expect(editor(page)).toContainText('Evening');
   await dismissOverlay(page);
   await appendText(page);
@@ -382,23 +361,39 @@ test('editing around ordinary blocks preserves the slide on reload', async ({
   );
 });
 
-test.describe(() => {
-  // Each unreadable block crashes its own editor.
-  test.use({
-    expectedPageErrors: [
-      'Cannot convert undefined or null to object',
-      "reading 'children'",
-      "reading 'fontSize'",
-      'src.startsWith is not a function',
-    ],
-  });
+test('editing around incomplete blocks preserves the slide on reload', async ({
+  page,
+}) => {
+  expect(await roundTrip(page, incomplete)).toBe(
+    [first + edit, ...incomplete, 'Evening'].join('\n\n'),
+  );
+});
 
-  test('editing around unreadable blocks preserves the slide on reload', async ({
+for (const [block, reason] of [
+  [unreadable[0], 'The <video> on line 3 has an expression in curly braces'],
+  [unreadable[1], 'The <audio> on line 3 has an expression in curly braces'],
+  [unreadable[2], 'The <table> on line 3 has no rows'],
+]) {
+  test(`a slide with ${block} gives the reason and keeps its text`, async ({
     page,
   }) => {
-    const result = await roundTrip(page, broken);
-    // The author cannot save nearby edits while keeping unreadable blocks intact.
-    test.fail(true, 'Unreadable blocks prevent editing the rest of the slide.');
-    expect(result).toBe([first + edit, ...broken, 'Evening'].join('\n\n'));
+    const text = [first, block, 'Evening'].join('\n\n');
+    expect(await roundTrip(page, [block])).toContain(reason);
+    await save(page);
+    await reopen(page);
+    await expect(refusal(page)).toContainText(reason);
+    expect(await readOrReplaceSlideFile(page, 1)).toBe(text);
+    await button(page, 'Edit Markdown').click();
+    const source = page.locator('.cm-content').first();
+    await expect(source.locator('.cm-line')).toHaveText(text.split('\n'));
   });
+}
+
+test('editing around unreadable blocks preserves the slide on reload', async ({
+  page,
+}) => {
+  const result = await roundTrip(page, unreadable);
+  // The author cannot save nearby edits while keeping unreadable blocks intact.
+  test.fail(true, 'Unreadable blocks prevent editing the rest of the slide.');
+  expect(result).toBe([first + edit, ...unreadable, 'Evening'].join('\n\n'));
 });

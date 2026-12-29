@@ -48,17 +48,33 @@ import { SlideHistoryPlugin } from '../history/SlideHistoryPlugin';
 import { useEffect, useRef, useState } from 'react';
 import { markSection, useNestedFieldCapture } from './useNestedFieldCapture';
 
+const isElement = (node: Mdast.Nodes) =>
+  node.type === 'mdxJsxFlowElement' || node.type === 'mdxJsxTextElement';
+
+/** Whether a video or audio with something inside is anywhere in the content. */
+const hasMediaContent = (node: Mdast.Nodes): boolean =>
+  'children' in node &&
+  ((isElement(node) &&
+    (node.name === 'video' || node.name === 'audio') &&
+    node.children.length > 0) ||
+    node.children.some(hasMediaContent));
+
 /**
  * Whether a field may write its stored content as it is. The editor writes a
  * table and HTML in its own spelling, and a table in a block saves itself again
- * until the block holds that spelling.
+ * until the block holds that spelling. Its spelling of a video or audio leaves
+ * out what is inside, such as a transcript, so a field with one keeps its other
+ * elements as well.
  */
 const canKeepStored = (content: Mdast.RootContent[]) => {
-  const isPlain = (node: Mdast.Nodes): boolean =>
-    !['table', 'html', 'mdxJsxFlowElement', 'mdxJsxTextElement'].includes(
-      node.type,
-    ) &&
-    (!('children' in node) || node.children.every(isPlain));
+  const keepsElements = content.some(hasMediaContent);
+  const isPlain = (node: Mdast.Nodes): boolean => {
+    if (node.type === 'table' || node.type === 'html') return false;
+    if (isElement(node) && (!keepsElements || node.name === 'table')) {
+      return false;
+    }
+    return !('children' in node) || node.children.every(isPlain);
+  };
   return content.length > 0 && content.every(isPlain);
 };
 

@@ -13,12 +13,23 @@ type Editor = React.FC<DirectiveEditorProps<ContainerDirective>>;
 
 const mockEditors: Record<string, unknown> = {};
 
-const mockEditorProps = (mdastNode: ContainerDirective, index = 0) =>
+const mockEditorProps = (
+  mdastNode: ContainerDirective,
+  index = 0,
+  sections: ContainerDirective[] = [],
+) =>
   ({
     mdastNode,
     lexicalNode: {
       getKey: () => index,
-      getParent: () => ({ getChildrenKeys: () => [0, 1] }),
+      getParent: () => ({
+        getChildren: () =>
+          sections.map((section, key) => ({
+            getKey: () => key,
+            getMdastNode: () => section,
+          })),
+        getChildrenKeys: () => [0, 1],
+      }),
     },
     parentEditor: {
       update: (apply: () => void) => apply(),
@@ -28,6 +39,7 @@ const mockEditorProps = (mdastNode: ContainerDirective, index = 0) =>
 
 jest.mock('@mdxeditor/editor', () => ({
   MockBlock: jest.requireActual('react').createContext(undefined),
+  $isDirectiveNode: (node: object) => 'getMdastNode' in node,
   useCellValues: () => [false, false, []],
   useMdastNodeUpdater: () => jest.fn(),
 }));
@@ -43,7 +55,10 @@ jest.mock('./shared/RC5NestedLexicalEditor', () => {
         (section: ContainerDirective, index: number) => {
           const SectionEditor = mockEditors[section.name] as Editor;
           return (
-            <SectionEditor key={index} {...mockEditorProps(section, index)} />
+            <SectionEditor
+              key={index}
+              {...mockEditorProps(section, index, block.children)}
+            />
           );
         },
       );

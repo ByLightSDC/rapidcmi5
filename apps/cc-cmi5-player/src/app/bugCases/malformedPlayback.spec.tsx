@@ -158,8 +158,9 @@ const quiz = [
   '```',
   ':::',
 ].join('\n');
-const steps = ':::steps\nText\n:::';
-const nested = '::::steps\nText\n\n' + quiz + '\n::::';
+// The fixture makes a block with this attribute fail while it is drawn.
+const steps = ':::steps{broken}\nText\n:::';
+const nested = '::::steps{broken}\nText\n\n' + quiz + '\n::::';
 const short = 'This part of the slide could not be shown.';
 const blocked =
   short + ' You cannot complete this lesson until it is repaired.';
@@ -438,7 +439,7 @@ describe('Reading a lesson', () => {
 
   [
     ['steps', steps],
-    ['a single statement', ':::statement\nText\n:::'],
+    ['a single statement', ':::statement{broken}\nText\n:::'],
     ['a video', '<video src={file} />'],
     ['audio', '<audio src={file} />'],
     ['an activity', invalid],
@@ -454,6 +455,72 @@ describe('Reading a lesson', () => {
       expect(player.engage(0)).toBe(text === invalid ? 0 : 50);
       await moveOn();
     });
+  });
+
+  [
+    ['Steps without a step', 'steps'],
+    ['a statement on its own', 'statement'],
+    ['a quote on its own', 'quoteContent{author="Alex"}'],
+  ].forEach(([name, block]) => {
+    it('shows the text of ' + name, async () => {
+      await openLesson([`:::${block}\nLake Como\n:::`, 'Lake Garda']);
+      await waitFor(() => expect(main()).toContain('Lake Como'));
+      if (name.includes('quote')) expect(main()).toContain('Alex');
+      expect(message()).toBeUndefined();
+      expect(player.engage(0)).toBe(50);
+      await moveOn();
+    });
+
+    it('lets the learner pass a quiz in ' + name, async () => {
+      await openLesson([`::::${block}\nText\n\n${quiz}\n::::`, 'Lake Garda']);
+      await waitFor(() => expect(main()).toContain('Lake Como is in Italy.'));
+      expect(main()).not.toContain(short);
+      expect(player.engage(0)).toBe(0);
+      const { verbs, records } = await player.studyFirstSlide('True');
+      expect(verbs).toContain('activityPassed');
+      expect(records.at(-1)?.slideStatus['0.md'].passed).toBe(true);
+    });
+  });
+
+  [
+    ['before the first step', ['Intro', 'One', 'Two']],
+    ['between the steps', ['One', 'Intro', 'Two']],
+  ].forEach(([place, order]) => {
+    it(`lets the learner pass a quiz in the last step with text ${place}`, async () => {
+      const parts: Record<string, string> = {
+        Intro: 'Intro',
+        One: '::::stepContent{title="One"}\nLake Como\n::::',
+        Two: `::::stepContent{title="Two"}\n${quiz}\n::::`,
+      };
+      const body = [...order].map((name) => parts[name]).join('\n\n');
+      await openLesson([`:::::steps\n${body}\n:::::`, 'Lake Garda']);
+      await waitFor(() => expect(main()).toContain('Lake Como is in Italy.'));
+      const open = () =>
+        [...container.querySelectorAll<HTMLElement>('[role="tabpanel"]')]
+          .filter((panel) => panel.style.display !== 'none')
+          .map((panel) => panel.textContent ?? '');
+      expect(open()).toEqual([expect.stringContaining('Lake Como')]);
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="next-step"]')
+        ?.click();
+      await waitFor(() =>
+        expect(open()).toEqual([
+          expect.stringContaining('Lake Como is in Italy.'),
+        ]),
+      );
+      expect(container.querySelector('h2')?.textContent).toBe('Two');
+      expect(player.engage(0)).toBe(0);
+      const { verbs, records } = await player.studyFirstSlide('True');
+      expect(verbs).toContain('activityPassed');
+      expect(records.at(-1)?.slideStatus['0.md'].passed).toBe(true);
+    });
+  });
+
+  it('shows Steps without any content and the text around it', async () => {
+    await openLesson([':::steps\n:::\n\nLake Como', 'Lake Garda']);
+    await waitFor(() => expect(main()).toContain('Lake Como'));
+    expect(message()).toBeUndefined();
+    await moveOn();
   });
 
   const privateText = 'Private lake description';
@@ -566,9 +633,11 @@ describe('Reading a lesson', () => {
   );
   const cutOff = quizData('{"title":');
   const failedBlock = (text: string) =>
-    '::::statement\nText\n\n' + text + '\n::::';
-  const failedQuote = (text: string) => '::::quoteContent\n' + text + '\n::::';
-  const failedSteps = (text: string) => '::::steps\nText\n\n' + text + '\n::::';
+    '::::statement{broken}\nText\n\n' + text + '\n::::';
+  const failedQuote = (text: string) =>
+    '::::quoteContent{broken}\n' + text + '\n::::';
+  const failedSteps = (text: string) =>
+    '::::steps{broken}\nText\n\n' + text + '\n::::';
 
   [
     ['a quote', '', '> ', empty],
@@ -838,8 +907,6 @@ describe('Reading a lesson', () => {
         '<img width="300" alt="Lake" id="lake" src="./lake.svg" />\n\n' + block
       );
     };
-    // A statement only fails when it has no statements parent.
-    const fail = name === 'statements' ? failedQuote : failedBlock;
     for (const kind of ['quiz', 'ctf']) {
       for (const [shape, data] of [
         ['empty data', empty],
@@ -850,7 +917,7 @@ describe('Reading a lesson', () => {
         const activity = data.replaceAll(':::quiz', ':::' + kind);
         for (const [place, text] of [
           ['directly', activity],
-          ['in a failed block', fail(activity)],
+          ['in a failed block', failedBlock(activity)],
         ]) {
           it(`credits a ${kind} with ${shape} ${place} inside ${name} by viewing`, async () => {
             await expectViewingCredit(wrap(text));
