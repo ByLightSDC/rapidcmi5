@@ -536,7 +536,7 @@ describe('a record of v0.28.0', () => {
   });
 });
 
-describe('a record that does not fit together stays as it is', () => {
+describe('a record that does not fit together gives no slide credit', () => {
   const key = getActivityStatusKey('net/intro/quiz.md', quizIds['quiz.md']);
   const other = getActivityStatusKey('a/bcdef/quiz.md', quizIds['quiz.md']);
 
@@ -546,24 +546,28 @@ describe('a record that does not fit together stays as it is', () => {
     changeStored(edit);
   }
 
-  it.each<[string, (maps: StoredMaps) => void]>([
+  // The pass of the quiz is found by its id, unless the result names no slide.
+  it.each<[string, (maps: StoredMaps) => void, number[]]>([
     [
       'a quiz name that cannot be decoded',
       ({ activityStatus }) => {
         activityStatus['%ZZ::q'] = activityStatus[key];
       },
+      [1],
     ],
     [
       'a quiz name whose end cannot be decoded',
       ({ activityStatus }) => {
         activityStatus['net%2Fintro%2Fquiz.md::%ZZ'] = activityStatus[key];
       },
+      [1],
     ],
     [
       'a quiz name whose end is not encoded',
       ({ activityStatus }) => {
         activityStatus['net%2Fintro%2Fquiz.md::a b'] = activityStatus[key];
       },
+      [1],
     ],
     [
       'a result of a slide that is not stored',
@@ -575,18 +579,21 @@ describe('a record that does not fit together stays as it is', () => {
         delete activityStatus[key];
         delete slideStatus['net/intro/quiz.md'];
       },
+      [1],
     ],
     [
       'a result with the name of another slide',
       ({ activityStatus }) => {
         activityStatus[key].slideGuid = 'net/intro/one.md';
       },
+      [1],
     ],
     [
       'a result without a slide',
       ({ activityStatus }) => {
         delete activityStatus[key].slideGuid;
       },
+      [],
     ],
     [
       'a slide name with half a character',
@@ -598,12 +605,14 @@ describe('a record that does not fit together stays as it is', () => {
           slideGuid,
         };
       },
+      [1],
     ],
     [
       'slides in two folders',
       ({ slideStatus }) => {
         slideStatus['web/intro/one.md'] = slideStatus['net/intro/one.md'];
       },
+      [1],
     ],
     [
       'a slide of the opened lesson',
@@ -611,19 +620,21 @@ describe('a record that does not fit together stays as it is', () => {
         slideStatus['net/start/part/two.md'] =
           slideStatus['net/intro/part/two.md'];
       },
+      [1],
     ],
-  ])('%s', async (_name, edit) => {
+  ])('%s', async (_name, edit, passed) => {
     await change(edit);
     await learner.open(renamed);
     // The record was read, so the learner can go on and save.
     expect(isStoredProgressKnown()).toBe(true);
-    expect(finishedSlides()).toEqual([]);
-    expect(quizResults()).toMatchObject([{ passed: false }]);
+    expect(finishedSlides()).toEqual(passed);
+    expect(quizResults()).toMatchObject([{ passed: passed.length > 0 }]);
+    expect(learner.results()).toEqual([]);
     await learner.read(0);
     expect(learner.lms.storedProgress()).toMatchObject({
       progress: record().progress,
     });
-    expect(finishedSlides()).toEqual([0]);
+    expect(finishedSlides()).toEqual([0, ...passed]);
   });
 
   it('results that an older player stored without a slide name are left out', async () => {
