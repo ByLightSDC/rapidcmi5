@@ -18,6 +18,7 @@ import {
   getAutoGradersProgress,
   getCTFProgress,
   getQuizProgress,
+  hasUnsavedQuizAnswers,
   setAutoGradersProgress,
   setCTFProgress,
   setQuizProgress,
@@ -79,6 +80,9 @@ export const useActivitySession = (isTestMode: boolean) => {
     const cachedResult = currentState.activitySession.quizCache[quizKey];
 
     if (cachedResult) {
+      // Answers that could not be stored are sent again when the quiz is opened.
+      if (hasUnsavedQuizAnswers(quizState))
+        handleSetQuizProgress({ ...quizState, ...cachedResult });
       return cachedResult;
     }
 

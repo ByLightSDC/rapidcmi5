@@ -14,6 +14,7 @@ import { AuQuiz } from '@rapid-cmi5/ui';
 import { refreshLoggingConfig } from '../debug';
 import { installFakeClock } from '../delivery/testSupport/fakeClock';
 import { createStoreClient } from '../delivery/testSupport/fakeStore';
+import { setAllAutoGraderUUIDs } from '../redux/activitySessionReducer';
 import { setActiveTab } from '../redux/navigationReducer';
 import { store } from '../redux/store';
 import { cmi5Instance } from '../session/cmi5';
@@ -379,6 +380,53 @@ describe('the stored answers of a quiz', () => {
     },
   );
 
+  /** Changes the state of the lesson many times before the page can be drawn again. */
+  const changeLesson = async () => {
+    for (let step = 0; step < 30; step++) {
+      await Promise.resolve();
+      store.dispatch(setAllAutoGraderUUIDs([`grader-${step}`]));
+    }
+  };
+
+  it.each([undefined, 0, 1])(
+    'are not written when the lesson is drawn between the read and the quiz (question number: %s)',
+    async (place) => {
+      keep(['Garda', 'Iseo'], place, 'two');
+      const isRead = () =>
+        Boolean(
+          store.getState().activitySession.quizCache['1/two']?.answers?.length,
+        );
+      let changes: Promise<void> | undefined;
+      const stop = store.subscribe(() => {
+        if (!changes && isRead()) changes = changeLesson();
+      });
+      await show([quizWith('two', 2)]);
+      stop();
+      await changes;
+      expect(changes).toBeDefined();
+      expect(fields()).toEqual([place ? 'Iseo' : 'Garda']);
+      await clock.advance(10_000);
+      expect(lms.writes).toEqual([]);
+
+      await step(place ? 'back' : 'on');
+      expect(stored('two')).toEqual({ answers: ['Garda', 'Iseo'] });
+      expect(lms.documents.get(placeOf('two'))).toEqual({
+        currentQuestion: place ? 0 : 1,
+      });
+    },
+  );
+
+  it('are not written when the lesson is drawn again and nothing has changed', async () => {
+    keep(['Garda', 'Iseo'], 1, 'two');
+    await show([quizWith('two', 2)]);
+    await clock.advance(10_000);
+    await redraw();
+    await changeLesson();
+    await clock.advance(10_000);
+    expect(fields()).toEqual(['Iseo']);
+    expect(lms.writes).toEqual([]);
+  });
+
   it('come back in a quiz with one question when no question number is stored', async () => {
     keep(['Garda']);
     await show([lake]);
@@ -583,6 +631,40 @@ describe('the stored answers of a quiz', () => {
       });
     },
   );
+
+  /** Answers the first question and leaves the quiz while every write is refused. */
+  const leaveWithRefusedSave = async () => {
+    await show([three]);
+    await type('Como');
+    lms.refusesWrites = () => true;
+    await show(null);
+    lms.refusesWrites = () => false;
+    expect(lms.writes).toEqual([]);
+  };
+
+  it('are saved again when the learner only opens the quiz after a refused save', async () => {
+    await leaveWithRefusedSave();
+    await show([three]);
+    expect(fields()).toEqual(['Como']);
+    await clock.advance(5_000);
+    expect(stored('three')).toEqual({ answers: ['Como', null, null] });
+    expect(lms.documents.get(placeOf('three'))).toEqual({ currentQuestion: 0 });
+  });
+
+  it('are sent once when the learner opens the quiz after a refused save', async () => {
+    await leaveWithRefusedSave();
+    await show([three]);
+    await clock.advance(10_000);
+    expect([...lms.writes].sort()).toEqual(
+      [answersOf('three'), placeOf('three')].sort(),
+    );
+
+    await show(null);
+    lms.writes.length = 0;
+    await show([three]);
+    await clock.advance(10_000);
+    expect(lms.writes).toEqual([]);
+  });
 
   it('are saved as they are on the page when the learner changes them after a refused save', async () => {
     await show([three]);

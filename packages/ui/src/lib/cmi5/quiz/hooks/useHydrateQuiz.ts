@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import {
   QuestionResponse,
   RC5ActivityTypeEnum,
@@ -20,6 +21,8 @@ type UseHydrateQuizOptions = {
   setAllAnswers: Dispatch<SetStateAction<AnswerType[]>>;
   setCurrentQuestion: (question: number) => void;
   readyToPersist: MutableRefObject<boolean>;
+  /** Says that it is not known yet what is stored, so nothing may replace it. */
+  isReading: MutableRefObject<boolean>;
   /** The slide on which the learner has answered the quiz. */
   answeredOn: MutableRefObject<number | undefined>;
   setIsLoading: (loading: boolean) => void;
@@ -91,6 +94,7 @@ export function useHydrateQuiz({
   setAllAnswers,
   setCurrentQuestion,
   readyToPersist,
+  isReading,
   answeredOn,
   setIsLoading,
   setKeepsStored,
@@ -113,9 +117,11 @@ export function useHydrateQuiz({
 
     let cancelled = false;
     readyToPersist.current = false;
+    isReading.current = true;
     setKeepsStored(false);
 
     const hydrate = async () => {
+      let isShown = false;
       try {
         const progress = (await latestGetter.current?.(
           RC5ActivityTypeEnum.quiz,
@@ -128,21 +134,28 @@ export function useHydrateQuiz({
         // to which one. They stay stored until the learner enters something.
         if (answers.length > 0 && answers.length !== questions.length) return;
 
-        if (answers.length > 0) {
-          setAllAnswers(understoodAnswers(questions, answers));
-        }
         const place = progress?.currentQuestion;
-        setCurrentQuestion(
-          place !== undefined && isIndex(place, questions.length) ? place : 0,
-        );
+        // The quiz has to hold what was read before it may be saved. Otherwise a lesson
+        // that is drawn first would save the empty quiz over the stored answers.
+        flushSync(() => {
+          if (answers.length > 0) {
+            setAllAnswers(understoodAnswers(questions, answers));
+          }
+          setCurrentQuestion(
+            place !== undefined && isIndex(place, questions.length) ? place : 0,
+          );
+        });
+        isShown = answers.length > 0;
         readyToPersist.current = true;
       } catch (error) {
         if (!cancelled) debugLogError(`Could not get quiz state: ${error}`);
       } finally {
         if (!cancelled) {
-          // An answer that was given before the quiz was connected counts like one that
-          // follows the failed read. The new array starts the five seconds of its save.
-          if (!readyToPersist.current && answeredOn.current === activeTab) {
+          isReading.current = false;
+          // An answer that was given before the end of the read counts like one that
+          // follows it, unless stored answers took its place. The new array starts the
+          // five seconds of its save.
+          if (!isShown && answeredOn.current === activeTab) {
             readyToPersist.current = true;
             setAllAnswers((answers) => [...answers]);
           }
@@ -160,6 +173,7 @@ export function useHydrateQuiz({
     activeTab,
     answeredOn,
     hasCache,
+    isReading,
     questions,
     quizId,
     readyToHydrate,

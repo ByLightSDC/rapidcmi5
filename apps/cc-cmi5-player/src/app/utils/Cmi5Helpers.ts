@@ -831,6 +831,16 @@ const quizWrites = new Map<
   { answers: QuizState['answers']; sent: number; stored: number }
 >();
 
+/** Says that the newest answers of this page could not be stored and no save is open. */
+export function hasUnsavedQuizAnswers(state: QuizState): boolean {
+  const { activityId } = cmi5Instance.getLaunchParameters();
+  const { currentAnswersId } = quizProgressStateIds(activityId, state);
+  const writes = quizWrites.get(currentAnswersId);
+  return (
+    !!writes && writes.stored < writes.sent && !openSaves.has(currentAnswersId)
+  );
+}
+
 export async function setQuizProgress(newState: QuizState): Promise<void> {
   const xapi = cmi5Instance.xapi;
   if (!xapi) {

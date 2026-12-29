@@ -104,7 +104,8 @@ export function usePersistQuizProgress({
     pendingAnswerSave.current?.cancel();
     pendingAnswerSave.current = null;
     saveProgress(latest.current, readyToPersist.current);
-  }, [activeTab, currentQuestion, quizId, readyToPersist, setActivityCache]);
+    // Another handler alone changes nothing that has to be saved.
+  }, [activeTab, currentQuestion, quizId, readyToPersist]);
 
   useEffect(
     () => () => saveProgress(latest.current, readyToPersist.current),

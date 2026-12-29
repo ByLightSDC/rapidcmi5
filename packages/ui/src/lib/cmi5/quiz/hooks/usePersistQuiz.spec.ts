@@ -111,6 +111,31 @@ describe('usePersistQuizProgress', () => {
     });
   });
 
+  it('saves nothing when only the handler that saves is another one', () => {
+    const first = jest.fn();
+    const second = jest.fn();
+    const allAnswers = ['stored'];
+    const readyToPersist = { current: false };
+    const { rerender } = renderHook(
+      ({ setActivityCache }) =>
+        usePersistQuizProgress({
+          readyToPersist,
+          answeredOn,
+          setActivityCache,
+          currentQuestion: 0,
+          allAnswers,
+          quizId: 'quiz-id',
+          activeTab: 3,
+        }),
+      { initialProps: { setActivityCache: first } },
+    );
+    readyToPersist.current = true;
+    rerender({ setActivityCache: second });
+    act(() => jest.advanceTimersByTime(5000));
+    expect(first).not.toHaveBeenCalled();
+    expect(second).not.toHaveBeenCalled();
+  });
+
   it('flushes the latest answers when moving to the next question', () => {
     const setActivityCache = jest.fn();
     const readyToPersist = { current: true };
