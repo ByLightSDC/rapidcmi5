@@ -39,8 +39,17 @@ export function outsideLink(address: unknown, allowMail = true): string | null {
   return null;
 }
 
-/** The editor opens the final web link after it has prepared the lesson. */
-export function checkPlayerAddress(address: unknown) {
-  if (!outsideLink(address, false))
-    throw new Error('Enter an HTTP or HTTPS address for the player.');
+/**
+ * Returns the origin of a player that runs on this computer. The page chooses
+ * the address, so a course never goes to another computer.
+ */
+export function playerOrigin(address: unknown): string {
+  const link = outsideLink(address, false);
+  if (!link) throw new Error('Enter an HTTP or HTTPS address for the player.');
+  const { hostname, origin } = new URL(link);
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(hostname))
+    throw new Error(
+      'The desktop app sends a course only to a player on this computer. Enter an address that starts with http://localhost.',
+    );
+  return origin;
 }

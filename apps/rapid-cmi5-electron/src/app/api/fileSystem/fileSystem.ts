@@ -59,6 +59,7 @@ import path, { join } from 'path';
 import git from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
 import { getAssetPath } from '../cmi5Builder/build';
+import { readSavedPlayerConfig, savePlayerConfig } from '../playerConfig';
 import {
   assertNotProjectsFolder,
   assertChangeable,
@@ -389,23 +390,19 @@ export class ElectronFsHandler {
   }
 
   async readPlayerConfig(): Promise<Record<string, any>> {
-    const distPath = getAssetPath('cc-cmi5-player-dist');
-
-    const configPath = path.join(distPath, 'cfg.json');
-    const data = await fsp.readFile(configPath);
-    const dataArray = new Uint8Array(data);
-    const text = new TextDecoder().decode(dataArray);
+    const installed = getAssetPath('cc-cmi5-player-dist', 'cfg.json');
+    const text =
+      (await readSavedPlayerConfig()) ??
+      new TextDecoder().decode(await fsp.readFile(installed));
     return JSON.parse(text);
   }
 
   async writePlayerConfig(config: Record<string, any>) {
-    const distPath = getAssetPath('cc-cmi5-player-dist');
-    const configPath = path.join(distPath, 'cfg.json');
     const obj = typeof config === 'string' ? JSON.parse(config) : config;
 
     const pretty = JSON.stringify(obj, null, 2) + '\n';
 
-    await fsp.writeFile(configPath, pretty, { encoding: 'utf8' });
+    await savePlayerConfig(pretty, this.onDiskLimit);
   }
 
   /** Where the folders of the app really are, which is looked up at each call because they can be moved. */
@@ -783,6 +780,22 @@ export class ElectronFsHandler {
     if (getContents) await readListedSlides(struct, unread);
     return struct;
   };
+
+  /**
+   * The full paths of a project and of a course in it, which the window names.
+   * Where the links of the course lead is checked before it is copied.
+   */
+  async resolveCourse(project: string, course: string) {
+    assertTexts(project, course);
+    const projectPath = await resolveProject(await this.getRoots(), project);
+    // A course in the project folder itself has the name ".".
+    if (
+      course !== '.' &&
+      course.split(/[\\/]/).some((part) => ['', '.', '..'].includes(part))
+    )
+      throw new ProjectPathError('This is not the path of a course folder.');
+    return { projectPath, coursePath: path.join(projectPath, course) };
+  }
 
   /** Reads the contents of a course after the export has checked its links. */
   async getExportTree(coursePath: string) {

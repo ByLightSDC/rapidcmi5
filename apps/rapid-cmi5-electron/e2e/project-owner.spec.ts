@@ -149,7 +149,7 @@ test('another window cannot use settings or requests, export or start programs',
       'userSettingsApi.getGitAccounts()',
       'userSettingsApi.listCerts()',
       `electronAPI.fetch({ url: '${service}/' })`,
-      `ipc.testInPlayer('{}', 'http://localhost:4201/index.html')`,
+      `ipc.testInPlayer('${projectId}', 'course', 'course/unit', 'http://localhost:4201/index.html')`,
       `ipc.cmi5Build('/localFileSystem/${projectId}', 'course', 'name')`,
       ...['claudeApi', 'codexApi', 'terminalApi'].flatMap((api) => [
         `${api}.start()`,

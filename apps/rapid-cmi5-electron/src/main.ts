@@ -3,7 +3,6 @@ import ElectronEvents from './app/events/electron.events';
 import UpdateEvents from './app/events/update.events';
 import { BrowserWindow, dialog, shell } from 'electron';
 import App from './app/app';
-import { checkPlayerAddress } from './app/editorLinks';
 import path, * as nodePath from 'path'; // Renamed to avoid conflicts
 import {
   ElectronFsHandler,
@@ -12,9 +11,9 @@ import {
 } from './app/api/fileSystem/fileSystem';
 
 import type { ProjectHolder } from './app/api/fileSystem/projectOwner';
-import { replaceFile } from './app/api/fileSystem/replace';
 import { app } from 'electron';
 import { cmi5Builder, savePackage } from './app/api/cmi5Builder/build';
+import { testInPlayer } from './app/api/testInPlayer';
 import fs from 'fs';
 import {
   bindGitAccount,
@@ -945,25 +944,26 @@ handleOwned('api:request', (_event, request: PageRequest) =>
   requestFromService(request),
 );
 
-/** Where the player reads the lesson, in the repository that a development app runs in. */
-const playerLesson = 'apps/cc-cmi5-player/src/test/au/config.json';
-
 // The editor opens the final launch link once the lesson is ready.
 handleOwned(
   'cmi5:testInPlayer',
-  async (_evt, auJson: string, playerUrl: string) => {
+  async (
+    _evt,
+    project: string,
+    course: string,
+    lesson: string,
+    playerUrl: string,
+  ) => {
     try {
       if (app.isPackaged)
         throw new Error(
           'Test in Player is not available in the installed app.',
         );
-      checkPlayerAddress(playerUrl);
-      await fs.promises.mkdir(nodePath.dirname(playerLesson), {
-        recursive: true,
-      });
-      await replaceFile(playerLesson, auJson, {
-        onDiskLimit: (limit) =>
-          console.warn(`The disk of the player does not support: ${limit}`),
+      await testInPlayer(getFsHandler(), builder, {
+        project,
+        course,
+        lesson,
+        playerUrl,
       });
       return { success: true };
     } catch (err: any) {

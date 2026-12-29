@@ -6,14 +6,18 @@ import { once } from 'events';
 import * as fs from 'fs';
 import { IncomingMessage, request } from 'http';
 import { tmpdir } from 'os';
-import { dirname, join, resolve } from 'path';
+import { join, resolve } from 'path';
+import { type PropsWithChildren, useContext } from 'react';
 import { Provider } from 'react-redux';
 import { text } from 'stream/consumers';
 import { testInPlayerModalId } from '../../../../../state/dialogs/constants';
 import courseBuilder, {
   updateCourseData,
 } from '../../../../../state/store/courseBuilderReducer';
-import repoManager from '../../../../../state/store/repoManagerReducer';
+import repoManager, {
+  setCurrentRepo,
+} from '../../../../../state/store/repoManagerReducer';
+import { GitContext } from '../../../../../state/session/GitContext';
 import { TestInPlayerDialog } from './TestInPlayerDialog';
 
 const repository = resolve(__dirname, '../../../../../../../../..');
@@ -83,6 +87,18 @@ afterAll(async () => {
   }
 });
 
+/** Opens a course, which the editor otherwise does with its storage. */
+function OpenCourse({ children }: PropsWithChildren) {
+  const git = useContext(GitContext);
+  return (
+    <GitContext.Provider
+      value={{ ...git, currentCourse: { basePath: 'group/course' } }}
+    >
+      {children}
+    </GitContext.Provider>
+  );
+}
+
 describe('Test in player on desktop', () => {
   const { ipc, open } = window;
 
@@ -91,22 +107,24 @@ describe('Test in player on desktop', () => {
     window.open = open;
   });
 
-  it('puts the current lesson where the player reads it', async () => {
-    const lesson = { auName: 'Current lesson', dirPath: 'c/now', slides: [] };
+  it('names the current lesson, and loads it into the player that it opens', async () => {
+    const lesson = { auName: 'Current lesson', dirPath: '', slides: [] };
     const earlier = { auName: 'Earlier lesson' };
     await ask('/test-config', JSON.stringify(earlier));
 
     const launches: unknown[][] = [];
-    window.open = () => null;
+    const opened: unknown[] = [];
+    window.open = (address) => {
+      opened.push(address);
+      return null;
+    };
     window.ipc = {
       cmi5Build: () => Promise.reject(new Error('This spec builds nothing.')),
-      // The desktop app puts the lesson here in the folder it runs in. It gets
-      // the lesson and the address from the dialog, and never a path.
+      // The desktop app reads the course from the disk and sends it to the
+      // player. Only the lesson is sent here.
       testInPlayer: async (...sent) => {
         launches.push(sent);
-        const file = join(checkout, player, 'src/test/au/config.json');
-        fs.mkdirSync(dirname(file), { recursive: true });
-        fs.writeFileSync(file, sent[0]);
+        await ask('/test-config', JSON.stringify(lesson));
         return { success: true };
       },
     };
@@ -122,12 +140,15 @@ describe('Test in player on desktop', () => {
         blocks: [{ blockName: 'Block', aus: [lesson] }],
       }),
     );
+    store.dispatch(setCurrentRepo('atlas'));
     store.dispatch(
       setModal({ type: testInPlayerModalId, id: null, name: null }),
     );
     render(
       <Provider store={store}>
-        <TestInPlayerDialog />
+        <OpenCourse>
+          <TestInPlayerDialog />
+        </OpenCourse>
       </Provider>,
     );
     // The player reads the config.json beside its page.
@@ -136,9 +157,10 @@ describe('Test in player on desktop', () => {
     expect(JSON.parse(await ask(config))).toEqual(earlier);
 
     fireEvent.click(screen.getByRole('button', { name: 'Launch' }));
-    await waitFor(() =>
-      expect(launches).toEqual([[expect.any(String), page.value]]),
-    );
+    await waitFor(() => expect(opened).toEqual([page.value]));
+    expect(launches).toEqual([
+      ['atlas', 'group/course', 'block/current-lesson', page.value],
+    ]);
     expect(JSON.parse(await ask(config))).toEqual(lesson);
   });
 });

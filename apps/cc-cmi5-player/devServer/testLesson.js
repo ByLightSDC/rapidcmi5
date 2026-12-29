@@ -150,9 +150,9 @@ const staysInside = (name) =>
   !/^[a-z]:|\\|\0/i.test(name) &&
   name.split('/').every((part) => !['', '.', '..'].includes(part));
 
-/** Returns a folder parameter of the request after checking it. */
-function folderParam(req, name) {
-  const folder = req.query[name];
+/** Returns a folder parameter of the query after checking it. */
+function folderParam(query, name) {
+  const folder = query[name];
   if (!staysInside(folder)) {
     throw refusal(400, `${name} has to be the path of a folder in the zip.`);
   }
@@ -268,7 +268,7 @@ function replaceParts(root, parts, files) {
 }
 
 /** Takes the JSON of a lesson that has no files of its own. */
-function loadConfig(root, _req, body) {
+function loadConfig(root, _query, body) {
   try {
     JSON.parse(body.toString('utf-8'));
   } catch (error) {
@@ -288,12 +288,13 @@ function loadConfig(root, _req, body) {
  * lessonDirPath is the folder of the lesson in the zip, for example
  * compiled_course/blocks/sandbox/intro. courseDirPath is optional and is the
  * folder of the course, for example compiled_course/blocks/sandbox. With it, the
- * RC5.yaml and the Assets of the course are loaded too.
+ * RC5.yaml and the Assets of the course are loaded too. A script can call this
+ * without the server.
  */
-function loadLessonZip(root, req, body) {
-  const lessonDir = folderParam(req, 'lessonDirPath');
-  const courseDir = req.query['courseDirPath']
-    ? folderParam(req, 'courseDirPath')
+function loadLessonZip(root, query, body) {
+  const lessonDir = folderParam(query, 'lessonDirPath');
+  const courseDir = query['courseDirPath']
+    ? folderParam(query, 'courseDirPath')
     : undefined;
 
   let zip;
@@ -343,7 +344,7 @@ function createRouter({
   const answer = (load) => async (req, res) => {
     try {
       const body = await readBody(req, maxBodyBytes);
-      res.json({ success: true, ...load(root, req, body) });
+      res.json({ success: true, ...load(root, req.query, body) });
     } catch (error) {
       res
         .status(error.status ?? 500)
@@ -391,4 +392,4 @@ function addTestLesson(middlewares, options) {
   ];
 }
 
-module.exports = { addTestLesson };
+module.exports = { addTestLesson, loadLessonZip };

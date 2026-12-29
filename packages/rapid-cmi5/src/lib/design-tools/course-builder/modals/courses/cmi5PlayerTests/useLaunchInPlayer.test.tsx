@@ -89,6 +89,7 @@ it.each([
       await act(() =>
         result.current.launch({
           currentLesson: lesson,
+          blockName: 'Block',
           hasIpc: false,
           playerUrl: 'http://localhost/',
           rebuildPlayerZip: false,
@@ -191,6 +192,7 @@ describe('a course without a usual id', () => {
     await act(() =>
       result.current.launch({
         currentLesson: lesson,
+        blockName: 'Block',
         hasIpc: false,
         playerUrl: 'http://localhost/',
         rebuildPlayerZip: false,
@@ -247,4 +249,122 @@ describe('a course without a usual id', () => {
     const sent = YAML.parse(await read('compiled_course/blocks/c/RC5.yaml'));
     expect(sent.courseId).toBe(courseId);
   });
+});
+
+describe('on the desktop', () => {
+  const { ipc } = window;
+  const lesson: CourseAU = { auName: 'My unit', dirPath: '', slides: [] };
+  const onSuccess = jest.fn();
+  const testInPlayer = jest.fn();
+  let open: jest.SpyInstance;
+
+  beforeEach(() => {
+    onSuccess.mockClear();
+    testInPlayer.mockReset().mockResolvedValue({ success: true });
+    window.ipc = { cmi5Build: jest.fn(), testInPlayer };
+    open = jest.spyOn(window, 'open').mockReturnValue(null);
+  });
+  afterEach(() => {
+    window.ipc = ipc;
+    open.mockRestore();
+  });
+
+  const launch = async (
+    more: Partial<
+      Parameters<ReturnType<typeof useLaunchInPlayer>['launch']>[0]
+    >,
+  ) => {
+    const { result } = renderHook(() => useLaunchInPlayer());
+    await act(() =>
+      result.current.launch({
+        currentLesson: lesson,
+        blockName: 'First block',
+        hasIpc: true,
+        playerUrl: 'http://localhost:4201/index.html',
+        rebuildPlayerZip: false,
+        repoAccessObject: {
+          repoName: 'atlas',
+          fileSystemType: fsType.localFileSystem,
+        },
+        currentCourse: { basePath: 'group/tides' },
+        useRealLaunchLink: false,
+        lmsApiBase: '',
+        lmsCourseId: '',
+        lmsToken: '',
+        resolvedActorName: '',
+        actorHomePage: '',
+        returnUrl: '',
+        currentAuIndex: 0,
+        selectedScenario: null,
+        onSuccess,
+        ...more,
+      }),
+    );
+    return result.current.error;
+  };
+
+  it.each([
+    ['tides/unit', 'tides/unit'],
+    ['', 'first-block/my-unit'],
+  ])(
+    'names the saved lesson with the folder "%s" and opens the player once',
+    async (dirPath, folder) => {
+      expect(
+        await launch({ currentLesson: { ...lesson, dirPath } }),
+      ).toBeNull();
+      expect(testInPlayer.mock.calls).toEqual([
+        ['atlas', 'group/tides', folder, 'http://localhost:4201/index.html'],
+      ]);
+      expect(open.mock.calls).toEqual([
+        ['http://localhost:4201/index.html', '_blank'],
+      ]);
+      expect(onSuccess).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('opens only the link of the learning system, after the lesson is loaded', async () => {
+    const { fetch } = window;
+    const order: string[] = [];
+    testInPlayer.mockImplementation(async () => {
+      order.push('loaded');
+      return { success: true };
+    });
+    window.fetch = jest.fn(async () => {
+      order.push('link');
+      return {
+        ok: true,
+        json: async () => ({ url: 'https://example.com/index.html?a=1' }),
+      } as Response;
+    });
+    const error = await launch({
+      useRealLaunchLink: true,
+      lmsApiBase: 'https://example.com',
+      lmsCourseId: '1',
+      lmsToken: 'made-up',
+      resolvedActorName: 'Learner',
+    });
+    window.fetch = fetch;
+    expect(error).toBeNull();
+    expect(order).toEqual(['loaded', 'link']);
+    expect(open.mock.calls).toEqual([
+      ['http://localhost:4201/index.html?a=1', '_blank'],
+    ]);
+  });
+
+  it('shows why the lesson was not loaded, and opens nothing', async () => {
+    const error = 'The player cannot be reached.';
+    testInPlayer.mockResolvedValue({ success: false, error });
+    expect(await launch({})).toBe(error);
+    expect(open).not.toHaveBeenCalled();
+    expect(onSuccess).not.toHaveBeenCalled();
+  });
+
+  it.each([{ repoAccessObject: null }, { currentCourse: null }])(
+    'asks for an open course with %j',
+    async (missing) => {
+      expect(await launch(missing)).toBe('Open a course of a project first.');
+      expect(testInPlayer).not.toHaveBeenCalled();
+      expect(open).not.toHaveBeenCalled();
+    },
+  );
 });

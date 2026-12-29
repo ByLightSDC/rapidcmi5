@@ -1,5 +1,9 @@
 import { useState } from 'react';
-import { CourseAU, ScenarioApi } from '@rapid-cmi5/cmi5-build-common';
+import {
+  CourseAU,
+  getLessonFolder,
+  ScenarioApi,
+} from '@rapid-cmi5/cmi5-build-common';
 import { debugLogError, useRangeApi } from '@rapid-cmi5/ui';
 import {
   fetchLaunchUrl,
@@ -8,7 +12,7 @@ import {
 } from './cmi5LaunchLinks';
 import { randomUuid } from '../../../../../shared/randomUuid';
 import {
-  writeConfigViaIpc,
+  loadLessonViaIpc,
   writeConfigViaHttp,
   loadLessonViaZip,
 } from './writeConfig';
@@ -23,6 +27,8 @@ export const DEFAULT_RETURN_URL = 'https://lms.example.com/return';
 
 export interface LaunchInPlayerOptions {
   currentLesson: CourseAU | undefined;
+  /** The block of the lesson, which names the folder of a lesson without one. */
+  blockName: string;
   hasIpc: boolean;
   playerUrl: string;
   rebuildPlayerZip: boolean;
@@ -58,6 +64,7 @@ export function useLaunchInPlayer() {
   const launch = async (opts: LaunchInPlayerOptions) => {
     const {
       currentLesson,
+      blockName,
       hasIpc,
       playerUrl,
       rebuildPlayerZip,
@@ -89,8 +96,16 @@ export function useLaunchInPlayer() {
       const fsInstance = getFsInstance();
 
       if (hasIpc) {
-        const auJson = JSON.stringify(currentLesson, null, 2);
-        await writeConfigViaIpc(auJson, playerUrl);
+        if (!repoAccessObject || !currentCourse?.basePath) {
+          throw new Error('Open a course of a project first.');
+        }
+        setStatusMsg('Loading the course into the player…');
+        await loadLessonViaIpc(
+          repoAccessObject.repoName,
+          currentCourse.basePath,
+          getLessonFolder(blockName, currentLesson),
+          playerUrl,
+        );
       } else if (repoAccessObject && currentCourse?.basePath) {
         const { folder } = await fsInstance.readCourseForPackage(
           repoAccessObject,

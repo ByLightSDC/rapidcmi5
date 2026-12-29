@@ -8,6 +8,11 @@ interface ExportFolders {
   course: string;
   /** The folder that every export writes to. It can be missing. */
   output: string;
+  /**
+   * What the copy is for. An export can take files from the whole project, and
+   * a test in the player only files of the course.
+   */
+  use?: 'export' | 'test';
 }
 
 /** Whether an entry is a folder or lies in it, compared by whole path parts. */
@@ -30,13 +35,15 @@ async function placeOf(link: string): Promise<string | null> {
 /**
  * Refuses a course with a link that an export cannot copy as what it points to:
  * one that leads out of the project, to nothing, into the output, or back to a
- * folder around it. Folders behind links are looked through as well. A message
+ * folder around it. A test in the player also refuses one that leads out of the
+ * course. Folders behind links are looked through as well. A message
  * names the link as the author sees it in the project.
  */
 export async function assertLinksCanBeCopied({
   project,
   course,
   output,
+  use = 'export',
 }: ExportFolders): Promise<void> {
   const { realpath, readdir } = fs.promises;
   const projectPlace = await realpath(project);
@@ -50,7 +57,7 @@ export async function assertLinksCanBeCopied({
   const refuse = (entry: string, reason: string) => {
     const name = path.relative(project, entry).split(path.sep).join('/');
     return new Error(
-      `The link "${name}" ${reason}, so the course cannot be exported. ` +
+      `The link "${name}" ${reason}, so the course cannot be ${use === 'test' ? 'tested in the player' : 'exported'}. ` +
         'Replace the link with the files themselves, or remove it.',
     );
   };
@@ -62,6 +69,8 @@ export async function assertLinksCanBeCopied({
       throw refuse(folder, 'leads to the folder that exports are written to');
     if (!contains(projectPlace, place))
       throw refuse(folder, 'leads out of the project');
+    if (use === 'test' && !contains(around[0] ?? place, place))
+      throw refuse(folder, 'leads out of the course folder');
     if (around.some((folderAround) => contains(place, folderAround)))
       throw refuse(folder, 'leads back to a folder that it is in');
 

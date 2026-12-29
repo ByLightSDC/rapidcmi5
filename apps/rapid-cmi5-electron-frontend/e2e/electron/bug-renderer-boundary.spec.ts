@@ -3,9 +3,9 @@ import {
   test as base,
   type ElectronApplication,
 } from '@playwright/test';
-import { mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   createRepo,
@@ -16,18 +16,11 @@ import {
 
 const test = base.extend<{ app: ElectronApplication }>({
   app: async ({ playwright }, runTest, info) => {
-    // The app writes the lesson for the player into the folder it runs in, so
-    // it runs beside its profile and the lesson of a developer stays.
-    const cwd = info.outputPath('checkout');
-    mkdirSync(cwd, { recursive: true });
     const app = await playwright._electron.launch({
       args: [
-        ...electronTestArgs().map((arg) =>
-          arg.startsWith('./') ? resolve(arg) : arg,
-        ),
+        ...electronTestArgs(),
         `--user-data-dir=${info.outputPath('profile')}`,
       ],
-      cwd,
       env: electronTestEnv(),
     });
     await runTest(app);
@@ -154,48 +147,6 @@ function callFromPage(app: ElectronApplication, call: string) {
     call,
   );
 }
-
-function preparePlayer(app: ElectronApplication, address: string, other = '') {
-  const sent = ['{"auName":"Now"}', address, other];
-  return callFromPage(
-    app,
-    `ipc.testInPlayer(${sent.map((value) => JSON.stringify(value)).join()})`,
-  );
-}
-
-/** Where the player reads the lesson, below the folder the app runs in. */
-const playerLesson = () =>
-  join(
-    test.info().outputPath('checkout'),
-    'apps/cc-cmi5-player/src/test/au/config.json',
-  );
-
-test('the player opens once when the final link is ready', async ({ app }) => {
-  const { page, opened } = await captureLinks(app);
-  const player = 'http://localhost:4201/index.html';
-  expect(await preparePlayer(app, player)).toMatchObject({
-    success: true,
-  });
-  expect(await opened.jsonValue()).toEqual([]);
-  await page.evaluate((address) => {
-    window.open(address, '_blank');
-  }, player);
-  expect(await opened.jsonValue()).toEqual([player]);
-});
-
-test('the lesson for the player leaves every other file as it is', async ({
-  app,
-}) => {
-  await captureLinks(app);
-  const other = test.info().outputPath('notes.json');
-  writeFileSync(other, 'mine');
-
-  const player = 'http://localhost:4201/index.html';
-  expect(await preparePlayer(app, player, other)).toEqual({ success: true });
-
-  expect(readFileSync(other, 'utf8')).toBe('mine');
-  expect(readFileSync(playerLesson(), 'utf8')).toBe('{"auName":"Now"}');
-});
 
 interface ServedFile {
   type: string;
@@ -448,10 +399,15 @@ test('a slide shows its pictures, media, frames and diagram', async ({
 
 test('a player address must be a web link', async ({ app }) => {
   const { opened } = await captureLinks(app);
-  const result = await preparePlayer(app, 'about:blank');
+  const result = await callFromPage(
+    app,
+    `ipc.testInPlayer('atlas', 'tides', 'tides/unit', 'about:blank')`,
+  );
   expect(await opened.jsonValue()).toEqual([]);
-  expect(result).toMatchObject({ success: false });
-  expect(existsSync(playerLesson())).toBe(false);
+  expect(result).toEqual({
+    success: false,
+    error: 'Enter an HTTP or HTTPS address for the player.',
+  });
 });
 
 test('the editor reloads on its start page and after a route change', async ({

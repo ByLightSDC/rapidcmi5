@@ -3,10 +3,12 @@ import archiver from 'archiver';
 import { app } from 'electron';
 
 import {
+  CourseData,
   FolderStruct,
   FsOperations,
   generateCmi5Xml,
   generateCourseDist,
+  getLessonFolder,
   readCourseForExport,
 } from '@rapid-cmi5/cmi5-build-common';
 import { join as joinPosix, relative as relativePosix } from 'path/posix';
@@ -15,6 +17,7 @@ import { pipeline } from 'stream/promises';
 import { codeOf, ifThere } from '../fileSystem/onDisk';
 import { replaceWithCopy } from '../fileSystem/replace';
 import { isTemporaryFile } from '../fileSystem/temporaryFiles';
+import { readSavedPlayerConfig } from '../playerConfig';
 import { assertLinksCanBeCopied } from './courseLinks';
 
 export function getAssetPath(...segments: string[]) {
@@ -120,6 +123,33 @@ export async function savePackage(packagePath: string, chosenPath: string) {
   }
 }
 
+/** The folder that packages are built in. */
+const getBuildRoot = () => path.join(app.getPath('temp'), 'rapid-cmi5-builds');
+
+/** Copies the installed player, with the preferences that the author saved. */
+async function copyPlayer(buildPath: string, includeEditor: boolean) {
+  const distPath = getAssetPath('cc-cmi5-player-dist');
+  const saved = await readSavedPlayerConfig();
+  // The installed preferences can be read-only, and a copy of them would be too.
+  const leftOut = [
+    ...(includeEditor ? [] : [path.join(distPath, 'assets', 'vs')]),
+    ...(saved === null ? [] : [path.join(distPath, 'cfg.json')]),
+  ];
+  await fs.promises.cp(distPath, buildPath, {
+    recursive: true,
+    filter: (file) => !leftOut.includes(file),
+  });
+  if (saved !== null)
+    await fs.promises.writeFile(path.join(buildPath, 'cfg.json'), saved);
+}
+
+/** Every lesson gets a copy of these files, and a player that is running has its own. */
+async function writeEmptyPlayer(buildPath: string) {
+  await fs.promises.mkdir(buildPath, { recursive: true });
+  for (const name of ['index.html', 'cfg.json', 'favicon.ico'])
+    await fs.promises.writeFile(path.join(buildPath, name), '');
+}
+
 export class cmi5Builder {
   public async buildZip(
     coursePath: string,
@@ -128,11 +158,10 @@ export class cmi5Builder {
     courseFolder: string,
     projectPath: string,
   ) {
-    const buildRoot = path.join(app.getPath('temp'), 'rapid-cmi5-builds');
     await assertLinksCanBeCopied({
       project: projectPath,
       course: coursePath,
-      output: buildRoot,
+      output: getBuildRoot(),
     });
 
     const warnings: string[] = [];
@@ -141,7 +170,70 @@ export class cmi5Builder {
       courseFolder,
       (message) => warnings.push(message),
     );
+    const tempPath = await this.packCourse(
+      { coursePath, projectName, courseData, folder },
+      (buildPath) => copyPlayer(buildPath, includeEditor),
+    );
+    return { tempPath, courseData, warnings };
+  }
 
+  /**
+   * Packs a course for a player that is running, which takes one lesson of it.
+   * The two folders in the result are the ones that the player is told.
+   */
+  public async buildTestZip(
+    coursePath: string,
+    readFiles: () => Promise<FolderStruct[]>,
+    projectName: string,
+    courseFolder: string,
+    projectPath: string,
+    lessonFolder: string,
+  ) {
+    await assertLinksCanBeCopied({
+      project: projectPath,
+      course: coursePath,
+      output: getBuildRoot(),
+      use: 'test',
+    });
+
+    const { courseData, folder } = readCourseForExport(
+      await readFiles(),
+      courseFolder,
+    );
+    const lessons = courseData.blocks.flatMap(({ blockName, aus }) =>
+      aus.map((au) => getLessonFolder(blockName, au)),
+    );
+    if (!lessons.includes(lessonFolder))
+      throw new Error(
+        'The saved course does not have this lesson. Save the course and try again.',
+      );
+    const tempPath = await this.packCourse(
+      { coursePath, projectName, courseData, folder },
+      writeEmptyPlayer,
+    );
+    const blocks = 'compiled_course/blocks';
+    return {
+      tempPath,
+      lessonDirPath: joinPosix(blocks, lessonFolder),
+      courseDirPath: joinPosix(blocks, folder),
+    };
+  }
+
+  private async packCourse(
+    {
+      coursePath,
+      projectName,
+      courseData,
+      folder,
+    }: {
+      coursePath: string;
+      projectName: string;
+      courseData: CourseData;
+      folder: string;
+    },
+    addPlayer: (buildPath: string) => Promise<void>,
+  ): Promise<string> {
+    const buildRoot = getBuildRoot();
     const safeProjectName = path.basename(projectName);
     const buildPath = path.join(
       buildRoot,
@@ -158,13 +250,7 @@ export class cmi5Builder {
     // We always want to cleanup the folders, on any kind of failure
 
     try {
-      const distPath = getAssetPath('cc-cmi5-player-dist');
-
-      await fs.promises.cp(distPath, buildPath, {
-        recursive: true,
-        filter: (file) =>
-          includeEditor || file !== path.join(distPath, 'assets', 'vs'),
-      });
+      await addPlayer(buildPath);
 
       await generateCourseDist(
         coursePath,
@@ -186,7 +272,7 @@ export class cmi5Builder {
           recursive: true,
         });
         await packFolder(buildPath, outPath);
-        return { tempPath: outPath, courseData, warnings };
+        return outPath;
       } catch (err: any) {
         console.error('Failed to return archive', err);
         throw err;

@@ -1,9 +1,5 @@
 import { editorAddress } from './editorPage';
-import {
-  checkPlayerAddress,
-  isEditorNavigation,
-  outsideLink,
-} from './editorLinks';
+import { isEditorNavigation, outsideLink, playerOrigin } from './editorLinks';
 
 describe('outside links', () => {
   test('keeps the path, port, query and fragment of a web link', () => {
@@ -15,24 +11,46 @@ describe('outside links', () => {
   test('keeps the recipient and subject of a mail link', () => {
     const mail = 'mailto:author@example.com?subject=Lesson%201';
     expect(outsideLink(mail)).toBe(mail);
-    expect(() => checkPlayerAddress(mail)).toThrow('HTTP or HTTPS');
+    expect(() => playerOrigin(mail)).toThrow('HTTP or HTTPS');
   });
 
   test('lets the author choose a recipient in the mail program', () => {
     const mail = 'mailto:?subject=Lesson';
     expect(outsideLink(mail)).toBe(mail);
-    expect(() => checkPlayerAddress(mail)).toThrow('HTTP or HTTPS');
+    expect(() => playerOrigin(mail)).toThrow('HTTP or HTTPS');
   });
 
   for (const url of [
     'http://localhost:4201/index.html',
     'https://example.com/',
   ]) {
-    test(`accepts ${url} for a lesson and its player`, () => {
+    test(`accepts ${url} for a lesson`, () => {
       expect(outsideLink(url)).toBe(url);
-      expect(() => checkPlayerAddress(url)).not.toThrow();
     });
   }
+
+  for (const [url, origin] of [
+    ['http://localhost:4201/course/index.html?a=1', 'http://localhost:4201'],
+    ['HTTPS://LOCALHOST/', 'https://localhost'],
+    ['http://127.0.0.1:4201/', 'http://127.0.0.1:4201'],
+    ['http://[::1]:4201/', 'http://[::1]:4201'],
+  ])
+    test(`finds the player of this computer at ${url}`, () => {
+      expect(playerOrigin(url)).toBe(origin);
+    });
+
+  for (const url of [
+    'https://example.com/',
+    'http://localhost.example.com/',
+    'http://127.0.0.1.example.com/',
+    'http://192.0.2.1:4201/',
+    'http://0.0.0.0:4201/',
+  ])
+    test(`refuses ${url} for a player`, () => {
+      expect(() => playerOrigin(url)).toThrow(
+        'only to a player on this computer',
+      );
+    });
 
   for (const value of [
     undefined,
@@ -58,7 +76,7 @@ describe('outside links', () => {
   ]) {
     test(`leaves ${JSON.stringify(value)} unopened`, () => {
       expect(outsideLink(value)).toBeNull();
-      expect(() => checkPlayerAddress(value)).toThrow('HTTP or HTTPS');
+      expect(() => playerOrigin(value)).toThrow('HTTP or HTTPS');
     });
   }
 });
