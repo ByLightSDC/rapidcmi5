@@ -1,5 +1,8 @@
 <p align="center">
-    <img src="./documents/RapidCMI5.png" alt="RapidCMI5 Logo" >
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/brand/identity/wordmark-dark.svg">
+    <img src="./assets/brand/identity/wordmark.svg" alt="RapidCMI5" width="380">
+  </picture>
 </p>
 <p align="center">
   <img src="https://img.shields.io/badge/status-active-brightgreen" alt="Status: Active">
