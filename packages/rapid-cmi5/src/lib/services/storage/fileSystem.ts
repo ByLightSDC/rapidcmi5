@@ -692,10 +692,8 @@ export class GitFS {
     const repoPath = getRepoPath(r);
 
     try {
-      const { courseData, folder } = await this.readCourseForPackage(
-        r,
-        coursePath,
-      );
+      const { courseData, folder, includeEditor } =
+        await this.readCourseForPackage(r, coursePath);
 
       const fsOps: FsOperations = {
         readFile: async (path: string, encoding?: string) => {
@@ -748,6 +746,15 @@ export class GitFS {
       await this.fs.promises.writeFile(cmi5Path, cmi5Xml.trim());
 
       const builtZip = await this.generateZip(buildFolder, '');
+
+      if (includeEditor) {
+        builtZip.forEach((name, entry) => {
+          if (!entry.dir && name.startsWith('assets/vs/'))
+            entry.options.compression = 'DEFLATE';
+        });
+      } else {
+        builtZip.remove('assets/vs/');
+      }
 
       return await builtZip.generateAsync({ type: 'blob' });
     } finally {

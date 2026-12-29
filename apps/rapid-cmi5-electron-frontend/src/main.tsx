@@ -1,6 +1,5 @@
 import * as ReactDOM from 'react-dom/client';
-import { TextEditorContext } from '@rapid-cmi5/ui';
-import { AppTextEditor } from './app/AppTextEditor';
+import { AppTextEditor, TextEditorContext } from '@rapid-cmi5/ui';
 import AppWrapper from './app/AppWrapper';
 import { fsApi, ipc } from '@rapid-cmi5/react-editor';
 

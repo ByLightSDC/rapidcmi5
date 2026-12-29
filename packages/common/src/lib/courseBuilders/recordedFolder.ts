@@ -4,7 +4,25 @@ import {
   FolderStruct,
   generateCourseJson,
 } from './courseCreator';
-import { RC5_FILENAME } from './courseParser';
+import { visit } from 'unist-util-visit';
+import { parseSlideMarkdown, RC5_FILENAME } from './courseParser';
+
+export function needsTextEditor(course: CourseData) {
+  return course.blocks.some((block) =>
+    block.aus.some((au) =>
+      au.slides.some(({ content }) => {
+        // Keep the editor when the slide cannot be read.
+        const root = typeof content === 'string' && parseSlideMarkdown(content);
+        if (!root) return true;
+        let found = false;
+        visit(root, 'containerDirective', (node) => {
+          if (node.name === 'codeRunner') found = true;
+        });
+        return found;
+      }),
+    ),
+  );
+}
 
 /**
  * Finds the course folder that a slide path of RC5.yaml starts with. The folder
@@ -210,7 +228,7 @@ export function readCourseForExport(
   folderStructure: FolderStruct[],
   nameOnDisk: string,
   reportMissingSlide: (message: string) => void = console.warn,
-): { courseData: CourseData; folder: string } {
+) {
   const messages: string[] = [];
   const courseData = generateCourseJson(
     courseFiles(folderStructure),
@@ -239,7 +257,11 @@ export function readCourseForExport(
       );
       if (copy && missing.length === slides.length - paths.length) {
         missing.forEach((message) => reportMissingSlide(message));
-        return { courseData: copy, folder };
+        return {
+          courseData: copy,
+          folder,
+          includeEditor: missing.length > 0 || needsTextEditor(copy),
+        };
       }
     }
     if (!slides.some(({ content }) => content != null && content !== '')) {
@@ -250,5 +272,9 @@ export function readCourseForExport(
     }
   }
   messages.forEach((message) => reportMissingSlide(message));
-  return { courseData, folder: nameOnDisk };
+  return {
+    courseData,
+    folder: nameOnDisk,
+    includeEditor: messages.length > 0 || needsTextEditor(courseData),
+  };
 }

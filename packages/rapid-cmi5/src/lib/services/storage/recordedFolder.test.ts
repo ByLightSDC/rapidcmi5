@@ -7,6 +7,12 @@ import YAML from 'yaml';
 
 import { GitFS } from './fileSystem';
 import { fsType } from './repository';
+import { loadEditor } from '../../bugCases/editorBundle.spec.helper';
+
+// The editor test preset replaces the Markdown parser, so load the exporter with its parser.
+const bundled = loadEditor<{ GitFS: typeof GitFS }>(
+  "export { GitFS } from '../services/storage/fileSystem';",
+);
 
 const repo = { repoName: 'atlas', fileSystemType: fsType.inBrowser };
 const buildFolder = '/gitfs/export';
@@ -32,10 +38,11 @@ const mediaFiles = readdirSync(MEDIA_COURSE, {
 function createProject(
   folder: string,
   change: (course: CourseData) => void = () => undefined,
+  FileSystem = GitFS,
 ) {
   const volume = new Volume();
   const files = createFsFromVolume(volume);
-  const fs = new GitFS();
+  const fs = new FileSystem();
   fs.fs = files;
   volume.fromJSON(player, buildFolder);
   for (const file of mediaFiles) {
@@ -81,6 +88,47 @@ const noSlideFile =
   'Check the slide paths in RC5.yaml.';
 
 const text = (hex: string) => Buffer.from(hex, 'hex').toString('utf8');
+
+const runner = ':::codeRunner\n```json\n{}\n```\n:::';
+const loader = 'assets/vs/loader.js';
+
+describe('the text editor in an exported course', () => {
+  it.each([
+    ['a plain slide', '# Welcome', false],
+    ['an example', '````md\n' + runner + '\n````', false],
+    ['a code runner', runner, true],
+    ['a tab', `:::::tabs\n::::tabContent\n${runner}\n::::\n:::::`, true],
+    ['a grid', `:::::gridContainer\n::::grid\n${runner}\n::::\n:::::`, true],
+    [
+      'an accordion',
+      `:::::accordion\n::::accordionContent\n${runner}\n::::\n:::::`,
+      true,
+    ],
+    ['an unreadable slide', '<div>', true],
+    ['a missing slide', undefined, true],
+  ] as const)(
+    'packages the expected files for %s',
+    async (_, slide, include) => {
+      const course = createProject(
+        'media',
+        slide === undefined ? missFrom(11) : undefined,
+        bundled.GitFS,
+      );
+      course.files.mkdirSync(buildFolder + '/assets/vs', { recursive: true });
+      course.files.writeFileSync(buildFolder + '/' + loader, 'editor');
+      if (slide !== undefined)
+        course.files.writeFileSync(
+          '/inBrowser/atlas/media/media/slide-12.md',
+          slide,
+        );
+      const files = await exportFiles(course, 'media');
+      expect(files[loader]).toBe(
+        include ? Buffer.from('editor').toString('hex') : undefined,
+      );
+      expect(text(files['index.html'])).toBe(player['index.html']);
+    },
+  );
+});
 
 describe('the browser export and the course folder recorded in RC5.yaml', () => {
   it.each(['project', 'course'])(

@@ -136,7 +136,7 @@ export class cmi5Builder {
     });
 
     const warnings: string[] = [];
-    const { courseData, folder } = readCourseForExport(
+    const { courseData, folder, includeEditor } = readCourseForExport(
       await readFiles(),
       courseFolder,
       (message) => warnings.push(message),
@@ -160,7 +160,11 @@ export class cmi5Builder {
     try {
       const distPath = getAssetPath('cc-cmi5-player-dist');
 
-      await fs.promises.cp(distPath, buildPath, { recursive: true });
+      await fs.promises.cp(distPath, buildPath, {
+        recursive: true,
+        filter: (file) =>
+          includeEditor || file !== path.join(distPath, 'assets', 'vs'),
+      });
 
       await generateCourseDist(
         coursePath,

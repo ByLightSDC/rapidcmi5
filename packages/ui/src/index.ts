@@ -79,6 +79,7 @@ export * from './lib/forms/FormControlCheckboxField';
 export * from './lib/forms/FormControlTextField';
 export * from './lib/forms/FormControlCodeField';
 export * from './lib/forms/MonacoEditor';
+export * from './lib/forms/AppTextEditor';
 export * from './lib/forms/FormControlIntegerField';
 export * from './lib/forms/FormControlSelectField';
 export * from './lib/forms/FormControlUIContext';
