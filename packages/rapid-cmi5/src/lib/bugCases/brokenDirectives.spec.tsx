@@ -188,14 +188,7 @@ async function open(
     await editor.act(async () => ref.current?.setMarkdown(frame(block)));
     expect(container.textContent).not.toBe('Ready');
     if (action === 'remove') {
-      await click(screen.getByLabelText('Edit Steps Settings'));
-      const options = screen.getAllByLabelText('tab options');
-      await click(options[0]);
-      await click(screen.getByText('Remove Tab'));
-      expect(screen.queryAllByLabelText('tab options')).toHaveLength(
-        options.length - 1,
-      );
-      await click(screen.getByText('Apply'));
+      await click(screen.getByLabelText('Remove step'));
     }
     const editable = '[contenteditable=true]';
     if (typeof action === 'object' && ref.current) {
@@ -274,7 +267,8 @@ async function open(
       saved: ref.current?.getMarkdown(),
       title: container.querySelector('h2')?.textContent,
       canAddQuestion: !!container.querySelector('button[name="add-question"]'),
-      settings: !!container.querySelector('[aria-label="Edit Steps Settings"]'),
+      canRename: !!container.querySelector('[aria-label="Rename step"]'),
+      canRemove: !!container.querySelector('[aria-label="Remove step"]'),
     };
   } finally {
     await editor.act(async () => root.unmount());
@@ -504,24 +498,12 @@ const two = steps.replace(
 it('leaves the remaining step editable', async () => {
   const slide = await open(two, 'remove');
   expect(slide.title).toBe('Return');
-  expect(slide.settings).toBe(true);
+  expect(slide.canRename).toBe(true);
+  // Without any step the whole slide would leave the editor.
+  expect(slide.canRemove).toBe(false);
   expect(slide.text).toMatch(neighbours);
   expect(slide.saved).toContain('Return');
   expect(slide.saved).not.toContain('Visit');
-});
-describe('removing the last step', () => {
-  let slide: Slide;
-  beforeEach(async () => {
-    slide = await open(steps, 'remove', missingStep);
-  });
-  // Applying the removal takes the whole slide out of the editor.
-  it.failing('leaves the surrounding text editable', () => {
-    expect(slide.text).toMatch(neighbours);
-  });
-  // The author loses the route to add a replacement step.
-  it.failing('keeps settings or offers repair in Markdown', () => {
-    expect(slide.settings || repairHelp.test(slide.blockText)).toBe(true);
-  });
 });
 
 it('allows adding questions to a quiz missing its question list', async () => {

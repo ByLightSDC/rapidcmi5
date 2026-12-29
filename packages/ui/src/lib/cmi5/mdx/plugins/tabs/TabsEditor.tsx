@@ -4,7 +4,6 @@ import {
   syntaxExtensions$,
   useCellValues,
 } from '@mdxeditor/editor';
-import type { BlockContent, DefinitionContent } from 'mdast';
 import { ContainerDirective } from 'mdast-util-directive';
 import {
   CSSProperties,
@@ -53,12 +52,9 @@ import { useBackgroundColors } from '../../../../hooks/useBackgroundColors';
 import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 import { SectionBar } from '../shared/SectionBar';
 import { useButtonKeys } from '../shared/useButtonKeys';
-import { useOpenSection } from '../shared/useSections';
+import { isSection, Sections, useOpenSection } from '../shared/useSections';
 
-/** Tells a tab from other content that the source of a slide can put between tabs. */
-const isTab = (item: BlockContent | DefinitionContent) =>
-  (item.type === 'containerDirective' || item.type === 'leafDirective') &&
-  item.name === 'tabContent';
+const isTab = (item: Sections[number]) => isSection(item, 'tabContent');
 
 /**
  * Tabs Editor for tabs directive

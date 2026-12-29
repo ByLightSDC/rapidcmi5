@@ -14,9 +14,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { captureFields } from '../../../../forms/autoSave';
 import { convertMdastToMarkdown } from '../../util/conversion';
 
-type Block = Pick<DirectiveEditorProps, 'lexicalNode' | 'parentEditor'>;
+export type Block = Pick<DirectiveEditorProps, 'lexicalNode' | 'parentEditor'>;
 
 export type Sections = ContainerDirective['children'];
+
+/** Tells a section from other content that the source of a slide can put between sections. */
+export const isSection = (item: Sections[number], name: string) =>
+  (item.type === 'containerDirective' || item.type === 'leafDirective') &&
+  item.name === name;
 
 /** What gets the focus after a change. The name opens in its window. */
 export type SectionFocus = 'back' | 'forward' | 'rename' | 'name' | 'section';
@@ -24,14 +29,20 @@ export type SectionFocus = 'back' | 'forward' | 'rename' | 'name' | 'section';
 /** The stored block from before a removal, and the texts right after it. */
 interface Removal {
   block: ContainerDirective;
-  open: number;
+  /** The sections that were open then. */
+  open: number[];
+  /** The number of the section that was removed. */
+  removed: number;
+  /** The number of the section that offers to put it back. */
+  offeredAt: number;
   blockText: string;
   slideText?: string;
 }
 
 interface BlockView {
-  open: number;
-  focus?: SectionFocus;
+  /** The numbers of the open sections. The one opened last is at the end. */
+  open: number[];
+  focus?: { section: number; target: SectionFocus };
   removal?: Removal;
 }
 
@@ -54,31 +65,47 @@ function forgetRemoval(block: Block) {
   if (view) view.removal = undefined;
 }
 
-/** Returns what a change wants to get the focus in the block it replaced, once. */
-export function takeSectionFocus(block: Block): SectionFocus | undefined {
+/** Returns what a change wants to get the focus in a section of the block it replaced, once. */
+export function takeSectionFocus(
+  block: Block,
+  section: number,
+): SectionFocus | undefined {
   const view = viewOf(block);
-  const focus = view?.focus;
-  if (view) view.focus = undefined;
-  return focus;
+  if (view?.focus?.section !== section) return undefined;
+  const { target } = view.focus;
+  view.focus = undefined;
+  return target;
 }
 
-/** Keeps the number of the open section, also when the block is replaced. */
-export function useOpenSection({
+/** Keeps the numbers of the open sections, also when the block is replaced. */
+export function useOpenSections({
   lexicalNode,
   parentEditor,
-}: Block): [number, (section: number) => void] {
+}: Block): [number[], (sections: number[]) => void] {
   const [open, setOpen] = useState(
-    () => viewOf({ lexicalNode, parentEditor })?.open ?? 0,
+    () => viewOf({ lexicalNode, parentEditor })?.open ?? [],
   );
-  const openSection = useCallback(
-    (section: number) => {
+  const openSections = useCallback(
+    (sections: number[]) => {
       const view = viewOf({ lexicalNode, parentEditor });
-      setView(parentEditor, lexicalNode.getKey(), { ...view, open: section });
-      setOpen(section);
+      setView(parentEditor, lexicalNode.getKey(), { ...view, open: sections });
+      setOpen(sections);
     },
     [lexicalNode, parentEditor],
   );
-  return [open, openSection];
+  return [open, openSections];
+}
+
+/** The same for a block that shows one section at a time. */
+export function useOpenSection(
+  block: Block,
+): [number, (section: number) => void] {
+  const [open, openSections] = useOpenSections(block);
+  const openSection = useCallback(
+    (section: number) => openSections([section]),
+    [openSections],
+  );
+  return [open.at(-1) ?? 0, openSection];
 }
 
 /** Writes a block as the slide does. It throws when the block cannot be saved. */
@@ -111,6 +138,15 @@ function replaceBlock(
   view: BlockView,
 ) {
   const key = lexicalNode.getKey();
+  // Removing a field with the focus makes it save itself in the middle of this
+  // update, which breaks the editor that holds the block.
+  const focused = document.activeElement;
+  if (
+    focused instanceof HTMLElement &&
+    parentEditor.getElementByKey(key)?.contains(focused)
+  ) {
+    focused.blur();
+  }
   parentEditor.update(
     () => {
       const node = $createDirectiveNode(block);
@@ -134,20 +170,25 @@ export interface SectionChange {
  * Changes the sections of a block, such as its tabs. A change first saves the
  * waiting fields of the slide and then replaces the block. A second one that
  * started meanwhile finds that block gone and does nothing.
+ * @param section The number of the section whose buttons make the changes
  * @returns changeSections, and putBack while the last change removed a section
  * and nothing on the slide has changed since. Both return why they changed
  * nothing.
  */
-export function useSections({ lexicalNode, parentEditor }: Block): {
+export function useSections(
+  { lexicalNode, parentEditor }: Block,
+  section: number,
+): {
   changeSections: (
     change: (sections: Sections) => SectionChange,
   ) => Promise<Error | undefined>;
   putBack?: () => Promise<Error | undefined>;
 } {
   const realm = useRealm();
-  const [removal, setRemoval] = useState(
-    () => viewOf({ lexicalNode, parentEditor })?.removal,
-  );
+  const [removal, setRemoval] = useState(() => {
+    const last = viewOf({ lexicalNode, parentEditor })?.removal;
+    return last?.offeredAt === section ? last : undefined;
+  });
   const isMounted = useRef(false);
 
   useEffect(() => {
@@ -204,19 +245,34 @@ export function useSections({ lexicalNode, parentEditor }: Block): {
   const changeSections = useCallback(
     (change: (sections: Sections) => SectionChange) =>
       saveFieldsThen((block, current) => {
-        const { sections, open, focus } = change(
-          structuredClone(current.children),
-        );
+        const before = structuredClone(current.children);
+        const { sections, open, focus } = change([...before]);
         const changed: ContainerDirective = { ...current, children: sections };
         // Check that the block can be saved before changing the slide.
         const blockText = write(changed);
-        const removed: Removal | undefined =
-          sections.length < current.children.length
-            ? { block: current, open: viewOf(block)?.open ?? 0, blockText }
-            : undefined;
+        const wasOpen = viewOf(block)?.open ?? [];
+        const removed = before.findIndex((item) => !sections.includes(item));
+        const removal: Removal | undefined =
+          removed < 0
+            ? undefined
+            : {
+                block: current,
+                open: wasOpen,
+                removed,
+                offeredAt: open,
+                blockText,
+              };
+        // The other open sections can have new numbers now.
+        const stillOpen = wasOpen
+          .map((number) => sections.indexOf(before[number]))
+          .filter((number) => number >= 0 && number !== open);
         forgetRemoval(block);
-        replaceBlock(block, changed, { open, focus, removal: removed });
-        if (removed) removed.slideText = realm.getValue(markdown$);
+        replaceBlock(block, changed, {
+          open: [...stillOpen, open],
+          focus: { section: open, target: focus },
+          removal,
+        });
+        if (removal) removal.slideText = realm.getValue(markdown$);
       }),
     [realm, saveFieldsThen],
   );
@@ -233,7 +289,7 @@ export function useSections({ lexicalNode, parentEditor }: Block): {
         }
         replaceBlock(block, offer.block, {
           open: offer.open,
-          focus: 'section',
+          focus: { section: offer.removed, target: 'section' },
         });
       }),
     [saveFieldsThen],

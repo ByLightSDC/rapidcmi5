@@ -3,7 +3,6 @@ import {
   readOnly$,
   useCellValues,
 } from '@mdxeditor/editor';
-import type { BlockContent, DefinitionContent } from 'mdast';
 import { ContainerDirective } from 'mdast-util-directive';
 import {
   CSSProperties,
@@ -18,44 +17,28 @@ import {
 import {
   Box,
   IconButton,
-  List,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
-  Paper,
   Stack,
   SxProps,
   Tooltip,
   Typography,
-  TypographyOwnProps,
   useTheme,
 } from '@mui/material';
 
 /** Icons */
-import AddIcon from '@mui/icons-material/Add';
 import ArrowBackIosIcon from '@mui/icons-material/ArrowBackIos';
 import ArrowForwardIosIcon from '@mui/icons-material/ArrowForwardIos';
 import DeleteIconButton from '../../components/DeleteIconButton';
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
-import MoreVertIcon from '@mui/icons-material/MoreVert';
 import RefreshIcon from '@mui/icons-material/Refresh';
-import EditIcon from '@mui/icons-material/Edit';
 import PaletteIcon from '@mui/icons-material/Palette';
 import InsertLineReturnButton from '../../components/InsertLineReturnButton';
 
-import { TextFieldMainUi } from '../../../../inputs/textfields/textfields';
 import { StepsContext } from './StepsContext';
-import { StepContentDirectiveNode, StepDirectiveNode } from './types';
+import { StepDirectiveNode } from './types';
 
 import { DEFAULT_STEP } from './constants';
-import {
-  ButtonIcon,
-  ButtonMinorUi,
-  ButtonOptions,
-} from '../../../../utility/buttons';
+import { ButtonIcon } from '../../../../utility/buttons';
 import { parseStyleString } from '../../../markdown/MarkDownParser';
 import { editorInPlayback$ } from '../../state/vars';
-import { BlockEditDialog } from '../shared/BlockEditDialog';
 import { useCoursePresentation } from '../../contexts/PresentationContext';
 import {
   resolveLessonThemeCSS,
@@ -69,6 +52,9 @@ import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import { BackgroundColorTrigger } from '../../../../colors/BackgroundColorTrigger';
 import { useBackgroundColors } from '../../../../hooks/useBackgroundColors';
 import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
+import { SectionBar } from '../shared/SectionBar';
+import { useButtonKeys } from '../shared/useButtonKeys';
+import { isSection, useOpenSection } from '../shared/useSections';
 
 /**
  * Steps Editor for steps directive
@@ -82,11 +68,13 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
 }) => {
   const muiTheme = useTheme();
 
-  const [formData, setFormData] = useState<Array<StepContentDirectiveNode>>(
-    structuredClone(mdastNode.children),
-  );
-  const [isConfiguring, setIsConfiguring] = useState(false);
-  const [step, setStep] = useState(0);
+  const [openStep, setStep] = useOpenSection({ lexicalNode, parentEditor });
+  // The open step can also be deleted as a part of the text around it.
+  const step = Math.min(openStep, Math.max(mdastNode.children.length - 1, 0));
+  const buttonsRef = useButtonKeys<HTMLDivElement>();
+  const numbersRef = useButtonKeys<HTMLDivElement>();
+  const previousRef = useButtonKeys<HTMLDivElement>();
+  const nextRef = useButtonKeys<HTMLDivElement>();
   const idPrefix = useId();
   const [stepCount, setStepCount] = useState(0);
   const [sxProps, setSxProps] = useState<SxProps>({});
@@ -142,81 +130,6 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
     return '';
   }, [step, mdastNode]);
 
-  /**
-   * Safely retrieves the value of a specific attribute from a node's attributes object.
-   *
-   * @param nodeAttributes - An object representing attribute key-value pairs,
-   *                         where each value can be a string, null, or undefined.
-   * @param attributeName - The name of the attribute to retrieve.
-   *
-   * @returns The value of the attribute if it exists (even if null), or `undefined` if the key is not present.
-   */
-  const getAttributeValue = (
-    nodeAttributes: Record<string, string | null | undefined>,
-    attributeName: string,
-  ) => {
-    if (attributeName in nodeAttributes) {
-      return nodeAttributes[attributeName];
-    }
-    return undefined;
-  };
-
-  /**
-   * Inserts new step before step index
-   * @param index - Step index.
-   */
-  const handleAddStepBefore = useCallback(
-    (index: number) => {
-      const newStepContentNode = structuredClone(DEFAULT_STEP);
-      const children = [...formData];
-      children.splice(index, 0, newStepContentNode);
-      setFormData(children);
-    },
-    [formData],
-  );
-
-  /**
-   * Inserts new step after step index
-   * @param index - Step index.
-   */
-  const handleAddStepAfter = useCallback(
-    (index: number) => {
-      const newTabContentNode = structuredClone(DEFAULT_STEP);
-      const children = [...formData];
-      if (index + 1 >= formData.length) {
-        children.push(newTabContentNode);
-      } else {
-        children.splice(index + 1, 0, newTabContentNode);
-      }
-
-      setFormData(children);
-    },
-    [formData],
-  );
-
-  /**
-   * Adds a step to the end
-   */
-  const handleAddStep = useCallback(() => {
-    const children = [...formData];
-    const newTabContentNode = structuredClone(DEFAULT_STEP);
-    children.push(newTabContentNode);
-    setFormData(children);
-  }, [formData]);
-
-  /**
-   * Removes step at tab index
-   * @param index - Step index.
-   */
-  const handleRemoveStep = useCallback(
-    (index: number) => {
-      const children = [...formData];
-      children.splice(index, 1);
-      setFormData(children);
-    },
-    [formData],
-  );
-
   const handleClearColor = useCallback(() => {
     setColorPickerAnchor(null);
     skipNextCloseRebuildRef.current = true;
@@ -239,7 +152,7 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
     (event: React.SyntheticEvent) => {
       setStep(step + 1);
     },
-    [step],
+    [setStep, step],
   );
 
   /**
@@ -250,7 +163,7 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
     (event: React.SyntheticEvent) => {
       setStep(step - 1);
     },
-    [step],
+    [setStep, step],
   );
 
   /**
@@ -269,39 +182,7 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
     setStep(newValue);
   };
 
-  /**
-   * Updates step title text
-   * @param index - Step index.
-   */
-  const handleUpdateStepText = useCallback(
-    (index: number, text: string) => {
-      const children = [...formData];
-      children[index].attributes['title'] = text;
-      setFormData(children);
-    },
-    [formData],
-  );
-
-  /**
-   * list item props for Step Options
-   */
-  const listItemProps: TypographyOwnProps = {
-    color: 'primary',
-    fontSize: 'small',
-    fontWeight: 'lighter',
-    textTransform: 'none',
-  };
-
-  /**
-   * Turns editing on
-   * Triggers Modal
-   */
-  const handleConfigure = useCallback(() => {
-    // Load a fresh copy so the dialog starts from the current bodies and
-    // Cancel can discard its edits.
-    setFormData(structuredClone(mdastNode.children));
-    setIsConfiguring(true);
-  }, [mdastNode]);
+  const focusHeading = useCallback(() => headingRef.current?.focus(), []);
 
   /**
    * UE Applies block style overrides
@@ -411,30 +292,32 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
             alignItems: 'center',
           }}
         >
-          <ButtonIcon
-            id="previous-step"
-            name="previous-step"
-            tooltip="Previous Step"
-            props={{
-              disabled: step <= 0,
-              onClick: handlePrevious,
-            }}
-            sxProps={{
-              width: '48px',
-              height: '48px',
-            }}
-          >
-            <div style={{ position: 'relative' }}>
-              <ArrowBackIosIcon
-                fontSize="large"
-                sx={{
-                  position: 'absolute',
-                  left: '-12px',
-                  top: '-18px',
-                }}
-              />
-            </div>
-          </ButtonIcon>
+          <div ref={previousRef}>
+            <ButtonIcon
+              id="previous-step"
+              name="previous-step"
+              tooltip="Previous Step"
+              props={{
+                disabled: step <= 0,
+                onClick: handlePrevious,
+              }}
+              sxProps={{
+                width: '48px',
+                height: '48px',
+              }}
+            >
+              <div style={{ position: 'relative' }}>
+                <ArrowBackIosIcon
+                  fontSize="large"
+                  sx={{
+                    position: 'absolute',
+                    left: '-12px',
+                    top: '-18px',
+                  }}
+                />
+              </div>
+            </ButtonIcon>
+          </div>
 
           <Stack direction="column" sx={{ flexGrow: 1 }}>
             <StepsContext.Provider value={{ step, idPrefix }}>
@@ -449,11 +332,6 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
                       right: menuRight,
                     }}
                   >
-                    <Tooltip title="Edit Steps Settings">
-                      <IconButton onClick={handleConfigure}>
-                        <EditIcon />
-                      </IconButton>
-                    </Tooltip>
                     <Tooltip title="Block Appearance">
                       <IconButton
                         onClick={() => setBlockAppearanceOpen(true)}
@@ -502,20 +380,39 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
                   paddingRight: isPlayback ? 2 : '100px',
                 }}
               >
-                <Box
-                  sx={{
-                    display: 'flex',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Typography
-                    ref={headingRef}
-                    tabIndex={-1}
-                    sx={{ padding: 2 }}
-                    variant="h2"
+                <Box ref={buttonsRef}>
+                  <Box
+                    sx={{
+                      display: 'flex',
+                      justifyContent: 'center',
+                    }}
                   >
-                    {title}
-                  </Typography>
+                    <Typography
+                      ref={headingRef}
+                      tabIndex={-1}
+                      sx={{ padding: 2 }}
+                      variant="h2"
+                    >
+                      {title || (isPlayback ? '' : 'Untitled')}
+                    </Typography>
+                  </Box>
+                  {!isPlayback &&
+                    !readOnly &&
+                    mdastNode.children.every((item) =>
+                      isSection(item, 'stepContent'),
+                    ) && (
+                      <SectionBar
+                        lexicalNode={lexicalNode}
+                        parentEditor={parentEditor}
+                        noun="step"
+                        index={step}
+                        count={mdastNode.children.length}
+                        name={title}
+                        newSection={DEFAULT_STEP}
+                        focusSection={focusHeading}
+                        isVertical
+                      />
+                    )}
                 </Box>
 
                 <RC5NestedLexicalEditor<ContainerDirective>
@@ -535,6 +432,7 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
                   }}
                 />
                 <Stack
+                  ref={numbersRef}
                   direction="row"
                   spacing={1}
                   sx={{
@@ -585,30 +483,32 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
             </StepsContext.Provider>
           </Stack>
 
-          <ButtonIcon
-            id="next-step"
-            name="next-step"
-            tooltip="Next Step"
-            props={{
-              disabled: step >= stepCount - 1,
-              onClick: handleNext,
-            }}
-            sxProps={{
-              width: '48px',
-              height: '48px',
-            }}
-          >
-            <div style={{ position: 'relative' }}>
-              <ArrowForwardIosIcon
-                fontSize="large"
-                sx={{
-                  position: 'absolute',
-                  left: '-12px',
-                  top: '-18px',
-                }}
-              />
-            </div>
-          </ButtonIcon>
+          <div ref={nextRef}>
+            <ButtonIcon
+              id="next-step"
+              name="next-step"
+              tooltip="Next Step"
+              props={{
+                disabled: step >= stepCount - 1,
+                onClick: handleNext,
+              }}
+              sxProps={{
+                width: '48px',
+                height: '48px',
+              }}
+            >
+              <div style={{ position: 'relative' }}>
+                <ArrowForwardIosIcon
+                  fontSize="large"
+                  sx={{
+                    position: 'absolute',
+                    left: '-12px',
+                    top: '-18px',
+                  }}
+                />
+              </div>
+            </ButtonIcon>
+          </div>
         </Stack>
       </Box>
 
@@ -666,181 +566,6 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
         onClear={handleClearColor}
         noneLabel="No background"
       />
-
-      {isConfiguring && (
-        <BlockEditDialog
-          title="Edit Steps"
-          block={mdastNode}
-          lexicalNode={lexicalNode}
-          parentEditor={parentEditor}
-          sections={formData}
-          onClose={() => setIsConfiguring(false)}
-        >
-          <Paper
-            variant="outlined"
-            sx={{
-              p: 2,
-            }}
-          >
-            <Stack direction="column">
-              <>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'flex-start',
-                    width: '100%',
-                  }}
-                >
-                  <ButtonMinorUi
-                    startIcon={<AddIcon />}
-                    onClick={handleAddStep}
-                  >
-                    Add Step
-                  </ButtonMinorUi>
-                </div>
-                {formData.map(
-                  (
-                    tabContent: BlockContent | DefinitionContent,
-                    index: number,
-                  ) => {
-                    if (
-                      tabContent.type === 'containerDirective' &&
-                      tabContent.attributes &&
-                      Object.keys(tabContent.attributes)
-                    ) {
-                      const theTitle = getAttributeValue(
-                        tabContent.attributes,
-                        'title',
-                      );
-
-                      return (
-                        <Stack direction="row">
-                          <TextFieldMainUi
-                            value={theTitle}
-                            onChange={(textValue: string) => {
-                              handleUpdateStepText(index, textValue);
-                            }}
-                          />
-                          <ButtonOptions
-                            optionButton={(
-                              handleClick:
-                                | React.MouseEventHandler<HTMLButtonElement>
-                                | undefined,
-                              tooltip: string,
-                            ) => {
-                              return (
-                                <IconButton
-                                  aria-label="tab options"
-                                  sx={{
-                                    color: 'primary',
-                                    maxHeight: '30px',
-                                    marginTop: '12px',
-                                  }}
-                                  onClick={handleClick}
-                                >
-                                  <MoreVertIcon
-                                    fontSize="inherit"
-                                    color="inherit"
-                                  />
-                                </IconButton>
-                              );
-                            }}
-                            closeOnClick={true}
-                          >
-                            <List
-                              sx={{
-                                backgroundColor: (theme: any) =>
-                                  `${theme.nav.fill}`,
-                                color: (theme: any) => `${theme.nav.icon}`,
-                                display: 'flex',
-                                flexDirection: 'column',
-                                width: '100%',
-                                height: 'auto',
-                              }}
-                              component="nav"
-                            >
-                              <ListItemButton
-                                sx={{
-                                  height: 30,
-                                }}
-                                onClick={(event) => {
-                                  handleAddStepBefore(index);
-                                }}
-                              >
-                                <ListItemIcon
-                                  sx={{
-                                    padding: '0px',
-                                    margin: '0px',
-                                    marginRight: '2px',
-                                    minWidth: '0px',
-                                  }}
-                                >
-                                  <AddIcon />
-                                </ListItemIcon>
-                                <ListItemText
-                                  primary="Insert Step Before"
-                                  slotProps={{ primary: listItemProps }}
-                                />
-                              </ListItemButton>
-                              <ListItemButton
-                                sx={{
-                                  height: 30,
-                                }}
-                                onClick={(event) => {
-                                  handleAddStepAfter(index);
-                                }}
-                              >
-                                <ListItemIcon
-                                  sx={{
-                                    padding: '0px',
-                                    margin: '0px',
-                                    marginRight: '2px',
-                                    minWidth: '0px',
-                                  }}
-                                >
-                                  <AddIcon />
-                                </ListItemIcon>
-                                <ListItemText
-                                  primary="Insert Step After"
-                                  slotProps={{ primary: listItemProps }}
-                                />
-                              </ListItemButton>
-                              <ListItemButton
-                                sx={{
-                                  height: 30,
-                                }}
-                                onClick={(event) => {
-                                  handleRemoveStep(index);
-                                }}
-                              >
-                                <ListItemIcon
-                                  sx={{
-                                    padding: '0px',
-                                    margin: '0px',
-                                    marginRight: '2px',
-                                    minWidth: '0px',
-                                  }}
-                                >
-                                  <DeleteOutlineIcon />
-                                </ListItemIcon>
-                                <ListItemText
-                                  primary="Remove Tab"
-                                  slotProps={{ primary: listItemProps }}
-                                />
-                              </ListItemButton>
-                            </List>
-                          </ButtonOptions>
-                        </Stack>
-                      );
-                    }
-                    return null;
-                  },
-                )}
-              </>
-            </Stack>
-          </Paper>
-        </BlockEditDialog>
-      )}
     </>
   );
 };

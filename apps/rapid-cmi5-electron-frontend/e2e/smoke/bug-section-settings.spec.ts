@@ -5,21 +5,21 @@ const blocks = [
   {
     name: 'tabs',
     section: 'tabContent',
-    settings: 'Rename tab',
+    noun: 'tab',
     id: 'plan',
     className: 'wide',
   },
   {
     name: 'steps',
     section: 'stepContent',
-    settings: 'Edit Steps Settings',
+    noun: 'step',
     id: 'route',
     className: 'tall',
   },
   {
     name: 'accordion',
     section: 'accordionContent',
-    settings: 'Edit Sections',
+    noun: 'section',
     id: 'faq',
     className: 'narrow',
   },
@@ -55,6 +55,8 @@ async function openSlide(page: Page, text: string) {
   await expect(button(page, 'Save Files')).toBeEnabled();
   await button(page, 'Edit Rich Text').click();
   await expect(editor(page)).toContainText('After');
+  // A section of an accordion has its buttons only while it is open.
+  if (text.includes('accordion')) await button(page, 'accordion title').click();
 }
 
 async function readSlide(page: Page) {
@@ -78,10 +80,16 @@ const topLevel = `Before\n\n${allBlocks}\n\nAfter`;
 const inGrid = `Before\n\n::::::gridContainer\n:::::grid\n${allBlocks}\n:::::\n::::::\n\nAfter`;
 
 function blockElement(page: Page, block: (typeof blocks)[number]) {
-  return page
-    .locator('[data-lexical-decorator="true"]')
-    .filter({ has: page.getByRole('button', { name: block.settings }) })
-    .last();
+  return (
+    page
+      .locator('[data-lexical-decorator="true"]')
+      .filter({
+        has: page.getByRole('button', { name: `Rename ${block.noun}` }),
+      })
+      // A section of an accordion is an element of its own inside the block.
+      .filter({ has: page.getByRole('button', { name: 'Block Appearance' }) })
+      .last()
+  );
 }
 
 // Returns the attribute list written on the opening line of a block.
@@ -152,19 +160,13 @@ async function renameSections(page: Page) {
   for (const block of blocks) {
     const element = blockElement(page, block);
     await element.hover();
-    await element.getByRole('button', { name: block.settings }).click();
-    const dialog = page.getByRole('dialog');
-    // Tabs are named in a small window, the others in a dialog.
-    const title =
-      block.name === 'tabs'
-        ? page.getByRole('textbox', { name: 'Name of the tab' })
-        : dialog.getByRole('textbox').first();
+    await element.getByRole('button', { name: `Rename ${block.noun}` }).click();
+    const title = page.getByRole('textbox', {
+      name: `Name of the ${block.noun}`,
+    });
     await expect(title).toHaveValue(`${block.name} title`);
     await title.fill(`${block.name} renamed`);
-    if (block.name === 'tabs') await title.press('Enter');
-    else {
-      await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
-    }
+    await title.press('Enter');
     await expect(title).toBeHidden();
   }
 }
