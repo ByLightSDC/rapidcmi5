@@ -689,6 +689,30 @@ test('the assistant reads a slide that the editor cannot show, and the author co
   await expect(cardOf(window)).toBeVisible();
 });
 
+test('an edit with a header that refers to itself is refused, and can be corrected', async ({
+  profile,
+}) => {
+  const { window, read, suggest } = await start(profile);
+  const { revision } = await read();
+  const textWith = (route: string) =>
+    `---\nroute: ${route}\n---\n\nA walk around the lake`;
+  const refused = await suggest(textWith('&route [*route]'), revision);
+  expect(refused.isError).toBe(true);
+  expect(refused.content[0].text).toContain(
+    'The header "route" refers to itself',
+  );
+  await expect(cardOf(window)).toBeHidden();
+  await expect(slideOf(window)).toBeVisible();
+
+  const corrected = await suggest(
+    textWith('&route [lake]\nback: *route'),
+    revision,
+  );
+  expect(corrected.isError).toBeFalsy();
+  await buttonOf(window, 'Apply').click();
+  await expect(slideOf(window)).toHaveText('A walk around the lake');
+});
+
 test('an edit waits for a field, for typing and for a save that worked', async ({
   profile,
 }) => {
