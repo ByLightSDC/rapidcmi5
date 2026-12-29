@@ -441,10 +441,10 @@ describe('opening a slide', () => {
   };
   const nothing = () => undefined;
 
-  // The load reads the files of a course in the order of their names, so it has
+  // The load reads the text files of a course in the order of their names, so it has
   // not read the slide yet at the first of these files, and has at the last.
-  const beforeSlide = 'water/aaa.txt';
-  const afterSlide = 'water/zzz.txt';
+  const beforeSlide = 'water/aaa.md';
+  const afterSlide = 'water/zzz.md';
   it.each<[string, () => void, string, () => void, string | null]>([
     [
       'was put back during the load',

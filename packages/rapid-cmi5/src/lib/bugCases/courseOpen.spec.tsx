@@ -491,8 +491,7 @@ describe('opening a course with media', () => {
     expect(text()).toBe('Welcome to alpha');
   });
 
-  // Opening a course makes the author wait for unrelated videos to be decoded as text.
-  it.failing('leaves unrelated video bytes out of the decoded text', () => {
+  it('leaves unrelated video bytes out of the decoded text', () => {
     expect(mediaText).toBe(false);
   });
 });

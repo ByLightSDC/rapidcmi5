@@ -23,7 +23,12 @@ import {
 import type { FileSystem } from '@zenfs/core';
 import { WebAccess } from '@zenfs/dom';
 import { wrapBrowserGitFs } from './browserGitFs';
-import { findUnreadSlides, isTextFile, type UnreadFiles } from './courseText';
+import {
+  decodeText,
+  findUnreadSlides,
+  isTextFile,
+  type UnreadFiles,
+} from './courseText';
 import type { RepositoryCompatibilityWarning } from './repositoryCompatibility';
 import { fsType, getRepoPath, RepoAccessObject } from './repository';
 import {
@@ -695,36 +700,11 @@ export class GitFS {
   };
 
   /**
-   * Reads the course that readCourseForPackage reads, without reading the media
-   * and the other files that are no slide. Slides that are missing are left to
-   * the export to report.
+   * Reads the course that readCourseForPackage reads. Slides that are missing
+   * are left to the export to report.
    */
-  readCourseWithoutMedia = async (r: RepoAccessObject, coursePath: string) => {
-    const ignoreMissing = () => undefined;
-    // The desktop app never reads the text of these files.
-    if (this.isElectron)
-      return this.readCourseForPackage(r, coursePath, ignoreMissing);
-
-    const unread: UnreadFiles = new Map();
-    const tree = await this.getFolderStructureRec(
-      join(getRepoPath(r), coursePath),
-      true,
-      null,
-      coursePath,
-      true,
-      true,
-      unread,
-    );
-    for (const [node, path] of findUnreadSlides(tree, unread)) {
-      node.content = await this.readText(path);
-    }
-    return readCourseForExport(tree, coursePath, ignoreMissing);
-  };
-
-  private async readText(path: string) {
-    const raw = await this.fs.promises.readFile(path);
-    return typeof raw === 'string' ? raw : new TextDecoder().decode(raw);
-  }
+  readCourseWithoutMedia = (r: RepoAccessObject, coursePath: string) =>
+    this.readCourseForPackage(r, coursePath, () => undefined);
 
   /**
    * Builds the CMI5 course zip and returns the raw Blob without saving to disk.
@@ -2027,13 +2007,21 @@ export class GitFS {
       }
       return folderStruct;
     } else {
+      const unread: UnreadFiles = new Map();
       const folderStruct = await this.getFolderStructureRec(
         dir,
         getContents,
         zip,
         basePath,
         isArchive,
+        undefined,
+        unread,
       );
+      // An archive already has the bytes of every file.
+      if (zip) return folderStruct;
+      for (const [node, path] of findUnreadSlides(folderStruct, unread)) {
+        node.content = decodeText(await this.fs.promises.readFile(path));
+      }
       return folderStruct;
     }
   };
@@ -2070,12 +2058,12 @@ export class GitFS {
    * Additionally it can fill a zip file as seen with the generateZip function.
    *
    * @param dir - The name of the directory where the recursion will begin.
-   * @param getContents - If you want the folder structure returned to have the contents of each node.
+   * @param getContents - If you want the folder structure returned to have the contents of each text file.
    * It then fails when one of them cannot be read.
    * @param zip - If you want the contents of the directories to be zipped up.
    * @param mustBeComplete - Fails when a folder or a file cannot be read.
-   * @param unread - Receives the files that are not text, which then come
-   * without their contents.
+   * @param unread - Receives the files that came without their contents,
+   * because they are not text.
    *
    */
   getFolderStructureRec = async (
@@ -2100,18 +2088,13 @@ export class GitFS {
 
       if (stat.isFile()) {
         node.isBranch = false;
-        if (unread && !isTextFile(name)) {
-          unread.set(node, itemPath);
-        } else if (getContents || zip) {
+        const isText = getContents && isTextFile(name);
+        if (isText || zip) {
           const raw = await this.fs.promises.readFile(itemPath);
-          const text =
-            typeof raw === 'string' ? raw : new TextDecoder().decode(raw);
-
-          node.content = text;
-          if (zip) {
-            zip.file(name, raw);
-          }
+          if (isText) node.content = decodeText(raw);
+          zip?.file(name, raw);
         }
+        if (getContents && !isText) unread?.set(node, itemPath);
       } else if (stat.isDirectory()) {
         node.isBranch = true;
 
