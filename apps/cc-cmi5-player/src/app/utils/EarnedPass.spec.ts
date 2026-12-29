@@ -946,7 +946,7 @@ describe('a new version of the lesson after a lower retake', () => {
 
       expect(
         learner.sent().filter((name) => /unit|auPassed/.test(name)),
-      ).toEqual([]);
+      ).toEqual([after === attempted ? 'unit passed 50' : 'unit passed 100']);
     },
   );
 

@@ -1,10 +1,13 @@
 import { cmi5Instance } from '../session/cmi5';
+import { type UnitVerb, unitStatementId } from '../session/unitStatementId';
 import type {
   AcceptedFacts,
   CourseAUProgress,
   CourseStructure,
 } from '../types/CourseAUProgress';
 import { trackProgressLoad } from './CourseAUProgressHelpers';
+
+const UNIT_VERBS: UnitVerb[] = ['completed', 'passed'];
 
 /**
  * What is known about the result of the unit. A fact is never taken back, so the
@@ -25,11 +28,53 @@ export interface KnownResult {
 }
 
 /** What is known since the unit was loaded, from the stored record or from this session. */
-let known: KnownResult & { isCurrentLoad: () => boolean };
+let known: KnownResult & {
+  isCurrentLoad: () => boolean;
+  /**
+   * The results that were to be sent, by this visit or by an earlier one. The
+   * accepted ones outrank them, and a withdrawn one waits for the next pass.
+   */
+  owed: Partial<Record<UnitVerb, 'now' | 'before' | 'withdrawn'>>;
+};
 
 export function acceptedResult(): Readonly<KnownResult> {
-  if (!known?.isCurrentLoad()) known = { isCurrentLoad: trackProgressLoad() };
+  if (!known?.isCurrentLoad()) {
+    known = { isCurrentLoad: trackProgressLoad(), owed: {} };
+  }
   return known;
+}
+
+/** Notes a result that is about to be sent. The next save stores the note. */
+export function noteOwed(verb: UnitVerb): void {
+  if (!acceptedResult()[verb]) known.owed[verb] = 'now';
+}
+
+/** Leaves an owed result to the next pass, because a lower attempt came. */
+export function withdrawOwed(verb: UnitVerb): void {
+  if (isOwed(verb)) known.owed[verb] = 'withdrawn';
+}
+
+/** Tells if a result is to be sent and the LMS is not known to have it. */
+export function isOwed(verb: UnitVerb): boolean {
+  return hasNote(verb) && known.owed[verb] !== 'withdrawn';
+}
+
+function hasNote(verb: UnitVerb): boolean {
+  return !acceptedResult()[verb] && !!known.owed[verb];
+}
+
+/**
+ * Tells if the LMS still needs a pass that was noted, taken back or held back.
+ * The next passing attempt reports it.
+ */
+export function isPassMissing(): boolean {
+  const { passed, heldBack } = acceptedResult();
+  return hasNote('passed') || (!passed && !!heldBack);
+}
+
+/** Tells if an earlier visit was to send this result and this one was not yet. */
+export function isOwedFromBefore(verb: UnitVerb): boolean {
+  return isOwed(verb) && known.owed[verb] === 'before';
 }
 
 /** Returns false when this was known already. A pass that the LMS has is final. */
@@ -53,7 +98,19 @@ export function rememberResult({
 const storedName = (fact: keyof KnownResult) =>
   `accepted/${cmi5Instance.getLaunchParameters().registration}/${fact}` as const;
 
-/** Any other value than true, such as a text, says nothing. */
+const ownStatementId = (verb: UnitVerb) =>
+  unitStatementId(cmi5Instance.getLaunchParameters(), verb);
+
+const owedName = (verb: UnitVerb) =>
+  `owed/${cmi5Instance.getLaunchParameters().registration}/${verb}` as const;
+
+/** The mark of a pass that a lower attempt took back. */
+const withdrawnNote = (verb: UnitVerb) => `withdrawn/${ownStatementId(verb)}`;
+
+/**
+ * Any other value than true, such as a text, says nothing. Only a normal launch
+ * reports the unit, so any other one leaves the notes as they are.
+ */
 export function restoreAcceptedResult(record: CourseAUProgress): void {
   const score = record[storedName('score')];
   rememberResult({
@@ -62,6 +119,15 @@ export function restoreAcceptedResult(record: CourseAUProgress): void {
     completed: record[storedName('completed')] === true,
     heldBack: record[storedName('heldBack')] === true,
   });
+  for (const verb of UNIT_VERBS) {
+    const note = record[owedName(verb)];
+    if (!note || cmi5Instance.getLaunchData()?.launchMode !== 'Normal') {
+      continue;
+    }
+    // The id shows that the note is about this learner and this unit.
+    if (note === ownStatementId(verb)) known.owed[verb] ??= 'before';
+    if (note === withdrawnNote(verb)) known.owed[verb] ??= 'withdrawn';
+  }
 }
 
 /** The part of the stored record for the result. It names only what is known. */
@@ -72,6 +138,14 @@ export function acceptedToStore(): AcceptedFacts {
     ...(score !== undefined && { [storedName('score')]: score }),
     ...(completed && { [storedName('completed')]: true }),
     ...(heldBack && { [storedName('heldBack')]: true }),
+    ...Object.fromEntries(
+      UNIT_VERBS.filter(hasNote).map((verb) => [
+        owedName(verb),
+        known.owed[verb] === 'withdrawn'
+          ? withdrawnNote(verb)
+          : ownStatementId(verb),
+      ]),
+    ),
   };
 }
 

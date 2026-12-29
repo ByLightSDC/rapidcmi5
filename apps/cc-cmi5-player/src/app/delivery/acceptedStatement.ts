@@ -1,3 +1,5 @@
+import type { Statement } from '@xapi/xapi';
+
 import { httpStatus } from '../utils/httpStatus';
 import { isCompletedWrite } from './SaveLine';
 
@@ -32,5 +34,25 @@ export function provesAcceptance(
     !!sentId &&
     Array.isArray(data) &&
     data.some((id) => typeof id === 'string' && id.toLowerCase() === sentId)
+  );
+}
+
+/**
+ * Finds the statement in the answer to the question for its id. An LMS sends it
+ * alone or in a list. Everything else, such as an empty list, a page or another
+ * statement, does not show that the LMS has it.
+ */
+export function findStatement(
+  data: unknown,
+  id: string,
+  verbId: string,
+): Statement | undefined {
+  const { statements } = (data ?? {}) as { statements?: unknown };
+  const candidates: unknown[] = Array.isArray(statements) ? statements : [data];
+  return (candidates as Array<Partial<Statement> | null | undefined>).find(
+    (statement): statement is Statement =>
+      typeof statement?.id === 'string' &&
+      statement.id.toLowerCase() === id &&
+      statement.verb?.id === verbId,
   );
 }

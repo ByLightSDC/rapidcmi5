@@ -27,6 +27,7 @@ import { store } from '../redux/store';
 import AuManager from './AuManager';
 import { cmi5Instance } from './cmi5';
 import NoAuManager from './NoAuManager';
+import { unitStatementId } from './unitStatementId';
 
 // The session hook, the progress code and the store slices they use are real. The network,
 // the cmi5 library, the lesson layout and the shared libraries are replaced.
@@ -58,6 +59,7 @@ jest.mock('./cmi5', () => {
       getInitializedDate: () =>
         initialize.mock.calls.length > 0 ? new Date(0) : undefined,
       getLaunchData: () => ({ contextTemplate: {} }),
+      pass: jest.fn(),
       progress: jest.fn(),
       sendXapiStatement: jest.fn(),
       getLaunchParameters: () => ({
@@ -193,6 +195,7 @@ const post = axios.post as jest.Mock;
 const get = axios.get as jest.Mock;
 const deployment = { rangeId: 'range', deployedScenarios: ['scenario-1'] };
 const initialize = cmi5Instance.initialize as jest.Mock;
+const pass = cmi5Instance.pass as jest.Mock;
 const progress = cmi5Instance.progress as jest.Mock;
 const sendXapiStatement = cmi5Instance.sendXapiStatement as jest.Mock;
 const createState = cmi5Instance.xapi?.createState as unknown as jest.Mock;
@@ -412,6 +415,7 @@ describe('AuManager', () => {
     });
     sendStatement.mockReset().mockResolvedValue({});
     sendXapiStatement.mockReset().mockResolvedValue({});
+    pass.mockReset().mockResolvedValue({});
     progress.mockReset().mockResolvedValue({});
 
     // The player has one store for the whole page, so each test resets what it uses.
@@ -755,6 +759,47 @@ describe('AuManager', () => {
       expect(sessionStorage.getItem(storedSessionId)).toContain('token');
       expect(connectionAttempts()).toHaveLength(1);
       expect(post).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends a missing pass only after the start', async () => {
+      jest.spyOn(cmi5Instance, 'getLaunchData').mockReturnValue({
+        ...cmi5Instance.getLaunchData(),
+        launchMode: 'Normal',
+      });
+      const record = savedProgress(...unit.slides.map((s) => s.filepath));
+      const note = unitStatementId(
+        cmi5Instance.getLaunchParameters(),
+        'passed',
+      );
+      getState.mockImplementation(async ({ stateId }) => {
+        if (stateId !== progressStateId) return {};
+        return {
+          data: {
+            ...record,
+            progress: {
+              ...record.progress,
+              auProgress: 100,
+              auCompleted: true,
+              auPassed: true,
+            },
+            'owed/registration-1/passed': note,
+          },
+        };
+      });
+      post.mockResolvedValue({ data: deployment });
+      const { answerAtAge } = holdStart();
+
+      await startUnit();
+      await act(() => jest.advanceTimersByTimeAsync(slowConnectionNoticeMs));
+      expect(pass).not.toHaveBeenCalled();
+      expectNothingWritten();
+
+      await answerAtAge(2 * slowConnectionNoticeMs);
+      expect(pass).toHaveBeenCalledTimes(1);
+      // The library sends its start with the first of these calls.
+      expect(sendXapiStatement.mock.invocationCallOrder[0]).toBeLessThan(
+        pass.mock.invocationCallOrder[0],
+      );
     });
 
     it('starts again without the stored session when that one fails late', async () => {

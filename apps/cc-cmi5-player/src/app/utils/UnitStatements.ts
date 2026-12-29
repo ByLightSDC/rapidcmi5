@@ -2,27 +2,36 @@ import type { SlideActivityScore } from '@rapid-cmi5/cmi5-build-common';
 import type { ResultScore } from '@xapi/xapi';
 
 import { logger } from '../debug';
-import { provesAcceptance } from '../delivery/acceptedStatement';
+import { findStatement, provesAcceptance } from '../delivery/acceptedStatement';
 import { cmi5Instance } from '../session/cmi5';
+import { type UnitVerb, unitStatementId } from '../session/unitStatementId';
 import {
   acceptedResult,
+  isOwed,
+  isOwedFromBefore,
   type KnownResult,
+  noteOwed,
   rememberResult,
+  withdrawOwed,
 } from './AcceptedResult';
 import {
   saveCourseAUProgressToLRS,
   trackProgressLoad,
 } from './CourseAUProgressHelpers';
+import { checkForDevMode } from './DevMode';
 import { httpStatus } from './httpStatus';
 
-type UnitVerb = 'completed' | 'passed';
 type UnitScore = SlideActivityScore | null;
+type LaunchData = ReturnType<typeof cmi5Instance.getLaunchData>;
 
 /** The result of the unit in the record that the player holds. */
 export interface UnitGrade {
   isPassed: boolean;
   score: UnitScore;
 }
+
+/** Tells if a result of an earlier visit may still be sent again. */
+export type MayRepeat = () => boolean;
 
 /** Reads the grade of this moment, or null while there is no record. */
 type ReadGrade = () => Promise<UnitGrade | null>;
@@ -42,30 +51,39 @@ interface UnitReport {
   isCurrentLoad: () => boolean;
   completed?: Promise<boolean>;
   passed?: Promise<boolean>;
+  /** The entries that only repeat a result of an earlier visit. */
+  isRepeat: Partial<Record<UnitVerb, boolean>>;
+  /** Settles with the reports of the unit that are on their way. */
+  open?: Promise<void>;
 }
 
 /**
- * What became of a statement. One that is only `sent` got an answer that looks
- * like a success but does not show that the LMS has the statement. It is not
- * repeated in this visit, and nothing is stored about it.
+ * What became of a statement, or what the LMS was shown to have. One that is only
+ * `sent` got an answer that looks like a success but does not show that the LMS
+ * has the statement. It is not repeated in this visit, and nothing is stored
+ * about it.
  */
-type Delivery = 'failed' | 'sent' | 'proven';
+type Delivery = 'failed' | 'sent' | KnownResult;
 
 /** The waits before the second and the third attempt. */
 const RETRY_DELAYS_MS = [1000, 3000];
+/** How long the first question of a visit waits for the LMS. */
+const QUESTION_LIMIT_MS = 5000;
 
 let unitReport: UnitReport | undefined;
 
 function getUnitReport(): UnitReport {
   if (!unitReport?.isCurrentLoad()) {
-    unitReport = { isCurrentLoad: trackProgressLoad() };
+    unitReport = { isCurrentLoad: trackProgressLoad(), isRepeat: {} };
   }
   return unitReport;
 }
 
 /** Reads what the LMS allows this session to say about the unit. */
 function getLaunchRules(): { isNormal: boolean; masteryScore?: number } {
-  const { launchMode, masteryScore } = cmi5Instance.getLaunchData();
+  // A test launch has no launch data, and neither has one that did not sign in.
+  const { launchMode, masteryScore }: Partial<LaunchData> =
+    cmi5Instance.getLaunchData() ?? {};
   // The cmi5 client also accepts a mastery score that is written as text.
   const mastery = masteryScore === undefined ? NaN : Number(masteryScore);
   return {
@@ -86,11 +104,46 @@ function isNormalLaunch(): boolean {
   return isNormal;
 }
 
+const delay = (ms: number) =>
+  new Promise<undefined>((resolve) => setTimeout(resolve, ms, undefined));
+
+/**
+ * Asks the LMS for the statement of an earlier attempt, whose answer can have
+ * been lost. Resolves to nothing unless the LMS shows it.
+ */
+async function askForResult(verb: UnitVerb): Promise<KnownResult | undefined> {
+  try {
+    const parameters = cmi5Instance.getLaunchParameters();
+    const statementId = unitStatementId(parameters, verb);
+    const answer = await cmi5Instance.xapi?.getStatement({ statementId });
+    const found = findStatement(
+      answer?.data,
+      statementId,
+      `http://adlnet.gov/expapi/verbs/${verb}`,
+    );
+    const scaled = found?.result?.score?.scaled;
+    const isScore = Number.isFinite(scaled) && Math.abs(Number(scaled)) <= 1;
+    return found && { [verb]: true, score: isScore ? scaled : undefined };
+  } catch (error) {
+    logger.info(
+      `The LMS did not show the ${verb} statement`,
+      { status: httpStatus(error) },
+      'lms',
+    );
+    return undefined;
+  }
+}
+
 async function sendWithRetry(
   verb: UnitVerb,
   prepare: PrepareAttempt,
+  readResult: () => KnownResult,
+  mayGoOn: () => boolean,
 ): Promise<Delivery> {
   for (let attempt = 0; ; attempt++) {
+    // Another question or another window can have shown the result meanwhile.
+    if (attempt > 0 && acceptedResult()[verb]) return 'sent';
+    if (!mayGoOn()) return 'failed';
     const send = await prepare(attempt);
     if (!send) return 'failed';
 
@@ -112,7 +165,7 @@ async function sendWithRetry(
     const { baseURI } = document;
     try {
       const answer = await response;
-      if (provesAcceptance(answer, baseURI)) return 'proven';
+      if (provesAcceptance(answer, baseURI)) return readResult();
       logger.warn(
         `The answer does not show that the LMS has the ${verb} statement`,
         { status: httpStatus(answer) },
@@ -127,9 +180,11 @@ async function sendWithRetry(
       }
       logger.warn(`Retrying the ${verb} statement`, details, 'lms');
     }
-    await new Promise((resolve) =>
-      setTimeout(resolve, RETRY_DELAYS_MS[attempt]),
-    );
+    // The question has only the time until the next attempt, so it delays nothing.
+    const wait = delay(RETRY_DELAYS_MS[attempt]);
+    const found = await Promise.race([askForResult(verb), wait]);
+    if (found) return found;
+    await wait;
   }
 }
 
@@ -161,20 +216,46 @@ function recordResult({ isCurrentLoad }: UnitReport, result: KnownResult) {
 
 /**
  * Sends the statement unless the LMS has it or it is on its way. One that the
- * LMS never accepted does not count, so a later event can send it again.
+ * LMS never accepted does not count, so a later event can send it again. A repeat
+ * of an earlier visit has `mayRepeat`, which tells if it may still go on. It gives
+ * way to a result of this visit, because its own answer can prove nothing or
+ * never come.
  */
 function sendOnce(
   verb: UnitVerb,
   prepare: PrepareAttempt,
   readResult: () => KnownResult,
+  mayRepeat?: MayRepeat,
 ): Promise<boolean> {
   const report = getUnitReport();
-  report[verb] ??= sendWithRetry(verb, prepare).then((delivery) => {
-    if (delivery === 'failed') report[verb] = undefined;
-    if (delivery === 'proven') recordResult(report, readResult());
+  const open = report[verb];
+  if (open && (mayRepeat || !report.isRepeat[verb])) return open;
+
+  let isReplaced = (): boolean => false;
+  const sending = sendWithRetry(
+    verb,
+    prepare,
+    readResult,
+    () => !mayRepeat || (mayRepeat() && !isReplaced()),
+  ).then((delivery) => {
+    if (delivery === 'failed') {
+      // The report that took the place of this one also owns what follows.
+      if (isReplaced()) return true;
+      report[verb] = undefined;
+    } else if (delivery !== 'sent') recordResult(report, delivery);
     return delivery !== 'failed';
   });
-  return report[verb];
+  isReplaced = () => report[verb] !== sending;
+  report[verb] = sending;
+  report.isRepeat[verb] = !!mayRepeat;
+  return sending;
+}
+
+/** Tells if the mastery score of the LMS allows a pass with this score. */
+export function isHighEnough(score: UnitScore): boolean {
+  const { masteryScore } = getLaunchRules();
+  if (masteryScore === undefined) return true;
+  return score?.scaled !== undefined && score.scaled >= masteryScore;
 }
 
 /**
@@ -183,10 +264,9 @@ function sendOnce(
  * learner can still try again.
  */
 function meetsMasteryScore(score: UnitScore): boolean {
-  const { masteryScore } = getLaunchRules();
-  if (masteryScore === undefined) return true;
-  if (score?.scaled !== undefined && score.scaled >= masteryScore) return true;
+  if (isHighEnough(score)) return true;
 
+  const { masteryScore } = getLaunchRules();
   logger.info(
     score?.scaled === undefined
       ? 'Passed is not sent because the unit has no score for the mastery score'
@@ -197,14 +277,78 @@ function meetsMasteryScore(score: UnitScore): boolean {
   return false;
 }
 
+const mayReport = () => !checkForDevMode() && getLaunchRules().isNormal;
+
+/**
+ * Notes the results that are about to be sent, before the progress is saved. When
+ * they do not arrive, the next launch still knows that the LMS needs them.
+ */
+export function noteOwedResults(verbs: UnitVerb[]): void {
+  if (mayReport()) verbs.forEach(noteOwed);
+}
+
+/** Leaves the pass to the next one, because the latest attempt is a lower one. */
+export function withdrawOwedPass(): void {
+  withdrawOwed('passed');
+}
+
+/**
+ * Tells if a missing result may be sent with this score. One that this visit has
+ * sent without a proof is not repeated.
+ */
+export function isResultOwed(verb: UnitVerb, score: UnitScore): boolean {
+  if (getUnitReport()[verb] || !isOwed(verb)) return false;
+  return verb !== 'passed' || isHighEnough(score);
+}
+
+/** Lets a later attempt wait for this report. */
+export function trackReport(sending: Promise<void>): Promise<void> {
+  const report = getUnitReport();
+  const open = Promise.allSettled([report.open, sending]).then(() => {
+    if (report.open === open) report.open = undefined;
+  });
+  report.open = open;
+  return sending;
+}
+
+/** Waits for the open reports. Resolves to false after another load. */
+export async function waitForReports(): Promise<boolean> {
+  const report = getUnitReport();
+  while (report.open) await report.open;
+  return report.isCurrentLoad();
+}
+
+/**
+ * Asks the LMS once for those of the results that an earlier visit noted, and
+ * stores the ones that it has. Resolves to false when there was nothing to ask.
+ */
+export async function askForOwedResults(
+  results: readonly UnitVerb[],
+): Promise<boolean> {
+  const verbs = results.filter(isOwedFromBefore);
+  if (!verbs.length) return false;
+  const report = getUnitReport();
+  const limit = delay(QUESTION_LIMIT_MS);
+  await Promise.all(
+    verbs.map(async (verb) => {
+      const found = await Promise.race([askForResult(verb), limit]);
+      if (found) recordResult(report, found);
+    }),
+  );
+  return true;
+}
+
 /** Resolves to whether the LMS accepted the statement. */
-export async function sendUnitCompleted(): Promise<boolean> {
+export async function sendUnitCompleted(
+  mayRepeat?: MayRepeat,
+): Promise<boolean> {
   if (!isNormalLaunch()) return false;
   if (acceptedResult().completed) return true;
   return sendOnce(
     'completed',
     async () => () => cmi5Instance.complete(),
     () => ({ completed: true }),
+    mayRepeat,
   );
 }
 
@@ -216,11 +360,19 @@ export async function sendUnitCompleted(): Promise<boolean> {
 export async function sendUnitPassed(
   score: UnitScore,
   readGrade: ReadGrade,
+  mayRepeat?: MayRepeat,
 ): Promise<boolean> {
   if (!isNormalLaunch()) return false;
   if (acceptedResult().passed) return true;
   const report = getUnitReport();
-  if (report.passed) return report.passed;
+  if (report.passed && (mayRepeat || !report.isRepeat.passed)) {
+    if (await report.passed) return true;
+    // The report that failed can have started before the grade of this moment.
+    const latest = report.isCurrentLoad() ? await readGrade() : null;
+    return (
+      !!latest?.isPassed && sendUnitPassed(latest.score, readGrade, mayRepeat)
+    );
+  }
   if (!meetsMasteryScore(score)) {
     recordResult(report, { heldBack: true });
     return false;
@@ -250,5 +402,6 @@ export async function sendUnitPassed(
       return () => (result ? cmi5Instance.pass(result) : cmi5Instance.pass());
     },
     () => ({ passed: true, score: grade.score?.scaled }),
+    mayRepeat,
   );
 }
