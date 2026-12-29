@@ -95,6 +95,10 @@ export function getValidDirectives<Name extends DirectiveName>(
   directiveName: Name,
 ): DirectiveContentMap[Name][] {
   const directives: DirectiveContentMap[Name][] = [];
+  // Most slides hold no such directive, and parsing a long course takes time.
+  if (typeof content === 'string' && !content.includes(`:::${directiveName}`)) {
+    return directives;
+  }
 
   visit(parseMarkdown(content), (node) => {
     if (node.type !== 'containerDirective' || node.name !== directiveName) {
@@ -109,6 +113,27 @@ export function getValidDirectives<Name extends DirectiveName>(
   });
 
   return directives;
+}
+
+/**
+ * Returns the JSON of every activity in a slide as it is stored, also when it
+ * does not have the form that the player needs.
+ */
+export function getStoredActivities(
+  content: string,
+): { name: DirectiveName; data: unknown }[] {
+  const activities: { name: DirectiveName; data: unknown }[] = [];
+  visit(parseMarkdown(content), (node) => {
+    if (
+      node.type !== 'containerDirective' ||
+      !isSupportedDirectiveName(node.name)
+    ) {
+      return;
+    }
+    const json = getDirectiveJson(node);
+    if (json.ok) activities.push({ name: node.name, data: json.value });
+  });
+  return activities;
 }
 
 export type ValidDirectiveMap = {

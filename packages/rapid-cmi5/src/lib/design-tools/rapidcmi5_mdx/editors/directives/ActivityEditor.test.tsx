@@ -68,6 +68,10 @@ jest.mock('@rapid-cmi5/ui', () => ({
   }),
   useTimeStampUUID: () => ({ generateId: () => 'generated-id' }),
 }));
+// The labs of the lesson come from the slide editor, which is not here.
+jest.mock('../../../../features/scenarios/useLessonLabs', () => ({
+  useLessonLabs: () => ({ individual: 1, team: 0 }),
+}));
 jest.mock('../../../../state/course/useAuContext', () => ({
   useAuContext: () => ({}),
 }));

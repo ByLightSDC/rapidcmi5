@@ -611,7 +611,8 @@ describe('deleting work while a scenario edit waits for its autosave', () => {
     });
 
     beforeEach(async () => {
-      expect(canInsertScenario()).toBe(true);
+      // The lesson has a scenario already, although it is not set up yet.
+      expect(canInsertScenario()).toBe(false);
       holdTimers();
       await editScenario('class-a');
       await click(deleteButtonOf('Tab 1'));

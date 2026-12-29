@@ -26,6 +26,8 @@ type Bundle = Pick<
       markdown: string,
     ) => React.ReactElement;
     setScenario: (scenario: unknown) => void;
+    showForms: (shows: boolean) => void;
+    setLesson: (slides: string[], openSlide: number) => void;
   };
 
 const entry = `
@@ -37,7 +39,7 @@ import { ThemeProvider } from '@mui/material/styles';
 import { NotificationsProvider } from '@toolpad/core';
 import * as ui from '@rapid-cmi5/ui';
 import { store } from '../state/store/store';
-import { updateScenario } from '../state/store/courseBuilderReducer';
+import { navigateSlide, updateCourseData, updateScenario } from '../state/store/courseBuilderReducer';
 import { CurrentLessonAssetsContext } from '../state/course/LessonAssetsContext';
 import { ActivityDirectiveDescriptor } from '../design-tools/rapidcmi5_mdx/editors/directives/ActivityDirectiveDescriptor';
 import { LayoutBoxDirectiveDescriptor } from '../design-tools/rapidcmi5_mdx/editors/directives/layout-box/LayoutBoxDirectiveDescriptor';
@@ -56,9 +58,14 @@ const directiveDescriptors = [
   LayoutBoxDirectiveDescriptor,
   ...Object.entries(ui).filter(([key]) => key.endsWith('DirectiveDescriptor')).map(([, value]) => value),
 ];
+let showsForms = false;
+export const showForms = (shows) => {
+  showsForms = shows;
+};
 const library = realmPlugin({
   init: (realm) => {
     realm.pub(addComposerChild$, BlockLibraryDrawer);
+    if (showsForms) realm.pub(ui.editorInPlayback$, false);
     realm.pub(drawerMode$, DRAWER_TYPE.BLOCK);
   },
 });
@@ -70,6 +77,17 @@ const lessonAssets = {
 };
 export const setScenario = (scenario) =>
   store.dispatch(updateScenario({ scenario }));
+export const setLesson = (slides, openSlide) => {
+  store.dispatch(updateCourseData({
+    courseTitle: 'Course',
+    courseId: 'https://example.com/course',
+    blocks: [{ blockName: 'Block', aus: [{
+      auName: 'Lesson',
+      slides: slides.map((content, index) => ({ slideTitle: 'Slide ' + index, content })),
+    }] }],
+  }));
+  store.dispatch(navigateSlide(openSlide));
+};
 export const slide = (ref, markdown) =>
   h(ThemeProvider, { theme: ui.lightTheme },
     h(NotificationsProvider, null,
@@ -166,6 +184,8 @@ afterEach(async () => {
   await editor.act(async () => {
     root.unmount();
     editor.setScenario(undefined);
+    editor.setLesson([], 0);
+    editor.showForms(false);
   });
   container.remove();
 });
@@ -385,6 +405,70 @@ describe('when a block cannot be inserted', () => {
     await press('Enter');
     expect(readSlide()).toBe('Start here.');
   });
+});
+
+describe('a lesson takes one lab', () => {
+  const lab = (name: string) =>
+    activity(name, 'medium', { uuid: '', name: '' });
+  const many = 'This lesson has more than one lab.';
+  const mixed = 'Individual and team labs cannot run in the same lesson.';
+  const blocked = 'Learners cannot complete this lesson until you do.';
+  const notices = () =>
+    screen.queryAllByText(/This lesson has more|cannot run in the same/);
+
+  it('also before the first one is set up', async () => {
+    await open('Start here.', 'end');
+    await click(option('activity-scenario'));
+    const once = readSlide();
+    expect(once).toContain(':::scenario');
+
+    const row = option('activity-scenario');
+    expect(row.getAttribute('aria-disabled')).toBe('true');
+    await click(row);
+    expect(readSlide()).toBe(once);
+    expect(notices()).toHaveLength(0);
+  });
+
+  it.each(['scenario', 'consoles'])(
+    'also when the %s is on another slide',
+    async (name) => {
+      await editor.act(async () =>
+        editor.setLesson([lab(name), 'Start here.'], 1),
+      );
+      await open('Start here.', 'end');
+      const row = option('activity-scenario');
+      expect(row.getAttribute('aria-disabled')).toBe('true');
+      expect(row.textContent).toContain('This lesson already has a scenario');
+    },
+  );
+
+  it('counts the open slide as it is now, not as it was saved', async () => {
+    await editor.act(async () => editor.setLesson([lab('scenario')], 0));
+    await open('Start here.', 'end');
+    expect(option('activity-scenario').getAttribute('aria-disabled')).not.toBe(
+      'true',
+    );
+  });
+
+  it.each([
+    ['scenario', 'scenario', many, false],
+    ['consoles', 'consoles', many, false],
+    ['scenario', 'consoles', mixed, false],
+    ['consoles', 'scenario', mixed, true],
+  ])(
+    'and tells it at a %s beside a %s',
+    async (shown, other, message, isBlocked) => {
+      await editor.act(async () =>
+        editor.setLesson([lab(shown), lab(other)], 0),
+      );
+      editor.showForms(true);
+      await open(lab(shown), 'none');
+      expect(notices()).toHaveLength(1);
+      expect(notices()[0].textContent).toContain(message);
+      expect(notices()[0].textContent?.includes(blocked)).toBe(isBlocked);
+      expect(readSlide()).toContain(`:::${shown}`);
+    },
+  );
 });
 
 describe('the search', () => {

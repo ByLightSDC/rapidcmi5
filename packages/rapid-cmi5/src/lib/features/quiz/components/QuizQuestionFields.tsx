@@ -457,7 +457,7 @@ function QuestionOptions({
           disabled={options.some((_option, index) => textProblem(index))}
           onClick={() => {
             editOptions(
-              (stored) => [...stored, { text: '', correct: !isSingle }],
+              (stored) => [...stored, { text: '', correct: false }],
               true,
             );
             focusOn(`${list}[${options.length}].text`);

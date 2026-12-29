@@ -162,6 +162,33 @@ describe('buildCmi5 with an existing RC5 course', () => {
     ]);
   });
 
+  it('keeps the team lab of a lesson when a later slide has no readable text', async () => {
+    vi.spyOn(console, 'warn').mockReturnValue(undefined);
+    await fs.writeFile(
+      path.join(coursePath, 'lesson', 'welcome.md'),
+      ':::consoles\n```json\n{"uuid":"lab-one","name":"Lab one"}\n```\n:::',
+    );
+    await fs.writeFile(
+      path.join(coursePath, 'RC5.yaml'),
+      `${COURSE_FILE}          - slideTitle: Missing
+            filepath: course/lesson/missing.md
+            content:
+`,
+    );
+
+    await buildCmi5(coursePath, playerPath);
+
+    // The shared reader refuses the empty text of the second slide.
+    const lesson = JSON.parse(
+      await fs.readFile(
+        path.join(outputCourse(), 'lesson', 'config.json'),
+        'utf8',
+      ),
+    );
+    expect(lesson.slides).toHaveLength(2);
+    expect(lesson.teamSSOEnabled).toBe(true);
+  });
+
   it('keeps every other value, unknown key and comment of RC5.yaml', async () => {
     await buildCmi5(coursePath, playerPath, COURSE_META);
 

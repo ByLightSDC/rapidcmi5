@@ -16,6 +16,9 @@ const mockExport = jest.fn<
   [DownloadCmi5Type, ReportMissingSlide]
 >();
 
+const mockReadCourse = jest.fn<Promise<object | undefined>, []>();
+const mockFindProblems = jest.fn<Promise<string[]>, [object, AbortSignal]>();
+
 // The real context module loads the whole editor, and the form only needs the export action.
 jest.mock('../../../../state/session/GitContext', () => ({
   GitContext: jest.requireActual('react').createContext({
@@ -23,7 +26,14 @@ jest.mock('../../../../state/session/GitContext', () => ({
       req: DownloadCmi5Type,
       reportMissingSlide: ReportMissingSlide,
     ) => mockExport(req, reportMissingSlide),
+    readSavedCourse: () => mockReadCourse(),
   }),
+}));
+
+// The checks have a spec of their own, and need the real Markdown parser.
+jest.mock('../../../../features/courseProblems/courseProblems', () => ({
+  findCourseProblems: (course: object, signal: AbortSignal) =>
+    mockFindProblems(course, signal),
 }));
 
 const onAnswer = jest.fn();
@@ -52,7 +62,51 @@ const submit = async () => {
 };
 
 describe('the export form', () => {
-  beforeEach(() => jest.resetAllMocks());
+  beforeEach(() => {
+    jest.resetAllMocks();
+    mockReadCourse.mockResolvedValue({ courseTitle: 'Course' });
+    mockFindProblems.mockResolvedValue([]);
+  });
+
+  it('lists at most five problems and still exports', async () => {
+    mockFindProblems.mockResolvedValue(
+      [1, 2, 3, 4, 5, 6, 7, 8].map((slide) => `Problem ${slide}`),
+    );
+    mockExport.mockResolvedValue('completed');
+    renderForm();
+
+    const title = await screen.findByText('Check these before you export');
+    expect(title.closest('[role=alert]')?.textContent).toBe(
+      'Check these before you exportProblem 1Problem 2Problem 3Problem 4Problem 5and 3 moreYou can still download the package.',
+    );
+    await submit();
+    expect(await screen.findAllByText('Download Succeeded')).toHaveLength(1);
+  });
+
+  it.each([
+    ['is still being read', () => new Promise<undefined>(() => undefined)],
+    ['cannot be read', () => Promise.reject(new Error('unreadable'))],
+  ])('exports as before while the course %s', async (_state, read) => {
+    mockReadCourse.mockImplementation(read);
+    mockExport.mockResolvedValue('completed');
+    renderForm();
+
+    await submit();
+    expect(await screen.findAllByText('Download Succeeded')).toHaveLength(1);
+    expect(screen.queryByText('Check these before you export')).toBeNull();
+  });
+
+  it('stops checking the course when it closes', async () => {
+    mockFindProblems.mockReturnValue(new Promise(() => undefined));
+    const { unmount } = renderForm();
+    await waitFor(() => expect(mockFindProblems).toHaveBeenCalled());
+
+    const [[course, signal]] = mockFindProblems.mock.calls;
+    expect(course).toEqual({ courseTitle: 'Course' });
+    expect(signal.aborted).toBe(false);
+    unmount();
+    expect(signal.aborted).toBe(true);
+  });
 
   it('announces a completed export once and answers with the form data', async () => {
     mockExport.mockResolvedValue('completed');

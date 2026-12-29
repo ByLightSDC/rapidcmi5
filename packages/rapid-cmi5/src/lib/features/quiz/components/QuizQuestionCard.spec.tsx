@@ -362,8 +362,7 @@ describe('the card writes what the release wrote', () => {
     [
       'Select All',
       'selectAll',
-      // New options start as correct, so this takes the mark off.
-      [1],
+      [0],
       '"","grading":"exact","options":[{"text":"o0","correct":true},{"text":"o1","correct":false}],"shuffleAnswers":true',
     ],
   ])('for a new %s', async (label, name, clicked, attributes) => {
@@ -460,6 +459,21 @@ describe('the options of a question', () => {
     expect(
       screen.getByText('Mark at least one option as correct'),
     ).toBeTruthy();
+  });
+
+  it('asks for one mark, and keeps both until the author picks one', async () => {
+    await openQuestions(
+      question('A', 'multipleChoice', { options: options(true, true) }),
+    );
+    expect(screen.getByText('Mark only one option as correct')).toBeTruthy();
+    await type('title', 'New');
+    expect(await marks()).toEqual([true, true]);
+
+    onSave.mockClear();
+    await mark('checkbox', 'Option 2 is correct');
+    await mark('checkbox', 'Option 2 is correct');
+    expect(screen.queryByText('Mark only one option as correct')).toBeNull();
+    expect(await marks()).toEqual([false, true]);
   });
 
   it('marks several options of a select all question', async () => {

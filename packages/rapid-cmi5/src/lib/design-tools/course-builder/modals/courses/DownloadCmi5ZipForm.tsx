@@ -16,6 +16,7 @@ import { NAME_GROUP_OPT } from '@rapid-cmi5/ui';
 import { DownloadCmi5Type } from '../../../../state/dialogs/CourseBuilderApiTypes';
 import { useContext } from 'react';
 import { GitContext } from '../../../../state/session/GitContext';
+import { CourseProblems } from './CourseProblems';
 import { downloadCmi5ZipModalId } from '../../../../state/dialogs/constants';
 
 /** A longer list would not fit in the notification. */
@@ -93,17 +94,20 @@ export function DownloadCmi5ZipForm({
     const { errors } = formState;
 
     return (
-      <Grid size={6} sx={{ marginTop: '8px' }}>
-        <FormControlTextField
-          control={control}
-          error={Boolean(errors?.zipName)}
-          helperText={errors?.zipName?.message}
-          name="zipName"
-          required
-          label="Zip Name"
-          readOnly={false}
-        />
-      </Grid>
+      <>
+        <Grid size={6} sx={{ marginTop: '8px' }}>
+          <FormControlTextField
+            control={control}
+            error={Boolean(errors?.zipName)}
+            helperText={errors?.zipName?.message}
+            name="zipName"
+            required
+            label="Zip Name"
+            readOnly={false}
+          />
+        </Grid>
+        <CourseProblems />
+      </>
     );
   };
 

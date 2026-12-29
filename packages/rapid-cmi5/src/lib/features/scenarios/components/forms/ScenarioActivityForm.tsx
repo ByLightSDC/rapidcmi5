@@ -45,6 +45,7 @@ import {
   ScenarioDeploymentType,
   teamDirectiveName,
 } from './scenarioDeploymentType';
+import { NO_CLASS_ID_ERROR } from '../../labProblems';
 
 const scenarioTypeOptions: {
   type: ScenarioDeploymentType;
@@ -301,7 +302,7 @@ export const ScenarioActivityForm = ({
     name: NAME_GROUP_OPT,
     defaultClassId: yup.string().when('promptClass', {
       is: true,
-      then: () => META_LABEL_GROUP,
+      then: () => META_LABEL_GROUP.required(NO_CLASS_ID_ERROR),
       otherwise: (schema) => schema.nullable().optional(),
     }),
   });

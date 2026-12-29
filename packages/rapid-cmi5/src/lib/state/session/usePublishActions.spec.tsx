@@ -297,3 +297,22 @@ describe('exporting a course that has no id until its first save', () => {
     expect(mockProcessAu).not.toHaveBeenCalled();
   });
 });
+
+it('reads the saved course in the browser without reading its media', async () => {
+  const repo = { repoName: 'project', fileSystemType: fsType.inBrowser };
+  const volume = Volume.fromJSON({
+    '/inBrowser/project/course/RC5.yaml': courseYaml,
+    '/inBrowser/project/course/unit/tour.mp4': 'A long video',
+  });
+  const fs = new GitFS(false);
+  fs.fs = createFsFromVolume(volume);
+  const read = jest.spyOn(fs.fs.promises, 'readFile');
+  const { result } = renderHook(() => usePublishActions(fs, repo));
+
+  await expect(result.current.readSavedCourse()).resolves.toMatchObject({
+    courseTitle: 'Course',
+  });
+  expect(read.mock.calls.map(([path]) => path)).toEqual([
+    '/inBrowser/project/course/RC5.yaml',
+  ]);
+});

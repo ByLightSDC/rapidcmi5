@@ -70,6 +70,7 @@ import {
   useFieldAttachment,
 } from '@rapid-cmi5/ui';
 
+import { LabNotice } from './LabNotice';
 import ScenarioMock from './ScenarioMock';
 import {
   updateScenario,
@@ -500,6 +501,7 @@ export const ActivityEditor: React.FC<
                   outerStyle={outerStyle}
                 />
               )}
+              {!isPlayback && <LabNotice isTeam={name === teamDirectiveName} />}
               {!isPlayback && (
                 <ScenarioActivityForm
                   contextMenu={contextMenu}
