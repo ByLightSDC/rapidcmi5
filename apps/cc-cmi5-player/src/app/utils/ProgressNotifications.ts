@@ -129,13 +129,12 @@ function buildUnitBreakdown(courseAUProgress: CourseAUProgress): {
   )
     .filter(([, status]) => status.completed)
     .sort(([, a], [, b]) => a.slideIndex - b.slideIndex);
-  const scoredActivityCount = completedActivities.filter(
-    ([, status]) => status.score,
-  ).length;
+  let scoredActivityCount = 0;
 
   const activities = completedActivities.map(([id, status]) => {
     // The list shows the scores that the grade of the unit counts.
     const percent = toPercent(readPassedScore(status) ?? status.score);
+    if (percent !== undefined) scoredActivityCount++;
 
     return {
       id,

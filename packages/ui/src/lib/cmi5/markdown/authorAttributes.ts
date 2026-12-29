@@ -82,7 +82,7 @@ const targetAddress =
 
 // The browser knows the elements of a drawing by their names without a prefix, while the
 // parser only knows an animation without one.
-const leftOut = /(?:^|:)script$|:animate$/i;
+const leftOut = /(?:^|:)script$|:animate$|^rc5-template$/i;
 
 /** The class of a division that is a table of contents. */
 export const tocClass = 'toc-container';

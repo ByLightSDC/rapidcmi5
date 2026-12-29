@@ -898,6 +898,17 @@ describe('the stored result', () => {
     expect(learner.accepted()).toEqual({ passed: true, score: 1 });
   });
 
+  it.each([-0.1, 1.1])(
+    'keeps the accepted pass without a scaled score of %s',
+    async (score) => {
+      await learner.finish(lesson);
+      learner.storeAccepted({ passed: true, score });
+      await expectFinished(longer);
+      expect(acceptedResult().passed).toBe(true);
+      expect(acceptedResult().score).toBeUndefined();
+    },
+  );
+
   it('leaves out a score that is not a number', async () => {
     await learner.finish(lesson);
     learner.storeAccepted({ passed: true, score: 'high' });

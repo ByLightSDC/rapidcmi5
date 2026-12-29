@@ -527,6 +527,80 @@ describe('the result of the unit', () => {
   const one: Lesson = { lake: [lake] };
   const two: Lesson = { lake: [lake], river: [river] };
 
+  it.each<[string, unknown]>([
+    ['text', '100'],
+    ['text in the raw score', { raw: '100', min: 0, max: 100 }],
+    ['a score below zero', { raw: -10, min: 0, max: 100 }],
+    ['a score above the maximum', { raw: 125, min: 0, max: 100 }],
+    ['a list', [100, 0, 100]],
+    ['no range', { raw: 0, min: 0, max: 0 }],
+    ['a negative range', { raw: -5, min: -10, max: 100 }],
+  ])(
+    'keeps a pass with %s and grades only the other quiz',
+    async (_name, score) => {
+      learner = startLearner(two, { moveOn: 'Passed' });
+      await learner.open();
+      await learner.answer('lake', 3);
+      learner.changeStored('lake', { score });
+      const saves = learner.lms.countSaves();
+      await learner.open();
+      expect(learner.lms.countSaves()).toBe(saves);
+      expect(learner.memory('lake')).toMatchObject({
+        activity: true,
+        slide: true,
+      });
+      await learner.answer('river', 4);
+      expect(learner.results()).toEqual(['unit passed 100']);
+      expect(store.getState().progressNotification.unitResult).toMatchObject({
+        scoredActivityCount: 1,
+        activities: [{ scoreLabel: 'Passed' }, { scoreLabel: '100%' }],
+      });
+    },
+  );
+
+  it('keeps the raw grade when its scale is a list', async () => {
+    learner = startLearner(two, { moveOn: 'Passed' });
+    await learner.open();
+    await learner.answer('lake', 3);
+    const grade = { raw: 75, min: 0, max: 100 };
+    learner.changeStored('lake', { score: { ...grade, scaled: [] } });
+    await learner.open();
+    const key = getActivityStatusKey(pathOf('lake'), 'lake');
+    const unit = store.getState().au.courseAUProgress;
+    expect(unit?.progress.activityStatus[key].score).toEqual(grade);
+    await learner.answer('river', 4);
+    expect(learner.results()).toEqual(['unit passed 88']);
+  });
+
+  it('keeps the score of the pass when the latest score is missing', async () => {
+    learner = startLearner(two, { moveOn: 'Passed' });
+    await learner.open();
+    await learner.answer('lake', 4);
+    await learner.answer('lake', 1);
+    learner.changeStored('lake', { score: null });
+    await learner.open();
+    await learner.answer('river', 3);
+    expect(learner.results()).toEqual(['unit passed 88']);
+    expect(store.getState().progressNotification.unitResult).toMatchObject({
+      scoredActivityCount: 2,
+      activities: [{ scoreLabel: '100%' }, { scoreLabel: '75%' }],
+    });
+  });
+
+  it('uses only scores in range to reach the mastery score', async () => {
+    learner = startLearner(two, { moveOn: 'Passed', masteryScore: 0.9 });
+    await learner.open();
+    await learner.answer('lake', 3);
+    learner.changeStored('lake', { score: { raw: 125, min: 0, max: 100 } });
+    await learner.open();
+    await learner.answer('river', 3);
+    expect(learner.results()).toEqual([]);
+    expect(learner.memory('lake')).toMatchObject({
+      activity: true,
+      slide: true,
+    });
+  });
+
   it('counts the score that earned the pass', async () => {
     learner = startLearner(two, { moveOn: 'Passed' });
     await learner.open();

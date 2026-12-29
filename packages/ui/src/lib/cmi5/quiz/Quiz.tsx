@@ -168,7 +168,7 @@ export function AuQuiz({
   // The numbers of the questions without an answer. They follow from the answers, so
   // answers that come back from an earlier launch count as well.
   const unansweredQuestions = content.questions.flatMap((question, index) =>
-    hasAnswer(question, allAnswers[index]) ? [] : [index + 1],
+    hasAnswer(question, answersToStore[index]) ? [] : [index + 1],
   );
 
   // The question or the result that is shown, and how often the learner asked for one.

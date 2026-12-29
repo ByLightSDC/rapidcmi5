@@ -472,11 +472,9 @@ function calculateAverageScores(
   courseAUProgress: CourseAUProgress,
 ): SlideActivityScore | null {
   const scores = Object.values(courseAUProgress.progress.activityStatus)
-    .filter((status) => status.completed && status.score)
-    .map(
-      (status) =>
-        readPassedScore(status) ?? (status.score as SlideActivityScore),
-    );
+    .filter((status) => status.completed)
+    .map((status) => readPassedScore(status) ?? status.score)
+    .filter((score) => score !== undefined);
 
   if (!scores.length) return null;
 

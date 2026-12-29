@@ -275,6 +275,24 @@ describe('a quiz that is opened again partway through', () => {
     expect(screen.getAllByTestId('WarningAmberIcon')).toHaveLength(2);
   });
 
+  it('marks a cleared number as unanswered and waits for it before submission', async () => {
+    const learner = learnerWith(
+      plain('Lake?'),
+      question('Count?', QuestionResponse.Number),
+    );
+    await learner.launch();
+    type('Como');
+    next();
+    type('0');
+    expect(canSubmit()).toBe(true);
+    type('');
+    expect(canSubmit()).toBe(false);
+    expect(left()).toBe('1 left to answer');
+    press('find unanswered');
+    expect(screen.getByLabelText('Edit question 2, not answered')).toBeTruthy();
+    expect(screen.getAllByTestId('WarningAmberIcon')).toHaveLength(1);
+  });
+
   it('counts an answer that is taken away again', async () => {
     const learner = learnerWith(plain('First lake?'), plain('Second lake?'));
     await learner.launch();
