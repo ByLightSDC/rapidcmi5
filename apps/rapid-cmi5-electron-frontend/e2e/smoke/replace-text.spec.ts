@@ -417,6 +417,17 @@ test('Undo takes back typing in a code block before the new text', async ({
   expect(await slideText(page)).toBe(text);
 });
 
+/**
+ * Puts a text behind another one as one Undo step. Single keys can become more
+ * steps on a slow machine.
+ */
+const insertAfter = async (page: Page, text: string, typed: string) => {
+  await richText(page).getByText(text, { exact: true }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText(typed);
+  await expect(richText(page)).toContainText(text + typed);
+};
+
 const grid = (text: string) =>
   `::::gridContainer\n:::grid\n${text}\n:::\n\n:::grid\nCell\n:::\n::::`;
 const statement = (text: string) =>
@@ -433,8 +444,8 @@ for (const [name, first, second] of [
     await open(page, text);
     const replaced = await replace(page, text.replace('Intro', 'New intro'));
     const slide = richText(page);
-    await typeAfter(page, 'North', ' one');
-    await typeAfter(page, 'South', ' two');
+    await insertAfter(page, 'North', ' one');
+    await insertAfter(page, 'South', ' two');
 
     await page.keyboard.press('Control+z');
     await expect(slide).not.toContainText('South two');
@@ -626,9 +637,9 @@ for (const [name, block] of Object.entries(fieldBlocks)) {
   }) => {
     await open(page, text);
     const replaced = await replace(page, text.replace('Intro', 'New intro'));
-    await typeAfter(page, 'North', ' one');
+    await insertAfter(page, 'North', ' one');
     await page.waitForTimeout(newStep);
-    await page.keyboard.type(' two');
+    await page.keyboard.insertText(' two');
     const field = richText(page).getByText(/^North/);
     for (const shown of ['North one', 'North']) {
       await page.keyboard.press('Control+z');
