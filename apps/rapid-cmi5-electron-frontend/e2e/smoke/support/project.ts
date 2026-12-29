@@ -158,13 +158,14 @@ export function readProjectFile(
 }
 
 /**
- * Holds the first call that creates a file or a folder, or that looks whether
- * something has the name already, until the test lets it go on.
+ * Holds the first call that creates a file or a folder, that removes one, or
+ * that looks whether something has the name already, until the test lets it go
+ * on.
  */
 export async function pauseCreation(
   page: Page,
   target: string,
-  kind: 'folder' | 'file' | 'lookup',
+  kind: 'folder' | 'file' | 'lookup' | 'removal',
 ) {
   const release = await page.evaluateHandle(
     ({ target, kind }) => {
@@ -175,13 +176,20 @@ export async function pauseCreation(
       const prototype = FileSystemDirectoryHandle.prototype;
       const getDirectory = prototype.getDirectoryHandle;
       const getFile = prototype.getFileHandle;
+      const remove = prototype.removeEntry;
       const hold = async () => {
         prototype.getDirectoryHandle = getDirectory;
         prototype.getFileHandle = getFile;
+        prototype.removeEntry = remove;
         document.documentElement.dataset.waiting = target;
         await waiting;
       };
-      if (kind !== 'file') {
+      if (kind === 'removal') {
+        prototype.removeEntry = async function (name, options) {
+          if (name === target) await hold();
+          return remove.call(this, name, options);
+        };
+      } else if (kind !== 'file') {
         prototype.getDirectoryHandle = async function (name, options) {
           const isCreation = options?.create === true;
           if (isCreation === (kind === 'folder') && name === target) {
