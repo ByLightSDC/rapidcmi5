@@ -222,3 +222,20 @@ test('a chosen folder that is no project is read as a failed opening', async ({
     recentProjects(window).locator('[data-pick-message]'),
   ).toBeVisible();
 });
+
+test('the start screen fits its window without scroll bars', async ({
+  profile,
+}) => {
+  const app = await profile.launch();
+  const window = await firstEditor(app);
+  // The assistant and the terminal are on the page while they are hidden.
+  await expect(window.locator('[aria-label="Assistant"]')).toBeAttached();
+  const spare = await window.evaluate(() => {
+    const page = document.documentElement;
+    return [
+      page.scrollWidth - page.clientWidth,
+      page.scrollHeight - page.clientHeight,
+    ];
+  });
+  expect(spare).toEqual([0, 0]);
+});

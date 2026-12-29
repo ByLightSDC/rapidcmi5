@@ -70,7 +70,8 @@ export function KeptPanel({
         onResize={(next) => {
           if (isShown.current) size.current = next;
         }}
-        style={{ overflow: 'hidden' }}
+        // Without a position, hidden labels in the panel would widen the page.
+        style={{ overflow: 'hidden', position: 'relative' }}
       >
         <div
           ref={content}
