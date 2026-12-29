@@ -54,6 +54,11 @@ export function withdrawOwed(verb: UnitVerb): void {
   if (isOwed(verb)) known.owed[verb] = 'withdrawn';
 }
 
+/** Makes a withdrawn result owed again, because a new pass replaces the lower attempt. */
+export function restoreOwed(verb: UnitVerb): void {
+  if (known?.owed[verb] === 'withdrawn') noteOwed(verb);
+}
+
 /** Tells if a result is to be sent and the LMS is not known to have it. */
 export function isOwed(verb: UnitVerb): boolean {
   return hasNote(verb) && known.owed[verb] !== 'withdrawn';

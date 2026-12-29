@@ -10,6 +10,8 @@ import {
 import type Cmi5 from '@xapi/cmi5';
 
 import { refreshLoggingConfig } from '../debug';
+import { notSavedYetNoticeMs } from '../delivery/policy';
+import { saveLine } from '../delivery/SaveLine';
 import { installFakeClock } from '../delivery/testSupport/fakeClock';
 import {
   createFakeStore,
@@ -93,11 +95,17 @@ function startLearner({
   moveOn = 'CompletedOrPassed',
   masteryScore,
   isRunner = false,
+  kind = SlideActivityType.QUIZ,
   isTest = false,
 }: {
   moveOn?: MoveOn;
   masteryScore?: number;
   isRunner?: boolean;
+  kind?:
+    | SlideActivityType.QUIZ
+    | SlideActivityType.CTF
+    | SlideActivityType.SCENARIO
+    | SlideActivityType.CONSOLES;
   isTest?: boolean;
 } = {}) {
   localStorage.setItem(
@@ -198,9 +206,9 @@ function startLearner({
       filepath: pathOf(name),
     })),
   });
-  const type = isRunner
-    ? SlideActivityType.CODE_RUNNER
-    : SlideActivityType.QUIZ;
+  const type = isRunner ? SlideActivityType.CODE_RUNNER : kind;
+  const isScenario =
+    type === SlideActivityType.SCENARIO || type === SlideActivityType.CONSOLES;
 
   const learner = {
     lms,
@@ -340,30 +348,33 @@ function startLearner({
     },
     /** Submits an attempt with this many of the four questions right. */
     answer: async (right: number, waitMs = minuteMs, name = 'lake') => {
-      const content = { cmi5QuizId: name, title: 'Water' };
+      const content = isScenario
+        ? { uuid: name }
+        : { cmi5QuizId: name, title: 'Water' };
       const activityData = {
-        activityType: isRunner
-          ? RC5ActivityTypeEnum.codeRunner
-          : RC5ActivityTypeEnum.quiz,
-        activityContent: isRunner
-          ? content
-          : {
-              ...content,
-              passingScore: 70,
-              completionRequired: lakeNeeds,
-              questions: [0, 1, 2, 3].map((number) => ({
-                question: `How many rivers feed lake ${number}?`,
-                type: QuestionResponse.Number,
-                cmi5QuestionId: `q${number}`,
-                typeAttributes: {
-                  correctAnswer: 1,
-                  grading: QuestionGrading.Exact,
-                },
-              })),
-            },
-        scoreData: isRunner
-          ? { isSuccess: right === 4 }
-          : { allAnswers: [0, 1, 2, 3].map((n) => (n < right ? 1 : 5)) },
+        activityType: RC5ActivityTypeEnum[type],
+        activityContent:
+          isRunner || isScenario
+            ? content
+            : {
+                ...content,
+                passingScore: 70,
+                completionRequired: lakeNeeds,
+                questions: [0, 1, 2, 3].map((number) => ({
+                  question: `How many rivers feed lake ${number}?`,
+                  type: QuestionResponse.Number,
+                  cmi5QuestionId: `q${number}`,
+                  typeAttributes: {
+                    correctAnswer: 1,
+                    grading: QuestionGrading.Exact,
+                  },
+                })),
+              },
+        scoreData: isScenario
+          ? { completedTasks: right, totalTasks: 4 }
+          : isRunner
+            ? { isSuccess: right === 4 }
+            : { allAnswers: [0, 1, 2, 3].map((n) => (n < right ? 1 : 5)) },
       } as ActivityScore;
       const graded = handleActivityScoring(
         {
@@ -391,6 +402,190 @@ function startLearner({
 
 let learner: ReturnType<typeof startLearner>;
 afterEach(() => learner.end());
+
+describe('saving a submitted attempt', () => {
+  it.each([300, 1500])(
+    'confirms the final save after a failed quiz with a %i ms grade save',
+    async (delay) => {
+      learner = startLearner();
+      await learner.start();
+      const before = learner.lms.countSaves();
+      const first = learner.lms.hold('save');
+      await learner.answer(0, delay);
+      const started = learner.lms.countSaves() - before;
+      first.accept();
+      await learner.pass(0);
+
+      expect(saveLine.getState()).toBe('saved');
+      expect(started).toBe(1);
+      expect(learner.lms.countSaves() - before).toBe(2);
+      expect(learner.lms.storedProgress()?.progress).toMatchObject({
+        slideStatus: { 'course/lake.md': { failed: true } },
+      });
+    },
+  );
+
+  it('saves and reports a repeat pass after the grade save reaches the limit', async () => {
+    await earnRefusedPass({ moveOn: 'Passed' });
+    const before = learner.lms.countSaves();
+    learner.lms.hold('save');
+    await learner.answer(4, notSavedYetNoticeMs - 1);
+    expect(learner.lms.countSaves() - before).toBe(1);
+    expect(learner.inLms()).toEqual([]);
+
+    await learner.pass(1);
+    expect(learner.lms.hasOpenSave()).toBe(true);
+    // The grade, the final progress and the accepted result each have a save.
+    expect(learner.lms.countSaves() - before).toBe(3);
+    expect(learner.inLms()).toEqual(['passed 100']);
+  });
+
+  it('reports a lesson pass as soon as the grade save answers', async () => {
+    learner = startLearner({ moveOn: 'Passed' });
+    await learner.start();
+    const first = learner.lms.hold('save');
+    await learner.answer(4, 20);
+    expect(learner.inLms()).toEqual([]);
+    first.accept();
+    await learner.pass(0);
+    expect(learner.inLms()).toEqual(['passed 100']);
+  });
+});
+
+describe('a visit that ends while grading requests are in flight', () => {
+  const lake = getActivityStatusKey('course/lake.md', 'lake');
+
+  /** Only the progress document can reach the LMS before the page closes. */
+  async function closeOnSubmit(right: number) {
+    const request = globalThis.fetch;
+    const before = learner.lms.countSaves();
+    globalThis.fetch = (url, init) =>
+      new URL(String(url)).searchParams
+        .get('stateId')
+        ?.endsWith('/states/courseAUProgress')
+        ? request(url, init)
+        : learner.hang();
+    try {
+      await learner.answer(right, 0);
+    } finally {
+      globalThis.fetch = request;
+    }
+    const record = learner.lms.storedProgress();
+    expect(learner.lms.countSaves() - before).toBe(1);
+    if (!record) throw new Error('The submitted grade was not stored');
+    await learner.end();
+    return record;
+  }
+
+  it.each([
+    { kind: SlideActivityType.QUIZ },
+    { kind: SlideActivityType.CTF },
+    { kind: SlideActivityType.SCENARIO },
+    { kind: SlideActivityType.CONSOLES },
+    { isRunner: true },
+  ] as const)(
+    'restores half of a two-activity unit for %j',
+    async (options) => {
+      learner = startLearner(options);
+      learner.publish('lake', 'river');
+      await learner.start();
+      const record = await closeOnSubmit(4);
+      learner = startLearner(options);
+      learner.publish('lake', 'river');
+      learner.lms.seedProgress(activityId, record);
+      await learner.start();
+      expect(store.getState().au.courseAUProgress?.progress).toMatchObject({
+        auProgress: 50,
+        activityStatus: { [lake]: { passed: true, score: { raw: 100 } } },
+        slideStatus: { 'course/lake.md': { completed: true, passed: true } },
+      });
+      expect(learner.tries()).toEqual([]);
+    },
+  );
+
+  it.each<[MoveOn, string[]]>([
+    ['Passed', ['passed 100']],
+    ['Completed', ['completed']],
+    ['CompletedAndPassed', ['completed', 'passed 100']],
+  ])('reports the restored unit once for %s', async (moveOn, results) => {
+    learner = startLearner({ moveOn });
+    await learner.start();
+    const record = await closeOnSubmit(4);
+    learner = startLearner({ moveOn });
+    learner.lms.seedProgress(activityId, record);
+    await learner.start();
+    expect(store.getState().au.courseAUProgress?.progress).toMatchObject({
+      auProgress: 100,
+      auCompleted: true,
+      auPassed: moveOn !== 'Completed',
+      slideStatus: { 'course/lake.md': { completed: true, passed: true } },
+    });
+    expect(learner.tries()).toEqual(results);
+    await learner.start();
+    expect(learner.tries()).toEqual([]);
+  });
+
+  describe('a withdrawn pass after a refused result', () => {
+    const options = { moveOn: 'Passed' } as const;
+
+    beforeEach(async () => {
+      await earnRefusedPass(options);
+      await learner.answer(0);
+      expect(learner.note()).toMatch(/^withdrawn\//);
+      expect(learner.tries()).toEqual([]);
+    });
+
+    it('resends the new pass when its first save lands last', async () => {
+      const before = learner.lms.countSaves();
+      const first = learner.lms.hold('save');
+      learner.plan('passed', refusals);
+      await learner.answer(4);
+      expect(learner.tries()).toContain('passed 100');
+      expect(learner.inLms()).not.toContain('passed 100');
+      expect(learner.lms.countSaves() - before).toBeGreaterThan(1);
+      first.accept();
+      await learner.start();
+      expect(learner.tries()).toEqual(['passed 100']);
+    });
+
+    it('resends the new pass after a close at submit', async () => {
+      const record = await closeOnSubmit(4);
+      learner = startLearner(options);
+      learner.lms.seedProgress(activityId, record);
+      await learner.start();
+      expect(learner.tries()).toEqual(['passed 100']);
+    });
+
+    it('keeps the pass withdrawn after another lower retake', async () => {
+      const record = await closeOnSubmit(2);
+      learner = startLearner(options);
+      learner.lms.seedProgress(activityId, record);
+      await learner.start();
+      expect(learner.note()).toMatch(/^withdrawn\//);
+      expect(learner.tries()).toEqual([]);
+    });
+  });
+
+  it('restores the lower retake and waits for another pass to resend', async () => {
+    await earnRefusedPass({ moveOn: 'Passed' });
+    const record = await closeOnSubmit(0);
+    learner = startLearner({ moveOn: 'Passed' });
+    learner.lms.seedProgress(activityId, record);
+    await learner.start();
+    expect(store.getState().au.courseAUProgress?.progress).toMatchObject({
+      auProgress: 100,
+      slideStatus: { 'course/lake.md': { passed: true } },
+      activityStatus: {
+        [lake]: { passed: true, score: { raw: 0 }, passedScore: { raw: 100 } },
+      },
+    });
+    expect(learner.tries()).toEqual([]);
+    await learner.answer(4);
+    expect(learner.tries()).toEqual(['passed 100']);
+    await learner.start();
+    expect(learner.tries()).toEqual([]);
+  });
+});
 
 /** The learner earns 100% and the LMS refuses every attempt to say so. */
 async function earnRefusedPass(options?: Parameters<typeof startLearner>[0]) {

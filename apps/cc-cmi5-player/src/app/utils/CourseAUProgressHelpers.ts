@@ -1358,11 +1358,10 @@ export async function getCourseAUProgressFromLRS(
   return load.readInFlight;
 }
 
-async function persistSlideProgress(
+export async function persistSlideProgress(
   courseAUProgress: CourseAUProgress,
 ): Promise<void> {
   try {
-    courseAUProgress.lastUpdated = new Date().toISOString();
     await saveCourseAUProgressToLRS(courseAUProgress);
   } catch (error) {
     logger.error(
@@ -1378,6 +1377,7 @@ export async function updateSlideStatus(
   slideGuid: string,
   slideIndex: number,
   previousStatus?: Pick<SlideChangedStatus, 'wasCompleted' | 'wasPassed'>,
+  activitySave?: Promise<void>,
 ): Promise<void> {
   const activities = courseAUProgress.slideActivitiesMeta[slideGuid];
   const slideStatus = courseAUProgress.progress.slideStatus[slideGuid];
@@ -1423,7 +1423,7 @@ export async function updateSlideStatus(
     // The unit result invites the learner to leave, so the save that carries the
     // grade is answered first. While the stored progress is unknown nothing is
     // being written, and the read that a save then waits for may never settle.
-    const gradeSave = persistSlideProgress(courseAUProgress);
+    const gradeSave = activitySave ?? persistSlideProgress(courseAUProgress);
     if (shouldComplete && load.isStoredProgressKnown) await gradeSave;
 
     if (shouldPass) {

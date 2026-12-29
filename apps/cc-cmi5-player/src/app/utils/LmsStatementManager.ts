@@ -13,6 +13,7 @@ import { ResultScore, Statement } from '@xapi/xapi';
 import sha256 from 'crypto-js/sha256';
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../debug';
+import { notSavedYetNoticeMs } from '../delivery/policy';
 import { setAuProgress, setCourseAUProgress } from '../redux/auReducer';
 import {
   queueProgressToast,
@@ -23,7 +24,12 @@ import { cmi5Instance } from '../session/cmi5';
 import type { UnitVerb } from '../session/unitStatementId';
 import { CourseAUProgress, SlideStatus } from '../types/CourseAUProgress';
 import { SlideChangedStatus } from '../types/SlideState';
-import { acceptedResult, isAccepted, isPassMissing } from './AcceptedResult';
+import {
+  acceptedResult,
+  isAccepted,
+  isPassMissing,
+  restoreOwed,
+} from './AcceptedResult';
 import { getActivityStatusKey } from './ActivityStatusKey';
 import { shouldReportAuProgress } from './AuProgressTransition';
 import {
@@ -40,6 +46,7 @@ import {
   isSlideBeingGraded,
   isStoredProgressKnown,
   markProgressReported,
+  persistSlideProgress,
   rememberFinishedSlide,
   saveCourseAUProgressToLRS,
   type SessionAU,
@@ -1272,7 +1279,7 @@ export async function handleActivityScoring(
     );
     endGrading = beginGrading(slideGuid);
 
-    const gradeResult = await gradeActivity(
+    const grading = gradeActivity(
       activityId,
       slideIndex,
       slideGuid,
@@ -1286,6 +1293,24 @@ export async function handleActivityScoring(
       courseAUProgress,
       outcomeId,
     );
+    // Grading records the result synchronously before requesting the attempt
+    // number or sending statements. The page can close while either is pending.
+    const graded = getState().au.courseAUProgress;
+    // The early record has to hold the note as well, because the page can close now.
+    if (
+      graded?.progress.activityStatus[statusKey]?.passed &&
+      !waitsForPass(graded)
+    ) {
+      restoreOwed('passed');
+    }
+    const gradeSave =
+      isStoredProgressKnown() &&
+      graded &&
+      graded.progress.activityStatus[statusKey] !==
+        courseAUProgress.progress.activityStatus[statusKey]
+        ? persistSlideProgress(graded)
+        : undefined;
+    const gradeResult = await grading;
     await sendActivityInteractions(
       activityData,
       activityType,
@@ -1320,7 +1345,17 @@ export async function handleActivityScoring(
       slideGuid,
       slideIndex,
       slideChanges,
+      gradeSave,
     );
+
+    // updateSlideStatus waits for the grade save only when the slide changes.
+    if (gradeSave) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const limit = new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, notSavedYetNoticeMs);
+      });
+      await Promise.race([gradeSave, limit]).finally(() => clearTimeout(timer));
+    }
 
     // Grading already stored the activity result. Recompute its slide against the latest state.
     const current = getState().au.courseAUProgress;
