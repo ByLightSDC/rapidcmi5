@@ -1,5 +1,9 @@
 import { expect, Page, test } from './support/test';
-import { openRecent, showTool, startNewProject } from '../screens';
+import {
+  createProject as submitProject,
+  openRecent,
+  showTool,
+} from '../screens';
 
 const saved = 'Saved itinerary';
 const draft = 'Revised itinerary';
@@ -59,20 +63,8 @@ async function createProject(page: Page) {
     });
   });
   await page.goto('/');
-  const dialog = page.getByRole('dialog');
-  await startNewProject(page);
-  await page.getByTestId('field-repoDirName').fill('visits');
-  await page.getByTestId('field-repoBranch').fill('main');
-  await dialog.getByTestId('view-expand').click();
-  await page.getByTestId('field-authorName').fill('Smoke Author');
-  await page.getByTestId('field-authorEmail').fill('author@example.com');
-  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
-  await button(page, 'create new course').click();
-  await page.getByTestId('field-courseName').fill('Tours');
-  await page.getByTestId('field-courseId').fill('https://example.com/tours');
-  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await submitProject(page, { name: 'visits', course: 'Tours' });
+  await expect(page.getByRole('dialog')).toBeHidden({ timeout: 30_000 });
   await expect(editor(page)).toBeVisible();
 }
 

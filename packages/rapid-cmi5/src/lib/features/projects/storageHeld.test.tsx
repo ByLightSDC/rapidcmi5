@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import { ContextType, useContext, useEffect, useState } from 'react';
+import { ContextType, useContext, useEffect } from 'react';
 import {
   act,
   fireEvent,
@@ -8,16 +8,12 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { NotificationsProvider } from '@toolpad/core';
 import { createFsFromVolume, Volume } from 'memfs';
 import { Provider } from 'react-redux';
 
 import { GitContext, GitContextProvider } from '../../state/session/GitContext';
-import {
-  defaultCloneRepoData,
-  defaultCourseData,
-  ProductThemeProvider,
-} from '@rapid-cmi5/ui';
+import { RapidCmi5OptsProvider } from '../../state/session/RapidCmi5OptsContext';
+import { defaultCourseData, ProductThemeProvider } from '@rapid-cmi5/ui';
 import { BrowserStore } from '../../services/storage/browserStore';
 import { projectsOn } from '../../services/storage/test/browserProjects';
 import { fenceWrites } from '../../services/storage/writeFence';
@@ -39,19 +35,13 @@ import {
   currentViewMode,
 } from '../../state/store/courseBuilderReducer';
 import { ViewModeEnum } from '../../state/dialogs/CourseBuilderTypes';
-import { createLocalRepoModalId } from '../../state/dialogs/constants';
 import { store } from '../../state/store/store';
-import CreateLocalRepoForm from './dialogs/CreateLocalRepoForm';
 import { StartScreen } from './StartScreen';
 
 const mockToaster = jest.fn();
 jest.mock('@rapid-cmi5/ui', () => ({
   ...jest.requireActual('@rapid-cmi5/ui'),
   useToaster: () => mockToaster,
-}));
-let mockShowForm: () => void = () => undefined;
-jest.mock('../../state/dialogs/useRC5Prompts', () => ({
-  useRC5Prompts: () => ({ promptCreateLocalRepo: () => mockShowForm() }),
 }));
 
 const recentProject = {
@@ -75,30 +65,6 @@ function Session() {
     session = value;
   });
   return null;
-}
-
-/** The form that the app shows beside this screen. */
-function NewProjectForm() {
-  const [isOpen, setIsOpen] = useState(false);
-  useEffect(() => {
-    mockShowForm = () => setIsOpen(true);
-  }, []);
-  if (!isOpen) return null;
-  return (
-    <NotificationsProvider>
-      <CreateLocalRepoForm
-        defaultData={{
-          ...defaultCloneRepoData,
-          repoRemoteUrl: '',
-          authorName: 'Author',
-          authorEmail: 'author@example.com',
-        }}
-        modalObj={{ type: createLocalRepoModalId, id: null, name: null }}
-        handleCloseModal={() => setIsOpen(false)}
-        handleModalAction={() => setIsOpen(false)}
-      />
-    </NotificationsProvider>
-  );
 }
 
 /** Holds a store as another tab does, until it is closed. */
@@ -164,13 +130,18 @@ function renderPage() {
   return render(
     <Provider store={store}>
       <ProductThemeProvider preference="light">
-        <GitContextProvider>
-          <>
-            <StartScreen />
-            <NewProjectForm />
-            <Session />
-          </>
-        </GitContextProvider>
+        <RapidCmi5OptsProvider
+          opts={{
+            userAuth: { userName: 'Author', userEmail: 'author@example.com' },
+          }}
+        >
+          <GitContextProvider>
+            <>
+              <StartScreen />
+              <Session />
+            </>
+          </GitContextProvider>
+        </RapidCmi5OptsProvider>
       </ProductThemeProvider>
     </Provider>,
   );
@@ -232,20 +203,22 @@ it('does not send a refused form again, and asks to choose the project again', a
   // The form takes the place of the project that was refused before it.
   await click('New project');
   expect(screen.queryByTestId('storage-held-panel')).toBeNull();
-  for (const [name, value] of [
-    [/New Project Name/, 'new-course'],
-    [/Remote Branch/, 'main'],
-  ] as const)
-    fireEvent.change(await screen.findByRole('textbox', { name }), {
-      target: { value },
-    });
-  const submit = await screen.findByTestId('submit-button');
-  await waitFor(() => expect(submit).toBeEnabled());
-  fireEvent.click(submit);
-  await panel();
+  fireEvent.change(
+    await screen.findByRole('textbox', { name: /Project name/ }),
+    { target: { value: 'New course' } },
+  );
+  await click('Create');
+  // The dialog says why, and keeps what was typed for the next try.
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Another tab has a project folder open',
+  );
+  expect(screen.getByRole('textbox', { name: /Project name/ })).toHaveValue(
+    'New course',
+  );
   expect(creating).toHaveBeenCalledTimes(1);
   await click('Cancel');
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await panel();
   opening.mockClear();
   creating.mockClear();
 

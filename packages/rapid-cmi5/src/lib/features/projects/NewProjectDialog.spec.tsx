@@ -833,6 +833,80 @@ describe('New project dialog, author and remote', () => {
     });
   });
 
+  describe('while the sign-in changes', () => {
+    const ann = { name: 'Ann', email: 'ann@example.com' };
+    const renewed = { name: 'Ann Married', email: 'married@example.com' };
+    const nobody = { name: '', email: '' };
+    const show = async () => {
+      const dialog = setup({ gitAccount: ann, requireCommitAuthor: true });
+      await fill(dialog.user, nameField(), 'My Course');
+      await dialog.user.click(advanced());
+      const type = async (name: RegExp, text: string) => {
+        await dialog.user.clear(field(name));
+        await fill(dialog.user, field(name), text);
+      };
+      const sent = async () => {
+        await dialog.user.click(button('Create'));
+        return jest.mocked(dialog.props.onCreate).mock.calls[0][0].author;
+      };
+      return { ...dialog, type, sent };
+    };
+
+    it('creates with the author of the renewed sign-in', async () => {
+      const { update, sent } = await show();
+      update({ gitAccount: renewed });
+      expect(await sent()).toEqual({ ...renewed, remember: false });
+      expect(nameField()).toHaveValue('My Course');
+    });
+
+    it('asks for an author after the sign-in ended', async () => {
+      const { update, user, props } = await show();
+      update({ gitAccount: nobody });
+      await user.click(button('Create'));
+      expect(field(/Author name/)).toHaveAccessibleDescription(
+        'Enter your name.',
+      );
+      expect(field(/Author email/)).toHaveValue('');
+      expect(props.onCreate).not.toHaveBeenCalled();
+    });
+
+    it('keeps what was typed and follows the sign-in for the rest', async () => {
+      const { update, type, sent } = await show();
+      await type(/Author name/, 'Pen Name');
+      update({ gitAccount: renewed });
+      expect(await sent()).toEqual({
+        name: 'Pen Name',
+        email: renewed.email,
+        remember: false,
+      });
+    });
+
+    it('keeps a typed value that a sign-in proposes too', async () => {
+      const { update, type } = await show();
+      await type(/Author email/, renewed.email);
+      update({ gitAccount: renewed });
+      update({ gitAccount: nobody });
+      expect(field(/Author email/)).toHaveValue(renewed.email);
+      expect(field(/Author name/)).toHaveValue('');
+    });
+
+    it('remembers only an author that the person saw when agreeing', async () => {
+      const { update, type, user, sent } = await show();
+      await user.click(remember('Remember as my Git account'));
+      update({ gitAccount: renewed });
+      expect(remember('Remember as my Git account')).not.toBeChecked();
+      await type(/Author name/, 'Pen Name');
+      await type(/Author email/, 'pen@example.com');
+      await user.click(remember('Remember as my Git account'));
+      update({ gitAccount: ann });
+      expect(await sent()).toEqual({
+        name: 'Pen Name',
+        email: 'pen@example.com',
+        remember: true,
+      });
+    });
+  });
+
   it('clears the access token when the server changes', async () => {
     const { user } = setup();
     await user.click(advanced());

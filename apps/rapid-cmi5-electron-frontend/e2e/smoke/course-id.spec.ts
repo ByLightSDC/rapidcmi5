@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { openTutorial, showTool } from '../screens';
 import {
   courseDirectory,
-  launchProject,
+  createFirstCourse,
+  launchEmptyProject,
   openProject,
   readProjectFile,
   renameCourse,
@@ -94,7 +95,7 @@ test.beforeEach(async ({ context }) => {
 test('an old course without a UUID has the same ids after a save', async ({
   page,
 }) => {
-  await launchProject(page);
+  await launchEmptyProject(page);
   await writeFiles(page, {
     'field/RC5.yaml': oldCourse,
     'field/map/start.md': '# Start\n\nOld text',
@@ -118,9 +119,7 @@ test('an old course without a UUID has the same ids after a save', async ({
 test('a created course keeps the id with a UUID that it started with', async ({
   page,
 }) => {
-  await launchProject(page);
-  await submitCourse(page, 'First', 'first');
-  await expect(editor(page)).toBeVisible();
+  await createFirstCourse(page);
   const before = await exportIds(page);
   expect(before.schema[0]).toMatch(
     /^https:\/\/example\.com\/first\/[\da-f-]{36}$/,
@@ -148,7 +147,7 @@ test('the tutorial keeps the id with a UUID that it started with', async ({
 test('a course without an id is exported after its first save', async ({
   page,
 }) => {
-  await launchProject(page);
+  await launchEmptyProject(page);
   await writeFiles(page, {
     'field/RC5.yaml': oldCourse.replace(/courseId: .*\n/, ''),
     'field/map/start.md': '# Start',
@@ -202,7 +201,7 @@ async function openCourse(page: Page, folder: string) {
 test('a pasted course has an id of its own from the paste on', async ({
   page,
 }) => {
-  await launchProject(page);
+  await launchEmptyProject(page);
   await writeFiles(page, {
     'field/RC5.yaml': oldCourse,
     'field/map/start.md': '# Start\n\nOld text',
@@ -277,7 +276,7 @@ test('a course pasted in browser storage has an id of its own', async ({
 test('the author is told that a pasted course file could not be read', async ({
   page,
 }) => {
-  await launchProject(page);
+  await launchEmptyProject(page);
   await writeFiles(page, {
     'broken/RC5.yaml': 'blocks: [',
     'copies/notes.txt': 'notes',

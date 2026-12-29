@@ -1,5 +1,5 @@
 import { test, expect, Page } from './support/test';
-import { openRecent, showTool, startNewProject } from '../screens';
+import { createProject, openRecent, showTool } from '../screens';
 
 // The folder of the author stands in the private file system of the browser. It
 // gives real directory handles without the folder dialog of the system, which a
@@ -48,32 +48,9 @@ async function writeAndSave(page: Page, text: string) {
 }
 
 async function createFirstCourse(page: Page) {
-  const dialog = page.getByRole('dialog');
-
-  await test.step('create a project, which has no course yet', async () => {
-    await startNewProject(page);
-    await page.getByTestId('field-repoDirName').fill(projectName);
-    await page.getByTestId('field-repoBranch').fill('main');
-    await dialog.getByTestId('view-expand').click();
-    await page.getByTestId('field-authorName').fill('Smoke Author');
-    await page.getByTestId('field-authorEmail').fill('author@example.com');
-    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
-    await expect(dialog).toBeHidden({ timeout: 30_000 });
-    await expect(
-      page.getByText('Please create or open a course to begin editing'),
-    ).toBeVisible();
-  });
-
-  await test.step('create the first course', async () => {
-    await page.getByRole('button', { name: 'create new course' }).click();
-    await page.getByTestId('field-courseName').fill('First Course');
-    await page
-      .getByTestId('field-courseId')
-      .fill('https://example.com/first-course');
-    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
-    await expect(dialog).toBeHidden({ timeout: 30_000 });
-    await expect(slideEditor(page)).toBeVisible();
-  });
+  await createProject(page, { name: projectName, course: 'First Course' });
+  await expect(page.getByRole('dialog')).toBeHidden({ timeout: 30_000 });
+  await expect(slideEditor(page)).toBeVisible();
 }
 
 test.beforeEach(async ({ page }) => {

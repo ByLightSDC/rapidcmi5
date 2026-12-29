@@ -5,14 +5,8 @@ import {
   openProjectMenu,
   openTutorial,
   showTool,
-  startNewProject,
   tutorialButton,
 } from '../screens';
-
-const brandFont = resolve(
-  __dirname,
-  '../../../../assets/brand/fonts/Inter-400.woff2',
-);
 
 async function launchSandbox(page: Page) {
   await page.goto('/');
@@ -64,55 +58,6 @@ function themeColour(page: Page, name: string) {
     sample.remove();
     return colour;
   }, name);
-}
-
-// The fallback is one of the widest fonts a system has. The brand font gets a
-// name of its own, so that an installed copy cannot stand in for the file.
-const hintFonts = {
-  fallback: '"DejaVu Sans", sans-serif',
-  brand: '"Brand font of the hint check"',
-};
-
-/** Loads the brand font from its file under the name that only this check uses. */
-async function loadBrandFont(page: Page) {
-  await page.evaluate(
-    async ({ family, data }) => {
-      const font = new FontFace(family, `url(data:font/woff2;base64,${data})`);
-      document.fonts.add(await font.load());
-    },
-    {
-      family: hintFonts.brand,
-      data: readFileSync(brandFont).toString('base64'),
-    },
-  );
-}
-
-/**
- * Draws a field in one font and reads its hint. The room is what the field leaves
- * beside the hint. It is negative when the hint is cut.
- */
-function readHint(field: Locator, family: string) {
-  return field.evaluate((input, family) => {
-    if (!(input instanceof HTMLInputElement)) {
-      throw new Error('The field is not an input.');
-    }
-    input.style.fontFamily = family;
-    const { paddingLeft, paddingRight } = getComputedStyle(input);
-    const hint = getComputedStyle(input, '::placeholder');
-    const context = document.createElement('canvas').getContext('2d');
-    if (!context) throw new Error('The browser gives no canvas.');
-    context.font = `${hint.fontWeight} ${hint.fontSize} ${hint.fontFamily}`;
-    return {
-      text: input.placeholder,
-      family: hint.fontFamily,
-      size: hint.fontSize,
-      room:
-        input.clientWidth -
-        parseFloat(paddingLeft) -
-        parseFloat(paddingRight) -
-        context.measureText(input.placeholder).width,
-    };
-  }, family);
 }
 
 for (const touch of [false, true]) {
@@ -204,52 +149,6 @@ for (const touch of [false, true]) {
 }
 
 for (const mode of ['light', 'dark'] as const) {
-  for (const touch of [false, true]) {
-    test.describe(`on a ${mode} device with ${touch ? 'touch' : 'a mouse'}`, () => {
-      test.use({ colorScheme: mode, hasTouch: touch, isMobile: touch });
-
-      test('the password field of a new project shows its whole hint', async ({
-        page,
-      }) => {
-        await page.goto('/');
-        await loadBrandFont(page);
-        await startNewProject(page);
-        const dialog = page.getByRole('dialog');
-        await dialog.getByTestId('view-expand').click();
-        const password = dialog.getByTestId('field-repoPassword');
-        const userName = dialog.getByTestId('field-repoUsername');
-
-        // At 600 pixels the two fields stand side by side in the narrowest
-        // dialog, so the password field has the least room there.
-        for (const width of [600, 1440]) {
-          await page.setViewportSize({ width, height: 900 });
-          await expect
-            .poll(
-              async () =>
-                (await bounds(password)).y - (await bounds(userName)).y,
-            )
-            .toBe(0);
-          for (const family of Object.values(hintFonts)) {
-            const { room, ...hint } = await readHint(password, family);
-            expect(hint).toEqual({
-              text: 'Access token',
-              family,
-              size: '16px',
-            });
-            expect(room).toBeGreaterThanOrEqual(0);
-          }
-        }
-
-        const corners = (field: Locator) =>
-          field.evaluate((element) => {
-            const box = element.closest('.MuiOutlinedInput-root');
-            return box && getComputedStyle(box).borderRadius;
-          });
-        expect(await corners(password)).toBe(await corners(userName));
-      });
-    });
-  }
-
   test.describe(`on a ${mode} device`, () => {
     test.use({ colorScheme: mode });
 

@@ -9,16 +9,6 @@ export type CreateLessonType = {
   existingAuFolders?: string[];
 };
 
-export type CreateLocalRepoType = {
-  repoDirName: string;
-  repoRemoteUrl: string;
-  repoBranch: string;
-  authorName: string;
-  authorEmail: string;
-  repoUsername?: string;
-  repoPassword?: string;
-};
-
 /**
  * UI type only
  * for saving changes

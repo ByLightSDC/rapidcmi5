@@ -33,8 +33,7 @@ export function isAllowedServer(address: string): boolean {
   }
 }
 
-const credentialsProblem =
-  'Remove the user name and password from the URL. Sign-in has its own fields under Advanced.';
+const credentialsProblem = 'Remove the user name and password from the URL.';
 
 /** Reads the address of a server, with or without the path of a repository. */
 function readAddress(text: string): { url: URL } | { problem: string } {

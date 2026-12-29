@@ -3,7 +3,6 @@ import { modal, setModal, useRangeClient, useToaster } from '@rapid-cmi5/ui';
 
 /* Branded */
 import {
-  defaultCloneRepoData,
   defaultCommitData,
   defaultCreateCourseData,
   defaultCreateLessonData,
@@ -19,7 +18,6 @@ import { useCourseData } from '../../../../state/course/useCourseData';
 import {
   createCourseModalId,
   createNewLessonModalId,
-  createLocalRepoModalId,
   commitChangesModalId,
   revertCommitModalId,
   gitPullModalId,
@@ -39,7 +37,6 @@ import CreateLessonForm from '../courses/CreateLessonForm';
 import DownloadCmi5ZipForm from '../courses/DownloadCmi5ZipForm';
 import TestInPlayerDialog from '../courses/cmi5PlayerTests/TestInPlayerDialog';
 import CommitForm from './CommitForm';
-import CreateLocalRepoForm from '../../../../features/projects/dialogs/CreateLocalRepoForm';
 import GitConfigForm from './GitConfigForm';
 import PullForm from './PullForm';
 import PushForm from './PushForm';
@@ -136,20 +133,6 @@ export function SelectGitDialogs() {
 
   return (
     <div data-testid="git-modals">
-      {modalObj.type === createLocalRepoModalId && (
-        <CreateLocalRepoForm
-          defaultData={{
-            ...defaultCloneRepoData,
-            repoRemoteUrl: '',
-            authorEmail: currentAuth?.userEmail?.toLowerCase() || '',
-            authorName: currentAuth?.userName || '',
-          }}
-          modalObj={modalObj}
-          handleCloseModal={handleCloseModal}
-          handleModalAction={handleModalResponse}
-        />
-      )}
-
       {/* prompt commit */}
       {modalObj.type === commitChangesModalId && (
         <CommitForm

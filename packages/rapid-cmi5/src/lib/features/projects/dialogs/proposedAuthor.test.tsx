@@ -2,19 +2,23 @@ import '@testing-library/jest-dom';
 import { ThemeProvider } from '@mui/material/styles';
 import { NotificationsProvider } from '@toolpad/core';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { defaultCloneRepoData, lightTheme } from '@rapid-cmi5/ui';
-import { createLocalRepoModalId } from '../../../state/dialogs/constants';
-import { CreateLocalRepoForm } from './CreateLocalRepoForm';
+import {
+  FormControlTextField,
+  FormControlUIProvider,
+  lightTheme,
+  MiniForm,
+  NAME_GROUP,
+} from '@rapid-cmi5/ui';
+import { useRef } from 'react';
+import type { UseFormReturn } from 'react-hook-form';
+import * as yup from 'yup';
+import {
+  type TypedAuthor,
+  typedFields,
+  useProposedAuthor,
+} from './useProposedAuthor';
 
 const mockSubmit = jest.fn<Promise<void>, [object, string[]]>();
-
-// The real context module loads the whole editor, and the form only needs its action.
-jest.mock('../../../state/session/GitContext', () => ({
-  GitContext: jest.requireActual('react').createContext({
-    handleCreateLocalRepo: (req: object, typed: string[]) =>
-      mockSubmit(req, typed),
-  }),
-}));
 
 const ann = { authorName: 'ann author', authorEmail: 'ann@example.com' };
 const married = { authorName: 'ann married', authorEmail: 'ann@example.org' };
@@ -22,16 +26,66 @@ const nobody = { authorName: '', authorEmail: '' };
 
 type Author = typeof ann;
 
-const Form = ({ author }: { author: Author }) => (
-  <CreateLocalRepoForm
-    defaultData={{ ...defaultCloneRepoData, repoRemoteUrl: '', ...author }}
-    modalObj={{ type: createLocalRepoModalId, id: null, name: null }}
-    handleCloseModal={jest.fn()}
-    handleModalAction={jest.fn()}
-  />
-);
+const labels = {
+  repoDirName: 'New Project Name',
+  authorName: 'Author Name',
+  authorEmail: 'Email',
+};
+const validationSchema = yup.object().shape({
+  repoDirName: NAME_GROUP,
+  authorName: NAME_GROUP,
+  authorEmail: NAME_GROUP,
+});
 
-describe('the create form', () => {
+function Fields({
+  author,
+  form,
+  typed,
+}: {
+  author: Author;
+  form: UseFormReturn;
+  typed: React.MutableRefObject<TypedAuthor>;
+}) {
+  useProposedAuthor(form, author, typed);
+  return Object.entries(labels).map(([name, label]) => (
+    <FormControlTextField
+      key={name}
+      control={form.control}
+      name={name}
+      label={label}
+      required
+      readOnly={false}
+    />
+  ));
+}
+
+function Form({ author }: { author: Author }) {
+  const typed = useRef<TypedAuthor>({});
+  return (
+    <FormControlUIProvider>
+      <MiniForm
+        dataCache={{ repoDirName: '', ...author, ...typed.current }}
+        doAction={(project: object) =>
+          mockSubmit(project, typedFields(typed.current))
+        }
+        formTitle="Project"
+        getFormFields={(form) => (
+          <Fields author={author} form={form} typed={typed} />
+        )}
+        instructions=""
+        submitButtonText="Create"
+        failToasterMessage="Failed"
+        successToasterMessage="Created"
+        onClose={jest.fn()}
+        onCancel={jest.fn()}
+        onResponse={jest.fn()}
+        validationSchema={validationSchema}
+      />
+    </FormControlUIProvider>
+  );
+}
+
+describe('a form with a proposed author', () => {
   const withAuthor = (author: Author) => (
     <ThemeProvider theme={lightTheme}>
       <NotificationsProvider>
@@ -58,9 +112,6 @@ describe('the create form', () => {
   }
 
   async function typeAuthor(field: keyof Author, ...values: string[]) {
-    if (!screen.queryByTestId(`field-${field}`)) {
-      fireEvent.click(await screen.findByText(/Git Credentials/));
-    }
     const input = await screen.findByTestId(`field-${field}`);
     for (const value of values) fireEvent.change(input, { target: { value } });
   }
@@ -97,7 +148,6 @@ describe('the create form', () => {
     await waitFor(() =>
       expect(screen.getByTestId('submit-button')).toBeDisabled(),
     );
-    fireEvent.click(screen.getByText(/Git Credentials/));
     expect(await screen.findByTestId('field-authorName')).toHaveValue('');
     expect(screen.getByTestId('field-authorEmail')).toHaveValue('');
     expect(screen.getByTestId('field-repoDirName')).toHaveValue('my-course');

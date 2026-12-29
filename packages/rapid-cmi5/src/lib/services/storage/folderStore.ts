@@ -611,10 +611,17 @@ export class FolderStore {
   writeFile = async (
     path: string,
     data: string | ArrayBuffer | ArrayBufferView,
-    options?: EncodingOption | { mode?: number },
+    options?: EncodingOption | { mode?: number; flag?: string },
   ) => {
     const target = this.relative(path);
     const bytes = toBytes(data);
+    if (
+      typeof options === 'object' &&
+      options &&
+      'flag' in options &&
+      options.flag === 'wx'
+    )
+      return this.createFile(target, bytes);
     const mode =
       typeof options === 'object' && options && 'mode' in options
         ? options.mode
@@ -642,6 +649,12 @@ export class FolderStore {
     const handle =
       existing ??
       (await place.parent.getFileHandle(place.name, { create: true }));
+    // The browser also returns a file that another program has just made. Ours
+    // stays empty until it is closed, so one with content is not ours.
+    const assertOurs = async () => {
+      if (this.rememberCreations && !existing && (await handle.getFile()).size)
+        throw new FolderFileError('EEXIST', path);
+    };
     try {
       const saved = await this.replaceBytes(
         path,
@@ -649,6 +662,7 @@ export class FolderStore {
         bytes,
         assertWanted,
         onProgress,
+        assertOurs,
       );
       if (this.rememberCreations && (!existing || this.made.has(path)))
         this.made.set(path, {
@@ -684,6 +698,8 @@ export class FolderStore {
 
   /**
    * Replaces the bytes of a file, or leaves the old ones and fails.
+   * @param assertOurs Fails when the file is not one to replace. It is asked
+   * last, because the browser cannot refuse a name that is taken.
    * @returns The file as it was read back.
    */
   private async replaceBytes(
@@ -692,6 +708,7 @@ export class FolderStore {
     bytes: Uint8Array<ArrayBuffer>,
     assertWanted: () => void,
     onProgress: OnProgress,
+    assertOurs: () => Promise<void>,
   ) {
     const writable = await this.openWritable(handle, assertWanted);
     try {
@@ -702,12 +719,15 @@ export class FolderStore {
         await writable.write(bytes.subarray(start, start + PART_BYTES));
         start += PART_BYTES;
       } while (start < bytes.length);
+      await assertOurs();
       assertWanted();
       await writable.close();
       onProgress();
     } catch (error) {
       // The stream may have ended already, and then there is nothing to drop.
       await writable.abort().catch(() => undefined);
+      // Another program can have written the same bytes.
+      if (hasErrorCode(error, 'EEXIST')) throw error;
       // A refused close does not say which bytes are there.
       const saved = await handle.getFile().catch(() => undefined);
       if (

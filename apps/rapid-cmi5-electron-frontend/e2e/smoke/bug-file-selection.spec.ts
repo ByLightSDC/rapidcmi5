@@ -2,31 +2,26 @@ import { expect, Page, test } from './support/test';
 import { load } from 'js-yaml';
 import {
   chooseInProjectMenu,
+  createProject as submitProject,
   newProjectButton,
   openRecent,
   showTool,
-  startNewProject,
   toolButton,
 } from '../screens';
 import { askOtherTab, saveFiles, waitingPanel } from './support/project';
 
-async function createProject(page: Page) {
+/** Makes the project with this course, which is then open. */
+async function createProject(page: Page, course: string) {
   await page.addInitScript(() => {
     Object.defineProperty(window, 'showDirectoryPicker', {
       value: () => navigator.storage.getDirectory(),
     });
   });
   await page.goto('/');
-  await startNewProject(page);
-  await page.getByTestId('field-repoDirName').fill('workshop');
-  const dialog = page.getByRole('dialog');
-  await dialog.getByTestId('view-expand').click();
-  await page.getByTestId('field-authorName').fill('Smoke Author');
-  await page.getByTestId('field-authorEmail').fill('author@example.com');
-  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await submitProject(page, { name: 'workshop', course });
+  await expect(page.getByRole('dialog')).toBeHidden({ timeout: 30_000 });
   await expect(
-    page.getByText('Please create or open a course to begin editing'),
+    page.getByRole('textbox', { name: 'editable markdown' }),
   ).toBeVisible();
 }
 
@@ -51,10 +46,9 @@ async function createCourse(page: Page, name: string) {
 }
 
 async function openFile(page: Page, withSecondCourse = false) {
-  await createProject(page);
-  if (withSecondCourse) await createCourse(page, 'Coast');
-  await createCourse(page, 'Maps');
+  await createProject(page, withSecondCourse ? 'Coast' : 'Maps');
   if (withSecondCourse) {
+    await createCourse(page, 'Maps');
     await page.getByRole('textbox', { name: 'editable markdown' }).click();
     await page.keyboard.press('ControlOrMeta+End');
     await page.keyboard.type(' Atlas');
@@ -418,8 +412,7 @@ test.describe('the text editor of a code runner', () => {
     page.on('request', (request) => {
       if (request.url().includes('/vs/')) requests.push(request.url());
     });
-    await createProject(page);
-    await createCourse(page, 'Maps');
+    await createProject(page, 'Maps');
     expect(requests).toEqual([]);
     const slide = page.getByRole('textbox', { name: 'editable markdown' });
     await slide.click();
@@ -897,8 +890,7 @@ async function emptyInProjectFiles(page: Page, level: Emptied) {
 
 /** Empties the course outside the editor, and then opens the project again. */
 async function emptyBeforeReopening(page: Page, level: Emptied) {
-  await createProject(page);
-  await createCourse(page, 'Maps');
+  await createProject(page, 'Maps');
   const text = emptyCourse(await readFile(page, courseFile), level);
   await writeCourseFile(page, text);
   await reopenProject(page);
@@ -954,8 +946,7 @@ test('Add Slide gives a lesson without slides a new file to type in', async ({
 test('the lesson and course pickers leave a lesson without slides', async ({
   page,
 }) => {
-  await createProject(page);
-  await createCourse(page, 'Coast');
+  await createProject(page, 'Coast');
   await createCourse(page, 'Maps');
   await page.getByTestId('create-lesson').click();
   await page.getByTestId('field-auName').fill('Second');

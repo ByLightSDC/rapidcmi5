@@ -1,23 +1,18 @@
 import { expect, Page, test } from './support/test';
-import { openRecent, startNewProject } from '../screens';
+import { createProject as submitProject, openRecent } from '../screens';
 
-async function createProject(page: Page) {
+/** Makes the project with this course, which is then open. */
+async function createProject(page: Page, course: string) {
   await page.addInitScript(() => {
     Object.defineProperty(window, 'showDirectoryPicker', {
       value: () => navigator.storage.getDirectory(),
     });
   });
   await page.goto('/');
-  await startNewProject(page);
-  await page.getByTestId('field-repoDirName').fill('workshop');
-  const dialog = page.getByRole('dialog');
-  await dialog.getByTestId('view-expand').click();
-  await page.getByTestId('field-authorName').fill('Smoke Author');
-  await page.getByTestId('field-authorEmail').fill('author@example.com');
-  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await submitProject(page, { name: 'workshop', course });
+  await expect(page.getByRole('dialog')).toBeHidden({ timeout: 30_000 });
   await expect(
-    page.getByText('Please create or open a course to begin editing'),
+    page.getByRole('textbox', { name: 'editable markdown' }),
   ).toBeVisible();
 }
 
@@ -42,8 +37,7 @@ async function addCourse(page: Page, name: string) {
 }
 
 async function createFirstCourse(page: Page) {
-  await createProject(page);
-  await addCourse(page, 'maps');
+  await createProject(page, 'maps');
   await expect(editor(page)).toContainText('Slide');
 }
 

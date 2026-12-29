@@ -7,7 +7,7 @@ import { basename, join } from 'node:path';
 import { version } from '../../../../packages/common/package.json';
 import {
   courseDirectory,
-  launchProject,
+  launchEmptyProject,
   openProject,
   readProjectFile,
 } from '../smoke/support/project';
@@ -492,7 +492,7 @@ async function openOldCourse(
   );
   const packaged = await readFolder(join(root, set, 'packages', course));
   const stored = allReadable(written);
-  await launchProject(page);
+  await launchEmptyProject(page);
   await writeProject(page, written);
   expect(await readProject(page)).toEqual(stored);
   await openCourse(page, course);

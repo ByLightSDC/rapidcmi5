@@ -120,9 +120,11 @@ export interface PtyApi {
 }
 
 export interface fsApi {
+  /** With isNew, a file that is there already stays and the write fails. */
   writeFile: (
     path: string,
     data: string | ArrayBuffer | Uint8Array | Blob,
+    isNew?: boolean,
   ) => Promise<void>;
   readFile: (path: string) => Promise<Uint8Array>;
   getCurrentBranch: (path: string) => Promise<string | void>;

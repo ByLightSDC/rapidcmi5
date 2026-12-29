@@ -1,7 +1,7 @@
 import { expect, Locator, Page, test } from './support/test';
 import { inflateSync } from 'node:zlib';
-import { readProjectFile, submitCourse } from './support/project';
-import { startNewProject } from '../screens';
+import { readProjectFile } from './support/project';
+import { createProject } from '../screens';
 
 type SaveOption = 'shouldAutoCommit' | 'shouldAutoPush';
 
@@ -93,29 +93,12 @@ async function openSaveDialog(page: Page, withRemote: boolean) {
   await page.clock.install();
   await page.goto('/');
   const dialog = page.getByRole('dialog');
-  await startNewProject(page);
-  await page.getByTestId('field-repoDirName').fill('local-project');
-  await page.getByTestId('field-repoBranch').fill('main');
-  await dialog.getByTestId('view-expand').click();
-  await page.getByTestId('field-authorName').fill('Smoke Author');
-  await page.getByTestId('field-authorEmail').fill('author@example.com');
-  if (withRemote) {
-    await page.getByTestId('field-repoUsername').fill('author');
-    await page.getByTestId('field-repoPassword').fill('token');
-    await dialog
-      .getByRole('textbox', { name: 'Remote Repository URL' })
-      .fill(remoteUrl);
-  }
-  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+  await createProject(page, {
+    name: 'local-project',
+    course: 'First',
+    ...(withRemote ? { remoteUrl } : {}),
+  });
   await expect(dialog).toBeHidden({ timeout: 30_000 });
-  await submitCourse(page, 'First', 'first');
-  await expect(dialog).toBeHidden();
-  // The next message waits until this one is gone, and the clock stops below.
-  const created = page
-    .getByRole('alert')
-    .filter({ hasText: 'Course Created Successfully' });
-  await created.getByRole('button', { name: 'Close' }).click();
-  await expect(created).toBeHidden();
   await page
     .getByRole('button', { name: 'Edit Markdown', exact: true })
     .click();

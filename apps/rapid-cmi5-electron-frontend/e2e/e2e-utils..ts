@@ -2,12 +2,12 @@ import { ElectronApplication, expect, Locator, Page } from '@playwright/test';
 import { join } from 'path-browserify';
 import {
   cloneDialog,
+  createProject,
   fillClone,
   openRecent,
   pressClone,
   showTool,
   startClone,
-  startNewProject,
 } from './screens';
 export const PUBLIC_TEST_REPO =
   'https://github.com/aaiirr123/rapid-cmi5-test-course.git';
@@ -190,37 +190,18 @@ export const createRepo = async (
   remoteUrl?: string,
   isWebApp = false,
 ) => {
-  await startNewProject(window);
-
-  // Fill out course form
-  const modal = window.getByRole('dialog');
-  await expect(modal).toBeVisible();
-
-  // author + remote fields live in the collapsed "Git Credentials" section
-  const authorNameField = window.getByTestId('field-authorName');
-  if (!(await authorNameField.isVisible())) {
-    await modal.getByTestId('view-expand').click();
-  }
-  await expect(authorNameField).toBeVisible();
-
-  if (remoteUrl) {
-    await window.getByTestId('field-repoRemoteUrl').fill(remoteUrl);
-  }
-
-  await window.getByTestId('field-repoDirName').fill(repoName);
-  await window.getByTestId('field-repoBranch').fill(branch);
-  await authorNameField.fill(authorName);
-  await window.getByTestId('field-authorEmail').fill(authorEmail);
-
-  // Submit form
-  const submitButton = window.getByTestId('submit-button');
-  await expect(submitButton).toBeEnabled();
-
-  await submitButton.click();
-
-  await waitForModalToClose(window);
-
-  await createCourse(window, 'introduction', 'https://intro', '');
+  await createProject(window, {
+    name: repoName,
+    course: 'introduction',
+    branch,
+    author: authorName,
+    email: authorEmail,
+    ...(remoteUrl ? { remoteUrl } : {}),
+  });
+  // The dialog closes once the project is written and open, which can take
+  // more than five seconds on a busy machine.
+  await expect(window.getByRole('dialog')).toBeHidden({ timeout: 30_000 });
+  await expect(courseDirectorySelector(window)).toHaveValue('introduction');
 };
 
 export const selectRecentRepo = openRecent;

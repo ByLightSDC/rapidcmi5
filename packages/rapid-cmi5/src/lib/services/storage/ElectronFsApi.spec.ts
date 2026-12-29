@@ -1,5 +1,6 @@
 import { electronFs } from './ElectronFsApi';
 import { statIfExists } from './fileSystem';
+import { desktopProjects } from './test/desktopProjects';
 
 describe('statIfExists on the desktop file system', () => {
   const stat = jest.fn();
@@ -27,5 +28,29 @@ describe('statIfExists on the desktop file system', () => {
     await expect(statIfExists(electronFs, '/repo/a.md')).rejects.toThrow(
       'EACCES',
     );
+  });
+});
+
+describe('writeFile on the desktop file system', () => {
+  const originalApi = window.fsApi;
+
+  afterEach(() => {
+    window.fsApi = originalApi;
+  });
+
+  it('asks for a new file only when the caller does', async () => {
+    const { calls, disk } = desktopProjects();
+    Reflect.set(window, 'fsApi', calls);
+    disk.mkdirSync('/repo');
+    const { writeFile } = electronFs.promises;
+
+    await writeFile('/repo/a.md', 'first', { flag: 'wx' });
+    await expect(
+      writeFile('/repo/a.md', 'second', { flag: 'wx' }),
+    ).rejects.toThrow('EEXIST');
+    expect(disk.readFileSync('/repo/a.md', 'utf8')).toBe('first');
+
+    await writeFile('/repo/a.md', 'third');
+    expect(disk.readFileSync('/repo/a.md', 'utf8')).toBe('third');
   });
 });

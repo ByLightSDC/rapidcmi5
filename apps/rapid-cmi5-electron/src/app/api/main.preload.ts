@@ -71,7 +71,8 @@ export const fsApi = {
   writeFile: async (
     path: string,
     data: string | ArrayBuffer | Uint8Array | Blob,
-  ) => invokeOwned('fs:writeFile', path, await normalizeData(data)),
+    isNew = false,
+  ) => invokeOwned('fs:writeFile', path, await normalizeData(data), isNew),
   readFile: (path: string) => invokeOwned('fs:readFile', path),
   stat: (path: string) => invokeOwned('fs:stat', path),
   exists: (path: string) => invokeOwned('fs:exists', path),

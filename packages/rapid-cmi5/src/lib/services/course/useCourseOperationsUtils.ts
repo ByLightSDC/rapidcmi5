@@ -110,7 +110,7 @@ export const getCourseDataInFs = async ({
   }
 };
 
-const courseNotCreatedMessage = 'Course Data Could Not Be Created.';
+export const courseNotCreatedMessage = 'Course Data Could Not Be Created.';
 
 /** Fails when the folder already holds a course, also one of another tab. */
 const assertNoCourseIn = async (
@@ -241,6 +241,21 @@ export interface CreateNewCourseInFsOptions extends FsContextOptions {
   baseSlideContent?: string;
   /** Read from the project when it is not given. */
   origin?: CourseOrigin;
+  isNewProject?: boolean;
+}
+
+/** The paths in a project of the files that a new course starts with. */
+export function firstCourseFiles(
+  coursePath: string,
+  lessonName: string,
+  slideTitle = 'Slide 1',
+) {
+  const lesson = join(coursePath, slugifyPath(lessonName));
+  return {
+    manifest: join(coursePath, RC5_FILENAME),
+    lesson,
+    slide: join(lesson, slugifyPath(slideTitle) + '.md'),
+  };
 }
 
 /**
@@ -256,6 +271,7 @@ export interface CreateNewCourseInFsOptions extends FsContextOptions {
  * @param baseSlideTitle - The filename for the initial slide (defaults to "01_slide.md").
  * @param baseSlideContent - The initial content of the first slide (defaults to a predefined template).
  * @param origin - The remote and the branch of the project (read from the project by default).
+ * @param isNewProject - Whether files that are there already stay, and creating the course fails.
  *
  * @returns A `Course` object containing metadata and parsed structure for the created course.
  *
@@ -273,14 +289,15 @@ export const createNewCourseInFs = async ({
   baseSlideTitle = 'Slide 1',
   baseSlideContent = defaultEmptySlide.content ?? '',
   origin,
+  isNewProject = false,
 }: CreateNewCourseInFsOptions) => {
   try {
     await fsInstance.createDir(r, coursePath);
-    const sluggedAu = slugifyPath(courseAu);
-
-    const auDirPath = join(coursePath, sluggedAu);
-    const sluggedFilename = slugifyPath(baseSlideTitle);
-    const firstSlidePath = join(auDirPath, sluggedFilename + '.md');
+    const {
+      manifest,
+      lesson: auDirPath,
+      slide: firstSlidePath,
+    } = firstCourseFiles(coursePath, courseAu, baseSlideTitle);
 
     const { gitBranch, remoteGitUrl } =
       origin ?? (await readCourseOrigin({ r, fsInstance }));
@@ -319,12 +336,18 @@ export const createNewCourseInFs = async ({
 
     await fsInstance.createFile(
       r,
-      join(coursePath, RC5_FILENAME),
+      manifest,
       YAML.stringify(courseDataFileContent),
+      isNewProject,
     );
 
     // Create the base slide title
-    await fsInstance.createFile(r, firstSlidePath, baseSlideContent);
+    await fsInstance.createFile(
+      r,
+      firstSlidePath,
+      baseSlideContent,
+      isNewProject,
+    );
 
     const courseData = await getCourseDataInFs({ r, fsInstance, coursePath });
 

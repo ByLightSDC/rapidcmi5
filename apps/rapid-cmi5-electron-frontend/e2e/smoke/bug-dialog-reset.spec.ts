@@ -1,33 +1,42 @@
 import { expect, Page, test } from './support/test';
-import { openTutorial, showTool, startNewProject } from '../screens';
+import {
+  newProjectField,
+  openTutorial,
+  pressCreate,
+  showAdvanced,
+  showTool,
+  startNewProject,
+} from '../screens';
 
+/** Enters the address and leaves its field, which is when a name is offered. */
 async function enterAddress(page: Page, address: string) {
   await page.goto('/');
   await startNewProject(page);
-  const dialog = page.getByRole('dialog');
-  await dialog.getByTestId('view-expand').click();
-  const name = dialog.getByTestId('field-repoDirName');
+  await showAdvanced(page);
+  const name = newProjectField(page, 'name');
   await expect(name).toHaveValue('');
-  await dialog
-    .getByRole('textbox', { name: 'Remote Repository URL' })
-    .fill(address);
-  return name;
+  const url = newProjectField(page, 'remoteUrl');
+  await url.fill(address);
+  await url.press('Tab');
+  return { name, url };
 }
 
 test('a repository URL supplies a project name', async ({ page }) => {
-  const name = await enterAddress(page, 'https://example.com/group/atlas.git');
+  const { name } = await enterAddress(
+    page,
+    'https://example.com/group/atlas.git',
+  );
   await expect(name).toHaveValue('atlas');
 });
 
 test('an invalid repository URL leaves the project name empty', async ({
   page,
 }) => {
-  const name = await enterAddress(page, 'invalid address/atlas.git');
-  await expect(page.getByText(/must be valid url/i)).toBeVisible();
-  const value = await name.inputValue();
-  // An invalid address gives the author a project name taken from that address.
-  test.fail(true, 'An invalid URL fills the project name.');
-  expect(value).toBe('');
+  const { name, url } = await enterAddress(page, 'invalid address/atlas.git');
+  await pressCreate(page);
+  await expect(url).toHaveAttribute('aria-invalid', 'true');
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue('');
 });
 
 async function typeDuringImport(page: Page, refresh: 'before' | 'during') {

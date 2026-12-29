@@ -7,7 +7,7 @@ import {
   waitForModalToClose,
   selectRecentRepo,
 } from '../e2e-utils.';
-import { pickFolder, startNewProject, toRecentProjects } from '../screens';
+import { createProject, pickFolder, toRecentProjects } from '../screens';
 
 async function markdownFiles(directory: string): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -107,21 +107,13 @@ test('create local project, save a slide, and reopen recent project after Chrome
   let page = localFolder.page;
   await localFolder.selectFolder(localFolder.folder);
   const repoName = 'local-fs-regression';
-  await startNewProject(page);
-  await page.getByTestId('field-repoDirName').fill(repoName);
-  await page.getByTestId('field-repoBranch').fill('main');
-  const author = page.getByTestId('field-authorName');
-  if (!(await author.isVisible()))
-    await page.getByRole('dialog').getByTestId('view-expand').click();
-  await author.fill('E2E Test');
-  await page.getByTestId('field-authorEmail').fill('e2e@example.com');
-  await page.getByTestId('submit-button').click();
-  await waitForModalToClose(page);
-  await page.getByTestId('create-course-button').click();
-  await page.getByTestId('field-courseName').fill('introduction');
-  await page.getByTestId('field-courseId').fill('https://e2e.example/course');
-  await page.getByTestId('submit-button').click();
-  await waitForModalToClose(page);
+  await createProject(page, {
+    name: repoName,
+    course: 'introduction',
+    author: 'E2E Test',
+    email: 'e2e@example.com',
+  });
+  await expect(page.getByRole('dialog')).toBeHidden({ timeout: 30_000 });
   const repoPath = join(localFolder.folder, repoName);
   expect(await readdir(repoPath)).toContain('.rapid-git');
   await page.getByTestId('create-lesson').click();

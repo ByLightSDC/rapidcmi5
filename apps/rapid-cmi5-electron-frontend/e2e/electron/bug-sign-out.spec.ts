@@ -19,8 +19,10 @@ import {
 } from '../e2e-utils.';
 import {
   newProjectButton,
+  newProjectField,
   openSettingsItem,
   openSettingsSection,
+  showAdvanced,
   startNewProject,
 } from '../screens';
 
@@ -220,9 +222,8 @@ async function saveAndReadSlide(window: Page): Promise<string> {
 /** Opens the form of a new project and gives the author that it proposes. */
 async function proposedAuthor(window: Page): Promise<string> {
   await startNewProject(window);
-  const form = window.getByRole('dialog');
-  await form.getByTestId('view-expand').click();
-  const author = await form.getByTestId('field-authorName').inputValue();
+  await showAdvanced(window);
+  const author = await newProjectField(window, 'author').inputValue();
   await cancelQuestion(window);
   return author;
 }
