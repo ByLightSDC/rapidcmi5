@@ -52,6 +52,9 @@ const contentTypes: Record<string, string> = {
   '.ttf': 'font/ttf',
 };
 
+// One worker takes all the tests, so the player and the lesson are built once.
+test.describe.configure({ mode: 'default' });
+
 let exported: JSZip;
 let server: Server | undefined;
 
