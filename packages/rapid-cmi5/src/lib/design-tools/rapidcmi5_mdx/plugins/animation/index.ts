@@ -47,4 +47,7 @@ export {
   findDirectiveNodeKeyById,
   resolveDirectiveAnimations,
 } from './utils/directiveResolver';
-export { areAnimationsEqual } from './utils/animationComparison';
+export {
+  areAnimationsEqual,
+  differsOnlyInTargetKeys,
+} from './utils/animationComparison';

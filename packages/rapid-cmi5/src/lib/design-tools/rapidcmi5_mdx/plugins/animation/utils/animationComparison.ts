@@ -38,3 +38,19 @@ export function areAnimationsEqual(
     );
   });
 }
+
+/** The line of a key that the editor finds anew each time a slide is open. */
+const targetKeyLine = /^ +targetNodeKey: *(["']?)\d*\1\n/gm;
+
+/**
+ * Tells whether two texts of a slide are the same apart from the keys that the
+ * editor finds for the targets of the animations. A key with a comment counts
+ * as a difference, because the comment is the text of an author.
+ *
+ * @param a - First text
+ * @param b - Second text
+ * @returns true if nothing else differs
+ */
+export function differsOnlyInTargetKeys(a: string, b: string): boolean {
+  return a.replace(targetKeyLine, '') === b.replace(targetKeyLine, '');
+}
