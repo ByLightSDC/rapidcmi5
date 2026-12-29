@@ -40,6 +40,7 @@ export const usePublishActions = (
       );
     }
 
+    let outcome: DownloadCmi5Outcome = 'started';
     try {
       let courseData: CourseData;
       if (fsInstance.isElectron) {
@@ -53,6 +54,7 @@ export const usePublishActions = (
         if (!buildResult.success) {
           throw new Error('The package could not be built');
         }
+        outcome = { filePath: buildResult.filePath };
         courseData = buildResult.courseData;
         for (const warning of buildResult.warnings)
           reportMissingSlide?.(warning);
@@ -122,7 +124,7 @@ export const usePublishActions = (
       );
     }
 
-    return 'completed';
+    return outcome;
   };
 
   /** Reads the saved course as an export does. */

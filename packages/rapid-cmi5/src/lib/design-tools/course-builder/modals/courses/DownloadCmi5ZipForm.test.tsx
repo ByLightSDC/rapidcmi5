@@ -72,7 +72,7 @@ describe('the export form', () => {
     mockFindProblems.mockResolvedValue(
       [1, 2, 3, 4, 5, 6, 7, 8].map((slide) => `Problem ${slide}`),
     );
-    mockExport.mockResolvedValue('completed');
+    mockExport.mockResolvedValue('started');
     renderForm();
 
     const title = await screen.findByText('Check these before you export');
@@ -80,7 +80,7 @@ describe('the export form', () => {
       'Check these before you exportProblem 1Problem 2Problem 3Problem 4Problem 5and 3 moreYou can still download the package.',
     );
     await submit();
-    expect(await screen.findAllByText('Download Succeeded')).toHaveLength(1);
+    expect(await screen.findAllByText('Download started')).toHaveLength(1);
   });
 
   it.each([
@@ -88,11 +88,11 @@ describe('the export form', () => {
     ['cannot be read', () => Promise.reject(new Error('unreadable'))],
   ])('exports as before while the course %s', async (_state, read) => {
     mockReadCourse.mockImplementation(read);
-    mockExport.mockResolvedValue('completed');
+    mockExport.mockResolvedValue('started');
     renderForm();
 
     await submit();
-    expect(await screen.findAllByText('Download Succeeded')).toHaveLength(1);
+    expect(await screen.findAllByText('Download started')).toHaveLength(1);
     expect(screen.queryByText('Check these before you export')).toBeNull();
   });
 
@@ -108,13 +108,13 @@ describe('the export form', () => {
     expect(signal.aborted).toBe(true);
   });
 
-  it('announces a completed export once and answers with the form data', async () => {
-    mockExport.mockResolvedValue('completed');
+  it('announces the start of a download once and answers with the form data', async () => {
+    mockExport.mockResolvedValue('started');
     renderForm();
 
     await submit();
 
-    expect(await screen.findAllByText('Download Succeeded')).toHaveLength(1);
+    expect(await screen.findAllByText('Download started')).toHaveLength(1);
     expect(onAnswer.mock.calls).toEqual([answer]);
   });
 
@@ -135,20 +135,27 @@ describe('the export form', () => {
     mockExport.mockImplementation(async (_req, reportMissingSlide) => {
       for (let slide = 1; slide <= count; slide++)
         reportMissingSlide(`Slide ${slide} is empty.`);
-      return 'completed';
+      return 'started';
     });
     renderForm();
 
     await submit();
 
-    const warning = await screen.findByText(/^The package was downloaded/);
+    const warning = await screen.findByText(/^Download started\./);
     expect(warning.textContent).toBe(
-      ['The package was downloaded, but slides are missing.', ...lines].join(
-        '\n',
-      ),
+      ['Download started. Some slides are missing.', ...lines].join('\n'),
     );
-    expect(screen.queryByText('Download Succeeded')).not.toBeInTheDocument();
+    expect(screen.queryByText('Download started')).not.toBeInTheDocument();
     expect(onAnswer.mock.calls).toEqual([answer]);
+  });
+
+  it('names the saved course on the desktop', async () => {
+    mockExport.mockResolvedValue({ filePath: '/downloads/course.zip' });
+    renderForm();
+    await submit();
+    expect(
+      await screen.findByText('Course saved to /downloads/course.zip'),
+    ).toBeInTheDocument();
   });
 
   it('stays open and usable without a message when the export is cancelled', async () => {
@@ -167,10 +174,10 @@ describe('the export form', () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByDisplayValue('course.zip')).toBeInTheDocument();
 
-    mockExport.mockResolvedValueOnce('completed');
+    mockExport.mockResolvedValueOnce('started');
     await submit();
 
-    expect(await screen.findByText('Download Succeeded')).toBeInTheDocument();
+    expect(await screen.findByText('Download started')).toBeInTheDocument();
     expect(onAnswer.mock.calls).toEqual([answer]);
   });
 
@@ -181,7 +188,7 @@ describe('the export form', () => {
     await submit();
 
     expect(await screen.findByText('The disk is full')).toBeInTheDocument();
-    expect(screen.queryByText('Download Succeeded')).not.toBeInTheDocument();
+    expect(screen.queryByText('Download started')).not.toBeInTheDocument();
     expect(onAnswer).not.toHaveBeenCalled();
     await waitFor(() => expect(submitButton()).toBeEnabled());
   });

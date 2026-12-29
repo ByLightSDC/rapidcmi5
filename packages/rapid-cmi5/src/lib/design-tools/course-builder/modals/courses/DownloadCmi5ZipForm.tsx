@@ -57,16 +57,19 @@ export function DownloadCmi5ZipForm({
     const outcome = await handleDownloadCmi5Zip(data, (message) =>
       missingSlides.push(message),
     );
-    // The form treats every resolved action as a success, so a completed export is announced here.
     if (outcome === 'canceled') return;
+    const message =
+      outcome === 'started'
+        ? 'Download started'
+        : `Course saved to ${outcome.filePath}`;
     if (missingSlides.length === 0) {
-      displayToaster({ message: 'Download Succeeded', severity: 'success' });
+      displayToaster({ message, severity: 'success' });
     } else {
       const listed = missingSlides.slice(0, MAX_LISTED_SLIDES);
       const others = missingSlides.length - listed.length;
       displayToaster({
         message: [
-          'The package was downloaded, but slides are missing.',
+          `${message}. Some slides are missing.`,
           ...listed,
           ...(others > 0
             ? [`Slides with the same problem: ${others} more.`]

@@ -274,6 +274,18 @@ test.beforeEach(async ({ context }) => {
   );
 });
 
+test('the editor announces the start when the browser declines a download', async ({
+  page,
+}) => {
+  await launchSandbox(page);
+  const session = await page.context().newCDPSession(page);
+  await session.send('Page.setDownloadBehavior', { behavior: 'deny' });
+  await submitExport(page, 'course.zip');
+  await expect(
+    page.getByText('Download started', { exact: true }),
+  ).toBeVisible();
+});
+
 test('an export that pauses after its first course file saves every file', async ({
   page,
 }) => {
