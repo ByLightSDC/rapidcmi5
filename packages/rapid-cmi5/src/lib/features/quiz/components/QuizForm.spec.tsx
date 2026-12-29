@@ -377,7 +377,6 @@ describe.each<[QuizVarations, string]>([
     ['title', '', { title: '' }],
   ])('write %s as "%s" as before', async (field, value, change) => {
     const onSave = await openStored({ title: 'Lakes', passingScore: 80 });
-    const questionId = `${field === 'cmi5QuizId' ? value : 'lakes'}_q1`;
 
     await press(toggle());
     await typeInto(field, value);
@@ -387,7 +386,7 @@ describe.each<[QuizVarations, string]>([
       cmi5QuizId: 'lakes',
       title: 'Lakes',
       passingScore: 80,
-      questions: [{ cmi5QuestionId: questionId }],
+      questions: [{ cmi5QuestionId: 'quiz_q1' }],
       ...change,
     });
   });
