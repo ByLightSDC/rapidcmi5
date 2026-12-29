@@ -38,6 +38,15 @@ export const useGutterRight = (
     if (appRight == null || !containerRef.current) {
       return;
     }
+    // A block inside another block keeps its buttons at its own right edge.
+    if (
+      containerRef.current.parentElement?.closest(
+        '[data-lexical-editor] [data-lexical-editor]',
+      )
+    ) {
+      setMenuRight('0px');
+      return;
+    }
     const containerRight = containerRef.current.getBoundingClientRect().right;
     setMenuRight(`${containerRight - appRight + 30}px`);
   }, []);

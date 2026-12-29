@@ -11,6 +11,7 @@ import { GridCellDirectiveNode } from './types';
 import { Box, useTheme } from '@mui/material';
 import { editorInPlayback$ } from '../../state/vars';
 import { AlignmentToolbarControls } from '../../components/AlignmentToolbarControls';
+import { BlockTools } from '../../components/BlockTools';
 import {
   TextAlign,
   useScopedAlignmentStyles,
@@ -28,7 +29,6 @@ export const GridCellEditor: React.FC<
 > = ({ lexicalNode, mdastNode, parentEditor }) => {
   const [cellIndex, setCellIndex] = useState(-1);
   const { isFocused, ref: contentRef } = useFocusWithin<HTMLDivElement>();
-  const muiTheme = useTheme();
   const updateMdastNode = useMdastNodeUpdater();
   const [isPlayback, readOnly] = useCellValues(editorInPlayback$, readOnly$);
 
@@ -70,15 +70,12 @@ export const GridCellEditor: React.FC<
     <Box
       ref={contentRef}
       sx={{
-        position: 'relative',
         minHeight: '60px',
-        border: isPlayback ? '1px' : '1px dashed',
-        borderColor: isFocused ? 'primary.main' : 'divider',
-        borderRadius: 1,
+        border: 1,
+        borderColor: isFocused && !isPlayback ? 'primary.main' : 'divider',
+        borderRadius: 1.5,
         p: 1,
-        '&:hover': {
-          borderColor: 'primary.main',
-        },
+        '&:hover': isPlayback ? undefined : { borderColor: 'primary.main' },
       }}
       role="gridcell"
       aria-label={`Grid cell ${cellIndex + 1}`}
@@ -87,16 +84,15 @@ export const GridCellEditor: React.FC<
       {alignmentStyles}
 
       {isFocused && !isPlayback && (
-        <Box
+        <BlockTools
           sx={{
-            position: 'absolute',
-            top: -32,
-            right: 0,
-            zIndex: 10,
-            display: 'flex',
-            backgroundColor:
-              muiTheme.palette.mode === 'dark' ? '#282b30e6' : '#EEEEEEe6',
-            borderRadius: 1,
+            // The cell has no position of its own, so these start at the left
+            // of the grid, away from the grid's buttons at the right. In a grid
+            // below 250px wide they go to a second row. The percentage of a
+            // margin is that of the width.
+            right: 'auto',
+            left: 0,
+            marginTop: 'clamp(0px, (250px - 100%) * 999, 34px)',
           }}
         >
           <AlignmentToolbarControls
@@ -104,7 +100,7 @@ export const GridCellEditor: React.FC<
             onAlignmentChange={handleAlignmentChange}
             disabled={readOnly}
           />
-        </Box>
+        </BlockTools>
       )}
 
       <RC5NestedLexicalEditor<ContainerDirective>

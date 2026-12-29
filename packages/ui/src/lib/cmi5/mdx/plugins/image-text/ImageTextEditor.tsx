@@ -12,7 +12,7 @@ import { createPortal } from 'react-dom';
 
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 
-import { Box, IconButton, Stack, useTheme } from '@mui/material';
+import { alpha, Box, IconButton, Stack, useTheme } from '@mui/material';
 
 /** Icons */
 import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
@@ -80,9 +80,7 @@ export const ImageTextEditor: React.FC<
    */
   const bgColor =
     !readOnly && !isPlayback && isHovered
-      ? muiTheme.palette.mode === 'dark'
-        ? '#282b30cc'
-        : '#EEEEEEcc'
+      ? alpha(muiTheme.palette.background.paper, 0.8)
       : undefined;
 
   /**

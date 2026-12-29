@@ -108,7 +108,7 @@ export const StatementEditor: React.FC<
           <Box
             sx={{
               height: '2px',
-              backgroundColor: 'background.default',
+              backgroundColor: 'divider',
               width: '100%',
             }}
           />
@@ -118,7 +118,7 @@ export const StatementEditor: React.FC<
           <Box
             sx={{
               height: '2px',
-              backgroundColor: 'background.default',
+              backgroundColor: 'divider',
               width: '100%',
             }}
           />

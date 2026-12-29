@@ -13,6 +13,7 @@ import { parseStyleString } from '../../../markdown/MarkDownParser';
 import { Box, IconButton, SxProps, Tooltip, useTheme } from '@mui/material';
 
 import DeleteIconButton from '../../components/DeleteIconButton';
+import { BlockTools } from '../../components/BlockTools';
 import EditIcon from '@mui/icons-material/Edit';
 import InsertLineReturnButton from '../../components/InsertLineReturnButton';
 
@@ -45,7 +46,6 @@ export const StatementsContainerEditor: React.FC<
   const [isPlayback] = useCellValues(editorInPlayback$);
 
   //#region lesson style
-  const muiTheme = useTheme();
   const { rc5Theme } = useCoursePresentation();
   const resolvedThemeCSS = resolveLessonThemeCSS(rc5Theme);
   const blockPadding = resolvedThemeCSS
@@ -197,6 +197,12 @@ export const StatementsContainerEditor: React.FC<
         <Box
           sx={{
             width: '100%',
+            border: selectedPreset.id === '3' ? 1 : 0,
+            '& [data-lexical-editor="true"]': {
+              backgroundColor: 'transparent',
+            },
+            borderColor: 'divider',
+            borderRadius: 1.5,
             boxShadow: selectedPreset.id === '3' ? 2 : undefined,
             backgroundColor: (theme) =>
               `${selectedPreset.id === '3' ? theme.palette.background.paper : 'transparent'}`,
@@ -225,15 +231,8 @@ export const StatementsContainerEditor: React.FC<
 
         {/* Gutter buttons */}
         {!isPlayback && (
-          <Box
-            sx={{
-              backgroundColor:
-                muiTheme.palette.mode === 'dark' ? '#282b30e6' : '#EEEEEEe6',
-              position: 'absolute',
-              display: 'flex',
-              top: backgroundColor ? blockPadding : 0,
-              right: menuRight,
-            }}
+          <BlockTools
+            sx={{ top: backgroundColor ? blockPadding : 0, right: menuRight }}
           >
             <Tooltip title="Edit Statement Layout">
               <IconButton onClick={handleConfigure}>
@@ -262,7 +261,7 @@ export const StatementsContainerEditor: React.FC<
                 });
               }}
             />
-          </Box>
+          </BlockTools>
         )}
       </Box>
 

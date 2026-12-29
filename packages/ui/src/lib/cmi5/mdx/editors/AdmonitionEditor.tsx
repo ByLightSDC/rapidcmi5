@@ -39,13 +39,15 @@ import { useInlineMarkdown } from '../plugins/shared/inlineToMarkdown';
 
 import {
   getAdmonitionColor,
-  getAdmonitionHexColor,
   getAdmonitionIcon,
-  getSeverityHexBorderColor,
-  getSeverityHexColor,
 } from '../../markdown/components/AdmonitionStyles';
 
 import { AdmonitionTypeButton } from './AdmonitionTypeButton';
+import {
+  BLOCK_TOOLS_ROOM,
+  BlockTools,
+  NarrowBlockToolsRow,
+} from '../components/BlockTools';
 import DeleteIconButton from '../components/DeleteIconButton';
 import InsertLineReturnButton from '../components/InsertLineReturnButton';
 import { AdmonitionTypeEnum } from '@rapid-cmi5/cmi5-build-common';
@@ -99,10 +101,6 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
   const [isPlaceholderAllowed, setIsPlaceholderAllowed] = useState(false); //editor focused
 
   const [isOpen, setIsOpen] = useState(true);
-  const [adHexColor, setAdHexColor] = useState<string>('');
-  const [adSeverityHexColor, setAdSeverityHexColor] = useState<string>('');
-  const [adSeverityHexBorderColor, setAdSeverityHexBorderColor] =
-    useState<string>('');
   const [adType, setAdType] = useState<AdmonitionTypeEnum>(
     AdmonitionTypeEnum.note,
   );
@@ -148,19 +146,20 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
   // A callout of one of the four status kinds takes its accent from the theme's
   // colour for that status, so it changes with the theme and with light or dark
   // mode. The fill is the same colour at one tenth strength.
-  let statusAccent = '';
+  // The example has the violet of its icon, and the quote takes the softer text colour.
+  let calloutAccent =
+    mdastNode?.name === AdmonitionTypeEnum.example
+      ? '#9873FE'
+      : muiTheme.palette.text.secondary;
   if (
     adColor === 'info' ||
     adColor === 'success' ||
     adColor === 'warning' ||
     adColor === 'error'
   ) {
-    statusAccent = muiTheme.palette[adColor].main;
+    calloutAccent = muiTheme.palette[adColor].main;
   }
-  const calloutBorderColor = statusAccent || adSeverityHexBorderColor;
-  const calloutFillColor = statusAccent
-    ? alpha(statusAccent, 0.1)
-    : adSeverityHexColor || adHexColor || adColor;
+  const calloutFillColor = alpha(calloutAccent, 0.1);
 
   let attCollapse: string | undefined | null = undefined;
   if (mdastNode?.attributes) {
@@ -284,9 +283,6 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
       setAdType(adType);
       const severityColor = getAdmonitionColor(adType);
       setAdColor(severityColor);
-      setAdHexColor(getAdmonitionHexColor(adType));
-      setAdSeverityHexColor(getSeverityHexColor(severityColor));
-      setAdSeverityHexBorderColor(getSeverityHexBorderColor(severityColor));
     } catch (e: any) {
       debugLogError(e);
     }
@@ -333,16 +329,8 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
     if (!isCollapsible) {
       return undefined;
     }
-    if (adHexColor) {
-      return (
-        <div style={{ color: '#FFFFFFBF' }}>
-          <ExpandCircleDownIcon color={adColor} />
-        </div>
-      );
-    }
-
     return <ExpandCircleDownIcon color={adColor} />;
-  }, [adHexColor, adColor, isCollapsible]);
+  }, [adColor, isCollapsible]);
 
   const isConfigureOpen = Boolean(configureAnchor);
 
@@ -365,6 +353,7 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
         ...outerSx,
       }}
     >
+      {!isPlayback && <NarrowBlockToolsRow />}
       <Box
         sx={{
           position: 'relative',
@@ -394,10 +383,10 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
             // One tinted block with a coloured bar down the left edge, instead of a
             // bordered header box stacked on a bordered body box.
             borderColor: 'transparent',
-            borderLeft: `3px solid ${calloutBorderColor}`,
+            borderLeft: `3px solid ${calloutAccent}`,
             overflow: 'hidden',
             margin: 0,
-            '&.MuiPaper-rounded': { borderRadius: '6px' },
+            '&.MuiPaper-rounded': { borderRadius: '3px 10px 10px 3px' },
           }}
         >
           <AccordionSummary
@@ -413,6 +402,15 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
               '& .MuiAccordionSummary-content.Mui-expanded': {
                 margin: '10px 0',
               },
+              // The fold icon follows the title, because the buttons of the
+              // block lie at the end of this row.
+              ...(isPlayback
+                ? {}
+                : {
+                    justifyContent: 'flex-start',
+                    paddingRight: BLOCK_TOOLS_ROOM,
+                    '& .MuiAccordionSummary-content': { flexGrow: 0 },
+                  }),
               zIndex: 100,
             }}
           >
@@ -468,6 +466,8 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
               // Same tint as the title row, so the callout reads as one block.
               backgroundColor: calloutFillColor,
               paddingTop: 0,
+              // The text starts below the title, after the icon.
+              paddingLeft: '40px',
             }}
           >
             <RC5NestedLexicalEditor<ContainerDirective>
@@ -490,14 +490,11 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
 
       {/* Gutter buttons — absolutely positioned outside decorator at S/M, inside at L/None */}
       {!isPlayback && (
-        <Box
+        <BlockTools
           sx={{
-            backgroundColor:
-              muiTheme.palette.mode === 'dark' ? '#282b30e6' : '#EEEEEEe6',
-            display: 'flex',
-            position: 'absolute',
-            top: backgroundColor ? blockPadding : 0,
-            right: menuRight,
+            // Level with the title row, which starts 6 pixels below the block.
+            top: backgroundColor ? `calc(${blockPadding} + 12px)` : '12px',
+            right: `calc(${menuRight} + 6px)`,
             // In a narrow cell these lie over the button of the type, at 101.
             zIndex: 102,
           }}
@@ -532,7 +529,7 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
             lexicalNode={lexicalNode}
           />
           <DeleteIconButton onDelete={onDelete} />
-        </Box>
+        </BlockTools>
       )}
 
       {/* Options Popover */}

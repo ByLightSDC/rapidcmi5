@@ -293,8 +293,9 @@ export const ImageLabelEditor: React.FC<
           onMouseLeave={() => setIsHovered(false)}
           direction="row"
           sx={{
-            backgroundColor:
-              muiTheme.palette.mode === 'dark' ? '#282b30e6' : '#EEEEEEe6',
+            border: 1,
+            borderColor: 'divider',
+            backgroundColor: 'background.paper',
             borderRadius: 16,
             position: 'absolute',
             left: pos[0],

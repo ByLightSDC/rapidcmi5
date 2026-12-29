@@ -422,7 +422,9 @@ export const AnimDirectiveDescriptor: DirectiveDescriptor<ContainerDirective> =
               (isHovered || isSelected) && (
                 <Box
                   sx={{
-                    backgroundColor: '#EEEEEEe6',
+                    border: 1,
+                    borderColor: 'divider',
+                    backgroundColor: 'background.paper',
                     position: 'absolute',
                     left: '16px', // Badge at left:-10px + 24px width + 2px gap = 16px
                     top: '-10px', // Align with badge top
@@ -681,7 +683,9 @@ export const InlineAnimDirectiveDescriptor: DirectiveDescriptor<TextDirective> =
                 left: '14px', // Badge at left:-6px + 18px width + 2px gap = 14px
                 top: '-12px', // Align with badge top
                 display: 'flex',
-                backgroundColor: '#EEEEEEe6',
+                border: 1,
+                borderColor: 'divider',
+                backgroundColor: 'background.paper',
                 borderRadius: '3px',
                 zIndex: 100,
               }}

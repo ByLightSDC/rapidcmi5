@@ -20,6 +20,7 @@ import {
 } from '@mui/material';
 
 import DeleteIconButton from '../../components/DeleteIconButton';
+import { BlockTools } from '../../components/BlockTools';
 import EditIcon from '@mui/icons-material/Edit';
 import InsertLineReturnButton from '../../components/InsertLineReturnButton';
 
@@ -34,7 +35,6 @@ import { SHAPE_PRESET_COLORS } from '../../constants/colors';
 import { findMatchingQuotePreset } from './methods';
 
 import { QuotesContextProvider } from './QuotesContext';
-import { useFocusWithin } from '../shared/useFocusWithin';
 import QuotesSettings from './QuotesSettings';
 import { BackgroundColorTrigger } from '../../../../colors/BackgroundColorTrigger';
 import { useBackgroundColors } from '../../../../hooks/useBackgroundColors';
@@ -48,7 +48,6 @@ import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 export const QuotesContainerEditor: React.FC<
   DirectiveEditorProps<QuotesContainerDirectiveNode>
 > = ({ lexicalNode, mdastNode, parentEditor }) => {
-  const { isFocused, ref: contentRef } = useFocusWithin<HTMLDivElement>();
   const updateMdastNode = useMdastNodeUpdater();
   const [isConfiguring, setIsConfiguring] = useState(false);
   const [isPlayback] = useCellValues(editorInPlayback$);
@@ -209,10 +208,9 @@ export const QuotesContainerEditor: React.FC<
         <Box
           sx={{
             width: '100%',
-            border: isFocused ? '1px dashed' : '1px',
-            borderColor: (theme) => theme.palette.background.paper,
-            borderStyle: 'solid',
-            borderRadius: 1,
+            border: 1,
+            borderColor: 'divider',
+            borderRadius: 1.5,
             boxShadow: 2,
             backgroundColor: (theme) => `${theme.palette.background.paper}`,
             paddingTop: blockPadding,
@@ -246,15 +244,8 @@ export const QuotesContainerEditor: React.FC<
 
         {/* Gutter buttons — absolutely positioned outside decorator at S/M, inside at L/None */}
         {!isPlayback && (
-          <Box
-            sx={{
-              backgroundColor:
-                muiTheme.palette.mode === 'dark' ? '#282b30e6' : '#EEEEEEe6',
-              position: 'absolute',
-              display: 'flex',
-              top: backgroundColor ? blockPadding : 0,
-              right: menuRight,
-            }}
+          <BlockTools
+            sx={{ top: backgroundColor ? blockPadding : 0, right: menuRight }}
           >
             <Tooltip title="Edit Quotes Layout">
               <IconButton onClick={handleConfigure}>
@@ -283,7 +274,7 @@ export const QuotesContainerEditor: React.FC<
                 });
               }}
             />
-          </Box>
+          </BlockTools>
         )}
       </Box>
 

@@ -23,6 +23,7 @@ import {
   TextAlign,
 } from '../shared/useScopedAlignmentStyles';
 import { AlignmentToolbarControls } from '../../components/AlignmentToolbarControls';
+import { BlockTools } from '../../components/BlockTools';
 import DeleteIconButton from '../../components/DeleteIconButton';
 import InsertLineReturnButton from '../../components/InsertLineReturnButton';
 import {
@@ -638,17 +639,9 @@ export const TableEditor: React.FC<TableEditorProps> = ({
             })}
       >
         {!isReadOnly && (
-          <Box
+          <BlockTools
             ref={gutterRef as any}
-            sx={{
-              backgroundColor:
-                muiTheme.palette.mode === 'dark' ? '#282b30e6' : '#EEEEEEe6',
-              display: 'flex',
-              position: 'absolute',
-              top: 0,
-              right: gutterRight,
-              zIndex: 10,
-            }}
+            sx={{ right: gutterRight, zIndex: 10 }}
           >
             <TableSettingsButton
               parentEditor={parentEditor}
@@ -685,7 +678,7 @@ export const TableEditor: React.FC<TableEditorProps> = ({
                 });
               }}
             />
-          </Box>
+          </BlockTools>
         )}
         <div
           style={
@@ -1110,7 +1103,7 @@ const Cell: React.FC<Omit<CellProps, 'focus' | 'onSave'>> = ({
       }}
     >
       {(isFocused || isPickerOpen) && !readOnly && (
-        <Box
+        <BlockTools
           data-toolbar-item
           onMouseDown={(event) => {
             // The cursor stays in the cell. Events of the picker come here too,
@@ -1120,17 +1113,7 @@ const Cell: React.FC<Omit<CellProps, 'focus' | 'onSave'>> = ({
               event.preventDefault();
             }
           }}
-          sx={{
-            position: 'absolute',
-            top: -34,
-            right: 0,
-            zIndex: 10,
-            display: 'flex',
-            backgroundColor:
-              muiTheme.palette.mode === 'dark' ? '#282b30e6' : '#EEEEEEe6',
-            borderRadius: 1,
-            p: 0.5,
-          }}
+          sx={{ top: -34, zIndex: 10 }}
         >
           <ColorPickerButton
             onColorPicked={onPickBgColor}
@@ -1141,7 +1124,7 @@ const Cell: React.FC<Omit<CellProps, 'focus' | 'onSave'>> = ({
             currentAlignment={props.textAlign}
             onAlignmentChange={handleAlignmentChange}
           />
-        </Box>
+        </BlockTools>
       )}
       <CellEditor
         {...props}

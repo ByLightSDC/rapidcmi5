@@ -16,12 +16,12 @@ import {
   AccordionSummary,
   Box,
   Typography,
-  useTheme,
 } from '@mui/material';
 
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { editorInPlayback$ } from '../../state/vars';
 import { AlignmentToolbarControls } from '../../components/AlignmentToolbarControls';
+import { BLOCK_TOOLS_ROOM, BlockTools } from '../../components/BlockTools';
 import {
   TextAlign,
   useScopedAlignmentStyles,
@@ -88,7 +88,6 @@ export const AccordionContentEditor: React.FC<
   const editable = accordion?.editable;
   const title = mdastNode.attributes?.title;
   const { isFocused, ref: contentRef } = useFocusWithin<HTMLDivElement>();
-  const muiTheme = useTheme();
   const updateMdastNode = useMdastNodeUpdater();
   const [isPlayback, readOnly] = useCellValues(editorInPlayback$, readOnly$);
 
@@ -119,12 +118,10 @@ export const AccordionContentEditor: React.FC<
       slots={{ heading: 'div' }}
       sx={{
         width: '100%',
-        backgroundColor: (theme: any) => `${theme.form.backgroundColor}`,
-        borderColor: 'white',
-        border: (theme: any) => `1px solid ${theme.palette.divider}`,
-        '&:not(:last-child)': {
-          borderBottom: 0,
-        },
+        // The accordion around the sections draws their frame.
+        backgroundColor: 'transparent',
+        backgroundImage: 'none',
+        boxShadow: 'none',
         '&::before': {
           display: 'none',
         },
@@ -135,41 +132,44 @@ export const AccordionContentEditor: React.FC<
         expandIcon={<ExpandMoreIcon color="primary" />}
         aria-controls={`${sectionId}-content`}
         id={`${sectionId}-header`}
+        sx={{
+          flexDirection: 'row-reverse',
+          gap: '12px',
+          paddingRight: isPlayback ? undefined : BLOCK_TOOLS_ROOM,
+        }}
       >
-        <Typography sx={{ fontWeight: 'bold' }} component="span">
+        <Typography sx={{ fontWeight: 600 }} component="span">
           {title || (isPlayback ? '' : 'Untitled')}
         </Typography>
       </AccordionSummary>
       <AccordionDetails
         role="region"
         aria-labelledby={`${sectionId}-header`}
-        sx={{ backgroundColor: muiTheme.palette.background.paper }}
+        // The text starts below the title, after the fold icon.
+        sx={{ padding: '0 16px 16px 44px' }}
       >
         {editable && (
           <SectionButtons block={editable} index={index} title={title} />
         )}
 
-        <Box ref={contentRef} sx={{ position: 'relative' }}>
+        <Box
+          ref={contentRef}
+          sx={{
+            position: 'relative',
+            // The alignment buttons have a row of their own above the content.
+            paddingTop: isPlayback ? 0 : '36px',
+          }}
+        >
           {alignmentStyles}
 
           {isFocused && !isPlayback && (
-            <Box
-              sx={{
-                position: 'absolute',
-                top: 4,
-                right: 4,
-                zIndex: 10,
-                display: 'flex',
-                backgroundColor: muiTheme.palette.background.paper,
-                borderRadius: 1,
-              }}
-            >
+            <BlockTools sx={{ top: '2px', right: 0 }}>
               <AlignmentToolbarControls
                 currentAlignment={textAlign}
                 onAlignmentChange={handleAlignmentChange}
                 disabled={readOnly}
               />
-            </Box>
+            </BlockTools>
           )}
 
           {/* A section inside this one belongs to no accordion, so it opens by itself. */}
