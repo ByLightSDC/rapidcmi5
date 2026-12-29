@@ -73,7 +73,8 @@ export function useRangeApi() {
     if (!scenarioUUID) return;
 
     const auId = getLessonId({ blockId, au });
-    return await createAuMapping(auId, scenarioUUID);
+    await createAuMapping(auId, scenarioUUID);
+    return true;
   };
 
   /**
@@ -146,6 +147,7 @@ export function useRangeApi() {
   };
 
   return {
+    session,
     processAu,
     handleGetAuScenarioUUID,
     createAuMapping,

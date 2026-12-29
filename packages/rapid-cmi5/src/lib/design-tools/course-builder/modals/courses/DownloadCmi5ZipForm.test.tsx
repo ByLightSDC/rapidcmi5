@@ -16,6 +16,7 @@ const mockExport = jest.fn<
   [DownloadCmi5Type, ReportMissingSlide]
 >();
 
+const mockClearExport = jest.fn();
 const mockReadCourse = jest.fn<Promise<object | undefined>, []>();
 const mockFindProblems = jest.fn<Promise<string[]>, [object, AbortSignal]>();
 
@@ -26,6 +27,7 @@ jest.mock('../../../../state/session/GitContext', () => ({
       req: DownloadCmi5Type,
       reportMissingSlide: ReportMissingSlide,
     ) => mockExport(req, reportMissingSlide),
+    clearExport: () => mockClearExport(),
     readSavedCourse: () => mockReadCourse(),
   }),
 }));
@@ -106,6 +108,15 @@ describe('the export form', () => {
     expect(signal.aborted).toBe(false);
     unmount();
     expect(signal.aborted).toBe(true);
+    expect(mockClearExport).toHaveBeenCalledTimes(1);
+  });
+
+  it('announces a successful retry without promising another package', async () => {
+    mockExport.mockResolvedValue('linked');
+    renderForm();
+    await submit();
+    expect(await screen.findByText('Lab links finished')).toBeVisible();
+    expect(onAnswer.mock.calls).toEqual([answer]);
   });
 
   it('announces the start of a download once and answers with the form data', async () => {

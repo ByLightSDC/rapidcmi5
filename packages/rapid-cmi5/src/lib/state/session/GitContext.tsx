@@ -256,6 +256,7 @@ interface IGitContext {
     req: DownloadCmi5Type,
     reportMissingSlide?: (message: string) => void,
   ) => Promise<DownloadCmi5Outcome>;
+  clearExport: () => void;
   readSavedCourse: () => Promise<CourseData | undefined>;
   syncCurrentCourseWithGit: (
     courseData: CourseData,
@@ -440,6 +441,7 @@ const defaultGitContext: IGitContext = {
   handleCheckoutBranch: async () => {},
   handlePull: async (): Promise<void> => {},
   handleDownloadCmi5Zip: async () => 'canceled',
+  clearExport: () => undefined,
   readSavedCourse: async () => undefined,
   handleNavToDesigner: () => {},
   handleNavToGitView: async () => {},
@@ -627,11 +629,12 @@ export const GitContextProvider = (props: tProviderProps) => {
     return false;
   }, [fileSystemType, browserFileSystemLoaded, localFileSystemLoaded]);
 
-  const { handleDownloadCmi5Zip, readSavedCourse } = usePublishActions(
-    gitFs,
-    repoAccessObject,
-    rapidCmi5Opts.downloadCmi5Player,
-  );
+  const { handleDownloadCmi5Zip, readSavedCourse, clearExport } =
+    usePublishActions(
+      gitFs,
+      repoAccessObject,
+      rapidCmi5Opts.downloadCmi5Player,
+    );
 
   const {
     modifiedFiles,
@@ -2106,6 +2109,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         cloneProject: asOneStep(trackOpening(cloneProject)),
         handlePull: onOpenProject(handlePull),
         handleDownloadCmi5Zip,
+        clearExport,
         readSavedCourse,
         readLeftOut,
         handleCommit: onOpenProject(handleCommit),
