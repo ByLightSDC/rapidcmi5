@@ -20,6 +20,12 @@ Set `MOODLE_WS_TOKEN` for the Moodle web service used to upload CMI5 courses. Pa
 npm run cmi5-builder:run -- --args="build-moodle ./my-course ./dist/apps/cc-cmi5-player https://moodle.example.test --convert --zip ./cmi5.zip"
 ```
 
+Add `--apply-au-mappings https://api.example.test` to create AU mappings after the upload. It uses the lesson ids of `cmi5.xml` and needs `JWT_DEVOPS_API`. Without that variable or `MOODLE_WS_TOKEN` the command stops before it builds or uploads anything.
+
+## Failed mappings
+
+With `build`, `build-opendash` and `build-moodle`, a lesson that cannot be mapped does not stop the lessons after it. The command then lists every failed lesson and ends with exit code 1. The built or uploaded course stays in place, and the command can be run again: a mapping that exists is changed only when its lab is another one. `build-moodle` then deploys the course again with the next version number. `build-opendash` without `--use-real-auid` then adds a second set of mappings under the address of the uploaded course and does not repair the first set.
+
 ## Terraform AU mapping file
 
 For one course, add `--generate-tf ./au_mapping.tf.json` to `build`. For a directory of existing RC5 courses:

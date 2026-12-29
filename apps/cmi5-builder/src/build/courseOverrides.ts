@@ -313,13 +313,11 @@ function makeScenarioSlide(args: {
   name?: string;
   promptClassId?: boolean;
 }): SlideType {
-  const promptClass =
-    typeof args.promptClassId === 'number' ? args.promptClassId : false;
-
   const payload = {
     uuid: args.uuid ?? '',
     name: args.name ?? '',
-    promptClass,
+    // The value comes from a file, and a slide with any other type is not valid.
+    promptClass: args.promptClassId === true,
   };
 
   return {
