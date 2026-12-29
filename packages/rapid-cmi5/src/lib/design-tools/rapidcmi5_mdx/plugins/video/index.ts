@@ -13,11 +13,9 @@ import {
 import {
   $createParagraphNode,
   $getEditor,
-  $createRangeSelection,
   $getNodeByKey,
   $getSelection,
   $isNodeSelection,
-  $setSelection,
   COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_EDITOR,
   COMMAND_PRIORITY_HIGH,
@@ -53,6 +51,7 @@ import { LexicalVideoVisitor } from './LexicalVideoVisitor';
 import { MdastJsxVideoVisitor } from './MdastVideoVisitor';
 import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
 import { $insertMediaNode } from '../insertMediaNode';
+import { $moveMediaNode } from '../moveMediaNode';
 import { LexicalMediaRootVisitor } from '../mediaContent';
 import { insertUploads, MediaUpload } from '../insertUploads';
 
@@ -596,14 +595,7 @@ function onDrop(
 
   event.preventDefault();
   if (canDropVideo(event)) {
-    const range = getDragSelection(event);
-    node.remove();
-    const rangeSelection = $createRangeSelection();
-    if (range !== null && range !== undefined) {
-      rangeSelection.applyDOMRange(range);
-    }
-    $setSelection(rangeSelection);
-    editor.dispatchCommand(INSERT_VIDEO_COMMAND, data);
+    $moveMediaNode(node, getDragSelection(event) ?? null);
   }
   return true;
 }

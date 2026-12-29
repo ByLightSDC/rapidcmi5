@@ -9,11 +9,9 @@ import {
   withLatestFrom,
 } from '@mdxeditor/gurx';
 import {
-  $createRangeSelection,
   $getNodeByKey,
   $getSelection,
   $isNodeSelection,
-  $setSelection,
   COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_EDITOR,
   COMMAND_PRIORITY_HIGH,
@@ -51,6 +49,7 @@ import { LexicalImageVisitor } from './LexicalImageVisitor';
 import { MdastImageVisitor, MdastJsxImageVisitor } from './MdastImageVisitor';
 import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
 import { $insertMediaNode } from '../insertMediaNode';
+import { $moveMediaNode } from '../moveMediaNode';
 import { insertUploads, MediaUpload } from '../insertUploads';
 import { imagePreviewHandler$, imageUploadHandler$ } from '@rapid-cmi5/ui';
 
@@ -541,14 +540,7 @@ function onDrop(
 
   event.preventDefault();
   if (canDropImage(event)) {
-    const range = getDragSelection(event);
-    node.remove();
-    const rangeSelection = $createRangeSelection();
-    if (range !== null && range !== undefined) {
-      rangeSelection.applyDOMRange(range);
-    }
-    $setSelection(rangeSelection);
-    editor.dispatchCommand(INSERT_IMAGE_COMMAND, data);
+    $moveMediaNode(node, getDragSelection(event) ?? null);
   }
   return true;
 }
