@@ -155,8 +155,11 @@ export async function breakTableWriter(page: Page, text = '') {
 
 /** Saves and gives the message of the save. */
 export async function save(page: Page) {
-  const dialog = await saveFiles(page);
   const message = page.getByRole('alert').filter({ hasText: 'Files Saved' });
+  // A save does not show its message anew while that of an earlier one is
+  // still there, and that one can go before it is seen here.
+  await expect(message).toBeHidden();
+  const dialog = await saveFiles(page);
   // The message goes after some seconds, on a slow machine before the dialog is
   // seen to be closed.
   await Promise.all([
