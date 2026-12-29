@@ -153,7 +153,8 @@ export async function makeProject(window: Page, name: string) {
       .getByRole('textbox', { name: new RegExp(`^${label}`) })
       .fill(text);
   await dialog.getByRole('button', { name: 'Create', exact: true }).click();
-  await expect(dialog).toBeHidden();
+  // The first course is written before the window closes.
+  await expect(dialog).toBeHidden({ timeout: 20_000 });
   await expect(
     window.getByRole('textbox', { name: 'editable markdown' }),
   ).toBeVisible();
