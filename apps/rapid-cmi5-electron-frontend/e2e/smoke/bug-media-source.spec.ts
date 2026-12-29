@@ -117,8 +117,6 @@ test('audio keeps every source, track and fallback text', async ({ page }) => {
     ].join('\n'),
   ]);
   const { children } = await parse(page, saved, 'audio');
-  // Learners lose the second format, the caption language and the fallback text.
-  test.fail(true, 'Audio keeps only its first source and caption file.');
   expect(children).toEqual([
     `source src="${audioSource}" type="audio/mpeg"`,
     'source src="./Assets/Audio/clip.ogg" type="audio/ogg"',
@@ -139,8 +137,6 @@ test('video keeps every source, track and fallback text', async ({ page }) => {
     ].join('\n'),
   ]);
   const { children } = await parse(page, saved, 'video');
-  // Learners lose the second format, the caption language and the fallback text.
-  test.fail(true, 'Video keeps only its first source and caption file.');
   expect(children).toEqual([
     `source src="${videoSource}" type="video/webm"`,
     'source src="./Assets/Videos/clip.mp4" type="video/mp4"',
@@ -154,8 +150,6 @@ test('a picture keeps a width given as a percentage', async ({ page }) => {
     '<img width="50%" alt="Harbour" id="harbour" src="./Assets/Images/harbour.png" />',
   ]);
   const { attributes } = await parse(page, saved, 'img');
-  // The picture is saved at a fixed width in pixels instead of half the page.
-  test.fail(true, 'A percentage width is saved as a number of pixels.');
   expect(attributes).toEqual({
     width: '50%',
     alt: 'Harbour',

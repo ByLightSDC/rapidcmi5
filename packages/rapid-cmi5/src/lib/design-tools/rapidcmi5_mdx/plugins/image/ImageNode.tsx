@@ -41,8 +41,8 @@ export type SerializedImageNode = Spread<
   {
     altText: string;
     title?: string;
-    width?: number;
-    height?: number;
+    width?: number | string;
+    height?: number | string;
     src: string;
     rest: (MdxJsxAttribute | MdxJsxExpressionAttribute)[];
     href?: string;
@@ -65,9 +65,9 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
   /** @internal */
   __title: string | undefined;
   /** @internal */
-  __width: 'inherit' | number;
+  __width: number | string; // 'inherit' stands for no width
   /** @internal */
-  __height: 'inherit' | number;
+  __height: number | string;
   /** @internal */
   __href: string | undefined;
   /** @internal */
@@ -154,8 +154,8 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
     src: string,
     altText: string,
     title: string | undefined,
-    width?: 'inherit' | number,
-    height?: 'inherit' | number,
+    width?: number | string,
+    height?: number | string,
     rest?: (MdxJsxAttribute | MdxJsxExpressionAttribute)[],
     href?: string,
     key?: NodeKey,
@@ -191,10 +191,7 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
   /**
    * Sets the image dimensions
    */
-  setWidthAndHeight(
-    width: 'inherit' | number,
-    height: 'inherit' | number,
-  ): void {
+  setWidthAndHeight(width: number | string, height: number | string): void {
     const writable = this.getWritable();
     writable.__width = width;
     writable.__height = height;
@@ -229,11 +226,11 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
     return this.__title;
   }
 
-  getHeight(): 'inherit' | number {
+  getHeight(): number | string {
     return this.__height;
   }
 
-  getWidth(): 'inherit' | number {
+  getWidth(): number | string {
     return this.__width;
   }
 
@@ -307,8 +304,8 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
  */
 export interface CreateImageNodeParameters {
   altText: string;
-  width?: number;
-  height?: number;
+  width?: number | string;
+  height?: number | string;
   title?: string;
   key?: NodeKey;
   rest?: (MdxJsxAttribute | MdxJsxExpressionAttribute)[];

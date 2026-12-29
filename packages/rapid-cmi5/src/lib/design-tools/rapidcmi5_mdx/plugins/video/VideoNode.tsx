@@ -13,6 +13,13 @@ import type {
 import { DecoratorNode } from 'lexical';
 import { VideoEditor } from './VideoEditor';
 import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
+import {
+  getCaptionTrackSrc,
+  getSourceSrc,
+  MediaContent,
+  withCaptionTrack,
+  withoutSources,
+} from '../mediaContent';
 
 function convertVideoElement(domNode: Node): null | DOMConversionOutput {
   if (domNode instanceof HTMLVideoElement) {
@@ -30,13 +37,15 @@ function convertVideoElement(domNode: Node): null | DOMConversionOutput {
 export type SerializedVideoNode = Spread<
   {
     title?: string;
-    width?: number;
-    height?: number;
+    width?: number | string;
+    height?: number | string;
     src: string;
     rest: (MdxJsxAttribute | MdxJsxExpressionAttribute)[];
     videoId?: string; // Unique persistent ID for animation targeting
     autoplay?: boolean;
     captionSrc?: string;
+    /** What the author wrote between the tags. */
+    content?: MediaContent;
     type: 'video';
     version: 1;
   },
@@ -53,15 +62,17 @@ export class VideoNode extends DecoratorNode<JSX.Element> {
   /** @internal */
   __title: string | undefined;
   /** @internal */
-  __width: 'inherit' | number;
+  __width: number | string;
   /** @internal */
-  __height: 'inherit' | number;
+  __height: number | string;
   /** @internal */
   __videoId: string; // Unique persistent ID for animation targeting
   /** @internal */
   __autoplay: boolean;
   /** @internal */
   __captionSrc: string | undefined;
+  /** @internal */
+  __content: MediaContent | undefined;
 
   /** @internal */
   __rest: (MdxJsxAttribute | MdxJsxExpressionAttribute)[];
@@ -83,6 +94,7 @@ export class VideoNode extends DecoratorNode<JSX.Element> {
       undefined,
       node.__autoplay,
       node.__captionSrc,
+      node.__content,
     );
     cloned.__videoId = node.__videoId; // Preserve videoId on clone
     return cloned;
@@ -90,8 +102,17 @@ export class VideoNode extends DecoratorNode<JSX.Element> {
 
   /** @internal */
   static override importJSON(serializedNode: SerializedVideoNode): VideoNode {
-    const { title, src, width, rest, height, videoId, autoplay, captionSrc } =
-      serializedNode;
+    const {
+      title,
+      src,
+      width,
+      rest,
+      height,
+      videoId,
+      autoplay,
+      captionSrc,
+      content,
+    } = serializedNode;
     const node = $createVideoNode({
       title,
       src,
@@ -101,6 +122,7 @@ export class VideoNode extends DecoratorNode<JSX.Element> {
       videoId,
       autoplay,
       captionSrc,
+      content,
     });
     return node;
   }
@@ -108,7 +130,7 @@ export class VideoNode extends DecoratorNode<JSX.Element> {
   /** @internal */
   override exportDOM(): DOMExportOutput {
     const element = document.createElement('video');
-    element.setAttribute('src', this.__src);
+    element.setAttribute('src', this.getSrc());
     element.setAttribute('controls', 'true');
     if (this.__title) {
       element.setAttribute('title', this.__title);
@@ -143,13 +165,14 @@ export class VideoNode extends DecoratorNode<JSX.Element> {
   constructor(
     src: string,
     title: string | undefined,
-    width?: 'inherit' | number,
-    height?: 'inherit' | number,
+    width?: number | string,
+    height?: number | string,
     rest?: (MdxJsxAttribute | MdxJsxExpressionAttribute)[],
     key?: NodeKey,
     videoId?: string,
     autoplay?: boolean,
     captionSrc?: string,
+    content?: MediaContent,
   ) {
     super(key);
     this.__src = src;
@@ -161,6 +184,7 @@ export class VideoNode extends DecoratorNode<JSX.Element> {
     this.__videoId = videoId || this.generateVideoId();
     this.__autoplay = autoplay ?? false;
     this.__captionSrc = captionSrc;
+    this.__content = content;
   }
 
   /** @internal */
@@ -179,23 +203,22 @@ export class VideoNode extends DecoratorNode<JSX.Element> {
       title: this.getTitle(),
       height: this.__height === 'inherit' ? 0 : this.__height,
       width: this.__width === 'inherit' ? 0 : this.__width,
-      src: this.getSrc(),
+      src: this.__src,
       rest: this.__rest,
       videoId: this.__videoId,
       autoplay: this.__autoplay,
       captionSrc: this.__captionSrc,
+      content: this.__content,
       type: 'video',
       version: 1,
     };
   }
 
   /**
-   * Sets the video dimensions
+   * Sets the video dimensions. A number is a size in pixels, and inherit
+   * leaves the video at its own size.
    */
-  setWidthAndHeight(
-    width: 'inherit' | number,
-    height: 'inherit' | number,
-  ): void {
+  setWidthAndHeight(width: number | string, height: number | string): void {
     const writable = this.getWritable();
     writable.__width = width;
     writable.__height = height;
@@ -217,19 +240,29 @@ export class VideoNode extends DecoratorNode<JSX.Element> {
     return false;
   }
 
+  /** Gives the file, which can be named by a source inside the element. */
   getSrc(): string {
+    return this.__src || (getSourceSrc(this.__content) ?? '');
+  }
+
+  /** Gives the file that the element names itself. */
+  getOwnSrc(): string {
     return this.__src;
+  }
+
+  getContent(): MediaContent | undefined {
+    return this.__content;
   }
 
   getTitle(): string | undefined {
     return this.__title;
   }
 
-  getHeight(): 'inherit' | number {
+  getHeight(): number | string {
     return this.__height;
   }
 
-  getWidth(): 'inherit' | number {
+  getWidth(): number | string {
     return this.__width;
   }
 
@@ -249,8 +282,12 @@ export class VideoNode extends DecoratorNode<JSX.Element> {
     this.getWritable().__title = title;
   }
 
+  /** Sets another file. It takes the place of the sources in the element. */
   setSrc(src: string): void {
-    this.getWritable().__src = src;
+    if (src === this.getSrc()) return;
+    const writable = this.getWritable();
+    writable.__src = src;
+    writable.__content = withoutSources(writable.__content);
   }
 
   setRest(
@@ -263,12 +300,31 @@ export class VideoNode extends DecoratorNode<JSX.Element> {
     this.getWritable().__autoplay = autoplay;
   }
 
+  /** Gives the caption file, which can be named by a track in the element. */
   getCaptionSrc(): string | undefined {
+    return this.__captionSrc || getCaptionTrackSrc(this.__content);
+  }
+
+  /** Gives the caption file that the element names itself. */
+  getOwnCaptionSrc(): string | undefined {
     return this.__captionSrc;
   }
 
+  /** Sets another caption file, in the track that names the present one. */
   setCaptionSrc(captionSrc: string | undefined): void {
-    this.getWritable().__captionSrc = captionSrc;
+    const current = this.getCaptionSrc();
+    if ((captionSrc || undefined) === (current || undefined)) return;
+    const writable = this.getWritable();
+    if (current) {
+      writable.__content = withCaptionTrack(
+        writable.__content,
+        current,
+        captionSrc,
+      );
+    }
+    if (this.__captionSrc || !current) {
+      writable.__captionSrc = captionSrc;
+    }
   }
 
   /** @internal */
@@ -291,7 +347,7 @@ export class VideoNode extends DecoratorNode<JSX.Element> {
         rest={this.__rest}
         videoId={this.__videoId}
         autoplay={this.__autoplay}
-        captionSrc={this.__captionSrc}
+        captionSrc={this.getCaptionSrc()}
       />
     );
   }
@@ -302,8 +358,8 @@ export class VideoNode extends DecoratorNode<JSX.Element> {
  * @group Video
  */
 export interface CreateVideoNodeParameters {
-  width?: number;
-  height?: number;
+  width?: number | string;
+  height?: number | string;
   title?: string;
   key?: NodeKey;
   rest?: (MdxJsxAttribute | MdxJsxExpressionAttribute)[];
@@ -311,6 +367,8 @@ export interface CreateVideoNodeParameters {
   videoId?: string;
   autoplay?: boolean;
   captionSrc?: string;
+  /** What the author wrote between the tags. */
+  content?: MediaContent;
 }
 
 /**
@@ -329,6 +387,7 @@ export function $createVideoNode(params: CreateVideoNodeParameters): VideoNode {
     videoId,
     autoplay,
     captionSrc,
+    content,
   } = params;
   return new VideoNode(
     src,
@@ -340,6 +399,7 @@ export function $createVideoNode(params: CreateVideoNodeParameters): VideoNode {
     videoId,
     autoplay,
     captionSrc,
+    content,
   );
 }
 

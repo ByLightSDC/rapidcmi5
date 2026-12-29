@@ -18,7 +18,7 @@ jest.mock('../../../../state/course/LessonAssetsContext', () => ({
 jest.mock('@rapid-cmi5/ui', () => ({
   BROKEN_IMG_URI: 'broken.png',
   imgCache: { read: (url: string) => url },
-  resolveBlockMaxWidth: () => undefined,
+  getImageLayout: () => ({}),
   useTimeStampUUID: () => ({ generateId: jest.fn() }),
 }));
 

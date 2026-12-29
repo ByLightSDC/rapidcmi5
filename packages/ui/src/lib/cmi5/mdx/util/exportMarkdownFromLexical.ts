@@ -346,6 +346,9 @@ export function exportLexicalTreeToMdast({
 
 function collapseNestedHtmlTags(node: Mdast.Nodes) {
   if ('children' in node && node.children.length > 0) {
+    // What an author wrote inside a video or an audio stays as it is. This serves
+    // fields and single blocks. The media plugins do the same for a whole slide.
+    if (isMdastHTMLNode(node) && ['video', 'audio'].includes(node.name)) return;
     if (isMdastHTMLNode(node) && node.children.length === 1) {
       const onlyChild = node.children[0];
       if (onlyChild.type === 'mdxJsxTextElement' && onlyChild.name === 'span') {

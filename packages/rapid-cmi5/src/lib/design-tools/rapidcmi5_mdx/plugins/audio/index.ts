@@ -23,6 +23,7 @@ import { AudioDialog } from './AudioDialog';
 import { $createAudioNode, $isAudioNode, AudioNode } from './AudioNode';
 import { LexicalAudioVisitor } from './LexicalAudioVisitor';
 import { $insertMediaNode } from '../insertMediaNode';
+import { LexicalMediaRootVisitor } from '../mediaContent';
 import {
   MdastHtmlAudioVisitor,
   MdastJsxAudioVisitor,
@@ -288,7 +289,7 @@ export const audioPlugin = realmPlugin<{
     realm.pubIn({
       [addImportVisitor$]: [MdastHtmlAudioVisitor, MdastJsxAudioVisitor],
       [addLexicalNode$]: AudioNode,
-      [addExportVisitor$]: LexicalAudioVisitor,
+      [addExportVisitor$]: [LexicalAudioVisitor, LexicalMediaRootVisitor],
       [addComposerChild$]: params?.AudioDialog ?? AudioDialog,
       [audioUploadHandler$]: params?.audioUploadHandler ?? null,
       [disableAudioSettingsButton$]: Boolean(

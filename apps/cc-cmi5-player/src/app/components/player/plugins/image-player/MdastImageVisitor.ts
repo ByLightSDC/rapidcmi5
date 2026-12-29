@@ -1,5 +1,6 @@
 import * as Mdast from 'mdast';
 import { MdastImportVisitor } from '@mdxeditor/editor';
+import { parseMediaSize } from '@rapid-cmi5/cmi5-build-common';
 import { $createImageNode } from './ImageNode';
 import { MdxJsxTextElement, MdxJsxFlowElement } from 'mdast-util-mdx';
 import { $createParagraphNode, RootNode } from 'lexical';
@@ -62,8 +63,8 @@ export const MdastJsxImageVisitor: MdastImportVisitor<
       src,
       altText,
       title,
-      width: width ? parseInt(width, 10) : undefined,
-      height: height ? parseInt(height, 10) : undefined,
+      width: parseMediaSize(width),
+      height: parseMediaSize(height),
       id,
       rest,
     });

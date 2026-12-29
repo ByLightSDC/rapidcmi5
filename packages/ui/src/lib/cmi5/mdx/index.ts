@@ -53,6 +53,7 @@ export * from './plugins/grid/GridCellDirectiveDescriptor';
 export * from './plugins/grid/GridContainerDirectiveDescriptor';
 export * from './plugins/html';
 export * from './plugins/image/constants';
+export * from './plugins/image/imageLayout';
 export * from './plugins/image/methods';
 export * from './plugins/image-label/constants';
 export * from './plugins/image-label/ImageLabelDirectiveDescriptor';

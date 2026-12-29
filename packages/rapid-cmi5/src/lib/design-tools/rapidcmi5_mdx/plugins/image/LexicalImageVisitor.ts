@@ -35,110 +35,71 @@ const getOuterImgHtml = (img: HTMLImageElement, imgSource: string) => {
   return `${openTag} src="${escapeAttribute(imgSource)}" />`;
 };
 
+/** Writes a picture as an element with every attribute that it has. */
+const getImageHtml = (node: ImageNode) => {
+  const img = new Image();
+  for (const [name, size] of [
+    ['width', node.getWidth()],
+    ['height', node.getHeight()],
+  ] as const) {
+    if (typeof size === 'number') {
+      img[name] = size;
+    } else if (size !== 'inherit') {
+      img.setAttribute(name, size);
+    }
+  }
+  img.alt = node.getAltText();
+  const title = node.getTitle();
+  if (title) {
+    img.title = title;
+  }
+  const id = node.getId();
+  if (id) {
+    img.id = id;
+  }
+  for (const attr of node.getRest()) {
+    if (attr.type !== 'mdxJsxAttribute') continue;
+    const name = attrToDataMap[attr.name] ?? attr.name;
+    if (typeof attr.value === 'string') {
+      img.setAttribute(name, attr.value);
+    } else if (!attr.value) {
+      // An attribute without a value, such as hidden, means the same as an empty one.
+      img.setAttribute(name, '');
+    }
+  }
+  // The source is not set on the element, because that would resolve blob URLs.
+  return getOuterImgHtml(img, node.getSrc());
+};
+
 export const LexicalImageVisitor: LexicalExportVisitor<
   ImageNode,
   Mdast.Image | Mdast.Html | Mdast.Link
 > = {
   testLexicalNode: $isImageNode,
   visitLexicalNode({ mdastParent, lexicalNode, actions }) {
-    const src = lexicalNode.getSrc();
-    const alt = lexicalNode.getAltText();
-    const title = lexicalNode.getTitle();
     const href = lexicalNode.getHref();
-    const rest = lexicalNode.getRest();
-    const width = lexicalNode.getWidth();
-    const height = lexicalNode.getHeight();
-    const id = lexicalNode.getId(); // ✅ Get id for persistence
 
-    const imageMdast: Mdast.Image = {
-      type: 'image',
-      url: src,
-      alt: alt,
-      title: title ?? null,
-    };
-
-    if (href) {
-      // Handle linked images
-      if (!lexicalNode.shouldBeSerializedAsElement()) {
-        // Simple case: Export as MDAST link with image child (renders as [![alt](src)](href))
-        actions.appendToParent(mdastParent, {
-          type: 'link',
-          url: href,
-          children: [imageMdast],
-        });
-      } else {
-        // Complex case: Export as HTML <a><img ... /></a>
-        const img = new Image();
-        if (typeof width === 'number') {
-          img.width = width;
-        }
-        if (typeof height === 'number') {
-          img.height = height;
-        }
-        img.alt = alt;
-        if (title) {
-          img.title = title;
-        }
-        if (id) {
-          img.id = id;
-        }
-        for (const attr of rest) {
-          if (
-            attr.type === 'mdxJsxAttribute' &&
-            typeof attr.value === 'string'
-          ) {
-            const htmlAttrName = attrToDataMap[attr.name] ?? attr.name;
-            img.setAttribute(htmlAttrName, attr.value);
-          }
-        }
-        // ❌ DO NOT set img.src - it resolves blob URLs!
-        // img.src = src;
-
-        const imgHtml = getOuterImgHtml(img, src);
-        const linkedHtml = `<a href="${escapeAttribute(href)}" target="_blank">${imgHtml}</a>`;
-        actions.appendToParent(mdastParent, {
-          type: 'html',
-          value: linkedHtml,
-        });
-      }
-    } else {
-      // Handle unlinked images (existing logic, but using HTML for complex cases)
-      if (!lexicalNode.shouldBeSerializedAsElement()) {
-        actions.appendToParent(mdastParent, imageMdast);
-      } else {
-        // Complex unlinked: Export as HTML <img ... />
-        const img = new Image();
-        if (typeof width === 'number') {
-          img.width = width;
-        }
-        if (typeof height === 'number') {
-          img.height = height;
-        }
-        img.alt = alt;
-        if (title) {
-          img.title = title;
-        }
-        if (id) {
-          img.id = id;
-        }
-        for (const attr of rest) {
-          if (
-            attr.type === 'mdxJsxAttribute' &&
-            typeof attr.value === 'string'
-          ) {
-            const htmlAttrName = attrToDataMap[attr.name] ?? attr.name;
-            img.setAttribute(htmlAttrName, attr.value);
-          }
-        }
-
-        // ❌ DO NOT set img.src - it resolves blob URLs!
-        // img.src = src;
-        const imgHtml = getOuterImgHtml(img, src);
-        actions.appendToParent(mdastParent, {
-          type: 'html',
-          value: imgHtml,
-        });
-      }
+    if (lexicalNode.shouldBeSerializedAsElement()) {
+      const imgHtml = getImageHtml(lexicalNode);
+      actions.appendToParent(mdastParent, {
+        type: 'html',
+        value: href
+          ? `<a href="${escapeAttribute(href)}" target="_blank">${imgHtml}</a>`
+          : imgHtml,
+      });
+      return;
     }
+
+    const image: Mdast.Image = {
+      type: 'image',
+      url: lexicalNode.getSrc(),
+      alt: lexicalNode.getAltText(),
+      title: lexicalNode.getTitle() ?? null,
+    };
+    // A linked picture is written as [![alt](src)](href).
+    actions.appendToParent(
+      mdastParent,
+      href ? { type: 'link', url: href, children: [image] } : image,
+    );
   },
 };

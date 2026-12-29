@@ -1,5 +1,6 @@
 import React, { ChangeEvent, useEffect, useState } from 'react';
 
+import { getTextAttribute, withAttribute } from '../mediaContent';
 import {
   type SaveAudioParameters,
   audioUploadError$,
@@ -83,16 +84,9 @@ export const AudioDialog: React.FC = () => {
       setSrc(state.initialValues.src ? state.initialValues.src : '');
       setTitle(state.initialValues.title ? state.initialValues.title : '');
 
-      setAudioStyle('');
+      setAudioStyle(getTextAttribute(state.initialValues.rest, 'style'));
       setAutoplay(state.initialValues.autoplay ?? false);
       setCaptionSrc(state.initialValues.captionSrc ?? '');
-      const styleAttribute = state.initialValues.rest?.find(
-        (attribute) =>
-          attribute.type === 'mdxJsxAttribute' && attribute.name === 'style',
-      );
-      if (typeof styleAttribute?.value === 'string') {
-        setAudioStyle(styleAttribute.value);
-      }
     } else {
       setSrc('');
       setTitle('');
@@ -117,22 +111,14 @@ export const AudioDialog: React.FC = () => {
 
   // the user is submitting the audio, so insert it
   const handleSubmit = () => {
-    let restParams: SaveAudioParameters['rest'] = [];
-    if (audioStyle !== '') {
-      restParams = [
-        {
-          type: 'mdxJsxAttribute',
-          name: 'style',
-          value: audioStyle,
-        },
-      ];
-    }
+    const rest =
+      state.type === 'editing' ? state.initialValues.rest : undefined;
 
     const audioParams: SaveAudioParameters = {
       file: selectedFiles ?? undefined,
       src: src,
       title: title,
-      rest: restParams,
+      rest: withAttribute(rest, 'style', audioStyle),
       autoplay: autoplay,
       // Single caption file (`.vtt` or `.txt`); newly uploaded file takes
       // precedence over an existing path in the save handler.

@@ -1,6 +1,12 @@
 import React, { ChangeEvent, useEffect, useRef, useState } from 'react';
 
 import {
+  getPixels,
+  getSizeHint,
+  getTextAttribute,
+  withAttribute,
+} from '../mediaContent';
+import {
   type SaveImageParameters,
   imageUploadError$,
   pendingImageDialog$,
@@ -51,19 +57,6 @@ const VisuallyHiddenInput = styled('input')({
 
 const IMAGE_DIR = './Assets/Images/';
 
-export function mergeImageAttributes(
-  rest: SaveImageParameters['rest'],
-  style: string,
-) {
-  const attributes = (rest ?? []).filter(
-    (attr) => attr.type !== 'mdxJsxAttribute' || attr.name !== 'style',
-  );
-  if (style !== '') {
-    attributes.push({ type: 'mdxJsxAttribute', name: 'style', value: style });
-  }
-  return attributes;
-}
-
 /**
  * A custom Image Dialog for image settings.
  * See documentation here:
@@ -87,6 +80,14 @@ export const ImageDialog: React.FC = () => {
   // The natural size of the chosen image gives the ratio for the aspect lock.
   const naturalDimsRef = useRef<{ width: number; height: number } | null>(null);
   const sizeEdited = useRef(false);
+  const sizeEditedForFile = useRef(false);
+  // A replacement has been shown, so the size fields may hold its ratio.
+  const wasReplaced = useRef(false);
+  // The values that a picture needs when it has loaded.
+  const form = useRef({ width, height, aspectLocked });
+  useEffect(() => {
+    form.current = { width, height, aspectLocked };
+  }, [width, height, aspectLocked]);
 
   useMediaUploadError(imageUploadError$);
   const { getAllAssets, getLocalFileBlobUrl } = useLessonAssets();
@@ -95,6 +96,13 @@ export const ImageDialog: React.FC = () => {
   const [state, pending] = useCellValues(
     imageDialogState$,
     pendingImageDialog$,
+  );
+
+  const initial = state.type === 'editing' ? state.initialValues : undefined;
+  // The fields show the natural size of a picture that has no size of its own.
+  const hasOwnSize = Boolean(
+    (initial?.width && initial.width !== 'inherit') ||
+      (initial?.height && initial.height !== 'inherit'),
   );
 
   // set the initial values based on if the user is inserting a new image or
@@ -108,26 +116,9 @@ export const ImageDialog: React.FC = () => {
       setTitle(state.initialValues.title ? state.initialValues.title : '');
       setLinkUrl(state.initialValues.href ?? '');
 
-      setImageStyle('');
-      // If the image has no stored px dimensions, we'll populate from natural dims
-      // once the image loads (see effect below). Set empty for now.
-      const storedWidth =
-        typeof state.initialValues.width === 'number'
-          ? state.initialValues.width.toString()
-          : '';
-      const storedHeight =
-        typeof state.initialValues.height === 'number'
-          ? state.initialValues.height.toString()
-          : '';
-      setWidth(storedWidth);
-      setHeight(storedHeight);
-      const styleAttribute = state.initialValues.rest?.find(
-        (attribute) =>
-          attribute.type === 'mdxJsxAttribute' && attribute.name === 'style',
-      );
-      if (typeof styleAttribute?.value === 'string') {
-        setImageStyle(styleAttribute.value);
-      }
+      setImageStyle(getTextAttribute(state.initialValues.rest, 'style'));
+      setWidth(getPixels(state.initialValues.width));
+      setHeight(getPixels(state.initialValues.height));
     } else {
       setSrc('');
       setAltText('');
@@ -142,41 +133,56 @@ export const ImageDialog: React.FC = () => {
     setSelectedFiles(null);
 
     sizeEdited.current = false;
+    wasReplaced.current = false;
     setAspectLocked(true);
   }, [state]);
 
   // Load the natural size of the original image, or of the image that replaces it.
-  // Only the original image can fill empty size fields or open the dialog unlocked.
+  // Only the original image can open the dialog unlocked.
   useEffect(() => {
     naturalDimsRef.current = null;
+    sizeEditedForFile.current = false;
     const replacement = selectedFiles?.[0];
     if (state.type !== 'editing' || (!src && !replacement)) return;
     const isOriginal = !replacement && src === (state.initialValues.src ?? '');
 
     const img = new Image();
     img.onload = () => {
-      naturalDimsRef.current = {
-        width: img.naturalWidth,
-        height: img.naturalHeight,
-      };
-      if (!isOriginal) return;
+      const natural = { width: img.naturalWidth, height: img.naturalHeight };
+      // A drawing can have no size of its own.
+      if (!natural.width || !natural.height) return;
+      naturalDimsRef.current = natural;
+      if (!isOriginal) wasReplaced.current = true;
+
+      if (!hasOwnSize && !sizeEdited.current) {
+        setWidth(String(natural.width));
+        setHeight(String(natural.height));
+        return;
+      }
+      if (wasReplaced.current) {
+        // The new image keeps the width of the old one, and its own shape.
+        const shown = form.current;
+        if (
+          shown.aspectLocked &&
+          shown.width &&
+          shown.height &&
+          !sizeEditedForFile.current
+        ) {
+          const ratio = natural.height / natural.width;
+          setHeight(String(Math.round(parseInt(shown.width, 10) * ratio)));
+        }
+        return;
+      }
       const storedW = state.initialValues.width;
       const storedH = state.initialValues.height;
       if (typeof storedW === 'number' && typeof storedH === 'number') {
         // If the stored ratio differs from the natural ratio by more than 1%, the
         // user intentionally broke the aspect ratio — open the dialog unlocked.
-        const naturalRatio = img.naturalWidth / img.naturalHeight;
+        const naturalRatio = natural.width / natural.height;
         const storedRatio = storedW / storedH;
         if (Math.abs(naturalRatio - storedRatio) / naturalRatio > 0.01) {
           setAspectLocked(false);
         }
-      } else if (
-        !sizeEdited.current &&
-        typeof storedW !== 'number' &&
-        typeof storedH !== 'number'
-      ) {
-        setWidth(String(img.naturalWidth));
-        setHeight(String(img.naturalHeight));
       }
     };
 
@@ -204,7 +210,7 @@ export const ImageDialog: React.FC = () => {
       img.onload = null;
       if (fileUrl) URL.revokeObjectURL(fileUrl);
     };
-  }, [state, src, selectedFiles, getLocalFileBlobUrl]);
+  }, [state, hasOwnSize, src, selectedFiles, getLocalFileBlobUrl]);
 
   // set up publishers, etc.
   const saveImage = usePublisher(saveImage$);
@@ -217,17 +223,20 @@ export const ImageDialog: React.FC = () => {
 
   // the user is submitting the image, so insert it
   const handleSubmit = () => {
-    const rest =
-      state.type === 'editing' ? state.initialValues.rest : undefined;
+    // The natural size is only shown until the author enters a size.
+    const isSizeShownOnly =
+      state.type === 'editing' && !hasOwnSize && !sizeEdited.current;
+    const readSize = (text: string, stored?: number | string) =>
+      text && !isSizeShownOnly ? parseInt(text, 10) : getSizeHint(stored);
 
     const imageParams: SaveImageParameters = {
       file: selectedFiles?.length ? selectedFiles : undefined,
       src: src,
       altText: altText,
       title: title,
-      rest: mergeImageAttributes(rest, imageStyle),
-      width: width ? parseInt(width, 10) : undefined,
-      height: height ? parseInt(height, 10) : undefined,
+      rest: withAttribute(initial?.rest, 'style', imageStyle),
+      width: readSize(width, initial?.width),
+      height: readSize(height, initial?.height),
       href: linkUrl || undefined,
     };
 
@@ -415,8 +424,10 @@ export const ImageDialog: React.FC = () => {
               type="number"
               fullWidth
               value={width}
+              placeholder={getSizeHint(initial?.width)}
               onChange={(textValue: string) => {
                 sizeEdited.current = true;
+                sizeEditedForFile.current = true;
                 setWidth(textValue);
                 if (
                   aspectLocked &&
@@ -460,8 +471,10 @@ export const ImageDialog: React.FC = () => {
               type="number"
               fullWidth
               value={height}
+              placeholder={getSizeHint(initial?.height)}
               onChange={(textValue: string) => {
                 sizeEdited.current = true;
+                sizeEditedForFile.current = true;
                 setHeight(textValue);
                 if (
                   aspectLocked &&

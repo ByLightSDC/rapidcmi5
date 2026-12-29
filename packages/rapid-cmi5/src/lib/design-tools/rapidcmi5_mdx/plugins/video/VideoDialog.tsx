@@ -1,6 +1,12 @@
 import React, { ChangeEvent, useEffect, useState } from 'react';
 
 import {
+  getPixels,
+  getSizeHint,
+  getTextAttribute,
+  withAttribute,
+} from '../mediaContent';
+import {
   type SaveVideoParameters,
   videoUploadError$,
   pendingVideoDialog$,
@@ -82,6 +88,8 @@ export const VideoDialog: React.FC = () => {
     pendingVideoDialog$,
   );
 
+  const initial = state.type === 'editing' ? state.initialValues : undefined;
+
   // set the initial values based on if the user is inserting a new video or
   // editing an existing video
   useEffect(() => {
@@ -89,27 +97,12 @@ export const VideoDialog: React.FC = () => {
       setSrc(state.initialValues.src ? state.initialValues.src : '');
       setTitle(state.initialValues.title ? state.initialValues.title : '');
 
-      setVideoStyle('');
-      setWidth(
-        state.initialValues.width && state.initialValues.width > 0
-          ? state.initialValues.width.toString()
-          : '',
-      );
-      setHeight(
-        state.initialValues.height && state.initialValues.height > 0
-          ? state.initialValues.height.toString()
-          : '',
-      );
+      setVideoStyle(getTextAttribute(state.initialValues.rest, 'style'));
+      setWidth(getPixels(state.initialValues.width));
+      setHeight(getPixels(state.initialValues.height));
       setAutoplay(state.initialValues.autoplay ?? false);
       setCaptionSrc(state.initialValues.captionSrc ?? '');
       setDialogOpenCount((c) => c + 1);
-      const styleAttribute = state.initialValues.rest?.find(
-        (attribute) =>
-          attribute.type === 'mdxJsxAttribute' && attribute.name === 'style',
-      );
-      if (typeof styleAttribute?.value === 'string') {
-        setVideoStyle(styleAttribute.value);
-      }
     } else {
       setSrc('');
       setTitle('');
@@ -168,24 +161,13 @@ export const VideoDialog: React.FC = () => {
 
   // the user is submitting the video, so insert it
   const handleSubmit = () => {
-    let restParams: SaveVideoParameters['rest'] = [];
-    if (videoStyle !== '') {
-      restParams = [
-        {
-          type: 'mdxJsxAttribute',
-          name: 'style',
-          value: videoStyle,
-        },
-      ];
-    }
-
     const videoParams: SaveVideoParameters = {
       file: selectedFiles ?? undefined,
       src: src,
       title: title,
-      rest: restParams,
-      width: roundToPositiveInteger(width),
-      height: roundToPositiveInteger(height),
+      rest: withAttribute(initial?.rest, 'style', videoStyle),
+      width: roundToPositiveInteger(width) ?? getSizeHint(initial?.width),
+      height: roundToPositiveInteger(height) ?? getSizeHint(initial?.height),
       autoplay: autoplay,
       captionSrc: captionSrc || undefined,
       captionFile: selectedCaptionFiles ?? undefined,
@@ -390,6 +372,7 @@ export const VideoDialog: React.FC = () => {
             inputProps={{ min: 1 }}
             forceNumberAsInteger={false}
             value={width}
+            placeholder={getSizeHint(initial?.width)}
             onChange={ensureNonNegativeValueChangeHandler(setWidth)}
             onBlur={roundToPositiveIntegerOnBlur(width, setWidth)}
             infoText={'Optional video width in pixels'}
@@ -404,6 +387,7 @@ export const VideoDialog: React.FC = () => {
             inputProps={{ min: 1 }}
             forceNumberAsInteger={false}
             value={height}
+            placeholder={getSizeHint(initial?.height)}
             onChange={ensureNonNegativeValueChangeHandler(setHeight)}
             onBlur={roundToPositiveIntegerOnBlur(height, setHeight)}
             infoText={'Optional video height in pixels'}

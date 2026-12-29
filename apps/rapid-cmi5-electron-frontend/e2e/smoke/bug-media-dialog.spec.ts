@@ -272,8 +272,6 @@ test('uploading a taller picture keeps it in proportion', async ({ page }) => {
   const [replaced, ...others] = await savedPictures(page);
   expect(others).toEqual([]);
   expect(replaced.src).toBe('./Assets/Images/tall.png');
-  // The new picture is squeezed into the size of the picture it replaced.
-  test.fail(true, 'A replacement keeps the size of the old picture.');
   expect(proportion(replaced, 2)).toBe(2);
 });
 
@@ -314,8 +312,6 @@ test('choosing a taller uploaded picture keeps it in proportion', async ({
   const replaced = pictures.find(({ id }) => id === wideId);
   if (!replaced) throw new Error('The replaced picture is missing.');
   expect(replaced.src).toBe('./Assets/Images/tall.png');
-  // The chosen picture is squeezed into the size of the picture it replaced.
-  test.fail(true, 'A replacement keeps the size of the old picture.');
   expect(proportion(replaced, 2)).toBe(2);
 });
 
@@ -406,8 +402,6 @@ test('a caption change keeps the other attributes of audio', async ({
   await save(page);
   const attributes = await savedAttributes(page, 'audio');
   expect(attributes['data-caption-src']).toBe('./Assets/Audio/talk.vtt');
-  // Learners lose the name and loading choice the author gave the audio.
-  test.fail(true, 'The audio dialog drops attributes it does not show.');
   expect(attributes).toEqual({
     src: audioPath,
     controls: 'true',
@@ -432,8 +426,6 @@ test('a caption change keeps the other attributes of video', async ({
   await save(page);
   const attributes = await savedAttributes(page, 'video');
   expect(attributes['data-caption-src']).toBe('./Assets/Videos/tour.vtt');
-  // Learners lose the name and still picture the author gave the video.
-  test.fail(true, 'The video dialog drops attributes it does not show.');
   expect(attributes).toEqual({
     src: videoPath,
     controls: 'true',
@@ -508,8 +500,6 @@ test('clearing the style from the image toolbar removes it', async ({
   page,
 }) => {
   const attributes = await restyle(page, '1');
-  // The author cannot remove a style once the toolbar has set one.
-  test.fail(true, 'An empty style leaves the old style on the picture.');
   expect(attributes).toEqual({
     alt: 'wide',
     'data-content-width': 'medium',

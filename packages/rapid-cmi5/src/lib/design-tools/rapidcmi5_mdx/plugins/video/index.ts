@@ -56,6 +56,7 @@ import {
 } from './MdastVideoVisitor';
 import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
 import { $insertMediaNode } from '../insertMediaNode';
+import { LexicalMediaRootVisitor } from '../mediaContent';
 import { insertUploads, MediaUpload } from '../insertUploads';
 
 export const videoUploadError$ = Signal<string>();
@@ -89,8 +90,8 @@ interface BaseVideoParameters {
 export interface SrcVideoParameters extends BaseVideoParameters {
   src: string;
   rest?: (MdxJsxAttribute | MdxJsxExpressionAttribute)[];
-  width?: number;
-  height?: number;
+  width?: number | string;
+  height?: number | string;
   autoplay?: boolean;
   captionSrc?: string;
 }
@@ -102,8 +103,8 @@ export interface SaveVideoParameters extends BaseVideoParameters {
   src?: string;
   file?: FileList;
   rest?: (MdxJsxAttribute | MdxJsxExpressionAttribute)[];
-  width?: number; // undefined means 'inherit'
-  height?: number; // undefined means 'inherit'
+  width?: number | string; // undefined means 'inherit'
+  height?: number | string; // undefined means 'inherit'
   autoplay?: boolean;
   captionSrc?: string;
   captionFile?: FileList;
@@ -132,10 +133,7 @@ export interface NewVideoDialogState {
 export interface EditingVideoDialogState {
   type: 'editing';
   nodeKey: string;
-  initialValues: Omit<SaveVideoParameters, 'file' | 'captionFile'> & {
-    width?: number | 'inherit';
-    height?: number | 'inherit';
-  };
+  initialValues: Omit<SaveVideoParameters, 'file' | 'captionFile'>;
 }
 
 const internalInsertVideo$ = Signal<SrcVideoParameters>((r) => {
@@ -455,7 +453,7 @@ export const videoPlugin = realmPlugin<{
     realm.pubIn({
       [addImportVisitor$]: [MdastHtmlVideoVisitor, MdastJsxVideoVisitor],
       [addLexicalNode$]: VideoNode,
-      [addExportVisitor$]: LexicalVideoVisitor,
+      [addExportVisitor$]: [LexicalVideoVisitor, LexicalMediaRootVisitor],
       [addComposerChild$]: params?.VideoDialog ?? VideoDialog,
       [videoUploadHandler$]: params?.videoUploadHandler ?? null,
       [videoAutocompleteSuggestions$]:
@@ -523,7 +521,7 @@ function onDragStart(event: DragEvent): boolean {
       data: {
         title: node.__title,
         key: node.getKey(),
-        src: node.__src,
+        src: node.getSrc(),
       },
       type: 'video',
     }),

@@ -82,19 +82,13 @@ const saveVideo = (mdastNode: MdxJsxFlowElement) => {
       },
     });
   });
-  const saved = new DOMParser()
-    .parseFromString(appendToParent.mock.calls[0][1].value, 'text/html')
-    .querySelector('video');
-  if (!saved) {
-    throw new Error('Expected a saved video.');
-  }
-  saved.removeAttribute('data-video-id');
-  return element(
-    'video',
-    Object.fromEntries(
-      Array.from(saved.attributes, ({ name, value }) => [name, value]),
+  const saved = appendToParent.mock.calls[0][1];
+  return {
+    ...saved,
+    attributes: saved.attributes.filter(
+      ({ name }: { name: string }) => name !== 'data-video-id',
     ),
-  );
+  };
 };
 
 describe('MdastJsxVideoVisitor', () => {
@@ -144,11 +138,8 @@ describe('MdastJsxVideoVisitor', () => {
       ]);
       expect(importVideo(source)?.captionSrc).toBe('./demo.vtt');
       const saved = saveVideo(source);
-      expect(saved.attributes).toContainEqual({
-        type: 'mdxJsxAttribute',
-        name: 'data-caption-src',
-        value: './demo.vtt',
-      });
+      expect(saved.children).toEqual(source.children);
+      expect(importVideo(saved)?.captionSrc).toBe('./demo.vtt');
       expect(saveVideo(saved)).toEqual(saved);
     },
   );

@@ -5,7 +5,13 @@ import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
 
 import { imagePlaceholder$ as imagePlaceholderComponent$ } from './index';
 import styles from './styles/image-plugin.module.css';
-import { imagePreviewHandler$, imgCache, parseCssString } from '@rapid-cmi5/ui';
+import type { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
+import {
+  getImageLayout,
+  imagePreviewHandler$,
+  imgCache,
+  parseCssString,
+} from '@rapid-cmi5/ui';
 
 import Tooltip from '@mui/material/Tooltip';
 export interface ImageViewerProps {
@@ -13,8 +19,8 @@ export interface ImageViewerProps {
   src: string;
   alt?: string;
   title?: string;
-  width: number | 'inherit';
-  height: number | 'inherit';
+  width: number | string;
+  height: number | string;
   rest: (MdxJsxAttribute | MdxJsxExpressionAttribute)[];
   href?: string;
   id?: string; // Unique persistent ID for animation targeting
@@ -37,8 +43,8 @@ function LazyImage({
   alt: string;
   className: string | null;
   src: string;
-  width: number | 'inherit';
-  height: number | 'inherit';
+  width: number | string;
+  height: number | string;
   rest: (MdxJsxAttribute | MdxJsxExpressionAttribute)[];
   style?: React.CSSProperties;
   id?: string;
@@ -143,6 +149,26 @@ export function ImageViewer({
     }
   }
 
+  const readAttribute = (name: string) => {
+    const attribute = rest.find(
+      (item): item is MdxJsxAttribute =>
+        item.type === 'mdxJsxAttribute' && item.name === name,
+    );
+    return typeof attribute?.value === 'string' ? attribute.value : undefined;
+  };
+  const textAlign = readAttribute('data-text-align');
+  if (textAlign) {
+    wrapperStyle.textAlign = textAlign as React.CSSProperties['textAlign'];
+  }
+  const layout = getImageLayout({
+    width,
+    height,
+    contentWidth: readAttribute('data-content-width') as
+      | ContentWidthEnum
+      | undefined,
+    textAlign,
+  });
+
   useEffect(() => {
     if (imagePreviewHandler) {
       const callPreviewHandler = async () => {
@@ -183,7 +209,7 @@ export function ImageViewer({
         <div
           id="image-wrapper"
           className={styles['imageWrapper']}
-          data-editor-block-type="image"
+          {...layout.frame}
         >
           {isLinked ? (
             <div
@@ -227,7 +253,7 @@ export function ImageViewer({
             isLinked={isLinked}
             onFullscreenHintVisibilityChange={setShowFullscreenHint}
             rest={rest}
-            style={style}
+            style={{ ...layout.picture, ...style }}
           />
         </div>
       </div>

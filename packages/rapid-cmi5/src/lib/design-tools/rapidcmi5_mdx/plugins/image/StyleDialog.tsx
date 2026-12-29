@@ -1,5 +1,4 @@
 import React, { ChangeEvent, useEffect, useState } from 'react';
-import parse from 'inline-style-parser';
 import ImagePreviewPNG from './icons/image-preview.png';
 
 /* MUI */
@@ -24,6 +23,12 @@ import {
   SelectorMainUi,
 } from '@rapid-cmi5/ui';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
+import {
+  getShadow,
+  ImageStyle,
+  readImageStyle,
+  updateImageStyle,
+} from './imageStyle';
 
 const blockWidthDescriptions: Record<BlockWidthValue, string> = {
   [BLOCK_WIDTH_INHERIT]: 'Use lesson-level content width setting',
@@ -36,10 +41,9 @@ const blockWidthDescriptions: Record<BlockWidthValue, string> = {
 interface StyleProps {
   isOpen: boolean;
   style: string;
-  setImageStyle: React.Dispatch<React.SetStateAction<string>>;
+  onSave: (style: string, contentWidth: ContentWidthEnum | undefined) => void;
   setIsStyleDialogOpen: React.Dispatch<React.SetStateAction<boolean>>;
   contentWidth?: ContentWidthEnum;
-  onContentWidthSave: (contentWidth: ContentWidthEnum | undefined) => void;
 }
 
 export const BorderStyles: string[] = [
@@ -56,35 +60,19 @@ export const BorderStyles: string[] = [
 ];
 
 /**
- * If a number string has a unit of 'px' at the end, remove the unit.
- * @param numberWithUnit
- */
-const removeUnit = (numberWithUnit: string) => {
-  let unitlessNumberString = numberWithUnit;
-
-  const pxIndex = numberWithUnit.indexOf('px');
-  if (pxIndex !== -1) {
-    unitlessNumberString = numberWithUnit.substring(0, pxIndex);
-  }
-
-  return unitlessNumberString;
-};
-
-/**
  * A modal dialog for setting inline image styles visually.
  * @param isOpen
  * @param style
- * @param setImageStyle
+ * @param onSave
  * @param setIsStyleDialogOpen
  * @constructor
  */
 export const StyleDialog: React.FC<StyleProps> = ({
   isOpen,
   style,
-  setImageStyle,
+  onSave,
   setIsStyleDialogOpen,
   contentWidth,
-  onContentWidthSave,
 }) => {
   // misc styles
   const [opacity, setOpacity] = useState(1);
@@ -111,53 +99,22 @@ export const StyleDialog: React.FC<StyleProps> = ({
     setBlockWidthValue(contentWidth ?? BLOCK_WIDTH_INHERIT);
   }, [contentWidth, isOpen]);
 
-  // parse the style string and set values
+  // Show the style of the picture each time the dialog opens.
   useEffect(() => {
-    const styles = parse(style);
-
-    styles.forEach((style) => {
-      if (style.type === 'declaration') {
-        if (style.property === 'opacity') {
-          const numberValue = parseFloat(style.value);
-          setOpacity(numberValue);
-        } else if (style.property === 'border-width') {
-          const numberValue = parseFloat(removeUnit(style.value));
-          setBorderWidth(numberValue);
-        } else if (style.property === 'border-color') {
-          setBorderColor(style.value);
-        } else if (style.property === 'border-style') {
-          setBorderStyle(style.value);
-        } else if (style.property === 'border-radius') {
-          const numberValue = parseFloat(removeUnit(style.value));
-          setBorderRadius(numberValue);
-        } else if (style.property === 'filter') {
-          // format of drop-shadow filter:
-          // drop-shadow(2px 2px 3px #000000)
-          const dropShadowFilterString = style.value;
-          const stringStartLength = 'drop-shadow('.length;
-          const dropShadowValues = dropShadowFilterString
-            .slice(stringStartLength, -1)
-            .split(' ');
-
-          setDropShadowOffsetX(parseFloat(removeUnit(dropShadowValues[0])));
-          setDropShadowOffsetY(parseFloat(removeUnit(dropShadowValues[1])));
-          setDropShadowBlurRadius(parseFloat(removeUnit(dropShadowValues[2])));
-          setDropShadowColor(dropShadowValues[3]);
-        } else if (style.property === 'transform') {
-          // format of scale transform:
-          // scale(-1, -1)
-          const scaleString = style.value;
-          const scaleStringLength = 'scale('.length;
-          const scaleValues = scaleString
-            .slice(scaleStringLength, -1)
-            .split(', ');
-
-          setIsFlipVertical(scaleValues[0] === '-1');
-          setIsFlipHorizontal(scaleValues[1] === '-1');
-        }
-      }
-    });
-  }, [style]);
+    if (!isOpen) return;
+    const values = readImageStyle(style);
+    setOpacity(values.opacity);
+    setIsFlipVertical(values.isFlipVertical);
+    setIsFlipHorizontal(values.isFlipHorizontal);
+    setBorderStyle(values.borderStyle);
+    setBorderWidth(values.borderWidth);
+    setBorderColor(values.borderColor);
+    setBorderRadius(values.borderRadius);
+    setDropShadowOffsetX(values.shadowOffsetX);
+    setDropShadowOffsetY(values.shadowOffsetY);
+    setDropShadowBlurRadius(values.shadowBlurRadius);
+    setDropShadowColor(values.shadowColor);
+  }, [style, isOpen]);
 
   const handleFlipHorizontalCheckboxChange = (
     e: ChangeEvent<HTMLInputElement>,
@@ -240,37 +197,24 @@ export const StyleDialog: React.FC<StyleProps> = ({
       ? `scale(${scaleX}, ${scaleY})`
       : undefined;
 
+  const values: ImageStyle = {
+    opacity,
+    isFlipVertical,
+    isFlipHorizontal,
+    borderStyle,
+    borderWidth,
+    borderColor,
+    borderRadius,
+    shadowOffsetX: dropShadowOffsetX,
+    shadowOffsetY: dropShadowOffsetY,
+    shadowBlurRadius: dropShadowBlurRadius,
+    shadowColor: dropShadowColor,
+  };
+  const shadow = getShadow(values);
+
   const handleStyleSubmit = () => {
-    let styleString = '';
-
-    if (opacity !== 1) {
-      styleString += `opacity: ${opacity}; `;
-    }
-
-    if (borderWidth !== 0) {
-      styleString += `border-width: ${borderWidth}px; `;
-      styleString += `border-style: ${borderStyle}; `;
-      styleString += `border-color: ${borderColor}; `;
-    }
-
-    if (borderRadius !== 0) {
-      styleString += `border-radius: ${borderRadius}px; `;
-    }
-
-    if (
-      dropShadowOffsetX !== 0 ||
-      dropShadowOffsetY !== 0 ||
-      dropShadowBlurRadius !== 0
-    ) {
-      styleString += `filter: drop-shadow(${dropShadowOffsetX}px ${dropShadowOffsetY}px ${dropShadowBlurRadius}px ${dropShadowColor}); `;
-    }
-
-    if (transformValue) {
-      styleString += `transform: ${transformValue}; `;
-    }
-
-    setImageStyle(styleString);
-    onContentWidthSave(
+    onSave(
+      updateImageStyle(style, values),
       blockWidthValue === BLOCK_WIDTH_INHERIT ? undefined : blockWidthValue,
     );
     setIsStyleDialogOpen(false);
@@ -426,12 +370,7 @@ export const StyleDialog: React.FC<StyleProps> = ({
                       transform: transformValue ? transformValue : undefined,
 
                       // drop shadow styles
-                      filter:
-                        dropShadowOffsetX !== 0 ||
-                        dropShadowOffsetY !== 0 ||
-                        dropShadowBlurRadius !== 0
-                          ? `drop-shadow(${dropShadowOffsetX}px ${dropShadowOffsetY}px ${dropShadowBlurRadius}px ${dropShadowColor})`
-                          : undefined,
+                      filter: shadow ? `drop-shadow(${shadow})` : undefined,
 
                       // border styles
                       borderStyle: borderStyle,
