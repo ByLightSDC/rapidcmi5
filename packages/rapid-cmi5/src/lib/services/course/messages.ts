@@ -42,6 +42,8 @@ export const unsavedFileMessage =
   'The open file has unsaved changes. Save or discard them in Project Files, then try again.';
 export const slideGoneMessage =
   'The slide you were on is no longer in the course.';
+export const editorCrashedMessage =
+  'The slide editor has crashed. Open the file of the slide in Project Files and correct its text if that is the cause. Then return to the Visual Designer to start the editor again.';
 export const slideChangedMessage =
   'The slide has changed since it was read. Read it again before you suggest an edit.';
 export const courseRemovedMessage = (name: string, other?: string) =>

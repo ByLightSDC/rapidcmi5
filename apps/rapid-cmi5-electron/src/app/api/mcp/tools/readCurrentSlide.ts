@@ -11,8 +11,15 @@ const readResult = z.object({
     ),
   revision: z
     .string()
+    .optional()
     .describe(
-      'Names this read. Pass it to rc5_update_current_slide as expectedRevision. It works for one suggestion, and only while the slide stays as it was read.',
+      'Names this read. Pass it to rc5_update_current_slide as expectedRevision. It works for one suggestion, and only while the slide stays as it was read. It is missing when there is a problem.',
+    ),
+  problem: z
+    .string()
+    .optional()
+    .describe(
+      'Why the editor could not show the slide, and how the author corrects it. No edit can be suggested then, and the markdown can lack the newest edits.',
     ),
   target: z
     .object({
@@ -41,7 +48,7 @@ export function registerReadCurrentSlide(
     {
       title: 'Read current slide',
       description:
-        "Read the markdown of the slide currently open in the editor. Use this when the user asks about 'this slide', 'the current slide', or wants to refer to whatever they're looking at right now. The returned markdown reflects live editor state and may include unsaved edits. Read the slide again before each edit that you suggest, and to learn what the author did with the last one.",
+        "Read the markdown of the slide currently open in the editor. Use this when the user asks about 'this slide', 'the current slide', or wants to refer to whatever they're looking at right now. The returned markdown reflects live editor state and may include unsaved edits. If the editor could not show the slide, `problem` says so: tell the author what to correct. Read the slide again before each edit that you suggest, and to learn what the author did with the last one.",
       inputSchema: {},
       outputSchema: readResult.shape,
       annotations: {

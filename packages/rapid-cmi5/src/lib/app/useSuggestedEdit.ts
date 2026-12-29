@@ -39,6 +39,8 @@ const readFirstMessage =
 const applyingMessage =
   'The author is applying an earlier suggestion. Read the slide again in a moment.';
 const emptyMessage = 'The suggested text is empty.';
+const notShownMessage =
+  'The editor could not show this slide, so no edit can be suggested for it. This is the text that the course holds. What the author typed or applied just before may be missing. Tell the author what to correct. The author corrects and saves the file of the slide in Project Files, and then returns to the Visual Designer to start the editor again.';
 const failedMessage = 'The slide could not be changed. Try again.';
 const nothingChangesMessage =
   'The editor writes this text as it was. Nothing changed.';
@@ -360,19 +362,31 @@ export function useSuggestedEdit(
     return text;
   };
 
-  /** Gives the open slide with a new revision, or nothing without a slide. */
+  /**
+   * Gives the open slide with a new revision, or nothing without a slide. When
+   * the editor has crashed, it gives the text that the course holds, without a
+   * revision, because no edit can be suggested for it.
+   */
   const read = async () => {
     const text = await readSlide();
-    if (text === undefined) return undefined;
     const state = store.getState();
     const place = placeOf(state);
-    const revision = crypto.randomUUID();
-    lastRead.current = { revision, place, text };
+    let slide;
+    if (text !== undefined) {
+      const revision = crypto.randomUUID();
+      lastRead.current = { revision, place, text };
+      slide = { markdown: text, revision };
+    } else {
+      const stored = latest.current.hasEditorCrashed()
+        ? openSlide(state)?.content
+        : undefined;
+      if (typeof stored !== 'string') return undefined;
+      slide = { markdown: stored, problem: notShownMessage };
+    }
     check();
     const { courseData } = state.courseBuilder;
     return {
-      markdown: text,
-      revision,
+      ...slide,
       target: {
         course: courseData.courseTitle,
         lesson: courseData.blocks[place.block]?.aus[place.lesson]?.auName ?? '',
@@ -391,6 +405,8 @@ export function useSuggestedEdit(
       throw new AuthorError('This app cannot show a suggested edit.');
     }
     if (!text.trim()) throw new AuthorError(emptyMessage);
+    // No read gives a revision then, so asking for one would not help.
+    if (latest.current.hasEditorCrashed()) return undefined;
     const base = lastRead.current;
     if (!base || base.revision !== revision) {
       throw new AuthorError(readFirstMessage);

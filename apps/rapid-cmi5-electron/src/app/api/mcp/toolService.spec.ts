@@ -190,36 +190,44 @@ test('gives the assistant of the app its tools', async () => {
   await client.close();
 });
 
+/** Opens a window whose page stands in for the editor and gives this reply. */
+function answerAs(
+  reply: (requestId: string, payload: { markdown?: string }) => object,
+) {
+  const contents = new EventEmitter();
+  const event = {
+    sender: contents,
+    senderFrame: { url: 'http://localhost:4200/', parent: null },
+    returnValue: undefined,
+  };
+  const send = (
+    channel: string,
+    { requestId, ...payload }: { requestId: string; markdown?: string },
+  ) => {
+    const answer = reply(requestId, payload);
+    mockMessages.emit(`${channel}:done`, event, event.returnValue, answer);
+  };
+  // The tools use only these members of a window.
+  const webContents = Object.assign(contents, {
+    send,
+  }) as unknown as WebContents;
+  editorWindow = {
+    isDestroyed: () => false,
+    webContents,
+  } as BrowserWindow;
+  setOwnWindow(webContents, () => true);
+  mockMessages.emit(ownerChannel, event);
+}
+
 describe('a suggested edit with a lab', () => {
   const suggested: unknown[] = [];
 
-  // The page stands in for the editor, and takes each edit that reaches it.
   beforeEach(() => {
     suggested.length = 0;
-    const contents = new EventEmitter();
-    const event = {
-      sender: contents,
-      senderFrame: { url: 'http://localhost:4200/', parent: null },
-      returnValue: undefined,
-    };
-    const send = (
-      channel: string,
-      { requestId, markdown }: { requestId: string; markdown: string },
-    ) => {
+    answerAs((requestId, { markdown }) => {
       suggested.push(markdown);
-      const reply = { requestId, ok: true, status: 'waiting' };
-      mockMessages.emit(`${channel}:done`, event, event.returnValue, reply);
-    };
-    // The tools use only these members of a window.
-    const webContents = Object.assign(contents, {
-      send,
-    }) as unknown as WebContents;
-    editorWindow = {
-      isDestroyed: () => false,
-      webContents,
-    } as BrowserWindow;
-    setOwnWindow(webContents, () => true);
-    mockMessages.emit(ownerChannel, event);
+      return { requestId, ok: true, status: 'waiting' };
+    });
   });
   afterEach(() => {
     editorWindow = null;
@@ -270,6 +278,44 @@ describe('a suggested edit with a lab', () => {
       expect(suggested).toEqual([]);
     });
   }
+});
+
+describe('a read of the open slide', () => {
+  const target = {
+    project: 'first',
+    course: 'Coast',
+    lesson: 'Introduction',
+    slide: 'Slide 1',
+  };
+  const crashed = {
+    markdown: 'Port',
+    problem: 'It could not be shown.',
+    target,
+  };
+
+  afterEach(() => {
+    editorWindow = null;
+  });
+
+  test.each([
+    ['with its revision', { markdown: 'Port', revision: 'one', target }],
+    ['with the problem of a slide that could not be shown', crashed],
+  ])('gives the text %s', async (_what, slide) => {
+    answerAs((requestId) => ({ requestId, ok: true, ...slide }));
+    const client = await connect(ready);
+    const { isError, content, structuredContent } = await client.callTool({
+      name: 'rc5_read_current_slide',
+      arguments: {},
+    });
+    await client.close();
+    const [text, about] = content as { text: string }[];
+    const { markdown, ...rest } = slide;
+
+    expect(isError).toBeUndefined();
+    expect(structuredContent).toEqual(slide);
+    expect(text.text).toBe(markdown);
+    expect(JSON.parse(about.text)).toEqual(rest);
+  });
 });
 
 describe('refuses', () => {
