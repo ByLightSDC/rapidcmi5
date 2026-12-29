@@ -931,10 +931,32 @@ export const useCourseOperations = (
     return course;
   };
 
-  const setAllCourses = async (r: RepoAccessObject) => {
-    const courses = await findAllCourses({ r, fsInstance });
-    if (courses !== null) {
+  const isProjectOpen = (r: RepoAccessObject) => {
+    const { repoAccessObject: open } = store.getState().repoManager;
+    return !!open && getRepoPath(open) === getRepoPath(r);
+  };
+
+  /**
+   * Lists the courses again, after a paste has added files to the project. The
+   * list stays as it is when a folder cannot be read, and the author is told.
+   */
+  const listCoursesAgain = async (r: RepoAccessObject) => {
+    // A course that is being opened then also reads its list once more.
+    fileSaveCount += 1;
+    const listed = () =>
+      store.getState().repoManager.fileState.availableCourses;
+    for (;;) {
+      const before = listed();
+      const courses = await findAllCourses({
+        r,
+        fsInstance,
+        mustBeComplete: true,
+      });
+      if (!isProjectOpen(r)) return;
+      // Another action can have changed the list, and the files, meanwhile.
+      if (listed() !== before) continue;
       dispatch(setCourseList(courses));
+      return;
     }
   };
 
@@ -975,10 +997,6 @@ export const useCourseOperations = (
     r: RepoAccessObject,
     assertCanReplace: () => void = () => undefined,
   ): Promise<string | null> => {
-    const isProjectOpen = () => {
-      const { repoAccessObject: open } = store.getState().repoManager;
-      return !!open && getRepoPath(open) === getRepoPath(r);
-    };
     const selected = () =>
       store.getState().repoManager.fileState.selectedCourse;
 
@@ -1005,7 +1023,7 @@ export const useCourseOperations = (
             };
           },
         ));
-      if (!isProjectOpen()) return null;
+      if (!isProjectOpen(r)) return null;
       // A course that was being opened before the action can appear meanwhile.
       if (selected() !== selection) continue;
       assertCanReplace();
@@ -1039,7 +1057,7 @@ export const useCourseOperations = (
       await openSurvivingCourse(
         r,
         courses ?? [],
-        () => isProjectOpen() && selected() === selection,
+        () => isProjectOpen(r) && selected() === selection,
       );
       return courseRemovedMessage(basePath, selected()?.basePath);
     }
@@ -1286,7 +1304,7 @@ export const useCourseOperations = (
     deletingCourse,
     handleAutoSelectCourse,
     getCourseData,
-    setAllCourses,
+    listCoursesAgain,
     renameCourse,
     getFirstCoursePath,
   };

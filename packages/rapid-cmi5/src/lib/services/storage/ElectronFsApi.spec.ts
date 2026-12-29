@@ -1,5 +1,5 @@
 import { electronFs } from './ElectronFsApi';
-import { statIfExists } from './fileSystem';
+import { GitFS, statIfExists } from './fileSystem';
 import { desktopProjects } from './test/desktopProjects';
 
 describe('statIfExists on the desktop file system', () => {
@@ -28,6 +28,29 @@ describe('statIfExists on the desktop file system', () => {
     await expect(statIfExists(electronFs, '/repo/a.md')).rejects.toThrow(
       'EACCES',
     );
+  });
+});
+
+describe('the names of all files on the desktop file system', () => {
+  const getFolderStructure = jest.fn();
+
+  beforeEach(() => {
+    getFolderStructure.mockReset();
+    Object.assign(window, { fsApi: { getFolderStructure } });
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(window, 'fsApi');
+  });
+
+  it('are asked for as a list that has to be complete', async () => {
+    const nodes = [{ id: 'a.md', name: 'a.md', isBranch: false }];
+    getFolderStructure.mockResolvedValue(nodes);
+
+    expect(await new GitFS(true).getWholeFolderStructure('/repo', '')).toBe(
+      nodes,
+    );
+    expect(getFolderStructure).toHaveBeenCalledWith('/repo', '', false, true);
   });
 });
 

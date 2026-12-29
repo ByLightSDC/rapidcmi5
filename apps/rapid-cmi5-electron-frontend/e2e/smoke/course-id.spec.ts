@@ -8,7 +8,6 @@ import {
   launchEmptyProject,
   openProject,
   readProjectFile,
-  renameCourse,
   saveFiles,
   submitCourse,
 } from './support/project';
@@ -193,12 +192,13 @@ async function pasteFolder(page: Page, name: string, folder: string) {
 }
 
 async function openCourse(page: Page, folder: string) {
+  await showTool(page, 'design');
   await courseDirectory(page).click();
   await page.getByRole('option', { name: folder, exact: true }).click();
   await expect(courseDirectory(page)).toHaveValue(folder);
 }
 
-test('a pasted course has an id of its own from the paste on', async ({
+test('a pasted course is listed at once, and is saved with an id of its own', async ({
   page,
 }) => {
   await launchEmptyProject(page);
@@ -212,8 +212,6 @@ test('a pasted course has an id of its own from the paste on', async ({
   const original = await exportIds(page);
 
   await pasteFolder(page, 'field', 'copies');
-  // The list of courses is read when the project opens.
-  await openProject(page);
   await openCourse(page, 'copies/field');
 
   const pasted = await exportIds(page);
@@ -224,16 +222,16 @@ test('a pasted course has an id of its own from the paste on', async ({
     schema: [id, `${id}/north/map`],
   });
   expect(await readProjectFile(page, 'copies/field/RC5.yaml')).toBe(
-    oldCourse.replace(oldId, id),
+    oldCourse.replace(oldId, id).replaceAll(': field/', ': copies/field/'),
   );
 
-  // The slides of a copy name the folder of the original until it is renamed.
-  await renameCourse(page, 'Journey');
-  await expect(courseDirectory(page)).toHaveValue('journey');
   await typeAndSave(page, ' and new text');
 
-  expect(await readProjectFile(page, 'journey/map/start.md')).toContain(
+  expect(await readProjectFile(page, 'copies/field/map/start.md')).toContain(
     'and new text',
+  );
+  expect(await readProjectFile(page, 'field/map/start.md')).toBe(
+    '# Start\n\nOld text',
   );
   expect(await exportIds(page)).toEqual(pasted);
   expect(await readProjectFile(page, 'field/RC5.yaml')).toBe(oldCourse);
@@ -242,7 +240,7 @@ test('a pasted course has an id of its own from the paste on', async ({
   expect(await exportIds(page)).toEqual(original);
 });
 
-test('a course pasted in browser storage has an id of its own', async ({
+test('a course pasted in browser storage is listed at once, and is saved with an id of its own', async ({
   page,
 }) => {
   await page.goto('/');
@@ -253,9 +251,6 @@ test('a course pasted in browser storage has an id of its own', async ({
   const original = await exportIds(page);
 
   await pasteFolder(page, 'second', 'sandbox');
-  // The list of courses is read when the project opens.
-  await page.goto('/');
-  await openTutorial(page);
   await openCourse(page, 'sandbox/second');
 
   const pasted = await exportIds(page);
@@ -264,13 +259,17 @@ test('a course pasted in browser storage has an id of its own', async ({
   );
   expect(pasted.schema[0]).not.toBe(original.schema[0]);
 
-  await renameCourse(page, 'Journey');
-  await expect(courseDirectory(page)).toHaveValue('journey');
   await typeAndSave(page, 'new text');
 
   expect(await exportIds(page)).toEqual(pasted);
   await openCourse(page, 'second');
+  await expect(editor(page)).not.toContainText('new text');
   expect(await exportIds(page)).toEqual(original);
+
+  await page.goto('/');
+  await openTutorial(page);
+  await openCourse(page, 'sandbox/second');
+  await expect(editor(page)).toContainText('new text');
 });
 
 test('the author is told that a pasted course file could not be read', async ({
@@ -287,7 +286,45 @@ test('the author is told that a pasted course file could not be read', async ({
   await expect(
     page.getByText('course id in "copies/broken/RC5.yaml". This course keeps'),
   ).toBeVisible();
+  await expect(
+    page.getByText(
+      'The slides in "copies/broken/RC5.yaml" still name the folder of the original',
+    ),
+  ).toBeVisible();
   expect(await readProjectFile(page, 'copies/broken/RC5.yaml')).toBe(
     'blocks: [',
   );
+});
+
+test('each course in a pasted folder is listed and saved on its own', async ({
+  page,
+}) => {
+  const course = (folder: string) =>
+    oldCourse.replaceAll(': field/', `: ${folder}/`);
+  await launchEmptyProject(page);
+  await writeFiles(page, {
+    'all/one/RC5.yaml': course('all/one'),
+    'all/one/map/start.md': 'Text one',
+    'all/one/inner/RC5.yaml': course('all/one/inner'),
+    'all/one/inner/map/start.md': 'Text inner',
+    'copies/notes.txt': 'notes',
+  });
+  await openProject(page);
+
+  await pasteFolder(page, 'all', 'copies');
+  await openCourse(page, 'copies/all/one/inner');
+  await expect(editor(page)).toContainText('Text inner');
+  await typeAndSave(page, ' and new text');
+
+  expect(
+    await readProjectFile(page, 'copies/all/one/inner/map/start.md'),
+  ).toContain('and new text');
+  for (const [file, text] of [
+    ['copies/all/one', 'Text one'],
+    ['all/one', 'Text one'],
+    ['all/one/inner', 'Text inner'],
+  ])
+    expect(await readProjectFile(page, `${file}/map/start.md`)).toBe(text);
+  await openCourse(page, 'copies/all/one');
+  await expect(editor(page)).toContainText('Text one');
 });

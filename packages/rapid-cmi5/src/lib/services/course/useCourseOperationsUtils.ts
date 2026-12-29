@@ -72,6 +72,10 @@ export interface FsContextOptions {
   fsInstance: GitFS;
 }
 
+interface CourseListOptions extends FsContextOptions {
+  mustBeComplete?: boolean;
+}
+
 export interface GetCourseDataInFsOptions extends FsContextOptions {
   coursePath: string;
   getContents?: boolean;
@@ -448,20 +452,28 @@ const writeCourse = async ({
  * the file cannot be read, because that can be repaired.
  *
  * @param repoName - The name of the directory where the repo exists.
+ * @param options.mustBeComplete Fails when a folder cannot be read. The list
+ * otherwise leaves out the courses in it.
  *
  */
 export const findAllCourses = async (
-  options: FsContextOptions,
+  options: CourseListOptions,
 ): Promise<Course[]> =>
   (await readCourseFiles(options)).map(({ basePath, rc5Meta }) =>
     rc5Meta ? { basePath } : { basePath, isUnreadable: true },
   );
 
 /** Reads every course file of a project. One that cannot be read has no data. */
-const readCourseFiles = async ({ r, fsInstance }: FsContextOptions) => {
+const readCourseFiles = async ({
+  r,
+  fsInstance,
+  mustBeComplete,
+}: CourseListOptions) => {
   const repoPath = getRepoPath(r);
 
-  const folderStructure = await fsInstance.getFolderStructure(repoPath, '');
+  const folderStructure = mustBeComplete
+    ? await fsInstance.getWholeFolderStructure(repoPath, '')
+    : await fsInstance.getFolderStructure(repoPath, '');
   const flatFolder = flattenFolders(folderStructure);
 
   const rc5Nodes = flatFolder.filter((n) => n.name === RC5_FILENAME);

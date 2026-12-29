@@ -713,14 +713,15 @@ handleOwned(
     dir: string,
     repoPath: string,
     getContents: boolean,
-    includeGitIgnored?: boolean,
+    mustBeComplete?: boolean,
   ) => {
     try {
       return await getFsHandler().getFolderStructure(
         dir,
         repoPath,
         getContents,
-        includeGitIgnored,
+        false,
+        mustBeComplete,
       );
     } catch (error) {
       console.error('Error getting folder structure:', error);

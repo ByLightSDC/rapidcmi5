@@ -4,7 +4,9 @@ import { StalledReadError } from '../../services/storage/folderStore';
 import { getFsInstance } from '../../services/storage/gitFsInstance';
 import { fsType } from '../../services/storage/repository';
 import repoManager, {
+  setClipBoard,
   recalculateFileTree,
+  setCurrentFileSystemType,
   setCurrentRepo,
   setFileContent,
   setSelectedFile,
@@ -55,4 +57,20 @@ it('keeps the file tree while it is read again, until another project opens', as
 
   store.dispatch(setCurrentRepo({ ...r, repoName: 'other' }));
   expect(paths()).not.toContain('a.md');
+});
+
+it.each([
+  ['another project opens', setCurrentRepo('other')],
+  ['another storage opens', setCurrentFileSystemType(fsType.localFileSystem)],
+])('has nothing to paste after %s', (_name, change) => {
+  const store = configureStore({
+    reducer: { repoManager },
+    middleware: (defaults) => defaults({ serializableCheck: false }),
+  });
+  store.dispatch(setClipBoard('field'));
+  expect(store.getState().repoManager.fileState.clipBoard).toBe('field');
+
+  store.dispatch(change);
+
+  expect(store.getState().repoManager.fileState.clipBoard).toBeNull();
 });

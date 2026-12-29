@@ -978,16 +978,17 @@ describe.each(changes)('%s', (name, change) => {
   });
 });
 
-it('gives only the copy of a course a new id', async () => {
+it('gives only the copy of a course a new id and new paths', async () => {
   await createCourse('course');
   await storage.createFile(repo, 'course/broken/RC5.yaml', 'blocks: [');
   const original = await readText('course/RC5.yaml');
   const idIn = async (path: string) =>
     parseCourseDataYamlForEditor(await readText(path)).courseId;
 
-  expect(await storage.copyToDir(repo, 'course', 'copies')).toEqual([
-    'copies/course/broken/RC5.yaml',
-  ]);
+  expect(await storage.copyToDir(repo, 'course', 'copies')).toEqual({
+    ids: ['copies/course/broken/RC5.yaml'],
+    paths: ['copies/course/broken/RC5.yaml'],
+  });
   await storage.renameFileOrFolder(repo, 'course', 'moved');
   await reload();
 
@@ -999,6 +1000,15 @@ it('gives only the copy of a course a new id', async () => {
   ];
   expect(after).toMatch(/^https:\/\/example\.com\/course\/[0-9a-f-]{36}$/);
   expect(after).not.toBe(before);
+  const { blocks } = parseCourseDataYamlForEditor(original);
+  expect(
+    parseCourseDataYamlForEditor(await readText('copies/course/RC5.yaml'))
+      .blocks,
+  ).toEqual(
+    JSON.parse(
+      JSON.stringify(blocks).replaceAll('"course/', '"copies/course/'),
+    ),
+  );
 });
 
 it('names no course of a copy that was not stored', async () => {

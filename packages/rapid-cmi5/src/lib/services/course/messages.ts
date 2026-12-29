@@ -76,6 +76,13 @@ export const courseIdKeptMessage = (files: string[]) => {
     ? `${start} This course keeps the id of the original, so an LMS takes both for the same course. Check the file and give it another courseId.`
     : `${start} These courses keep the ids of the originals, so an LMS takes each for the same course as its original. Check the files and give each course another courseId.`;
 };
+/** Tells which pasted courses can only be saved after a rename. */
+export const slidePathsKeptMessage = (files: string[]) => {
+  const names = files.map((file) => `"${file}"`).join(' and ');
+  return files.length === 1
+    ? `The slides in ${names} still name the folder of the original, so rename the course before you edit it.`
+    : `The slides in ${names} still name the folders of the originals, so rename these courses before you edit them.`;
+};
 export const outsideCourseMessage = (path: string) =>
   `This save was stopped because "${path}" is outside this course's folder. Copy your new text, then discard your changes.`;
 export const lessonOutsideCourseMessage = (path: string) =>

@@ -123,8 +123,19 @@ export const fsApi = {
   listRepoRemotes: (path: string) => invokeOwned('fs:listRepoRemotes', path),
   gitResolveFile: (path: string, relFilePath: string) =>
     invokeOwned('fs:gitResolveFile', path, relFilePath),
-  getFolderStructure: (dir: string, repoPath: string, getContents: boolean) =>
-    invokeOwned('fs:getFolderStructure', dir, repoPath, getContents),
+  getFolderStructure: (
+    dir: string,
+    repoPath: string,
+    getContents: boolean,
+    mustBeComplete?: boolean,
+  ) =>
+    invokeOwned(
+      'fs:getFolderStructure',
+      dir,
+      repoPath,
+      getContents,
+      mustBeComplete,
+    ),
   cloneRepo: (
     dir: string,
     url: string,
