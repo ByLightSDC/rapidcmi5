@@ -30,6 +30,7 @@ jest.mock('electron', () => {
           onHeadersReceived: jest.fn(),
           onBeforeRequest: jest.fn(),
         },
+        setPermissionRequestHandler: jest.fn(),
       },
     },
     BrowserWindow: class extends EventEmitter {

@@ -94,6 +94,15 @@ describe.each([
       );
   });
 
+  test('a page in a slide can use web and mail links and no others', async () => {
+    const headers = await start(isPackaged).headersOf(
+      page(editorAddress(isPackaged)),
+    );
+    const policy = readPolicy(headers?.['Content-Security-Policy']);
+
+    expect(policy.get('frame-src')).toEqual(['http:', 'https:', 'mailto:']);
+  });
+
   test('the page keeps the other headers of its server', async () => {
     const responseHeaders = { 'Content-Type': ['text/html'] };
 

@@ -23,6 +23,8 @@ export default class App {
   static application: Electron.App;
   static BrowserWindow: typeof BrowserWindow;
   private static installAfterClose?: () => void;
+  /** The window that shows a message about a link. */
+  private static explainingWindow?: Electron.BrowserWindow;
 
   // Some installers start the new app before they ask this one to quit.
   // The editor must finish closing before the installer starts.
@@ -83,20 +85,62 @@ export default class App {
 
   private static openLink(address: string) {
     if (!address || address === 'about:blank') return;
+    const window = App.mainWindow;
     const link = outsideLink(address);
     if (!link) {
-      dialog.showErrorBox(
-        'Could not open the link',
-        'This kind of link cannot be opened.',
-      );
+      App.explainLink(window, 'This kind of link cannot be opened.');
       return;
     }
-    shell.openExternal(link).catch(() => {
-      dialog.showErrorBox(
-        'Could not open the link',
-        'Check your default browser or mail program.',
+    shell
+      .openExternal(link)
+      .catch(() =>
+        App.explainLink(window, 'Check your default browser or mail program.'),
       );
-    });
+  }
+
+  /**
+   * Tells the author why a link did not open. A page in a slide can open several
+   * links at once, so a window shows one message at a time. A window that has
+   * closed in the meantime shows none.
+   */
+  private static async explainLink(
+    window: Electron.BrowserWindow,
+    detail: string,
+  ) {
+    if (window !== App.mainWindow || window === App.explainingWindow) return;
+    App.explainingWindow = window;
+    try {
+      await dialog.showMessageBox(window, {
+        type: 'error',
+        message: 'Could not open the link',
+        detail,
+      });
+    } catch (error) {
+      console.error('Could not show why a link did not open:', error);
+    } finally {
+      // A new window can show its own message before this one is answered.
+      if (App.explainingWindow === window) App.explainingWindow = undefined;
+    }
+  }
+
+  /**
+   * Answers what a page asks of the computer. The editor and the pages in its
+   * slides start only the programs for links that the editor opens itself, and
+   * the mail program for an empty message. A sign-in has a window of its own and
+   * can start any program it needs.
+   */
+  private static answerRequests({ defaultSession }: typeof session) {
+    defaultSession.setPermissionRequestHandler(
+      (page, permission, answer, details) => {
+        const address = 'externalURL' in details && details.externalURL;
+        answer(
+          permission !== 'openExternal' ||
+            page !== App.mainWindow?.webContents ||
+            (!!address &&
+              (/^mailto:\??$/.test(address) || !!outsideLink(address))),
+        );
+      },
+    );
   }
 
   private static onReady() {
@@ -242,9 +286,10 @@ export default class App {
 
     App.application.on('window-all-closed', App.onWindowAllClosed); // Quit when all windows are closed.
     // Every window shares this session, so one policy lasts for all of them.
-    App.application.once('ready', () =>
-      setEditorPolicy(session.defaultSession.webRequest, app.isPackaged),
-    );
+    App.application.once('ready', () => {
+      setEditorPolicy(session.defaultSession.webRequest, app.isPackaged);
+      App.answerRequests(session);
+    });
     App.application.on('ready', App.onReady); // App is ready to load data
     App.application.on('activate', App.onActivate); // App is activated
     App.application.on('second-instance', App.onSecondInstance); // App is started again
