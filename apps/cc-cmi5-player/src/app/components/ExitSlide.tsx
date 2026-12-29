@@ -13,6 +13,26 @@ import { statusText, useDeliveryStatus } from '../delivery/deliveryStatus';
 const closeWaitMs = 1000;
 
 /**
+ * The end is sent only once while the page lives. Only a sending that failed is
+ * forgotten, so that the learner can try again.
+ */
+let ending: Promise<void> | undefined;
+let isEndSent = false;
+
+function sendEndOnce(): Promise<void> {
+  ending ??= sendTerminatedVerb().then(
+    () => {
+      isEndSent = true;
+    },
+    (error: unknown) => {
+      ending = undefined;
+      throw error;
+    },
+  );
+  return ending;
+}
+
+/**
  * ExitSlide is a synthetic final slide always injected by the player.
  * It is never part of the course content — the player adds it automatically.
  *
@@ -21,14 +41,25 @@ const closeWaitMs = 1000;
  * 2. Redirects to the returnURL supplied in the CMI5 launch parameters, or
  *    closes the window and, if it stays open, says that the lesson has ended
  *
+ * Once `terminated` is sent, the lesson stays ended on this page, also when the
+ * learner leaves this slide and comes back.
+ *
  * In dev/test mode it skips the LRS call and just logs.
  */
 export default function ExitSlide() {
-  const [isExiting, setIsExiting] = useState(false);
+  const [isExiting, setIsExiting] = useState(!!ending && !isEndSent);
   const [isClosing, setIsClosing] = useState(false);
-  const [hasEnded, setHasEnded] = useState(false);
+  const [hasEnded, setHasEnded] = useState(isEndSent);
   const delivery = useDeliveryStatus();
   const { exit: text, isWarning } = statusText[delivery];
+
+  useEffect(() => {
+    // The learner may come back while the end is still on its way.
+    ending?.then(
+      () => setHasEnded(true),
+      () => setIsExiting(false),
+    );
+  }, []);
 
   useEffect(() => {
     if (!isClosing) return undefined;
@@ -52,7 +83,7 @@ export default function ExitSlide() {
     }
 
     try {
-      await sendTerminatedVerb();
+      await sendEndOnce();
       logger.info('Terminated verb sent successfully', undefined, 'lms');
     } catch (error) {
       logger.error(
@@ -87,7 +118,7 @@ export default function ExitSlide() {
         padding: 4,
       }}
     >
-      {isClosing && (
+      {(isClosing || hasEnded) && (
         // It is there before its text, so that a screen reader hears the change.
         <Typography
           role="status"
