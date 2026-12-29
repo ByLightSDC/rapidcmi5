@@ -13,11 +13,7 @@ import { Buffer } from 'buffer';
 import { basename, dirname, join } from 'path-browserify';
 import { nanoid } from '@reduxjs/toolkit';
 import { useDispatch, useSelector, useStore } from 'react-redux';
-import {
-  CourseData,
-  DirMeta,
-  GitUserConfig,
-} from '@rapid-cmi5/cmi5-build-common';
+import { CourseData, DirMeta } from '@rapid-cmi5/cmi5-build-common';
 import {
   CreateCommitType,
   CreateCourseType,
@@ -1048,29 +1044,9 @@ export const GitContextProvider = (props: tProviderProps) => {
     showNotice(await discardChanges(r, canClose));
   };
 
-  const attemptGlobalGitConfigOverride = (
-    config: GitUserConfig,
-    typedFields?: (keyof GitUserConfig)[],
-  ) => {
-    rapidCmi5Opts.handleOverrideGlobalGitConfig?.(
-      config,
-      undefined,
-      typedFields,
-    );
-  };
-
   /** Holds what a dialog signs in with until its action has worked. */
   const holdAccount = (req: TypedSignIn) =>
     holdTypedAccount(req, rapidCmi5Opts.userAuth?.gitAccounts);
-
-  /** Opens a project that was just made. When that fails, its folder stays. */
-  const openNewProject = async (r: RepoAccessObject, clonedAt?: number) => {
-    try {
-      await resolveCurrentRepo(r, clonedAt);
-    } catch (error) {
-      throw new UnfinishedProjectError(r.repoName, error);
-    }
-  };
 
   const cloneProject: CloneProject = async (project, onProgress) => {
     const { name, url, author, signIn } = project;
