@@ -165,6 +165,7 @@ const choosePaths = (course: CourseData, place: CoursePlace) => {
   };
 
   return wanted.map(({ at, path, lessonPath, isLesson, isMoved, next }) => {
+    if (isMoved) return { at, path, next };
     const names = isLesson ? folders : files;
     const isFree =
       uses.get(next) === 1 &&
@@ -173,7 +174,7 @@ const choosePaths = (course: CourseData, place: CoursePlace) => {
       isOnlyMatch(to, path, next, names) &&
       (isLesson || isInLesson(lessonPath, next)) &&
       !otherCourses.some((folder) => isInside(folder, next));
-    return { at, path, next: isMoved || isFree ? next : path };
+    return { at, path, next: isFree ? next : path };
   });
 };
 

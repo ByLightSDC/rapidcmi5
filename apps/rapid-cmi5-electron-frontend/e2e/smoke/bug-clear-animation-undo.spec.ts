@@ -4,13 +4,11 @@ import {
   animations,
   append,
   clearAnimation,
-  editor,
   expectContent,
   openSlide,
   read,
   save,
   saved,
-  saveFiles,
   slide,
   slidePath,
   table,
@@ -138,13 +136,7 @@ test('Undo returns an animation and its footnote after a save', async ({
   ]) {
     await clearAnimation(page, order);
     await expect(animations(page)).toHaveCount(1);
-    // The save loads the slide into the editor again. The definition that then
-    // moves to the end is a new change, so Save Files does not become disabled.
-    const outro = await editor(page)
-      .getByText('Outro', { exact: true })
-      .elementHandle();
-    await saveFiles(page);
-    await outro?.waitForElementState('hidden');
+    await save(page);
     const { fields, body } = read(await readProjectFile(page, slidePath));
     expect(fields).toEqual(read(slide([kept], [])).fields);
     // The save can put the definitions in another order.

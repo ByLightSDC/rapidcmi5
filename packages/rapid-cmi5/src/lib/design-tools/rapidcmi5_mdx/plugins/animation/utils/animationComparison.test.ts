@@ -1,5 +1,8 @@
 import { AnimationConfig, AnimationTrigger } from '@rapid-cmi5/ui';
-import { areAnimationsEqual } from './animationComparison';
+import {
+  areAnimationsEqual,
+  differsOnlyInTargetKeys,
+} from './animationComparison';
 
 const animation: AnimationConfig = {
   id: 'animation-1',
@@ -26,5 +29,29 @@ describe('areAnimationsEqual', () => {
     expect(
       areAnimationsEqual([animation], [{ ...animation, targetNodeKey: '99' }]),
     ).toBe(true);
+  });
+});
+
+describe('differsOnlyInTargetKeys', () => {
+  const slide = (key: string, title = 'title: Trip') =>
+    `---\n${title}\nanimations:\n  - id: anim_1\n${key}    order: 1\n---\n\nIntro`;
+  const shown = slide('    targetNodeKey: ""\n');
+
+  it.each([
+    ['a new key', '    targetNodeKey: "12"\n'],
+    ['a new key in single quotes', "    targetNodeKey: '12'\n"],
+    ['no key', ''],
+  ])('accepts %s', (_what, key) => {
+    expect(differsOnlyInTargetKeys(slide(key), shown)).toBe(true);
+  });
+
+  it.each([
+    ['a comment on the key', slide('    targetNodeKey: "12" # note\n')],
+    ['another title', slide('', 'title: &t Trip')],
+    ['a comment on the title', slide('', 'title: Trip # note')],
+    ['another body', `${shown} one`],
+    ['a header that is gone', 'Intro'],
+  ])('reports %s', (_what, text) => {
+    expect(differsOnlyInTargetKeys(text, shown)).toBe(false);
   });
 });

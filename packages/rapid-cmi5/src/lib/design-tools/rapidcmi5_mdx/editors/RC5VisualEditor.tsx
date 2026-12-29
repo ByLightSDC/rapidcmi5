@@ -86,6 +86,7 @@ import {
   parseAnimationsFromFrontmatter,
   injectAnimationsIntoFrontmatter,
   areAnimationsEqual,
+  differsOnlyInTargetKeys,
 } from '../plugins/animation';
 import { useDebouncedDirtyFlag } from './useDebouncedDirtyFlag';
 
@@ -137,6 +138,7 @@ import { linkDialogPlugin } from '../plugins/link-dialog';
 import { draggableBlockPlugin } from '../plugins/draggable-block';
 import { gutterClickPlugin } from '../plugins/gutter-click/GutterClickPlugin';
 import { slideFocusPlugin } from '../plugins/slide-focus/slideFocusPlugin';
+import { slideUndoPlugin } from '../plugins/slide-undo/slideUndoPlugin';
 import { blockTabPlugin } from '../plugins/slide-focus/blockTabPlugin';
 import { ScenarioContent } from '@rapid-cmi5/cmi5-build-common';
 
@@ -223,6 +225,8 @@ function SlideEditor() {
   const lastFrontmatterRef = useRef<string | null>(null);
   // A replaced text does not pass through the load of a slide.
   const hasReplacedTextRef = useRef(false);
+  // A block can still show the text from before an Undo on the slide.
+  const hasUndoneRef = useRef(false);
 
   const store = useStore<RootState>();
   const slideTitle = useSelector(openSlide)?.slideTitle ?? '';
@@ -316,6 +320,17 @@ function SlideEditor() {
       return injectAnimationsIntoFrontmatter(baseMarkdown, animsToPersist);
     },
     [currentSlideIndex, findStoredText],
+  );
+
+  /** Keeps the scenario of a block, and changes only whether there is one. */
+  const followTeamScenario = useCallback(
+    (text: string) => {
+      const scenario = teamScenarioOf(text);
+      if (!scenario !== !teamScenario(store.getState())) {
+        dispatch(updateTeamScenario({ scenario }));
+      }
+    },
+    [dispatch, store],
   );
 
   const getMarkdownCb = useCallback(() => ref.current?.getMarkdown() || '', []);
@@ -613,6 +628,11 @@ function SlideEditor() {
       thematicBreakPlugin(),
       gutterClickPlugin(),
       slideFocusPlugin(),
+      slideUndoPlugin({
+        onUndo: () => {
+          hasUndoneRef.current = true;
+        },
+      }),
       blockTabPlugin(),
       headingsPlugin({ topOffset: 112 }),
     ];
@@ -718,12 +738,7 @@ function SlideEditor() {
       );
     }
 
-    if (hasReplacedTextRef.current) {
-      const scenario = teamScenarioOf(e);
-      if (!scenario !== !teamScenario(store.getState())) {
-        dispatch(updateTeamScenario({ scenario }));
-      }
-    }
+    if (hasReplacedTextRef.current) followTeamScenario(e);
 
     if (isEdit) scheduleDirtyFlag();
   };
@@ -874,9 +889,10 @@ function SlideEditor() {
   }, [currentSlideIndex]);
 
   /**
-   * Scroll to top when tab changes
+   * Scroll to top when another slide is shown
    */
   useEffect(() => {
+    if (shownSlideMark === undefined) return;
     // Defer until after setMarkdown and its DOM updates complete
     const timeoutId = setTimeout(() => {
       const el = editorContainerRef.current?.querySelector(
@@ -898,7 +914,7 @@ function SlideEditor() {
     }, 0);
 
     return () => clearTimeout(timeoutId);
-  }, [content, currentSlideIndex]);
+  }, [shownSlideMark]);
 
   /**
    * UE injects markdown from lesson into editor and resets focus
@@ -916,9 +932,16 @@ function SlideEditor() {
         // or undo changes of the slide before.
         const isOtherSlide = loadedSlideMarkRef.current !== shownSlideMark;
         const shownText = ref.current.getMarkdown();
-        // A load would end the Undo of a replaced text, so its save needs none.
+        // A save can store other keys for the animations than the editor shows.
+        // A load of that text would move the caret, and it would end the Undo
+        // of a replaced text. After another Undo the blocks need the load. The
+        // source needs it when the save wrote more of the header anew, because
+        // a later note on the old header would not reach the file.
         const isOwnSave = () =>
-          hasReplacedTextRef.current && content === getEditedText(shownText);
+          (hasReplacedTextRef.current ||
+            (!hasUndoneRef.current &&
+              differsOnlyInTargetKeys(content, shownText))) &&
+          content === getEditedText(shownText);
         const isLoadNeeded =
           isOtherSlide || (content !== shownText && !isOwnSave());
         // An edit can still arrive after the save of an earlier one, so only a
@@ -926,6 +949,7 @@ function SlideEditor() {
         if (isLoadNeeded) {
           shownTextRef.current = null;
           hasReplacedTextRef.current = false;
+          hasUndoneRef.current = false;
         } else if (shownTextRef.current !== null) {
           shownTextRef.current = shownText;
         }
@@ -996,6 +1020,8 @@ function SlideEditor() {
             debugLog('Could not set markdown', error, undefined, 'editor');
             writeCheckRef.current?.keepText(content, error);
           }
+        } else {
+          followTeamScenario(shownText);
         }
       }
 
@@ -1007,6 +1033,7 @@ function SlideEditor() {
     currentSlideIndex,
     currentCourse,
     dispatch,
+    followTeamScenario,
     getEditedText,
     shownSlideMark,
     store,
