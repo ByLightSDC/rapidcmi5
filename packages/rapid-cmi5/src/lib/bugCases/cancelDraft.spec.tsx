@@ -715,11 +715,11 @@ describe('deleting work while a removed download file waits for its autosave', (
 });
 
 describe.each([
-  ['a tabs block that holds it', inTabs(chosenScenario), 'Tab 1', true],
-  ['its own block', chosenScenario, 'Scenario', false],
+  ['a tabs block that holds it', inTabs(chosenScenario), 'Tab 1'],
+  ['its own block', chosenScenario, 'Scenario'],
 ])(
   'removing the chosen scenario of a lesson by deleting %s',
-  (_name, block, blockStart, isInTabs) => {
+  (_name, block, blockStart) => {
     let canAdd: boolean;
 
     beforeEach(async () => {
@@ -733,14 +733,9 @@ describe.each([
       canAdd = canInsertScenario();
     });
 
-    const takesNewScenario = () => expect(canAdd).toBe(true);
-    if (isInTabs) {
-      // The lesson still counts the removed scenario, so the author cannot
-      // add a replacement.
-      it.failing('lets the lesson take a new scenario', takesNewScenario);
-    } else {
-      it('lets the lesson take a new scenario', takesNewScenario);
-    }
+    it('lets the lesson take a new scenario', () => {
+      expect(canAdd).toBe(true);
+    });
   },
 );
 

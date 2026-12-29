@@ -2,6 +2,7 @@ import { expect, Locator, Page, test } from './support/test';
 import { readProjectFile } from './support/project';
 import {
   openCourse,
+  pasteSecondLine,
   richText,
   save,
   saveButton,
@@ -333,8 +334,7 @@ test('a field that cannot be saved stops the change and keeps its text', async (
   );
   const title = page.getByRole('textbox', { name: 'Admonition Title' });
   await goToEnd(page, title);
-  await page.keyboard.press('Enter');
-  await page.keyboard.type('Sail');
+  await pasteSecondLine(title, 'Sail');
   await button(page, 'Remove tab').click();
   await expect(
     page.getByRole('alert').filter({ hasText: 'Nothing was changed.' }),
@@ -350,9 +350,9 @@ test('tabs change after a callout with unsaved text is deleted', async ({
     page,
     slide(`:::tip{title="Boat"}\nOar\n:::\n\n${block(visit, stay)}`),
   );
-  await goToEnd(page, page.getByRole('textbox', { name: 'Admonition Title' }));
-  await page.keyboard.press('Enter');
-  await page.keyboard.type('Sail');
+  const title = page.getByRole('textbox', { name: 'Admonition Title' });
+  await goToEnd(page, title);
+  await pasteSecondLine(title, 'Sail');
   await richText(page).getByText('Oar', { exact: true }).hover();
   await button(page, 'delete').first().click();
   await expect(richText(page).getByText('Oar', { exact: true })).toHaveCount(0);

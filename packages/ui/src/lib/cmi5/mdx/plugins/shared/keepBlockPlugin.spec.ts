@@ -12,6 +12,8 @@ type Bundle = typeof Editor &
   Pick<typeof React, 'createElement' | 'createRef'> &
   Pick<typeof ReactDom, 'createRoot'> &
   Pick<typeof ReactRedux, 'Provider'> & {
+    StatementDirectiveDescriptor: Editor.DirectiveDescriptor;
+    StatementsContainerDirectiveDescriptor: Editor.DirectiveDescriptor;
     keepBlockPlugin: typeof import('./keepBlockPlugin').keepBlockPlugin;
     rc5TablePlugin: typeof Editor.linkPlugin;
   };
@@ -30,6 +32,8 @@ function loadEditor(): Bundle {
         export { createRoot } from 'react-dom/client';
         export { Provider } from 'react-redux';
         export { AdmonitionDirectiveDescriptor } from '../../editors/AdmonitionDirectiveDescriptor';
+        export { StatementsContainerDirectiveDescriptor } from '../statements/StatementsContainerDirectiveDescriptor';
+        export { StatementDirectiveDescriptor } from '../statements/StatementDirectiveDescriptor';
         export { rc5TablePlugin } from '../table';
         export { keepBlockPlugin } from './keepBlockPlugin';
       `,
@@ -81,7 +85,7 @@ afterAll(() => {
 const slowRender = { timeout: 10_000 };
 jest.setTimeout(30_000);
 
-/** Opens the slide and returns a way to press Backspace in one of its fields. */
+/** Opens the slide and returns ways to edit one of its fields. */
 async function openSlide(markdown: string, field: string) {
   const { createElement, createRef, createRoot } = editor;
   const ref = createRef<Editor.MDXEditorMethods>();
@@ -97,7 +101,11 @@ async function openSlide(markdown: string, field: string) {
     markdown,
     plugins: [
       editor.directivesPlugin({
-        directiveDescriptors: [editor.AdmonitionDirectiveDescriptor],
+        directiveDescriptors: [
+          editor.AdmonitionDirectiveDescriptor,
+          editor.StatementsContainerDirectiveDescriptor,
+          editor.StatementDirectiveDescriptor,
+        ],
       }),
       editor.rc5TablePlugin(),
       editor.thematicBreakPlugin(),
@@ -124,10 +132,17 @@ async function openSlide(markdown: string, field: string) {
         { discrete: true },
       );
     },
-    async pressBackspace() {
+    typeAtEnd(text: string) {
+      element.__lexicalEditor.update(
+        () => editor.$getRoot().selectEnd().insertText(text),
+        { discrete: true },
+      );
+    },
+    async press(key: string, shiftKey = false) {
       element.dispatchEvent(
         new KeyboardEvent('keydown', {
-          key: 'Backspace',
+          key,
+          shiftKey,
           bubbles: true,
           cancelable: true,
         }),
@@ -148,6 +163,7 @@ async function openSlide(markdown: string, field: string) {
 
 const TITLE = '[aria-label="Admonition Title"]';
 const BODY = '[aria-label="Admonition Content"]';
+const STATEMENT = '[aria-label="Statement 1 content"]';
 
 describe('Backspace', () => {
   it.each([
@@ -164,8 +180,8 @@ describe('Backspace', () => {
     const before = slide.getMarkdown();
     expect(before).toContain(content);
 
-    await slide.pressBackspace();
-    await slide.pressBackspace();
+    await slide.press('Backspace');
+    await slide.press('Backspace');
 
     expect(slide.getMarkdown()).toBe(before);
   });
@@ -175,10 +191,58 @@ describe('Backspace', () => {
     expect(slide.getMarkdown()).toContain('***');
 
     slide.selectFirstNode();
-    await slide.pressBackspace();
-    await slide.pressBackspace();
+    await slide.press('Backspace');
+    await slide.press('Backspace');
     slide.save();
 
     expect(slide.getMarkdown()).toBe(':::example{title="Hello"}\n:::');
+  });
+});
+
+describe('Delete', () => {
+  it('deletes a selected line that is alone in a statement, not the statement', async () => {
+    const slide = await openSlide(
+      '::::statements\n:::statement\n***\n:::\n::::',
+      STATEMENT,
+    );
+    expect(slide.getMarkdown()).toContain('***');
+
+    slide.selectFirstNode();
+    await slide.press('Delete');
+    await slide.press('Delete');
+    slide.save();
+
+    expect(slide.getMarkdown()).toContain(':::statement\n');
+    expect(slide.getMarkdown()).not.toContain('***');
+  });
+});
+
+describe('Enter', () => {
+  it.each([
+    ['Enter', false],
+    ['Shift and Enter', true],
+  ])('%s adds no line to a title', async (_name, shiftKey) => {
+    const slide = await openSlide(':::example{title="Hello"}\n:::', TITLE);
+
+    slide.typeAtEnd(' to');
+    await slide.press('Enter', shiftKey);
+    slide.typeAtEnd(' you');
+    slide.save();
+
+    expect(slide.getMarkdown()).toContain('title="Hello to you"');
+  });
+
+  it('starts a new paragraph in the body', async () => {
+    const slide = await openSlide(
+      ':::example{title="Hello"}\nFirst\n:::',
+      BODY,
+    );
+
+    slide.typeAtEnd('.');
+    await slide.press('Enter');
+    slide.typeAtEnd('Second');
+    slide.save();
+
+    expect(slide.getMarkdown()).toContain('First.\n\nSecond');
   });
 });

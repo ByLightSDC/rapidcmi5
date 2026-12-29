@@ -6,7 +6,10 @@ import {
   COMMAND_PRIORITY_CRITICAL,
   DELETE_CHARACTER_COMMAND,
   KEY_BACKSPACE_COMMAND,
+  KEY_DELETE_COMMAND,
+  LexicalEditor,
 } from 'lexical';
+import { mergeRegister } from '@lexical/utils';
 import { useEffect } from 'react';
 import { KeepUnreadContent } from './unreadContent';
 
@@ -21,41 +24,48 @@ import { KeepUnreadContent } from './unreadContent';
  *
  * The browser still handles the key press. The focus stays in the field, so it
  * can turn an empty list item into a paragraph but cannot reach the block.
+ *
+ * Delete removes a selected image in the same way. The field of a section stops
+ * that key when it has no text, so the image would stay.
  */
 function KeepBlock() {
   const [editor] = useLexicalComposerContext();
 
-  useEffect(
-    () =>
+  useEffect(() => {
+    // The key press can come from an editor inside this one, such as a table
+    // cell. This is the same check for an empty field as MDXEditor's.
+    const isEmpty = (source: LexicalEditor) =>
+      source.getRootElement()?.innerText === '\n';
+    // A field with only an image has no text either. The browser cannot delete
+    // an image that is selected as a whole, so Lexical does.
+    const deleteSelectedNode = (source: LexicalEditor, isBackward: boolean) =>
+      source.getEditorState().read(() => $isNodeSelection($getSelection())) &&
+      source.dispatchCommand(DELETE_CHARACTER_COMMAND, isBackward);
+
+    return mergeRegister(
       editor.registerCommand(
         KEY_BACKSPACE_COMMAND,
-        // The key press can come from an editor inside this one, such as a
-        // table cell. This is the same check for an empty field as MDXEditor's.
         (_event, source) => {
-          if (source.getRootElement()?.innerText !== '\n') {
-            return false;
-          }
-          // A field with only an image has no text either. The browser cannot
-          // delete an image that is selected as a whole, so Lexical does.
-          if (
-            source
-              .getEditorState()
-              .read(() => $isNodeSelection($getSelection()))
-          ) {
-            source.dispatchCommand(DELETE_CHARACTER_COMMAND, true);
-          }
+          if (!isEmpty(source)) return false;
+          deleteSelectedNode(source, true);
           return true;
         },
         COMMAND_PRIORITY_CRITICAL,
       ),
-    [editor],
-  );
+      editor.registerCommand(
+        KEY_DELETE_COMMAND,
+        (_event, source) =>
+          isEmpty(source) && deleteSelectedNode(source, false),
+        COMMAND_PRIORITY_CRITICAL,
+      ),
+    );
+  }, [editor]);
 
   return null;
 }
 
 /**
- * Adds the Backspace handling above to the nested editors of every block, and
+ * Adds the handling of Backspace and Delete above to the nested editors of every block, and
  * keeps the content of a block that its nested editor could not read.
  */
 export const keepBlockPlugin = realmPlugin({

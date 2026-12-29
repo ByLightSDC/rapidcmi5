@@ -88,7 +88,7 @@ async function dragOverlay(page: Page, source: string, id: string) {
   };
 }
 
-// This control on a present image with an ID serves both marks below.
+// This control on a present image with an ID serves both cases below.
 test('dragging an overlay sideways keeps its height on the image', async ({
   page,
 }) => {
@@ -101,9 +101,6 @@ test('dragging an overlay sideways on an image with an empty ID keeps its height
 }) => {
   const position = await dragOverlay(page, picture, '');
   expect(position.x).toBe('100');
-
-  // Dragging an overlay sideways on an image without an ID moves it up or down as well.
-  test.fail(true, 'Without image bounds the drag reads the height from X.');
   expect(position.y).toBe('60');
 });
 
@@ -113,8 +110,5 @@ test('dragging an overlay sideways over an unavailable image keeps its height', 
   const position = await dragOverlay(page, missing, 'photo');
   expect(position.x).toMatch(/^-?\d/);
   expect(position.x).not.toBe('40');
-
-  // Dragging an overlay sideways over an image that cannot be loaded moves it up or down as well.
-  test.fail(true, 'The placeholder clamp moves the overlay vertically.');
   expect(position.y).toBe('60');
 });

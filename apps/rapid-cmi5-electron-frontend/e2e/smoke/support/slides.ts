@@ -113,6 +113,22 @@ export async function moveToEnd(field: Locator) {
     .toBe(true);
 }
 
+/** Pastes a second line into a field that holds one paragraph and ignores Enter. */
+export async function pasteSecondLine(field: Locator, text: string) {
+  await field.evaluate((element, line) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', `\n${line}`);
+    element.dispatchEvent(
+      new ClipboardEvent('paste', {
+        clipboardData,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }, text);
+  await expect(field).toContainText(text);
+}
+
 /**
  * Makes the writer of the editor fail from now on for every table, or only for
  * those on a slide that contains the given text.

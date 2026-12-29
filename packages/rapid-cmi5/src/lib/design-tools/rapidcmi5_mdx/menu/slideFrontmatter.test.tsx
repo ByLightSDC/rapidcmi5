@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { createTheme, ThemeProvider } from '@mui/material';
 import { configureStore } from '@reduxjs/toolkit';
@@ -726,6 +727,23 @@ describe('a slide with valid text that is not stored yet', () => {
       meta: { notify: MessageType.createCourse },
     });
   });
+});
+
+it('offers no deletion of the only slide in the lesson tree', async () => {
+  const deletions = () =>
+    within(screen.getByLabelText('Lesson Navigation'))
+      .getAllByText('Delete Slide')
+      .map((text) => text.closest('[role="button"]'));
+  expect(deletions()).toHaveLength(2);
+  deletions().forEach((item) =>
+    expect(item?.getAttribute('aria-disabled')).toBeNull(),
+  );
+
+  await clickTree('Delete Slide');
+
+  expect(slides()).toHaveLength(1);
+  expect(deletions()).toHaveLength(1);
+  expect(deletions()[0]?.getAttribute('aria-disabled')).toBe('true');
 });
 
 describe('deleting the open slide with a scenario that is not stored yet', () => {

@@ -364,6 +364,7 @@ export const ImageLabelEditor: React.FC<
                 <Box sx={{ padding: 2 }}>
                   <RC5NestedLexicalEditor<ImageLabelDirectiveNode>
                     ownsBlock
+                    singleLine
                     getContent={titleField.getContent}
                     name="title"
                     getUpdatedMdastNode={(node, paragraphChildren, refuse) => {

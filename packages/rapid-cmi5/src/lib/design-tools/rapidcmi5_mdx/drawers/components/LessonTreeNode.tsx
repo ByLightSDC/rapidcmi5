@@ -38,6 +38,8 @@ import {
 interface NodeProps {
   isOpen: boolean;
   isReadOnly?: boolean;
+  /** The only slide of a lesson cannot be deleted. */
+  isOnlySlide?: boolean;
   element: ILessonNode; //INode<IFlatMetadata>;
   currentCourse?: string;
   currentLesson?: number;
@@ -137,6 +139,7 @@ export const ItemTypes = {
 export const LessonTreeNode: React.FC<NodeProps> = ({
   isOpen,
   isReadOnly,
+  isOnlySlide = false,
   element,
   currentCourse,
   currentLesson,
@@ -427,6 +430,9 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
                   <React.Fragment key={option.tooltip}>
                     {index > 0 && <Divider />}
                     <ListItemButton
+                      disabled={
+                        isOnlySlide && index === SlideNodeActionEnum.Delete
+                      }
                       sx={{
                         height: 30,
                       }}

@@ -10,7 +10,7 @@ import {
   renameCourse,
   submitCourse,
 } from './support/project';
-import { moveToEnd } from './support/slides';
+import { moveToEnd, pasteSecondLine } from './support/slides';
 
 // Each case opens a course whose files a slow disk has not given yet, and does
 // something else before they arrive.
@@ -208,9 +208,7 @@ test('text a field refuses is named when the author leaves, and goes with the co
   const author = page.getByLabel('Author Name');
   await author.click();
   await moveToEnd(author);
-  await author.press('Enter');
-  await page.keyboard.type('Second line');
-  await expect(author).toContainText('Second line');
+  await pasteSecondLine(author, 'Second line');
 
   await choose(page, 'second');
   const dialog = page.getByRole('dialog');

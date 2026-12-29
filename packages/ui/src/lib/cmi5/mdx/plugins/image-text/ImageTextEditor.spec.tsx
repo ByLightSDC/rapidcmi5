@@ -81,4 +81,33 @@ describe('ImageTextEditor', () => {
     expect(mockUpdateMdastNode).toHaveBeenCalledTimes(1);
     expect(mockUpdateMdastNode).toHaveBeenCalledWith(makeNode('B'));
   });
+
+  it.each([
+    ['is loaded', 200],
+    ['cannot be loaded', 0],
+  ])(
+    'keeps the height in a sideways drag when the image %s',
+    (_name, naturalWidth) => {
+      const { handle } = renderOverlay(makeNode('A'));
+      const image = document.createElement('img');
+      image.id = 'img';
+      // An image that cannot be loaded is only as large as its placeholder.
+      const size = naturalWidth || 16;
+      image.getBoundingClientRect = () =>
+        ({ left: 0, top: 0, right: size, bottom: size }) as DOMRect;
+      Object.defineProperty(image, 'complete', { value: true });
+      Object.defineProperty(image, 'naturalWidth', { value: naturalWidth });
+      document.body.append(image);
+
+      fireEvent.mouseDown(handle, { clientX: 15, clientY: 25 });
+      fireEvent.mouseMove(window, { clientX: 95, clientY: 25 });
+      fireEvent.mouseUp(window);
+      image.remove();
+
+      expect(mockUpdateMdastNode).toHaveBeenCalledWith({
+        ...makeNode('A'),
+        attributes: { imageId: 'img', x: '90', y: '20' },
+      });
+    },
+  );
 });
