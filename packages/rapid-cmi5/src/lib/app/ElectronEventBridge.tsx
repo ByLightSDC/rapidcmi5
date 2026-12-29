@@ -3,6 +3,7 @@ import { useSelector } from 'react-redux';
 
 import { RC5Context } from '../state/course/RC5Context';
 import { AuthorError } from '../services/course/authorError';
+import { editorCrashedMessage } from '../services/course/messages';
 import { useElectronEvent } from './useElectronEvents';
 import { useHostOptions } from './HostOptionsContext';
 import { useSuggestedEdit } from './useSuggestedEdit';
@@ -42,7 +43,7 @@ export const ElectronEventsBridge = () => {
     try {
       const result = await work();
       const noEditor = hasEditorCrashed()
-        ? 'The slide editor has crashed. The author has to open Project Files and return to the Visual Designer to start it again.'
+        ? editorCrashedMessage
         : 'No slide is currently active in the editor.';
       send(result ? { ok: true, ...result } : { ok: false, error: noEditor });
     } catch (error) {

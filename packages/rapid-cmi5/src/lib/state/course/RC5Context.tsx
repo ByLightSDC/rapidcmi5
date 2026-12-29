@@ -24,6 +24,7 @@ import {
 import { renameLesson } from '../../services/course/lessonIds';
 import {
   courseLoadingMessage,
+  editorCrashedMessage,
   unsavedFieldBlocksMessage,
 } from '../../services/course/messages';
 import { useAskBeforeUnload } from '../../services/storage/useAskBeforeUnload';
@@ -188,8 +189,7 @@ const noSlideOpen = {
 } as const;
 const editorCrashed = {
   status: 'refused',
-  reason:
-    'The slide editor has crashed. Open Project Files and return to the Visual Designer to start it again.',
+  reason: editorCrashedMessage,
 } as const;
 const projectNotWritable = {
   status: 'refused',

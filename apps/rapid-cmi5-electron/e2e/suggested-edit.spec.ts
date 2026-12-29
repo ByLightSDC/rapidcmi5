@@ -37,7 +37,12 @@ const headers = { Authorization: 'Bearer ' + process.env[name] };
 interface Answer {
   isError?: boolean;
   content: { text: string }[];
-  structuredContent?: { markdown: string; revision: string; status: string };
+  structuredContent?: {
+    markdown: string;
+    revision: string;
+    status: string;
+    problem?: string;
+  };
 }
 
 /**
@@ -77,7 +82,7 @@ async function start({ folder, projects, launch }: Profile, text?: string) {
     fs.writeFileSync(slideFile, text);
     await window.reload();
     await recentProject(window, 'first').click();
-    await expect(slideOf(window)).toBeVisible();
+    await expect(slideOf(window).or(window.getByText(failed))).toBeVisible();
   }
   await buttonOf(window, 'AI Tools').click();
 
@@ -102,6 +107,8 @@ async function start({ folder, projects, launch }: Profile, text?: string) {
   return { window, read, suggest, slideFile };
 }
 
+/** What the page shows instead of an editor that has crashed. */
+const failed = 'Editor failed to load';
 const slideOf = (window: Page) =>
   window.getByRole('textbox', { name: 'editable markdown' }).first();
 const cardOf = (window: Page) =>
@@ -111,6 +118,27 @@ const buttonOf = (window: Page, name: string) =>
   window.getByRole('button', { name, exact: true });
 const openSlide = (window: Page, name: string) =>
   window.getByTestId('course-tree').getByText(name, { exact: true }).click();
+
+/** Replaces the text of the slide in Project Files, and saves it there. */
+async function writeFile(
+  window: Page,
+  slideFile: string,
+  shown: string,
+  text: string,
+) {
+  await buttonOf(window, 'Project Files').click();
+  const tree = window.getByRole('tree');
+  for (const name of ['coast', 'introduction', 'slide-1.md']) {
+    await tree.getByText(name, { exact: true }).click();
+  }
+  const lines = window.locator('.monaco-editor .view-lines');
+  await expect(lines).toContainText(shown);
+  await lines.locator('.view-line').first().click();
+  await window.keyboard.press('ControlOrMeta+a');
+  await window.keyboard.type(text);
+  await buttonOf(window, 'Save').click();
+  await expect.poll(() => fs.readFileSync(slideFile, 'utf8')).toBe(text);
+}
 
 async function save(window: Page) {
   await buttonOf(window, 'Save Files').click();
@@ -405,28 +433,40 @@ test('Apply is for the edit, the slide and the file that the author saw', async 
   await test.step('a file saved in Project Files ends the edit', async () => {
     await suggest('Harbor and bay', (await read()).revision);
     await expect(apply).toBeEnabled();
-    await buttonOf(window, 'Project Files').click();
-    const tree = window.getByRole('tree');
-    for (const name of ['coast', 'introduction', 'slide-1.md']) {
-      await tree.getByText(name, { exact: true }).click();
-    }
-    const line = window
-      .locator('.monaco-editor .view-lines .view-line')
-      .first();
-    await expect(line).toContainText('Slide');
-    await line.click();
-    await window.keyboard.press('ControlOrMeta+a');
-    await window.keyboard.type('Typed in the file');
-    await buttonOf(window, 'Save').click();
-    await expect
-      .poll(() => fs.readFileSync(slideFile, 'utf8'))
-      .toBe('Typed in the file');
+    await writeFile(window, slideFile, 'Slide', 'Typed in the file');
     await buttonOf(window, 'Course outline').click();
     await expect(slide).toHaveText('Typed in the file');
     await expect(card).toContainText('This slide changed after');
     await expect(apply).toBeHidden();
     expect(fs.readFileSync(slideFile, 'utf8')).not.toBe(stored);
   });
+});
+
+test('the assistant reads a slide that the editor cannot show, and the author corrects its file', async ({
+  profile,
+}) => {
+  // The value refers to itself, so it has no end.
+  const stored = '---\nroute: &route [*route]\n---\n\nA walk around the lake\n';
+  const { window, read, suggest, slideFile } = await start(profile, stored);
+
+  await expect(window.getByText(failed)).toBeVisible();
+  const { markdown, revision, problem } = await read();
+  expect(markdown).toBe(stored);
+  expect(revision).toBeUndefined();
+  expect(problem).toContain('in Project Files');
+  const { isError, content } = await suggest('A walk', 'one');
+  expect(isError).toBe(true);
+  expect(content[0].text).toContain('correct its text');
+  await expect(cardOf(window)).toBeHidden();
+  expect(fs.readFileSync(slideFile, 'utf8')).toBe(stored);
+
+  await writeFile(window, slideFile, 'route', 'A walk around the bay');
+  await buttonOf(window, 'Course outline').click();
+  await expect(slideOf(window)).toHaveText('A walk around the bay');
+  const corrected = await read();
+  expect(corrected.problem).toBeUndefined();
+  await suggest('A walk to the bay', corrected.revision);
+  await expect(cardOf(window)).toBeVisible();
 });
 
 test('an edit waits for a field, for typing and for a save that worked', async ({

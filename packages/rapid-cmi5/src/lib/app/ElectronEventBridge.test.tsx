@@ -211,7 +211,6 @@ describe('a request of the assistant', () => {
   );
 
   it.each([
-    ['slide:readCurrent', true, 'The slide editor has crashed.'],
     ['slide:suggest', true, 'The slide editor has crashed.'],
     ['slide:readCurrent', false, 'No slide is currently active'],
     ['slide:suggest', false, 'No slide is currently active'],
@@ -232,6 +231,70 @@ describe('a request of the assistant', () => {
       });
     },
   );
+
+  it('gives the text that the course holds when the editor has crashed', async () => {
+    start();
+    // The editor had newer text, which nobody can read any more.
+    text = undefined;
+    hasCrashed = true;
+    store.dispatch(navigateSlide(1));
+    expect(await read()).toEqual({
+      requestId: 'id',
+      ok: true,
+      markdown: 'two',
+      problem: expect.stringMatching(
+        /could not show this slide.*may be missing.*Project Files/,
+      ),
+      target: {
+        project: 'training',
+        course: 'Alpha',
+        lesson: 'Lesson',
+        slide: 'Harbor',
+      },
+      lastSuggestion: undefined,
+    });
+  });
+
+  it('gives an empty slide when the editor has crashed', async () => {
+    const empty = course();
+    empty.blocks[0].aus[0].slides[0].content = '';
+    store.dispatch(openCourse({ courseData: empty as never, source }));
+    text = undefined;
+    hasCrashed = true;
+    start();
+    expect(await read()).toMatchObject({ ok: true, markdown: '' });
+  });
+
+  it('has no text to give when the editor has crashed without a slide', async () => {
+    const empty = course();
+    empty.blocks[0].aus[0].slides = [];
+    store.dispatch(openCourse({ courseData: empty as never, source }));
+    text = undefined;
+    hasCrashed = true;
+    start();
+    expect(await read()).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('The slide editor has crashed.'),
+    });
+  });
+
+  it('takes no edit from a read after a crash, and says how to go on', async () => {
+    start();
+    text = undefined;
+    hasCrashed = true;
+    const { revision } = await read();
+    expect(await suggest('Bay', revision)).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/has crashed.*Project Files.*correct/),
+    });
+    expect(card).toBeNull();
+    expect(replaceText).not.toHaveBeenCalled();
+
+    text = 'Harbor';
+    hasCrashed = false;
+    expect(await suggest('Bay', revision)).toMatchObject({ ok: false });
+    expect(await readAndSuggest()).toMatchObject({ status: 'waiting' });
+  });
 
   it('is refused while no project is open', async () => {
     store = createStore();
