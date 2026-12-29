@@ -215,39 +215,30 @@ describeWithShell('the program of a panel', () => {
 });
 
 describe('the lesson for the player', () => {
-  const config = 'apps/cc-cmi5-player/src/test/au/config.json';
-  const player = 'http://localhost:4201/index.html';
-  const other = path.join(elsewhere, 'notes.json');
-  let checkout: string;
-
-  beforeEach(() => {
-    checkout = fs.mkdtempSync(path.join(mockUserData, 'checkout-'));
-    process.chdir(checkout);
-    fs.writeFileSync(other, 'mine');
-  });
-
-  test('goes where the player reads it, and nowhere else', async () => {
-    await expect(
-      call('cmi5:testInPlayer', '{"auName":"Now"}', player, other),
-    ).resolves.toEqual({ success: true });
-
-    expect(fs.readFileSync(path.join(checkout, config), 'utf8')).toBe(
-      '{"auName":"Now"}',
-    );
-    expect(fs.readFileSync(other, 'utf8')).toBe('mine');
-  });
-
-  test('is not written by an installed app', async () => {
+  // The cases of a course that is sent are in player.test.ts.
+  test('is not sent by an installed app', async () => {
     mockApp.isPackaged = true;
-
     await expect(
-      call('cmi5:testInPlayer', '{}', player, other),
+      call('cmi5:testInPlayer', 'atlas', 'tides', 'tides/unit', appPage),
     ).resolves.toEqual({
       success: false,
       error: 'Test in Player is not available in the installed app.',
     });
-    expect(fs.readdirSync(checkout)).toEqual([]);
-    expect(fs.readFileSync(other, 'utf8')).toBe('mine');
+  });
+
+  test('stays on this computer, and the page is told why', async () => {
+    await expect(
+      call(
+        'cmi5:testInPlayer',
+        'atlas',
+        'tides',
+        'tides/unit',
+        'http://example.com/',
+      ),
+    ).resolves.toEqual({
+      success: false,
+      error: expect.stringContaining('only to a player on this computer'),
+    });
   });
 });
 

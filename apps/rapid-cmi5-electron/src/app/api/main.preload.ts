@@ -58,8 +58,12 @@ export const ipc = {
       projectName,
       createAuMappings,
     ),
-  testInPlayer: (auJson: string, playerUrl: string) =>
-    invokeOwned('cmi5:testInPlayer', auJson, playerUrl),
+  testInPlayer: (
+    project: string,
+    course: string,
+    lesson: string,
+    playerUrl: string,
+  ) => invokeOwned('cmi5:testInPlayer', project, course, lesson, playerUrl),
 };
 
 contextBridge.exposeInMainWorld('ipc', ipc);

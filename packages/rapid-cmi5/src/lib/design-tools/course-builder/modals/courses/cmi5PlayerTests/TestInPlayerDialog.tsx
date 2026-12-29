@@ -95,6 +95,7 @@ export function TestInPlayerDialog() {
   const handleLaunch = () =>
     launch({
       currentLesson,
+      blockName: selectedBlock?.blockName ?? '',
       hasIpc,
       playerUrl,
       rebuildPlayerZip,

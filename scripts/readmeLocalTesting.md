@@ -11,7 +11,7 @@ Runs both steps below in sequence. The recommended entry point.
 Builds the CMI5 player and deploys it into the editor.
 
 **`npm run load:course-for-test [zip] [lessonIndex]`**
-Extracts a published course `.zip` and copies the selected lesson's `config.json` into `apps/cc-cmi5-player/src/test/` so the player dev server picks it up.
+Loads the selected lesson of a published course `.zip` into `apps/cc-cmi5-player/src/test/`, where the player dev server reads it: the lesson with its pictures goes into `au/`, and the `RC5.yaml` and pictures of the course beside it. The lesson that was loaded before is replaced.
 
 ### Usage
 

@@ -18,11 +18,10 @@ export async function writeConfigViaHttp(
   }
 }
 
-export async function writeConfigViaIpc(
-  auJson: string,
-  playerUrl: string,
+export async function loadLessonViaIpc(
+  ...sent: Parameters<typeof window.ipc.testInPlayer>
 ): Promise<void> {
-  const result = await window.ipc.testInPlayer(auJson, playerUrl);
+  const result = await window.ipc.testInPlayer(...sent);
   if (!result?.success) {
     throw new Error(result?.error ?? 'IPC call returned success:false');
   }

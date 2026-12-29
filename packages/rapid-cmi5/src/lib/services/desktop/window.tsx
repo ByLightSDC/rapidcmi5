@@ -32,8 +32,11 @@ import { DirEntry } from '../storage/ElectronFsApi';
 import { ReadCommitResult, StatusRow } from 'isomorphic-git';
 
 export interface ipc {
+  /** Loads a saved lesson with its course. All but the address are folder paths. */
   testInPlayer: (
-    auJson: string,
+    project: string,
+    course: string,
+    lesson: string,
     playerUrl: string,
   ) => Promise<{ success: boolean; error?: string }>;
   cmi5Build: (
