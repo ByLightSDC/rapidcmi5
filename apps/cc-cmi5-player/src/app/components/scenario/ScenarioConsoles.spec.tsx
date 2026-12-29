@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
 import axios, { AxiosError, AxiosResponse } from 'axios';
 import { Provider } from 'react-redux';
@@ -18,13 +18,19 @@ jest.mock('axios', () => ({
   AxiosError: jest.requireActual('axios').AxiosError,
 }));
 
+const firstLaunch = {
+  registration: 'registration',
+  activityId: 'http://localhost/course/unit',
+};
+const firstEntry = 'cmi5-classId registration http://localhost/course/unit';
+/** What the address of the page in front says. */
+let mockLaunch = firstLaunch;
 jest.mock('../../session/cmi5', () => ({
   cmi5Instance: {
     getAuthToken: () => 'token',
     getLaunchParameters: () => ({
       fetch: 'http://localhost/fetch',
-      registration: 'registration',
-      activityId: 'http://localhost/course/unit',
+      ...mockLaunch,
     }),
   },
 }));
@@ -149,6 +155,7 @@ describe('Scenario request ownership', () => {
 
   afterEach(() => {
     mockScenarioId = '';
+    mockLaunch = firstLaunch;
     jest.restoreAllMocks();
     window.localStorage.clear();
     jest.useRealTimers();
@@ -233,7 +240,7 @@ describe('Scenario request ownership', () => {
     expect(store.getState().au.rangeDataAttempts).toBe(0);
   });
 
-  function renderClassPrompt() {
+  function openClassPage() {
     const store = configureStore({
       reducer: {
         au: auReducer,
@@ -244,13 +251,15 @@ describe('Scenario request ownership', () => {
           action.type === 'modal' && action.payload ? action.payload : state,
       },
     });
-    render(
+    const view = render(
       <Provider store={store}>
         <Player withClass />
       </Provider>,
     );
-    return store;
+    return { ...view, store };
   }
+
+  const renderClassPrompt = () => openClassPage().store;
 
   it('opens the required class prompt when storage access is blocked', async () => {
     jest.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
@@ -279,19 +288,14 @@ describe('Scenario request ownership', () => {
   it('keeps automatic deployment usable without caching a mismatched class', async () => {
     window.localStorage.setItem('cmi5-reg', 'registration-previous');
     window.localStorage.setItem('cmi5-classId', 'previous');
-    const setItem = Storage.prototype.setItem;
-    jest
-      .spyOn(Storage.prototype, 'setItem')
-      .mockImplementationOnce(setItem)
-      .mockImplementation(() => {
-        throw new DOMException('Full', 'QuotaExceededError');
-      });
+    const kept = { ...window.localStorage };
+    jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Full', 'QuotaExceededError');
+    });
     post.mockResolvedValue({ data: { ...deployed, classId: 'assigned' } });
     const store = renderClassPrompt();
     await click('Start');
-    expect(window.localStorage.getItem('cmi5-reg')).not.toBe(
-      'registration-unit',
-    );
+    expect({ ...window.localStorage }).toEqual(kept);
     expect(store.getState().au.classId).toBe('assigned');
     expect(store.getState().au.rangeDataError).toBe('');
     expect(store.getState().au.rangeConsoleData.credentials).toHaveLength(1);
@@ -310,8 +314,167 @@ describe('Scenario request ownership', () => {
     await click('Start');
     expect(post.mock.calls[0][1].classId).toBeUndefined();
     expect(store.getState().au.classId).toBe('assigned');
-    expect(window.localStorage.getItem('cmi5-reg')).toBe('registration-unit');
-    expect(window.localStorage.getItem('cmi5-classId')).toBe('assigned');
+    expect({ ...window.localStorage }).toEqual({
+      'cmi5-reg': 'registration-previous',
+      'cmi5-classId': 'previous',
+      [firstEntry]: 'assigned',
+    });
+  });
+
+  /** Opens a unit as a page of its own, which shares only the browser with the others. */
+  async function launch(address = firstLaunch) {
+    mockLaunch = address;
+    const { store, container, unmount } = openClassPage();
+    const page = within(container);
+    const press = (name: string) =>
+      act(async () => {
+        fireEvent.click(page.getByRole('button', { name }));
+      });
+    await press('Start with class');
+    return {
+      asksForClass: () => page.queryByText('Submit class') !== null,
+      chooseClass: async (classId: string) => {
+        mockClassResponse = { ...deployed, classId };
+        await press('Submit class');
+      },
+      classId: () => store.getState().au.classId,
+      /** Comes back to this page and opens its class dialog. */
+      changeClass: async () => {
+        mockLaunch = address;
+        await act(async () => {
+          store.dispatch({
+            type: 'modal',
+            payload: { type: 'change-class-id' },
+          });
+        });
+      },
+      close: unmount,
+    };
+  }
+
+  const otherLaunches: [string, typeof firstLaunch][] = [
+    ['unit', { ...firstLaunch, activityId: 'http://localhost/course/other' }],
+    [
+      'unit with the same last part',
+      { ...firstLaunch, activityId: 'http://localhost/other/unit' },
+    ],
+    ['registration', { ...firstLaunch, registration: 'other' }],
+  ];
+
+  it.each(otherLaunches)(
+    'keeps its class while another %s chooses one',
+    async (_, address) => {
+      const first = await launch();
+      await first.chooseClass('first');
+      const other = await launch(address);
+      expect(other.asksForClass()).toBe(true);
+      await other.chooseClass('second');
+      expect(other.classId()).toBe('second');
+
+      await first.changeClass();
+      expect(first.classId()).toBe('first');
+      await other.changeClass();
+      expect(other.classId()).toBe('second');
+    },
+  );
+
+  it.each(otherLaunches)(
+    'starts the class of the unit again after another %s was closed',
+    async (_, address) => {
+      post.mockResolvedValue({ data: deployed });
+      const first = await launch();
+      await first.chooseClass('first');
+      first.close();
+      const other = await launch(address);
+      await other.chooseClass('second');
+      other.close();
+      expect(post).not.toHaveBeenCalled();
+
+      for (const [one, classId] of [
+        [firstLaunch, 'first'],
+        [address, 'second'],
+      ] as const) {
+        const again = await launch(one);
+        expect(again.asksForClass()).toBe(false);
+        expect(post.mock.lastCall[1]).toEqual({ classId });
+        again.close();
+      }
+    },
+  );
+
+  /** Stores a class as earlier versions did, by the last part of the unit alone. */
+  function storeAsEarlierVersion(classId: string) {
+    window.localStorage.setItem('cmi5-reg', 'registration-unit');
+    window.localStorage.setItem('cmi5-classId', classId);
+    return { 'cmi5-reg': 'registration-unit', 'cmi5-classId': classId };
+  }
+
+  it.each(['stored', 'not stored'])(
+    'leaves the class of an earlier version alone when a unit with the same last part opens first and its class is %s',
+    async (outcome) => {
+      const earlier = storeAsEarlierVersion('first');
+      post.mockResolvedValue({ data: deployed });
+      const other = await launch({
+        ...firstLaunch,
+        activityId: 'http://localhost/other/unit',
+      });
+      expect(other.asksForClass()).toBe(true);
+      expect(post).not.toHaveBeenCalled();
+
+      if (outcome === 'not stored') {
+        jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+          throw new DOMException('Full', 'QuotaExceededError');
+        });
+      }
+      await other.chooseClass('second');
+      expect(other.classId()).toBe('second');
+      expect({ ...window.localStorage }).toEqual({
+        ...earlier,
+        ...(outcome === 'stored' && {
+          'cmi5-classId registration http://localhost/other/unit': 'second',
+        }),
+      });
+    },
+  );
+
+  it('asks once after an upgrade and then keeps its choice apart from an earlier version', async () => {
+    const earlier = storeAsEarlierVersion('earlier');
+    post.mockResolvedValue({ data: deployed });
+    const page = await launch();
+    expect(page.asksForClass()).toBe(true);
+    await page.chooseClass('chosen');
+    expect({ ...window.localStorage }).toEqual({
+      ...earlier,
+      [firstEntry]: 'chosen',
+    });
+    page.close();
+
+    const later = storeAsEarlierVersion('later');
+    const again = await launch();
+    expect(again.asksForClass()).toBe(false);
+    expect(post.mock.lastCall[1]).toEqual({ classId: 'chosen' });
+    expect({ ...window.localStorage }).toEqual({
+      ...later,
+      [firstEntry]: 'chosen',
+    });
+  });
+
+  it('asks again after a class could not be stored over an earlier one', async () => {
+    window.localStorage.setItem(firstEntry, 'earlier');
+    post.mockResolvedValue({ data: deployed });
+    const page = await launch();
+    expect(page.asksForClass()).toBe(false);
+    await page.changeClass();
+    const full = jest
+      .spyOn(Storage.prototype, 'setItem')
+      .mockImplementation(() => {
+        throw new DOMException('Full', 'QuotaExceededError');
+      });
+    await page.chooseClass('new');
+    expect(page.classId()).toBe('new');
+    page.close();
+    full.mockRestore();
+    expect((await launch()).asksForClass()).toBe(true);
   });
 
   it('clears a prior failure and cancels its timer on class success', async () => {

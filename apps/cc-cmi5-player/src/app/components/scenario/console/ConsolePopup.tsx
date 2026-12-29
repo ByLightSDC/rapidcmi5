@@ -189,7 +189,10 @@ export function ConsolePopup(props: ConsolePopupProps) {
   //if username and password supplied, use that instead of kk
   const credentialsStr =
     guacUserName && guacPassword
-      ? `username=${guacUserName}&password=${guacPassword}`
+      ? new URLSearchParams({
+          username: guacUserName,
+          password: guacPassword,
+        }).toString()
       : undefined;
   //REF whether or not user is not authenticated with keycloak
   const isSSOEnabledSel = useSelector(isSSOEnabled);

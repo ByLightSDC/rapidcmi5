@@ -182,6 +182,40 @@ test('a class without a lab can be corrected', async ({
   ]);
 });
 
+test('two open lessons each keep their class', async ({
+  page,
+  context,
+  labs,
+  lms,
+  openLesson,
+}) => {
+  const chooseClass = async (tab: Page, name: string) => {
+    const dialog = tab.getByRole('dialog');
+    await dialog.getByRole('textbox', { name: 'Class Id' }).fill(name);
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(labHeader(tab)).toContainText('Practice lab');
+  };
+  await openLesson({ asksForClass: true });
+  await chooseClass(page, 'first-class');
+
+  const otherLaunch = new URLSearchParams(lms.launch);
+  otherLaunch.set('activityId', 'https://example.com/course/other');
+  const otherTab = await context.newPage();
+  await otherTab.goto(`index.html?${otherLaunch}`);
+  await chooseClass(otherTab, 'second-class');
+
+  for (const tab of [page, otherTab]) {
+    await tab.reload();
+    await expect(labHeader(tab)).toContainText('Practice lab');
+  }
+  expect(labs.startRequests.map(({ classId }) => classId)).toEqual([
+    'first-class',
+    'second-class',
+    'first-class',
+    'second-class',
+  ]);
+});
+
 test('an open console stays when its lab stops', async ({
   page,
   labs,
