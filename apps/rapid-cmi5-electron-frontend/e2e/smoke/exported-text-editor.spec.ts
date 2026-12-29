@@ -179,6 +179,9 @@ async function openJavaSlide(page: Page) {
   await expect(line.locator('span[class*="mtk"]')).not.toHaveCount(1);
 }
 
+// The text editor rejects its open work with this name when it closes.
+test.use({ expectedPageErrors: ['Canceled'] });
+
 let pageErrors: string[];
 
 test.beforeAll(async () => {
