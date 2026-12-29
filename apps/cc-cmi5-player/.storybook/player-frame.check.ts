@@ -290,7 +290,7 @@ for (const width of [320, 390]) {
     const heightOf = async () => (await bar.boundingBox())?.height;
     // A short text takes the room of the count, and the slide keeps its height.
     await expect(status).toHaveText('Saving');
-    await expect(page.getByText('2 of 6 · Complete')).toBeHidden();
+    await expect(page.getByText('2 of 6 · Passed')).toBeHidden();
     expect(await heightOf()).toBe(66);
 
     for (const story of ['not-saved', 'not-saved-longest']) {

@@ -1,3 +1,4 @@
+import { marks, type SlideEntry } from './frame/ContentsList';
 import { httpStatus } from '../utils/httpStatus';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Box, CircularProgress, Typography } from '@mui/material';
@@ -59,6 +60,13 @@ function exitWarning(pending: string[]) {
   return `The LMS has not confirmed ${itemList.format(pending)} yet. ${choice}`;
 }
 
+const labels = {
+  passed: 'Passed',
+  failed: 'Failed',
+  completed: 'Completed',
+  viewed: 'Viewed, not done',
+};
+
 /**
  * ExitSlide is a synthetic final slide always injected by the player.
  * It is never part of the course content — the player adds it automatically.
@@ -73,7 +81,7 @@ function exitWarning(pending: string[]) {
  *
  * In test mode it skips the LRS call.
  */
-export default function ExitSlide() {
+export default function ExitSlide({ slides = [] }: { slides?: SlideEntry[] }) {
   const [hasEnded, setHasEnded] = useState(
     () =>
       isEndSent &&
@@ -233,6 +241,52 @@ export default function ExitSlide() {
         >
           {busy ? 'Exiting...' : warning ? 'Exit Anyway' : 'Exit Course'}
         </ButtonMainUi>
+      )}
+      {!hasEnded && slides.length > 0 && (
+        <Box
+          component="ol"
+          role="list"
+          aria-label="Slide progress"
+          sx={{
+            width: '100%',
+            maxWidth: 480,
+            maxHeight: '30vh',
+            overflowY: 'auto',
+            listStyle: 'none',
+            m: 0,
+            p: 0,
+            typography: 'body2',
+          }}
+        >
+          {slides.map(({ title, result }, index) => (
+            <Box
+              key={index}
+              component="li"
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 1,
+                py: 1,
+                borderTop: 1,
+                borderColor: 'divider',
+              }}
+            >
+              <Box
+                component="span"
+                aria-hidden="true"
+                sx={{ display: 'grid', placeItems: 'center', width: 22 }}
+              >
+                {result ? marks[result] : index + 1}
+              </Box>
+              <Box component="span" sx={{ flex: 1, overflowWrap: 'anywhere' }}>
+                {title}
+              </Box>
+              <Box component="span" sx={{ color: 'text.secondary' }}>
+                {result ? labels[result] : 'Not viewed'}
+              </Box>
+            </Box>
+          ))}
+        </Box>
       )}
     </Box>
   );

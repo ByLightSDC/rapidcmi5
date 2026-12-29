@@ -25,6 +25,7 @@ import { activeTabSel, setActiveTab } from '../../redux/navigationReducer';
 import { cmi5Instance } from '../../session/cmi5';
 import ExitSlide from '../ExitSlide';
 import { FramePlacesContext, InFrame } from '../frame/FramePlaces';
+import type { SlideEntry } from '../frame/ContentsList';
 import PlayerFrame from '../frame/PlayerFrame';
 import { useSlideFocus } from '../frame/useSlideFocus';
 import RC5Player from '../player/RC5Player';
@@ -63,7 +64,7 @@ function LessonDock({
 }
 
 /** The exit page as the main landmark, which takes the focus as a slide does. */
-function ExitPage({ index }: { index: number }) {
+function ExitPage({ index, slides }: { index: number; slides: SlideEntry[] }) {
   const main = useRef<HTMLElement>(null);
   useSlideFocus(index, main);
   return (
@@ -74,7 +75,7 @@ function ExitPage({ index }: { index: number }) {
       tabIndex={-1}
       sx={{ height: '100%', '&:focus': { outline: 'none' } }}
     >
-      <ExitSlide />
+      <ExitSlide slides={slides} />
     </Box>
   );
 }
@@ -86,14 +87,14 @@ function useSlideEntries() {
   return (slides ?? []).map(({ slideTitle }, index) => {
     const guid = unit?.courseStructure.slides[index]?.slideGuid;
     const status = guid ? unit?.progress?.slideStatus?.[guid] : undefined;
-    return {
-      title: slideTitle,
-      result: status?.failed
-        ? ('failed' as const)
-        : status?.passed
-          ? ('passed' as const)
-          : undefined,
+    const result = (): SlideEntry['result'] => {
+      if (status?.failed) return 'failed';
+      if (status?.passed) return 'passed';
+      if (status?.completed) return 'completed';
+      if (status?.viewed) return 'viewed';
+      return undefined;
     };
+    return { title: slideTitle, result: result() };
   });
 }
 
@@ -140,7 +141,7 @@ export default function MenuLayout() {
         <AutograderButton />
       </InFrame>
       {activeTab === auJson?.slides?.length ? (
-        <ExitPage index={activeTab} />
+        <ExitPage index={activeTab} slides={slides} />
       ) : (
         <RC5Player />
       )}
