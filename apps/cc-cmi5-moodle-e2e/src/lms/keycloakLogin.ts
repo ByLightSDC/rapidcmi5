@@ -1,3 +1,4 @@
+import { enterPassword } from '../support/signIn';
 import { expect, type Page } from '@playwright/test';
 import { moodleEnv } from '../moodle/env';
 
@@ -30,31 +31,25 @@ export async function loginToKeycloak(page: Page): Promise<void> {
   // (no login form). Only fill creds if the login form is present.
   const usernameField = page.locator('#username');
   if (await usernameField.isVisible().catch(() => false)) {
-    // Use the username exactly as provided (KEYCLOAK_BOT_USER). The password
-    // grant proved e2e-rc5-bot@bylight.com is valid; the login form expects
-    // the same. (Override KEYCLOAK_LOGIN_USERNAME if the form needs a
-    // different form than the grant.)
     const formUsername =
       process.env['KEYCLOAK_LOGIN_USERNAME']?.trim() ||
       moodleEnv.keycloakBotUser;
     await usernameField.fill(formUsername);
-    await page.locator('#password').fill(moodleEnv.keycloakBotPass);
+    await enterPassword(page, moodleEnv.keycloakUrl, moodleEnv.keycloakBotPass);
     await page
       .locator('#kc-login, input[type="submit"], button[type="submit"]')
       .first()
-      .click();
+      .click({ timeout: 15000 });
     await page.waitForLoadState('domcontentloaded');
 
     // A Keycloak login error re-renders the form with an alert.
     const kcError = page.locator(
       '#input-error, .alert-error, .kc-feedback-text',
     );
-    if (await kcError.isVisible().catch(() => false)) {
+    if (await kcError.first().isVisible())
       throw new Error(
-        `Keycloak login failed for KEYCLOAK_BOT_USER — check creds / role. ` +
-          `Message: ${await kcError.innerText().catch(() => '(unreadable)')}`,
+        'Sign-in failed. Check KEYCLOAK_BOT_USER and KEYCLOAK_BOT_PASS.',
       );
-    }
   }
 
   // Sanity: we should now have a Keycloak session cookie for the realm host.

@@ -8,6 +8,7 @@
   "targets": {
     "e2e": {
       "executor": "@nx/playwright:playwright",
+      "defaultConfiguration": "chromium",
       "outputs": ["{workspaceRoot}/dist/.playwright/apps/cc-cmi5-moodle-e2e"],
       "options": {
         "config": "apps/cc-cmi5-moodle-e2e/playwright.config.ts"
@@ -15,18 +16,19 @@
       "configurations": {
         "chromium": {
           "project": ["chromium"],
-          "grepInvert": "@scenario"
+          "grepInvert": "@scenario|@threshold"
         },
         "chromium-debug": {
           "project": ["chromium"],
           "headed": true,
           "workers": 1,
           "reporter": "list",
-          "grepInvert": "@scenario"
+          "grepInvert": "@scenario|@threshold"
         },
         "chromium-ui": {
           "project": ["chromium"],
-          "ui": true
+          "ui": true,
+          "grepInvert": "@scenario|@threshold"
         },
         "content": {
           "project": ["chromium"],
@@ -35,6 +37,10 @@
         "quizzes": {
           "project": ["chromium"],
           "grep": "@quizzes"
+        },
+        "threshold": {
+          "project": ["chromium"],
+          "grep": "@threshold"
         },
         "scenario": {
           "project": ["chromium"],

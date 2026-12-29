@@ -1,117 +1,151 @@
 import { test, expect } from '../fixtures/moodle-course-fixture';
-import { dismissUnitResultDialog } from '../support/unitResultDialog';
+import { resume } from '../support/resume';
+import { selectSlide, slides } from '../support/slides';
+import type { FrameLocator, Locator, Page } from '@playwright/test';
 
-/**
- * Quiz activity tests — the Quiz:Basic lesson (one :::quiz slide = tab-0).
- *
- * **KEY DIFFERENCE from a local test launch:** a launch with `?fetch=test`
- * turns on isTestMode, which lets the quiz render/score WITHOUT a real LRS.
- * Under a real Moodle launch there is NO `fetch=test` — the quiz
- * hydrates and reports against the LIVE LRS. So:
- *   - hydration may be slower → generous timeouts.
- *   - submitting posts real xAPI statements; re-running against a persistent
- *     registration may hit "already answered" state. If the interaction tests
- *     prove flaky, they likely need a fresh registration per run.
- *
- * Render tests are safe; interaction tests (@quiz-interaction) reach into L2.
- */
+async function submit(player: FrameLocator, answer: string, score: number) {
+  const slide = player.getByRole('main');
+  await expect(slide.getByText('What color is blue')).toBeVisible({
+    timeout: 15000,
+  });
+  await slide.getByRole('textbox', { name: 'Your answer' }).fill(answer);
+  const submitButton = slide.getByRole('button', {
+    name: 'Submit',
+    exact: true,
+  });
+  await expect(submitButton).toBeEnabled();
+  await submitButton.click();
+  const result = slide.getByRole('group', { name: 'Quiz result' });
+  await expect(result.getByText(`Your score: ${score}%`)).toBeVisible({
+    timeout: 15000,
+  });
+  await expect(result.getByRole('button', { name: 'Try Again' })).toBeVisible();
+  return result;
+}
 
-const QUIZ_SLIDE = 'player-slide-tab-0';
-
-test.describe('test basic quiz  @quizzes', () => {
+test.describe('basic quiz @quizzes', () => {
   test.use({ auName: 'Quiz:Basic' });
+  test.beforeEach(async ({ player }) => {
+    await selectSlide(player);
+  });
 
   test('renders the activity directive', async ({ player }) => {
-    await player.getByTestId(QUIZ_SLIDE).click();
     await expect(
-      player
-        .getByTestId('player-slide-content')
-        .getByTestId('directive-activity'),
-    ).toBeVisible({ timeout: 15_000 });
+      player.getByRole('main').getByTestId('directive-activity'),
+    ).toBeVisible({ timeout: 15000 });
   });
 
-  /**
-   * Interaction tests — submit against the REAL LRS. Tagged
-   * @quiz-interaction so they can be excluded from the stable lane.
-   */
-  test('submit correct answer → score is 100% @quiz-interaction', async ({
+  test('submit correct answer and resume with a pass @quiz-interaction', async ({
+    player,
+    page,
+    relaunch,
+  }) => {
+    const result = await submit(player, 'blue', 100);
+    await expect(
+      result.getByRole('button', { name: 'Review Answers' }),
+    ).toBeVisible();
+    await checkPass(player, page, relaunch, 100);
+  });
+
+  test('submit incorrect answer for 0% @quiz-interaction', async ({
     player,
   }) => {
-    await player.getByTestId(QUIZ_SLIDE).click();
-
-    const slideContent = player.getByTestId('player-slide-content');
-    await expect(slideContent.getByText('What color is blue')).toBeVisible({
-      timeout: 15_000,
-    });
-
-    await slideContent.getByPlaceholder('Your Answer...').fill('blue');
-
-    const submitButton = slideContent.getByRole('button', { name: 'Submit' });
-    await expect(submitButton).toBeEnabled();
-    await submitButton.click();
-
-    // Submitting completes the AU, which raises the modal unit-result dialog
-    // over the slide. Dismiss it (staying on the slide) before asserting.
-    await dismissUnitResultDialog(player);
-
-    await expect(slideContent.getByText('Your Score: 100%')).toBeVisible({
-      timeout: 15_000,
-    });
+    const result = await submit(player, 'red', 0);
     await expect(
-      slideContent.getByRole('button', { name: 'Review Answers' }),
-    ).toBeVisible();
-    await expect(
-      slideContent.getByRole('button', { name: 'Try Again' }),
+      result.getByRole('heading', { name: 'Not passed yet' }),
     ).toBeVisible();
   });
 
-  test('submit incorrect answer → score is 0% @quiz-interaction', async ({
+  test('Review Answers shows the correct answer @quiz-interaction', async ({
     player,
   }) => {
-    await player.getByTestId(QUIZ_SLIDE).click();
-
-    const slideContent = player.getByTestId('player-slide-content');
-    await expect(slideContent.getByText('What color is blue')).toBeVisible({
-      timeout: 15_000,
-    });
-
-    await slideContent.getByPlaceholder('Your Answer...').fill('red');
-
-    const submitButton = slideContent.getByRole('button', { name: 'Submit' });
-    await expect(submitButton).toBeEnabled();
-    await submitButton.click();
-
-    // A wrong answer still COMPLETES the unit, so the dialog can appear here
-    // too (titled "Unit complete" rather than "Unit passed").
-    await dismissUnitResultDialog(player);
-
-    await expect(slideContent.getByText('Your Score: 0%')).toBeVisible({
-      timeout: 15_000,
-    });
+    const result = await submit(player, 'red', 0);
+    await result.getByRole('button', { name: 'Review Answers' }).click();
     await expect(
-      slideContent.getByRole('button', { name: 'Try Again' }),
-    ).toBeVisible();
-  });
-
-  test('Review Answers surfaces the correct-answer hint @quiz-interaction', async ({
-    player,
-  }) => {
-    await player.getByTestId(QUIZ_SLIDE).click();
-
-    const slideContent = player.getByTestId('player-slide-content');
-    await slideContent.getByPlaceholder('Your Answer...').fill('red');
-    await slideContent.getByRole('button', { name: 'Submit' }).click();
-
-    await dismissUnitResultDialog(player);
-
-    await expect(slideContent.getByText('Your Score: 0%')).toBeVisible({
-      timeout: 15_000,
-    });
-
-    await slideContent.getByRole('button', { name: 'Review Answers' }).click();
-
-    await expect(
-      slideContent.getByText('The Correct Answer is blue'),
-    ).toBeVisible({ timeout: 15_000 });
+      player.getByRole('main').getByText('The Correct Answer is blue'),
+    ).toBeVisible({ timeout: 15000 });
   });
 });
+
+async function checkPass(
+  player: FrameLocator,
+  page: Page,
+  relaunch: () => Promise<FrameLocator>,
+  raw: number,
+) {
+  await expect(slides(player).first()).toHaveAccessibleName(/, passed$/);
+  const resumed = await resume(page, relaunch);
+  expect(resumed.progress).toMatchObject({ auCompleted: true, auPassed: true });
+  expect(Object.values(resumed.progress.activityStatus)).toMatchObject([
+    { completed: true, passed: true, score: { raw } },
+  ]);
+  await selectSlide(resumed.player);
+  await expect(slides(resumed.player).first()).toHaveAccessibleName(
+    /, passed$/,
+  );
+  await expect(
+    resumed.player.getByRole('textbox', { name: 'Your answer' }),
+  ).toHaveValue('blue');
+}
+
+async function answerQuiz(slide: Locator, count: number) {
+  const previous = slide.getByRole('button', { name: 'Previous Question' });
+  await expect(previous).toBeVisible({ timeout: 15000 });
+  // A later launch can start on the last question that the learner answered.
+  for (let i = 1; i < count && (await previous.isEnabled()); i++)
+    await previous.click();
+  const next = slide.getByRole('button', { name: 'Next Question' });
+  for (let i = 0; i < count; i++) {
+    await slide
+      .getByRole('textbox', { name: 'Your answer' })
+      .fill(i < 15 ? 'blue' : 'red');
+    if (i + 1 < count) await next.click();
+  }
+  await expect(next).toBeDisabled();
+  await slide.getByRole('button', { name: 'Submit', exact: true }).click();
+  return slide.getByRole('group', { name: 'Quiz result' });
+}
+
+for (const [auName, count] of [
+  ['Quiz:Threshold', 23],
+  ['Quiz:Ungraded', 24],
+] as const) {
+  test.describe(`${auName} @threshold`, () => {
+    test.use({ auName });
+    test('15 of 23 scores 65% and 16 of 23 passes at 70%', async ({
+      player,
+      page,
+      relaunch,
+    }) => {
+      await selectSlide(player);
+      const slide = player.getByRole('main');
+      const first = await answerQuiz(slide, count);
+      await expect(first.getByText('Required score: 70%')).toBeVisible();
+      await expect(first.getByText('Your score: 65%')).toBeVisible();
+      await expect(
+        first.getByRole('heading', { name: 'Not passed yet' }),
+      ).toBeVisible();
+      const resumed = await resume(page, relaunch);
+      expect(Object.values(resumed.progress.activityStatus)).toMatchObject([
+        { completed: true, score: { raw: 65 } },
+      ]);
+      await selectSlide(resumed.player);
+      const review = resumed.player.getByRole('main');
+      await expect(
+        review.getByRole('heading', { name: `Q ${count} / ${count}` }),
+      ).toBeVisible();
+      for (let i = count; i > 16; i--)
+        await review.getByRole('button', { name: 'Previous Question' }).click();
+      const answer = review.getByRole('textbox', { name: 'Your answer' });
+      await expect(answer).toHaveValue('red');
+      await answer.fill('blue');
+      await review.getByRole('button', { name: 'Submit', exact: true }).click();
+      const second = review.getByRole('group', { name: 'Quiz result' });
+      await expect(second.getByText('Your score: 70%')).toBeVisible();
+      await expect(
+        second.getByRole('heading', { name: 'Passed' }),
+      ).toBeVisible();
+      await checkPass(player, page, relaunch, 70);
+    });
+  });
+}

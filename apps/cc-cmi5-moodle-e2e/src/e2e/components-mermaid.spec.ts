@@ -1,25 +1,9 @@
+import { selectSlide } from '../support/slides';
 import type { FrameLocator, Page } from '@playwright/test';
 import { test, expect } from '../fixtures/moodle-course-fixture';
 
-/**
- * Mermaid diagram tests — the Components:Mermaid lesson (CCUI-3260). One slide
- * (Slide 1 = tab-0) with four ```mermaid blocks, in DOM order:
- *   0. a flowchart with accTitle/accDescr
- *   1. the DNS sequence diagram from the grey space course (module 08)
- *   2. a flowchart inside the SECOND tab of a tabs directive
- *   3. a deliberately invalid diagram
- *
- * Every diagram is a `mermaid-diagram` test-id with `data-mermaid-status`
- * (loading | rendered | error).
- *
- *  DIAGRAMS RENDER LAZILY. MermaidDiagram waits until it is visible (an
- * IntersectionObserver) because mermaid  measures text while laying out, so a
- * diagram below the fold or in a display:none tab stays `loading` until it is
- * scrolled to / shown. Always scroll a diagram into view before asserting it.
- */
-
-const SLIDE = 'player-slide-tab-0';
-const MERMAID_RENDER_TIMEOUT = 20_000; // first render also fetches mermaid's lazy chunks
+// A diagram below the fold waits until it comes into view before measuring its text.
+const MERMAID_RENDER_TIMEOUT = 20_000;
 
 const FLOWCHART = 0;
 const SEQUENCE = 1;
@@ -43,7 +27,7 @@ test.describe('mermaid diagrams @content', () => {
   test.use({ auName: 'Components:Mermaid' });
 
   test.beforeEach(async ({ player }) => {
-    await player.getByTestId(SLIDE).click();
+    await selectSlide(player);
     await expect(player.getByTestId('player-slide-content')).toBeVisible({
       timeout: 15_000,
     });

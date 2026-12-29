@@ -1,90 +1,96 @@
 import { test, expect } from '../fixtures/moodle-course-fixture';
 import {
+  connected,
+  openConsole,
   waitForScenarioReady,
-  SCENARIO_READY_TIMEOUT as READY_TIMEOUT,
+  SCENARIO_READY_TIMEOUT,
 } from '../lms/scenarioReady';
+import { selectSlide } from '../support/slides';
+import type { FrameLocator, Response } from '@playwright/test';
 
-/**
- * Scenario activity tests — the async, infra-dependent tier.
- *
- * The course has two scenario AUs (they can't share a cmi5 lesson):
- *   - Scenario:Individual — a `:::scenario` that AUTO-DEPLOYS a VM on launch
- *     (promptClass: false; editor: Scenario form → Individual Training).
- *     This file covers it end to end.
- *   - Scenario:Class — a `:::scenario` with promptClass: true (editor:
- *     Scenario form → Class Deployment; prompts for a
- *     Class ID / expects a pre-deployed scenario). Covered separately in
- *     scenario-class.spec.ts (different flow).
- *
- * Each scenario AU has a single slide (Slide 1 = player-slide-tab-0).
- *
- * **@scenario lane — kept OUT of the default run.** Depends on the range
- * backend deploying a VM (minutes, can be down). Run on-demand:
- *   npx nx e2e cc-cmi5-moodle-e2e --configuration=scenario
- *
- * **ONE comprehensive test per launch — deliberate.** Individual AUTO-DEPLOYS a
- * VM keyed by the cmi5 REGISTRATION on launch, then polls for it. We proved
- * that a single launch deploys → reaches Ready → connects Guacamole reliably.
- * But splitting this into several tests that each re-launch the SAME AU FAILS:
- * the first launch completes the AU (sends activityCompleted/Passed) and caches
- * a cmi5 session in sessionStorage, and the next launch resumes that satisfied
- * registration in a way that never re-deploys → stuck "never Ready". Each VM
- * spin-up is also minutes of infra. So we do the whole chain in ONE launch and
- * never re-launch the Individual AU within this file.
- *
- * Readiness contract (player test-ids):
- *   scenario-loading        — "Loading..." box; present until deployed
- *   scenario-header         — deployed header; data-scenario-status="<status>"
- *   scenario-status-icon    — shown only while status !== Ready (absence=ready)
- *   scenario-console-button — HYPERVISOR console button
- *   scenario-console-popup  — Guacamole window (+data-connected on CONNECTED)
- */
+async function storedTasks(response: Response) {
+  expect([200, 404]).toContain(response.status());
+  if (response.status() === 404) return [];
+  const { autoGraders } = await response.json();
+  expect(autoGraders).toEqual(expect.any(Array));
+  return autoGraders;
+}
 
-// Each scenario AU has one slide.
-const SCENARIO_SLIDE = 'player-slide-tab-0';
+async function taskCount(player: FrameLocator) {
+  const tab = player.getByRole('tab', { name: /AutoGraders/ });
+  await expect(tab).toHaveText(/AutoGraders \d+\/\d+/, { timeout: 30000 });
+  const [done, total] =
+    (await tab.innerText()).match(/\d+/g)?.map(Number) ?? [];
+  expect(done).toBeLessThanOrEqual(total);
+  await tab.click();
+  await expect(player.getByTestId('directive-activity')).toContainText(
+    `${done} of ${total} complete`,
+  );
+  await player.getByRole('tab', { name: 'Consoles' }).click();
+  await player
+    .getByRole('button', { name: 'Autograders', exact: true })
+    .click();
+  const panel = player.getByRole('dialog', { name: 'Autograders' });
+  await expect(panel).toContainText(`${done} of ${total} complete`);
+  await panel.getByRole('button', { name: 'Close autograders' }).click();
+  return { done, total };
+}
 
 test.describe('individual scenario @scenario @slow', () => {
   test.use({ auName: 'Scenario:Individual' });
-
-  test('renders, auto-deploys, reaches Ready, and connects the console', async ({
+  test.describe.configure({ timeout: 4 * SCENARIO_READY_TIMEOUT + 300000 });
+  test('auto-deploys, keeps a console on the next slide and resumes the same lab', async ({
     player,
+    page,
+    relaunch,
+    deployments,
   }) => {
-    test.setTimeout(READY_TIMEOUT + 120_000);
-    await player.getByTestId(SCENARIO_SLIDE).click();
-
-    // 1. The scenario directive rendered with the right activity type.
-    const activity = player
-      .getByTestId('player-slide-content')
-      .getByTestId('directive-activity');
-    await expect(activity).toBeVisible({ timeout: 15_000 });
+    await selectSlide(player);
+    const activity = player.getByRole('main').getByTestId('directive-activity');
+    await expect(activity).toBeVisible({ timeout: 15000 });
     await expect(activity).toHaveAttribute('data-activity-type', 'scenario');
-
-    // 2. The auto-deployed VM provisions and the header reaches Ready (no
-    //    lingering loading/spinner state).
     await waitForScenarioReady(player);
-    await expect(player.getByTestId('scenario-loading')).toHaveCount(0);
-    await expect(player.getByTestId('scenario-status-icon')).toHaveCount(0);
-    await expect(player.getByTestId('scenario-header')).toHaveAttribute(
-      'data-scenario-status',
-      'Ready',
+    const window = await openConsole(player);
+    for (const name of [
+      'Float console',
+      'Expand console',
+      'Restore console',
+      'Dock console',
+    ]) {
+      await window.getByRole('button', { name, exact: true }).click();
+      await connected(window);
+    }
+    await selectSlide(player, 1);
+    await connected(window);
+    await window
+      .getByRole('button', { name: 'Close console', exact: true })
+      .click();
+    await selectSlide(player);
+    const before = await taskCount(player);
+    expect(deployments).toHaveLength(1);
+    const [response, resumed] = await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.request().method() === 'GET' &&
+          new URL(r.url()).searchParams.get('stateId') ===
+            'rangeos.autograder.completed',
+        { timeout: 30000 },
+      ),
+      relaunch(),
+    ]);
+    const saved = await storedTasks(response);
+    expect(new Set(saved).size).toBe(saved.length);
+    expect(saved.length).toBeGreaterThanOrEqual(before.done);
+    await selectSlide(resumed);
+    await waitForScenarioReady(resumed);
+    await expect.poll(() => deployments.length).toBe(2);
+    expect(deployments[1]).toEqual(deployments[0]);
+    await expect(resumed.getByRole('tab', { name: /AutoGraders/ })).toHaveText(
+      `AutoGraders ${saved.length}/${before.total}`,
     );
-
-    // 3. The HYPERVISOR console opens a Guacamole window...
-    const hypervisor = player.getByTestId('scenario-console-button').first();
-    await expect(hypervisor).toBeVisible({ timeout: READY_TIMEOUT });
-    await hypervisor.click();
-
-    const popup = player.getByTestId('scenario-console-popup');
-    await expect(popup).toBeVisible({ timeout: 60_000 });
-
-    // 4. ...and the tunnel reaches CONNECTED — the VM display (Ubuntu login
-    //    screen) is live. Can't assert the login text: Guacamole paints into a
-    //    <canvas> (pixels, no queryable DOM), so we assert the canvas + the
-    //    data-connected flag instead.
-    await expect(popup).toHaveAttribute('data-connected', 'true', {
-      timeout: 90_000,
-    });
-    const canvas = popup.locator('canvas').first();
-    await expect(canvas).toBeVisible({ timeout: 10_000 });
+    const after = await taskCount(resumed);
+    expect(after.total).toEqual(before.total);
+    expect(after.done).toBeGreaterThanOrEqual(before.done);
+    await openConsole(resumed);
   });
 });
