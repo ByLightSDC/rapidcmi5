@@ -4,6 +4,8 @@ import { vitestReporters } from '../../scripts/ci/test-results-reporter.mjs';
 
 export default defineConfig({
   root: __dirname,
+  // This folder has a package.json, so Vite would not read the scripts outside it.
+  server: { fs: { allow: [resolve(__dirname, '../..')] } },
   resolve: {
     alias: {
       '@rapid-cmi5/cmi5-build-common': resolve(

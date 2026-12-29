@@ -17,7 +17,7 @@
     }
   },
   "release": {
-    "projects": ["packages/*", "apps/rapid-cmi5-electron"],
+    "projects": ["packages/*", "apps/rapid-cmi5-electron", "apps/cmi5-builder"],
     "changelog": {
       "workspaceChangelog": true,
       "projectChangelogs": true

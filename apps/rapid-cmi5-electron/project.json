@@ -69,6 +69,10 @@
             "from": "dist/apps/rapid-cmi5-electron/assets",
             "to": "assets",
             "filter": ["**/*"]
+          },
+          {
+            "from": "dist/apps/rapid-cmi5-electron/3rdpartylicenses.txt",
+            "to": "3rdpartylicenses.txt"
           }
         ]
       }
@@ -89,6 +93,10 @@
             "from": "dist/apps/rapid-cmi5-electron/assets",
             "to": "assets",
             "filter": ["**/*"]
+          },
+          {
+            "from": "dist/apps/rapid-cmi5-electron/3rdpartylicenses.txt",
+            "to": "3rdpartylicenses.txt"
           }
         ]
       }

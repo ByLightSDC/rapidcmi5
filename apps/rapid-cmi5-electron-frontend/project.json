@@ -30,7 +30,6 @@
           },
           "apps/rapid-cmi5-electron-frontend/src/favicon.ico",
           "apps/rapid-cmi5-electron-frontend/src/assets",
-          "apps/rapid-cmi5-electron-frontend/src/mockServiceWorker.js",
           {
             "input": "apps/rapid-cmi5-electron-frontend/src/assets/fonts",
             "glob": "**/*",

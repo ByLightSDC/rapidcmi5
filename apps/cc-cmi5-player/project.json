@@ -26,10 +26,10 @@
             "glob": "{LICENSE,ThirdPartyNotices.txt}",
             "output": "assets/vs"
           },
+          { "input": ".", "glob": "LICENSE", "output": "." },
           "apps/cc-cmi5-player/src/favicon.ico",
           "apps/cc-cmi5-player/src/assets",
-          "apps/cc-cmi5-player/src/cfg.json",
-          "apps/cc-cmi5-player/src/mockServiceWorker.js"
+          "apps/cc-cmi5-player/src/cfg.json"
         ],
         "styles": ["apps/cc-cmi5-player/src/styles.css"],
         "scripts": [],

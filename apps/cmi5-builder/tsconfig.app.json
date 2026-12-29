@@ -14,6 +14,7 @@
   ],
   "exclude": [
     "vitest.config.ts",
+    "src/bugCases/**",
     "src/**/*.spec.ts",
     "src/**/*.test.ts",
     "src/**/*.spec.tsx",

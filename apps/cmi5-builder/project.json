@@ -17,6 +17,7 @@
         "main": "apps/cmi5-builder/src/main.ts",
         "tsConfig": "apps/cmi5-builder/tsconfig.app.json",
         "assets": [
+          { "input": ".", "glob": "LICENSE", "output": "." },
           {
             "glob": "package.json",
             "input": "packages/common",
@@ -35,7 +36,7 @@
         "development": {},
         "production": {
           "esbuildOptions": {
-            "sourcemap": true,
+            "sourcemap": false,
             "outExtension": {
               ".js": ".js"
             },
