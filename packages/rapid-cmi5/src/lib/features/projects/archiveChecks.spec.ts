@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { crc32 as nodeCrc32, deflateRawSync } from 'node:zlib';
 import JSZip from 'jszip';
+import { CourseData } from '@rapid-cmi5/cmi5-build-common';
 import {
   ArchiveLimits,
   ArchiveRefusal,
@@ -697,6 +698,37 @@ describe('a course package', () => {
       'new-course/RC5.yaml',
       'new-course/start/slide-1.md',
       'new-course/start/Assets/map.png',
+    ]);
+  });
+
+  it('keeps the lesson folders of a package that was built from MkDocs', async () => {
+    const lessons = ['network', 'cables'].map((folder) => ({
+      auName: folder,
+      dirPath: folder,
+      slides: [{ slideTitle: 'Start', filepath: `${folder}/index.md` }],
+    }));
+    // This path goes through another lesson and still ends in the course.
+    lessons[1].slides[0].filepath = 'network/../cables/index.md';
+    const course: CourseData = {
+      courseTitle: 'Network',
+      courseId: 'https://example.com/network',
+      blocks: [{ blockName: 'Network', aus: lessons }],
+    };
+    const checked = await checkPackage(
+      craftPackage({
+        'RC5.yaml': JSON.stringify(course),
+        'network/index.md': 'a',
+        'network/config.json': '{}',
+        'cables/index.md': 'b',
+        '_assets/map.svg': '<svg />',
+      }),
+    );
+
+    expect(checked.files.map(({ path }) => path)).toEqual([
+      'new-course/RC5.yaml',
+      'new-course/network/index.md',
+      'new-course/cables/index.md',
+      'new-course/_assets/map.svg',
     ]);
   });
 

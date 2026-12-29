@@ -6,6 +6,7 @@ import {
 import { basename, dirname, join } from 'path-browserify';
 import {
   COMPILED_COURSE_PREFIX,
+  hasCourseFolder,
   isExcludedAuFile,
   resolveCourseZipPaths,
 } from '../../services/course/courseImport';
@@ -695,10 +696,15 @@ export async function checkCoursePackage(
   const courseData = parseCourse(await readEntry(file, courseEntry));
   if (!courseData) refuse({ kind: 'course-unreadable' });
 
+  const replacesFolder = hasCourseFolder(courseEntry.name);
   for (const path of coursePaths(courseData)) {
-    // The import replaces the first folder of a path with the new course folder.
+    // The import replaces the first folder of a path with the new course folder,
+    // unless the course has no folder of its own in the package.
     const slash = path.indexOf('/');
-    const mapped = join(courseFolder, slash > 0 ? path.slice(slash) : path);
+    const mapped = join(
+      courseFolder,
+      replacesFolder && slash > 0 ? path.slice(slash) : path,
+    );
     if (!staysInside(path) || !isInCourseFolder(mapped, courseFolder)) {
       refuse({ kind: 'outside-reference', entry: courseEntry.name });
     }
@@ -708,7 +714,11 @@ export async function checkCoursePackage(
     block.aus.map((lesson) => lesson.dirPath),
   );
   const kept = used.flatMap((entry) => {
-    const paths = resolveCourseZipPaths(entry.name, courseFolder);
+    const paths = resolveCourseZipPaths(
+      entry.name,
+      courseFolder,
+      replacesFolder,
+    );
     if (!paths || isExcludedAuFile(paths.pathInZip, lessonFolders)) return [];
     if (!isInCourseFolder(paths.pathInRepo, courseFolder)) {
       refuse({ kind: 'unsafe-name', entry: entry.name });

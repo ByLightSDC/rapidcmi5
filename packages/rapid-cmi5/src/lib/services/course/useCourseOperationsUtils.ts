@@ -1565,18 +1565,25 @@ export const renameCourseInFs = async ({
   // only the last folder of the lesson and the name of the file.
   const moveToNewFolder = (path: string) =>
     movedPath({ from: oldCoursePath, to: cleanedCourseName }, path);
-  for (const block of courseData.blocks) {
-    for (const au of block.aus) {
+  // YAML text can use one block, lesson or slide in several places, which are one
+  // object here. None of them is changed itself, so no path is moved twice.
+  courseData.blocks = courseData.blocks.map((block) => ({
+    ...block,
+    aus: block.aus.map((au) => {
       const shortPath = join(cleanedCourseName, basename(au.dirPath));
-      au.dirPath = moveToNewFolder(au.dirPath) ?? shortPath;
-
-      for (const slide of au.slides) {
-        slide.filepath =
+      const slides = au.slides.map((slide) => ({
+        ...slide,
+        filepath:
           moveToNewFolder(slide.filepath) ??
-          join(shortPath, basename(slide.filepath));
-      }
-    }
-  }
+          join(shortPath, basename(slide.filepath)),
+      }));
+      return {
+        ...au,
+        dirPath: moveToNewFolder(au.dirPath) ?? shortPath,
+        slides,
+      };
+    }),
+  }));
 
   // Moving onto an existing folder could replace the files in it.
   const isInUse = await statIfExists(

@@ -1845,6 +1845,40 @@ describe('files that a save is still writing', () => {
     expect(await instance.dirExists(getRepoPath(r) + '/safety')).toBe(false);
   });
 
+  it('stop an import of a slide text before creating the first directory', async () => {
+    const zip = new JSZip();
+    const slide = {
+      slideTitle: 'Author',
+      filepath: 'lesson/author.crswap',
+      content: 'of the author',
+    };
+    const lesson = { auName: 'Lesson', dirPath: 'lesson', slides: [slide] };
+    zip.file(
+      COMPILED_COURSE_PREFIX + '/RC5.yaml',
+      YAML.stringify({
+        ...defaultCourseData,
+        rc5Version: '0.0.1',
+        blocks: [{ blockName: 'Safety', aus: [lesson] }],
+      }),
+    );
+    const onFolderMade = jest.fn();
+    await expect(
+      instance.importCmi5CourseZip(
+        zip,
+        r,
+        {
+          folder: 'safety',
+          title: 'safety',
+          id: 'https://example.com/safety',
+          description: '',
+        },
+        onFolderMade,
+      ),
+    ).rejects.toThrow(hiddenName('safety/lesson/author.crswap'));
+    expect(onFolderMade).not.toHaveBeenCalled();
+    expect(await instance.dirExists(getRepoPath(r) + '/safety')).toBe(false);
+  });
+
   it.each(['lesson', 'lesson/a.md.crswap'])(
     'refuse an invisible copy of %s before creating anything',
     async (source) => {

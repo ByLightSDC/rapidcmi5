@@ -1,4 +1,4 @@
-import { parseCourseDataYaml } from '@rapid-cmi5/cmi5-build-common';
+import { Operation, parseCourseDataYaml } from '@rapid-cmi5/cmi5-build-common';
 import { installNodeFiles } from '../features/projects/test/nodeFiles';
 import {
   type CraftedEntry,
@@ -10,6 +10,7 @@ import {
   importStores,
 } from '../services/storage/test/importStores';
 import {
+  computeCourseFromJsonFs,
   createCourseInFs,
   findAllCourses,
 } from '../services/course/useCourseOperationsUtils';
@@ -397,14 +398,10 @@ courseDescription: ""
     });
   });
 
-  it.each([
-    ['a lesson in the course folder itself', 'source', 'source'],
-    ['a lesson folder without a course folder around it', '', 'intro'],
-  ])('imports %s', async (_, folder, dirPath) => {
-    const root = [blocks, folder].filter(Boolean).join('/');
+  it('imports a lesson in the course folder itself', async () => {
     const { course, files } = await added('training', [
-      { name: `${root}/RC5.yaml`, content: courseFile(dirPath) },
-      { name: `${blocks}/${dirPath}/start.md`, content: '# Welcome' },
+      { name: `${blocks}/source/RC5.yaml`, content: courseFile('source') },
+      { name: `${blocks}/source/start.md`, content: '# Welcome' },
     ]);
     expect(files).toEqual({
       '/library/training/': '',
@@ -415,6 +412,92 @@ courseDescription: ""
       dirPath: 'training',
       slides: [{ filepath: 'training/start.md', content: '# Welcome' }],
     });
+  });
+
+  it.each<[string, CraftedEntry[], Files]>([
+    ['a lesson folder without a course folder around it', [], {}],
+    [
+      'lessons with the same slide name and a picture',
+      [
+        { name: `${blocks}/tides/start.md`, content: '# Tides' },
+        { name: `${blocks}/_assets/map.png`, content: image },
+      ],
+      {
+        '/library/training/tides/': '',
+        '/library/training/tides/start.md': '# Tides',
+        '/library/training/_assets/': '',
+        '/library/training/_assets/map.png':
+          Buffer.from(image).toString('latin1'),
+      },
+    ],
+    [
+      'a course with a copy of itself in it',
+      [
+        { name: `${blocks}/copy/RC5.yaml`, content: courseFile('intro') },
+        { name: `${blocks}/copy/intro/start.md`, content: '# Copy' },
+      ],
+      {
+        '/library/training/copy/': '',
+        '/library/training/copy/intro/': '',
+        '/library/training/copy/intro/start.md': '# Copy',
+      },
+    ],
+  ])('imports and saves %s', async (_, others, otherFiles) => {
+    const { course, files } = await added('training', [
+      ...others,
+      { name: `${blocks}/RC5.yaml`, content: courseFile('intro') },
+      { name: `${blocks}/intro/start.md`, content: '# Welcome' },
+    ]);
+    const expected = (text: string) => ({
+      '/library/training/': '',
+      '/library/training/RC5.yaml': expect.any(String),
+      '/library/training/intro/': '',
+      '/library/training/intro/start.md': text,
+      ...otherFiles,
+    });
+    expect(files).toEqual(expected('# Welcome'));
+    const { courseData } = course;
+    if (!courseData) throw new Error('The import gave no course.');
+    const [lesson] = courseData.blocks[0].aus;
+    expect(lesson).toMatchObject({
+      dirPath: 'training/intro',
+      slides: [{ filepath: 'training/intro/start.md', content: '# Welcome' }],
+    });
+
+    lesson.slides[0].content = '# Edited';
+    await computeCourseFromJsonFs({
+      r: store.r,
+      fsInstance: store.fsInstance,
+      course: { basePath: 'training', courseData },
+      courseOperationsSet: { 'training/intro/start.md': Operation.Edit },
+    });
+    const saved = Object.entries(await store.all()).filter(([path]) =>
+      path.startsWith('/library/training/'),
+    );
+    expect(Object.fromEntries(saved)).toEqual(expected('# Edited'));
+  });
+
+  const textOnly = `${courseFile('intro')}            content: '# Only here'\n`;
+
+  it('writes a file for a text that only the course file has', async () => {
+    const { files } = await added('training', [
+      { name: `${blocks}/RC5.yaml`, content: textOnly },
+    ]);
+    expect(files).toEqual({
+      '/library/training/': '',
+      '/library/training/RC5.yaml': expect.any(String),
+      '/library/training/intro/': '',
+      '/library/training/intro/start.md': '# Only here',
+    });
+  });
+
+  it('leaves no folder when such a text cannot be stored', async () => {
+    store.refuseLessons();
+    expect(
+      await refusal('training', [
+        { name: `${blocks}/RC5.yaml`, content: textOnly },
+      ]),
+    ).not.toBe('');
   });
 
   it('leaves no folder when an entry cannot be unpacked', async () => {
