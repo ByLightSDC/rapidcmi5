@@ -862,6 +862,18 @@ describe('Clone dialog, commit author', () => {
       expect(field(/Author name/)).toHaveValue('');
     });
 
+    it('keeps a typed value that an earlier sign-in proposed', async () => {
+      const { update, type, sent } = await show();
+      await type(/Author email/, 'other');
+      await type(/Author email/, ann.email);
+      update({ gitAccount: renewed });
+      expect(await sent()).toEqual({
+        name: renewed.name,
+        email: ann.email,
+        remember: false,
+      });
+    });
+
     it('remembers only an author that the person saw when agreeing', async () => {
       const { update, type, user, sent } = await show();
       await user.click(rememberAuthor());
