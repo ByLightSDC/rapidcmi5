@@ -472,13 +472,29 @@ it('tells that earlier progress is not loaded, until it is', async () => {
   expect(visit.storedSlides()).toEqual([1, 2, 3, 4]);
 });
 
-it('stays empty in test mode', async () => {
+it('tells below the header that a test saves nothing, and announces nothing', async () => {
   openPlayer({ isTest: true });
   await openUnit();
+  expect(screen.getByRole('note').textContent).toBe(
+    'This is a test. Nothing is saved, and a reload starts from the beginning.',
+  );
   await visit.finishSlide(1);
   await visit.wait(longTimeMs);
 
+  expect(screen.getAllByRole('note')).toHaveLength(1);
   expect(region().textContent).toBe('');
   expect(announced).toEqual([]);
+  expect(document.querySelectorAll('[aria-live]')).toHaveLength(0);
   expect(visit.lms.log).toEqual([]);
+});
+
+it('shows no line about a test in a visit that is saved', async () => {
+  openPlayer();
+  await openUnit();
+  expect(screen.queryByRole('note')).toBeNull();
+  visit.lms.answerAll('save', 503);
+  await visit.finishSlide(1);
+  await visit.wait(longTimeMs);
+  expect(region().textContent).not.toBe('');
+  expect(screen.queryByRole('note')).toBeNull();
 });

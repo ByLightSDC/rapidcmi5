@@ -21,7 +21,8 @@ import { statusText, useDeliveryStatus } from '../delivery/deliveryStatus';
  */
 export default function ExitSlide() {
   const [isExiting, setIsExiting] = useState(false);
-  const { exit: text, isWarning } = statusText[useDeliveryStatus()];
+  const delivery = useDeliveryStatus();
+  const { exit: text, isWarning } = statusText[delivery];
 
   const handleExit = async () => {
     setIsExiting(true);
@@ -81,9 +82,12 @@ export default function ExitSlide() {
           {text}
         </Alert>
       ) : (
-        <Typography variant="body1" color="text.secondary" align="center">
-          {text}
-        </Typography>
+        // The frame says on every page that this is a test.
+        delivery !== 'testMode' && (
+          <Typography variant="body1" color="text.secondary" align="center">
+            {text}
+          </Typography>
+        )
       )}
       <ButtonMainUi
         startIcon={

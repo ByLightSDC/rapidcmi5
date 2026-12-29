@@ -274,15 +274,19 @@ for (const width of [320, 390]) {
   });
 }
 
-/** The contrast of an element to the nearest filled element behind it. */
+/** The contrast of an element to what is filled behind it. */
 const contrast = (element: Locator) =>
   element.evaluate((start) => {
     const parts = (color: string) => (color.match(/[\d.]+/g) ?? []).map(Number);
     let behind: Element | null = start;
     let fill = [0, 0, 0, 0];
-    while (behind && fill[3] === 0) {
+    // A fill can let the one behind it through, so they add up until one is solid.
+    while (behind && fill[3] < 1) {
       const [r, g, b, a = 1] = parts(getComputedStyle(behind).backgroundColor);
-      fill = [r, g, b, a];
+      const share = a * (1 - fill[3]);
+      fill = [r, g, b]
+        .map((part, at) => fill[at] + part * share)
+        .concat(fill[3] + share);
       behind = behind.parentElement;
     }
     const [r, g, b, a = 1] = parts(getComputedStyle(start).color);
@@ -336,6 +340,143 @@ for (const width of [390, 1280]) {
     }
   });
 }
+
+const testNotice =
+  'This is a test. Nothing is saved, and a reload starts from the beginning.';
+
+/** The address of a lesson that is opened as a test. */
+const testLaunch = (launch: URLSearchParams) => {
+  const query = new URLSearchParams(launch);
+  query.set('fetch', 'test');
+  return `index.html?${query}`;
+};
+
+/** Whether each line of the text can be seen, and nothing lies over it. */
+const isWhole = (element: Locator) =>
+  element.evaluate((text) => {
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    return Array.from(range.getClientRects()).every((line) =>
+      [line.left + 1, line.right - 1].every((x) => {
+        const hit = document.elementFromPoint(x, line.top + line.height / 2);
+        return hit !== null && text.contains(hit);
+      }),
+    );
+  });
+
+/** Each part has to start where the one above it ends. */
+async function expectStacked(parts: Locator[]) {
+  const boxes = await Promise.all(parts.map((part) => part.boundingBox()));
+  boxes.slice(1).forEach((box, index) => {
+    const above = boxes[index];
+    expect(box?.y).toBeCloseTo((above?.y ?? NaN) + (above?.height ?? NaN), 0);
+  });
+}
+
+const darkList = {
+  nav: { tabPanel: '#0A0A0A', deselectedTabText: '#FFFFFF' },
+};
+
+for (const { name, theme } of [
+  { name: 'the usual colours', theme: undefined },
+  { name: 'a dark slide list', theme: { light: darkList } },
+]) {
+  for (const width of [320, 390, 1280]) {
+    test(`a test says below the header that nothing is saved at ${width} px with ${name}`, async ({
+      page,
+      context,
+      lms,
+    }, testInfo) => {
+      await serveSlides(context, [`# Text\n\n${longText}`, '# More'], theme);
+      await page.goto(testLaunch(lms.launch));
+      const notice = page.getByRole('note').filter({ hasText: testNotice });
+      for (const mode of ['light', 'dark']) {
+        // A narrow window has the switch in a dialog, so a wide one changes it.
+        await page.setViewportSize({ width: 1280, height: 720 });
+        const isDark = page.getByRole('switch', { name: /^Switch to/ });
+        await isDark.setChecked(mode === 'dark');
+        await page.setViewportSize({ width, height: 720 });
+
+        await expect(notice).toHaveCount(1);
+        await expect.poll(() => isWhole(notice), mode).toBe(true);
+        expect(await contrast(notice), mode).toBeGreaterThanOrEqual(4.5);
+        await expectStacked([
+          page.getByRole('banner'),
+          notice,
+          page.getByTestId('player-slide-content'),
+        ]);
+        await testInfo.attach(`${mode}-${width}`, {
+          body: await page.screenshot(),
+          contentType: 'image/png',
+        });
+      }
+      // The line is no live region. The one for the save status stays empty.
+      await expect(page.getByRole('status')).toHaveCount(1);
+      await expect(page.getByRole('status')).toHaveText('');
+      await expect(page.locator('[aria-live]')).toHaveCount(0);
+
+      await page.getByRole('button', { name: 'Next Slide' }).click();
+      await expect(page.getByRole('heading', { name: 'More' })).toBeVisible();
+      await expect(notice).toBeVisible();
+      expect(lms.requests).toEqual([]);
+    });
+  }
+}
+
+test('the line of a test is in view in a tall LMS frame', async ({
+  page,
+  context,
+  lms,
+  playerOrigin,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 390, height: 720 });
+  await serveSlides(context, [`# Text\n\n${longText}`]);
+  await context.route(`${playerOrigin}/lms-page`, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<body style="margin: 0"><iframe style="display: block; border: 0; width: 100%; height: 1400px"></iframe>',
+    }),
+  );
+  await page.goto(`${playerOrigin}/lms-page`);
+  const address = new URL(testLaunch(lms.launch), baseURL).href;
+  await page
+    .locator('iframe')
+    .evaluate((frame, url) => frame.setAttribute('src', url), address);
+  const notice = page.frameLocator('iframe').getByText(testNotice);
+  await expect(notice).toBeInViewport({ ratio: 1 });
+  await expect(notice).toHaveCount(1);
+  expect(lms.requests).toEqual([]);
+});
+
+test('the exit page of a test is whole on a phone on its side', async ({
+  page,
+  context,
+  lms,
+}) => {
+  await page.setViewportSize({ width: 667, height: 320 });
+  await serveSlides(context, ['# Text']);
+  await page.goto(testLaunch(lms.launch));
+  await page.getByRole('button', { name: 'Course navigation' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Exit' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  const exit = page.getByRole('button', { name: 'Exit Course' });
+  await expect(exit).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText(testNotice)).toHaveCount(1);
+  await expect(page.getByRole('note')).toHaveText(testNotice);
+  expect(lms.requests).toEqual([]);
+});
+
+test('a visit that is saved shows no line about a test', async ({
+  page,
+  openLesson,
+}) => {
+  await openLesson();
+  await expect(consoleButton(page, 'Workstation')).toBeVisible();
+  await expect(page.getByRole('note')).toHaveCount(0);
+  await expect(page.getByText('This is a test')).toHaveCount(0);
+});
 
 test('the keyboard goes from the slide to its controls before the console', async ({
   page,
@@ -392,23 +533,7 @@ for (const width of [320, 390]) {
     });
     await expect(notice).toBeVisible();
     // Neither the text nor anything around it is cut off, and nothing lies over it.
-    await expect
-      .poll(() =>
-        notice.evaluate((text) => {
-          const range = document.createRange();
-          range.selectNodeContents(text);
-          return Array.from(range.getClientRects()).every((line) =>
-            [line.left + 1, line.right - 1].every((x) => {
-              const hit = document.elementFromPoint(
-                x,
-                line.top + line.height / 2,
-              );
-              return hit !== null && text.contains(hit);
-            }),
-          );
-        }),
-      )
-      .toBe(true);
+    await expect.poll(() => isWhole(notice)).toBe(true);
     await expect(
       page.getByRole('button', { name: 'Previous Slide' }),
     ).toBeInViewport({ ratio: 1 });

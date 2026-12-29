@@ -485,6 +485,28 @@ for (const width of [320, 390, 1280]) {
   });
 }
 
+for (const width of [320, 390, 1280]) {
+  test(`the notice of a test is in view in a tall LMS frame at ${width}`, async ({
+    page,
+  }) => {
+    const lesson = await openInTallLmsFrame(
+      page,
+      'paragraphs:40',
+      'test-mode',
+      width,
+    );
+    const notice = lesson.getByRole('note');
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    await expect(lesson.getByText(/^This is a test/)).toHaveCount(1);
+    await expect(lesson.getByRole('status')).toHaveCount(1);
+    if (pictureDir) {
+      await page.screenshot({
+        path: path.join(pictureDir, `test-mode-tall-${width}.png`),
+      });
+    }
+  });
+}
+
 test('a short slide after Next has to be seen in a tall LMS frame', async ({
   page,
 }) => {

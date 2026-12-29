@@ -105,7 +105,8 @@ export default function MenuLayout() {
   const progress = useSelector(courseAUProgressSel)?.progress?.auProgress;
   const activeTab = useSelector(activeTabSel);
   const slides = useSlideEntries();
-  const { toolbar: saveText, isWarning } = statusText[useDeliveryStatus()];
+  const delivery = useDeliveryStatus();
+  const { toolbar: saveText, isWarning } = statusText[delivery];
   const slideRef = useRef<HTMLDivElement>(null);
   const [dockSlot, setDockSlot] = useState<HTMLElement | null>(null);
   const [isDockWanted, setIsDockWanted] = useState(false);
@@ -170,6 +171,10 @@ export default function MenuLayout() {
           </>
         }
         saveStatus={saveText ? { text: saveText, isWarning } : undefined}
+        // A test says so on every slide and on the exit page.
+        visitNotice={
+          delivery === 'testMode' ? statusText.testMode.exit : undefined
+        }
         contentRef={slideRef}
         dock={
           isDockWanted

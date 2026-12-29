@@ -388,12 +388,13 @@ describe('the exit page when the stored record could not be read', () => {
   });
 });
 
-it('promises nothing in test mode', async () => {
+it('leaves the text of a test to the frame, and promises nothing', async () => {
   openExitPage({ isTest: true });
   await visit.openUnit();
   await visit.finishSlide(1);
   await visit.wait(longTimeMs);
 
-  expect(shown).toEqual(['test']);
+  expect(shown).toEqual(['']);
+  expect(page().textContent).toBe('Ready to Leave?Exit Course');
   expect(visit.lms.log).toEqual([]);
 });
