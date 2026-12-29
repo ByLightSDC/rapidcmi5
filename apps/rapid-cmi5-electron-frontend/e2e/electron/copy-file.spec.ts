@@ -16,10 +16,13 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import {
+  clickModalButton,
   createRepo,
   electronTestArgs,
   electronTestEnv,
+  openSaveModal,
   selectRecentRepo,
+  uncheckAutoCommit,
 } from '../e2e-utils.';
 import { showTool } from '../screens';
 
@@ -189,4 +192,104 @@ test('the copy of a course gets an id of its own and keeps it in a rename', asyn
   const renamed = join(folder, 'target', 'journey', 'RC5.yaml');
   await expect.poll(() => existsSync(renamed)).toBe(true);
   expect(readFileSync(renamed, 'utf8')).toBe(pasted);
+});
+
+test('the copy of a course is listed at once and saved in its own folder', async ({
+  app,
+}) => {
+  const course = (folder: string) =>
+    [
+      '# This comment stays.',
+      'courseTitle: Field',
+      'courseId: https://example.com/courses/field',
+      "courseDescription: ''",
+      'rc5Version: 0.0.1',
+      'blocks:',
+      '  - blockName: North',
+      '    aus:',
+      '      - auName: Map',
+      `        dirPath: ${folder}/map`,
+      '        slides:',
+      '          - slideTitle: Start',
+      `            filepath: ${folder}/map/start.md`,
+      '',
+    ].join('\n');
+  const { window, folder } = await openFiles(app, (folder) => {
+    mkdirSync(join(folder, 'field', 'map'), { recursive: true });
+    mkdirSync(join(folder, 'target'));
+    writeFileSync(join(folder, 'field', 'RC5.yaml'), course('field'));
+    writeFileSync(join(folder, 'field', 'map', 'start.md'), 'Old text');
+    writeFileSync(join(folder, 'target', 'kept.txt'), 'kept');
+  });
+
+  await choose(window, 'field', 'Copy');
+  await choose(window, 'target', 'Paste');
+  await showTool(window, 'design');
+  const directory = window.getByRole('combobox', { name: 'Course Directory' });
+  await directory.click();
+  await window
+    .getByRole('option', { name: 'target/field', exact: true })
+    .click();
+  await expect(directory).toHaveValue('target/field');
+  const read = (path: string) => readFileSync(join(folder, path), 'utf8');
+  const pasted = read('target/field/RC5.yaml');
+  expect(pasted.replace(/\/[\da-f-]{36}$/m, '')).toBe(course('target/field'));
+
+  const editor = window.getByRole('textbox', { name: 'editable markdown' });
+  await expect(editor).toContainText('Old text');
+  await editor.click();
+  await window.keyboard.press('ControlOrMeta+End');
+  await window.keyboard.type(' and new text');
+  await openSaveModal(window);
+  await uncheckAutoCommit(window);
+  await clickModalButton(window, 'Save');
+
+  await expect
+    .poll(() => read('target/field/map/start.md'))
+    .toContain('and new text');
+  expect(read('field/map/start.md')).toBe('Old text');
+  expect(read('field/RC5.yaml')).toBe(course('field'));
+});
+
+test('the course list stays when a folder cannot be read after a paste', async ({
+  app,
+}) => {
+  test.skip(process.platform === 'win32', 'Windows has no such permissions.');
+  const course = [
+    'courseTitle: Field',
+    'courseId: https://example.com/courses/field',
+    "courseDescription: ''",
+    'rc5Version: 0.0.1',
+    'blocks: []',
+    '',
+  ].join('\n');
+  const { window, folder } = await openFiles(app, (folder) => {
+    for (const name of ['closed', 'field', 'target'])
+      mkdirSync(join(folder, name));
+    writeFileSync(join(folder, 'closed', 'RC5.yaml'), course);
+    writeFileSync(join(folder, 'field', 'RC5.yaml'), course);
+    writeFileSync(join(folder, 'target', 'kept.txt'), 'kept');
+  });
+  const closed = join(folder, 'closed');
+  const directory = window.getByRole('combobox', { name: 'Course Directory' });
+  const option = (name: string) =>
+    window.getByRole('option', { name, exact: true });
+
+  chmodSync(closed, 0o000);
+  try {
+    await choose(window, 'field', 'Copy');
+    await choose(window, 'target', 'Paste');
+    await expect(
+      window.getByText(
+        'Pasting "field" into "target" did not finish. Check the files in the project.',
+      ),
+    ).toBeVisible();
+    expect(existsSync(join(folder, 'target', 'field', 'RC5.yaml'))).toBe(true);
+    await showTool(window, 'design');
+    await directory.click();
+    await expect(option('closed')).toBeVisible();
+    await expect(option('field')).toBeVisible();
+  } finally {
+    chmodSync(closed, 0o755);
+  }
 });

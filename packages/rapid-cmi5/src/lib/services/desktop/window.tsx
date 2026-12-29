@@ -189,10 +189,12 @@ export interface fsApi {
   getStashStatus: (path: string) => Promise<ModifiedFile[]>;
   gitInitRepo: (dir: string, defaultBranch: string) => Promise<void>;
   gitLog: (dir: string) => Promise<ReadCommitResult[]>;
+  /** Leaves out what cannot be read, unless it has to be complete. */
   getFolderStructure: (
     dir: string,
     repoPath: string,
     getContents: boolean,
+    mustBeComplete?: boolean,
   ) => Promise<FolderStruct[]>;
   gitStash: (
     dir: string,

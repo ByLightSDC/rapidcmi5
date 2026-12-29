@@ -85,3 +85,15 @@ test('every setting is asked for with the number of the page', async () => {
     expect(sentNumber).toBe(number);
   }
 });
+
+test('the page can ask for a list of files that has to be complete', async () => {
+  const { getFolderStructure } = Object.fromEntries(calls('fsApi')) as Record<
+    string,
+    (...args: unknown[]) => Promise<unknown>
+  >;
+  await getFolderStructure('/project', '', false, true);
+
+  expect(mockSent.mock.calls).toEqual([
+    ['fs:getFolderStructure', number, '/project', '', false, true],
+  ]);
+});

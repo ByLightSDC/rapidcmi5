@@ -112,7 +112,12 @@ export const repoManagerSlice = createSlice({
       }
     },
     pushCourseList: (state, action: PayloadAction<Course>) => {
-      state.fileState.availableCourses.push(action.payload);
+      const { availableCourses } = state.fileState;
+      const { basePath } = action.payload;
+      // A paste can have listed a new course already, while it was written.
+      const at = availableCourses.findIndex((c) => c.basePath === basePath);
+      if (at === -1) availableCourses.push(action.payload);
+      else availableCourses[at] = action.payload;
     },
     selectCourse: (state, action: PayloadAction<Course>) => {
       state.fileState.selectedCourse = action.payload;

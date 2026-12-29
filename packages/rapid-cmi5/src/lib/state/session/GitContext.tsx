@@ -103,6 +103,7 @@ import {
   courseIdKeptMessage,
   sandBoxName,
   sandboxBlockedMessage,
+  slidePathsKeptMessage,
   unsavedInReviewMessage,
   unsavedFileMessage,
   unsavedTextMessage,
@@ -121,6 +122,7 @@ import {
   FileContent,
   OpenedRepo,
   getRepoPath,
+  type KeptInCopy,
   statIfExists,
 } from '../../services/storage/fileSystem';
 import { useGitOperator } from './useGitOperator';
@@ -637,6 +639,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     openChosenCourse,
     discardChanges,
     rereadOpenCourse,
+    listCoursesAgain,
     showSelectedCourse,
     isCourseInEditor,
     handleAutoSelectCourse,
@@ -1531,12 +1534,13 @@ export const GitContextProvider = (props: tProviderProps) => {
         await resolveDir(r, dest);
       } finally {
         await dispatch(recalculateFileTree(r));
+        await listCoursesAgain(r);
       }
     };
 
-    let keptIds: string[];
+    let kept: KeptInCopy;
     try {
-      keptIds = await gitFs.copyToDir(r, src, dest);
+      kept = await gitFs.copyToDir(r, src, dest);
     } catch (error) {
       // A copy that stopped can leave files that must be shown. Its error says
       // what is left, so it is the one to show.
@@ -1548,8 +1552,12 @@ export const GitContextProvider = (props: tProviderProps) => {
     try {
       await refresh();
     } finally {
-      if (keptIds.length > 0)
-        showNotice(`The folder was pasted. ${courseIdKeptMessage(keptIds)}`);
+      const notices = [
+        ...(kept.ids.length ? [courseIdKeptMessage(kept.ids)] : []),
+        ...(kept.paths.length ? [slidePathsKeptMessage(kept.paths)] : []),
+      ];
+      if (notices.length)
+        showNotice(['The folder was pasted.', ...notices].join(' '));
     }
   };
 

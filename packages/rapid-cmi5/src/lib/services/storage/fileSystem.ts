@@ -46,7 +46,7 @@ import { set, get, keys, getMany, delMany } from 'idb-keyval';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import { DirEntry, electronFs } from './ElectronFsApi';
 import { AuthorError } from '../course/authorError';
-import { withCopyId } from '../course/copiedCourse';
+import { toCopiedCourse } from '../course/copiedCourse';
 import { FileRenameError, PartialCopyError } from '../course/partialSaveError';
 import { IFs } from 'memfs';
 import saveAs from 'file-saver';
@@ -169,6 +169,14 @@ export type FolderStructWithMtime = FolderStruct & {
 // A second mount under the same writer lease must leave the last copy
 // to the live operation until the browser answers its removal.
 const pendingRemovals = new Set<string>();
+
+/** The course files in a copy that still have something of their original. */
+export interface KeptInCopy {
+  /** The files whose course id could not be changed. */
+  ids: string[];
+  /** The files whose lessons and slides still name the original. */
+  paths: string[];
+}
 
 /** What a paste made. A file has the state in which the paste left it. */
 interface PastedEntry {
@@ -1944,6 +1952,18 @@ export class GitFS {
     }
   };
 
+  /**
+   * Lists every folder and file as getFolderStructure does, and fails when one
+   * cannot be read. A list without it looks as if it was deleted.
+   */
+  getWholeFolderStructure = (
+    dir: string,
+    basePath: string,
+  ): Promise<FolderStruct[]> =>
+    this.isElectron
+      ? window.fsApi.getFolderStructure(dir, basePath, false, true)
+      : this.getFolderStructureRec(dir, false, null, basePath, false, true);
+
   fillZip(folderStruct: FolderStruct[], zip: JSZip) {
     for (const item of folderStruct) {
       if (item.isBranch) {
@@ -1967,6 +1987,7 @@ export class GitFS {
    * @param getContents - If you want the folder structure returned to have the contents of each node.
    * It then fails when one of them cannot be read.
    * @param zip - If you want the contents of the directories to be zipped up.
+   * @param mustBeComplete - Fails when a folder or a file cannot be read.
    *
    */
   getFolderStructureRec = async (
@@ -1975,10 +1996,11 @@ export class GitFS {
     zip: JSZip | null = null,
     baseBath: string,
     isArchive = zip !== null,
+    mustBeComplete = getContents || zip !== null,
   ): Promise<FolderStruct[]> => {
     const childItems: FolderStruct[] = [];
     const entries = await this.readEntries(dir, {
-      mustBeComplete: getContents || zip !== null,
+      mustBeComplete,
       contentBase: getContents ? baseBath : undefined,
       isArchive,
     });
@@ -2008,6 +2030,7 @@ export class GitFS {
           zip?.folder(name),
           join(baseBath, node.name),
           isArchive,
+          mustBeComplete,
         );
       }
 
@@ -2075,16 +2098,17 @@ export class GitFS {
 
   /**
    * Copies a file or a folder within a project. A course in a copied folder gets
-   * a new id, because an LMS takes two courses with one id for the same course.
-   * @returns The course files in the copy whose id could not be changed.
-   * @throws PartialCopyError when a copy that stopped has left such files.
+   * a new id, because an LMS takes two courses with one id for the same course. Its
+   * lessons and slides name the copy, because a save only writes in its own folder.
+   * @returns The course files in the copy whose id or paths could not be changed.
+   * @throws PartialCopyError when a copy that stopped has left a file with its id.
    */
   copyToDir = async (
     r: RepoAccessObject,
     srcPath: string,
     destDirPath: string,
     includeTopLevelFolder = true,
-  ): Promise<string[]> => {
+  ): Promise<KeptInCopy> => {
     const repoPath = getRepoPath(r);
     if (this.savesTogether(repoPath)) {
       return this.inOneSave(repoPath, (files) =>
@@ -2106,15 +2130,15 @@ export class GitFS {
 
     if (stat.isFile()) {
       await this.copyFile(absSrcPath, absDestDirPath);
-      return [];
+      return { ids: [], paths: [] };
     } else if (stat.isDirectory()) {
       const folderName = absSrcPath.split('/').pop();
-      if (!folderName) return [];
+      if (!folderName) return { ids: [], paths: [] };
 
       const targetPath = includeTopLevelFolder
         ? path.join(absDestDirPath, folderName)
         : absDestDirPath;
-      const kept: string[] = [];
+      const kept: KeptInCopy = { ids: [], paths: [] };
       const toNames = (files: string[]) =>
         files.map((file) => relative(repoPath, file));
       // Without its own folder the copy is mixed with other files, so nothing is
@@ -2124,9 +2148,10 @@ export class GitFS {
         : undefined;
       try {
         await this.copyFolderContent(
+          repoPath,
           absSrcPath,
           targetPath,
-          (file) => kept.push(file),
+          kept,
           made,
         );
       } catch (error) {
@@ -2139,11 +2164,11 @@ export class GitFS {
           }
         }
         // A save that stores all or nothing leaves no file of a stopped copy.
-        const left = this.isInSave ? [] : await this.filesStillThere(kept);
+        const left = this.isInSave ? [] : await this.filesStillThere(kept.ids);
         if (left.length === 0) throw failure;
         throw new PartialCopyError(failure, toNames(left));
       }
-      return toNames(kept);
+      return { ids: toNames(kept.ids), paths: toNames(kept.paths) };
     } else {
       throw new Error(`Unknown file type for: ${absSrcPath}`);
     }
@@ -2469,16 +2494,18 @@ export class GitFS {
 
   /**
    * Copies the raw bytes of every regular file in a folder, without git
-   * metadata. Links and other special entries are left out. Only the id of a
-   * course is changed on the way, so that no copy ever has the old one on disk.
-   * @param onIdKept Gets each written course file whose id could not be changed.
+   * metadata. Links and other special entries are left out. Only the id and the
+   * paths of a course are changed on the way, so that no copy ever has the old
+   * ones on disk.
+   * @param kept Gets each written course file that could not be changed.
    * @param made Gets each folder and file as it is made. With it, the copy only
    * uses names that are free, and stops at one that is taken.
    */
   private async copyFolderContent(
+    repoPath: string,
     src: string,
     dest: string,
-    onIdKept: (file: string) => void,
+    kept: KeptInCopy,
     made?: PastedEntry[],
   ) {
     // A folder pasted where it already is has nothing to copy.
@@ -2499,6 +2526,11 @@ export class GitFS {
     }
 
     for (const file of files) await this.assertShownName(join(dest, file));
+
+    const inProject = (path: string) => relative(repoPath, path);
+    const toNewPaths = (names: string[]) =>
+      new Set(names.map((name) => inProject(join(dest, name))));
+    const copied = { files: toNewPaths(files), folders: toNewPaths(folders) };
 
     // Inside the source, a copied file can replace a deeper file that is still
     // to be copied. The deepest files go first so that each is read in time.
@@ -2524,10 +2556,15 @@ export class GitFS {
       const to = join(dest, file);
       if (basename(file) === RC5_FILENAME) {
         const bytes = await this.readFileBytes(from);
-        const copy = withCopyId(bytes);
+        const course = toCopiedCourse(bytes, {
+          ...copied,
+          from: inProject(dirname(from)),
+          to: inProject(dirname(to)),
+        });
         if (made) await this.assertFreeTarget(from, to);
-        await fs.writeFile(to, copy ?? bytes);
-        if (copy === null) onIdKept(to);
+        await fs.writeFile(to, course.content);
+        if (course.isIdKept) kept.ids.push(to);
+        if (course.arePathsKept) kept.paths.push(to);
       } else if (this.isElectron) {
         // The desktop app copies on disk, so a large file is never loaded here.
         await window.fsApi.copyFile(from, to, false, Boolean(made));

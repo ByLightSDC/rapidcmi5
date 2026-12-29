@@ -766,6 +766,7 @@ export class ElectronFsHandler {
     repoPath: string,
     getContents = false,
     zip = false,
+    mustBeComplete = getContents,
   ): Promise<FolderStruct[]> => {
     const full = await this.getFullPath(p);
     const unread: UnreadFiles = new Map();
@@ -776,6 +777,7 @@ export class ElectronFsHandler {
       getContents,
       zip,
       false,
+      mustBeComplete,
       unread,
     );
     if (getContents) await readListedSlides(struct, unread);
@@ -799,6 +801,7 @@ export class ElectronFsHandler {
     getContents = false,
     zip = false,
     followLinks = false,
+    mustBeComplete = getContents,
     unread?: UnreadFiles,
   ): Promise<FolderStruct[]> => {
     const childItems: FolderStruct[] = [];
@@ -860,6 +863,7 @@ export class ElectronFsHandler {
               getContents,
               zip,
               followLinks,
+              mustBeComplete,
               unread,
             );
           } else if (item.isSymbolicLink()) {
@@ -878,6 +882,7 @@ export class ElectronFsHandler {
       if (getContents) throw error;
       // Only log unexpected errors (ENOENT is expected when checking if directories exist)
       if (error?.code !== 'ENOENT') {
+        if (mustBeComplete) throw error;
         console.error(`Error reading directory: ${dir}`, error);
       }
     }

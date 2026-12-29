@@ -198,12 +198,14 @@ const failedRename = async (name = 'Journey') => {
   return (error as AuthorError).message;
 };
 
-/** Copies the course in the file tree, and opens the copy. */
+/** Opens a copy that another program made, with the paths of the original. */
 const openCopy = async (folders: string[]) => {
   await writeCourse('voyage', folders);
-  await fs.createFile(repo, 'copies/notes.txt', 'notes');
+  for (const [path, text] of Object.entries(files())) {
+    const copy = path.replace(`${disk}voyage/`, 'copies/voyage/');
+    if (copy !== path) await fs.createFile(repo, copy, text ?? '');
+  }
   await startEditor('voyage');
-  await act(() => project.handleCopyFile('voyage', 'copies'));
   await openCourse('copies/voyage');
 };
 
@@ -228,9 +230,9 @@ beforeEach(async () => {
 afterEach(() => jest.restoreAllMocks());
 
 describe.each([
-  ['copied', openCopy],
-  ['renamed', openRenamedFolder],
-])('a course that was %s in the file tree', (_name, open) => {
+  ['copied by another program', openCopy],
+  ['renamed in the file tree', openRenamedFolder],
+])('a course that was %s', (_name, open) => {
   beforeEach(() => open(['map', 'trail']));
 
   it('refuses to save an edit, and can discard it', async () => {
@@ -299,6 +301,272 @@ describe.each([
         path.startsWith(`${disk}voyage/`),
       ),
     ).toEqual(original);
+  });
+});
+
+describe('a course that is pasted in the file tree', () => {
+  const courseList = () =>
+    store
+      .getState()
+      .repoManager.fileState.availableCourses.map(({ basePath }) => basePath)
+      .sort();
+  const paste = (source = 'voyage') =>
+    act(() => project.handleCopyFile(source, 'copies'));
+  const inFolder = (folder: string) =>
+    Object.entries(files()).filter(([path]) =>
+      path.startsWith(`${disk}${folder}/`),
+    );
+
+  beforeEach(async () => {
+    await writeCourse('voyage', ['map', 'trail']);
+    await fs.createFile(repo, 'copies/notes.txt', 'notes');
+    await startEditor('voyage');
+  });
+
+  it('saves an edit and a new lesson name in the copy only', async () => {
+    const original = inFolder('voyage');
+    await paste();
+    await openCourse('copies/voyage');
+    expect(shownTexts()).toEqual([
+      'text of voyage/map',
+      'text of voyage/trail',
+    ]);
+
+    typeText('new text');
+    renameLesson(1, 'Harbour');
+    await act(async () => {
+      await save();
+    });
+
+    expect(file('copies/voyage/map/start.md')).toBe('new text');
+    expect(file('copies/voyage/harbour/start.md')).toBe('text of voyage/trail');
+    expect(inFolder('voyage')).toEqual(original);
+    expect(isDisplayDirty(store.getState() as RootState)).toBe(false);
+  });
+
+  it('keeps the id of a lesson that was renamed before', async () => {
+    renameLesson(0, 'Harbour');
+    await act(async () => {
+      await save();
+    });
+    const lessonOf = (path: string) => {
+      const course: CourseData = YAML.parse(String(file(path)));
+      return course.blocks[0].aus[0];
+    };
+    const { keptId } = lessonOf('voyage/RC5.yaml');
+    expect(keptId).toBeDefined();
+
+    await paste();
+    expect(lessonOf('copies/voyage/RC5.yaml')).toMatchObject({
+      auName: 'Harbour',
+      keptId,
+      dirPath: 'copies/voyage/harbour',
+    });
+    await openCourse('copies/voyage');
+    typeText('new text');
+    await act(async () => {
+      await save();
+    });
+    expect(lessonOf('copies/voyage/RC5.yaml').keptId).toBe(keptId);
+  });
+
+  it('is in the course list at once, with the courses in it', async () => {
+    await writeCourse('voyage/map/inner', ['one']);
+    await fs.createFile(repo, 'voyage/broken/RC5.yaml', 'blocks: [');
+
+    await paste();
+
+    const copies = ['copies/voyage', 'copies/voyage/broken'];
+    expect(courseList()).toEqual([
+      ...copies,
+      'copies/voyage/map/inner',
+      'voyage',
+      'voyage/broken',
+      'voyage/map/inner',
+    ]);
+    expect(
+      store.getState().repoManager.fileState.availableCourses,
+    ).toContainEqual({ basePath: 'copies/voyage/broken', isUnreadable: true });
+  });
+
+  it('leaves the open course and its unsaved text in the editor', async () => {
+    typeText('new text');
+    const { courseData, courseSource } = editor();
+
+    await paste();
+
+    expect(courseList()).toContain('copies/voyage');
+    expect(editor().courseData).toEqual(courseData);
+    expect(editor().courseSource).toEqual(courseSource);
+    expect(isDisplayDirty(store.getState() as RootState)).toBe(true);
+    await act(async () => {
+      await save();
+    });
+    expect(file('voyage/map/start.md')).toBe('new text');
+    expect(file('copies/voyage/map/start.md')).toBe('text of voyage/map');
+  });
+
+  describe.each<[string, string, () => Promise<unknown>]>([
+    [
+      'two folders can be its lesson',
+      'field/deep/map',
+      async () => {
+        await writeCourse('field', ['deep/map']);
+        await fs.createFile(repo, 'field/map/start.md', 'text of another');
+      },
+    ],
+    [
+      'another course has the folder of its lesson',
+      'field/map',
+      async () => {
+        await writeCourse('field', ['map']);
+        await writeCourse('field/map', ['trail']);
+      },
+    ],
+  ])('after a rename of its folder, when %s', (_name, lesson, write) => {
+    beforeEach(async () => {
+      await write();
+      await act(() => project.handleRenameFile('field', 'expedition', true));
+      await paste('expedition');
+      await openCourse('copies/expedition');
+    });
+
+    it.each([
+      ['an edit', () => typeText('new text')],
+      ['a new lesson name', () => renameLesson(0, 'Harbour')],
+    ])('refuses to save %s and changes no file', async (_change, change) => {
+      change();
+      await expectRefusal(save, message(lesson));
+    });
+  });
+
+  it('is in the course list when a stopped paste could not be removed', async () => {
+    const { writeFile } = fs.fs.promises;
+    jest
+      .spyOn(fs.fs.promises, 'writeFile')
+      .mockImplementation(async (...args: unknown[]) => {
+        if (args[0] === `${disk}copies/voyage/trail/start.md`)
+          throw new Error('Disk full');
+        return Reflect.apply(writeFile, fs.fs.promises, args);
+      });
+    jest
+      .spyOn(fs.fs.promises, 'unlink')
+      .mockRejectedValue(new Error('Disk busy'));
+
+    let error: unknown;
+    await act(async () => {
+      error = await project
+        .handleCopyFile('voyage', 'copies')
+        .catch((reason) => reason);
+    });
+
+    expect(error).toHaveProperty(
+      'message',
+      expect.stringContaining('a part of the copy is left in "copies/voyage"'),
+    );
+    expect(courseList()).toEqual(['copies/voyage', 'voyage']);
+  });
+
+  /** Runs something once, while the course list is read after the paste. */
+  const whileListIsRead = (run: () => Promise<unknown> | void) => {
+    const { getFileContent } = fs;
+    let isDone = false;
+    jest.spyOn(fs, 'getFileContent').mockImplementation(async (...args) => {
+      const content = await Reflect.apply(getFileContent, fs, args);
+      if (!isDone && args[1] === 'copies/voyage/RC5.yaml') {
+        isDone = true;
+        await run();
+      }
+      return content;
+    });
+  };
+
+  it('is not put in the list of another project', async () => {
+    const listed: string[] = [];
+    let stop: () => void = () => undefined;
+    whileListIsRead(() => {
+      store.dispatch(setCurrentRepo('other'));
+      // The other project lists its own courses later, so every list counts.
+      stop = store.subscribe(() => listed.push(...courseList()));
+    });
+
+    await paste();
+    stop();
+
+    expect(store.getState().repoManager.repoAccessObject?.repoName).toBe(
+      'other',
+    );
+    expect(listed).toEqual([]);
+    expect(courseList()).toEqual([]);
+  });
+
+  it('is listed with a course that was pasted at the same time', async () => {
+    await writeCourse('field', ['map']);
+    whileListIsRead(() => project.handleCopyFile('field', 'copies'));
+
+    await paste();
+
+    expect(courseList()).toEqual([
+      'copies/field',
+      'copies/voyage',
+      'field',
+      'voyage',
+    ]);
+  });
+
+  it('is listed with a course that is created during the paste, which is there once', async () => {
+    const { writeFile } = fs.fs.promises;
+    let goOn: () => void = () => undefined;
+    const isPasted = new Promise<void>((resolve) => (goOn = resolve));
+    let tellWritten: () => void = () => undefined;
+    const isWritten = new Promise<void>((resolve) => (tellWritten = resolve));
+    jest
+      .spyOn(fs.fs.promises, 'writeFile')
+      .mockImplementation(async (...args: unknown[]) => {
+        await Reflect.apply(writeFile, fs.fs.promises, args);
+        if (args[0] !== `${disk}journey/RC5.yaml`) return;
+        tellWritten();
+        await isPasted;
+      });
+
+    await act(async () => {
+      const creating = project.handleCreateCourse({
+        courseName: 'journey',
+        courseId: 'https://example.com/journey',
+        courseDescription: '',
+        firstAuName: 'Intro',
+      });
+      await isWritten;
+      await project.handleCopyFile('voyage', 'copies');
+      expect(courseList()).toEqual(['copies/voyage', 'journey', 'voyage']);
+      goOn();
+      await creating;
+    });
+
+    expect(courseList()).toEqual(['copies/voyage', 'journey', 'voyage']);
+    expect(editor().courseSource?.basePath).toBe('journey');
+  });
+
+  it('stays in the list when a course is opened during the paste', async () => {
+    const { getFolderStructure } = fs;
+    let goOn: () => void = () => undefined;
+    const isPasted = new Promise<void>((resolve) => (goOn = resolve));
+    jest
+      .spyOn(fs, 'getFolderStructure')
+      .mockImplementationOnce(async (...args) => {
+        const folders = await Reflect.apply(getFolderStructure, fs, args);
+        await isPasted;
+        return folders;
+      });
+
+    await act(async () => {
+      const opening = project.handleLoadCourse('voyage');
+      await project.handleCopyFile('voyage', 'copies');
+      goOn();
+      await opening;
+    });
+
+    expect(courseList()).toEqual(['copies/voyage', 'voyage']);
   });
 });
 

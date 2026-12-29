@@ -23,6 +23,10 @@ const lessons = `blocks:
 /** The file of a course, with these lines in place of its course id. */
 const courseFile = (idLines = `courseId: ${oldId}\n`) =>
   `courseTitle: Field\n${idLines}${lessons}`;
+/** The same text, with the paths of the lessons and slides in another folder. */
+const inFolder = (text: string, folder: string) =>
+  text.replaceAll(': field/', `: ${folder}/`);
+const nothingKept = { ids: [], paths: [] };
 
 const image = Uint8Array.of(0x89, 0x50, 0xff, 0x00, 0xfe);
 const text = Uint8Array.from(Buffer.from('# Lesson é\n'));
@@ -281,7 +285,9 @@ describe.each(['browser', 'desktop'] as const)('copyToDir (%s)', (app) => {
       await put('field/RC5.yaml', courseFile());
       await put('field/map/start.md', '# Start');
 
-      expect(await instance.copyToDir(r, 'field', 'copies')).toEqual([]);
+      expect(await instance.copyToDir(r, 'field', 'copies')).toEqual(
+        nothingKept,
+      );
 
       expect(await idOf('copies/field/RC5.yaml')).toMatch(
         new RegExp(`^${oldId}/${uuid}$`),
@@ -340,7 +346,7 @@ describe.each(['browser', 'desktop'] as const)('copyToDir (%s)', (app) => {
       await put('field/RC5.yaml', courseFile());
 
       expect(await instance.copyToDir(r, 'field/RC5.yaml', 'other')).toEqual(
-        [],
+        nothingKept,
       );
 
       expect(await textOf('other/RC5.yaml')).toBe(courseFile());
@@ -351,15 +357,18 @@ describe.each(['browser', 'desktop'] as const)('copyToDir (%s)', (app) => {
       const after =
         ' # mine\r\n\r\nownField: [ 1,2 ]\r\nkeptId: old\r\n' +
         lessons.trimEnd().replace(/\n/g, '\r\n');
+      const newAfter = inFolder(after, 'copies/field');
       await put('field/RC5.yaml', `${before}courseId: ${oldId}${after}`);
 
       await instance.copyToDir(r, 'field', 'copies');
 
       const copy = await textOf('copies/field/RC5.yaml');
       expect(copy.startsWith(`${before}courseId: ${oldId}/`)).toBe(true);
-      expect(copy.endsWith(after)).toBe(true);
+      expect(copy.endsWith(newAfter)).toBe(true);
       expect(copy).toHaveLength(
-        before.length + `courseId: ${oldId}/${oldUuid}`.length + after.length,
+        before.length +
+          `courseId: ${oldId}/${oldUuid}`.length +
+          newAfter.length,
       );
     });
 
@@ -411,9 +420,13 @@ describe.each(['browser', 'desktop'] as const)('copyToDir (%s)', (app) => {
     ])('gets a new id when it is written as %s', async (_name, lines, id) => {
       await put('field/RC5.yaml', courseFile(lines));
 
-      expect(await instance.copyToDir(r, 'field', 'copies')).toEqual([]);
+      expect(await instance.copyToDir(r, 'field', 'copies')).toEqual(
+        nothingKept,
+      );
 
-      const before = parseCourseDataYamlForEditor(courseFile(lines));
+      const before = parseCourseDataYamlForEditor(
+        inFolder(courseFile(lines), 'copies/field'),
+      );
       const copy = await textOf('copies/field/RC5.yaml');
       const after = parseCourseDataYamlForEditor(copy);
       expect(after.courseId.startsWith(`${id}/`)).toBe(true);
@@ -421,7 +434,7 @@ describe.each(['browser', 'desktop'] as const)('copyToDir (%s)', (app) => {
         new RegExp(`^${uuid}$`),
       );
       expect(after).toEqual({ ...before, courseId: after.courseId });
-      expect(copy.endsWith(lessons)).toBe(true);
+      expect(copy.endsWith(inFolder(lessons, 'copies/field'))).toBe(true);
     });
 
     it.each(["'", '"', ''])(
@@ -459,12 +472,14 @@ describe.each(['browser', 'desktop'] as const)('copyToDir (%s)', (app) => {
           `${lines(mark)}  ${oldId}${end}${end}${rest}`,
         );
 
-        expect(await instance.copyToDir(r, 'field', 'copies')).toEqual([]);
+        expect(await instance.copyToDir(r, 'field', 'copies')).toEqual(
+          nothingKept,
+        );
 
         const id = await idOf('copies/field/RC5.yaml');
         expect(id).toMatch(new RegExp(`^${oldId}/${uuid}$`));
         expect(await textOf('copies/field/RC5.yaml')).toBe(
-          `${lines(`"${id}"`)}${end}${rest}`,
+          inFolder(`${lines(`"${id}"`)}${end}${rest}`, 'copies/field'),
         );
       },
     );
@@ -477,7 +492,9 @@ describe.each(['browser', 'desktop'] as const)('copyToDir (%s)', (app) => {
 
       const copy = JSON.parse(await textOf('copies/field/RC5.yaml'));
       expect(copy.courseId).toMatch(new RegExp(`^${oldId}/${uuid}$`));
-      expect({ ...copy, courseId: oldId }).toEqual(course);
+      expect({ ...copy, courseId: oldId }).toEqual(
+        parseCourseDataYamlForEditor(inFolder(courseFile(), 'copies/field')),
+      );
     });
 
     it.each([
@@ -488,13 +505,20 @@ describe.each(['browser', 'desktop'] as const)('copyToDir (%s)', (app) => {
         'repeats a field without a value',
         'ownField: &empty null\ncourseId: *empty\n',
       ],
-    ])('is copied as it is when its id %s', async (_name, lines) => {
-      await put('field/RC5.yaml', courseFile(lines));
+    ])(
+      'has only new paths in its copy when its id %s',
+      async (_name, lines) => {
+        await put('field/RC5.yaml', courseFile(lines));
 
-      expect(await instance.copyToDir(r, 'field', 'copies')).toEqual([]);
+        expect(await instance.copyToDir(r, 'field', 'copies')).toEqual(
+          nothingKept,
+        );
 
-      expect(await textOf('copies/field/RC5.yaml')).toBe(courseFile(lines));
-    });
+        expect(await textOf('copies/field/RC5.yaml')).toBe(
+          inFolder(courseFile(lines), 'copies/field'),
+        );
+      },
+    );
 
     it.each<[string, string | Uint8Array]>([
       ['is not YAML', `${courseFile()}blocks: [`],
@@ -514,25 +538,479 @@ describe.each(['browser', 'desktop'] as const)('copyToDir (%s)', (app) => {
           Buffer.from(courseFile('courseId: caf\xe9\n'), 'latin1'),
         ),
       ],
-      [
-        'repeats its id in a field that the app does not know',
-        courseFile(`courseId: &a ${oldId}\nownField: *a\n`),
-      ],
-      [
-        'repeats a text as the name of the id',
-        courseFile(`ownField: &name courseId\n*name : ${oldId}\n`),
-      ],
     ])('is copied as it is and named when it %s', async (_name, content) => {
       const bytes = Uint8Array.from(Buffer.from(content));
       await write('all/bad/RC5.yaml', bytes);
       await put('all/good/RC5.yaml', courseFile());
 
-      expect(await instance.copyToDir(r, 'all', 'copies')).toEqual([
-        'copies/all/bad/RC5.yaml',
-      ]);
+      expect(await instance.copyToDir(r, 'all', 'copies')).toEqual({
+        ids: ['copies/all/bad/RC5.yaml'],
+        paths: ['copies/all/bad/RC5.yaml'],
+      });
 
       expect(await read('copies/all/bad/RC5.yaml')).toEqual(Array.from(bytes));
       expect(await idOf('copies/all/good/RC5.yaml')).not.toBe(oldId);
+    });
+
+    it.each([
+      [
+        'its id is repeated in a field that the app does not know',
+        `courseId: &a ${oldId}\nownField: *a\n`,
+      ],
+      [
+        'the name of its id is a repeated text',
+        `ownField: &name courseId\n*name : ${oldId}\n`,
+      ],
+    ])(
+      'is named for its id only, with new paths, when %s',
+      async (_name, lines) => {
+        await put('field/RC5.yaml', courseFile(lines));
+
+        expect(await instance.copyToDir(r, 'field', 'copies')).toEqual({
+          ids: ['copies/field/RC5.yaml'],
+          paths: [],
+        });
+
+        expect(await textOf('copies/field/RC5.yaml')).toBe(
+          inFolder(courseFile(lines), 'copies/field'),
+        );
+      },
+    );
+
+    describe('has paths that', () => {
+      /** Gives the paths of the lessons and slides, as the app reads them. */
+      const pathsOf = async (file: string) =>
+        parseCourseDataYamlForEditor(await textOf(file)).blocks.flatMap(
+          ({ aus }) =>
+            aus.flatMap(({ dirPath, slides }) => [
+              dirPath,
+              ...slides.map(({ filepath }) => filepath),
+            ]),
+        );
+
+      /** The file of a course with these lessons, each with its slides. */
+      const courseWith = (...aus: [string, ...string[]][]) =>
+        `courseTitle: Field\ncourseId: ${oldId}\nblocks:\n  - blockName: North\n    aus:\n` +
+        aus
+          .map(
+            ([dirPath, ...slides]) =>
+              `      - auName: Map\n        dirPath: ${dirPath}\n        slides:\n` +
+              slides
+                .map(
+                  (path) =>
+                    `          - slideTitle: Start\n            filepath: ${path}\n`,
+                )
+                .join(''),
+          )
+          .join('');
+
+      it('name the folder of each copied course, at every level', async () => {
+        const courses = ['one', 'one/inner', 'deep/down/two'];
+        for (const course of courses)
+          await put(
+            `all/${course}/RC5.yaml`,
+            inFolder(courseFile(), `all/${course}`),
+          );
+
+        expect(await instance.copyToDir(r, 'all', 'copies')).toEqual(
+          nothingKept,
+        );
+
+        for (const course of courses) {
+          const file = `${course}/RC5.yaml`;
+          const id = await idOf(`copies/all/${file}`);
+          expect(await textOf(`copies/all/${file}`)).toBe(
+            inFolder(courseFile(`courseId: ${id}\n`), `copies/all/${course}`),
+          );
+          expect(await textOf(`all/${file}`)).toBe(
+            inFolder(courseFile(), `all/${course}`),
+          );
+        }
+      });
+
+      it.each([
+        ['field', 'field'],
+        ['field', 'field/map'],
+        ['field', 'first/second'],
+        ['deep/field', ''],
+      ])('name the new folder when %j is copied into %j', async (src, dest) => {
+        await put(`${src}/RC5.yaml`, inFolder(courseFile(), src));
+
+        await instance.copyToDir(r, src, dest);
+
+        const copy = [dest, 'field'].filter(Boolean).join('/');
+        expect(await pathsOf(`${copy}/RC5.yaml`)).toEqual([
+          `${copy}/map`,
+          `${copy}/map/start.md`,
+        ]);
+        expect(await textOf(`${src}/RC5.yaml`)).toBe(
+          inFolder(courseFile(), src),
+        );
+      });
+
+      it('name the second folder in a copy of a copy', async () => {
+        await put('field/RC5.yaml', courseFile());
+
+        await instance.copyToDir(r, 'field', 'first');
+        await instance.copyToDir(r, 'first/field', 'second');
+
+        expect(await pathsOf('second/field/RC5.yaml')).toEqual([
+          'second/field/map',
+          'second/field/map/start.md',
+        ]);
+      });
+
+      it('are the only change beside the id', async () => {
+        const course = (id: string, folder: string) =>
+          [
+            '\uFEFF# About field/map',
+            `courseTitle: "field/map"`,
+            `courseId: ${id}`,
+            'ownField: field/map',
+            'blocks:',
+            `- blockName:   'field/map' # field/map`,
+            '  aus:',
+            '  - slides:',
+            '    - slideTitle: field/map/start.md',
+            `      filepath:   '${folder}/map/start.md'   # field/map/start.md`,
+            '      type: field/map',
+            '    - {slideTitle: End, filepath: "' + folder + '/map/end.md"}',
+            '    keptId: old/field/map',
+            '    auName: field/map',
+            `    dirPath: ${folder}/map`,
+            '',
+            '# The end',
+          ].join('\r\n');
+        await put('field/RC5.yaml', course(oldId, 'field'));
+
+        expect(await instance.copyToDir(r, 'field', 'copies')).toEqual(
+          nothingKept,
+        );
+
+        const id = await idOf('copies/field/RC5.yaml');
+        expect(await textOf('copies/field/RC5.yaml')).toBe(
+          course(id, 'copies/field'),
+        );
+      });
+
+      it.each([
+        ['in single quotes', "'field/map/start.md'"],
+        ['in double quotes', '"field/map/start\\u002emd"'],
+        ['as a folded block', '>-\n              field/map/start.md'],
+        ['as a block', '|- # note\n              field/map/start.md'],
+        ['with a type', '!!str field/map/start.md'],
+        ['with a leading dot', './field/map/start.md'],
+        ['with a leading slash', '/field/map/start.md'],
+        ['with a longer way', 'field/map/../map//start.md'],
+      ])('are new when one is written %s', async (_name, path) => {
+        await put(
+          'field/RC5.yaml',
+          courseWith(['field/map', path, 'field/map/end.md']),
+        );
+
+        expect(await instance.copyToDir(r, 'field', 'copies')).toEqual(
+          nothingKept,
+        );
+
+        expect(await pathsOf('copies/field/RC5.yaml')).toEqual([
+          'copies/field/map',
+          'copies/field/map/start.md',
+          'copies/field/map/end.md',
+        ]);
+      });
+
+      it('are new when one repeats an earlier one', async () => {
+        await put(
+          'field/RC5.yaml',
+          courseWith(
+            ['&a field/map', '&b field/map/start.md'],
+            ['*a', 'field/map/end.md', '*b'],
+          ),
+        );
+
+        expect(await instance.copyToDir(r, 'field', 'copies')).toEqual(
+          nothingKept,
+        );
+
+        expect(await pathsOf('copies/field/RC5.yaml')).toEqual([
+          'copies/field/map',
+          'copies/field/map/start.md',
+          'copies/field/map',
+          'copies/field/map/end.md',
+          'copies/field/map/start.md',
+        ]);
+      });
+
+      it.each([
+        'new place',
+        'number #1',
+        'one, two',
+        "it's",
+        '[draft]',
+        '- first',
+        '1_000',
+        'true',
+        'é',
+      ])('can be read when the new folder is called %j', async (dest) => {
+        const json = parseCourseDataYamlForEditor(
+          inFolder(courseFile(), 'json/field'),
+        );
+        await put('field/RC5.yaml', courseFile());
+        await put('json/field/RC5.yaml', JSON.stringify(json));
+        await put(
+          'flow/field/RC5.yaml',
+          courseFile().replace(
+            /- auName: Map[^]*$/,
+            '- {auName: Map, dirPath: flow/field/map, slides: [{slideTitle: Start, filepath: flow/field/map/start.md}]}\n',
+          ),
+        );
+
+        for (const [src, to] of [
+          ['field', dest],
+          ['json/field', `json/${dest}`],
+          ['flow/field', `flow/${dest}`],
+        ]) {
+          expect(await instance.copyToDir(r, src, to)).toEqual(nothingKept);
+          expect(await pathsOf(`${to}/field/RC5.yaml`)).toEqual([
+            `${to}/field/map`,
+            `${to}/field/map/start.md`,
+          ]);
+        }
+      });
+
+      it.each(['1_000', '0x1F', 'null', 'true', '~'])(
+        'can be read when the course folder is called %j and holds a lesson',
+        async (name) => {
+          const folder = `deep/${name}`;
+          await put(
+            `${folder}/RC5.yaml`,
+            courseWith([folder, `${folder}/start.md`]),
+          );
+
+          expect(await instance.copyToDir(r, folder, '')).toEqual(nothingKept);
+
+          expect(await pathsOf(`${name}/RC5.yaml`)).toEqual([
+            name,
+            `${name}/start.md`,
+          ]);
+        },
+      );
+
+      it('stay when they are of a folder whose name only starts the same', async () => {
+        await put(
+          'field/RC5.yaml',
+          courseWith(['field-2/map', 'field-2/map/start.md']),
+        );
+
+        expect(await instance.copyToDir(r, 'field', 'copies')).toEqual(
+          nothingKept,
+        );
+
+        expect(await pathsOf('copies/field/RC5.yaml')).toEqual([
+          'field-2/map',
+          'field-2/map/start.md',
+        ]);
+      });
+
+      it('name the copy also for a slide without a file', async () => {
+        await put('field/RC5.yaml', courseFile());
+
+        await instance.copyToDir(r, 'field', 'copies');
+
+        expect(exists('copies/field/map/start.md')).toBe(false);
+        expect(await pathsOf('copies/field/RC5.yaml')).toEqual([
+          'copies/field/map',
+          'copies/field/map/start.md',
+        ]);
+      });
+
+      it('name the copy when they were of an earlier folder and the files are there', async () => {
+        await put(
+          'field/RC5.yaml',
+          courseWith(['older/deep/map', 'older/deep/map/start.md']),
+        );
+        await put('field/map/start.md', '# Start');
+
+        await instance.copyToDir(r, 'field', 'copies');
+
+        expect(await pathsOf('copies/field/RC5.yaml')).toEqual([
+          'copies/field/map',
+          'copies/field/map/start.md',
+        ]);
+      });
+
+      it('stay when they were of an earlier folder and the copy has no such file', async () => {
+        await put(
+          'field/RC5.yaml',
+          courseWith([
+            'field/map',
+            'older/map/start.md',
+            'older/map/sub',
+            'field/map/end.md',
+          ]),
+        );
+        await put('field/map/sub/notes.md', 'A folder is not a slide');
+        await put('older/map/start.md', '# Start');
+
+        expect(await instance.copyToDir(r, 'field', 'copies')).toEqual(
+          nothingKept,
+        );
+
+        expect(await pathsOf('copies/field/RC5.yaml')).toEqual([
+          'copies/field/map',
+          'older/map/start.md',
+          'older/map/sub',
+          'copies/field/map/end.md',
+        ]);
+      });
+
+      it('stay when two of an earlier folder would become the same', async () => {
+        await put(
+          'field/RC5.yaml',
+          courseWith(
+            ['field/map', 'field/map/start.md', 'older/map/start.md'],
+            ['older/one/trail', 'older/one/trail/a.md', 'older/two/trail/a.md'],
+            ['older/two/trail', 'older/trail/b.md'],
+          ),
+        );
+        for (const file of ['map/start.md', 'trail/a.md', 'trail/b.md'])
+          await put(`field/${file}`, '# Text');
+
+        await instance.copyToDir(r, 'field', 'copies');
+
+        expect(await pathsOf('copies/field/RC5.yaml')).toEqual([
+          'copies/field/map',
+          'copies/field/map/start.md',
+          'older/map/start.md',
+          'older/one/trail',
+          'older/one/trail/a.md',
+          'older/two/trail/a.md',
+          'older/two/trail',
+          'copies/field/trail/b.md',
+        ]);
+      });
+
+      it.each<[string, [string, ...string[]], string[]]>([
+        [
+          'two folders of the course can be the lesson',
+          ['older/deep/map', 'older/deep/map/start.md'],
+          ['deep/map/start.md', 'map/start.md'],
+        ],
+        [
+          'the lesson can be in a folder with another name',
+          ['older/deep/map', 'older/deep/map/start.md'],
+          ['other/map/start.md', 'map/start.md'],
+        ],
+        [
+          'only one of two possible lessons has the slide',
+          ['older/deep/map', 'older/deep/map/start.md'],
+          ['deep/map/notes.md', 'map/start.md'],
+        ],
+        [
+          'the slide can be in its old folder',
+          ['field/map', 'older/deep/start.md'],
+          ['deep/start.md', 'map/start.md'],
+        ],
+        [
+          'the slide can be beside the course file',
+          ['field/map', 'older/start.md'],
+          ['start.md', 'map/start.md'],
+        ],
+        [
+          'the lesson of the slide is in another folder',
+          ['field/deep/map', 'older/map/start.md'],
+          ['deep/map/notes.md', 'map/start.md'],
+        ],
+        [
+          'the only folder with that name is another course',
+          ['older/map', 'older/map/start.md'],
+          ['map/RC5.yaml', 'map/start.md'],
+        ],
+        [
+          'the only folder with that name is in another course',
+          ['older/deep', 'older/deep/start.md'],
+          ['map/RC5.yaml', 'map/deep/start.md'],
+        ],
+      ])('stay when %s', async (_name, paths, copied) => {
+        await put('field/RC5.yaml', courseWith(paths));
+        for (const file of copied)
+          await put(
+            `field/${file}`,
+            file === 'map/RC5.yaml'
+              ? inFolder(courseFile(), 'field/map')
+              : '# Text',
+          );
+
+        expect(await instance.copyToDir(r, 'field', 'copies')).toEqual(
+          nothingKept,
+        );
+
+        expect(await pathsOf('copies/field/RC5.yaml')).toEqual(
+          paths.map((path) => path.replace(/^field/, 'copies/field')),
+        );
+      });
+
+      it('name the copy when a folder above it has a course too', async () => {
+        await put('all/RC5.yaml', courseWith(['all/map', 'all/map/start.md']));
+        await put(
+          'all/field/RC5.yaml',
+          courseWith(['older/trail', 'older/trail/start.md']),
+        );
+        await put('all/field/trail/start.md', '# Start');
+
+        await instance.copyToDir(r, 'all', 'copies');
+
+        expect(await pathsOf('copies/all/field/RC5.yaml')).toEqual([
+          'copies/all/field/trail',
+          'copies/all/field/trail/start.md',
+        ]);
+      });
+
+      it('never leave the copy', async () => {
+        const paths = ['older/..', 'older/../../..', '..'];
+        await put('all/field/RC5.yaml', courseWith(['older/..', ...paths]));
+
+        await instance.copyToDir(r, 'all', 'copies');
+
+        expect(await pathsOf('copies/all/field/RC5.yaml')).toEqual([
+          'older/..',
+          ...paths,
+        ]);
+      });
+
+      it('stay and are named when another field repeats one', async () => {
+        const course = (id: string) =>
+          courseWith(['&a field/map', 'field/map/start.md']).replaceAll(
+            oldId,
+            id,
+          ) + 'ownField: *a\n';
+        await put('field/RC5.yaml', course(oldId));
+
+        expect(await instance.copyToDir(r, 'field', 'copies')).toEqual({
+          ids: [],
+          paths: ['copies/field/RC5.yaml'],
+        });
+
+        const id = await idOf('copies/field/RC5.yaml');
+        expect(id).not.toBe(oldId);
+        expect(await textOf('copies/field/RC5.yaml')).toBe(course(id));
+      });
+
+      it('stay and are named when another field repeats a lesson', async () => {
+        const course = (id: string) =>
+          `ownField: &a\n  auName: Map\n  dirPath: field/map\n  slides: []\n` +
+          `courseTitle: Field\ncourseId: ${id}\nblocks:\n  - blockName: North\n    aus: [*a]\n`;
+        await put('field/RC5.yaml', course(oldId));
+
+        expect(await instance.copyToDir(r, 'field', 'copies')).toEqual({
+          ids: [],
+          paths: ['copies/field/RC5.yaml'],
+        });
+
+        const id = await idOf('copies/field/RC5.yaml');
+        expect(id).toMatch(new RegExp(`^${oldId}/${uuid}$`));
+        expect(await textOf('copies/field/RC5.yaml')).toBe(course(id));
+      });
     });
 
     it('has a file that can be changed when the original is read only', async () => {
@@ -654,7 +1132,7 @@ describe.each(['browser', 'desktop'] as const)('copyToDir (%s)', (app) => {
       expect(await textOf('copies/field/RC5.yaml')).toBe('theirs');
     });
 
-    it('has its new id already when a later file stops the copy', async () => {
+    it('has its new id and paths already when a later file stops the copy', async () => {
       await put('field/RC5.yaml', courseFile());
       await put('field/map/RC5.yaml', courseFile());
       refuse('write', 'copies/field/map/RC5.yaml');
@@ -664,8 +1142,10 @@ describe.each(['browser', 'desktop'] as const)('copyToDir (%s)', (app) => {
         'a part of the copy is left in "copies/field"',
       );
 
-      expect(await idOf('copies/field/RC5.yaml')).toMatch(
-        new RegExp(`^${oldId}/${uuid}$`),
+      const id = await idOf('copies/field/RC5.yaml');
+      expect(id).toMatch(new RegExp(`^${oldId}/${uuid}$`));
+      expect(await textOf('copies/field/RC5.yaml')).toBe(
+        inFolder(courseFile(`courseId: ${id}\n`), 'copies/field'),
       );
       expect(exists('copies/field/map/RC5.yaml')).toBe(false);
     });

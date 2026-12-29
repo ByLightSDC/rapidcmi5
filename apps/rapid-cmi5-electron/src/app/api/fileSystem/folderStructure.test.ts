@@ -69,6 +69,30 @@ test.each([
   },
 );
 
+test('the names of files are not given in part when all of them are needed', async () => {
+  const readNames = () =>
+    handler.getFolderStructure(course, 'course', false, false, true);
+  const names = await readCourse(false);
+  expect(await readNames()).toEqual(names);
+
+  failReadsOf(lesson, 'readdir', 'EIO');
+
+  await expect(readNames()).rejects.toThrow('The disk failed.');
+});
+
+test('all names of files can be given when a folder is removed meanwhile', async () => {
+  failReadsOf(lesson, 'readdir', 'ENOENT');
+
+  const nodes = await handler.getFolderStructure(
+    course,
+    'course',
+    false,
+    false,
+    true,
+  );
+  expect(nodes.map(({ name }) => name)).toEqual(['lesson', 'RC5.yaml']);
+});
+
 test('the names of files are given also when a folder cannot be read', async () => {
   failReadsOf(lesson, 'readdir', 'EIO');
 

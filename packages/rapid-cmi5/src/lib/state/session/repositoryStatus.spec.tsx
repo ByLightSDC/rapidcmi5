@@ -214,6 +214,80 @@ describe('pasting a folder with a course', () => {
     expect(mockToast).not.toHaveBeenCalled();
   });
 
+  it('names only the course file whose slides name the original', async () => {
+    const lesson = '{ auName: Intro, dirPath: field/intro, slides: [] }';
+    await run(() =>
+      fs.createFile(
+        repo,
+        'field/RC5.yaml',
+        `ownField: &a ${lesson}\ncourseTitle: Field\ncourseId: field\nblocks:\n  - blockName: North\n    aus: [*a]\n`,
+      ),
+    );
+
+    await paste('field', 'media');
+
+    expect(mockToast).toHaveBeenCalledTimes(1);
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'warning',
+        message:
+          'The folder was pasted. The slides in "media/field/RC5.yaml" still name the folder of the original, so rename the course before you edit it.',
+      }),
+    );
+  });
+
+  it.each([
+    ['the project', 'readdir', ''],
+    ['a folder with another course', 'readdir', 'field'],
+    ['what a folder is', 'stat', 'field'],
+  ] as const)(
+    'keeps the copy and the list, and reports it, when %s cannot be read for the list',
+    async (_part, method, path) => {
+      const courses = () =>
+        store
+          .getState()
+          .repoManager.fileState.availableCourses.map(
+            ({ basePath }) => basePath,
+          )
+          .sort();
+      await run(() => fs.createFile(repo, 'field/RC5.yaml', 'blocks: []'));
+      await paste('field', 'media');
+      expect(courses()).toEqual(['course', 'field', 'media/field']);
+      mockToast.mockClear();
+      const read = fs.fs.promises[method];
+      const failed = jest.fn();
+      jest
+        .spyOn(fs.fs.promises, method)
+        .mockImplementation(async (...args: unknown[]) => {
+          // The courses are listed once the tree shows the copy.
+          if (
+            String(args[0]).replace(/\/$/, '') ===
+              `${disk}${path}`.replace(/\/$/, '') &&
+            treePaths().includes('media/course/RC5.yaml')
+          ) {
+            failed();
+            throw Object.assign(new Error('The disk failed.'), { code: 'EIO' });
+          }
+          return Reflect.apply(read, fs.fs.promises, args);
+        });
+
+      await paste('course', 'media');
+
+      expect(failed).toHaveBeenCalled();
+      expect(courses()).toEqual(['course', 'field', 'media/field']);
+      expect(volume.existsSync(`${disk}media/course/RC5.yaml`)).toBe(true);
+      expect(treePaths()).toContain('media/course/RC5.yaml');
+      expect(mockToast).toHaveBeenCalledTimes(1);
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'error',
+          message:
+            'Pasting "course" into "media" did not finish. Check the files in the project.',
+        }),
+      );
+    },
+  );
+
   it('names the course file that keeps the id of the original', async () => {
     await run(() => fs.createFile(repo, 'broken/RC5.yaml', 'blocks: ['));
 
@@ -228,7 +302,7 @@ describe('pasting a folder with a course', () => {
       expect.objectContaining({
         severity: 'warning',
         message:
-          'The folder was pasted. The app could not safely change the course id in "media/broken/RC5.yaml". This course keeps the id of the original, so an LMS takes both for the same course. Check the file and give it another courseId.',
+          'The folder was pasted. The app could not safely change the course id in "media/broken/RC5.yaml". This course keeps the id of the original, so an LMS takes both for the same course. Check the file and give it another courseId. The slides in "media/broken/RC5.yaml" still name the folder of the original, so rename the course before you edit it.',
       }),
     );
   });
@@ -326,7 +400,10 @@ describe('pasting a folder with a course', () => {
           .mockRejectedValue(new Error('Disk busy'));
         const shared = await pasteHalfway();
 
-        expect(volume.readFileSync(disk + copy, 'utf8')).toBe(shared);
+        // The folder of the lesson is in the copy, and its slide is not.
+        expect(volume.readFileSync(disk + copy, 'utf8')).toBe(
+          shared.replace('dirPath: course/', 'dirPath: media/shared/'),
+        );
         expect(treePaths()).toContain(copy);
         expect(mockToast).toHaveBeenCalledTimes(1);
         expect(mockToast).toHaveBeenCalledWith(
@@ -350,7 +427,7 @@ describe('pasting a folder with a course', () => {
       expect.objectContaining({
         severity: 'warning',
         message:
-          'The folder was pasted. The app could not safely change the course id in "media/all/a/RC5.yaml" and "media/all/b/RC5.yaml". These courses keep the ids of the originals, so an LMS takes each for the same course as its original. Check the files and give each course another courseId.',
+          'The folder was pasted. The app could not safely change the course id in "media/all/a/RC5.yaml" and "media/all/b/RC5.yaml". These courses keep the ids of the originals, so an LMS takes each for the same course as its original. Check the files and give each course another courseId. The slides in "media/all/a/RC5.yaml" and "media/all/b/RC5.yaml" still name the folders of the originals, so rename these courses before you edit them.',
       }),
     );
   });

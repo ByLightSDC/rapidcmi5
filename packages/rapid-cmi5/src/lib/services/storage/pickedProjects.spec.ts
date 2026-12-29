@@ -98,25 +98,48 @@ afterEach(async () => {
 });
 
 describe('a course in a picked folder', () => {
-  const courseText = (courseTitle: string) =>
+  const courseText = (courseTitle: string, coursePath = 'field') =>
     YAML.stringify({
       ...defaultCourseData,
       courseTitle,
       courseId: 'https://example.com/field',
+      blocks: [
+        {
+          blockName: 'North',
+          aus: [
+            {
+              auName: 'Map',
+              dirPath: `${coursePath}/map`,
+              slides: [
+                { slideTitle: 'Start', filepath: `${coursePath}/map/start.md` },
+              ],
+            },
+          ],
+        },
+      ],
     });
+  const pathsIn = (folder: TestFolder, path: string) =>
+    (YAML.parse(folder.text(path)) as CourseData).blocks[0].aus.map(
+      ({ dirPath, slides }) => [dirPath, slides[0].filepath],
+    );
   const idIn = (folder: TestFolder, path: string) =>
     (YAML.parse(folder.text(path)) as CourseData).courseId;
   const newId = /^https:\/\/example\.com\/field\/[0-9a-f-]{36}$/;
 
-  it('gets a new id in the copy of its folder, and the original keeps its own', async () => {
+  it('gets a new id and its own paths in the copy of its folder, and the original stays as it is', async () => {
     const { folder, r } = await project();
-    folder.put('all/field/RC5.yaml', courseText('Field'));
-    folder.put('all/field/inner/RC5.yaml', courseText('Inner'));
+    const original = courseText('Field', 'all/field');
+    folder.put('all/field/RC5.yaml', original);
+    folder.put(
+      'all/field/inner/RC5.yaml',
+      courseText('Inner', 'all/field/inner'),
+    );
     folder.put('all/broken/RC5.yaml', 'blocks: [');
 
-    expect(await instance.copyToDir(r, 'all', 'copies')).toEqual([
-      'copies/all/broken/RC5.yaml',
-    ]);
+    expect(await instance.copyToDir(r, 'all', 'copies')).toEqual({
+      ids: ['copies/all/broken/RC5.yaml'],
+      paths: ['copies/all/broken/RC5.yaml'],
+    });
 
     const ids = ['', 'inner/'].map((inner) =>
       idIn(folder, `copies/all/field/${inner}RC5.yaml`),
@@ -127,16 +150,21 @@ describe('a course in a picked folder', () => {
     ]);
     expect(ids[0]).not.toBe(ids[1]);
     expect(folder.text('copies/all/broken/RC5.yaml')).toBe('blocks: [');
-    expect(folder.text('all/field/RC5.yaml')).toBe(courseText('Field'));
+    expect(folder.text('all/field/RC5.yaml')).toBe(original);
+    for (const course of ['copies/all/field', 'copies/all/field/inner'])
+      expect(pathsIn(folder, `${course}/RC5.yaml`)).toEqual([
+        [`${course}/map`, `${course}/map/start.md`],
+      ]);
   });
 
-  it('is never in the copy with its old id when the copy stops', async () => {
+  it('is never in the copy with its old id or paths when the copy stops', async () => {
     const { folder, r } = await project();
     folder.put('field/RC5.yaml', courseText('Field'));
     folder.put('field/start.md', 'text');
-    const seen: string[] = [];
+    const seen: unknown[] = [];
     folder.afterClose = (path) => {
-      if (path.endsWith('RC5.yaml')) seen.push(idIn(folder, path));
+      if (path.endsWith('RC5.yaml'))
+        seen.push(idIn(folder, path), pathsIn(folder, path));
     };
     folder.before = (call, path) => {
       if (call === 'write' && path.startsWith('copies/field/start.md'))
@@ -145,7 +173,10 @@ describe('a course in a picked folder', () => {
 
     await expect(instance.copyToDir(r, 'field', 'copies')).rejects.toThrow();
 
-    expect(seen).toEqual([expect.stringMatching(newId)]);
+    expect(seen).toEqual([
+      expect.stringMatching(newId),
+      [['copies/field/map', 'copies/field/map/start.md']],
+    ]);
     expect(folder.files()).not.toContain('copies/field/RC5.yaml');
   });
 
