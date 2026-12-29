@@ -216,6 +216,15 @@ async function openAnimation(page: Page) {
 const closeAnimations = (page: Page) =>
   button(page, 'Close Animation Library').click();
 
+/** Animates the first line of a slide that has no animation. */
+async function addAnimation(page: Page) {
+  await line(page, 'Intro').click({ clickCount: 3 });
+  await button(page, 'Animation Library').click();
+  await button(page, 'Add Animation').click();
+  await expect(page.getByText('1. Animation', { exact: true })).toBeVisible();
+  await closeAnimations(page);
+}
+
 interface Edit {
   name: string;
   edit: (page: Page) => Promise<void>;
@@ -278,15 +287,7 @@ const edits: { slide: string; text: string; list: Edit[] }[] = [
       },
       {
         name: 'a new animation',
-        edit: async (page) => {
-          await line(page, 'Intro').click({ clickCount: 3 });
-          await button(page, 'Animation Library').click();
-          await button(page, 'Add Animation').click();
-          await expect(
-            page.getByText('1. Animation', { exact: true }),
-          ).toBeVisible();
-          await closeAnimations(page);
-        },
+        edit: addAnimation,
         saved: /^---\nanimations:\n[^]*directiveId: (anim_\w+)\n[^]*\{#\1\}/,
       },
     ],
@@ -433,13 +434,68 @@ test('the same animation removed on two slides in turn is saved on both', async 
   await openCourse(page, animated, animated);
   await test.step('on the first slide, then leaving it', () =>
     editAndLeave(page, removedAnimation, 2, animated, count));
-  // The editor does not take the removal on the second slide. The animation
-  // stays listed in the library after it is cleared, although the same clear
-  // worked on the slide before.
-  test.fail(true, 'The animation stays listed after the second removal.');
   await test.step('on the second slide, with it open', () =>
     editAndStay(page, removedAnimation, 3, animated, count));
+  await test.step('a later animation is the only one in the file', async () => {
+    await addAnimation(page);
+    await save(page);
+    const file = await readProjectFile(page, slidePath(3));
+    expect(file?.match(/directiveId: /g)).toHaveLength(1);
+    expect(file).not.toContain('anim_a');
+  });
   expect(await readProjectFile(page, slidePath(1))).toBe('Start');
+});
+
+test('an undone animation setting stays undone when another one changes', async ({
+  page,
+}) => {
+  await openCourse(page, animated);
+  await openSlide(page, 2, 'Intro');
+  await openAnimation(page);
+  const duration = page.getByLabel('Duration (s)');
+  await duration.fill('3');
+  await save(page);
+  expect(await readProjectFile(page, visited)).toContain('duration: 3\n');
+  await button(page, 'Undo').click();
+  await expect.soft(duration).toHaveValue('1');
+  await page.getByLabel('Delay (s)').fill('2');
+  await save(page);
+  const file = await readProjectFile(page, visited);
+  expect(file).toContain('duration: 1\n');
+  expect(file).toContain('delay: 2\n');
+
+  await duration.fill('4');
+  await button(page, 'Undo').click();
+  await expect(duration).toHaveValue('1');
+  await button(page, 'Redo').click();
+  await expect(duration).toHaveValue('4');
+  await save(page);
+  expect(await readProjectFile(page, visited)).toContain('duration: 4\n');
+});
+
+test('an animation deleted in source mode after a changed setting stays deleted', async ({
+  page,
+}) => {
+  await openCourse(page, animated);
+  await openSlide(page, 2, 'Intro');
+  await openAnimation(page);
+  await page.getByLabel('Duration (s)').fill('3');
+  await closeAnimations(page);
+  await button(page, 'Edit Markdown').click();
+  await page.locator('.cm-content').first().fill('Intro\n\nOutro\n');
+  await button(page, 'Edit Rich Text').click();
+  await expect(line(page, 'Intro')).toBeVisible();
+  await save(page);
+  expect(await readProjectFile(page, visited)).not.toContain('anim_a');
+
+  await button(page, 'Animation Library').click();
+  await expect.soft(page.getByText(/^No animations yet/)).toBeVisible();
+  await closeAnimations(page);
+  await addAnimation(page);
+  await save(page);
+  const file = await readProjectFile(page, visited);
+  expect(file?.match(/directiveId: /g)).toHaveLength(1);
+  expect(file).not.toContain('anim_a');
 });
 
 test('a picture that arrives after another slide is opened is saved there', async ({

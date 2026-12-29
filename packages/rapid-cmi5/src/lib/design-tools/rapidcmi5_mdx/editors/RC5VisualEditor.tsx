@@ -130,6 +130,9 @@ import { slideFocusPlugin } from '../plugins/slide-focus/slideFocusPlugin';
 import { blockTabPlugin } from '../plugins/slide-focus/blockTabPlugin';
 import { ScenarioContent } from '@rapid-cmi5/cmi5-build-common';
 
+const getFrontmatter = (markdown: string) =>
+  /^---\s*\n([\s\S]*?)\n---/.exec(markdown)?.[1] ?? '';
+
 /** Every edit of an author begins with one of these events. */
 const authorEvents = [
   'pointerdown',
@@ -292,6 +295,9 @@ function SlideEditor() {
           if (currentMarkdown !== updatedMarkdown) {
             debugLog('📝 Updating editor frontmatter with new animations');
             ref.current.setMarkdown(updatedMarkdown);
+            // The editor does not report this change, so the next one it reports,
+            // such as an undo, has to renew the list whatever it was before.
+            lastFrontmatterRef.current = null;
             editedTextRef.current = updatedMarkdown;
           }
         } catch (error) {
@@ -594,10 +600,9 @@ function SlideEditor() {
     hasWarnedOfEditRef.current = false;
     // Source edits must replace cached animations before the next save.
     try {
-      const frontmatterMatch = e.match(/^---\s*\n([\s\S]*?)\n---/);
-      const frontmatter = frontmatterMatch?.[1] ?? '';
+      const frontmatter = getFrontmatter(e);
 
-      if (frontmatter !== (lastFrontmatterRef.current ?? '')) {
+      if (frontmatter !== lastFrontmatterRef.current) {
         lastFrontmatterRef.current = frontmatter;
         const parsed = parseAnimationsFromFrontmatter(e);
         const existing =
@@ -852,6 +857,11 @@ function SlideEditor() {
             const animationsToUse = shouldKeepExisting
               ? existingAnimations
               : parsedAnimations;
+
+            // The next edit is compared with this slide, not with the one before.
+            if (isOtherSlide) {
+              lastFrontmatterRef.current = getFrontmatter(content);
+            }
 
             // Only update if animations actually changed to avoid unnecessary plugin rebuilds
             const animationsChanged = !areAnimationsEqual(
