@@ -463,6 +463,7 @@ export function WorkspaceFrame({
               onSettings={() => host.settings.open()}
               git={git}
               aiThinking={ai.thinking}
+              aiHasEdit={ai.hasSuggestedEdit}
               disabled={opening}
               pending={pending}
               registerControl={registerControl}

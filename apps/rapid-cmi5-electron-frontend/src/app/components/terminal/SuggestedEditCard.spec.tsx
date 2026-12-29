@@ -10,8 +10,6 @@ jest.mock('@rapid-cmi5/ui', () => ({
   ],
 }));
 
-const claim =
-  'The assistant suggests edits here. Nothing in this slide changes until you press Apply.';
 const edit = (changes: Partial<SuggestedEdit> = {}): SuggestedEdit => ({
   kind: 'slide',
   id: 'one',
@@ -32,10 +30,20 @@ const buttons = () =>
   screen.queryAllByRole('button').map((button) => button.textContent);
 const status = () => screen.getByRole('status');
 
-it('says before the first edit that nothing changes without the author', () => {
+it('says before the first edit what the assistant can do', () => {
   render(<SuggestedEditCard edit={null} />);
-  expect(status().textContent).toBe(claim);
+  expect(status().textContent).toBe(
+    'The assistant suggests edits here. Commands that you always allow in Codex can still change files.',
+  );
   expect(buttons()).toEqual([]);
+});
+
+it('says that only Apply uses the suggestion, until it was pressed', () => {
+  const promise = 'This suggestion changes nothing until you press Apply.';
+  const { rerender } = render(<SuggestedEditCard edit={edit()} />);
+  expect(screen.queryByText(promise)).not.toBeNull();
+  rerender(<SuggestedEditCard edit={edit({ state: 'applied' })} />);
+  expect(screen.queryByText(promise)).toBeNull();
 });
 
 it.each([

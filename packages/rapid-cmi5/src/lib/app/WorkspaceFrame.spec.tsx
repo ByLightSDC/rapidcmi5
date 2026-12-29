@@ -215,6 +215,17 @@ describe('the rail', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('names a suggested edit that waits, also while the assistant works', () => {
+    render(
+      <Subject
+        options={{ desktop: true, aiThinking: true, aiHasEdit: true }}
+      />,
+    );
+    expect(
+      screen.getByRole('button', { name: 'AI Tools, 1 suggested edit' }),
+    ).toHaveTextContent('1');
+  });
+
   it('keeps focus on AI Tools and the terminal, and lets both be open', async () => {
     render(<Subject />);
     const ai = screen.getByRole('button', { name: 'AI Tools' });

@@ -40,12 +40,14 @@ import {
 import { requestFromService, type PageRequest } from './app/api/serviceRequest';
 import { removeRecentProject } from './app/api/userSettings/recentProjects';
 import {
+  cancelStarts,
+  endSessionsWithPage,
   inputToSession,
   resizeSession,
   startClaudeSession,
   startPtySession,
-  stopAllSessionsForWebContents,
   stopSession,
+  watchStart,
   type StartOptions,
 } from './app/api/claude/cli';
 import { startCodexSession } from './app/api/codex/cli';
@@ -1036,9 +1038,9 @@ handleOwned('claude:stop', (_e, sessionId: string) => {
 
 // Codex CLI Handlers
 handleOwned('codex:start', async (e, { cols, rows }: PanelSize = {}) => {
+  const isCancelled = watchStart(e.sender);
   const access = await prepareCodex();
-  if (e.sender.isDestroyed())
-    throw new Error('The window was closed before Codex started.');
+  if (isCancelled()) throw new Error('Codex was ended before it started.');
   const size = { cols, rows, cwd: getLocalFsBase() };
   if (access.tools === 'ready')
     return {
@@ -1063,8 +1065,10 @@ handleOwned(
   },
 );
 
-handleOwned('codex:stop', (_e, sessionId: string) => {
-  stopSession(sessionId);
+handleOwned('codex:stop', (e, sessionId: string) => {
+  // The page has no ID yet while a start is being prepared.
+  if (sessionId) stopSession(sessionId);
+  else cancelStarts(e.sender);
 });
 
 // Terminal Handlers (direct OS shell)
@@ -1098,9 +1102,7 @@ const closeProject = () => fsHandler?.closeProject();
 app.on('window-all-closed', closeProject);
 app.on('will-quit', closeProject);
 
-app.on('web-contents-created', (_e, wc) => {
-  wc.on('destroyed', () => stopAllSessionsForWebContents(wc));
-});
+app.on('web-contents-created', (_e, wc) => endSessionsWithPage(wc));
 
 export default class Main {
   /**

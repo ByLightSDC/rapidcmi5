@@ -518,3 +518,31 @@ test('an edit waits for a field, for typing and for a save that worked', async (
     expect(fs.readFileSync(slideFile, 'utf8')).toBe('Harbor and bay');
   });
 });
+
+test('an edit that comes while the panel is hidden waits, and the author is told', async ({
+  profile,
+}) => {
+  const { window, read, suggest } = await start(profile);
+  const { markdown, revision } = await read();
+  // A tooltip under the resting pointer would cover the next button.
+  const pointAway = () => window.mouse.move(0, 0);
+  await pointAway();
+  await buttonOf(window, 'Hide').click();
+  await expect(window.locator('.xterm')).toBeHidden();
+
+  await suggest(`${markdown}\nA quiet bay.\n`, revision);
+
+  const notice = window
+    .getByRole('alert')
+    .filter({ hasText: 'The assistant suggested an edit.' });
+  // The notices of the new project and course come first, one after the other.
+  await expect(notice).toBeVisible({ timeout: 20_000 });
+  await expect(cardOf(window)).toBeHidden();
+  await expect(slideOf(window)).not.toContainText('A quiet bay.');
+
+  await pointAway();
+  await buttonOf(window, 'AI Tools, 1 suggested edit').click();
+  await expect(cardOf(window)).toContainText('A quiet bay.');
+  await expect(notice).toBeHidden();
+  await expect(slideOf(window)).not.toContainText('A quiet bay.');
+});

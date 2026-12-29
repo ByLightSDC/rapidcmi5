@@ -38,6 +38,7 @@ export function RapidCmi5Wrapper() {
     closeAiPanel,
     toggleTerminalPanel,
     setTerminalOpen,
+    waitingEdit,
     setSuggestedEdit,
   } = useAppUi();
   const { preference, choose } = useAppearance();
@@ -145,6 +146,7 @@ export function RapidCmi5Wrapper() {
           enabled: true,
           open: aiOpen,
           thinking: aiThinking,
+          hasSuggestedEdit: waitingEdit !== null,
           toggle: toggleAiPanel,
           hide: closeAiPanel,
         }}

@@ -51,12 +51,14 @@ export function useFixtureHost({
   developerTools,
   aiEnabled = true,
   aiThinking = false,
+  aiHasEdit = false,
   headerVisible = true,
 }: {
   desktop: boolean;
   developerTools?: boolean;
   aiEnabled?: boolean;
   aiThinking?: boolean;
+  aiHasEdit?: boolean;
   headerVisible?: boolean;
 }): HostOptions {
   const mode: ProductMode = useTheme().palette.mode;
@@ -79,6 +81,7 @@ export function useFixtureHost({
       enabled: aiEnabled,
       open: aiOpen,
       thinking: aiThinking,
+      hasSuggestedEdit: aiHasEdit,
       toggle: () => setAiOpen((open) => !open),
       hide: () => setAiOpen(false),
     },

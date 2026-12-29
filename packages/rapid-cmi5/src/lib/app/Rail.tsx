@@ -39,6 +39,8 @@ interface RailProps {
   onSettings: () => void;
   git: GitIndicator;
   aiThinking: boolean;
+  /** A suggested edit waits for the author. */
+  aiHasEdit?: boolean;
   /** The project is still opening, so no tool can be chosen. */
   disabled?: boolean;
   /** The control whose action is running. */
@@ -89,6 +91,7 @@ export function Rail({
   onSettings,
   git,
   aiThinking,
+  aiHasEdit = false,
   disabled = false,
   pending,
   registerControl,
@@ -128,6 +131,9 @@ export function Rail({
 
   const details = (tool: WorkspaceTool) => {
     if (tool.id === 'source-control') return sourceControl(git);
+    if (tool.id === 'ai' && aiHasEdit) {
+      return { label: `${tool.label}, 1 suggested edit`, badge: 1 };
+    }
     if (tool.id === 'ai' && aiThinking) {
       return { label: `${tool.label}, working`, badge: '…' };
     }

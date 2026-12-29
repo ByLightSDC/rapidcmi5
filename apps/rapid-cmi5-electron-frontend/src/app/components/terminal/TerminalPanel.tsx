@@ -5,12 +5,13 @@ import Tooltip from '@mui/material/Tooltip';
 import Fade from '@mui/material/Fade';
 import { TerminalSquare, PanelBottomClose } from 'lucide-react';
 import {
-  SessionStatus,
   TabButton,
   TerminalView,
   hideButtonStyle,
   readStoredBool,
+  stripButtonStyle,
 } from './TerminalView';
+import { isAlive, useKeptSession } from './useKeptSession';
 
 const STORAGE_KEY_OPEN = 'terminalPanel.open';
 const thinIconProps = {
@@ -39,11 +40,7 @@ function TerminalPanelInner({
     readStoredBool(STORAGE_KEY_OPEN, false),
   );
   const open = controlledOpen ?? uncontrolledOpen;
-  const [mounted, setMounted] = useState<boolean>(open);
-  const [status, setStatus] = useState<{
-    status: SessionStatus;
-    detail: string;
-  }>({ status: 'starting', detail: '' });
+  const { session, restart, report } = useKeptSession(open);
 
   useEffect(() => {
     try {
@@ -53,17 +50,12 @@ function TerminalPanelInner({
     }
   }, [open]);
 
-  useEffect(() => {
-    if (open) setMounted(true);
-  }, [open]);
-
   const setPanelOpen = useCallback(
     (nextOpen: boolean) => {
       if (!isControlled) {
         setUncontrolledOpen(nextOpen);
       }
       onOpenChange?.(nextOpen);
-      if (nextOpen) setMounted(true);
     },
     [isControlled, onOpenChange],
   );
@@ -71,11 +63,6 @@ function TerminalPanelInner({
   const handleOpen = useCallback(() => {
     setPanelOpen(true);
   }, [setPanelOpen]);
-
-  const onStatusChange = useCallback(
-    (s: SessionStatus, detail: string) => setStatus({ status: s, detail }),
-    [],
-  );
 
   return (
     <>
@@ -150,12 +137,17 @@ function TerminalPanelInner({
               onClick={() => undefined}
               icon={<TerminalSquare {...thinIconProps} size={18} />}
               label="Terminal"
-              status={status.status}
+              status={session?.status ?? 'starting'}
             />
           </div>
           <div
             style={{ display: 'flex', alignItems: 'center', paddingRight: 6 }}
           >
+            {session && !isAlive(session) && (
+              <Button size="small" onClick={restart} sx={stripButtonStyle}>
+                Start again
+              </Button>
+            )}
             <Tooltip title="Hide" placement="top">
               <IconButton
                 size="small"
@@ -169,7 +161,7 @@ function TerminalPanelInner({
         </div>
 
         <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-          {mounted && (
+          {session && (
             <div
               style={{
                 position: 'absolute',
@@ -178,9 +170,10 @@ function TerminalPanelInner({
               }}
             >
               <TerminalView
+                key={session.run}
                 api={window.terminalApi}
                 visible={open}
-                onStatusChange={onStatusChange}
+                onStatusChange={report}
               />
             </div>
           )}

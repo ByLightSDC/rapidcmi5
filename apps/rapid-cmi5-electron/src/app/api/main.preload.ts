@@ -283,6 +283,8 @@ export interface ClaudeExitPayload {
   sessionId: string;
   code: number | null;
   signal: NodeJS.Signals | null;
+  /** The program was looked for and is not on this computer. */
+  isMissing?: boolean;
 }
 
 export interface ClaudeErrorPayload {

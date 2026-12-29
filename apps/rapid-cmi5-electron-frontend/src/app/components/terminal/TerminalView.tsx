@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import Button from '@mui/material/Button';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
@@ -26,6 +27,8 @@ export interface PtyExitPayload {
   sessionId: string;
   code: number | null;
   signal: string | null;
+  /** The program was looked for and is not on this computer. */
+  isMissing?: boolean;
 }
 
 export interface PtyErrorPayload {
@@ -51,7 +54,13 @@ declare global {
   }
 }
 
-export type SessionStatus = 'starting' | 'running' | 'exited' | 'error';
+export type SessionStatus =
+  | 'starting'
+  | 'running'
+  | 'exited'
+  | 'error'
+  /** The program is not on this computer. */
+  | 'missing';
 
 export const PANEL_TRANSITION_MS = 240;
 
@@ -69,8 +78,12 @@ export function readStoredBool(key: string, fallback: boolean): boolean {
 interface TerminalViewProps {
   api: PtyApi;
   visible: boolean;
-  onStatusChange: (status: SessionStatus, detail: string) => void;
+  onStatusChange: (status: SessionStatus) => void;
   missingBinaryName?: string;
+  /** Called with each output of the program. */
+  onOutput?: () => void;
+  /** Offers a new session when the tools of an assistant are missing. */
+  onTryAgain?: () => void;
 }
 
 function writeError(term: Terminal, message: string, hint?: string): void {
@@ -84,11 +97,17 @@ export function TerminalView({
   visible,
   onStatusChange,
   missingBinaryName,
+  onOutput,
+  onTryAgain,
 }: TerminalViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
   const sessionIdRef = useRef<string | null>(null);
+  const isVisible = useRef(visible);
+  useLayoutEffect(() => {
+    isVisible.current = visible;
+  }, [visible]);
   const [problem, setProblem] = useState('');
 
   useEffect(() => {
@@ -123,11 +142,13 @@ export function TerminalView({
     let disposed = false;
 
     const unsubData = api.onData((p) => {
-      if (p.sessionId === sessionIdRef.current) term.write(p.data);
+      if (p.sessionId !== sessionIdRef.current) return;
+      term.write(p.data);
+      onOutput?.();
     });
     const unsubExit = api.onExit((p) => {
       if (p.sessionId !== sessionIdRef.current) return;
-      onStatusChange('exited', `exit code ${p.code ?? '?'}`);
+      onStatusChange(p.isMissing ? 'missing' : 'exited');
       term.write(`\r\n\x1b[33m[process exited: ${p.code ?? '?'}]\x1b[0m\r\n`);
     });
     const unsubError = api.onError((p) => {
@@ -140,7 +161,7 @@ export function TerminalView({
       const hint = isMissing
         ? `Make sure ${missingBinaryName} is installed and available in your PATH.`
         : undefined;
-      onStatusChange('error', message);
+      onStatusChange(isMissing ? 'missing' : 'error');
       writeError(term, message, hint);
     });
 
@@ -150,6 +171,8 @@ export function TerminalView({
     });
 
     const ro = new ResizeObserver(() => {
+      // A width of zero would break the screen of a program that goes on.
+      if (!isVisible.current) return;
       try {
         fit.fit();
         const id = sessionIdRef.current;
@@ -169,19 +192,20 @@ export function TerminalView({
         }
         setProblem(problem);
         sessionIdRef.current = sessionId;
-        onStatusChange('running', '');
+        onStatusChange('running');
       })
       .catch((err: unknown) => {
+        if (disposed) return;
         const raw = err instanceof Error ? err.message : String(err);
         const isMissing =
-          missingBinaryName && /ENOENT|not found|spawn/i.test(raw);
+          missingBinaryName && /ENOENT|not (be )?found|spawn/i.test(raw);
         const message = isMissing
           ? `${missingBinaryName} could not be found`
           : raw;
         const hint = isMissing
           ? `Make sure ${missingBinaryName} is installed and available in your PATH.`
           : undefined;
-        onStatusChange('error', message);
+        onStatusChange(isMissing ? 'missing' : 'error');
         writeError(term, message, hint);
       });
 
@@ -192,8 +216,8 @@ export function TerminalView({
       unsubExit();
       unsubError();
       ro.disconnect();
-      const id = sessionIdRef.current;
-      if (id) api.stop(id);
+      // An empty ID cancels a start that has not answered yet.
+      api.stop(sessionIdRef.current ?? '');
       term.dispose();
       termRef.current = null;
       fitRef.current = null;
@@ -243,7 +267,15 @@ export function TerminalView({
             lineHeight: 1.5,
           }}
         >
+          {onTryAgain && (
+            <strong>The assistant cannot see your slides. </strong>
+          )}
           {problem}
+          {onTryAgain && (
+            <Button size="small" onClick={onTryAgain} sx={stripButtonStyle}>
+              Try again
+            </Button>
+          )}
         </div>
       )}
       <div ref={containerRef} style={{ flex: '1 1 0', minHeight: 0 }} />
@@ -264,6 +296,41 @@ export const hideButtonStyle = {
   '&:hover': { color: '#ffffff', backgroundColor: '#3c3c3c' },
 };
 
+/** A button with text in the same strip. */
+export const stripButtonStyle = {
+  ...hideButtonStyle,
+  minWidth: 0,
+  px: 1,
+  py: 0,
+  fontSize: 12,
+  textTransform: 'none',
+  whiteSpace: 'nowrap',
+};
+
+const statusColors: Record<SessionStatus, string> = {
+  starting: '#888',
+  running: '#73c991',
+  exited: '#d7ba7d',
+  error: '#f48771',
+  missing: '#f48771',
+};
+
+export function StatusDot({ status }: { status: SessionStatus }) {
+  return (
+    <span
+      aria-hidden
+      style={{
+        flex: 'none',
+        width: 6,
+        height: 6,
+        borderRadius: '50%',
+        background: statusColors[status],
+        marginLeft: 2,
+      }}
+    />
+  );
+}
+
 interface TabButtonProps {
   active: boolean;
   onClick: () => void;
@@ -279,14 +346,6 @@ export function TabButton({
   label,
   status,
 }: TabButtonProps) {
-  const statusColor =
-    status === 'error'
-      ? '#f48771'
-      : status === 'exited'
-        ? '#d7ba7d'
-        : status === 'running'
-          ? '#73c991'
-          : '#888';
   return (
     <button
       type="button"
@@ -308,16 +367,7 @@ export function TabButton({
     >
       {icon}
       <span>{label}</span>
-      <span
-        aria-hidden
-        style={{
-          width: 6,
-          height: 6,
-          borderRadius: '50%',
-          background: statusColor,
-          marginLeft: 2,
-        }}
-      />
+      <StatusDot status={status} />
     </button>
   );
 }
