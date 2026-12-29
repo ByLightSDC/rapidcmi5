@@ -217,6 +217,72 @@ describe('buildCmi5 with an existing RC5 course', () => {
     expect(await readCourseFile()).toBe(COURSE_FILE);
   });
 
+  describe('with a slide that shows an image', () => {
+    const packLesson = async (...filepaths: string[]) => {
+      const slides = filepaths
+        .map((filepath) => `          - filepath: ${filepath}\n`)
+        .join('');
+      const files = {
+        'RC5.yaml': COURSE_FILE + slides,
+        'lesson/first.md': '![Harbour](harbour.png)',
+        'lesson/harbour.png': 'image',
+        'lesson/notes.txt': 'Notes',
+        'archive/first.md': 'Old text',
+      };
+      await fs.mkdir(path.join(coursePath, 'archive'));
+      for (const [name, text] of Object.entries(files))
+        await fs.writeFile(path.join(coursePath, name), text);
+
+      await buildCmi5(coursePath, playerPath);
+      return readTree(path.join(outputCourse(), 'lesson'));
+    };
+
+    it.each([
+      'course/lesson/first.md',
+      'course/lesson/./first.md',
+      'course//lesson/first.md',
+      'course/.//lesson/././first.md',
+    ])('packs the image for the path %s', async (filepath) => {
+      const files = await packLesson(filepath);
+
+      expect(files['config.json']).toContain('![Harbour](harbour.png)');
+      expect(files).toHaveProperty(['harbour.png'], 'image');
+      expect(files).not.toHaveProperty(['notes.txt']);
+    });
+
+    it.each([
+      'course/lesson/./welcome.md',
+      'course//lesson/welcome.md',
+      './course/lesson/welcome.md',
+    ])('packs a course with the single path %s', async (filepath) => {
+      const files = {
+        'RC5.yaml': COURSE_FILE.replace('course/lesson/welcome.md', filepath),
+        'lesson/welcome.md': '![Harbour](harbour.png)',
+        'lesson/harbour.png': 'image',
+        'lesson/notes.txt': 'Notes',
+      };
+      for (const [name, text] of Object.entries(files))
+        await fs.writeFile(path.join(coursePath, name), text);
+
+      await buildCmi5(coursePath, playerPath);
+
+      const lesson = await readTree(path.join(outputCourse(), 'lesson'));
+      expect(lesson['config.json']).toContain('![Harbour](harbour.png)');
+      expect(lesson).toHaveProperty(['harbour.png'], 'image');
+      expect(lesson).not.toHaveProperty(['notes.txt']);
+    });
+
+    it.each(['course/lesson/first.md', 'course/lesson/./first.md'])(
+      'packs no unused file when a short path ends like %s',
+      async (filepath) => {
+        const files = await packLesson(filepath, 'first.md');
+
+        expect(files).toHaveProperty(['harbour.png'], 'image');
+        expect(files).not.toHaveProperty(['notes.txt']);
+      },
+    );
+  });
+
   it('leaves the course folder as it was', async () => {
     const before = await readTree(coursePath);
 

@@ -76,6 +76,7 @@ import {
   resolveProject,
   resolveRoots,
 } from './projectPath';
+import { readListedSlides, type UnreadFiles } from './listedSlides';
 import { ifThere, lstatIfThere } from './onDisk';
 import { ProjectOwner, type ProjectHolder } from './projectOwner';
 import {
@@ -767,13 +768,17 @@ export class ElectronFsHandler {
     zip = false,
   ): Promise<FolderStruct[]> => {
     const full = await this.getFullPath(p);
+    const unread: UnreadFiles = new Map();
 
     const struct = await this.getFolderStructureRec(
       full,
       repoPath,
       getContents,
       zip,
+      false,
+      unread,
     );
+    if (getContents) await readListedSlides(struct, unread);
     return struct;
   };
 
@@ -794,6 +799,7 @@ export class ElectronFsHandler {
     getContents = false,
     zip = false,
     followLinks = false,
+    unread?: UnreadFiles,
   ): Promise<FolderStruct[]> => {
     const childItems: FolderStruct[] = [];
 
@@ -841,6 +847,8 @@ export class ElectronFsHandler {
               } else if (validExtensions.includes(extension)) {
                 const text = await fsp.readFile(itemPath, 'utf8');
                 node.content = text;
+              } else {
+                unread?.set(node, itemPath);
               }
             }
           } else if (item.isDirectory()) {
@@ -852,7 +860,10 @@ export class ElectronFsHandler {
               getContents,
               zip,
               followLinks,
+              unread,
             );
+          } else if (item.isSymbolicLink()) {
+            node.isLink = true;
           }
 
           return node;

@@ -8,6 +8,7 @@ import {
   FolderStruct,
   getLessonFolder,
   moveToFolder,
+  plainPath,
   RC5_FILENAME,
 } from '@rapid-cmi5/cmi5-build-common';
 import { contains } from '../fileSystem/outputLinks';
@@ -88,7 +89,9 @@ export async function courseFiles(
   const root = await realpath(inputPath);
   const slidePaths = new Set(
     course.blocks.flatMap((block) =>
-      block.aus.flatMap((au) => au.slides.map((slide) => slide.filepath)),
+      block.aus.flatMap((au) =>
+        au.slides.map((slide) => plainPath(slide.filepath)),
+      ),
     ),
   );
 
@@ -132,7 +135,9 @@ export async function courseFiles(
     // The build uses the same slide files. A short path can match several files.
     const pages = au.slides.map(({ filepath, content }) => {
       const recorded =
-        typeof filepath === 'string' ? filepath.replaceAll('\\', '/') : '';
+        typeof filepath === 'string'
+          ? plainPath(filepath.replaceAll('\\', '/'))
+          : '';
       const exact = files.find((file) => file.id === recorded);
       const matches = recorded.trim()
         ? files.filter(

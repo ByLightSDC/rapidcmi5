@@ -1,11 +1,8 @@
 import { CourseData } from '../types';
-import {
-  flattenFolders,
-  FolderStruct,
-  generateCourseJson,
-} from './courseCreator';
 import { visit } from 'unist-util-visit';
+import { FolderStruct, generateCourseJson } from './courseCreator';
 import { parseSlideMarkdown, RC5_FILENAME } from './courseParser';
+import { flattenFolders, plainPath } from './slideFiles';
 
 export function needsTextEditor(course: CourseData) {
   return course.blocks.some((block) =>
@@ -74,9 +71,7 @@ interface RecordedSlide {
 }
 
 const withSlashes = (value: unknown) =>
-  typeof value === 'string' && value.trim() !== ''
-    ? value.replace(/\\/g, '/')
-    : '';
+  typeof value === 'string' ? plainPath(value.replace(/\\/g, '/')) : '';
 
 /** A path from a root or through a parent folder cannot identify a course folder. */
 function isRelative({ path }: RecordedSlide) {

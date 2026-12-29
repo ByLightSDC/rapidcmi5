@@ -5,6 +5,7 @@ import { ScenarioContent } from '../types/activities';
 import { RC5_VERSION } from './versions';
 import { CourseData } from '../types';
 import { RC5_FILENAME } from './courseParser';
+import { slideFileFinder } from './slideFiles';
 
 export interface FolderStruct {
   id: string;
@@ -12,6 +13,19 @@ export interface FolderStruct {
   children?: FolderStruct[];
   content?: string | Uint8Array;
   isBranch: boolean;
+  /** Set for a link that was not followed, which has no content. */
+  isLink?: boolean;
+}
+
+/**
+ * A slide file that is there and came without its content. An editor that
+ * showed it as an empty slide would write that over the text in the file.
+ */
+export class UnreadSlideError extends Error {
+  constructor(readonly filepath: string) {
+    super(`The slide file "${filepath}" could not be read.`);
+    this.name = 'UnreadSlideError';
+  }
 }
 
 /**
@@ -84,34 +98,29 @@ export function generateCourseFromNav(
   reportMissingSlide: (message: string) => void = console.warn,
 ) {
   try {
-    // make a flat tree to easily search files
-    const flatTree = flattenFolders(folderStructure);
-    const slidePaths = new Set(
+    const findFile = slideFileFinder(
+      folderStructure,
       courseData.blocks.flatMap((block) =>
         block.aus.flatMap((au) => au.slides.map((slide) => slide.filepath)),
       ),
+      folderStructure.find((node) => node.name === RC5_FILENAME),
     );
     for (const block of courseData.blocks) {
       for (const au of block.aus) {
         // This text is not read with the schema, which drops an empty line too.
         if (au.keptId == null || au.keptId === '') delete au.keptId;
         for (const slide of au.slides) {
-          // The path of another slide can end with the whole path of this one, so
-          // a file that belongs to another slide is never used.
-          // Every path ends with an empty path, so a slide without one is skipped.
-          // The file can hold any YAML, so the path can also be a number or a list.
-          const hasPath =
-            typeof slide.filepath === 'string' && slide.filepath.trim() !== '';
-          const file = hasPath
-            ? (flatTree.find((node) => node.id === slide.filepath) ??
-              flatTree.find(
-                (node) =>
-                  !slidePaths.has(node.id) && node.id.endsWith(slide.filepath),
-              ))
-            : undefined;
+          const file = findFile(slide.filepath);
           if (file) {
+            if (file.content === undefined && !file.isBranch && !file.isLink) {
+              throw new UnreadSlideError(slide.filepath);
+            }
             slide.content = contentToString(file.content);
           } else {
+            // The file can hold any YAML, so the path can also be a number or a list.
+            const hasPath =
+              typeof slide.filepath === 'string' &&
+              slide.filepath.trim() !== '';
             reportMissingSlide(
               (hasPath
                 ? `The slide file "${slide.filepath}" was not found in the course folder. `
@@ -165,20 +174,4 @@ export function generateCourseFromNav(
     console.error('Could not generate course json');
     throw err;
   }
-}
-
-export function flattenFolders(folders: FolderStruct[]): FolderStruct[] {
-  const result: FolderStruct[] = [];
-
-  function recurse(folderList: FolderStruct[]) {
-    for (const folder of folderList) {
-      result.push(folder);
-      if (folder.children) {
-        recurse(folder.children);
-      }
-    }
-  }
-
-  recurse(folders);
-  return result;
 }
