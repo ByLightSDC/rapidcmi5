@@ -12,6 +12,7 @@ import {
   SlideActivityType,
 } from '@rapid-cmi5/cmi5-build-common';
 import { logger } from '../debug';
+import { keepNewest, type PendingWrite } from '../delivery/keepNewest';
 import { saveLine } from '../delivery/SaveLine';
 import { cmi5Instance } from '../session/cmi5';
 import {
@@ -853,6 +854,7 @@ interface ProgressLoad {
   readInFlight: Promise<CourseAUProgress | null> | null;
   /** The one save that all callers share while the stored record is unknown. */
   heldSave: Promise<void> | null;
+  activityWrites: Map<string, PendingWrite>;
   /** Loaded with the first read, so that a later save can start at once. */
   store?: (typeof import('../redux/store'))['store'];
   /** The percentage before a recovery changed it, until one is reported. */
@@ -874,6 +876,7 @@ const createProgressLoad = (
   isStoredProgressKnown: false,
   readInFlight: null,
   heldSave: null,
+  activityWrites: new Map(),
   gradings: new Set(),
   slidePassingInFlight: new Set(),
   finishedSlides: new Set(),
@@ -1107,21 +1110,26 @@ async function writeProgressDocument(
     auPassed: auPassed && !isWaiting && isAUPassedByMoveOn(latestProgress),
   };
   try {
-    const write = xapi.createState({
-      agent: actor,
-      activityId,
-      stateId: getCourseProgressStateId(activityId),
-      state: {
-        progress,
-        lastUpdated: latestProgress.lastUpdated,
-        version: latestProgress.version,
-        ...accepted,
-      },
-    });
+    const stateId = getCourseProgressStateId(activityId);
     // The learner reads about completion and scores, so the accepted results do
     // not make this save differ from an older one with the same progress.
-    saveLine.trackSave(write, JSON.stringify(progress));
-    await write;
+    const content = JSON.stringify(progress);
+    await keepNewest(load.activityWrites, stateId, content, async () => {
+      if (load !== currentLoad) return;
+      const write = xapi.createState({
+        agent: actor,
+        activityId,
+        stateId,
+        state: {
+          progress,
+          lastUpdated: latestProgress.lastUpdated,
+          version: latestProgress.version,
+          ...accepted,
+        },
+      });
+      saveLine.trackSave(write, content);
+      await write;
+    });
   } catch (error) {
     logger.error(
       'Error saving CourseAUProgress to LRS',

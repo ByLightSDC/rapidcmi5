@@ -99,6 +99,15 @@ export class SaveLine {
 
   readonly getState = (): SaveState => this.state;
 
+  /** A warning can remain visible while a save or its confirmation is open. */
+  hasOpenWork(): boolean {
+    return (
+      this.openSaves.size > 0 ||
+      !!this.openRead ||
+      [...this.gradings].some((grading) => !grading.hasEnded)
+    );
+  }
+
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     return () => {

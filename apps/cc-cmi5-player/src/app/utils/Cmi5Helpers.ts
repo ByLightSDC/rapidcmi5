@@ -19,6 +19,7 @@ import type {
   SlideActivityScore,
 } from '@rapid-cmi5/cmi5-build-common';
 import { logger } from '../debug';
+import { keepNewest, type PendingWrite } from '../delivery/keepNewest';
 import { keepWhenHidden } from '../delivery/keepAlive';
 import { cmi5Instance } from '../session/cmi5';
 import {
@@ -688,46 +689,45 @@ export async function getCTFProgress(
   }
 }
 
-/** The newest save on its way to each document. It ends after the older ones. */
-const openSaves = new Map<
-  string,
-  {
-    content: string;
-    isCrossed: boolean;
-    hasExtra: boolean;
-    ended: Promise<unknown>;
+// A new launch must not wait for requests left open by the previous client.
+interface ClientSaves {
+  pending: Map<string, PendingWrite>;
+  quizWrites: Map<
+    string,
+    { answers: QuizState['answers']; sent: number; stored: number }
+  >;
+}
+const pendingByClient = new WeakMap<object, ClientSaves>();
+
+function savesFor(client: object) {
+  let saves = pendingByClient.get(client);
+  if (!saves) {
+    saves = { pending: new Map(), quizWrites: new Map() };
+    pendingByClient.set(client, saves);
   }
->();
+  return saves;
+}
 
-export const hasOpenAnswers = () => openSaves.size > 0;
-
-/**
- * Sends the newest save again when an extra one, as of a hidden page, was on its way with
- * others that differ. Their replies do not tell which one was stored last. Without a
- * difference another save could only replace what another window has stored since.
- */
-async function keepNewest(
-  stateId: string,
-  content: string,
+function saveActivityState(
+  client: object,
+  id: string,
+  state: unknown,
   send: () => Promise<unknown>,
-  isExtra = document.visibilityState === 'hidden',
-): Promise<void> {
-  const older = openSaves.get(stateId);
-  const sent = send();
-  const save = {
-    content,
-    isCrossed: !!older && (older.isCrossed || older.content !== content),
-    hasExtra: isExtra || !!older?.hasExtra,
-    ended: Promise.allSettled([sent, older?.ended]),
-  };
-  openSaves.set(stateId, save);
-  await save.ended;
-  if (openSaves.get(stateId) === save) {
-    openSaves.delete(stateId);
-    if (save.isCrossed && save.hasExtra)
-      await keepNewest(stateId, content, send, true);
-  }
-  await sent;
+) {
+  return keepNewest(
+    savesFor(client).pending,
+    id,
+    JSON.stringify(state),
+    async () => {
+      // A late reply must not start another write after a new launch.
+      if (client === cmi5Instance.xapi) await send();
+    },
+  );
+}
+
+export function hasOpenAnswers() {
+  const client = cmi5Instance.xapi;
+  return !!client && savesFor(client).pending.size > 0;
 }
 
 export async function setCTFProgress(state: CTFState): Promise<void> {
@@ -744,7 +744,7 @@ export async function setCTFProgress(state: CTFState): Promise<void> {
   const { actor, activityId } = cmi5Instance.getLaunchParameters();
   const stateId = ctfProgressStateId(activityId, state);
   try {
-    await keepNewest(stateId, JSON.stringify(state), () =>
+    await saveActivityState(xapi, stateId, state, () =>
       keepWhenHidden(() =>
         xapi.createState({ agent: actor, activityId, stateId, state }),
       ),
@@ -824,22 +824,15 @@ export async function getQuizProgress(
   }
 }
 
-/**
- * What this page wrote for each quiz, by the id of the answers document: the newest
- * answers, the number of writes, and the newest write that was stored.
- */
-const quizWrites = new Map<
-  string,
-  { answers: QuizState['answers']; sent: number; stored: number }
->();
-
 /** Says that the newest answers of this page could not be stored and no save is open. */
 export function hasUnsavedQuizAnswers(state: QuizState): boolean {
   const { activityId } = cmi5Instance.getLaunchParameters();
   const { currentAnswersId } = quizProgressStateIds(activityId, state);
+  if (!cmi5Instance.xapi) return false;
+  const { pending, quizWrites } = savesFor(cmi5Instance.xapi);
   const writes = quizWrites.get(currentAnswersId);
   return (
-    !!writes && writes.stored < writes.sent && !openSaves.has(currentAnswersId)
+    !!writes && writes.stored < writes.sent && !pending.has(currentAnswersId)
   );
 }
 
@@ -861,15 +854,21 @@ export async function setQuizProgress(newState: QuizState): Promise<void> {
   );
 
   try {
+    const { quizWrites } = savesFor(xapi);
     const updates: Promise<unknown>[] = [];
     if (newState.currentQuestion !== undefined) {
+      const state = { currentQuestion: newState.currentQuestion };
       updates.push(
-        xapi.createState({
-          agent: actor,
-          activityId,
-          stateId: currentQuestionId,
-          state: { currentQuestion: newState.currentQuestion },
-        }),
+        saveActivityState(xapi, currentQuestionId, state, () =>
+          keepWhenHidden(() =>
+            xapi.createState({
+              agent: actor,
+              activityId,
+              stateId: currentQuestionId,
+              state,
+            }),
+          ),
+        ),
       );
     }
     if (newState.answers !== undefined) {
@@ -885,24 +884,22 @@ export async function setQuizProgress(newState: QuizState): Promise<void> {
         await keepWhenHidden(() =>
           xapi[method]({ ...params, state: { answers } }),
         );
-        if (turn > writes.stored) {
-          writes.stored = turn;
-        } else if (answers !== writes.answers) {
-          // A newer write was answered first, and this one can have replaced it.
-          await replace();
-        }
+        writes.stored = Math.max(writes.stored, turn);
       };
       // An LMS can merge a POST with the stored answers, which brings back a choice
       // that the learner took away. A PUT replaces them.
-      const replace = (): Promise<void> =>
+      const replace = () =>
         send('setState').catch((error) => {
           // A refused method has no status when the LMS is on another origin.
-          if (![undefined, 403, 405, 501].includes(httpStatus(error)))
+          if (
+            xapi !== cmi5Instance.xapi ||
+            ![undefined, 403, 405, 501].includes(httpStatus(error))
+          )
             throw error;
           return send('createState');
         });
       updates.push(
-        keepNewest(currentAnswersId, JSON.stringify(newState.answers), replace),
+        saveActivityState(xapi, currentAnswersId, newState.answers, replace),
       );
     }
     await Promise.all(updates);

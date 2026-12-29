@@ -88,7 +88,10 @@ it('names the pending answers as well as the end', async () => {
   expect(answers.hasArrived()).toBe(true);
   visit.lms.hold('terminated');
   await press();
-  await visit.wait(5000);
+  await visit.wait(4999);
+  expect(ends()).toHaveLength(0);
+  await visit.wait(1);
+  expect(ends()).toHaveLength(1);
   expect(screen.getByRole('alert').textContent).toBe(
     'The LMS has not confirmed your progress, your answers, and the end of the lesson yet. You can wait, or exit now and risk losing work.',
   );
@@ -129,8 +132,7 @@ it('offers a choice when the LMS refuses answers after the warning', async () =>
   expectChoice();
 });
 
-it('offers a choice after the LMS refuses the result and its retries', async () => {
-  const result = visit.lms.hold('passed');
+function enableUnitResults() {
   const client = cmi5Instance.xapi;
   Object.assign(cmi5Instance, {
     launchData: cmi5Instance.getLaunchData(),
@@ -141,6 +143,34 @@ it('offers a choice after the LMS refuses the result and its retries', async () 
     sendXapiStatement: (statement: Parameters<Cmi5['sendXapiStatement']>[0]) =>
       client?.sendStatement({ statement }),
   });
+}
+
+it('reports the pass while the confirming grade save has no reply', async () => {
+  enableUnitResults();
+  await visit.openExercise(1);
+  for (const index of [0, 2, 3, 4, 5, 6]) await visit.finishSlide(index);
+  const older = visit.lms.hold('save');
+  await visit.finishSlide(7);
+  const grade = visit.lms.hold('save');
+  await visit.passExercise(1);
+  await visit.step(older.accept);
+  const confirmation = visit.lms.hold('save');
+  const before = visit.lms.log.length;
+  await visit.step(grade.accept);
+  expect(confirmation.hasArrived()).toBe(true);
+  await visit.wait(60_000);
+  const reports = visit.lms.log.slice(before);
+  expect(reports).toContain('other POST slidePassing');
+  expect(reports).toContain('other POST passed');
+  expect(visit.lms.hasOpenSave()).toBe(true);
+  expect(window.close).not.toHaveBeenCalled();
+  await visit.step(confirmation.accept);
+  expect(visit.isFinishedWorkStored()).toBe(true);
+});
+
+it('offers a choice after the LMS refuses the result and its retries', async () => {
+  const result = visit.lms.hold('passed');
+  enableUnitResults();
   visit.lms.answerAll('passed', 403);
   visit.lms.answerAll('completed', 403);
   visit.lms.answerAll('terminated', 403);
@@ -183,14 +213,23 @@ it('shows a later save failure in place of the message that waiting is over', as
   expect(window.close).not.toHaveBeenCalled();
 });
 
-it('closes immediately once both overlapping saves are accepted', async () => {
+it('sends the end after the confirmation of overlapping slide saves', async () => {
   const first = visit.lms.hold('save');
   await visit.finishSlide(1);
   await visit.finishSlide(2);
-  await visit.step(first.accept);
-  expect(screen.getByText(/could not be confirmed/)).toBeTruthy();
+  const confirmation = visit.lms.hold('save');
   visit.lms.answerAll('terminated', 403);
   await press();
+  expect(ends()).toHaveLength(0);
+  await visit.step(first.accept);
+  expect(confirmation.hasArrived()).toBe(true);
+  await visit.wait(100);
+  expect(ends()).toHaveLength(0);
+  expect(window.close).not.toHaveBeenCalled();
+  await visit.step(confirmation.accept);
+  await visit.wait(100);
+  expect(visit.storedSlides()).toEqual([1, 2]);
+  expect(ends()).toHaveLength(1);
   expect(window.close).toHaveBeenCalledTimes(1);
 });
 
@@ -248,27 +287,63 @@ it.each(['save', 'read'] as const)(
   },
 );
 
-it('waits for a progress save even when the end arrives first', async () => {
+it('sends the end once when the page closes before the saves are confirmed', async () => {
+  const save = visit.lms.hold('save');
+  // A refused end is forgotten, so the next test starts anew.
+  visit.lms.answerAll('terminated', 403);
+  await visit.finishSlide(1);
+  await press();
+  await visit.wait(1000);
+  expect(ends()).toHaveLength(0);
+  fireEvent(document, new Event('visibilitychange'));
+  expect(ends()).toHaveLength(0);
+  fireEvent(window, new Event('pagehide'));
+  expect(ends()).toHaveLength(1);
+  // A page that the browser keeps alive after all does not send it again.
+  await visit.step(save.accept);
+  await visit.wait(6000);
+  fireEvent(window, new Event('pagehide'));
+  expect(ends()).toHaveLength(1);
+});
+
+it('waits for progress and the last quiz position when the end arrives first', async () => {
   const save = visit.lms.hold('save');
   const end = visit.lms.hold('terminated');
   await visit.finishSlide(1);
+  const earlier = visit.lms.hold('other');
+  const place = (currentQuestion: number) =>
+    visit.step(() =>
+      setQuizProgress({ quizId: 'last', slideNumber: 1, currentQuestion }),
+    );
+  await place(21);
+  expect(earlier.hasArrived()).toBe(true);
+  await place(22);
   await press();
   await visit.wait(5000);
   expect(screen.getByRole('alert').textContent).toBe(
-    'The LMS has not confirmed your progress and the end of the lesson yet. You can wait, or exit now and risk losing work.',
+    'The LMS has not confirmed your progress, your answers, and the end of the lesson yet. You can wait, or exit now and risk losing work.',
   );
   expect(button().textContent).toBe('Exit Anyway');
   await visit.step(end.accept);
   await visit.wait(100);
   expect(window.close).not.toHaveBeenCalled();
   expect(screen.getByRole('alert').textContent).toBe(
-    'The LMS has not confirmed your progress yet. You can wait, or exit now and risk losing work.',
+    'The LMS has not confirmed your progress and your answers yet. You can wait, or exit now and risk losing work.',
   );
   cleanup();
   render(<ExitSlide />);
   await visit.wait(5000);
   expect(screen.getByRole('alert').textContent).toMatch(/progress/i);
   await visit.step(save.accept);
+  await visit.wait(100);
+  expect(screen.getByRole('alert').textContent).toMatch(/your answers/);
+  expect(window.close).not.toHaveBeenCalled();
+  const final = visit.lms.hold('other');
+  await visit.step(earlier.accept);
+  expect(final.hasArrived()).toBe(true);
+  await visit.wait(100);
+  expect(screen.getByRole('alert').textContent).toMatch(/your answers/);
+  await visit.step(final.accept);
   await visit.wait(100);
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getByRole('status').textContent).toBe(settled);
