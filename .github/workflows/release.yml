@@ -41,23 +41,20 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tag_name: v${{ steps.get_version.outputs.version }}
-          release_name: Release v${{ steps.get_version.outputs.version }}
+          name: Release v${{ steps.get_version.outputs.version }}
           draft: true
           prerelease: false
           body: |
             ## RapidCMI5 v${{ steps.get_version.outputs.version }}
 
+            If you come from 0.28.0 or earlier, read [Upgrading to v1](${{ github.server_url }}/${{ github.repository }}/blob/v${{ steps.get_version.outputs.version }}/docs/upgrade-guide-v1.md) first.
+
             ### Downloads
 
             #### Desktop Application
 
-            **macOS:**
-            - Apple Silicon (M1/M2/M3): `RapidCMI5-${{ steps.get_version.outputs.version }}-arm64.dmg`
-            - Intel: `RapidCMI5-${{ steps.get_version.outputs.version }}.dmg`
-
             **Windows:**
-            - x64: `RapidCMI5 Setup ${{ steps.get_version.outputs.version }}.exe`
-            - ARM64: `RapidCMI5 Setup ${{ steps.get_version.outputs.version }}-arm64.exe`
+            - x64: `RapidCMI5.Setup.${{ steps.get_version.outputs.version }}.exe`
 
             **Linux:**
             - x64: `RapidCMI5-${{ steps.get_version.outputs.version }}.AppImage`
@@ -71,21 +68,13 @@ jobs:
 
             ### Installation
 
-            **macOS:**
-            1. Download the appropriate DMG file for your Mac
-            2. Open the DMG file
-            3. Drag RapidCMI5 to your Applications folder
-            4. The first time you open it, right-click and select "Open" to bypass Gatekeeper
-
             **Windows:**
             1. Download the appropriate .exe installer
             2. Run the installer
             3. Follow the installation wizard
 
             **Linux:**
-            1. Download the AppImage file
-            2. Make it executable: `chmod +x RapidCMI5-*.AppImage`
-            3. Run it: `./RapidCMI5-*.AppImage`
+            Follow the [steps in the README](${{ github.server_url }}/${{ github.repository }}/blob/v${{ steps.get_version.outputs.version }}/README.md#getting-started).
 
             ### Changelog
             <!-- Add changelog here -->
@@ -160,7 +149,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: v${{ needs.create-release.outputs.version }}
+          ref: refs/tags/v${{ needs.create-release.outputs.version }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -224,7 +213,7 @@ jobs:
       - name: Check out the release tag
         uses: actions/checkout@v4
         with:
-          ref: v${{ needs.create-release.outputs.version }}
+          ref: refs/tags/v${{ needs.create-release.outputs.version }}
 
       - name: Download player dist
         uses: actions/download-artifact@v4
@@ -291,8 +280,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
-            platform: darwin
+          # There is no Mac build for now. To bring it back, add an entry with os
+          # macos-latest and platform darwin here, and the Mac text to the body of
+          # the release.
           # A module that is compiled on a newer Ubuntu does not load on 22.04 and
           # 24.04. The app is packed for the architecture of the machine, because
           # its modules are compiled there.
@@ -315,6 +305,8 @@ jobs:
       AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/v${{ needs.create-release.outputs.version }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4

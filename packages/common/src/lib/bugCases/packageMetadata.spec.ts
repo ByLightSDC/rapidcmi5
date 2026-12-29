@@ -10,6 +10,7 @@ const workspace = resolve(__dirname, '../../../../..');
 const read = (file: string) => readFileSync(join(workspace, file), 'utf8');
 
 type Step = { run?: string; 'working-directory'?: string };
+type Job = { strategy?: { matrix?: { include?: { platform: string }[] } } };
 
 it('publishes each package after the packages it depends on', () => {
   const steps: Step[] = parse(read('.github/workflows/release.yml')).jobs
@@ -41,14 +42,17 @@ it('publishes each package after the packages it depends on', () => {
 
 it('names every released platform in the installation guide', () => {
   const labels: Record<string, string> = {
-    mac: 'macOS',
-    win: 'Windows',
+    darwin: 'macOS',
+    win32: 'Windows',
     linux: 'Linux',
   };
-  const maker = JSON.parse(
-    read('apps/rapid-cmi5-electron/src/app/options/maker.options.json'),
+  const jobs: Record<string, Job> = parse(
+    read('.github/workflows/release.yml'),
+  ).jobs;
+  const builds = Object.values(jobs).flatMap(
+    (job) => job.strategy?.matrix?.include ?? [],
   );
-  const released = Object.keys(labels).filter((key) => maker[key]);
+  const released = [...new Set(builds.map(({ platform }) => platform))];
   const readme = read('README.md');
   const guide = readme.split('## Getting Started')[1].split('\n## ')[0];
   const [download, install] = guide.split('2. Install RapidCMI5');
@@ -56,12 +60,17 @@ it('names every released platform in the installation guide', () => {
     .split('\n')
     .find((line) => line.includes('badge/platform'));
 
-  expect(released).toHaveLength(3);
+  expect(released).not.toHaveLength(0);
   for (const key of released) {
     const label = labels[key];
+    expect(label, key).toBeDefined();
     expect(badge?.toLowerCase()).toContain(label.toLowerCase());
     expect(download).toContain(`- ${label} `);
     expect(install).toContain(`- ${label}: `);
+  }
+  for (const key of Object.keys(labels).filter((k) => !released.includes(k))) {
+    expect(badge?.toLowerCase()).not.toContain(labels[key].toLowerCase());
+    expect(download).not.toContain(`- ${labels[key]} `);
   }
 });
 

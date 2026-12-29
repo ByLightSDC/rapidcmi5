@@ -4,7 +4,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/status-active-brightgreen" alt="Status: Active">
   <img src="https://img.shields.io/badge/license-AGPL%203-blue" alt="License: AGPL 3">
-  <img src="https://img.shields.io/badge/platform-linux%20%7C%20macos%20%7C%20windows-lightgrey" alt="Platforms">
+  <img src="https://img.shields.io/badge/platform-linux%20%7C%20windows-lightgrey" alt="Platforms">
   <img src="https://img.shields.io/badge/spec-CMI5%20%7C%20xAPI-green" alt="CMI5 and xAPI">
   <img src="https://img.shields.io/badge/architecture-TLA-black" alt="TLA Aligned">
 </p>
@@ -23,19 +23,19 @@ RapidCMI5 began as a simple CMI5 player designed to render markdown content sour
 
 ## Getting Started
 
-RapidCMI5 provides prebuilt installers for macOS, Windows and Linux so you can start authoring CMI5 content immediately.
+RapidCMI5 provides prebuilt installers for Windows and Linux so you can start authoring CMI5 content immediately.
+
+If you used version 0.28.0 or earlier, read [Upgrading to v1](docs/upgrade-guide-v1.md) first.
 
 1. Download RapidCMI5
 
    You can find the latest release assets on the Releases page of this repository, including:
 
-   - macOS Disk Image (.dmg). Available for Apple Silicon (file name ends in `-arm64.dmg`) and Intel.
    - Windows Installer (.exe). Runs on Windows 10 and Windows 11 with no additional dependencies.
    - Linux AppImage (.AppImage). Works on most modern Linux distributions without requiring installation.
 
 2. Install RapidCMI5
 
-   - macOS: Open the .dmg file and drag RapidCMI5 to your Applications folder. The first time you open it, right-click it and select "Open".
    - Windows: Run the downloaded .exe file and follow the installation prompts.
    - Linux: Make the .AppImage executable `chmod +x RapidCMI5-x.y.z.AppImage` and run it `./RapidCMI5-x.y.z.AppImage`.
 
@@ -57,12 +57,12 @@ RapidCMI5 provides prebuilt installers for macOS, Windows and Linux so you can s
      Load it with `sudo service apparmor reload`, then run `./RapidCMI5.AppImage`.
 
 3. Launch RapidCMI5
-   After installation, you can launch RapidCMI5 from your Applications folder (macOS), Start Menu (Windows) or terminal (Linux).
+   After installation, you can launch RapidCMI5 from your Start Menu (Windows) or terminal (Linux).
 
-4. Follow the in-app tutorial to create your first CMI5 course!
+4. The app starts on Recent projects. Choose **New project** to create your first CMI5 course, or **Open folder** or **Clone** to work on an existing one.
 
 <p align="center">
-    <img src="./documents/home.png" alt="RapidCMI5 Logo" width="820">
+    <img src="./documents/home.png" alt="The RapidCMI5 editor, with the course outline on the left and a slide about devices on a network open for editing" width="820">
 </p>
 
 ## Feedback and Issues
@@ -110,7 +110,7 @@ If you want to contribute code or test local changes, you can build the Electron
    - NVM for Windows: https://github.com/coreybutler/nvm-windows
    - NVM for Linux: https://github.com/nvm-sh/nvm
 
-   Install the latest LTS version of Node and NPM.
+   Install Node 22, the version that the automated builds use, with its NPM.
 
 2. Install Dependencies
 
@@ -133,7 +133,7 @@ After the build completes, the packaged installers will appear under: `./dist/ex
 
 ### Unit testing
 
-`nx run-many --target=test --all `
+`npx nx run-many --target=test --all`
 
 This will run all unit tests in rapid cmi5
 
@@ -153,5 +153,3 @@ run npm pack
 then copy to the place you would wish to test the install with npm i <lib.version>.tgz
 
 You can use the build and pack scripts within the scripts folder, please change the path in the script to your repo for copying the npm modules.
-
-`
