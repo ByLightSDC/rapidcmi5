@@ -11,7 +11,8 @@ import {
   plainPath,
   RC5_FILENAME,
 } from '@rapid-cmi5/cmi5-build-common';
-import { contains } from '../fileSystem/outputLinks';
+import { contains } from '../fileSystem/fileSystem';
+import { finishLinks, OutsideLinks } from '../fileSystem/outsideLinks';
 
 function decodeEntities(value: string) {
   return value.replace(/&(?:#\d+|#x[\da-f]+|[a-z][a-z\d]+);/gi, (entity) => {
@@ -72,12 +73,16 @@ function isHidden(file: string) {
   return file.split('/').some((part) => part.startsWith('.'));
 }
 
-/** Selects the files of the course folder to copy alongside the player. */
+/**
+ * Selects the files of the course folder to copy alongside the player. Throws when
+ * a link that leads outside the course folder has one of them.
+ */
 export async function courseFiles(
   tree: FolderStruct[],
   folder: string,
   course: CourseData,
   inputPath: string,
+  outside: OutsideLinks,
 ) {
   const files = flattenFolders(moveToFolder(tree, folder)).filter(
     (file) => !file.isBranch,
@@ -87,6 +92,7 @@ export async function courseFiles(
   const names = new Set(files.map(getName));
   const included = new Set(['', RC5_FILENAME]);
   const root = await realpath(inputPath);
+  const warnings: string[] = [];
   const slidePaths = new Set(
     course.blocks.flatMap((block) =>
       block.aus.flatMap((au) =>
@@ -96,6 +102,7 @@ export async function courseFiles(
   );
 
   function include(file: string) {
+    outside.need(file);
     included.add(file);
     for (let dir = posix.dirname(file); dir !== '.'; dir = posix.dirname(dir))
       included.add(dir);
@@ -112,20 +119,29 @@ export async function courseFiles(
     const target = posix.join(page, link);
     if (/^(?:[a-z]:|\/)/i.test(link) || !target.startsWith(prefix)) return;
     const name = target.slice(prefix.length);
-    return names.has(name) ? name : undefined;
+    if (names.has(name)) return name;
+    // The names behind some links are not known, so the link stands for them.
+    const place = outside.find(name);
+    return place !== undefined && names.has(place) ? place : undefined;
   }
   function includeLinked(slide: string, text: string, page: string) {
     for (const url of localReferences(text)) {
       if (!url || /^(?:[a-z][\w+.-]*:|\/\/|[?#])/i.test(url)) continue;
       const asset = findLinked(page, url);
       if (!asset || isHidden(asset)) {
-        console.warn(`Slide "${slide}" could not include "${url}".`);
+        warnings.push(`Slide "${slide}" could not include "${url}".`);
         continue;
       }
       include(asset);
       // A web page can load files from anywhere in the course.
       if (/\.html?$/i.test(asset)) includeFolder('.');
     }
+  }
+
+  async function readPage(file: FolderStruct) {
+    const name = getName(file);
+    const text = outside.find(name) ? await outside.read(name) : file.content;
+    return text?.toString() ?? '';
   }
 
   const lessons = course.blocks.flatMap(({ blockName, aus }) =>
@@ -167,6 +183,7 @@ export async function courseFiles(
       !pages.length && !holdsFiles(dir) && holdsFiles(moved) ? moved : dir;
     const lesson = posix.normalize(page.slice(prefix.length));
 
+    if (`${page}/`.startsWith(prefix)) outside.need(lesson);
     const hasSource = pages.some(({ sources }) => sources.length > 0);
     if (
       !`${page}/`.startsWith(prefix) ||
@@ -183,9 +200,11 @@ export async function courseFiles(
     for (const { recorded, sources, saved } of pages) {
       for (const source of sources) {
         include(getName(source));
-        includeLinked(source.id, source.content?.toString() ?? '', page);
+        includeLinked(source.id, await readPage(source), page);
       }
       if (sources.length) continue;
+      if (recorded.startsWith(prefix))
+        outside.need(recorded.slice(prefix.length));
       const name = posix.basename(recorded);
       if (/^slide-\d+\.md$/i.test(name) && names.has(name)) include(name);
       includeLinked(recorded, saved, page);
@@ -199,7 +218,7 @@ export async function courseFiles(
           /^slide-\d+\.md$/i.test(posix.basename(name))
         ) {
           include(name);
-          includeLinked(file.id, file.content?.toString() ?? '', page);
+          includeLinked(file.id, await readPage(file), page);
         }
       }
     }
@@ -219,9 +238,11 @@ export async function courseFiles(
       )
         include(file);
       else
-        console.warn(`Lesson "${au.auName}" could not include logo "${url}".`);
+        warnings.push(`Lesson "${au.auName}" could not include logo "${url}".`);
     }
   }
+  finishLinks(outside);
+  warnings.forEach((warning) => console.warn(warning));
   const omitted = [...names].filter((name) => !included.has(name)).length;
   console.log(
     `${omitted} file${omitted === 1 ? '' : 's'} left out of the course package.`,

@@ -12,7 +12,16 @@ import {
   RC5_FILENAME,
 } from '@rapid-cmi5/cmi5-build-common';
 import { getFolderStructureBackend } from '../fileSystem/fileSystem';
-import { createOutputLinkCheck } from '../fileSystem/outputLinks';
+import {
+  checkOutputFolder,
+  createOutputLinkCheck,
+} from '../fileSystem/outputLinks';
+import {
+  createCourseLinkCheck,
+  finishLinks,
+  OutsideLinks,
+  stopForNeededLinks,
+} from '../fileSystem/outsideLinks';
 import {
   applyOverrides,
   CourseMeta,
@@ -109,16 +118,23 @@ export async function buildCmi5(
     throw new Error(`Course path is not a directory: ${inputPath}`);
   }
 
+  await checkOutputFolder(outputPath, inputPath);
+
   // A build of an existing course copies the files behind links, so a link to a
   // missing file or to the output has to stop it before the last build is removed.
   const followLinks = !convert;
+  const outside = new OutsideLinks(inputPath);
+  const checkEntry = followLinks
+    ? await createOutputLinkCheck(outputPath, inputPath, outside)
+    : await createCourseLinkCheck(inputPath, outside);
   const folderStructure = await getFolderStructureBackend(
     inputPath,
     followLinks,
-    followLinks
-      ? await createOutputLinkCheck(outputPath, inputPath)
-      : undefined,
+    checkEntry,
   );
+  const courseFileNames = convert
+    ? ['mkdocs.yaml', 'mkdocs.yml']
+    : [RC5_FILENAME];
   let courseData;
   let missingSlide = false;
   let included: Set<string> | undefined;
@@ -134,11 +150,19 @@ export async function buildCmi5(
         inputPath,
         folderStructure,
         stagingPath,
+        checkEntry,
+        outside,
       );
       distFolderPath = stagingPath;
     } else {
+      const courseFile = folderStructure.find(
+        (node) => node.name === RC5_FILENAME,
+      );
+      if (courseFile && outside.need(RC5_FILENAME))
+        courseFile.content = await outside.read(RC5_FILENAME);
       const recorded = getRecordedCourse(folderStructure, basename(inputPath));
       if (!recorded) {
+        finishLinks(outside);
         console.error('No course file was found');
         return null;
       }
@@ -154,6 +178,7 @@ export async function buildCmi5(
           courseTheme,
         }),
         inputPath,
+        outside,
       );
       courseData = generateCourseJson(
         moveToFolder(folderStructure, distFolderName),
@@ -255,6 +280,12 @@ export async function buildCmi5(
     if (zipPath)
       zipCmi5(outputPath, zipPath, missingSlide || needsTextEditor(courseData));
     return courseData;
+  } catch (error) {
+    // The text of a course file from outside the course can have any fault. The
+    // link itself is what has to be solved first.
+    if (courseFileNames.some((name) => outside.find(name)))
+      stopForNeededLinks(outside);
+    throw error;
   } finally {
     if (stagingPath) {
       await fs.rm(stagingPath, { recursive: true, force: true });

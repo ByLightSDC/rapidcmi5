@@ -290,7 +290,7 @@ describe('buildCmi5 and the course folder recorded in RC5.yaml', () => {
       endpoint: ['https://opendash.example.test'],
     },
   ])('$command of a renamed course with a link', (options) => {
-    async function expectSameBuild(coursePath: string, outside: string) {
+    async function expectSameBuild(coursePath: string, linked: string) {
       // Without these the commands build and do not upload.
       for (const name of [
         'JWT',
@@ -303,7 +303,7 @@ describe('buildCmi5 and the course folder recorded in RC5.yaml', () => {
       const expectedPlayer = await createPlayer('expected');
       const playerPath = await createPlayer('player');
       await buildCmi5(await copyCourse('media'), expectedPlayer);
-      const before = await readTree(outside);
+      const before = await readTree(linked);
 
       const program = new Command();
       options.register(program);
@@ -319,7 +319,7 @@ describe('buildCmi5 and the course folder recorded in RC5.yaml', () => {
         { from: 'user' },
       );
 
-      expect(await readTree(outside)).toEqual(before);
+      expect(await readTree(linked)).toEqual(before);
       expect(await readTree(playerPath)).toEqual(
         await readTree(expectedPlayer),
       );
@@ -327,24 +327,24 @@ describe('buildCmi5 and the course folder recorded in RC5.yaml', () => {
 
     it('leaves the target of a linked config.json as it was', async () => {
       const coursePath = await copyCourse('odd');
-      const outside = path.join(temporaryDirectory, 'outside');
-      await fs.mkdir(outside);
-      await fs.writeFile(path.join(outside, 'config.json'), 'outside');
+      const shared = path.join(coursePath, 'shared');
+      await fs.mkdir(shared);
+      await fs.writeFile(path.join(shared, 'config.json'), 'shared');
       await fs.symlink(
-        path.join(outside, 'config.json'),
+        path.join(shared, 'config.json'),
         path.join(coursePath, 'media', 'config.json'),
       );
 
-      await expectSameBuild(coursePath, outside);
+      await expectSameBuild(coursePath, shared);
     });
 
     it('leaves the target of a linked lesson folder as it was', async () => {
       const coursePath = await copyCourse('odd');
-      const outside = path.join(temporaryDirectory, 'outside');
-      await fs.rename(path.join(coursePath, 'media'), outside);
-      await fs.symlink(outside, path.join(coursePath, 'media'), 'junction');
+      const shared = path.join(coursePath, 'shared');
+      await fs.rename(path.join(coursePath, 'media'), shared);
+      await fs.symlink(shared, path.join(coursePath, 'media'), 'junction');
 
-      await expectSameBuild(coursePath, outside);
+      await expectSameBuild(coursePath, shared);
     });
   });
 
