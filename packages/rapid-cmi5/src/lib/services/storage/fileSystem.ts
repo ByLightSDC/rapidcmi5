@@ -46,7 +46,8 @@ import { set, get, keys, getMany, delMany } from 'idb-keyval';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import { DirEntry, electronFs } from './ElectronFsApi';
 import { AuthorError } from '../course/authorError';
-import { FileRenameError } from '../course/partialSaveError';
+import { withCopyId } from '../course/copiedCourse';
+import { FileRenameError, PartialCopyError } from '../course/partialSaveError';
 import { IFs } from 'memfs';
 import saveAs from 'file-saver';
 import {
@@ -2072,13 +2073,18 @@ export class GitFS {
     }
   };
 
-  // Repo access object level copy, this should make it easier to ensure you are going within the same repo
+  /**
+   * Copies a file or a folder within a project. A course in a copied folder gets
+   * a new id, because an LMS takes two courses with one id for the same course.
+   * @returns The course files in the copy whose id could not be changed.
+   * @throws PartialCopyError when a copy that stopped has left such files.
+   */
   copyToDir = async (
     r: RepoAccessObject,
     srcPath: string,
     destDirPath: string,
     includeTopLevelFolder = true,
-  ): Promise<void> => {
+  ): Promise<string[]> => {
     const repoPath = getRepoPath(r);
     if (this.savesTogether(repoPath)) {
       return this.inOneSave(repoPath, (files) =>
@@ -2100,22 +2106,44 @@ export class GitFS {
 
     if (stat.isFile()) {
       await this.copyFile(absSrcPath, absDestDirPath);
+      return [];
     } else if (stat.isDirectory()) {
       const folderName = absSrcPath.split('/').pop();
-      if (!folderName) return;
+      if (!folderName) return [];
 
-      if (!includeTopLevelFolder) {
-        await this.copyFolderContent(absSrcPath, absDestDirPath);
-        return;
-      }
-      const targetPath = path.join(absDestDirPath, folderName);
-      const made: PastedEntry[] = [];
+      const targetPath = includeTopLevelFolder
+        ? path.join(absDestDirPath, folderName)
+        : absDestDirPath;
+      const kept: string[] = [];
+      const toNames = (files: string[]) =>
+        files.map((file) => relative(repoPath, file));
+      // Without its own folder the copy is mixed with other files, so nothing is
+      // removed from there.
+      const made: PastedEntry[] | undefined = includeTopLevelFolder
+        ? []
+        : undefined;
       try {
-        await this.copyFolderContent(absSrcPath, targetPath, made);
+        await this.copyFolderContent(
+          absSrcPath,
+          targetPath,
+          (file) => kept.push(file),
+          made,
+        );
       } catch (error) {
-        await this.removePartialCopy(repoPath, targetPath, made, error);
-        throw error;
+        let failure = error;
+        if (made) {
+          try {
+            await this.removePartialCopy(repoPath, targetPath, made, error);
+          } catch (leftError) {
+            failure = leftError;
+          }
+        }
+        // A save that stores all or nothing leaves no file of a stopped copy.
+        const left = this.isInSave ? [] : await this.filesStillThere(kept);
+        if (left.length === 0) throw failure;
+        throw new PartialCopyError(failure, toNames(left));
       }
+      return toNames(kept);
     } else {
       throw new Error(`Unknown file type for: ${absSrcPath}`);
     }
@@ -2424,6 +2452,15 @@ export class GitFS {
     );
   }
 
+  /** Returns the files that are not known to be gone. */
+  private async filesStillThere(files: string[]) {
+    // All are looked at together, so a disk that stalls is waited for once.
+    const areThere = await Promise.all(
+      files.map((file) => statIfExists(this.fs, file).catch(() => true)),
+    );
+    return files.filter((_, index) => areThere[index]);
+  }
+
   private async removeEmptyFolder(folder: string) {
     // The folder removal of the desktop file system also removes what is inside.
     if (this.isElectron) await window.fsApi.removeEmptyFolder(folder);
@@ -2432,13 +2469,16 @@ export class GitFS {
 
   /**
    * Copies the raw bytes of every regular file in a folder, without git
-   * metadata. Links and other special entries are left out.
+   * metadata. Links and other special entries are left out. Only the id of a
+   * course is changed on the way, so that no copy ever has the old one on disk.
+   * @param onIdKept Gets each written course file whose id could not be changed.
    * @param made Gets each folder and file as it is made. With it, the copy only
    * uses names that are free, and stops at one that is taken.
    */
   private async copyFolderContent(
     src: string,
     dest: string,
+    onIdKept: (file: string) => void,
     made?: PastedEntry[],
   ) {
     // A folder pasted where it already is has nothing to copy.
@@ -2482,7 +2522,13 @@ export class GitFS {
     for (const file of files) {
       const from = join(src, file);
       const to = join(dest, file);
-      if (this.isElectron) {
+      if (basename(file) === RC5_FILENAME) {
+        const bytes = await this.readFileBytes(from);
+        const copy = withCopyId(bytes);
+        if (made) await this.assertFreeTarget(from, to);
+        await fs.writeFile(to, copy ?? bytes);
+        if (copy === null) onIdKept(to);
+      } else if (this.isElectron) {
         // The desktop app copies on disk, so a large file is never loaded here.
         await window.fsApi.copyFile(from, to, false, Boolean(made));
       } else {

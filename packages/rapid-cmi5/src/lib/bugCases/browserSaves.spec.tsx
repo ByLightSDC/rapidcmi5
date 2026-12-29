@@ -9,7 +9,11 @@ import * as git from 'isomorphic-git';
 import JSZip from 'jszip';
 import { ReactNode } from 'react';
 import { Provider } from 'react-redux';
-import { CourseData, Operation } from '@rapid-cmi5/cmi5-build-common';
+import {
+  CourseData,
+  Operation,
+  parseCourseDataYamlForEditor,
+} from '@rapid-cmi5/cmi5-build-common';
 
 import { writerLease, writerLockName } from '../services/storage/writerLock';
 import { GitFS } from '../services/storage/fileSystem';
@@ -879,6 +883,7 @@ const changes: [string, () => Promise<unknown>][] = [
     'copying a folder',
     () => storage.copyToDir(repo, 'course/lesson', 'course/copy'),
   ],
+  ['copying a course', () => storage.copyToDir(repo, 'course', 'copies')],
   [
     'renaming a folder',
     () => storage.renameFileOrFolder(repo, 'course/lesson', 'unit'),
@@ -971,6 +976,45 @@ describe.each(changes)('%s', (name, change) => {
     await reload();
     expect(await allFiles()).toEqual(before);
   });
+});
+
+it('gives only the copy of a course a new id', async () => {
+  await createCourse('course');
+  await storage.createFile(repo, 'course/broken/RC5.yaml', 'blocks: [');
+  const original = await readText('course/RC5.yaml');
+  const idIn = async (path: string) =>
+    parseCourseDataYamlForEditor(await readText(path)).courseId;
+
+  expect(await storage.copyToDir(repo, 'course', 'copies')).toEqual([
+    'copies/course/broken/RC5.yaml',
+  ]);
+  await storage.renameFileOrFolder(repo, 'course', 'moved');
+  await reload();
+
+  expect(await readText('moved/RC5.yaml')).toBe(original);
+  expect(await readText('copies/course/broken/RC5.yaml')).toBe('blocks: [');
+  const [before, after] = [
+    await idIn('moved/RC5.yaml'),
+    await idIn('copies/course/RC5.yaml'),
+  ];
+  expect(after).toMatch(/^https:\/\/example\.com\/course\/[0-9a-f-]{36}$/);
+  expect(after).not.toBe(before);
+});
+
+it('names no course of a copy that was not stored', async () => {
+  await storage.createFile(repo, 'all/RC5.yaml', 'blocks: [');
+  await storage.createFile(repo, 'all/start.md', 'text');
+  // A folder with the name of the later file stops the copy at that file.
+  await storage.createFile(repo, 'copies/start.md/notes.md', 'text');
+  const before = await allFiles();
+
+  // The failure comes as it is, without a list of courses in the copy.
+  await expect(
+    storage.copyToDir(repo, 'all', 'copies', false),
+  ).rejects.toMatchObject({ code: 'EISDIR' });
+
+  await reload();
+  expect(await allFiles()).toEqual(before);
 });
 
 it('keeps the new author and the original remote when the URL cannot be changed', async () => {

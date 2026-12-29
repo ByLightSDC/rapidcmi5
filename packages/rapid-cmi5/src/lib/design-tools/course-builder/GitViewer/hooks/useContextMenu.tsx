@@ -18,6 +18,8 @@ import {
 } from '../../../../state/store/courseBuilderReducer';
 import { GitContext } from '../../../../state/session/GitContext';
 import { AuthorError } from '../../../../services/course/authorError';
+import { courseIdKeptMessage } from '../../../../services/course/messages';
+import { PartialCopyError } from '../../../../services/course/partialSaveError';
 
 export const useContextMenu = () => {
   const dispatch = useDispatch<AppDispatch>();
@@ -41,12 +43,17 @@ export const useContextMenu = () => {
 
   // The menu does not wait for an action, so a failure is reported here.
   const showFailure = (action: string, error: unknown) => {
-    debugLogError(`${action} failed: ${error}`);
+    const isPartialCopy = error instanceof PartialCopyError;
+    const failure = isPartialCopy ? error.failure : error;
+    debugLogError(`${action} failed: ${failure}`);
+    const message =
+      failure instanceof AuthorError
+        ? failure.message
+        : `${action} did not finish. Check the files in the project.`;
     displayToaster({
-      message:
-        error instanceof AuthorError
-          ? error.message
-          : `${action} did not finish. Check the files in the project.`,
+      message: isPartialCopy
+        ? `${message} ${courseIdKeptMessage(error.keptIds)}`
+        : message,
       severity: 'error',
       autoHideDuration: 8000,
     });

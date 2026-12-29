@@ -97,6 +97,97 @@ afterEach(async () => {
   jest.restoreAllMocks();
 });
 
+describe('a course in a picked folder', () => {
+  const courseText = (courseTitle: string) =>
+    YAML.stringify({
+      ...defaultCourseData,
+      courseTitle,
+      courseId: 'https://example.com/field',
+    });
+  const idIn = (folder: TestFolder, path: string) =>
+    (YAML.parse(folder.text(path)) as CourseData).courseId;
+  const newId = /^https:\/\/example\.com\/field\/[0-9a-f-]{36}$/;
+
+  it('gets a new id in the copy of its folder, and the original keeps its own', async () => {
+    const { folder, r } = await project();
+    folder.put('all/field/RC5.yaml', courseText('Field'));
+    folder.put('all/field/inner/RC5.yaml', courseText('Inner'));
+    folder.put('all/broken/RC5.yaml', 'blocks: [');
+
+    expect(await instance.copyToDir(r, 'all', 'copies')).toEqual([
+      'copies/all/broken/RC5.yaml',
+    ]);
+
+    const ids = ['', 'inner/'].map((inner) =>
+      idIn(folder, `copies/all/field/${inner}RC5.yaml`),
+    );
+    expect(ids).toEqual([
+      expect.stringMatching(newId),
+      expect.stringMatching(newId),
+    ]);
+    expect(ids[0]).not.toBe(ids[1]);
+    expect(folder.text('copies/all/broken/RC5.yaml')).toBe('blocks: [');
+    expect(folder.text('all/field/RC5.yaml')).toBe(courseText('Field'));
+  });
+
+  it('is never in the copy with its old id when the copy stops', async () => {
+    const { folder, r } = await project();
+    folder.put('field/RC5.yaml', courseText('Field'));
+    folder.put('field/start.md', 'text');
+    const seen: string[] = [];
+    folder.afterClose = (path) => {
+      if (path.endsWith('RC5.yaml')) seen.push(idIn(folder, path));
+    };
+    folder.before = (call, path) => {
+      if (call === 'write' && path.startsWith('copies/field/start.md'))
+        throw new DOMException('Disk full', 'QuotaExceededError');
+    };
+
+    await expect(instance.copyToDir(r, 'field', 'copies')).rejects.toThrow();
+
+    expect(seen).toEqual([expect.stringMatching(newId)]);
+    expect(folder.files()).not.toContain('copies/field/RC5.yaml');
+  });
+
+  it.each([
+    ['is named when it keeps its id and stays after a stopped copy', true],
+    ['is not named when a stopped copy is removed', false],
+  ])('%s', async (_name, isLeft) => {
+    const { folder, r } = await project();
+    const course = courseText('Field')
+      .replace('courseId: ', 'courseId: &id ')
+      .concat('ownField: *id\n');
+    folder.put('field/RC5.yaml', course);
+    folder.put('field/start.md', 'text');
+    const full = new DOMException('Disk full', 'QuotaExceededError');
+    folder.before = (call, path) => {
+      if (call === 'write' && path.startsWith('copies/field/start.md'))
+        throw full;
+      if (isLeft && call === 'removeEntry' && path.endsWith('RC5.yaml'))
+        throw new DOMException('In use', 'NoModificationAllowedError');
+    };
+
+    const error = await instance
+      .copyToDir(r, 'field', 'copies')
+      .catch((error) => error);
+
+    expect(error.keptIds).toEqual(
+      isLeft ? ['copies/field/RC5.yaml'] : undefined,
+    );
+    expect(folder.files().includes('copies/field/RC5.yaml')).toBe(isLeft);
+    expect(folder.text('field/RC5.yaml')).toBe(course);
+  });
+
+  it('keeps its id when its folder gets another name', async () => {
+    const { folder, r } = await project();
+    folder.put('field/RC5.yaml', courseText('Field'));
+
+    await instance.renameFileOrFolder(r, 'field', 'moved');
+
+    expect(folder.text('moved/RC5.yaml')).toBe(courseText('Field'));
+  });
+});
+
 it('saves to the right one of two folders with the same name', async () => {
   const first = await project();
   const second = await project();

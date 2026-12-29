@@ -62,6 +62,14 @@ export const unsafeToSaveMessages = {
   unreadable: (name: string) =>
     `The course "${name}" could not be read, ${copyThenDiscard} After that, check the files of the course in Project Files.`,
 };
+/** Tells which pasted courses have the same id as the course they are a copy of. */
+export const courseIdKeptMessage = (files: string[]) => {
+  const names = files.map((file) => `"${file}"`).join(' and ');
+  const start = `The app could not safely change the course id in ${names}.`;
+  return files.length === 1
+    ? `${start} This course keeps the id of the original, so an LMS takes both for the same course. Check the file and give it another courseId.`
+    : `${start} These courses keep the ids of the originals, so an LMS takes each for the same course as its original. Check the files and give each course another courseId.`;
+};
 export const outsideCourseMessage = (path: string) =>
   `This save was stopped because "${path}" is outside this course's folder. Copy your new text, then discard your changes.`;
 export const lessonOutsideCourseMessage = (path: string) =>

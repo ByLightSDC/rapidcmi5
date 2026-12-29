@@ -96,6 +96,7 @@ import {
   runUpload,
 } from '../../services/course/exclusiveSave';
 import {
+  courseIdKeptMessage,
   sandBoxName,
   sandboxBlockedMessage,
   unsavedInReviewMessage,
@@ -1485,16 +1486,31 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleCopyFile = async (src: string, dest: string) => {
     const r = getRepoAccess(repoAccessObject);
 
-    try {
-      await gitFs.copyToDir(r, src, dest);
-    } finally {
-      // A copy that stopped halfway also leaves files that must be shown.
+    const refresh = async () => {
       try {
         // The destination is always a folder, and git has no status for a folder.
         await resolveDir(r, dest);
       } finally {
         await dispatch(recalculateFileTree(r));
       }
+    };
+
+    let keptIds: string[];
+    try {
+      keptIds = await gitFs.copyToDir(r, src, dest);
+    } catch (error) {
+      // A copy that stopped can leave files that must be shown. Its error says
+      // what is left, so it is the one to show.
+      await refresh().catch((refreshError) =>
+        debugLogError(`Could not refresh after the paste: ${refreshError}`),
+      );
+      throw error;
+    }
+    try {
+      await refresh();
+    } finally {
+      if (keptIds.length > 0)
+        showNotice(`The folder was pasted. ${courseIdKeptMessage(keptIds)}`);
     }
   };
 
