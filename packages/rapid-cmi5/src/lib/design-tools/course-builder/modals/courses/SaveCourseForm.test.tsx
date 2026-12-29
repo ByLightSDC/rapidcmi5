@@ -626,10 +626,11 @@ it('stages the files of the first attempt when the save is repeated', async () =
   expect(handleModalAction).not.toHaveBeenCalled();
 
   await save();
-  expect(handleStageAll).toHaveBeenLastCalledWith(false, [
-    'course/slide.md',
-    'course/RC5.yaml',
-  ]);
+  expect(handleStageAll).toHaveBeenLastCalledWith(
+    false,
+    ['course/slide.md', 'course/RC5.yaml'],
+    true,
+  );
   expect(handleModalAction).toHaveBeenCalled();
 });
 

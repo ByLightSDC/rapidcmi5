@@ -19,6 +19,7 @@ import { createFsFromVolume, Volume } from 'memfs';
 import courseBuilder, {
   addASlide,
   changeViewMode,
+  markSlideEdited,
   saveSlideContent,
   updateDirtyDisplay,
 } from '../state/store/courseBuilderReducer';
@@ -36,6 +37,7 @@ import { getGitDirectory } from '../services/git/gitMetadata';
 import { GitOperations } from '../services/git/gitOperations';
 import { createNewCourseInFs } from '../services/course/useCourseOperationsUtils';
 import { RC5Context, RC5ContextProvider } from '../state/course/RC5Context';
+import { ILessonNode, LessonTreeNodeType } from '../state/course/lessonNode';
 import { useCourseData } from '../state/course/useCourseData';
 import RC5Modals from '../app/RC5Modals';
 import { SaveSlideButton } from '../design-tools/rapidcmi5_mdx/toolbar/components/SaveSlideButton';
@@ -59,10 +61,12 @@ const createStore = () =>
 let store: ReturnType<typeof createStore>;
 let disk: ReturnType<typeof createFsFromVolume>;
 let gitView: React.ContextType<typeof GitContext>;
+let lessonActions: React.ContextType<typeof RC5Context>;
 
 function Editor() {
   useCourseData();
   gitView = useContext(GitContext);
+  lessonActions = useContext(RC5Context);
   return null;
 }
 
@@ -274,9 +278,122 @@ describe('saving after a save that could not stage its files', () => {
       first = await committed(firstSlide);
     });
 
-    // The next save commits without the earlier edit and does not say so.
-    it.failing('commits the earlier edit', () => {
+    it('commits the earlier edit', () => {
       expect(first).toBe(draft);
+    });
+  });
+
+  it('commits the edit when a later save finds it on disk and fails too', async () => {
+    await close(dialog);
+    // The author types and undoes it, so this save writes no slide.
+    act(() => {
+      store.dispatch(markSlideEdited(firstSlide));
+      store.dispatch(updateDirtyDisplay({ reason: 'edit' }));
+    });
+    const second = await openSaveDialog();
+    await saveWithRefusedWrite(
+      second,
+      `${gitdir}/objects/`,
+      /not staged in Git/,
+    );
+    await close(second);
+    addSecondSlide();
+    await save(await openSaveDialog());
+    await savedAndCommitted();
+    expect(await committed(secondSlide)).toBe(added);
+    expect(await committed(firstSlide)).toBe(draft);
+  });
+
+  describe('once the first slide changed after the dialog was closed', () => {
+    const onDisk = `${dir}/${firstSlide}`;
+    const saveSecondSlide = async () => {
+      addSecondSlide();
+      await save(await openSaveDialog());
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), {
+        timeout: 5000,
+      });
+      expect(await committed(secondSlide)).toBe(added);
+      return screen.getByText(/^Files Saved/).textContent;
+    };
+
+    beforeEach(() => close(dialog));
+
+    it.each([
+      ['its file was deleted', () => disk.unlinkSync(onDisk)],
+      [
+        'its text was replaced',
+        () => disk.writeFileSync(onDisk, 'Other program'),
+      ],
+    ])('leaves it out and says so when %s', async (_what, change) => {
+      change();
+      expect(await saveSecondSlide()).toContain(`"${firstSlide}" changed`);
+      expect(await committed(firstSlide)).toBe(original);
+    });
+
+    it('leaves it out and says so when its file cannot be read', async () => {
+      const { promises } = disk;
+      const read = promises.readFile.bind(promises);
+      const refusal = jest
+        .spyOn(promises, 'readFile')
+        .mockImplementation(async (...args) => {
+          if (String(args[0]) === onDisk)
+            throw Object.assign(Error('Read denied'), { code: 'EACCES' });
+          return read(...args);
+        });
+      expect(await saveSecondSlide()).toContain(
+        `"${firstSlide}" changed or could not be read`,
+      );
+      expect(refusal).toHaveBeenCalledWith(onDisk, expect.anything());
+      expect(await committed(firstSlide)).toBe(original);
+      expect(written(firstSlide)).toBe(draft);
+    });
+
+    it.each<[string, () => Promise<void>]>([
+      ['the file', () => gitView.handleUnStageFile(firstSlide)],
+      ['all files', () => gitView.handleUnstageAll()],
+    ])('leaves it out when the author unstaged %s', async (_what, unstage) => {
+      await act(() => gitView.handleStageFile(firstSlide));
+      await act(() => unstage());
+      expect(await saveSecondSlide()).toBe('Files Saved & Committed Locally');
+      expect(await committed(firstSlide)).toBe(original);
+      expect(written(firstSlide)).toBe(draft);
+    });
+
+    it('leaves it out when the author committed other files without it', async () => {
+      disk.writeFileSync(`${dir}/notes.txt`, 'notes');
+      await act(() => gitView.handleStageFile('notes.txt'));
+      await act(() =>
+        gitView.handleCommit({ ...author, commitMessage: 'Notes' }),
+      );
+      expect(await saveSecondSlide()).toBe('Files Saved & Committed Locally');
+      expect(await committed(firstSlide)).toBe(original);
+    });
+
+    it('takes no other file from the folder of a renamed lesson', async () => {
+      const lesson: ILessonNode = {
+        id: 0,
+        name: 'intro',
+        type: LessonTreeNodeType.Lesson,
+        block: 0,
+        lesson: 0,
+        children: [],
+        parent: null,
+      };
+      act(() => lessonActions.changeLessonName('After', lesson));
+      const second = await openSaveDialog();
+      await saveWithRefusedWrite(
+        second,
+        `${gitdir}/objects/`,
+        /not staged in Git/,
+      );
+      await close(second);
+      disk.writeFileSync(`${dir}/alpha/after/private.txt`, 'private');
+      act(() => {
+        store.dispatch(updateDirtyDisplay({ reason: 'edit' }));
+      });
+      await save(await openSaveDialog());
+      await savedAndCommitted();
+      await expect(committed('alpha/after/private.txt')).rejects.toThrow();
     });
   });
 });

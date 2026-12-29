@@ -85,6 +85,12 @@ export const slidePathsKeptMessage = (files: string[]) => {
     ? `The slides in ${names} still name the folder of the original, so rename the course before you edit it.`
     : `The slides in ${names} still name the folders of the originals, so rename these courses before you edit them.`;
 };
+export const ignoredUploadMessage = (name: string) =>
+  `${name} was added to the lesson, but this project's .gitignore leaves it out of Git, so collaborators will not get it.`;
+export const earlierVersionMessage =
+  'Git still has an earlier version of a file here, so the next commit leaves out this change until you stage it in the Git view.';
+export const slidesLeftOutMessage = (files: string[]) =>
+  `${files.map((file) => `"${file}"`).join(' and ')} changed or could not be read after an earlier save that was not staged. To commit the change, stage it in the Git view.`;
 export const outsideCourseMessage = (path: string) =>
   `This save was stopped because "${path}" is outside this course's folder. Copy your new text, then discard your changes.`;
 export const lessonOutsideCourseMessage = (path: string) =>
