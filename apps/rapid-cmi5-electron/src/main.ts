@@ -40,6 +40,7 @@ import { requestFromService, type PageRequest } from './app/api/serviceRequest';
 import { removeRecentProject } from './app/api/userSettings/recentProjects';
 import {
   cancelStarts,
+  endPrograms,
   endSessionsWithPage,
   inputToSession,
   resizeSession,
@@ -1102,6 +1103,7 @@ handleOwned('terminal:stop', (_e, sessionId: string) => {
 const closeProject = () => fsHandler?.closeProject();
 app.on('window-all-closed', closeProject);
 app.on('will-quit', closeProject);
+app.on('will-quit', endPrograms);
 
 app.on('web-contents-created', (_e, wc) => endSessionsWithPage(wc));
 
