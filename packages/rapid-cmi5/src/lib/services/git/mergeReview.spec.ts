@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { checkLessonIds, type CourseData } from '@rapid-cmi5/cmi5-build-common';
 import * as git from 'isomorphic-git';
 import { createFsFromVolume, Volume } from 'memfs';
 import * as YAML from 'yaml';
@@ -1068,6 +1069,353 @@ for (const [name, base, own, other, canKeepBoth] of [
       expect(new Set(ids).size).toBe(ids.length);
     });
   });
+
+describe('the ids of two lessons that are both kept', () => {
+  type Lesson = [auName: string, slides: Record<string, string>, more?: object];
+  // Every lesson has a folder with its name, unless the case gives another one.
+  const inBlocks = (lists: Record<string, Lesson[]>) => {
+    const files = lessons({});
+    const blocks = Object.entries(lists).map(([blockName, list]) => {
+      const aus = list.map(([auName, texts, more]) => {
+        const au = { auName, dirPath: 'course/' + auName, ...more };
+        const slides = Object.entries(texts).map(([slideTitle, data]) => {
+          const filepath = `${au.dirPath}/${slideTitle}.md`;
+          files[filepath] = data;
+          return { slideTitle, filepath };
+        });
+        return { ...au, slides };
+      });
+      return { blockName, aus };
+    });
+    files[path] = YAML.stringify({
+      ...{ courseTitle: 'Birds', courseId: 'https://example.com/birds' },
+      blocks,
+    });
+    return files;
+  };
+  const net = (...list: Lesson[]) => inBlocks({ Net: list });
+  async function keepBoth(original: Files, own: Files, other: Files) {
+    const r = await history(original, own, other);
+    const answers = r.items.map(() => 'both' as const);
+    const target = r.choose(...answers);
+    expect(r.choose(...answers)).toEqual(target);
+    const course: CourseData = YAML.parse(decode(target?.get(path)));
+    // The build reads a line without a value as no line.
+    const asRead = structuredClone(course);
+    for (const au of asRead.blocks[0].aus) if (!au.keptId) delete au.keptId;
+    const { combined } = review(
+      r.sources,
+      r.items.map(({ id }) => ({ id, choice: 'both' })),
+    );
+    return {
+      build: () => checkLessonIds(asRead),
+      ids: course.blocks[0].aus.map(({ auName, keptId }) => [auName, keptId]),
+      copied: combined.flatMap(({ kind, change, title }) =>
+        kind === 'lesson' && change === 'copied' ? [title] : [],
+      ),
+    };
+  }
+  const slides = { S: 's', T: 't' };
+  const edited = { S: 's', T: 'edit' };
+  const others = { X: 'x', Y: 'y' };
+  const line = { keptId: 'net/intro' };
+  const intro = net(['Intro', slides]);
+
+  it.each([
+    [
+      'both renamed the lesson',
+      intro,
+      net(['Start', slides, line]),
+      net(['Begin', edited, line]),
+      [['Start', 'net/intro'], ['Begin (2)']],
+      [['Begin', 'net/intro'], ['Start (2)']],
+    ],
+    [
+      'both gave it one name in two folders',
+      intro,
+      net(['Start', slides, line]),
+      net(['Start', edited, { ...line, dirPath: 'course/Start-1' }]),
+      [['Start', 'net/intro'], ['Start (2)']],
+      [['Start', 'net/intro'], ['Start (2)']],
+    ],
+    [
+      'both renamed a lesson that was renamed before',
+      net(['One', slides, line]),
+      net(['Two', slides, line]),
+      net(['Three', edited, line]),
+      [['Two', 'net/intro'], ['Three (2)']],
+      [['Three', 'net/intro'], ['Two (2)']],
+    ],
+    [
+      'only one side renamed it',
+      intro,
+      net(['Intro', edited]),
+      net(['Start', slides, line]),
+      [['Intro'], ['Start (2)']],
+      [['Start', 'net/intro'], ['Intro (2)']],
+    ],
+    [
+      'nobody has a kept id',
+      intro,
+      net(['Intro', slides, { dirPath: 'course/one' }]),
+      net(['Intro', edited, { dirPath: 'course/two' }]),
+      [['Intro'], ['Intro (2)']],
+      [['Intro'], ['Intro (2)']],
+    ],
+    [
+      'another lesson has the name of the copy',
+      net(['Intro', slides], ['Begin (2)', others]),
+      net(['Start', slides, line], ['Begin (2)', others]),
+      net(['Begin', edited, line], ['Begin (2)', others]),
+      [['Start', 'net/intro'], ['Begin (3)'], ['Begin (2)']],
+      [['Begin', 'net/intro'], ['Start (2)'], ['Begin (2)']],
+    ],
+    [
+      'the kept id has no value',
+      intro,
+      net(['Start', slides, { keptId: null }]),
+      net(['Begin', edited, { keptId: null }]),
+      [
+        ['Start', null],
+        ['Begin (2)', null],
+      ],
+      [
+        ['Begin', null],
+        ['Start (2)', null],
+      ],
+    ],
+    [
+      'only one side renamed it and the other kept id has no value',
+      intro,
+      net(['Intro', edited, { keptId: null }]),
+      net(['Start', slides, line]),
+      [['Intro', null], ['Start (2)']],
+      [
+        ['Start', 'net/intro'],
+        ['Intro (2)', null],
+      ],
+    ],
+  ] as const)(
+    'stay with the version of this project when %s',
+    async (_, original, one, two, first, second) => {
+      for (const [own, other, expected] of [
+        [one, two, first],
+        [two, one, second],
+      ] as const) {
+        const { ids, build, copied } = await keepBoth(original, own, other);
+        // A lesson without the line is written here with its name alone.
+        expect(ids.map((id) => id.filter((v) => v !== undefined))).toEqual(
+          expected,
+        );
+        expect(copied).toEqual([expected[1][0]]);
+        expect(build).not.toThrow();
+      }
+    },
+  );
+
+  it('are told apart by their version when the copies stand first', async () => {
+    const { ids, build } = await keepBoth(
+      net(['L', slides], ['K', others]),
+      net(
+        ['L2', slides, { keptId: 'net/l' }],
+        ['K2', others, { keptId: 'net/k' }],
+      ),
+      net(
+        ['L3', { S: 's' }, { keptId: 'net/l' }],
+        ['K3', { ...others, Z: 't' }, { keptId: 'net/k' }],
+      ),
+    );
+    expect(ids).toEqual([
+      ['L3', undefined],
+      ['K3', undefined],
+      ['L2', 'net/l'],
+      ['K2', 'net/k'],
+    ]);
+    expect(build).not.toThrow();
+  });
+
+  it('leave a kept id that no other lesson has', async () => {
+    const { ids, build } = await keepBoth(
+      intro,
+      net(['New', slides, line]),
+      net(['Intro', slides], ['New', { Z: 'z' }, { keptId: 'net/old' }]),
+    );
+    expect(ids).toEqual([
+      ['New', 'net/intro'],
+      ['Intro (2)', undefined],
+      ['New', 'net/old'],
+    ]);
+    expect(build).not.toThrow();
+  });
+
+  it('leave two new lessons with one name when nobody has a kept id', async () => {
+    const { ids } = await keepBoth(
+      intro,
+      net(['New', slides]),
+      net(['Intro', slides], ['New', { Z: 'z' }]),
+    );
+    expect(ids.map(([auName]) => auName)).toEqual(['New', 'Intro (2)', 'New']);
+  });
+
+  it.each([
+    [
+      'a new lesson has it by its name',
+      net(['Intro', slides]),
+      net(['Start', slides]),
+      net(
+        ['Begin', edited, line],
+        ['Intro', { Z: 'z' }, { dirPath: 'course/2' }],
+      ),
+      [['Start'], ['Begin (2)', 'net/intro'], ['Intro']],
+    ],
+    [
+      'a new lesson has the same line',
+      net(['Intro', slides]),
+      net(['Start', slides]),
+      net(['Begin', edited, line], ['Extra', { Z: 'z' }, line]),
+      [['Start'], ['Begin (2)', 'net/intro'], ['Extra', 'net/intro']],
+    ],
+    [
+      'another lesson got it with a new name',
+      net(['Intro', slides], ['Other', others]),
+      net(['Start', slides], ['Other', others]),
+      net(
+        ['Begin', edited, line],
+        ['Intro', others, { dirPath: 'course/Other' }],
+      ),
+      [['Start'], ['Begin (2)', 'net/intro'], ['Intro']],
+    ],
+    [
+      'the copy has it by its name and a new lesson by its line',
+      net(['L', slides], ['K', others]),
+      net(['L2', slides], ['K2', others]),
+      net(
+        ['L3', { S: 's' }],
+        ['K3', { ...others, Z: 't' }],
+        ['Extra', { Z: 'z' }, { keptId: 'net/l3' }],
+      ),
+      [['L3'], ['K3'], ['Extra', 'net/l3'], ['L2'], ['K2']],
+    ],
+  ] as const)(
+    'stay as they came when no lesson of this project has the id and %s',
+    async (_, original, own, other, expected) => {
+      const { ids, build } = await keepBoth(original, own, other);
+      expect(ids.map((id) => id.filter((v) => v !== undefined))).toEqual(
+        expected,
+      );
+      expect(build).toThrow('Only the author knows which of them');
+    },
+  );
+
+  it('stay with a lesson of this project that the other side renamed', async () => {
+    const { ids, build } = await keepBoth(
+      net(['Intro', others], ['L', slides]),
+      net(['Intro', others], ['L2', slides]),
+      net(
+        ['Start', others, { ...line, dirPath: 'course/Intro' }],
+        ['L3', edited, line],
+      ),
+    );
+    expect(ids).toEqual([
+      ['Start', 'net/intro'],
+      ['L2', undefined],
+      ['L3 (2)', undefined],
+    ]);
+    expect(build).not.toThrow();
+  });
+
+  it('leave a kept id that a lesson of this project no longer has', async () => {
+    const { ids, build } = await keepBoth(
+      net(['Intro', others], ['L', slides]),
+      net(['Intro', others], ['L2', slides]),
+      net(['Other', others, { dirPath: 'course/Intro' }], ['L3', edited, line]),
+    );
+    expect(ids).toEqual([
+      ['Other', undefined],
+      ['L2', undefined],
+      ['L3 (2)', 'net/intro'],
+    ]);
+    expect(build).not.toThrow();
+  });
+
+  it('stay as they came when a lesson got the id only by a move to another block', async () => {
+    const web = { keptId: 'web/intro' };
+    const { ids, build } = await keepBoth(
+      inBlocks({ Web: [['Intro', slides]], Net: [['Other', others]] }),
+      inBlocks({
+        Web: [['Start', slides]],
+        Net: [['Intro', others, { dirPath: 'course/Other' }]],
+      }),
+      inBlocks({
+        Web: [
+          ['Begin', edited, web],
+          ['Other', others],
+        ],
+        Net: [],
+      }),
+    );
+    expect(ids).toEqual([
+      ['Start', undefined],
+      ['Begin (2)', 'web/intro'],
+      ['Intro', undefined],
+    ]);
+    expect(build).toThrow('Only the author knows which of them');
+  });
+
+  it('are compared in the block where both lessons end up', async () => {
+    const taken: Lesson = ['Begin (2)', others];
+    const { ids, copied, build } = await keepBoth(
+      inBlocks({ Net: [['Intro', slides]], Web: [taken] }),
+      inBlocks({ Net: [['Start', slides, line]], Web: [taken] }),
+      inBlocks({ Web: [taken, ['Begin', edited, line]] }),
+    );
+    expect(ids).toEqual([
+      ['Begin (2)', undefined],
+      ['Start', 'net/intro'],
+      ['Begin (3)', undefined],
+    ]);
+    expect(copied).toEqual(['Begin (3)']);
+    expect(build).not.toThrow();
+  });
+
+  it('are free when the line of the copy has no value and its name is taken', async () => {
+    const other: Lesson = ['Other', others, { keptId: 'net/intro__2_' }];
+    const { ids, build } = await keepBoth(
+      net(['Intro', slides], other),
+      net(['Start', slides], other),
+      net(['Intro', edited, { keptId: null }], other),
+    );
+    expect(ids).toEqual([
+      ['Start', undefined],
+      ['Intro (3)', undefined],
+      ['Other', 'net/intro__2_'],
+    ]);
+    expect(build).not.toThrow();
+  });
+
+  it('leave what only the author can decide', async () => {
+    const old = { keptId: 'net/old' };
+    const shared = await keepBoth(
+      net(['L', slides], ['K', others]),
+      net(['L2', slides], ['K2', others]),
+      net(['L3', edited, old], ['K3', { ...others, X: 'edit' }, old]),
+    );
+    expect(shared.ids.filter(([, id]) => id === 'net/old')).toHaveLength(2);
+    expect(shared.build).toThrow('have the same cmi5 id, "net/old"');
+
+    const wrong = { keptId: 'x' };
+    const refused = await keepBoth(
+      intro,
+      net(['Start', slides, wrong]),
+      net(['Begin', edited, wrong]),
+    );
+    expect(refused.ids).toEqual([
+      ['Start', 'x'],
+      ['Begin (2)', 'x'],
+    ]);
+    expect(refused.build).toThrow('is not allowed');
+  });
+});
 
 it('merges an edit into a lesson that only got a new title', async () => {
   const v = (title: string, text: string) => {

@@ -1,4 +1,5 @@
 import * as YAML from 'yaml';
+import { idInFile } from '../course/lessonIds';
 import { joinAppVersion, joinBuildTime } from './buildTime';
 import type { Location, Snapshot } from './courseComparison';
 import type { Choice, ReviewItem, Sources } from './mergeReview';
@@ -506,6 +507,22 @@ export function checkMerge(input: MergeCheckInput): Refusal[] {
     });
     return decisive(items)?.choice;
   }
+  /** Tells whether another lesson of the result has the id that a line gives this one. */
+  function isIdElsewhere(found: Entry | undefined, keptId: unknown) {
+    const idIn = ({ parent }: Entry, values: Values) =>
+      idInFile(parent?.title ?? '', values);
+    const id = found && idIn(found, { keptId });
+    return (
+      id !== undefined &&
+      entries.result.some(
+        (entry) =>
+          entry !== found &&
+          entry.kind === 'lesson' &&
+          entry.course === found?.course &&
+          idIn(entry, entry.values) === id,
+      )
+    );
+  }
   /** Names the values of a side that are gone. */
   function lostValues(
     need: Need,
@@ -519,6 +536,11 @@ export function checkMerge(input: MergeCheckInput): Refusal[] {
     const [, value, others] = all;
     const name = keys.join(' / ');
     if (copy && name === 'dirPath') return [];
+    // Two lessons with one id stop the build, so only one of them keeps the line.
+    // A line without a value gives no id, so nothing is lost with it.
+    if (copy && unit.kind === 'lesson' && name === 'keptId')
+      if (now === undefined && (!value || isIdElsewhere(need.found, value)))
+        return [];
     if (copy && name === layout[unit.kind].title)
       if ([value, others].includes(String(now).replace(/ \(\d+\)$/, '')))
         return [];

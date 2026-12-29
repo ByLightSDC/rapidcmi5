@@ -786,6 +786,31 @@ describe('questions about a lesson', () => {
     expect(keep(copyOf('birds/lake'), lake)).toContain('Water');
     expect(keep()).toContain('Swan');
   });
+  it('lets a copy lose its kept id only when another lesson has that id', () => {
+    const named =
+      (at: number, keptId: string | null): Change =>
+      (p) => {
+        lessons(p)[at].keptId = keptId;
+      };
+    // The copy has no line in the result.
+    const keep = (id: string | null, change?: Change) =>
+      refused({
+        ...{ base, mine: both(example.mine, change) },
+        theirs: both(example.theirs, named(0, id)),
+        choices: [water('both')],
+        result: both(
+          ...[base, mine, change, copyOf('birds/water-2')],
+          picture('birds/water-2/lake.png', 2),
+        ),
+      });
+    // The first lesson of the result has the id by its name, or by a line of its own.
+    expect(keep('first/water')).toEqual([]);
+    expect(keep('first/old', named(0, 'first/old'))).toEqual([]);
+    expect(keep('first/old')).toEqual(['Water']);
+    // A line without a value gives no id.
+    expect(keep(null)).toEqual([]);
+    expect(keep('')).toEqual([]);
+  });
 });
 
 it('counts only the empty values that the app adds as missing', () => {
