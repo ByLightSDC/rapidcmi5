@@ -287,15 +287,17 @@ export const useGitOperations = (
 
     try {
       // Handle synchronous task first, changing repo will set off UEs
-      await fsInstance.deleteRepo(r);
+      const deleted = await fsInstance.deleteRepo(r);
       dispatch(setCurrentRepo(null));
       removeRepoFileSelection();
       dispatch(removeRepo(r.repoName));
       dispatch(handleRepoDeletion(r.repoName));
+      return deleted;
     } catch (error) {
       console.error(
         'Could not delete the old repository ' + (error as Error).message,
       );
+      return false;
     }
   };
 
