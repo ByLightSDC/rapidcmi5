@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { useStore } from 'react-redux';
 import {
   CourseBuilderState,
@@ -13,6 +21,39 @@ import { RootState } from '../../../state/store/store';
 const dirtyDelay = 1000;
 
 /**
+ * Tells whether an edit still waits for its mark. It stands outside of the
+ * state of the editor, because drawing the whole editor again during an edit
+ * can load a block anew, and that removes the steps that Redo needs.
+ */
+class PendingEdit {
+  private isPending = false;
+  private readonly listeners = new Set<() => void>();
+
+  readonly get = () => this.isPending;
+
+  readonly set = (isPending: boolean) => {
+    if (isPending === this.isPending) return;
+    this.isPending = isPending;
+    this.listeners.forEach((listener) => listener());
+  };
+
+  readonly subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+}
+
+export const PendingSlideEdit = createContext(new PendingEdit());
+
+/** Save can follow the first edit while the course still waits for its mark. */
+export function useIsSlideEditPending() {
+  const { subscribe, get } = useContext(PendingSlideEdit);
+  return useSyncExternalStore(subscribe, get);
+}
+
+/**
  * Marks the course as unsaved one second after the last edit of a slide, and
  * notes which slide it was, also when the author undoes the edit meanwhile.
  * Leaving the editor marks it at once, so that a late edit is not forgotten.
@@ -22,6 +63,7 @@ const dirtyDelay = 1000;
  */
 export function useDebouncedDirtyFlag() {
   const store = useStore<RootState>();
+  const [pendingEdit] = useState(() => new PendingEdit());
   const pending = useRef<{
     stopAsking: () => void;
     timer: ReturnType<typeof setTimeout>;
@@ -34,7 +76,8 @@ export function useDebouncedDirtyFlag() {
     clearTimeout(pending.current?.timer);
     pending.current?.stopAsking();
     pending.current = undefined;
-  }, []);
+    pendingEdit.set(false);
+  }, [pendingEdit]);
 
   const flush = useCallback(() => {
     if (!pending.current) return;
@@ -60,7 +103,8 @@ export function useDebouncedDirtyFlag() {
       slideMark: openSlideMark(state),
       slidePath: openSlidePath(state),
     };
-  }, [flush, store]);
+    pendingEdit.set(true);
+  }, [flush, pendingEdit, store]);
 
   useEffect(() => flush, [flush]);
   useEffect(
@@ -76,5 +120,5 @@ export function useDebouncedDirtyFlag() {
     [cancel, store],
   );
 
-  return { schedule, flush, cancel };
+  return { schedule, flush, cancel, pendingEdit };
 }

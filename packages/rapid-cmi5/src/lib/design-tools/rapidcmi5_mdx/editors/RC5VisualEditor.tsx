@@ -89,7 +89,10 @@ import {
   areAnimationsEqual,
   differsOnlyInTargetKeys,
 } from '../plugins/animation';
-import { useDebouncedDirtyFlag } from './useDebouncedDirtyFlag';
+import {
+  PendingSlideEdit,
+  useDebouncedDirtyFlag,
+} from './useDebouncedDirtyFlag';
 
 import { imagePlugin } from '../plugins/image';
 import { videoPlugin } from '../plugins/video';
@@ -212,6 +215,7 @@ function SlideEditor() {
   //WARNING NOT SURE WHY THIS WORKS-------------------------------------------------------
 
   const {
+    pendingEdit,
     schedule: scheduleDirtyFlag,
     flush: markPendingEdit,
     cancel: cancelPendingEdit,
@@ -1106,17 +1110,19 @@ function SlideEditor() {
         >
           <CourseReadLock>
             <OpenDialogsContext.Provider value={openDialogsRef}>
-              <FieldEditContext.Provider value={scheduleDirtyFlag}>
-                <MDXEditor
-                  className={mdxTheme}
-                  onChange={onChange}
-                  ref={ref}
-                  markdown={''}
-                  plugins={thePlugins}
-                  readOnly={!isEditing}
-                  onError={onErrorHelper}
-                />
-              </FieldEditContext.Provider>
+              <PendingSlideEdit.Provider value={pendingEdit}>
+                <FieldEditContext.Provider value={scheduleDirtyFlag}>
+                  <MDXEditor
+                    className={mdxTheme}
+                    onChange={onChange}
+                    ref={ref}
+                    markdown={''}
+                    plugins={thePlugins}
+                    readOnly={!isEditing}
+                    onError={onErrorHelper}
+                  />
+                </FieldEditContext.Provider>
+              </PendingSlideEdit.Provider>
             </OpenDialogsContext.Provider>
           </CourseReadLock>
         </CoursePresentationProvider>

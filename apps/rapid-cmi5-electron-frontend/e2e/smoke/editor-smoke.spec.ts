@@ -305,9 +305,9 @@ test('changing the course right after an edit asks to save it', async ({
   await createCourse(page);
   await reloadWithPausedClock(page);
   await expect(courseDirectory(page)).toHaveValue('sandbox');
-  await replaceSlideMarkdown(page, `# Smoke slide\n\n${marker}\n`);
-  // Nothing else has marked the course, so only the edit can ask for the save.
   await expect(saveButton(page)).toBeDisabled();
+  await replaceSlideMarkdown(page, `# Smoke slide\n\n${marker}\n`);
+  await expect(saveButton(page)).toBeEnabled();
 
   await courseDirectory(page).click();
   await page.getByRole('option', { name: courseDir, exact: true }).click();

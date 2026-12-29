@@ -101,13 +101,15 @@ test('typing on a saved slide makes Save available at once', async ({
   page,
 }) => {
   await launchWithPausedClock(page);
-  await typeOnSlide(page);
-  await page.clock.runFor(100);
-
-  // The author who wants to save at once finds Save turned off for a second.
-  test.fail(true, 'Save stays off for a second after the first edit.');
-  // The paused clock cannot reach the delay, so a longer wait shows nothing new.
+  await slideEditor(page).click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(typed[0]);
   await expect(saveButton(page)).toBeEnabled({ timeout: 1_000 });
+  await page.keyboard.type(typed.slice(1));
+  await expect(slideEditor(page)).toContainText(typed);
+  await page.clock.runFor(100);
+  await expect(saveButton(page)).toBeEnabled({ timeout: 1_000 });
+  await saveWithoutCommit(page);
 });
 
 test('an edit makes Save available once the delay has passed', async ({
