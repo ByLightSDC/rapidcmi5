@@ -44,6 +44,7 @@ import {
   RC5ActivityTypeEnum,
 } from '@rapid-cmi5/cmi5-build-common';
 import MenuLayout from '../components/Menu/MenuLayout';
+import LabSettingsNotice from '../components/LabSettingsNotice';
 import SlowConnectionNotice from '../components/SlowConnectionNotice';
 
 import { ButtonInfoField, modal, setModal } from '@rapid-cmi5/ui';
@@ -129,7 +130,8 @@ function AuManager() {
     handleSetSetAuoGraderProgress,
   } = useActivitySession(Boolean(isTestMode));
 
-  const { isOverridesLoaded, loadOverrides } = useOverrideConfigs();
+  const { isOverridesLoaded, loadOverrides, usingDefaults } =
+    useOverrideConfigs();
   const { isContentLoaded, contentErrorMessage, loadContent } = useAuContent();
 
   /**
@@ -585,6 +587,9 @@ function AuManager() {
     >
       <>
         {getReadyDisplay()}
+        {usingDefaults &&
+          canShowLesson &&
+          (auHasScenario || auHasTeamScenario) && <LabSettingsNotice />}
         {!hasFailed && <CourseModals onClassScenarios={acceptClassScenarios} />}
         {canShowLesson && <MenuLayout />}
         {!canShowLesson && !hasFailed && (

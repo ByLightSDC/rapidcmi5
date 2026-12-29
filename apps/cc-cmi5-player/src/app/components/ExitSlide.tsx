@@ -1,10 +1,14 @@
 import { httpStatus } from '../utils/httpStatus';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, Box, CircularProgress, Typography } from '@mui/material';
 import ExitToAppIcon from '@mui/icons-material/ExitToApp';
 import { cmi5Instance } from '../session/cmi5';
 import { sendTerminatedVerb } from '../utils/LmsStatementManager';
 import { checkForDevMode } from '../utils/DevMode';
+import { hasOpenAnswers } from '../utils/Cmi5Helpers';
+import { hasOpenResult } from '../utils/UnitStatements';
+import { notSavedYetNoticeMs } from '../delivery/policy';
+import { saveLine } from '../delivery/SaveLine';
 import { logger } from '../debug';
 import { ButtonMainUi } from '@rapid-cmi5/ui';
 import { statusText, useDeliveryStatus } from '../delivery/deliveryStatus';
@@ -32,6 +36,29 @@ function sendEndOnce(): Promise<void> {
   return ending;
 }
 
+const lessonEnd = 'the end of the lesson';
+const itemList = new Intl.ListFormat('en');
+
+function unconfirmed(normal: boolean, progress = saveLine.getState()) {
+  return [
+    normal &&
+      (progress === 'saving' ||
+        (statusText[progress].isWarning && progress !== 'unordered')) &&
+      'your progress',
+    normal && hasOpenAnswers() && 'your answers',
+    normal && hasOpenResult() && 'your result',
+    ending && !isEndSent && lessonEnd,
+  ].filter((item) => typeof item === 'string');
+}
+
+function exitWarning(pending: string[]) {
+  const choice =
+    pending.length === 1 && pending[0] === lessonEnd
+      ? 'You can wait or exit now.'
+      : 'You can wait, or exit now and risk losing work.';
+  return `The LMS has not confirmed ${itemList.format(pending)} yet. ${choice}`;
+}
+
 /**
  * ExitSlide is a synthetic final slide always injected by the player.
  * It is never part of the course content — the player adds it automatically.
@@ -44,66 +71,99 @@ function sendEndOnce(): Promise<void> {
  * Once `terminated` is sent, the lesson stays ended on this page, also when the
  * learner leaves this slide and comes back.
  *
- * In dev/test mode it skips the LRS call and just logs.
+ * In test mode it skips the LRS call.
  */
 export default function ExitSlide() {
-  const [isExiting, setIsExiting] = useState(!!ending && !isEndSent);
+  const [hasEnded, setHasEnded] = useState(
+    () =>
+      isEndSent &&
+      !unconfirmed(cmi5Instance.getLaunchData().launchMode === 'Normal').length,
+  );
+  const [isExiting, setIsExiting] = useState(!!ending && !hasEnded);
   const [isClosing, setIsClosing] = useState(false);
-  const [hasEnded, setHasEnded] = useState(isEndSent);
   const delivery = useDeliveryStatus();
   const { exit: text, isWarning } = statusText[delivery];
 
-  useEffect(() => {
-    // The learner may come back while the end is still on its way.
-    ending?.then(
-      () => setHasEnded(true),
-      () => setIsExiting(false),
-    );
+  const [returning, setReturning] = useState(!!ending);
+  const [warning, setWarning] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+  const leave = useCallback(() => {
+    setIsClosing(true);
+    const returnURL = cmi5Instance.getLaunchData().returnURL;
+    if (returnURL) window.parent.location.href = returnURL;
+    else window.close();
   }, []);
 
   useEffect(() => {
-    if (!isClosing) return undefined;
+    if (!isExiting || isClosing || hasEnded) return;
+    const deadline = Date.now() + notSavedYetNoticeMs;
+    const normal = cmi5Instance.getLaunchData().launchMode === 'Normal';
+    let timer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+    let offeredChoice = false;
+    const check = () => {
+      if (stopped) return;
+      clearTimeout(timer);
+      const progress = saveLine.getState();
+      const pending = unconfirmed(normal, progress);
+      const left = deadline - Date.now();
+      if (pending.length) {
+        const failedProgressOnly =
+          normal &&
+          pending.length === 1 &&
+          (progress === 'notSaved' ||
+            progress === 'notLoaded' ||
+            progress === 'sessionEnded');
+        if (failedProgressOnly || offeredChoice || left <= 0) {
+          offeredChoice = true;
+          setWarning(
+            failedProgressOnly
+              ? statusText[progress].exit
+              : exitWarning(pending),
+          );
+        }
+        timer = setTimeout(check, left > 0 ? Math.min(100, left) : 100);
+        return;
+      }
+      stopped = true;
+      if (offeredChoice) {
+        setWarning('');
+        setConfirmed(true);
+        setIsExiting(false);
+      } else if (returning) {
+        setHasEnded(isEndSent);
+        setIsExiting(false);
+      } else leave();
+    };
+    check();
+    ending?.then(check, check);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [isExiting, isClosing, hasEnded, returning, leave]);
+
+  useEffect(() => {
+    if (!isClosing || cmi5Instance.getLaunchData().returnURL) return undefined;
     const timer = setTimeout(() => setHasEnded(true), closeWaitMs);
     return () => clearTimeout(timer);
   }, [isClosing]);
 
-  const handleExit = async () => {
+  const handleExit = () => {
+    if (isClosing || checkForDevMode()) return;
+    if (warning || confirmed) return leave();
+    setReturning(false);
     setIsExiting(true);
-
-    // For development, can be removed later -TODO.
-    if (checkForDevMode()) {
-      const launchParams = cmi5Instance.getLaunchParameters();
-      logger.debug(
-        'Dev/standalone mode detected. Skipping redirection and sending terminated verb to an LRS. Launch params are:',
-        launchParams,
-        'lms',
-      );
-      setIsExiting(false);
-      return;
-    }
-
-    try {
-      await sendEndOnce();
-      logger.info('Terminated verb sent successfully', undefined, 'lms');
-    } catch (error) {
+    sendEndOnce().catch((error) => {
       logger.error(
         'Error sending terminated verb',
         { status: httpStatus(error) },
         'lms',
       );
-      // Don't block the exit even if the LRS call fails
-    }
-
-    // Return user to launcher if applicable, or close the popup window.
-    const returnURL = cmi5Instance.getLaunchData().returnURL;
-    if (returnURL) {
-      window.parent.location.href = returnURL;
-    } else {
-      window.close();
-      // A browser keeps a tab open that no script has opened.
-      setIsClosing(true);
-    }
+    });
   };
+
+  const busy = isClosing || (isExiting && !warning);
 
   return (
     <Box
@@ -137,7 +197,15 @@ export default function ExitSlide() {
           Ready to Leave?
         </Typography>
       )}
-      {isWarning ? (
+      {confirmed && !isClosing && !isWarning ? (
+        <Alert severity="info" role="status" sx={{ maxWidth: 600 }}>
+          There is nothing left to wait for. You can leave now.
+        </Alert>
+      ) : warning && !isClosing ? (
+        <Alert severity="warning" sx={{ maxWidth: 600 }}>
+          {warning}
+        </Alert>
+      ) : isWarning ? (
         // The toolbar announces the change, so this text does not do it again.
         <Alert severity="warning" role="presentation" sx={{ maxWidth: 600 }}>
           {text}
@@ -153,7 +221,7 @@ export default function ExitSlide() {
       {!hasEnded && (
         <ButtonMainUi
           startIcon={
-            isExiting ? (
+            busy ? (
               <CircularProgress size={18} color="inherit" />
             ) : (
               <ExitToAppIcon />
@@ -161,9 +229,9 @@ export default function ExitSlide() {
           }
           sxProps={{ padding: 1 }}
           onClick={handleExit}
-          disabled={isExiting}
+          disabled={busy}
         >
-          {isExiting ? 'Exiting...' : 'Exit Course'}
+          {busy ? 'Exiting...' : warning ? 'Exit Anyway' : 'Exit Course'}
         </ButtonMainUi>
       )}
     </Box>

@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
 
@@ -23,6 +23,9 @@ jest.mock('@rapid-cmi5/ui', () => {
   return {
     config: { CMI5_SSO_ENABLED: false },
     debugLog: jest.fn(),
+    ButtonMainUi: jest.requireActual(
+      '../../../../../../packages/ui/src/lib/utility/buttons',
+    ).ButtonMainUi,
     LoadingUi: ({ message }: any) => <span>{message}</span>,
     useQueryDetails: ({ successFunction }: any) => {
       useEffect(() => {
@@ -47,6 +50,39 @@ describe('ScenarioConsoleTab', () => {
 
   afterEach(() => {
     window.history.replaceState({}, '', '/');
+  });
+
+  it.each([
+    ['scenario', setRangeDataError, 'rangeDataAttempts'],
+    ['console', setRangeConsoleDataError, 'rangeConsoleDataAttempts'],
+  ] as const)('retries only the failed %s request', (_, failed, counter) => {
+    const store = configureStore({ reducer: { au: auReducer } });
+    store.dispatch(failed('Request failed'));
+    render(
+      <Provider store={store}>
+        <ScenarioConsoleTab />
+      </Provider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+    const { rangeDataAttempts, rangeConsoleDataAttempts } = store.getState().au;
+    expect({ rangeDataAttempts, rangeConsoleDataAttempts }).toEqual({
+      rangeDataAttempts: 0,
+      rangeConsoleDataAttempts: 0,
+      [counter]: -1,
+    });
+  });
+
+  it('does not start another lab while a retry is scheduled', () => {
+    const store = configureStore({ reducer: { au: auReducer } });
+    store.dispatch(setRangeDataError('Retrying...'));
+    store.dispatch(setIsRangeDataRetryPending(true));
+    render(
+      <Provider store={store}>
+        <ScenarioConsoleTab />
+      </Provider>,
+    );
+    expect(screen.queryByRole('button', { name: 'Try Again' })).toBeNull();
+    expect(screen.getByText('Loading...')).toBeTruthy();
   });
 
   it('shows loading while a scheduled scenario is polled', () => {

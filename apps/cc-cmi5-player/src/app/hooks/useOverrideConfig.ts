@@ -1,7 +1,8 @@
 import { config } from '@rapid-cmi5/ui';
 import { deepmerge } from '@mui/utils';
 import { logger } from '../debug';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { slowConnectionNoticeMs } from '../components/SlowConnectionNotice';
 import { overrideDevOpsApiClient } from '@rapid-cmi5/range-api-client';
 import { cmi5Instance } from '../session/cmi5';
 import { Rc5Theme } from '@rapid-cmi5/cmi5-build-common';
@@ -62,10 +63,21 @@ const applyLocationOverrides = (cfg: LocationConfig) => {
 };
 
 export const useOverrideConfigs = () => {
-  const [isOverridesLoaded, setIsOverridesLoaded] = useState(false);
+  const [status, setStatus] = useState<'loading' | 'loaded' | 'fallback'>(
+    'loading',
+  );
+  const pending = useRef<AbortController>();
+  useEffect(
+    () => () => {
+      pending.current?.abort();
+      pending.current = undefined;
+    },
+    [],
+  );
 
   const dispatch = useDispatch();
   const loadOverrides = async (path: string, inProductionMode = true) => {
+    if (pending.current) return;
     let launchData;
     if (inProductionMode) {
       launchData = cmi5Instance.launchData;
@@ -78,11 +90,19 @@ export const useOverrideConfigs = () => {
 
     let mergedTheme: Rc5Theme | undefined;
 
+    const controller = new AbortController();
+    pending.current = controller;
+    const timer = setTimeout(() => controller.abort(), slowConnectionNoticeMs);
+    controller.signal.addEventListener('abort', () => clearTimeout(timer), {
+      once: true,
+    });
+    let fallback = false;
     try {
-      const response = await fetch(path);
+      const response = await fetch(path, { signal: controller.signal });
       if (!response.ok) throw Error('Could not fetch the cfg.json file');
 
       const cfg: AppConfig = await response.json();
+      if (controller.signal.aborted) throw Error('Settings request aborted');
       if (!cfg.locations)
         throw Error('No locations where found in the cfg.json');
 
@@ -116,20 +136,27 @@ export const useOverrideConfigs = () => {
         }
       }
     } catch (err) {
+      if (pending.current !== controller) return;
+      fallback = true;
       logger.warn('Override configs load failed', err, 'auManager');
-    } finally {
-      if (mergedTheme) {
-        applyThemeEffects(mergedTheme);
-        // Set the org level theme settings
-        // This is then used by the CoursePresentationContext
-        dispatch(setOrgTheme(mergedTheme));
-      }
-
-      overrideDevOpsApiClient(config.DEVOPS_API_URL);
-
-      setIsOverridesLoaded(true);
     }
+    clearTimeout(timer);
+    pending.current = undefined;
+    if (mergedTheme) {
+      applyThemeEffects(mergedTheme);
+      // Set the org level theme settings
+      // This is then used by the CoursePresentationContext
+      dispatch(setOrgTheme(mergedTheme));
+    }
+
+    overrideDevOpsApiClient(config.DEVOPS_API_URL);
+
+    setStatus(fallback ? 'fallback' : 'loaded');
   };
 
-  return { isOverridesLoaded, loadOverrides };
+  return {
+    isOverridesLoaded: status !== 'loading',
+    usingDefaults: status === 'fallback',
+    loadOverrides,
+  };
 };

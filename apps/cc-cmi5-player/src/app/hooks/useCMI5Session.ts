@@ -157,6 +157,8 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
             cmi5Instance.getLaunchParameters().registration
           }/consoles`,
           {
+            timeout: scenarioRequestTimeoutMs,
+            transitional: { clarifyTimeoutError: true },
             headers: { Authorization: `Basic ${cmi5Instance.getAuthToken()}` },
           },
         );
@@ -189,6 +191,18 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
           return;
         }
 
+        if (
+          error instanceof AxiosError &&
+          error.code === AxiosError.ETIMEDOUT
+        ) {
+          dispatch(setRangeConsoleDataAttempts(0));
+          dispatch(
+            setRangeConsoleDataError(
+              'The console took too long to respond. Try again.',
+            ),
+          );
+          return;
+        }
         retryOrFail('Error getting guacamole credentials');
       }
     },
@@ -440,6 +454,7 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
                   Authorization: `Basic ${cmi5Instance.getAuthToken()}`,
                 },
                 timeout: scenarioRequestTimeoutMs,
+                transitional: { clarifyTimeoutError: true },
               },
             );
           body = response.data ?? {};
@@ -514,6 +529,15 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
           return;
         }
 
+        if (
+          error instanceof AxiosError &&
+          error.code === AxiosError.ETIMEDOUT
+        ) {
+          dispatch(
+            setRangeDataError('The lab took too long to respond. Try again.'),
+          );
+          return;
+        }
         let errorMessage = 'Error initializing scenarios';
         if (error instanceof AxiosError) {
           console.warn('Error initializing scenarios', {

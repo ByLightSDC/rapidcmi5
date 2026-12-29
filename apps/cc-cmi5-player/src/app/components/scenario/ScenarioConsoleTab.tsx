@@ -3,8 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Alert, AlertTitle } from '@mui/material';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import {
+  isRangeDataRetryPendingSel,
+  rangeConsoleDataAttemptsSel,
+  setRangeConsoleDataAttempts,
+  setRangeDataAttempts,
   rangeConsoleDataErrorSel,
   rangeConsoleDataSel,
   rangeDataErrorSel,
@@ -12,7 +16,13 @@ import {
   scenarioAccessIssueSel,
 } from '../../redux/auReducer';
 import { useGetRangeResourceConsolesGraph } from '@rapid-cmi5/range-data-access';
-import { config, debugLog, LoadingUi, useQueryDetails } from '@rapid-cmi5/ui';
+import {
+  ButtonMainUi,
+  config,
+  debugLog,
+  LoadingUi,
+  useQueryDetails,
+} from '@rapid-cmi5/ui';
 import ScenarioAccessAlert from './ScenarioAccessAlert';
 import ConsolePopup from './console/ConsolePopup';
 
@@ -37,7 +47,9 @@ export function ScenarioConsoleTab() {
   const accessIssue = useSelector(scenarioAccessIssueSel);
   const rangeDataError = useSelector(rangeDataErrorSel);
   const credentialError = useSelector(rangeConsoleDataErrorSel);
-  const scenarioError = rangeDataError || credentialError;
+  const dispatch = useDispatch();
+  const retryPending = useSelector(isRangeDataRetryPendingSel);
+  const consoleAttempts = useSelector(rangeConsoleDataAttemptsSel);
   const rangeConsoleData = useSelector(rangeConsoleDataSel);
   const [isConsoleInitialized, setIsConsoleInitialized] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string>('');
@@ -78,6 +90,7 @@ export function ScenarioConsoleTab() {
         setErrorMessage('Console not found');
       } else {
         consoleRef.current = consoleToDisplay;
+        setErrorMessage('');
       }
     },
     shouldDisplayToaster: false,
@@ -146,21 +159,35 @@ export function ScenarioConsoleTab() {
   const hasConsole =
     isConsoleInitialized && !isAccessDisabled && consoleRef.current;
 
+  const scenarioError =
+    retryPending || consoleAttempts !== 0
+      ? ''
+      : rangeDataError || credentialError;
+  const failure = scenarioError || (!consolesQuery.isFetching && errorMessage);
+  const retry = async () => {
+    if (scenarioError) {
+      dispatch(
+        rangeDataError
+          ? setRangeDataAttempts(-1)
+          : setRangeConsoleDataAttempts(-1),
+      );
+    } else {
+      await consolesQuery.refetch();
+    }
+  };
+
   return (
     <div>
-      {!hasConsole && !scenarioError && !errorMessage && (
-        <LoadingUi message={'Loading...'} />
+      {!hasConsole && !failure && <LoadingUi message={'Loading...'} />}
+      {failure && (
+        <>
+          <Alert severity="error">
+            <AlertTitle>{failure}</AlertTitle>
+          </Alert>
+          <p>Try again to open the console.</p>
+          <ButtonMainUi onClick={retry}>Try Again</ButtonMainUi>
+        </>
       )}
-      {/* This tab has no scenario slide, so it shows the scenario error itself. */}
-      {scenarioError && (
-        <Alert
-          sx={{ backgroundColor: 'transparent', borderStyle: 'none' }}
-          severity="error"
-        >
-          <AlertTitle>{scenarioError}</AlertTitle>
-        </Alert>
-      )}
-      {errorMessage && <Alert severity="error">{errorMessage}</Alert>}
       {hasConsole && (
         <ConsolePopup
           routeDelim={routeDelim}
