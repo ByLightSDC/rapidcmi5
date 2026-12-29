@@ -3,13 +3,7 @@ import {
   CTFContent,
   CTFDisplay,
 } from '@rapid-cmi5/cmi5-build-common';
-import {
-  MutableRefObject,
-  RefObject,
-  useCallback,
-  useEffect,
-  useState,
-} from 'react';
+import { MutableRefObject, RefObject, useEffect } from 'react';
 import { TextField } from '@mui/material';
 
 /* Icons */
@@ -65,7 +59,6 @@ export function QuestionInput({
   questionIndex: number;
   questions: CTFContent['questions'];
 }) {
-  const [isInputEnabled, setIsInputEnabled] = useState(false);
   const label = display?.shouldNumberQuestions
     ? `Answer #${questionIndex + 1}`
     : 'Answer';
@@ -74,37 +67,19 @@ export function QuestionInput({
   const isOwnText =
     !!question && questions.filter((q) => q.question === question).length === 1;
   const name = isOwnText ? label : `Answer #${questionIndex + 1}`;
-
-  /**
-   * Update grades
-   */
-  const updateGrades = useCallback(() => {
-    let grade: undefined | 0 | 1 = undefined;
-    if (Object.prototype.hasOwnProperty.call(currentGrades, questionIndex)) {
-      grade = currentGrades[questionIndex];
-      setIsInputEnabled(grade !== 1); //dont let them write over correct
-    } else {
-      setIsInputEnabled(true);
-    }
-  }, [currentGrades, questionIndex]);
-
-  /**
-   * UE update grade
-   */
-  useEffect(() => {
-    updateGrades();
-  }, [updateGrades]);
+  // A correct answer cannot be written over. A closed field cannot take the focus,
+  // so this must be right as soon as the question is shown.
+  const isInputEnabled = currentGrades[questionIndex] !== 1;
 
   /**
    * Select the answer when the active question changes.
-   * In some browsers this also moves the focus. A saved answer or
-   * another copy of the activity can change the question while the learner is elsewhere.
+   * In some browsers this also moves the focus. The learner can be in another field by then,
+   * even after choosing the question here, so that field keeps the focus.
    */
   useEffect(() => {
     if (ownQuestion.current !== questionIndex) ownQuestion.current = null;
-    const isOwn = ownQuestion.current !== null;
     const selectTimer = setTimeout(() => {
-      if (isOwn || !isInAnotherField(inputRef.current)) {
+      if (!isInAnotherField(inputRef.current)) {
         inputRef.current?.select();
       }
     }, 100);

@@ -101,6 +101,26 @@ test('a flag activity takes the focus for the question that is chosen in it', as
   await expect(answer(page, 'First question 2')).toBeFocused();
 });
 
+test('a flag activity does not take the focus back from a field that is chosen next', async ({
+  page,
+  openLesson,
+}) => {
+  await page.clock.install({ time: 0 });
+  await openLesson(slide);
+  await expect(answer(page, 'Second question 1')).toBeFocused();
+  // The activity selects the answer a moment after the question is shown, so hold that moment.
+  await page.clock.pauseAt(60_000);
+
+  await page.getByText('Second question 2?', { exact: true }).click();
+  await expect(answer(page, 'Second question 2')).toBeFocused();
+  await answer(page, 'First question 1').click();
+  await page.clock.runFor(300);
+  await expect(answer(page, 'First question 1')).toBeFocused();
+  await page.keyboard.type('alpha');
+  await expect(answer(page, 'First question 1')).toHaveValue('alpha');
+  await expect(answer(page, 'Second question 2')).toHaveValue('');
+});
+
 test('a flag activity keeps the focus when another one has the same id', async ({
   page,
   openLesson,
