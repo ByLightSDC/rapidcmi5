@@ -19,6 +19,7 @@ import type {
   SlideActivityScore,
 } from '@rapid-cmi5/cmi5-build-common';
 import { logger } from '../debug';
+import { keepWhenHidden } from '../delivery/keepAlive';
 import { cmi5Instance } from '../session/cmi5';
 import {
   stateQuizCurrentAnswers,
@@ -687,6 +688,46 @@ export async function getCTFProgress(
   }
 }
 
+/** The newest save on its way to each document. It ends after the older ones. */
+const openSaves = new Map<
+  string,
+  {
+    content: string;
+    isCrossed: boolean;
+    hasExtra: boolean;
+    ended: Promise<unknown>;
+  }
+>();
+
+/**
+ * Sends the newest save again when an extra one, as of a hidden page, was on its way with
+ * others that differ. Their replies do not tell which one was stored last. Without a
+ * difference another save could only replace what another window has stored since.
+ */
+async function keepNewest(
+  stateId: string,
+  content: string,
+  send: () => Promise<unknown>,
+  isExtra = document.visibilityState === 'hidden',
+): Promise<void> {
+  const older = openSaves.get(stateId);
+  const sent = send();
+  const save = {
+    content,
+    isCrossed: !!older && (older.isCrossed || older.content !== content),
+    hasExtra: isExtra || !!older?.hasExtra,
+    ended: Promise.allSettled([sent, older?.ended]),
+  };
+  openSaves.set(stateId, save);
+  await save.ended;
+  if (openSaves.get(stateId) === save) {
+    openSaves.delete(stateId);
+    if (save.isCrossed && save.hasExtra)
+      await keepNewest(stateId, content, send, true);
+  }
+  await sent;
+}
+
 export async function setCTFProgress(state: CTFState): Promise<void> {
   const xapi = cmi5Instance.xapi;
   if (!xapi) {
@@ -699,13 +740,13 @@ export async function setCTFProgress(state: CTFState): Promise<void> {
   }
 
   const { actor, activityId } = cmi5Instance.getLaunchParameters();
+  const stateId = ctfProgressStateId(activityId, state);
   try {
-    await xapi.createState({
-      agent: actor,
-      activityId,
-      stateId: ctfProgressStateId(activityId, state),
-      state,
-    });
+    await keepNewest(stateId, JSON.stringify(state), () =>
+      keepWhenHidden(() =>
+        xapi.createState({ agent: actor, activityId, stateId, state }),
+      ),
+    );
   } catch (error) {
     logger.error(
       'CTF progress could not be saved',
@@ -829,27 +870,27 @@ export async function setQuizProgress(newState: QuizState): Promise<void> {
       const send = async (method: 'setState' | 'createState') => {
         const turn = ++writes.sent;
         const { answers } = writes;
-        await xapi[method]({ ...params, state: { answers } });
+        await keepWhenHidden(() =>
+          xapi[method]({ ...params, state: { answers } }),
+        );
         if (turn > writes.stored) {
           writes.stored = turn;
         } else if (answers !== writes.answers) {
           // A newer write was answered first, and this one can have replaced it.
-          await setQuizProgress({
-            ...newState,
-            currentQuestion: undefined,
-            answers: writes.answers,
-          });
+          await replace();
         }
       };
-      updates.push(
-        // An LMS can merge a POST with the stored answers, which brings back a choice
-        // that the learner took away. A PUT replaces them.
+      // An LMS can merge a POST with the stored answers, which brings back a choice
+      // that the learner took away. A PUT replaces them.
+      const replace = (): Promise<void> =>
         send('setState').catch((error) => {
           // A refused method has no status when the LMS is on another origin.
           if (![undefined, 403, 405, 501].includes(httpStatus(error)))
             throw error;
           return send('createState');
-        }),
+        });
+      updates.push(
+        keepNewest(currentAnswersId, JSON.stringify(newState.answers), replace),
       );
     }
     await Promise.all(updates);

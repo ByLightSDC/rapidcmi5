@@ -430,7 +430,8 @@ describe('what is sent for a quiz that is opened again', () => {
     const learner = await partway();
     type(' Garda ');
     press('Submit');
-    expect(learner.saves).toHaveLength(3);
+    expect(learner.saves).toHaveLength(4);
+    expect(learner.saves[3]).toMatchObject({ answers: ['Como', ' Garda '] });
     expect(learner.scores.map((score) => score.scoreData)).toEqual([
       { allAnswers: ['Como', 'Garda'] },
     ]);

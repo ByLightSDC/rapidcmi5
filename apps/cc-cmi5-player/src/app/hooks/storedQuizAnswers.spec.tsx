@@ -139,6 +139,8 @@ function createLms() {
     writes,
     /** The method and the document of every write that arrived, in order. */
     asked,
+    /** The documents whose write goes on after the page has closed. */
+    outliving: [] as string[],
     /** Merges a POST with the stored document, which a PUT always replaces. */
     mergesPosts: false,
     /**
@@ -157,6 +159,10 @@ function createLms() {
     refusesWrites: (_id: string): boolean => false,
     /** Keeps each write back until the test lets it go on. */
     holdsWrites: false,
+    /** Refuses, a moment after it was sent, each write that outlives the page. */
+    hasNoRoom: false,
+    /** Stores each write, and answers it when the test lets it go on again. */
+    holdsReplies: false,
     /** Stores each write and never answers it. */
     losesReplies: false,
     held: [] as { id: string; body: string; goOn: () => void }[],
@@ -171,15 +177,24 @@ function createLms() {
           url: String(input),
           text: async () => (body === undefined ? '' : JSON.stringify(body)),
         }) as Response;
-      if (init.method === 'POST' || init.method === 'PUT') {
-        asked.push(`${init.method} ${id}`);
+      // The browser also takes the name of a method in lower case.
+      const method = init.method?.toUpperCase();
+      if (method === 'POST' || method === 'PUT') {
+        asked.push(`${method} ${id}`);
+        if (init.keepalive) lms.outliving.push(id);
+        if (init.keepalive && lms.hasNoRoom) {
+          await new Promise((resolve) => {
+            setTimeout(resolve, 0);
+          });
+          throw new TypeError('Failed to fetch');
+        }
         if (lms.refusesWrites(id)) return respond(503);
         if (lms.holdsWrites) {
           await new Promise<void>((resolve) => {
             lms.held.push({ id, body: String(init.body), goOn: resolve });
           });
         }
-        const refusal = init.method === 'PUT' ? lms.refusesPut : undefined;
+        const refusal = method === 'PUT' ? lms.refusesPut : undefined;
         if (lms.isOffline || refusal === 'disconnected')
           throw new TypeError('Failed to fetch');
         if (typeof refusal === 'number') return respond(refusal);
@@ -187,12 +202,17 @@ function createLms() {
         const sent = JSON.parse(String(init.body));
         documents.set(
           id,
-          init.method === 'POST' && lms.mergesPosts
+          method === 'POST' && lms.mergesPosts
             ? mergeEveryLevel(documents.get(id), sent)
             : sent,
         );
         if (refusal === 'a lost reply') throw new TypeError('Failed to fetch');
         if (lms.losesReplies) return new Promise<Response>(() => undefined);
+        if (lms.holdsReplies) {
+          await new Promise<void>((resolve) => {
+            lms.held.push({ id, body: String(init.body), goOn: resolve });
+          });
+        }
         return respond(204);
       }
       const reply = replies.get(id) ?? lms.reply;
@@ -299,6 +319,7 @@ describe('the stored answers of a quiz', () => {
     };
     endTest = async () => {
       page.unmount();
+      Reflect.deleteProperty(document, 'visibilityState');
       await clock.settle();
       forgetPage();
       globalThis.fetch = realFetch;
@@ -315,6 +336,14 @@ describe('the stored answers of a quiz', () => {
       lms.documents.set(placeOf(quizId), { currentQuestion: place });
   };
   const stored = (quizId = 'lake') => lms.documents.get(answersOf(quizId));
+  const setVisibility = async (state: DocumentVisibilityState) => {
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: state,
+    });
+    fireEvent(document, new Event('visibilitychange'));
+    await clock.settle();
+  };
   const fields = () =>
     screen
       .queryAllByPlaceholderText('Your Answer...')
@@ -1110,4 +1139,129 @@ describe('the stored answers of a quiz', () => {
       expect(stored('three')).toEqual({ answers: expected });
     },
   );
+
+  const submit = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    await clock.settle();
+  };
+  const outlivesPage = (id: string) => lms.outliving.includes(id);
+
+  it('are written as soon as the learner submits', async () => {
+    await show([lake]);
+    await type('Como');
+    expect(stored()).toBeUndefined();
+    await submit();
+    expect(stored()).toEqual({ answers: ['Como'] });
+    expect(outlivesPage(answersOf('lake'))).toBe(false);
+  });
+
+  it('are written five seconds after an answer when the save at the submit was refused', async () => {
+    isLive = false;
+    await show([lake]);
+    await type('Como');
+    lms.refusesWrites = () => true;
+    await submit();
+    expect(lms.asked).toEqual([`PUT ${answersOf('lake')}`]);
+    lms.refusesWrites = () => false;
+    await clock.advance(5_000);
+    expect(stored()).toEqual({ answers: ['Como'] });
+  });
+
+  it('are written as soon as the page is hidden, by a request that outlives it', async () => {
+    await show([lake]);
+    await type('Como');
+    await setVisibility('hidden');
+    expect(stored()).toEqual({ answers: ['Como'] });
+    expect(outlivesPage(answersOf('lake'))).toBe(true);
+  });
+
+  it('are written only when they wait to be saved, however often the page is hidden', async () => {
+    isLive = false;
+    await show([lake]);
+    await type('Como');
+    await clock.advance(5_000);
+    const requests = [...lms.asked];
+    await setVisibility('hidden');
+    await setVisibility('visible');
+    await setVisibility('hidden');
+    expect(lms.asked).toEqual(requests);
+  });
+
+  it('stay as another window stored them when the page is hidden after a look', async () => {
+    isLive = false;
+    keep(['Garda'], 0);
+    await show([lake]);
+    keep(['Iseo'], 0);
+    await setVisibility('hidden');
+    expect(stored()).toEqual({ answers: ['Iseo'] });
+  });
+
+  it('are written while the page is hidden when they are too long for a request that outlives it', async () => {
+    await show([lake]);
+    await type('Como');
+    lms.hasNoRoom = true;
+    await setVisibility('hidden');
+    await clock.advance(6_000);
+    await setVisibility('visible');
+    expect(stored()).toEqual({ answers: ['Como'] });
+  });
+
+  it('are the newest ones when the save of a leave is stored after them and answered before', async () => {
+    // The saves of the other tests can still be on their way to the quiz they share.
+    const answers = answersOf('crossed');
+    await openToCount(quizWith('crossed', 3));
+    lms.holdsWrites = true;
+    lms.holdsReplies = true;
+    await type('Como');
+    await setVisibility('hidden');
+    await setVisibility('visible');
+    await type('Orta');
+    await step('on');
+    // Both are stored, the newer one first, and then answered in the order of sending.
+    for (const text of ['Orta', 'Como', 'Como']) await letGo(answers, text);
+    // What the page sends after the last reply is stored and answered at once.
+    lms.holdsWrites = false;
+    lms.holdsReplies = false;
+    await letGo(answers, 'Orta');
+    await clock.advance(10_000);
+    expect(stored('crossed')).toEqual({ answers: ['Orta', null, null] });
+    expect(requestsFor(answers)).toEqual(['PUT', 'PUT', 'PUT']);
+  });
+
+  it('stay as another window stored them when this one had only saved the same twice', async () => {
+    const answers = answersOf('twice');
+    await openToCount(quizWith('twice', 1));
+    lms.holdsReplies = true;
+    await type('Como');
+    await setVisibility('hidden');
+    await clock.advance(5_100);
+    expect(requestsFor(answers)).toEqual(['PUT', 'PUT']);
+    keep(['Iseo'], 0, 'twice');
+    lms.holdsReplies = false;
+    await letGo(answers);
+    await letGo(answers);
+    await clock.advance(10_000);
+    expect(stored('twice')).toEqual({ answers: ['Iseo'] });
+    expect(requestsFor(answers)).toEqual(['PUT', 'PUT']);
+  });
+
+  it('stay as another window stored them when nothing waits at the submit', async () => {
+    isLive = false;
+    await show([lake]);
+    await type('Como');
+    await clock.advance(5_000);
+    keep(['Iseo'], 0);
+    await submit();
+    await clock.advance(10_000);
+    expect(stored()).toEqual({ answers: ['Iseo'] });
+  });
+
+  it('stay as another window stored them when a resumed quiz is submitted as it was', async () => {
+    isLive = false;
+    keep(['Garda'], 0);
+    await show([lake]);
+    keep(['Iseo'], 0);
+    await submit();
+    expect(stored()).toEqual({ answers: ['Iseo'] });
+  });
 });

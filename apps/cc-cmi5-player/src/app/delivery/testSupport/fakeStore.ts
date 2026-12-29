@@ -1,4 +1,5 @@
 import XAPI from '@xapi/xapi';
+import axios from 'axios';
 
 /** A save or a read of the course progress, or any other request. */
 type RequestKind = 'save' | 'read' | 'other';
@@ -100,7 +101,8 @@ export function createFakeStore() {
 
   const fetch = (input: unknown, init: RequestInit = {}): Promise<Response> => {
     const url = new URL(String(input));
-    const method = init.method ?? 'GET';
+    // The browser also takes the name of a method in lower case.
+    const method = init.method?.toUpperCase() ?? 'GET';
     const id = url.searchParams.get('stateId') ?? '';
     const data = init.body ? JSON.parse(String(init.body)) : undefined;
     const isProgress = id.endsWith(PROGRESS_STATE);
@@ -195,34 +197,35 @@ export function createFakeStore() {
   };
 }
 
-/** A page is no JSON, and the client of the player hands it over as a text. */
-function parseBody(text: string) {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
-}
-
 /**
  * A client that rejects a refused request with its status, and tells for each
- * answer which address was asked and which one answered, like the player's.
+ * answer which address was asked and which one answered, like the player's. Its
+ * requests take the same way through axios as those of the bundled client.
  */
-export const createStoreClient = () =>
-  new XAPI({
-    endpoint: 'https://lms.example.com/xapi/',
-    adapter: async ({ url, method, data }) => {
-      const response = await fetch(url, { method, body: JSON.stringify(data) });
-      const text = await response.text();
+export function createStoreClient() {
+  const http = axios.create({
+    adapter: async (config) => {
+      const { url = '', method, data } = config;
+      const response = await fetch(url, {
+        method: method?.toUpperCase(),
+        body: data,
+      });
       const { ok, status } = response;
       const answer = {
-        data: parseBody(text),
+        data: await response.text(),
         status,
+        statusText: '',
         headers: {},
-        config: { url, data: JSON.stringify(data) },
+        config,
         request: { responseURL: response.url },
       };
       if (!ok) throw Object.assign(new Error(), { response: answer });
       return answer;
     },
   });
+  const client = new XAPI({
+    endpoint: 'https://lms.example.com/xapi/',
+    adapter: (config) => http.request(config),
+  });
+  return Object.assign(client, { getAxios: () => http });
+}
