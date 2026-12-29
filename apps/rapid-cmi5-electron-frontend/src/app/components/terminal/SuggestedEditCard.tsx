@@ -129,6 +129,8 @@ export function SuggestedEditCard({ edit }: { edit: SuggestedEdit | null }) {
         flex: '0 1 auto',
         minHeight: 0,
         maxHeight: '65%',
+        overflow: 'auto',
+        overflowWrap: 'anywhere',
         display: 'flex',
         flexDirection: 'column',
         px: 1.5,

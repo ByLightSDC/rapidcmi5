@@ -213,14 +213,16 @@ function CodingAgentsPanelInner({
           alignItems: 'stretch',
           justifyContent: 'space-between',
           flex: '0 0 auto',
-          height: 30,
+          minHeight: 30,
+          flexWrap: 'wrap',
         }}
       >
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: 6,
+            flexWrap: 'wrap',
+            gap: '0 6px',
             paddingLeft: 8,
             minWidth: 0,
           }}
@@ -240,18 +242,35 @@ function CodingAgentsPanelInner({
               />
             ))
           ) : (
-            <>
-              <h3 style={{ margin: 0, fontSize: 12, fontWeight: 600 }}>
-                {labels[mode]}
-              </h3>
+            <h3
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                margin: 0,
+                fontSize: 12,
+                fontWeight: 600,
+              }}
+            >
+              {labels[mode]}
               <StatusDot status={session?.status ?? 'starting'} />
-            </>
+            </h3>
           )}
           <span role="status" className="visually-hidden">
             {session && `${labels[mode]} ${statusTexts[session.status]}.`}
           </span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', paddingRight: 6 }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            justifyContent: 'flex-end',
+            marginLeft: 'auto',
+            minWidth: 0,
+            paddingRight: 6,
+          }}
+        >
           {isAlive(session) && (
             <Button
               size="small"
