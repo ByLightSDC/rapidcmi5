@@ -1,6 +1,9 @@
-import { app, dialog, MessageBoxOptions } from 'electron';
-import { autoUpdater, type UpdateInfo } from 'electron-updater';
+import { app, dialog, MessageBoxOptions, shell } from 'electron';
+import { autoUpdater, DebUpdater, type UpdateInfo } from 'electron-updater';
 import App from '../app';
+
+const isDeb = autoUpdater instanceof DebUpdater;
+const releases = 'https://github.com/ByLightSDC/rapidcmi5/releases/latest';
 
 /** Set from the moment the author's Restart reaches the installer. */
 let isInstalling = false;
@@ -15,8 +18,8 @@ export default class UpdateEvents {
       return;
     }
 
-    autoUpdater.autoDownload = true;
-    autoUpdater.autoInstallOnAppQuit = true;
+    autoUpdater.autoDownload = !isDeb;
+    autoUpdater.autoInstallOnAppQuit = !isDeb;
     autoUpdater.allowPrerelease = false;
 
     const checkForUpdates = () => {
@@ -54,6 +57,31 @@ autoUpdater.on('checking-for-update', () => {
 autoUpdater.on('update-available', (info: UpdateInfo) => {
   console.log(`Update available: ${info.version}`);
 });
+
+// Installing a deb can ask for a password even on an ordinary quit.
+if (isDeb) {
+  autoUpdater.once('update-available', (info: UpdateInfo) => {
+    dialog
+      .showMessageBox({
+        type: 'info',
+        title: 'Application Update',
+        message: `RapidCMI5 ${info.version} is available.`,
+        detail:
+          'Download the new installer from the releases page, close RapidCMI5, then install it over this version. Your projects stay as they are.',
+        buttons: ['Open releases page', 'Later'],
+        cancelId: 1,
+      })
+      .then(({ response }) => {
+        if (response === 0) return shell.openExternal(releases);
+      })
+      .catch(() => {
+        dialog.showErrorBox(
+          'Application Update',
+          `To download the update, open ${releases}`,
+        );
+      });
+  });
+}
 
 autoUpdater.on('update-not-available', (info: UpdateInfo) => {
   console.log(`Application is up to date: ${info.version}`);
