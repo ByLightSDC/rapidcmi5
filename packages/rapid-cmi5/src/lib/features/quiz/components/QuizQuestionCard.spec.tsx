@@ -60,7 +60,10 @@ const question = (text: string, type = 'freeResponse', attributes = {}) => ({
 });
 const options = (...marks: boolean[]) =>
   marks.map((correct, index) => ({ text: `o${index}`, correct }));
-const abc = [question('A'), question('B'), question('C')];
+const abc = ['A', 'B', 'C'].map((name, index) => ({
+  ...question(name),
+  cmi5QuestionId: `lakes_q${index + 1}`,
+}));
 const quiz = (questions: unknown) => ({
   cmi5QuizId: 'lakes',
   title: 'Lakes',
@@ -227,9 +230,7 @@ describe('the place in the quiz', () => {
   });
 });
 
-// The expected text of these cases was recorded from the version before the
-// card, with the same edit.
-describe('the card writes what the release wrote', () => {
+describe('the questions written by the card', () => {
   const places = async () =>
     JSON.parse(await savedQuestions()).map(
       (entry: { cmi5QuestionId: string; note: string }) =>
@@ -237,10 +238,10 @@ describe('the card writes what the release wrote', () => {
     );
 
   it.each([
-    [0, ['later'], ['lakes_q1 B', 'lakes_q2 A', 'lakes_q3 C']],
-    [1, ['earlier'], ['lakes_q1 B', 'lakes_q2 A', 'lakes_q3 C']],
-    [0, ['later', 'later'], ['lakes_q1 B', 'lakes_q2 C', 'lakes_q3 A']],
-    [2, ['earlier', 'earlier'], ['lakes_q1 C', 'lakes_q2 A', 'lakes_q3 B']],
+    [0, ['later'], ['lakes_q2 B', 'lakes_q1 A', 'lakes_q3 C']],
+    [1, ['earlier'], ['lakes_q2 B', 'lakes_q1 A', 'lakes_q3 C']],
+    [0, ['later', 'later'], ['lakes_q2 B', 'lakes_q3 C', 'lakes_q1 A']],
+    [2, ['earlier', 'earlier'], ['lakes_q3 C', 'lakes_q1 A', 'lakes_q2 B']],
   ])('when question %s is moved %s', async (from, moves, expected) => {
     await openQuestions(...abc);
     for (let index = 0; index < from; index++) await press('Next question');
@@ -257,19 +258,98 @@ describe('the card writes what the release wrote', () => {
     );
   });
 
+  it.each([1, 2, 3])(
+    'keeps the other ids and retires question %i until the form closes',
+    async (position) => {
+      await openQuestions(...abc);
+      for (let i = 1; i < position; i++) await press('Next question');
+      await press(`Remove question ${position}`);
+      await press('Add question');
+      expect(await places()).toEqual([
+        ...['lakes_q1 A', 'lakes_q2 B', 'lakes_q3 C'].filter(
+          (_, index) => index + 1 !== position,
+        ),
+        'lakes_q4 undefined',
+      ]);
+    },
+  );
+
+  it('keeps distinct old ids and fills gaps without taking a later id', async () => {
+    await openQuestions(
+      { ...question('A'), cmi5QuestionId: undefined },
+      abc[2],
+      { ...abc[2], question: 'Copy' },
+      question('D'),
+    );
+    await type('title', 'New');
+    expect(await places()).toEqual([
+      'lakes_q4 A',
+      'lakes_q3 C',
+      'lakes_q5 C',
+      'own-D D',
+    ]);
+    onSave.mockClear();
+    await press('Add question');
+    expect(await places()).toEqual([
+      'lakes_q4 A',
+      'lakes_q3 C',
+      'lakes_q5 C',
+      'own-D D',
+      'lakes_q6 undefined',
+    ]);
+  });
+
+  it('keeps the remaining suffixes when the activity id changes', async () => {
+    await openQuestions(abc[2], abc[0]);
+    await type('cmi5QuizId', 'ponds');
+    expect(await places()).toEqual(['ponds_q3 C', 'ponds_q1 A']);
+  });
+
+  it('keeps independent ids through a rename, removal and addition', async () => {
+    await openQuestions(
+      { ...abc[0], cmi5QuestionId: 'intro' },
+      { ...abc[1], cmi5QuestionId: 'depth' },
+      { ...abc[2], cmi5QuestionId: 'q3' },
+    );
+    await type('cmi5QuizId', 'ponds');
+    expect(await places()).toEqual(['intro A', 'depth B', 'q3 C']);
+
+    onSave.mockClear();
+    await press('Remove question 1');
+    expect(await places()).toEqual(['depth B', 'q3 C']);
+
+    onSave.mockClear();
+    await press('Add question');
+    expect(await places()).toEqual(['depth B', 'q3 C', 'ponds_q1 undefined']);
+  });
+
+  it('keeps an existing id that already uses the new quiz name', async () => {
+    await openQuestions(abc[0], { ...abc[1], cmi5QuestionId: 'ponds_q1' });
+    await type('cmi5QuizId', 'ponds');
+    expect(await places()).toEqual(['ponds_q2 A', 'ponds_q1 B']);
+
+    onSave.mockClear();
+    await press('Add question');
+    expect(await places()).toEqual([
+      'ponds_q2 A',
+      'ponds_q1 B',
+      'ponds_q3 undefined',
+    ]);
+  });
+
   it('when a question is removed', async () => {
     await openQuestions(...abc);
     await press('Next question');
 
     await press('Remove question 2');
 
-    expect(await places()).toEqual(['lakes_q1 A', 'lakes_q2 C']);
+    expect(await places()).toEqual(['lakes_q1 A', 'lakes_q3 C']);
     expect(focused()).toBe('questions[1].question');
     expect(field('questions[1].question').value).toBe('C');
   });
 
   it('when a question is added, which goes to the end and is opened', async () => {
-    await openQuestions(question(''), question('B'));
+    await openQuestions({ ...abc[0], question: '' }, abc[1]);
 
     await press('Add question');
 
@@ -616,12 +696,7 @@ describe('other stored values', () => {
 
     const saved = JSON.parse(await savedQuestions());
     expect(saved[3].question).toBe('Changed');
-    expect(saved.slice(0, 3)).toEqual(
-      others.map((other, index) => ({
-        ...other,
-        cmi5QuestionId: `lakes_q${index + 1}`,
-      })),
-    );
+    expect(saved.slice(0, 3)).toEqual(others);
   });
 
   it.each([
@@ -678,7 +753,7 @@ describe('other stored values', () => {
       await type('questions[0].question', 'New?');
 
       expect(await savedQuestions()).toBe(
-        `[{"question":"New?","type":"${kind}","typeAttributes":{"correctAnswer":"a","grading":"exact","${list}":${entries}},"cmi5QuestionId":"lakes_q1","note":"A"}]`,
+        `[{"question":"New?","type":"${kind}","typeAttributes":{"correctAnswer":"a","grading":"exact","${list}":${entries}},"cmi5QuestionId":"own-A","note":"A"}]`,
       );
     },
   );
@@ -690,7 +765,7 @@ describe('other stored values', () => {
       await type('questions[0].question', 'New?');
 
       expect(await savedQuestions()).toBe(
-        `[{"question":"New?","type":"${kind}","typeAttributes":["x"],"cmi5QuestionId":"lakes_q1","note":"A"}]`,
+        `[{"question":"New?","type":"${kind}","typeAttributes":["x"],"cmi5QuestionId":"own-A","note":"A"}]`,
       );
     },
   );
@@ -783,9 +858,9 @@ describe('other stored values', () => {
         ],
       ),
     ).toEqual([
-      ['A', 'lakes_q1'],
-      ['B', 'lakes_q2'],
-      ['', 'lakes_q3'],
+      ['A', 'own-A'],
+      ['B', 'own-B'],
+      ['', 'lakes_q1'],
     ]);
   });
 
@@ -912,23 +987,28 @@ describe('the menu of the card', () => {
     mockBankAnswer.mockReturnValue([
       {
         uuid: 'made-up',
-        quizQuestion: {
-          question: 'From the bank',
-          type: QuestionResponse.FreeResponse,
-          typeAttributes: { correctAnswer: 'x', grading: 'exact' },
-        },
+        question: 'From the bank',
+        cmi5QuestionId: 'lakes_q3',
+        questionType: QuestionResponse.FreeResponse,
+        correctAnswer: 'x',
+        grading: 'exact',
       },
     ]);
-    await openQuestions(question('A'));
-
+    await openQuestions(abc[2]);
+    await press('Quiz Bank');
+    await press('Use the chosen');
     await press('Quiz Bank');
     await press('Use the chosen');
 
     const saved = JSON.parse(await savedQuestions());
     expect(
       saved.map((entry: { cmi5QuestionId: string }) => entry.cmi5QuestionId),
-    ).toEqual(['lakes_q1', 'lakes_q2']);
-    expect(saved[0].question).toBe('A');
+    ).toEqual(['lakes_q3', 'lakes_q4', 'lakes_q5']);
+    expect(saved.map((row: { question: string }) => row.question)).toEqual([
+      'C',
+      'From the bank',
+      'From the bank',
+    ]);
   });
 });
 
@@ -990,9 +1070,9 @@ describe('a CTF', () => {
 
   it.each([
     ['Add question', [text('A', 1), text('B', 2), text('C', 3), added(4)]],
-    ['Remove question 1', [text('B', 1), text('C', 2)]],
-    ['Move question 1 later', [text('B', 1), text('A', 2), text('C', 3)]],
-  ])('%s writes what the release wrote', async (name, expected) => {
+    ['Remove question 1', [text('B', 2), text('C', 3)]],
+    ['Move question 1 later', [text('B', 2), text('A', 1), text('C', 3)]],
+  ])('%s keeps the ids with their questions', async (name, expected) => {
     await openCtf(abc);
     await press(name);
     expect(await savedQuestions()).toBe(`[${expected.join()}]`);
@@ -1006,14 +1086,14 @@ describe('a CTF', () => {
     it.each([
       [
         'Add question',
-        [text('A', 1), kept, text('B', 3), text('C', 4), added(5)],
+        [text('A', 1), kept, text('B', 2), text('C', 3), added(4)],
       ],
       ['Remove question 1', [kept, text('B', 2), text('C', 3)]],
       [
         'Move question 1 later',
-        [kept, text('B', 2), text('A', 3), text('C', 4)],
+        [kept, text('B', 2), text('A', 1), text('C', 3)],
       ],
-    ])('%s writes what the release wrote', async (name, expected) => {
+    ])('%s keeps the ids with their questions', async (name, expected) => {
       await openCtf([abc[0], row, abc[1], abc[2]]);
       await press(name);
       expect(await savedQuestions()).toBe(`[${expected.join()}]`);
@@ -1024,7 +1104,7 @@ describe('a CTF', () => {
       await press('Next question');
       await press('Move question 2 earlier');
       expect(await savedQuestions()).toBe(
-        `[${[text('B', 1), text('A', 2), kept].join()}]`,
+        `[${[text('B', 2), text('A', 1), kept].join()}]`,
       );
       expect(field('questions[0].question').value).toBe('B');
     });
@@ -1037,14 +1117,14 @@ describe('a CTF', () => {
         const first = text('A', 1, 'New?');
         const written = JSON.stringify(stored);
         expect(await savedQuestions()).toBe(
-          `[${[first, written, text('B', 3), text('C', 4)].join()}]`,
+          `[${[first, written, text('B', 2), text('C', 3)].join()}]`,
         );
 
         onSave.mockClear();
         await press('Next question');
         await type('questions[1].question', 'Newer?');
         expect(await savedQuestions()).toBe(
-          `[${[first, written, text('B', 3, 'Newer?'), text('C', 4)].join()}]`,
+          `[${[first, written, text('B', 2, 'Newer?'), text('C', 3)].join()}]`,
         );
       },
     );
@@ -1053,12 +1133,12 @@ describe('a CTF', () => {
       await openCtf([row, abc[0], abc[1]]);
       await press('Next question');
       await press('Remove question 2');
-      expect(await savedQuestions()).toBe(`[${kept},${text('A', 2)}]`);
+      expect(await savedQuestions()).toBe(`[${kept},${text('A', 1)}]`);
     });
   });
 
   it('writes a new text and answer as the release did', async () => {
-    await openCtf([question('A')]);
+    await openCtf([abc[0]]);
     await type('questions[0].question', 'New?');
     expect(await savedQuestions()).toBe(`[${text('A', 1, 'New?')}]`);
 
@@ -1079,7 +1159,7 @@ describe('a CTF', () => {
   );
 
   it('shows no type and a fixed response type', async () => {
-    await openCtf([question('A')]);
+    await openCtf([abc[0]]);
 
     expect(
       screen.queryByRole('combobox', { name: 'Question Type' }),
@@ -1110,12 +1190,12 @@ describe('a CTF', () => {
             { text: 'New', correct: false },
           ],
         },
-        cmi5QuestionId: 'lakes_q1',
+        cmi5QuestionId: 'own-A',
       },
       {
         ...question('B', 'freeResponse', { grading: 'none' }),
         question: 'Changed',
-        cmi5QuestionId: 'lakes_q2',
+        cmi5QuestionId: 'own-B',
       },
     ]);
   });
@@ -1125,14 +1205,14 @@ describe('a CTF', () => {
     mockBankAnswer.mockReturnValue([
       {
         uuid: 'made-up',
-        quizQuestion: {
-          question: 'From the bank',
-          type: QuestionResponse.FreeResponse,
-          typeAttributes: { correctAnswer: 'x', grading: 'exact' },
-        },
+        question: 'From the bank',
+        cmi5QuestionId: 'lakes_q3',
+        questionType: QuestionResponse.FreeResponse,
+        correctAnswer: 'x',
+        grading: 'exact',
       },
     ]);
-    await openCtf([question('A')]);
+    await openCtf([abc[0]]);
     await press('Quiz Bank');
     await press('Use the chosen');
 

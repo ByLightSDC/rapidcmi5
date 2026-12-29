@@ -33,7 +33,7 @@ import {
   useQuizBankApi,
 } from '@rapid-cmi5/ui';
 
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import AddToQuizBankForm from '../../quizBank/components/AddToQuizBankModal';
 import QuizBankSearchForm from '../../quizBank/components/SearchQuizBankModal';
@@ -192,19 +192,49 @@ export const QuizForm = ({
     return () => element.removeEventListener('keydown', keepKey);
   }, []);
 
+  const initial = useMemo(
+    () => prepareQuestions(defaultFormData),
+    [defaultFormData],
+  );
+  // Undo and deletion must not return numbers to the pool while the form is open.
+  const lastNumber = useRef(initial.lastNumber);
+  useEffect(() => {
+    if (initial.lastNumber > lastNumber.current)
+      lastNumber.current = initial.lastNumber;
+  }, [initial]);
+
+  const replacements = useRef(new Map<string, string>());
+  const newQuestionId = () =>
+    `${defaultFormData.cmi5QuizId}_q${++lastNumber.current}`;
+
   const onSaveAction = (data: QuizContent | CTFContent) => {
-    // rename questionids to match quizName
     if (data && !data.questions) {
       data.questions = [];
     }
-    if (Array.isArray(data?.questions)) {
-      const idPrefix = `${data.cmi5QuizId}_q`;
+    if (
+      data.cmi5QuizId !== defaultFormData.cmi5QuizId &&
+      Array.isArray(data.questions)
+    ) {
+      const prefix = `${defaultFormData.cmi5QuizId}_q`;
+      const nextPrefix = `${data.cmi5QuizId}_q`;
+      const renamed = { ...data };
+      renamed.questions = data.questions.slice();
       data.questions.forEach((question, index) => {
-        // JSON that was edited by hand can hold entries that are no question.
-        if (isRecord(question)) {
-          question.cmi5QuestionId = `${idPrefix}${index + 1}`;
+        const id = question?.cmi5QuestionId;
+        if (typeof id !== 'string' || !id.startsWith(prefix)) return;
+        const target = nextPrefix + id.slice(prefix.length);
+        let nextId = target;
+        // The old quiz may already contain the target id on an unrelated question.
+        if (initial.ids.has(target)) {
+          nextId = replacements.current.get(target) ?? target;
+          while (initial.ids.has(nextId)) {
+            nextId = `${nextPrefix}${++lastNumber.current}`;
+          }
+          replacements.current.set(target, nextId);
         }
+        renamed.questions[index] = { ...question, cmi5QuestionId: nextId };
       });
+      data = renamed;
     }
 
     // Sync completionRequired with moveOnCriteria for backward compatibility
@@ -244,28 +274,14 @@ export const QuizForm = ({
     const passingScoreError =
       errors?.passingScore?.message ??
       getPassingScoreRangeError(getValues('passingScore'));
-    const mapBankQuestionToFormQuestion = (
-      question: QuestionBankApi,
-      index: number,
-    ): QuizQuestion => {
-      const converted = convertFromApi(question);
-      converted.cmi5QuestionId = `q${index + 1}`;
-      return converted;
-    };
-
     const handleModalResponse = (selectedQuestions: QuestionBankApi[]) => {
-      const existingQuestions = getValues('questions') || [];
-
-      const mappedQuestions = selectedQuestions.map((question, idx) =>
-        mapBankQuestionToFormQuestion(question, existingQuestions.length + idx),
-      );
-
-      const updatedQuestions = [...existingQuestions, ...mappedQuestions].map(
-        (question, index) => ({
-          ...question,
-          cmi5QuestionId: `q${index + 1}`,
-        }),
-      );
+      const updatedQuestions = [
+        ...(getValues('questions') || []),
+        ...selectedQuestions.map((question) => ({
+          ...convertFromApi(question),
+          cmi5QuestionId: newQuestionId(),
+        })),
+      ];
 
       saveAtOnce(() =>
         setValue('questions', updatedQuestions, {
@@ -307,6 +323,7 @@ export const QuizForm = ({
             isCtf={isCtf}
             readOnly={crudType === FormCrudType.view}
             saveAtOnce={saveAtOnce}
+            newQuestionId={newQuestionId}
             onAddToBank={isQuizBankEnabled ? setBankQuestion : undefined}
             onSearchBank={
               isQuizBankEnabled ? () => setIsSearchBankOpen(true) : undefined
@@ -325,7 +342,7 @@ export const QuizForm = ({
           contextMenu={contextMenu}
           outerSx={outerSx}
           outerStyle={outerStyle}
-          dataCache={defaultFormData}
+          dataCache={initial.content}
           titleEndChildren={deleteButton}
           doAction={onSaveAction}
           formTitle={formTitle}
@@ -344,3 +361,32 @@ export const QuizForm = ({
     </FormControlUIProvider>
   );
 };
+
+/** Give missing or repeated ids to the form before an edit can move a question. */
+function prepareQuestions(content: QuizContent | CTFContent) {
+  const questions = content.questions;
+  let lastNumber = 0n;
+  const ids = new Set<string>();
+  if (!Array.isArray(questions)) return { content, lastNumber, ids };
+
+  const prefix = `${content.cmi5QuizId}_q`;
+  for (const question of questions) {
+    const id = question?.cmi5QuestionId;
+    if (typeof id !== 'string' || !id.startsWith(prefix)) continue;
+    const suffix = id.slice(prefix.length);
+    if (/^[0-9]{1,20}$/.test(suffix) && BigInt(suffix) > lastNumber)
+      lastNumber = BigInt(suffix);
+  }
+  const prepared = { ...content };
+  prepared.questions = questions.slice();
+  questions.forEach((question, index) => {
+    if (!isRecord(question)) return;
+    let id = question.cmi5QuestionId;
+    if (typeof id !== 'string' || !id.trim() || ids.has(id)) {
+      id = `${prefix}${++lastNumber}`;
+    }
+    ids.add(id);
+    prepared.questions[index] = { ...question, cmi5QuestionId: id };
+  });
+  return { content: prepared, lastNumber, ids };
+}

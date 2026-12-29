@@ -46,6 +46,7 @@ interface QuizQuestionCardProps {
   formMethods: UseFormReturn;
   isCtf: boolean;
   readOnly: boolean;
+  newQuestionId: () => string;
   /** Runs a change of the form and saves it at once, as one step of Undo. */
   saveAtOnce: (change: () => void) => void;
   onAddToBank?: (question: QuizQuestion) => void;
@@ -61,6 +62,7 @@ export function QuizQuestionCard({
   formMethods,
   isCtf,
   readOnly,
+  newQuestionId,
   saveAtOnce,
   onAddToBank,
   onSearchBank,
@@ -154,7 +156,7 @@ export function QuizQuestionCard({
     saveAtOnce(() => {
       writeRows([
         ...rows,
-        { ...defaultQuestion, cmi5QuestionId: `q${rows.length + 1}` },
+        { ...defaultQuestion, cmi5QuestionId: newQuestionId() },
       ]);
       setCurrent(added);
     });
