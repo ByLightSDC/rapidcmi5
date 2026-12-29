@@ -560,18 +560,26 @@ test('the focus goes to a slide chosen in the dialog of a phone', async ({
   }
 });
 
-test('a console in full screen stays there while the window gets narrow', async ({
+test('a console in full screen stays there while the width of the page changes', async ({
   page,
+  browserName,
   consoles,
   openLesson,
 }) => {
   await openLesson();
   const window = await openMarked(page);
+  // Firefox ends full screen when a test sets the size of the page, but there full
+  // screen itself makes a narrow page wide. The other two keep the size of the page.
+  const isWidened = browserName === 'firefox';
+  if (isWidened) await page.setViewportSize(narrow);
   await press(window, 'Console options');
   await press(window, 'Full screen');
   const isFull = () => page.evaluate(() => document.fullscreenElement !== null);
   await expect.poll(isFull).toBe(true);
-  await page.setViewportSize(narrow);
+  if (!isWidened) await page.setViewportSize(narrow);
+  const isNarrow = () =>
+    page.evaluate(() => matchMedia('(max-width: 919px)').matches);
+  await expect.poll(isNarrow).toBe(!isWidened);
   await page.waitForTimeout(500);
   expect(await isFull()).toBe(true);
   await page.evaluate(() => document.exitFullscreen());
