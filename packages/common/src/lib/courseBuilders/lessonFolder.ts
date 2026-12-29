@@ -116,4 +116,20 @@ export function checkOutputFolders(
       );
     }
   }
+
+  // Folders that differ only in capital letters are two folders in a package, so
+  // lessons with paths like that are still built.
+  const lessonsByPlace = new Map<string, (typeof lessons)[number]>();
+  for (const lesson of lessons.filter(({ au }) => au.dirPath)) {
+    const place = readPath(lesson.folder)[1];
+    const other = lessonsByPlace.get(place);
+    if (other) {
+      throw new Error(
+        `The lesson "${other.au.auName}" of the block "${other.blockName}" and the lesson "${lesson.au.auName}" of the block "${lesson.blockName}" ` +
+          `have the same folder "${other.folder}" in ${RC5_FILENAME}, so one would replace the other in the course package. ` +
+          'Give one of them a path of its own.',
+      );
+    }
+    lessonsByPlace.set(place, lesson);
+  }
 }

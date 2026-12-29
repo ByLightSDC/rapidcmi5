@@ -57,6 +57,10 @@ const text = (selector: string) => (manifest: Document) =>
 const attribute = (selector: string, name: string) => (manifest: Document) =>
   manifest.querySelector(selector)?.getAttribute(name);
 
+/** Writes a folder without a percent sign as its link has it. */
+const asLink = (folder: string) =>
+  folder.replaceAll('#', '%23').replaceAll('?', '%3F');
+
 const TEXT_FIELDS: [
   Field,
   (manifest: Document) => string | null | undefined,
@@ -79,7 +83,7 @@ const TEXT_FIELDS: [
   [
     'dirPath',
     text('au > url'),
-    (value) => `compiled_course/blocks/${value}/index.html`,
+    (value) => `compiled_course/blocks/${asLink(value)}/index.html`,
   ],
 ];
 
@@ -199,8 +203,9 @@ describe('the bytes of the course manifest', () => {
     );
 
     it.each(VALUES_WITH_AN_AMPERSAND)('changes only each & of %j', (value) => {
+      const written = field === 'dirPath' ? asLink(value) : value;
       expect(manifestOf(field, value)).toBe(
-        withRawValue(field, value.replaceAll('&', '&amp;')),
+        withRawValue(field, written.replaceAll('&', '&amp;')),
       );
     });
   });

@@ -100,6 +100,21 @@ function makeCourse(
   );
 }
 
+interface Lesson {
+  blockName: string;
+  auName: string;
+  dirPath?: string;
+}
+const makeLessons = (lessons: Lesson[]): CourseData => ({
+  courseId: 'https://example.test/lab',
+  courseTitle: 'Lab',
+  blocks: lessons.map(({ blockName, auName, dirPath }) =>
+    JSON.parse(
+      JSON.stringify({ blockName, aus: [{ auName, dirPath, slides: [] }] }),
+    ),
+  ),
+});
+
 const build = (
   course: CourseData,
   { join, relative }: PathFunctions,
@@ -294,6 +309,10 @@ describe('the link of a lesson in the manifest', () => {
     ['an invisible character', 'lab/in\u0001tro', 'Week 1', 'Intro'],
     ['a code that is no character', 'lab/in\uFFFEtro', 'Week 1', 'Intro'],
     ['half of a pair', 'lab/in\uD83Dtro', 'Week 1', 'Intro'],
+    ['a percent sign', 'lab/100% intro', 'Week 1', 'Intro'],
+    ['a percent sign before digits', 'lab/my%20intro', 'Week 1', 'Intro'],
+    ['a number sign', 'lab/C# intro', 'Week 1', 'Intro'],
+    ['a question mark', 'lab/why?/intro', 'Week 1', 'Intro'],
   ])('leads to the files for %s', async (_case, dirPath, blockName, auName) => {
     const course = makeCourse(dirPath, { blockName, auName });
 
@@ -305,21 +324,6 @@ describe('the link of a lesson in the manifest', () => {
 });
 
 describe('a lesson without a path', () => {
-  interface Lesson {
-    blockName: string;
-    auName: string;
-    dirPath?: string;
-  }
-  const makeLessons = (lessons: Lesson[]): CourseData => ({
-    courseId: 'https://example.test/lab',
-    courseTitle: 'Lab',
-    blocks: lessons.map(({ blockName, auName, dirPath }) =>
-      JSON.parse(
-        JSON.stringify({ blockName, aus: [{ auName, dirPath, slides: [] }] }),
-      ),
-    ),
-  });
-
   const noPath = { blockName: 'Week', auName: 'A-B' };
   it.each<[string, Lesson[]]>([
     ['another one', [noPath, { blockName: 'Week', auName: 'A--B' }]],
@@ -366,15 +370,43 @@ describe('a lesson without a path', () => {
     const config = path.join(findLinkedFolder(course, 0), 'config.json');
     expect(JSON.parse(await fs.readFile(config, 'utf8')).auName).toBe('A-B');
   });
+});
 
-  it('does not change two lessons that name the same folder', async () => {
-    const course = makeLessons([
-      { blockName: 'Week', auName: 'First', dirPath: 'lab/one' },
-      { blockName: 'Week 2', auName: 'Second', dirPath: 'lab/one' },
-    ]);
+describe('two lessons with paths', () => {
+  it.each([
+    ['the same path', 'lab/one'],
+    ['another spelling of the path', './lab//x/../one/'],
+    ['the path in the spelling of Windows', 'lab\\one'],
+  ])(
+    'are refused before the output changes when the second has %s',
+    async (_case, dirPath) => {
+      const course = makeLessons([
+        { blockName: 'Week', auName: 'First', dirPath: 'lab/one' },
+        { blockName: 'Week 2', auName: 'Second', dirPath },
+      ]);
+      const before = await readTree(temporaryDirectory);
 
-    await expect(build(course, path)).resolves.toBeUndefined();
-  });
+      await expect(build(course, path)).rejects.toThrow(
+        'The lesson "First" of the block "Week" and the lesson "Second" of the block "Week 2" ' +
+          'have the same folder "lab/one" in RC5.yaml, so one would replace the other in the course package. ' +
+          'Give one of them a path of its own.',
+      );
+
+      expect(await readTree(temporaryDirectory)).toEqual(before);
+    },
+  );
+
+  it.each(['lab/one/more', 'lab/two', 'Lab/One'])(
+    'are built for the folders "lab/one" and %j',
+    async (dirPath) => {
+      const course = makeLessons([
+        { blockName: 'Week', auName: 'First', dirPath: 'lab/one' },
+        { blockName: 'Week 2', auName: 'Second', dirPath },
+      ]);
+
+      await expect(build(course, path)).resolves.toBeUndefined();
+    },
+  );
 });
 
 describe('the check of the folders on Windows', () => {
