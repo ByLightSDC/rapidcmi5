@@ -54,7 +54,7 @@ jobs:
             #### Desktop Application
 
             **Windows:**
-            - x64: `RapidCMI5.Setup.${{ steps.get_version.outputs.version }}.exe`
+            - x64 and ARM64: `RapidCMI5-Setup-${{ steps.get_version.outputs.version }}.exe`
 
             **Linux:**
             - x64: `RapidCMI5-${{ steps.get_version.outputs.version }}.AppImage`

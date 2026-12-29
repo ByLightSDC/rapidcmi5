@@ -23,6 +23,9 @@
     ],
     "icon": "dist/apps/rapid-cmi5-electron/assets/icon.ico"
   },
+  "nsis": {
+    "artifactName": "${productName}-Setup-${version}.${ext}"
+  },
   "linux": {
     "target": [
       {
