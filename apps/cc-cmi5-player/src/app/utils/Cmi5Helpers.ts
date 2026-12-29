@@ -699,6 +699,8 @@ const openSaves = new Map<
   }
 >();
 
+export const hasOpenAnswers = () => openSaves.size > 0;
+
 /**
  * Sends the newest save again when an extra one, as of a hidden page, was on its way with
  * others that differ. Their replies do not tell which one was stored last. Without a

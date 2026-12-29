@@ -153,6 +153,28 @@ function openLab() {
 }
 
 describe('starting a lab', () => {
+  it('waits for the learner to retry after a deployment timeout', async () => {
+    jest.useFakeTimers();
+    const { lab, start, unmount } = openLab();
+    try {
+      jest.spyOn(XMLHttpRequest.prototype, 'send').mockImplementation(function (
+        this: XMLHttpRequest,
+      ) {
+        openRequests.push(this);
+        this.dispatchEvent(new ProgressEvent('timeout'));
+      });
+      await start();
+      expect(openRequests[0].timeout).toBe(120_000);
+      await act(() => jest.advanceTimersByTimeAsync(retryDelay));
+      expect(lab().isRangeDataRetryPending).toBe(false);
+      expect(lab().rangeDataError).toMatch(/lab took too long.*try again/i);
+      expect(openRequests).toHaveLength(1);
+    } finally {
+      unmount();
+      jest.useRealTimers();
+    }
+  });
+
   it('sends the class with the sign-in and stores the lab', async () => {
     const { lab, start, unmount } = openLab();
     await start();
@@ -241,6 +263,40 @@ describe('reading the consoles of a lab', () => {
     deployedScenarios: ['scenario-1'],
     scheduledScenarios: [],
   };
+
+  it('offers another try when the console request times out during a retry', async () => {
+    jest.useFakeTimers();
+    const { lab, store, unmount } = openLab();
+    try {
+      jest.spyOn(XMLHttpRequest.prototype, 'send').mockImplementation(function (
+        this: XMLHttpRequest,
+      ) {
+        if (openRequests.length === 0) {
+          this.dispatchEvent(new ProgressEvent('error'));
+        } else if (this.timeout) {
+          setTimeout(
+            () => this.dispatchEvent(new ProgressEvent('timeout')),
+            this.timeout,
+          );
+        }
+        openRequests.push(this);
+      });
+      await act(async () => {
+        store.dispatch(setRangeData(rangeData));
+      });
+      await act(() => jest.advanceTimersByTimeAsync(retryDelay + 119_999));
+      expect(lab().rangeConsoleDataAttempts).toBe(1);
+      await act(() => jest.advanceTimersByTimeAsync(1));
+      expect(lab().rangeConsoleDataError).toMatch(
+        /console took too long.*try again/i,
+      );
+      expect(lab().rangeConsoleDataAttempts).toBe(0);
+      expect(lab().rangeData.rangeId).toBe('range-1');
+    } finally {
+      unmount();
+      jest.useRealTimers();
+    }
+  });
 
   it('asks for the registration and stores the accounts', async () => {
     const account = {

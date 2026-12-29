@@ -311,6 +311,9 @@ export function trackReport(sending: Promise<void>): Promise<void> {
   return sending;
 }
 
+export const hasOpenResult = () =>
+  !!unitReport?.open && unitReport.isCurrentLoad();
+
 /** Waits for the open reports. Resolves to false after another load. */
 export async function waitForReports(): Promise<boolean> {
   const report = getUnitReport();

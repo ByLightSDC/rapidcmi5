@@ -89,8 +89,8 @@ export default function ClassPromptForm(props: tFormProps) {
       <Grid size={12} data-testid="class-prompt-form">
         <FormControlTextField
           control={control}
-          error={Boolean(errors?.name)}
-          helperText={errors?.name?.message}
+          error={Boolean(errors?.classId)}
+          helperText={errors?.classId?.message}
           name="classId"
           required
           label="Class Id"

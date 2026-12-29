@@ -171,7 +171,9 @@ jest.mock('../components/Menu/MenuLayout', () => {
     </ScenarioWrapper>
   );
 });
-jest.mock('../components/scenario/ScenarioConsoleTab', () => ({}));
+jest.mock('../components/scenario/ScenarioConsoleTab', () => () => (
+  <main>Console</main>
+));
 jest.mock('../components/scenario/ScenarioAccessCheck', () => () => null);
 jest.mock('../components/scenario/console/ConsoleContext', () => ({
   ConsoleProvider: ({ children, guacUser }: any) => (
@@ -434,6 +436,69 @@ describe('AuManager', () => {
     jest.restoreAllMocks();
     statusArea.remove();
     global.fetch = originalFetch;
+  });
+
+  it.each([AuManager, NoAuManager])(
+    'explains the missing lab settings on %p',
+    async (Manager) => {
+      post.mockResolvedValue({ data: deployment });
+      await startUnit(Manager);
+      expect(screen.getByText(/default settings/i)).toBeTruthy();
+      expect(screen.getByRole('main')).toBeTruthy();
+    },
+  );
+
+  it('opens a lesson without a lab quietly when settings are missing', async () => {
+    servedUnit = {
+      ...unit,
+      rangeosScenarioUUID: undefined,
+      slides: [unit.slides[0]],
+    };
+    await startUnit();
+    expect(screen.getByRole('main')).toBeTruthy();
+    expect(screen.queryByText(/default settings/i)).toBeNull();
+  });
+
+  it('loads lab settings when the browser lacks throwIfAborted', async () => {
+    post.mockResolvedValue({ data: deployment });
+    const serve = global.fetch;
+    global.fetch = async (path, options) => {
+      if (path !== './cfg.json') return serve(path, options);
+      Object.defineProperty(options?.signal, 'throwIfAborted', {
+        value: undefined,
+      });
+      return Object.assign(await serve('config.json'), {
+        json: async () => ({ locations: [{ name: 'default', config: {} }] }),
+      });
+    };
+    await startUnit();
+    expect(screen.getByRole('main')).toBeTruthy();
+    expect(screen.queryByText(/default settings/i)).toBeNull();
+  });
+
+  it('opens the lab with defaults if the settings body stalls', async () => {
+    post.mockResolvedValue({ data: deployment });
+    const serve = global.fetch;
+    let signal: AbortSignal | null | undefined;
+    global.fetch = async (path, options) => {
+      if (path !== './cfg.json') return serve(path, options);
+      signal = options?.signal;
+      return Object.assign(await serve('config.json'), {
+        json: () =>
+          new Promise((_, reject) =>
+            signal?.addEventListener('abort', () =>
+              reject(new Error('Stopped')),
+            ),
+          ),
+      });
+    };
+    await startUnit();
+    expect(screen.queryByRole('main')).toBeNull();
+    await act(() => jest.advanceTimersByTimeAsync(slowConnectionNoticeMs));
+    await settle();
+    expect(screen.getByText(/default settings/i)).toBeTruthy();
+    expect(screen.getByRole('main')).toBeTruthy();
+    expect(signal?.aborted).toBe(true);
   });
 
   it.each([

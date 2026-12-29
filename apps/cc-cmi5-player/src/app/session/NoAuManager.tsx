@@ -11,6 +11,7 @@ import {
 } from '@mui/material';
 
 import CourseModals from '../components/CourseModals';
+import LabSettingsNotice from '../components/LabSettingsNotice';
 import SlowConnectionNotice from '../components/SlowConnectionNotice';
 import ScenarioConsoleTab from '../components/scenario/ScenarioConsoleTab';
 import { useCMI5Session } from '../hooks/useCMI5Session';
@@ -56,7 +57,8 @@ function NoAuManager() {
     cmi5ErrorMessage,
   } = useCMI5Session({ ownsScenarios: true });
 
-  const { isOverridesLoaded, loadOverrides } = useOverrideConfigs();
+  const { isOverridesLoaded, loadOverrides, usingDefaults } =
+    useOverrideConfigs();
   const { isContentLoaded, contentErrorMessage, loadContent } = useAuContent();
 
   const getReadyDisplay = useCallback(() => {
@@ -205,6 +207,9 @@ function NoAuManager() {
   return (
     <>
       {getReadyDisplay()}
+      {usingDefaults && noAuManagerState === NoAuManagerState.ready && (
+        <LabSettingsNotice consoleTab />
+      )}
       {isConnecting && (
         <Box sx={{ marginTop: 6 }}>
           <SlowConnectionNotice>
