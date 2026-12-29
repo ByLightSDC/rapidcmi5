@@ -329,15 +329,6 @@ const sameAnswers: Case[] = [
     issues: [['files', noList]],
   },
   {
-    name: 'consoles',
-    what: 'no fields',
-    content: {},
-    issues: [
-      ['uuid', noText],
-      ['name', noText],
-    ],
-  },
-  {
     name: 'quiz',
     what: 'no questions and a passing score above 100',
     content: { ...quiz, questions: [], passingScore: 150 },
@@ -375,6 +366,11 @@ describe('answers that the desktop tools share with the editor and the player', 
   }
 });
 
+const noLabName =
+  'This lab has no scenario name. If it was already on the slide, that lab is the cause and not your new text: tell the author to choose its scenario in the form of the lab. For a new lab, ask the author for the name. Do not make one up.';
+const labs = { scenario, consoles };
+const labNames = Object.keys(labs) as (keyof typeof labs)[];
+
 const tooShort = 'Too small: expected string to have >=1 characters';
 
 const ownAnswers: (Omit<Case, 'issues'> & {
@@ -405,24 +401,60 @@ const ownAnswers: (Omit<Case, 'issues'> & {
     ],
     editor: [],
   },
-  {
-    name: 'scenario',
-    what: 'no name',
-    // The field is left out of the slide, because its value is undefined.
-    content: { ...scenario, name: undefined },
-    desktop: [],
-    editor: [['name', noText]],
-  },
-  {
-    name: 'scenario',
-    what: 'no fields',
-    content: {},
-    desktop: [['uuid', noText]],
-    editor: [
-      ['uuid', noText],
-      ['name', noText],
-    ],
-  },
+  ...labNames.flatMap((name) => [
+    {
+      name,
+      what: 'no name',
+      // The field is left out of the slide, because its value is undefined.
+      content: { ...labs[name], name: undefined },
+      desktop: [['name', noLabName]] as Issue[],
+      editor: [['name', noText]] as Issue[],
+    },
+    {
+      name,
+      what: 'null as its name',
+      content: { ...labs[name], name: null },
+      desktop: [['name', noLabName]] as Issue[],
+      editor: [
+        ['name', 'Invalid input: expected string, received null'],
+      ] as Issue[],
+    },
+    ...['', '   ', '\t\n', '\u00a0'].map((blank) => ({
+      name,
+      what: `the blank name ${JSON.stringify(blank)}`,
+      content: { ...labs[name], name: blank },
+      desktop: [['name', noLabName]] as Issue[],
+      editor: [],
+    })),
+    {
+      name,
+      // The author has inserted the lab and has not filled in its form yet.
+      what: 'the content of a lab that was just inserted',
+      content: { uuid: '', name: '', moveOnCriteria: 'completed' },
+      desktop: [['name', noLabName]] as Issue[],
+      editor: [],
+    },
+    {
+      name,
+      what: 'spaces around its name',
+      content: { ...labs[name], name: ' Lab ' },
+      desktop: [],
+      editor: [],
+    },
+    {
+      name,
+      what: 'no fields',
+      content: {},
+      desktop: [
+        ['uuid', noText],
+        ['name', noLabName],
+      ] as Issue[],
+      editor: [
+        ['uuid', noText],
+        ['name', noText],
+      ] as Issue[],
+    },
+  ]),
   {
     name: 'scenario',
     what: 'wrong values',

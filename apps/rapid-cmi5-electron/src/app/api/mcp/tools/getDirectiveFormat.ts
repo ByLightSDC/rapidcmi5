@@ -187,7 +187,8 @@ A scenario directive embeds a RangeOS scenario reference.
 :::scenario
 \\\`\\\`\\\`json
 {
-  "uuid": "rangeos-scenario-uuid"
+  "uuid": "rangeos-scenario-uuid",
+  "name": "Network basics"
 }
 \\\`\\\`\\\`
 :::
@@ -196,11 +197,12 @@ A scenario directive embeds a RangeOS scenario reference.
 ## Required JSON fields
 
 - \`uuid\` (string) — the RangeOS scenario UUID.
+- \`name\` (string, not blank) — the name of that scenario. Ask the author if
+  you do not know it.
 
 ## Optional fields
 
-- \`name\` (string), \`promptClass\` (boolean), \`defaultClassId\` (string),
-  \`cmi5QuizId\` (string).
+- \`promptClass\` (boolean), \`defaultClassId\` (string), \`cmi5QuizId\` (string).
 
 The body MUST be a fenced JSON code block.
 `;
@@ -291,7 +293,8 @@ RangeOS scenario.
 ## Required JSON fields
 
 - \`uuid\` (string) — the team scenario UUID.
-- \`name\` (string) — display name.
+- \`name\` (string, not blank) — the name of that scenario. Ask the author if
+  you do not know it.
 
 The body MUST be a fenced JSON code block.
 `;
