@@ -1,48 +1,92 @@
-import { expect, type FrameLocator, type Page } from '@playwright/test';
+import {
+  expect,
+  type FrameLocator,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 
-/**
- * Shared scenario-readiness helpers used by both the Individual and Class
- * scenario specs. Kept out of any *.spec.ts so importing it doesn't pull a
- * spec's tests into another file.
- */
-
-// VM provisioning is slow and varies with backend load. Default 10 min,
-// override with SCENARIO_READY_TIMEOUT_MS.
 export const SCENARIO_READY_TIMEOUT = Number(
   process.env['SCENARIO_READY_TIMEOUT_MS'] ?? 10 * 60_000,
 );
 
-// Scenario lifecycle statuses (DeployedScenarioDetailStatusEnum):
-// Unknown / Ready / NotReady / Creating / Error / Deleting / Stopped.
-const TERMINAL_FAILURE_STATUSES = ['Error', 'Stopped', 'Deleting'];
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/**
- * Waits for the scenario to reach `Ready`, polling `data-scenario-status` so a
- * timeout reports the status it was STUCK in. Fails fast on a terminal status.
- */
-export async function waitForScenarioReady(
-  player: FrameLocator | Page,
-): Promise<void> {
-  const header = player.getByTestId('scenario-header');
-  await expect(header).toBeVisible({ timeout: SCENARIO_READY_TIMEOUT });
-
-  const deadline = Date.now() + SCENARIO_READY_TIMEOUT;
-  let lastStatus = '(unknown)';
-  while (Date.now() < deadline) {
-    lastStatus =
-      (await header.getAttribute('data-scenario-status')) ?? '(none)';
-    if (lastStatus === 'Ready') return;
-    if (TERMINAL_FAILURE_STATUSES.includes(lastStatus)) {
-      throw new Error(
-        `Scenario reached terminal status "${lastStatus}" — backend deploy failed/torn down.`,
+export function watchLabs(page: Page) {
+  const deployments: string[] = [];
+  page.on('response', async (response) => {
+    if (
+      response.request().method() !== 'POST' ||
+      !new URL(response.url()).pathname.endsWith('/v1/cmi5/scenarios') ||
+      !response.ok()
+    )
+      return;
+    try {
+      const { rangeId, deployedScenarios, scheduledScenarios } =
+        await response.json();
+      if (typeof rangeId !== 'string') {
+        console.warn(
+          'No range id was returned. Check the bot assignment before retrying.',
+        );
+        return;
+      }
+      for (const [state, ids] of [
+        ['scheduled', scheduledScenarios],
+        ['deployed', deployedScenarios],
+      ]) {
+        if (!Array.isArray(ids)) continue;
+        for (const id of ids) {
+          if (typeof id !== 'string') continue;
+          const label = `range=${rangeId} scenario=${id}`;
+          console.log(
+            `Lab ${state}: ${label}. Check this assignment after the run.`,
+          );
+          if (state === 'deployed') deployments.push(label);
+        }
+      }
+    } catch {
+      console.warn(
+        'Could not read the lab assignment. Check the bot registration before retrying.',
       );
     }
-    await sleep(5_000);
-  }
-  throw new Error(
-    `Scenario did not become Ready within ${SCENARIO_READY_TIMEOUT}ms (last status: "${lastStatus}"). ` +
-      `If the backend was healthy but slow, raise SCENARIO_READY_TIMEOUT_MS.`,
-  );
+  });
+  return deployments;
+}
+
+export async function waitForScenarioReady(player: FrameLocator) {
+  const header = player.getByTestId('scenario-header');
+  const status = header.getByRole('status');
+  const problem = player
+    .getByTestId('scenario-access-alert')
+    .or(player.getByRole('button', { name: 'Try Again', exact: true }));
+  await expect(
+    status
+      .filter({ hasText: /^(Ready|Ended|Could not start|Not working)$/ })
+      .or(problem)
+      .first(),
+  ).toBeVisible({ timeout: SCENARIO_READY_TIMEOUT });
+  await expect(status).toHaveText('Ready');
+  await expect(header).toHaveAttribute('data-scenario-status', 'Ready');
+  await expect(player.getByTestId('scenario-loading')).toHaveCount(0);
+  await expect(player.getByTestId('scenario-status-icon')).toHaveCount(0);
+}
+
+export async function connected(window: Locator) {
+  const view = window
+    .getByTestId('scenario-console-popup')
+    .filter({ visible: true });
+  await expect(view).toBeVisible({ timeout: 60000 });
+  await expect(view).toHaveAttribute('data-connected', 'true', {
+    timeout: 90000,
+  });
+  await expect(view.locator('canvas').first()).toBeVisible({ timeout: 10000 });
+}
+
+export async function openConsole(player: FrameLocator) {
+  const machines = player.getByRole('list', { name: 'Machines' });
+  const button = machines
+    .getByRole('button', { name: /^Open console/ })
+    .first();
+  await expect(button).toBeEnabled({ timeout: SCENARIO_READY_TIMEOUT });
+  await button.click();
+  const window = player.getByRole('region', { name: / console$/ });
+  await connected(window);
+  return window;
 }

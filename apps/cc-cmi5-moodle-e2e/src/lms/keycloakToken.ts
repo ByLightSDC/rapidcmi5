@@ -30,24 +30,18 @@ async function mintFromKeycloak(): Promise<{ token: string; ttlMs: number }> {
 
   const res = await fetch(url, {
     method: 'POST',
+    redirect: 'error',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: form.toString(),
   });
 
-  if (!res.ok) {
-    const text = await res.text().catch(() => res.statusText);
+  if (!res.ok)
     throw new Error(
-      `Keycloak token mint failed: ${res.status} ${res.statusText} — ${text}. ` +
-        `(invalid_grant 'not fully set up' → password is Temporary; ` +
-        `'not allowed for direct access grants' → enable Direct Access Grants; ` +
-        `invalid creds → check KEYCLOAK_BOT_USER/PASS.)`,
+      `Keycloak returned HTTP ${res.status}. Check the bot account and direct access grant.`,
     );
-  }
-
-  const data = (await res.json()) as {
-    access_token: string;
-    expires_in?: number;
-  };
+  const data = await res.json().catch(() => null);
+  if (typeof data?.access_token !== 'string' || !data.access_token)
+    throw new Error('Keycloak did not return an access token.');
   return { token: data.access_token, ttlMs: (data.expires_in ?? 300) * 1000 };
 }
 

@@ -1,60 +1,70 @@
-import type { Page } from '@playwright/test';
+import type { Frame, Page } from '@playwright/test';
 
-/**
- * Collects uncaught exceptions and console errors from the player.
- *
- * WHY: the suite asserts "element X is visible" and nothing else, so a React
- * render that throws inside an error boundary — or a component that logs a
- * TypeError and bails — can leave the asserted element on screen and still be
- * a broken player. Nothing in the suite reads the console today, so those
- * failures pass silently.
- *
- * The player runs inside the launch.php IFRAME, so listeners must be attached
- * to the owning PAGE ('pageerror'/'console' fire for all frames of that page).
- *
- * Attach BEFORE the launch to catch boot-time errors.
- */
-
-/** Errors that are pre-existing/environmental and must not fail a run. */
 const IGNORED = [
-  // Known intermittent launch crash tracked in the README known-issues note.
-  /A is not a function/,
-  // Moodle/browser noise unrelated to the player.
   /favicon/i,
   /ResizeObserver loop/i,
   /Failed to load resource/i,
 ];
 
-function isIgnored(text: string): boolean {
-  return IGNORED.some((re) => re.test(text));
-}
-
 export interface ErrorCollector {
-  /** Everything captured so far, newest last. */
-  errors: string[];
-  /** Throws with the collected messages if anything was captured. */
+  startLesson(): void;
   assertClean(): void;
 }
 
 export function collectPageErrors(page: Page): ErrorCollector {
   const errors: string[] = [];
+  const moodle = new Set<string>();
+  const player = new Set<string>();
 
-  // Uncaught exceptions — what an error-boundary'd React crash emits.
-  page.on('pageerror', (err) => {
-    const text = `[pageerror] ${err.message}`;
-    if (!isIgnored(text)) errors.push(text);
+  // A Moodle page and its embedded lesson can serve scripts from the same origin.
+  function remember(frame: Frame, url: string) {
+    const files = frame === page.mainFrame() ? moodle : player;
+    files.add(url.split(/[?#]/, 1)[0]);
+  }
+  page.on('framenavigated', (frame) => remember(frame, frame.url()));
+  page.on('response', (response) => {
+    const request = response.request();
+    if (request.resourceType() === 'script' && !request.serviceWorker())
+      remember(response.frame(), response.url());
   });
 
-  // console.error — components that catch-and-log instead of throwing.
+  function record(kind: string, text: string, sources: string[]) {
+    if (IGNORED.some((pattern) => pattern.test(text))) return;
+    // Keep mixed stacks and errors without a known source. Never print launch parameters.
+    const files = sources.map(
+      (source) => source.replace(/:\d+:\d+$/, '').split(/[?#]/, 1)[0],
+    );
+    const file =
+      files.find((url) => player.has(url)) ??
+      files.find((url) => !moodle.has(url));
+    if (files.length && !file) return;
+    const location =
+      file && URL.canParse(file) ? new URL(file).pathname : 'unknown source';
+    errors.push(`[${kind} at ${location}] ${text}`);
+  }
+
+  page.on('pageerror', (error) => {
+    const stack = error.stack?.split('\n').slice(1).join('\n');
+    record(
+      'pageerror',
+      error.message,
+      stack?.match(/https?:\/\/[^\s)]+/g) ?? [],
+    );
+  });
   page.on('console', (msg) => {
     if (msg.type() !== 'error') return;
-    const text = `[console.error] ${msg.text()}`;
-    if (!isIgnored(text)) errors.push(text);
+    const { url } = msg.location();
+    record('console.error', msg.text(), url ? [url] : []);
   });
 
   return {
-    errors,
-    assertClean(): void {
+    startLesson() {
+      errors.length = 0;
+      moodle.clear();
+      player.clear();
+      remember(page.mainFrame(), page.url());
+    },
+    assertClean() {
       if (errors.length === 0) return;
       throw new Error(
         `Player reported ${errors.length} error(s):\n  ${errors.join('\n  ')}`,
