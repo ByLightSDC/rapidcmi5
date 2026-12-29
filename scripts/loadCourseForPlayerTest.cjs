@@ -63,7 +63,7 @@ try {
   main();
 } catch (error) {
   // A name in the zip can hold signs that control the terminal.
-  const lines = String(error.message).split('\n');
+  const lines = `❌ ${error.message}`.split('\n');
   for (const line of lines) console.error(line.replace(/\p{Cc}/gu, ''));
   process.exitCode = 1;
 }
