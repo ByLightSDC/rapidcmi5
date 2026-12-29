@@ -14,6 +14,15 @@ const usage = `Usage: npm run load:course-for-test [path-to-published-course.zip
   [path-to-published-course.zip]  Path to the zip exported from the editor (default: ~/Downloads/sandbox.zip)
   [lessonIndex]                   Zero-based index of the lesson to load (default: 0)`;
 
+/**
+ * Prints a text line by line. A name in the zip can hold signs that control the
+ * terminal or that look like a new message, so no such sign is printed.
+ */
+function printLines(print, text) {
+  for (const line of text.split('\n'))
+    print(line.replace(/\n|\r/g, '').replace(/\p{Cc}/gu, ''));
+}
+
 function main() {
   const [
     zipPath = path.join(homedir(), 'Downloads', 'sandbox.zip'),
@@ -22,7 +31,7 @@ function main() {
   if (!existsSync(zipPath))
     throw new Error(`File not found: ${zipPath}\n\n${usage}`);
 
-  console.log(`▶ Reading ${zipPath}...`);
+  printLines(console.log, `▶ Reading ${zipPath}...`);
   const bytes = readFileSync(zipPath);
   const lessons = new AdmZip(bytes)
     .getEntries()
@@ -43,18 +52,23 @@ function main() {
 
   const lesson = lessons[Number(index)];
   const lessonDirPath = path.posix.dirname(lesson);
-  console.log(`▶ Loading the lesson and its course (${lesson})...`);
+  printLines(
+    console.log,
+    `▶ Loading the lesson and its course (${lesson})...`,
+  );
   loadLessonZip(
     testFolder,
     { lessonDirPath, courseDirPath: path.posix.dirname(lessonDirPath) },
     bytes,
   );
 
-  console.log(
+  printLines(
+    console.log,
     `✅ Done!\n📄 ${testFolder}/au/config.json updated from: ${lesson}`,
   );
   if (lessons.length > 1)
-    console.log(
+    printLines(
+      console.log,
       `\nℹ️  ${lessons.length} lessons found. Run with a different index to switch:\n${list}`,
     );
 }
@@ -62,8 +76,6 @@ function main() {
 try {
   main();
 } catch (error) {
-  // A name in the zip can hold signs that control the terminal.
-  const lines = `❌ ${error.message}`.split('\n');
-  for (const line of lines) console.error(line.replace(/\p{Cc}/gu, ''));
+  printLines(console.error, `❌ ${error.message}`);
   process.exitCode = 1;
 }
