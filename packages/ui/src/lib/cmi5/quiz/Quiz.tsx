@@ -128,8 +128,9 @@ export function AuQuiz({
     [content.questions, allAnswers],
   );
 
-  usePersistQuizProgress({
+  const saveNow = usePersistQuizProgress({
     readyToPersist,
+    answeredOn,
     setActivityCache,
     currentQuestion,
     allAnswers: answersToStore,
@@ -202,6 +203,7 @@ export function AuQuiz({
   const submitQuiz = () => {
     moveFocus();
     setIsSubmitted(true);
+    saveNow();
 
     // Trim whitespace from string answers before grading
     const trimmedAnswers = allAnswers.map((answer, index) => {

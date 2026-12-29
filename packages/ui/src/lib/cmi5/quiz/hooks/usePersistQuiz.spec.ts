@@ -8,6 +8,9 @@ type HookProps = {
   allAnswers: AnswerType[];
 };
 
+/** The learner has answered on the slide of the quiz. */
+const answeredOn = { current: 3 };
+
 describe('usePersistQuizProgress', () => {
   beforeEach(() => {
     jest.useFakeTimers();
@@ -26,6 +29,7 @@ describe('usePersistQuizProgress', () => {
       ({ allAnswers }: HookProps) =>
         usePersistQuizProgress({
           readyToPersist,
+          answeredOn,
           setActivityCache,
           currentQuestion: 0,
           allAnswers,
@@ -57,6 +61,7 @@ describe('usePersistQuizProgress', () => {
       ({ allAnswers }: HookProps) =>
         usePersistQuizProgress({
           readyToPersist,
+          answeredOn,
           setActivityCache,
           currentQuestion: 0,
           allAnswers,
@@ -85,6 +90,7 @@ describe('usePersistQuizProgress', () => {
       ({ currentQuestion }: HookProps) =>
         usePersistQuizProgress({
           readyToPersist,
+          answeredOn,
           setActivityCache,
           currentQuestion,
           allAnswers: [],
@@ -112,6 +118,7 @@ describe('usePersistQuizProgress', () => {
       ({ currentQuestion, allAnswers }: HookProps) =>
         usePersistQuizProgress({
           readyToPersist,
+          answeredOn,
           setActivityCache,
           currentQuestion,
           allAnswers,
@@ -146,6 +153,7 @@ describe('usePersistQuizProgress', () => {
       ({ currentQuestion, allAnswers }: HookProps) =>
         usePersistQuizProgress({
           readyToPersist,
+          answeredOn,
           setActivityCache,
           currentQuestion,
           allAnswers,
@@ -175,6 +183,7 @@ describe('usePersistQuizProgress', () => {
     const { unmount } = renderHook(() =>
       usePersistQuizProgress({
         readyToPersist,
+        answeredOn,
         setActivityCache,
         currentQuestion: 0,
         allAnswers: ['answer'],
@@ -193,6 +202,7 @@ describe('usePersistQuizProgress', () => {
     const { unmount } = renderHook(() =>
       usePersistQuizProgress({
         readyToPersist: { current: true },
+        answeredOn,
         setActivityCache,
         currentQuestion: 1,
         allAnswers: ['stored', null],

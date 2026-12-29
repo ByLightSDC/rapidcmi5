@@ -7,6 +7,7 @@ import type {
   SetActivityCacheHandler,
 } from '@rapid-cmi5/cmi5-build-common';
 import type { MutableRefObject } from 'react';
+import { useSaveWhenHidden } from '../../hooks/useSaveWhenHidden';
 
 type UsePersistQuizOptions = {
   /**
@@ -14,6 +15,8 @@ type UsePersistQuizOptions = {
    * shown, nothing is stored, or the learner has entered something.
    */
   readyToPersist: MutableRefObject<boolean>;
+  /** The slide on which the learner has answered the quiz. */
+  answeredOn: MutableRefObject<number | undefined>;
   setActivityCache?: SetActivityCacheHandler | null;
   currentQuestion: number;
   allAnswers: AnswerType[];
@@ -21,7 +24,10 @@ type UsePersistQuizOptions = {
   activeTab?: number;
 };
 
-type PersistSnapshot = Omit<UsePersistQuizOptions, 'readyToPersist'>;
+type PersistSnapshot = Omit<
+  UsePersistQuizOptions,
+  'readyToPersist' | 'answeredOn'
+>;
 
 /** Saves the quiz as it is on the page, with the question number unless told otherwise. */
 function saveProgress(
@@ -46,14 +52,16 @@ function saveProgress(
   setActivityCache(RC5ActivityTypeEnum.quiz, state);
 }
 
+/** Returns a function that saves answers at once that still wait to be saved. */
 export function usePersistQuizProgress({
   readyToPersist,
+  answeredOn,
   setActivityCache,
   currentQuestion,
   allAnswers,
   quizId,
   activeTab,
-}: UsePersistQuizOptions): void {
+}: UsePersistQuizOptions): () => void {
   const pendingAnswerSave = useRef<ReturnType<typeof debounce> | null>(null);
   const latest = useRef<PersistSnapshot>({
     setActivityCache,
@@ -75,10 +83,10 @@ export function usePersistQuizProgress({
 
     // Only the answers, because a question number that arrives late would replace the
     // one of a newer save.
-    const saveAnswers = debounce(
-      () => saveProgress(latest.current, readyToPersist.current, {}),
-      5000,
-    );
+    const saveAnswers = debounce(() => {
+      pendingAnswerSave.current = null;
+      saveProgress(latest.current, readyToPersist.current, {});
+    }, 5000);
 
     pendingAnswerSave.current = saveAnswers;
     saveAnswers();
@@ -102,4 +110,12 @@ export function usePersistQuizProgress({
     () => () => saveProgress(latest.current, readyToPersist.current),
     [readyToPersist],
   );
+
+  // The save that waits stays, because this one can fail or be cut off.
+  const saveNow = () => {
+    if (pendingAnswerSave.current && answeredOn.current === activeTab)
+      saveProgress(latest.current, readyToPersist.current, {});
+  };
+  useSaveWhenHidden(saveNow);
+  return saveNow;
 }

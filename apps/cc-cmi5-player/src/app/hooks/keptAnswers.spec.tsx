@@ -119,7 +119,13 @@ function createLms() {
     documents,
     /** What the page has stored, in order. */
     writes: [] as { id: string; state: unknown }[],
+    /** The documents whose write goes on after the page has closed. */
+    outliving: [] as string[],
     readCount: 0,
+    /** Keeps the next write back until the test stores and then answers it. */
+    holdsWrite: false,
+    /** Lets the write that is held go on by one step. */
+    goOn: () => undefined as void,
     /** Answers the reads instead of the stored document. */
     reply: undefined as Reply | undefined,
     holdsReads: false,
@@ -137,6 +143,14 @@ function createLms() {
       if ((init.method ?? 'GET') !== 'GET') {
         const state = JSON.parse(String(init.body));
         lms.writes.push({ id, state });
+        if (init.keepalive) lms.outliving.push(id);
+        const isHeld = lms.holdsWrite;
+        lms.holdsWrite = false;
+        const wait = () =>
+          new Promise<void>((resolve) => {
+            lms.goOn = resolve;
+          });
+        if (isHeld) await wait();
         documents.set(id, state);
         return respond({ status: 204 });
       }
@@ -262,6 +276,7 @@ describe('stored answers', () => {
     lms.readCount = 0;
     endTest = async () => {
       page.unmount();
+      Reflect.deleteProperty(document, 'visibilityState');
       await clock.settle();
       forgetPage();
       globalThis.fetch = realFetch;
@@ -277,6 +292,14 @@ describe('stored answers', () => {
     screen.queryAllByText(
       /^We could not show any answers you saved earlier\. If there are some, they stay saved until you answer or reset, and are then replaced\.$/,
     ).length;
+  const setVisibility = async (state: DocumentVisibilityState) => {
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: state,
+    });
+    fireEvent(document, new Event('visibilitychange'));
+    await clock.settle();
+  };
   const fields = () =>
     screen
       .queryAllByPlaceholderText(/^(Your Answer\.\.\.|Type Here)$/)
@@ -837,6 +860,62 @@ describe('stored answers', () => {
       expect(lms.documents.get(flagDocument)).toEqual(
         flagState({ answers: { 0: 'Como' } }),
       );
+    });
+
+    it('are written as soon as the page is hidden, by a request that outlives it', async () => {
+      await show([flags]);
+      await type('Como');
+      expect(lms.documents.get(flagDocument)).toEqual(blankFlags);
+      await setVisibility('hidden');
+      expect(lms.documents.get(flagDocument)).toEqual(
+        flagState({ answers: { 0: 'Como' } }),
+      );
+      expect(lms.outliving).toEqual([flagDocument]);
+    });
+
+    it('are written only when they wait to be saved when the page is hidden', async () => {
+      await show([flags]);
+      await type('Como');
+      await clock.advance(5_000);
+      const count = lms.writes.length;
+      await setVisibility('hidden');
+      expect(lms.writes).toHaveLength(count);
+    });
+
+    it('keep the grade of a flag when the save of a leave is stored after it', async () => {
+      await show([flags]);
+      await type('Como');
+      lms.holdsWrite = true;
+      await setVisibility('hidden');
+      await setVisibility('visible');
+      await press('Score Answer');
+      const scored = lms.documents.get(flagDocument);
+      expect(scored).toEqual(oneRight);
+      lms.goOn();
+      await clock.settle();
+      expect(lms.documents.get(flagDocument)).toEqual(scored);
+    });
+
+    it('are the newest ones when the save that repeats them is stored after newer ones', async () => {
+      await show([flags]);
+      await type('Como');
+      lms.holdsWrite = true;
+      await setVisibility('hidden');
+      await setVisibility('visible');
+      await press('Score Answer');
+      const endLeave = lms.goOn;
+      lms.holdsWrite = true;
+      endLeave();
+      // The repeated save is on its way when the learner goes on.
+      for (let i = 0; lms.holdsWrite && i < 20; i++) await clock.settle();
+      expect(lms.holdsWrite).toBe(false);
+      await type('Iseo');
+      await press('Score Answer');
+      const newest = lms.documents.get(flagDocument);
+      expect(newest).toMatchObject({ answers: { 0: 'Como', 1: 'Iseo' } });
+      lms.goOn();
+      await clock.settle();
+      expect(lms.documents.get(flagDocument)).toEqual(newest);
     });
 
     it('that hold no answer are not announced when their question is gone', async () => {

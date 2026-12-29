@@ -8,6 +8,7 @@ import type {
   SetActivityCacheHandler,
 } from '@rapid-cmi5/cmi5-build-common';
 import { debugLogError } from '../../utility/logger';
+import { useSaveWhenHidden } from '../hooks/useSaveWhenHidden';
 
 type UseCTFCacheOptions = {
   activeTab?: number;
@@ -217,7 +218,10 @@ export function useCTFCache(options: UseCTFCacheOptions): {
     if (!setActivityCache) return;
     if (!canSave.current && !isAnsweredInRetry.current) return;
 
-    const saveAnswers = debounce(save, 5000);
+    const saveAnswers = debounce(() => {
+      pendingAnswerSave.current = null;
+      save();
+    }, 5000);
 
     pendingAnswerSave.current = saveAnswers;
     saveAnswers();
@@ -257,6 +261,10 @@ export function useCTFCache(options: UseCTFCacheOptions): {
       if (canSave.current || isAnsweredInRetry.current) write();
     };
   }, [write]);
+
+  useSaveWhenHidden(() => {
+    if (pendingAnswerSave.current && acted.current) save();
+  });
 
   return { keepsStored };
 }
