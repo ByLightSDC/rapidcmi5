@@ -240,6 +240,8 @@ for (const [name, block] of Object.entries(fields)) {
     await page.keyboard.press('Control+z');
     await expect(richText(page)).toContainText('New intro');
     expect(await slideText(page)).toBe(replaced);
+    // The slide is back a moment before Redo is ready.
+    await expect(redoButton(page)).toBeEnabled();
     await page.keyboard.press('Control+y');
     await expect(richText(page)).not.toContainText('New intro');
     expect(await slideText(page)).toBe(text);
@@ -1005,6 +1007,7 @@ test('Undo in rich text takes back a new text of the source view', async ({
   await richText(page).getByText('Outro', { exact: true }).click();
   await page.keyboard.press('Control+z');
   await expect.poll(() => slideText(page)).toBe(text);
+  await expect(redoButton(page)).toBeEnabled();
   await page.keyboard.press('Control+y');
   await expect.poll(() => slideText(page)).toBe(newText);
 });
@@ -1029,6 +1032,7 @@ test('Undo in rich text returns the stored bytes after typing in the source view
   await page.keyboard.press('Control+z');
   await expect(richText(page)).toContainText('Port');
   await expect.poll(() => slideText(page)).toBe(text);
+  await expect(redoButton(page)).toBeEnabled();
   await page.keyboard.press('Control+y');
   await expect(richText(page)).toHaveText('Second text');
   await saveAgain(page);
