@@ -146,7 +146,7 @@ import {
   changeViewMode,
   currentViewMode,
   hasUnfinishedSave,
-  raiseCourseRevision,
+  countFileChange,
   setIsChangingFiles,
   setOpeningSlide,
   setMatchedSlides,
@@ -588,7 +588,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     <A extends unknown[], T>(change: (...args: A) => Promise<T>) =>
     (...args: A) => {
       // The author can change the file of a slide that was read before.
-      dispatch(raiseCourseRevision());
+      dispatch(countFileChange());
       return runUpload(() => change(...args));
     };
 

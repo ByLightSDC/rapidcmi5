@@ -14,6 +14,7 @@ import {
 } from '../course/LessonAssetsContext';
 import courseBuilder, {
   courseRevision,
+  fileChanges,
   updateAuPath,
 } from '../store/courseBuilderReducer';
 import repoManager, { fsType, LoadingState } from '../store/repoManagerReducer';
@@ -483,12 +484,15 @@ describe('renaming in the file tree', () => {
     await waitFor(() => expect(treePaths()).toContain('notes.txt'));
   });
 
-  it('makes what was read of the course before out of date', async () => {
-    const revision = () => courseRevision(store.getState() as never);
-    const before = revision();
+  it('counts a changed file and leaves the editor of the slide as it is', async () => {
+    const state = () => store.getState() as never;
+    const changes = fileChanges(state());
+    const revision = courseRevision(state());
     await run(() => git.handleUpdateFile('notes.txt', 'More notes'));
     expect(volume.readFileSync(`${disk}notes.txt`, 'utf8')).toBe('More notes');
-    expect(revision()).toBeGreaterThan(before);
+    expect(fileChanges(state())).toBeGreaterThan(changes);
+    // A new revision starts the editor again, which takes its focus and Undo.
+    expect(courseRevision(state())).toBe(revision);
   });
 
   it('reports a folder that cannot be deleted', async () => {
