@@ -46,8 +46,8 @@ export default defineConfig({
   ],
   timeout: 120_000,
   expect: { timeout: 15_000 },
-  // The known-bug specs differ much in length, so CI shares out their tests one by one.
-  fullyParallel: process.env.SMOKE_SUITE === 'bugs',
+  // The specs of these two suites differ much in length, so CI shares out their tests one by one.
+  fullyParallel: ['editor', 'bugs'].includes(process.env.SMOKE_SUITE ?? ''),
   workers: 1,
   retries: 0,
   forbidOnly: !!process.env.CI,
