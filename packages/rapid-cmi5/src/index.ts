@@ -1,6 +1,7 @@
 // Loads the theme types for every project that compiles the editor from source.
 import type {} from './theme';
 
+export { editingAreaMinWidth } from './lib/app/shellLayout';
 export { RapidCmi5 } from './lib/app/main';
 export type {
   BackupAction,

@@ -148,10 +148,7 @@ test('cfg.json can be opened again after a failed read, and keeps its change', a
   await expect(text).toHaveValue(/bright/);
 });
 
-test('the course outline stays when AI Tools opens in the default window', async ({
-  app,
-  page,
-}) => {
+async function stubPrograms(app: ElectronApplication) {
   // AI Tools starts an assistant, which this case does not need.
   await app.evaluate(({ ipcMain }) => {
     for (const agent of ['claude', 'codex']) {
@@ -163,6 +160,37 @@ test('the course outline stays when AI Tools opens in the default window', async
       }
     }
   });
+}
+
+test('a project stays editable after returning to Recent Projects with AI Tools open', async ({
+  app,
+  page,
+}) => {
+  await stubPrograms(app);
+  await newProject(page);
+  await page.getByRole('button', { name: 'AI Tools' }).click();
+  await expect(page.locator('.xterm textarea')).toBeFocused();
+  await toRecentProjects(page);
+  await expect(recentProject(page, 'desk-project')).toBeVisible();
+  await recentProject(page, 'desk-project').click({ timeout: 6000 });
+  await expect(page.getByRole('dialog', { name: 'AI Tools' })).toBeHidden();
+  const slide = page
+    .getByRole('textbox', { name: 'editable markdown' })
+    .first();
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBoxSync = () => 1;
+  });
+  observeUnload(app);
+  await slide.click();
+  await page.keyboard.type('Harbor');
+  await expect(slide).toContainText('Harbor');
+});
+
+test('the course outline stays when AI Tools opens in the default window', async ({
+  app,
+  page,
+}) => {
+  await stubPrograms(app);
   // The app opens its window at this size.
   const width = await app.evaluate(
     ({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds().width,
@@ -195,7 +223,23 @@ test('the course outline stays when AI Tools opens in the default window', async
     page.getByRole('separator', { name: 'Resize side panel' }),
   ).toBeVisible();
   await expect(outline).toBeVisible();
-  await expect(page.locator('.xterm textarea')).toBeFocused();
+  const terminal = page.locator('.xterm textarea');
+  await expect(terminal).toBeFocused();
+  const zoom = (factor: number) =>
+    app.evaluate(
+      ({ BrowserWindow }, value) =>
+        BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(value),
+      factor,
+    );
+  const sheet = page.getByRole('dialog', { name: 'AI Tools' });
+  await zoom(2);
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Hide' })).toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeVisible();
+  await zoom(1);
+  await expect(sheet).toBeHidden();
+  await expect(terminal).toBeFocused();
   await page.getByRole('button', { name: 'Hide', exact: true }).click();
   await expect(slide).toBeFocused();
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(

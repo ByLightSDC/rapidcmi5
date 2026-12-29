@@ -18,6 +18,7 @@ const sharedParts: Record<string, string[]> = {
   ],
   '@rapid-cmi5/react-editor': [
     'packages/rapid-cmi5/src/lib/app/BrandArtwork.tsx',
+    'packages/rapid-cmi5/src/lib/app/shellLayout.ts',
   ],
 };
 const loadSharedParts: Plugin = {
@@ -98,7 +99,7 @@ async function openPanel(
           return (
             <>
               <button onClick={() => setOpen(!open)}>Toggle</button>
-              <PanelGroup direction="horizontal">
+              <PanelGroup direction="horizontal" style={{position:"relative"}}>
                 <Part>
                   <input aria-label="Title" />
                   <div aria-label="Slide" role="textbox" data-slide-mark="1"
@@ -638,6 +639,56 @@ for (const panel of ['TerminalPanel', 'CodingAgentsPanel']) {
     });
   }
 }
+test('AI Tools covers a narrow slide without replacing the running terminal', async ({
+  page,
+}) => {
+  await openPanel(page, 'CodingAgentsPanel', 'light', { inShell: true });
+  await page.getByRole('textbox', { name: 'Slide' }).fill('A lesson');
+  await toggle(page);
+  const program = page.locator('.xterm textarea');
+  await expect(program).toBeFocused();
+  await tell(page, 'data', { sessionId: 'codex1', data: 'In progress' });
+  const output = page.locator('.xterm-rows');
+  await expect(output).toContainText('In progress');
+  const terminal = await program.elementHandle();
+  await page.setViewportSize({ width: 800, height: 640 });
+  const panel = page.getByRole('dialog', { name: 'AI Tools' });
+  await expect(panel).toBeVisible();
+  const workspace = page.locator('[data-panel]').first();
+  await expect(workspace).toHaveJSProperty('inert', true);
+  expect(await panel.boundingBox()).toEqual(
+    await page.locator('[data-panel-group]').boundingBox(),
+  );
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Hide' })).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(panel).toBeHidden();
+  await expect(page.getByRole('textbox', { name: 'Slide' })).toBeVisible();
+  await expect(workspace).toHaveJSProperty('inert', false);
+  await expect(output).toContainText('In progress');
+  expect(
+    await program.evaluate(
+      (element, previous) => element === previous,
+      terminal,
+    ),
+  ).toBe(true);
+  expect(await startedPrograms(page)).toEqual(['codex']);
+  await page.setViewportSize({ width: 480, height: 640 });
+  await panel.getByRole('button', { name: 'Hide' }).click();
+  await expect(page.getByRole('textbox', { name: 'Slide' })).toBeFocused();
+});
+
+test('narrowing the editor moves typing into the sheet', async ({ page }) => {
+  await openPanel(page, 'CodingAgentsPanel', 'light', { inShell: true });
+  await toggle(page);
+  const terminal = page.locator('.xterm textarea');
+  await expect(terminal).toBeFocused();
+  await page.getByRole('textbox', { name: 'Slide' }).fill('Open harbor');
+  await page.setViewportSize({ width: 800, height: 640 });
+  await expect(page.getByRole('dialog', { name: 'AI Tools' })).toBeVisible();
+  await expect(terminal).toBeFocused({ timeout: 2000 });
+});
 
 for (const mode of ['light', 'dark']) {
   test(`AI Tools keeps the session and actions apart in ${mode}`, async ({

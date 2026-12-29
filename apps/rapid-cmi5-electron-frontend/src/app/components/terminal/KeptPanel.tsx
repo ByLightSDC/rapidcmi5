@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { editingAreaMinWidth } from '@rapid-cmi5/react-editor';
 import {
   Panel,
   PanelResizeHandle,
@@ -101,6 +102,50 @@ export function KeptPanel({
   const content = useRef<HTMLDivElement>(null);
   const size = useRef(defaultSize);
   const isShown = useRef(false);
+  const [narrow, setNarrow] = useState(false);
+  const sheet = open && narrow;
+
+  // The panel keeps its share beneath the sheet so the measured width stays
+  // the same when the terminal covers the editor.
+  useLayoutEffect(() => {
+    if (!open || direction !== 'horizontal') return undefined;
+    const workspace =
+      content.current?.closest('[data-panel-group]')?.firstElementChild;
+    if (!(workspace instanceof HTMLElement)) return undefined;
+    const observer = new ResizeObserver(() => measure());
+    const projects = new MutationObserver(() => {
+      if (document.getElementById('workspace-editor')) measure();
+    });
+    let observed: HTMLElement | undefined;
+    const measure = () => {
+      const editor =
+        workspace.querySelector<HTMLElement>('#workspace-editor') ?? workspace;
+      if (editor !== observed) {
+        observer.disconnect();
+        projects.disconnect();
+        observer.observe(editor);
+        observed = editor;
+        if (editor === workspace)
+          projects.observe(workspace, { childList: true, subtree: true });
+      }
+      const cover = editor.clientWidth < editingAreaMinWidth;
+      if (cover && workspace.contains(document.activeElement)) {
+        const input = Array.from(
+          content.current?.querySelectorAll<HTMLElement>('.xterm textarea') ??
+            [],
+        ).find((element) => element.getClientRects().length);
+        (input ?? content.current)?.focus();
+      }
+      workspace.inert = cover;
+      setNarrow(cover);
+    };
+    measure();
+    return () => {
+      observer.disconnect();
+      projects.disconnect();
+      workspace.inert = false;
+    };
+  }, [open, direction]);
 
   useLayoutEffect(() => {
     if (open) {
@@ -128,9 +173,10 @@ export function KeptPanel({
   return (
     <>
       <PanelResizeHandle
-        disabled={!open}
+        disabled={!open || sheet}
         style={{
           display: open ? undefined : 'none',
+          visibility: sheet ? 'hidden' : undefined,
           [direction === 'horizontal' ? 'width' : 'height']: 1,
           backgroundColor: 'grey',
           opacity: 0.4,
@@ -147,11 +193,15 @@ export function KeptPanel({
           if (isShown.current && next > 0) size.current = next;
         }}
         // Without a position, hidden labels in the panel would widen the page.
-        style={{ overflow: 'hidden', position: 'relative' }}
+        style={{ overflow: 'hidden', position: sheet ? 'static' : 'relative' }}
       >
         <div
           ref={content}
+          tabIndex={-1}
+          role={sheet ? 'dialog' : undefined}
+          aria-label={sheet ? 'AI Tools' : undefined}
           style={{
+            ...(sheet && { position: 'absolute', inset: 0, zIndex: 1 }),
             height: '100%',
             // Nothing in a hidden panel can be reached with Tab or read aloud.
             visibility: open ? 'visible' : 'hidden',
