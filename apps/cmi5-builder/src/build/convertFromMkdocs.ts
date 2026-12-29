@@ -12,6 +12,8 @@ import {
   sanitizeName,
   SlideType,
 } from '@rapid-cmi5/cmi5-build-common';
+import { contains } from '../fileSystem/fileSystem';
+import { finishLinks, OutsideLinks } from '../fileSystem/outsideLinks';
 
 type NavEntry = Record<string, string | NavEntry[]>;
 type SlideEntry = {
@@ -27,16 +29,23 @@ type MkdocsConfig = {
   nav?: NavEntry[];
 };
 
-function parseMkdocsConfig(folderStructure: FolderStruct[]): MkdocsConfig {
+async function parseMkdocsConfig(
+  folderStructure: FolderStruct[],
+  outside: OutsideLinks,
+): Promise<MkdocsConfig> {
   const file = folderStructure.find(
     (node) => node.name === 'mkdocs.yaml' || node.name === 'mkdocs.yml',
   );
-  if (!file?.content) {
+  const text =
+    file && outside.need(file.name)
+      ? await outside.read(file.name)
+      : file?.content;
+  if (!file || !text) {
     throw new Error('mkdocs.yaml or mkdocs.yml not found in the course folder');
   }
 
   // MkDocs permits this Python YAML tag, which js-yaml cannot resolve.
-  const content = file.content
+  const content = text
     .toString()
     .replaceAll(
       'format: !!python/name:pymdownx.superfences.fence_code_format',
@@ -145,13 +154,68 @@ function rebaseLinks(
     });
 }
 
+/** Lets the build add files to a folder and to those in it, and remove them. */
+async function makeFoldersWritable(folder: string) {
+  const { mode } = await fs.stat(folder);
+  await fs.chmod(folder, (mode & 0o7777) | 0o700);
+  for (const entry of await fs.readdir(folder, { withFileTypes: true }))
+    if (entry.isDirectory())
+      await makeFoldersWritable(path.join(folder, entry.name));
+}
+
+type LinkCheck = (entryPath: string) => Promise<boolean | FolderStruct>;
+
+/** Copies the media of the pages, as files also where the course has links. */
+async function copyAssets(
+  inputPath: string,
+  assetsSource: string,
+  stagingPath: string,
+  checkEntry: LinkCheck,
+  outside: OutsideLinks,
+) {
+  let target: string;
+  try {
+    target = await fs.realpath(assetsSource);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return;
+  }
+  // The folder can be behind a link, or behind a docs_dir that leaves the course.
+  if (!contains(await fs.realpath(inputPath), target)) {
+    await outside.needPath(path.relative(inputPath, assetsSource));
+    return;
+  }
+  try {
+    await fs.cp(assetsSource, path.join(stagingPath, '_assets'), {
+      recursive: true,
+      dereference: true,
+      filter: async (entryPath) => {
+        if ((await checkEntry(entryPath)) === true) return true;
+        outside.need(path.relative(inputPath, entryPath));
+        return false;
+      },
+    });
+  } finally {
+    // The copy of a read only folder is read only too, also when a later file
+    // stops the copying.
+    await makeFoldersWritable(stagingPath);
+  }
+}
+
+/**
+ * Builds the lessons of a MkDocs site. The check is the one its files were read
+ * with. Throws when a page or the media are outside the course folder.
+ */
 export async function convertFromMkdocs(
   inputPath: string,
   folderStructure: FolderStruct[],
   stagingPath: string,
+  checkEntry: LinkCheck,
+  outside: OutsideLinks,
 ): Promise<CourseData> {
-  const config = parseMkdocsConfig(folderStructure);
+  const config = await parseMkdocsConfig(folderStructure, outside);
   const docsDir = config.docs_dir ?? 'docs';
+  const docsOutside = await outside.needPath(docsDir);
   const courseTitle = config.site_name ?? 'MKDOCS Course';
   const files = indexFiles(folderStructure);
   const auDirs = new Set<string>();
@@ -165,12 +229,11 @@ export async function convertFromMkdocs(
 
   for (const entry of collectSlides(config.nav!)) {
     const sourcePath = path.posix.normalize(entry.sourcePath);
-    const sourceFile = files.get(path.posix.join(docsDir, sourcePath));
+    const pagePath = path.posix.join(docsDir, sourcePath);
+    if (docsOutside || (await outside.needPath(pagePath))) continue;
+    const sourceFile = files.get(pagePath);
     if (!sourceFile) {
-      console.warn(
-        'Could not find slide:',
-        path.posix.join(docsDir, sourcePath),
-      );
+      console.warn('Could not find slide:', pagePath);
       continue;
     }
 
@@ -249,14 +312,15 @@ export async function convertFromMkdocs(
     });
   }
 
-  const assetsSource = path.join(inputPath, docsDir, 'assets');
-  try {
-    await fs.cp(assetsSource, path.join(stagingPath, '_assets'), {
-      recursive: true,
-    });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-  }
+  if (!docsOutside)
+    await copyAssets(
+      inputPath,
+      path.join(inputPath, docsDir, 'assets'),
+      stagingPath,
+      checkEntry,
+      outside,
+    );
+  finishLinks(outside);
   await fs.writeFile(
     path.join(stagingPath, 'RC5.yaml'),
     JSON.stringify(courseFile, null, 2),

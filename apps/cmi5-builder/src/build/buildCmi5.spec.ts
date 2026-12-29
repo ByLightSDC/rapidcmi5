@@ -333,7 +333,7 @@ describe('buildCmi5 with an existing RC5 course', () => {
   });
 
   it('leaves a lesson folder that is a link as it was', async () => {
-    const sharedLesson = path.join(temporaryDirectory, 'shared-lesson');
+    const sharedLesson = path.join(coursePath, 'shared-lesson');
     await fs.rename(path.join(coursePath, 'lesson'), sharedLesson);
     await fs.symlink(sharedLesson, path.join(coursePath, 'lesson'), 'junction');
     const before = await readTree(sharedLesson);
@@ -345,7 +345,7 @@ describe('buildCmi5 with an existing RC5 course', () => {
   });
 
   it('leaves an RC5.yaml that is a link as it was', async () => {
-    const sharedFile = path.join(temporaryDirectory, 'shared.yaml');
+    const sharedFile = path.join(coursePath, 'shared.yaml');
     await fs.rename(path.join(coursePath, 'RC5.yaml'), sharedFile);
     await fs.symlink(sharedFile, path.join(coursePath, 'RC5.yaml'));
 
