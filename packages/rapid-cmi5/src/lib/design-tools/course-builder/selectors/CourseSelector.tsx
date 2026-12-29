@@ -64,7 +64,12 @@ export default function CourseSelector({
       iconButtonTooltip="Create Course"
       iconButtonDisabled={false}
       styleProps={styleProps}
-      selectorStyleProps={{ width: '180px', height: 32, minHeight: 32 }}
+      selectorStyleProps={{
+        width: '180px',
+        minWidth: 0,
+        height: 32,
+        minHeight: 32,
+      }}
     >
       {availableCourses &&
         availableCourses.map((course) => (

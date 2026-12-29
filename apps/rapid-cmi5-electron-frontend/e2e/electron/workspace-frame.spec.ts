@@ -12,6 +12,7 @@ import {
   observeUnload,
 } from '../e2e-utils.';
 import {
+  createProject,
   newProjectButton,
   openSettingsItem,
   recentProject,
@@ -184,6 +185,64 @@ test('a project stays editable after returning to Recent Projects with AI Tools 
   await slide.click();
   await page.keyboard.type('Harbor');
   await expect(slide).toContainText('Harbor');
+});
+
+test('the outline fits long names with and without AI Tools', async ({
+  app,
+  page,
+}) => {
+  await stubPrograms(app);
+  const lesson = 'Choosing a safe route into the harbor on a foggy morning';
+  await createProject(page, {
+    name: 'harbor',
+    course: 'Practical navigation for the coastal passage',
+    lesson,
+  });
+  const tree = page.getByTestId('course-tree');
+  await expect(tree.getByText(lesson, { exact: true })).toBeVisible();
+  const add = page.getByTestId('create-course-button');
+  for (const tools of [false, true]) {
+    if (tools) {
+      await page.getByRole('button', { name: 'AI Tools' }).click();
+      await expect(page.locator('.xterm textarea')).toBeFocused();
+    }
+    for (const width of tools ? [1280, 1024] : [1024, 1280]) {
+      await app.evaluate(
+        ({ BrowserWindow }, w) =>
+          BrowserWindow.getAllWindows()[0].setSize(w, 850),
+        width,
+      );
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+      if (tools && width === 1024) {
+        await expect(
+          page.getByRole('separator', { name: 'Resize side panel' }),
+        ).toBeHidden();
+        await showTool(page, 'design');
+      }
+      await expect(add).toBeVisible();
+      for (const control of [add, page.getByTestId('create-lesson'), tree]) {
+        await expect
+          .poll(
+            () =>
+              control.evaluate((element) => {
+                const overflow: number[] = [];
+                for (
+                  let node: Element | null = element;
+                  node;
+                  node = node.parentElement
+                ) {
+                  if (node.scrollWidth > node.clientWidth + 1)
+                    overflow.push(node.scrollWidth - node.clientWidth);
+                }
+                return overflow;
+              }),
+            { timeout: 2500 },
+          )
+          .toEqual([]);
+      }
+      await expect(add).toBeInViewport({ ratio: 1 });
+    }
+  }
 });
 
 test('the course outline stays when AI Tools opens in the default window', async ({

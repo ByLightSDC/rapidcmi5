@@ -234,6 +234,7 @@ export const LessonDrawer = () => {
           sx={{
             display: 'flex',
             justifyContent: 'flex-start',
+            maxWidth: '100%',
 
             marginTop: '4px',
             marginBottom: 1,
@@ -241,6 +242,7 @@ export const LessonDrawer = () => {
           }}
         >
           <CourseSelector
+            styleProps={{ minWidth: 0 }}
             // The list ignores a choice of the course that it already shows, and
             // the author has to be able to choose a closed course again.
             currentCoursePath={isClosed ? undefined : currentCourse?.basePath}
@@ -294,6 +296,7 @@ export const LessonDrawer = () => {
             sx={{
               display: 'flex',
               flexGrow: 1,
+              flexWrap: 'wrap',
               gap: 0.5,
               justifyContent: 'flex-end',
               marginTop: '6px',

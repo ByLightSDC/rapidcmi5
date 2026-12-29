@@ -332,7 +332,7 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
         sx={{
           display: 'flex',
           alignItems: 'center',
-          gap: 1,
+          gap: element.isBranch ? 0.5 : 1,
           padding: 0,
           width: '100%',
         }}
@@ -371,7 +371,7 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
         {isCurrentLessonFolder && (
           <BookmarkBorderIcon
             sx={{
-              marginLeft: -1,
+              marginLeft: -0.5,
               padding: 0,
               color: focusColor,
             }}
@@ -381,6 +381,7 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
           sx={{
             ...fontStyle,
             lineHeight: 1.2,
+            overflowWrap: 'anywhere',
             color: (element.isBranch ? isCurrentLessonFolder : isCurrentSlide)
               ? focusColor
               : 'text.hint',
@@ -480,7 +481,7 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
                   className="nodrag"
                   sx={{
                     color: 'primary',
-                    marginRight: -1,
+                    marginRight: -0.5,
                   }}
                   onClick={(event) => {
                     event.stopPropagation();
