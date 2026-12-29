@@ -140,9 +140,13 @@ export async function breakTableWriter(page: Page, text = '') {
 /** Saves and gives the message of the save. */
 export async function save(page: Page) {
   const dialog = await saveFiles(page);
-  await expect(dialog).toBeHidden();
   const message = page.getByRole('alert').filter({ hasText: 'Files Saved' });
-  await expect(message).toBeVisible();
+  // The message goes after some seconds, on a slow machine before the dialog is
+  // seen to be closed.
+  await Promise.all([
+    expect(message).toBeVisible(),
+    expect(dialog).toBeHidden(),
+  ]);
   return message;
 }
 

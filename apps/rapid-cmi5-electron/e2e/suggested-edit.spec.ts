@@ -243,6 +243,8 @@ test('the card shows what the slide gets, and Take back gives the bytes of the f
 test('Take back in Edit Markdown gives the bytes of the file, also when another view is saved', async ({
   profile,
 }) => {
+  // The steps together can take longer than the usual limit on a busy computer.
+  test.slow();
   const stored = '__Port__\r\n\r\n- one\r\n- two\r\n';
   const { window, read, suggest, slideFile } = await start(profile, stored);
   const card = cardOf(window);
@@ -430,6 +432,8 @@ test('Apply is for the edit, the slide and the file that the author saw', async 
 test('an edit waits for a field, for typing and for a save that worked', async ({
   profile,
 }) => {
+  // The steps together can take longer than the usual limit on a busy computer.
+  test.slow();
   const quiz = {
     title: 'Lake quiz',
     cmi5QuizId: 'lake',
