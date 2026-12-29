@@ -1088,6 +1088,7 @@ function SlideEditor() {
   return (
     // Visual editor will be able to access Images and Assets from the file system
     <Box
+      data-slide-mark={shownSlideMark}
       className={themeClass}
       sx={{ height: '100%' }}
       ref={editorContainerRef}

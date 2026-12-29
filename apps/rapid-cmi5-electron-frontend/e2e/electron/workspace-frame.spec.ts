@@ -5,7 +5,12 @@ import {
   Page,
   test as base,
 } from '@playwright/test';
-import { createRepo, electronTestArgs, electronTestEnv } from '../e2e-utils.';
+import {
+  createRepo,
+  electronTestArgs,
+  electronTestEnv,
+  observeUnload,
+} from '../e2e-utils.';
 import {
   newProjectButton,
   openSettingsItem,
@@ -169,6 +174,17 @@ test('the course outline stays when AI Tools opens in the default window', async
     exact: true,
   });
   await expect(outline).toBeVisible();
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBoxSync = () => 1;
+  });
+  observeUnload(app);
+  const slide = page
+    .getByRole('textbox', { name: 'editable markdown' })
+    .first();
+  await slide.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' harbor');
+  await page.keyboard.press('Control+Shift+ArrowLeft');
   await page.getByRole('button', { name: 'AI Tools' }).click();
   await expect(page.getByRole('button', { name: 'AI Tools' })).toHaveAttribute(
     'aria-pressed',
@@ -179,6 +195,12 @@ test('the course outline stays when AI Tools opens in the default window', async
     page.getByRole('separator', { name: 'Resize side panel' }),
   ).toBeVisible();
   await expect(outline).toBeVisible();
+  await expect(page.locator('.xterm textarea')).toBeFocused();
+  await page.getByRole('button', { name: 'Hide', exact: true }).click();
+  await expect(slide).toBeFocused();
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(
+    'harbor',
+  );
 });
 
 for (const item of ['TLS Certificates', 'Clear Data']) {
