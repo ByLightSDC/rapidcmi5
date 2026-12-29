@@ -21,6 +21,7 @@ import {
   MermaidDiagram,
   MermaidEditDialogProps,
   parseMermaid,
+  useOpenDialog,
 } from '@rapid-cmi5/ui';
 import { useAskBeforeUnload } from '../../../../services/storage/useAskBeforeUnload';
 
@@ -45,6 +46,7 @@ export function MermaidEditDialog({
   onSave,
   onClose,
 }: MermaidEditDialogProps) {
+  useOpenDialog(true);
   const [draft, setDraft] = useState(code);
   const [lastValid, setLastValid] = useState<string | null>(null);
   const [check, setCheck] = useState<CheckState>({ status: 'checking' });

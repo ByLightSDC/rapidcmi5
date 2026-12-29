@@ -67,11 +67,13 @@ import { linkOnFill } from '../../../../styles/theme/adapters';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import { useCoursePresentation } from '../../contexts/PresentationContext';
 import { MdastCellSpanVisitor } from './MdastCellSpanVisitor';
-import { historyState$ as fieldHistoryState$ } from '../history/vars';
+import {
+  createHistory$,
+  historyState$ as fieldHistoryState$,
+} from '../history/vars';
 import { TableNode } from './TableNode';
 
 import {
-  createEmptyHistoryState,
   HistoryPlugin,
   HistoryState,
 } from '@lexical/react/LexicalHistoryPlugin';
@@ -111,6 +113,7 @@ import ColorPickerButton from './ColorPickerButton';
 import { TableStyleDialog } from './TableStyleDialog';
 import { cellContentsForEditor, cellContentsFromBlocks } from './cellContents';
 import { editorInPlayback$ } from '../../state/vars';
+import { takeFieldDrafts } from '../../../../forms/autoSave';
 
 // helper to extract background color
 const getBackgroundColor = (cell: any): string => {
@@ -967,11 +970,23 @@ export interface CellProps {
   focus: boolean;
 }
 
-/** Content to compare. Only what was read from the file has a position in it. */
+const joinTexts = (nodes: Mdast.Nodes[]) =>
+  nodes.reduce<Mdast.Nodes[]>((joined, node) => {
+    const last = joined.at(-1);
+    return last?.type === 'text' && node.type === 'text'
+      ? [...joined.slice(0, -1), { ...last, value: last.value + node.value }]
+      : [...joined, node];
+  }, []);
+
+/**
+ * Content to compare. Only what was read from the file has a position in it, and
+ * an editor can hold one text in several nodes, which are the same in the file.
+ */
 const textOf = (contents: Mdast.PhrasingContent[]) =>
-  JSON.stringify(contents, (key, value) =>
-    key === 'position' ? undefined : value,
-  );
+  JSON.stringify(contents, (key, value) => {
+    if (key === 'position') return undefined;
+    return key === '' || key === 'children' ? joinTexts(value) : value;
+  });
 
 const Cell: React.FC<Omit<CellProps, 'focus' | 'onSave'>> = ({
   align,
@@ -984,7 +999,7 @@ const Cell: React.FC<Omit<CellProps, 'focus' | 'onSave'>> = ({
       activeCell[1] === props.rowIndex,
   );
 
-  const [readOnly] = useCellValues(readOnly$);
+  const [readOnly, rootEditor] = useCellValues(readOnly$, rootEditor$);
   const muiTheme = useTheme();
   const { isFocused, ref: focusRef } = useFocusWithin<HTMLElement>();
 
@@ -1061,7 +1076,18 @@ const Cell: React.FC<Omit<CellProps, 'focus' | 'onSave'>> = ({
     if (heldContents.current === contents) return;
     heldContents.current = contents;
     setEditorVersion((version) => version + 1);
-  }, [contents]);
+    // The old editor takes the cursor with it, and the next key would then reach
+    // no editor.
+    if (isFocused) setActiveCell([props.colIndex, props.rowIndex]);
+  }, [contents, isFocused, props.colIndex, props.rowIndex, setActiveCell]);
+  // Text that the old editor did not pass on is no longer shown. No editor could
+  // save it any more, and Undo would wait for it forever.
+  const fieldKey = `${props.lexicalTable.getKey()}:cell ${props.rowIndex} ${props.colIndex}`;
+  useEffect(() => {
+    if (rootEditor && editorVersion > 0) {
+      takeFieldDrafts(rootEditor, [fieldKey]);
+    }
+  }, [editorVersion, fieldKey, rootEditor]);
   const onSave = React.useCallback((saved: Mdast.PhrasingContent[]) => {
     const before = heldContents.current;
     heldContents.current = textOf(saved);
@@ -1149,6 +1175,7 @@ const CellEditor: React.FC<CellProps> = ({
     codeBlockEditorDescriptors,
     jsxIsAvailable,
     rootEditor,
+    createHistory,
   ] = useCellValues(
     importVisitors$,
     exportVisitors$,
@@ -1158,6 +1185,7 @@ const CellEditor: React.FC<CellProps> = ({
     codeBlockEditorDescriptors$,
     jsxIsAvailable$,
     rootEditor$,
+    createHistory$,
   );
 
   const [{ editor, isUnread }] = React.useState(() => {
@@ -1190,7 +1218,7 @@ const CellEditor: React.FC<CellProps> = ({
     return { editor, isUnread };
   });
 
-  const [history] = React.useState(createEmptyHistoryState);
+  const [history] = React.useState(createHistory);
   const realm = useRealm();
 
   React.useEffect(
@@ -1208,21 +1236,25 @@ const CellEditor: React.FC<CellProps> = ({
     editor,
     blockContent: (content) =>
       Array.isArray(content) ? cellContentsFromBlocks(content) : undefined,
-    getUpdatedMdastNode: (table, blocks) => ({
-      ...table,
-      children: table.children.map((row, index) =>
-        index === rowIndex
-          ? {
-              ...row,
-              children: row.children.map((cell, column) =>
-                column === colIndex
-                  ? { ...cell, children: cellContentsFromBlocks(blocks) }
-                  : cell,
-              ),
-            }
-          : row,
-      ),
-    }),
+    getUpdatedMdastNode: (table, blocks) => {
+      const saved = cellContentsFromBlocks(blocks);
+      return {
+        ...table,
+        children: table.children.map((row, index) =>
+          index === rowIndex
+            ? {
+                ...row,
+                children: row.children.map((cell, column) =>
+                  // The table keeps a cell as it is when its text is the same.
+                  column === colIndex && textOf(cell.children) !== textOf(saved)
+                    ? { ...cell, children: saved }
+                    : cell,
+                ),
+              }
+            : row,
+        ),
+      };
+    },
   });
 
   const saveAndFocus = React.useCallback(
@@ -1314,8 +1346,9 @@ const CellEditor: React.FC<CellProps> = ({
           const { undoStack } = realm.getValue(
             isSection(parentEditor) ? fieldHistoryState$ : historyState$,
           );
-          if (history.undoStack.length || history.redoStack.length)
-            return false;
+          // A step of another editor leads to the slide before a new text.
+          const steps = [...history.undoStack, ...history.redoStack];
+          if (steps.some((step) => step.editor === editor)) return false;
           const undos = undosOfTable(undoStack, lexicalTable);
           if (!undos) return false;
           // Each step settles before the next one. A key press between them would

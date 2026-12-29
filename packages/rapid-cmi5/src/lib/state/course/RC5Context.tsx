@@ -53,7 +53,9 @@ import {
 import {
   debugLog,
   debugLogError,
+  type ReplaceResult,
   setModal,
+  type SettleResult,
   type UnwritablePart,
   validateYamlFrontmatter,
 } from '@rapid-cmi5/ui';
@@ -109,6 +111,10 @@ export interface SlideEditorRef extends RefObject<MDXEditorMethods> {
   getUnwritablePart?: () => UnwritablePart;
   /** Tells once that the editor cannot write the last changes to the slide. */
   takeRefusedEdit?: () => boolean;
+  /** Passes the text of every field in a block to the slide. */
+  settleFields?: () => Promise<SettleResult>;
+  /** Replaces the text of the open slide as one edit of the author. */
+  replaceText?: (text: string) => Promise<ReplaceResult>;
 }
 
 interface IRC5Context {
@@ -139,6 +145,17 @@ interface IRC5Context {
   saveSlide: (staysOpen?: boolean) => boolean;
   saveMarkdownToCurrentSlide: (markdown: string) => boolean;
   getMarkdownData: () => string | undefined;
+  /**
+   * Puts what the author typed in the blocks into the open slide, so that
+   * getMarkdownData gives all of it.
+   */
+  settleSlideFields: () => Promise<SettleResult>;
+  /**
+   * Replaces the text of the open slide as one edit, which Undo takes back. The
+   * slide changes at once or not at all, and the promise gives its text once
+   * the new blocks have loaded. Settle the fields before.
+   */
+  replaceSlideText: (text: string) => Promise<ReplaceResult>;
   /** Says which part of the open slide a save leaves out, if there is one. */
   getUnsavedPartMessage: () => string | undefined;
   /** Names the fields that would lose their text with the open slide. */
@@ -156,6 +173,20 @@ interface IRC5Context {
   hasEditorCrashed: () => boolean;
   sendMessage: (message: Message) => void;
 }
+
+const noSlideOpen = {
+  status: 'refused',
+  reason: 'No slide is open in the editor.',
+} as const;
+const editorCrashed = {
+  status: 'refused',
+  reason:
+    'The slide editor has crashed. Open Project Files and return to the Visual Designer to start it again.',
+} as const;
+const projectNotWritable = {
+  status: 'refused',
+  reason: 'This window can no longer save the project, so nothing was changed.',
+} as const;
 
 /**
  * Context for Building CMI5 Course
@@ -202,6 +233,8 @@ export const RC5Context = createContext<IRC5Context>({
   getMarkdownData: () => {
     return undefined;
   },
+  settleSlideFields: async () => noSlideOpen,
+  replaceSlideText: async () => noSlideOpen,
   getUnsavedPartMessage: () => undefined,
   getUnsavedFieldMessage: () => undefined,
   canLeaveFields: () => false,
@@ -735,6 +768,37 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     return true;
   };
 
+  /** The editor, while it holds the text of the open slide. */
+  const getSlideEditor = () => {
+    const slideEditor = editorRef.current;
+    if (hasEditorCrashed()) return { refusal: editorCrashed };
+    return slideEditor && slideEditor.isOpenSlideLoaded?.() !== false
+      ? { slideEditor }
+      : { refusal: noSlideOpen };
+  };
+
+  const settleSlideFields = async () => {
+    const { slideEditor, refusal } = getSlideEditor();
+    if (refusal) return refusal;
+    return (await slideEditor.settleFields?.()) ?? noSlideOpen;
+  };
+
+  const replaceSlideText = async (text: string): Promise<ReplaceResult> => {
+    const { slideEditor, refusal } = getSlideEditor();
+    if (refusal) return refusal;
+    if (storageEnd) return projectNotWritable;
+    try {
+      assertCourseCanBeEdited();
+    } catch (error) {
+      if (!(error instanceof AuthorError)) throw error;
+      return { status: 'refused', reason: error.message };
+    }
+    if (isCourseLoading(store.getState())) {
+      return { status: 'refused', reason: courseLoadingMessage };
+    }
+    return (await slideEditor.replaceText?.(text)) ?? noSlideOpen;
+  };
+
   /**
    * Whether the author typed text that a save of the stored course leaves out.
    * The text editor can spell a slide differently without an edit, so another
@@ -891,6 +955,8 @@ export const RC5ContextProvider = (props: tProviderProps) => {
         saveSlide: onSaveSlide,
         saveMarkdownToCurrentSlide,
         getMarkdownData,
+        settleSlideFields,
+        replaceSlideText,
         getUnsavedPartMessage,
         getUnsavedFieldMessage,
         canLeaveFields,

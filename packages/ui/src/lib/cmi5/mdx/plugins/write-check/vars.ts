@@ -1,4 +1,29 @@
-import { Cell } from '@mdxeditor/editor';
+import type { HistoryState } from '@lexical/react/LexicalHistoryPlugin.js';
+import {
+  Cell,
+  NodeRef,
+  ToMarkdownExtension,
+  ToMarkdownOptions,
+} from '@mdxeditor/editor';
+import type { RootNode } from 'lexical';
+
+// The editor exports these, but its types leave them out.
+declare module '@mdxeditor/editor' {
+  export const historyState$: NodeRef<HistoryState>;
+  export const mdastExtensions$: NodeRef<unknown[]>;
+  export const toMarkdownExtensions$: NodeRef<ToMarkdownExtension[]>;
+  export const toMarkdownOptions$: NodeRef<ToMarkdownOptions>;
+  export function importMarkdownToLexical(options: {
+    root: RootNode;
+    markdown: string;
+    visitors: unknown[];
+    syntaxExtensions: unknown[];
+    mdastExtensions: unknown[];
+    jsxComponentDescriptors: unknown[];
+    directiveDescriptors: unknown[];
+    codeBlockEditorDescriptors: unknown[];
+  }): void;
+}
 
 /** The title of the open slide, for the messages about it. */
 export const slideTitle$ = Cell('');

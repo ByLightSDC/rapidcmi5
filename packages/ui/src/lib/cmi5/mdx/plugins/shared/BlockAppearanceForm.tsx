@@ -11,6 +11,7 @@ import {
   Typography,
 } from '@mui/material';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
+import { useOpenDialog } from '../../../../modals/openDialogs';
 
 /**
  * The sentinel value meaning "inherit from lesson theme" (no block-level override).
@@ -49,6 +50,7 @@ export const BlockAppearanceForm: React.FC<BlockAppearanceFormProps> = ({
   onClose,
   onSave,
 }) => {
+  useOpenDialog(open);
   const [value, setValue] = useState<BlockWidthValue>(
     currentContentWidth ?? BLOCK_WIDTH_INHERIT,
   );

@@ -1,7 +1,4 @@
-import {
-  createEmptyHistoryState,
-  HistoryState,
-} from '@lexical/react/LexicalHistoryPlugin.js';
+import { createEmptyHistoryState } from '@lexical/react/LexicalHistoryPlugin.js';
 import {
   addImportVisitor$,
   createRootEditorSubscription$,
@@ -15,28 +12,31 @@ import {
   markdownSourceEditorValue$,
   MdastImportVisitor,
   muteChange$,
-  NodeRef,
   realmPlugin,
   setMarkdown$,
-  ToMarkdownExtension,
   toMarkdownExtensions$,
-  ToMarkdownOptions,
   toMarkdownOptions$,
   UnrecognizedMarkdownConstructError,
   viewMode$,
 } from '@mdxeditor/editor';
-import { $getRoot, CLEAR_HISTORY_COMMAND, RootNode } from 'lexical';
+import {
+  $getRoot,
+  CLEAR_HISTORY_COMMAND,
+  HISTORIC_TAG,
+  RootNode,
+} from 'lexical';
 import * as Mdast from 'mdast';
 import { toMarkdown } from 'mdast-util-to-markdown';
+import { withLineFeeds } from '../../util/lineFeeds';
 import { historyState$ } from '../history/vars';
+import {
+  createTextReplacement,
+  ReplaceResult,
+  SettleResult,
+} from './textReplacement';
 import { editError$, openedSlides$, slideTitle$ } from './vars';
 
-// The editor exports these cells, but its types leave them out.
-declare module '@mdxeditor/editor' {
-  export const historyState$: NodeRef<HistoryState>;
-  export const toMarkdownExtensions$: NodeRef<ToMarkdownExtension[]>;
-  export const toMarkdownOptions$: NodeRef<ToMarkdownOptions>;
-}
+export type { ReplaceResult, SettleResult } from './textReplacement';
 
 /** The part of the open slide that the editor cannot write as Markdown. */
 export type UnwritablePart = 'slide' | 'edit' | null;
@@ -48,6 +48,27 @@ export interface WriteCheck {
    * when both have the same text or the new text cannot be loaded.
    */
   openSlide: (text: string) => void;
+  /**
+   * Passes the text of every field in a block to the slide, also while the
+   * author types in it. In source mode it changes nothing.
+   */
+  settleFields: () => Promise<SettleResult>;
+  /**
+   * Replaces the text of the open slide as one edit, which one Undo takes back.
+   * The slide changes before this returns, and the promise gives its text once
+   * the new blocks have loaded. The given function reads the slide as a save
+   * would write it. The other gives its stored text, unless it was edited.
+   */
+  replaceText: (
+    text: string,
+    readSlide: () => string,
+    readUnedited: (shown: string) => string | undefined,
+  ) => Promise<ReplaceResult>;
+  /**
+   * Returns the slide as its file held it, while the editor shows a state that
+   * Undo or a new text brought back.
+   */
+  getStoredText: () => string | undefined;
   /** Makes the editor hold a text that it failed to load. */
   keepText: (text: string, error: unknown) => void;
 }
@@ -90,8 +111,16 @@ export const writeCheckPlugin = realmPlugin<{
   slideTitle: string;
   /** Receives the check once the editor is set up. */
   checkRef: { current: WriteCheck | null };
+  /** Whether a dialog of the slide is open, which can hold a draft. */
+  hasOpenDialog: () => boolean;
   /** Called for each edit that the editor cannot write. */
   onEditRefused: () => void;
+  /** Called before a text is replaced. */
+  onReplace: () => void;
+  /** Called when a replacement or its Undo has loaded a text. */
+  onReplaced: () => void;
+  /** Called with a sentence for the author when Undo has to stop. */
+  onUndoFailed: (reason: string) => void;
 }>({
   init(realm, params) {
     if (!params) return;
@@ -114,18 +143,22 @@ export const writeCheckPlugin = realmPlugin<{
       realm.pub(markdown$, text);
     };
 
+    const $writeSlide = () => {
+      const mdast = exportLexicalTreeToMdast({
+        root: $getRoot(),
+        visitors: realm.getValue(exportVisitors$),
+        jsxComponentDescriptors: realm.getValue(jsxComponentDescriptors$),
+        jsxIsAvailable: realm.getValue(jsxIsAvailable$),
+      });
+      return toMarkdown(mdast, {
+        extensions: realm.getValue(toMarkdownExtensions$),
+        ...realm.getValue(toMarkdownOptions$),
+      });
+    };
+
     const $getWriteError = () => {
       try {
-        const mdast = exportLexicalTreeToMdast({
-          root: $getRoot(),
-          visitors: realm.getValue(exportVisitors$),
-          jsxComponentDescriptors: realm.getValue(jsxComponentDescriptors$),
-          jsxIsAvailable: realm.getValue(jsxIsAvailable$),
-        });
-        toMarkdown(mdast, {
-          extensions: realm.getValue(toMarkdownExtensions$),
-          ...realm.getValue(toMarkdownOptions$),
-        });
+        $writeSlide();
         return null;
       } catch (error) {
         return reasonOf(error);
@@ -152,22 +185,37 @@ export const writeCheckPlugin = realmPlugin<{
     });
 
     realm.pub(createRootEditorSubscription$, (editor) => {
-      checkRef.current = {
-        getUnwritablePart: () => {
-          if (realm.getValue(markdownProcessingError$) !== null) return 'slide';
-          // Changed text of source mode replaces the edit in rich text.
-          if (
-            realm.getValue(viewMode$) !== 'rich-text' &&
-            realm.getValue(markdownSourceEditorValue$) !==
-              realm.getValue(markdown$)
-          ) {
-            return null;
-          }
-          // Undo and redo skip the transform below, so the content is read now.
-          return editor.getEditorState().read($getWriteError) === null
-            ? null
-            : 'edit';
+      const getUnwritablePart = (): UnwritablePart => {
+        if (realm.getValue(markdownProcessingError$) !== null) return 'slide';
+        // Changed text of source mode replaces the edit in rich text.
+        if (
+          realm.getValue(viewMode$) !== 'rich-text' &&
+          withLineFeeds(realm.getValue(markdownSourceEditorValue$)) !==
+            withLineFeeds(realm.getValue(markdown$))
+        ) {
+          return null;
+        }
+        // Undo and redo skip the transform below, so the content is read now.
+        return editor.getEditorState().read($getWriteError) === null
+          ? null
+          : 'edit';
+      };
+      const replacement = createTextReplacement(realm, editor, {
+        loadText: (text) => {
+          editor.update(() => forceLoad(text), {
+            discrete: true,
+            tag: HISTORIC_TAG,
+          });
         },
+        $writeSlide,
+        hasOpenDialog: params.hasOpenDialog,
+        isEditUnwritable: () => getUnwritablePart() === 'edit',
+        onReplace: params.onReplace,
+        onReplaced: params.onReplaced,
+        onUndoFailed: params.onUndoFailed,
+      });
+      checkRef.current = {
+        getUnwritablePart,
         openSlide: (text) => {
           editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
           // The editors inside blocks share a history of their own.
@@ -179,6 +227,9 @@ export const writeCheckPlugin = realmPlugin<{
           });
           forceLoad(text);
         },
+        settleFields: replacement.settleFields,
+        replaceText: replacement.replaceText,
+        getStoredText: replacement.getStoredText,
         keepText: (text, error) => {
           keepText(text, reasonOf(error));
           // The failed load did not get to its end.
@@ -207,6 +258,7 @@ export const writeCheckPlugin = realmPlugin<{
         },
       );
       return () => {
+        replacement.unregister();
         removeTransform();
         removeListener();
       };

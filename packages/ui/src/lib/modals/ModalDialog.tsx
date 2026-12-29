@@ -27,6 +27,7 @@ import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import { ButtonModalCancelUi } from '../inputs/buttons/buttonsmodal';
 import React, { Fragment } from 'react';
 import { ButtonLoadingUi } from '../utility/buttons';
+import { useOpenDialog } from './openDialogs';
 
 /**
  * @interface ModalDialogProps
@@ -103,6 +104,8 @@ export function ModalDialog(props: ModalDialogProps) {
     testId = 'dialog',
     handleAction,
   } = props;
+
+  useOpenDialog(dialogProps.open);
 
   const handleClick = (index = -1) => {
     if (handleAction) {
