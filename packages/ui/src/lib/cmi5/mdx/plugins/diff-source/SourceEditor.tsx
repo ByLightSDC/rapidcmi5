@@ -7,6 +7,8 @@ import React, { useCallback, useEffect, useMemo } from 'react';
 import { githubLight, githubDark } from '@uiw/codemirror-theme-github';
 import { useTheme } from '@mui/material';
 import { cmExtensions$ } from '.';
+import { sourceSetup, storedTextExtension } from './storedText';
+import { sourceView$ } from './vars';
 import {
   markdown$,
   markdownSourceEditorValue$,
@@ -31,6 +33,7 @@ export const SourceEditor = () => {
   );
   const updateMarkdown = usePublisher(markdownSourceEditorValue$);
   const triggerOnBlur = usePublisher(onBlur$);
+  const updateView = usePublisher(sourceView$);
   const editorViewRef = React.useRef<EditorView | null>(null);
   const themeCompartment = useMemo(() => {
     return new Compartment();
@@ -45,8 +48,8 @@ export const SourceEditor = () => {
       if (el !== null) {
         const extensions = [
           // custom extensions should come first so that you can override the default extensions
-          ...cmExtensions,
-          ...COMMON_STATE_CONFIG_EXTENSIONS,
+          sourceSetup.of([...cmExtensions, ...COMMON_STATE_CONFIG_EXTENSIONS]),
+          storedTextExtension,
           themeCompartment.of(cmTheme), // Initialize with a theme
           EditorView.updateListener.of(({ state }) => {
             updateMarkdown(state.doc.toString());
@@ -66,9 +69,11 @@ export const SourceEditor = () => {
           parent: el,
           state: EditorState.create({ doc: markdown, extensions }),
         });
+        updateView(editorViewRef.current);
       } else {
         editorViewRef.current?.destroy();
         editorViewRef.current = null;
+        updateView(null);
       }
     },
     [
@@ -78,6 +83,7 @@ export const SourceEditor = () => {
       cmExtensions,
       editorViewRef,
       triggerOnBlur,
+      updateView,
     ],
   );
 

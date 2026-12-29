@@ -7,8 +7,10 @@ import { Provider } from 'react-redux';
 
 import courseBuilder, {
   changeViewMode,
+  endCourseRead,
   openCourse,
   saveSlideContent,
+  startCourseRead,
   updateAuIndex,
   updateDirtyDisplay,
 } from '../store/courseBuilderReducer';
@@ -26,6 +28,7 @@ import {
   runExclusiveSave,
   runUpload,
 } from '../../services/course/exclusiveSave';
+import { courseLoadingMessage } from '../../services/course/messages';
 import { createNewFsInstance } from '../../services/storage/gitFsInstance';
 import { GitFS } from '../../services/storage/fileSystem';
 import { GitOperations } from '../../services/git/gitOperations';
@@ -50,6 +53,7 @@ let fs: GitFS;
 let git: React.ContextType<typeof GitContext>;
 let discard: () => Promise<void>;
 let saveMarkdown: (markdown: string) => boolean;
+let lessonContext: React.ContextType<typeof RC5Context>;
 let createLesson: ReturnType<typeof useCourseData>['handleCreateLesson'];
 
 const Probe = () => {
@@ -57,6 +61,7 @@ const Probe = () => {
   createLesson = useCourseData().handleCreateLesson;
   git = useContext(GitContext);
   const lessons = useContext(RC5Context);
+  lessonContext = lessons;
   discard = lessons.discardLessonChanges;
   saveMarkdown = lessons.saveMarkdownToCurrentSlide;
   return null;
@@ -487,6 +492,16 @@ describe('while a course is being deleted', () => {
     expect(editor()).toEqual(before);
     expect(selected()).toBe('alpha');
 
+    // A new text for the slide is refused in the answer, not with an error.
+    const replaceText = jest.fn();
+    lessonContext.addEditor({ current: {} as never, replaceText });
+    const result = await lessonContext.replaceSlideText('new text');
+    expect(result).toEqual({
+      status: 'refused',
+      reason: expect.stringContaining(message),
+    });
+    expect(replaceText).not.toHaveBeenCalled();
+
     beta.open();
     await run(() => removal);
     expect(selected()).toBe('beta');
@@ -703,5 +718,58 @@ describe('the list of changes in a committed project', () => {
     await run(() => removal);
 
     expect(store.getState().commonApp.modal).toEqual(otherModal);
+  });
+});
+
+describe('a new text for the slide', () => {
+  const settled = { status: 'settled' } as const;
+  const replaced = { status: 'replaced', text: 'new text' } as const;
+  const slideEditor = () => ({
+    current: { getMarkdown: () => 'old text' } as never,
+    settleFields: jest.fn().mockResolvedValue(settled),
+    replaceText: jest.fn().mockResolvedValue(replaced),
+  });
+
+  it('goes to the editor of the open slide', async () => {
+    const editor = slideEditor();
+    lessonContext.addEditor(editor);
+    expect(await lessonContext.settleSlideFields()).toEqual(settled);
+    expect(await lessonContext.replaceSlideText('new text')).toEqual(replaced);
+    expect(editor.replaceText).toHaveBeenCalledWith('new text');
+  });
+
+  it.each([
+    ['no slide is open', undefined, 'No slide is open'],
+    ['the slide is loading', { isOpenSlideLoaded: () => false }, 'No slide is'],
+    ['the editor has crashed', { current: null }, 'has crashed'],
+  ])('is refused while %s', async (_name, state, reason) => {
+    const editor = { ...slideEditor(), ...state };
+    if (state) lessonContext.addEditor(editor);
+    const refused = {
+      status: 'refused',
+      reason: expect.stringContaining(reason),
+    };
+    expect(await lessonContext.settleSlideFields()).toEqual(refused);
+    expect(await lessonContext.replaceSlideText('new text')).toEqual(refused);
+    expect(editor.settleFields).not.toHaveBeenCalled();
+    expect(editor.replaceText).not.toHaveBeenCalled();
+  });
+
+  it('is refused while the course is read, which would replace it', async () => {
+    const editor = slideEditor();
+    lessonContext.addEditor(editor);
+    act(() => {
+      store.dispatch(startCourseRead());
+    });
+    expect(await lessonContext.replaceSlideText('new text')).toEqual({
+      status: 'refused',
+      reason: courseLoadingMessage,
+    });
+    expect(editor.replaceText).not.toHaveBeenCalled();
+
+    act(() => {
+      store.dispatch(endCourseRead());
+    });
+    expect(await lessonContext.replaceSlideText('new text')).toEqual(replaced);
   });
 });

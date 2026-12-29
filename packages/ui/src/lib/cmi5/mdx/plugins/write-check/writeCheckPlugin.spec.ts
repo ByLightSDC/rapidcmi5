@@ -8,18 +8,24 @@ import type * as Lexical from 'lexical';
 import type * as React from 'react';
 import type * as ReactDom from 'react-dom/client';
 import type * as ReactRedux from 'react-redux';
+import type * as AutoSaveModule from '../../../../forms/autoSave';
 import type * as WriteCheckModule from './index';
 
 type Bundle = typeof Editor &
   Pick<
     typeof Lexical,
-    '$createTextNode' | '$getRoot' | '$isTextNode' | 'UNDO_COMMAND'
+    | '$createTextNode'
+    | '$getRoot'
+    | '$isTextNode'
+    | 'REDO_COMMAND'
+    | 'UNDO_COMMAND'
   > &
   Pick<typeof CodeMirror, 'undo'> &
   Pick<typeof CodeMirrorView, 'EditorView'> &
-  Pick<typeof React, 'createElement' | 'createRef'> &
+  Pick<typeof React, 'createElement' | 'createRef' | 'useEffect'> &
   Pick<typeof ReactDom, 'createRoot'> &
   Pick<typeof ReactRedux, 'Provider'> &
+  Pick<typeof AutoSaveModule, 'useFieldAttachment'> &
   Pick<typeof WriteCheckModule, 'writeCheckPlugin'> & {
     sourcePlugin: typeof Editor.diffSourcePlugin;
     rc5TablePlugin: typeof Editor.linkPlugin;
@@ -37,13 +43,14 @@ function loadEditor(): Bundle {
         export { undo } from '@codemirror/commands';
         export { EditorView } from '@codemirror/view';
         export {
-          $createTextNode, $getRoot, $isTextNode, UNDO_COMMAND
+          $createTextNode, $getRoot, $isTextNode, REDO_COMMAND, UNDO_COMMAND
         } from 'lexical';
-        export { createElement, createRef } from 'react';
+        export { createElement, createRef, useEffect } from 'react';
         export { createRoot } from 'react-dom/client';
         export { Provider } from 'react-redux';
         export { diffSourcePlugin as sourcePlugin } from '../diff-source';
         export { rc5TablePlugin } from '../table';
+        export { useFieldAttachment } from '../../../../forms/autoSave';
         export { writeCheckPlugin } from '.';
       `,
       resolveDir: __dirname,
@@ -129,7 +136,10 @@ async function openEditor(text: string) {
   const checkRef: { current: WriteCheckModule.WriteCheck | null } = {
     current: null,
   };
+  let hasOpenDialog = false;
   const onEditRefused = jest.fn();
+  const onReplaced = jest.fn();
+  const onUndoFailed = jest.fn();
   let editorRealm: Editor.Realm | undefined;
   const failingPlugin = editor.realmPlugin({
     init(realm) {
@@ -149,6 +159,10 @@ async function openEditor(text: string) {
         slideTitle: 'Tides',
         checkRef,
         onEditRefused,
+        hasOpenDialog: () => hasOpenDialog,
+        onReplace: () => undefined,
+        onReplaced,
+        onUndoFailed,
       }),
       editor.sourcePlugin(),
     ],
@@ -181,6 +195,18 @@ async function openEditor(text: string) {
   };
   return {
     onEditRefused,
+    onReplaced,
+    onUndoFailed,
+    replaceText: (nextText: string) =>
+      checkRef.current?.replaceText(
+        nextText,
+        () => ref.current?.getMarkdown() ?? '',
+        () => undefined,
+      ),
+    settleFields: () => checkRef.current?.settleFields(),
+    showDialog: (isOpen: boolean) => {
+      hasOpenDialog = isOpen;
+    },
     notice: () =>
       Array.from(container.querySelectorAll('[role=alert]'))
         .map((element) => element.textContent)
@@ -211,7 +237,39 @@ async function openEditor(text: string) {
         );
       await settle();
     },
+    async redo() {
+      field()?.__lexicalEditor.dispatchCommand(editor.REDO_COMMAND, undefined);
+      await settle();
+    },
     getShownText: () => field()?.textContent,
+    /** Types in a field of a block, whose save ends as the test says. */
+    async typeInField(save: () => Promise<void>) {
+      let isHeld = false;
+      const Field = () => {
+        const attachment = editor.useFieldAttachment(
+          field()?.__lexicalEditor,
+          'block:field',
+          () => (isHeld ? undefined : 'Not in the slide'),
+        );
+        editor.useEffect(() => {
+          const connection = attachment?.connect(async () => {
+            await save();
+            isHeld = true;
+          });
+          connection?.change('typed');
+          return connection?.disconnect;
+        }, [attachment]);
+        return null;
+      };
+      const fieldRoot = createRoot(document.createElement('div'));
+      const unmountSlide = unmount;
+      unmount = () => {
+        fieldRoot.unmount();
+        unmountSlide();
+      };
+      fieldRoot.render(createElement(Field));
+      await settle();
+    },
     async setViewMode(mode: Editor.ViewMode) {
       editorRealm?.pub(editor.viewMode$, mode);
       await settle();
@@ -381,4 +439,204 @@ it('drops the rich text and the undo steps of the slide before', async () => {
   await slide.type('Harbor again');
   await slide.undo();
   expect(slide.getMarkdown()).toBe('Harbor, edited');
+});
+
+describe('a new text for the slide', () => {
+  // The editor measures the text at its cursor, which jsdom cannot do.
+  beforeEach(() => {
+    Range.prototype.getClientRects = () => [] as never;
+    Range.prototype.getBoundingClientRect = () => new DOMRect();
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('is one step below the typing that follows, and the first one in Undo', async () => {
+    const slide = await openEditor('Harbor');
+    await slide.type('Harbor, edited');
+    expect(await slide.replaceText('Bay')).toEqual({
+      status: 'replaced',
+      text: 'Bay',
+    });
+    expect(slide.onReplaced).toHaveBeenCalledTimes(1);
+    await slide.type('Bay, edited');
+
+    const steps: (string | undefined)[] = [];
+    for (let step = 0; step < 4; step++) {
+      await slide.undo();
+      steps.push(slide.getMarkdown());
+    }
+    expect(steps).toEqual(['Bay', ...Array(3).fill('Harbor, edited')]);
+    await slide.redo();
+    expect(slide.getShownText()).toBe('Bay');
+    expect(slide.getMarkdown()).toBe('Bay');
+    await slide.undo();
+    expect(slide.getMarkdown()).toBe('Harbor, edited');
+  });
+
+  it('is gone from Redo once the author types after its Undo', async () => {
+    const slide = await openEditor('Harbor');
+    await slide.replaceText('Bay');
+    await slide.undo();
+    await slide.type('Harbor, edited');
+    await slide.redo();
+    expect(slide.getMarkdown()).toBe('Harbor, edited');
+  });
+
+  it('starts from the text of that moment when two arrive together', async () => {
+    const slide = await openEditor('Harbor');
+    expect(
+      await Promise.all([slide.replaceText('Bay'), slide.replaceText('Lake')]),
+    ).toEqual([
+      { status: 'replaced', text: 'Bay' },
+      { status: 'replaced', text: 'Lake' },
+    ]);
+    expect(slide.getMarkdown()).toBe('Lake');
+    await slide.undo();
+    expect(slide.getMarkdown()).toBe('Bay');
+    await slide.undo();
+    expect(slide.getMarkdown()).toBe('Bay');
+  });
+
+  it.each([
+    ['cannot be read', UNREADABLE, 'The reader failed'],
+    ['cannot be written', UNWRITABLE, 'The writer failed'],
+    ['has broken front matter', '---\ntitle: [\n---\nBay', 'Invalid YAML'],
+  ])('is refused when it %s', async (_name, text, reason) => {
+    const slide = await openEditor('Harbor');
+    expect(await slide.replaceText(text)).toEqual({
+      status: 'refused',
+      reason: expect.stringContaining(reason),
+    });
+    expect(slide.getShownText()).toBe('Harbor');
+    expect(slide.getMarkdown()).toBe('Harbor');
+    expect(slide.onReplaced).not.toHaveBeenCalled();
+  });
+
+  it('is refused until a field with a change is settled', async () => {
+    const slide = await openEditor('Harbor');
+    await slide.typeInField(() => Promise.resolve());
+    expect(await slide.replaceText('Bay')).toEqual({
+      status: 'refused',
+      reason: expect.stringContaining('is not finished'),
+    });
+    expect(slide.getMarkdown()).toBe('Harbor');
+
+    expect(await slide.settleFields()).toEqual({ status: 'settled' });
+    expect(await slide.replaceText('Bay')).toMatchObject({
+      status: 'replaced',
+    });
+  });
+
+  it.each([
+    ['fails', () => Promise.reject(new Error('The name is missing'))],
+    ['does not end', () => new Promise<void>(() => undefined)],
+  ])('is refused when the save of a field %s', async (_name, save) => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const slide = await openEditor('Harbor');
+    await slide.typeInField(save);
+    const refused = {
+      status: 'refused',
+      reason: expect.stringContaining('is not finished'),
+    };
+    expect(await slide.settleFields()).toEqual(refused);
+    expect(await slide.replaceText('Bay')).toEqual(refused);
+    expect(slide.getMarkdown()).toBe('Harbor');
+  });
+
+  it('stays with a reason when a field cannot be saved before its Undo', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const slide = await openEditor('Harbor');
+    await slide.replaceText('Bay');
+    let isValid = false;
+    await slide.typeInField(() =>
+      isValid ? Promise.resolve() : Promise.reject(new Error('Not valid')),
+    );
+    await slide.undo();
+    await waitFor(() =>
+      expect(slide.onUndoFailed.mock.calls).toEqual([
+        [expect.stringContaining('is not finished')],
+      ]),
+    );
+    expect(slide.getMarkdown()).toBe('Bay');
+
+    isValid = true;
+    await slide.undo();
+    await waitFor(() => expect(slide.getMarkdown()).toBe('Harbor'));
+    expect(slide.onUndoFailed).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a waiting field alone in the source view', async () => {
+    const save = jest.fn(() => Promise.resolve());
+    const slide = await openEditor('Harbor');
+    await slide.setViewMode('source');
+    await slide.typeInField(save);
+    expect(await slide.settleFields()).toEqual({ status: 'settled' });
+    expect(save).not.toHaveBeenCalled();
+    expect(slide.getMarkdown()).toBe('Harbor');
+  });
+
+  it('is refused in the diff view', async () => {
+    const slide = await openEditor('Harbor');
+    await slide.setViewMode('diff');
+    expect(await slide.replaceText('Bay')).toEqual({
+      status: 'refused',
+      reason: expect.stringContaining('comparison view'),
+    });
+    expect(slide.getMarkdown()).toBe('Harbor');
+  });
+
+  it('is refused while a dialog of the slide is open', async () => {
+    const slide = await openEditor('Harbor');
+    slide.showDialog(true);
+    const refused = {
+      status: 'refused',
+      reason: expect.stringContaining('dialog'),
+    };
+    expect(await slide.settleFields()).toEqual(refused);
+    expect(await slide.replaceText('Bay')).toEqual(refused);
+    slide.showDialog(false);
+    expect(await slide.replaceText('Bay')).toMatchObject({
+      status: 'replaced',
+    });
+  });
+
+  it('is refused from the source view while an edit cannot be written', async () => {
+    const slide = await openEditor('Harbor');
+    await slide.type(UNWRITABLE);
+    await slide.setViewMode('source');
+    expect(await slide.settleFields()).toMatchObject({ status: 'refused' });
+    expect(await slide.replaceText('Bay')).toMatchObject({
+      status: 'refused',
+    });
+  });
+
+  it('is refused while an edit cannot be written', async () => {
+    const slide = await openEditor('Harbor');
+    await slide.type(UNWRITABLE);
+    const refused = {
+      status: 'refused',
+      reason: expect.stringContaining('cannot be saved'),
+    };
+    expect(await slide.settleFields()).toEqual(refused);
+    expect(await slide.replaceText('Bay')).toEqual(refused);
+    expect(slide.getShownText()).toBe(UNWRITABLE);
+  });
+
+  it('gives an unreadable slide back only by Undo', async () => {
+    const slide = await openEditor('First slide');
+    await slide.open(UNREADABLE);
+    expect(await slide.replaceText('Bay')).toMatchObject({
+      status: 'replaced',
+    });
+    expect(await slide.replaceText(UNREADABLE)).toMatchObject({
+      status: 'refused',
+    });
+    expect(slide.getMarkdown()).toBe('Bay');
+    await slide.undo();
+    expect(slide.getMarkdown()).toBe(UNREADABLE);
+    expect(slide.notice()).toContain('The reader failed');
+    await slide.redo();
+    expect(slide.getMarkdown()).toBe('Bay');
+    expect(slide.notice()).toBe('');
+  });
 });

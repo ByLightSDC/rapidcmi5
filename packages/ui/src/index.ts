@@ -75,6 +75,8 @@ export {
 } from './lib/forms/autoSave';
 export type { FieldDraft, FieldVerifier } from './lib/forms/autoSave';
 export { RC5NestedLexicalEditor } from './lib/cmi5/mdx/plugins/shared/RC5NestedLexicalEditor';
+export { OpenDialogsContext, useOpenDialog } from './lib/modals/openDialogs';
+export { withLineFeeds } from './lib/cmi5/mdx/util/lineFeeds';
 export { useUnwrapBlock } from './lib/cmi5/mdx/plugins/shared/useUnwrapBlock';
 export { holdsOneParagraph } from './lib/cmi5/mdx/plugins/shared/useNestedFieldCapture';
 export * from './lib/forms/FormControlCheckboxField';

@@ -1,6 +1,7 @@
 import { Popover } from '@mui/material';
 import { useState } from 'react';
 import { TextFieldMainUi } from '../../../../inputs/textfields/textfields';
+import { useOpenDialog } from '../../../../modals/openDialogs';
 
 interface SectionNameProps {
   /** The button that opened the window. */
@@ -19,6 +20,7 @@ export function SectionName({
   onClose,
 }: SectionNameProps) {
   const [name, setName] = useState(value);
+  useOpenDialog(true);
 
   return (
     <Popover

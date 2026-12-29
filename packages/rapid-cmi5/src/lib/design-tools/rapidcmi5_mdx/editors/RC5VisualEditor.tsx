@@ -24,6 +24,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -72,6 +73,9 @@ import {
   StatementsContainerDirectiveDescriptor,
   StatementDirectiveDescriptor,
   FieldEditContext,
+  OpenDialogsContext,
+  useToaster,
+  withLineFeeds,
   WriteCheck,
   writeCheckPlugin,
 } from '@rapid-cmi5/ui';
@@ -104,6 +108,7 @@ import {
   openSlide,
   openSlideMark,
   openSlidePath,
+  teamScenario,
 } from '../../../state/store/courseBuilderReducer';
 import type { RootState } from '../../../state/store/store';
 import { currentRepoAccessObjectSel } from '../../../state/store/repoManagerReducer';
@@ -122,7 +127,10 @@ import { LayoutBoxDirectiveDescriptor } from './directives/layout-box/LayoutBoxD
 import { CoursePresentationProvider } from '@rapid-cmi5/ui';
 import { CourseLoadingStatus, CourseReadLock } from './CourseReadLock';
 
-import { RC5Context } from '../../../state/course/RC5Context';
+import {
+  RC5Context,
+  type SlideEditorRef,
+} from '../../../state/course/RC5Context';
 import { RapidCmi5Toolbar, SlideFields } from '../toolbar/RapidCmi5Toolbar';
 import { ErrorBoundary } from './ErrorBoundary';
 import { linkDialogPlugin } from '../plugins/link-dialog';
@@ -131,6 +139,12 @@ import { gutterClickPlugin } from '../plugins/gutter-click/GutterClickPlugin';
 import { slideFocusPlugin } from '../plugins/slide-focus/slideFocusPlugin';
 import { blockTabPlugin } from '../plugins/slide-focus/blockTabPlugin';
 import { ScenarioContent } from '@rapid-cmi5/cmi5-build-common';
+
+/** The editor has crashed or is not there yet. */
+const notReady = {
+  status: 'refused',
+  reason: 'The slide editor is not ready.',
+} as const;
 
 const getFrontmatter = (markdown: string) =>
   /^---\s*\n([\s\S]*?)\n---/.exec(markdown)?.[1] ?? '';
@@ -147,6 +161,12 @@ const authorEvents = [
   'cut',
   'drop',
 ];
+
+/** The team scenario that a slide needs, which its block fills in later. */
+const teamScenarioOf = (text: string): ScenarioContent | undefined =>
+  text.indexOf(':consoles') > 0
+    ? { uuid: 'unknown', name: 'unknown' }
+    : undefined;
 
 /**
  * The editor of the open slide. It only exists while a course is open, because
@@ -201,6 +221,8 @@ function SlideEditor() {
   // counts as an edit before the author acts, which null stands for.
   const shownTextRef = useRef<string | null>(null);
   const lastFrontmatterRef = useRef<string | null>(null);
+  // A replaced text does not pass through the load of a slide.
+  const hasReplacedTextRef = useRef(false);
 
   const store = useStore<RootState>();
   const slideTitle = useSelector(openSlide)?.slideTitle ?? '';
@@ -231,6 +253,10 @@ function SlideEditor() {
     [currentSlideIndex, pluginAnimations],
   );
 
+  const onReplacedRef = useRef<() => void>(() => undefined);
+  const displayToaster = useToaster();
+  const openDialogsRef = useRef(0);
+
   const noteAuthorAction = useCallback(() => {
     shownTextRef.current ??= ref.current?.getMarkdown() ?? null;
   }, []);
@@ -247,6 +273,46 @@ function SlideEditor() {
       }
     };
   }, [noteAuthorAction]);
+
+  /** Returns what a save after an edit writes for the text of the editor. */
+  const getEditedText = useCallback(
+    (baseMarkdown: string) => {
+      const storedText = storedTextRef.current;
+      const isStored =
+        typeof storedText === 'string' &&
+        withLineFeeds(storedText) === withLineFeeds(baseMarkdown);
+      // The source view changes the line ends of a text without an edit.
+      const restoredText =
+        writeCheckRef.current?.getStoredText() ??
+        (isStored ? storedText : undefined);
+      // The text of a slide that cannot be edited stays as it is.
+      if (writeCheckRef.current?.getUnwritablePart() === 'slide') {
+        return restoredText ?? baseMarkdown;
+      }
+      const cachedAnims =
+        slideAnimationsRef.current.get(currentSlideIndex) || [];
+
+      // IMPORTANT: If the user modified animations in source mode (or otherwise),
+      // the markdown frontmatter is the source of truth. Do NOT resurrect stale
+      // in-memory animations by injecting the cache over the markdown.
+      const parsedFromMarkdown = parseAnimationsFromFrontmatter(baseMarkdown);
+      const animsToPersist = areAnimationsEqual(cachedAnims, parsedFromMarkdown)
+        ? cachedAnims
+        : parsedFromMarkdown;
+
+      if (!areAnimationsEqual(cachedAnims, animsToPersist)) {
+        slideAnimationsRef.current.set(currentSlideIndex, animsToPersist);
+      }
+      if (restoredText !== undefined) return restoredText;
+
+      debugLog(
+        `Injecting animations into markdown for slide ${currentSlideIndex}:`,
+        animsToPersist,
+      );
+      return injectAnimationsIntoFrontmatter(baseMarkdown, animsToPersist);
+    },
+    [currentSlideIndex],
+  );
 
   const getMarkdownCb = useCallback(() => ref.current?.getMarkdown() || '', []);
 
@@ -564,6 +630,11 @@ function SlideEditor() {
             hasWarnedOfEditRef.current = false;
             scheduleDirtyFlag();
           },
+          hasOpenDialog: () => openDialogsRef.current > 0,
+          onReplace: noteAuthorAction,
+          onReplaced: () => onReplacedRef.current(),
+          onUndoFailed: (message) =>
+            displayToaster({ message, severity: 'warning' }),
         }),
         diffSourcePlugin({
           //diffMarkdown: 'placeholder markdown',
@@ -594,6 +665,8 @@ function SlideEditor() {
     onAnimationsChangeCb,
     slideTitle,
     scheduleDirtyFlag,
+    noteAuthorAction,
+    displayToaster,
   ]);
 
   const onChange = (e: string) => {
@@ -641,8 +714,24 @@ function SlideEditor() {
       );
     }
 
+    if (hasReplacedTextRef.current) {
+      const scenario = teamScenarioOf(e);
+      if (!scenario !== !teamScenario(store.getState())) {
+        dispatch(updateTeamScenario({ scenario }));
+      }
+    }
+
     if (isEdit) scheduleDirtyFlag();
   };
+
+  useLayoutEffect(() => {
+    onReplacedRef.current = () => {
+      if (!ref.current) return;
+      hasReplacedTextRef.current = true;
+      onChange(ref.current.getMarkdown());
+      markPendingEdit();
+    };
+  });
 
   /**
    * create lesson css
@@ -660,7 +749,7 @@ function SlideEditor() {
   useEffect(() => {
     // A crashed editor stays registered, so that it is not taken for no editor.
     if (ref.current || hasCrashedRef.current) {
-      addEditor({
+      const slideEditor: SlideEditorRef = {
         flushPendingFields: () => slideFieldsRef.current?.flush(),
         getUnsavedFields: () => slideFieldsRef.current?.getUnsavedNames() ?? [],
         markPendingEdit,
@@ -695,55 +784,38 @@ function SlideEditor() {
             ...methods,
             getMarkdown: () => {
               const baseMarkdown = methods.getMarkdown();
-              // The text of a slide that cannot be edited stays as it is.
-              if (writeCheckRef.current?.getUnwritablePart() === 'slide') {
-                return baseMarkdown;
-              }
-              const cachedAnims =
-                slideAnimationsRef.current.get(currentSlideIndex) || [];
-
-              // IMPORTANT: If the user modified animations in source mode (or otherwise),
-              // the markdown frontmatter is the source of truth. Do NOT resurrect stale
-              // in-memory animations by injecting the cache over the markdown.
-              const parsedFromMarkdown =
-                parseAnimationsFromFrontmatter(baseMarkdown);
-              const animsToPersist = areAnimationsEqual(
-                cachedAnims,
-                parsedFromMarkdown,
-              )
-                ? cachedAnims
-                : parsedFromMarkdown;
-
-              if (!areAnimationsEqual(cachedAnims, animsToPersist)) {
-                slideAnimationsRef.current.set(
-                  currentSlideIndex,
-                  animsToPersist,
-                );
-              }
-
+              const editedText = getEditedText(baseMarkdown);
               // The editor can write a text in another way than its file does,
               // so a slide without an edit gives the text that is stored.
-              if (
-                typeof storedTextRef.current === 'string' &&
-                (shownTextRef.current === null ||
-                  shownTextRef.current === baseMarkdown)
-              ) {
-                return storedTextRef.current;
-              }
-
-              const markdownWithAnimations = injectAnimationsIntoFrontmatter(
-                baseMarkdown,
-                animsToPersist,
-              );
-              debugLog(
-                `Injecting animations into markdown for slide ${currentSlideIndex}:`,
-                animsToPersist,
-              );
-              return markdownWithAnimations;
+              const isEdited =
+                hasReplacedTextRef.current ||
+                typeof storedTextRef.current !== 'string' ||
+                (shownTextRef.current !== null &&
+                  shownTextRef.current !== baseMarkdown);
+              return isEdited ||
+                writeCheckRef.current?.getUnwritablePart() === 'slide'
+                ? editedText
+                : storedTextRef.current;
             },
           };
         },
-      });
+        settleFields: async () =>
+          (await writeCheckRef.current?.settleFields()) ?? notReady,
+        replaceText: async (text) => {
+          const check = writeCheckRef.current;
+          if (!check || !ref.current) return notReady;
+          return check.replaceText(
+            text,
+            () => slideEditor.current?.getMarkdown() ?? '',
+            (shown) =>
+              !hasReplacedTextRef.current &&
+              withLineFeeds(shown) === withLineFeeds(shownTextRef.current ?? '')
+                ? storedTextRef.current
+                : undefined,
+          );
+        },
+      };
+      addEditor(slideEditor);
     }
     return () => {
       removeEditor();
@@ -752,6 +824,7 @@ function SlideEditor() {
     addEditor,
     cancelPendingEdit,
     currentSlideIndex,
+    getEditedText,
     markPendingEdit,
     removeEditor,
     store,
@@ -823,11 +896,17 @@ function SlideEditor() {
         // or undo changes of the slide before.
         const isOtherSlide = loadedSlideMarkRef.current !== shownSlideMark;
         const shownText = ref.current.getMarkdown();
-        const isLoadNeeded = content !== shownText || isOtherSlide;
+        // A load would end the Undo of a replaced text, so its save needs none.
+        const isOwnSave = () =>
+          hasReplacedTextRef.current && content === getEditedText(shownText);
+        const isLoadNeeded =
+          isOtherSlide || (content !== shownText && !isOwnSave());
         // An edit can still arrive after the save of an earlier one, so only a
         // new text waits for the next action of the author.
-        if (isLoadNeeded) shownTextRef.current = null;
-        else if (shownTextRef.current !== null) {
+        if (isLoadNeeded) {
+          shownTextRef.current = null;
+          hasReplacedTextRef.current = false;
+        } else if (shownTextRef.current !== null) {
           shownTextRef.current = shownText;
         }
         if (isLoadNeeded) {
@@ -840,11 +919,7 @@ function SlideEditor() {
           try {
             debugLog('updateTeamScenario (load slide)');
 
-            const teamScenario: ScenarioContent | undefined =
-              content.indexOf(':consoles') > 0
-                ? { uuid: 'unknown', name: 'unknown' }
-                : undefined;
-            dispatch(updateTeamScenario({ scenario: teamScenario }));
+            dispatch(updateTeamScenario({ scenario: teamScenarioOf(content) }));
 
             // Parse animations from frontmatter before setting markdown.
             // The animations in memory can be of a slide in another lesson, so they
@@ -912,6 +987,7 @@ function SlideEditor() {
     currentSlideIndex,
     currentCourse,
     dispatch,
+    getEditedText,
     shownSlideMark,
     store,
   ]);
@@ -950,17 +1026,19 @@ function SlideEditor() {
           courseTheme={currentCourseTheme}
         >
           <CourseReadLock>
-            <FieldEditContext.Provider value={scheduleDirtyFlag}>
-              <MDXEditor
-                className={mdxTheme}
-                onChange={onChange}
-                ref={ref}
-                markdown={''}
-                plugins={thePlugins}
-                readOnly={!isEditing}
-                onError={onErrorHelper}
-              />
-            </FieldEditContext.Provider>
+            <OpenDialogsContext.Provider value={openDialogsRef}>
+              <FieldEditContext.Provider value={scheduleDirtyFlag}>
+                <MDXEditor
+                  className={mdxTheme}
+                  onChange={onChange}
+                  ref={ref}
+                  markdown={''}
+                  plugins={thePlugins}
+                  readOnly={!isEditing}
+                  onError={onErrorHelper}
+                />
+              </FieldEditContext.Provider>
+            </OpenDialogsContext.Provider>
           </CourseReadLock>
         </CoursePresentationProvider>
       </ErrorBoundary>

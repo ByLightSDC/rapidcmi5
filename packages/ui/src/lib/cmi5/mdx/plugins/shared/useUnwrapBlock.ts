@@ -40,7 +40,7 @@ const unreadableMessage =
  * middle of the change that removes it.
  * @param rootEditor The editor of the slide
  */
-function leaveFields(rootEditor: LexicalEditor) {
+export function leaveFields(rootEditor: LexicalEditor) {
   const root = rootEditor.getRootElement();
   root?.querySelectorAll('[contenteditable]').forEach((element) => {
     const field = getNearestEditorFromDOMNode(element);
