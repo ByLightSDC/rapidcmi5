@@ -53,7 +53,7 @@ async function stubSignIn(
   app: ElectronApplication,
   later: LaterSignIn,
 ): Promise<void> {
-  await app.evaluate(({ ipcMain }, later) => {
+  await app.evaluate(({ BrowserWindow, ipcMain }, later) => {
     const encode = (part: object) =>
       Buffer.from(JSON.stringify(part)).toString('base64');
     // The app renews a token one minute before it ends.
@@ -70,6 +70,11 @@ async function stubSignIn(
       ].join('.');
     let signedInBefore = false;
     let laterSignIns = 0;
+    // The page that is there now can still sign in before the app loads again.
+    BrowserWindow.getAllWindows()[0].webContents.once('did-navigate', () => {
+      signedInBefore = false;
+      laterSignIns = 0;
+    });
 
     for (const channel of [
       'getSSOConfig',
