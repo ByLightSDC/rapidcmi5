@@ -86,6 +86,8 @@ const granted: LoginAnswer = {
   ok: true,
   json: async () => ({ authToken: 'token' }),
 };
+/** The forms that reached the console, as they were sent. */
+let loginForms: unknown[] = [];
 let answerLogin: ((answer?: Promise<LoginAnswer>) => Promise<void>)[] = [];
 
 const popup: ConsolePopupProps = {
@@ -139,6 +141,7 @@ beforeEach(() => {
   document.getElementById = Document.prototype.getElementById;
   sockets = [];
   answerLogin = [];
+  loginForms = [];
   jest.spyOn(console, 'log').mockImplementation(() => undefined);
   Object.defineProperty(window, 'WebSocket', {
     configurable: true,
@@ -146,8 +149,9 @@ beforeEach(() => {
   });
   Object.defineProperty(globalThis, 'fetch', {
     configurable: true,
-    value: () =>
+    value: (_: string, request?: { body?: unknown }) =>
       new Promise((resolve) => {
+        loginForms.push(request?.body);
         answerLogin.push(async (answer) => {
           resolve(answer ?? granted);
           await Promise.resolve();
@@ -168,6 +172,53 @@ beforeEach(() => {
 afterEach(() => {
   jest.useRealTimers();
   jest.restoreAllMocks();
+});
+
+describe('the login of a console', () => {
+  /** Reads a form the way a strict server does. */
+  const readForm = () =>
+    String(loginForms[0])
+      .split('&')
+      .map((field) =>
+        field
+          .split('=')
+          .map((part) => decodeURIComponent(part.replaceAll('+', ' '))),
+      );
+
+  const open = (guacUserName?: string, guacPassword?: string) =>
+    render(
+      withStore(
+        <ConsolePopup {...popup} {...{ guacUserName, guacPassword }} />,
+      ),
+    );
+
+  it.each([
+    ['joining signs', 'a&b=c', '&password=x&'],
+    ['a plus and spaces', 'first+last', ' one + two '],
+    ['a percent sign', '100%', '50%off%'],
+    ['text that looks encoded', 'a%41b', '%26%2B%25'],
+    ['other punctuation', "o'neil@example.com", '#?/\\;:,!$*()[]{}<>|^`~"'],
+    ['letters outside English', 'zoë', 'пример-日本-🙂'],
+  ])('reaches the console unchanged with %s', (_, userName, code) => {
+    open(userName, code);
+    expect(readForm()).toEqual([
+      ['username', userName],
+      ['password', code],
+    ]);
+  });
+
+  it('sends a plain login as before', () => {
+    open('Learner_1.a-b', 'Made-up_2.x');
+    expect(loginForms).toEqual(['username=Learner_1.a-b&password=Made-up_2.x']);
+  });
+
+  it.each([
+    [undefined, 'made-up'],
+    ['learner', undefined],
+  ])('sends no form without a complete login', (userName, code) => {
+    open(userName, code);
+    expect(loginForms).toEqual([undefined]);
+  });
 });
 
 describe('a console in a frame', () => {
