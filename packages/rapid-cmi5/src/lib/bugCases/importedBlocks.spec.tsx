@@ -84,8 +84,7 @@ describe('Lessons with the same name in separate blocks', () => {
     importedIds = await importBlocks(['Basics', 'Practice']);
   });
 
-  // Importing a course with several blocks gives them all the same ID.
-  it.failing('keeps the original block IDs under the new course ID', () => {
+  it('keeps the original block IDs under the new course ID', () => {
     expect(importedIds).toEqual([`${courseId}/basics`, `${courseId}/practice`]);
   });
 });

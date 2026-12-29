@@ -471,6 +471,48 @@ describe('updateCourseData', () => {
     expect(() => YAML.parse(decoded)).not.toThrow();
   });
 
+  // YAML reads a name such as 101 without quotes as a number.
+  it.each<[string, unknown, string]>([
+    ['a number', 101, '101'],
+    ['missing', undefined, 'NewCourse'],
+    ['empty', ' ', 'NewCourse'],
+  ])('opens a block whose name is %s', async (_name, blockName, expected) => {
+    const makeBlock = (name: unknown, folder: string) => ({
+      blockName: name as string,
+      aus: [
+        {
+          auName: 'AU',
+          dirPath: `OldCourse/${folder}`,
+          slides: [
+            {
+              filepath: `OldCourse/${folder}/slide.md`,
+              content: '',
+              slideTitle: 'slide',
+            },
+          ],
+        },
+      ],
+    });
+    const encoded = await updateCourseData(
+      makeCourseData({
+        blocks: [makeBlock('Block A', 'one'), makeBlock(blockName, 'two')],
+      }),
+      {
+        folder: 'NewCourse',
+        title: 'NewCourse',
+        id: 'id',
+        description: 'desc',
+      },
+      `${COMPILED_COURSE_PREFIX}/OldCourse/${RC5_FILENAME}`,
+    );
+    const result: CourseData = YAML.parse(new TextDecoder().decode(encoded));
+
+    expect(result.blocks.map((block) => block.blockName)).toEqual([
+      'Block A',
+      expected,
+    ]);
+  });
+
   it('handles multiple blocks correctly', async () => {
     const courseData = makeCourseData({
       blocks: [
@@ -521,8 +563,8 @@ describe('updateCourseData', () => {
     );
     const result: CourseData = YAML.parse(new TextDecoder().decode(encoded));
 
-    expect(result.blocks[0].blockName).toBe('NewCourse');
-    expect(result.blocks[1].blockName).toBe('NewCourse');
+    expect(result.blocks[0].blockName).toBe('Block A');
+    expect(result.blocks[1].blockName).toBe('Block B');
     expect(result.blocks[0].aus[0].dirPath).toBe('NewCourse/block-a/au1');
     expect(result.blocks[1].aus[0].dirPath).toBe('NewCourse/block-b/au2');
     expect(result.blocks[0].aus[0].slides[0].filepath).toBe(

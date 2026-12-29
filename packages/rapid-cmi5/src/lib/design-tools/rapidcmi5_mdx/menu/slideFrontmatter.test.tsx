@@ -337,18 +337,7 @@ describe('a slide with invalid frontmatter', () => {
       0,
       () => run(() => course.handleReorderSlide(0, 0, 1, 0)),
     ],
-    [
-      'changing the lesson',
-      0,
-      () =>
-        run(() =>
-          course.changeLesson(
-            editor().courseData.blocks[0].blockName as string,
-            'intro',
-            1,
-          ),
-        ),
-    ],
+    ['changing the lesson', 0, () => run(() => course.changeLesson(0, 0, 1))],
   ];
 
   it.each(attempts)(

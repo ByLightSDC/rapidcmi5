@@ -15,7 +15,10 @@ import { Message, MessageType } from '../dialogs/CourseBuilderTypes';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 
 import { GitContext } from '../session/GitContext';
-import { courseNotReadMessage } from '../session/constants';
+import {
+  courseNotReadMessage,
+  deleteLessonBlockChangedMessage,
+} from '../session/constants';
 import { AuthorError } from '../../services/course/authorError';
 import {
   assertCourseCanBeEdited,
@@ -63,7 +66,9 @@ import {
 } from '@rapid-cmi5/ui';
 import {
   currentSlideNum,
+  type BlockPlace,
   courseDataCache,
+  isBlockInPlace,
   isCourseLoading,
   currentAu,
   currentBlock,
@@ -137,7 +142,7 @@ interface IRC5Context {
   changeLessonName: (newName: string, element: ILessonNode) => void;
   changeSlideName: (newName: string, element: ILessonNode) => void;
   changeCourseTheme: (theme: Rc5Theme) => void;
-  deleteLesson: (lessonIndex: number) => void;
+  deleteLesson: (lessonIndex: number, openedFor?: BlockPlace) => void;
   deleteSlide: (lessonIndex: number, slideIndex: number) => void;
   /** Closes a course that cannot be shown only if the author agreed to that. */
   discardLessonChanges: (canClose?: boolean) => Promise<void>;
@@ -226,7 +231,7 @@ export const RC5Context = createContext<IRC5Context>({
   changeSlideName: (newName: string, element: ILessonNode) => {
     // The default context does nothing until a provider supplies this.
   },
-  deleteLesson: (lessonIndex: number) => {
+  deleteLesson: (lessonIndex: number, openedFor?: BlockPlace) => {
     // The default context does nothing until a provider supplies this.
   },
   deleteSlide: (lessonIndex: number, slideIndex: number) => {
@@ -372,8 +377,28 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     [getMarkdownData, store],
   );
 
-  const onDeleteLesson = (lessonIndex: number) => {
+  const onDeleteLesson = (lessonIndex: number, openedFor?: BlockPlace) => {
     debugLog('onDeleteLesson', lessonIndex);
+
+    // The index only counts in the block that the question was asked for.
+    if (
+      openedFor &&
+      (openedFor.blockIndex !== currentBlockIndex ||
+        !isBlockInPlace(store.getState(), openedFor))
+    ) {
+      dispatch(
+        setModal({
+          type: warningModalId,
+          id: '',
+          name: '',
+          meta: {
+            message: deleteLessonBlockChangedMessage,
+            title: 'Error Deleting Lesson',
+          },
+        }),
+      );
+      return;
+    }
 
     if (
       !courseData ||
@@ -412,13 +437,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       return;
     }
 
-    const currentAu = block.aus[currentAuIndex];
-    if (!currentAu) {
-      debugLogError('Current AU not found');
-      return;
-    }
-    // Removing a lesson opens a slide again, so the open one is stored first
-    // unless it is removed with its lesson.
+    // The open slide is stored first unless it is removed with its lesson.
     if (lessonIndex !== currentAuIndex && !onSaveSlide()) return;
 
     dispatch(
@@ -427,12 +446,6 @@ export const RC5ContextProvider = (props: tProviderProps) => {
         operation: Operation.Delete,
       }),
     );
-
-    const newLessonIndex = block.aus.findIndex(
-      (lesson) => lesson.dirPath === currentAu.dirPath,
-    );
-
-    dispatch(updateAuIndex(newLessonIndex));
 
     dispatch(
       removeCourseAu({
@@ -469,10 +482,10 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     element: ILessonNode,
     slideDwellSeconds?: number,
   ) => {
-    if (element.id === undefined) {
+    if (element.lesson === undefined) {
       return;
     }
-    const lessonIndex = element.id as number;
+    const lessonIndex = element.lesson;
 
     const au: CourseAU = {
       ...courseData.blocks[currentBlockIndex].aus[lessonIndex],
@@ -496,10 +509,10 @@ export const RC5ContextProvider = (props: tProviderProps) => {
   };
 
   const onChangeLessonName = (newName: string, element: ILessonNode) => {
-    if (element.id === undefined) {
+    if (element.lesson === undefined) {
       return;
     }
-    const lessonIndex = element.id as number;
+    const lessonIndex = element.lesson;
 
     if (
       !courseData ||

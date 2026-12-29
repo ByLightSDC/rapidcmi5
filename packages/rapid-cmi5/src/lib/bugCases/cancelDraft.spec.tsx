@@ -590,9 +590,7 @@ describe('deleting work while a scenario edit waits for its autosave', () => {
       });
     });
 
-    // The next lesson still counts the deleted lesson's scenario, so the
-    // author cannot add one to it.
-    it.failing('lets the lesson that opens next take a new scenario', () => {
+    it('lets the lesson that opens next take a new scenario', () => {
       expect(canAdd).toBe(true);
     });
   });

@@ -25,7 +25,11 @@ import {
   ViewModeEnum,
 } from './CourseBuilderTypes';
 
-import { isDisplayDirty } from '../store/courseBuilderReducer';
+import {
+  blockPlace,
+  type CourseSource,
+  isDisplayDirty,
+} from '../store/courseBuilderReducer';
 import { RootState } from '../store/store';
 import { useContext } from 'react';
 import { RC5Context } from '../course/RC5Context';
@@ -173,8 +177,8 @@ export const useRC5Prompts = () => {
 
   const promptCreateLesson = (
     courseTitle: string,
-    coursePath: string,
-    blockName: string,
+    { repoPath, basePath }: CourseSource,
+    blockIndex: number,
   ) => {
     dispatch(
       setModal({
@@ -183,8 +187,10 @@ export const useRC5Prompts = () => {
         name: null,
         meta: {
           courseName: courseTitle,
-          blockName: blockName,
-          coursePath: coursePath,
+          blockIndex: blockIndex,
+          openedFor: blockPlace(store.getState(), blockIndex),
+          repoPath,
+          coursePath: basePath,
         },
       }),
     );
@@ -205,7 +211,11 @@ export const useRC5Prompts = () => {
     );
   };
 
-  const promptDeleteLesson = (lessonName: string, lessonIndex: number) => {
+  const promptDeleteLesson = (
+    lessonName: string,
+    lessonIndex: number,
+    blockIndex: number,
+  ) => {
     dispatch(
       setModal({
         type: deleteLessonModalId,
@@ -215,6 +225,7 @@ export const useRC5Prompts = () => {
           title: 'Delete Lesson',
           message: 'Are you sure you want to delete the lesson named ',
           lessonIndex: lessonIndex,
+          openedFor: blockPlace(store.getState(), blockIndex),
         },
       }),
     );

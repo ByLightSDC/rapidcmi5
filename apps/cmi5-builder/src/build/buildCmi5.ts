@@ -24,6 +24,7 @@ import {
 } from '../fileSystem/outsideLinks';
 import {
   applyOverrides,
+  checkOverriddenNames,
   CourseMeta,
   overrideCourseFile,
 } from './courseOverrides';
@@ -203,7 +204,9 @@ export async function buildCmi5(
     }
 
     if (overrideData) {
-      courseData = applyOverrides(courseData, overrideData);
+      const overridden = applyOverrides(courseData, overrideData);
+      checkOverriddenNames(courseData, overridden, overrideData);
+      courseData = overridden;
     }
 
     if (stagingPath) {

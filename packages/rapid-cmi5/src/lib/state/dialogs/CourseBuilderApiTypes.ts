@@ -1,8 +1,14 @@
+import type { BlockPlace } from '../store/courseBuilderReducer';
+
 export type CreateLessonType = {
   courseName: string;
+  /** The project and the folder of the course that the form was opened for */
+  repoPath: string;
   coursePath: string;
   auName: string;
-  blockName: string;
+  blockIndex: number;
+  /** The block as it was when the form was opened */
+  openedFor?: BlockPlace;
   /** Existing AU names in the target block, used to enforce name uniqueness */
   existingAuNames?: string[];
   /** Folder names that the lessons of the whole course have now or get in the next save */

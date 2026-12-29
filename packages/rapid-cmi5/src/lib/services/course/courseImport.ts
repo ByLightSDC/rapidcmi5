@@ -298,10 +298,16 @@ export async function updateCourseData(
     movedSlides.set(slide, places.set(filepath, moved));
     return moved;
   };
+  // The names of several blocks tell them apart. The file can have a number as a
+  // name, or none.
+  const nameBlock = (name: unknown) => {
+    const text = String(name ?? '');
+    return courseData.blocks.length > 1 && text.trim() ? text : title;
+  };
   // A block can be one object in several places too, so it is not changed itself.
   courseData.blocks = courseData.blocks.map((block) => ({
     ...block,
-    blockName: title,
+    blockName: nameBlock(block.blockName),
     aus: block.aus.map((au) => {
       // The import keeps the folders of lessons and slides, so their paths keep them too.
       const dirPath = moveLesson(au.dirPath);

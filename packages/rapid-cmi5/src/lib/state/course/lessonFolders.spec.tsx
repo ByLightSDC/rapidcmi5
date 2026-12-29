@@ -58,8 +58,9 @@ const create = (auName: string) =>
   act(() =>
     createLesson({
       auName,
-      blockName: editor().courseData.blocks[0].blockName,
+      blockIndex: 0,
       courseName: 'Course',
+      repoPath: editor().courseSource?.repoPath ?? '',
       coursePath: 'course',
     }),
   );

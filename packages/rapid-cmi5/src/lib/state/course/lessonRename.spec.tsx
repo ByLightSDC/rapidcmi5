@@ -168,8 +168,9 @@ const add = (auName: string) =>
   act(() =>
     createLesson({
       auName,
-      blockName: 'net',
+      blockIndex: 0,
       courseName: 'Field',
+      repoPath: editor().courseSource?.repoPath ?? '',
       coursePath: 'field',
     }),
   );
@@ -941,10 +942,10 @@ describe('a new course that is made from a course with a renamed lesson', () => 
       courseDescription: '',
     });
 
-    // An import gives both blocks the name of the course.
+    // An import keeps the names of several blocks.
     expect(exported(savedText('journey'))).toEqual([
-      ['Start', 'journey/start'],
-      ['Start', expect.stringMatching(/^journey\/start_[0-9a-f]{8}$/)],
+      ['Start', 'net/start'],
+      ['Start', 'web/start'],
     ]);
   });
 

@@ -27,6 +27,7 @@ import {
   currentAu,
   currentBlock,
 } from '../../../state/store/courseBuilderReducer';
+import type { RootState } from '../../../state/store/store';
 import { useRC5Prompts } from '../../../state/dialogs/useRC5Prompts';
 import { RC5Context } from '../../../state/course/RC5Context';
 
@@ -42,7 +43,7 @@ import MenuBookIcon from '@mui/icons-material/MenuBook';
 
 import { debugLogError, RowAction, useToaster } from '@rapid-cmi5/ui';
 import { listItemProps } from './components/LessonTreeNode';
-import { useSelector } from 'react-redux';
+import { useSelector, useStore } from 'react-redux';
 import { Renamer } from './components/Renamer';
 
 import { ButtonOptions } from '@rapid-cmi5/ui';
@@ -73,6 +74,7 @@ export const LessonDrawer = () => {
   const currentAuIndex = useSelector(currentAu);
 
   const { changeCourseName, saveSlide } = useContext(RC5Context);
+  const store = useStore<RootState>();
   const {
     promptChangeCourse,
     promptCreateCourse,
@@ -143,8 +145,10 @@ export const LessonDrawer = () => {
   const onCreateLesson = () => {
     if (!isCourseShown()) return;
     if (!saveSlide()) return;
-    if (!currentCourse) {
-      debugLogError('No course selected');
+    // The project can already have another course selected than the open one.
+    const { courseSource } = store.getState().courseBuilder;
+    if (!courseSource) {
+      debugLogError('No course is open');
       return;
     }
     if (
@@ -155,11 +159,7 @@ export const LessonDrawer = () => {
       debugLogError('Course data not available');
       return;
     }
-    promptCreateLesson(
-      courseData.courseTitle,
-      currentCourse.basePath,
-      courseData.blocks[currentBlockIndex].blockName,
-    );
+    promptCreateLesson(courseData.courseTitle, courseSource, currentBlockIndex);
   };
 
   const publishCourse = () => {
@@ -460,10 +460,9 @@ export const LessonDrawer = () => {
         />
       )}
       {currentCourse && courseData?.courseTitle && !hiddenMessage ? (
-        // A course the tree can't render (e.g. multi-block courses produce
-        // duplicate TreeView ids) must not take down the whole app, since the
-        // first course is auto-loaded on every launch. Keep the course
-        // selector above usable so the user can pick another course.
+        // A course the tree can't render must not take down the whole app,
+        // since the first course is auto-loaded on every launch. Keep the
+        // course selector above usable so the user can pick another course.
         <ErrorBoundary
           resetKey={courseData.courseId}
           fallback={

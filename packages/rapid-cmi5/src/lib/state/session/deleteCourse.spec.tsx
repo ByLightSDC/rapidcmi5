@@ -472,8 +472,9 @@ describe('while a course is being deleted', () => {
         () =>
           createLesson({
             auName: 'Second',
-            blockName: editor().courseData.blocks[0].blockName,
+            blockIndex: 0,
             courseName: 'alpha',
+            repoPath: editor().courseSource?.repoPath ?? '',
             coursePath: 'alpha',
           }),
       ],
@@ -581,8 +582,9 @@ it('shows the first lesson of the next course with its own folder', async () => 
   await act(() =>
     createLesson({
       auName: 'Second',
-      blockName: editor().courseData.blocks[0].blockName,
+      blockIndex: 0,
       courseName: 'alpha',
+      repoPath: editor().courseSource?.repoPath ?? '',
       coursePath: 'alpha',
     }),
   );

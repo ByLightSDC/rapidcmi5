@@ -20,11 +20,12 @@ import { useCourseData } from './useCourseData';
 
 const mockDispatch = jest.fn();
 const mockSelected = new Map<unknown, unknown>();
+const mockEditor = { courseSource: { repoPath: '/repo', basePath: 'b2' } };
 
 jest.mock('react-redux', () => ({
   useDispatch: () => mockDispatch,
   useSelector: (selector: unknown) => mockSelected.get(selector),
-  useStore: () => ({ getState: () => ({ courseBuilder: {} }) }),
+  useStore: () => ({ getState: () => ({ courseBuilder: mockEditor }) }),
 }));
 jest.mock('../session/GitContext', () => ({
   GitContext: jest.requireActual('react').createContext({}),
@@ -87,8 +88,9 @@ describe('creating a lesson', () => {
     await act(async () => {
       await result.current.handleCreateLesson({
         auName: 'New Lesson',
-        blockName: 'Block 2',
+        blockIndex: 1,
         courseName: 'Course',
+        repoPath: '/repo',
         coursePath: 'b2',
       });
     });
@@ -119,8 +121,9 @@ describe('creating a lesson', () => {
     await expect(
       result.current.handleCreateLesson({
         auName: 'New Lesson',
-        blockName: 'Block 2',
+        blockIndex: 1,
         courseName: 'Course',
+        repoPath: '/repo',
         coursePath: 'b2',
       }),
     ).rejects.toThrow('nothing was saved');

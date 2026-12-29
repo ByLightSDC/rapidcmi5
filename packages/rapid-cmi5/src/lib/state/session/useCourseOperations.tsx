@@ -36,6 +36,7 @@ import {
   restoreEditedSlides,
   setMatchedSlides,
   recordSaveProgress,
+  moveRememberedPaths,
   hasUnfinishedSave,
   startCourseRead,
   endCourseRead,
@@ -131,6 +132,7 @@ import {
   StalledMoveError,
   StalledReadError,
 } from '../../services/storage/folderStore';
+import { SaveStep } from '../../services/course/saveProgress';
 
 // Counts the courses that were asked for, also by the assistant, which has its
 // own instance of this hook. A slow read must not replace a later choice.
@@ -1259,6 +1261,15 @@ export const useCourseOperations = (
     // must not change that course, not even if it has the same paths.
     const isStillOpen = () =>
       store.getState().courseBuilder.courseSource === editor.courseSource;
+    const followMoves = (steps: SaveStep[]) =>
+      dispatch(
+        moveRememberedPaths({
+          repoName: r.repoName,
+          basePath,
+          steps,
+          isOpen: isStillOpen(),
+        }),
+      );
 
     const { editedSlides } = editor;
     dispatch(clearEditedSlides());
@@ -1276,6 +1287,7 @@ export const useCourseOperations = (
           pendingMove: editor.pendingMove,
         });
 
+      followMoves(steps);
       const current = store.getState().courseBuilder;
       if (!isStillOpen()) return changedFiles;
       dispatch(clearNewLessons());
@@ -1314,8 +1326,9 @@ export const useCourseOperations = (
       if (!isCourseFileKept && isStillOpen()) dispatch(clearNewLessons());
       if (isStillOpen()) dispatch(restoreEditedSlides(editedSlides));
       // A failed save can be retried from the state that it left on disk.
-      if (err instanceof PartialSaveError && isStillOpen()) {
-        dispatch(recordSaveProgress(err.progress));
+      if (err instanceof PartialSaveError) {
+        followMoves(err.progress.steps);
+        if (isStillOpen()) dispatch(recordSaveProgress(err.progress));
       }
       throw err;
     }

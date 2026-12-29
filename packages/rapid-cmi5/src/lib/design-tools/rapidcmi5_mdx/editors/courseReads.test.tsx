@@ -1393,7 +1393,8 @@ describe('while the open course is read', () => {
         courseData.handleCreateLesson({
           auName: 'Next',
           courseName: 'first',
-          blockName: courseBlock().blockName,
+          blockIndex: 0,
+          repoPath: folder,
           coursePath: 'first',
         }),
     ]) {
@@ -1409,7 +1410,6 @@ describe('while the open course is read', () => {
     expect(await replaceText()).toEqual(replaced);
     expect(slide().value).toBe('answer');
   });
-  const courseBlock = () => store.getState().courseBuilder.courseData.blocks[0];
 
   describe('and the author creates a course', () => {
     const request = {

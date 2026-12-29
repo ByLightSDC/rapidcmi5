@@ -22,8 +22,9 @@ const renderForm = () => {
         <CreateLessonForm
           defaultData={{
             courseName: 'Course',
+            repoPath: '/repo',
             coursePath: 'course',
-            blockName: 'Block',
+            blockIndex: 0,
             auName: '',
             existingAuNames: ['Other'],
             existingAuFolders: ['lab-1', 'other'],

@@ -6,28 +6,21 @@ import NoteAddIcon from '@mui/icons-material/NoteAdd';
 
 import { useDispatch, useSelector } from 'react-redux';
 import {
-  addASlide,
   currentAu,
-  currentAuPath,
   currentBlock,
   currentSlideNum,
   navigateSlide,
 } from '../../../state/store/courseBuilderReducer';
-import { defaultSlideContent } from '@rapid-cmi5/cmi5-build-common';
-
 import { RC5Context } from '../../../state/course/RC5Context';
+import { useAddSlide } from '../../../state/course/useAddSlide';
 import { useContext } from 'react';
 import { GitContext } from '../../../state/session/GitContext';
-import { addSlideFailMessage } from '../../../state/session/constants';
-import { useToaster } from '@rapid-cmi5/ui';
 
 /**
  * Icons
  */
 
-import { currentRepoAccessObjectSel } from '../../../state/store/repoManagerReducer';
 import { MUIButtonWithTooltip } from '../toolbar/components/MUIButtonWithTooltip';
-import { slugifyPath } from '../../../services/course/useCourseOperationsUtils';
 
 /**
  * Menu to deal with adding slides, navigating slides, deleting slide
@@ -40,11 +33,9 @@ export const SlideMenu = () => {
   const currentBlockIndex = useSelector(currentBlock);
   const currentAuIndex = useSelector(currentAu);
 
-  const currentAuDir = useSelector(currentAuPath);
-  const { currentRepo, handleGetUniqueFilePath } = useContext(GitContext);
+  const { currentRepo } = useContext(GitContext);
   const { deleteSlide, saveSlide, lessonSlides } = useContext(RC5Context);
-  const repoAccessObject = useSelector(currentRepoAccessObjectSel);
-  const displayToaster = useToaster();
+  const addSlide = useAddSlide();
 
   const onAddSlide = async () => {
     if (!currentRepo) return;
@@ -54,39 +45,12 @@ export const SlideMenu = () => {
     // Go from index value to actual slide numbering starting at 1
     const slideTitle = `Slide ${insertionPoint + 1}`;
 
-    if (!currentAuDir) {
-      throw new Error('Current AU Dir has not been set');
-    }
-
-    if (!repoAccessObject) {
-      throw new Error('Repo access object is required');
-    }
-
-    let filepath: string;
-    try {
-      filepath = await handleGetUniqueFilePath(
-        repoAccessObject,
-        slugifyPath(slideTitle),
-        currentAuDir,
-      );
-    } catch (error) {
-      console.error('Failed to find a file name', error);
-      displayToaster({ message: addSlideFailMessage, severity: 'error' });
-      return;
-    }
-
-    dispatch(
-      addASlide({
-        auIndex: currentAuIndex,
-        blockIndex: currentBlockIndex,
-        slide: {
-          content: defaultSlideContent,
-          slideTitle: slideTitle,
-          filepath,
-        },
-        insertionPoint,
-      }),
-    );
+    await addSlide({
+      blockIndex: currentBlockIndex,
+      auIndex: currentAuIndex,
+      slideTitle,
+      insertionPoint,
+    });
   };
 
   const onDeleteSlide = (slideIndex?: number) => {
