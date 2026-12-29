@@ -83,6 +83,23 @@ for (const [place, find] of places) {
   });
 }
 
+test('a slide with two flag activities opens with the focus in the last one', async ({
+  page,
+  openLesson,
+}) => {
+  await openLesson({
+    ...slide,
+    text: [
+      block('ctf', 'First', ['alpha', 'delta']),
+      block('ctf', 'Second', ['bravo', 'charlie']),
+    ].join('\n\n'),
+  });
+  await expect(answer(page, 'Second question 1')).toBeVisible();
+  // The last activity has the focus for a moment either way, so look after the opening has settled.
+  await page.waitForTimeout(500);
+  await expect(answer(page, 'Second question 1')).toBeFocused({ timeout: 0 });
+});
+
 test('a flag activity takes the focus for the question that is chosen in it', async ({
   page,
   openLesson,

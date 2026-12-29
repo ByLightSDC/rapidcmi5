@@ -73,18 +73,28 @@ export function QuestionInput({
 
   /**
    * Select the answer when the active question changes.
-   * In some browsers this also moves the focus. The learner can be in another field by then,
-   * even after choosing the question here, so that field keeps the focus.
+   * In some browsers this also moves the focus. A question of this activity takes it from
+   * another field until the learner presses a key or the pointer, so that a slide opens
+   * in its last activity. After that the field the learner chose keeps it.
    */
   useEffect(() => {
     if (ownQuestion.current !== questionIndex) ownQuestion.current = null;
+    const isOwn = ownQuestion.current !== null;
+    let hasActed = false;
+    const noteAction = () => (hasActed = true);
+    document.addEventListener('pointerdown', noteAction, true);
+    document.addEventListener('keydown', noteAction, true);
     const selectTimer = setTimeout(() => {
-      if (!isInAnotherField(inputRef.current)) {
+      if ((isOwn && !hasActed) || !isInAnotherField(inputRef.current)) {
         inputRef.current?.select();
       }
     }, 100);
 
-    return () => clearTimeout(selectTimer);
+    return () => {
+      clearTimeout(selectTimer);
+      document.removeEventListener('pointerdown', noteAction, true);
+      document.removeEventListener('keydown', noteAction, true);
+    };
   }, [inputRef, ownQuestion, questionIndex]);
 
   return (
