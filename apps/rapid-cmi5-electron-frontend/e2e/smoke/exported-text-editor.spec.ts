@@ -276,6 +276,9 @@ test('an exported code runner shows plain text when no editor loads', async ({
     name: /^Code in python3 editor/,
   });
   await expect(code).toHaveValue('print(42)');
+  // Tab leaves plain text, so no other way out is offered.
+  await expect(code).not.toHaveAccessibleName(/Ctrl\+M/);
+  await expect(page.getByText(/^To leave the editor/)).toHaveCount(0);
   await code.fill('return 42');
   await expect(code).toHaveValue('return 42');
   expect(pageErrors).toEqual([]);

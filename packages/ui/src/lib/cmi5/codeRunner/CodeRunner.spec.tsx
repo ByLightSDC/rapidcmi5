@@ -146,12 +146,16 @@ describe('CodeRunner', () => {
       fireEvent.click(button);
     });
     expect(sentCode).toHaveLength(1);
-    expect(button).toHaveProperty('disabled', true);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('status').textContent).toBe(
+      'Your code is running.',
+    );
     expect(button.textContent).toBe('Running…');
 
     await act(async () => finish());
     expect(scores).toEqual([{ isSuccess: true, message: 'All right' }]);
-    expect(button).toHaveProperty('disabled', false);
+    expect(button.getAttribute('aria-disabled')).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('');
     expect(button.textContent).toBe('Submit');
   });
 

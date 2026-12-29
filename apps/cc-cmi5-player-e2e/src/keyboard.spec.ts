@@ -175,6 +175,118 @@ test('the code editor says how to leave it, and that works', async ({
   await tabTo(page, button(page, 'Submit'));
 });
 
+/** Answers a run with a success once the test calls finish, and counts the runs. */
+async function serveRuns(page: Page) {
+  const waiting: (() => void)[] = [];
+  const runs = { count: 0, finish: () => waiting.shift()?.() };
+  await page.route('**/v1/cmi5/code-runner/execute', async (route) => {
+    const answered = new Promise<void>((resolve) => waiting.push(resolve));
+    runs.count++;
+    await answered;
+    await route.fulfill({
+      json: {
+        success: true,
+        stdout: 'All right',
+        stderr: '',
+        cmpinfo: '',
+        outcome: 0,
+      },
+    });
+  });
+  return runs;
+}
+
+const runnerResult = (page: Page) =>
+  page.getByRole('alert').filter({ hasText: 'All right' });
+
+test('Submit of a code runner keeps the focus while the code runs', async ({
+  page,
+  openLesson,
+}) => {
+  const runs = await serveRuns(page);
+  await openLesson(slide(runner));
+  await expect(page.getByText(/^To leave the editor/)).toBeVisible();
+  await button(page, 'Submit').focus();
+  await page.keyboard.press('Enter');
+
+  const running = button(page, 'Running…');
+  await expect(running).toBeDisabled();
+  await expect(running).toBeFocused();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Your code is running.' }),
+  ).toBeAttached();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Space');
+
+  await expect.poll(() => runs.count).toBe(1);
+  runs.finish();
+  await expect(runnerResult(page)).toBeVisible();
+  await expect(button(page, 'Submit')).toBeEnabled();
+  await expect(button(page, 'Submit')).toBeFocused();
+  await expect(page.getByText('Your code is running.')).toHaveCount(0);
+  expect(runs.count).toBe(1);
+});
+
+test('Enter held on Submit of a code runner runs the code once', async ({
+  page,
+  openLesson,
+}) => {
+  const runs = await serveRuns(page);
+  await openLesson(slide(runner));
+  await expect(page.getByText(/^To leave the editor/)).toBeVisible();
+  await button(page, 'Submit').focus();
+  await page.keyboard.down('Enter');
+  await expect.poll(() => runs.count).toBe(1);
+  runs.finish();
+  await expect(runnerResult(page)).toBeVisible();
+
+  // Each further call without a release is a key repeat. A run that it starts
+  // stays open, so the button would keep the name that it has during a run.
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await expect(button(page, 'Submit')).toBeFocused();
+  await expect(runnerResult(page)).toBeVisible();
+  expect(runs.count).toBe(1);
+
+  await page.keyboard.up('Enter');
+  await page.keyboard.press('Enter');
+  await expect(button(page, 'Running…')).toBeFocused();
+  await expect.poll(() => runs.count).toBe(2);
+  runs.finish();
+  await expect(runnerResult(page)).toBeVisible();
+});
+
+test('Submit of a code runner is grey while the code runs', async ({
+  page,
+  openLesson,
+}) => {
+  const runs = await serveRuns(page);
+  await openLesson(slide(runner));
+  await expect(page.getByText(/^To leave the editor/)).toBeVisible();
+  await button(page, 'Submit').focus();
+  await page.keyboard.press('Enter');
+
+  // These are the colors of a disabled button in the default theme.
+  const running = button(page, 'Running…');
+  const expectGrey = async () => {
+    await expect(running).toHaveCSS('background-color', 'rgb(242, 239, 237)');
+    await expect(running).toHaveCSS('color', 'rgb(104, 93, 107)');
+  };
+  await expectGrey();
+  await running.hover();
+  await expectGrey();
+  await page.mouse.down();
+  await expectGrey();
+  await page.mouse.up();
+
+  await expect.poll(() => runs.count).toBe(1);
+  runs.finish();
+  await expect(button(page, 'Submit')).not.toHaveCSS(
+    'background-color',
+    'rgb(242, 239, 237)',
+  );
+});
+
 test('flag questions are chosen and answered from the keyboard', async ({
   page,
   openLesson,

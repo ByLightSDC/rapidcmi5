@@ -39,7 +39,10 @@ type CodeRunnerProps = {
   outerStyle?: OuterStyle;
 };
 
-/** The Tab key indents the code, so the learner has to know how to go on. */
+/**
+ * The Tab key indents the code in the text editor, so the learner has to know how
+ * to go on. In plain text the Tab key leaves the field.
+ */
 const leaveEditorHint =
   'To leave the editor with the keyboard, press Ctrl+M (Control+Shift+M on a Mac), then Tab.';
 
@@ -102,6 +105,8 @@ export function CodeRunner({
   const [compileStr, setCompileStr] = useState('');
   const [isNotRun, setIsNotRun] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
+  const [isTextEditorShown, setIsTextEditorShown] = useState(false);
+  const editorName = `${content.title || 'Code'} editor`;
 
   useEffect(() => {
     setSubmissionStr(content.student ?? '');
@@ -129,6 +134,8 @@ export function CodeRunner({
   };
 
   const handleSubmit = async () => {
+    if (isRunning) return;
+
     setSuccessStr('');
     setErrorStr('');
     setCompileStr('');
@@ -236,11 +243,18 @@ export function CodeRunner({
               language={monacoLanguage}
               value={submissionStr}
               onChange={(value) => setSubmissionStr(value ?? '')}
-              ariaLabel={`${content.title || 'Code'} editor. ${leaveEditorHint}`}
+              ariaLabel={
+                isTextEditorShown
+                  ? `${editorName}. ${leaveEditorHint}`
+                  : editorName
+              }
+              onMount={() => setIsTextEditorShown(true)}
             />
-            <Typography variant="caption" color="text.secondary">
-              {leaveEditorHint}
-            </Typography>
+            {isTextEditorShown && (
+              <Typography variant="caption" color="text.secondary">
+                {leaveEditorHint}
+              </Typography>
+            )}
           </Box>
         ) : (
           <Alert
@@ -301,9 +315,37 @@ export function CodeRunner({
               mt: 1.5,
             }}
           >
-            <ButtonMainUi onClick={handleSubmit} disabled={isRunning}>
+            {/* A disabled button would lose the focus, so the button only says
+                that it is off and the handler ignores a second press. */}
+            <ButtonMainUi
+              onClick={handleSubmit}
+              onKeyDown={(event) => {
+                // The button keeps the focus, so a held Enter key would start
+                // the next run as soon as this one ends.
+                if (event.key === 'Enter' && event.repeat) {
+                  event.preventDefault();
+                }
+              }}
+              aria-disabled={isRunning || undefined}
+              sxProps={{
+                // The repeated & outweighs the colors that the theme gives to
+                // each button without the disabled class, also under the pointer.
+                '&&&&&[aria-disabled="true"]': {
+                  borderStyle: 'none',
+                  boxShadow: 2,
+                  backgroundColor: 'action.disabledBackground',
+                  backgroundImage: 'none',
+                  color: 'text.secondary',
+                  cursor: 'default',
+                },
+              }}
+            >
               {isRunning ? 'Running…' : 'Submit'}
             </ButtonMainUi>
+            {/* The result is read out by the alert that shows it. */}
+            <span role="status" className="visually-hidden">
+              {isRunning && 'Your code is running.'}
+            </span>
           </Box>
         )}
       </Box>
