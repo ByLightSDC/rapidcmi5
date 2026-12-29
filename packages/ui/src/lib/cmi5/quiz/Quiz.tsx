@@ -95,6 +95,7 @@ export function AuQuiz({
   const noneFound =
     'During a lesson, questions appear here. There are currently no questions in this quiz.';
   const [currentQuestion, setCurrentQuestion] = useState(0);
+  const [attempt, setAttempt] = useState(0);
   const [allAnswers, setAllAnswers] = useState<AnswerType[]>(
     Array(content.questions.length).fill(null),
   );
@@ -233,6 +234,7 @@ export function AuQuiz({
   const handleReset = () => {
     debugLog('[Quiz] reset');
     answeredOn.current = undefined;
+    setAttempt((number) => number + 1);
     setCurrentQuestion(0);
     setIsSubmitted(false);
     setShowScore(false);
@@ -360,6 +362,8 @@ export function AuQuiz({
             {showQuestion && (
               <>
                 <AuQuizQuestion
+                  // A question keeps its picked choices, so each attempt gets a new one.
+                  key={attempt}
                   question={activeQuestion}
                   currentQuestion={currentQuestion}
                   numQuestions={content.questions.length}

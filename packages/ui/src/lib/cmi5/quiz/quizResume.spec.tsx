@@ -130,6 +130,12 @@ const canSubmit = () =>
 const press = (name: string) =>
   fireEvent.click(screen.getByRole('button', { name }));
 
+/** The choices that the learner sees as picked. */
+const chosen = (choices = options) =>
+  choices
+    .map(({ text }) => text)
+    .filter((text) => screen.getByText(text).className.includes('bg-blue-600'));
+
 /** Fails until the question on the page has what a learner answers it with. */
 const expectWholeQuestion = (questions: QuizQuestion[]) => {
   const number = Number(place()?.split(' ')[1]);
@@ -284,13 +290,6 @@ describe('a quiz that is opened again partway through', () => {
 });
 
 describe('a shuffled question that is opened again', () => {
-  const chosen = () =>
-    options
-      .map(({ text }) => text)
-      .filter((text) =>
-        screen.getByText(text).className.includes('bg-blue-600'),
-      );
-
   // The two values of Math.random keep and turn the order of two options.
   it.each([0, 0.99])(
     'shows the option that was chosen in any order (%s)',
@@ -314,6 +313,61 @@ describe('a shuffled question that is opened again', () => {
       }
     },
   );
+});
+
+describe('the first question after its answer is cleared', () => {
+  const kinds = [QuestionResponse.MultipleChoice, QuestionResponse.SelectAll];
+
+  it.each(
+    kinds.flatMap((kind) =>
+      [false, true].map((shuffleAnswers) => ({ kind, shuffleAnswers })),
+    ),
+  )(
+    'shows no choice of $kind after Reset (shuffled: $shuffleAnswers)',
+    async ({ kind, shuffleAnswers }) => {
+      const learner = learnerWith(
+        question('Lake?', kind, { options, shuffleAnswers }),
+      );
+      await learner.launch();
+      pick('Lake Geneva');
+      expect(chosen()).toEqual(['Lake Geneva']);
+      press('Reset');
+      expect(left()).toBe('1 left to answer');
+      expect(chosen()).toEqual([]);
+    },
+  );
+
+  it.each(kinds)('shows no choice of %s after Retake', async (kind) => {
+    const learner = learnerWith(question('Lake?', kind, { options }));
+    await learner.launch();
+    pick('Lake Geneva');
+    press('Submit');
+    press('Review Answers');
+    press('Retake');
+    expect(left()).toBe('1 left to answer');
+    expect(chosen()).toEqual([]);
+  });
+
+  it('sends and scores the choices that the learner sees', async () => {
+    const lakes = [...options, { text: 'Lake Garda', correct: true }];
+    const learner = learnerWith(
+      question('Lakes?', QuestionResponse.SelectAll, { options: lakes }),
+    );
+    await learner.launch();
+    pick('Lake Geneva');
+    press('Reset');
+    // The learner clicks until exactly the right choices are shown as picked.
+    lakes
+      .filter(({ text, correct }) => chosen(lakes).includes(text) !== correct)
+      .forEach(({ text }) => pick(text));
+    expect(chosen(lakes)).toEqual(['Lake Como', 'Lake Garda']);
+
+    press('Submit');
+    expect(learner.scores.at(-1)).toMatchObject({
+      scoreData: { allAnswers: [[0, 2]] },
+    });
+    expect(screen.getByText('Your score: 100%')).toBeTruthy();
+  });
 });
 
 describe('a quiz that was submitted', () => {
