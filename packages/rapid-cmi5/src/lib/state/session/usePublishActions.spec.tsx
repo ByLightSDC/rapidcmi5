@@ -133,7 +133,9 @@ describe('exporting a package from the desktop app', () => {
   it('creates one mapping per unit after the package is saved', async () => {
     cmi5Build.mockResolvedValue(savedPackage());
 
-    await expect(exportCourse()).resolves.toBe('completed');
+    await expect(exportCourse()).resolves.toEqual({
+      filePath: '/downloads/package.zip',
+    });
 
     expect(cmi5Build).toHaveBeenCalledTimes(1);
     expect(mockProcessAu).toHaveBeenCalledTimes(1);
@@ -158,7 +160,9 @@ describe('exporting a package from the desktop app', () => {
     it('maps both slide files from a complete copy', async () => {
       const end = file('course/unit/end.md', '# End');
       cmi5Build.mockResolvedValue(savedPackage(renamedYaml, [start, end]));
-      await expect(exportCourse()).resolves.toBe('completed');
+      await expect(exportCourse()).resolves.toEqual({
+        filePath: '/downloads/package.zip',
+      });
       expect(mockProcessAu.mock.calls[0][0].slides).toEqual([
         {
           slideTitle: 'Start',
@@ -181,7 +185,9 @@ describe('exporting a package from the desktop app', () => {
       cmi5Build.mockResolvedValue(savedPackage(mixed, [start]));
       const reportMissingSlide = jest.fn();
 
-      await expect(exportCourse(reportMissingSlide)).resolves.toBe('completed');
+      await expect(exportCourse(reportMissingSlide)).resolves.toEqual({
+        filePath: '/downloads/package.zip',
+      });
 
       expect(mockProcessAu).toHaveBeenCalledWith(
         expect.objectContaining({
