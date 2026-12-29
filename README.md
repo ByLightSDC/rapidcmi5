@@ -39,6 +39,23 @@ RapidCMI5 provides prebuilt installers for macOS, Windows and Linux so you can s
    - Windows: Run the downloaded .exe file and follow the installation prompts.
    - Linux: Make the .AppImage executable `chmod +x RapidCMI5-x.y.z.AppImage` and run it `./RapidCMI5-x.y.z.AppImage`.
 
+     If RapidCMI5 already opens from your app launcher, you can skip the rest of this step.
+
+     On Ubuntu, install FUSE 2: `sudo apt install libfuse2` on 22.04, or `sudo apt install libfuse2t64` on 24.04.
+
+     On Ubuntu 24.04, also add an [AppArmor profile](https://documentation.ubuntu.com/release-notes/24.04/#unprivileged-user-namespace-restrictions) for the AppImage. Rename the file to `RapidCMI5.AppImage`, then save this as `/etc/apparmor.d/rapidcmi5`, with the full path of your file:
+
+     ```
+     abi <abi/4.0>,
+     include <tunables/global>
+
+     "/home/you/Applications/RapidCMI5.AppImage" flags=(unconfined) {
+       userns,
+     }
+     ```
+
+     Load it with `sudo service apparmor reload`, then run `./RapidCMI5.AppImage`.
+
 3. Launch RapidCMI5
    After installation, you can launch RapidCMI5 from your Applications folder (macOS), Start Menu (Windows) or terminal (Linux).
 
