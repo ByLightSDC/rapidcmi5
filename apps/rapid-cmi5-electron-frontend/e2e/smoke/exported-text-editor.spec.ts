@@ -205,7 +205,9 @@ test.beforeEach(async ({ context, page }) => {
   );
 });
 
-test.afterEach(() => {
+test.afterEach(async ({ page }) => {
+  // A page that is still loading a file must not lose its server.
+  await page.close();
   server?.close();
   server?.closeAllConnections();
 });
@@ -270,7 +272,9 @@ test('an exported code runner shows plain text when no editor loads', async ({
     return true;
   });
   await expect(page.getByRole('alert')).toContainText('Showing plain text.');
-  const code = page.getByRole('textbox', { name: 'Plain text' });
+  const code = page.getByRole('textbox', {
+    name: /^Code in python3 editor/,
+  });
   await expect(code).toHaveValue('print(42)');
   await code.fill('return 42');
   await expect(code).toHaveValue('return 42');

@@ -108,6 +108,8 @@ async function refuseSave(page: Page, space: 'near' | 'full') {
   await expect(dialog).toContainText(
     'Do not reload the page until a save succeeds',
   );
+  // The view stays at the end of the text, and only the text in view is on the page.
+  await source.evaluate((text) => text.scrollIntoView({ block: 'start' }));
   await expect(source).toContainText(edit);
   return { original, message: await error.innerText() };
 }
