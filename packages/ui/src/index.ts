@@ -1,6 +1,8 @@
 // these constants must be exported prior to any exported component using them
 // to avoid an error when launching app (example: ERROR! Cannot read property of undefined FormCrudType)
 export { config } from './lib/environments/FrontendEnvironment.env';
+export { defaultExport } from './lib/environments/defaultExport';
+export { readEnv } from './lib/environments/readEnv';
 
 export * from './lib/accessibility/HiddenHeader';
 export * from './lib/accessibility/LiveStatusRegion';

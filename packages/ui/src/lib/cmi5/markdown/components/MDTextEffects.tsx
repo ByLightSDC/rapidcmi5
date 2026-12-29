@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { RoughNotation } from 'react-rough-notation';
 import { SlideTrigger } from '../constants/SlideTriggers';
 import { useItemVisibleInBounds } from '../../../hooks/useItemVisibleInBounds';
-import uniqid from 'uniqid';
+import { v4 as uuidv4 } from 'uuid';
 import { SlideEvent } from '../constants/SlideEvents';
 
 /**
@@ -26,7 +26,7 @@ export default function MDTextEffects(props: any) {
   // NOTE: autoReveal is left in for backwards compatibility. However, with the
   // addition of triggers, a SlideTriggerType.None now means to play immediately
   const [isShow, setIsShow] = useState(autoReveal && autoReveal === 'true');
-  const [uniqueId] = useState(uniqid());
+  const [uniqueId] = useState(() => uuidv4());
   const id = 'effect-' + uniqueId;
 
   // how is this effect triggered?
