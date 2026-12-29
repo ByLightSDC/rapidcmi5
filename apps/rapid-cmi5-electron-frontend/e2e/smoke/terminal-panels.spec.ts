@@ -99,7 +99,11 @@ async function openPanel(
             <>
               <button onClick={() => setOpen(!open)}>Toggle</button>
               <PanelGroup direction="horizontal">
-                <Part>Editor</Part>
+                <Part>
+                  <input aria-label="Title" />
+                  <div aria-label="Slide" role="textbox"
+                    contentEditable suppressContentEditableWarning />
+                </Part>
                 <KeptPanel open={open} direction="horizontal"
                   defaultSize={40} minSize={18} maxSize={55}>
                   <Panel open={open} onClose={() => setOpen(false)}
@@ -264,6 +268,24 @@ for (const [panel, program] of [
     expect(await startedPrograms(page)).toEqual([program]);
     expect(await stoppedPrograms(page)).toEqual([]);
   });
+
+  for (const name of ['Title', 'Slide']) {
+    test(`${panel} leaves the focus in the field ${name} that was chosen meanwhile`, async ({
+      page,
+    }) => {
+      await openPanel(page, panel, 'light', { inShell: true });
+      const field = page.getByRole('textbox', { name, exact: true });
+      // Both in one step, so that the field is chosen before the terminal is ready.
+      await field.evaluate((element) => {
+        document.querySelector<HTMLElement>('button')?.click();
+        element.focus();
+      });
+      await expect(page.locator('.xterm')).toBeVisible();
+      // The terminal takes the focus only after the panel has moved in.
+      await page.waitForTimeout(600);
+      await expect(field).toBeFocused();
+    });
+  }
 
   test(`${panel} starts again after its program ended`, async ({ page }) => {
     await openPanel(page, panel, 'light', { inShell: true });
