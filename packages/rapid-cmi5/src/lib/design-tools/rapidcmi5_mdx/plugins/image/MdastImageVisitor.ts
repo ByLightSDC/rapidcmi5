@@ -1,9 +1,8 @@
-import type { MdxJsxAttribute } from 'mdast-util-mdx-jsx';
 import * as Mdast from 'mdast';
 import { MdastImportVisitor } from '@mdxeditor/editor';
 import { $createLinkNode } from '@lexical/link';
 import { parseMediaSize } from '@rapid-cmi5/cmi5-build-common';
-import { getAttributeValue } from '../mediaContent';
+import { getAttributeValue, otherAttributes } from '../mediaContent';
 import { $createImageNode } from './ImageNode';
 import { $keepLinkAttributes, getLinkAttributes } from './linkAttributes';
 import { MdxJsxTextElement, MdxJsxFlowElement } from 'mdast-util-mdx';
@@ -319,15 +318,10 @@ export const MdastJsxImageVisitor: MdastImportVisitor<
     }
 
     const excluded = ['src', 'alt', 'title', 'height', 'width', 'href', 'id'];
-    const rest = imageNode.attributes
-      .filter(
-        (a): a is MdxJsxAttribute =>
-          a.type === 'mdxJsxAttribute' && !excluded.includes(a.name),
-      )
-      .map((a) => ({
-        ...a,
-        name: dataAttrToNameMap[a.name] ?? a.name,
-      }));
+    const rest = otherAttributes(imageNode, excluded).map((a) => ({
+      ...a,
+      name: dataAttrToNameMap[a.name] ?? a.name,
+    }));
 
     const image = $createImageNode({
       src,

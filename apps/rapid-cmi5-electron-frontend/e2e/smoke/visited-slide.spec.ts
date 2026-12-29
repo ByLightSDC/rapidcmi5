@@ -70,6 +70,9 @@ const slides = {
     'Intro\n\nLake[^b] and shore[^a]\n\nOutro\n\n[^a]: Sand\n\n[^b]: Water\n',
   'a footnote without its text': 'Intro\n\nLake[^b]\n\nOutro\n',
   'an animation and comments in its settings': animated,
+  'media with event attributes':
+    'Intro\n\n<img src="./lake.png" alt="Lake" id="lake" onclick="go()" />\n\n' +
+    '<video src="./lake.webm" controls="true" data-video-id="lake" onPlay="go()"></video>\n\nOutro\n',
 };
 
 const list = slides['a list with dashes and a last line break'];

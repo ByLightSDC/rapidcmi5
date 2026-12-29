@@ -77,10 +77,17 @@ export const getPixels = (size: number | string | undefined) =>
 export const getSizeHint = (size: number | string | undefined) =>
   typeof size === 'string' && size !== 'inherit' ? size : undefined;
 
+/** The editor keeps no event attributes, whatever the case of their letters. */
+const isEventAttribute = (attribute: Attributes[number]) =>
+  attribute.type === 'mdxJsxAttribute' && /^on/i.test(attribute.name);
+
 /** Leaves out the named attributes, which the caller keeps in another place. */
 export const otherAttributes = (node: MediaElement, names: string[]) =>
   node.attributes.filter(
-    (a) => a.type === 'mdxJsxAttribute' && !names.includes(a.name),
+    (a): a is MdxJsxAttribute =>
+      a.type === 'mdxJsxAttribute' &&
+      !names.includes(a.name) &&
+      !isEventAttribute(a),
   );
 
 const isSource = (element: MediaElement) => element.name === 'source';
@@ -181,11 +188,17 @@ export const withCaptionTrack = (
     return { ...element, attributes };
   });
 
-/** Copies content without its place in the file and its parsed expressions. */
+/**
+ * Copies content without its place in the file, its parsed expressions and its
+ * event attributes.
+ */
 function copyNode<T extends Mdast.Nodes>(node: T): T {
   const copy = { ...node };
   delete copy.position;
   delete copy.data;
+  if (isElement(copy)) {
+    copy.attributes = copy.attributes.filter((a) => !isEventAttribute(a));
+  }
   return 'children' in copy
     ? { ...copy, children: copy.children.map(copyNode) }
     : copy;
@@ -316,24 +329,25 @@ export function addOtherAttributes(
   }
 }
 
-const isMedia = (node: Mdast.Nodes) =>
-  isElement(node) && ['video', 'audio'].includes(node.name ?? '');
+/** The elements whose content stays as the author wrote it. */
+const keepsContent = (node: Mdast.Nodes) =>
+  isElement(node) && ['video', 'audio', 'table'].includes(node.name ?? '');
 
 /**
  * Keeps a span that is alone in its element. The editor joins such a span with
- * the element around it when it saves, so its attributes would go to the media.
+ * the element around it when it saves, so that one would get its attributes.
  * An empty text beside the span prevents this and writes nothing. The blocks of
  * the slide share these nodes, so a changed node is a copy.
  */
 function keepSpans<T extends Mdast.Nodes>(node: T, isInside = false): T {
   if (!('children' in node)) return node;
-  const isInMedia = isInside || isMedia(node);
+  const isKept = isInside || keepsContent(node);
   const children: Mdast.Nodes[] = node.children.map((child) =>
-    keepSpans(child, isInMedia),
+    keepSpans(child, isKept),
   );
   const [only] = children;
   if (
-    isInMedia &&
+    isKept &&
     children.length === 1 &&
     only.type === 'mdxJsxTextElement' &&
     only.name === 'span'
@@ -347,8 +361,9 @@ function keepSpans<T extends Mdast.Nodes>(node: T, isInside = false): T {
 }
 
 /**
- * Writes the slide, and then keeps the spans in all its media. This includes the
- * media in blocks whose fields are closed, which no visitor of a media writes.
+ * Writes the slide, and then keeps the spans in all its media and tables. This
+ * includes those in blocks whose fields are closed, which no visitor of their
+ * own writes.
  */
 export const LexicalMediaRootVisitor: LexicalExportVisitor<
   LexicalRootNode,
