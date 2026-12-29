@@ -11,7 +11,28 @@ const baseURL = served || `http://localhost:${port}/course/blocks/name/au/`;
 if (!['localhost', '127.0.0.1', '[::1]'].includes(new URL(baseURL).hostname)) {
   throw new Error('BASE_URL must be an address of this machine.');
 }
-const outputRoot = '../../dist/.playwright/player';
+
+// The suite runs in Chromium. Set PLAYER_BROWSER to "firefox" or "webkit" to run
+// it there instead, after "npx playwright install" with the same name.
+const browsers = {
+  chromium: devices['Desktop Chrome'],
+  firefox: devices['Desktop Firefox'],
+  webkit: devices['Desktop Safari'],
+};
+const asked = process.env.PLAYER_BROWSER || 'chromium';
+const browser = (['chromium', 'firefox', 'webkit'] as const).find(
+  (name) => name === asked,
+);
+if (!browser) {
+  throw new Error(
+    `PLAYER_BROWSER must be one of ${Object.keys(browsers).join(', ')}.`,
+  );
+}
+// Each browser keeps its own results, so runs can go side by side.
+const outputRoot =
+  browser === 'chromium'
+    ? '../../dist/.playwright/player'
+    : `../../dist/.playwright/player-${browser}`;
 
 export default defineConfig({
   testDir: './src',
@@ -44,9 +65,9 @@ export default defineConfig({
       },
   projects: [
     {
-      name: 'chromium',
+      name: browser,
       use: {
-        ...devices['Desktop Chrome'],
+        ...browsers[browser],
         viewport: { width: 1440, height: 1000 },
       },
     },

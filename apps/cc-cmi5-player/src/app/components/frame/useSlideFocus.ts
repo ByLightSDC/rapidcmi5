@@ -16,6 +16,12 @@ export function useSlideFocus(slide: number, main: RefObject<HTMLElement>) {
       if (hadSlideFocus?.current && document.activeElement !== document.body) {
         return;
       }
+      // An open dialog would take the focus back, but not to the field in it.
+      if (
+        document.activeElement?.matches('[role="dialog"] :is(input, textarea)')
+      ) {
+        return;
+      }
       if (hadSlideFocus) hadSlideFocus.current = true;
       // The landmark stands before everything in the slide that takes the focus. An
       // element inside it would put the slide controls behind the learner. Without

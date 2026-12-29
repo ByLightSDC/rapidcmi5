@@ -18,7 +18,7 @@ export class SignOn {
   private answer(route: Route) {
     const url = new URL(route.request().url());
     const returnTo = url.searchParams.get('redirect_uri') ?? '';
-    // The browser follows a redirect past every route, so it may only lead to the player.
+    // No route may see where this page leads, so it may only lead to the player.
     const isPlayer =
       URL.canParse(returnTo) && new URL(returnTo).origin === this.playerOrigin;
     if (url.pathname.endsWith('/auth') && isPlayer) {
@@ -27,8 +27,13 @@ export class SignOn {
         state: url.searchParams.get('state') ?? '',
         code: 'made-up',
       });
-      const location = `${returnTo}#${result}`;
-      return route.fulfill({ status: 302, headers: { location } });
+      const location = new URL(returnTo);
+      location.hash = result.toString();
+      // The page leads on by itself, because a made-up answer in WebKit cannot redirect.
+      return route.fulfill({
+        contentType: 'text/html',
+        body: `<script>location.replace(${JSON.stringify(location.href)})</script>`,
+      });
     }
     if (url.pathname.endsWith('/token')) {
       const token = this.token();

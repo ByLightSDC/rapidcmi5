@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import type { Page } from '@playwright/test';
 import {
   consoleButton,
@@ -280,8 +281,11 @@ test.describe('on a touch screen', () => {
       // The player repeats a failed request a few times before it says so.
       await expect(button).toBeVisible({ timeout: 20_000 });
       const box = await button.boundingBox();
-      expect(box?.width).toBeGreaterThanOrEqual(44);
-      expect(box?.height).toBeGreaterThanOrEqual(44);
+      assert(box);
+      // Firefox measures 44 pixels as 43.99998, so thousandths are rounded.
+      const round = (size: number) => Math.round(size * 1000) / 1000;
+      expect(round(box.width)).toBeGreaterThanOrEqual(44);
+      expect(round(box.height)).toBeGreaterThanOrEqual(44);
     }
   });
 });
