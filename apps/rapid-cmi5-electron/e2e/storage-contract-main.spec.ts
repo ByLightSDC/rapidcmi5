@@ -1,3 +1,4 @@
+import { firstEditor, rendererURL } from './first-editor';
 import {
   _electron as electron,
   ElectronApplication,
@@ -76,7 +77,6 @@ const mainScript = path.join(
   workspaceRoot,
   'dist/apps/rapid-cmi5-electron/main.js',
 );
-const rendererURL = process.env.RENDERER_URL ?? 'http://localhost:4200';
 
 /**
  * The points run here, with what the window shows for each beyond the Node
@@ -188,7 +188,7 @@ async function launch(profile: string) {
       `The app keeps its data in ${userData}, not in ${profile}.`,
     );
   }
-  const window = await app.firstWindow();
+  const window = await firstEditor(app);
   window.setDefaultTimeout(hungAfter);
   // The manifest records the time of the save, and the contract compares it
   // across runs.

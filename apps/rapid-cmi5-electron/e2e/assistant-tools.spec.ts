@@ -1,3 +1,4 @@
+import { firstEditor } from './first-editor';
 import { expect } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -52,7 +53,7 @@ test('Codex in AI Tools uses the tools, and the same program elsewhere does not'
   const notes = path.join(profile.projects, 'AGENTS.md');
   fs.writeFileSync(notes, 'My own notes');
   const app = await profile.launch(env);
-  const window = await app.firstWindow();
+  const window = await firstEditor(app);
 
   await window.getByRole('button', { name: 'AI Tools', exact: true }).click();
 
@@ -106,7 +107,7 @@ test('Claude starts in the folder of the projects, whatever else is asked for', 
   );
   const other = path.join(profile.folder, 'other.txt');
   const app = await profile.launch(env);
-  const window = await app.firstWindow();
+  const window = await firstEditor(app);
 
   await window.evaluate(
     (options) =>
@@ -144,7 +145,7 @@ promises.writeFile = async (file, ...rest) => {
 };`,
   );
   const app = await profile.launch(env, slowDisk);
-  const window = await app.firstWindow();
+  const window = await firstEditor(app);
 
   await window.getByRole('button', { name: 'AI Tools', exact: true }).click();
 

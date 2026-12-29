@@ -1,3 +1,4 @@
+import { firstEditor } from './first-editor';
 import { expect, type ElectronApplication } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,7 +37,7 @@ const asked = (app: ElectronApplication) =>
 
 /** The project in the list of recent projects. */
 const recent = async (app: ElectronApplication) =>
-  recentProject(await app.firstWindow(), projectId);
+  recentProject(await firstEditor(app), projectId);
 
 test('a project that is open in another RapidCMI5 opens only when the author goes on', async ({
   profile,
@@ -125,7 +126,7 @@ test('a chosen project that the author leaves to another RapidCMI5 is not listed
   }, folder(profile));
   const readListed = () =>
     JSON.parse(fs.readFileSync(settings, 'utf8')).recentProjects;
-  const open = openFolderButton(await app.firstWindow());
+  const open = openFolderButton(await firstEditor(app));
 
   await open.click();
   await expect.poll(() => asked(app)).toHaveLength(1);
@@ -143,7 +144,7 @@ test('a project made in the app has a record until the author goes back to the l
   profile,
 }) => {
   const app = await profile.launch();
-  const window = await app.firstWindow();
+  const window = await firstEditor(app);
   const record = path.join(profile.projects, 'made', '.git', 'rapidcmi5-owner');
 
   await makeProject(window, 'made');

@@ -1,3 +1,4 @@
+import { firstEditor } from '../../../rapid-cmi5-electron/e2e/first-editor';
 import {
   test as base,
   expect,
@@ -97,7 +98,7 @@ test('Test in Player loads the lesson with its course and opens the player once'
     };
     return addresses;
   });
-  const page = await app.firstWindow();
+  const page = await firstEditor(app);
   await page.waitForLoadState();
   await createRepo(page, project, 'main', 'test', 'test@example.com');
   const folder = test
@@ -129,7 +130,7 @@ test('the player configuration of a read-only installation is there after a rest
   const text = '{\n  "locations": [],\n  "colour": "blue"\n}\n';
   const openConfig = async () => {
     const app = await start();
-    const page = await app.firstWindow();
+    const page = await firstEditor(app);
     await page.waitForLoadState();
     await openSettingsItem(page, 'Edit cfg.json');
     return { app, page, field: page.getByRole('textbox', { name: /JSON/ }) };

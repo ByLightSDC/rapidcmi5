@@ -1,3 +1,4 @@
+import { firstEditor } from '../../../rapid-cmi5-electron/e2e/first-editor';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import https from 'node:https';
@@ -29,7 +30,7 @@ const test = base.extend<{ app: ElectronApplication; page: Page }>({
     await app.close();
   },
   page: async ({ app }, use) => {
-    const page = await app.firstWindow();
+    const page = await firstEditor(app);
     await expect(newProjectButton(page)).toBeVisible({
       timeout: 60_000,
     });

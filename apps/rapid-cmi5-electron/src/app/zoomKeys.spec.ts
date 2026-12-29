@@ -21,7 +21,10 @@ jest.mock('electron', () => {
   const { EventEmitter } =
     jest.requireActual<typeof import('events')>('events');
   return {
-    app: Object.assign(new EventEmitter(), { setName: jest.fn() }),
+    app: Object.assign(new EventEmitter(), {
+      setName: jest.fn(),
+      isReady: () => false,
+    }),
     screen: { getPrimaryDisplay: () => ({ workAreaSize: {} }) },
     ipcMain: { on: jest.fn() },
     session: {

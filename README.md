@@ -39,7 +39,7 @@ If you used version 0.28.0 or earlier, read [Upgrading to v1](docs/upgrade-guide
    - Windows: Run the downloaded .exe file and follow the installation prompts.
    - Linux: Make the .AppImage executable `chmod +x RapidCMI5-x.y.z.AppImage` and run it `./RapidCMI5-x.y.z.AppImage`.
 
-     If RapidCMI5 already opens from your app launcher, you can skip the rest of this step.
+     If the AppImage starts without its sandbox, RapidCMI5 asks whether to open anyway each time you start it. Choose **Quit** unless you trust the courses you work on. On Ubuntu 24.04, follow the AppArmor step below to allow the sandbox, then run the AppImage directly.
 
      On Ubuntu, install FUSE 2: `sudo apt install libfuse2` on 22.04, or `sudo apt install libfuse2t64` on 24.04.
 
@@ -110,7 +110,7 @@ If you want to contribute code or test local changes, you can build the Electron
    - NVM for Windows: https://github.com/coreybutler/nvm-windows
    - NVM for Linux: https://github.com/nvm-sh/nvm
 
-   Install Node 22, the version that the automated builds use, with its NPM.
+   Install Node 22.12 or later with its NPM. For local Mac builds, use macOS 13 or later.
 
 2. Install Dependencies
 

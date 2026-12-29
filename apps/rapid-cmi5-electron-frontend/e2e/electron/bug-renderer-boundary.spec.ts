@@ -1,3 +1,4 @@
+import { firstEditor } from '../../../rapid-cmi5-electron/e2e/first-editor';
 import {
   expect,
   test as base,
@@ -42,8 +43,7 @@ async function captureLinks(app: ElectronApplication) {
     .route('https://example.com/**', (route) =>
       route.fulfill({ contentType: 'text/html', body: '<title>Guide</title>' }),
     );
-  const page = await app.firstWindow();
-  await page.waitForLoadState('domcontentloaded');
+  const page = await firstEditor(app);
   return { page, opened };
 }
 
@@ -313,7 +313,7 @@ function silence() {
 test('a slide shows its pictures, media, frames and diagram', async ({
   app,
 }) => {
-  const page = await app.firstWindow();
+  const page = await firstEditor(app);
   await page.waitForLoadState();
   const media: Record<string, ServedFile> = {
     'a.png': {
@@ -492,7 +492,7 @@ test('a page in a slide opens the mail program and no other', async ({
   app,
 }) => {
   test.skip(process.platform !== 'linux', linuxPrograms);
-  const page = await app.firstWindow();
+  const page = await firstEditor(app);
   await page.waitForLoadState();
   const started = await replacePrograms(app);
   const type = 'text/html';
@@ -560,7 +560,7 @@ test('another window of the app, such as a sign-in, starts the program it needs'
   app,
 }) => {
   test.skip(process.platform !== 'linux', linuxPrograms);
-  await app.firstWindow();
+  await firstEditor(app);
   const started = await replacePrograms(app);
   const { site, close } = await startServer({
     login: { type: 'text/html', body: '<iframe src="x-card:read"></iframe>' },

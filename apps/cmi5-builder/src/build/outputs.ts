@@ -33,11 +33,26 @@ export function zipCmi5(
   includeEditor = true,
 ) {
   const zip = new AdmZip();
-  zip.addLocalFolder(
-    cmi5CoursePath,
-    '',
-    (name) => includeEditor || !/^assets[\\/]vs(?:[\\/]|$)/.test(name),
-  );
+  // The builder has checked the course links. The same folder can belong at
+  // several paths in the package, so only a link to an ancestor is a cycle.
+  const ancestors = new Set<string>();
+  function addFolder(folder: string) {
+    const source = path.join(cmi5CoursePath, folder);
+    const real = files.realpathSync(source);
+    if (ancestors.has(real))
+      throw new Error(`The folder "${folder}" leads back to a parent folder.`);
+    ancestors.add(real);
+    for (const name of files.readdirSync(source)) {
+      const entry = path.join(folder, name);
+      const file = path.join(source, name);
+      const directory = files.statSync(file).isDirectory();
+      if (includeEditor || !/^assets[\\/]vs(?:[\\/]|$)/.test(entry))
+        zip.addLocalFile(file, folder);
+      if (directory) addFolder(entry);
+    }
+    ancestors.delete(real);
+  }
+  addFolder('');
   files.mkdirSync(path.dirname(zipPath), { recursive: true });
   // A link at this path stays and leads to the new package.
   const target = fileBehindLinks(zipPath);

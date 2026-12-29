@@ -1,3 +1,4 @@
+import { firstEditor } from '../../../rapid-cmi5-electron/e2e/first-editor';
 import { test, expect, _electron as electron } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -43,7 +44,7 @@ test('a save commits what was saved, and names what another program staged', asy
     });
   let app = await launch();
   try {
-    let window = await app.firstWindow();
+    let window = await firstEditor(app);
     await window.waitForLoadState();
     await createRepo(window, project, 'work', 'Author', 'author@example.com');
     const dir = path.join(profile, 'RapidCMI5Test', 'localFileSystem', project);
@@ -123,7 +124,7 @@ test('a save commits what was saved, and names what another program staged', asy
     const aside = path.join(profile, `${project}-aside`);
     fs.renameSync(dir, aside);
     app = await launch();
-    window = await app.firstWindow();
+    window = await firstEditor(app);
     await window.waitForLoadState();
     await window.evaluate('fsApi.getRecentProjects()');
     fs.mkdirSync(path.dirname(dir), { recursive: true });

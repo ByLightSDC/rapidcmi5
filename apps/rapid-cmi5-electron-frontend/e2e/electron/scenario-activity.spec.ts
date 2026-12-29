@@ -1,3 +1,4 @@
+import { firstEditor } from '../../../rapid-cmi5-electron/e2e/first-editor';
 import {
   test,
   expect,
@@ -46,8 +47,7 @@ async function getElectronWindow(): Promise<Page> {
     await session.defaultSession.clearStorageData();
   });
 
-  const window = await electronApp.firstWindow();
-  await window.waitForLoadState('domcontentloaded');
+  const window = await firstEditor(electronApp);
   await expect(window.locator('body')).toBeVisible();
   return window;
 }

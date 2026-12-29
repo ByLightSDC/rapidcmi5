@@ -1,3 +1,4 @@
+import { firstEditor } from './first-editor';
 import {
   expect,
   test as base,
@@ -53,7 +54,7 @@ export const test = base.extend<{ profile: Profile }>({
           ),
         });
         started.push(app);
-        await (await app.firstWindow()).waitForLoadState('domcontentloaded');
+        await firstEditor(app);
         return app;
       },
     });

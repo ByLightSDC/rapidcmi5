@@ -1,3 +1,4 @@
+import { firstEditor } from '../../../rapid-cmi5-electron/e2e/first-editor';
 import { _electron, expect, test } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import {
@@ -49,7 +50,7 @@ for (const exit of [
   test(`${exit} respects the author's choice about unsaved text`, async () => {
     const { app, child, events, finished } = await launch();
     try {
-      const page = await app.firstWindow();
+      const page = await firstEditor(app);
       observeUnload(app);
       await createRepo(page, 'atlas', 'main', 'Author', 'author@example.com');
       const slide = page.getByRole('textbox', { name: 'editable markdown' });
@@ -124,7 +125,7 @@ for (const exit of [
 test('an update that cannot be installed brings the editor back', async () => {
   const { app, child, events, finished } = await launch();
   try {
-    const page = await app.firstWindow();
+    const page = await firstEditor(app);
     await createRepo(page, 'atlas', 'main', 'Author', 'author@example.com');
     const reopened = app.waitForEvent('window');
     await app.evaluate(({ app }) => {
@@ -160,7 +161,7 @@ test('an update that cannot be installed brings the editor back', async () => {
 test('an update that fails while the app quits asks to start it again', async () => {
   const { app, child, events, finished } = await launch();
   try {
-    await app.firstWindow();
+    await firstEditor(app);
     let reopened = false;
     app.on('window', () => (reopened = true));
     await app.evaluate(({ app }) => {

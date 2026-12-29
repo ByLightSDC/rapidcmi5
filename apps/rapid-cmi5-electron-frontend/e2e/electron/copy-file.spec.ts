@@ -1,3 +1,4 @@
+import { firstEditor } from '../../../rapid-cmi5-electron/e2e/first-editor';
 import {
   test as base,
   expect,
@@ -56,7 +57,7 @@ async function openFiles(
   app: ElectronApplication,
   prepare: (folder: string) => void,
 ) {
-  const window = await app.firstWindow();
+  const window = await firstEditor(app);
   await window.waitForLoadState();
   await createRepo(window, project, 'main', 'test', 'test@example.com');
 

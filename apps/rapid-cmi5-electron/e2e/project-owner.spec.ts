@@ -1,3 +1,4 @@
+import { firstEditor } from './first-editor';
 import { expect, type ElectronApplication } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -176,7 +177,7 @@ test('another window cannot use settings or requests, export or start programs',
     );
 
     for (const answer of answers) expect(answer).toContain('no longer in use');
-    const own = await app.firstWindow();
+    const own = await firstEditor(app);
     const ownAnswers = await own.evaluate(
       async ({ url, signIn }) => {
         // The preload script of the app adds these members to the page.
@@ -322,7 +323,7 @@ async function launchWithRecent(profile: Profile) {
   const listed = [{ id: name, lastAccessed: '2026-01-01T00:00:00.000Z' }];
   fs.writeFileSync(settings, JSON.stringify({ recentProjects: listed }));
   const app = await profile.launch();
-  const window = await app.firstWindow();
+  const window = await firstEditor(app);
   const entry = recentProject(window, name);
   await expect(entry).toBeVisible();
   return {

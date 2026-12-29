@@ -82,12 +82,30 @@ it('writes a package whose name is as long as a disk allows', () => {
 });
 
 // Making a link needs a right on Windows that the account of a test can lack.
-describe.skipIf(process.platform === 'win32')('a link at the zip path', () => {
+describe.skipIf(process.platform === 'win32')('course and zip links', () => {
   const release = () => path.join(root, 'releases', 'course-1.zip');
 
   beforeEach(() => {
     fs.mkdirSync(path.dirname(zipPath));
     fs.mkdirSync(path.dirname(release()));
+  });
+
+  it('keeps the earlier package when a folder links to an ancestor', () => {
+    fs.writeFileSync(zipPath, 'earlier package');
+    fs.symlinkSync('..', path.join(course, 'lesson', 'again'));
+
+    expect(() => zipCmi5(course, zipPath)).toThrow(
+      'The folder "lesson/again" leads back to a parent folder.',
+    );
+    expect(fs.readFileSync(zipPath, 'utf8')).toBe('earlier package');
+  });
+
+  it('keeps the earlier package when a link in the course is broken', () => {
+    fs.writeFileSync(zipPath, 'earlier package');
+    fs.symlinkSync('gone.md', path.join(course, 'lesson', 'more.md'));
+
+    expect(() => zipCmi5(course, zipPath)).toThrow('ENOENT');
+    expect(fs.readFileSync(zipPath, 'utf8')).toBe('earlier package');
   });
 
   for (const [state, earlier] of [

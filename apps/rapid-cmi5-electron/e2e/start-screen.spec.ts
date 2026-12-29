@@ -1,3 +1,4 @@
+import { firstEditor } from './first-editor';
 import { settleOpening } from '@rapid-cmi5/storage-contract';
 import { expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
@@ -18,7 +19,7 @@ test('a project whose folder is gone stays listed until the author removes it', 
   profile,
 }) => {
   const app = await profile.launch();
-  const window = await app.firstWindow();
+  const window = await firstEditor(app);
   const list = recentProjects(window);
   await expect(recentProject(window, projectId)).toBeVisible();
   // The tutorial belongs to the storage of a browser.
@@ -48,7 +49,7 @@ test('a project whose folder is gone before the start is still listed', async ({
   const away = path.join(profile.folder, 'away');
   fs.renameSync(folder, away);
   const app = await profile.launch();
-  const window = await app.firstWindow();
+  const window = await firstEditor(app);
   const list = recentProjects(window);
   await expect(recentProject(window, projectId)).toBeVisible();
   await expect(list.getByText('Create your first project')).toHaveCount(0);
@@ -70,7 +71,7 @@ test('removing a project from the list leaves its folder', async ({
   profile,
 }) => {
   const app = await profile.launch();
-  const window = await app.firstWindow();
+  const window = await firstEditor(app);
   const folder = path.join(profile.projects, projectId);
   const before = fs.readdirSync(folder);
   await window
@@ -142,7 +143,7 @@ test('deleting the open project removes its folder and only its row', async ({
   settings.recentProjects.push({ ...settings.recentProjects[0], id: neighbor });
   fs.writeFileSync(settingsFile(profile), JSON.stringify(settings));
   const app = await profile.launch();
-  const window = await app.firstWindow();
+  const window = await firstEditor(app);
   await expect(recentProject(window, neighbor)).toBeVisible();
 
   await deleteListedProject(window);
@@ -163,7 +164,7 @@ test('a project that cannot be deleted stays listed', async ({ profile }) => {
   fs.chmodSync(locked, 0o500);
   try {
     const app = await profile.launch();
-    const window = await app.firstWindow();
+    const window = await firstEditor(app);
 
     await deleteListedProject(window);
 
@@ -179,7 +180,7 @@ test('a deleted project that cannot leave the list is reported', async ({
 }) => {
   needsFolderPermissions();
   const app = await profile.launch();
-  const window = await app.firstWindow();
+  const window = await firstEditor(app);
   await recentProject(window, projectId).click();
   await expect(window).toHaveTitle(`${projectId} · RapidCMI5`);
   // The settings file is replaced on each write, which its folder now refuses.
@@ -204,7 +205,7 @@ test('a chosen folder that is no project is read as a failed opening', async ({
   profile,
 }) => {
   const app = await profile.launch();
-  const window = await app.firstWindow();
+  const window = await firstEditor(app);
   await expect(recentProject(window, projectId)).toBeVisible();
   // The folder is outside the folder that holds the projects.
   await app.evaluate(({ dialog }, folder) => {

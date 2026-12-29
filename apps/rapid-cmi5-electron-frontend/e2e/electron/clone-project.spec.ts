@@ -1,3 +1,4 @@
+import { firstEditor } from '../../../rapid-cmi5-electron/e2e/first-editor';
 import {
   test,
   expect,
@@ -33,8 +34,7 @@ async function openApp() {
     args: [...electronTestArgs(), `--user-data-dir=${profile}`],
     env: electronTestEnv(),
   });
-  const window = await app.firstWindow();
-  await window.waitForLoadState('domcontentloaded');
+  const window = await firstEditor(app);
   return window;
 }
 

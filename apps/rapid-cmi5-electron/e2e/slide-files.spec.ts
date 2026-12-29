@@ -1,3 +1,4 @@
+import { firstEditor } from './first-editor';
 import { expect } from '@playwright/test';
 import git from 'isomorphic-git';
 import fs from 'node:fs';
@@ -44,7 +45,7 @@ test('slides with any file ending show their text and keep it in a save', async 
   await git.commit({ fs, dir, message: 'Course', author });
 
   const app = await profile.launch();
-  const page = await app.firstWindow();
+  const page = await firstEditor(app);
   await recentProject(page, projectId).click();
   const editor = page.getByRole('textbox', { name: 'editable markdown' });
   const slideInTree = (title: string) =>
