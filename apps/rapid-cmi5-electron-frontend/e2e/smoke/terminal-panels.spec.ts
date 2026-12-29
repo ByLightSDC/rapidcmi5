@@ -1,5 +1,7 @@
+import { workspaceRoot } from '@nx/devkit';
 import { expect, Page, test } from './support/test';
 import { build } from 'esbuild';
+import { resolve } from 'node:path';
 
 // The panels open only in the desktop app, so the real components are loaded
 // here inside the shell's theme, on a page that does not load the editor.
@@ -48,6 +50,14 @@ async function openPanel(
       resolveDir: __dirname,
     },
     bundle: true,
+    // The panel uses one function of the shared library, whose whole index needs
+    // more than this small bundle can load.
+    alias: {
+      '@rapid-cmi5/ui': resolve(
+        workspaceRoot,
+        'packages/ui/src/lib/cmi5/mdx/plugins/diff-source/changedLines.ts',
+      ),
+    },
     define: { 'process.env.NODE_ENV': '"production"' },
     jsx: 'automatic',
     outdir: 'panel',
@@ -118,6 +128,64 @@ test('AI Tools says why a session runs without the tools of the app', async ({
   );
   expect(terminal?.height).toBeGreaterThan(100);
 });
+
+for (const mode of ['light', 'dark']) {
+  test(`a long suggested edit leaves its buttons and the terminal in view in ${mode}`, async ({
+    page,
+  }) => {
+    await openPanel(page, 'CodingAgentsPanel', mode, {
+      props: `suggestedEdit={{
+        kind: 'slide', id: 'one', slideTitle: 'Harbor', state: 'waiting',
+        before: 'Port\\nend', after: 'Shore <b>bay</b>\\n'.repeat(200) + 'end',
+        hasReplacedEarlier: true, canApply: true,
+        isUnsaved: false, canUndo: false,
+        apply: () => window.startedPrograms.push('applied'),
+        undo: () => undefined, close: () => undefined,
+      }}`,
+    });
+
+    const card = page.getByRole('region', { name: 'Suggested edit' });
+    await expect(card).toContainText('Port');
+    await expect(card).toContainText('Shore <b>bay</b>');
+    // The line that stays is only in the whole text, which is folded.
+    await expect(
+      card.locator('pre:visible').filter({ hasText: 'end' }),
+    ).toHaveCount(0);
+    const apply = card.getByRole('button', { name: 'Apply' });
+    const claim = card.getByText('until you press Apply');
+    // A short wide panel, then the narrow column of a small window.
+    for (const [width, height] of [
+      [1200, 300],
+      [220, 500],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page
+        .locator('#panel')
+        .evaluate((panel, to) => (panel.style.height = `${to}px`), height);
+      const [button, terminal, sentence] = await Promise.all(
+        [apply, page.locator('.xterm'), claim].map((part) =>
+          part.boundingBox(),
+        ),
+      );
+      const bottomOf = (box: typeof button) =>
+        (box?.y ?? 0) + (box?.height ?? 0);
+      expect(bottomOf(sentence)).toBeLessThanOrEqual(button?.y ?? 0);
+      expect(bottomOf(button)).toBeLessThanOrEqual(terminal?.y ?? 0);
+      expect(bottomOf(terminal)).toBeLessThanOrEqual(height + 1);
+      expect(terminal?.height).toBeGreaterThan(100);
+    }
+
+    // The terminal takes the focus once, shortly after the panel is opened.
+    await expect(page.locator('.xterm textarea')).toBeFocused();
+    // A key that is held down presses once.
+    await apply.focus();
+    await page.keyboard.down('Enter');
+    await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+    expect(await startedPrograms(page)).toEqual(['codex', 'applied']);
+    await expect(card.getByRole('status')).toBeFocused();
+  });
+}
 
 /** Reads the contrast between the symbol of a button and the fill behind it. */
 async function symbolContrast(page: Page) {

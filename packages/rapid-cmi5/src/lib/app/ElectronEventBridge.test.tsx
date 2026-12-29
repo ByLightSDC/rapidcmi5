@@ -1,251 +1,702 @@
-import { render } from '@testing-library/react';
+import { configureStore } from '@reduxjs/toolkit';
+import { act, cleanup, render } from '@testing-library/react';
+import { type PropsWithChildren, useContext } from 'react';
+import { Provider } from 'react-redux';
+
 import { AuthorError } from '../services/course/authorError';
 import { slideChangedMessage } from '../services/course/messages';
+import { RC5Context } from '../state/course/RC5Context';
+import courseBuilder, {
+  addASlide,
+  deleteSlide,
+  navigateSlide,
+  openCourse,
+  raiseCourseRevision,
+  updateDirtyDisplay,
+} from '../state/store/courseBuilderReducer';
+import repoManager, { setCurrentRepo } from '../state/store/repoManagerReducer';
 import { ElectronEventsBridge } from './ElectronEventBridge';
+import type { SuggestedEdit } from './hostOptions';
+import { HostOptionsProvider } from './HostOptionsContext';
 
-const mockWrite = jest.fn();
-const mockHasEditorCrashed = jest.fn();
-const mockSaveSlide = jest.fn();
-const mockToast = jest.fn();
-const mockFieldMessage = jest.fn();
-const mockEditor = { revision: 0, slide: 'one.md' };
-jest.mock('react-redux', () => ({
-  useSelector: () => ({}),
-  useStore: () => ({ getState: () => ({}) }),
-}));
-jest.mock('../state/store/courseBuilderReducer', () => ({
-  courseRevision: () => mockEditor.revision,
-  currentCourse: () => 'course',
-  openSlidePath: () => mockEditor.slide,
-}));
-jest.mock('@rapid-cmi5/ui', () => ({ useToaster: () => mockToast }));
-jest.mock('../state/store/repoManagerReducer', () => ({ fsType: {} }));
-jest.mock('../state/course/RC5Context', () => ({
-  RC5Context: jest.requireActual('react').createContext({
-    saveCourseFile: () => mockWrite(),
-    getMarkdownData: () => mockWrite(),
-    saveMarkdownToCurrentSlide: (text: string) => mockSaveSlide(text),
-    hasEditorCrashed: () => mockHasEditorCrashed(),
-    getUnsavedFieldMessage: () => mockFieldMessage(),
-  }),
-}));
-jest.mock('../services/storage/gitFsInstance', () => ({
-  getFsInstance: jest.fn(),
-}));
-jest.mock('../state/session/useCourseOperations', () => ({
-  useCourseOperations: () => ({
-    assertCourseCanBeReplaced: () => undefined,
-    assertNoCourseRead: () => undefined,
-    replaceCourse: (work: () => unknown) => work(),
-    loadCourse: async () => ({ status: 'read' }),
-  }),
-}));
-jest.mock('../services/course/useCourseOperationsUtils', () => ({
-  createNewCourseFS: () => mockWrite(),
-  slugifyPath: (title: string) => title,
-}));
+// The spec stands in for the text editor of the slide and for the main process.
+// The store and all that decides about an edit are the real ones.
 
+const source = { repoPath: '/projects/training', basePath: 'alpha' };
+const course = () => ({
+  courseTitle: 'Alpha',
+  courseId: 'https://example.com/alpha',
+  blocks: [
+    {
+      blockName: 'Block',
+      aus: [
+        {
+          auName: 'Lesson',
+          slides: ['one', 'two'].map((name) => ({
+            // Two slides of a lesson can have the same title.
+            slideTitle: 'Harbor',
+            filepath: `alpha/lesson/${name}.md`,
+            content: name,
+          })),
+        },
+      ],
+    },
+  ],
+});
+
+const createStore = () =>
+  configureStore({
+    reducer: { courseBuilder, repoManager },
+    middleware: (getDefault) => getDefault({ serializableCheck: false }),
+  });
+
+type Reply = Record<string, unknown> & { ok: boolean; error?: string };
+
+let store: ReturnType<typeof createStore>;
+let text: string | undefined;
+let hasCrashed: boolean;
+let card: SuggestedEdit | null;
+let listener: ((edit: SuggestedEdit | null) => void) | undefined;
+let settle: jest.Mock;
+let replaceText: jest.Mock;
+let checkText: jest.Mock;
+let handlers: Map<string, (data: object) => unknown>;
+let send: jest.Mock;
 const originalEvents = window.electronEvents;
+
+const Slide = ({ children }: PropsWithChildren) => (
+  <RC5Context.Provider
+    value={{
+      ...useContext(RC5Context),
+      getMarkdownData: () => text,
+      hasEditorCrashed: () => hasCrashed,
+      settleSlideFields: settle,
+      replaceSlideText: replaceText,
+      checkSlideText: checkText,
+    }}
+  >
+    {children}
+  </RC5Context.Provider>
+);
+
+const open = () =>
+  // The app makes a new source object with each read of a course.
+  store.dispatch(
+    openCourse({ courseData: course() as never, source: { ...source } }),
+  );
+const start = () =>
+  render(
+    <Provider store={store}>
+      <HostOptionsProvider value={{ onSuggestedEditChange: listener }}>
+        <Slide>
+          <ElectronEventsBridge />
+        </Slide>
+      </HostOptionsProvider>
+    </Provider>,
+  );
+
+async function ask(channel: string, data: object = {}): Promise<Reply> {
+  await act(async () => {
+    await handlers.get(channel)?.({ requestId: 'id', ...data });
+  });
+  const [answered, reply] = send.mock.lastCall ?? [];
+  expect(answered).toBe(`${channel}:done`);
+  expect(reply.requestId).toBe('id');
+  return reply;
+}
+const read = () => ask('slide:readCurrent');
+const suggest = (markdown: string, expectedRevision: unknown) =>
+  ask('slide:suggest', { markdown, expectedRevision });
+const readAndSuggest = async (markdown = 'Bay') =>
+  suggest(markdown, (await read()).revision);
+const press = (button: 'apply' | 'undo' | 'close') =>
+  act(async () => {
+    card?.[button]();
+  });
+const change = (work: () => void) =>
+  act(async () => {
+    work();
+    jest.advanceTimersByTime(500);
+  });
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  text = 'Harbor';
+  hasCrashed = false;
+  card = null;
+  listener = (edit) => (card = edit);
+  settle = jest.fn(async () => ({ status: 'settled' }));
+  replaceText = jest.fn(async (next: string) => {
+    text = next;
+    store.dispatch(updateDirtyDisplay({ reason: 'edit' }));
+    return { status: 'replaced', text: next };
+  });
+  checkText = jest.fn((next: string) =>
+    next === text ? { status: 'unchanged' } : { status: 'ready', text: next },
+  );
+  handlers = new Map();
+  send = jest.fn();
+  window.electronEvents = {
+    send,
+    on: (channel: string, handler: (data: never) => unknown) => {
+      handlers.set(channel, handler as (data: object) => unknown);
+      return () => undefined;
+    },
+  } as never;
+  store = createStore();
+  store.dispatch(setCurrentRepo('training'));
+  open();
+});
+
 afterEach(() => {
   window.electronEvents = originalEvents;
+  jest.useRealTimers();
   jest.restoreAllMocks();
 });
 
-it.each([
-  'course:saveCourse',
-  'course:createCourse',
-  'slide:readCurrent',
-  'slide:updateCurrent',
-])('keeps %s error details local', async (channel) => {
-  const send = jest.fn();
-  const on = jest.fn();
-  window.electronEvents = { send, on };
-  const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
-  const error = new Error('Failed at /home/author/course or C:\\Users\\author');
-  mockWrite.mockImplementation(() => {
-    throw error;
+describe('a request of the assistant', () => {
+  it('can only read the slide and suggest an edit', () => {
+    start();
+    expect([...handlers.keys()].sort()).toEqual([
+      'slide:readCurrent',
+      'slide:suggest',
+    ]);
   });
-  render(<ElectronEventsBridge />);
-  const handler = on.mock.calls.find(([name]) => name === channel)?.[1];
 
-  await handler({ requestId: 'id', markdown: 'text' });
-
-  expect(send).toHaveBeenCalledWith(channel + ':done', {
-    requestId: 'id',
-    ok: false,
-    error: expect.stringMatching(/^[^/\\]+$/),
-  });
-  expect(log).toHaveBeenCalledWith(expect.any(String), error);
-});
-
-it.each([
-  ['The field "Title" is not saved.', 1],
-  [undefined, 0],
-])(
-  'tells the author after a save by a desktop client: %s',
-  async (fieldMessage, count) => {
-    const send = jest.fn();
-    const on = jest.fn();
-    window.electronEvents = { send, on };
-    mockToast.mockClear();
-    mockFieldMessage.mockReturnValue(fieldMessage);
-    mockWrite.mockReturnValue(['one.md']);
-    render(<ElectronEventsBridge />);
-
-    await on.mock.calls.find(([name]) => name === 'course:saveCourse')?.[1]({
-      requestId: 'id',
-    });
-
-    expect(send).toHaveBeenCalledWith('course:saveCourse:done', {
-      requestId: 'id',
+  it('gives the text, its place and a new revision with each read', async () => {
+    start();
+    const first = await read();
+    expect(first).toMatchObject({
       ok: true,
-      changedFiles: ['one.md'],
+      markdown: 'Harbor',
+      target: {
+        project: 'training',
+        course: 'Alpha',
+        lesson: 'Lesson',
+        slide: 'Harbor',
+      },
     });
-    expect(mockToast).toHaveBeenCalledTimes(count);
-    if (count) {
-      expect(mockToast).toHaveBeenCalledWith({
-        message: `Files Saved Locally. ${fieldMessage}`,
-        severity: 'warning',
+    expect((await read()).revision).not.toBe(first.revision);
+  });
+
+  it.each(['slide:readCurrent', 'slide:suggest'])(
+    'keeps the details of an error in %s local',
+    async (channel) => {
+      start();
+      const { revision } = await read();
+      const error = new Error('Failed at /home/author/course or C:\\Users\\a');
+      settle.mockRejectedValue(error);
+      const reply = await ask(channel, {
+        markdown: 'Bay',
+        expectedRevision: revision,
       });
-    }
-  },
-);
+      expect(reply.ok).toBe(false);
+      expect(reply.error).toMatch(/^[^/\\]+$/);
+      expect(console.error).toHaveBeenCalledWith(expect.any(String), error);
+    },
+  );
 
-it('creates no course for a desktop client while a field has text that is not saved', async () => {
-  const send = jest.fn();
-  const on = jest.fn();
-  window.electronEvents = { send, on };
-  jest.spyOn(console, 'error').mockImplementation(() => undefined);
-  mockWrite.mockClear();
-  mockFieldMessage.mockReturnValue('The field "Title" is not saved.');
-  render(<ElectronEventsBridge />);
-
-  await on.mock.calls.find(([name]) => name === 'course:createCourse')?.[1]({
-    requestId: 'id',
-  });
-  mockFieldMessage.mockReset();
-
-  expect(mockWrite).not.toHaveBeenCalled();
-  expect(send).toHaveBeenCalledWith('course:createCourse:done', {
-    requestId: 'id',
-    ok: false,
-    error: expect.stringContaining('The field "Title" is not saved.'),
-  });
-});
-
-it.each(['course:saveCourse', 'course:createCourse', 'slide:updateCurrent'])(
-  'tells a desktop client why %s was refused',
-  async (channel) => {
-    const send = jest.fn();
-    const on = jest.fn();
-    window.electronEvents = { send, on };
-    jest.spyOn(console, 'error').mockImplementation(() => undefined);
-    mockWrite.mockImplementation(() => {
-      throw new AuthorError('The course is already being saved.');
-    });
-    render(<ElectronEventsBridge />);
-
-    await on.mock.calls.find(([name]) => name === channel)?.[1]({
-      requestId: 'id',
-      markdown: 'text',
-    });
-
-    expect(send).toHaveBeenCalledWith(`${channel}:done`, {
-      requestId: 'id',
-      ok: false,
-      error: 'The course is already being saved.',
-    });
-  },
-);
-
-it.each([
-  ['slide:readCurrent', true, 'The slide editor has crashed.'],
-  ['slide:updateCurrent', true, 'The slide editor has crashed.'],
-  ['slide:readCurrent', false, 'No slide is currently active'],
-  ['slide:updateCurrent', false, 'No slide is currently active'],
-])(
-  'tells a desktop client why %s has no slide when crashed is %s',
-  async (channel, hasCrashed, reason) => {
-    const send = jest.fn();
-    const on = jest.fn();
-    window.electronEvents = { send, on };
-    mockWrite.mockReturnValue(undefined);
-    mockHasEditorCrashed.mockReturnValue(hasCrashed);
-    render(<ElectronEventsBridge />);
-
-    await on.mock.calls.find(([name]) => name === channel)?.[1]({
-      requestId: 'id',
-      markdown: 'text',
-    });
-
-    expect(send).toHaveBeenCalledWith(`${channel}:done`, {
-      requestId: 'id',
-      ok: false,
-      error: expect.stringContaining(reason),
-    });
-  },
-);
-
-it('tells a desktop client the id that its new course got', async () => {
-  const send = jest.fn();
-  const on = jest.fn();
-  window.electronEvents = { send, on };
-  mockWrite.mockReturnValue('https://example.com/field/own');
-  render(<ElectronEventsBridge />);
-
-  await on.mock.calls.find(([name]) => name === 'course:createCourse')?.[1]({
-    requestId: 'id',
-    course: { courseTitle: 'field', courseId: 'https://example.com/field' },
-  });
-
-  expect(send).toHaveBeenCalledWith('course:createCourse:done', {
-    requestId: 'id',
-    ok: true,
-    courseId: 'https://example.com/field/own',
-  });
-});
-
-describe('an update of the slide that a desktop client has read', () => {
-  let send: jest.Mock;
-  let ask: (channel: string, markdown?: string) => Promise<void>;
-
-  beforeEach(async () => {
-    send = jest.fn();
-    const on = jest.fn();
-    window.electronEvents = { send, on };
-    jest.spyOn(console, 'error').mockImplementation(() => undefined);
-    mockSaveSlide.mockReset().mockReturnValue(true);
-    mockWrite.mockReturnValue('text');
-    render(<ElectronEventsBridge />);
-    ask = (channel, markdown) =>
-      on.mock.calls.find(([name]) => name === channel)?.[1]({
-        requestId: 'id',
-        markdown,
-      });
-    await ask('slide:readCurrent');
-  });
+  it.each(['slide:readCurrent', 'slide:suggest'])(
+    'tells why %s was refused',
+    async (channel) => {
+      start();
+      const { revision } = await read();
+      settle.mockRejectedValue(new AuthorError('A field is open.'));
+      expect(
+        await ask(channel, { markdown: 'Bay', expectedRevision: revision }),
+      ).toEqual({ requestId: 'id', ok: false, error: 'A field is open.' });
+    },
+  );
 
   it.each([
-    ['its files were changed', () => (mockEditor.revision += 1)],
-    ['another slide was opened', () => (mockEditor.slide = 'two.md')],
-  ])('is refused after %s, until it is read again', async (_what, change) => {
-    change();
-    await ask('slide:updateCurrent', 'answer');
+    ['slide:readCurrent', true, 'The slide editor has crashed.'],
+    ['slide:suggest', true, 'The slide editor has crashed.'],
+    ['slide:readCurrent', false, 'No slide is currently active'],
+    ['slide:suggest', false, 'No slide is currently active'],
+  ])(
+    'tells why %s has no slide when crashed is %s',
+    async (channel, crashed, reason) => {
+      start();
+      const { revision } = await read();
+      text = undefined;
+      hasCrashed = crashed;
+      const reply = await ask(channel, {
+        markdown: 'Bay',
+        expectedRevision: revision,
+      });
+      expect(reply).toMatchObject({
+        ok: false,
+        error: expect.stringContaining(reason),
+      });
+    },
+  );
 
-    expect(send).toHaveBeenLastCalledWith('slide:updateCurrent:done', {
+  it('is refused while no project is open', async () => {
+    store = createStore();
+    start();
+    expect(await read()).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('No course is currently loaded'),
+    });
+  });
+});
+
+describe('a suggested edit', () => {
+  it('waits in the card and changes nothing', async () => {
+    start();
+    expect(await readAndSuggest()).toEqual({
       requestId: 'id',
+      ok: true,
+      status: 'waiting',
+      hasReplacedEarlier: false,
+    });
+    expect(card).toMatchObject({
+      slideTitle: 'Harbor',
+      before: 'Harbor',
+      after: 'Bay',
+      state: 'waiting',
+    });
+    await act(async () => jest.advanceTimersByTime(60_000));
+    expect(card?.state).toBe('waiting');
+    expect(replaceText).not.toHaveBeenCalled();
+    expect(text).toBe('Harbor');
+  });
+
+  const changes: [string, () => void][] = [
+    ['the author typed', () => (text = 'Harbor and')],
+    ['another slide was opened', () => store.dispatch(navigateSlide(1))],
+    ['the course was read again', open],
+    [
+      'an action changed the files',
+      () => store.dispatch(raiseCourseRevision()),
+    ],
+  ];
+  it.each(changes)('is refused after %s', async (_what, work) => {
+    start();
+    const { revision } = await read();
+    await change(work);
+    expect(await suggest('Bay', revision)).toMatchObject({
       ok: false,
       error: slideChangedMessage,
     });
-    expect(mockSaveSlide).not.toHaveBeenCalled();
-
-    await ask('slide:readCurrent');
-    await ask('slide:updateCurrent', 'answer');
-    expect(mockSaveSlide).toHaveBeenCalledWith('answer');
+    expect(card).toBeNull();
   });
 
-  it('is stored while nothing has changed', async () => {
-    await ask('slide:updateCurrent', 'answer');
-    expect(mockSaveSlide).toHaveBeenCalledWith('answer');
+  it.each([
+    ['no revision', () => undefined],
+    ['a made-up revision', () => 'one'],
+    ['an earlier revision', (earlier: unknown) => earlier],
+  ])('is refused with %s', async (_what, revisionOf) => {
+    start();
+    const { revision } = await read();
+    await read();
+    expect(await suggest('Bay', revisionOf(revision))).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('Read the slide first'),
+    });
+    expect(card).toBeNull();
+  });
+
+  it('is refused with the revision of the window before a restart', async () => {
+    const { unmount } = start();
+    const { revision } = await read();
+    unmount();
+    start();
+    expect(await suggest('Bay', revision)).toMatchObject({ ok: false });
+    expect(card).toBeNull();
+  });
+
+  it('uses its revision once, but not when the editor cannot show the text', async () => {
+    start();
+    const { revision } = await read();
+    checkText.mockReturnValueOnce({ status: 'refused', reason: 'Not shown.' });
+    expect(await suggest('<Bay', revision)).toMatchObject({
+      ok: false,
+      error: 'Not shown.',
+    });
+    expect(await suggest('Bay', revision)).toMatchObject({ ok: true });
+    expect(await suggest('Dune', revision)).toMatchObject({ ok: false });
+    expect(card?.after).toBe('Bay');
+  });
+
+  it('opens no card for the same text or an empty one', async () => {
+    start();
+    expect(await readAndSuggest('Harbor')).toMatchObject({
+      ok: true,
+      status: 'unchanged',
+    });
+    expect(await readAndSuggest(' \n')).toMatchObject({ ok: false });
+    expect(card).toBeNull();
+  });
+
+  it('is refused by a host that cannot show it', async () => {
+    listener = undefined;
+    start();
+    expect(await readAndSuggest()).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('cannot show'),
+    });
+  });
+
+  it('takes the place of one that still waits, and says so', async () => {
+    start();
+    await readAndSuggest();
+    const { id } = card ?? {};
+    expect(await readAndSuggest('Dune')).toMatchObject({
+      hasReplacedEarlier: true,
+    });
+    expect(card).toMatchObject({ after: 'Dune', state: 'waiting' });
+    expect(card?.id).not.toBe(id);
+  });
+
+  it('goes away with the editor', async () => {
+    const { unmount } = start();
+    await readAndSuggest();
+    unmount();
+    expect(card).toBeNull();
+  });
+});
+
+describe('the card of a suggested edit', () => {
+  beforeEach(async () => {
+    start();
+    await readAndSuggest();
+  });
+
+  it('puts the text into the slide with Apply, and takes it back', async () => {
+    await press('apply');
+    expect(text).toBe('Bay');
+    expect(card).toMatchObject({
+      state: 'applied',
+      isUnsaved: true,
+      canUndo: true,
+    });
+    expect((await read()).lastSuggestion).toBe('applied');
+
+    await press('undo');
+    expect(text).toBe('Harbor');
+    expect(card).toBeNull();
+    expect((await read()).lastSuggestion).toBe('undone');
+  });
+
+  it('applies once when Apply is pressed twice', async () => {
+    replaceText.mockImplementation(async (next: string) => {
+      // The slide still has the earlier text when the second press arrives.
+      await Promise.resolve();
+      text = next;
+      return { status: 'replaced', text: next };
+    });
+    await act(async () => {
+      card?.apply();
+      card?.apply();
+    });
+    expect(replaceText).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies nothing when the slide changes between the press and the change', async () => {
+    settle.mockImplementation(async () => {
+      text = 'Harbor and more';
+      return { status: 'settled' };
+    });
+    await press('apply');
+    expect(replaceText).not.toHaveBeenCalled();
+    expect(text).toBe('Harbor and more');
+    expect(card?.state).toBe('stale');
+  });
+
+  it('tells within a second that the slide changed, and is usable again when it is as before', async () => {
+    await change(() => (text = 'Harbor and'));
+    expect(card?.state).toBe('stale');
+    await press('apply');
+    expect(replaceText).not.toHaveBeenCalled();
+    expect((await read()).lastSuggestion).toBe('stale');
+
+    await change(() => (text = 'Harbor'));
+    expect(card?.state).toBe('waiting');
+  });
+
+  it('applies nothing to another slide with the same title and text', async () => {
+    await change(() => store.dispatch(navigateSlide(1)));
+    expect(card?.state).toBe('elsewhere');
+    await press('apply');
+    expect(replaceText).not.toHaveBeenCalled();
+
+    await change(() => store.dispatch(navigateSlide(0)));
+    expect(card?.state).toBe('waiting');
+  });
+
+  it('cannot be applied after the course was read again', async () => {
+    await change(open);
+    expect(card?.state).toBe('stale');
+    await press('apply');
+    expect(replaceText).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['is refused', { status: 'refused', reason: 'The project is closed.' }],
+    ['fails', new Error('Failed at /home/author')],
+  ])('stays and says why when Apply %s', async (_how, result) => {
+    replaceText.mockImplementationOnce(async () => {
+      if (result instanceof Error) throw result;
+      return result;
+    });
+    await press('apply');
+    expect(card).toMatchObject({
+      state: 'waiting',
+      problem: expect.stringMatching(/^[^/]+$/),
+    });
+    await press('apply');
+    expect(card).toMatchObject({ state: 'applied', problem: undefined });
+  });
+
+  it('cannot be taken back for a text that is not the one of its slide', async () => {
+    replaceText.mockImplementationOnce(async () => {
+      // The author opens the other slide before the answer comes.
+      store.dispatch(navigateSlide(1));
+      text = 'Other slide';
+      return { status: 'replaced', text };
+    });
+    await press('apply');
+    expect(card).toMatchObject({ state: 'applied', canUndo: false });
+
+    // The slide of the card never gets that text from the edit.
+    await change(() => store.dispatch(navigateSlide(0)));
+    expect(card).toMatchObject({ state: 'applied', canUndo: false });
+    await press('undo');
+    expect(replaceText).toHaveBeenCalledTimes(1);
+  });
+
+  it('cannot be taken back when the editor cannot read the earlier text', async () => {
+    checkText.mockImplementation((next: string) =>
+      next === 'Harbor'
+        ? { status: 'refused', reason: 'The editor cannot show the new text.' }
+        : { status: 'ready', text: next },
+    );
+    await press('apply');
+    expect(card).toMatchObject({ state: 'applied', canUndo: false });
+    await change(() => undefined);
+    expect(card).toMatchObject({ state: 'applied', canUndo: false });
+  });
+
+  it('cannot be taken back when the author typed before the answer came', async () => {
+    replaceText.mockImplementationOnce(async () => {
+      text = 'Bay and more';
+      return { status: 'replaced', text: 'Bay' };
+    });
+    await press('apply');
+    expect(card).toMatchObject({ state: 'applied', canUndo: false });
+    await change(() => undefined);
+    expect(card?.canUndo).toBe(false);
+  });
+
+  it.each([
+    ['typing', 'Bay and more'],
+    ['an Undo that writes the earlier text in another way', 'Harbor\n'],
+    ['a save that changed the text', '---\nid: 1\n---\nBay'],
+  ])('cannot be taken back any more after %s', async (_what, newer) => {
+    await press('apply');
+    const early = card;
+    await change(() => (text = newer));
+    expect(card).toMatchObject({
+      state: 'applied',
+      canUndo: false,
+      problem: expect.stringContaining('changed after you applied'),
+    });
+    await act(async () => early?.undo());
+    expect(text).toBe(newer);
+
+    // Redo could still bring the newer text back, and a new text would end that.
+    await change(() => (text = 'Bay'));
+    expect(card?.canUndo).toBe(false);
+    await act(async () => early?.undo());
+    expect(replaceText).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not taken back over text of a field that the card did not see', async () => {
+    await press('apply');
+    settle.mockImplementation(async () => {
+      text = 'Bay with a tip';
+      return { status: 'settled' };
+    });
+    await press('undo');
+    expect(text).toBe('Bay with a tip');
+    expect(replaceText).toHaveBeenCalledTimes(1);
+    expect(card).toMatchObject({
+      canUndo: false,
+      problem: expect.stringContaining('changed after you applied'),
+    });
+  });
+
+  it('is taken back only in its own slide and course', async () => {
+    await press('apply');
+    // The other slide has the same title and now the same text.
+    await change(() => store.dispatch(navigateSlide(1)));
+    expect(card?.canUndo).toBe(false);
+    await press('undo');
+    expect(replaceText).toHaveBeenCalledTimes(1);
+
+    await change(() => store.dispatch(navigateSlide(0)));
+    expect(card).toMatchObject({ canUndo: true, problem: undefined });
+    const early = card;
+    await change(open);
+    expect(card).toBeNull();
+    await act(async () => early?.undo());
+    expect(replaceText).toHaveBeenCalledTimes(1);
+  });
+
+  it('says why it cannot be taken back now, and can be a moment later', async () => {
+    await press('apply');
+    const reason = 'The project is closed.';
+    settle.mockImplementationOnce(async () => ({ status: 'refused', reason }));
+    await press('undo');
+    expect(card).toMatchObject({ canUndo: true, problem: reason });
+    replaceText.mockImplementationOnce(async () => ({
+      status: 'refused',
+      reason,
+    }));
+    await press('undo');
+    expect(card).toMatchObject({ canUndo: true, problem: reason });
+    expect(text).toBe('Bay');
+
+    await press('undo');
+    expect(text).toBe('Harbor');
+    expect(card).toBeNull();
+  });
+
+  it('can be declined, and the assistant learns it', async () => {
+    await press('close');
+    expect(card).toBeNull();
+    expect(text).toBe('Harbor');
+    expect((await read()).lastSuggestion).toBe('declined');
+  });
+
+  it('does nothing for a button of an earlier edit', async () => {
+    const earlier = card;
+    await readAndSuggest('Dune');
+    expect(card).toMatchObject({
+      after: 'Dune',
+      hasReplacedEarlier: true,
+      canApply: false,
+    });
+    await act(async () => jest.advanceTimersByTime(1000));
+    expect(card?.canApply).toBe(true);
+    await act(async () => {
+      earlier?.apply();
+      earlier?.close();
+    });
+    expect(replaceText).not.toHaveBeenCalled();
+    expect(card).toMatchObject({ after: 'Dune', state: 'waiting' });
+  });
+
+  it('can be applied a moment after it took the place of another one', async () => {
+    await readAndSuggest('Dune');
+    await act(async () => jest.advanceTimersByTime(900));
+    await press('apply');
+    expect(replaceText).not.toHaveBeenCalled();
+    await act(async () => jest.advanceTimersByTime(100));
+    await press('apply');
+    expect(text).toBe('Dune');
+  });
+
+  it('waits for nothing once it is closed, replaced or gone', async () => {
+    const waiting = jest.getTimerCount();
+    await readAndSuggest('Dune');
+    expect(jest.getTimerCount()).toBe(waiting + 1);
+    await readAndSuggest('Lake');
+    expect(jest.getTimerCount()).toBe(waiting + 1);
+    await press('close');
+    expect(jest.getTimerCount()).toBe(0);
+
+    await readAndSuggest('Dune');
+    await readAndSuggest('Lake');
+    expect(jest.getTimerCount()).toBe(waiting + 1);
+    cleanup();
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('is for the slide that was read, not for a new one in its place', async () => {
+    await change(() => store.dispatch(navigateSlide(1)));
+    const { revision } = await read();
+    await suggest('Dune', revision);
+    const next = await read();
+    const [slide] = course().blocks[0].aus[0].slides.slice(1);
+    // Nothing looks at the slide between these two.
+    await change(() => {
+      store.dispatch(deleteSlide({ lessonIndex: 0, slideIndex: 1 }));
+      store.dispatch(
+        addASlide({ slide: slide as never, blockIndex: 0, auIndex: 0 }),
+      );
+    });
+    expect(store.getState().courseBuilder.currentSlideIndex).toBe(1);
+    expect(card?.state).toBe('stale');
+    await press('apply');
+    expect(replaceText).not.toHaveBeenCalled();
+    expect((await suggest('Dune', next.revision)).error).toBe(
+      slideChangedMessage,
+    );
+  });
+
+  it('is saved once the course was saved, also when another edit follows', async () => {
+    await press('apply');
+    await change(() => undefined);
+    // A save that fails leaves the course as unsaved as it was.
+    expect(card?.isUnsaved).toBe(true);
+    await change(() => {
+      store.dispatch(updateDirtyDisplay({ counter: 0 }));
+      store.dispatch(updateDirtyDisplay({ reason: 'edit' }));
+    });
+    expect(card).toMatchObject({ state: 'applied', isUnsaved: false });
+  });
+
+  it('shows the text as the editor writes it, and applies that', async () => {
+    checkText.mockReturnValueOnce({ status: 'ready', text: '**Bay**' });
+    await readAndSuggest('__Bay__');
+    expect(card?.after).toBe('**Bay**');
+    await act(async () => jest.advanceTimersByTime(1000));
+    await press('apply');
+    expect(replaceText).toHaveBeenCalledWith('**Bay**', false);
+  });
+
+  it('shows the text again when the editor would now write it differently', async () => {
+    const earlier = card?.id;
+    checkText.mockReturnValueOnce({ status: 'ready', text: '**Bay**' });
+    await press('apply');
+    expect(replaceText).not.toHaveBeenCalled();
+    expect(card).toMatchObject({
+      after: '**Bay**',
+      canApply: false,
+      problem: expect.stringContaining('another way'),
+    });
+    expect(card?.id).not.toBe(earlier);
+  });
+
+  it('stays and says so when Apply changes nothing', async () => {
+    replaceText.mockImplementationOnce(async () => ({
+      status: 'replaced',
+      text,
+    }));
+    await press('apply');
+    expect(card).toMatchObject({
+      state: 'waiting',
+      problem: expect.stringContaining('Nothing changed'),
+    });
+    expect((await read()).lastSuggestion).toBe('waiting');
+  });
+
+  it('gives the stored text back, and says so when it cannot', async () => {
+    await press('apply');
+    replaceText.mockImplementationOnce(async () => {
+      text = 'Harbor, in another spelling';
+      return { status: 'replaced', text };
+    });
+    await press('undo');
+    expect(replaceText).toHaveBeenLastCalledWith('Harbor', true);
+    expect(card).toMatchObject({
+      state: 'applied',
+      canUndo: false,
+      problem: expect.stringContaining('another way'),
+    });
+    expect((await read()).lastSuggestion).toBe('applied');
   });
 });

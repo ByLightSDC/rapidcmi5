@@ -6,7 +6,7 @@ import {
   useMemo,
   useState,
 } from 'react';
-import type { AiPanelMode } from '@rapid-cmi5/react-editor';
+import type { AiPanelMode, SuggestedEdit } from '@rapid-cmi5/react-editor';
 import { detectIsElectron } from '../utils/appType';
 
 interface AppUiContextType {
@@ -14,12 +14,15 @@ interface AppUiContextType {
   aiOpen: boolean;
   terminalOpen: boolean;
   aiThinking: boolean;
+  /** Waits here while the panel is hidden. */
+  suggestedEdit: SuggestedEdit | null;
   openAiPanel: (mode?: AiPanelMode) => void;
   closeAiPanel: () => void;
   toggleAiPanel: () => void;
   toggleTerminalPanel: () => void;
   setTerminalOpen: (open: boolean) => void;
   setAiThinking: (thinking: boolean) => void;
+  setSuggestedEdit: (edit: SuggestedEdit | null) => void;
 }
 
 const noop = () => {
@@ -31,12 +34,14 @@ export const AppUiContext = createContext<AppUiContextType>({
   aiOpen: false,
   terminalOpen: false,
   aiThinking: false,
+  suggestedEdit: null,
   openAiPanel: noop,
   closeAiPanel: noop,
   toggleAiPanel: noop,
   toggleTerminalPanel: noop,
   setTerminalOpen: noop,
   setAiThinking: noop,
+  setSuggestedEdit: noop,
 });
 
 export function useAppUi() {
@@ -52,6 +57,9 @@ export function AppUiProvider({ children }: AppUiProviderProps) {
   const [aiOpen, setAiOpen] = useState(false);
   const [terminalOpenState, setTerminalOpenState] = useState(false);
   const [aiThinking, setAiThinking] = useState(false);
+  const [suggestedEdit, setSuggestedEdit] = useState<SuggestedEdit | null>(
+    null,
+  );
 
   const openAiPanel = useCallback((_mode?: AiPanelMode) => {
     setTerminalOpenState(false);
@@ -97,18 +105,21 @@ export function AppUiProvider({ children }: AppUiProviderProps) {
       aiOpen,
       terminalOpen: terminalOpenState,
       aiThinking,
+      suggestedEdit,
       openAiPanel,
       closeAiPanel,
       toggleAiPanel,
       toggleTerminalPanel,
       setTerminalOpen,
       setAiThinking,
+      setSuggestedEdit,
     }),
     [
       isElectron,
       aiOpen,
       terminalOpenState,
       aiThinking,
+      suggestedEdit,
       openAiPanel,
       closeAiPanel,
       toggleAiPanel,

@@ -39,7 +39,6 @@ import {
 import { unfinishedSaveMessage } from '../../../state/session/constants';
 import {
   courseConflictsMessage,
-  courseCreatedNotOpenedMessage,
   courseLoadingMessage,
   courseKeptOpenMessage,
   courseUncheckedMessage,
@@ -69,7 +68,6 @@ import {
   RC5ContextProvider,
 } from '../../../state/course/RC5Context';
 import { useCourseData } from '../../../state/course/useCourseData';
-import { ElectronEventsBridge } from '../../../app/ElectronEventBridge';
 import { LessonDrawer } from '../drawers/LessonDrawer';
 import RC5VisualEditor from './RC5VisualEditor';
 
@@ -320,7 +318,6 @@ const renderEditor = (drawer?: JSX.Element) => {
             <RC5ContextProvider>
               {drawer}
               <Editor />
-              <ElectronEventsBridge />
               <Probe />
             </RC5ContextProvider>
           </GitContextProvider>
@@ -464,7 +461,6 @@ describe('discarding text of a course that cannot be shown', () => {
   );
 
   describe('while the editor stays open', () => {
-    const originalEvents = window.electronEvents;
     const failure = (work: () => Promise<unknown>) =>
       act(() =>
         work().then(
@@ -474,22 +470,8 @@ describe('discarding text of a course that cannot be shown', () => {
       );
     const chooseAgain = () =>
       failure(async () => git.handleLoadCourse('first'));
-    let saveAsAssistant: () => Promise<unknown>;
 
     beforeEach(async () => {
-      const handlers = new Map<string, (data: unknown) => unknown>();
-      let answer: { ok?: boolean; error?: string } = {};
-      window.electronEvents = {
-        on: (channel: string, handler: (data: unknown) => unknown) => {
-          handlers.set(channel, handler);
-          return () => undefined;
-        },
-        send: (_channel: string, sent: typeof answer) => (answer = sent),
-      } as never;
-      saveAsAssistant = async () => {
-        await handlers.get('course:saveCourse')?.({ requestId: 'id' });
-        if (!answer.ok) throw new AuthorError(answer.error);
-      };
       cleanup();
       newStore();
       renderEditor();
@@ -498,9 +480,6 @@ describe('discarding text of a course that cannot be shown', () => {
       await waitForResult(expectFirstCourse);
       type('typed text');
       await waitForUnsavedMark();
-    });
-    afterEach(() => {
-      window.electronEvents = originalEvents;
     });
 
     const seen: [string, () => Promise<unknown>][] = [
@@ -538,7 +517,6 @@ describe('discarding text of a course that cannot be shown', () => {
 
           for (const save of [
             () => lessons.saveCourseFile(),
-            saveAsAssistant,
             async () => git.handleRenameCourse('Renamed'),
           ]) {
             const refusal = await failure(save);
@@ -946,8 +924,7 @@ describe('setting up a project of which a course is selected', () => {
   });
 });
 
-describe('text typed before the assistant saves', () => {
-  const originalEvents = window.electronEvents;
+describe('text typed before a save that leaves it out', () => {
   const repository = () => ({
     fs: fs.fs as never,
     dir: folder,
@@ -956,22 +933,10 @@ describe('text typed before the assistant saves', () => {
   const author = { name: 'Author', email: 'author@example.com' };
   const notes = `${folder}/notes.md`;
   let commit: string;
-  let answers: { ok?: boolean }[];
-  let saveAsAssistant: () => Promise<void>;
+  // The save form stores the slide before it opens, but not what is typed later.
+  const saveCourse = () => run(() => lessons.saveCourseFile());
 
   beforeEach(async () => {
-    const handlers = new Map<string, (data: unknown) => unknown>();
-    answers = [];
-    window.electronEvents = {
-      on: (channel: string, handler: (data: unknown) => unknown) => {
-        handlers.set(channel, handler);
-        return () => undefined;
-      },
-      send: (_channel: string, answer: { ok?: boolean }) =>
-        answers.push(answer),
-    } as never;
-    saveAsAssistant = () =>
-      run(() => handlers.get('course:saveCourse')?.({ requestId: 'id' }));
     await createFirstCourse();
     volume.writeFileSync(notes, 'committed');
     for (const [filepath, , inFolder] of await statusMatrix(repository())) {
@@ -985,9 +950,6 @@ describe('text typed before the assistant saves', () => {
     await waitForResult(expectFirstCourse);
     await run(() => git.handleLoadCourse('first'));
     await waitForResult(expectFirstCourse);
-  });
-  afterEach(() => {
-    window.electronEvents = originalEvents;
   });
 
   it.each<[string, () => Promise<unknown>]>([
@@ -1007,8 +969,7 @@ describe('text typed before the assistant saves', () => {
     type('typed text');
     await waitForUnsavedMark();
 
-    await saveAsAssistant();
-    expect(answers).toEqual([expect.objectContaining({ ok: true })]);
+    await saveCourse();
     expect(savedText()).toBe(fileBefore);
     // The menu stores the slide before it shows another view.
     openSaveDialog();
@@ -1036,17 +997,17 @@ describe('text typed before the assistant saves', () => {
     expect(isUnsaved()).toBe(false);
   });
 
-  it('keeps the mark over every further save by the assistant', async () => {
+  it('keeps the mark over every further such save', async () => {
     type('typed text');
     await waitForUnsavedMark();
 
-    await saveAsAssistant();
-    await saveAsAssistant();
+    await saveCourse();
+    await saveCourse();
     expect(isUnsaved()).toBe(true);
 
     await typeAndSave('typed text');
     expect(isUnsaved()).toBe(false);
-    await saveAsAssistant();
+    await saveCourse();
     expect(isUnsaved()).toBe(false);
   });
 
@@ -1058,7 +1019,7 @@ describe('text typed before the assistant saves', () => {
     });
 
     it('sets no mark', async () => {
-      await saveAsAssistant();
+      await saveCourse();
 
       expect(isUnsaved()).toBe(false);
       await waitForFiles();
@@ -1070,7 +1031,7 @@ describe('text typed before the assistant saves', () => {
         store.dispatch(updateDirtyDisplay({ reason: 'change lesson name' }));
       });
 
-      await saveAsAssistant();
+      await saveCourse();
 
       expect(isUnsaved()).toBe(false);
     });
@@ -1078,12 +1039,30 @@ describe('text typed before the assistant saves', () => {
 });
 
 describe('while the open course is read', () => {
-  const originalEvents = window.electronEvents;
   const slide = () => screen.getByLabelText<HTMLTextAreaElement>('slide');
   const isLocked = () => slide().closest('[inert]') !== null;
   const message = () => screen.queryByRole('status')?.textContent ?? '';
-  let ask: (channel: string, data?: object) => Promise<unknown>;
-  let answers: Map<string, { ok?: boolean; error?: string }>;
+  const refused = { status: 'refused', reason: courseLoadingMessage };
+  const replaced = { status: 'replaced', text: 'answer' };
+
+  /** Puts in a text that the author did not type, as an accepted edit does. */
+  const replaceText = async () => {
+    const { checkRef } = mockWriteCheck.params ?? {};
+    if (!checkRef) throw new Error('The editor has no write check.');
+    checkRef.current = {
+      getUnwritablePart: () => undefined,
+      openSlide: () => undefined,
+      replaceText: async (text: string) => {
+        type(text);
+        return { status: 'replaced', text };
+      },
+    };
+    let result: unknown;
+    await run(async () => {
+      result = await lessons.replaceSlideText('answer');
+    });
+    return result;
+  };
 
   /** Starts work that a read holds, and waits until the message has come. */
   const start = async (work: () => Promise<unknown>) => {
@@ -1109,19 +1088,6 @@ describe('while the open course is read', () => {
   const load = async () => git.handleLoadCourse('first');
 
   beforeEach(async () => {
-    const handlers = new Map<string, (data: unknown) => unknown>();
-    answers = new Map();
-    window.electronEvents = {
-      on: (channel: string, handler: (data: unknown) => unknown) => {
-        handlers.set(channel, handler);
-        return () => undefined;
-      },
-      send: (channel: string, answer: object) => answers.set(channel, answer),
-    } as never;
-    ask = async (channel, data) => {
-      await run(() => handlers.get(channel)?.({ requestId: 'id', ...data }));
-      return answers.get(`${channel}:done`);
-    };
     await createFirstCourse();
     cleanup();
     newStore();
@@ -1130,9 +1096,6 @@ describe('while the open course is read', () => {
     await run(load);
     await settle();
     act(() => slide().focus());
-  });
-  afterEach(() => {
-    window.electronEvents = originalEvents;
   });
 
   it.each<[string, string, () => Promise<unknown>]>([
@@ -1390,9 +1353,7 @@ describe('while the open course is read', () => {
 
     expect(savedText()).toBe('text of the file');
     expect(isLocked()).toBe(true);
-    expect(
-      await ask('slide:updateCurrent', { markdown: 'answer' }),
-    ).toMatchObject({ ok: false, error: courseLoadingMessage });
+    expect(await replaceText()).toEqual(refused);
 
     act(() => release());
     expect(await end()).toBeNull();
@@ -1420,16 +1381,12 @@ describe('while the open course is read', () => {
     ).toBe('text and picture');
   });
 
-  it('refuses an update by the assistant, a rename and a new lesson', async () => {
+  it('refuses a new text, a rename and a new lesson', async () => {
     const text = slide().value;
     holdRead(1);
     const end = await start(load);
 
-    expect(await ask('slide:updateCurrent', { markdown: 'answer' })).toEqual({
-      requestId: 'id',
-      ok: false,
-      error: courseLoadingMessage,
-    });
+    expect(await replaceText()).toEqual(refused);
     for (const change of [
       () => git.handleRenameCourse('Renamed'),
       () =>
@@ -1449,102 +1406,10 @@ describe('while the open course is read', () => {
 
     act(() => release());
     await end();
-    expect(
-      await ask('slide:updateCurrent', { markdown: 'answer' }),
-    ).toMatchObject({ ok: true });
+    expect(await replaceText()).toEqual(replaced);
     expect(slide().value).toBe('answer');
   });
   const courseBlock = () => store.getState().courseBuilder.courseData.blocks[0];
-
-  describe('and the assistant creates a course', () => {
-    const create = () =>
-      ask('course:createCourse', {
-        repoName: repo.repoName,
-        course: {
-          ...structuredClone(store.getState().courseBuilder.courseData),
-          courseTitle: 'Second',
-        },
-      });
-
-    it('refuses it over unsaved text before it writes a file', async () => {
-      type('typed text');
-
-      expect(await create()).toEqual({
-        requestId: 'id',
-        ok: false,
-        error: unsavedTextMessage,
-      });
-      expect(volume.existsSync(`${folder}/second`)).toBe(false);
-      expect(slide().value).toBe('typed text');
-    });
-
-    it('refuses it after a save that left out an edit', async () => {
-      const { checkRef, onEditRefused } = mockWriteCheck.params ?? {};
-      if (!checkRef) throw new Error('The editor has no write check.');
-      checkRef.current = {
-        getUnwritablePart: () => 'edit',
-        openSlide: () => undefined,
-      };
-      act(() => onEditRefused?.());
-      await waitForUnsavedMark();
-      expect(await ask('course:saveCourse')).toMatchObject({ ok: true });
-
-      expect(await create()).toEqual({
-        requestId: 'id',
-        ok: false,
-        error: unsavedTextMessage,
-      });
-      expect(volume.existsSync(`${folder}/second`)).toBe(false);
-      expect(isUnsaved()).toBe(true);
-    });
-
-    it('locks the slide until the new course is open', async () => {
-      holdRead(1, 'second');
-      const end = await start(create);
-      expect(isLocked()).toBe(true);
-      expect(answers.has('course:createCourse:done')).toBe(false);
-
-      act(() => release());
-      await end();
-      expect(answers.get('course:createCourse:done')).toMatchObject({
-        ok: true,
-      });
-      expect(isLocked()).toBe(false);
-      expect(
-        store.getState().repoManager.fileState.selectedCourse?.basePath,
-      ).toBe('second');
-    });
-
-    it('refuses it while another course is read', async () => {
-      holdRead(1);
-      const end = await start(load);
-
-      expect(await create()).toMatchObject({
-        ok: false,
-        error: courseLoadingMessage,
-      });
-      expect(volume.existsSync(`${folder}/second`)).toBe(false);
-      act(() => release());
-      await end();
-    });
-
-    it('says that the new course is there but could not be opened', async () => {
-      const read = fs.getFolderStructure;
-      jest
-        .spyOn(fs, 'getFolderStructure')
-        .mockImplementation((...args) =>
-          args[1] === 'second'
-            ? Promise.reject(new Error('The disk failed.'))
-            : read(...args),
-        );
-
-      expect(await create()).toMatchObject({
-        ok: false,
-        error: courseCreatedNotOpenedMessage,
-      });
-      expect(volume.existsSync(`${folder}/second`)).toBe(true);
-    });
-  });
 
   describe('and the author creates a course', () => {
     const request = {
@@ -1577,6 +1442,32 @@ describe('while the open course is read', () => {
       });
     };
 
+    it('refuses it over unsaved text before it writes a file', async () => {
+      type('typed text');
+
+      const end = await start(create);
+      expect(await end()).toEqual(new AuthorError(unsavedTextMessage));
+      expect(volume.existsSync(`${folder}/second`)).toBe(false);
+      expect(slide().value).toBe('typed text');
+    });
+
+    it('refuses it after a save that left out an edit', async () => {
+      const { checkRef, onEditRefused } = mockWriteCheck.params ?? {};
+      if (!checkRef) throw new Error('The editor has no write check.');
+      checkRef.current = {
+        getUnwritablePart: () => 'edit',
+        openSlide: () => undefined,
+      };
+      act(() => onEditRefused?.());
+      await waitForUnsavedMark();
+      await run(() => lessons.saveCourseFile());
+
+      const end = await start(create);
+      expect(await end()).toEqual(new AuthorError(unsavedTextMessage));
+      expect(volume.existsSync(`${folder}/second`)).toBe(false);
+      expect(isUnsaved()).toBe(true);
+    });
+
     it('locks the slide while an imported one is read, and then opens it', async () => {
       holdRead(1, 'second');
       const end = await start(importCourse);
@@ -1597,9 +1488,7 @@ describe('while the open course is read', () => {
       'keeps text that came while the form was open for %s',
       async (_what, make) => {
         openSaveDialog();
-        expect(
-          await ask('slide:updateCurrent', { markdown: 'answer' }),
-        ).toMatchObject({ ok: true });
+        expect(await replaceText()).toEqual(replaced);
 
         const end = await start(make);
         expect(await end()).toEqual(new AuthorError(unsavedTextMessage));
@@ -1615,9 +1504,7 @@ describe('while the open course is read', () => {
       expect(reads).toBe(1);
       expect(isLocked()).toBe(true);
       expect(message()).toBe('The course is loading.');
-      expect(
-        await ask('slide:updateCurrent', { markdown: 'answer' }),
-      ).toMatchObject({ ok: false, error: courseLoadingMessage });
+      expect(await replaceText()).toEqual(refused);
 
       act(() => release());
       expect(await end()).toBeNull();

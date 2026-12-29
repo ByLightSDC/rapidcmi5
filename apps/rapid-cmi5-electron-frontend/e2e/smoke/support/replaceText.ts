@@ -6,9 +6,14 @@ type Result = { status: string; text?: string; reason?: string };
  * Calls the slide functions that the app offers to its tools. No control of the
  * app uses them, so they are read from the context around the editor.
  */
-const callSlide = (page: Page, name: string, text?: string) =>
+const callSlide = (
+  page: Page,
+  name: string,
+  text?: string,
+  isStored?: boolean,
+) =>
   page.evaluate(
-    ([name, text]) => {
+    ([name, text, isStored]) => {
       const element = document.querySelector('.mdxeditor') ?? {};
       const key = Object.keys(element).find((name) =>
         name.startsWith('__reactFiber$'),
@@ -18,15 +23,18 @@ const callSlide = (page: Page, name: string, text?: string) =>
         fiber = fiber.return;
       }
       if (!fiber) throw new Error('The page shows no slide editor.');
-      return fiber.memoizedProps.value[name](text);
+      return fiber.memoizedProps.value[name](text, isStored);
     },
-    [name, text ?? ''] as const,
+    [name, text ?? '', isStored] as const,
   );
 
 export const settleFields = (page: Page): Promise<Result> =>
   callSlide(page, 'settleSlideFields');
 export const replaceText = (page: Page, text: string): Promise<Result> =>
   callSlide(page, 'replaceSlideText', text);
+/** Puts an earlier text of the slide in again, as Take back on the card does. */
+export const takeBack = (page: Page, text: string): Promise<Result> =>
+  callSlide(page, 'replaceSlideText', text, true);
 /** The text of the open slide, as a save would write it. */
 export const slideText = (page: Page): Promise<string | undefined> =>
   callSlide(page, 'getMarkdownData');

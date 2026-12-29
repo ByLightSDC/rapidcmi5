@@ -153,10 +153,22 @@ async function connect(access: Ready, given = access.env[PASSWORD_VARIABLE]) {
   return client;
 }
 
+const toolNames = [
+  'rc5_get_course',
+  'rc5_get_directive_format',
+  'rc5_list_courses',
+  'rc5_list_projects',
+  'rc5_ping',
+  'rc5_read_current_slide',
+  'rc5_update_current_slide',
+];
+
 test('gives the assistant of the app its tools', async () => {
   const client = await connect(ready);
 
-  expect((await client.listTools()).tools).toHaveLength(9);
+  // No tool creates, saves or changes a file. The author does all of that.
+  const { tools } = await client.listTools();
+  expect(tools.map(({ name }) => name).sort()).toEqual(toolNames);
   const answer = await client.callTool({ name: 'rc5_ping', arguments: {} });
   expect(answer.structuredContent).toMatchObject({ ok: true });
   await client.close();

@@ -56,6 +56,7 @@ import {
   type ReplaceResult,
   setModal,
   type SettleResult,
+  type TextCheck,
   type UnwritablePart,
   validateYamlFrontmatter,
 } from '@rapid-cmi5/ui';
@@ -113,8 +114,10 @@ export interface SlideEditorRef extends RefObject<MDXEditorMethods> {
   takeRefusedEdit?: () => boolean;
   /** Passes the text of every field in a block to the slide. */
   settleFields?: () => Promise<SettleResult>;
+  /** Tells what replaceText would answer, and changes nothing. */
+  checkText?: (text: string) => TextCheck;
   /** Replaces the text of the open slide as one edit of the author. */
-  replaceText?: (text: string) => Promise<ReplaceResult>;
+  replaceText?: (text: string, isStored?: boolean) => Promise<ReplaceResult>;
 }
 
 interface IRC5Context {
@@ -143,7 +146,6 @@ interface IRC5Context {
    * a field that would lose its text, unless the slide stays open for now.
    */
   saveSlide: (staysOpen?: boolean) => boolean;
-  saveMarkdownToCurrentSlide: (markdown: string) => boolean;
   getMarkdownData: () => string | undefined;
   /**
    * Puts what the author typed in the blocks into the open slide, so that
@@ -153,9 +155,15 @@ interface IRC5Context {
   /**
    * Replaces the text of the open slide as one edit, which Undo takes back. The
    * slide changes at once or not at all, and the promise gives its text once
-   * the new blocks have loaded. Settle the fields before.
+   * the new blocks have loaded. Settle the fields before. A stored text is one
+   * that the file of this slide held, and it comes back byte for byte.
    */
-  replaceSlideText: (text: string) => Promise<ReplaceResult>;
+  replaceSlideText: (
+    text: string,
+    isStored?: boolean,
+  ) => Promise<ReplaceResult>;
+  /** Tells what replaceSlideText would answer, and changes nothing. */
+  checkSlideText: (text: string) => TextCheck;
   /** Says which part of the open slide a save leaves out, if there is one. */
   getUnsavedPartMessage: () => string | undefined;
   /** Names the fields that would lose their text with the open slide. */
@@ -229,12 +237,12 @@ export const RC5Context = createContext<IRC5Context>({
   },
   saveCourseFile: async () => [],
   saveSlide: () => true,
-  saveMarkdownToCurrentSlide: (markdown: string) => false,
   getMarkdownData: () => {
     return undefined;
   },
   settleSlideFields: async () => noSlideOpen,
   replaceSlideText: async () => noSlideOpen,
+  checkSlideText: () => noSlideOpen,
   getUnsavedPartMessage: () => undefined,
   getUnsavedFieldMessage: () => undefined,
   canLeaveFields: () => false,
@@ -582,14 +590,11 @@ export const RC5ContextProvider = (props: tProviderProps) => {
    */
   const warnInvalidFrontmatter = (
     validationResult: ReturnType<typeof validateYamlFrontmatter>,
-    canDiscardCourse: boolean,
   ) => {
     const location = validationResult.lineNumber
       ? ` at line ${validationResult.lineNumber}`
       : '';
-    const reason = canDiscardCourse
-      ? `The action was stopped because the slide has invalid YAML frontmatter${location}. Correct the YAML, or discard all unsaved course changes.`
-      : `Cannot save slide: Invalid YAML frontmatter${location}`;
+    const reason = `The action was stopped because the slide has invalid YAML frontmatter${location}. Correct the YAML, or discard all unsaved course changes.`;
     const errorMsg = `${reason}\n\n${validationResult.details}`;
 
     console.error('YAML validation error:', validationResult);
@@ -602,7 +607,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
         meta: {
           title: 'Invalid YAML Frontmatter',
           message: errorMsg,
-          canDiscardCourse,
+          canDiscardCourse: true,
         },
       }),
     );
@@ -665,7 +670,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     // The text of a lost project is never written, only downloaded, so there it
     // is kept as it was typed and does not stop the author.
     if (!validationResult.isValid && storageEnd !== 'lost') {
-      warnInvalidFrontmatter(validationResult, true);
+      warnInvalidFrontmatter(validationResult);
       return false;
     }
 
@@ -739,35 +744,6 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     if (storeOpenSlide()) setEditorRevision((value) => value + 1);
   };
 
-  const saveMarkdownToCurrentSlide = (markdown: string) => {
-    assertCourseCanBeEdited();
-    if (isCourseLoading(store.getState())) {
-      throw new AuthorError(courseLoadingMessage);
-    }
-    const validationResult = validateYamlFrontmatter(markdown);
-
-    if (!validationResult.isValid) {
-      warnInvalidFrontmatter(validationResult, false);
-      return false;
-    }
-
-    // A text that the slide already has is nothing to save.
-    if (markdown === openSlide(store.getState())?.content) return true;
-
-    markTextChanged();
-    dispatch(
-      saveSlideContent({
-        position: currentSlideIndex,
-        content: markdown,
-        skipShouldDirty: true,
-      }),
-    );
-    dispatch(updateDisplayText(markdown));
-    // The text editor reports only what the author types, not a text it is given.
-    dispatch(updateDirtyDisplay({ reason: 'slide updated by the assistant' }));
-    return true;
-  };
-
   /** The editor, while it holds the text of the open slide. */
   const getSlideEditor = () => {
     const slideEditor = editorRef.current;
@@ -783,20 +759,37 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     return (await slideEditor.settleFields?.()) ?? noSlideOpen;
   };
 
-  const replaceSlideText = async (text: string): Promise<ReplaceResult> => {
+  /** The editor of the open slide, while its text may change. */
+  const getWritableEditor = () => {
     const { slideEditor, refusal } = getSlideEditor();
-    if (refusal) return refusal;
-    if (storageEnd) return projectNotWritable;
+    if (refusal) return { refusal };
+    if (storageEnd) return { refusal: projectNotWritable };
     try {
       assertCourseCanBeEdited();
     } catch (error) {
       if (!(error instanceof AuthorError)) throw error;
-      return { status: 'refused', reason: error.message };
+      const refusal = { status: 'refused', reason: error.message } as const;
+      return { refusal };
     }
     if (isCourseLoading(store.getState())) {
-      return { status: 'refused', reason: courseLoadingMessage };
+      const reason = courseLoadingMessage;
+      return { refusal: { status: 'refused', reason } as const };
     }
-    return (await slideEditor.replaceText?.(text)) ?? noSlideOpen;
+    return { slideEditor };
+  };
+
+  const replaceSlideText = async (
+    text: string,
+    isStored?: boolean,
+  ): Promise<ReplaceResult> => {
+    const { slideEditor, refusal } = getWritableEditor();
+    if (refusal) return refusal;
+    return (await slideEditor.replaceText?.(text, isStored)) ?? noSlideOpen;
+  };
+
+  const checkSlideText = (text: string): TextCheck => {
+    const { slideEditor, refusal } = getWritableEditor();
+    return refusal ?? slideEditor.checkText?.(text) ?? noSlideOpen;
   };
 
   /**
@@ -953,10 +946,10 @@ export const RC5ContextProvider = (props: tProviderProps) => {
         removeEditor: onRemoveEditor,
         saveCourseFile: onSaveCourseFile,
         saveSlide: onSaveSlide,
-        saveMarkdownToCurrentSlide,
         getMarkdownData,
         settleSlideFields,
         replaceSlideText,
+        checkSlideText,
         getUnsavedPartMessage,
         getUnsavedFieldMessage,
         canLeaveFields,

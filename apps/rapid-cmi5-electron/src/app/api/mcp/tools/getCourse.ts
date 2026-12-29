@@ -16,7 +16,7 @@ export function registerGetCourse(server: McpServer, ctx: McpContext): void {
     {
       title: 'Get course',
       description:
-        "Read a course's full structure: title, description, and the block → lesson → slide tree. Slide markdown bodies are NOT returned. Use this to understand a course's composition or locate a lesson/slide by name. To read a slide's content, use the host's Read tool on \"<projectDir>/<slide.filepath>\". To edit the slide currently open in the editor, use rc5_read_current_slide / rc5_update_current_slide.",
+        "Read a course's full structure: title, description, and the block → lesson → slide tree. Slide markdown bodies are NOT returned. Use this to understand a course's composition or locate a lesson/slide by name. To read a slide's content, use the host's Read tool on \"<projectDir>/<slide.filepath>\". To suggest an edit of the slide currently open in the editor, use rc5_read_current_slide and then rc5_update_current_slide.",
       inputSchema: {
         coursePath: z
           .string()

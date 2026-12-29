@@ -33,10 +33,11 @@ import {
   createTextReplacement,
   ReplaceResult,
   SettleResult,
+  TextCheck,
 } from './textReplacement';
 import { editError$, openedSlides$, slideTitle$ } from './vars';
 
-export type { ReplaceResult, SettleResult } from './textReplacement';
+export type { ReplaceResult, SettleResult, TextCheck } from './textReplacement';
 
 /** The part of the open slide that the editor cannot write as Markdown. */
 export type UnwritablePart = 'slide' | 'edit' | null;
@@ -58,12 +59,24 @@ export interface WriteCheck {
    * The slide changes before this returns, and the promise gives its text once
    * the new blocks have loaded. The given function reads the slide as a save
    * would write it. The other gives its stored text, unless it was edited.
+   * A stored text is one that the file of the slide held, and it stays as it is
+   * written.
    */
   replaceText: (
     text: string,
     readSlide: () => string,
     readUnedited: (shown: string) => string | undefined,
+    isStored?: boolean,
   ) => Promise<ReplaceResult>;
+  /**
+   * Tells what replaceText would answer, and changes nothing. The given
+   * function tells what a save would write for a text of the editor.
+   */
+  checkText: (
+    text: string,
+    readSlide: () => string,
+    toSaved?: (text: string) => string,
+  ) => TextCheck;
   /**
    * Returns the slide as its file held it, while the editor shows a state that
    * Undo or a new text brought back.
@@ -229,6 +242,7 @@ export const writeCheckPlugin = realmPlugin<{
         },
         settleFields: replacement.settleFields,
         replaceText: replacement.replaceText,
+        checkText: replacement.checkText,
         getStoredText: replacement.getStoredText,
         keepText: (text, error) => {
           keepText(text, reasonOf(error));

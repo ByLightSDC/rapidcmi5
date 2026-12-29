@@ -274,17 +274,21 @@ function SlideEditor() {
     };
   }, [noteAuthorAction]);
 
+  /** Returns the text of the file when only its line ends are different. */
+  const findStoredText = useCallback((text: string) => {
+    const storedText = storedTextRef.current;
+    return typeof storedText === 'string' &&
+      withLineFeeds(storedText) === withLineFeeds(text)
+      ? storedText
+      : undefined;
+  }, []);
+
   /** Returns what a save after an edit writes for the text of the editor. */
   const getEditedText = useCallback(
     (baseMarkdown: string) => {
-      const storedText = storedTextRef.current;
-      const isStored =
-        typeof storedText === 'string' &&
-        withLineFeeds(storedText) === withLineFeeds(baseMarkdown);
       // The source view changes the line ends of a text without an edit.
       const restoredText =
-        writeCheckRef.current?.getStoredText() ??
-        (isStored ? storedText : undefined);
+        writeCheckRef.current?.getStoredText() ?? findStoredText(baseMarkdown);
       // The text of a slide that cannot be edited stays as it is.
       if (writeCheckRef.current?.getUnwritablePart() === 'slide') {
         return restoredText ?? baseMarkdown;
@@ -311,7 +315,7 @@ function SlideEditor() {
       );
       return injectAnimationsIntoFrontmatter(baseMarkdown, animsToPersist);
     },
-    [currentSlideIndex],
+    [currentSlideIndex, findStoredText],
   );
 
   const getMarkdownCb = useCallback(() => ref.current?.getMarkdown() || '', []);
@@ -801,7 +805,21 @@ function SlideEditor() {
         },
         settleFields: async () =>
           (await writeCheckRef.current?.settleFields()) ?? notReady,
-        replaceText: async (text) => {
+        checkText: (text) => {
+          const check = writeCheckRef.current;
+          if (!check || !ref.current) return notReady;
+          return check.checkText(
+            text,
+            () => slideEditor.current?.getMarkdown() ?? '',
+            (written) =>
+              findStoredText(written) ??
+              injectAnimationsIntoFrontmatter(
+                written,
+                parseAnimationsFromFrontmatter(written),
+              ),
+          );
+        },
+        replaceText: async (text, isStored) => {
           const check = writeCheckRef.current;
           if (!check || !ref.current) return notReady;
           return check.replaceText(
@@ -812,6 +830,7 @@ function SlideEditor() {
               withLineFeeds(shown) === withLineFeeds(shownTextRef.current ?? '')
                 ? storedTextRef.current
                 : undefined,
+            isStored,
           );
         },
       };
@@ -824,6 +843,7 @@ function SlideEditor() {
     addEditor,
     cancelPendingEdit,
     currentSlideIndex,
+    findStoredText,
     getEditedText,
     markPendingEdit,
     removeEditor,

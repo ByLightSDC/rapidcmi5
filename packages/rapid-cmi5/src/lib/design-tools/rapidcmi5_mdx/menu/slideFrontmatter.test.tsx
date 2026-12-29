@@ -506,13 +506,6 @@ describe('a slide with invalid frontmatter', () => {
       courseSource: { basePath: 'beta' },
     });
   });
-
-  it('does not offer to discard the course for rejected source text', async () => {
-    await run(() => lessons.saveMarkdownToCurrentSlide(invalid));
-
-    expect(modal().meta?.title).toBe('Invalid YAML Frontmatter');
-    expect(screen.queryByRole('button', { name: /discard/i })).toBeNull();
-  });
 });
 
 describe('a slide whose file already has invalid frontmatter', () => {

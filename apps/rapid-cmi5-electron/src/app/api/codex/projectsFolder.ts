@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { setTimeout as pause } from 'timers/promises';
@@ -6,16 +7,25 @@ import { codeOf } from '../fileSystem/onDisk';
 /** How long Codex waits for the folder and the notes together. */
 const WAIT_MS = 15_000;
 
+/**
+ * The SHA-256 of each text that an earlier version of the app wrote. Whoever
+ * changes the notes has to add the text before the change.
+ */
+const EARLIER_NOTES = [
+  '6d0356cc9ed30c5c1466fccdb10e90cfb71f4396531a168dd1f55ce00d95194b',
+];
+
 async function writeNotes(folder: string, notes: string): Promise<void> {
+  const file = path.join(folder, 'AGENTS.md');
   try {
-    // Notes that are there stay, because the author may have written them. The
-    // app has only ever written one text. Whoever changes it has to replace the
-    // earlier text where it stands unchanged.
-    await fs.promises.writeFile(path.join(folder, 'AGENTS.md'), notes, {
-      flag: 'wx',
-    });
+    await fs.promises.writeFile(file, notes, { flag: 'wx' });
   } catch (error) {
     if (codeOf(error) !== 'EEXIST') throw error;
+    // Notes that the author wrote or changed stay as they are.
+    const found = createHash('sha256')
+      .update(await fs.promises.readFile(file))
+      .digest('hex');
+    if (EARLIER_NOTES.includes(found)) await fs.promises.writeFile(file, notes);
   }
 }
 

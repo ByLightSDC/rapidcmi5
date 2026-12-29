@@ -7,6 +7,7 @@ import {
   replaceTogether,
   settleFields,
   slideText,
+  takeBack,
 } from './support/replaceText';
 import {
   breakTableWriter,
@@ -222,7 +223,19 @@ for (const [name, block] of Object.entries(fields)) {
     expect(await slideText(page)).toBe(text);
     // No field that went away keeps the slide from its next change.
     expect(await settleFields(page)).toEqual({ status: 'settled' });
-    await replace(page, newText);
+    const replaced = await replace(page, newText);
+
+    // Take back loads the slide again, so its blocks load once more.
+    expect((await takeBack(page, text)).status).toBe('replaced');
+    await expect(richText(page)).not.toContainText('New intro');
+    await page.waitForTimeout(300);
+    expect(await slideText(page)).toBe(text);
+    await page.keyboard.press('Control+z');
+    await expect(richText(page)).toContainText('New intro');
+    expect(await slideText(page)).toBe(replaced);
+    await page.keyboard.press('Control+y');
+    await expect(richText(page)).not.toContainText('New intro');
+    expect(await slideText(page)).toBe(text);
   });
 
   test(`Undo takes back typing in ${name} before the new text`, async ({
@@ -734,8 +747,10 @@ for (const [name, block] of Object.entries({
   });
 }
 
-for (const delay of [30, 60, 250]) {
-  test(`a change ${delay} ms after Undo is saved with the slide`, async ({
+for (const [way, delay] of ['Undo', 'Take back'].flatMap((way) =>
+  [30, 60, 250].map((delay) => [way, delay] as const),
+)) {
+  test(`a change ${delay} ms after ${way} is saved with the slide`, async ({
     page,
   }) => {
     const text = 'Intro __Port__\r\n\r\nOutro\r\n';
@@ -759,7 +774,8 @@ for (const delay of [30, 60, 250]) {
       });
       observer.observe(element, { childList: true, subtree: true });
     }, delay);
-    await page.keyboard.press('Control+z');
+    if (way === 'Undo') await page.keyboard.press('Control+z');
+    else await takeBack(page, text);
 
     await expect(richText(page)).toContainText('Outro uploaded');
     await page.waitForTimeout(300);
@@ -770,6 +786,45 @@ for (const delay of [30, 60, 250]) {
     expect(await readProjectFile(page, slidePath(2))).toBe(changed);
   });
 }
+
+test('Take back after Undo and Redo leaves no step from before it', async ({
+  page,
+}) => {
+  const text = `Intro __Port__\r\n\r\n${fields['a callout']}\r\n`;
+  const newText = text.replace('Intro', 'New intro');
+  await openCourse(page, ['First text', text, 'Last']);
+  await openSlide(page, 2);
+  const replaced = await replace(page, newText);
+  const field = richText(page).getByText(/^Inside/);
+  await field.click();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText(' typed');
+  await page.keyboard.press('Control+z');
+  await expect(field).toHaveText('Inside');
+  await page.keyboard.press('Control+z');
+  await expect(richText(page)).not.toContainText('New intro');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Control+y');
+  await expect(richText(page)).toContainText('New intro');
+  await page.waitForTimeout(300);
+  expect(await slideText(page)).toBe(replaced);
+
+  expect((await takeBack(page, text)).status).toBe('replaced');
+  expect(await slideText(page)).toBe(text);
+  await page.keyboard.press('Control+z');
+  await expect(richText(page)).toContainText('New intro');
+  await page.waitForTimeout(300);
+  // Redo gives the slide that Take back gave, and not the typing.
+  for (let press = 0; press < 2; press += 1) {
+    await page.keyboard.press('Control+y');
+    await expect(richText(page)).not.toContainText('New intro');
+    await page.waitForTimeout(300);
+    await expect(field).toHaveText('Inside');
+    expect(await slideText(page)).toBe(text);
+  }
+  await saveAgain(page);
+  expect(await readProjectFile(page, slidePath(2))).toBe(text);
+});
 
 test('Undo returns to the slide before the last of two new texts', async ({
   page,
@@ -963,6 +1018,33 @@ test('Undo in rich text returns the stored bytes after typing in the source view
   await richText(page).click();
   await page.keyboard.press('Control+z');
   await expect(saveButton(page)).toBeEnabled();
+  await saveAgain(page);
+  expect(await readProjectFile(page, slidePath(2))).toBe(text);
+});
+
+test('Take back in the source view keeps the typing before it and the stored bytes behind it', async ({
+  page,
+}) => {
+  const text = 'Intro __Port__\r\n\r\n- one\r\n- two\r\n';
+  await openCourse(page, ['First text', text, 'Last']);
+  await openSlide(page, 2);
+  await openSource(page);
+  await source(page).click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.insertText(' __typed__');
+  await expect.poll(() => slideText(page)).toContain('__typed__');
+  const typed = (await slideText(page)) ?? '';
+  await replace(page, 'New text');
+  expect((await takeBack(page, typed)).status).toBe('replaced');
+  expect(await slideText(page)).toBe(typed);
+  await page.getByRole('button', { name: 'Edit Rich Text' }).click();
+  await expect(richText(page)).toContainText('typed');
+  await page.waitForTimeout(300);
+  expect(await slideText(page)).toBe(typed);
+  await richText(page).click();
+  await page.keyboard.press('Control+z');
+  await expect(richText(page)).not.toContainText('typed');
+  await expect.poll(() => slideText(page)).toBe(text);
   await saveAgain(page);
   expect(await readProjectFile(page, slidePath(2))).toBe(text);
 });

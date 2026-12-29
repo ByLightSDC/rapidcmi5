@@ -36,8 +36,6 @@ export const unsavedFieldBlocksMessage =
   'A field on the slide has a change that is not saved. Correct the field and save, or discard your changes, then try again.';
 export const courseLoadingStatus = 'The course is loading.';
 export const courseLoadingMessage = `${courseLoadingStatus} Try again when this has finished.`;
-export const courseCreatedNotOpenedMessage =
-  'The course was created, but it could not be opened. Choose it in the Visual Designer.';
 export const unsavedInReviewMessage =
   'You have unsaved changes, and nothing can be saved while a pull waits for your decisions. Copy your new text, discard the changes in the Visual Designer or in Project Files, then try again.';
 export const unsavedFileMessage =
@@ -45,7 +43,7 @@ export const unsavedFileMessage =
 export const slideGoneMessage =
   'The slide you were on is no longer in the course.';
 export const slideChangedMessage =
-  'The slide has changed since it was read. Read it again before you update it.';
+  'The slide has changed since it was read. Read it again before you suggest an edit.';
 export const courseRemovedMessage = (name: string, other?: string) =>
   `The files of the course "${name}" are no longer in the project, so the course was closed.` +
   (other === undefined ? '' : ` The course "${other}" is open now.`);

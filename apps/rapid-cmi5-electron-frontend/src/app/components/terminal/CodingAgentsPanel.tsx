@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import { PanelRightCloseIcon, PackageXIcon } from 'lucide-react';
+import type { SuggestedEdit } from '@rapid-cmi5/react-editor';
+import { SuggestedEditCard } from './SuggestedEditCard';
 import {
   SessionStatus,
   TabButton,
@@ -90,6 +92,7 @@ interface CodingAgentsPanelProps {
   onClose: () => void;
   onThinkingChange?: (thinking: boolean) => void;
   assistants?: readonly AgentMode[];
+  suggestedEdit?: SuggestedEdit | null;
 }
 
 export default function CodingAgentsPanel(props: CodingAgentsPanelProps) {
@@ -103,6 +106,7 @@ function CodingAgentsPanelInner({
   onClose,
   onThinkingChange,
   assistants = offeredAssistants,
+  suggestedEdit = null,
 }: CodingAgentsPanelProps) {
   const [mode, setMode] = useState<AgentMode>(() => readStoredMode(assistants));
   const [openedModes, setOpenedModes] = useState<Set<AgentMode>>(() =>
@@ -211,7 +215,9 @@ function CodingAgentsPanelInner({
         </div>
       </div>
 
-      <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
+      <SuggestedEditCard edit={suggestedEdit} />
+
+      <div style={{ flex: 1, minHeight: 120, position: 'relative' }}>
         {openedModes.has('claude') && (
           <div
             style={{

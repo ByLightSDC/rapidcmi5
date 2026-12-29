@@ -69,6 +69,7 @@ function AppWorkspace() {
     isElectron,
     aiOpen,
     terminalOpen,
+    suggestedEdit,
     closeAiPanel,
     setTerminalOpen,
     setAiThinking,
@@ -158,6 +159,7 @@ function AppWorkspace() {
                       open={aiOpen}
                       onClose={closeAiPanel}
                       onThinkingChange={setAiThinking}
+                      suggestedEdit={suggestedEdit}
                     />
                   </Panel>
                 </>

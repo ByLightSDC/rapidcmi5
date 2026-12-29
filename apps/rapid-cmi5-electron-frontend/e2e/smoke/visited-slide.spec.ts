@@ -7,6 +7,7 @@ import {
   readProjectFile,
   saveFiles,
 } from './support/project';
+import { replaceText } from './support/replaceText';
 import {
   openCourse as openSlides,
   openSlide as goToSlide,
@@ -606,51 +607,59 @@ test('each edit is saved when saves, visits and edits follow each other', async 
   });
 });
 
-test('a slide that the assistant replaces is unsaved until it is saved', async ({
+test('a slide with a replaced text is unsaved until it is saved', async ({
   page,
 }) => {
-  // The desktop app hands the text of the assistant to the page as an event.
-  await page.addInitScript(() => {
-    const handlers = new Map<string, (data: unknown) => void>();
-    const replies: unknown[] = [];
-    Object.assign(window, {
-      electronEvents: {
-        on: (channel: string, handler: (data: unknown) => void) => {
-          handlers.set(channel, handler);
-          return () => {
-            if (handlers.get(channel) === handler) handlers.delete(channel);
-          };
-        },
-        send: (_channel: string, reply: unknown) => replies.push(reply),
-      },
-      replaceSlide: (markdown: string) => {
-        handlers.get('slide:updateCurrent')?.({ requestId: 'id', markdown });
-        return replies.pop();
-      },
-    });
-  });
-  const replace = (text: string) =>
-    page.evaluate((text) => Reflect.get(window, 'replaceSlide')(text), text);
-  const accepted = { requestId: 'id', ok: true };
+  // The editor can write a text in another way than it was given. So each case
+  // names what the file has to hold, without the empty lines.
   const replacements = [
-    { name: 'a plain slide', text: 'Port and shore' },
+    {
+      name: 'a plain slide',
+      text: 'Port and shore',
+      lines: ['Port and shore'],
+    },
     {
       name: 'a slide with footnotes out of order',
       text: 'Port[^b] and shore[^a]\n\n[^a]: Sand\n\n[^b]: Water\n',
+      lines: ['Port[^b] and shore[^a]', '[^b]: Water', '[^a]: Sand'],
     },
     {
       name: 'a slide with an animation',
       text: animated.replace('Morning visit', 'Port and shore'),
+      lines: [
+        '---',
+        '# Trip itinerary',
+        'title: "Trip" # shown in the menu',
+        'animations:',
+        '  - id: anim_1',
+        '    order: 1',
+        // The editor numbers its blocks anew each time.
+        expect.stringMatching(/^ {4}targetNodeKey: "\d+"$/),
+        '    directiveId: anim_a',
+        '    entranceEffect: fadeIn',
+        '    trigger: onSlideOpen',
+        '    duration: 1',
+        '    delay: 0',
+        '    enabled: true',
+        '---',
+        'Intro',
+        ':::anim{#anim_a}',
+        'Port and shore',
+        ':::',
+        'Outro',
+      ],
     },
   ];
   const count = replacements.length + 1;
   await openCourse(page, 'Intro', 'Intro', animated);
 
-  for (const [index, { name, text }] of replacements.entries()) {
+  for (const [index, { name, text, lines }] of replacements.entries()) {
     await test.step(name, async () => {
       const number = index + 2;
       await openSlide(page, number, 'Intro', count);
-      expect(await replace(text)).toEqual(accepted);
+      const replaced = await replaceText(page, text);
+      expect(replaced.status).toBe('replaced');
+      const written = replaced.text ?? '';
       await expect(editor(page)).toContainText('shore');
       await expect.soft(button(page, 'Save Files')).toBeEnabled();
 
@@ -662,9 +671,13 @@ test('a slide that the assistant replaces is unsaved until it is saved', async (
       await dialog.getByRole('button', { name: 'Cancel' }).click();
       await expect(dialog).toBeHidden();
       await save(page);
-      expect(await readProjectFile(page, slidePath(number))).toBe(text);
+      const file = await readProjectFile(page, slidePath(number));
+      expect(file?.split('\n').filter(Boolean)).toEqual(lines);
+      expect(file).toBe(written);
 
-      expect(await replace(text)).toEqual(accepted);
+      expect(await replaceText(page, written)).toEqual({
+        status: 'unchanged',
+      });
       await page.waitForTimeout(1_500);
       await expect(button(page, 'Save Files')).toBeDisabled();
     });

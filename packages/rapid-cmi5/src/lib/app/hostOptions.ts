@@ -107,6 +107,36 @@ export interface EditorActions {
   closeRisk: () => CloseRisk;
 }
 
+/** An edit of the open slide that waits for the author, or that the author applied. */
+export interface SuggestedEdit {
+  kind: 'slide';
+  id: string;
+  slideTitle: string;
+  before: string;
+  /** The text that Apply puts in, as the editor writes it. */
+  after: string;
+  /**
+   * An edit is elsewhere while the author looks at something else. A stale one
+   * was made for a text that the slide no longer has.
+   */
+  state: 'waiting' | 'elsewhere' | 'stale' | 'applied';
+  /** What the author has to know about the last Apply or Take back. */
+  problem?: string;
+  /** Whether it took the place of an edit that still waited. */
+  hasReplacedEarlier: boolean;
+  /** An edit that takes the place of another one can be applied a moment later. */
+  canApply: boolean;
+  /** Whether the course was not saved since the edit was applied. */
+  isUnsaved: boolean;
+  /** Whether Take back can put the earlier text in. Any later edit ends it. */
+  canUndo: boolean;
+  /** Each action does nothing once another edit is shown. */
+  apply: () => void;
+  undo: () => void;
+  /** Declines an edit that waits, and closes any other. */
+  close: () => void;
+}
+
 /** What the frontend passes to the editor. */
 export interface HostOptions {
   /** Shows Source Control and the terminal. They show unless the host passes false. */
@@ -120,4 +150,9 @@ export interface HostOptions {
   onProjectChange: (project: OpenProject | null) => void;
   /** Hands the host the actions of the open project, and null when none is open. */
   onEditorActionsChange?: (actions: EditorActions | null) => void;
+  /**
+   * Hands the host the suggested edit to show, and null when there is none. An
+   * assistant can only suggest edits to a host that listens here.
+   */
+  onSuggestedEditChange?: (edit: SuggestedEdit | null) => void;
 }

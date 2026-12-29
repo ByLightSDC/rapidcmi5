@@ -102,6 +102,7 @@ jest.setTimeout(30_000);
 const UNWRITABLE = 'Text that is unwritable';
 const UNREADABLE = 'Text that is unreadable';
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+const loadBlocks = () => new Promise((resolve) => setTimeout(resolve, 150));
 
 /** Opens an editor whose writer and reader each fail on purpose for one word. */
 async function openEditor(text: string) {
@@ -197,11 +198,18 @@ async function openEditor(text: string) {
     onEditRefused,
     onReplaced,
     onUndoFailed,
-    replaceText: (nextText: string) =>
+    replaceText: (nextText: string, isStored?: boolean) =>
       checkRef.current?.replaceText(
         nextText,
         () => ref.current?.getMarkdown() ?? '',
         () => undefined,
+        isStored,
+      ),
+    getStoredText: () => checkRef.current?.getStoredText(),
+    checkText: (nextText: string) =>
+      checkRef.current?.checkText(
+        nextText,
+        () => ref.current?.getMarkdown() ?? '',
       ),
     settleFields: () => checkRef.current?.settleFields(),
     showDialog: (isOpen: boolean) => {
@@ -280,13 +288,16 @@ async function openEditor(text: string) {
       await settle();
     },
     /** Replaces the text of the slide, as typing does. */
-    async type(text: string) {
-      field()?.__lexicalEditor.update(() => {
-        const paragraph = editor.$getRoot().getFirstChildOrThrow();
-        (paragraph as Lexical.ElementNode)
-          .clear()
-          .append(editor.$createTextNode(text));
-      });
+    async type(text: string, tag?: string) {
+      field()?.__lexicalEditor.update(
+        () => {
+          const paragraph = editor.$getRoot().getFirstChildOrThrow();
+          (paragraph as Lexical.ElementNode)
+            .clear()
+            .append(editor.$createTextNode(text));
+        },
+        { tag },
+      );
       await settle();
     },
   };
@@ -620,6 +631,157 @@ describe('a new text for the slide', () => {
     expect(await slide.settleFields()).toEqual(refused);
     expect(await slide.replaceText('Bay')).toEqual(refused);
     expect(slide.getShownText()).toBe(UNWRITABLE);
+  });
+
+  it('can be asked for the answer to a text without a change', async () => {
+    const slide = await openEditor('Harbor');
+    await slide.type('Harbor, edited');
+    expect(slide.checkText('Bay')).toEqual({ status: 'ready', text: 'Bay' });
+    expect(slide.checkText('Harbor, edited')).toEqual({ status: 'unchanged' });
+    expect(slide.checkText('Harbor, &#101;dited')).toEqual({
+      status: 'unchanged',
+    });
+    expect(slide.checkText(UNREADABLE)).toEqual({
+      status: 'refused',
+      reason: expect.stringContaining('The reader failed'),
+    });
+    expect(slide.getMarkdown()).toBe('Harbor, edited');
+    expect(slide.onReplaced).not.toHaveBeenCalled();
+
+    // The typing is still the last step.
+    await slide.undo();
+    expect(slide.getMarkdown()).toBe('Harbor');
+  });
+
+  it('tells how it would write a text in each view', async () => {
+    const slide = await openEditor('Harbor');
+    const text = '__Bay__ &amp; shore';
+    const written = { status: 'ready', text: '**Bay** & shore' };
+    expect(slide.checkText(text)).toEqual(written);
+    expect(await slide.replaceText(text)).toEqual({
+      status: 'replaced',
+      text: written.text,
+    });
+    await slide.setViewMode('source');
+    expect(slide.checkText(text)).toEqual({ status: 'ready', text });
+  });
+
+  it('gives a stored text back after another slide was open', async () => {
+    const stored = '__Port__\r\n\r\nBay\r\n';
+    const slide = await openEditor('First slide');
+    await slide.open(stored);
+    await slide.replaceText('Lake');
+    await slide.open('Next slide');
+    await slide.open('Lake');
+    expect(await slide.replaceText(stored, true)).toMatchObject({
+      status: 'replaced',
+    });
+    expect(slide.getShownText()).toBe('PortBay');
+    expect(slide.getStoredText()).toBe(stored);
+
+    await slide.undo();
+    expect(slide.getMarkdown()).toBe('Lake');
+    expect(slide.getStoredText()).not.toBe(stored);
+    await slide.redo();
+    expect(slide.getStoredText()).toBe(stored);
+
+    // The same text as a new one is not the text of the file.
+    const shown = slide.getMarkdown() ?? '';
+    await slide.replaceText('Lake');
+    await slide.replaceText(shown);
+    expect(slide.getMarkdown()).toBe(shown);
+    expect(slide.getStoredText()).toBeUndefined();
+  });
+
+  it('gives a stored text back that differs in its spelling alone', async () => {
+    const slide = await openEditor('First slide');
+    await slide.open('**Port**');
+    expect(await slide.replaceText('__Port__')).toEqual({
+      status: 'unchanged',
+    });
+    expect(await slide.replaceText('__Port__', true)).toMatchObject({
+      status: 'replaced',
+    });
+    expect(slide.getStoredText()).toBe('__Port__');
+  });
+
+  it('gives a stored text back in the source view', async () => {
+    const stored = '__Port__\r\n\r\nBay\r\n';
+    const slide = await openEditor('First slide');
+    await slide.open('Lake');
+    await slide.setViewMode('source');
+    await slide.replaceText(stored, true);
+    expect(slide.getViewText()).toBe('__Port__\n\nBay\n');
+    expect(slide.getStoredText()).toBe(stored);
+  });
+
+  it('gives a stored text back in rich text after the source view', async () => {
+    const stored = '__Port__\r\n\r\nBay\r\n';
+    const slide = await openEditor('First slide');
+    await slide.open('Lake');
+    await slide.setViewMode('source');
+    await slide.replaceText(stored, true);
+    await slide.setViewMode('rich-text');
+    expect(slide.getShownText()).toBe('PortBay');
+    expect(slide.getStoredText()).toBe(stored);
+
+    // The blocks have loaded, and nothing was edited in either view.
+    await loadBlocks();
+    expect(slide.getStoredText()).toBe(stored);
+    await slide.setViewMode('source');
+    expect(slide.getStoredText()).toBe(stored);
+    await slide.setViewMode('rich-text');
+    expect(slide.getStoredText()).toBe(stored);
+
+    await slide.type('Dune');
+    expect(slide.getMarkdown()).toBe('Dune\n\nBay');
+    expect(slide.getStoredText()).toBeUndefined();
+  });
+
+  it.each(['rich-text', 'source'] as const)(
+    'keeps a change while the blocks of a stored text load, put in from %s',
+    async (viewMode) => {
+      const slide = await openEditor('First slide');
+      await slide.open('Lake');
+      await slide.setViewMode(viewMode);
+      const replaced = slide.replaceText('__Port__\r\n', true);
+      await slide.setViewMode('rich-text');
+      expect(slide.getStoredText()).toBe('__Port__\r\n');
+      await slide.type('Dune');
+      await replaced;
+      await loadBlocks();
+      expect(slide.getMarkdown()).toBe('Dune');
+      expect(slide.getStoredText()).toBeUndefined();
+    },
+  );
+
+  it.each(['undo', 'redo'] as const)(
+    'keeps what a block writes right after %s',
+    async (step) => {
+      const slide = await openEditor('Harbor');
+      await slide.replaceText('__Port__\r\n', true);
+      await slide.undo();
+      if (step === 'redo') await slide.redo();
+      expect(slide.getStoredText()).toBe(
+        step === 'undo' ? 'Harbor' : '__Port__\r\n',
+      );
+      await slide.type('Dune', 'history-push');
+      await loadBlocks();
+      expect(slide.getMarkdown()).toBe('Dune');
+      expect(slide.getStoredText()).toBeUndefined();
+    },
+  );
+
+  it('keeps what is typed in the source view after a stored text', async () => {
+    const slide = await openEditor('First slide');
+    await slide.open('Lake');
+    await slide.setViewMode('source');
+    await slide.replaceText('__Port__\r\n', true);
+    await slide.typeInView('New ');
+    await slide.setViewMode('rich-text');
+    await loadBlocks();
+    expect(slide.getMarkdown()).toBe('New **Port**');
+    expect(slide.getStoredText()).toBeUndefined();
   });
 
   it('gives an unreadable slide back only by Undo', async () => {

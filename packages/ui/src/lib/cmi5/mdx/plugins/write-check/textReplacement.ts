@@ -35,6 +35,8 @@ import {
   EditorState,
   getNearestEditorFromDOMNode,
   HISTORIC_TAG,
+  HISTORY_MERGE_TAG,
+  HISTORY_PUSH_TAG,
   LexicalEditor,
   LexicalNode,
   REDO_COMMAND,
@@ -76,11 +78,20 @@ export type ReplaceResult =
   /** The reason is a sentence for the author. */
   | { status: 'refused'; reason: string };
 
+/** Whether the editor would take a text in place of the one of the slide. */
+export type TextCheck =
+  /** The text is the one that the slide would get, as the editor writes it. */
+  | { status: 'ready'; text: string }
+  | Exclude<ReplaceResult, { status: 'replaced' }>;
+
 /** How long the blocks of a new text have to load before its Undo is ready. */
 const loadTime = 100;
 
 /** Everything that an author does begins with one of these events. */
 const authorEvents = ['pointerdown', 'click', 'keydown', 'beforeinput', 'drop'];
+
+/** The tags of the changes that blocks make to the slide while they load. */
+const loadTags = [HISTORY_MERGE_TAG, HISTORY_PUSH_TAG];
 
 const unfinishedFieldReason =
   'A change in a block of this slide is not finished. Look for a field with an error or wait until it is saved, and try again.';
@@ -196,6 +207,11 @@ export function createTextReplacement(
   // How the file held the states of the slide that Undo can return to. A state
   // that the author writes again has another root.
   let storedStates = new WeakMap<RootNode, { shown: string; stored: string }>();
+  // How often something else than a block that loads changed the text.
+  let editCount = 0;
+  let lastText = '';
+  // The last stored text that a replacement gave back in the source view.
+  let restoredText: string | undefined;
 
   const isRichText = () => realm.getValue(viewMode$) === 'rich-text';
   const getText = () =>
@@ -207,6 +223,24 @@ export function createTextReplacement(
       shown: withLineFeeds(realm.getValue(markdown$)),
       stored,
     });
+
+  /**
+   * Returns a function that keeps the stored text now and once the blocks have
+   * loaded. They can write their part anew, which is no edit of the slide. The
+   * blocks of a kept state do not, so any other text there is an edit.
+   */
+  const keepWhileLoading = (
+    stored: string | undefined,
+    isKeptState = false,
+  ) => {
+    let before: number | string | undefined;
+    const getVersion = () =>
+      isKeptState ? realm.getValue(markdown$) : editCount;
+    return () => {
+      before ??= getVersion();
+      if (stored !== undefined && before === getVersion()) keepStored(stored);
+    };
+  };
 
   /** Returns how the file held the slide, if Undo or a new text restored it. */
   const getStoredText = () => {
@@ -308,16 +342,17 @@ export function createTextReplacement(
     editor.getRootElement()?.focus({ preventScroll: true });
   };
 
-  /** Returns why the editor cannot show a text, or null when it can. */
-  const getReadError = (text: string) => {
+  /** Returns how the editor writes a text, or why it cannot show it. */
+  const tryText = (text: string) => {
     const { isValid, error, details } = validateYamlFrontmatter(text);
-    if (!isValid) return `${error}: ${details}`;
+    if (!isValid) return { error: `${error}: ${details}` };
     const importOptions = {
       visitors: realm.getValue(importVisitors$),
       jsxComponentDescriptors: realm.getValue(jsxComponentDescriptors$),
       directiveDescriptors: realm.getValue(directiveDescriptors$),
       codeBlockEditorDescriptors: realm.getValue(codeBlockEditorDescriptors$),
     };
+    let written = '';
     let reason: string | null = null;
     const read = ($import: () => void) => {
       const contents: Mdast.RootContent[][] = [];
@@ -359,9 +394,9 @@ export function createTextReplacement(
         syntaxExtensions: realm.getValue(syntaxExtensions$),
         mdastExtensions: realm.getValue(mdastExtensions$),
       });
-      $writeSlide();
+      written = $writeSlide().trim();
     });
-    return reason;
+    return reason === null ? { written } : { error: reason };
   };
 
   const getRefusal = () => {
@@ -375,14 +410,12 @@ export function createTextReplacement(
   };
 
   /**
-   * Waits for the blocks of a text, which add steps to the history as they load,
-   * and then starts it again. What the author does next ends the wait first, so
-   * it is already a step of its own.
+   * Waits for the blocks of a text, which change the slide as they load. What the
+   * author does next ends the wait first, so it is already a step of its own.
    */
   const waitForBlocks = (onLoaded: () => void) => {
     let loaded: string | undefined;
     const setLoaded = () => {
-      startHistory();
       onLoaded();
       loaded = realm.getValue(markdown$);
     };
@@ -417,27 +450,49 @@ export function createTextReplacement(
       show();
     });
     startHistory();
-    waitForBlocks(onLoaded);
+    // The blocks add steps to the history.
+    waitForBlocks(() => {
+      startHistory();
+      onLoaded();
+    });
+  };
+
+  const checkText = (
+    text: string,
+    readSlide: () => string,
+    toSaved = (written: string) => written,
+  ): TextCheck => {
+    const refusal = getRefusal();
+    if (refusal) return { status: 'refused', reason: refusal };
+    if (isSameText(text, getText()) || isSameText(text, readSlide())) {
+      return { status: 'unchanged' };
+    }
+    const { written, error } = tryText(text);
+    if (written === undefined) {
+      const reason = `The editor cannot show the new text. ${error}`;
+      return { status: 'refused', reason };
+    }
+    // The source view keeps a text as it was typed.
+    const saved = toSaved(isRichText() ? written : text);
+    // The editor can write another spelling of the slide as it was.
+    return isSameText(withLineFeeds(saved), withLineFeeds(readSlide()))
+      ? { status: 'unchanged' }
+      : { status: 'ready', text: saved };
   };
 
   const replaceText = async (
     text: string,
     readSlide: () => string,
     readUnedited: (shown: string) => string | undefined,
+    isStored = false,
   ): Promise<ReplaceResult> => {
     endLoading();
-    const refusal = getRefusal();
-    if (refusal) return { status: 'refused', reason: refusal };
+    const check = checkText(text, readSlide);
+    // A stored text can differ from the slide in its spelling alone.
+    if (check.status === 'refused') return check;
+    if (check.status === 'unchanged' && !isStored) return check;
     const before = getText();
     const stored = readSlide();
-    if (isSameText(text, before) || isSameText(text, stored)) {
-      return { status: 'unchanged' };
-    }
-    const error = getReadError(text);
-    if (error !== null) {
-      const reason = `The editor cannot show the new text. ${error}`;
-      return { status: 'refused', reason };
-    }
     onReplace();
     restoreSteps = undefined;
 
@@ -455,21 +510,28 @@ export function createTextReplacement(
       view.dispatch({ effects: setStoredText.of(stored) });
       view.dispatch({
         changes: { from: 0, to: view.state.doc.length, insert: text },
+        effects: isStored ? setStoredText.of(text) : [],
         annotations: isolateHistory.of('full'),
       });
+      if (isStored) restoredText = text;
       onReplaced();
       return { status: 'replaced', text: readSlide() };
     }
 
+    const keep = keepWhileLoading(isStored ? text : undefined);
     // The answer is read before anything else can replace this text.
     const answer = new Promise<string>((resolve) =>
       crossBorder(
         'undoStack',
         stored,
         () => loadText(text),
-        () => resolve(readSlide()),
+        () => {
+          keep();
+          resolve(readSlide());
+        },
       ),
     );
+    keep();
     onReplaced();
     return { status: 'replaced', text: await answer };
   };
@@ -514,13 +576,7 @@ export function createTextReplacement(
     }
     if (border !== start) return;
     const { text, state, stored } = slide;
-    let shown: string | undefined;
-    // Only the blocks change while they load, so another text is a new edit.
-    const keep = () => {
-      if (stored === undefined) return;
-      shown ??= realm.getValue(markdown$);
-      if (shown === realm.getValue(markdown$)) keepStored(stored);
-    };
+    const keep = keepWhileLoading(stored, state !== undefined);
     crossBorder(
       way === 'undoStack' ? 'redoStack' : 'undoStack',
       getStoredText(),
@@ -569,10 +625,28 @@ export function createTextReplacement(
   const forget = () => {
     endLoading();
     border = undefined;
+    restoredText = undefined;
     storedStates = new WeakMap();
   };
 
   const unregister = mergeRegister(
+    editor.registerUpdateListener(({ tags }) => {
+      const text = realm.getValue(markdown$);
+      const isLoad = loadTags.some((tag) => tags.has(tag));
+      if (text !== lastText && !isLoad) editCount += 1;
+      lastText = text;
+    }),
+    // The source view goes away with what it knows of the file. An edit there
+    // has already dropped the stored text.
+    realm.sub(viewMode$, (viewMode) => {
+      const stored = realm.getValue(sourceView$)?.state.field(storedText);
+      if (viewMode !== 'rich-text' || typeof stored !== 'string') return;
+      if (stored !== restoredText) return;
+      const keep = keepWhileLoading(stored);
+      // This ends together with the load of the text in rich text.
+      editor.update(() => undefined, { onUpdate: keep });
+      waitForBlocks(keep);
+    }),
     editor.registerCommand(
       CLEAR_HISTORY_COMMAND,
       () => {
@@ -595,6 +669,7 @@ export function createTextReplacement(
   );
 
   return {
+    checkText,
     getStoredText,
     replaceText,
     settleFields,
