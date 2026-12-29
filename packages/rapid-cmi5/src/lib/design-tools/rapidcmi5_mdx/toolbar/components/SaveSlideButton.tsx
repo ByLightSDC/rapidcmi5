@@ -14,6 +14,7 @@ import {
 import { useRC5Prompts } from '../../../../state/dialogs/useRC5Prompts';
 import { RC5Context } from '../../../../state/course/RC5Context';
 import { MessageType } from '../../../../state/dialogs/CourseBuilderTypes';
+import { useIsSlideEditPending } from '../../editors/useDebouncedDirtyFlag';
 import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
 
 /**
@@ -26,7 +27,8 @@ export const SaveSlideButton = () => {
   const { isGitLoaded } = useContext(GitContext);
   const isDirty = useSelector(isDisplayDirty);
   const needsFirstSave = useSelector(isFirstSaveNeeded);
-  const canSave = isDirty || needsFirstSave;
+  const pending = useIsSlideEditPending();
+  const canSave = pending || isDirty || needsFirstSave;
   const { promptSaveCourseFile } = useRC5Prompts();
   const { saveSlide } = useContext(RC5Context);
   const theme = useTheme();

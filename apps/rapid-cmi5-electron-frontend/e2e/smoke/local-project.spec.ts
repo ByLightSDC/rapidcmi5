@@ -117,8 +117,8 @@ test('opening Git right after an edit of the first course asks to save it', asyn
   await slideEditor(page).click();
   await page.keyboard.type(text);
   await expect(slideEditor(page)).toContainText(text);
-  // Nothing else has marked the course, so only the edit can ask for the save.
-  await expect(saveButton(page)).toBeDisabled();
+  // The clock stands still, so only the waiting edit can ask for the save.
+  await expect(saveButton(page)).toBeEnabled();
 
   await showTool(page, 'git');
   await expect(
