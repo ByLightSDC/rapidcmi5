@@ -15,6 +15,18 @@ export class PartialSaveError extends Error {
   }
 }
 
+/** A copy that stopped after it wrote courses that keep the id of the original. */
+export class PartialCopyError extends Error {
+  constructor(
+    /** The reason why the copy stopped. */
+    readonly failure: unknown,
+    /** The course files with such an id that are in the copy. */
+    readonly keptIds: string[],
+  ) {
+    super('The copy stopped before it was complete.');
+  }
+}
+
 /** A course rename that failed after its folder may have been moved. */
 export class CourseRenameError extends AuthorError {
   constructor(

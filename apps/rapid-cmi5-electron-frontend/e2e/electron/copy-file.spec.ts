@@ -141,3 +141,52 @@ test('the copy of a read only file can be edited and saved', async ({
   expect(readFileSync(source, 'utf8')).toBe('template');
   expect(statSync(source).mode & 0o777).toBe(0o444);
 });
+
+test('the copy of a course gets an id of its own and keeps it in a rename', async ({
+  app,
+}) => {
+  const course = [
+    '# This comment stays.',
+    'courseTitle: Field',
+    'courseId: https://example.com/courses/field',
+    'blocks: []',
+    '',
+  ].join('\n');
+  const { window, folder } = await openFiles(app, (folder) => {
+    mkdirSync(join(folder, 'field'));
+    mkdirSync(join(folder, 'target'));
+    writeFileSync(join(folder, 'field', 'RC5.yaml'), course);
+    writeFileSync(join(folder, 'target', 'kept.txt'), 'kept');
+  });
+
+  await choose(window, 'field', 'Copy');
+  await choose(window, 'target', 'Paste');
+  const copy = join(folder, 'target', 'field', 'RC5.yaml');
+  await expect.poll(() => existsSync(copy)).toBe(true);
+  await expect
+    .poll(() => readFileSync(copy, 'utf8'))
+    .toMatch(
+      /^courseId: https:\/\/example\.com\/courses\/field\/[\da-f-]{36}$/m,
+    );
+  const pasted = readFileSync(copy, 'utf8');
+  expect(pasted.replace(/\/[\da-f-]{36}$/m, '')).toBe(course);
+  expect(readFileSync(join(folder, 'field', 'RC5.yaml'), 'utf8')).toBe(course);
+
+  // The tree lists the original before the open folder with the copy.
+  const tree = window.getByRole('tree');
+  await tree.getByText('target', { exact: true }).click();
+  await tree
+    .getByText('field', { exact: true })
+    .last()
+    .click({ button: 'right' });
+  await window
+    .getByRole('menuitem', { name: 'Rename "field"' })
+    .getByRole('button')
+    .click();
+  const field = window.getByRole('menuitem').getByRole('textbox');
+  await field.fill('journey');
+  await field.press('Enter');
+  const renamed = join(folder, 'target', 'journey', 'RC5.yaml');
+  await expect.poll(() => existsSync(renamed)).toBe(true);
+  expect(readFileSync(renamed, 'utf8')).toBe(pasted);
+});

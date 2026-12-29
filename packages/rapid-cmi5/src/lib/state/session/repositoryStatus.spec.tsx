@@ -20,6 +20,7 @@ import { createNewFsInstance } from '../../services/storage/gitFsInstance';
 import { useContextMenu } from '../../design-tools/course-builder/GitViewer/hooks/useContextMenu';
 import { GitFS } from '../../services/storage/fileSystem';
 import { GitOperations } from '../../services/git/gitOperations';
+import { AuthorError } from '../../services/course/authorError';
 import { createNewCourseInFs } from '../../services/course/useCourseOperationsUtils';
 import { GitContext, GitContextProvider } from './GitContext';
 
@@ -70,6 +71,7 @@ const treePaths = () =>
 const modal = () => store.getState().commonApp.modal;
 
 beforeEach(async () => {
+  mockToast.mockClear();
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
   jest.spyOn(console, 'log').mockImplementation(() => undefined);
   volume = new Volume();
@@ -185,6 +187,169 @@ describe('pasting into a committed folder', () => {
       name: copy,
       status: 'untracked',
     });
+  });
+});
+
+describe('pasting a folder with a course', () => {
+  beforeEach(() => run(() => git.openLocalRepo()));
+
+  const paste = async (source: string, folder: string) => {
+    const node = (id: string) => ({
+      id,
+      name: id,
+      parent: null,
+      children: [],
+    });
+    await run(() => menu.onCopy(node(source)));
+    await run(() => menu.onPaste(node(folder)));
+  };
+
+  it('says nothing when the copy has a new id', async () => {
+    await paste('course', 'media');
+
+    expect(treePaths()).toContain('media/course/RC5.yaml');
+    expect(mockToast).not.toHaveBeenCalled();
+  });
+
+  it('names the course file that keeps the id of the original', async () => {
+    await run(() => fs.createFile(repo, 'broken/RC5.yaml', 'blocks: ['));
+
+    await paste('broken', 'media');
+
+    expect(volume.readFileSync(`${disk}media/broken/RC5.yaml`, 'utf8')).toBe(
+      'blocks: [',
+    );
+    expect(treePaths()).toContain('media/broken/RC5.yaml');
+    expect(mockToast).toHaveBeenCalledTimes(1);
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'warning',
+        message:
+          'The folder was pasted. The app could not safely change the course id in "media/broken/RC5.yaml". This course keeps the id of the original, so an LMS takes both for the same course. Check the file and give it another courseId.',
+      }),
+    );
+  });
+
+  /** Adds a course that can be read, and whose id another field repeats. */
+  const addSharedId = async () => {
+    const course = volume
+      .readFileSync(`${disk}course/RC5.yaml`, 'utf8')
+      .toString()
+      .replace('courseId: ', 'courseId: &id ');
+    const shared = `${course}ownField: *id\n`;
+    expect(shared).toContain('&id');
+    await run(() => fs.createFile(repo, 'shared/RC5.yaml', shared));
+    return shared;
+  };
+
+  it('does not call a course unreadable when another field repeats its id', async () => {
+    const shared = await addSharedId();
+
+    await paste('shared', 'media');
+
+    expect(volume.readFileSync(`${disk}media/shared/RC5.yaml`, 'utf8')).toBe(
+      shared,
+    );
+    expect(mockToast).toHaveBeenCalledTimes(1);
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'warning',
+        message:
+          'The folder was pasted. The app could not safely change the course id in "media/shared/RC5.yaml". This course keeps the id of the original, so an LMS takes both for the same course. Check the file and give it another courseId.',
+      }),
+    );
+  });
+
+  describe.each([
+    [
+      'the disk',
+      new Error('Disk full'),
+      'Pasting "shared" into "media" did not finish. Check the files in the project.',
+    ],
+    [
+      'a problem the author can solve',
+      new AuthorError('The browser needs your permission again.'),
+      'The browser needs your permission again.',
+    ],
+  ])('when %s stops the paste after its course', (_, failure, start) => {
+    const copy = 'media/shared/RC5.yaml';
+
+    describe.each([
+      ['can', false],
+      ['cannot', true],
+    ])('and the Git status %s be read after that', (_can, isUnread) => {
+      /** Pastes the course while the write of its lesson fails. */
+      const pasteHalfway = async () => {
+        const shared = await addSharedId();
+        await run(() => fs.createFile(repo, 'shared/intro/start.md', 'text'));
+        const { writeFile, lstat } = fs.fs.promises;
+        const unread = jest.fn();
+        jest
+          .spyOn(fs.fs.promises, 'writeFile')
+          .mockImplementation(async (...args: unknown[]) => {
+            if (args[0] !== `${disk}media/shared/intro/start.md`)
+              return Reflect.apply(writeFile, fs.fs.promises, args);
+            if (isUnread)
+              jest
+                .spyOn(fs.fs.promises, 'lstat')
+                .mockImplementation(async (...args: unknown[]) => {
+                  if (args[0] === `${disk}media/images/logo.svg`) {
+                    unread();
+                    throw new Error('The folder does not answer.');
+                  }
+                  return Reflect.apply(lstat, fs.fs.promises, args);
+                });
+            throw failure;
+          });
+        await paste('shared', 'media');
+        expect(unread.mock.calls.length > 0).toBe(isUnread);
+        return shared;
+      };
+
+      it('gives only the reason when the copy is gone', async () => {
+        await pasteHalfway();
+
+        expect(volume.existsSync(`${disk}media/shared`)).toBe(false);
+        expect(treePaths()).not.toContain(copy);
+        expect(mockToast).toHaveBeenCalledTimes(1);
+        expect(mockToast).toHaveBeenCalledWith(
+          expect.objectContaining({ severity: 'error', message: start }),
+        );
+      });
+
+      it('names the course that keeps its id when it is still there', async () => {
+        jest
+          .spyOn(fs.fs.promises, 'unlink')
+          .mockRejectedValue(new Error('Disk busy'));
+        const shared = await pasteHalfway();
+
+        expect(volume.readFileSync(disk + copy, 'utf8')).toBe(shared);
+        expect(treePaths()).toContain(copy);
+        expect(mockToast).toHaveBeenCalledTimes(1);
+        expect(mockToast).toHaveBeenCalledWith(
+          expect.objectContaining({
+            severity: 'error',
+            message: `"shared" could not be copied, and a part of the copy is left in "media/shared". Another program may have saved files there, so look at them before you delete that folder. The app could not safely change the course id in "${copy}". This course keeps the id of the original, so an LMS takes both for the same course. Check the file and give it another courseId.`,
+          }),
+        );
+      });
+    });
+  });
+
+  it('names every course file that keeps the id of its original', async () => {
+    await run(() => fs.createFile(repo, 'all/a/RC5.yaml', 'blocks: ['));
+    await run(() => fs.createFile(repo, 'all/b/RC5.yaml', 'blocks: ['));
+
+    await paste('all', 'media');
+
+    expect(mockToast).toHaveBeenCalledTimes(1);
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'warning',
+        message:
+          'The folder was pasted. The app could not safely change the course id in "media/all/a/RC5.yaml" and "media/all/b/RC5.yaml". These courses keep the ids of the originals, so an LMS takes each for the same course as its original. Check the files and give each course another courseId.',
+      }),
+    );
   });
 });
 
