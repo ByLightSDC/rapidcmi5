@@ -29,21 +29,33 @@ If you used version 0.28.0 or earlier, read [Upgrading to v1](docs/upgrade-guide
 
 1. Download RapidCMI5
 
-   You can find the latest release assets on the Releases page of this repository, including:
+   Choose a file from the [latest release](https://github.com/ByLightSDC/rapidcmi5/releases/latest). Replace `x.y.z` below with the version you downloaded.
 
-   - Windows Installer (.exe). Runs on Windows 10 and Windows 11 with no additional dependencies.
-   - Linux AppImage (.AppImage). Works on most modern Linux distributions without requiring installation.
+   - Windows Installer (.exe) for Windows 10 and 11.
+   - Linux installer for Ubuntu 22.04 or later and Debian 12 or later. Download `RapidCMI5-x.y.z-amd64.deb` for Intel or AMD computers, or `RapidCMI5-x.y.z-arm64.deb` for ARM64.
+   - Linux AppImage for other distributions. Download `RapidCMI5-x.y.z.AppImage` for Intel or AMD computers, or `RapidCMI5-x.y.z-arm64.AppImage` for ARM64.
 
 2. Install RapidCMI5
 
    - Windows: Run the downloaded .exe file and follow the installation prompts.
-   - Linux: Make the .AppImage executable `chmod +x RapidCMI5-x.y.z.AppImage` and run it `./RapidCMI5-x.y.z.AppImage`.
+   - Linux: On Ubuntu or Debian, open a terminal in the download folder and run `sudo apt install ./RapidCMI5-x.y.z-amd64.deb`. On ARM64, use `sudo apt install ./RapidCMI5-x.y.z-arm64.deb`.
 
-     If the AppImage starts without its sandbox, RapidCMI5 asks whether to open anyway each time you start it. Choose **Quit** unless you trust the courses you work on. On Ubuntu 24.04, follow the AppArmor step below to allow the sandbox, then run the AppImage directly.
+     To update, download the new installer from the releases page, close RapidCMI5, then install it over this version.
 
-     On Ubuntu, install FUSE 2: `sudo apt install libfuse2` on 22.04, or `sudo apt install libfuse2t64` on 24.04.
+     If you switch from the AppImage, you keep your settings and projects and can delete the AppImage.
 
-     On Ubuntu 24.04, also add an [AppArmor profile](https://documentation.ubuntu.com/release-notes/24.04/#unprivileged-user-namespace-restrictions) for the AppImage. Rename the file to `RapidCMI5.AppImage`, then save this as `/etc/apparmor.d/rapidcmi5`, with the full path of your file:
+     To remove RapidCMI5, run `sudo apt remove rapidcmi5`.
+
+   - Other Linux distributions: The AppImage needs FUSE 2 and permission to create user namespaces for its sandbox. Run `chmod +x RapidCMI5-x.y.z.AppImage`, then `./RapidCMI5-x.y.z.AppImage`. On ARM64, use the filename ending in `-arm64.AppImage` in both commands.
+
+     If RapidCMI5 asks whether to open without its sandbox, choose **Quit** unless you trust the courses you work on.
+
+     <details>
+     <summary>Using the AppImage on Ubuntu instead of the installer</summary>
+
+     Install FUSE 2 with `sudo apt install libfuse2` on 22.04 or `sudo apt install libfuse2t64` on 24.04.
+
+     On Ubuntu 24.04, rename the file to `RapidCMI5.AppImage`. Save this [AppArmor profile](https://documentation.ubuntu.com/release-notes/24.04/#unprivileged-user-namespace-restrictions) as `/etc/apparmor.d/rapidcmi5`, using your file’s full path:
 
      ```
      abi <abi/4.0>,
@@ -54,10 +66,11 @@ If you used version 0.28.0 or earlier, read [Upgrading to v1](docs/upgrade-guide
      }
      ```
 
-     Load it with `sudo service apparmor reload`, then run `./RapidCMI5.AppImage`.
+     Run `sudo service apparmor reload`, then `./RapidCMI5.AppImage`.
 
-3. Launch RapidCMI5
-   After installation, you can launch RapidCMI5 from your Start Menu (Windows) or terminal (Linux).
+     </details>
+
+3. Launch RapidCMI5 from the Start menu on Windows or the applications menu on Ubuntu and Debian. For the AppImage, use the terminal command above.
 
 4. The app starts on Recent projects. Choose **New project** to create your first CMI5 course, or **Open folder** or **Clone** to work on an existing one.
 

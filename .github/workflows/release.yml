@@ -56,7 +56,11 @@ jobs:
             **Windows:**
             - x64 and ARM64: `RapidCMI5-Setup-${{ steps.get_version.outputs.version }}.exe`
 
-            **Linux:**
+            **Ubuntu and Debian:**
+            - x64: `RapidCMI5-${{ steps.get_version.outputs.version }}-amd64.deb`
+            - ARM64: `RapidCMI5-${{ steps.get_version.outputs.version }}-arm64.deb`
+
+            **Other Linux distributions:**
             - x64: `RapidCMI5-${{ steps.get_version.outputs.version }}.AppImage`
             - ARM64: `RapidCMI5-${{ steps.get_version.outputs.version }}-arm64.AppImage`
 
@@ -387,6 +391,7 @@ jobs:
             dist/executables/*.dmg.blockmap
             dist/executables/*.zip
             dist/executables/*.zip.blockmap
+            dist/executables/*.deb
             dist/executables/*.AppImage
             dist/executables/*.AppImage.blockmap
             dist/executables/*.exe

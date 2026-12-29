@@ -74,6 +74,68 @@ it('names every released platform in the installation guide', () => {
   }
 });
 
+it('installs menu icons at standard hicolor sizes in the Debian package', () => {
+  const maker = JSON.parse(
+    read('apps/rapid-cmi5-electron/src/app/options/maker.options.json'),
+  );
+  const icons = 'apps/rapid-cmi5-electron/icons';
+  expect(maker.deb.fpm).toContain(`${icons}/=/usr/share/icons/hicolor/`);
+  for (const size of [16, 24, 32, 48, 64, 128, 256, 512]) {
+    const png = readFileSync(
+      join(workspace, icons, `${size}x${size}`, 'apps', 'RapidCMI5.png'),
+    );
+    expect(png.toString('ascii', 1, 4)).toBe('PNG');
+    expect(png.readUInt32BE(16)).toBe(size);
+    expect(png.readUInt32BE(20)).toBe(size);
+  }
+});
+
+it('offers both Linux downloads for each release architecture', () => {
+  const maker = JSON.parse(
+    read('apps/rapid-cmi5-electron/src/app/options/maker.options.json'),
+  );
+  const { jobs } = parse(read('.github/workflows/release.yml'));
+  const desktop = jobs['build-electron'];
+  const uploads: string = desktop.steps.find(
+    (step: Step & { with?: { files?: string } }) => step.with?.files,
+  ).with.files;
+  const downloads: string = jobs['create-release'].steps.find(
+    (step: Step & { with?: { body?: string } }) => step.with?.body,
+  ).with.body;
+  const platforms: { platform: string; arch: string }[] =
+    desktop.strategy.matrix.include;
+  const architectures = platforms
+    .filter(({ platform }) => platform === 'linux')
+    .map(({ arch }) => arch);
+  const guide = read('README.md')
+    .split('## Getting Started')[1]
+    .split('\n## ')[0];
+
+  expect(architectures.sort()).toEqual(['arm64', 'x64']);
+  for (const format of ['AppImage', 'deb']) {
+    expect(maker.linux.target).toContainEqual({ target: format });
+    expect(uploads).toContain(`dist/executables/*.${format}\n`);
+  }
+  const manifest = JSON.parse(read('apps/rapid-cmi5-electron/package.json'));
+  expect(maker.deb.desktop?.entry.StartupWMClass).toBe(manifest.name);
+  expect(maker.deb.depends).toContain('libc6 (>= 2.34)');
+  expect(maker.deb.packageName).toBe('rapidcmi5');
+  expect(maker.deb.artifactName).toBe(
+    '${productName}-${version}-${arch}.${ext}',
+  );
+  for (const arch of architectures) {
+    const version = '${{ steps.get_version.outputs.version }}';
+    const suffix = arch === 'x64' ? 'amd64' : arch;
+    expect(downloads).toContain(`RapidCMI5-${version}-${suffix}.deb`);
+    expect(downloads).toContain(
+      `RapidCMI5-${version}${arch === 'x64' ? '' : '-' + arch}.AppImage`,
+    );
+  }
+  expect(guide).toContain('sudo apt install ./RapidCMI5-x.y.z-amd64.deb');
+  expect(guide).toContain('RapidCMI5-x.y.z-arm64.deb');
+  expect(guide).toContain('chmod +x RapidCMI5-x.y.z.AppImage');
+});
+
 it.each(['common', 'rapid-cmi5', 'ui'])(
   'ships the project licence in the %s npm archive',
   (name) => {
