@@ -4,7 +4,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/status-active-brightgreen" alt="Status: Active">
   <img src="https://img.shields.io/badge/license-AGPL%203-blue" alt="License: AGPL 3">
-  <img src="https://img.shields.io/badge/platform-linux%20%7C%20windows-lightgrey" alt="Platforms">
+  <img src="https://img.shields.io/badge/platform-linux%20%7C%20macos%20%7C%20windows-lightgrey" alt="Platforms">
   <img src="https://img.shields.io/badge/spec-CMI5%20%7C%20xAPI-green" alt="CMI5 and xAPI">
   <img src="https://img.shields.io/badge/architecture-TLA-black" alt="TLA Aligned">
 </p>
@@ -23,22 +23,24 @@ RapidCMI5 began as a simple CMI5 player designed to render markdown content sour
 
 ## Getting Started
 
-RapidCMI5 provides prebuilt installers for Windows and Linux so you can start authoring CMI5 content immediately.
+RapidCMI5 provides prebuilt installers for macOS, Windows and Linux so you can start authoring CMI5 content immediately.
 
 1. Download RapidCMI5
 
    You can find the latest release assets on the Releases page of this repository, including:
 
+   - macOS Disk Image (.dmg). Available for Apple Silicon (file name ends in `-arm64.dmg`) and Intel.
    - Windows Installer (.exe). Runs on Windows 10 and Windows 11 with no additional dependencies.
    - Linux AppImage (.AppImage). Works on most modern Linux distributions without requiring installation.
 
 2. Install RapidCMI5
 
+   - macOS: Open the .dmg file and drag RapidCMI5 to your Applications folder. The first time you open it, right-click it and select "Open".
    - Windows: Run the downloaded .exe file and follow the installation prompts.
-   - Linux: Make the .AppImage executable `chmod +x rapid-cmi5-x.y.z.AppImage` and run it `./rapid-cmi5-x.y.z.AppImage`.
+   - Linux: Make the .AppImage executable `chmod +x RapidCMI5-x.y.z.AppImage` and run it `./RapidCMI5-x.y.z.AppImage`.
 
 3. Launch RapidCMI5
-   After installation, you can launch RapidCMI5 from your Start Menu (Windows) or terminal (Linux).
+   After installation, you can launch RapidCMI5 from your Applications folder (macOS), Start Menu (Windows) or terminal (Linux).
 
 4. Follow the in-app tutorial to create your first CMI5 course!
 

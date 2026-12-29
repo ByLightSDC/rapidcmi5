@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import 'dotenv/config';
 import { Command } from 'commander';
+import { RC5_VERSION } from '@rapid-cmi5/cmi5-build-common';
 import { registerGenerateAuTerraform } from './commands/generateAuTerraform';
 import { registerBuild } from './commands/build';
 import { registerBuildOpendash } from './commands/buildOpendash';
@@ -13,7 +14,7 @@ program
   .description(
     'Generate cmi5 content from an mkdocs repo and upload to opendash',
   )
-  .version('1.0.0');
+  .version(RC5_VERSION);
 
 registerGenerateAuTerraform(program);
 registerBuild(program);

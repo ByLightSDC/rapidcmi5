@@ -140,10 +140,7 @@ jobs:
           done
           exit "$failed"
 
-      - name: Publish @rapid-cmi5/react-editor
-        run: npm publish --provenance
-        working-directory: dist/packages/rapid-cmi5
-
+      # Each package is published after the packages it depends on.
       - name: Publish @rapid-cmi5/cmi5-build-common
         run: npm publish --provenance
         working-directory: dist/packages/common
@@ -151,6 +148,10 @@ jobs:
       - name: Publish @rapid-cmi5/ui
         run: npm publish --provenance
         working-directory: dist/packages/ui
+
+      - name: Publish @rapid-cmi5/react-editor
+        run: npm publish --provenance
+        working-directory: dist/packages/rapid-cmi5
 
   build-cc-cmi5-player:
     name: Build CMI5 player and builder
