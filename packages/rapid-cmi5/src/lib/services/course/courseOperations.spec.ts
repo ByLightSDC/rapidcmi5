@@ -618,6 +618,91 @@ describe('Course Operations', () => {
   });
 
   // --------------------------------------------------------------------------
+  // Slides with invalid YAML
+  // --------------------------------------------------------------------------
+
+  describe('A slide with invalid YAML that the author did not change', () => {
+    const text = '---\ntitle: one: two\nlist: [\n---\n\nThe text  \n';
+
+    it.each([
+      ['the author adds another slide', false],
+      ['the author also renames its lesson', true],
+    ])('is kept as it is by a save when %s', async (_name, isRenamed) => {
+      const { basePath } = await createTestCourse(ctx);
+      const created = await verifyCourseStructure(ctx, basePath, 'test');
+      const { filepath } = created.blocks[0].aus[0].slides[0];
+      await memfs.promises.writeFile(`/inBrowser/repo/${filepath}`, text);
+      const course = await verifyCourseStructure(ctx, basePath, 'test');
+      const [lesson] = course.blocks[0].aus;
+      const added = `${lesson.dirPath}/added.md`;
+      lesson.slides.push({
+        slideTitle: 'Added',
+        filepath: added,
+        content: 'The added text',
+      });
+      if (isRenamed) lesson.auName = 'harbour';
+
+      const saved = await syncCourseToFs(ctx, basePath, course, {
+        [added]: Operation.Add,
+      });
+
+      const { slides } = saved.blocks[0].aus[0];
+      expect(slides.map(({ content }) => content)).toEqual([
+        text,
+        'The added text',
+      ]);
+      expect(slides[0].filepath === filepath).toBe(!isRenamed);
+      expect(
+        await memfs.promises.readFile(
+          `/inBrowser/repo/${slides[0].filepath}`,
+          'utf8',
+        ),
+      ).toBe(text);
+    });
+  });
+
+  // --------------------------------------------------------------------------
+  // Slide paths with a longer spelling
+  // --------------------------------------------------------------------------
+
+  describe('A slide with a path that has parts without a meaning', () => {
+    it.each([
+      ['a dot between folders', (path: string) => path.replace('/', '/./')],
+      ['two slashes', (path: string) => path.replace('/', '//')],
+      ['a dot at the start', (path: string) => `./${path}`],
+    ])('keeps its text when it is renamed, with %s', async (_name, spell) => {
+      const { basePath } = await createTestCourse(ctx);
+      const created = await verifyCourseStructure(ctx, basePath, 'test');
+      const { filepath } = created.blocks[0].aus[0].slides[0];
+      const spelled = spell(filepath);
+      const courseFile = `/inBrowser/repo/${basePath}/RC5.yaml`;
+      const text = await memfs.promises.readFile(courseFile, 'utf8');
+      await memfs.promises.writeFile(
+        courseFile,
+        String(text).replace(filepath, spelled),
+      );
+      await memfs.promises.writeFile(
+        `/inBrowser/repo/${filepath}`,
+        'First slide',
+      );
+      const course = await verifyCourseStructure(ctx, basePath, 'test');
+      const [slide] = course.blocks[0].aus[0].slides;
+      expect(slide.filepath).toBe(spelled);
+      slide.slideTitle = 'Renamed';
+
+      const saved = await syncCourseToFs(ctx, basePath, course, {
+        [spelled]: Operation.Edit,
+      });
+
+      const renamed = saved.blocks[0].aus[0].slides[0].filepath;
+      expect(renamed).toMatch(/\/renamed\.md$/);
+      expect(
+        await memfs.promises.readFile(`/inBrowser/repo/${renamed}`, 'utf8'),
+      ).toBe('First slide');
+    });
+  });
+
+  // --------------------------------------------------------------------------
   // Failed Creation Tests
   // --------------------------------------------------------------------------
 

@@ -44,6 +44,7 @@ import {
   discardConflictsMessage,
   discardNotReadMessage,
   discardUncheckedMessage,
+  slideUnreadableMessage,
   unsavedTextMessage,
 } from '../../../services/course/messages';
 import {
@@ -586,6 +587,62 @@ it('closes the open course when the author chooses it again and it has become un
   expect(store.getState().courseBuilder.closedMessage).toBe(
     courseUnreadableMessage('first'),
   );
+});
+
+describe('a course with a slide file that came without its content', () => {
+  const unread = 'first/introduction/slide-1.md';
+  const message = slideUnreadableMessage('first', unread);
+  /** Lists the slide of the first course and leaves its content out. */
+  const leaveOutContent = () => {
+    const read = fs.getFolderStructure;
+    jest.spyOn(fs, 'getFolderStructure').mockImplementation(async (...args) => {
+      const tree = await read(...args);
+      for (const node of tree.flatMap(({ children }) => children ?? []))
+        if (node.id === unread) delete node.content;
+      return tree;
+    });
+  };
+  const choose = (name: string) =>
+    act(() =>
+      git.handleLoadCourse(name).then(
+        () => null,
+        (error: unknown) => error,
+      ),
+    );
+
+  it('stays closed with the name of the file, and the other course opens', async () => {
+    await createFirstCourse();
+    await run(() =>
+      git.handleCreateCourse({
+        courseName: 'second',
+        courseDescription: '',
+        courseId: 'https://example.com/second',
+        firstAuName: 'Introduction',
+      }),
+    );
+    await waitForFiles();
+    volume.writeFileSync(slidePath, 'The text of the author');
+    const before = volume.toJSON();
+    leaveOutContent();
+
+    expect(await choose('first')).toEqual(new AuthorError(message));
+    expect(store.getState().courseBuilder.courseSource?.basePath).toBe(
+      'second',
+    );
+
+    cleanup();
+    newStore();
+    store.dispatch(selectCourse({ basePath: 'first' }));
+    renderEditor();
+    await waitForResult(() => expectClosed(message));
+    expect(screen.queryByLabelText('slide')).toBeNull();
+    expect(volume.toJSON()).toEqual(before);
+
+    expect(await choose('second')).toBeNull();
+    expect(store.getState().courseBuilder.courseSource?.basePath).toBe(
+      'second',
+    );
+  });
 });
 
 it('opens a repaired course when the author chooses it in the course list', async () => {

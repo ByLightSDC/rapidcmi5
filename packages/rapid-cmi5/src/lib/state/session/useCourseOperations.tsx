@@ -42,7 +42,11 @@ import {
 
 import { AppDispatch, RootState } from '../store/store';
 import { type SlidePlace, ViewModeEnum } from '../dialogs/CourseBuilderTypes';
-import { CourseData, RC5_FILENAME } from '@rapid-cmi5/cmi5-build-common';
+import {
+  CourseData,
+  RC5_FILENAME,
+  UnreadSlideError,
+} from '@rapid-cmi5/cmi5-build-common';
 import { CreateCourseType } from '../dialogs/CourseBuilderApiTypes';
 import {
   deleteCourseFailMessage,
@@ -69,6 +73,7 @@ import {
   discardNotReadMessage,
   discardUncheckedMessage,
   slideGoneMessage,
+  slideUnreadableMessage,
   unsafeToSaveMessages,
   viewedCourseIncompleteMessage,
   viewedCourseUnchangedMessage,
@@ -133,7 +138,7 @@ type CourseRead =
 
 /** A course that is there, but of which the files cannot be shown. */
 interface ClosedCourse {
-  status: 'conflicts' | 'unchecked' | 'unreadable';
+  status: 'conflicts' | 'unchecked' | 'unreadable' | 'unreadSlide';
   /** Tells the author why the course is closed and what they can do. */
   message: string;
   /** The same for a course that stays in the editor with the author's text. */
@@ -238,16 +243,23 @@ export const useCourseOperations = (
       // The next read accepts more than a save does. A course that no save would
       // accept stays closed, because the author's text in it would be lost.
       const metaPath = join(basePath, RC5_FILENAME);
-      const courseData =
-        (await readRC5Meta(r, fsInstance, metaPath)) &&
-        (await getCourseData(r, basePath));
+      const unsafeMessage = unsafeToSaveMessages.unreadable(basePath);
+      let courseData: CourseData | null;
+      try {
+        courseData =
+          (await readRC5Meta(r, fsInstance, metaPath)) &&
+          (await getCourseData(r, basePath));
+      } catch (error) {
+        if (!(error instanceof UnreadSlideError)) throw error;
+        const message = slideUnreadableMessage(basePath, error.filepath);
+        return { status: 'unreadSlide', message, unsafeMessage };
+      }
       // A course without a block or a slide can be read, and has nothing to edit.
       if (courseData?.blocks) return { status: 'read', courseData };
       const isThere = await statIfExists(
         fsInstance.fs,
         join(getRepoPath(r), metaPath),
       ).then(Boolean, () => true);
-      const unsafeMessage = unsafeToSaveMessages.unreadable(basePath);
       if (!isThere) return { status: 'removed', unsafeMessage };
       const message = courseUnreadableMessage(basePath);
       return { status: 'unreadable', message, unsafeMessage };
@@ -548,9 +560,9 @@ export const useCourseOperations = (
       }
     }
     throw new AuthorError(
-      course.status === 'conflicts' || course.status === 'unchecked'
-        ? course.message
-        : courseNotReadMessage,
+      course.status === 'unreadable' || course.status === 'removed'
+        ? courseNotReadMessage
+        : course.message,
     );
   };
 

@@ -166,6 +166,8 @@ function buildProcess(source: string) {
             electron: `export const app = { getPath: () => process.env.RC5_USER_DATA };
               export const dialog = {};`,
             '@rapid-cmi5/cmi5-build-common': `
+              export const RC5_FILENAME = 'RC5.yaml';
+              export const slideFileFinder = () => () => undefined;
               export const sortProjectMetas = (metas) => metas;
               export const hasCredentials = () => false;
               export const serverOfRemote = () => '';

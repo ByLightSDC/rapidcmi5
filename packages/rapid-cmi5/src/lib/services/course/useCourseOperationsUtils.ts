@@ -51,6 +51,7 @@ import {
   generateCourseJson,
   getScenarioDirectives,
   RC5_FILENAME,
+  UnreadSlideError,
 } from '@rapid-cmi5/cmi5-build-common';
 import {
   debugLog,
@@ -105,6 +106,8 @@ export const getCourseDataInFs = async ({
     return courseData || null;
   } catch (error) {
     rethrowStall(error);
+    // The author has to know which file it is.
+    if (error instanceof UnreadSlideError) throw error;
     debugLogError(`Error getting course data: ${error}`);
     return null;
   }
