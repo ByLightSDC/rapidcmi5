@@ -454,6 +454,35 @@ describe('pulling into a cloned project', () => {
     });
   });
 
+  it('says why a pull failed also when the project cannot be read again', async () => {
+    await openProject();
+    httpStatus = 500;
+    const reason = await pull();
+    expect(reason).toBeInstanceOf(Error);
+    expect(git.isStatusStale).toBe(false);
+    const { promises } = fs.fs;
+    const { readdir } = promises;
+    let isAnswered = false;
+    Object.defineProperty(globalThis, 'fetch', {
+      value: (...args: Parameters<typeof serveRemote>) => {
+        isAnswered = true;
+        return serveRemote(...args);
+      },
+      configurable: true,
+      writable: true,
+    });
+    jest
+      .spyOn(promises, 'readdir')
+      .mockImplementation(async (...args: Parameters<typeof readdir>) => {
+        if (isAnswered) throw new Error('Not readable');
+        return Reflect.apply(readdir, promises, args);
+      });
+
+    expect(await pull()).toEqual(reason);
+
+    expect(git.isStatusStale).toBe(true);
+  });
+
   describe('with a staged change', () => {
     let before: string;
     let refusal: unknown;

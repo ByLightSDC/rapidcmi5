@@ -1346,6 +1346,10 @@ export const GitContextProvider = (props: tProviderProps) => {
     const target = await confirmDestination('pull', req);
     let contact: { at: number; fetched: string } | undefined;
     let outcome: PullOutcome | undefined;
+    const readAfterPull = async () => {
+      await resolveGitRepoStatus(r);
+      await resolvePushStatus(r, contact);
+    };
     try {
       outcome = await pullRepo(
         req,
@@ -1356,10 +1360,14 @@ export const GitContextProvider = (props: tProviderProps) => {
         },
       );
       if (!target.proxy) keepAccount(target.url);
-    } finally {
-      await resolveGitRepoStatus(r);
-      await resolvePushStatus(r, contact);
+    } catch (error) {
+      // The author has to read why the pull failed, also when this fails too.
+      await readAfterPull().catch((statusError: unknown) =>
+        debugLogError(`Could not read the project again: ${statusError}`),
+      );
+      throw error;
     }
+    await readAfterPull();
     if (outcome?.status === 'review')
       dispatch(changeViewMode(ViewModeEnum.Changes));
     else
