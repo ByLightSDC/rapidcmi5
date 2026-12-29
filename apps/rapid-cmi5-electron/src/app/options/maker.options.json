@@ -13,23 +13,7 @@
       "releaseType": "release"
     }
   ],
-  "files": [
-    "**/*",
-    "!openapitools.json",
-    "!migrations.json",
-    "!babel.config.json",
-    "!nx.json",
-    "!tsconfig.base.json",
-    "!.eslintrc.json",
-    "!apps",
-    "!libs",
-    "!documents",
-    "!utils",
-    "!.storybook",
-    "!.vscode",
-    "!.nx",
-    "!.claude"
-  ],
+  "files": ["LICENSE", "README.md", "CHANGELOG.md", "!**/*.map"],
   "win": {
     "target": [
       {

@@ -5,7 +5,18 @@ const { resolve } = require('path');
 
 const fontStylesheet = resolve(__dirname, 'src/assets/fonts/stylesheet.css');
 
-module.exports = composePlugins(withNx(), withReact(), (config) => {
+// Only a development build can start the mock server, so only that one gets its worker.
+const withMock = (config, { options, context }) => {
+  if (context.configurationName === 'development')
+    options.assets.push({
+      input: resolve(__dirname, 'src'),
+      glob: 'mockServiceWorker.js',
+      output: '.',
+    });
+  return config;
+};
+
+module.exports = composePlugins(withMock, withNx(), withReact(), (config) => {
   // These stylesheets use css-loader directly instead of Nx's PostCSS pipeline.
   config.module.rules.forEach((rule) => {
     if (rule.oneOf) {

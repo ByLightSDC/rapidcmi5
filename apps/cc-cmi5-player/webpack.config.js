@@ -32,7 +32,6 @@ class PlayerManifestPlugin {
             'index.html',
             'cfg.json',
             'favicon.ico',
-            'env-config.js',
             '3rdpartylicenses.txt',
           ],
         };
@@ -47,8 +46,19 @@ class PlayerManifestPlugin {
   }
 }
 
+// Only a development build can start the mock server, so only that one gets its worker.
+const withMock = (config, { options, context }) => {
+  if (context.configurationName === 'development')
+    options.assets.push({
+      input: path.resolve(__dirname, 'src'),
+      glob: 'mockServiceWorker.js',
+      output: '.',
+    });
+  return config;
+};
+
 // Nx plugins for webpack.
-module.exports = composePlugins(withNx(), withReact(), (config) => {
+module.exports = composePlugins(withMock, withNx(), withReact(), (config) => {
   // The font stylesheet names the font files by relative url(). Running it
   // through Nx's default postcss/css-loader chain makes the loader try to resolve
   // those references, which fails on Windows (it mangles the absolute path,

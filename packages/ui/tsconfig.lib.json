@@ -3,13 +3,20 @@
   "compilerOptions": {
     "outDir": "../../dist/out-tsc",
     "declaration": true,
+    "sourceMap": false,
     "types": [
       "node",
       "@nx/react/typings/cssmodule.d.ts",
       "@nx/react/typings/image.d.ts"
     ]
   },
-  "exclude": ["jest.config.ts", "**/*.spec.ts", "**/*.test.ts"],
+  "exclude": [
+    "jest.config.ts",
+    "**/*.spec.*",
+    "**/*.test.*",
+    "**/setupTests.*",
+    "**/test/**"
+  ],
   "include": [
     "**/*.js",
     "**/*.jsx",
