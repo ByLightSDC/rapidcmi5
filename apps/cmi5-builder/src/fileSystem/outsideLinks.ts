@@ -1,3 +1,4 @@
+import { constants } from 'fs';
 import fs from 'fs/promises';
 import path from 'path';
 import { FolderStruct } from '@rapid-cmi5/cmi5-build-common';
@@ -48,12 +49,17 @@ export class OutsideLinks {
    * build stops after that, so the text is never used for anything else.
    */
   async read(file: string): Promise<string | undefined> {
-    const place = path.join(this.inputPath, file);
+    // A named pipe would keep the build waiting. Windows does not have this flag.
+    const flags = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0);
+    let opened: fs.FileHandle | undefined;
     try {
-      if (!(await fs.stat(place)).isFile()) return undefined;
-      return await fs.readFile(place, 'utf8');
+      opened = await fs.open(path.join(this.inputPath, file), flags);
+      if (!(await opened.stat()).isFile()) return undefined;
+      return await opened.readFile('utf8');
     } catch {
       return undefined;
+    } finally {
+      await opened?.close();
     }
   }
 

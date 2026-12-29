@@ -625,7 +625,7 @@ describe('the preferences for the player', () => {
   test('stay as they are when the disk is full', async () => {
     await handler().writePlayerConfig({ server: 'mine' });
     const before = fs.readFileSync(own, 'utf8');
-    const opened = await fs.promises.open(own);
+    const opened = await fs.promises.open(__filename);
     const handle: typeof opened = Object.getPrototypeOf(opened);
     await opened.close();
     for (const target of [fs.promises, handle])
