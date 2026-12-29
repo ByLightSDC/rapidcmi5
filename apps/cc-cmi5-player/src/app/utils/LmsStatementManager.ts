@@ -20,9 +20,10 @@ import {
 } from '../redux/progressNotificationReducer';
 import { RootState } from '../redux/store';
 import { cmi5Instance } from '../session/cmi5';
+import type { UnitVerb } from '../session/unitStatementId';
 import { CourseAUProgress, SlideStatus } from '../types/CourseAUProgress';
 import { SlideChangedStatus } from '../types/SlideState';
-import { acceptedResult, isAccepted } from './AcceptedResult';
+import { acceptedResult, isAccepted, isPassMissing } from './AcceptedResult';
 import { getActivityStatusKey } from './ActivityStatusKey';
 import { shouldReportAuProgress } from './AuProgressTransition';
 import {
@@ -43,6 +44,7 @@ import {
   saveCourseAUProgressToLRS,
   type SessionAU,
   takeFinishedSlides,
+  trackProgressLoad,
   updateSlideStatus,
 } from './CourseAUProgressHelpers';
 import { checkForDevMode } from './DevMode';
@@ -53,7 +55,19 @@ import {
   buildUnitResult,
   getActivityTitle,
 } from './ProgressNotifications';
-import { sendUnitCompleted, sendUnitPassed, UnitGrade } from './UnitStatements';
+import {
+  askForOwedResults,
+  isHighEnough,
+  isResultOwed,
+  type MayRepeat,
+  noteOwedResults,
+  sendUnitCompleted,
+  sendUnitPassed,
+  trackReport,
+  UnitGrade,
+  waitForReports,
+  withdrawOwedPass,
+} from './UnitStatements';
 
 export type SlideEventType =
   | 'navigation'
@@ -239,8 +253,17 @@ export function sendInitializedVerb(): Promise<void> {
   return sendVerb(CMI5_VERBS.INITIALIZED, 'initialized');
 }
 
-export function sendTerminatedVerb(): Promise<void> {
-  return sendVerb(CMI5_VERBS.TERMINATED, 'terminated');
+/** Tells if the end of this visit was sent or is on its way. */
+let isEnding: (() => boolean) | undefined;
+
+export async function sendTerminatedVerb(): Promise<void> {
+  isEnding = trackProgressLoad();
+  try {
+    await sendVerb(CMI5_VERBS.TERMINATED, 'terminated');
+  } catch (error) {
+    isEnding = undefined;
+    throw error;
+  }
 }
 
 export function sendRangeosAuthVerb(): Promise<void> {
@@ -515,6 +538,29 @@ function announceAuCompleted(): Promise<void> {
   });
 }
 
+/**
+ * Notes what the rule of the unit lets a report send, for the save before it. A
+ * completion that stands in for a pass is noted only when the score is too low
+ * for that pass. Otherwise it is sent again together with the pass.
+ */
+function noteReport(
+  unit: CourseAUProgress,
+  { completed, passed }: { completed: boolean; passed: boolean },
+): void {
+  const { moveOn = 'CompletedOrPassed' } = unit.courseStructure;
+  const notesPass =
+    passed && moveOn !== 'Completed' && moveOn !== 'NotApplicable';
+  const isPassEnough =
+    moveOn === 'Passed' ||
+    (moveOn === 'CompletedOrPassed' &&
+      notesPass &&
+      isHighEnough(calculateAverageScores(unit)));
+  noteOwedResults([
+    ...(completed && !isPassEnough ? (['completed'] as const) : []),
+    ...(notesPass ? (['passed'] as const) : []),
+  ]);
+}
+
 /** Reads the grade that the activities of this moment give the unit. */
 async function readUnitGrade(): Promise<UnitGrade | null> {
   // The store imports modules that import this one, so it is loaded on demand.
@@ -537,9 +583,27 @@ async function handleAuLMSProgress(
   auCompleted: boolean,
   auPassed: boolean,
   courseAUProgress?: CourseAUProgress,
+  mayRepeat?: MayRepeat,
 ): Promise<void> {
   if (checkForDevMode() || !makeProgress) return;
+  await trackReport(
+    sendAuProgress(
+      progressPercentage,
+      auCompleted,
+      auPassed,
+      courseAUProgress,
+      mayRepeat,
+    ),
+  );
+}
 
+async function sendAuProgress(
+  progressPercentage: number,
+  auCompleted: boolean,
+  auPassed: boolean,
+  courseAUProgress?: CourseAUProgress,
+  mayRepeat?: MayRepeat,
+): Promise<void> {
   markProgressReported();
   try {
     await cmi5Instance.progress(progressPercentage);
@@ -552,18 +616,26 @@ async function handleAuLMSProgress(
   }
 
   if (!courseAUProgress || (!auPassed && !auCompleted)) return;
+  await sendUnitResult(courseAUProgress, auCompleted, auPassed, mayRepeat);
+}
 
+async function sendUnitResult(
+  courseAUProgress: CourseAUProgress,
+  auCompleted: boolean,
+  auPassed: boolean,
+  mayRepeat?: MayRepeat,
+): Promise<void> {
   // Which verbs we may send is decided by moveOn; whether we actually send them
   // is decided by auPassed/auCompleted. The mastery score of the LMS can still
   // hold a pass back.
   const averageScores = calculateAverageScores(courseAUProgress);
   const reportCompleted = async () => {
-    await announceAuCompleted();
-    return { sent: sendUnitCompleted() };
+    if (!mayRepeat) await announceAuCompleted();
+    return { sent: sendUnitCompleted(mayRepeat) };
   };
   const reportPassed = async () => {
-    await announceAuPassed(averageScores);
-    return { sent: sendUnitPassed(averageScores, readUnitGrade) };
+    if (!mayRepeat) await announceAuPassed(averageScores);
+    return { sent: sendUnitPassed(averageScores, readUnitGrade, mayRepeat) };
   };
 
   switch (courseAUProgress.courseStructure.moveOn || 'CompletedOrPassed') {
@@ -590,7 +662,7 @@ async function handleAuLMSProgress(
       const isPassed = await (await reportPassed()).sent;
       // The unit moves on with either verb, so completed stands in for a pass
       // that the LMS does not have.
-      if (!isPassed && auCompleted) await sendUnitCompleted();
+      if (!isPassed && auCompleted) await sendUnitCompleted(mayRepeat);
     }
   }
 }
@@ -624,6 +696,7 @@ export function reportResumedCompletion(
   const passed = isNew('auPassed');
   if (!completed && !passed) return false;
 
+  noteReport(merged, { completed, passed });
   logAsyncError(
     saveCourseAUProgressToLRS(merged),
     'Error saving reconciled course progress',
@@ -639,6 +712,92 @@ export function reportResumedCompletion(
     'Error reporting completion on resume',
   );
   return true;
+}
+
+/** Finds the results of a finished unit that were to be sent and are missing. */
+function findOwed(unit: CourseAUProgress): {
+  completed: boolean;
+  passed: boolean;
+} {
+  const { moveOn } = unit.courseStructure;
+  const { auCompleted, auPassed } = unit.progress;
+  const isDue = !waitsForPass(unit);
+  return {
+    completed:
+      isDue &&
+      auCompleted &&
+      !isAccepted('auCompleted', moveOn) &&
+      isResultOwed('completed', null),
+    passed:
+      isDue && auPassed && isResultOwed('passed', calculateAverageScores(unit)),
+  };
+}
+
+/** With this rule completed stands in for a pass that the LMS refuses. */
+const hasStandIn = ({ courseStructure, progress }: CourseAUProgress) =>
+  progress.auCompleted &&
+  (courseStructure.moveOn ?? 'CompletedOrPassed') === 'CompletedOrPassed';
+
+/**
+ * Sends what an earlier visit could not deliver. The LMS is asked first, because
+ * only the answer can have been lost. Nothing waits for this.
+ */
+export function reportOwedResults(getState: () => RootState): void {
+  const { moveOn } = getState().au.courseAUProgress?.courseStructure ?? {};
+  // With this rule the unit needs both, so neither waits for the other answer.
+  const questions: UnitVerb[][] =
+    moveOn === 'CompletedAndPassed'
+      ? [['completed'], ['passed']]
+      : [['completed', 'passed']];
+  for (const verbs of questions) {
+    logAsyncError(
+      sendOwedResults(getState, verbs),
+      'Error reporting the missing unit result',
+    );
+  }
+}
+
+async function sendOwedResults(
+  getState: () => RootState,
+  verbs: UnitVerb[],
+): Promise<void> {
+  const isCurrentLoad = trackProgressLoad();
+  const isAnswered = await askForOwedResults(verbs);
+  const unit = getState().au.courseAUProgress;
+  // The next visit sends what is missing when the learner left meanwhile.
+  const mayRepeat = () => isCurrentLoad() && !isEnding?.();
+  if (!isAnswered || !unit || !mayRepeat()) return;
+  const owed = findOwed(unit);
+  const completed = owed.completed && verbs.includes('completed');
+  const passed = owed.passed && verbs.includes('passed');
+  if (!completed && !passed) return;
+  await trackReport(
+    sendUnitResult(unit, completed || hasStandIn(unit), passed, mayRepeat),
+  );
+}
+
+/**
+ * Reports a result that is missing after another attempt. An open report comes
+ * first, because it can still deliver the result.
+ */
+async function reportOwedAfterAttempt(
+  getState: () => RootState,
+): Promise<void> {
+  const isCurrentLoad = trackProgressLoad();
+  const mayRepeat = () => isCurrentLoad() && !isEnding?.();
+  await waitForReports();
+  const unit = getState().au.courseAUProgress;
+  if (!unit || !mayRepeat()) return;
+  const { completed, passed } = findOwed(unit);
+  if (!completed && !passed) return;
+  await handleAuLMSProgress(
+    true,
+    unit.progress.auProgress,
+    completed || hasStandIn(unit),
+    passed,
+    unit,
+    mayRepeat,
+  );
 }
 
 /**
@@ -880,6 +1039,9 @@ async function updateSlideProgress(
     const changes = getSlideChangedStatus(updatedProgress, slideGuid);
     if (makeProgress || !wasCompleted) updateAuStatus(updatedProgress);
     else updatedProgress.lastUpdated = new Date().toISOString();
+    const currentAu = getAuSnapshot(updatedProgress);
+    const isChanged = shouldReportAuProgress(previousAu, currentAu);
+    if (makeProgress && isChanged) noteReport(updatedProgress, currentAu);
 
     dispatch(setCourseAUProgress(updatedProgress));
     dispatch(setAuProgress(updatedProgress.progress.auProgress));
@@ -897,8 +1059,7 @@ async function updateSlideProgress(
       );
     }
 
-    const currentAu = getAuSnapshot(updatedProgress);
-    if (shouldReportAuProgress(previousAu, currentAu)) {
+    if (isChanged) {
       reportUnitResult(previousAu, currentAu, updatedProgress, dispatch);
       logAsyncError(
         handleAuLMSProgress(
@@ -1169,9 +1330,28 @@ export async function handleActivityScoring(
     ensureSlideStatus(updatedProgress, slideGuid);
     getSlideChangedStatus(updatedProgress, slideGuid);
     updateAuStatus(updatedProgress);
+    const status = updatedProgress.progress.activityStatus[statusKey];
+    const currentAu = getAuSnapshot(updatedProgress);
+    const isChanged = shouldReportAuProgress(previousAu, currentAu);
+    const unreported = findUnreported(
+      updatedProgress,
+      wasLower && gradeResult.passed,
+      isLowerRetake(status),
+    );
+    if (!isChanged && !gradeResult.passed) withdrawOwedPass();
+    const isPassDue =
+      gradeResult.passed &&
+      currentAu.passed &&
+      !waitsForPass(updatedProgress) &&
+      isPassMissing();
+    noteReport(
+      updatedProgress,
+      isChanged
+        ? currentAu
+        : { ...unreported, passed: unreported.passed || isPassDue },
+    );
     saveUpdatedProgress(updatedProgress, dispatch);
 
-    const status = updatedProgress.progress.activityStatus[statusKey];
     try {
       dispatch(
         queueProgressToast(
@@ -1193,13 +1373,7 @@ export async function handleActivityScoring(
       logger.error('Error building the activity toast', error, 'lms');
     }
 
-    const currentAu = getAuSnapshot(updatedProgress);
-    const unreported = findUnreported(
-      updatedProgress,
-      wasLower && gradeResult.passed,
-      isLowerRetake(status),
-    );
-    if (shouldReportAuProgress(previousAu, currentAu)) {
+    if (isChanged) {
       reportUnitResult(previousAu, currentAu, updatedProgress, dispatch);
       await handleAuLMSProgress(
         true,
@@ -1216,9 +1390,16 @@ export async function handleActivityScoring(
         unreported.passed,
         updatedProgress,
       );
-    } else if (isProgressUnreported(currentAu.progress)) {
+    } else {
       // The unit did not change, so only the percentage is sent.
-      await handleAuLMSProgress(true, currentAu.progress, false, false);
+      if (isProgressUnreported(currentAu.progress)) {
+        await handleAuLMSProgress(true, currentAu.progress, false, false);
+      }
+      // An open report can stall, and the grading does not wait for that.
+      logAsyncError(
+        reportOwedAfterAttempt(getState),
+        'Error reporting the missing unit result',
+      );
     }
   } catch (error) {
     logger.error(

@@ -1065,16 +1065,12 @@ describe.each<[string, (verb: 'passed' | 'completed') => void]>([
     await learner.answer('lake', false);
     await learner.answer('shore', false);
     await learner.answer('lake', true);
-    expect(learner.results()).toEqual([]);
+    expect(learner.results()).toEqual(['passed 100%']);
     await learner.answer('lake', false);
     await learner.answer('shore', true);
     await learner.answer('lake', true);
-    expect(learner.results()).toEqual(['passed 100%']);
-    expect(learner.accepted()).toEqual({
-      heldBack: true,
-      passed: true,
-      score: 1,
-    });
+    expect(learner.results()).toEqual([]);
+    expect(learner.accepted()).toEqual({ passed: true, score: 1 });
   });
 });
 

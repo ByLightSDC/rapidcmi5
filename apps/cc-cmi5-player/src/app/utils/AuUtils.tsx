@@ -29,6 +29,7 @@ import {
   handleSlideEngaged,
   handleSlideViewed,
   recordFinishedSlides,
+  reportOwedResults,
   reportResumedCompletion,
   SlideEngagementType,
 } from './LmsStatementManager';
@@ -232,6 +233,7 @@ export async function resumeAU(
     if (hasNewWork && !hasNewViews && !isViewMissing && !isReported) {
       saveRestoredProgress(mergedProgress);
     }
+    if (!isReported) reportOwedResults(store.getState);
   } catch (error) {
     if (!ownsRestore()) return;
     logger.error(

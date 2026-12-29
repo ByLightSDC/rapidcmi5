@@ -2402,9 +2402,8 @@ describe('when the only quiz of a unit is taken again', () => {
 
   it.each([
     [[75, 50, 100], [1]],
-    // This is a known limit. The player passes the unit at 75 already, so the
-    // better score changes no flag of the unit, and only a change is reported.
-    [[75, 100], []],
+    // The player passes the unit at 75 already, but the LMS still needs a pass.
+    [[75, 100], [1]],
     [[75], []],
     [[100, 50, 100], [1]],
   ])(
@@ -2499,7 +2498,7 @@ describe('when the only quiz of a unit is taken again', () => {
     },
   );
 
-  it('does not report a better score while the first report waits', async () => {
+  it('reports a better score after the first report that waits', async () => {
     await openQuiz(0.8);
     const answer = holdProgress();
     void player.submitQuiz(QUIZ_B, 75);
@@ -2509,8 +2508,9 @@ describe('when the only quiz of a unit is taken again', () => {
     answer();
     await settle();
 
-    // The report keeps the score of 75, which the mastery score does not allow.
-    expect(passedScores()).toEqual([]);
+    // The first report keeps the score of 75, which the mastery score does not
+    // allow.
+    expect(passedScores()).toEqual([1]);
   });
 
   it('does not repeat a pass from an earlier session', async () => {
@@ -2595,7 +2595,7 @@ describe('when the only quiz of a unit is taken again', () => {
       expect(passedScores()).toEqual([0.85, 0.85]);
     });
 
-    it('waits for the unit to change when every send failed', async () => {
+    it('sends the next pass when every send failed', async () => {
       await openQuiz();
       mockCmi5.pass.mockRejectedValue(failure);
       jest.useFakeTimers();
@@ -2606,14 +2606,13 @@ describe('when the only quiz of a unit is taken again', () => {
       mockCmi5.pass.mockReset();
       void attempt(90);
       await jest.advanceTimersByTimeAsync(10000);
-      // This is a known limit. The unit was passed before, so nothing changes.
-      expect(passedScores()).toEqual([]);
+      expect(passedScores()).toEqual([0.9]);
 
       void attempt(50);
       await jest.advanceTimersByTimeAsync(10000);
       void attempt(100);
       await jest.advanceTimersByTimeAsync(10000);
-      expect(passedScores()).toEqual([1]);
+      expect(passedScores()).toEqual([0.9, 1]);
     });
   });
 });

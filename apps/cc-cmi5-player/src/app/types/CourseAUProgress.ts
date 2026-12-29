@@ -77,13 +77,13 @@ export interface ProgressTracking {
 }
 
 /**
- * What is known about the result of the unit, with the registration and the fact
- * in the name. An LMS merges a save into the stored record by its top level, so
- * a save that does not know a fact, or belongs to another enrolment, leaves it
- * as it is.
+ * What the LMS accepted of the result of the unit and what it is still owed,
+ * with the registration and the fact in the name. An LMS merges a save into the
+ * stored record by its top level, so a save that does not know a fact, or belongs
+ * to another enrolment, leaves it as it is.
  */
 export type AcceptedFacts = Partial<
-  Record<`accepted/${string}/${string}`, unknown>
+  Record<`${'accepted' | 'owed'}/${string}/${string}`, unknown>
 >;
 
 // Main CourseAUProgress object

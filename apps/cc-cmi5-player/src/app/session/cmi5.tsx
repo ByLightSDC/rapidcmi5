@@ -1,10 +1,12 @@
 import { debugLog } from '@rapid-cmi5/ui';
-import Cmi5 from '@xapi/cmi5';
+import type Cmi5 from '@xapi/cmi5';
+
+import { PlayerCmi5 } from './PlayerCmi5';
 
 let cmi5Instance: Cmi5;
 
 try {
-  cmi5Instance = new Cmi5();
+  cmi5Instance = new PlayerCmi5();
 } catch (error) {
   document.location.search =
     'endpoint=test&fetch=test&actor=test&activityId=test&registration=test';
