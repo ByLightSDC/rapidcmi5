@@ -8,7 +8,9 @@ import {
 import { codeOf, ifThere, lstatIfThere } from './onDisk';
 import { recordName } from './projectOwner';
 import {
+  busyCodes,
   createBusyTime,
+  ReplaceError,
   replaceFile,
   replaceWithLink,
   type ReplaceOptions,
@@ -438,7 +440,14 @@ export function createGitFs(
           else if (needsLock) await withGitLock(target, write);
           else await write();
         } catch (error) {
-          if (isIndex && ['EBUSY', 'EPERM'].includes(codeOf(error)))
+          // A folder that takes no new files is named with its own advice.
+          const isFolderRefusal =
+            error instanceof ReplaceError && error.refusingFolder !== null;
+          if (
+            isIndex &&
+            !isFolderRefusal &&
+            [...busyCodes, 'EPERM'].includes(codeOf(error))
+          )
             throw new GitRefusedError('indexBusy');
           throw error;
         }

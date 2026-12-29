@@ -1222,9 +1222,13 @@ describe('the project files of the app', () => {
     },
   );
 
-  test.each(['EBUSY', 'EPERM'])(
+  test.each<[string, NodeJS.Platform | undefined]>([
+    ['EBUSY', undefined],
+    ['EPERM', undefined],
+    ['EACCES', 'win32'],
+  ])(
     'staging reports a busy index (%s) and leaves it whole',
-    async (code) => {
+    async (code, platform) => {
       const index = path.join(dir, '.git', 'index');
       const before = fs.readFileSync(index);
       const started = Date.now();
@@ -1232,15 +1236,34 @@ describe('the project files of the app', () => {
       const [error] = (
         await run([stage], {
           faults: [{ step: 'rename', code, of: 'index.lock' }],
+          platform,
         })
       ).errors;
 
       expect(error?.message).toMatch(/Git.*list of changes.*another program/i);
+      expect(error?.message).not.toContain('not saved');
       expect(Date.now() - started).toBeLessThan(7500);
       expect(fs.readFileSync(index).equals(before)).toBe(true);
     },
     15_000,
   );
+
+  test('a checkout names the folder that takes no lock for the index', async () => {
+    await git.branch({ fs, dir, ref: 'other' });
+    await git.add({ fs, dir, filepath: 'course/slide.md' });
+    await git.commit({ fs, dir, message: 'Second', author });
+
+    const [error] = (
+      await run([checkout], {
+        faults: [{ step: 'open', code: 'EACCES', of: 'index.lock' }],
+        platform: 'win32',
+      })
+    ).errors;
+
+    expect(error?.message).toContain(
+      'The folder ".git" does not allow new files',
+    );
+  });
 
   exceptOnWindows(noPermissions, () =>
     test('a folder that takes no new files is named, without a path of the computer', async () => {

@@ -23,7 +23,7 @@ const replacesAtOnce = 8;
 const isWindows = process.platform === 'win32';
 
 /** Another program, such as a virus scanner, can hold a file for a moment. */
-const busyCodes = isWindows ? ['EBUSY', 'EPERM', 'EACCES'] : ['EBUSY'];
+export const busyCodes = isWindows ? ['EBUSY', 'EPERM', 'EACCES'] : ['EBUSY'];
 
 /**
  * What a disk without hard links answers. Some disks that a program provides
