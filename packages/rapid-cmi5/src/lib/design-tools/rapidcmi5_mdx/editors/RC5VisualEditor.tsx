@@ -85,6 +85,7 @@ import {
   AnimationConfig,
   parseAnimationsFromFrontmatter,
   injectAnimationsIntoFrontmatter,
+  writeOutFrontmatter,
   areAnimationsEqual,
   differsOnlyInTargetKeys,
 } from '../plugins/animation';
@@ -778,6 +779,16 @@ function SlideEditor() {
   useEffect(() => {
     // A crashed editor stays registered, so that it is not taken for no editor.
     if (ref.current || hasCrashedRef.current) {
+      const readSlide = () => slideEditor.current?.getMarkdown() ?? '';
+      // A later note on a part of the header that a save writes out would not
+      // reach the file. Another spelling of the slide as it is changes nothing.
+      const writeOutNewText = (text: string) => {
+        const written = writeOutFrontmatter(text);
+        const isShown = () =>
+          writeCheckRef.current?.checkText(text, readSlide).status ===
+          'unchanged';
+        return written === text || isShown() ? text : written;
+      };
       const slideEditor: SlideEditorRef = {
         flushPendingFields: () => slideFieldsRef.current?.flush(),
         getUnsavedFields: () => slideFieldsRef.current?.getUnsavedNames() ?? [],
@@ -834,8 +845,8 @@ function SlideEditor() {
           const check = writeCheckRef.current;
           if (!check || !ref.current) return notReady;
           return check.checkText(
-            text,
-            () => slideEditor.current?.getMarkdown() ?? '',
+            writeOutNewText(text),
+            readSlide,
             (written) =>
               findStoredText(written) ??
               injectAnimationsIntoFrontmatter(
@@ -848,8 +859,9 @@ function SlideEditor() {
           const check = writeCheckRef.current;
           if (!check || !ref.current) return notReady;
           return check.replaceText(
-            text,
-            () => slideEditor.current?.getMarkdown() ?? '',
+            // A stored text stays as its file held it.
+            isStored ? text : writeOutNewText(text),
+            readSlide,
             (shown) =>
               !hasReplacedTextRef.current &&
               withLineFeeds(shown) === withLineFeeds(shownTextRef.current ?? '')
@@ -946,11 +958,16 @@ function SlideEditor() {
         // A load of that text would move the caret, and it would end the Undo
         // of a replaced text. After another Undo the blocks need the load. The
         // source needs it when the save wrote more of the header anew, because
-        // a later note on the old header would not reach the file.
+        // a later note on the old header would not reach the file. After a
+        // replaced text only a header that lost a part in the save needs it.
+        const isHeaderWrittenOut = () =>
+          writeOutFrontmatter(shownText) !== shownText &&
+          writeOutFrontmatter(content) === content;
         const isOwnSave = () =>
-          (hasReplacedTextRef.current ||
-            (!hasUndoneRef.current &&
-              differsOnlyInTargetKeys(content, shownText))) &&
+          (hasReplacedTextRef.current
+            ? !isHeaderWrittenOut()
+            : !hasUndoneRef.current &&
+              differsOnlyInTargetKeys(content, shownText)) &&
           content === getEditedText(shownText);
         const isLoadNeeded =
           isOtherSlide || (content !== shownText && !isOwnSave());

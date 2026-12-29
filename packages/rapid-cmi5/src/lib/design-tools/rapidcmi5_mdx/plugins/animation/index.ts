@@ -33,7 +33,10 @@ export { WrapWithAnimDirective } from './components/WrapWithAnimDirective';
 
 // Utilities for frontmatter handling
 export { parseAnimationsFromFrontmatter } from './visitors/MdastAnimationImport';
-export { injectAnimationsIntoFrontmatter } from './visitors/LexicalAnimationExport';
+export {
+  injectAnimationsIntoFrontmatter,
+  writeOutFrontmatter,
+} from './visitors/LexicalAnimationExport';
 
 // Utilities
 export * from './utils/lexicalSelection';
