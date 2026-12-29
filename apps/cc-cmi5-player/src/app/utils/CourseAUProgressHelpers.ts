@@ -672,6 +672,60 @@ function mergeActivityStatus(
     : { ...session, ...stored, slideIndex: session.slideIndex };
 }
 
+/**
+ * Finds the stored result of an activity whose slide has another path now. Its id has
+ * to stand for one activity in the lesson and for one result in the record.
+ */
+function findMovedResult(
+  key: string,
+  { type, slideGuid, completed }: SlideActivityStatus,
+  { progress, slideActivitiesMeta }: CourseAUProgress,
+  saved: CourseAUProgress['progress'],
+): SlideActivityStatus | undefined {
+  const id = key.slice(key.indexOf('::'));
+  const hasId = (name: string) => name.endsWith(id);
+  const { length } = Object.keys(progress.activityStatus).filter(hasId);
+  const results = Object.entries(saved.activityStatus ?? {}).flatMap(
+    ([name, status]) => (hasId(name) ? [status] : []),
+  );
+  const areUsable = results.every(
+    (result) =>
+      (!result.type || result.type === type) &&
+      typeof result.slideGuid === 'string' &&
+      !unresolved.has(slideActivitiesMeta[result.slideGuid]) &&
+      typeof (result.completedAt ?? '') === 'string' &&
+      typeof (result.passedAt ?? '') === 'string',
+  );
+  if (completed || length !== 1 || !results.length || !areUsable) return;
+  const latest = results.reduce((a, b) =>
+    (b.completedAt ?? '') > (a.completedAt ?? '') ? b : a,
+  );
+  // After a rename, a store can hold copies of one attempt or of one pass. An entry
+  // without a time can stand for a reset, so nothing is taken beside it.
+  const isOneResult = results.every(
+    (result) =>
+      result === latest ||
+      (result.passed === latest.passed &&
+        ((result.completedAt && result.completedAt === latest.completedAt) ||
+          (result.passedAt && result.passedAt === latest.passedAt))),
+  );
+  // A slide that the learner never opened gets no credit.
+  const isOpened =
+    saved.slideStatus?.[slideGuid]?.viewed ??
+    !results.some((result) => progress.slideStatus[result.slideGuid]);
+  // Older editors and the converter share these ids, so the questions must match.
+  const { questions } = slideActivitiesMeta[slideGuid]?.[id.slice(2)] ?? {};
+  const fields = ['originalData', 'activityContent', 'questions', 'question'];
+  const read = (value: unknown) => JSON.stringify(value, fields);
+  const content = { originalData: { activityContent: { questions } } };
+  const isSameActivity =
+    !['::quiz', '::code-runner-activity-1', '::COL'].includes(id) ||
+    (!!questions?.length && read(content) === read(latest.metadata));
+  return isOneResult && isOpened && isSameActivity
+    ? { ...latest, slideGuid }
+    : undefined;
+}
+
 /** The session maximum is kept outside the saved progress. */
 export type SessionAU = CourseAUProgress & { sessionProgress?: number };
 
@@ -712,7 +766,11 @@ export function mergeRestoredProgress(
         ...Object.entries(current.activityStatus).map(([key, status]) =>
           restoreScore([
             key,
-            mergeActivityStatus(status, saved.activityStatus?.[key]),
+            mergeActivityStatus(
+              status,
+              saved.activityStatus?.[key] ??
+                findMovedResult(key, status, currentProgress, saved),
+            ),
           ]),
         ),
       ]),

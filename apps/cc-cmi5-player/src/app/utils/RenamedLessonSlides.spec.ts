@@ -26,7 +26,8 @@ jest.mock('@rapid-cmi5/ui', () => ({
 
 /**
  * The author changes the slides of a lesson, with and without a rename. A slide
- * counts only when the learner opened a slide with the same path in the lesson.
+ * counts only when the learner opened a slide with the same path in the lesson. The
+ * result of a quiz also counts on another path, when one quiz has the id both times.
  */
 const activityId = 'https://example.com/course';
 const oldFolder = 'net/intro';
@@ -141,7 +142,12 @@ const edits: Array<[string, string[], string[], string[]]> = [
   ['a slide is added', ['a.md'], ['a.md', 'b.md'], ['a.md']],
   ['a slide is removed', ['a.md', 'b.md'], ['b.md'], ['b.md']],
   ['a slide is replaced', ['a.md', 'b.md'], ['a.md', 'c.md'], ['a.md']],
-  ['a quiz is replaced', ['a.md', 'b/t.md'], ['a.md', 't.md'], ['a.md']],
+  [
+    'a quiz is moved out of a folder',
+    ['a.md', 'b/t.md'],
+    ['a.md', 't.md'],
+    ['a.md', 't.md'],
+  ],
   ['all slides are replaced', ['a.md', 'b.md'], ['c.md', 'd.md'], []],
   [
     'the order is changed',
@@ -165,7 +171,7 @@ const edits: Array<[string, string[], string[], string[]]> = [
     'all slides are moved out of a folder',
     ['p/a.md', 'p/t.md'],
     ['a.md', 't.md'],
-    [],
+    ['t.md'],
   ],
   ['the only slide has a new one with its file name', ['p/a.md'], ['a.md'], []],
   ['a folder is renamed', ['p/a.md', 'b.md'], ['q/a.md', 'b.md'], ['b.md']],
@@ -221,36 +227,39 @@ describe('slides that lie outside the lesson folder', () => {
   });
 
   it.each(folders)(
-    'give no credit to a new file in the lesson folder %s',
+    'give the result of their quiz to a new file in the lesson folder %s',
     async (_name, folder) => {
       storeVisit(shared, shared);
       const next = ['/lib/pool/a.md', 't.md'];
       const { slides, quizzes } = await openLesson(folder, next);
-      expect(slides).toEqual(['/lib/pool/a.md']);
-      expect(quizzes).toEqual([]);
+      expect(slides).toEqual(next);
+      expect(quizzes).toEqual(['t.md']);
     },
   );
 });
 
-it('for all small sets of slides, only slides that were opened count', async () => {
+it('for all small sets of slides, only opened slides and a moved quiz count', async () => {
   const paths = ['s.md', 't.md', 'a/s.md', 'a/t.md', 'b/s.md'];
   const sets = Array.from({ length: 2 ** paths.length - 1 }, (_, number) =>
     paths.filter((_path, bit) => (number + 1) & (2 ** bit)),
   );
+  const isQuiz = (file: string) => file.endsWith('t.md');
   const wrong: string[] = [];
   let compared = 0;
   for (const files of sets) {
     storeVisit(files, files);
     for (const next of sets) {
-      const expected = next.filter((file) => files.includes(file));
+      const isMoved = [files, next].every((s) => s.filter(isQuiz).length === 1);
+      const expected = next.filter(
+        (file) => files.includes(file) || (isMoved && isQuiz(file)),
+      );
       const results = [];
       for (const [, folder] of folders) {
         results.push(JSON.stringify(await openLesson(folder, next)));
         const { slides, quizzes } = JSON.parse(results[results.length - 1]);
         const isRight =
           String(slides) === String(expected) &&
-          String(quizzes) ===
-            String(expected.filter((f) => f.endsWith('t.md')));
+          String(quizzes) === String(expected.filter(isQuiz));
         if (!isRight) wrong.push(`${folder}: ${files} to ${next}: ${slides}`);
         compared++;
       }
