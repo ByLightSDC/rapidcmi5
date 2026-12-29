@@ -101,7 +101,7 @@ async function openPanel(
               <PanelGroup direction="horizontal">
                 <Part>
                   <input aria-label="Title" />
-                  <div aria-label="Slide" role="textbox"
+                  <div aria-label="Slide" role="textbox" data-slide-mark="1"
                     contentEditable suppressContentEditableWarning />
                 </Part>
                 <KeptPanel open={open} direction="horizontal"
@@ -268,6 +268,69 @@ for (const [panel, program] of [
     expect(await startedPrograms(page)).toEqual([program]);
     expect(await stoppedPrograms(page)).toEqual([]);
   });
+
+  test(`${panel} restores a selection only while the slide text is unchanged`, async ({
+    page,
+  }) => {
+    await openPanel(page, panel, 'light', { inShell: true });
+    const slide = page.getByRole('textbox', { name: 'Slide' });
+    await slide.fill('Open harbor');
+    for (const changed of [false, true]) {
+      await slide.press('End');
+      await slide.press('Control+Shift+ArrowLeft');
+      const selected = () =>
+        page.evaluate(() => window.getSelection()?.toString());
+      expect(await selected()).toBe('harbor');
+      await toggle(page);
+      await expect(page.locator('.xterm textarea')).toBeFocused();
+      if (changed) await slide.evaluate((element) => element.append(' today'));
+      await page.getByRole('button', { name: 'Hide' }).click();
+      if (changed) {
+        await expect(
+          page.getByRole('button', { name: 'Toggle' }),
+        ).toBeFocused();
+      } else {
+        await expect(slide).toBeFocused();
+        expect(await selected()).toBe('harbor');
+      }
+    }
+  });
+
+  for (const last of ['Toggle', 'Slide', 'Title']) {
+    test(`${panel} returns typing to the last selection after ${last}`, async ({
+      page,
+    }) => {
+      await openPanel(page, panel, 'light', { inShell: true });
+      const slide = page.getByRole('textbox', { name: 'Slide' });
+      const title = page.getByRole('textbox', { name: 'Title' });
+      await slide.fill('Open harbor');
+      await slide.press('End');
+      await slide.press('Control+Shift+ArrowLeft');
+      await toggle(page);
+      await expect(page.locator('.xterm textarea')).toBeFocused();
+      if (last === 'Toggle') await toggle(page);
+      else {
+        if (last === 'Title') await title.fill('Title');
+        else {
+          await slide.press('Home');
+          await slide.press('Shift+ArrowRight');
+        }
+        await page.getByRole('button', { name: 'Hide' }).click();
+      }
+      await expect(last === 'Title' ? title : slide).toBeFocused({
+        timeout: 2000,
+      });
+      await page.keyboard.type('X');
+      if (last === 'Title') await expect(title).toHaveValue('TitleX');
+      await expect(slide).toHaveText(
+        last === 'Title'
+          ? 'Open harbor'
+          : last === 'Slide'
+            ? 'Xpen harbor'
+            : 'Open X',
+      );
+    });
+  }
 
   for (const name of ['Title', 'Slide']) {
     test(`${panel} leaves the focus in the field ${name} that was chosen meanwhile`, async ({

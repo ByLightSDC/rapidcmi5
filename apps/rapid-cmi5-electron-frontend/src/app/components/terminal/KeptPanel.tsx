@@ -5,6 +5,51 @@ import {
   type ImperativePanelHandle,
 } from 'react-resizable-panels';
 
+/** Capture the range before focus moves away from the slide. */
+function slideSelection({ target, relatedTarget }: FocusEvent) {
+  if (!(target instanceof HTMLElement) || !target.isContentEditable) return;
+  const slide = target.closest<HTMLElement>('[data-slide-mark]');
+  const selection = window.getSelection();
+  if (!slide || !selection) return;
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = selection;
+  if (
+    !anchorNode ||
+    !focusNode ||
+    !target.contains(anchorNode) ||
+    !target.contains(focusNode)
+  )
+    return;
+  const body = target.closest('.mdxeditor-root-contenteditable') ?? target;
+  const text = body.textContent;
+  const mark = slide.dataset.slideMark;
+  return {
+    opener: relatedTarget,
+    restore() {
+      if (
+        !slide.isConnected ||
+        slide.dataset.slideMark !== mark ||
+        body.textContent !== text ||
+        anchorOffset >
+          (anchorNode.nodeValue?.length ?? anchorNode.childNodes.length) ||
+        focusOffset >
+          (focusNode.nodeValue?.length ?? focusNode.childNodes.length) ||
+        !target.contains(anchorNode) ||
+        !target.contains(focusNode)
+      )
+        return false;
+      target.focus();
+      if (document.activeElement !== target) return false;
+      selection.setBaseAndExtent(
+        anchorNode,
+        anchorOffset,
+        focusNode,
+        focusOffset,
+      );
+      return true;
+    },
+  };
+}
+
 interface KeptPanelProps {
   open: boolean;
   direction: 'horizontal' | 'vertical';
@@ -27,26 +72,57 @@ export function KeptPanel({
   maxSize,
   children,
 }: KeptPanelProps) {
+  const previous = useRef<ReturnType<typeof slideSelection>>();
+  const opener = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    const remember = (event: FocusEvent) => {
+      const field = event.target;
+      if (!(field instanceof HTMLElement)) return;
+      if (
+        open &&
+        (content.current?.contains(field) || field === opener.current)
+      )
+        return;
+      if (open && field.matches('input, textarea, select')) {
+        previous.current = {
+          opener: event.relatedTarget,
+          restore() {
+            field.focus();
+            return document.activeElement === field;
+          },
+        };
+      } else previous.current = slideSelection(event);
+    };
+    document.addEventListener('focusout', remember, true);
+    return () => document.removeEventListener('focusout', remember, true);
+  }, [open]);
+
   const panel = useRef<ImperativePanelHandle>(null);
   const content = useRef<HTMLDivElement>(null);
   const size = useRef(defaultSize);
   const isShown = useRef(false);
 
   useLayoutEffect(() => {
-    if (!open) return undefined;
-    const opener = document.activeElement;
-    const shownContent = content.current;
-    panel.current?.resize(size.current);
-    isShown.current = true;
-    return () => {
-      isShown.current = false;
-      // Focus would be lost in the hidden panel, so it goes back to the button.
-      if (
-        shownContent?.contains(document.activeElement) &&
-        opener instanceof HTMLElement
-      )
-        opener.focus();
-    };
+    if (open) {
+      opener.current = document.activeElement;
+      if (previous.current?.opener !== opener.current)
+        previous.current = undefined;
+      panel.current?.resize(size.current);
+      isShown.current = true;
+      return;
+    }
+    if (!isShown.current) return;
+    isShown.current = false;
+    const button = opener.current;
+    opener.current = null;
+    const selection = previous.current;
+    previous.current = undefined;
+    if (
+      !content.current?.contains(document.activeElement) &&
+      document.activeElement !== button
+    )
+      return;
+    if (!selection?.restore() && button instanceof HTMLElement) button.focus();
   }, [open]);
 
   return (
@@ -68,7 +144,7 @@ export function KeptPanel({
         minSize={open ? minSize : 0}
         maxSize={open ? maxSize : 0}
         onResize={(next) => {
-          if (isShown.current) size.current = next;
+          if (isShown.current && next > 0) size.current = next;
         }}
         // Without a position, hidden labels in the panel would widen the page.
         style={{ overflow: 'hidden', position: 'relative' }}
