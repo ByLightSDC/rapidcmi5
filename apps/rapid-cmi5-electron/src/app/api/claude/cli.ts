@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { app, type WebContents } from 'electron';
-import * as pty from 'node-pty';
+import type * as pty from 'node-pty';
 import os from 'os';
 import path from 'path';
 import { execFile, spawnSync } from 'child_process';
@@ -42,6 +42,10 @@ const NOT_FOUND = 127;
 
 /** How long the shell may take to look for a program. */
 const LOOK_MS = 10_000;
+
+/** What the author reads when this computer cannot load the part that runs a program in a panel. */
+const LOAD_FAILURE =
+  'This computer cannot run the part of the app that opens a terminal. Everything else in the app still works.';
 
 /** How often the starts of a window were cancelled. */
 const startsCancelled = new WeakMap<WebContents, number>();
@@ -259,9 +263,23 @@ export function startPtySession(
       webContents.send(`${channelPrefix}:${suffix}`, payload);
   };
 
+  let spawn: typeof pty.spawn;
+  try {
+    // The module is compiled for one kind of system. It is loaded here and not
+    // when the app starts, so the app also starts where the module does not load.
+    // The loader of Node tries again each time. The one of the bundle would give
+    // an empty module after the first failure.
+    const { createRequire } = process.getBuiltinModule('node:module');
+    ({ spawn } = createRequire(__filename)('node-pty') as typeof pty);
+  } catch (err) {
+    console.error('Could not load the terminal:', err);
+    setImmediate(() => send('error', { sessionId: id, message: LOAD_FAILURE }));
+    return { sessionId: id };
+  }
+
   let proc: pty.IPty;
   try {
-    proc = pty.spawn(command, args, {
+    proc = spawn(command, args, {
       name: 'xterm-256color',
       cols,
       rows,
