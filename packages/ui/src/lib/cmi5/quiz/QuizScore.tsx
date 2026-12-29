@@ -62,7 +62,9 @@ export function QuizScore({
             </Typography>
           </Stack>
         )}
+        {/* The ring repeats the numbers below it. */}
         <div
+          aria-hidden="true"
           style={{
             width: '100%',
             height: '150px',

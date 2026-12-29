@@ -1,5 +1,6 @@
 import OutlinedFlagIcon from '@mui/icons-material/OutlinedFlag';
 import ErrorIcon from '@mui/icons-material/Error';
+import { useMediaQuery } from '@mui/material';
 import { usePositiveParticleBurst } from '../../hooks/particles/usePositiveParticleBurst';
 import { useSmokeBurst } from '../../hooks/particles/useSmokeBurst';
 
@@ -9,15 +10,18 @@ import { useSmokeBurst } from '../../hooks/particles/useSmokeBurst';
  * @returns A positioned canvas element with an animated particle effect.
  */
 export function FlagEffect({ isSuccess = true }: { isSuccess?: boolean }) {
-  const canvasRefPositive = usePositiveParticleBurst(true);
-  const canvasRefNegative = useSmokeBurst(true);
+  const isStill = useMediaQuery('(prefers-reduced-motion: reduce)', {
+    noSsr: true,
+  });
+  const canvasRefPositive = usePositiveParticleBurst(!isStill);
+  const canvasRefNegative = useSmokeBurst(!isStill);
 
   return (
     <div style={{ position: 'relative', display: 'inline-flex' }}>
       {isSuccess ? (
-        <OutlinedFlagIcon color="success" />
+        <OutlinedFlagIcon color="success" titleAccess="Correct" />
       ) : (
-        <ErrorIcon color="error" />
+        <ErrorIcon color="error" titleAccess="Not correct" />
       )}
 
       <canvas

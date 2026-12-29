@@ -114,15 +114,17 @@ function SelectAll({
             )}
             <input
               disabled={isGraded}
-              className="hidden"
-              onClick={() => onAnswerClick(index)}
+              className="sr-only peer"
+              type="checkbox"
+              checked={displayAnswers.includes(index)}
+              onChange={() => onAnswerClick(index)}
               name={`question-${currentQuestion}`}
               value={option.text}
             />
 
             <div
               className={`py-2 px-5 my-3 rounded-lg border hover:border-blue-600 transition-colors duration-150 
-          cursor-pointer
+          cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-blue-400
           ${displayAnswers.includes(index) ? 'bg-blue-600 border-blue-600 text-white' : 'bg-[color-mix(in_srgb,currentColor_5%,transparent)] border-[color-mix(in_srgb,currentColor_18%,transparent)]'}
           `}
             >

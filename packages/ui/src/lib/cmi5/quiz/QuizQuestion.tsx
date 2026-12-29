@@ -1,3 +1,4 @@
+import { RefObject, useId } from 'react';
 import FreeResponse from './QuestionTypes/FreeResponse/QuestionFreeResponse';
 import QuestionMultipleChoice from './QuestionTypes/MultipleChoice/QuestionMultipleChoice';
 import TrueFalse from './QuestionTypes/TrueFalse/TrueFalse';
@@ -20,6 +21,7 @@ export default function AuQuizQuestion({
   correctAnswer,
   isCorrect,
   isGraded,
+  viewRef,
 }: {
   question: QuizQuestion;
   currentQuestion: number;
@@ -29,19 +31,30 @@ export default function AuQuizQuestion({
   correctAnswer: AnswerType;
   isCorrect: boolean;
   isGraded: boolean;
+  viewRef?: RefObject<HTMLDivElement>;
 }) {
+  const labelId = useId();
+
   return (
-    <div className="mx-auto">
-      <Typography variant="h5" color="text.secondary">
-        Q {currentQuestion + 1} / {numQuestions}
-      </Typography>
-      <Typography color="text.primary">
-        {/* The text can change while the number stays, so the key needs both. */}
-        <MarkdownConvertorQuiz
-          key={`${currentQuestion} ${question.question}`}
-          markdown={question.question}
-        />
-      </Typography>
+    <div
+      ref={viewRef}
+      className="mx-auto"
+      role="group"
+      aria-labelledby={labelId}
+      tabIndex={-1}
+    >
+      <div id={labelId}>
+        <Typography variant="h5" color="text.secondary">
+          Q {currentQuestion + 1} / {numQuestions}
+        </Typography>
+        <Typography color="text.primary">
+          {/* The text can change while the number stays, so the key needs both. */}
+          <MarkdownConvertorQuiz
+            key={`${currentQuestion} ${question.question}`}
+            markdown={question.question}
+          />
+        </Typography>
+      </div>
       <div
         className="flex flex-col space-y-4 mt-2"
         style={isGraded ? { marginLeft: '24px' } : {}} // to indent the check/X indicator

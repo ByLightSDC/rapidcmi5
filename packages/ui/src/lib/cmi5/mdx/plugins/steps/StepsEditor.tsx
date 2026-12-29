@@ -285,9 +285,12 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
         <Stack
           direction="row"
           spacing={1}
+          useFlexGap
           sx={{
             display: 'flex',
-            justifyContent: 'center',
+            // On a phone the two arrows go below the step, which gets the whole width.
+            flexWrap: { xs: 'wrap', sm: 'nowrap' },
+            justifyContent: { xs: 'space-between', sm: 'center' },
             alignContent: 'center',
             alignItems: 'center',
           }}
@@ -319,7 +322,14 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
             </ButtonIcon>
           </div>
 
-          <Stack direction="column" sx={{ flexGrow: 1 }}>
+          <Stack
+            direction="column"
+            sx={{
+              flexGrow: 1,
+              flexBasis: { xs: '100%', sm: 'auto' },
+              order: { xs: -1, sm: 0 },
+            }}
+          >
             <StepsContext.Provider value={{ step, idPrefix }}>
               <div>
                 {!isPlayback && (

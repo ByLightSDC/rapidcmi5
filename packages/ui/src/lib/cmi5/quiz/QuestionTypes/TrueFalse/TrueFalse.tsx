@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { Typography } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import DoneIcon from '@mui/icons-material/Done';
@@ -17,6 +18,9 @@ function TrueFalse({
   isCorrect: boolean;
   isGraded: boolean;
 }) {
+  // Two quizzes can be on one slide, and each needs its own group of choices.
+  const groupName = useId();
+
   return (
     <div>
       <label key="True">
@@ -30,15 +34,16 @@ function TrueFalse({
         )}
         <input
           disabled={isGraded}
-          className="hidden"
-          onClick={() => handlePickAnswer('true')}
+          className="sr-only peer"
+          checked={currentAnswer === 'true'}
+          onChange={() => handlePickAnswer('true')}
           type="radio"
-          name={`question-${currentQuestion}`}
+          name={`${groupName}-${currentQuestion}`}
           value="True"
         />
         <div
           className={`py-2 px-5 my-3 rounded-lg border hover:border-blue-600 transition-colors duration-150 
-          cursor-pointer
+          cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-blue-400
           ${currentAnswer === 'true' ? 'bg-blue-600 border-blue-600 text-white' : 'bg-[color-mix(in_srgb,currentColor_5%,transparent)] border-[color-mix(in_srgb,currentColor_18%,transparent)]'}
           `}
         >
@@ -65,15 +70,16 @@ function TrueFalse({
         )}
         <input
           disabled={isGraded}
-          className="hidden"
-          onClick={() => handlePickAnswer('false')}
+          className="sr-only peer"
+          checked={currentAnswer === 'false'}
+          onChange={() => handlePickAnswer('false')}
           type="radio"
-          name={`question-${currentQuestion}`}
+          name={`${groupName}-${currentQuestion}`}
           value="False"
         />
         <div
           className={`py-2 px-5 my-3 rounded-lg border hover:border-blue-600 transition-colors duration-150 
-      cursor-pointer
+      cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-blue-400
       ${currentAnswer === 'false' ? 'bg-blue-600 border-blue-600 text-white' : 'bg-[color-mix(in_srgb,currentColor_5%,transparent)] border-[color-mix(in_srgb,currentColor_18%,transparent)]'}
       `}
         >

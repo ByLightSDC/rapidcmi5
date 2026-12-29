@@ -2,7 +2,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import DoneIcon from '@mui/icons-material/Done';
 import { Typography } from '@mui/material';
 import { QuizQuestion, QuizOption } from '@rapid-cmi5/cmi5-build-common';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 function QuestionMultipleChoice({
   question,
@@ -21,6 +21,8 @@ function QuestionMultipleChoice({
   isCorrect: boolean;
   isGraded: boolean;
 }) {
+  // Two quizzes can be on one slide, and each needs its own group of choices.
+  const groupName = useId();
   const [options, setOptions] = useState<QuizOption[]>([]);
   const [displayAnswer, setDisplayAnswer] = useState<number | null>(null);
 
@@ -102,9 +104,10 @@ function QuestionMultipleChoice({
             <input
               disabled={isGraded}
               className="sr-only peer"
-              onClick={() => onAnswerClick(index)}
+              checked={displayAnswer === index}
+              onChange={() => onAnswerClick(index)}
               type="radio"
-              name={`question-${currentQuestion}`}
+              name={`${groupName}-${currentQuestion}`}
               value={option.text}
             />
 

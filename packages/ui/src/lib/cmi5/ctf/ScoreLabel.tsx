@@ -27,7 +27,7 @@ export function ScoreLabel({
       }}
     >
       {label && value && (
-        <Typography variant="h5" noWrap color="text.primary">
+        <Typography component="span" variant="h5" noWrap color="text.primary">
           {label}
         </Typography>
       )}
@@ -37,6 +37,7 @@ export function ScoreLabel({
         <Typography
           color="text.primary"
           sx={{ marginLeft: '1px' }}
+          component="span"
           variant="h5"
         >{`:`}</Typography>
       )}
@@ -44,6 +45,7 @@ export function ScoreLabel({
         <Typography
           color="text.primary"
           sx={{ marginLeft: '4px' }}
+          component="span"
           variant="h5"
           noWrap
         >{`${value}`}</Typography>

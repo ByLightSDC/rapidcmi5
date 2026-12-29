@@ -29,9 +29,12 @@ function AriaCleanupPlugin(): null {
   const [editor] = useLexicalComposerContext();
 
   useEffect(() => {
-    return editor.registerRootListener((rootElement) => {
-      if (!rootElement) return;
+    // The attributes of a nested editor come back when it is drawn as read only.
+    const observer = new MutationObserver(([{ target }]) =>
+      cleanUp(target as HTMLElement),
+    );
 
+    const cleanUp = (rootElement: HTMLElement) => {
       // Remove incorrect role if present
       if (rootElement.getAttribute('role') === 'textbox') {
         rootElement.removeAttribute('role');
@@ -57,7 +60,26 @@ function AriaCleanupPlugin(): null {
       if (currentLabel === 'editable markdown') {
         rootElement.removeAttribute('aria-label');
       }
+    };
+
+    const removeListener = editor.registerRootListener((rootElement) => {
+      observer.disconnect();
+      if (!rootElement) return;
+      cleanUp(rootElement);
+      observer.observe(rootElement, {
+        attributeFilter: [
+          'role',
+          'contenteditable',
+          'aria-readonly',
+          'aria-autocomplete',
+          'aria-label',
+        ],
+      });
     });
+    return () => {
+      observer.disconnect();
+      removeListener();
+    };
   }, [editor]);
 
   return null;

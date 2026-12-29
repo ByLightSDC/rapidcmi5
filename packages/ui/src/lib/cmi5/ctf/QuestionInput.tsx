@@ -41,6 +41,7 @@ export function QuestionInput({
   handlePreviousQuestion,
   handleAnswerChange,
   handleSubmitAnswer,
+  hintId,
   numQuestions = -1,
   ownQuestion,
   questionIndex,
@@ -54,6 +55,7 @@ export function QuestionInput({
   handleAnswerChange: (input: AnswerType) => void;
   handleSubmitAnswer: (input: AnswerType) => void;
   display?: CTFDisplay;
+  hintId?: string;
   numQuestions: number;
   ownQuestion: MutableRefObject<number | null>;
   questionIndex: number;
@@ -120,7 +122,6 @@ export function QuestionInput({
       </ButtonIcon>
 
       <TextField
-        aria-describedby="keyboard-hint"
         inputRef={inputRef}
         sx={{ position: 'relative', maxWidth: '480px', marginRight: '8px' }}
         fullWidth={true}
@@ -141,7 +142,10 @@ export function QuestionInput({
           input: {
             readOnly: !isInputEnabled,
           },
-          htmlInput: { 'aria-label': question ? `${name}: ${question}` : name },
+          htmlInput: {
+            'aria-describedby': hintId,
+            'aria-label': question ? `${name}: ${question}` : name,
+          },
         }}
         onChange={(event) => {
           handleAnswerChange(event.target.value);

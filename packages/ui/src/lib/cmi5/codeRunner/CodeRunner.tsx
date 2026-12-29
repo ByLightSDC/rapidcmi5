@@ -39,6 +39,10 @@ type CodeRunnerProps = {
   outerStyle?: OuterStyle;
 };
 
+/** The Tab key indents the code, so the learner has to know how to go on. */
+const leaveEditorHint =
+  'To leave the editor with the keyboard, press Ctrl+M (Control+Shift+M on a Mac), then Tab.';
+
 function buildCodeRunnerQuizId(content: CodeRunnerContent): string {
   if (content.cmi5QuizId) {
     return content.cmi5QuizId;
@@ -182,7 +186,7 @@ export function CodeRunner({
         {...outerStyle}
       >
         <Box sx={{ ...innerSx }}>
-          <CircularProgress />
+          <CircularProgress aria-label="CodeRunner is connecting" />
           <Typography color="text.secondary">
             CodeRunner is connecting...
           </Typography>
@@ -229,7 +233,11 @@ export function CodeRunner({
               language={monacoLanguage}
               value={submissionStr}
               onChange={(value) => setSubmissionStr(value ?? '')}
+              ariaLabel={`${content.title || 'Code'} editor. ${leaveEditorHint}`}
             />
+            <Typography variant="caption" color="text.secondary">
+              {leaveEditorHint}
+            </Typography>
           </Box>
         ) : (
           <Alert
