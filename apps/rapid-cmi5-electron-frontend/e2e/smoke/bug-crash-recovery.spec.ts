@@ -37,8 +37,13 @@ async function save(page: Page) {
 async function writeSource(page: Page, text: string) {
   await button(page, 'Edit Markdown').click();
   const source = page.locator('.cm-content').first();
-  await source.fill(text);
-  await expect(source.locator('.cm-line')).toHaveText(text.split('\n'));
+  // A source that has just opened can miss the selection of the whole text once.
+  await expect(async () => {
+    await source.fill(text);
+    await expect(source.locator('.cm-line')).toHaveText(text.split('\n'), {
+      timeout: 1_000,
+    });
+  }).toPass({ timeout: 15_000 });
   // The add operation can enable Save before the editor records its own edit.
   await page.clock.fastForward(1_500);
   await expect(button(page, 'Save Files')).toBeEnabled();
