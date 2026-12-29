@@ -208,8 +208,6 @@ test('an animation list the editor cannot read is kept when a paragraph is edite
     },
   ]);
   const animations = animationsIn(await editNextParagraph(page, original));
-  // The author loses every animation of the slide without a word when one value is malformed.
-  test.fail(true, 'An unreadable animation list is removed on save.');
   expect(animations).toStrictEqual(expected);
 });
 
@@ -252,7 +250,5 @@ test('an older animation keeps a target key changed in source as it keeps a chan
     'targetNodeKey: "7"',
     'targetNodeKey: "9"',
   );
-  // The author's new target for an older animation is replaced by the one the editor remembers.
-  test.fail(true, 'A target key edited in source reverts on save.');
   expect(animation).toMatchObject({ targetNodeKey: '9' });
 });

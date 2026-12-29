@@ -1,7 +1,8 @@
 import { MdastImportVisitor } from '@mdxeditor/editor';
 import { Yaml } from 'mdast';
 import * as yaml from 'js-yaml';
-import { AnimationConfig, debugLog } from '@rapid-cmi5/ui';
+import { debugLog } from '@rapid-cmi5/ui';
+import { readAnimations } from './parseFrontmatterAnimations';
 
 /**
  * Parse animations from markdown frontmatter
@@ -39,8 +40,9 @@ export const MdastAnimationVisitor: MdastImportVisitor<Yaml> = {
         frontmatter.animations &&
         Array.isArray(frontmatter.animations)
       ) {
+        const animations = readAnimations(frontmatter.animations);
         debugLog(
-          `📋 Found ${frontmatter.animations.length} animations in frontmatter`,
+          `📋 Found ${animations.length} animations in frontmatter`,
           undefined,
           undefined,
           'animation',
@@ -48,10 +50,9 @@ export const MdastAnimationVisitor: MdastImportVisitor<Yaml> = {
 
         // Store animations in a global variable or context for the player to access
         // This is a simple approach - in production you might use a more sophisticated state management
-        (window as any).__slideAnimations =
-          frontmatter.animations as AnimationConfig[];
+        (window as any).__slideAnimations = animations;
 
-        return frontmatter.animations;
+        return animations;
       } else {
         console.warn('⚠️ No animations found in frontmatter:', {
           hasFrontmatter: !!frontmatter,
