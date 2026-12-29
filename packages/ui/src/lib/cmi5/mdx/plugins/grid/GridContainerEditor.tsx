@@ -33,6 +33,7 @@ import {
 import Grid from '@mui/material/Grid2';
 
 import DeleteIconButton from '../../components/DeleteIconButton';
+import { BlockTools } from '../../components/BlockTools';
 import EditIcon from '@mui/icons-material/Edit';
 import PaletteIcon from '@mui/icons-material/Palette';
 import InsertLineReturnButton from '../../components/InsertLineReturnButton';
@@ -69,7 +70,6 @@ import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 export const GridContainerEditor: React.FC<
   DirectiveEditorProps<GridContainerDirectiveNode>
 > = ({ lexicalNode, mdastNode, parentEditor }) => {
-  const muiTheme = useTheme();
   const { rc5Theme } = useCoursePresentation();
   const resolvedThemeCSS = resolveLessonThemeCSS(rc5Theme);
   const blockPadding = resolvedThemeCSS
@@ -308,9 +308,6 @@ export const GridContainerEditor: React.FC<
         sx={{
           position: 'relative',
           padding: 0,
-          border: isPlayback ? '1px' : '1px dashed',
-          borderColor: 'divider',
-          borderRadius: 1,
           ...outerSx,
           ...sxProps,
           margin: 0,
@@ -321,12 +318,21 @@ export const GridContainerEditor: React.FC<
         {/* Inner content box */}
         <Box
           sx={{
+            position: 'relative',
             width: '100%',
             padding: 1,
-            border: isPlayback ? '1px' : '1px dashed',
+            // The buttons of the block and of a cell have a row of their own,
+            // or two rows in a grid below 250px wide.
+            paddingTop: isPlayback
+              ? 1
+              : 'clamp(36px, (250px - 100%) * 999, 70px)',
+            border: isPlayback ? 0 : '1px dashed',
             borderColor: 'divider',
-            borderRadius: 1,
+            borderRadius: 1.5,
             backgroundColor: (theme) => theme.palette.background.paper,
+            '& [data-lexical-editor="true"]': {
+              backgroundColor: 'transparent',
+            },
             ...(blockMaxWidth
               ? {
                   maxWidth: blockMaxWidth,
@@ -364,15 +370,8 @@ export const GridContainerEditor: React.FC<
 
         {/* Gutter buttons — absolutely positioned outside decorator at S/M, inside at L/None */}
         {!isPlayback && (
-          <Box
-            sx={{
-              backgroundColor:
-                muiTheme.palette.mode === 'dark' ? '#282b30e6' : '#EEEEEEe6',
-              position: 'absolute',
-              display: 'flex',
-              top: backgroundColor ? blockPadding : 0,
-              right: menuRight,
-            }}
+          <BlockTools
+            sx={{ top: backgroundColor ? blockPadding : 0, right: menuRight }}
           >
             <Tooltip title="Edit Grid Layout">
               <IconButton onClick={handleConfigure}>
@@ -409,7 +408,7 @@ export const GridContainerEditor: React.FC<
                 });
               }}
             />
-          </Box>
+          </BlockTools>
         )}
       </Box>
 

@@ -21,13 +21,13 @@ import {
   SxProps,
   Tooltip,
   Typography,
-  useTheme,
 } from '@mui/material';
 
 /** Icons */
 import ArrowBackIosIcon from '@mui/icons-material/ArrowBackIos';
 import ArrowForwardIosIcon from '@mui/icons-material/ArrowForwardIos';
 import DeleteIconButton from '../../components/DeleteIconButton';
+import { BlockTools } from '../../components/BlockTools';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import PaletteIcon from '@mui/icons-material/Palette';
 import InsertLineReturnButton from '../../components/InsertLineReturnButton';
@@ -66,8 +66,6 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
   mdastNode,
   parentEditor,
 }) => {
-  const muiTheme = useTheme();
-
   const [openStep, setStep] = useOpenSection({ lexicalNode, parentEditor });
   // The open step can also be deleted as a part of the text around it.
   const step = Math.min(openStep, Math.max(mdastNode.children.length - 1, 0));
@@ -333,11 +331,8 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
             <StepsContext.Provider value={{ step, idPrefix }}>
               <div>
                 {!isPlayback && (
-                  <Box
+                  <BlockTools
                     sx={{
-                      backgroundColor: muiTheme.palette.background.paper,
-                      position: 'absolute',
-                      display: 'flex',
                       top: backgroundColor ? blockPadding : 0,
                       right: menuRight,
                     }}
@@ -372,7 +367,7 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
                         });
                       }}
                     />
-                  </Box>
+                  </BlockTools>
                 )}
               </div>
               {/* title  */}
@@ -387,6 +382,9 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
                   borderRadius: 1.5,
                   backgroundColor: (theme: any) =>
                     theme.palette.background.paper,
+                  '& [data-lexical-editor="true"]': {
+                    backgroundColor: 'transparent',
+                  },
                   paddingRight: isPlayback ? 2 : '100px',
                 }}
               >
@@ -465,7 +463,15 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
                         onClick: () => handleStepChange(index),
                         'aria-current': index === step ? 'step' : undefined,
                       }}
-                      sxProps={{ minWidth: '32px' }}
+                      sxProps={{
+                        minWidth: '32px',
+                        ...(index === step
+                          ? {
+                              color: 'primary.main',
+                              backgroundColor: 'action.selected',
+                            }
+                          : {}),
+                      }}
                     >
                       <Typography
                         sx={{

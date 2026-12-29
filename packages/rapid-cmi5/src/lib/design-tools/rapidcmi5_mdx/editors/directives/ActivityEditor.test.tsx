@@ -51,6 +51,7 @@ jest.mock('@rapid-cmi5/ui', () => ({
   AuCTF: mockStub('AuCTF'),
   AuQuiz: mockStub('AuQuiz'),
   BlockAppearanceForm: mockStub('BlockAppearanceForm'),
+  BlockTools: ({ children }: { children: React.ReactNode }) => children,
   CodeRunner: mockStub('CodeRunner'),
   FormCrudType: { edit: 'edit', view: 'view', preview: 'preview' },
   InsertLineReturnButton: () => null,

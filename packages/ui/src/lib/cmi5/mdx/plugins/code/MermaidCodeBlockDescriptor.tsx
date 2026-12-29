@@ -19,6 +19,7 @@ import {
   withMermaidAlign,
 } from './MermaidDiagram';
 import DeleteIconButton from '../../components/DeleteIconButton';
+import { BlockTools } from '../../components/BlockTools';
 import { AlignmentToolbarControls } from '../../components/AlignmentToolbarControls';
 import { editorInPlayback$ } from '../../state/vars';
 
@@ -60,14 +61,11 @@ function MermaidBlockEditor({
   const { parentEditor, lexicalNode, setCode, setMeta } =
     useCodeBlockEditorContext();
   const [readOnly, isPlayback] = useCellValues(readOnly$, editorInPlayback$);
-  const muiTheme = useTheme();
   const [isEditing, setIsEditing] = useState(false);
   const [isAlignOpen, setIsAlignOpen] = useState(false);
 
   const showControls = !isPlayback && !readOnly;
   const align = getMermaidAlign(meta);
-  const toolbarBg =
-    muiTheme.palette.mode === 'dark' ? '#282b30e6' : '#EEEEEEe6';
 
   /**
    * Turn the diagram back into a plain code block, keeping its source.
@@ -108,16 +106,7 @@ function MermaidBlockEditor({
       }}
     >
       {showControls && (
-        <Box
-          sx={{
-            position: 'absolute',
-            top: 0,
-            right: 0,
-            zIndex: 9,
-            display: 'flex',
-            backgroundColor: toolbarBg,
-          }}
-        >
+        <BlockTools sx={{ zIndex: 9 }}>
           <Tooltip title="Alignment">
             <IconButton
               aria-label="Toggle diagram alignment"
@@ -150,27 +139,18 @@ function MermaidBlockEditor({
             </IconButton>
           </Tooltip>
           <DeleteIconButton onDelete={onDelete} />
-        </Box>
+        </BlockTools>
       )}
       {/* second row, like the image toolbar's alignment controls */}
       {showControls && isAlignOpen && (
-        <Box
-          sx={{
-            position: 'absolute',
-            top: 34,
-            right: 0,
-            zIndex: 9,
-            display: 'flex',
-            backgroundColor: toolbarBg,
-          }}
-        >
+        <BlockTools sx={{ top: 34, zIndex: 9 }}>
           <AlignmentToolbarControls
             currentAlignment={align}
             onAlignmentChange={(value) =>
               setMeta(withMermaidAlign(meta, value))
             }
           />
-        </Box>
+        </BlockTools>
       )}
       <MermaidDiagram code={code} align={align} />
       {/* mounted only while open so each edit starts from the saved code */}

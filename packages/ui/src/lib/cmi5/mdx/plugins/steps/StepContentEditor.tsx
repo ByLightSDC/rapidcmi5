@@ -12,6 +12,7 @@ import { StepContentDirectiveNode } from './types';
 import { Box, useTheme } from '@mui/material';
 import { editorInPlayback$ } from '../../state/vars';
 import { AlignmentToolbarControls } from '../../components/AlignmentToolbarControls';
+import { BlockTools } from '../../components/BlockTools';
 import {
   TextAlign,
   useScopedAlignmentStyles,
@@ -94,6 +95,8 @@ export const StepContentEditor: React.FC<
         borderColor: isFocused ? muiTheme.palette.divider : 'transparent',
         borderRadius: 4,
         padding: 4,
+        // The alignment buttons have a row of their own above the content.
+        paddingTop: isPlayback ? 4 : 36,
       }}
       role="tabpanel"
       id={`${idPrefix}-tabpanel-${tabIndex}`}
@@ -102,24 +105,13 @@ export const StepContentEditor: React.FC<
       {alignmentStyles}
 
       {isFocused && !isPlayback && (
-        <Box
-          sx={{
-            position: 'absolute',
-            top: 4,
-            right: 4,
-            zIndex: 10,
-            display: 'flex',
-            backgroundColor:
-              muiTheme.palette.mode === 'dark' ? '#282b30e6' : '#EEEEEEe6',
-            borderRadius: 1,
-          }}
-        >
+        <BlockTools sx={{ top: 2, right: 4 }}>
           <AlignmentToolbarControls
             currentAlignment={textAlign}
             onAlignmentChange={handleAlignmentChange}
             disabled={readOnly}
           />
-        </Box>
+        </BlockTools>
       )}
 
       <RC5NestedLexicalEditor<ContainerDirective>

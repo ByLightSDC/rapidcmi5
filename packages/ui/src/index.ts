@@ -127,7 +127,6 @@ export {
   darkTheme,
 } from './lib/styles/muiThemeDark';
 export * from './lib/styles/lessonThemeStyles';
-export * from './lib/styles/directiveStyles';
 export * from './lib/styles/theme';
 export type { LegacySections } from './lib/styles/theme/legacy';
 export * from './lib/styles/typography';
@@ -140,6 +139,7 @@ export * from './lib/language/LanguageSelectionPopover';
 export * from './lib/cmi5/mdx/plugins/shared/BlockAppearanceForm';
 export * from './lib/cmi5/mdx/plugins/shared/keepBlockPlugin';
 export * from './lib/cmi5/mdx/components/AlignmentToolbarControls';
+export * from './lib/cmi5/mdx/components/BlockTools';
 export * from './lib/colors/BackgroundColorTrigger';
 export * from './lib/contexts/ApiContext';
 export * from './lib/utility/date';

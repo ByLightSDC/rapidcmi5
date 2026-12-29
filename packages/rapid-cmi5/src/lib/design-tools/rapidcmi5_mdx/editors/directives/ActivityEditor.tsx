@@ -62,6 +62,7 @@ import {
   useLessonStyles,
   maxFormWidths,
   BlockAppearanceForm,
+  BlockTools,
   ActivityDirectiveNode,
   InsertLineReturnButton,
   useCoursePresentation,
@@ -426,14 +427,7 @@ export const ActivityEditor: React.FC<
     /* Gutter buttons — absolutely positioned to the right of the decorator */
     if (!isPlayback) {
       return (
-        <Box
-          sx={{
-            backgroundColor: muiTheme.palette.background.paper,
-            position: 'absolute',
-            right: 0,
-            top: 0,
-          }}
-        >
+        <BlockTools>
           <Tooltip title="Block Appearance">
             <IconButton
               onClick={() => setBlockAppearanceOpen(true)}
@@ -448,18 +442,11 @@ export const ActivityEditor: React.FC<
             lexicalNode={lexicalNode}
           />
           <DeleteIconButton onDelete={onDelete} />
-        </Box>
+        </BlockTools>
       );
     }
     return undefined;
-  }, [
-    isPlayback,
-    lexicalNode,
-    muiTheme.palette.background.paper,
-    onDelete,
-    parentEditor,
-    setBlockAppearanceOpen,
-  ]);
+  }, [isPlayback, lexicalNode, onDelete, parentEditor, setBlockAppearanceOpen]);
 
   /** Get Default Form Data from MDAST Node */
   React.useEffect(() => {

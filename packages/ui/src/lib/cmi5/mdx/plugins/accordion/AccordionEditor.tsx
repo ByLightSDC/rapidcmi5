@@ -14,10 +14,11 @@ import {
   useState,
 } from 'react';
 
-import { Box, IconButton, SxProps, Tooltip, useTheme } from '@mui/material';
+import { Box, IconButton, SxProps, Tooltip } from '@mui/material';
 
 /** Icons */
 import DeleteIconButton from '../../components/DeleteIconButton';
+import { BlockTools, NarrowBlockToolsRow } from '../../components/BlockTools';
 import PaletteIcon from '@mui/icons-material/Palette';
 import InsertLineReturnButton from '../../components/InsertLineReturnButton';
 
@@ -49,7 +50,6 @@ import { isSection, useOpenSections } from '../shared/useSections';
 export const AccordionEditor: React.FC<
   DirectiveEditorProps<AccordionDirectiveNode>
 > = ({ lexicalNode, mdastNode, parentEditor }) => {
-  const muiTheme = useTheme();
   const { rc5Theme } = useCoursePresentation();
   const resolvedThemeCSS = resolveLessonThemeCSS(rc5Theme);
   const blockPadding = resolvedThemeCSS
@@ -184,7 +184,25 @@ export const AccordionEditor: React.FC<
           margin: 0,
         }}
       >
-        <Box sx={{ width: '100%', ...innerSx }}>
+        {!isPlayback && <NarrowBlockToolsRow />}
+        <Box
+          sx={{
+            width: '100%',
+            border: 1,
+            borderColor: 'divider',
+            borderRadius: 1.5,
+            backgroundColor: 'background.paper',
+            '& [data-lexical-editor="true"]': {
+              backgroundColor: 'transparent',
+            },
+            // The sections fill the frame, with a line between two of them.
+            '& > [data-lexical-editor="true"]': {
+              padding: 0,
+              '& > * + *': { borderTop: 1, borderColor: 'divider' },
+            },
+            ...innerSx,
+          }}
+        >
           <AccordionContext.Provider
             value={{
               openSections,
@@ -215,14 +233,11 @@ export const AccordionEditor: React.FC<
 
         {/* Gutter buttons — absolutely positioned outside decorator at S/M, inside at L/None */}
         {!isPlayback && (
-          <Box
+          <BlockTools
             ref={gutterRef as any}
             sx={{
-              backgroundColor: muiTheme.palette.background.paper,
-              display: 'flex',
-              position: 'absolute',
-              top: backgroundColor ? blockPadding : 0,
-              right: menuRight,
+              top: backgroundColor ? `calc(${blockPadding} + 9px)` : '9px',
+              right: `calc(${menuRight} + 8px)`,
             }}
           >
             <Tooltip title="Block Appearance">
@@ -255,7 +270,7 @@ export const AccordionEditor: React.FC<
                 });
               }}
             />
-          </Box>
+          </BlockTools>
         )}
       </Box>
 

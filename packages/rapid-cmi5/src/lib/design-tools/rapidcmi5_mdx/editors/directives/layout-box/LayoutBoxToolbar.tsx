@@ -1,7 +1,7 @@
 import { readOnly$ } from '@mdxeditor/editor';
 import { useCellValues } from '@mdxeditor/gurx';
 import { tooltipStyle } from '../../../styles/styles';
-import RightMenuContainer from '../../components/RightMenuContainer';
+import { BlockTools } from '@rapid-cmi5/ui';
 
 // MUI
 import { Tooltip } from '@mui/material';
@@ -39,13 +39,7 @@ export function LayoutBoxToolbar({
   const [readOnly] = useCellValues(readOnly$);
 
   return (
-    <RightMenuContainer
-      sxProps={{
-        zIndex: 9999,
-        top: -29,
-        position: 'absolute',
-      }}
-    >
+    <BlockTools sx={{ zIndex: 9999, top: -33 }}>
       <IconButton
         aria-label="left"
         disabled={readOnly}
@@ -112,6 +106,6 @@ export function LayoutBoxToolbar({
           onDelete();
         }}
       />
-    </RightMenuContainer>
+    </BlockTools>
   );
 }

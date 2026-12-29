@@ -26,6 +26,7 @@ import {
 
 /** Icons */
 import DeleteIconButton from '../../components/DeleteIconButton';
+import { BlockTools } from '../../components/BlockTools';
 import PaletteIcon from '@mui/icons-material/Palette';
 import InsertLineReturnButton from '../../components/InsertLineReturnButton';
 
@@ -43,7 +44,6 @@ import {
 import { useGutterRight } from '../shared/useGutterRight';
 import { BlockAppearanceForm } from '../shared/BlockAppearanceForm';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
-import { getDirectiveBlockShadow } from '../../../../styles/directiveStyles';
 import { ColorSelectionPopover } from '../../../../colors/ColorSelectionPopover';
 import { SHAPE_PRESET_COLORS } from '../../constants/colors';
 import { DIRECTIVE_INNER_BOX_SHADOW } from '../../constants/directiveLayout';
@@ -172,8 +172,6 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
     setContentWidth(mdastNode.attributes.contentWidth);
   }, [tab, mdastNode]);
 
-  const dropShadow = getDirectiveBlockShadow(muiTheme);
-
   // Outer box: full-width background color band when backgroundColor is set.
   // paddingTop provides the colored space above the content (safe, layout-based).
   // clipPath 0 top avoids overdrawing elements above; negative bottom absorbs the
@@ -202,10 +200,7 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
         boxShadow: DIRECTIVE_INNER_BOX_SHADOW,
         ...widthOverrideSx,
       }
-    : {
-        boxShadow: dropShadow,
-        ...widthOverrideSx,
-      };
+    : widthOverrideSx;
 
   /**
    * Render Tabs and Nested Content
@@ -238,18 +233,52 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
         <Box sx={{ width: '100%', ...innerSx }}>
           <Box ref={tabsRef}>
             <Tabs
-              variant="fullWidth"
-              sx={{ width: '100%' }}
+              sx={{
+                width: '100%',
+                minHeight: 0,
+                borderBottom: 1,
+                borderColor: 'divider',
+                // The buttons of the block lie at the end of this row, or above
+                // it when the block is below 300px wide.
+                paddingRight: isPlayback
+                  ? 0
+                  : 'clamp(0px, (100% - 300px) * 999, 136px)',
+                paddingTop: isPlayback
+                  ? 0
+                  : 'clamp(0px, (300px - 100%) * 999, 34px)',
+                // Tabs that do not fit go to a next row. The open tab draws its
+                // own line, because the moving one stays below the last row. That
+                // one keeps its place in the layout, or the slide stops
+                // answering when a tab is added to tabs in another block.
+                '& .MuiTabs-flexContainer': { flexWrap: 'wrap', gap: '6px' },
+                '& .MuiTabs-indicator': {
+                  backgroundColor: 'transparent',
+                  pointerEvents: 'none',
+                },
+              }}
               value={tab}
               onChange={handleTabChange}
               aria-label="Content Tabs"
-              textColor="secondary"
-              indicatorColor="primary"
             >
               {mdastNode.children.map((item, index) =>
                 isTab(item) ? (
                   <Tab
-                    sx={{ borderRadius: 0 }}
+                    sx={{
+                      minWidth: 0,
+                      // A long title wraps in a narrow block.
+                      maxWidth: 'min(360px, 100%)',
+                      padding: '8px 13px',
+                      border: 0,
+                      borderBottom: '2px solid transparent',
+                      borderRadius: '8px 8px 0 0',
+                      color: 'text.secondary',
+                      backgroundColor: 'transparent',
+                      '&.Mui-selected': {
+                        color: 'primary.main',
+                        backgroundColor: 'action.hover',
+                        borderBottomColor: 'primary.main',
+                      },
+                    }}
                     label={
                       item.attributes?.title || (isPlayback ? '' : 'Untitled')
                     }
@@ -296,15 +325,9 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
 
         {/* Gutter buttons — absolutely positioned to the right of the decorator */}
         {!isPlayback && (
-          <Box
+          <BlockTools
             ref={gutterRef}
-            sx={{
-              backgroundColor: muiTheme.palette.background.paper,
-              display: 'flex',
-              position: 'absolute',
-              top: backgroundColor ? blockPadding : 0,
-              right: menuRight,
-            }}
+            sx={{ top: backgroundColor ? blockPadding : 0, right: menuRight }}
           >
             <Tooltip title="Block Appearance">
               <IconButton
@@ -336,7 +359,7 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
                 });
               }}
             />
-          </Box>
+          </BlockTools>
         )}
       </Box>
 
