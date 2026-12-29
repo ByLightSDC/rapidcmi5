@@ -181,8 +181,10 @@ it.each([
   // The save leaves the file uncommitted.
   fireEvent.click(within(dialog).getByRole('checkbox'));
   if (answer === 'Discard') volume.writeFileSync(slideFile, onDisk);
+  const button = within(dialog).getByRole('button', { name: answer });
+  await waitFor(() => expect(button).toBeEnabled());
   await act(async () => {
-    fireEvent.click(within(dialog).getByRole('button', { name: answer }));
+    fireEvent.click(button);
   });
   await waitFor(() => {
     const { commonApp, courseBuilder } = store.getState();

@@ -32,7 +32,12 @@ import {
   SlideChangedError,
   StagingNotConfirmedError,
 } from '../../services/git/gitErrors';
-import type { CommitPlace, Reviewed } from '../../services/git/commitRules';
+import type {
+  CommitOutcome,
+  LeftOut,
+  CommitPlace,
+  Reviewed,
+} from '../../services/git/commitRules';
 import type { GitConfigType } from '../../services/git/types';
 import {
   holdTypedAccount,
@@ -65,6 +70,7 @@ import { sandboxIntro } from '../../services/course/sandboxIntro';
 import type { ProjectFacts } from '../../services/git/projectFacts';
 import {
   applyFailure,
+  commitWarning,
   notPutBackMessage,
   notStagedMessage,
 } from '../../services/git/pullMessages';
@@ -264,15 +270,18 @@ interface IGitContext {
   handleDeleteCourse: (courseName: string) => Promise<void>;
   /** The course that is being deleted now, or null. */
   deletingCourse: string | null;
+  /** The staged files that a commit of a save would leave out now. */
+  readLeftOut: () => Promise<LeftOut>;
   /**
    * Commits what is staged, or what the author has reviewed. A caller with its
-   * own notice passes a function for a status not read.
+   * own notice passes a function for a status not read, and names the files that
+   * were left out.
    */
   handleCommit: (
     req: CreateCommitType,
     from?: CommitPlace | Reviewed,
     onStatusUnread?: () => void,
-  ) => Promise<void>;
+  ) => Promise<CommitOutcome | undefined>;
   handleCheckoutBranch: (branch: string) => Promise<void>;
   handleResolveMerge: () => Promise<void>;
   handleGitSetConfig: (req: GitConfigType) => void;
@@ -426,7 +435,8 @@ const defaultGitContext: IGitContext = {
   handleChangeRepoName: () => {},
   handleGitSetConfig: () => {},
   cloneProject: async (): Promise<void> => {},
-  handleCommit: async () => {},
+  readLeftOut: async () => ({}),
+  handleCommit: async () => undefined,
   handleResolveMerge: async () => {},
   handleLoadCourse: async (): Promise<void> => {},
   handleDiscardChanges: async (): Promise<void> => {},
@@ -682,6 +692,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     pullRepo,
     currentGitConfig,
     gitCommitReset,
+    readLeftOut,
     stageFile,
     unStageFile,
     unstageFiles,
@@ -784,9 +795,10 @@ export const GitContextProvider = (props: tProviderProps) => {
     });
 
   /**
-   * Finds the slides of earlier saves that still have the text that was saved,
-   * while nothing of them is staged. Each is read on its own, so one that cannot
-   * be read is left out and does not stop the save.
+   * Finds the slides of earlier saves that still have the text that was saved.
+   * One that another program staged with that text is staged by the app as well,
+   * so that the save commits it. Each is read on its own, so one that cannot be
+   * read is left out and does not stop the save.
    */
   const checkSavedSlides = async (
     r: RepoAccessObject,
@@ -798,13 +810,15 @@ export const GitContextProvider = (props: tProviderProps) => {
     for (const [path, text] of Object.entries(saved)) {
       try {
         const [slide] = await gitOperator.gitRepoStatus(r, [path], [path]);
-        if (!slide || stagedStatuses.includes(slide.status)) continue;
-        const canStage = ['untracked', 'modified'].includes(slide.status);
+        if (!slide) continue;
+        const canStage = ['untracked', 'modified', 'added', 'staged'].includes(
+          slide.status,
+        );
         const file = canStage ? await gitFs.getFileContent(r, path) : null;
         if (file?.content === text) {
           chosen.push(slide);
           texts[path] = text;
-        } else leftOut.push(path);
+        } else if (!stagedStatuses.includes(slide.status)) leftOut.push(path);
       } catch (error) {
         debugLogError(`Could not read ${path}: ${error}`);
         leftOut.push(path);
@@ -1757,8 +1771,10 @@ export const GitContextProvider = (props: tProviderProps) => {
       }),
   ) => {
     const r = getRepoAccess(repoAccessObject);
+    let outcome: CommitOutcome;
     try {
-      showNotice(await commit(req, from));
+      outcome = await commit(req, from);
+      showNotice(commitWarning(outcome));
       // The author chose what this commit holds, so what it left out stays out.
       if (from !== 'save') dispatch(forgetSavedSlides());
     } catch (error) {
@@ -1773,6 +1789,7 @@ export const GitContextProvider = (props: tProviderProps) => {
       onStatusUnread();
     }
     await resolvePushStatus(r);
+    return outcome;
   };
 
   const readChanges = (onCompared?: (count: number) => void) =>
@@ -2066,6 +2083,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         handlePull: onOpenProject(handlePull),
         handleDownloadCmi5Zip,
         readSavedCourse,
+        readLeftOut,
         handleCommit: onOpenProject(handleCommit),
         handleResolveMerge: onOpenProject(handleResolveMerge),
         handleStageAll: onOpenProject(handleStageAll),

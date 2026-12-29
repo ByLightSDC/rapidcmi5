@@ -15,6 +15,7 @@ import {
   commitFiles,
   type CommitPlace,
   markOtherText,
+  stageInCopy,
 } from '../../services/git/commitRules';
 import { stageTogether } from '../../services/git/gitIndex';
 import { GitOperations } from '../../services/git/gitOperations';
@@ -289,11 +290,15 @@ const desktopOperations = () => {
           }),
           written,
         ),
-      gitStage: (dir: string, added: string[], removed: string[]) =>
-        stageTogether(
-          { git: isomorphicGit, ...options(dir) },
-          { added, removed },
-        ),
+      gitStage: async (dir: string, added: string[], removed: string[]) => {
+        const host = { git: isomorphicGit, ...options(dir) };
+        const staged = await stageInCopy(host, [...added, ...removed], (copy) =>
+          stageTogether(copy, { added, removed }),
+        );
+        if (!staged) return;
+        await staged.note();
+        await host.fs.promises.writeFile(`${host.gitdir}/index`, staged.bytes);
+      },
       setGitConfig: (dir: string, path: string, value: string) =>
         isomorphicGit.setConfig({ ...options(dir), path, value }),
       gitCommit: (
@@ -305,7 +310,7 @@ const desktopOperations = () => {
         branch?: string,
       ) =>
         commitFiles(
-          { git: isomorphicGit, ...options(dir) },
+          { git: isomorphicGit, ...options(dir), isStagingNoted: true },
           { from, message, branch, author: { name, email } },
         ),
     },
@@ -371,9 +376,7 @@ describe('unstaging all files', () => {
     await run(() => git.handleStageFile('a.txt'));
     await run(() => git.handleStageFile('b.txt'));
     const [first, second] = git.modifiedFiles.map(({ name }) => name);
-    // The Git library repeats a failed write once, so the first reset needs
-    // two refusals.
-    refuseIndex('writeFile', 2);
+    refuseIndex('writeFile', 1);
 
     await expect(run(() => git.handleUnstageAll())).rejects.toThrow(
       `Could not unstage ${first}.`,
@@ -452,8 +455,7 @@ describe('saving with a commit on desktop', () => {
     );
 
     await run(() => git.handleStageAll(false, ['new.txt', 'old.txt']));
-    const staged = await statusInIndex();
-    expect(staged).toEqual(
+    expect(await statusInIndex()).toEqual(
       expect.arrayContaining([
         ...others,
         ['new.txt', 0, 2, 2],
@@ -461,9 +463,15 @@ describe('saving with a commit on desktop', () => {
       ]),
     );
 
-    await expect(run(save)).rejects.toThrow('part.txt');
-    expect(await statusInIndex()).toEqual(staged);
-    expect(await readCommitted('new.txt')).toBeNull();
+    // What another program has staged stays as it is, and out of the commit.
+    await run(save);
+    const after = await statusInIndex();
+    expect(after).toHaveLength(others.length);
+    expect(after).toEqual(expect.arrayContaining(others));
+    expect(await readCommitted('new.txt')).toBe('slide');
+    expect(await readCommitted('old.txt')).toBeNull();
+    expect(await readCommitted('notes.txt')).toBe('notes');
+    expect(await readCommitted('part.txt')).toBeNull();
   });
 
   it('keeps the staged copy of a deleted draft when the branch refuses, and when it does not', async () => {
@@ -496,7 +504,7 @@ describe('a committed file that is only staged as deleted', () => {
     'has a ticked row that a refused save can point to, with the text "%s"',
     async (text, status) => {
       await fs.createFile(repo, 'notes.txt', text);
-      await isomorphicGit.remove({ ...gitOptions(), filepath: 'notes.txt' });
+      await operations.gitRemoveFromIndex(repo, ['notes.txt']);
       await fs.createFile(repo, 'other.txt', 'other');
       await fs.createFile(repo, 'new.txt', 'new');
       await run(() => git.openLocalRepo());
@@ -588,8 +596,7 @@ describe('committing after a stage that failed', () => {
     await run(() => git.handleStageFile('other.txt'));
     await fs.createFile(repo, 'notes.txt', 'refused edit');
     const stored = readIndex();
-    // The Git library repeats a failed write once.
-    const refusal = refuseIndex('writeFile', 2);
+    const refusal = refuseIndex('writeFile', 1);
     await expect(run(() => git.handleStageFile('notes.txt'))).rejects.toThrow();
     refusal.mockRestore();
     await run(() => undefined);
@@ -857,15 +864,14 @@ describe('unstaging all files when the list cannot be read again', () => {
     await run(() => git.handleStageFile('a.txt'));
     await run(() => git.handleStageFile('b.txt'));
     const [first] = git.modifiedFiles.map(({ name }) => name);
-    // The first reset fails twice, as the Git library repeats a failed write.
-    // The read of the list after the second reset fails too.
+    // The first reset fails, and so does the read of the list after the second.
     const { writeFile, readFile } = fs.fs.promises;
     let writes = 0;
     let isRefreshing = false;
     jest
       .spyOn(fs.fs.promises, 'writeFile')
       .mockImplementation(async (...args: unknown[]) => {
-        if (args[0] === index && ++writes <= 2) {
+        if (args[0] === index && ++writes <= 1) {
           throw Object.assign(new Error('Permission denied'), {
             code: 'EACCES',
           });

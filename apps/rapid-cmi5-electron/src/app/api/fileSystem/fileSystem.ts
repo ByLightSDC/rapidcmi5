@@ -41,7 +41,11 @@ import {
   type CommitProject,
   markOtherText,
   markOtherTextOf,
+  forgetCommitted,
+  type LeftOut,
+  readLeftOut,
   readReview,
+  stageInCopy,
   type Reviewed,
 } from '@rapid-cmi5/react-editor/commit-rules';
 import {
@@ -498,6 +502,8 @@ export class ElectronFsHandler {
     const head = path.join(project.gitdir, 'HEAD');
     return {
       ...project,
+      isStagingNoted: true,
+      inTurn: (work) => this.inIndexTurn(index, work),
       replaceIndex: async (change, moveBranch) => {
         let failure: unknown;
         await this.changeIndex(dir, async (fs, lock) => {
@@ -957,18 +963,27 @@ export class ElectronFsHandler {
           // A second try would take the reverted text for the old one.
           if (notWritten) throw notWritten;
           const attempt: { undo?: () => Promise<void> } = {};
-          lock.beforePublish = () => writeFile(attempt);
           try {
             // The entry of the commit is staged and not the file, because a disk
             // can lack the permission and the project can ignore the file.
-            await git.updateIndex({
-              fs,
+            await this.changeNoted(
               dir,
-              filepath,
-              oid,
-              mode: Number.parseInt(String(mode), 8),
-              add: true,
-            });
+              fs,
+              lock,
+              [filepath],
+              async (project) => {
+                await git.updateIndex({
+                  fs: project.fs,
+                  dir,
+                  gitdir: project.gitdir,
+                  filepath,
+                  oid,
+                  mode: Number.parseInt(String(mode), 8),
+                  add: true,
+                });
+              },
+              () => writeFile(attempt),
+            );
           } catch (error) {
             if (!lock.published)
               await attempt.undo?.().catch((reason: unknown) => {
@@ -1383,6 +1398,11 @@ export class ElectronFsHandler {
     return (await readOpenMerge(project)).length > 0;
   }
 
+  /** The staged files that a commit of a save would leave out now. */
+  async readLeftOut(p: string): Promise<LeftOut> {
+    return readLeftOut(this.commitProject(await this.getGitProjectPath(p)));
+  }
+
   /** The files that have to be fixed and staged before a merge is finished. */
   async findUnresolved(p: string): Promise<string[]> {
     const project = this.pullProject(await this.getGitProjectPath(p));
@@ -1397,11 +1417,14 @@ export class ElectronFsHandler {
     authorEmail: string,
   ): Promise<MergeOutcome> {
     assertTexts(p, branch, authorName, authorEmail);
-    return finishMerge(this.pullProject(await this.getGitProjectPath(p)), {
+    const project = this.commitProject(await this.getGitProjectPath(p));
+    const outcome = await finishMerge(project, {
       branch,
       author: { name: authorName, email: authorEmail },
       readStatus: () => this.getStatus(p),
     });
+    await forgetCommitted(project);
+    return outcome;
   }
 
   async gitStash(p: string, op: 'list' | 'pop' | 'push') {
@@ -1482,10 +1505,9 @@ export class ElectronFsHandler {
             throw new ProjectPathError(
               'This is a temporary file of a save that was interrupted. It is not staged, and is removed when the project is next opened.',
             );
-        await this.changeIndex(dir, (fs) =>
-          stageTogether(
-            { ...this.pullProject(dir), fs },
-            { added, removed, texts },
+        await this.changeIndex(dir, (fs, lock) =>
+          this.changeNoted(dir, fs, lock, [...added, ...removed], (project) =>
+            stageTogether(project, { added, removed, texts }),
           ),
         );
       },
@@ -1497,7 +1519,46 @@ export class ElectronFsHandler {
     );
   }
 
+  /** Changes files in the index and notes that the app has staged them. */
+  private async changeNoted(
+    dir: string,
+    fs: ReturnType<typeof createGitFs>,
+    lock: GitLock,
+    files: string[],
+    change: (project: CommitProject) => Promise<void>,
+    beforePublish?: () => Promise<void>,
+  ) {
+    const project = { ...this.commitProject(dir), fs };
+    const staged = await stageInCopy(project, files, change);
+    if (!staged) return;
+    lock.beforePublish = async () => {
+      await staged.note();
+      await beforePublish?.();
+    };
+    try {
+      await fs.promises.writeFile(
+        path.join(project.gitdir, 'index'),
+        staged.bytes,
+      );
+    } catch (error) {
+      if (!lock.published) await staged.takeBackNote(error);
+      throw error;
+    }
+  }
+
   private readonly indexChanges = new Map<string, Promise<void>>();
+
+  /** Runs work on the index and its note after the work that came before it. */
+  private async inIndexTurn(index: string, work: () => Promise<void>) {
+    const turn = Promise.allSettled([this.indexChanges.get(index)]).then(work);
+    this.indexChanges.set(index, turn);
+    try {
+      await turn;
+    } finally {
+      if (this.indexChanges.get(index) === turn)
+        this.indexChanges.delete(index);
+    }
+  }
 
   /** Changes the index, and says so when it fails because the index is damaged. */
   private async changeIndex(
@@ -1535,12 +1596,8 @@ export class ElectronFsHandler {
         await attempt(false);
       }
     };
-    const turn = Promise.allSettled([this.indexChanges.get(index)]).then(() =>
-      attempt(true),
-    );
-    this.indexChanges.set(index, turn);
     try {
-      await turn;
+      await this.inIndexTurn(index, () => attempt(true));
     } catch (error) {
       if (!(error instanceof git.Errors.InternalError)) throw error;
       const isReadable = await git.listFiles({ fs: this.gitFs, dir }).then(
@@ -1548,9 +1605,6 @@ export class ElectronFsHandler {
         () => false,
       );
       throw isReadable ? error : new GitRefusedError('indexDamaged');
-    } finally {
-      if (this.indexChanges.get(index) === turn)
-        this.indexChanges.delete(index);
     }
   }
 
@@ -1559,7 +1613,16 @@ export class ElectronFsHandler {
       p,
       'unstage file in',
       (dir) =>
-        this.changeIndex(dir, (fs) => git.resetIndex({ fs, dir, filepath })),
+        this.changeIndex(dir, (fs, lock) =>
+          this.changeNoted(dir, fs, lock, [filepath], (project) =>
+            git.resetIndex({
+              fs: project.fs,
+              dir,
+              gitdir: project.gitdir,
+              filepath,
+            }),
+          ),
+        ),
       () => this.getStagePath(p, filepath),
     );
   }

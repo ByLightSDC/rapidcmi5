@@ -43,6 +43,10 @@ import {
 import { runPull } from '../course/exclusiveSave';
 import {
   commitFiles,
+  forgetCommitted,
+  type LeftOut,
+  readLeftOut,
+  stageInCopy,
   type CommitOutcome,
   type CommitPlace,
   type CommitProject,
@@ -53,7 +57,6 @@ import {
 } from './commitRules';
 import {
   commitFailure,
-  commitWarning,
   mergeRefusal,
   signInRefusedMessages,
 } from './pullMessages';
@@ -91,7 +94,7 @@ import {
   type ProjectChanges,
 } from './projectChanges';
 import { manifest, safe } from './courseComparison';
-import type { StagedFiles } from './gitIndex';
+import { GitRefusedError, type StagedFiles } from './gitIndex';
 import type { ModifiedFile } from './types';
 import * as git from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';
@@ -107,8 +110,11 @@ export { getRepoPath };
 // Only the refusals defined by the app carry advice for the author.
 const changedInReadMessage = 'The project changed while it was being read.';
 
+const isRefusal = (error: unknown) =>
+  isRefusedCall(error) || error instanceof GitRefusedError;
+
 function reportRefusal(error: unknown): never {
-  if (isRefusedCall(error)) throw new AuthorError(errorMessage(error));
+  if (isRefusal(error)) throw new AuthorError(errorMessage(error));
   throw error;
 }
 
@@ -413,6 +419,8 @@ export class GitOperations {
     const hidesUnfinished = this.gitFs.hidesUnfinished(getRepoPath(r));
     return {
       ...this.pullProject(r),
+      // Only the app writes to browser storage. Other programs reach a folder.
+      isStagingNoted: r.fileSystemType === fsType.localFileSystem,
       isHidden: (file, isTracked) =>
         isGitMetadataPath(file) ||
         (hidesUnfinished && !isTracked && isUnfinishedSave(file)),
@@ -479,6 +487,12 @@ export class GitOperations {
     this.gitFs.isElectron
       ? window.fsApi.isInMerge(getRepoPath(r))
       : (await readOpenMerge(this.pullProject(r))).length > 0;
+
+  /** The staged files that a commit of a save would leave out now. */
+  readLeftOut = async (r: RepoAccessObject): Promise<LeftOut> =>
+    this.gitFs.isElectron
+      ? window.fsApi.readLeftOut(getRepoPath(r))
+      : readLeftOut(this.commitProject(r));
 
   /**
    * Whether a changed file holds the marks that Git puts around a conflict, or
@@ -551,6 +565,7 @@ export class GitOperations {
         });
     const refusal = mergeRefusal(outcome);
     if (refusal) throw new AuthorError(refusal);
+    if (!this.gitFs.isElectron) await forgetCommitted(this.commitProject(r));
   };
 
   /**
@@ -795,6 +810,29 @@ export class GitOperations {
     await this.stage(r, { added: [], removed: filepaths });
   };
 
+  /** Changes files in the index and notes that the app has staged them. */
+  private changeNoted = (
+    r: RepoAccessObject,
+    files: string[],
+    change: (project: CommitProject & { cache?: object }) => Promise<void>,
+  ): Promise<void> =>
+    this.changeIndex(async () => {
+      const project = this.commitProject(r);
+      if (!project.isStagingNoted)
+        return change({ ...project, cache: this.cache });
+      const staged = await stageInCopy(project, files, change);
+      if (!staged) return;
+      try {
+        await staged.note();
+        await this.gitFs
+          .getFs()
+          .promises.writeFile(`${project.gitdir}/index`, staged.bytes);
+      } catch (error) {
+        await staged.takeBackNote(error);
+        throw error;
+      }
+    });
+
   private stage = async (
     r: RepoAccessObject,
     files: StagedFiles,
@@ -807,7 +845,9 @@ export class GitOperations {
         files.texts ?? {},
       );
     } else {
-      await this.changeIndex(() => stageTogether(this.pullProject(r), files));
+      await this.changeNoted(r, [...files.added, ...files.removed], (project) =>
+        stageTogether(project, files),
+      );
     }
   };
 
@@ -876,6 +916,9 @@ export class GitOperations {
 
     const removeStatuses: FileStatus[] = [
       'deleted_unstaged',
+      // Another program can have staged the deletion, so the app stages it as
+      // well and a save commits it.
+      'deleted_staged',
       'added_then_deleted',
     ];
     const skipStatuses: FileStatus[] = [
@@ -930,19 +973,13 @@ export class GitOperations {
         if (this.gitFs.isElectron) {
           await window.fsApi.gitResetIndex(dir, file.name);
         } else {
-          await this.changeIndex(() =>
-            git.resetIndex({
-              fs: this.gitFs.getFs(),
-              gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-              dir,
-              cache: this.cache,
-              filepath: file.name,
-            }),
+          await this.changeNoted(r, [file.name], ({ fs, gitdir, cache }) =>
+            git.resetIndex({ fs, gitdir, dir, filepath: file.name, cache }),
           );
         }
       } catch (error) {
         debugLogError(`Error unstaging ${file.name}, ${errorMessage(error)}`);
-        if (isRefusedCall(error)) reportRefusal(error);
+        if (isRefusal(error)) reportRefusal(error);
         failed.push(file.name);
       }
     }
@@ -1150,7 +1187,7 @@ export class GitOperations {
    * reason for the author.
    * @param from The place that commits, which decides what it refuses.
    * @param branch The branch that the author was shown, when there is one.
-   * @returns What the author still has to do, or null when that is nothing.
+   * @returns The commit that was made, or that there was nothing to commit.
    */
   gitCommit = async (
     r: RepoAccessObject,
@@ -1159,7 +1196,7 @@ export class GitOperations {
     committerName: string,
     from: CommitPlace | Reviewed = 'sourceControl',
     branch?: string,
-  ): Promise<string | null> => {
+  ): Promise<CommitOutcome> => {
     let outcome: CommitOutcome;
     try {
       outcome = this.gitFs.isElectron
@@ -1184,7 +1221,7 @@ export class GitOperations {
       reportRefusal(error);
     }
     const failure = commitFailure(outcome);
-    if (!failure) return commitWarning(outcome);
+    if (!failure) return outcome;
     throw outcome.status === 'refused'
       ? new CommitRefusedError(failure)
       : new CommitNotConfirmedError(failure);
@@ -1333,28 +1370,16 @@ export class GitOperations {
         if (this.gitFs.isElectron) {
           await window.fsApi.gitAdd(dir, filepath);
         } else {
-          await this.changeIndex(() =>
-            git.add({
-              fs: this.gitFs.getFs(),
-              gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-              dir,
-              filepath,
-              cache: this.cache,
-            }),
+          await this.changeNoted(r, [filepath], ({ fs, gitdir, cache }) =>
+            git.add({ fs, gitdir, dir, filepath, cache }),
           );
         }
       } else {
         if (this.gitFs.isElectron) {
           await window.fsApi.gitRemove(dir, filepath);
         } else {
-          await this.changeIndex(() =>
-            git.remove({
-              fs: this.gitFs.getFs(),
-              gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-              dir,
-              filepath,
-              cache: this.cache,
-            }),
+          await this.changeNoted(r, [filepath], ({ fs, gitdir, cache }) =>
+            git.remove({ fs, gitdir, dir, filepath, cache }),
           );
         }
       }
@@ -1374,19 +1399,13 @@ export class GitOperations {
       if (this.gitFs.isElectron) {
         await window.fsApi.gitResetIndex(dir, filepath);
       } else {
-        await this.changeIndex(() =>
-          git.resetIndex({
-            fs: this.gitFs.getFs(),
-            gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-            dir,
-            filepath,
-            cache: this.cache,
-          }),
+        await this.changeNoted(r, [filepath], ({ fs, gitdir, cache }) =>
+          git.resetIndex({ fs, gitdir, dir, filepath, cache }),
         );
       }
     } catch (err) {
       debugLogError(errorMessage(err));
-      if (isRefusedCall(err)) reportRefusal(err);
+      if (isRefusal(err)) reportRefusal(err);
       throw Error('Could not unstage file');
     }
   }
@@ -1468,14 +1487,8 @@ export class GitOperations {
       });
 
       await this.gitFs.createFile(r, filepath, blob);
-      await this.changeIndex(() =>
-        git.add({
-          fs: this.gitFs.getFs(),
-          gitdir: getGitDirectory(dir, this.gitFs.isElectron),
-          dir,
-          filepath,
-          cache: this.cache,
-        }),
+      await this.changeNoted(r, [filepath], ({ fs, gitdir, cache }) =>
+        git.add({ fs, gitdir, dir, filepath, cache }),
       );
     }
   };

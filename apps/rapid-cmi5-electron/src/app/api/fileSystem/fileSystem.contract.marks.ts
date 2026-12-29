@@ -13,6 +13,8 @@ const temporaryOnly =
   'The image reopens only under its temporary name, because the rename stopped after removing the old name.';
 const temporaryLeft =
   'The temporary copy of the image is left beside it, because the rename stopped before removing it.';
+const committedStillNoted =
+  'The commit is made and whole, but the note of what was staged still names its files, because renewing the note was refused. The note counts for a file only while the last commit holds what it held at staging.';
 
 export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
   'slide-edit': {
@@ -175,10 +177,54 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
+    'refusing truncate .git/.rc5-tmp-rapid-staged.json-* #1': {},
+    'killing after truncate .git/.rc5-tmp-rapid-staged.json-* #1': {
+      'one revision': {
+        'contract/intro/opening.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
+    'refusing write .git/.rc5-tmp-rapid-staged.json-* #1': {},
+    'killing after write .git/.rc5-tmp-rapid-staged.json-* #1': {
+      'one revision': {
+        'contract/intro/opening.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
+    'refusing sync .git/.rc5-tmp-rapid-staged.json-* #1': {},
+    'killing after sync .git/.rc5-tmp-rapid-staged.json-* #1': {
+      'one revision': {
+        'contract/intro/opening.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
+    'refusing link .git/.rc5-tmp-rapid-staged.json-* to .git/rapid-staged.json #1':
+      {},
+    'killing after link .git/.rc5-tmp-rapid-staged.json-* to .git/rapid-staged.json #1':
+      {
+        'one revision': {
+          'contract/intro/opening.md from the save, the index from before the save':
+            mixedRevisions,
+        },
+      },
+    'refusing sync .git #1': {},
+    'killing after sync .git #1': {
+      'one revision': {
+        'contract/intro/opening.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
+    'refusing delete .git/.rc5-tmp-rapid-staged.json-* #1': {},
+    'killing after delete .git/.rc5-tmp-rapid-staged.json-* #1': {
+      'one revision': {
+        'contract/intro/opening.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
     'refusing rename .git/index.lock to .git/index #1': {},
     'killing after rename .git/index.lock to .git/index #1': {},
-    'refusing sync .git #1': {},
-    'killing after sync .git #1': {},
+    'refusing sync .git #2': {},
+    'killing after sync .git #2': {},
   },
   'slide-rename': {
     'refusing truncate contract/intro/.rc5-tmp-opening.md-* #1': {},
@@ -400,10 +446,54 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
+    'refusing truncate .git/.rc5-tmp-rapid-staged.json-* #1': {},
+    'killing after truncate .git/.rc5-tmp-rapid-staged.json-* #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
+    'refusing write .git/.rc5-tmp-rapid-staged.json-* #1': {},
+    'killing after write .git/.rc5-tmp-rapid-staged.json-* #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
+    'refusing sync .git/.rc5-tmp-rapid-staged.json-* #1': {},
+    'killing after sync .git/.rc5-tmp-rapid-staged.json-* #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
+    'refusing link .git/.rc5-tmp-rapid-staged.json-* to .git/rapid-staged.json #1':
+      {},
+    'killing after link .git/.rc5-tmp-rapid-staged.json-* to .git/rapid-staged.json #1':
+      {
+        'one revision': {
+          'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
+            mixedRevisions,
+        },
+      },
+    'refusing sync .git #1': {},
+    'killing after sync .git #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
+    'refusing delete .git/.rc5-tmp-rapid-staged.json-* #1': {},
+    'killing after delete .git/.rc5-tmp-rapid-staged.json-* #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
     'refusing rename .git/index.lock to .git/index #1': {},
     'killing after rename .git/index.lock to .git/index #1': {},
-    'refusing sync .git #1': {},
-    'killing after sync .git #1': {},
+    'refusing sync .git #2': {},
+    'killing after sync .git #2': {},
   },
   'new-lesson': {
     'refusing truncate contract/intro/.rc5-tmp-opening.md-* #1': {},
@@ -676,10 +766,54 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
+    'refusing truncate .git/.rc5-tmp-rapid-staged.json-* #1': {},
+    'killing after truncate .git/.rc5-tmp-rapid-staged.json-* #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
+    'refusing write .git/.rc5-tmp-rapid-staged.json-* #1': {},
+    'killing after write .git/.rc5-tmp-rapid-staged.json-* #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
+    'refusing sync .git/.rc5-tmp-rapid-staged.json-* #1': {},
+    'killing after sync .git/.rc5-tmp-rapid-staged.json-* #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
+    'refusing link .git/.rc5-tmp-rapid-staged.json-* to .git/rapid-staged.json #1':
+      {},
+    'killing after link .git/.rc5-tmp-rapid-staged.json-* to .git/rapid-staged.json #1':
+      {
+        'one revision': {
+          'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
+            mixedRevisions,
+        },
+      },
+    'refusing sync .git #1': {},
+    'killing after sync .git #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
+    'refusing delete .git/.rc5-tmp-rapid-staged.json-* #1': {},
+    'killing after delete .git/.rc5-tmp-rapid-staged.json-* #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
     'refusing rename .git/index.lock to .git/index #1': {},
     'killing after rename .git/index.lock to .git/index #1': {},
-    'refusing sync .git #1': {},
-    'killing after sync .git #1': {},
+    'refusing sync .git #2': {},
+    'killing after sync .git #2': {},
   },
   'image-paste': {
     'refusing truncate contract/intro/Assets/Images/.rc5-tmp-photo.png-* #1':
@@ -822,10 +956,54 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
+    'refusing truncate .git/.rc5-tmp-rapid-staged.json-* #1': {},
+    'killing after truncate .git/.rc5-tmp-rapid-staged.json-* #1': {
+      'one revision': {
+        'contract/intro/Assets/Images/photo.png from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
+    'refusing write .git/.rc5-tmp-rapid-staged.json-* #1': {},
+    'killing after write .git/.rc5-tmp-rapid-staged.json-* #1': {
+      'one revision': {
+        'contract/intro/Assets/Images/photo.png from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
+    'refusing sync .git/.rc5-tmp-rapid-staged.json-* #1': {},
+    'killing after sync .git/.rc5-tmp-rapid-staged.json-* #1': {
+      'one revision': {
+        'contract/intro/Assets/Images/photo.png from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
+    'refusing link .git/.rc5-tmp-rapid-staged.json-* to .git/rapid-staged.json #1':
+      {},
+    'killing after link .git/.rc5-tmp-rapid-staged.json-* to .git/rapid-staged.json #1':
+      {
+        'one revision': {
+          'contract/intro/Assets/Images/photo.png from the save, the index from before the save':
+            mixedRevisions,
+        },
+      },
+    'refusing sync .git #1': {},
+    'killing after sync .git #1': {
+      'one revision': {
+        'contract/intro/Assets/Images/photo.png from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
+    'refusing delete .git/.rc5-tmp-rapid-staged.json-* #1': {},
+    'killing after delete .git/.rc5-tmp-rapid-staged.json-* #1': {
+      'one revision': {
+        'contract/intro/Assets/Images/photo.png from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
     'refusing rename .git/index.lock to .git/index #1': {},
     'killing after rename .git/index.lock to .git/index #1': {},
-    'refusing sync .git #1': {},
-    'killing after sync .git #1': {},
+    'refusing sync .git #2': {},
+    'killing after sync .git #2': {},
   },
   'case-rename': {
     'refusing truncate contract/intro/Assets/Images/.rc5-tmp-.diagram.png.renaming-* #1':
@@ -1150,10 +1328,54 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
+    'refusing truncate .git/.rc5-tmp-rapid-staged.json-* #1': {},
+    'killing after truncate .git/.rc5-tmp-rapid-staged.json-* #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
+    'refusing write .git/.rc5-tmp-rapid-staged.json-* #1': {},
+    'killing after write .git/.rc5-tmp-rapid-staged.json-* #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
+    'refusing sync .git/.rc5-tmp-rapid-staged.json-* #1': {},
+    'killing after sync .git/.rc5-tmp-rapid-staged.json-* #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
+    'refusing link .git/.rc5-tmp-rapid-staged.json-* to .git/rapid-staged.json #1':
+      {},
+    'killing after link .git/.rc5-tmp-rapid-staged.json-* to .git/rapid-staged.json #1':
+      {
+        'one revision': {
+          'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
+            mixedRevisions,
+        },
+      },
+    'refusing sync .git #1': {},
+    'killing after sync .git #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
+    'refusing delete .git/.rc5-tmp-rapid-staged.json-* #1': {},
+    'killing after delete .git/.rc5-tmp-rapid-staged.json-* #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
     'refusing rename .git/index.lock to .git/index #1': {},
     'killing after rename .git/index.lock to .git/index #1': {},
-    'refusing sync .git #1': {},
-    'killing after sync .git #1': {},
+    'refusing sync .git #2': {},
+    'killing after sync .git #2': {},
   },
   commit: {
     'refusing truncate contract/intro/.rc5-tmp-opening.md-* #1': {},
@@ -1315,10 +1537,54 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
           mixedRevisions,
       },
     },
+    'refusing truncate .git/.rc5-tmp-rapid-staged.json-* #1': {},
+    'killing after truncate .git/.rc5-tmp-rapid-staged.json-* #1': {
+      'one revision': {
+        'contract/intro/opening.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
+    'refusing write .git/.rc5-tmp-rapid-staged.json-* #1': {},
+    'killing after write .git/.rc5-tmp-rapid-staged.json-* #1': {
+      'one revision': {
+        'contract/intro/opening.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
+    'refusing sync .git/.rc5-tmp-rapid-staged.json-* #1': {},
+    'killing after sync .git/.rc5-tmp-rapid-staged.json-* #1': {
+      'one revision': {
+        'contract/intro/opening.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
+    'refusing link .git/.rc5-tmp-rapid-staged.json-* to .git/rapid-staged.json #1':
+      {},
+    'killing after link .git/.rc5-tmp-rapid-staged.json-* to .git/rapid-staged.json #1':
+      {
+        'one revision': {
+          'contract/intro/opening.md from the save, the index from before the save':
+            mixedRevisions,
+        },
+      },
+    'refusing sync .git #1': {},
+    'killing after sync .git #1': {
+      'one revision': {
+        'contract/intro/opening.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
+    'refusing delete .git/.rc5-tmp-rapid-staged.json-* #1': {},
+    'killing after delete .git/.rc5-tmp-rapid-staged.json-* #1': {
+      'one revision': {
+        'contract/intro/opening.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
     'refusing rename .git/index.lock to .git/index #1': {},
     'killing after rename .git/index.lock to .git/index #1': {},
-    'refusing sync .git #1': {},
-    'killing after sync .git #1': {},
+    'refusing sync .git #2': {},
+    'killing after sync .git #2': {},
     'refusing truncate .git/.rc5-tmp-config-* #1': {},
     'killing after truncate .git/.rc5-tmp-config-* #1': {},
     'refusing write .git/.rc5-tmp-config-* #1': {},
@@ -1327,8 +1593,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'killing after sync .git/.rc5-tmp-config-* #1': {},
     'refusing rename .git/.rc5-tmp-config-* to .git/config #1': {},
     'killing after rename .git/.rc5-tmp-config-* to .git/config #1': {},
-    'refusing sync .git #2': {},
-    'killing after sync .git #2': {},
+    'refusing sync .git #3': {},
+    'killing after sync .git #3': {},
     'refusing truncate .git/.rc5-tmp-config-* #2': {},
     'killing after truncate .git/.rc5-tmp-config-* #2': {},
     'refusing write .git/.rc5-tmp-config-* #2': {},
@@ -1337,8 +1603,8 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'killing after sync .git/.rc5-tmp-config-* #2': {},
     'refusing rename .git/.rc5-tmp-config-* to .git/config #2': {},
     'killing after rename .git/.rc5-tmp-config-* to .git/config #2': {},
-    'refusing sync .git #3': {},
-    'killing after sync .git #3': {},
+    'refusing sync .git #4': {},
+    'killing after sync .git #4': {},
     'refusing listing .git/objects/28 #1': {},
     'killing after listing .git/objects/28 #1': {},
     'refusing truncate .git/objects/28/.rc5-tmp-ac244026a7b56d1b4a4d3b2d465b0fb74720e3-* #1':
@@ -1434,5 +1700,27 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'killing after sync .git/refs/heads #1': {},
     'refusing delete .git/HEAD.lock #1': {},
     'killing after delete .git/HEAD.lock #1': {},
+    'refusing truncate .git/.rc5-tmp-rapid-staged.json-* #2': {
+      receipt: { '.git/rapid-staged.json is at ce4feb6': committedStillNoted },
+    },
+    'killing after truncate .git/.rc5-tmp-rapid-staged.json-* #2': {},
+    'refusing write .git/.rc5-tmp-rapid-staged.json-* #2': {
+      receipt: { '.git/rapid-staged.json is at ce4feb6': committedStillNoted },
+    },
+    'killing after write .git/.rc5-tmp-rapid-staged.json-* #2': {},
+    'refusing sync .git/.rc5-tmp-rapid-staged.json-* #2': {
+      receipt: { '.git/rapid-staged.json is at ce4feb6': committedStillNoted },
+    },
+    'killing after sync .git/.rc5-tmp-rapid-staged.json-* #2': {},
+    'refusing rename .git/.rc5-tmp-rapid-staged.json-* to .git/rapid-staged.json #1':
+      {
+        receipt: {
+          '.git/rapid-staged.json is at ce4feb6': committedStillNoted,
+        },
+      },
+    'killing after rename .git/.rc5-tmp-rapid-staged.json-* to .git/rapid-staged.json #1':
+      {},
+    'refusing sync .git #5': {},
+    'killing after sync .git #5': {},
   },
 };

@@ -610,6 +610,37 @@ describe('the checks of the contract', () => {
     });
   });
 
+  test('notice a note of the staged files that is wrong or cut short', async () => {
+    const scenario = scenarios['slide-edit'];
+    const control = await runScenario(scenario, null);
+    const revisions = { before: control.before, after: control.reopened[0] };
+    const note = `${gitDirectory}/rapid-staged.json`;
+    const withNote = (text: string): ProjectSnapshot => ({
+      ...revisions.after,
+      entries: { ...revisions.after.entries, [note]: btoa(text) },
+    });
+    const wrong = withNote('{"version":1,"branch":"main","files":[]}');
+    const cutShort = withNote('{"version":1,"bra');
+
+    expect(
+      completedSaveProblems(
+        scenario,
+        { ...revisions, after: wrong },
+        gitDirectory,
+      ),
+    ).toEqual([expect.stringContaining(note)]);
+    expect(
+      outcomes.untouched
+        .problems(
+          scenario,
+          { ...control, reopened: [cutShort, revisions.after] },
+          revisions,
+          gitDirectory,
+        )
+        .map(({ subject }) => subject),
+    ).toEqual([expect.stringContaining(`${note} is at `)]);
+  });
+
   test('notice a commit whose files and index are still the old ones', async () => {
     const scenario = scenarios.commit;
     const control = await runScenario(scenario, null);

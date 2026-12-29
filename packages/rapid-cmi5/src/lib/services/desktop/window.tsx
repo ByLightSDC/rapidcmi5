@@ -13,7 +13,12 @@ import {
   CertInfo,
   DirMeta,
 } from '@rapid-cmi5/cmi5-build-common';
-import type { CommitOutcome, CommitPlace, Reviewed } from '../git/commitRules';
+import type {
+  CommitOutcome,
+  CommitPlace,
+  LeftOut,
+  Reviewed,
+} from '../git/commitRules';
 import type {
   ApplyOutcome,
   ApplyRequest,
@@ -292,6 +297,8 @@ export interface fsApi {
   endReview: (dir: string) => Promise<void>;
   /** Whether a merge waits for the author to finish it. */
   isInMerge: (dir: string) => Promise<boolean>;
+  /** The staged files that a commit of a save would leave out now. */
+  readLeftOut: (dir: string) => Promise<LeftOut>;
   /** The files that have to be fixed and staged before a merge is finished. */
   findUnresolved: (dir: string) => Promise<string[]>;
   /** Commits the merge that a pull left open. */

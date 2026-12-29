@@ -4,7 +4,7 @@ import type * as Git from 'isomorphic-git';
 // process of the desktop app both run this file, so it imports nothing that
 // runs: each host passes Git and its file system in.
 
-/** Why the desktop app left the Git data as it was, with the words for the author. */
+/** Why the app left the staged files as they were, with the words for the author. */
 export const gitRefusals = {
   gitHeld:
     'Another Git program is working on this project, or an interrupted save left its lock, {file}. Wait for Git to finish and try again.',
@@ -14,6 +14,8 @@ export const gitRefusals = {
     'Git cannot read its list of staged files, so the list was left as it was. Your files are as you saved them, and you can still open them in Project Files.',
   slideChanged:
     '{file} was changed outside the editor, so nothing was staged. Close this dialog first. To keep the text of the editor, change the slide and save it again. To keep the text of the file, stage it in Source Control.',
+  noteKept:
+    'Git did not take the change of its staged files, and the app could not correct its own note of them. Check which files are staged in Source Control before you commit.',
 } as const;
 
 export type GitRefusal = keyof typeof gitRefusals;

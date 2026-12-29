@@ -16,12 +16,16 @@ export const emptyObject =
   'A Git object reopens empty, because Git writes it in place and the save stopped before its bytes.';
 export const swapFileLeft =
   'A swap file is left beside a Git object, because the save was killed while the stream it writes the object through was open.';
+const emptyNote =
+  'The note of what was staged reopens empty, because the save stopped after creating it. An empty note names no file.';
 const temporaryLeft =
   'The temporary copy of the image is left beside it, because the rename stopped before removing it.';
 const renameWarning =
   'The first opening asks which copy to keep because one file is empty and the other holds the image.';
 const emptyTemporaryLeft =
   'An empty temporary copy of the image is left beside it, because the rename stopped after creating it.';
+const committedStillNoted =
+  'The commit is made and whole, but the note of what was staged still names its files, because renewing the note was refused. The note counts for a file only while the last commit holds what it held at staging.';
 
 export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
   'slide-edit': {
@@ -152,6 +156,22 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
       },
+    'refusing listing .rapid-git/rapid-staged.json #1': {},
+    'killing after listing .rapid-git/rapid-staged.json #1': {
+      'one revision': {
+        'contract/intro/opening.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+      untouched: { '.rapid-git/rapid-staged.json is empty': emptyNote },
+    },
+    'refusing write .rapid-git/rapid-staged.json #1': {},
+    'refusing commit .rapid-git/rapid-staged.json #1': {},
+    'killing after commit .rapid-git/rapid-staged.json #1': {
+      'one revision': {
+        'contract/intro/opening.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
     'refusing open .rapid-git/index #1': {},
     'refusing commit .rapid-git/index #1': {},
     'killing after commit .rapid-git/index #1': {},
@@ -285,6 +305,22 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
       },
+    'refusing listing .rapid-git/rapid-staged.json #1': {},
+    'killing after listing .rapid-git/rapid-staged.json #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+      untouched: { '.rapid-git/rapid-staged.json is empty': emptyNote },
+    },
+    'refusing write .rapid-git/rapid-staged.json #1': {},
+    'refusing commit .rapid-git/rapid-staged.json #1': {},
+    'killing after commit .rapid-git/rapid-staged.json #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/intro/opening.md from the save, contract/intro/revised.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
     'refusing open .rapid-git/index #1': {},
     'refusing commit .rapid-git/index #1': {},
     'killing after commit .rapid-git/index #1': {},
@@ -409,6 +445,22 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
       },
+    'refusing listing .rapid-git/rapid-staged.json #1': {},
+    'killing after listing .rapid-git/rapid-staged.json #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+      untouched: { '.rapid-git/rapid-staged.json is empty': emptyNote },
+    },
+    'refusing write .rapid-git/rapid-staged.json #1': {},
+    'refusing commit .rapid-git/rapid-staged.json #1': {},
+    'killing after commit .rapid-git/rapid-staged.json #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/second from the save, contract/second/slide-1.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
     'refusing open .rapid-git/index #1': {},
     'refusing commit .rapid-git/index #1': {},
     'killing after commit .rapid-git/index #1': {},
@@ -456,6 +508,22 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
       },
+    'refusing listing .rapid-git/rapid-staged.json #1': {},
+    'killing after listing .rapid-git/rapid-staged.json #1': {
+      'one revision': {
+        'contract/intro/Assets/Images/photo.png from the save, the index from before the save':
+          mixedRevisions,
+      },
+      untouched: { '.rapid-git/rapid-staged.json is empty': emptyNote },
+    },
+    'refusing write .rapid-git/rapid-staged.json #1': {},
+    'refusing commit .rapid-git/rapid-staged.json #1': {},
+    'killing after commit .rapid-git/rapid-staged.json #1': {
+      'one revision': {
+        'contract/intro/Assets/Images/photo.png from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
     'refusing open .rapid-git/index #1': {},
     'refusing commit .rapid-git/index #1': {},
     'killing after commit .rapid-git/index #1': {},
@@ -559,6 +627,22 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
       },
+    'refusing listing .rapid-git/rapid-staged.json #1': {},
+    'killing after listing .rapid-git/rapid-staged.json #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+      untouched: { '.rapid-git/rapid-staged.json is empty': emptyNote },
+    },
+    'refusing write .rapid-git/rapid-staged.json #1': {},
+    'refusing commit .rapid-git/rapid-staged.json #1': {},
+    'killing after commit .rapid-git/rapid-staged.json #1': {
+      'one revision': {
+        'contract/RC5.yaml from the save, contract/intro/closing.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
     'refusing open .rapid-git/index #1': {},
     'refusing commit .rapid-git/index #1': {},
     'killing after commit .rapid-git/index #1': {},
@@ -615,6 +699,22 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
             mixedRevisions,
         },
       },
+    'refusing listing .rapid-git/rapid-staged.json #1': {},
+    'killing after listing .rapid-git/rapid-staged.json #1': {
+      'one revision': {
+        'contract/intro/opening.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+      untouched: { '.rapid-git/rapid-staged.json is empty': emptyNote },
+    },
+    'refusing write .rapid-git/rapid-staged.json #1': {},
+    'refusing commit .rapid-git/rapid-staged.json #1': {},
+    'killing after commit .rapid-git/rapid-staged.json #1': {
+      'one revision': {
+        'contract/intro/opening.md from the save, the index from before the save':
+          mixedRevisions,
+      },
+    },
     'refusing open .rapid-git/index #1': {},
     'refusing commit .rapid-git/index #1': {},
     'killing after commit .rapid-git/index #1': {},
@@ -678,5 +778,16 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing commit .rapid-git/refs/heads/main #1': {},
     'killing after commit .rapid-git/refs/heads/main #1': {},
     'refusing write .rapid-git/refs/heads/main #1': {},
+    'refusing commit .rapid-git/rapid-staged.json #2': {
+      receipt: {
+        '.rapid-git/rapid-staged.json is at ce4feb6': committedStillNoted,
+      },
+    },
+    'killing after commit .rapid-git/rapid-staged.json #2': {},
+    'refusing write .rapid-git/rapid-staged.json #2': {
+      receipt: {
+        '.rapid-git/rapid-staged.json is at ce4feb6': committedStillNoted,
+      },
+    },
   },
 };

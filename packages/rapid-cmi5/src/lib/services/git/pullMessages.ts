@@ -1,4 +1,4 @@
-import type { CommitOutcome } from './commitRules';
+import type { CommitOutcome, LeftOut } from './commitRules';
 import type { ApplyOutcome } from './pullReview';
 import type { MergeOutcome, PullOutcome } from './pullRules';
 
@@ -29,9 +29,11 @@ const otherCommitMessage =
   'Another program made a commit in this project meanwhile, so the pull was stopped. That commit is kept. Look at the changes in Source Control, then pull again.';
 
 /** Names files, but not so many that the reason for them is lost. */
-function nameFiles(files: string[]) {
-  const shown = files.slice(0, 10).join(', ');
-  return files.length > 10 ? `${shown} and ${files.length - 10} more` : shown;
+function nameFiles(files: string[], limit = 10) {
+  const shown = files.slice(0, limit).join(', ');
+  return files.length > limit
+    ? `${shown} and ${files.length - limit} more`
+    : shown;
 }
 
 /** Why a pull did not bring the project up to date, or null when it did. */
@@ -187,6 +189,8 @@ export function commitFailure(outcome: CommitOutcome): string | null {
             : `The staged content of ${nameFiles(outcome.files)} differs from the files on disk. Tick their rows in Source Control to stage them before committing.`;
         case 'stagedAsDeleted':
           return `Staged as deleted, but still in the project: ${nameFiles(outcome.files)}. Nothing was committed. To keep these files, untick their rows in Source Control. To delete them, leave the rows ticked. Then commit there.`;
+        case 'stagedAgain':
+          return `Another program has staged another version of these files since they were saved: ${nameFiles(outcome.files)}. Nothing was committed. Untick and tick their rows in Source Control to use the files as they are on disk, then commit there.`;
         case 'changed':
           return `Changed since you were shown the list: ${nameFiles(outcome.files)}. Nothing was committed. Check the list of changes, then commit again.`;
       }
@@ -198,3 +202,60 @@ export const commitWarning = (outcome: CommitOutcome): string | null =>
   outcome.status === 'committed' && outcome.isIndexBehind
     ? 'The commit is made, but Git could not update its list of staged files, so Source Control still shows the files of this commit. Click the checkbox of each of them there once before you commit again.'
     : null;
+
+/** Which staged files a save did not commit, or null when there are none. */
+export function leftOutMessage(
+  outcome: CommitOutcome | undefined,
+  course?: string,
+): string | null {
+  if (outcome?.status !== 'committed' && outcome?.status !== 'nothingToCommit')
+    return null;
+  return describeLeftOut(
+    outcome,
+    'These staged files are not in the commit, because they were not staged in the editor',
+    (files) => nameByCourse(files, course),
+  );
+}
+
+/**
+ * Which staged files a save is about to leave out of its commit, or null when
+ * there are none. The author decides by this list, so it names all of them.
+ */
+export const stayOutMessage = (leftOut: LeftOut, course?: string) =>
+  describeLeftOut(
+    leftOut,
+    'These staged files stay out of the commit unless this save changes them, because they were not staged in the editor',
+    (files) => nameByCourse(files, course, Infinity),
+  );
+
+function describeLeftOut(
+  { leftOut, gone }: LeftOut,
+  reason: string,
+  name: (files: string[]) => string,
+): string | null {
+  const parts = [
+    leftOut?.length && `${reason}: ${name(leftOut)}. ${commitThereAdvice}`,
+    // A commit in Source Control does not take these files either.
+    gone?.length &&
+      `These new files were deleted after staging and are in no commit: ${name(gone)}. Git still has the staged copies. Restore any files you want to keep, or tick their rows in Source Control to clear them from staging.`,
+  ].filter(Boolean);
+  return parts.length ? parts.join(' ') : null;
+}
+
+const commitThereAdvice =
+  'To commit them, check that their rows are ticked in Source Control, then commit there.';
+
+/** Names the files of the open course first, as the author works on those. */
+function nameByCourse(files: string[], course?: string, limit?: number) {
+  const isInCourse = (file: string) =>
+    !!course && file.startsWith(`${course}/`);
+  const own = files.filter(isInCourse);
+  const rest = files.filter((file) => !isInCourse(file));
+  return [
+    own.length && `from this course: ${nameFiles(own, limit)}`,
+    rest.length &&
+      `${own.length ? 'from elsewhere: ' : ''}${nameFiles(rest, limit)}`,
+  ]
+    .filter(Boolean)
+    .join('; ');
+}
