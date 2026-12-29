@@ -293,8 +293,15 @@ jobs:
         include:
           - os: macos-latest
             platform: darwin
-          - os: ubuntu-latest
+          # A module that is compiled on a newer Ubuntu does not load on 22.04 and
+          # 24.04. The app is packed for the architecture of the machine, because
+          # its modules are compiled there.
+          - os: ubuntu-24.04
             platform: linux
+            arch: x64
+          - os: ubuntu-24.04-arm
+            platform: linux
+            arch: arm64
           - os: windows-2022
             platform: win32
     env:
@@ -358,6 +365,10 @@ jobs:
         env:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+      - name: Check the compiled modules (Linux)
+        if: ${{ matrix.platform == 'linux' }}
+        run: bash scripts/ci/check-native-modules.sh dist/executables/linux*-unpacked ${{ matrix.arch }}
 
       - name: Notarize DMG (macOS)
         if: ${{ matrix.platform == 'darwin' && env.APPLE_ID != '' && env.APPLE_CERTIFICATE != '' }}

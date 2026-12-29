@@ -42,8 +42,15 @@
   "linux": {
     "target": [
       {
-        "target": "AppImage",
-        "arch": ["x64", "arm64"]
+        "target": "AppImage"
+      }
+    ],
+    "files": [
+      {
+        "filter": [
+          "node_modules/node-pty/prebuilds",
+          "!node_modules/node-pty/prebuilds"
+        ]
       }
     ],
     "category": "Education",

@@ -72,3 +72,35 @@ test('the Terminal and the settings work after the page is loaded again', async 
   }, author);
   expect(saved).toEqual(author);
 });
+
+test('the app starts and says so in the panel when its terminal module does not load', async ({
+  profile,
+}) => {
+  // The system refuses the compiled module, as it does when it is too old for it.
+  const script = path.join(profile.folder, 'refuse-module.js');
+  fs.writeFileSync(
+    script,
+    `const load = process.dlopen;
+    process.dlopen = function (module, file, ...rest) {
+      if (file.endsWith('pty.node'))
+        throw new Error("version \`GLIBC_9.99' not found");
+      return load.call(this, module, file, ...rest);
+    };`,
+  );
+  const app = await profile.launch({ ...env, HOME: profile.folder }, script);
+  const window = await app.firstWindow();
+  const message = 'This computer cannot run the part of the app';
+
+  await window.getByRole('button', { name: 'Terminal', exact: true }).click();
+  await expect(window.locator('.xterm-screen')).toContainText(message);
+  await window.getByRole('button', { name: 'Hide' }).click();
+
+  await window.getByRole('button', { name: 'AI Tools', exact: true }).click();
+  await expect(window.getByText('Codex did not start.')).toBeAttached();
+  const answer = window.locator('.xterm-screen:visible');
+  await expect(answer).toContainText(message);
+
+  await window.getByRole('button', { name: 'Try again' }).click();
+  await expect(window.getByText('Codex did not start.')).toBeAttached();
+  await expect(answer).toContainText(message);
+});
