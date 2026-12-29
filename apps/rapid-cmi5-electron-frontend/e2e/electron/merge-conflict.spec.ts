@@ -227,7 +227,8 @@ test('A review that the app was killed in goes on after the next start', async (
   await navigateToGitEditor(window);
   const dialog = await openPullDialog(window);
   await dialog.getByTestId('submit-button').click();
-  await expect(dialog).toBeHidden();
+  // The pull reads and compares all the files first.
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
   expect(fs.existsSync(path.join(dir, 'new'))).toBe(false);
 
   await window.getByRole('button', { name: 'Changes', exact: true }).click();

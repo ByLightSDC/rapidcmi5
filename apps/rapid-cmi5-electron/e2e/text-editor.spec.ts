@@ -1,21 +1,7 @@
-import { expect, type Page } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeProject, recentProject, test } from './app-profile';
-
-/** Makes a course in the open project, as an author does. */
-async function makeCourse(page: Page) {
-  await page.getByRole('button', { name: 'create new course' }).click();
-  await page.getByTestId('field-courseName').fill('Maps');
-  await page.getByTestId('field-courseId').fill('https://example.com/maps');
-  await page
-    .getByRole('dialog')
-    .getByRole('button', { name: 'Create', exact: true })
-    .click();
-  await expect(
-    page.getByRole('textbox', { name: 'editable markdown' }),
-  ).toBeVisible();
-}
 
 test('the text editor works without a connection', async ({ profile }) => {
   const app = await profile.launch();
@@ -29,7 +15,6 @@ test('the text editor works without a connection', async ({ profile }) => {
         : route.abort(),
     );
   await makeProject(page, 'workshop');
-  await makeCourse(page);
   await page.getByRole('button', { name: 'Project Files' }).click();
   const tree = page.getByRole('tree');
   await tree.getByText('maps', { exact: true }).click();
@@ -68,7 +53,6 @@ test('the text editor marks a mistake in a JSON file', async ({ profile }) => {
   const app = await profile.launch();
   const page = await app.firstWindow();
   await makeProject(page, 'workshop');
-  await makeCourse(page);
   writeFileSync(
     join(profile.projects, 'workshop', 'maps', 'faulty.json'),
     '{ "lakes": 3, }',
