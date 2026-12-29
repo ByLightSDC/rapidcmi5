@@ -479,6 +479,24 @@ describe('a record of v0.28.0', () => {
     files,
     moveOn: 'Completed',
   });
+  it('keeps both passes and the other grade when one score is a list', async () => {
+    const stored = copy(v0280Early);
+    const first = 'course%2Flakes%2Ftip.md::tip';
+    const second = 'course%2Flakes%2Fpuzzle.md::puzzle';
+    Object.assign(stored.progress.activityStatus[first], { score: [] });
+    learner.lms.seedProgress(activityId, stored);
+    await learner.open(
+      lakes('course/lakes', ['intro.md', 'tip.md', 'puzzle.md', 'lake.md']),
+    );
+    const { activityStatus } = record().progress;
+    expect(activityStatus[first].passed).toBe(true);
+    expect(activityStatus[first].score).toBeUndefined();
+    expect(activityStatus[second]).toEqual(
+      v0280Early.progress.activityStatus[second],
+    );
+    expect(learner.lms.countSaves()).toBe(0);
+  });
+
   const passed = ['intro.md', 'lake.md', 'end.md'];
 
   it.each<NonNullable<CourseAU['moveOn']>>([

@@ -16,11 +16,24 @@ function isScore(value: unknown): value is SlideActivityScore {
     isFiniteNumber(raw) &&
     isFiniteNumber(min) &&
     isFiniteNumber(max) &&
-    max > 0 &&
+    min >= 0 &&
     min < max &&
     min <= raw &&
     raw <= max
   );
+}
+
+export function readScaledScore(value: unknown): number | undefined {
+  return isFiniteNumber(value) && value >= 0 && value <= 1 ? value : undefined;
+}
+
+/** A stored grade needs its raw score and bounds. The scale is optional. */
+export function readStoredScore(
+  value: unknown,
+): SlideActivityScore | undefined {
+  if (!isScore(value)) return undefined;
+  const { raw, min, max, scaled } = value;
+  return readScaledScore(scaled) === scaled ? value : { raw, min, max };
 }
 
 /**
@@ -30,9 +43,7 @@ function isScore(value: unknown): value is SlideActivityScore {
 export function readPassedScore(
   status?: SlideActivityStatus,
 ): SlideActivityScore | undefined {
-  return status?.passed && isScore(status.passedScore)
-    ? status.passedScore
-    : undefined;
+  return status?.passed ? readStoredScore(status.passedScore) : undefined;
 }
 
 /**

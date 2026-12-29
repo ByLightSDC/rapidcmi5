@@ -31,7 +31,11 @@ import {
   restoreAcceptedResult,
 } from './AcceptedResult';
 import { getActivityStatus, getActivityStatusKey } from './ActivityStatusKey';
-import { restorePassedScore, waitsForPass } from './PassedScore';
+import {
+  readStoredScore,
+  restorePassedScore,
+  waitsForPass,
+} from './PassedScore';
 
 type ActivityMetadataMap = Record<string, SlideActivityMetadata>;
 type ActivityDirectiveData = {
@@ -1326,7 +1330,23 @@ async function readStoredProgress(
     throw new Error('The LRS response is not a course progress record');
   }
   if (load === currentLoad) restoreAcceptedResult(data);
-  return moveToLessonFolder(data, load);
+  // Read each score separately so the rest of the record keeps its credit.
+  const { progress } = data;
+  let activityStatus = progress.activityStatus;
+  for (const [key, status] of Object.entries(progress.activityStatus)) {
+    const score = readStoredScore(status.score);
+    if (score === status.score) continue;
+    if (activityStatus === progress.activityStatus) {
+      activityStatus = { ...progress.activityStatus };
+    }
+    activityStatus[key] = { ...status, score };
+  }
+  if (activityStatus === progress.activityStatus)
+    return moveToLessonFolder(data, load);
+  return moveToLessonFolder(
+    { ...data, progress: { ...progress, activityStatus } },
+    load,
+  );
 }
 
 /**

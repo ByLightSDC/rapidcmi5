@@ -6,6 +6,7 @@ import type {
   CourseStructure,
 } from '../types/CourseAUProgress';
 import { trackProgressLoad } from './CourseAUProgressHelpers';
+import { readScaledScore } from './PassedScore';
 
 const UNIT_VERBS: UnitVerb[] = ['completed', 'passed'];
 
@@ -120,7 +121,7 @@ export function restoreAcceptedResult(record: CourseAUProgress): void {
   const score = record[storedName('score')];
   rememberResult({
     passed: record[storedName('passed')] === true,
-    score: typeof score === 'number' ? score : undefined,
+    score: readScaledScore(score),
     completed: record[storedName('completed')] === true,
     heldBack: record[storedName('heldBack')] === true,
   });

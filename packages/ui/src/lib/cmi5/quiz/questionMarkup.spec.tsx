@@ -609,6 +609,39 @@ describe('the elements of HTML in a quiz question', () => {
     expect(screen.queryByText('Como')).toBeNull();
   });
 
+  it.each(['', '<svg/>', '<math/>'])(
+    'keeps block content in an ordinary template hidden after "%s"',
+    (prefix) => {
+      const { container } = showQuiz(
+        `Before ${prefix}<template><div>Hidden</div></template> After`,
+      );
+      expect(container).toHaveTextContent('Before After');
+      expect(container).not.toHaveTextContent('Hidden');
+    },
+  );
+
+  it('keeps text after an ordinary template with an unclosed div', () => {
+    const { container } = showQuiz(
+      '<div><template><div>Hidden</template>Rest</div>\n\nNext paragraph.',
+    );
+    expect(container).not.toHaveTextContent('Hidden');
+    expect(screen.getByText('Rest')).toBeInTheDocument();
+    expect(screen.getByText('Next paragraph.')).toBeInTheDocument();
+  });
+
+  it.each(['svg', 'math'])(
+    'keep the question around a template inside %s',
+    (tag) => {
+      showQuiz(
+        `Which lake?\n\n<${tag}><template>Hidden</template></${tag}>\n\nIn Italy.`,
+      );
+      expect(screen.getByText('Which lake?')).toBeInTheDocument();
+      expect(screen.getByText('In Italy.')).toBeInTheDocument();
+      expect(screen.queryByText('Hidden')).toBeNull();
+      answer();
+    },
+  );
+
   it('keep their text when their name is also one of every object', () => {
     showQuiz('Which one?\n\n<constructor title="Own">Lake</constructor>');
     expect(screen.getByTitle('Own')).toHaveTextContent('Lake');

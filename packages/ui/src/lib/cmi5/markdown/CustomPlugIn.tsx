@@ -102,10 +102,21 @@ const hasOwnSpaces = (text: string) => /\s{2}|[^\S ]/.test(text);
 
 /** A rehype plugin that puts the sources back that the customRemarkPlugin protected. */
 export const typedTextPlugin: Plugin<[], HtmlRoot> = () => (tree) => {
+  let drawings = 0;
   visit(tree, (node, index, parent) => {
     // The HTML of a shortcut can hold a protected word too.
     if (node.type === 'raw') {
-      node.value = withTypedSources(node.value, escapeHtml);
+      // The HTML parser expects a template fragment that SVG and MathML never create.
+      // Give the element a plain name until the attribute plugin removes it.
+      node.value = withTypedSources(node.value, escapeHtml).replace(
+        /<(\/?)((?:svg|math)(?![^<>]*\/>)|template)(?=[\t\n\f\r />])/gi,
+        (tag, slash: string, name: string) => {
+          if (name.toLowerCase() === 'template')
+            return drawings > 0 ? `<${slash}rc5-template` : tag;
+          drawings = Math.max(0, drawings + (slash ? -1 : 1));
+          return tag;
+        },
+      );
     }
     if (node.type !== 'text' || !node.value.includes('\0')) return undefined;
     if (!parent || index === undefined) return undefined;
