@@ -1,5 +1,5 @@
 import { httpStatus } from '../utils/httpStatus';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Box, CircularProgress, Typography } from '@mui/material';
 import ExitToAppIcon from '@mui/icons-material/ExitToApp';
 import { cmi5Instance } from '../session/cmi5';
@@ -9,20 +9,32 @@ import { logger } from '../debug';
 import { ButtonMainUi } from '@rapid-cmi5/ui';
 import { statusText, useDeliveryStatus } from '../delivery/deliveryStatus';
 
+/** A tab that closes is gone well within this time. */
+const closeWaitMs = 1000;
+
 /**
  * ExitSlide is a synthetic final slide always injected by the player.
  * It is never part of the course content — the player adds it automatically.
  *
  * When the user clicks Exit, it:
  * 1. Sends the CMI5 `terminated` verb to the LRS
- * 2. Redirects to the returnURL supplied in the CMI5 launch parameters
+ * 2. Redirects to the returnURL supplied in the CMI5 launch parameters, or
+ *    closes the window and, if it stays open, says that the lesson has ended
  *
  * In dev/test mode it skips the LRS call and just logs.
  */
 export default function ExitSlide() {
   const [isExiting, setIsExiting] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
+  const [hasEnded, setHasEnded] = useState(false);
   const delivery = useDeliveryStatus();
   const { exit: text, isWarning } = statusText[delivery];
+
+  useEffect(() => {
+    if (!isClosing) return undefined;
+    const timer = setTimeout(() => setHasEnded(true), closeWaitMs);
+    return () => clearTimeout(timer);
+  }, [isClosing]);
 
   const handleExit = async () => {
     setIsExiting(true);
@@ -57,6 +69,8 @@ export default function ExitSlide() {
       window.parent.location.href = returnURL;
     } else {
       window.close();
+      // A browser keeps a tab open that no script has opened.
+      setIsClosing(true);
     }
   };
 
@@ -73,9 +87,25 @@ export default function ExitSlide() {
         padding: 4,
       }}
     >
-      <Typography variant="h4" color="text.primary" align="center">
-        Ready to Leave?
-      </Typography>
+      {isClosing && (
+        // It is there before its text, so that a screen reader hears the change.
+        <Typography
+          role="status"
+          component="p"
+          variant="h5"
+          color="text.primary"
+          align="center"
+          // While it is empty, it takes no room in the column.
+          sx={{ '&:empty': { position: 'absolute' } }}
+        >
+          {hasEnded && 'This lesson has ended. You can close this tab.'}
+        </Typography>
+      )}
+      {!hasEnded && (
+        <Typography variant="h4" color="text.primary" align="center">
+          Ready to Leave?
+        </Typography>
+      )}
       {isWarning ? (
         // The toolbar announces the change, so this text does not do it again.
         <Alert severity="warning" role="presentation" sx={{ maxWidth: 600 }}>
@@ -89,20 +119,22 @@ export default function ExitSlide() {
           </Typography>
         )
       )}
-      <ButtonMainUi
-        startIcon={
-          isExiting ? (
-            <CircularProgress size={18} color="inherit" />
-          ) : (
-            <ExitToAppIcon />
-          )
-        }
-        sxProps={{ padding: 1 }}
-        onClick={handleExit}
-        disabled={isExiting}
-      >
-        {isExiting ? 'Exiting...' : 'Exit Course'}
-      </ButtonMainUi>
+      {!hasEnded && (
+        <ButtonMainUi
+          startIcon={
+            isExiting ? (
+              <CircularProgress size={18} color="inherit" />
+            ) : (
+              <ExitToAppIcon />
+            )
+          }
+          sxProps={{ padding: 1 }}
+          onClick={handleExit}
+          disabled={isExiting}
+        >
+          {isExiting ? 'Exiting...' : 'Exit Course'}
+        </ButtonMainUi>
+      )}
     </Box>
   );
 }
