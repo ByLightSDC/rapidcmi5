@@ -8,9 +8,12 @@ import courseBuilderReducer, {
   changeViewMode,
   updateCourseAuData,
 } from '../store/courseBuilderReducer';
-import repoManagerReducer from '../store/repoManagerReducer';
+import repoManagerReducer, {
+  selectCourse,
+  setCurrentRepo,
+} from '../store/repoManagerReducer';
 import { GitFS } from '../../services/storage/fileSystem';
-import { RepoAccessObject } from '../../services/storage/repository';
+import { fsType, RepoAccessObject } from '../../services/storage/repository';
 import { TestFolder } from '../../services/storage/test/folderHandle';
 import {
   createWebLocks,
@@ -163,6 +166,7 @@ beforeEach(async () => {
   r = await ending(instance.openLocalRepo());
   store = createStore();
   store.dispatch(changeViewMode(ViewModeEnum.Designer));
+  store.dispatch(setCurrentRepo(r));
   await ending(operations().loadCourse('c', r));
 });
 
@@ -360,6 +364,25 @@ describe('a file that is not the same in both folders', () => {
       expect(await ending(openAgain())).toEqual({ [course]: texts });
     },
   );
+
+  it('leaves the course of another project selected that opened meanwhile', async () => {
+    const other = { repoName: 'other', fileSystemType: fsType.inBrowser };
+    const { before } = folder;
+    folder.before = (call, path) => {
+      if (call === 'removeEntry' && path === 'c/RC5.yaml') {
+        folder.put('c/lesson/b.md', 'newer by hand');
+        store.dispatch(setCurrentRepo(other));
+        store.dispatch(selectCourse({ basePath: 'c' }));
+      }
+      return before(call, path);
+    };
+    expect(await errorOf(renames.course())).toContain('b.md": kept');
+
+    const { repoAccessObject, fileState } = store.getState().repoManager;
+    expect(repoAccessObject).toEqual(other);
+    expect(fileState.selectedCourse).toEqual({ basePath: 'c' });
+    expect((await ending(openAgain()))['d']).toEqual(texts);
+  });
 });
 
 it('gives a course its old file back when the browser refuses a removal', async () => {

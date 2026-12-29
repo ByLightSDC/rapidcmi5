@@ -459,7 +459,7 @@ export const LessonDrawer = () => {
           onSave={updateCourseName}
         />
       )}
-      {courseData?.courseTitle && !hiddenMessage ? (
+      {currentCourse && courseData?.courseTitle && !hiddenMessage ? (
         // A course the tree can't render (e.g. multi-block courses produce
         // duplicate TreeView ids) must not take down the whole app, since the
         // first course is auto-loaded on every launch. Keep the course

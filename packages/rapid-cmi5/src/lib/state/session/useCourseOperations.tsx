@@ -602,6 +602,19 @@ export const useCourseOperations = (
   );
 
   /**
+   * Empties the editor for a project that has no course. A rename of the course
+   * before it can wait for an upload, and still needs that course to write it.
+   */
+  const showNoCourse = useCallback(
+    (isWanted: () => boolean) =>
+      runCourseRead(async () => {
+        if (!isWanted()) return;
+        dispatch(openCourse({ courseData: defaultCourseData, source: null }));
+      }),
+    [dispatch, runCourseRead],
+  );
+
+  /**
    * Opens the course that the author chose, or fails with the reason why it
    * stays closed. The open course stays when it was changed since then.
    * @param slide Is shown in the designer once the course is open.
@@ -725,9 +738,24 @@ export const useCourseOperations = (
     return !!selectedCourse && selectedCourse === openedCourse.current;
   }, [store]);
 
+  /** Tells whether a course is selected in the project that is open now. */
+  const isSelected = (r: RepoAccessObject, basePath: string) => {
+    const { repoAccessObject: open, fileState } = store.getState().repoManager;
+    return (
+      open !== null &&
+      getRepoPath(open) === getRepoPath(r) &&
+      fileState.selectedCourse?.basePath === basePath
+    );
+  };
+
   const renameFiles = (r: RepoAccessObject, newCourseName: string) =>
     runExclusiveSave(async () => {
       if (!currentCourse?.basePath) throw Error('No course selected');
+      // The author can open another project before the files have moved.
+      const renameSelected = () => {
+        if (isSelected(r, currentCourse.basePath))
+          dispatch(renameCurrentCourse(newCourseName));
+      };
       const cleanedCourseName = slugifyPath(newCourseName);
       if (
         availableCourses.find((course) => course.basePath === cleanedCourseName)
@@ -768,7 +796,7 @@ export const useCourseOperations = (
         const editor = store.getState().courseBuilder;
         if (err instanceof StalledMoveError || err instanceof KeptFileError) {
           // The course has moved, and only something of the old folder is left.
-          dispatch(renameCurrentCourse(newCourseName));
+          renameSelected();
         } else if (
           err instanceof CourseRenameError &&
           editor.courseSource === courseSource
@@ -794,7 +822,7 @@ export const useCourseOperations = (
         }
         throw err;
       }
-      dispatch(renameCurrentCourse(newCourseName));
+      renameSelected();
     });
 
   /**
@@ -823,7 +851,11 @@ export const useCourseOperations = (
         // one is read here, so that nothing can be typed between the two. It can
         // also have moved when the rename fails, because old files were left.
         const renamed = selected();
-        if (renamed && renamed !== before) {
+        if (
+          renamed &&
+          renamed !== before &&
+          isSelected(r, slugifyPath(newCourseName))
+        ) {
           openedCourse.current = renamed;
           await showSelectedCourse(
             r,
@@ -1297,6 +1329,7 @@ export const useCourseOperations = (
     discardChanges,
     rereadOpenCourse,
     showSelectedCourse,
+    showNoCourse,
     isCourseInEditor,
     syncCurrentCourseWithGit,
     createCourse,

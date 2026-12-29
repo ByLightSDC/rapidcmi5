@@ -5,6 +5,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { NotificationsProvider } from '@toolpad/core';
 import { createFsFromVolume, Volume } from 'memfs';
+import { useContext } from 'react';
 import { Provider } from 'react-redux';
 import YAML from 'yaml';
 
@@ -13,6 +14,7 @@ import { GitOperations } from '../services/git/gitOperations';
 import { getCourseDataInFs } from '../services/course/useCourseOperationsUtils';
 import { RC5ContextProvider } from '../state/course/RC5Context';
 import { useCourseData } from '../state/course/useCourseData';
+import { GitContext } from '../state/session/GitContext';
 import { LessonDrawer } from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer';
 import courseBuilder, {
   updateAuIndex,
@@ -87,7 +89,15 @@ async function openCourse(layout: Layout, startAtHill = false) {
   let editor: ReturnType<typeof useCourseData>;
   function Navigation() {
     editor = useCourseData();
-    return <LessonDrawer />;
+    // The lessons only show while their course is the open one.
+    const project = useContext(GitContext);
+    return (
+      <GitContext.Provider
+        value={{ ...project, currentCourse: { basePath: 'field' } }}
+      >
+        <LessonDrawer />
+      </GitContext.Provider>
+    );
   }
   const theme = { ...createTheme(), nav: { fill: 'white', icon: 'black' } };
   render(

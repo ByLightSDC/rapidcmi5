@@ -94,6 +94,7 @@ import {
 } from '../../services/storage/reserveRoot';
 import {
   runFilesChange,
+  assertNoExclusiveWork,
   assertNoOpenReview,
   runPull,
   runReviewStep,
@@ -641,6 +642,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     rereadOpenCourse,
     listCoursesAgain,
     showSelectedCourse,
+    showNoCourse,
     isCourseInEditor,
     handleAutoSelectCourse,
     getCourseData,
@@ -650,6 +652,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     deletingCourse,
     renameCourse,
     getFirstCoursePath,
+    assertNoCourseRead,
   } = useCourseOperations(gitFs, repoAccessObject, fileState);
 
   const {
@@ -713,7 +716,7 @@ export const GitContextProvider = (props: tProviderProps) => {
       if (path !== undefined) {
         await showSelectedCourse(r, path, () => !cancelled);
       } else {
-        dispatch(openCourse({ courseData: defaultCourseData, source: null }));
+        await showNoCourse(() => !cancelled);
       }
       if (cancelled) return;
       void dispatch(recalculateFileTree(r));
@@ -732,6 +735,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     getFirstCoursePath,
     isCourseInEditor,
     repoAccessObject,
+    showNoCourse,
     showSelectedCourse,
   ]);
 
@@ -1776,6 +1780,10 @@ export const GitContextProvider = (props: tProviderProps) => {
     project,
     onStep,
   ) => {
+    // A rename that the author left behind would put its course in the editor
+    // of the new project, so nothing is made until that work has ended.
+    assertNoExclusiveWork();
+    assertNoCourseRead();
     dispatch(setLoadingState(LoadingState.creatingRepo));
     try {
       let stagingError: unknown;
