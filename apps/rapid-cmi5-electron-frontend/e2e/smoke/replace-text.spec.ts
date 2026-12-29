@@ -238,39 +238,32 @@ for (const [name, block] of Object.entries(fields)) {
     expect(await slideText(page)).toBe(text);
   });
 
-  test.describe('typing after the new text', () => {
-    // Known fault: on a slow machine the first Undo right after typing in a block
-    // can leave the typed text on the screen. That is rare, and a second try tells
-    // it from a fault that is always there.
-    test.describe.configure({ retries: 1 });
+  test(`Undo takes back typing in ${name} before the new text`, async ({
+    page,
+  }) => {
+    await open(page, text);
+    for (const isRead of [false, true]) {
+      const replaced = await replace(page, newText);
+      await openAccordion(page);
+      await clickInside(page);
+      await page.keyboard.press('End');
+      await page.keyboard.insertText(' typed');
+      await expect(richText(page)).toContainText('Inside typed');
 
-    test(`Undo takes back typing in ${name} before the new text`, async ({
-      page,
-    }) => {
-      await open(page, text);
-      for (const isRead of [false, true]) {
-        const replaced = await replace(page, newText);
-        await openAccordion(page);
-        await clickInside(page);
-        await page.keyboard.press('End');
-        await page.keyboard.insertText(' typed');
-        await expect(richText(page)).toContainText('Inside typed');
-
-        await page.keyboard.press('Control+z');
-        await expect(richText(page)).not.toContainText('typed');
-        await expect(richText(page)).toContainText('New intro');
-        if (isRead) {
-          expect(await settleFields(page)).toEqual({ status: 'settled' });
-        }
-        expect(await slideText(page)).toBe(replaced);
-        await undoToSlideBefore(page, {
-          text,
-          between: [replaced],
-          // A table in a callout adds its steps to those of the callout.
-          idle: isRead ? (name === 'a table in a callout' ? 7 : 4) : 0,
-        });
+      await page.keyboard.press('Control+z');
+      await expect(richText(page)).not.toContainText('typed');
+      await expect(richText(page)).toContainText('New intro');
+      if (isRead) {
+        expect(await settleFields(page)).toEqual({ status: 'settled' });
       }
-    });
+      expect(await slideText(page)).toBe(replaced);
+      await undoToSlideBefore(page, {
+        text,
+        between: [replaced],
+        // A table in a callout adds its steps to those of the callout.
+        idle: isRead ? (name === 'a table in a callout' ? 7 : 4) : 0,
+      });
+    }
   });
 }
 
