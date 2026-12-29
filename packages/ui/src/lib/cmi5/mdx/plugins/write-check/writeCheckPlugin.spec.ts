@@ -155,6 +155,7 @@ async function openEditor(text: string) {
     markdown: '',
     plugins: [
       editor.rc5TablePlugin(),
+      editor.frontmatterPlugin(),
       failingPlugin(),
       editor.writeCheckPlugin({
         slideTitle: 'Tides',
@@ -521,6 +522,43 @@ describe('a new text for the slide', () => {
     expect(slide.getShownText()).toBe('Harbor');
     expect(slide.getMarkdown()).toBe('Harbor');
     expect(slide.onReplaced).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['in a list', 'route: &route [*route]', 'route'],
+    ['in a map', 'route: &route { next: *route }', 'route'],
+    ['below another header', 'trip:\n  stops: &stops [lake, *stops]', 'stops'],
+    ['through other headers', 'a: &a\n  b:\n    - c: [*a]', 'a'],
+    ['in an item of a list', 'days:\n  - rest\n  - &day [[*day]]', 'days'],
+    ['after a shared value', 'a: &a [1]\nb: *a\nc: &c [*a, *c]', 'c'],
+    ['through the whole front matter', '&all\ntrip:\n  back: *all', 'back'],
+  ])(
+    'is refused when a header refers to itself %s',
+    async (_name, header, name) => {
+      const slide = await openEditor('Harbor');
+      const text = `---\n${header}\n---\n\nBay`;
+      const refused = {
+        status: 'refused',
+        reason: expect.stringContaining(
+          `The header "${name}" refers to itself`,
+        ),
+      };
+      expect(slide.checkText(text)).toEqual(refused);
+      expect(await slide.replaceText(text)).toEqual(refused);
+      expect(slide.getMarkdown()).toBe('Harbor');
+      expect(slide.onReplaced).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['twice', 'route: &route [lake]\nback: *route\nagain: *route'],
+    ['in one list', 'stop: &stop { name: lake }\nroute: [*stop, *stop]'],
+  ])('takes a header that uses another value %s', async (_name, header) => {
+    const slide = await openEditor('Harbor');
+    const text = `---\n${header}\n---\n\nBay`;
+    expect(slide.checkText(text)).toEqual({ status: 'ready', text });
+    expect(await slide.replaceText(text)).toEqual({ status: 'replaced', text });
+    expect(slide.getShownText()).toContain('Bay');
   });
 
   it('is refused until a field with a change is settled', async () => {

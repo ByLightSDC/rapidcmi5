@@ -4,6 +4,7 @@ import {
 } from '@lexical/react/LexicalHistoryPlugin.js';
 import { isolateHistory } from '@codemirror/commands';
 import {
+  $isFrontmatterNode,
   activeEditor$,
   codeBlockEditorDescriptors$,
   DirectiveDescriptor,
@@ -66,6 +67,7 @@ import {
 } from '../history/vars';
 import { holdsMdast } from '../shared/useNestedFieldCapture';
 import { leaveFields } from '../shared/useUnwrapBlock';
+import { getSelfReferenceError } from './selfReference';
 
 export type SettleResult =
   | { status: 'settled' }
@@ -361,6 +363,9 @@ export function createTextReplacement(
           try {
             $import();
             for (const node of $getNodesBelow($getRoot())) {
+              if ($isFrontmatterNode(node)) {
+                reason ??= getSelfReferenceError(node.getYaml()) ?? null;
+              }
               if (!holdsMdast(node)) continue;
               contents.push(
                 ...getFieldContents(
