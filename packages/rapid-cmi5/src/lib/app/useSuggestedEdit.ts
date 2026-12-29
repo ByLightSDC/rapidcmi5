@@ -14,6 +14,7 @@ import { slideChangedMessage } from '../services/course/messages';
 import { RC5Context } from '../state/course/RC5Context';
 import {
   courseRevision,
+  fileChanges,
   isDisplayDirty,
   openSlide,
 } from '../state/store/courseBuilderReducer';
@@ -60,6 +61,7 @@ const placeOf = (state: RootState) => {
     // The store gets a new object whenever a course is opened or read again.
     source: courseBuilder.courseSource,
     revision: courseRevision(state),
+    fileChanges: fileChanges(state),
     block: currentBlockIndex,
     lesson: currentAuIndex,
     slide: currentSlideIndex,
@@ -78,7 +80,8 @@ const whereIs = (place: Place, state: RootState) => {
   if (
     place.isGone ||
     place.source !== now.source ||
-    place.revision !== now.revision
+    place.revision !== now.revision ||
+    place.fileChanges !== now.fileChanges
   ) {
     return 'gone';
   }

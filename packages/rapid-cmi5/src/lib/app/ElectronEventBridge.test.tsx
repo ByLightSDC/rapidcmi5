@@ -11,6 +11,7 @@ import courseBuilder, {
   deleteSlide,
   navigateSlide,
   openCourse,
+  countFileChange,
   raiseCourseRevision,
   updateDirtyDisplay,
 } from '../state/store/courseBuilderReducer';
@@ -270,6 +271,10 @@ describe('a suggested edit', () => {
     [
       'an action changed the files',
       () => store.dispatch(raiseCourseRevision()),
+    ],
+    [
+      'the author changed a file of the project',
+      () => store.dispatch(countFileChange()),
     ],
   ];
   it.each(changes)('is refused after %s', async (_what, work) => {

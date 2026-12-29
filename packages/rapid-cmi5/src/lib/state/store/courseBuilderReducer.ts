@@ -50,6 +50,9 @@ export type CourseBuilderState = {
   unsafeToSaveMessage?: string;
   // Raised each time an action that changed the files put the course in the editor
   courseRevision: number;
+  // How often the author changed files in Project Files. The course stays open
+  // in the editor, so its revision does not count these.
+  fileChanges: number;
   // An action replaces files of the project, so no course can be edited
   isChangingFiles?: boolean;
   // How many reads of a course are running. Each can replace the text in the
@@ -134,6 +137,7 @@ export type RepoCache = {
 export const initialStateCourseBuilder: CourseBuilderState = {
   courseSource: null,
   courseRevision: 0,
+  fileChanges: 0,
   courseOperations: {},
   editedSlides: [],
   unstagedSavedFiles: [],
@@ -302,6 +306,9 @@ export const courseBuilderSlice = createSlice({
     /** Notes that an action has changed the files, for what was read before. */
     raiseCourseRevision: (state) => {
       state.courseRevision += 1;
+    },
+    countFileChange: (state) => {
+      state.fileChanges += 1;
     },
     addNewLesson: (state, action: PayloadAction<string>) => {
       state.newLessons = [...(state.newLessons ?? []), action.payload];
@@ -916,6 +923,7 @@ export const {
   markUnsafeToSave,
   reopenCourse,
   raiseCourseRevision,
+  countFileChange,
   setIsChangingFiles,
   startCourseRead,
   endCourseRead,
@@ -994,6 +1002,9 @@ export const openSlidePath = ({ courseBuilder: state }: RootState) =>
     ?.slides[state.currentSlideIndex]?.filepath;
 export const courseRevision = (state: RootState) =>
   state.courseBuilder.courseRevision;
+
+export const fileChanges = (state: RootState) =>
+  state.courseBuilder.fileChanges;
 export const dirtyDisplay = (state: RootState) =>
   state.courseBuilder.dirtyDisplay;
 export const gitViewCurrentTab = (state: RootState) =>
