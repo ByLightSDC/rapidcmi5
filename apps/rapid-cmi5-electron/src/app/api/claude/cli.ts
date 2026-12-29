@@ -15,6 +15,12 @@ interface Session {
 
 const sessions = new Map<string, Session>();
 
+/** The programs that have not ended, also when their session is over. */
+const programs = new Set<pty.IPty>();
+
+/** How long programs may take to end when the app quits. */
+const QUIT_MS = 2_000;
+
 export interface StartOptions {
   cwd?: string;
   args?: string[];
@@ -65,6 +71,30 @@ export function endSessionsWithPage(wc: WebContents): void {
   wc.on('did-navigate', leave);
   wc.on('render-process-gone', leave);
   wc.on('destroyed', leave);
+}
+
+function isRunning(pid: number) {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Ends the programs when the app quits. The app cannot end before the programs
+ * that it started, so one that ignores the request to end is killed. This waits
+ * without events, because the app handles none after it.
+ */
+export function endPrograms(): void {
+  // Windows ends the programs of a terminal together with it.
+  if (process.platform === 'win32') return;
+  for (const program of programs) program.kill();
+  const left = () => [...programs].filter(({ pid }) => isRunning(pid));
+  const until = Date.now() + QUIT_MS;
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  while (left().length && Date.now() < until) Atomics.wait(pause, 0, 0, 20);
+  for (const program of left()) program.kill('SIGKILL');
 }
 
 /** Begins a start of a window, and tells later whether it was cancelled. */
@@ -301,7 +331,9 @@ export function startPtySession(
   proc.onData((data) => {
     send('data', { sessionId: id, data, stream: 'stdout' });
   });
+  programs.add(proc);
   proc.onExit(async ({ exitCode, signal }) => {
+    programs.delete(proc);
     // Nobody waits for the end of a session that was stopped.
     if (!sessions.delete(id)) return;
 

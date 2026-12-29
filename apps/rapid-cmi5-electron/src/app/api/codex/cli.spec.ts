@@ -6,6 +6,7 @@ import path from 'path';
 import { setTimeout } from 'timers/promises';
 import {
   cancelStarts,
+  endPrograms,
   endSessionsWithPage,
   startCommandSession,
   startPtySession,
@@ -234,6 +235,34 @@ describe('a program in a panel', () => {
       expect(isCancelled()).toBe(true);
       while (isRunning(pid)) await setTimeout(20);
     });
+
+  test('ends when the app quits, also if it ignores the request to end', async () => {
+    const pids = await Promise.all(
+      ['', "process.on('SIGHUP', () => {});"].map(
+        (ignore) =>
+          new Promise<number>((resolve) => {
+            const page = {
+              isDestroyed: () => false,
+              send(channel: string, payload: { data: string }) {
+                if (channel === 'codex:data') resolve(Number(payload.data));
+              },
+            } as unknown as WebContents;
+            startPtySession(page, 'codex', {
+              command: process.execPath,
+              args: [
+                '-e',
+                `${ignore} setInterval(() => {}, 1000); console.log(String(process.pid))`,
+              ],
+            });
+          }),
+      ),
+    );
+    expect(pids.map(isRunning)).toEqual([true, true]);
+
+    endPrograms();
+
+    while (pids.some(isRunning)) await setTimeout(20);
+  });
 
   test('gets no password otherwise, also not one of an earlier run', async () => {
     const { text } = await run(printed);

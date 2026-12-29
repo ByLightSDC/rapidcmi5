@@ -47,6 +47,25 @@ test('the Terminal runs what the author types and follows the size of the window
   await expect(terminal).toContainText('[process exited: 3]');
 });
 
+test('the app closes while a program in the Terminal ignores the request to end', async ({
+  profile,
+}) => {
+  const app = await profile.launch({ ...env, HOME: profile.folder });
+  const window = await app.firstWindow();
+  const file = path.join(profile.folder, 'started.txt');
+  // The program takes the place of the shell, which would end at once.
+  await runInTerminal(window, [
+    'exec',
+    '/bin/bash',
+    '-c',
+    `trap '' HUP; touch '${file}'; while sleep 1; do :; done`,
+  ]);
+  await expect.poll(() => fs.existsSync(file)).toBe(true);
+
+  // Without a limit the app waits for the program, and the case for the app.
+  await app.close();
+});
+
 test('the Terminal and the settings work after the page is loaded again', async ({
   profile,
 }) => {
