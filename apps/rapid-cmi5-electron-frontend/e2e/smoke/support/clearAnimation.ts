@@ -233,8 +233,10 @@ export async function clearTwice(
 
 /** Presses Undo until the check passes. A save can add steps that change nothing. */
 export async function undoUntil(check: () => Promise<void>, page: Page) {
+  const undo = button(page, 'Undo');
   await expect(async () => {
-    await button(page, 'Undo').click();
+    // The last step can be back before the slide is written.
+    if (await undo.isEnabled()) await undo.click();
     await check();
   }).toPass({ timeout: 15_000 });
 }

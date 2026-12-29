@@ -1,6 +1,9 @@
 import {
+  $getNodeByKey,
   $getRoot,
   $onUpdate,
+  HISTORIC_TAG,
+  SKIP_DOM_SELECTION_TAG,
   BLUR_COMMAND,
   FOCUS_COMMAND,
   COMMAND_PRIORITY_CRITICAL,
@@ -14,6 +17,7 @@ import {
   INSERT_LINE_BREAK_COMMAND,
   INSERT_PARAGRAPH_COMMAND,
   EditorState,
+  SerializedEditorState,
 } from 'lexical';
 import * as Mdast from 'mdast';
 
@@ -24,6 +28,7 @@ import {
   directiveDescriptors$,
   editorInFocus$,
   exportVisitors$,
+  historyState$ as slideHistory$,
   importVisitors$,
   isPartOftheEditorUI,
   jsxComponentDescriptors$,
@@ -47,8 +52,40 @@ import { exportLexicalTreeToMdast } from '../../util/exportMarkdownFromLexical';
 import { importMdastTreeToLexical } from '../../util/importMarkdownToLexical';
 import { RC5SharedHistoryPlugin } from '../history/RC5SharedHistoryPlugin';
 import { SlideHistoryPlugin } from '../history/SlideHistoryPlugin';
-import { useEffect, useRef, useState } from 'react';
-import { markSection, useNestedFieldCapture } from './useNestedFieldCapture';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import { historyState$ as fieldHistory$ } from '../history/vars';
+import {
+  $changeSections,
+  contentOf,
+  follow,
+  holds,
+  isFollowing,
+  sectionChange,
+  wouldLoseDraft,
+} from './followUndo';
+import { PASS_ON_TAG, passToSlide } from './passToSlide';
+import {
+  holdsMdast,
+  markSection,
+  useNestedFieldCapture,
+} from './useNestedFieldCapture';
+
+const emptyState: SerializedEditorState = {
+  root: {
+    type: 'root',
+    version: 1,
+    children: [],
+    direction: null,
+    format: '',
+    indent: 0,
+  },
+};
 
 const isElement = (node: Mdast.Nodes) =>
   node.type === 'mdxJsxFlowElement' || node.type === 'mdxJsxTextElement';
@@ -200,7 +237,7 @@ export const RC5NestedLexicalEditor = function <
 
   // The text of this editor is a field of its block, which a capture of the
   // document passes to the parent editor even while it still has focus.
-  const { track } = useNestedFieldCapture<T>({
+  const { track, draft } = useNestedFieldCapture<T>({
     lexicalNode,
     parentEditor,
     name: ownsBlock ? name : editor.getKey(),
@@ -219,39 +256,171 @@ export const RC5NestedLexicalEditor = function <
   // The export of the field drops some of it, such as line breaks.
   const loaded = useRef<{ content: Mdast.RootContent[]; state: EditorState }>();
 
-  useEffect(() => {
-    editor.update(() => {
-      $getRoot().clear();
-      let theContent: Mdast.PhrasingContent[] | Mdast.RootContent[] = content;
-      if (block) {
-        if (theContent.length === 0) {
-          theContent = [{ type: 'paragraph', children: [] }];
-        }
-      } else {
-        theContent = [
-          { type: 'paragraph', children: content as Mdast.PhrasingContent[] },
-        ];
-      }
+  // What the field showed for each content that its block has held, so that Undo
+  // keeps the blocks in the field and their fields open.
+  const states = useRef(new Map<string, EditorState>());
+  const held = useRef<string>();
+  const keepLoaded = useCallback(
+    (content: Mdast.RootContent[]) => {
+      const state = editor.getEditorState();
+      held.current = contentOf(content);
+      states.current.set(held.current, state);
+      loaded.current = canKeepStored(content) ? { content, state } : undefined;
+    },
+    [editor],
+  );
 
-      importMdastTreeToLexical({
-        root: $getRoot(),
-        mdastRoot: {
-          type: 'root',
-          children: theContent,
-        },
-        visitors: importVisitors,
-        directiveDescriptors,
-        codeBlockEditorDescriptors,
-        jsxComponentDescriptors,
-      });
-      $onUpdate(() => {
-        loaded.current = canKeepStored(content)
-          ? { content, state: editor.getEditorState() }
-          : undefined;
-      });
+  function $load(content: Mdast.RootContent[]) {
+    $getRoot().clear();
+    let theContent = content;
+    if (block) {
+      if (theContent.length === 0) {
+        theContent = [{ type: 'paragraph', children: [] }];
+      }
+    } else {
+      theContent = [
+        { type: 'paragraph', children: content as Mdast.PhrasingContent[] },
+      ];
+    }
+
+    $add(theContent);
+  }
+
+  /** Adds the content at the end of the field. */
+  function $add(content: Mdast.RootContent[]) {
+    importMdastTreeToLexical({
+      root: $getRoot(),
+      mdastRoot: {
+        type: 'root',
+        children: content,
+      },
+      visitors: importVisitors,
+      directiveDescriptors,
+      codeBlockEditorDescriptors,
+      jsxComponentDescriptors,
     });
+  }
+  const latest = useRef({ getContent, $load, $add });
+  useLayoutEffect(() => {
+    latest.current = { getContent, $load, $add };
+  });
+
+  useEffect(() => {
+    const { redoStack } = realm.getValue(
+      ownsBlock ? slideHistory$ : fieldHistory$,
+    );
+    // Undo can bring the block back, and Redo has to stay possible then. Steps of
+    // a slide that is no longer open do not count.
+    const canRedo = redoStack.some((step) => step.editor.getRootElement());
+    editor.update(
+      () => {
+        $load(content);
+        $onUpdate(() => keepLoaded(content));
+      },
+      { tag: canRedo ? HISTORIC_TAG : undefined },
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor, block, importVisitors]);
+
+  // Undo and Redo on the slide change the block, and the field follows them.
+  useEffect(() => {
+    const key = lexicalNode.getKey();
+    /** Gives what a field shows for the content, or nothing if it cannot. */
+    function stateOf(content: Mdast.RootContent[]) {
+      let isRead = false;
+      const state = editor.parseEditorState(emptyState, () => {
+        latest.current.$load(content);
+        isRead = true;
+      });
+      return isRead ? state : undefined;
+    }
+    return parentEditor.registerUpdateListener(({ editorState, tags }) => {
+      // What a field passes on is shown in it already.
+      if (!tags.has(HISTORIC_TAG) || tags.has(PASS_ON_TAG)) return;
+      const next = editorState.read(() => {
+        const node = $getNodeByKey(key);
+        return node && holdsMdast(node)
+          ? latest.current.getContent(node.getMdastNode() as T)
+          : undefined;
+      });
+      if (!next) return;
+      const wanted = contentOf(next);
+      if (wanted === held.current) return;
+
+      // An update that still runs can hold typed text, and Lexical would drop the
+      // tag of a state that is set before it ends. A read ends it.
+      editor.read(() => undefined);
+      const waiting = draft();
+      if (waiting && contentOf(waiting) !== held.current) return;
+      const known = states.current.get(wanted);
+      const change =
+        !known && ownsBlock && name === undefined
+          ? sectionChange(editor.getEditorState(), next)
+          : undefined;
+      const stays = (key: string) =>
+        known ? holds(known, key) : Boolean(change?.kept.has(key));
+      if (rootEditor && wouldLoseDraft(rootEditor, editor, stays)) return;
+
+      // Half of a text would be stored when the author leaves the field.
+      const state = known ?? stateOf(next);
+      if (!state) return;
+      // The cursor of the state would take the focus from another field.
+      const hasFocus = document.activeElement === editor.getRootElement();
+      follow(editor, () => {
+        if (change) {
+          editor.update(
+            () =>
+              $changeSections(
+                change,
+                latest.current.$add,
+                (content) => stateOf(content) !== undefined,
+              ),
+            {
+              tag: [HISTORIC_TAG, SKIP_DOM_SELECTION_TAG],
+              discrete: true,
+            },
+          );
+        } else {
+          editor.setEditorState(hasFocus ? state : state.clone(null), {
+            tag: HISTORIC_TAG,
+          });
+        }
+      });
+      keepLoaded(next);
+    });
+  }, [
+    draft,
+    editor,
+    keepLoaded,
+    lexicalNode,
+    name,
+    ownsBlock,
+    parentEditor,
+    rootEditor,
+  ]);
+
+  // Undo and Redo can change the list of sections without the block. The slide
+  // takes it at once, because no field holds it as text that waits.
+  useEffect(() => {
+    if (!ownsBlock || name !== undefined) return undefined;
+    return editor.registerUpdateListener((update) => {
+      const { dirtyElements, prevEditorState, tags } = update;
+      if (
+        !prevEditorState.isEmpty() &&
+        dirtyElements.size > 0 &&
+        tags.has(HISTORIC_TAG) &&
+        !tags.has(PASS_ON_TAG) &&
+        !isFollowing(editor)
+      ) {
+        // The cursor stays where the author is.
+        passToSlide(editor, [
+          HISTORIC_TAG,
+          PASS_ON_TAG,
+          SKIP_DOM_SELECTION_TAG,
+        ]);
+      }
+    });
+  }, [editor, name, ownsBlock]);
 
   useEffect(() => {
     function $exportRoot() {
@@ -317,6 +486,8 @@ export const RC5NestedLexicalEditor = function <
       // The focus can leave during an update, before its listener runs.
       forgetLoadedIfChanged(editor.getEditorState());
       const stored = loaded.current && structuredClone(loaded.current.content);
+      held.current = contentOf(stored ?? shown);
+      states.current.set(held.current, editor.getEditorState());
       updateMdastNode(track(structuredClone(mdastNode), shown, stored));
     }
 

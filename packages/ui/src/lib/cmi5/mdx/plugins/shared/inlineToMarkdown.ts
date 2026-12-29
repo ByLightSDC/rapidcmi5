@@ -89,11 +89,7 @@ function readMedia(
   return content.length ? content : undefined;
 }
 
-export function useInlineMarkdown(
-  markdown: string,
-  syntaxExtensions: Extension[],
-) {
-  const [saveError, setSaveError] = useState<string>();
+function readInline(markdown: string, syntaxExtensions: Extension[]) {
   let readError: string | undefined;
   let content: Paragraph['children'] = markdown
     ? [{ type: 'text', value: markdown }]
@@ -118,6 +114,15 @@ export function useInlineMarkdown(
   } catch {
     readError = 'Could not read the formatting. Showing the original text.';
   }
+  return { content, readError };
+}
+
+export function useInlineMarkdown(
+  markdown: string,
+  syntaxExtensions: Extension[],
+) {
+  const [saveError, setSaveError] = useState<string>();
+  const { content, readError } = readInline(markdown, syntaxExtensions);
 
   /**
    * Returns the Markdown of the draft, or nothing when it has none, and then
@@ -146,7 +151,7 @@ export function useInlineMarkdown(
   }
 
   return {
-    getContent: () => content,
+    getContent: (saved: string) => readInline(saved, syntaxExtensions).content,
     serialize,
     error: saveError ?? readError,
   };

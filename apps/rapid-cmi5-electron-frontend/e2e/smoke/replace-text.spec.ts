@@ -179,8 +179,15 @@ const undoToSlideBefore = async (
 ) => {
   let presses = 0;
   while ((await richText(page).innerText()).includes('New intro')) {
-    expect(between).toContain(await slideText(page));
-    await expect(richText(page)).not.toContainText(/typed|North one|South two/);
+    const held = await slideText(page);
+    expect(between).toContain(held);
+    await expect(richText(page)).not.toContainText(/typed|South two/);
+    // The slide can hold the first typing again for some of the steps, and its
+    // field then shows it too.
+    const first = expect(richText(page));
+    await (held?.includes('North one') ? first : first.not).toContainText(
+      'North one',
+    );
     expect(presses).toBeLessThanOrEqual(idle);
     await page.keyboard.press('Control+z');
     await page.waitForTimeout(300);

@@ -10,6 +10,7 @@ import {
 } from '@mdxeditor/editor';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { exportLexicalTreeToMdast } from '../../util/exportMarkdownFromLexical';
+import { isFollowing } from './followUndo';
 import {
   FieldConnection,
   useFieldAttachment,
@@ -74,6 +75,7 @@ export const isSection = (editor: LexicalEditor) => sectionEditors.has(editor);
  * the reason when the block cannot take the content, which a capture then
  * gives as its own. While the field still shows what it loaded, track also gets
  * that content as it is stored, and the block keeps it.
+ * The returned draft gives the text of the field that still waits.
  * @param options.lexicalNode The block that holds the field
  * @param options.parentEditor The editor that holds the block
  * @param options.name Tells the fields of one block apart. Text without a
@@ -101,6 +103,8 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
     children: Mdast.RootContent[],
     stored?: Mdast.RootContent[],
   ) => T;
+  /** Returns the text that waits to be saved, or nothing when none does. */
+  draft: () => unknown;
 } {
   const {
     lexicalNode,
@@ -120,7 +124,7 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
 
   // The last node and content the field wrote, compared with the block later.
   const written = useRef<{
-    node: T;
+    node: Mdast.Nodes;
     content: Mdast.RootContent[];
     refused?: string;
   }>();
@@ -232,6 +236,20 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
         ) {
           return;
         }
+        if (isFollowing(editor)) {
+          if (!field.pendingDraft()) return;
+          const node = parentEditor
+            .getEditorState()
+            .read(() => $getNodeByKey(blockKey));
+          if (!node || !holdsMdast(node)) return;
+          // The waiting text gives way to the text of the block, which holds it.
+          const content = readParagraphs();
+          connected.change(content);
+          written.current = { node: node.getMdastNode(), content };
+          // The check of the block would end an update that is still running.
+          queueMicrotask(() => connected.clean());
+          return;
+        }
         connected.change(readParagraphs());
       },
     );
@@ -251,5 +269,6 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
     parentEditor,
   ]);
 
-  return { track };
+  const draft = useCallback(() => field?.pendingDraft()?.values, [field]);
+  return { track, draft };
 }
