@@ -340,7 +340,7 @@ jobs:
             dist/.playwright/apps/rapid-cmi5-electron/test-output
           retention-days: 7
 
-  # The editor smoke specs are split by file across runners, so that the suite has
+  # The editor smoke tests are split one by one across runners, so that the suite has
   # room to grow within the time limit of the job. When a shard nears fifteen
   # minutes, add a number to the matrix; the job name and the shard argument follow
   # its size.
@@ -358,7 +358,7 @@ jobs:
       # Every shard runs to the end, so one red shard does not hide the other.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       SHARD_OUTPUT: dist/.playwright/smoke/shard-${{ matrix.shard }}
     steps:
@@ -401,7 +401,6 @@ jobs:
         name: Install Chromium
         run: npx playwright install --only-shell chromium
 
-      # The config is not fully parallel, so Playwright gives each shard whole files.
       # Each shard writes its report and results to its own folder.
       - name: Run the editor smoke suite
         env:
