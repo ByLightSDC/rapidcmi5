@@ -20,7 +20,10 @@ const mockEditorProps = (mdastNode: ContainerDirective, index = 0) =>
       getKey: () => index,
       getParent: () => ({ getChildrenKeys: () => [0, 1] }),
     },
-    parentEditor: { update: (apply: () => void) => apply() },
+    parentEditor: {
+      update: (apply: () => void) => apply(),
+      getEditorState: () => ({ read: (get: () => unknown) => get() }),
+    },
   }) as unknown as DirectiveEditorProps<ContainerDirective>;
 
 jest.mock('@mdxeditor/editor', () => ({
@@ -69,7 +72,7 @@ jest.mock('../../markdown/MarkDownParser', () => ({
   parseStyleString: () => ({}),
 }));
 
-// The buttons of the open tab need the document of the slide.
+// The buttons of an open section need the document of the slide.
 jest.mock('./shared/SectionBar', () => ({ SectionBar: () => null }));
 
 Object.assign(mockEditors, {

@@ -1,23 +1,24 @@
 import AddIcon from '@mui/icons-material/Add';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
+import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import EditIcon from '@mui/icons-material/Edit';
 import { Alert, Button, IconButton, Stack, Tooltip } from '@mui/material';
-import type { DirectiveEditorProps } from '@mdxeditor/editor';
 import type { ContainerDirective } from 'mdast-util-directive';
 import { MouseEvent, ReactElement, useEffect, useRef, useState } from 'react';
 import { FieldCaptureError } from '../../../../forms/autoSave';
 import { SectionName } from './SectionName';
 import {
+  Block,
   SectionChange,
   Sections,
   takeSectionFocus,
   useSections,
 } from './useSections';
 
-interface SectionBarProps
-  extends Pick<DirectiveEditorProps, 'lexicalNode' | 'parentEditor'> {
+interface SectionBarProps extends Block {
   /** What the author calls a section, such as "tab". */
   noun: string;
   /** The number of the section that the buttons change. */
@@ -26,8 +27,12 @@ interface SectionBarProps
   /** The name of that section, as the slide stores it. */
   name: string;
   newSection: ContainerDirective;
-  /** Moves the focus to the section that is open. */
+  /** Moves the focus to the section with this number, which is open. */
   focusSection: () => void;
+  /** Whether the sections follow each other from top to bottom. */
+  isVertical?: boolean;
+  /** Whether the buttons are inside the section, so that they move with it. */
+  isInSection?: boolean;
 }
 
 interface BarButtonProps {
@@ -42,8 +47,8 @@ interface BarButtonProps {
 const isSecondClick = (event: { detail: number }) => event.detail > 1;
 
 /**
- * Stops the rest of a double click. The content moves up when the message goes
- * away, so the next press would reach a button inside the section.
+ * Stops the rest of a double click. A change can move the content under the
+ * pointer, so the next press would reach something else.
  */
 function skipSecondClick() {
   const listeners = new AbortController();
@@ -101,11 +106,13 @@ export function SectionBar({
   name,
   newSection,
   focusSection,
+  isVertical,
+  isInSection,
 }: SectionBarProps) {
-  const { changeSections, putBack } = useSections({
-    lexicalNode,
-    parentEditor,
-  });
+  const { changeSections, putBack } = useSections(
+    { lexicalNode, parentEditor },
+    index,
+  );
   const [error, setError] = useState<string>();
   const [nameAnchor, setNameAnchor] = useState<HTMLButtonElement | null>(null);
   const backRef = useRef<HTMLButtonElement>(null);
@@ -114,7 +121,7 @@ export function SectionBar({
 
   // A change replaces the block, so the button that was pressed is gone.
   useEffect(() => {
-    switch (takeSectionFocus({ lexicalNode, parentEditor })) {
+    switch (takeSectionFocus({ lexicalNode, parentEditor }, index)) {
       case 'back':
         backRef.current?.focus();
         break;
@@ -132,7 +139,7 @@ export function SectionBar({
         focusSection();
         break;
     }
-  }, [focusSection, lexicalNode, parentEditor]);
+  }, [focusSection, index, lexicalNode, parentEditor]);
 
   const report = async (result: Promise<Error | undefined>) => {
     const failure = await result;
@@ -151,6 +158,11 @@ export function SectionBar({
       sections.splice(to, 0, ...sections.splice(index, 1));
       return { sections, open: to, focus: to < index ? 'back' : 'forward' };
     });
+
+  const moveOnClick = (to: number) => {
+    if (isInSection) skipSecondClick();
+    move(to);
+  };
 
   const add = () =>
     change((sections) => {
@@ -184,17 +196,29 @@ export function SectionBar({
         />
         <BarButton
           buttonRef={backRef}
-          label={`Move ${noun} left`}
-          icon={<ArrowBackIcon fontSize="small" />}
+          label={`Move ${noun} ${isVertical ? 'up' : 'left'}`}
+          icon={
+            isVertical ? (
+              <ArrowUpwardIcon fontSize="small" />
+            ) : (
+              <ArrowBackIcon fontSize="small" />
+            )
+          }
           isOff={index === 0}
-          onClick={() => move(index - 1)}
+          onClick={() => moveOnClick(index - 1)}
         />
         <BarButton
           buttonRef={forwardRef}
-          label={`Move ${noun} right`}
-          icon={<ArrowForwardIcon fontSize="small" />}
+          label={`Move ${noun} ${isVertical ? 'down' : 'right'}`}
+          icon={
+            isVertical ? (
+              <ArrowDownwardIcon fontSize="small" />
+            ) : (
+              <ArrowForwardIcon fontSize="small" />
+            )
+          }
           isOff={index === count - 1}
-          onClick={() => move(index + 1)}
+          onClick={() => moveOnClick(index + 1)}
         />
         <BarButton
           label={`Add ${noun}`}
@@ -207,8 +231,9 @@ export function SectionBar({
           <BarButton
             label={`Remove ${noun}`}
             icon={<DeleteOutlineIcon fontSize="small" />}
-            onClick={(event) => {
-              if (!isSecondClick(event)) remove();
+            onClick={() => {
+              skipSecondClick();
+              remove();
             }}
           />
         )}

@@ -4,7 +4,6 @@ import {
   syntaxExtensions$,
   useCellValues,
 } from '@mdxeditor/editor';
-import type { BlockContent, DefinitionContent } from 'mdast';
 import { ContainerDirective } from 'mdast-util-directive';
 import {
   CSSProperties,
@@ -15,38 +14,18 @@ import {
   useState,
 } from 'react';
 
-import {
-  Box,
-  IconButton,
-  List,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
-  Paper,
-  Stack,
-  SxProps,
-  Tooltip,
-  TypographyOwnProps,
-  useTheme,
-} from '@mui/material';
+import { Box, IconButton, SxProps, Tooltip, useTheme } from '@mui/material';
 
 /** Icons */
-import AddIcon from '@mui/icons-material/Add';
 import DeleteIconButton from '../../components/DeleteIconButton';
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
-import MoreVertIcon from '@mui/icons-material/MoreVert';
 import PaletteIcon from '@mui/icons-material/Palette';
-import EditIcon from '@mui/icons-material/Edit';
 import InsertLineReturnButton from '../../components/InsertLineReturnButton';
 
-import { TextFieldMainUi } from '../../../../inputs/textfields/textfields';
-import { AccordionContentDirectiveNode, AccordionDirectiveNode } from './types';
+import { AccordionContext } from './AccordionContext';
+import { AccordionDirectiveNode } from './types';
 
-import { DEFAULT_ACCORDION } from './constants';
-import { ButtonMinorUi, ButtonOptions } from '../../../../utility/buttons';
 import { parseStyleString } from '../../../markdown/MarkDownParser';
 import { editorInPlayback$ } from '../../state/vars';
-import { BlockEditDialog } from '../shared/BlockEditDialog';
 import { useCoursePresentation } from '../../contexts/PresentationContext';
 import {
   resolveLessonThemeCSS,
@@ -60,6 +39,7 @@ import { useGutterRight } from '../shared/useGutterRight';
 import { BackgroundColorTrigger } from '../../../../colors/BackgroundColorTrigger';
 import { useBackgroundColors } from '../../../../hooks/useBackgroundColors';
 import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
+import { isSection, useOpenSections } from '../shared/useSections';
 
 /**
  * Accordion Editor for accordion directives
@@ -76,10 +56,10 @@ export const AccordionEditor: React.FC<
     ? (resolvedThemeCSS.blockPadding ?? '0px')
     : '32px';
   const [sxProps, setSxProps] = useState<SxProps>({});
-  const [formData, setFormData] = useState<
-    Array<AccordionContentDirectiveNode>
-  >(structuredClone(mdastNode.children));
-  const [isConfiguring, setIsConfiguring] = useState(false);
+  const [openSections, setOpenSections] = useOpenSections({
+    lexicalNode,
+    parentEditor,
+  });
   const {
     backgroundColor,
     colorPickerAnchor,
@@ -111,70 +91,17 @@ export const AccordionEditor: React.FC<
     syntaxExtensions$,
   );
 
-  /**
-   * Safely retrieves the value of a specific attribute from a node's attributes object.
-   */
-  const getAttributeValue = (
-    nodeAttributes: Record<string, string | null | undefined>,
-    attributeName: string,
-  ) => {
-    if (attributeName in nodeAttributes) {
-      return nodeAttributes[attributeName];
-    }
-    return undefined;
-  };
+  const toggleSection = (section: number) =>
+    setOpenSections(
+      openSections.includes(section)
+        ? openSections.filter((number) => number !== section)
+        : [...openSections, section],
+    );
 
-  /**
-   * Inserts new accordion before accordion index
-   */
-  const handleAddAccordionBefore = useCallback(
-    (index: number) => {
-      const newContentNode = structuredClone(DEFAULT_ACCORDION);
-      const children = [...formData];
-      children.splice(index, 0, newContentNode);
-      setFormData(children);
-    },
-    [formData],
-  );
-
-  /**
-   * Inserts new accordion after accordion index
-   */
-  const handleAddAccordionAfter = useCallback(
-    (index: number) => {
-      const newContentNode = structuredClone(DEFAULT_ACCORDION);
-      const children = [...formData];
-      if (index + 1 >= formData.length) {
-        children.push(newContentNode);
-      } else {
-        children.splice(index + 1, 0, newContentNode);
-      }
-      setFormData(children);
-    },
-    [formData],
-  );
-
-  /**
-   * Adds an accordion to the end
-   */
-  const handleAddAccordion = useCallback(() => {
-    const children = [...formData];
-    const newContentNode = structuredClone(DEFAULT_ACCORDION);
-    children.push(newContentNode);
-    setFormData(children);
-  }, [formData]);
-
-  /**
-   * Removes accordion at accordion index
-   */
-  const handleRemoveAccordion = useCallback(
-    (index: number) => {
-      const children = [...formData];
-      children.splice(index, 1);
-      setFormData(children);
-    },
-    [formData],
-  );
+  const canChangeSections =
+    !isPlayback &&
+    !readOnly &&
+    mdastNode.children.every((item) => isSection(item, 'accordionContent'));
 
   /**
    * Clears the background color
@@ -194,44 +121,9 @@ export const AccordionEditor: React.FC<
   }, [lexicalNode, mdastNode, parentEditor]);
 
   /**
-   * Updates accordion title text
-   */
-  const handleUpdateAccordionText = useCallback(
-    (index: number, text: string) => {
-      const children = [...formData];
-      children[index].attributes['title'] = text;
-      setFormData(children);
-    },
-    [formData],
-  );
-
-  /**
-   * list item props for Accordion Options
-   */
-  const listItemProps: TypographyOwnProps = {
-    color: 'primary',
-    fontSize: 'small',
-    fontWeight: 'lighter',
-    textTransform: 'none',
-  };
-
-  /**
-   * Turns editing on
-   * Triggers Modal
-   */
-  const handleConfigure = useCallback(() => {
-    // Load a fresh copy so the dialog starts from the current bodies and
-    // Cancel can discard its edits.
-    setFormData(structuredClone(mdastNode.children));
-    setIsConfiguring(true);
-  }, [mdastNode]);
-
-  /**
-   * UE Synchs form data
+   * UE Synchs the look of the block
    */
   useEffect(() => {
-    setFormData(structuredClone(mdastNode.children));
-
     if (mdastNode.attributes.style) {
       try {
         const theSx = parseStyleString(mdastNode.attributes.style);
@@ -293,18 +185,32 @@ export const AccordionEditor: React.FC<
         }}
       >
         <Box sx={{ width: '100%', ...innerSx }}>
-          <RC5NestedLexicalEditor<ContainerDirective>
-            ownsBlock
-            block={true}
-            getContent={(node) => {
-              return node.children;
+          <AccordionContext.Provider
+            value={{
+              openSections,
+              toggleSection,
+              editable: canChangeSections
+                ? {
+                    lexicalNode,
+                    parentEditor,
+                    count: mdastNode.children.length,
+                  }
+                : undefined,
             }}
-            getUpdatedMdastNode={(node, children: any) => ({
-              ...node,
-              children,
-            })}
-            contentEditableProps={{ 'aria-label': 'Accordion sections' }}
-          />
+          >
+            <RC5NestedLexicalEditor<ContainerDirective>
+              ownsBlock
+              block={true}
+              getContent={(node) => {
+                return node.children;
+              }}
+              getUpdatedMdastNode={(node, children: any) => ({
+                ...node,
+                children,
+              })}
+              contentEditableProps={{ 'aria-label': 'Accordion sections' }}
+            />
+          </AccordionContext.Provider>
         </Box>
 
         {/* Gutter buttons — absolutely positioned outside decorator at S/M, inside at L/None */}
@@ -319,11 +225,6 @@ export const AccordionEditor: React.FC<
               right: menuRight,
             }}
           >
-            <Tooltip title="Edit Sections">
-              <IconButton onClick={handleConfigure}>
-                <EditIcon />
-              </IconButton>
-            </Tooltip>
             <Tooltip title="Block Appearance">
               <IconButton
                 onClick={() => setBlockAppearanceOpen(true)}
@@ -416,181 +317,6 @@ export const AccordionEditor: React.FC<
           );
         }}
       />
-
-      {isConfiguring && (
-        <BlockEditDialog
-          title="Edit Accordion"
-          block={mdastNode}
-          lexicalNode={lexicalNode}
-          parentEditor={parentEditor}
-          sections={formData}
-          onClose={() => setIsConfiguring(false)}
-        >
-          <Paper
-            variant="outlined"
-            sx={{
-              p: 2,
-            }}
-          >
-            <Stack direction="column">
-              <>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'flex-start',
-                    width: '100%',
-                  }}
-                >
-                  <ButtonMinorUi
-                    startIcon={<AddIcon />}
-                    onClick={handleAddAccordion}
-                  >
-                    Add Section
-                  </ButtonMinorUi>
-                </div>
-                {formData.map(
-                  (
-                    accordionContent: BlockContent | DefinitionContent,
-                    index: number,
-                  ) => {
-                    if (
-                      accordionContent.type === 'containerDirective' &&
-                      accordionContent.attributes &&
-                      Object.keys(accordionContent.attributes)
-                    ) {
-                      const theTitle = getAttributeValue(
-                        accordionContent.attributes,
-                        'title',
-                      );
-
-                      return (
-                        <Stack direction="row" key={index}>
-                          <TextFieldMainUi
-                            value={theTitle}
-                            onChange={(textValue: string) => {
-                              handleUpdateAccordionText(index, textValue);
-                            }}
-                          />
-                          <ButtonOptions
-                            optionButton={(
-                              handleClick:
-                                | React.MouseEventHandler<HTMLButtonElement>
-                                | undefined,
-                              tooltip: string,
-                            ) => {
-                              return (
-                                <IconButton
-                                  aria-label="accordion options"
-                                  sx={{
-                                    color: 'primary',
-                                    maxHeight: '30px',
-                                    marginTop: '12px',
-                                  }}
-                                  onClick={handleClick}
-                                >
-                                  <MoreVertIcon
-                                    fontSize="inherit"
-                                    color="inherit"
-                                  />
-                                </IconButton>
-                              );
-                            }}
-                            closeOnClick={true}
-                          >
-                            <List
-                              sx={{
-                                backgroundColor: (theme: any) =>
-                                  `${theme.nav.fill}`,
-                                color: (theme: any) => `${theme.nav.icon}`,
-                                display: 'flex',
-                                flexDirection: 'column',
-                                width: '100%',
-                                height: 'auto',
-                              }}
-                              component="nav"
-                            >
-                              <ListItemButton
-                                sx={{
-                                  height: 30,
-                                }}
-                                onClick={(event) => {
-                                  handleAddAccordionBefore(index);
-                                }}
-                              >
-                                <ListItemIcon
-                                  sx={{
-                                    padding: '0px',
-                                    margin: '0px',
-                                    marginRight: '2px',
-                                    minWidth: '0px',
-                                  }}
-                                >
-                                  <AddIcon />
-                                </ListItemIcon>
-                                <ListItemText
-                                  primary="Insert Accordion Before"
-                                  slotProps={{ primary: listItemProps }}
-                                />
-                              </ListItemButton>
-                              <ListItemButton
-                                sx={{
-                                  height: 30,
-                                }}
-                                onClick={(event) => {
-                                  handleAddAccordionAfter(index);
-                                }}
-                              >
-                                <ListItemIcon
-                                  sx={{
-                                    padding: '0px',
-                                    margin: '0px',
-                                    marginRight: '2px',
-                                    minWidth: '0px',
-                                  }}
-                                >
-                                  <AddIcon />
-                                </ListItemIcon>
-                                <ListItemText
-                                  primary="Insert Accordion After"
-                                  slotProps={{ primary: listItemProps }}
-                                />
-                              </ListItemButton>
-                              <ListItemButton
-                                sx={{
-                                  height: 30,
-                                }}
-                                onClick={(event) => {
-                                  handleRemoveAccordion(index);
-                                }}
-                              >
-                                <ListItemIcon
-                                  sx={{
-                                    padding: '0px',
-                                    margin: '0px',
-                                    marginRight: '2px',
-                                    minWidth: '0px',
-                                  }}
-                                >
-                                  <DeleteOutlineIcon />
-                                </ListItemIcon>
-                                <ListItemText
-                                  primary="Remove Accordion"
-                                  slotProps={{ primary: listItemProps }}
-                                />
-                              </ListItemButton>
-                            </List>
-                          </ButtonOptions>
-                        </Stack>
-                      );
-                    }
-                    return null;
-                  },
-                )}
-              </>
-            </Stack>
-          </Paper>
-        </BlockEditDialog>
-      )}
     </>
   );
 };
