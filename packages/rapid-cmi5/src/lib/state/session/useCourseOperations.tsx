@@ -1322,6 +1322,7 @@ export const useCourseOperations = (
   };
 
   return {
+    assertNoCourseRead,
     replaceCourse,
     updateFile,
     loadCourse,
