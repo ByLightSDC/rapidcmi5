@@ -18,7 +18,8 @@ export const StatementEditor: React.FC<
   DirectiveEditorProps<StatementDirectiveNode>
 > = ({ lexicalNode, parentEditor }) => {
   const [cellIndex, setCellIndex] = useState(-1);
-  const { preset } = useContext(StatementsContext);
+  // A statement outside a statements block has no layout of its own.
+  const { preset = '1' } = useContext(StatementsContext);
 
   //#region Styles
   const { rc5Theme } = useCoursePresentation();

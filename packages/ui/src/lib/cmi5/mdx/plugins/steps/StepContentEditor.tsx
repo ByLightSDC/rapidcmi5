@@ -1,4 +1,5 @@
 import {
+  $isDirectiveNode,
   DirectiveEditorProps,
   NestedLexicalEditor,
   readOnly$,
@@ -54,9 +55,19 @@ export const StepContentEditor: React.FC<
   useMemo(() => {
     parentEditor.update(() => {
       let myTabIndex = -1;
-      const parentKeys = lexicalNode.getParent()?.getChildrenKeys();
-      if (parentKeys) {
-        myTabIndex = parentKeys?.indexOf(lexicalNode.getKey());
+      // Other content between the steps does not count.
+      const steps = lexicalNode
+        .getParent()
+        ?.getChildren()
+        .filter(
+          (item) =>
+            $isDirectiveNode(item) &&
+            item.getMdastNode().name === mdastNode.name,
+        );
+      if (steps) {
+        myTabIndex = steps.findIndex(
+          (item) => item.getKey() === lexicalNode.getKey(),
+        );
         setTabIndex(myTabIndex);
         if (myTabIndex === step) {
           setContentIsVisible(true);
@@ -66,7 +77,7 @@ export const StepContentEditor: React.FC<
         setContentIsVisible(false);
       }
     });
-  }, [lexicalNode, parentEditor, step]);
+  }, [lexicalNode, mdastNode.name, parentEditor, step]);
 
   useEffect(() => {
     //REF

@@ -158,11 +158,13 @@ async function click(element: HTMLElement) {
   });
 }
 
-type Action = 'remove' | 'repair' | 'preview' | { wrap: string } | 'edit';
-
-const missingStep = "reading 'attributes'";
-const missingTitle = 'Cannot convert undefined or null to object';
-const missingPreset = "reading 'fontSize'";
+type Action =
+  | 'remove'
+  | 'repair'
+  | 'clear'
+  | 'preview'
+  | { wrap: string }
+  | 'edit';
 
 async function open(
   block: string,
@@ -197,7 +199,7 @@ async function open(
         ref.current?.setMarkdown(frame(`::::${wrapper}\n${action.wrap}\n::::`)),
       );
     }
-    if (action === 'repair' && ref.current) {
+    if ((action === 'repair' || action === 'clear') && ref.current) {
       const lexical = lexicalEditor(container.querySelector(editable));
       await editor.act(async () => {
         lexical.update(
@@ -209,14 +211,17 @@ async function open(
               type: 'containerDirective',
               name: 'steps',
               attributes: {},
-              children: [
-                {
-                  type: 'containerDirective',
-                  name: 'stepContent',
-                  attributes: { title: 'Repaired' },
-                  children: [],
-                },
-              ],
+              children:
+                action === 'clear'
+                  ? []
+                  : [
+                      {
+                        type: 'containerDirective',
+                        name: 'stepContent',
+                        attributes: { title: 'Repaired' },
+                        children: [],
+                      },
+                    ],
             });
           },
           { discrete: true },
@@ -378,9 +383,9 @@ it.each(Object.entries(controls))(
   },
 );
 
-const breaksSlide = ({ name, kind }: (typeof variants)[number]) =>
+const withoutStep = ({ name, kind }: (typeof variants)[number]) =>
   name === 'steps' && !['leaf', 'nested'].includes(kind);
-const intact = variants.filter((item) => !breaksSlide(item));
+const intact = variants.filter((item) => !withoutStep(item));
 it.each(intact)('retains $name with $kind content', async ({ block }) => {
   const slide = await open(block);
   expect(slide.text).toMatch(neighbours);
@@ -388,56 +393,39 @@ it.each(intact)('retains $name with $kind content', async ({ block }) => {
 });
 
 const malformed = [
-  { name: 'steps', kind: 'no steps', block: empty, error: missingStep },
-  { name: 'steps', kind: 'prose first', block: plain, error: missingTitle },
-  {
-    name: 'statement',
-    kind: 'no parent',
-    block: statement,
-    error: missingPreset,
-  },
-  {
-    name: 'quoteContent',
-    kind: 'no parent',
-    block: quote,
-    error: missingPreset,
-  },
+  { name: 'steps', kind: 'no steps', block: empty },
+  { name: 'steps', kind: 'prose first', block: plain },
+  { name: 'statement', kind: 'no parent', block: statement },
+  { name: 'quoteContent', kind: 'no parent', block: quote },
 ];
 
-describe.each([
-  ...malformed,
-  ...variants
-    .filter(breaksSlide)
-    .map((item) => ({ ...item, error: missingTitle })),
-])('$name with $kind', ({ block, error }) => {
-  let slide: Slide;
-  beforeEach(async () => {
-    slide = await open(block, 'edit', error);
-  });
-  // A broken block takes both neighbouring paragraphs out of the editor.
-  it.failing('lets the author edit the surrounding text', () => {
-    expect(slide.text).toMatch(neighbours);
-  });
-  // The author cannot save the original block with an unrelated edit.
-  it.failing('preserves the untouched block in the edited slide', () => {
-    expect(slide.saved).toBe(frame(block) + '!');
-  });
-});
+describe.each([...malformed, ...variants.filter(withoutStep)])(
+  '$name with $kind',
+  ({ block }) => {
+    let slide: Slide;
+    beforeEach(async () => {
+      slide = await open(block);
+    });
+    it('lets the author edit the surrounding text', () => {
+      expect(slide.text).toMatch(neighbours);
+    });
+    it('preserves the untouched block in the edited slide', () => {
+      // The field of an empty block writes one blank line.
+      const written = block === empty ? ':::steps\n\n:::' : block;
+      expect(slide.saved).toBe(frame(written) + '!');
+    });
+  },
+);
 
 describe.each([
   ...malformed,
-  {
-    name: 'tip',
-    kind: 'malformed steps',
-    block: tip(plain),
-    error: missingTitle,
-  },
-])('repairing $name with $kind', ({ block, error }) => {
+  { name: 'tip', kind: 'malformed steps', block: tip(plain) },
+])('repairing $name with $kind', ({ block }) => {
   let slide: Slide;
   beforeEach(async () => {
-    slide = await open(block, 'edit', error);
+    slide = await open(block);
   });
-  // Authors get no instructions for repairing the unreadable block.
+  // Authors get no instructions for repairing the incomplete block.
   it.failing('shows repair instructions inside the block', () => {
     expect(slide.blockText).toMatch(repairHelp);
   });
@@ -449,7 +437,7 @@ it('shows the step title inside a tip', async () => {
   expect(slide.text).toMatch(neighbours);
 });
 it('keeps malformed steps inside a tip', async () => {
-  const slide = await open(tip(plain), 'edit', missingTitle);
+  const slide = await open(tip(plain));
   expect(slide.text).toMatch(neighbours);
   expect(slide.saved).toBe(frame(tip(plain)) + '!');
 });
@@ -458,14 +446,14 @@ it('shows an updated step title', async () => {
   expect((await open(steps, 'repair')).title).toBe('Repaired');
 });
 describe('correcting the same steps block', () => {
-  let slide: Slide;
-  beforeEach(async () => {
-    slide = await open(plain, 'repair', missingTitle);
+  it('renders the corrected title', async () => {
+    expect((await open(plain, 'repair')).title).toBe('Repaired');
   });
-  // Once the slide opens, the author must see the corrected step title.
-  it.failing('renders the corrected title', () => {
-    expect(slide.title).toBe('Repaired');
-  });
+});
+it('stays open when the last step of a block goes', async () => {
+  const slide = await open(steps, 'clear');
+  expect(slide.text).toMatch(/Opening[\s\S]*Ending/);
+  expect(slide.saved).toBe(frame(empty));
 });
 
 const orphans = [
@@ -481,12 +469,8 @@ it.each(orphans)('wraps a %s in the correct parent', async (_, block) => {
 });
 
 describe.each(orphans)('restoring the parent of a %s', (_, block) => {
-  let slide: Slide;
-  beforeEach(async () => {
-    slide = await open(block, { wrap: block }, missingPreset);
-  });
-  // Once the slide opens, restoring the parent must bring the orphaned text back into view.
-  it.failing('shows the enclosed text again', () => {
+  it('shows the enclosed text again', async () => {
+    const slide = await open(block, { wrap: block });
     expect(slide.enclosed).toContain('Lake');
   });
 });
@@ -499,7 +483,7 @@ it('leaves the remaining step editable', async () => {
   const slide = await open(two, 'remove');
   expect(slide.title).toBe('Return');
   expect(slide.canRename).toBe(true);
-  // Without any step the whole slide would leave the editor.
+  // The last step stays, because a block without steps has nothing to show.
   expect(slide.canRemove).toBe(false);
   expect(slide.text).toMatch(neighbours);
   expect(slide.saved).toContain('Return');

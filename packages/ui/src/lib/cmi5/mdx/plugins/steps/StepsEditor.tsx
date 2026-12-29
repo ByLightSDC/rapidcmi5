@@ -9,7 +9,6 @@ import {
   useCallback,
   useEffect,
   useId,
-  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -67,14 +66,18 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
   parentEditor,
 }) => {
   const [openStep, setStep] = useOpenSection({ lexicalNode, parentEditor });
+  // The source of a slide can put other content between the steps.
+  const steps = mdastNode.children.filter((item) =>
+    isSection(item, 'stepContent'),
+  );
+  const hasOnlySteps = steps.length === mdastNode.children.length;
   // The open step can also be deleted as a part of the text around it.
-  const step = Math.min(openStep, Math.max(mdastNode.children.length - 1, 0));
+  const step = Math.min(openStep, Math.max(steps.length - 1, 0));
   const buttonsRef = useButtonKeys<HTMLDivElement>();
   const numbersRef = useButtonKeys<HTMLDivElement>();
   const previousRef = useButtonKeys<HTMLDivElement>();
   const nextRef = useButtonKeys<HTMLDivElement>();
   const idPrefix = useId();
-  const [stepCount, setStepCount] = useState(0);
   const [sxProps, setSxProps] = useState<SxProps>({});
 
   const [isPlayback, readOnly] = useCellValues(editorInPlayback$, readOnly$);
@@ -114,19 +117,10 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
   /**
    * Title for the current step, derived directly from the mdast so it
    * updates in the same render as `step` (no state round-trip that could
-   * lag behind or fail to change when titles repeat).
+   * lag behind or fail to change when titles repeat). The block can have no
+   * step at all.
    */
-  const title = useMemo(() => {
-    if (
-      Object.prototype.hasOwnProperty.call(
-        mdastNode.children[step].attributes,
-        'title',
-      )
-    ) {
-      return mdastNode.children[step].attributes['title'] || '';
-    }
-    return '';
-  }, [step, mdastNode]);
+  const title = steps[step]?.attributes?.['title'] || '';
 
   const handleClearColor = useCallback(() => {
     setColorPickerAnchor(null);
@@ -211,19 +205,6 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
 
     headingRef.current?.focus();
   }, [step, isPlayback]);
-
-  /**
-   * UE calculates step count
-   */
-  useEffect(() => {
-    let maxSteps = 0;
-    for (let i = 0; i < mdastNode.children.length; i++) {
-      if (mdastNode.children[i].name === 'stepContent') {
-        maxSteps++;
-      }
-    }
-    setStepCount(maxSteps);
-  }, [mdastNode?.children?.length]);
 
   // Sync backgroundColor from mdastNode
   useEffect(() => {
@@ -404,27 +385,27 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
                       {title || (isPlayback ? '' : 'Untitled')}
                     </Typography>
                   </Box>
-                  {!isPlayback &&
-                    !readOnly &&
-                    mdastNode.children.every((item) =>
-                      isSection(item, 'stepContent'),
-                    ) && (
-                      <SectionBar
-                        lexicalNode={lexicalNode}
-                        parentEditor={parentEditor}
-                        noun="step"
-                        index={step}
-                        count={mdastNode.children.length}
-                        name={title}
-                        newSection={DEFAULT_STEP}
-                        focusSection={focusHeading}
-                        isVertical
-                      />
-                    )}
+                  {!isPlayback && !readOnly && hasOnlySteps && (
+                    <SectionBar
+                      lexicalNode={lexicalNode}
+                      parentEditor={parentEditor}
+                      noun="step"
+                      index={step}
+                      count={steps.length}
+                      name={title}
+                      newSection={DEFAULT_STEP}
+                      focusSection={focusHeading}
+                      isVertical
+                    />
+                  )}
                 </Box>
 
                 <RC5NestedLexicalEditor<ContainerDirective>
                   ownsBlock
+                  // Text outside the steps has no other field to save it.
+                  name={
+                    hasOnlySteps && steps.length > 0 ? undefined : 'content'
+                  }
                   block={true}
                   getContent={(node) => {
                     return node.children;
@@ -451,7 +432,7 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
                     paddingTop: 2,
                   }}
                 >
-                  {Array.from({ length: stepCount }).map((_, index) => (
+                  {steps.map((_, index) => (
                     <ButtonIcon
                       id={`step-${index}`}
                       name="reset-step"
@@ -505,7 +486,7 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
               name="next-step"
               tooltip="Next Step"
               props={{
-                disabled: step >= stepCount - 1,
+                disabled: step >= steps.length - 1,
                 onClick: handleNext,
               }}
               sxProps={{

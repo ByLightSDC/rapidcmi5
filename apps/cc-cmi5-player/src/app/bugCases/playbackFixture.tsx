@@ -1,11 +1,18 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Provider, useSelector } from 'react-redux';
+import type { DirectiveDescriptor } from '@mdxeditor/editor';
+import type { Directives } from 'mdast-util-directive';
 import {
   getValidDirectiveMap,
   RC5ActivityTypeEnum,
 } from '@rapid-cmi5/cmi5-build-common';
-import { CoursePresentationProvider } from '@rapid-cmi5/ui';
+import {
+  CoursePresentationProvider,
+  QuotesContentDirectiveDescriptor,
+  StatementDirectiveDescriptor,
+  StepsDirectiveDescriptor,
+} from '@rapid-cmi5/ui';
 import {
   handleActivityScoring,
   handleSlideEngaged,
@@ -26,6 +33,24 @@ import {
   markStoredProgressApplied,
   mergeRestoredProgress,
 } from '../utils/CourseAUProgressHelpers';
+
+/**
+ * Makes a block with the attribute broken fail while it is drawn. No text in a
+ * slide does that to these blocks.
+ */
+function failWhenBroken<T extends Directives>(
+  descriptor: DirectiveDescriptor<T>,
+) {
+  const { Editor } = descriptor;
+  descriptor.Editor = (props) => {
+    if ('broken' in (props.mdastNode.attributes ?? {}))
+      throw new Error('The block failed');
+    return <Editor {...props} />;
+  };
+}
+failWhenBroken(QuotesContentDirectiveDescriptor);
+failWhenBroken(StatementDirectiveDescriptor);
+failWhenBroken(StepsDirectiveDescriptor);
 
 export function progress() {
   const unit = store.getState().au.courseAUProgress;

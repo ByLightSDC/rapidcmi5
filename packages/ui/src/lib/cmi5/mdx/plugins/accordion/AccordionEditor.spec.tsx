@@ -71,7 +71,7 @@ jest.mock('@mdxeditor/editor', () => {
     DirectiveNode,
     MockBlock: jest.requireActual('react').createContext(undefined),
     $createDirectiveNode: (node: ContainerDirective) => new DirectiveNode(node),
-    $isDirectiveNode: (node: unknown) => node instanceof DirectiveNode,
+    $isDirectiveNode: (node: object) => 'getMdastNode' in node,
     NESTED_EDITOR_UPDATED_COMMAND: lexical.createCommand(),
     markdown$: 'markdown',
     rootEditor$: 'root editor',
@@ -96,7 +96,16 @@ jest.mock('../shared/RC5NestedLexicalEditor', () => {
       if (!ownsBlock) {
         return mockContents[contentEditableProps?.['aria-label'] ?? ''] ?? null;
       }
-      const keys = block.children.map((_: unknown, index: number) => index);
+      const nodes = block.children.map(
+        (section: ContainerDirective, index: number) => ({
+          getKey: () => index,
+          getMdastNode: () => section,
+          getParent: () => ({
+            getChildren: () => nodes,
+            getChildrenKeys: () => [...nodes.keys()],
+          }),
+        }),
+      );
       return block.children.map((section: ContainerDirective, key: number) => {
         const Section = mockEditors[section.name] as React.FC<
           Record<string, unknown>
@@ -106,10 +115,7 @@ jest.mock('../shared/RC5NestedLexicalEditor', () => {
             <Section
               key={key}
               mdastNode={section}
-              lexicalNode={{
-                getKey: () => key,
-                getParent: () => ({ getChildrenKeys: () => keys }),
-              }}
+              lexicalNode={nodes[key]}
               parentEditor={{
                 update: (apply: () => void) => apply(),
                 getEditorState: () => ({ read: (get: () => unknown) => get() }),

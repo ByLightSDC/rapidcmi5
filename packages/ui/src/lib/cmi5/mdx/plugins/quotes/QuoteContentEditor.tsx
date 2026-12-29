@@ -36,7 +36,8 @@ export const QuoteContentEditor: React.FC<
     syntaxExtensions,
   );
   const [cellIndex, setCellIndex] = useState(-1);
-  const { imageSource, photos, preset } = useContext(QuotesContext);
+  // A quote outside a quotes block has no layout of its own.
+  const { imageSource, photos, preset = '1' } = useContext(QuotesContext);
 
   // The list of quotes takes over the nodes of the block when it loads, so this
   // names the quote in both. A pasted quote gets a name of its own.

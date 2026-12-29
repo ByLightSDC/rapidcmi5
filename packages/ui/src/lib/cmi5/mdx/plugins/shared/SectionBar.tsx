@@ -192,6 +192,7 @@ export function SectionBar({
           buttonRef={renameRef}
           label={`Rename ${noun}`}
           icon={<EditIcon fontSize="small" />}
+          isOff={count === 0}
           onClick={(event) => setNameAnchor(event.currentTarget)}
         />
         <BarButton
@@ -217,7 +218,7 @@ export function SectionBar({
               <ArrowForwardIcon fontSize="small" />
             )
           }
-          isOff={index === count - 1}
+          isOff={index >= count - 1}
           onClick={() => moveOnClick(index + 1)}
         />
         <BarButton

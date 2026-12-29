@@ -35,6 +35,7 @@ import {
   SettleResult,
   TextCheck,
 } from './textReplacement';
+import { getUnreadableReason } from './unreadableElements';
 import { editError$, openedSlides$, slideTitle$ } from './vars';
 
 export type { ReplaceResult, SettleResult, TextCheck } from './textReplacement';
@@ -90,14 +91,20 @@ const reasonOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
 /**
- * Reports every error of the other import visitors as an import error. The
- * editor only keeps the text of the slide for that kind of error.
+ * Refuses content that the editor would stop on or damage, and reports every
+ * error of the other import visitors as an import error. The editor only keeps
+ * the text of the slide for that kind of error.
  */
 const MdastImportCheckVisitor: MdastImportVisitor<Mdast.Root> = {
   testNode: 'root',
   // This runs before the visitor of the editor.
   priority: 1,
-  visitNode({ actions }) {
+  visitNode({ mdastNode, actions, descriptors }) {
+    const reason = getUnreadableReason(
+      mdastNode,
+      descriptors.directiveDescriptors,
+    );
+    if (reason) throw new UnrecognizedMarkdownConstructError(reason);
     try {
       actions.nextVisitor();
     } catch (error) {

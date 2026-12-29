@@ -494,6 +494,9 @@ export function $convertTableElement(
   element: HTMLElement,
 ): DOMConversionOutput {
   const rows = element.querySelectorAll('tr');
+  // The editor cannot show a table without rows. Lexical would paste the caption
+  // of the table in its place, so nothing of the table is passed on.
+  if (rows.length === 0) return { node: null, after: () => [] };
   const children = Array.from(rows).map((row) => {
     return {
       type: 'tableRow',

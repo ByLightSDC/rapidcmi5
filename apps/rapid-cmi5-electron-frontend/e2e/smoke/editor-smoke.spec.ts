@@ -1,5 +1,6 @@
 import { test, expect, Page } from './support/test';
 import { openTutorial, showTool } from '../screens';
+import { failedEditorError, failRichText } from './support/failedEditor';
 
 // Every test gets a fresh browser context, so each one starts from an empty
 // sandbox that the editor keeps in the browser's own storage.
@@ -215,7 +216,7 @@ test('a slide whose frontmatter cannot be read is kept and can be repaired', asy
 test.describe(() => {
   // The crash that this case needs reaches the page as an error.
   test.use({
-    expectedPageErrors: ['Cannot convert undefined or null to object'],
+    expectedPageErrors: [failedEditorError],
   });
 
   test('a crash of the slide editor does not empty the slide', async ({
@@ -224,24 +225,16 @@ test.describe(() => {
     await replaceSlideMarkdown(page, `${marker}\n`);
     await saveWithoutCommit(page, /slide-1\.md, Operation: Edit/);
 
-    // This test needs a block that still crashes the editor. Text that is not in
-    // a step crashes the steps block in rich text, so if that block is repaired,
-    // another block that crashes has to take its place here.
     // The edit has to count as unsaved first, so that leaving the slide offers to
     // save it.
     await page
       .getByRole('button', { name: 'Edit Markdown', exact: true })
       .click();
-    await page.locator('.cm-content').first().fill('::::steps\ntext\n::::\n');
+    await page.locator('.cm-content').first().fill('A new text\n');
     await expect(saveButton(page)).toBeEnabled();
-    await page
-      .getByRole('button', { name: 'Edit Rich Text', exact: true })
-      .click();
-    await expect(page.getByText('Editor failed to load')).toBeVisible();
-    // The dev server covers the page with its own report of the crash.
-    await page.addStyleTag({
-      content: '#webpack-dev-server-client-overlay { display: none; }',
-    });
+    // Nothing opens a notice while the editor fails.
+    await expect(page.locator('.MuiSnackbar-root')).toHaveCount(0);
+    await failRichText(page);
 
     await showTool(page, 'files');
     const dialog = page.getByRole('dialog');
@@ -262,15 +255,13 @@ test.describe(() => {
     await page
       .getByRole('button', { name: 'Edit Markdown', exact: true })
       .click();
-    await page.locator('.cm-content').first().fill('::::steps\ntext\n::::\n');
+    await page.locator('.cm-content').first().fill('A new text\n');
     await expect(saveButton(page)).toBeEnabled();
     await saveButton(page).click();
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(dialog).toBeHidden();
-    await page
-      .getByRole('button', { name: 'Edit Rich Text', exact: true })
-      .click();
-    await expect(page.getByText('Editor failed to load')).toBeVisible();
+    await expect(page.locator('.MuiSnackbar-root')).toHaveCount(0);
+    await failRichText(page);
     await showTool(page, 'files');
     await expect(page.getByText('Editor failed to load')).toBeHidden();
     await expect(dialog).toBeHidden();
