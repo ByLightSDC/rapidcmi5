@@ -1,23 +1,37 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import type { BrowserWindow, WebContents } from 'electron';
 import { build } from 'esbuild';
+import { EventEmitter } from 'events';
 import http from 'http';
 import net from 'net';
+import { ownerChannel } from '../../constants';
 import { PASSWORD_VARIABLE } from './toolAccess';
 import type { ToolAccess } from './toolService';
 
 // Every case calls the real service over the network of this computer.
 
 // The bundle below takes this, because Electron is not part of it.
-jest.mock('electron', () => ({ ipcMain: { on: jest.fn() } }));
+const mockMessages = new EventEmitter();
+jest.mock('electron', () => ({
+  ipcMain: {
+    on: (channel: string, run: () => void) => mockMessages.on(channel, run),
+    removeListener: (channel: string, run: () => void) =>
+      mockMessages.removeListener(channel, run),
+  },
+}));
 
-type Bundle = typeof import('./toolService') & typeof import('./transport');
+type Bundle = typeof import('./toolService') &
+  typeof import('./transport') &
+  Pick<typeof import('../../rendererOwner'), 'setOwnWindow'>;
 type Ready = Extract<ToolAccess, { tools: 'ready' }>;
 
-const context = { rootDir: '/projects', getMainWindow: () => null };
+let editorWindow: BrowserWindow | null = null;
+const context = { rootDir: '/projects', getMainWindow: () => editorWindow };
 const { listen } = net.Server.prototype;
 const servers = new Set<net.Server>();
 let createToolService: Bundle['createToolService'];
+let setOwnWindow: Bundle['setOwnWindow'];
 let limit: number;
 let ready: Ready;
 let password: string;
@@ -36,6 +50,7 @@ beforeAll(async () => {
       contents: `
         export * from './toolService';
         export * from './transport';
+        export { setOwnWindow } from '../../rendererOwner';
       `,
       resolveDir: __dirname,
     },
@@ -52,6 +67,7 @@ beforeAll(async () => {
     require,
   );
   createToolService = bundle.exports.createToolService;
+  setOwnWindow = bundle.exports.setOwnWindow;
   limit = bundle.exports.MAX_BODY_BYTES;
 
   net.Server.prototype.listen = function (
@@ -172,6 +188,88 @@ test('gives the assistant of the app its tools', async () => {
   const answer = await client.callTool({ name: 'rc5_ping', arguments: {} });
   expect(answer.structuredContent).toMatchObject({ ok: true });
   await client.close();
+});
+
+describe('a suggested edit with a lab', () => {
+  const suggested: unknown[] = [];
+
+  // The page stands in for the editor, and takes each edit that reaches it.
+  beforeEach(() => {
+    suggested.length = 0;
+    const contents = new EventEmitter();
+    const event = {
+      sender: contents,
+      senderFrame: { url: 'http://localhost:4200/', parent: null },
+      returnValue: undefined,
+    };
+    const send = (
+      channel: string,
+      { requestId, markdown }: { requestId: string; markdown: string },
+    ) => {
+      suggested.push(markdown);
+      const reply = { requestId, ok: true, status: 'waiting' };
+      mockMessages.emit(`${channel}:done`, event, event.returnValue, reply);
+    };
+    // The tools use only these members of a window.
+    const webContents = Object.assign(contents, {
+      send,
+    }) as unknown as WebContents;
+    editorWindow = {
+      isDestroyed: () => false,
+      webContents,
+    } as BrowserWindow;
+    setOwnWindow(webContents, () => true);
+    mockMessages.emit(ownerChannel, event);
+  });
+  afterEach(() => {
+    editorWindow = null;
+  });
+
+  async function call(name: string, args: Record<string, unknown>) {
+    const client = await connect(ready);
+    const { isError, content } = await client.callTool({
+      name,
+      arguments: args,
+    });
+    await client.close();
+    const [{ text }] = content as { text: string }[];
+    return { isError, text };
+  }
+  const suggest = (markdown: string) =>
+    call('rc5_update_current_slide', { markdown, expectedRevision: 'one' });
+
+  for (const kind of ['scenario', 'consoles']) {
+    test(`takes the example of the ${kind} format, and never says that it is saved`, async () => {
+      const format = await call('rc5_get_directive_format', { name: kind });
+      const example = format.text
+        .slice(format.text.indexOf(`:::${kind}\n`))
+        .split('\n:::\n')[0]
+        .replaceAll('\\`', '`');
+      const slide = `${example}\n:::\n`;
+      const [required, optional = ''] = format.text
+        .split('## Required JSON fields')[1]
+        .split('## Optional fields');
+
+      expect(required).toContain('`name` (string, not blank)');
+      expect(optional).not.toContain('`name`');
+      expect(await suggest(slide)).toEqual({
+        isError: undefined,
+        text: 'The suggested edit is waiting for the author. The slide has not changed.',
+      });
+      expect(suggested).toEqual([slide]);
+    });
+
+    test(`says that a ${kind} block without a name is the cause, also beside new text`, async () => {
+      const lab = `:::${kind}\n\`\`\`json\n{ "uuid": "lab-1" }\n\`\`\`\n:::\n`;
+      const answer = await suggest(`New text\n\n${lab}`);
+
+      expect(answer.isError).toBe(true);
+      expect(answer.text).toContain(
+        'If it was already on the slide, that lab is the cause and not your new text',
+      );
+      expect(suggested).toEqual([]);
+    });
+  }
 });
 
 describe('refuses', () => {
