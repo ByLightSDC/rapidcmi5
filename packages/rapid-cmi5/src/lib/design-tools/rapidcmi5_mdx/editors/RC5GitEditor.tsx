@@ -278,7 +278,9 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
           {currentTab === 0 && (
             <GitFileStatus
               modifiedFiles={modifiedFiles}
-              handleStageAll={() => handleStageAll(true)}
+              handleStageAll={async () => {
+                await handleStageAll(true);
+              }}
               handleUnstageAll={handleUnstageAll}
               handeleStageFile={handleStageFile}
               handeleUnStageFile={handleUnStageFile}

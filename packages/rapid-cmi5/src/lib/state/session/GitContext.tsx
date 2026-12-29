@@ -10,7 +10,7 @@ import {
 
 import { Buffer } from 'buffer';
 
-import { dirname, join } from 'path-browserify';
+import { basename, dirname, join } from 'path-browserify';
 import { nanoid } from '@reduxjs/toolkit';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 import {
@@ -76,6 +76,10 @@ import type {
 import type { PullOutcome } from '../../services/git/pullRules';
 import type { ProjectChanges } from '../../services/git/projectChanges';
 import { emptyProjectFacts } from './useProjectFacts';
+import {
+  stagedStatuses,
+  type FileStatus,
+} from '../../services/git/StatusMatrix';
 import { useGitRepoStatus } from './useGitRepoStatus';
 import { useGitOperations } from './useGitOperations';
 import {
@@ -105,6 +109,7 @@ import {
   sandBoxName,
   sandboxBlockedMessage,
   slidePathsKeptMessage,
+  earlierVersionMessage,
   unsavedInReviewMessage,
   unsavedFileMessage,
   unsavedTextMessage,
@@ -151,6 +156,8 @@ import {
   setIsChangingFiles,
   setOpeningSlide,
   setMatchedSlides,
+  forgetSavedSlides,
+  isListed,
 } from '../store/courseBuilderReducer';
 import {
   RepoAccessObject,
@@ -231,7 +238,9 @@ interface IGitContext {
   handleStageAll: (
     useCache?: boolean,
     changedFiles?: string[],
-  ) => Promise<void>;
+    /** Also stages the slides of earlier saves that were not staged. */
+    withSavedSlides?: boolean,
+  ) => Promise<string[] | undefined>;
   handleGetDiff: (
     filepath: string,
   ) => Promise<{ oldFile: string; newFile: string }>;
@@ -272,6 +281,8 @@ interface IGitContext {
     canLeaveFields?: () => boolean,
   ) => Promise<void>;
   handleStageFile: (filepath: string) => Promise<void>;
+  /** The status is unknown for a file that Git ignores or that is not there. */
+  readFileStatus: (filepath: string) => Promise<FileStatus>;
   handleUnStageFile: (filepath: string) => Promise<void>;
   handleGetUniqueFilePath: (
     r: RepoAccessObject,
@@ -426,7 +437,7 @@ const defaultGitContext: IGitContext = {
   handleNavToDesigner: () => {},
   handleNavToGitView: async () => {},
   handleNavToFile: () => {},
-  handleStageAll: async () => {},
+  handleStageAll: async () => undefined,
   handleGetDiff: async () => ({ oldFile: '', newFile: '' }),
   handleUnstageAll: async () => {},
   modifiedFiles: [],
@@ -440,6 +451,7 @@ const defaultGitContext: IGitContext = {
   hasOlderMerge: false,
   stashFiles: [],
   handleStageFile: async () => {},
+  readFileStatus: async () => 'unknown',
   handleUnStageFile: async () => {},
   handleGetUniqueFilePath: async (
     r: RepoAccessObject,
@@ -771,14 +783,57 @@ export const GitContextProvider = (props: tProviderProps) => {
       debugLogError(`Could not read the status again: ${error}`);
     });
 
-  const handleStageAll = async (useCache = false, changedFiles?: string[]) => {
+  /**
+   * Finds the slides of earlier saves that still have the text that was saved,
+   * while nothing of them is staged. Each is read on its own, so one that cannot
+   * be read is left out and does not stop the save.
+   */
+  const checkSavedSlides = async (
+    r: RepoAccessObject,
+    saved: Record<string, string>,
+  ) => {
+    const chosen: ModifiedFile[] = [];
+    const leftOut: string[] = [];
+    const texts: Record<string, string> = {};
+    for (const [path, text] of Object.entries(saved)) {
+      try {
+        const [slide] = await gitOperator.gitRepoStatus(r, [path], [path]);
+        if (!slide || stagedStatuses.includes(slide.status)) continue;
+        const canStage = ['untracked', 'modified'].includes(slide.status);
+        const file = canStage ? await gitFs.getFileContent(r, path) : null;
+        if (file?.content === text) {
+          chosen.push(slide);
+          texts[path] = text;
+        } else leftOut.push(path);
+      } catch (error) {
+        debugLogError(`Could not read ${path}: ${error}`);
+        leftOut.push(path);
+      }
+    }
+    return { chosen, leftOut, texts };
+  };
+
+  /** Returns the slides of earlier saves that the author has to decide about. */
+  const handleStageAll = async (
+    useCache = false,
+    changedFiles?: string[],
+    withSavedSlides = false,
+  ) => {
     try {
       const r = getRepoAccess(repoAccessObject);
 
+      const { matchedSlides = {}, savedSlides = {} } =
+        store.getState().courseBuilder;
+      const saved = Object.fromEntries(
+        Object.entries(savedSlides).filter(
+          ([path]) =>
+            withSavedSlides && changedFiles && !isListed(changedFiles, path),
+        ),
+      );
       // This is required due to timing issues, the exported modified files above is based on state
       // this is good for eventual consistency in the UI, but to get the most current we need to use
       // this helper for functions that require real time data
-      const filesForStaging: ModifiedFile[] = useCache
+      const changes: ModifiedFile[] = useCache
         ? modifiedFiles
         : await gitOperator
             .gitRepoStatus(r, changedFiles, changedFiles)
@@ -793,19 +848,23 @@ export const GitContextProvider = (props: tProviderProps) => {
 
       // The author did not choose these files one by one, so a slide that the
       // save did not write must still have the text that the save found.
-      const { matchedSlides = {} } = store.getState().courseBuilder;
-      const texts = Object.fromEntries(
+      const matched = Object.fromEntries(
         Object.entries(matchedSlides).filter(([path]) =>
           changedFiles?.includes(path),
         ),
       );
+      const waiting = await checkSavedSlides(r, saved);
+      const filesForStaging = [...changes, ...waiting.chosen];
+      const texts = { ...matched, ...waiting.texts };
       const stagedFiles = await stageFiles(filesForStaging, texts);
       dispatch(setMatchedSlides({}));
+      if (withSavedSlides) dispatch(forgetSavedSlides());
       await resolveFile(
         r,
         filesForStaging.map((file) => file.name),
         stagedFiles,
       );
+      return waiting.leftOut;
     } catch (error) {
       debugLogError('Failed to stage all files' + error);
       if (error instanceof StagingNotConfirmedError && repoAccessObject)
@@ -822,6 +881,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     const r = getRepoAccess(repoAccessObject);
 
     let unstageError: unknown;
+    dispatch(forgetSavedSlides());
     try {
       await unstageFiles(modifiedFiles);
     } catch (error) {
@@ -1531,6 +1591,29 @@ export const GitContextProvider = (props: tProviderProps) => {
     await assertDeleted(r, filePath);
   };
 
+  /**
+   * Gives a notice if a paste or a rename changed a file that Git already has
+   * under one of these names. The list of changes is all that shows it otherwise.
+   */
+  const earlierVersionNotice = async (r: RepoAccessObject, paths: string[]) => {
+    const expected: FileStatus[] = [
+      'untracked',
+      'added',
+      'staged',
+      'deleted_unstaged',
+      'deleted_staged',
+    ];
+    try {
+      const files = await gitOperator.gitRepoStatus(r, paths);
+      return files.some(({ status }) => !expected.includes(status))
+        ? earlierVersionMessage
+        : null;
+    } catch (error) {
+      debugLogError(`No status after the change: ${error}`);
+      return null;
+    }
+  };
+
   const handleCopyFile = async (src: string, dest: string) => {
     const r = getRepoAccess(repoAccessObject);
 
@@ -1555,6 +1638,9 @@ export const GitContextProvider = (props: tProviderProps) => {
       );
       throw error;
     }
+    const versionNotice = await earlierVersionNotice(r, [
+      join(dest, basename(src)),
+    ]);
     try {
       await refresh();
     } finally {
@@ -1564,6 +1650,7 @@ export const GitContextProvider = (props: tProviderProps) => {
       ];
       if (notices.length)
         showNotice(['The folder was pasted.', ...notices].join(' '));
+      showNotice(versionNotice);
     }
   };
 
@@ -1598,7 +1685,12 @@ export const GitContextProvider = (props: tProviderProps) => {
       );
       throw error;
     }
-    await refresh();
+    const notice = await earlierVersionNotice(r, paths);
+    try {
+      await refresh();
+    } finally {
+      showNotice(notice);
+    }
   };
 
   const handleResolveMerge = async () => {
@@ -1630,9 +1722,19 @@ export const GitContextProvider = (props: tProviderProps) => {
     [repoAccessObject, resolveFile, stageFile],
   );
 
+  const readFileStatus = useCallback(
+    async (filepath: string) => {
+      const r = getRepoAccess(repoAccessObject);
+      const file = await gitOperator.gitResolveFile(r, filepath);
+      return file.status;
+    },
+    [gitOperator, repoAccessObject],
+  );
+
   const handleUnStageFile = async (filepath: string) => {
     const r = getRepoAccess(repoAccessObject);
 
+    dispatch(forgetSavedSlides([filepath]));
     await unStageFile(filepath);
     await resolveFile(r, filepath);
   };
@@ -1657,6 +1759,8 @@ export const GitContextProvider = (props: tProviderProps) => {
     const r = getRepoAccess(repoAccessObject);
     try {
       showNotice(await commit(req, from));
+      // The author chose what this commit holds, so what it left out stays out.
+      if (from !== 'save') dispatch(forgetSavedSlides());
     } catch (error) {
       if (error instanceof CommitRefusedError) await readStatusAfterRefusal(r);
       throw error;
@@ -1929,6 +2033,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         handleGitStashChanges: onOpenProject(handleGitStashChanges),
         handleGitStashPopChanges: onOpenProject(handleGitStashPopChanges),
         handleStageFile,
+        readFileStatus,
         handleCheckoutBranch: onOpenProject(handleCheckoutBranch),
         handleUnStageFile: onOpenProject(handleUnStageFile),
         handleRevertFile: onOpenProject(handleRevertFile),

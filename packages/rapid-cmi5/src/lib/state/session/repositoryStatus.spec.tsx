@@ -1151,6 +1151,312 @@ describe('uploading media into a lesson', () => {
     },
   );
 
+  const indexed = async () =>
+    isomorphicGit.listFiles({
+      fs: fs.getFs(),
+      dir: disk,
+      gitdir: `${disk}.rapid-git`,
+    });
+
+  /** Reads what the index holds of a file, or null if it has no entry. */
+  const readStaged = async (
+    filepath: string,
+    dir = disk,
+  ): Promise<number[] | null> => {
+    const options = { fs: fs.getFs(), dir, gitdir: `${dir}.rapid-git` };
+    const found: { oid?: string } = {};
+    await isomorphicGit.walk({
+      ...options,
+      trees: [isomorphicGit.STAGE()],
+      map: async (path, [entry]) => {
+        if (path === filepath) found.oid = await entry?.oid();
+      },
+    });
+    if (!found.oid) return null;
+    const { blob } = await isomorphicGit.readBlob({
+      ...options,
+      oid: found.oid,
+    });
+    return Array.from(blob);
+  };
+
+  /** Refuses writes of the index. The Git library repeats a failed one once. */
+  const refuseIndexWrites = (times: number) => {
+    const { writeFile } = fs.fs.promises;
+    let failures = times;
+    return jest
+      .spyOn(fs.fs.promises, 'writeFile')
+      .mockImplementation(async (...args: unknown[]) => {
+        if (args[0] === `${disk}.rapid-git/index` && failures-- > 0)
+          throw new Error('Disk full');
+        return Reflect.apply(writeFile, fs.fs.promises, args);
+      });
+  };
+
+  const earlier = new Uint8Array([1, 2, 3]);
+  const later = new Uint8Array([4, 5, 6, 7]);
+
+  describe.each<[string, () => Promise<void>, number[] | null]>([
+    [
+      'a committed file whose deletion is not staged',
+      async () => {
+        await assets.uploadAsset('image', 'photo.png', media);
+        await git.handleCommit({ ...author, commitMessage: 'Media' });
+        await git.handleDeleteFile(image, false);
+      },
+      Array.from(media),
+    ],
+    [
+      'a committed file whose deletion is staged',
+      async () => {
+        await assets.uploadAsset('image', 'photo.png', media);
+        await git.handleCommit({ ...author, commitMessage: 'Media' });
+        await git.handleDeleteFile(image, false);
+        await git.handleStageFile(image);
+      },
+      null,
+    ],
+    [
+      'a committed file with a staged edit',
+      async () => {
+        await assets.uploadAsset('image', 'photo.png', media);
+        await git.handleCommit({ ...author, commitMessage: 'Media' });
+        await git.handleDeleteFile(image, false);
+        await assets.uploadAsset('image', 'photo.png', earlier);
+        await git.handleDeleteFile(image, false);
+      },
+      Array.from(earlier),
+    ],
+    [
+      'a new file that was staged',
+      async () => {
+        await assets.uploadAsset('image', 'photo.png', earlier);
+        await git.handleDeleteFile(image, false);
+      },
+      Array.from(earlier),
+    ],
+  ])('in the place of %s', (_what, prepare, staged) => {
+    beforeEach(async () => {
+      await run(prepare);
+      expect(await readStaged(image)).toEqual(staged);
+    });
+
+    it('leaves the index as it was when the index cannot be written', async () => {
+      const before = git.modifiedFiles;
+      const refusal = refuseIndexWrites(2);
+      await expect(
+        run(() => assets.uploadAsset('image', 'photo.png', later)),
+      ).rejects.toThrow('Disk full');
+      refusal.mockRestore();
+      // A rejected act leaves the last state update unrendered.
+      await run(() => undefined);
+
+      expect(volume.existsSync(disk + image)).toBe(false);
+      expect(await readStaged(image)).toEqual(staged);
+      expect(git.modifiedFiles).toEqual(before);
+    });
+
+    it('stages all of it or nothing when the status cannot be read', async () => {
+      const { writeFile, lstat } = fs.fs.promises;
+      let isIndexWritten = false;
+      let failures = 1;
+      jest
+        .spyOn(fs.fs.promises, 'writeFile')
+        .mockImplementation(async (...args: unknown[]) => {
+          await Reflect.apply(writeFile, fs.fs.promises, args);
+          if (args[0] === `${disk}.rapid-git/index`) isIndexWritten = true;
+        });
+      jest
+        .spyOn(fs.fs.promises, 'lstat')
+        .mockImplementation(async (...args: unknown[]) => {
+          if (args[0] === disk + image && isIndexWritten && failures-- > 0)
+            throw new Error('Disk full');
+          return Reflect.apply(lstat, fs.fs.promises, args);
+        });
+      let isDone = true;
+      await run(() =>
+        assets.uploadAsset('image', 'photo.png', later).catch(() => {
+          isDone = false;
+        }),
+      );
+
+      expect(failures).toBeLessThan(1);
+      expect(volume.existsSync(disk + image)).toBe(isDone);
+      expect(await readStaged(image)).toEqual(
+        isDone ? Array.from(later) : staged,
+      );
+    });
+  });
+
+  it('leaves another project alone when an upload fails after a switch', async () => {
+    await run(() => assets.uploadAsset('image', 'photo.png', media));
+    await commitAll();
+    await run(() => git.handleDeleteFile(image, false));
+
+    const other = { ...repo, repoName: 'other' };
+    const operations = new GitOperations(fs);
+    await run(() => operations.initGitRepo(other));
+    await fs.createFile(other, image, earlier);
+    await run(() => operations.gitStageFile(other, image));
+
+    const write = fs.fs.promises.writeFile;
+    // The Git library repeats a failed write once.
+    let failures = 2;
+    let upload: Promise<unknown> | undefined;
+    const finishWrite = await new Promise<() => void>((onWrite) => {
+      jest
+        .spyOn(fs.fs.promises, 'writeFile')
+        .mockImplementation(async (...args: unknown[]) => {
+          if (args[0] === disk + image)
+            await new Promise<void>((finish) => onWrite(finish));
+          if (args[0] === `${disk}.rapid-git/index` && failures-- > 0)
+            throw new Error('Disk full');
+          return Reflect.apply(write, fs.fs.promises, args);
+        });
+      upload = assets.uploadAsset('image', 'photo.png', later).then(
+        () => 'done',
+        () => 'failed',
+      );
+    });
+    await run(() => git.handleChangeRepo('other'));
+    await run(async () => {
+      finishWrite();
+      expect(await upload).toBe('failed');
+    });
+
+    expect(await readStaged(image, disk.replace('repo/', 'other/'))).toEqual(
+      Array.from(earlier),
+    );
+    expect(await readStaged(image)).toEqual(Array.from(media));
+  });
+
+  it('leaves out a file that another program puts into a pasted folder', async () => {
+    const draft = 'course/intro/images/draft.txt';
+    const write = fs.fs.promises.writeFile;
+    jest
+      .spyOn(fs.fs.promises, 'writeFile')
+      .mockImplementation(async (...args: unknown[]) => {
+        if (args[0] === `${disk}course/intro/images/logo.svg`)
+          volume.writeFileSync(disk + draft, 'draft');
+        return Reflect.apply(write, fs.fs.promises, args);
+      });
+    await run(() => git.handleCopyFile('media/images', 'course/intro'));
+    expect(volume.existsSync(disk + draft)).toBe(true);
+    await run(() => assets.uploadAsset('image', 'kept.png', media));
+    await commitAll();
+
+    expect(await readCommitted(draft)).toBeNull();
+  });
+
+  const renamedImage = 'course/intro/Assets/Images/renamed.png';
+
+  it.each<[string, () => Promise<void>, string]>([
+    [
+      'a pasted file',
+      () => git.handleCopyFile('notes.txt', 'course/intro'),
+      'course/intro/notes.txt',
+    ],
+    [
+      'an upload that was renamed',
+      async () => {
+        await assets.uploadAsset('image', 'photo.png', media);
+        await git.handleRenameFile(image, 'renamed.png', false);
+      },
+      renamedImage,
+    ],
+  ])('commits a save after %s was edited', async (_what, change, file) => {
+    await run(change);
+    await fs.createFile(repo, file, 'edited');
+    await run(() => assets.uploadAsset('image', 'kept.png', media));
+    await run(() =>
+      git.handleCommit({ ...author, commitMessage: 'Save' }, 'save'),
+    );
+
+    const kept = 'course/intro/Assets/Images/kept.png';
+    expect(await readCommitted(kept)).toEqual(Array.from(media));
+    expect(await readCommitted(file)).toBeNull();
+  });
+
+  it.each<[string, () => Promise<void>, string]>([
+    [
+      'a paste',
+      async () => {
+        await git.handleCopyFile('notes.txt', 'course/intro');
+        await git.handleStageFile('course/intro/notes.txt');
+        await git.handleCommit({ ...author, commitMessage: 'Notes' });
+        await git.handleDeleteFile('course/intro/notes.txt', false);
+        await fs.createFile(repo, 'notes.txt', 'newer notes');
+        await git.handleCopyFile('notes.txt', 'course/intro');
+      },
+      'course/intro/notes.txt',
+    ],
+    [
+      'a rename',
+      async () => {
+        await assets.uploadAsset('image', 'renamed.png', earlier);
+        await git.handleCommit({ ...author, commitMessage: 'Media' });
+        await git.handleDeleteFile(renamedImage, false);
+        await assets.uploadAsset('image', 'photo.png', media);
+        await git.handleRenameFile(image, 'renamed.png', false);
+      },
+      renamedImage,
+    ],
+  ])(
+    'warns when %s takes the name of a missing committed file',
+    async (_what, change, file) => {
+      await run(change);
+
+      expect(git.modifiedFiles).toContainEqual({
+        name: file,
+        status: 'modified',
+      });
+      expect(mockToast).toHaveBeenCalledTimes(1);
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'warning',
+          message: expect.stringContaining('until you stage it'),
+        }),
+      );
+    },
+  );
+
+  it('warns when a staged upload leaves the next commit by a rename', async () => {
+    await run(() => assets.uploadAsset('image', 'photo.png', media));
+    expect(mockToast).not.toHaveBeenCalled();
+    await run(() => git.handleRenameFile(image, 'renamed.png', false));
+
+    expect(mockToast).toHaveBeenCalledTimes(1);
+    expect(git.modifiedFiles).toContainEqual({
+      name: renamedImage,
+      status: 'untracked',
+    });
+  });
+
+  it('gives no notice for a paste or a rename of other files', async () => {
+    await run(() => git.handleCopyFile('media/images', 'course/intro'));
+    await run(() => git.handleRenameFile('notes.txt', 'plan.txt', false));
+    expect(mockToast).not.toHaveBeenCalled();
+  });
+
+  it('says that an ignored upload stays out of Git', async () => {
+    await run(() => fs.createFile(repo, '.gitignore', '*.png'));
+    await run(() => assets.uploadAsset('image', 'photo.png', media));
+
+    expect(volume.existsSync(disk + image)).toBe(true);
+    expect(await indexed()).not.toContain(image);
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'warning',
+        message: expect.stringContaining('photo.png'),
+      }),
+    );
+  });
+
+  it('gives no notice for an upload that Git takes', async () => {
+    await run(() => assets.uploadAsset('image', 'photo.png', media));
+    expect(mockToast).not.toHaveBeenCalled();
+  });
+
   it('leaves the index to the author for a deleted folder of new files', async () => {
     const names = ['a.png', 'b.png', 'c.png'];
     await run(() =>

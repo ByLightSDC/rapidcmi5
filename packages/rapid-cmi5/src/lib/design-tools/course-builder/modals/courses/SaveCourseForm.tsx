@@ -29,6 +29,7 @@ import {
   fsType,
 } from '../../../../state/store/repoManagerReducer';
 import { SavedCourseHiddenError } from '../../../../services/course/authorError';
+import { slidesLeftOutMessage } from '../../../../services/course/messages';
 import { getFsInstance } from '../../../../services/storage/gitFsInstance';
 import { hasFieldChanges } from '../../../../services/storage/unsavedText';
 import { useContext, useEffect, useRef, useState } from 'react';
@@ -48,6 +49,7 @@ import {
   hasRefusedSave,
   filesLeftToStage,
   hasUnfinishedSave,
+  keepSavedSlides,
   setFilesLeftToStage,
   updateDirtyDisplay,
 } from '../../../../state/store/courseBuilderReducer';
@@ -205,6 +207,7 @@ export function SaveCourseForm({
       const push = choices.shouldAutoPush && isRepoConnectedToRemote;
       let step: 'save' | 'stage' | 'commit' | 'push' = 'save';
       let successMessage = 'Files Saved Locally';
+      let leftOutMessage = '';
       // The steps after which the Git status could not be read.
       const unreadAfter = new Set<string>();
       // The save clears the list of changed slides that this message needs.
@@ -229,6 +232,10 @@ export function SaveCourseForm({
             ...changedFiles,
           ]),
         ];
+        // The author can close the dialog after a failure, and a save reports
+        // its files only once. So the slides wait for the next save, with the
+        // text that this save wrote.
+        dispatch(keepSavedSlides(filesToStage.current));
 
         // A fetch can hold the browser Git queue indefinitely. Leave staging
         // for an explicit retry so closing the dialog cannot commit later.
@@ -238,7 +245,12 @@ export function SaveCourseForm({
           );
         }
         try {
-          await handleStageAll(false, filesToStage.current);
+          const leftOut = await handleStageAll(
+            false,
+            filesToStage.current,
+            true,
+          );
+          if (leftOut?.length) leftOutMessage = slidesLeftOutMessage(leftOut);
         } catch (error) {
           if (error instanceof StagingNotConfirmedError) {
             throw new Error(`Your files are saved. ${error.message}`);
@@ -309,6 +321,7 @@ export function SaveCourseForm({
             'Commit did not run.',
           step !== 'push' && push && 'Push did not run.',
           unreadAfter.size > 0 && statusNotReadAfterSaveMessage,
+          leftOutMessage,
           step !== 'save' && unsavedPartMessage,
         ]
           .filter(Boolean)
@@ -335,6 +348,7 @@ export function SaveCourseForm({
       const warning = [
         // A later step that read the status makes an earlier failure obsolete.
         unreadAfter.has(step) && statusNotReadAfterSaveMessage,
+        leftOutMessage,
         unsavedPartMessage,
         fieldMessage ?? (hasFieldChanges() && unsavedFieldMessage),
       ]

@@ -28,7 +28,10 @@ beforeEach(() => {
   jest.clearAllMocks();
 });
 
-jest.mock('@rapid-cmi5/ui', () => ({ debugLogError: jest.fn() }));
+jest.mock('@rapid-cmi5/ui', () => ({
+  debugLogError: jest.fn(),
+  useToaster: () => jest.fn(),
+}));
 jest.mock('react-redux', () => ({
   useSelector: (selector: () => unknown) => selector(),
 }));
@@ -54,6 +57,7 @@ jest.mock('../session/GitContext', () => {
   return {
     GitContext: createContext({
       handleStageFile: (path: string) => mockStageFile(path),
+      readFileStatus: async () => 'unknown',
     }),
   };
 });

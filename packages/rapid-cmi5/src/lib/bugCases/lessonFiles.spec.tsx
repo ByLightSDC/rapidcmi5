@@ -52,6 +52,7 @@ jest.mock('../state/session/GitContext', () => {
   return {
     GitContext: createContext({
       handleStageFile: async (path: string) => mockStageFile(path),
+      readFileStatus: async () => 'added',
     }),
   };
 });

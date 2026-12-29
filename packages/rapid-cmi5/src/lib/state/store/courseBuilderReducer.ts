@@ -20,6 +20,7 @@ import {
   dropFolderOperations,
   PendingMove,
   SaveProgress,
+  slideText,
 } from '../../services/course/saveProgress';
 
 /**
@@ -72,6 +73,9 @@ export type CourseBuilderState = {
   // Files of a complete save that was not staged because a matched slide had
   // changed. The next save stages them, also after its dialog was closed.
   filesLeftToStage?: string[];
+  // The text of each slide that a complete save wrote and that is not staged
+  // yet. The next save stages the slides that still have this text.
+  savedSlides?: Record<string, string>;
   // A move by a failed save that may or may not have happened
   pendingMove?: PendingMove;
   // Whether the last save was refused as a whole, so the text is only in this tab
@@ -208,10 +212,29 @@ export const courseBuilderSlice = createSlice({
     },
     /** Leaves out the matched slides, because the author decides about those. */
     setFilesLeftToStage: (state, action: PayloadAction<string[]>) => {
-      const { matchedSlides = {} } = state;
+      const { matchedSlides = {}, savedSlides = {} } = state;
       state.filesLeftToStage = action.payload.filter(
         (path) => matchedSlides[path] === undefined,
       );
+      for (const path of Object.keys(matchedSlides)) delete savedSlides[path];
+    },
+    /** Keeps the text of the slides among the files of a complete save. */
+    keepSavedSlides: (state, action: PayloadAction<string[]>) => {
+      const files = action.payload;
+      const saved = Object.entries(state.savedSlides ?? {}).filter(
+        ([path]) => !isListed(files, path),
+      );
+      const written = state.courseData.blocks
+        .flatMap(({ aus }) => aus)
+        .flatMap(({ slides }) => slides)
+        .filter(({ filepath }) => files.includes(filepath))
+        .map((slide) => [slide.filepath, slideText(slide)]);
+      state.savedSlides = Object.fromEntries([...saved, ...written]);
+    },
+    /** Forgets the slides that are staged, or that the author decided about. */
+    forgetSavedSlides: (state, action: PayloadAction<string[] | undefined>) => {
+      if (!action.payload) state.savedSlides = undefined;
+      for (const path of action.payload ?? []) delete state.savedSlides?.[path];
     },
     /**
      * Shows a course that was read from disk. The pending work belonged to the
@@ -781,9 +804,14 @@ function replaceCourse(
   state.unstagedSavedFiles = [];
   state.matchedSlides = undefined;
   state.filesLeftToStage = undefined;
+  state.savedSlides = undefined;
   state.pendingMove = undefined;
   state.isSaveRefused = undefined;
 }
+
+/** Tells whether a save lists this file, or a folder that it is in. */
+export const isListed = (files: string[], path: string) =>
+  files.some((file) => path === file || path.startsWith(`${file}/`));
 
 /** Adds slides to the edited ones. An older stored state has no such list. */
 function addEditedSlides(state: CourseBuilderState, paths: string[]) {
@@ -936,6 +964,8 @@ export const {
   restoreEditedSlides,
   setMatchedSlides,
   setFilesLeftToStage,
+  keepSavedSlides,
+  forgetSavedSlides,
   addASlide,
   changeViewMode,
   deleteSlide,

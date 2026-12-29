@@ -17,10 +17,13 @@ import { getFsInstance } from '../../services/storage/gitFsInstance';
 import { AuthorError } from '../../services/course/authorError';
 import { staysInCourse } from '../../services/course/coursePaths';
 import { runUpload } from '../../services/course/exclusiveSave';
-import { lessonOutsideCourseMessage } from '../../services/course/messages';
+import {
+  ignoredUploadMessage,
+  lessonOutsideCourseMessage,
+} from '../../services/course/messages';
 import { runProjectWork } from '../../services/storage/projectWork';
 import { join } from 'path-browserify';
-import { debugLogError } from '@rapid-cmi5/ui';
+import { debugLogError, useToaster } from '@rapid-cmi5/ui';
 import {
   currentRepoAccessObjectSel,
   selectedCoursePathSel,
@@ -93,7 +96,8 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
   const slideNumber = useSelector(currentSlideNum);
 
   const gitFs = getFsInstance();
-  const { handleStageFile } = useContext(GitContext);
+  const displayToaster = useToaster();
+  const { handleStageFile, readFileStatus } = useContext(GitContext);
 
   const imageCache = useRef<Map<string, string>>(new Map());
   const pendingUpload = useRef(Promise.resolve());
@@ -177,19 +181,40 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
           },
         );
         const relativePath = pathInCourse(name);
+        const readStatus = () =>
+          readFileStatus(relativePath).catch((statusError: unknown) =>
+            debugLogError(`No status of ${relativePath}: ${statusError}`),
+          );
+        const before = await readStatus();
         await gitFs.createFile(repo, relativePath, data);
         try {
           await handleStageFile(relativePath);
         } catch (error) {
+          // The index can hold an earlier version of a file that is gone from
+          // the disk. Only the author may take that out of it.
+          const canClearIndex =
+            before === 'unknown' || before === 'deleted_staged';
+          const now = canClearIndex ? undefined : await readStatus();
           // The author is told that the upload failed and can repeat it, so
           // this copy must not stay behind and be committed. Staging a file
           // that is gone takes it out of the index and out of the list.
-          await gitFs.deleteFile(repo, relativePath);
-          await handleStageFile(relativePath).catch((cleanupError) =>
-            debugLogError(`Could not unstage ${relativePath}: ${cleanupError}`),
-          );
-          throw error;
+          const isStaged =
+            now === 'added' || now === 'staged' || now === 'unmodified';
+          if (!isStaged) await gitFs.deleteFile(repo, relativePath);
+          if (isStaged || canClearIndex)
+            await handleStageFile(relativePath).catch((stageError: unknown) =>
+              debugLogError(`Could not stage ${relativePath}: ${stageError}`),
+            );
+          if (!isStaged) throw error;
         }
+        // The upload is complete here, so a status that cannot be read is only
+        // logged. The file is on disk, so an unknown status means ignored.
+        if ((await readStatus()) === 'unknown')
+          displayToaster({
+            message: ignoredUploadMessage(name),
+            severity: 'warning',
+            autoHideDuration: 10000,
+          });
         return `./${dir}/${name}`;
       };
       const upload = runProjectWork(repo, () =>
@@ -201,7 +226,14 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
       );
       return upload;
     },
-    [coursePath, getRequiredContext, gitFs, handleStageFile],
+    [
+      coursePath,
+      displayToaster,
+      getRequiredContext,
+      gitFs,
+      handleStageFile,
+      readFileStatus,
+    ],
   );
 
   /**
