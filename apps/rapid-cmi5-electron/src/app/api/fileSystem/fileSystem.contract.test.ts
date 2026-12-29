@@ -168,7 +168,9 @@ function buildProcess(source: string) {
             '@rapid-cmi5/cmi5-build-common': `
               export const sortProjectMetas = (metas) => metas;
               export const hasCredentials = () => false;
-              export const serverOfRemote = () => '';`,
+              export const serverOfRemote = () => '';
+              export const generateBlockId = () => '';
+              export const getLessonId = () => '';`,
             '../cmi5Builder/build': 'export const getAssetPath = () => "";',
             '../userSettings/recentProjects': `export const recentProjectsStore = { get: () => [] };
               export const addRecentProject = () => undefined;

@@ -12,7 +12,10 @@ import {
  * Returns the id of a lesson without the part of the course, such as "net/intro".
  * It is undefined when the lesson has a keptId that the build refuses.
  */
-function idOf(blockName: string, au: CourseAU): string | undefined {
+function idOf(
+  blockName: string,
+  au: Pick<CourseAU, 'auName' | 'keptId'>,
+): string | undefined {
   const blockId = generateBlockId({ courseId: '', blockName });
   // A course that is imported is not checked yet, so its names can be numbers.
   const lesson = { ...au, auName: String(au.auName) };
@@ -21,6 +24,22 @@ function idOf(blockName: string, au: CourseAU): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Returns the same id for a lesson as it stands in the course file. There a keptId
+ * without a value counts as no line.
+ */
+export function idInFile(
+  blockName: string,
+  { auName, keptId }: { auName?: unknown; keptId?: unknown },
+): string | undefined {
+  const line = keptId ?? '';
+  if (typeof line !== 'string') return undefined;
+  return idOf(blockName, {
+    auName: String(auName),
+    keptId: line === '' ? undefined : line,
+  });
 }
 
 function idFromNames(blockName: string, au: CourseAU): string {

@@ -1,5 +1,6 @@
 import type * as Git from 'isomorphic-git';
 import * as YAML from 'yaml';
+import { idInFile } from '../course/lessonIds';
 import { joinAppVersion, joinBuildTime } from './buildTime';
 import {
   Entry,
@@ -564,6 +565,8 @@ function merge({ commits, files }: Sources, decisions: readonly Decision[]) {
     const entries = new Map<string, Merged>();
     /** A second version of a slide or lesson, which stands after the first one. */
     const copies = new Map<string, string>();
+    /** The second versions of lessons, with the title before the number and the row about it. */
+    const lessonCopies = new Map<string, { title: string; row: Combined }>();
     const dropped = new Map<string, Combined>();
     const at = (key: string) =>
       maps[1].get(key) ?? maps[2].get(key) ?? maps[0].get(key);
@@ -747,7 +750,9 @@ function merge({ commits, files }: Sources, decisions: readonly Decision[]) {
         const parent = twin?.parent ?? entry.parent;
         entries.set(key, { ...entry, key, parent, where, fields, list });
         if (twin) copies.set(entry.key, key);
-        combined.push({ ...where, change: 'copied', side: 'theirs' });
+        const row: Combined = { ...where, change: 'copied', side: 'theirs' };
+        combined.push(row);
+        lessonCopies.set(key, { title: entry.where.title, row });
         for (const [p, bytes] of files.theirs)
           if (isIn(p, [from]) && owned.includes(p) && !listed[2].has(p))
             result.set(to + p.slice(from.length), bytes);
@@ -868,6 +873,56 @@ function merge({ commits, files }: Sources, decisions: readonly Decision[]) {
         const row = dropped.get(block.key);
         if (row) combined.splice(combined.indexOf(row), 1);
       }
+    }
+
+    // The first one can be in another block by now. Its copy goes with it, because the
+    // name of the block is a part of the id.
+    for (const [key, copyKey] of copies) {
+      const [entry, copy] = [entries.get(key), entries.get(copyKey)];
+      if (entry && copy)
+        entries.set(copyKey, { ...copy, parent: entry.parent });
+    }
+    // The build stops when a lesson has the kept id of another one. The version of this
+    // project keeps the id, and the copy gets one from a name that no other lesson has.
+    // When no lesson of this project has the id, only the author knows which one keeps it.
+    const lessonId = ({ parent }: Merged, fields: Fields) =>
+      idInFile(String(entries.get(parent)?.fields.blockName), fields);
+    // Without a line, a lesson that was moved to another block has a new id there.
+    const isOfMine = (entry: Merged, id: string) => {
+      const own = maps[1].get(entry.key);
+      return (
+        own !== undefined &&
+        (Boolean(own.fields.keptId) || own.parent === entry.parent) &&
+        lessonId(entry, own.fields) === id
+      );
+    };
+    for (const [key, { title, row }] of lessonCopies) {
+      const copy = entries.get(key);
+      const id = copy && lessonId(copy, copy.fields);
+      if (!copy || id === undefined) continue;
+      const others = [...entries.values()].filter(
+        (entry) => entry.children === 'slides' && entry !== copy,
+      );
+      const isShared = others.some(
+        (entry) =>
+          isOfMine(entry, id) &&
+          lessonId(entry, entry.fields) === id &&
+          (copy.fields.keptId || entry.fields.keptId),
+      );
+      if (!isShared) continue;
+      const { keptId: _keptId, ...fields } = copy.fields;
+      const used = new Set(
+        others.map((entry) => lessonId(entry, entry.fields)),
+      );
+      let auName = copy.where.title;
+      for (let i = 2; used.has(lessonId(copy, { auName })); i++)
+        auName = `${title} (${i})`;
+      row.title = auName;
+      entries.set(key, {
+        ...copy,
+        where: { ...copy.where, title: auName },
+        fields: { ...fields, auName },
+      });
     }
 
     const build = (entry: Merged): Node => {
