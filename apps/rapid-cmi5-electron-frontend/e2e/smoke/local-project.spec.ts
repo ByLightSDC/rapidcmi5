@@ -1,5 +1,15 @@
 import { test, expect, Page } from './support/test';
 import { createProject, openRecent, showTool } from '../screens';
+import {
+  clickModalButton,
+  createCourse,
+  createLesson,
+  navigateToCodeEditor,
+  openSaveModal,
+  selectFirstTreeNodeInDesigner,
+  uncheckAutoCommit,
+  waitForModalToClose,
+} from '../e2e-utils.';
 
 // The folder of the author stands in the private file system of the browser. It
 // gives real directory handles without the folder dialog of the system, which a
@@ -51,6 +61,12 @@ async function createFirstCourse(page: Page) {
   await createProject(page, { name: projectName, course: 'First Course' });
   await expect(page.getByRole('dialog')).toBeHidden({ timeout: 30_000 });
   await expect(slideEditor(page)).toBeVisible();
+}
+
+/** Selects the first slide of the first course and adds a slide to its lesson. */
+async function addSlide(page: Page) {
+  await selectFirstTreeNodeInDesigner(page);
+  await page.getByRole('button', { name: 'Add Slide', exact: true }).click();
 }
 
 test.beforeEach(async ({ page }) => {
@@ -122,4 +138,52 @@ test('opening Git right after an edit of the first course asks to save it', asyn
   await showTool(page, 'git');
   await expect(page.getByTestId('git-editor')).toBeVisible();
   await expect(dialog).toBeHidden();
+});
+
+test('a save of a new slide can be cancelled and then made without a commit', async ({
+  page,
+}) => {
+  await createFirstCourse(page);
+  await createCourse(page, 'test-course', 'https://test-course', 'test');
+  await addSlide(page);
+
+  await openSaveModal(page);
+  await clickModalButton(page, 'Cancel');
+  await waitForModalToClose(page);
+  await expect(saveButton(page)).toBeEnabled();
+
+  await openSaveModal(page);
+  await uncheckAutoCommit(page);
+  await clickModalButton(page, 'Save');
+  await waitForModalToClose(page);
+  await expect(saveButton(page)).toBeDisabled();
+});
+
+test('opening the files with a new slide asks to save it, and can be cancelled', async ({
+  page,
+}) => {
+  const dialog = page.getByRole('dialog');
+  await createFirstCourse(page);
+  await addSlide(page);
+
+  await navigateToCodeEditor(page);
+  await expect(dialog).toBeVisible();
+  await clickModalButton(page, 'Cancel');
+  await waitForModalToClose(page);
+  await expect(page.getByTestId('file-drawer')).toBeHidden();
+
+  await navigateToCodeEditor(page);
+  await expect(dialog).toBeVisible();
+  await uncheckAutoCommit(page);
+  await clickModalButton(page, 'Save');
+  await waitForModalToClose(page);
+  await expect(page.getByTestId('file-drawer')).toBeVisible();
+});
+
+test('a lesson can be added to a course that was just created', async ({
+  page,
+}) => {
+  await createFirstCourse(page);
+  await createCourse(page, 'test', 'https://test', 'new course');
+  await createLesson(page, 'newLesson');
 });

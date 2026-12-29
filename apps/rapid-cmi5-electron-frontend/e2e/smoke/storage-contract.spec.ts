@@ -1388,18 +1388,19 @@ function describeMatrix(
   });
 }
 
-test('an opening whose lessons cannot be shown is not a clean one', async () => {
+test('an opening whose course cannot be read is not a clean one', async () => {
   const profile = fs.mkdtempSync(join(tmpdir(), 'rc5-contract-profile-'));
   try {
     const files = await fixtureRepository(browserStorage.gitDirectory);
-    // A second block with the same lesson gives the tree two nodes of one id,
-    // which it cannot show, so the panel puts an error in place of the lessons.
+    // The title of a slide has to be text, so the editor closes such a course and
+    // says so in place of the lessons.
     const manifest = text(fixtureFiles[fixturePaths.manifest]);
-    const blocks = /^blocks:\n([\s\S]*?)^courseTheme:/m.exec(manifest);
-    if (!blocks) throw new Error('The fixture manifest has no blocks.');
-    files[fixturePaths.manifest] = new TextEncoder().encode(
-      manifest.replace(blocks[1], blocks[1] + blocks[1]),
+    const broken = manifest.replace(
+      /slideTitle: .+/,
+      'slideTitle: { no: text }',
     );
+    if (broken === manifest) throw new Error('The fixture has no slide.');
+    files[fixturePaths.manifest] = new TextEncoder().encode(broken);
     const opening = await withProfile(
       profile,
       String(test.info().project.use.baseURL),
@@ -1407,12 +1408,8 @@ test('an opening whose lessons cannot be shown is not a clean one', async () => 
         await browserStorage.seed(context, encodeFiles(files));
         return browserStorage.open(await context.newPage());
       },
-      // The tree reports its two equal ids as an error in the page.
-      ['Multiple TreeView nodes have the same ID'],
     );
-    expect(opening).toContain(
-      "The lessons in this course couldn't be displayed",
-    );
+    expect(opening).toContain('could not be read, so it is closed for now');
   } finally {
     fs.rmSync(profile, { recursive: true, force: true });
   }

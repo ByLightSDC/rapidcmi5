@@ -1553,6 +1553,7 @@ export class GitFS {
    * - This function checks if the repo directory exists, clears its contents,
    *   and then removes the directory itself.
    * - If `repoName` is null or empty, the function logs an error and exits early.
+   * - Returns whether it removed the files of the project.
    */
   deleteRepo = async (r: RepoAccessObject) => {
     const repoPath = getRepoPath(r);
@@ -1561,12 +1562,12 @@ export class GitFS {
       console.error(
         'Deletion of repo was cancelled due to null or empty string given for repoName',
       );
-      return;
+      return false;
     }
     const exists = await this.fs.promises.stat(repoPath).catch(() => null);
     if (!exists) {
       debugLogError('Repository does not exist');
-      return;
+      return false;
     }
 
     if (this.isPickedPath(repoPath)) {
@@ -1579,7 +1580,7 @@ export class GitFS {
       // can remove it. Every other one is a part of a clone that failed.
       if (this.folders.isMounted(repoPath)) this.folders.unmount(repoPath);
       else await this.fs.promises.rmdir(repoPath);
-      return;
+      return true;
     }
 
     await this.inOneSave(repoPath, async (files) => {
@@ -1594,6 +1595,7 @@ export class GitFS {
 
       await files.fs.promises.rmdir(repoPath);
     });
+    return true;
   };
 
   /** Whether the browser reads and writes a path on the author's disk. */

@@ -33,6 +33,7 @@ export async function settleOpening(page: Page, expect: Pick<Expect, 'poll'>) {
   const lessons = page
     .getByRole('navigation', { name: 'Lesson Navigation', ...behindDialog })
     .getByRole('treeitem', behindDialog);
+  const courseClosed = page.getByText(/^The course ".+" could not be read/);
   const lessonsFailed = page.getByTestId('lesson-tree-error');
   const ready = page.getByRole('button', {
     name: 'Save Files',
@@ -54,6 +55,7 @@ export async function settleOpening(page: Page, expect: Pick<Expect, 'poll'>) {
     .filter({ hasNotText: /successfully/ })
     .or(page.getByText(/^Failed to /))
     .or(notOpened)
+    .or(courseClosed)
     .or(lessonsFailed);
   await expect
     .poll(

@@ -7,12 +7,14 @@ import {
   fillClone,
   pressClone,
   recentProject,
+  showTool,
   toRecentProjects,
 } from '../screens';
 
-// The unit tests hold the cases of a clone. These two show what only a browser
-// does: it asks the server before a request with a sign-in crosses to another
-// site, and it gives the page no reason when a request does not get through.
+// The unit tests hold the cases of a clone. The first two here show what only a
+// browser does: it asks the server before a request with a sign-in crosses to
+// another site, and it gives the page no reason when a request does not get
+// through. The last one holds the name that the project of a clone gets.
 
 const remoteUrl = 'https://git.example.org/team/networks.git';
 const account = { user: 'author', password: 'made-up' };
@@ -108,6 +110,25 @@ test('a private repository asks for the sign-in until it is right', async ({
     await fillClone(page, { password: account.password });
     await pressClone(page);
     await expectOpened(page);
+  } finally {
+    remote.remove();
+  }
+});
+
+test('a clone named with a space and a capital gets a name that a folder can have', async ({
+  page,
+}) => {
+  const remote = createGitRemote();
+  try {
+    remote.commit({ 'notes.md': 'First\n' });
+    await serve(page, remote);
+    await page.goto('/');
+    await cloneProject(page, { url: remoteUrl, name: 'new Repo' });
+    await expect(cloneDialog(page)).toBeHidden({ timeout: 30_000 });
+    await showTool(page, 'git');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'new-repo', exact: true }),
+    ).toBeVisible();
   } finally {
     remote.remove();
   }

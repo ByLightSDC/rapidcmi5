@@ -16,6 +16,10 @@ const baseURL = process.env['BASE_URL'] || 'http://localhost:3000';
  */
 export default defineConfig({
   ...nxE2EPreset(__filename, { testDir: './e2e' }),
+  // Each case starts the app, and the longest ones take over 30 s on a busy computer.
+  timeout: 60_000,
+  // The app forces each saved file to the disk, which can take seconds on a busy one.
+  expect: { timeout: 15_000 },
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
     baseURL,

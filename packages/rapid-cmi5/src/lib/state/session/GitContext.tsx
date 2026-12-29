@@ -776,10 +776,24 @@ export const GitContextProvider = (props: tProviderProps) => {
     const r = getRepoAccess(repoAccessObject);
 
     setIsGitLoaded(false);
-    await deleteRepo(r);
+    const deleted = await deleteRepo(r);
     const recentProjectIOd = gitFs.currentProjectRecentsId;
-    // Electron will remove its own recent projects in the backend
-    if (!isElectron && recentProjectIOd) {
+    if (isElectron) {
+      // The desktop app lists a project by the name of its folder. A project
+      // whose folder could not be deleted stays listed.
+      if (deleted) {
+        // The files are gone, so the list that fails to update is only told.
+        await gitFs.removeRecentProject(r.repoName).catch((error: unknown) => {
+          debugLogError(`Could not update Recent projects: ${error}`);
+          displayToaster({
+            message:
+              'The project was deleted, but Recent projects could not be updated.',
+            severity: 'warning',
+            autoHideDuration: 10000,
+          });
+        });
+      }
+    } else if (recentProjectIOd) {
       gitFs.currentProjectRecentsId = undefined;
       await gitFs.removeRecentProject(recentProjectIOd);
     }

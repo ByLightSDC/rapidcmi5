@@ -1,5 +1,5 @@
 import { settleOpening } from '@rapid-cmi5/storage-contract';
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -86,6 +86,118 @@ test('removing a project from the list leaves its folder', async ({
     )
     .toEqual([]);
   expect(fs.readdirSync(folder)).toEqual(before);
+});
+
+/** Opens the listed project and deletes it from its menu. */
+async function deleteListedProject(window: Page) {
+  await recentProject(window, projectId).click();
+  await expect(
+    window.getByRole('heading', { level: 1, name: projectId, exact: true }),
+  ).toBeVisible();
+  await deleteOpenProject(window);
+}
+
+/** Deletes the open project from its menu. */
+async function deleteOpenProject(window: Page) {
+  await window.getByRole('button', { name: /^Project menu, / }).click();
+  await window
+    .getByRole('menuitem', { name: 'Delete project…', exact: true })
+    .click();
+  const dialog = window.getByRole('dialog');
+  await window.getByTestId('field-name-confirmation').fill(projectId);
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await expect(recentProjects(window)).toBeVisible();
+}
+
+/** Skips where a folder without write permission does not stop a write. */
+function needsFolderPermissions() {
+  test.skip(
+    process.platform === 'win32' || process.getuid?.() === 0,
+    'Folder permissions stop neither Windows nor a privileged user from writing.',
+  );
+}
+
+/** Makes a locked folder writable again, when it is still there. */
+function unlock(folder: string) {
+  try {
+    fs.chmodSync(folder, 0o700);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+}
+
+test('deleting the open project removes its folder and only its row', async ({
+  profile,
+}) => {
+  // Another project whose name starts with the name of the deleted one.
+  const neighbor = `${projectId}-2`;
+  fs.cpSync(
+    path.join(profile.projects, projectId),
+    path.join(profile.projects, neighbor),
+    { recursive: true },
+  );
+  const settings = JSON.parse(fs.readFileSync(settingsFile(profile), 'utf8'));
+  settings.recentProjects.push({ ...settings.recentProjects[0], id: neighbor });
+  fs.writeFileSync(settingsFile(profile), JSON.stringify(settings));
+  const app = await profile.launch();
+  const window = await app.firstWindow();
+  await expect(recentProject(window, neighbor)).toBeVisible();
+
+  await deleteListedProject(window);
+
+  expect(fs.existsSync(path.join(profile.projects, projectId))).toBe(false);
+  // The list is read once the other row shows, so a missing row means removed.
+  await expect(recentProject(window, neighbor)).toBeVisible();
+  await expect(recentProject(window, projectId)).toHaveCount(0);
+  expect(fs.existsSync(path.join(profile.projects, neighbor))).toBe(true);
+});
+
+test('a project that cannot be deleted stays listed', async ({ profile }) => {
+  needsFolderPermissions();
+  // Nothing can be removed from a folder that cannot be written.
+  const locked = path.join(profile.projects, projectId, 'locked');
+  fs.mkdirSync(locked);
+  fs.writeFileSync(path.join(locked, 'kept.txt'), 'kept');
+  fs.chmodSync(locked, 0o500);
+  try {
+    const app = await profile.launch();
+    const window = await app.firstWindow();
+
+    await deleteListedProject(window);
+
+    expect(fs.existsSync(path.join(locked, 'kept.txt'))).toBe(true);
+    await expect(recentProject(window, projectId)).toBeVisible();
+  } finally {
+    unlock(locked);
+  }
+});
+
+test('a deleted project that cannot leave the list is reported', async ({
+  profile,
+}) => {
+  needsFolderPermissions();
+  const app = await profile.launch();
+  const window = await app.firstWindow();
+  await recentProject(window, projectId).click();
+  await expect(window).toHaveTitle(`${projectId} · RapidCMI5`);
+  // The settings file is replaced on each write, which its folder now refuses.
+  // The folder of the projects is inside it and stays writable.
+  fs.chmodSync(profile.folder, 0o500);
+  try {
+    await deleteOpenProject(window);
+
+    await expect(
+      window.getByText(
+        'The project was deleted, but Recent projects could not be updated.',
+      ),
+    ).toBeVisible();
+    expect(fs.existsSync(path.join(profile.projects, projectId))).toBe(false);
+    await expect(recentProject(window, projectId)).toBeVisible();
+  } finally {
+    unlock(profile.folder);
+  }
 });
 
 test('a chosen folder that is no project is read as a failed opening', async ({

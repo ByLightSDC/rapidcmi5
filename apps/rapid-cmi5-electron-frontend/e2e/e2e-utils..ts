@@ -188,7 +188,6 @@ export const createRepo = async (
   authorName: string,
   authorEmail: string,
   remoteUrl?: string,
-  isWebApp = false,
 ) => {
   await createProject(window, {
     name: repoName,
@@ -234,11 +233,9 @@ export const createCourse = async (
   // can take more than five seconds on a busy machine.
   await expect(modal).toBeHidden({ timeout: 30_000 });
 
-  // The Course Directory lists the new course. Its selected value is not read
-  // here, because it stays blank after a course is made in a new project. The
-  // browser smoke suite marks that defect in bug-course-choice.spec.ts, and the
-  // desktop app shows the same selector, so it is not marked again here.
+  // The new course is the selected one, and the Course Directory lists it.
   const courseDirectory = courseDirectorySelector(window);
+  await expect(courseDirectory).toHaveValue(courseName);
   await courseDirectory.click();
   await expect(
     window.getByRole('option', { name: courseName, exact: true }),

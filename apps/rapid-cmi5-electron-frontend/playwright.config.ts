@@ -1,4 +1,4 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig } from '@playwright/test';
 import { nxE2EPreset } from '@nx/playwright/preset';
 import { workspaceRoot } from '@nx/devkit';
 
@@ -11,6 +11,8 @@ export default defineConfig({
   retries: 0,
   // Most cases start the app, which takes a while on a busy computer.
   timeout: 60_000,
+  // The app forces each saved file to the disk, which can take seconds on a busy one.
+  expect: { timeout: 15_000 },
   use: {
     baseURL,
     trace: 'retain-on-failure',
@@ -34,10 +36,5 @@ export default defineConfig({
       testDir: './e2e/electron',
       use: {},
     },
-    // {
-    //   name: 'chromium',
-    //   testDir: './e2e/web',
-    //   use: { ...devices['Desktop Chrome'], headless: false, },
-    // },
   ],
 });
