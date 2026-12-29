@@ -32,6 +32,9 @@ export const settleFields = (page: Page): Promise<Result> =>
   callSlide(page, 'settleSlideFields');
 export const replaceText = (page: Page, text: string): Promise<Result> =>
   callSlide(page, 'replaceSlideText', text);
+/** Tells what replaceText would answer, and changes nothing. */
+export const checkText = (page: Page, text: string): Promise<Result> =>
+  callSlide(page, 'checkSlideText', text);
 /** Puts an earlier text of the slide in again, as Take back on the card does. */
 export const takeBack = (page: Page, text: string): Promise<Result> =>
   callSlide(page, 'replaceSlideText', text, true);

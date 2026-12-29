@@ -1,5 +1,11 @@
-import { AnimationConfig, debugLog, parseAnimation } from '@rapid-cmi5/ui';
+import {
+  AnimationConfig,
+  debugLog,
+  parseAnimation,
+  withLineFeeds,
+} from '@rapid-cmi5/ui';
 import { Document, isMap, isNode, isSeq, parseDocument, visit } from 'yaml';
+import { parseAnimationsFromFrontmatter } from './MdastAnimationImport';
 
 /**
  * Inject animations into markdown frontmatter. Only the settings that differ
@@ -11,6 +17,31 @@ import { Document, isMap, isNode, isSeq, parseDocument, visit } from 'yaml';
 export function injectAnimationsIntoFrontmatter(
   markdown: string,
   animations: AnimationConfig[],
+): string {
+  return writeAnimations(markdown, animations, false);
+}
+
+/**
+ * Writes out the parts of the frontmatter that a save of the open slide does
+ * not keep: references to another entry, once the animations get their keys,
+ * and an empty list or entry of animations. Any other text stays as it is.
+ * @param markdown - The markdown content
+ * @returns The markdown with a frontmatter that a save keeps
+ */
+export function writeOutFrontmatter(markdown: string): string {
+  // The last entry of a header with other line ends would not be read.
+  const text = withLineFeeds(markdown);
+  const animations = parseAnimationsFromFrontmatter(text);
+  // Only an animation with a directive gets another key while a slide is open.
+  const getsKeys = animations.some(({ directiveId }) => directiveId);
+  const written = writeAnimations(text, animations, getsKeys);
+  return written === text ? markdown : written;
+}
+
+function writeAnimations(
+  markdown: string,
+  animations: AnimationConfig[],
+  writesOutAliases: boolean,
 ): string {
   try {
     const [, yaml = '', body = markdown] =
@@ -24,8 +55,10 @@ export function injectAnimationsIntoFrontmatter(
       doc = new Document({});
     }
     // An entry that is a reference to another one cannot change on its own.
+    let hasAlias = false;
     visit(doc, {
       Alias: () => {
+        hasAlias = true;
         doc = new Document(doc.toJS(), { aliasDuplicateObjects: false });
         return visit.BREAK;
       },
@@ -40,7 +73,9 @@ export function injectAnimationsIntoFrontmatter(
     }
 
     const after = doc.toJS();
-    if (JSON.stringify(after) === before) return markdown;
+    if (JSON.stringify(after) === before && !(writesOutAliases && hasAlias)) {
+      return markdown;
+    }
     debugLog('Injected animations into frontmatter:', animations);
     // The frontmatter goes with the last animation when it holds nothing else.
     if (Object.keys(after).length === 0) return body;

@@ -1,5 +1,8 @@
 import { AnimationTrigger, EntranceEffect } from '@rapid-cmi5/ui';
-import { injectAnimationsIntoFrontmatter } from './LexicalAnimationExport';
+import {
+  injectAnimationsIntoFrontmatter,
+  writeOutFrontmatter,
+} from './LexicalAnimationExport';
 import { parseAnimationsFromFrontmatter } from './MdastAnimationImport';
 
 jest.mock('@rapid-cmi5/ui', () => ({
@@ -191,5 +194,72 @@ describe('changed animation settings', () => {
         entry('a', '1').replace('duration: 1', 'duration: 5'),
       ),
     );
+  });
+});
+
+describe('a frontmatter that is written out for the editor', () => {
+  const list = (target = '    directiveId: anim_a\n') => `animations:
+  - id: a
+    order: 1
+    targetNodeKey: ""
+${target}    trigger: onSlideOpen
+    duration: 1
+    delay: 0
+    enabled: true
+`;
+  const slideWith = (yaml: string) => `---\n${yaml}---\nSlide text`;
+  const names = 'title: &t Trip\nsubtitle: *t\n';
+
+  it.each([
+    [
+      'references of a slide with an animation',
+      names + list(),
+      `title: Trip\nsubtitle: Trip\n${list()}`,
+    ],
+    ['an empty list', 'title: Trip\nanimations: []\n', 'title: Trip\n'],
+    ['an empty entry', list().replace(':\n', ':\n  - null\n'), list()],
+  ])('leaves out %s', (_name, yaml, written) => {
+    const slide = writeOutFrontmatter(slideWith(yaml));
+    expect(slide).toBe(slideWith(written));
+    expect(writeOutFrontmatter(slide)).toBe(slide);
+  });
+
+  it('leaves out references of a slide with other line ends', () => {
+    const slide = slideWith(names + list());
+    expect(writeOutFrontmatter(slide.replaceAll('\n', '\r\n'))).toBe(
+      writeOutFrontmatter(slide),
+    );
+  });
+
+  it('keeps other line ends when nothing is left out', () => {
+    const slide = slideWith(list()).replaceAll('\n', '\r\n');
+    expect(writeOutFrontmatter(slide)).toBe(slide);
+  });
+
+  it('is gone when it holds nothing but an empty list', () => {
+    expect(writeOutFrontmatter(slideWith('animations: []\n'))).toBe(
+      'Slide text',
+    );
+  });
+
+  it('keeps a later note when the animation gets its key', () => {
+    const slide = writeOutFrontmatter(slideWith(names + list())).replace(
+      'title: Trip',
+      'title: Trip # Explain this',
+    );
+    const [animation] = parseAnimationsFromFrontmatter(slide);
+    expect(
+      injectAnimationsIntoFrontmatter(slide, [
+        { ...animation, targetNodeKey: '7' },
+      ]),
+    ).toBe(slide.replace('Key: ""', 'Key: "7"'));
+  });
+
+  it.each([
+    ['references without an animation', names],
+    ['references beside an animation without a directive', names + list('')],
+    ['own spacing and comments', `# Top\ntitle:   Trip   # why\n\n${list()}`],
+  ])('stays as it is with %s', (_name, yaml) => {
+    expect(writeOutFrontmatter(slideWith(yaml))).toBe(slideWith(yaml));
   });
 });
