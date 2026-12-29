@@ -5,7 +5,7 @@ import { RichTextPlugin } from '@lexical/react/LexicalRichTextPlugin';
 import * as RadixPopover from '@radix-ui/react-popover';
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
 import PaletteIcon from '@mui/icons-material/Palette';
-import { Box, Divider, IconButton, Tooltip, useTheme } from '@mui/material';
+import { Divider, IconButton, Tooltip } from '@mui/material';
 import { useGutterRight } from '../shared/useGutterRight';
 import { useFocusWithin } from '../shared/useFocusWithin';
 import {
@@ -316,7 +316,6 @@ export const TableEditor: React.FC<TableEditorProps> = ({
   );
   const { rc5Theme } = useCoursePresentation();
 
-  const muiTheme = useTheme();
   const resolvedThemeCSS = resolveLessonThemeCSS(rc5Theme);
   const blockPadding = resolvedThemeCSS
     ? (resolvedThemeCSS.blockPadding ?? '0px')
@@ -993,7 +992,6 @@ const Cell: React.FC<Omit<CellProps, 'focus' | 'onSave'>> = ({
   );
 
   const [readOnly, rootEditor] = useCellValues(readOnly$, rootEditor$);
-  const muiTheme = useTheme();
   const { isFocused, ref: focusRef } = useFocusWithin<HTMLElement>();
 
   const className = AlignToTailwindClassMap[align ?? 'left'];

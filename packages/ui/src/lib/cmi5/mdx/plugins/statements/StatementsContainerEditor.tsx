@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { editorInPlayback$ } from '../../state/vars';
 import { parseStyleString } from '../../../markdown/MarkDownParser';
 
-import { Box, IconButton, SxProps, Tooltip, useTheme } from '@mui/material';
+import { Box, IconButton, SxProps, Tooltip } from '@mui/material';
 
 import DeleteIconButton from '../../components/DeleteIconButton';
 import { BlockTools } from '../../components/BlockTools';

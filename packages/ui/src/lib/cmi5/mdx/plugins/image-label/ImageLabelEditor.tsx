@@ -23,7 +23,6 @@ import {
   Stack,
   SxProps,
   Tooltip,
-  useTheme,
 } from '@mui/material';
 import Fade from '@mui/material/Fade';
 
@@ -61,7 +60,6 @@ export const ImageLabelEditor: React.FC<
   const [portalTarget, setPortalTarget] = useState<any>(null);
 
   const [isHovered, setIsHovered] = useState(false);
-  const muiTheme = useTheme();
   const themedDividerColor = useSelector(dividerColor);
 
   const [sxProps, setSxProps] = useState<SxProps>({});

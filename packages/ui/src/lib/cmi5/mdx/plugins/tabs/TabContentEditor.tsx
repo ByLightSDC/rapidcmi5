@@ -8,7 +8,7 @@ import { useContext, useEffect, useMemo, useState } from 'react';
 import { TabsContext } from './TabsContext';
 import { ContainerDirective } from 'mdast-util-directive';
 import { TabContentDirectiveNode } from './types';
-import { Box, useTheme } from '@mui/material';
+import { useTheme } from '@mui/material';
 import { editorInPlayback$ } from '../../state/vars';
 import { AlignmentToolbarControls } from '../../components/AlignmentToolbarControls';
 import { BlockTools } from '../../components/BlockTools';
