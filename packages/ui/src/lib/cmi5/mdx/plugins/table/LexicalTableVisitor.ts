@@ -24,6 +24,15 @@ const contentToHast = (content: Mdast.PhrasingContent[]) =>
     })
     .filter((child) => child.type !== 'doctype' && child.type !== 'mdxjsEsm');
 
+/**
+ * Writes a line break in an attribute as a reference. The slide could not be read
+ * again with an empty line inside a tag.
+ */
+const escapeLineBreaks = (html: string) =>
+  html.replace(/<[a-z](?:[^<>"]|"[^"]*")*>/gi, (tag) =>
+    tag.replace(/\r?\n/g, '&#10;'),
+  );
+
 const captionToHast = ({ style, children }: TableCaption): ElementContent => ({
   type: 'raw',
   value: joinLines(
@@ -172,7 +181,7 @@ export const LexicalTableVisitor: LexicalExportVisitor<TableNode, Mdast.HTML> =
       };
 
       // 5. Convert HAST to HTML String
-      const htmlString = toHtml(tableHast, toHtmlOptions);
+      const htmlString = escapeLineBreaks(toHtml(tableHast, toHtmlOptions));
 
       // 6. Append as an HTML node
       actions.appendToParent(mdastParent, {

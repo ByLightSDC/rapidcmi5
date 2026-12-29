@@ -1,5 +1,4 @@
 import { parseMediaSize } from '@rapid-cmi5/cmi5-build-common';
-import * as Mdast from 'mdast';
 import { MdastImportVisitor } from '@mdxeditor/editor';
 import { $createVideoNode } from './VideoNode';
 import { MdxJsxTextElement, MdxJsxFlowElement } from 'mdast-util-mdx';
@@ -10,47 +9,6 @@ import {
   otherAttributes,
   readMediaContent,
 } from '../mediaContent';
-
-export const MdastHtmlVideoVisitor: MdastImportVisitor<Mdast.Html> = {
-  testNode: (node) => {
-    return node.type === 'html' && node.value.trim().startsWith('<video');
-  },
-  visitNode({ mdastNode, lexicalParent }) {
-    const wrapper = document.createElement('div');
-    wrapper.innerHTML = mdastNode.value;
-    const video = wrapper.querySelector('video');
-
-    if (!video) {
-      throw new Error('Invalid HTML video');
-    }
-
-    const src = video.src;
-    const title = video.title;
-    const width = video.width;
-    const height = video.height;
-    const videoId = video.getAttribute('data-video-id') || undefined;
-    const autoplay = video.hasAttribute('autoplay');
-    const captionSrc = video.getAttribute('data-caption-src') || undefined;
-
-    const videoNode = $createVideoNode({
-      src: src || '',
-      title,
-      width,
-      height,
-      videoId,
-      autoplay,
-      captionSrc,
-    });
-
-    if (lexicalParent.getType() === 'root') {
-      const paragraph = $createParagraphNode();
-      paragraph.append(videoNode);
-      (lexicalParent as RootNode).append(paragraph);
-    } else {
-      (lexicalParent as RootNode).append(videoNode);
-    }
-  },
-};
 
 export const MdastJsxVideoVisitor: MdastImportVisitor<
   MdxJsxTextElement | MdxJsxFlowElement

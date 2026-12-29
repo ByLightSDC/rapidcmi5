@@ -5,7 +5,11 @@ import { gfmFootnoteToMarkdown } from 'mdast-util-gfm-footnote';
 import { gfmStrikethroughToMarkdown } from 'mdast-util-gfm-strikethrough';
 import { highlightMarkToMarkdown } from 'mdast-util-highlight-mark';
 import { mathToMarkdown } from 'mdast-util-math';
-import type { MdxJsxFlowElement, MdxJsxTextElement } from 'mdast-util-mdx';
+import type {
+  MdxJsxAttribute,
+  MdxJsxFlowElement,
+  MdxJsxTextElement,
+} from 'mdast-util-mdx';
 import { mdxJsxToMarkdown } from 'mdast-util-mdx-jsx';
 import {
   defaultHandlers,
@@ -18,10 +22,13 @@ declare module 'mdast' {
   interface Data {
     /** Whether a link was read from a table cell. */
     isInCell?: boolean;
+    /** Whether the attributes in a media are escaped for the writer of a slide. */
+    isEscaped?: boolean;
   }
 }
 
 type JsxElement = MdxJsxFlowElement | MdxJsxTextElement;
+type JsxAttribute = JsxElement['attributes'][number];
 
 /** Tells whether a link was read from a table cell. */
 export const isLinkInCell = (link: JsxElement) => !!link.data?.isInCell;
@@ -40,8 +47,80 @@ const cellElements = new Set(
   ).split(' '),
 );
 
-export const isCellElement = (node: JsxElement) =>
-  !!node.name && cellElements.has(node.name);
+const isMedia = (node: JsxElement) => /^(video|audio)$/.test(node.name ?? '');
+const isMediaFile = (node: JsxElement) =>
+  /^(source|track)$/.test(node.name ?? '');
+const isMediaPart = (node: JsxElement) => isMedia(node) || isMediaFile(node);
+
+/** Accepts the address of a page or a file, as a browser reads it, and no script. */
+const isFileAddress = (address: string) => {
+  try {
+    const { href } = new URL(address, 'https://example.com');
+    return /^(https?:|data:(audio|image|video)\/|data:text\/vtt\b)/i.test(href);
+  } catch {
+    return false;
+  }
+};
+
+/** A media keeps its plain attributes, but no scripts and no expressions. */
+const isMediaAttribute = (
+  attribute: JsxAttribute,
+): attribute is MdxJsxAttribute => {
+  if (attribute.type !== 'mdxJsxAttribute' || /^on/i.test(attribute.name)) {
+    return false;
+  }
+  const { name, value } = attribute;
+  if (typeof value !== 'string') return value === null || value === undefined;
+  return !/^(src|poster|data-caption-src)$/i.test(name) || isFileAddress(value);
+};
+
+/**
+ * The attributes that an element keeps in a cell. The readers of a media know
+ * its names in small letters, and a browser uses the first of two with one name.
+ */
+export const cellAttributes = (node: JsxElement): JsxAttribute[] => {
+  if (!isMediaPart(node)) return node.attributes;
+  const kept = new Map<string, JsxAttribute>();
+  for (const attribute of node.attributes) {
+    if (!isMediaAttribute(attribute)) continue;
+    const name = attribute.name.toLowerCase();
+    if (!kept.has(name)) kept.set(name, { ...attribute, name });
+  }
+  return [...kept.values()];
+};
+
+const hasFile = (node: JsxElement) =>
+  cellAttributes(node).some(
+    (attribute) =>
+      attribute.type === 'mdxJsxAttribute' &&
+      attribute.name === 'src' &&
+      attribute.value,
+  );
+
+/** The content of a media, in which a line of its own can be a paragraph. */
+const mediaContent = (node: JsxElement): Mdast.Nodes[] =>
+  (node.children as Mdast.Nodes[]).flatMap((child) =>
+    child.type === 'paragraph' ? child.children : [child],
+  );
+
+/** The editor and the player show no media without a file, only its words. */
+const isPlayable = (node: JsxElement) =>
+  isMedia(node) &&
+  (hasFile(node) ||
+    mediaContent(node).some(
+      (child) =>
+        isJsxElement(child) && child.name === 'source' && hasFile(child),
+    ));
+
+/** Whether a cell can hold the element, which for a file depends on its parent. */
+export const isCellElement = (node: JsxElement, parent?: Mdast.Nodes) =>
+  (!!node.name && cellElements.has(node.name)) ||
+  isPlayable(node) ||
+  (isMediaFile(node) &&
+    hasFile(node) &&
+    !!parent &&
+    isJsxElement(parent) &&
+    isPlayable(parent));
 
 export const discardCellContents = (node: JsxElement) =>
   /^(script|style)$/i.test(node.name ?? '');
@@ -69,18 +148,25 @@ const isEffect = (node: TextDirective) =>
   node.name === 'fx' || node.name === 'anim';
 
 /** Keep inline elements and unwrap other elements without exposing their attributes. */
-const elementToHast: Handler = (state, node: JsxElement) => {
+const elementToHast: Handler = (state, node: JsxElement, parent) => {
   if (discardCellContents(node)) return [];
-  if (!node.name || !isCellElement(node)) return state.all(node);
+  if (!node.name || !isCellElement(node, parent)) return state.all(node);
+  // The writer leaves out a switch, such as loop, whose value is empty.
+  const isSwitch = (value: unknown) => value === '' && isMediaPart(node);
   return {
     type: 'element',
     tagName: node.name,
     properties: Object.fromEntries(
-      node.attributes.flatMap((attribute) =>
+      cellAttributes(node).flatMap((attribute) =>
         // An attribute without a value is null, and an expression is an object.
         attribute.type === 'mdxJsxAttribute' &&
         (attribute.value === null || typeof attribute.value !== 'object')
-          ? [[attribute.name, attribute.value ?? true]]
+          ? [
+              [
+                attribute.name,
+                isSwitch(attribute.value) ? true : (attribute.value ?? true),
+              ],
+            ]
           : [],
       ),
     ),
@@ -206,13 +292,99 @@ const isEmptyFormat = (node: Mdast.PhrasingContent) =>
   (node.type === 'strong' || node.type === 'emphasis') &&
   node.children.every((child) => child.type === 'text' && !child.value);
 
+/** Takes back what was escaped for the writer of a slide. A table has its own. */
+const unescapeAttributes = <T extends Mdast.Nodes>(node: T): T => ({
+  ...node,
+  ...(isJsxElement(node) && {
+    attributes: node.attributes.map((attribute) =>
+      typeof attribute.value === 'string'
+        ? {
+            ...attribute,
+            value: attribute.value.replace(/&amp;(?=#?\w+;)/g, '&'),
+          }
+        : attribute,
+    ),
+  }),
+  ...('children' in node && {
+    children: (node.children as Mdast.Nodes[]).map(unescapeAttributes),
+  }),
+});
+
+/**
+ * Returns a media as an element, which the rules of a cell apply to. The editor
+ * writes one without content as HTML and one with content as an escaped element.
+ */
+function mediaToElement(node: Mdast.PhrasingContent): Mdast.PhrasingContent {
+  if (isJsxElement(node) && node.data?.isEscaped) {
+    const { data, ...element } = unescapeAttributes(node);
+    return element as Mdast.PhrasingContent;
+  }
+  if (node.type !== 'html' || !/^<(video|audio)\b/i.test(node.value)) {
+    return node;
+  }
+  const { body } = new DOMParser().parseFromString(node.value, 'text/html');
+  const [media] = Array.from(body.children);
+  return {
+    type: 'mdxJsxTextElement',
+    name: media.localName,
+    attributes: Array.from(media.attributes).map(({ name, value }) => ({
+      type: 'mdxJsxAttribute',
+      name,
+      value,
+    })),
+    children: [],
+  };
+}
+
+/** Finds the media that a cell shows, but not a media inside another one. */
+const findMedia = (nodes: Mdast.PhrasingContent[]): JsxElement[] =>
+  nodes.flatMap((node) => {
+    if (isJsxElement(node) && isPlayable(node)) return [node];
+    return 'children' in node
+      ? findMedia(node.children as Mdast.PhrasingContent[])
+      : [];
+  });
+
+/**
+ * The media of a cell as the table holds them, by what the editor writes for each.
+ * Media for which it writes the same stand in the order of the cell.
+ */
+export type StoredMedia = Map<string, Mdast.PhrasingContent[]>;
+
+/**
+ * Remembers how the table holds each media. The editor writes some attributes in
+ * another way and leaves out others, also when the author changes nothing.
+ * @param contents The children of the cell in the table
+ * @param blocks The blocks exported from the cell editor before any change
+ */
+export function readStoredMedia(
+  contents: Mdast.PhrasingContent[],
+  blocks: Mdast.RootContent[],
+): StoredMedia {
+  const stored = findMedia(contents);
+  const written = findMedia(cellContentsFromBlocks(blocks));
+  // Without a media for each one, it is not known which of them belong together.
+  if (stored.length !== written.length) return new Map();
+  const storedMedia: StoredMedia = new Map();
+  written.forEach((media, index) => {
+    const key = JSON.stringify(media);
+    const same = storedMedia.get(key) ?? [];
+    storedMedia.set(key, [...same, stored[index] as Mdast.PhrasingContent]);
+  });
+  return storedMedia;
+}
+
 /**
  * Returns the cell children for the blocks exported from a cell editor.
  * A cell holds inline content only, so the blocks become lines.
+ * @param blocks The blocks exported from the cell editor
+ * @param storedMedia The media that stay as they are unless the author changes them
  */
 export function cellContentsFromBlocks(
   blocks: Mdast.RootContent[],
+  storedMedia?: StoredMedia,
 ): Mdast.PhrasingContent[] {
+  const used = new Map<string, number>();
   return replaceNodes(joinLines(blocks.flatMap(getLines)), (node) => {
     // The editor exports its own line breaks as newlines inside the text.
     if (node.type === 'text' && node.value.includes('\n')) {
@@ -222,7 +394,17 @@ export function cellContentsFromBlocks(
           .map((value) => (value ? [{ type: 'text', value }] : [])),
       );
     }
-    return isEmptyFormat(node) ? [] : [node];
+    // The words in a media are not edited here, so they still hold break nodes.
+    if (node.type === 'break') return [createCellLineBreak()];
+    if (isEmptyFormat(node)) return [];
+    const content = mediaToElement(node);
+    const key = JSON.stringify(content);
+    const same = storedMedia?.get(key);
+    if (!same) return [content];
+    // A copy that the author adds is like the last one that the table holds.
+    const index = Math.min(used.get(key) ?? 0, same.length - 1);
+    used.set(key, index + 1);
+    return [same[index]];
   });
 }
 
@@ -281,6 +463,21 @@ export function cellContentsForEditor(
     if (isCellLineBreak(node)) {
       return [{ type: 'break' }];
     }
-    return isJsxElement(node) ? elementToMarkdown(node) : [node];
+    if (!isJsxElement(node)) return [node];
+    // A Markdown table is not cleaned when it is read. Without a file that a cell
+    // can hold, the editor would show no media and lose its words.
+    if (isMedia(node) && !isPlayable(node)) {
+      return (node.children as Mdast.PhrasingContent[]).filter(
+        (child) => !isJsxElement(child) || !isMediaFile(child),
+      );
+    }
+    return isMediaPart(node)
+      ? [
+          {
+            ...node,
+            attributes: cellAttributes(node),
+          } as Mdast.PhrasingContent,
+        ]
+      : elementToMarkdown(node);
   });
 }

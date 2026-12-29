@@ -35,6 +35,6 @@ export const createRawHtmlVisitor = (
     });
     actions.visitChildren(content, lexicalParent);
   },
-  // The visitors for one element, such as a video, read its raw HTML themselves.
+  // A visitor for one element can read its raw HTML itself.
   priority: -100,
 });
