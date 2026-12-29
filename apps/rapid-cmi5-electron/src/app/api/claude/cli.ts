@@ -3,7 +3,7 @@ import { app, type WebContents } from 'electron';
 import * as pty from 'node-pty';
 import os from 'os';
 import path from 'path';
-import { spawnSync } from 'child_process';
+import { execFile, spawnSync } from 'child_process';
 import fs from 'fs';
 import { directCommandLine, PASSWORD_VARIABLE } from '../mcp/toolAccess';
 
@@ -26,9 +26,10 @@ export interface StartOptions {
 /** The options of a program that is found by its name. */
 export type NamedStartOptions = Omit<StartOptions, 'command'>;
 
-/** How an assistant is started that the app gives its tools. */
+/** How an assistant is started. */
 export interface AssistantStart {
-  env: Record<string, string>;
+  /** Given when it gets the tools of the app. */
+  env?: Record<string, string>;
   /** What the author reads when the program ends at once with an error. */
   startFailure: string;
 }
@@ -36,8 +37,37 @@ export interface AssistantStart {
 /** A program that fails within this time did not start. */
 const START_MS = 10_000;
 
-/** What a shell answers for a program that is not installed. */
-const NOT_INSTALLED = 127;
+/** What a shell answers for a program that it cannot find. */
+const NOT_FOUND = 127;
+
+/** How long the shell may take to look for a program. */
+const LOOK_MS = 10_000;
+
+/** How often the starts of a window were cancelled. */
+const startsCancelled = new WeakMap<WebContents, number>();
+
+/** Cancels each start of a window that is still being prepared. */
+export function cancelStarts(wc: WebContents): void {
+  startsCancelled.set(wc, (startsCancelled.get(wc) ?? 0) + 1);
+}
+
+/** Stops the sessions of a window when its page is closed, reloaded or crashes. */
+export function endSessionsWithPage(wc: WebContents): void {
+  const leave = () => {
+    cancelStarts(wc);
+    stopAllSessionsForWebContents(wc);
+  };
+  // A move to another view of the app is not one of these events.
+  wc.on('did-navigate', leave);
+  wc.on('render-process-gone', leave);
+  wc.on('destroyed', leave);
+}
+
+/** Begins a start of a window, and tells later whether it was cancelled. */
+export function watchStart(wc: WebContents): () => boolean {
+  const before = startsCancelled.get(wc);
+  return () => wc.isDestroyed() || startsCancelled.get(wc) !== before;
+}
 
 function uniquePathEntries(entries: Array<string | undefined>): string {
   const seen = new Set<string>();
@@ -126,6 +156,25 @@ function quoteForPosixShell(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
+/**
+ * Asks the login shell for a program. The program can be there and still end
+ * with the same code, for example when the one that runs it is missing.
+ */
+function isInstalled(
+  binaryName: string,
+  env: NodeJS.ProcessEnv,
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    execFile(
+      defaultShell(),
+      ['-lc', `command -v ${quoteForPosixShell(binaryName)}`],
+      { env, timeout: LOOK_MS },
+      // A shell that gave no answer in time has not said that it is missing.
+      (error) => resolve(!error || error.killed === true),
+    );
+  });
+}
+
 function shellLaunchOptions(
   binaryName: string,
   opts: NamedStartOptions,
@@ -175,8 +224,14 @@ export function startCommandSession(
       assistant,
     );
   }
-  const shellOpts = shellLaunchOptions(binaryName, opts, !!assistant);
-  return startPtySession(webContents, channelPrefix, shellOpts, assistant);
+  const shellOpts = shellLaunchOptions(binaryName, opts, !!assistant?.env);
+  return startPtySession(
+    webContents,
+    channelPrefix,
+    shellOpts,
+    assistant,
+    binaryName,
+  );
 }
 
 export function startPtySession(
@@ -184,6 +239,8 @@ export function startPtySession(
   channelPrefix: string,
   opts: StartOptions = {},
   assistant?: AssistantStart,
+  /** The program that a shell looks for and runs. */
+  binaryName?: string,
 ): { sessionId: string } {
   const id = randomUUID();
   const command = opts.command;
@@ -226,12 +283,17 @@ export function startPtySession(
   proc.onData((data) => {
     send('data', { sessionId: id, data, stream: 'stdout' });
   });
-  proc.onExit(({ exitCode, signal }) => {
-    sessions.delete(id);
+  proc.onExit(async ({ exitCode, signal }) => {
+    // Nobody waits for the end of a session that was stopped.
+    if (!sessions.delete(id)) return;
 
+    const isMissing =
+      !!binaryName &&
+      exitCode === NOT_FOUND &&
+      !(await isInstalled(binaryName, env));
     const isFailedStart =
       exitCode !== 0 &&
-      exitCode !== NOT_INSTALLED &&
+      !isMissing &&
       !signal &&
       Date.now() - startedAt < START_MS;
     if (assistant && isFailedStart)
@@ -240,6 +302,7 @@ export function startPtySession(
       sessionId: id,
       code: exitCode,
       signal: signal == null ? null : String(signal),
+      isMissing,
     });
   });
 

@@ -1,17 +1,57 @@
 import { workspaceRoot } from '@nx/devkit';
 import { expect, Page, test } from './support/test';
-import { build } from 'esbuild';
+import { build, type Plugin } from 'esbuild';
 import { resolve } from 'node:path';
 
 // The panels open only in the desktop app, so the real components are loaded
 // here inside the shell's theme, on a page that does not load the editor.
 const outsideEditor = '/assets/plugins.json';
 
+/**
+ * The panel uses a few parts of the two shared libraries, whose whole index
+ * needs more than a small bundle can load.
+ */
+const sharedParts: Record<string, string[]> = {
+  '@rapid-cmi5/ui': [
+    'packages/ui/src/lib/cmi5/mdx/plugins/diff-source/changedLines.ts',
+    'packages/ui/src/lib/modals/ModalDialog.tsx',
+  ],
+  '@rapid-cmi5/react-editor': [
+    'packages/rapid-cmi5/src/lib/app/BrandArtwork.tsx',
+  ],
+};
+const loadSharedParts: Plugin = {
+  name: 'shared-parts',
+  setup({ onLoad, onResolve }) {
+    onResolve({ filter: /^@rapid-cmi5\/(ui|react-editor)$/ }, ({ path }) => ({
+      path,
+      namespace: 'shared-parts',
+    }));
+    onLoad({ filter: /.*/, namespace: 'shared-parts' }, ({ path }) => ({
+      contents: sharedParts[path]
+        .map((file) => `export * from '${resolve(workspaceRoot, file)}';`)
+        .join('\n'),
+      resolveDir: workspaceRoot,
+    }));
+  },
+};
+
 async function openPanel(
   page: Page,
   panel: string,
   mode: string,
-  { props = '', started = {} }: { props?: string; started?: object } = {},
+  {
+    props = '',
+    started = {},
+    beforeStarted = '',
+    inShell = false,
+  }: {
+    props?: string;
+    started?: object;
+    /** Code that runs before a start answers. */
+    beforeStarted?: string;
+    inShell?: boolean;
+  } = {},
 ) {
   await page.goto(outsideEditor);
   const bundle = await build({
@@ -19,19 +59,31 @@ async function openPanel(
       contents: `
         import { createRoot } from 'react-dom/client';
         import { ProductThemeProvider } from '../../../../packages/ui/src/lib/styles/theme/ProductThemeProvider';
+        import { useState } from 'react';
+        import { Panel as Part, PanelGroup } from 'react-resizable-panels';
+        import { KeptPanel } from '../../src/app/components/terminal/KeptPanel';
         import Panel from '../../src/app/components/terminal/${panel}';
+        window.stoppedPrograms = [];
+        window.sizes = [];
+        window.listeners = { data: new Set(), exit: new Set() };
+        const listenTo = (list) => (listener) => {
+          list.add(listener);
+          return () => list.delete(listener);
+        };
         const listen = () => () => undefined;
         window.startedPrograms = [];
         const sessionOf = (program) => ({
           start: async () => {
             window.startedPrograms.push(program);
-            return { sessionId: program, ...${JSON.stringify(started)} };
+            const sessionId = program + window.startedPrograms.length;
+            ${beforeStarted}
+            return { sessionId, ...${JSON.stringify(started)} };
           },
           input: async () => undefined,
-          resize: async () => undefined,
-          stop: async () => undefined,
-          onData: listen,
-          onExit: listen,
+          resize: async (_id, cols) => window.sizes.push(cols),
+          stop: async (id) => window.stoppedPrograms.push(id),
+          onData: listenTo(window.listeners.data),
+          onExit: listenTo(window.listeners.exit),
           onError: listen,
         });
         Object.assign(window, {
@@ -40,9 +92,30 @@ async function openPanel(
           codexApi: sessionOf('codex'),
         });
         document.body.innerHTML = '<div id="panel" style="height: 300px"></div>';
+        // The panel beside the editor, as the app shows it.
+        function Shell() {
+          const [open, setOpen] = useState(false);
+          return (
+            <>
+              <button onClick={() => setOpen(!open)}>Toggle</button>
+              <PanelGroup direction="horizontal">
+                <Part>Editor</Part>
+                <KeptPanel open={open} direction="horizontal"
+                  defaultSize={40} minSize={18} maxSize={55}>
+                  <Panel open={open} onClose={() => setOpen(false)}
+                    onOpenChange={setOpen} showFloatingButton={false}
+                    onThinkingChange={(now) => (window.isWorking = now)}
+                    ${props} />
+                </KeptPanel>
+              </PanelGroup>
+            </>
+          );
+        }
         createRoot(document.getElementById('panel')).render(
           <ProductThemeProvider preference="${mode}">
-            <Panel open showFloatingButton={false} ${props} />
+            {${inShell} ? <Shell /> : (
+              <Panel open showFloatingButton={false} ${props} />
+            )}
           </ProductThemeProvider>,
         );
       `,
@@ -50,14 +123,7 @@ async function openPanel(
       resolveDir: __dirname,
     },
     bundle: true,
-    // The panel uses one function of the shared library, whose whole index needs
-    // more than this small bundle can load.
-    alias: {
-      '@rapid-cmi5/ui': resolve(
-        workspaceRoot,
-        'packages/ui/src/lib/cmi5/mdx/plugins/diff-source/changedLines.ts',
-      ),
-    },
+    plugins: [loadSharedParts],
     define: { 'process.env.NODE_ENV': '"production"' },
     jsx: 'automatic',
     outdir: 'panel',
@@ -72,10 +138,28 @@ async function openPanel(
   }
 }
 
-/** What openPanel recorded. The page is typed without the list, which only this spec adds to it. */
-const startedPrograms = (page: Page) =>
+/** What openPanel recorded, and its way to act as the program. */
+interface Recorded {
+  startedPrograms: string[];
+  stoppedPrograms: string[];
+  sizes: number[];
+  isWorking: boolean;
+  listeners: Record<'data' | 'exit', Set<(payload: object) => void>>;
+}
+/** Reads one record. The page is typed without them, because only this spec adds them. */
+const recorded = <Name extends keyof Recorded>(page: Page, name: Name) =>
+  page.evaluate((key) => (window as unknown as Recorded)[key], name) as Promise<
+    Recorded[Name]
+  >;
+const startedPrograms = (page: Page) => recorded(page, 'startedPrograms');
+const stoppedPrograms = (page: Page) => recorded(page, 'stoppedPrograms');
+const tell = (page: Page, event: 'data' | 'exit', payload: object) =>
   page.evaluate(
-    () => (window as unknown as { startedPrograms: string[] }).startedPrograms,
+    ([name, sent]) => {
+      const { listeners } = window as unknown as Recorded;
+      for (const listener of listeners[name]) listener(sent);
+    },
+    [event, payload] as const,
   );
 
 for (const used of [null, 'claude', 'codex']) {
@@ -90,7 +174,8 @@ for (const used of [null, 'claude', 'codex']) {
     await openPanel(page, 'CodingAgentsPanel', 'light');
 
     await expect.poll(() => startedPrograms(page)).toEqual(['codex']);
-    await expect(page.getByRole('button')).toHaveText(['Codex', '']);
+    await expect(page.getByRole('heading')).toHaveText(['AI Tools', 'Codex']);
+    await expect(page.getByRole('button')).toHaveText(['End', '']);
     await expect(page.locator('.xterm')).toBeVisible();
     await expect(page.getByRole('alert')).toHaveCount(0);
   });
@@ -118,7 +203,8 @@ test('AI Tools says why a session runs without the tools of the app', async ({
   });
 
   const alert = page.getByRole('alert');
-  await expect(alert).toHaveText(problem);
+  await expect(alert).toContainText('The assistant cannot see your slides.');
+  await expect(alert).toContainText(problem);
   // The terminal keeps the rest of the panel, below the sentence.
   const [above, terminal] = await Promise.all(
     [alert, page.locator('.xterm')].map((part) => part.boundingBox()),
@@ -127,6 +213,194 @@ test('AI Tools says why a session runs without the tools of the app', async ({
     (above?.y ?? 0) + (above?.height ?? 0),
   );
   expect(terminal?.height).toBeGreaterThan(100);
+});
+
+const toggle = (page: Page) =>
+  page.getByRole('button', { name: 'Toggle' }).click();
+const panelWidth = (page: Page) =>
+  page
+    .locator('[data-panel]')
+    .last()
+    .evaluate((panel) => Math.round(panel.getBoundingClientRect().width));
+
+for (const [panel, program] of [
+  ['CodingAgentsPanel', 'codex'],
+  ['TerminalPanel', 'terminal'],
+]) {
+  test(`${panel} keeps its session, output and width while it is hidden`, async ({
+    page,
+  }) => {
+    await openPanel(page, panel, 'light', { inShell: true });
+    expect(await startedPrograms(page)).toEqual([]);
+
+    await toggle(page);
+    await expect(page.locator('.xterm')).toBeVisible();
+    const terminal = page.locator('.xterm textarea');
+    await expect(terminal).toBeFocused();
+    const handle = page.locator('[data-panel-resize-handle-id]');
+    const first = await panelWidth(page);
+    await handle.focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect.poll(() => panelWidth(page)).toBeGreaterThan(first);
+    const chosen = await panelWidth(page);
+
+    await terminal.focus();
+    await page.getByRole('button', { name: 'Hide' }).click();
+    await expect(page.locator('.xterm')).toBeHidden();
+    await expect(page.getByRole('button')).toHaveText(['Toggle']);
+    await expect(page.getByRole('button', { name: 'Toggle' })).toBeFocused();
+    expect(await panelWidth(page)).toBe(0);
+
+    await tell(page, 'data', { sessionId: `${program}1`, data: 'while away' });
+    // The window can change its size while the panel is hidden.
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await toggle(page);
+
+    await expect(page.locator('.xterm-rows')).toContainText('while away');
+    expect(await panelWidth(page)).toBe(chosen);
+    await expect(terminal).toBeFocused();
+    expect(Math.min(...(await recorded(page, 'sizes')))).toBeGreaterThan(20);
+    expect(await startedPrograms(page)).toEqual([program]);
+    expect(await stoppedPrograms(page)).toEqual([]);
+  });
+
+  test(`${panel} starts again after its program ended`, async ({ page }) => {
+    await openPanel(page, panel, 'light', { inShell: true });
+    await toggle(page);
+    await expect.poll(() => startedPrograms(page)).toHaveLength(1);
+    await tell(page, 'exit', { sessionId: `${program}1`, code: 0 });
+    await page.getByRole('button', { name: 'Start again' }).click();
+    await expect.poll(() => startedPrograms(page)).toHaveLength(2);
+
+    await page.getByRole('button', { name: 'Hide' }).click();
+    await tell(page, 'exit', { sessionId: `${program}2`, code: 0 });
+    expect(await startedPrograms(page)).toHaveLength(2);
+    await toggle(page);
+    await expect.poll(() => startedPrograms(page)).toHaveLength(3);
+    await expect(
+      page.getByRole('button', { name: 'Start again' }),
+    ).toBeHidden();
+  });
+}
+
+test('End asks first, and then stops the session and hides the panel', async ({
+  page,
+}) => {
+  await openPanel(page, 'CodingAgentsPanel', 'light', { inShell: true });
+  await toggle(page);
+  await expect(page.locator('.xterm textarea')).toBeFocused();
+  const end = page.getByRole('button', { name: 'End', exact: true });
+  const question = page.getByRole('dialog', {
+    name: 'End the Codex session?',
+  });
+  for (const leave of [
+    () => page.keyboard.press('Escape'),
+    () => page.getByRole('button', { name: 'Cancel' }).click(),
+  ]) {
+    await end.click();
+    await expect(question).toContainText('Your slides stay as they are.');
+    await leave();
+    await expect(question).toBeHidden();
+    await expect(end).toBeFocused();
+  }
+  expect(await stoppedPrograms(page)).toEqual([]);
+
+  await end.click();
+  await page.getByRole('button', { name: 'End session' }).click();
+  await expect.poll(() => stoppedPrograms(page)).toEqual(['codex1']);
+  await expect(page.locator('.xterm')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Toggle' })).toBeFocused();
+  expect(await startedPrograms(page)).toEqual(['codex']);
+
+  await toggle(page);
+  await expect.poll(() => startedPrograms(page)).toEqual(['codex', 'codex']);
+
+  // The question goes away when there is nothing left to end.
+  await end.click();
+  await expect(question).toBeVisible();
+  await tell(page, 'exit', { sessionId: 'codex2', code: 0 });
+  await expect(question).toBeHidden();
+  await expect(page.locator('.xterm')).toBeVisible();
+});
+
+test('AI Tools says that Codex is missing, and tries again', async ({
+  page,
+}) => {
+  await openPanel(page, 'CodingAgentsPanel', 'light', { inShell: true });
+  await toggle(page);
+  await expect.poll(() => startedPrograms(page)).toHaveLength(1);
+  await expect(page.getByRole('status').first()).toHaveText(
+    'Codex is running.',
+  );
+  await tell(page, 'exit', { sessionId: 'codex1', code: 127, isMissing: true });
+  await expect(page.getByText('npm install -g @openai/codex')).toBeVisible();
+  await expect(page.getByRole('status').first()).toHaveText(
+    'Codex is not installed on this computer.',
+  );
+
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect.poll(() => startedPrograms(page)).toHaveLength(2);
+  await expect(page.getByText('npm install')).toBeHidden();
+});
+
+test('AI Tools says that Codex is missing when its start is refused', async ({
+  page,
+}) => {
+  await openPanel(page, 'CodingAgentsPanel', 'light', {
+    beforeStarted: "throw new Error('codex could not be found');",
+  });
+  await expect(page.getByText('npm install -g @openai/codex')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+});
+
+test('End cancels a start that has not answered yet', async ({ page }) => {
+  await openPanel(page, 'CodingAgentsPanel', 'light', {
+    beforeStarted: 'await new Promise(() => undefined);',
+    inShell: true,
+  });
+  await toggle(page);
+  await expect.poll(() => startedPrograms(page)).toEqual(['codex']);
+
+  await page.getByRole('button', { name: 'End', exact: true }).click();
+  await page.getByRole('button', { name: 'End session' }).click();
+
+  // An empty ID stands for the start that has none yet.
+  await expect.poll(() => stoppedPrograms(page)).toEqual(['']);
+});
+
+test('a session without the tools is replaced only after the question', async ({
+  page,
+}) => {
+  await openPanel(page, 'CodingAgentsPanel', 'light', {
+    started: { tools: 'unavailable', problem: 'No tools.' },
+  });
+  await page.getByRole('button', { name: 'Try again' }).click();
+  expect(await stoppedPrograms(page)).toEqual([]);
+  await page.getByRole('button', { name: 'End session' }).click();
+  await expect.poll(() => stoppedPrograms(page)).toEqual(['codex1']);
+  await expect.poll(() => startedPrograms(page)).toEqual(['codex', 'codex']);
+
+  // A session that has ended needs no question.
+  const tryAgain = page.getByRole('button', { name: 'Try again' });
+  await expect(tryAgain).toBeVisible();
+  await tell(page, 'exit', { sessionId: 'codex2', code: 0 });
+  await tryAgain.click();
+  await expect.poll(() => startedPrograms(page)).toHaveLength(3);
+  await expect(page.getByRole('dialog')).toBeHidden();
+});
+
+test('Codex counts as working for a moment after its output, also hidden', async ({
+  page,
+}) => {
+  await openPanel(page, 'CodingAgentsPanel', 'light', { inShell: true });
+  await toggle(page);
+  await expect.poll(() => startedPrograms(page)).toHaveLength(1);
+  await page.getByRole('button', { name: 'Hide' }).click();
+  expect(await recorded(page, 'isWorking')).toBe(false);
+  await tell(page, 'data', { sessionId: 'codex1', data: '.' });
+  await expect.poll(() => recorded(page, 'isWorking')).toBe(true);
+  await expect.poll(() => recorded(page, 'isWorking')).toBe(false);
 });
 
 for (const mode of ['light', 'dark']) {

@@ -54,7 +54,7 @@ export function createProjectsFolder(
     } catch (error) {
       console.error('Could not make the folder of the projects:', error);
       throw new Error(
-        `Codex did not start, because the projects folder "${folder}" is not available. Check it, then close this panel and open it again.`,
+        `Codex did not start, because the projects folder "${folder}" is not available. Check it, then press Try again.`,
       );
     }
     written ??= writeNotes(folder, notes).catch((error) => {

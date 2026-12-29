@@ -47,6 +47,8 @@ export interface HostAi {
   enabled: boolean;
   open: boolean;
   thinking: boolean;
+  /** A suggested edit waits for the author. */
+  hasSuggestedEdit?: boolean;
   toggle: () => void;
   hide: () => void;
 }

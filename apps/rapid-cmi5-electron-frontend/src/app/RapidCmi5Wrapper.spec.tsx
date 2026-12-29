@@ -1,7 +1,11 @@
 import { combineReducers, configureStore } from '@reduxjs/toolkit';
 import { act, render } from '@testing-library/react';
 import { Provider } from 'react-redux';
-import type { HostOptions, RapidCmi5Opts } from '@rapid-cmi5/react-editor';
+import type {
+  HostOptions,
+  RapidCmi5Opts,
+  SuggestedEdit,
+} from '@rapid-cmi5/react-editor';
 import {
   commonAppReducer,
   commonAppTransReducer,
@@ -100,6 +104,22 @@ it('opens and hides the panels of the desktop app', () => {
   act(() => mockPassed.ai?.hide());
   expect(mockPassed.ai?.open).toBe(false);
 });
+
+it.each([
+  ['waiting', true],
+  ['elsewhere', true],
+  ['stale', false],
+  ['applied', false],
+] as const)(
+  'tells the editor whether a suggested edit that is %s needs the author',
+  (state, waits) => {
+    setUp({ desktop: true });
+    expect(mockPassed.ai?.hasSuggestedEdit).toBe(false);
+    act(() => mockPassed.onSuggestedEditChange?.({ state } as SuggestedEdit));
+    expect(mockPassed.ai?.hasSuggestedEdit).toBe(waits);
+    expect(mockPassed.ai?.open).toBe(false);
+  },
+);
 
 it('passes on which parts of the page the address switched off', () => {
   const store = setUp();

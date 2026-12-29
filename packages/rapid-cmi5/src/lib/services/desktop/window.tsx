@@ -102,6 +102,8 @@ export interface PtyExitPayload {
   sessionId: string;
   code: number | null;
   signal: string | null;
+  /** The program was looked for and is not on this computer. */
+  isMissing?: boolean;
 }
 
 export interface PtyErrorPayload {

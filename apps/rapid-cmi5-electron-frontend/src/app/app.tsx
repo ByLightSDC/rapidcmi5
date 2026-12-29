@@ -11,7 +11,7 @@ import {
 import CssBaseline from '@mui/material/CssBaseline';
 import Paper from '@mui/material/Paper';
 import Box from '@mui/material/Box';
-import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
+import { Panel, PanelGroup } from 'react-resizable-panels';
 
 import { LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
@@ -22,7 +22,9 @@ import UserConfig from './contexts/UserConfigContext';
 import Auth from './contexts/AuthContext';
 import { RapidCmi5Wrapper } from './RapidCmi5Wrapper';
 import CodingAgentsPanel from './components/terminal/CodingAgentsPanel';
+import { KeptPanel } from './components/terminal/KeptPanel';
 import TerminalPanel from './components/terminal/TerminalPanel';
+import { useWaitingEditNotice } from './components/terminal/useWaitingEditNotice';
 import { AppUiProvider, useAppUi } from './contexts/AppUiContext';
 
 const mainId = 'app-routes';
@@ -70,10 +72,12 @@ function AppWorkspace() {
     aiOpen,
     terminalOpen,
     suggestedEdit,
+    waitingEdit,
     closeAiPanel,
     setTerminalOpen,
     setAiThinking,
   } = useAppUi();
+  useWaitingEditNotice(aiOpen ? undefined : waitingEdit?.id);
 
   return (
     <Box
@@ -139,56 +143,38 @@ function AppWorkspace() {
                   <RapidCmi5Wrapper />
                 </Box>
               </Panel>
-              {isElectron && aiOpen && (
-                <>
-                  <PanelResizeHandle
-                    style={{
-                      width: 1,
-                      backgroundColor: 'grey',
-                      opacity: 0.4,
-                      cursor: 'col-resize',
-                    }}
+              {isElectron && (
+                <KeptPanel
+                  open={aiOpen}
+                  direction="horizontal"
+                  defaultSize={30}
+                  minSize={18}
+                  maxSize={55}
+                >
+                  <CodingAgentsPanel
+                    open={aiOpen}
+                    onClose={closeAiPanel}
+                    onThinkingChange={setAiThinking}
+                    suggestedEdit={suggestedEdit}
                   />
-                  <Panel
-                    defaultSize={30}
-                    minSize={18}
-                    maxSize={55}
-                    style={{ overflow: 'hidden' }}
-                  >
-                    <CodingAgentsPanel
-                      open={aiOpen}
-                      onClose={closeAiPanel}
-                      onThinkingChange={setAiThinking}
-                      suggestedEdit={suggestedEdit}
-                    />
-                  </Panel>
-                </>
+                </KeptPanel>
               )}
             </PanelGroup>
           </Panel>
-          {isElectron && terminalOpen && (
-            <>
-              <PanelResizeHandle
-                style={{
-                  height: 1,
-                  backgroundColor: 'grey',
-                  opacity: 0.4,
-                  cursor: 'row-resize',
-                }}
+          {isElectron && (
+            <KeptPanel
+              open={terminalOpen}
+              direction="vertical"
+              defaultSize={28}
+              minSize={16}
+              maxSize={60}
+            >
+              <TerminalPanel
+                open={terminalOpen}
+                onOpenChange={setTerminalOpen}
+                showFloatingButton={false}
               />
-              <Panel
-                defaultSize={28}
-                minSize={16}
-                maxSize={60}
-                style={{ overflow: 'hidden' }}
-              >
-                <TerminalPanel
-                  open={terminalOpen}
-                  onOpenChange={setTerminalOpen}
-                  showFloatingButton={false}
-                />
-              </Panel>
-            </>
+            </KeptPanel>
           )}
         </PanelGroup>
       </main>

@@ -8,7 +8,7 @@ const WAIT_MS = 15_000;
 
 /** What the author reads when an assistant starts without the tools. */
 const PROBLEM =
-  'This session runs without the tools of RapidCMI5, because they could not be started. Close this panel and open it again to try once more.';
+  'This session runs without the tools of RapidCMI5, because they could not be started.';
 
 /** What an assistant is started with, or why it has no tools. */
 export type ToolAccess =

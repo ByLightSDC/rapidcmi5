@@ -6,8 +6,8 @@ import Typography from '@mui/material/Typography';
 import type { SuggestedEdit } from '@rapid-cmi5/react-editor';
 import { getChangedLines } from '@rapid-cmi5/ui';
 
-const claim =
-  'The assistant suggests edits here. Nothing in this slide changes until you press Apply.';
+const introduction =
+  'The assistant suggests edits here. Commands that you always allow in Codex can still change files.';
 
 // These characters are invisible or change the reading direction, so a text
 // could show something else than Apply puts in. Only an emoji may choose its
@@ -119,12 +119,6 @@ export function SuggestedEditCard({ edit }: { edit: SuggestedEdit | null }) {
     action();
   };
 
-  const promise = (
-    <Typography variant="caption" component="p" color="text.secondary">
-      {claim}
-    </Typography>
-  );
-
   return (
     <Paper
       square
@@ -155,7 +149,7 @@ export function SuggestedEditCard({ edit }: { edit: SuggestedEdit | null }) {
         component="div"
         sx={{ outline: 'none' }}
       >
-        {edit ? <Status edit={edit} /> : claim}
+        {edit ? <Status edit={edit} /> : introduction}
       </Typography>
       {edit && (
         <>
@@ -172,7 +166,13 @@ export function SuggestedEditCard({ edit }: { edit: SuggestedEdit | null }) {
                 my: 0.5,
               }}
             >
-              {promise}
+              <Typography
+                variant="caption"
+                component="p"
+                color="text.secondary"
+              >
+                This suggestion changes nothing until you press Apply.
+              </Typography>
               <Changes before={edit.before} after={edit.after} />
             </Box>
           )}
@@ -206,7 +206,6 @@ export function SuggestedEditCard({ edit }: { edit: SuggestedEdit | null }) {
                 : 'Close'}
             </Button>
           </Box>
-          {edit.state === 'applied' && promise}
         </>
       )}
     </Paper>

@@ -21,7 +21,7 @@ export type {
 } from './lib/app/hostOptions';
 export { backupText } from './lib/app/projectLocationText';
 export { hasUnsavedText } from './lib/services/storage/unsavedText';
-export { BrandWordmark } from './lib/app/BrandArtwork';
+export { BrandWordmark, SparkleIcon } from './lib/app/BrandArtwork';
 export {
   forgetTypedAccountFor,
   forgetTypedAccounts,
