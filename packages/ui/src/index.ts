@@ -66,6 +66,8 @@ export {
   flushPendingFields,
   getFieldDrafts,
   getOpenFieldNames,
+  hasUnsavedFieldDrafts,
+  leaveOutClosedFields,
   takeFieldDrafts,
   useFieldAttachment,
   useHasFieldDrafts,

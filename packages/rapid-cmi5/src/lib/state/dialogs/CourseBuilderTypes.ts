@@ -44,6 +44,8 @@ export type Message = {
     coursePath?: string;
     /** The slide to show once the course is open. */
     slide?: SlidePlace;
+    /** Names the fields of which the author agreed to lose the text. */
+    leftFields?: string;
     message?: string;
     meta?: { destination?: ViewModeEnum };
   };

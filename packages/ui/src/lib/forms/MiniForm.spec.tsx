@@ -34,6 +34,8 @@ import {
   flushPendingFields,
   getFieldDrafts,
   getOpenFieldNames,
+  hasUnsavedFieldDrafts,
+  leaveOutClosedFields,
   useFieldAttachment,
   useHasFieldDrafts,
 } from './autoSave';
@@ -779,6 +781,35 @@ describe('MiniForm autosave', () => {
     });
     expect(doAction).toHaveBeenCalledTimes(1);
     expect(getFieldDrafts(editor)).toHaveLength(1);
+  });
+
+  it('keeps the draft of a closed form that a save left out', async () => {
+    holds.mockReturnValue('The block does not hold this.');
+    const { unmount } = renderForm(
+      doAction,
+      true,
+      dataCache,
+      undefined,
+      'quiz',
+    );
+    await settle();
+    await change('title', 'New title');
+    leaveOutClosedFields(editor);
+    expect(hasUnsavedFieldDrafts(editor)).toBe(true);
+
+    unmount();
+    expect(hasUnsavedFieldDrafts(editor)).toBe(true);
+    leaveOutClosedFields(editor);
+    expect(hasUnsavedFieldDrafts(editor)).toBe(false);
+    expect(getFieldDrafts(editor)).toEqual([
+      expect.objectContaining({ values: { ...dataCache, title: 'New title' } }),
+    ]);
+
+    // A new change of the same field counts again.
+    renderForm(doAction, true, dataCache, undefined, 'quiz');
+    await settle();
+    await change('title', 'Newer title');
+    expect(hasUnsavedFieldDrafts(editor)).toBe(true);
   });
 
   it.each([

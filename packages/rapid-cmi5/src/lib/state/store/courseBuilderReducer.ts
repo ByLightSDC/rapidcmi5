@@ -52,6 +52,9 @@ export type CourseBuilderState = {
   courseRevision: number;
   // An action replaces files of the project, so no course can be edited
   isChangingFiles?: boolean;
+  // How many reads of a course are running. Each can replace the text in the
+  // editor, so nothing can be typed until the last one has ended.
+  runningReads?: number;
   /** The request to open a slide that the author still waits for. */
   openingSlide?: string;
   courseOperations: Record<string, Operation>;
@@ -169,8 +172,8 @@ export const courseBuilderSlice = createSlice({
   name: 'courseBuilder',
   initialState: initialStateCourseBuilder,
   extraReducers: (builder) =>
-    builder.addCase(resetPersistance, () => {
-      return { ...initialStateCourseBuilder };
+    builder.addCase(resetPersistance, ({ runningReads }) => {
+      return { ...initialStateCourseBuilder, runningReads };
     }),
   reducers: {
     addCourseOperation: (
@@ -285,6 +288,12 @@ export const courseBuilderSlice = createSlice({
     },
     setIsChangingFiles: (state, action: PayloadAction<boolean>) => {
       state.isChangingFiles = action.payload;
+    },
+    startCourseRead: (state) => {
+      state.runningReads = (state.runningReads ?? 0) + 1;
+    },
+    endCourseRead: (state) => {
+      state.runningReads = (state.runningReads ?? 0) - 1;
     },
     /** Takes a request to open a slide, or drops the one there is. */
     setOpeningSlide: (state, action: PayloadAction<string | undefined>) => {
@@ -675,6 +684,8 @@ export const courseBuilderSlice = createSlice({
 
       return {
         ...initialStateCourseBuilder,
+        // Each read that is running still counts itself out at its end.
+        runningReads: state.runningReads,
         viewMode: ViewModeEnum.GitEditor, // stay on git repo view
         repoCache: newRepoCache,
       };
@@ -906,6 +917,8 @@ export const {
   reopenCourse,
   raiseCourseRevision,
   setIsChangingFiles,
+  startCourseRead,
+  endCourseRead,
   setOpeningSlide,
   resetCourseOperations,
   recordSaveProgress,
@@ -972,6 +985,9 @@ export const courseHiddenMessage = (state: RootState) =>
   state.courseBuilder.isChangingFiles
     ? filesChangingMessage
     : courseClosedMessage(state);
+/** Tells whether a read is running that can replace the text in the editor. */
+export const isCourseLoading = (state: RootState) =>
+  Boolean(state.courseBuilder.runningReads);
 /** The file of the slide that the author looks at. */
 export const openSlidePath = ({ courseBuilder: state }: RootState) =>
   state.courseData.blocks[state.currentBlockIndex]?.aus[state.currentAuIndex]

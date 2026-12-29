@@ -1,4 +1,4 @@
-import { expect, Page, test } from './support/test';
+import { expect, Locator, Page, test } from './support/test';
 import { join } from 'node:path';
 import { createGitRemote } from '../git-remote';
 import { cloneProject, showTool } from '../screens';
@@ -19,6 +19,8 @@ const typed = ' Typed meanwhile';
 
 const editor = (page: Page) =>
   page.getByRole('textbox', { name: 'editable markdown' });
+/** The same while the slide is locked, when it has no role. */
+const slide = (page: Page) => page.locator('[aria-label="editable markdown"]');
 const notice = (page: Page, course: string) =>
   page
     .getByRole('alert')
@@ -67,7 +69,8 @@ async function createCourses(page: Page, ...others: string[]) {
 
 /**
  * Holds the next read of a file with this text after its bytes were read, so
- * that they are from before everything that follows.
+ * that they are from before everything that follows. When it is released to
+ * fail, every later read of the file fails too.
  */
 async function holdRead(page: Page, text: string) {
   const end = await page.evaluateHandle((text) => {
@@ -78,16 +81,20 @@ async function holdRead(page: Page, text: string) {
     });
     delete document.documentElement.dataset.held;
     let isHeld = false;
+    let isFailed = false;
     Blob.prototype.arrayBuffer = async function () {
       const bytes = await read.call(this);
-      if (isHeld || !new TextDecoder().decode(bytes).includes(text))
-        return bytes;
+      if (!new TextDecoder().decode(bytes).includes(text)) return bytes;
+      if (isHeld && !isFailed) return bytes;
       isHeld = true;
       document.documentElement.dataset.held = text;
       if (await released) return bytes;
       throw new DOMException('The disk failed.', 'NotReadableError');
     };
-    return (isRead: boolean) => finish(isRead);
+    return (isRead: boolean) => {
+      isFailed = !isRead;
+      finish(isRead);
+    };
   }, text);
   return {
     wait: () => expect(page.locator('html')).toHaveAttribute('data-held', text),
@@ -104,33 +111,38 @@ async function chooseSlow(page: Page, course: string) {
   return read;
 }
 
-async function expectFirstWithTypedText(page: Page, text = typed) {
-  await expect(courseDirectory(page)).toHaveValue('first');
-  await expect(editor(page)).toContainText(welcome('first') + text);
+/** Clicks a text of the open slide and types, which the slide does not take. */
+async function typeInLocked(page: Page, target: Locator) {
+  await expect(target.locator('xpath=ancestor::*[@inert]')).not.toHaveCount(0);
+  const box = await target.boundingBox();
+  if (!box) throw new Error('The slide is not shown.');
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.keyboard.type(typed);
+  await expect(slide(page)).not.toContainText(typed.trim());
 }
 
-test('text typed while another course opens stays, and can be saved', async ({
-  page,
-}) => {
+async function expectOpened(page: Page, course: string) {
+  await expect(courseDirectory(page)).toHaveValue(course);
+  await expect(editor(page)).toContainText(welcome(course));
+  await expect(editor(page)).not.toContainText(typed.trim());
+}
+
+test('a slide takes no text while another course opens', async ({ page }) => {
   await createCourses(page, 'Second');
   const second = await chooseSlow(page, 'second');
-  await typeInSlide(page, typed);
+  await typeInLocked(page, slide(page));
   await second.release();
 
-  await expect(notice(page, 'second')).toHaveCount(1);
-  await expectFirstWithTypedText(page);
-  await expect(page.getByRole('dialog')).toBeHidden();
-  // The author can go on typing, because the notice does not take the focus.
-  await page.keyboard.type(' and after');
-  await expectFirstWithTypedText(page, typed + ' and after');
-
+  await expectOpened(page, 'second');
+  await expect(notice(page, 'second')).toHaveCount(0);
+  await typeInSlide(page, typed);
   await saveCourse(page);
-  expect(await readProjectFile(page, slideOf('first'))).toContain(
-    welcome('first') + typed + ' and after',
+  expect(await readProjectFile(page, slideOf('second'))).toContain(
+    welcome('second') + typed,
   );
-  await choose(page, 'second');
-  await expect(courseDirectory(page)).toHaveValue('second');
-  await expect(editor(page)).toContainText(welcome('second'));
+  expect(await readProjectFile(page, slideOf('first'))).not.toContain(
+    typed.trim(),
+  );
 });
 
 /** Replaces the text of the open slide in the Markdown view, and saves it. */
@@ -154,25 +166,21 @@ for (const [field, markdown] of [
   ],
   ['a table cell', 'Intro\n\n| Place |\n| --- |\n| Lake |\n'],
 ]) {
-  test(`text typed in ${field} while another course opens stays`, async ({
+  test(`${field} takes no text while another course opens, and keeps later text`, async ({
     page,
   }) => {
     await createCourses(page, 'Second');
     await writeSlide(page, markdown);
     const second = await chooseSlow(page, 'second');
+    await typeInLocked(page, page.getByText('Lake', { exact: true }));
+    await second.release();
+    await expectOpened(page, 'second');
+
+    await choose(page, 'first');
     await page.getByText('Lake', { exact: true }).click();
     await page.keyboard.press('End');
     await page.keyboard.type(' shore');
     await expect(page.getByText('Lake shore', { exact: true })).toBeVisible();
-    await second.release();
-
-    await expect(notice(page, 'second')).toHaveCount(1);
-    await expect(courseDirectory(page)).toHaveValue('first');
-    // The author can go on typing, because the focus stays in the field.
-    await page.keyboard.type(' walk');
-    await expect(
-      page.getByText('Lake shore walk', { exact: true }),
-    ).toBeVisible();
 
     // Choosing the course again leaves the field and offers to save its text.
     await choose(page, 'second');
@@ -181,13 +189,13 @@ for (const [field, markdown] of [
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(courseDirectory(page)).toHaveValue('second');
     expect(await readProjectFile(page, slideOf('first'))).toContain(
-      'Lake shore walk',
+      'Lake shore',
     );
     await expect(page.getByText(welcome('second'))).toBeVisible();
   });
 }
 
-test('text a field refuses stays while another course opens, and is named when the author leaves', async ({
+test('text a field refuses is named when the author leaves, and goes with the course', async ({
   page,
 }) => {
   await createCourses(page, 'Second');
@@ -195,16 +203,11 @@ test('text a field refuses stays while another course opens, and is named when t
     page,
     'Intro\n\n::::quotes\n:::quoteContent{author="Alex"}\nLake\n:::\n::::\n',
   );
-  const second = await chooseSlow(page, 'second');
   const author = page.getByLabel('Author Name');
   await author.click();
   await moveToEnd(author);
   await author.press('Enter');
   await page.keyboard.type('Second line');
-  await second.release();
-
-  await expect(notice(page, 'second')).toHaveCount(1);
-  await expect(courseDirectory(page)).toHaveValue('first');
   await expect(author).toContainText('Second line');
 
   await choose(page, 'second');
@@ -217,58 +220,67 @@ test('text a field refuses stays while another course opens, and is named when t
   await dialog.getByRole('button', { name: 'Leave without saving' }).click();
   await expect(courseDirectory(page)).toHaveValue('second');
   await expect(editor(page)).toContainText(welcome('second'));
+
+  // The text that was left does not stop the next course.
+  await choose(page, 'first');
+  await expect(courseDirectory(page)).toHaveValue('first');
+  await expect(author).toHaveText('Alex');
 });
 
-test('text typed after each of two slow choices stays', async ({ page }) => {
+test('the last of two slow choices opens, and the slide takes no text until then', async ({
+  page,
+}) => {
   await createCourses(page, 'Second', 'Third');
   const second = await chooseSlow(page, 'second');
-  await typeInSlide(page, typed);
-  const third = await holdRead(page, welcome('third'));
-  await choose(page, 'third');
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('Save Changes First?');
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await third.wait();
-  await typeInSlide(page, ' twice');
+  // The list shows only the courses that match the text of its field.
+  await courseDirectory(page).fill('');
+  const third = await chooseSlow(page, 'third');
   await second.release();
+  await typeInLocked(page, slide(page));
   await third.release();
 
-  await expect(notice(page, 'third')).toHaveCount(1);
-  await expect(notice(page, 'second')).toHaveCount(0);
-  await expectFirstWithTypedText(page, typed + ' twice');
-  expect(await readProjectFile(page, slideOf('first'))).toContain(typed);
+  await expectOpened(page, 'third');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  for (const course of ['first', 'second', 'third']) {
+    expect(await readProjectFile(page, slideOf(course))).not.toContain(
+      typed.trim(),
+    );
+  }
 });
 
-test('text typed before the other course fails to open stays', async ({
+test('a slide takes text again after another course failed to open', async ({
   page,
 }) => {
   await createCourses(page, 'Second');
   const second = await chooseSlow(page, 'second');
-  await typeInSlide(page, typed);
+  await typeInLocked(page, slide(page));
   await second.release(false);
 
-  await expect(notice(page, 'second')).toHaveCount(1);
-  await expectFirstWithTypedText(page);
-  await expect(page.getByRole('dialog')).toBeHidden();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Error Opening Course');
+  await dialog.getByRole('button', { name: 'Ok', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expectOpened(page, 'first');
+  await typeInSlide(page, typed);
+  await saveCourse(page);
+  expect(await readProjectFile(page, slideOf('first'))).toContain(
+    welcome('first') + typed,
+  );
 });
 
-test('a course created while another one opens stays open', async ({
-  page,
-}) => {
+test('no course is created while another one opens', async ({ page }) => {
   await createCourses(page, 'Second');
   const second = await chooseSlow(page, 'second');
-  await addCourse(page, 'Third');
-  await typeInSlide(page, typed);
+  await submitCourse(page, 'Third', 'third');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Try again when this has finished.');
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(dialog).toBeHidden();
   await second.release();
 
-  await saveCourse(page);
-  await expect(courseDirectory(page)).toHaveValue('third');
-  await expect(editor(page)).toContainText(typed.trim());
-  expect(await readProjectFile(page, slideOf('third'))).toContain(typed.trim());
-  expect(await readProjectFile(page, slideOf('second'))).not.toContain(
-    typed.trim(),
-  );
+  await expectOpened(page, 'second');
+  await courseDirectory(page).click();
+  await expect(page.getByRole('option')).toHaveText(['first', 'second']);
 });
 
 /** Serves the installed text editor of Project Files, which has its own host. */

@@ -757,7 +757,7 @@ describe('in a slide of a saved course', () => {
       await waitUntil(() => expect(warnings()).toHaveLength(1));
 
       expect(warnings()[0]).toContain(pullRunningMessage);
-      expect(imageUploads).toEqual(['late.png']);
+      expect(imageUploads).toEqual([]);
       expect(filesIn('Assets/Images')).toEqual([]);
       expect(lessons.getMarkdownData()).not.toContain('late');
     } finally {

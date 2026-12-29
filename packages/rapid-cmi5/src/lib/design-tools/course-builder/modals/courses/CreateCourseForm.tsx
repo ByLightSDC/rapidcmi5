@@ -27,6 +27,7 @@ import {
 import { CreateCourseType } from '../../../../state/dialogs/CourseBuilderApiTypes';
 import { useContext, useMemo } from 'react';
 import { GitContext } from '../../../../state/session/GitContext';
+import { RC5Context } from '../../../../state/course/RC5Context';
 
 export function CreateCourseForm({
   defaultData,
@@ -45,11 +46,14 @@ export function CreateCourseForm({
   ) => void;
 }) {
   const { handleCreateCourse } = useContext(GitContext);
+  const { canLeaveFields } = useContext(RC5Context);
 
   const createCourseWithUUID = async (req: CreateCourseType) => {
     const uuid = crypto.randomUUID();
     req.courseId = `${req.courseId}/${uuid}`;
-    await handleCreateCourse(req);
+    await handleCreateCourse(req, () =>
+      canLeaveFields(modalObj.meta?.leftFields),
+    );
   };
 
   const validationSchema = useMemo(() => {

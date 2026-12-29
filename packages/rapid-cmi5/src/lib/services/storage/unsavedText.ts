@@ -15,6 +15,12 @@ export interface UnsavedTextSource {
   isUnsaved: () => boolean;
   /** The text of the open document and of every other changed one. */
   texts: () => UnsavedText[];
+  /**
+   * Only the fields of a slide have this. A save leaves out the change of a
+   * field that has closed, which nobody can correct any more. That text stays
+   * here until a discard, but it does not keep the course open.
+   */
+  fields?: { areUnsaved: () => boolean; leaveOutClosed: () => void };
   /** What can be done with the text of a file that is open in Project Files. */
   file?: {
     save: () => Promise<void>;
@@ -31,15 +37,41 @@ export function registerUnsavedText(source: UnsavedTextSource): () => void {
   };
 }
 
+/** Whether there is text that only this window has. */
 export const hasUnsavedText = () =>
   [...sources].some((source) => source.isUnsaved());
+
+/** Whether there is text that the author has to save or discard first. */
+export const hasTextToSave = () =>
+  [...sources].some(({ fields, isUnsaved }) =>
+    fields ? fields.areUnsaved() : isUnsaved(),
+  );
+
+/**
+ * Whether the course in the editor has text to save or discard first that is
+ * not in a field. A file in Project Files keeps its text beside every course.
+ */
+export const hasUnsavedEdits = () =>
+  [...sources].some(
+    ({ fields, file, isUnsaved }) => !fields && !file && isUnsaved(),
+  );
+
+/** Whether a field has a change that the author has to save or discard first. */
+export const hasUnsavedFields = () =>
+  [...sources].some(({ fields }) => fields?.areUnsaved());
+
+/** Whether a field has a change that no save has stored, also a closed field. */
+export const hasFieldChanges = () =>
+  [...sources].some(({ fields, isUnsaved }) => fields && isUnsaved());
+
+export const leaveOutClosedFields = () =>
+  sources.forEach(({ fields }) => fields?.leaveOutClosed());
 
 export const unsavedFile = () =>
   [...sources].find((source) => source.file && source.isUnsaved())?.file;
 
-/** Tells whether the course in the editor has text that is not in its files. */
-export const hasUnsavedSlides = () =>
-  [...sources].some((source) => !source.file && source.isUnsaved());
+/** Whether the course in the editor has text to save or discard first. */
+export const hasUnsavedSlides = () => hasUnsavedEdits() || hasUnsavedFields();
 
 const readTexts = () => [...sources].flatMap((source) => source.texts());
 

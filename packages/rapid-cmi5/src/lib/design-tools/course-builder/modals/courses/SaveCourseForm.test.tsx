@@ -26,6 +26,7 @@ import { saveCourseFileModalId } from '../../../../state/dialogs/constants';
 import { SuperSaveFormType } from '../../../../state/dialogs/CourseBuilderApiTypes';
 import { MessageType } from '../../../../state/dialogs/CourseBuilderTypes';
 import { getFsInstance } from '../../../../services/storage/gitFsInstance';
+import { registerUnsavedText } from '../../../../services/storage/unsavedText';
 import { SaveCourseForm } from './SaveCourseForm';
 
 const mockToast = jest.fn();
@@ -110,7 +111,9 @@ const save = () =>
     fireEvent.click(screen.getByRole('button', { name: 'Save' })),
   );
 
+let forgetField: (() => void) | undefined;
 afterEach(() => {
+  forgetField?.();
   Reflect.deleteProperty(window, 'fsApi');
   jest.restoreAllMocks();
 });
@@ -301,6 +304,11 @@ it.each([
 ])(
   'names an unsaved field after a save before %s, and asks to stay on the slide: %s',
   async (notify, shouldStay) => {
+    forgetField = registerUnsavedText({
+      isUnsaved: () => true,
+      texts: () => [],
+      fields: { areUnsaved: () => true, leaveOutClosed: () => undefined },
+    });
     const { handleModalAction } = renderForm(
       createStore(),
       jest.fn(),

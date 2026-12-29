@@ -771,8 +771,11 @@ describe('Discard while a scenario edit waits for its autosave', () => {
         const read = holdStorage('read', 'course/RC5.yaml');
         let isDiscarded = false;
         // The Discard button of the save dialog calls this.
-        const discarded = lessons.discardLessonChanges().then(() => {
-          isDiscarded = true;
+        let discarded: Promise<void> = Promise.resolve();
+        editor.act(() => {
+          discarded = lessons.discardLessonChanges().then(() => {
+            isDiscarded = true;
+          });
         });
         await settleUntil(() => read.isReached);
         await passAutosaveDelays();

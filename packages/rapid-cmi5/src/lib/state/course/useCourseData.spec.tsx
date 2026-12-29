@@ -24,6 +24,7 @@ const mockSelected = new Map<unknown, unknown>();
 jest.mock('react-redux', () => ({
   useDispatch: () => mockDispatch,
   useSelector: (selector: unknown) => mockSelected.get(selector),
+  useStore: () => ({ getState: () => ({ courseBuilder: {} }) }),
 }));
 jest.mock('../session/GitContext', () => ({
   GitContext: jest.requireActual('react').createContext({}),

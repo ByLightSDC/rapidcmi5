@@ -95,6 +95,17 @@ const replaceFiles = async <T>(
 };
 
 /**
+ * Waits until no upload is running, also when one fails, and until the editor
+ * has put what was uploaded in the text.
+ */
+export const waitForUploads = async () => {
+  while (runningUploads.size) {
+    await Promise.allSettled(runningUploads);
+    await new Promise((resolve) => setTimeout(resolve));
+  }
+};
+
+/**
  * Runs the part of a pull that changes the project. It checks the files before
  * it replaces them, so a save between the two would be overwritten after the
  * author was told that it was stored. Uploads that are running end first, and

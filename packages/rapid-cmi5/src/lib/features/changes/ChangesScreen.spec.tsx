@@ -28,7 +28,10 @@ import { Provider } from 'react-redux';
 import * as YAML from 'yaml';
 import SelectGitDialogs from '../../design-tools/course-builder/modals/git/SelectGitDialogs';
 import { AuthorError } from '../../services/course/authorError';
-import { unsavedTextMessage } from '../../services/course/messages';
+import {
+  courseLoadingMessage,
+  unsavedTextMessage,
+} from '../../services/course/messages';
 import { GitOperations } from '../../services/git/gitOperations';
 import {
   fileRow,
@@ -752,7 +755,11 @@ describe('opening a slide', () => {
       });
       await reading.started();
       act(() => {
-        expect(rc5.saveMarkdownToCurrentSlide('newer')).toBe(true);
+        expect(() => rc5.saveMarkdownToCurrentSlide('newer')).toThrow(
+          courseLoadingMessage,
+        );
+        store.dispatch(saveSlideContent({ position: 0, content: 'newer' }));
+        store.dispatch(updateDirtyDisplay({ reason: 'edit' }));
       });
       await reading.release();
       await waitFor(() => expect(answer).toBeDefined());

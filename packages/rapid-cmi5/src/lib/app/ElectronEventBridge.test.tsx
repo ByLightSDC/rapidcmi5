@@ -35,7 +35,9 @@ jest.mock('../services/storage/gitFsInstance', () => ({
 jest.mock('../state/session/useCourseOperations', () => ({
   useCourseOperations: () => ({
     assertCourseCanBeReplaced: () => undefined,
-    loadCourse: async () => undefined,
+    assertNoCourseRead: () => undefined,
+    replaceCourse: (work: () => unknown) => work(),
+    loadCourse: async () => ({ status: 'read' }),
   }),
 }));
 jest.mock('../services/course/useCourseOperationsUtils', () => ({

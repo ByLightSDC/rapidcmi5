@@ -18,6 +18,7 @@ import { NotificationsProvider } from '@toolpad/core';
 import { parseCourseDataYaml } from '@rapid-cmi5/cmi5-build-common';
 import { add, commit as commitFiles, statusMatrix } from 'isomorphic-git';
 import { createFsFromVolume, Volume } from 'memfs';
+import JSZip from 'jszip';
 import { Provider } from 'react-redux';
 
 import courseBuilder, {
@@ -38,6 +39,8 @@ import {
 import { unfinishedSaveMessage } from '../../../state/session/constants';
 import {
   courseConflictsMessage,
+  courseCreatedNotOpenedMessage,
+  courseLoadingMessage,
   courseKeptOpenMessage,
   courseUncheckedMessage,
   courseUnreadableMessage,
@@ -51,8 +54,10 @@ import {
   AuthorError,
   SavedCourseHiddenError,
 } from '../../../services/course/authorError';
+import { runUpload } from '../../../services/course/exclusiveSave';
 import { getFailedMergePath } from '../../../services/git/gitMetadata';
 import type { GitFS } from '../../../services/storage/fileSystem';
+import { KeptFileError } from '../../../services/storage/folderStore';
 import {
   GitContext,
   GitContextProvider,
@@ -63,9 +68,17 @@ import {
   RC5Context,
   RC5ContextProvider,
 } from '../../../state/course/RC5Context';
+import { useCourseData } from '../../../state/course/useCourseData';
 import { ElectronEventsBridge } from '../../../app/ElectronEventBridge';
 import { LessonDrawer } from '../drawers/LessonDrawer';
 import RC5VisualEditor from './RC5VisualEditor';
+
+/** What the editor uses to tell of an edit that it cannot write. */
+interface WriteCheckParams {
+  checkRef?: { current: unknown };
+  onEditRefused?: () => void;
+}
+const mockWriteCheck: { params?: WriteCheckParams } = {};
 
 // The real text editor does not run in Jest. A text field takes its place with
 // the same ref, and everything around it is real.
@@ -86,7 +99,10 @@ jest.mock('@mdxeditor/editor', () => {
         'quotePlugin',
       ].map((name) => [name, createPlugin()]),
     ),
-    realmPlugin: createPlugin,
+    realmPlugin: () => (params?: WriteCheckParams) => {
+      if (params?.checkRef) mockWriteCheck.params = params;
+      return {};
+    },
     Cell: () => ({}),
     Signal: () => ({}),
     Action: () => ({}),
@@ -100,7 +116,7 @@ jest.mock('@mdxeditor/editor', () => {
         setMarkdown: (text: string) => {
           if (field.current) field.current.value = text;
         },
-        focus: () => undefined,
+        focus: () => field.current?.focus(),
       }));
       return (
         <textarea
@@ -116,7 +132,7 @@ jest.mock('../toolbar/RapidCmi5Toolbar', () => ({
   RapidCmi5Toolbar: () => null,
 }));
 // The library of the lesson tree cannot be loaded in Jest.
-jest.mock('../drawers/components/LessonTree', () => () => null);
+jest.mock('../drawers/components/LessonTree', () => () => 'lesson tree');
 jest.mock('../drawers/components/LessonTreeNode', () => ({}));
 jest.mock('../../../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
@@ -161,10 +177,13 @@ let volume: InstanceType<typeof Volume>;
 let fs: GitFS;
 let git: React.ContextType<typeof GitContext>;
 let lessons: React.ContextType<typeof RC5Context>;
+let courseData: ReturnType<typeof useCourseData>;
 
 const Probe = () => {
   git = useContext(GitContext);
   lessons = useContext(RC5Context);
+  // The lesson tree uses the same hook, and is not rendered here.
+  courseData = useCourseData();
   return null;
 };
 
@@ -209,25 +228,28 @@ const waitForFiles = async () => {
     if (filesInUse > 0) quietSteps = 0;
   }
 };
+/** Gives everything that does not wait for the test the time to end. */
+const settle = () => run(() => new Promise((done) => setTimeout(done, 150)));
 /** Waits for the files, and then for what the case expects of them. */
 const waitForResult = async (expectResult: () => void) => {
   await waitForFiles();
   await waitFor(expectResult);
 };
 
-/** How often the contents of the first course were read. */
+/** How often the contents of the course were read since the last hold. */
 let reads: number;
 let release: () => void;
+let readFolder: GitFS['getFolderStructure'];
 /**
- * Holds what the given read of the first course found until the test releases
- * it, so that the read ends after the author has typed.
+ * Holds what the given read of a course found until the test releases it, so
+ * that the test can look at the editor before the read ends.
  */
-const holdRead = (held?: number) => {
-  const read = fs.getFolderStructure;
+const holdRead = (held?: number, course = 'first') => {
+  const read = readFolder;
   const released = new Promise<void>((resolve) => (release = resolve));
   reads = 0;
   jest.spyOn(fs, 'getFolderStructure').mockImplementation(async (...args) => {
-    const isOfCourse = args[1] === 'first';
+    const isOfCourse = args[1] === course;
     if (isOfCourse) reads += 1;
     const isHeld = isOfCourse && reads === held;
     const found = await read(...args);
@@ -284,6 +306,10 @@ const waitForUnsavedMark = () =>
     timeout: 3000,
   });
 
+/** A discard makes a new editor, as in the app. */
+const Editor = () => (
+  <RC5VisualEditor key={useContext(RC5Context).editorRevision} />
+);
 const renderEditor = (drawer?: JSX.Element) => {
   const theme = { ...createTheme(), nav: {}, button: {}, input: {} };
   render(
@@ -293,7 +319,7 @@ const renderEditor = (drawer?: JSX.Element) => {
           <GitContextProvider>
             <RC5ContextProvider>
               {drawer}
-              <RC5VisualEditor />
+              <Editor />
               <ElectronEventsBridge />
               <Probe />
             </RC5ContextProvider>
@@ -315,9 +341,19 @@ beforeEach(async () => {
   jest.spyOn(console, 'info').mockImplementation(() => undefined);
   jest.spyOn(console, 'log').mockImplementation(() => undefined);
   jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  // The test encoder returns bytes from a different realm that memfs would
+  // store as text.
+  const { encode } = TextEncoder.prototype;
+  jest.spyOn(TextEncoder.prototype, 'encode').mockImplementation(function (
+    this: TextEncoder,
+    text,
+  ) {
+    return Uint8Array.from(encode.call(this, text));
+  });
   volume = new Volume();
   fs = createNewFsInstance(false);
   fs.fs = createFsFromVolume(volume);
+  readFolder = fs.getFolderStructure;
   jest.spyOn(fs, 'openLocalRepo').mockResolvedValue(repo);
   filesInUse = 0;
   countFilesInUse();
@@ -467,9 +503,18 @@ describe('discarding text of a course that cannot be shown', () => {
       window.electronEvents = originalEvents;
     });
 
-    const seen: [string, () => Promise<unknown>, RegExp][] = [
-      ['the first discard', () => discard(), /If you discard again/],
-      ['a refused load', chooseAgain, /your changes cannot be saved now/],
+    const seen: [string, () => Promise<unknown>][] = [
+      ['the first discard', () => discard()],
+      [
+        'a refused load and the first discard',
+        async () => {
+          // The course is not read over unsaved text, so this finds no fault.
+          expect(await chooseAgain()).toEqual(
+            new AuthorError(unsavedTextMessage),
+          );
+          return discard();
+        },
+      ],
     ];
     const unsafeCases = [
       ...cases.map(
@@ -481,14 +526,14 @@ describe('discarding text of a course that cannot be shown', () => {
         () => volume.unlinkSync(courseFile),
       ] as const,
     ];
-    describe.each(seen)('after %s', (_what, see, told) => {
+    describe.each(seen)('after %s', (_what, see) => {
       it.each(unsafeCases)(
         'refuses every save of a course that %s, and closes it with the next discard',
         async (name, reason, breakCourse) => {
           await breakCourse();
           const files = () => volume.toJSON(`${folder}/first`);
           const before = files();
-          expect(String(await see())).toMatch(told);
+          expect(String(await see())).toMatch(/If you discard again/);
           openSaveDialog();
 
           for (const save of [
@@ -1032,6 +1077,570 @@ describe('text typed before the assistant saves', () => {
   });
 });
 
+describe('while the open course is read', () => {
+  const originalEvents = window.electronEvents;
+  const slide = () => screen.getByLabelText<HTMLTextAreaElement>('slide');
+  const isLocked = () => slide().closest('[inert]') !== null;
+  const message = () => screen.queryByRole('status')?.textContent ?? '';
+  let ask: (channel: string, data?: object) => Promise<unknown>;
+  let answers: Map<string, { ok?: boolean; error?: string }>;
+
+  /** Starts work that a read holds, and waits until the message has come. */
+  const start = async (work: () => Promise<unknown>) => {
+    let failure: unknown = null;
+    let ended: Promise<void> = Promise.resolve();
+    await run(() => {
+      ended = work().then(
+        () => undefined,
+        (error: unknown) => {
+          failure = error;
+        },
+      );
+    });
+    await settle();
+    await settle();
+    await settle();
+    return async () => {
+      await run(() => ended);
+      await settle();
+      return failure;
+    };
+  };
+  const load = async () => git.handleLoadCourse('first');
+
+  beforeEach(async () => {
+    const handlers = new Map<string, (data: unknown) => unknown>();
+    answers = new Map();
+    window.electronEvents = {
+      on: (channel: string, handler: (data: unknown) => unknown) => {
+        handlers.set(channel, handler);
+        return () => undefined;
+      },
+      send: (channel: string, answer: object) => answers.set(channel, answer),
+    } as never;
+    ask = async (channel, data) => {
+      await run(() => handlers.get(channel)?.({ requestId: 'id', ...data }));
+      return answers.get(`${channel}:done`);
+    };
+    await createFirstCourse();
+    cleanup();
+    newStore();
+    renderEditor(<LessonDrawer />);
+    await settle();
+    await run(load);
+    await settle();
+    act(() => slide().focus());
+  });
+  afterEach(() => {
+    window.electronEvents = originalEvents;
+  });
+
+  it.each<[string, string, () => Promise<unknown>]>([
+    ['the author chooses it again', 'first', load],
+    ['the author discards', 'first', () => lessons.discardLessonChanges()],
+    [
+      'it was renamed',
+      'renamed',
+      async () => {
+        openSaveDialog();
+        await lessons.changeCourseName('Renamed');
+      },
+    ],
+  ])(
+    'takes no text when %s, and says that the course is loading',
+    async (_when, course, work) => {
+      holdRead(1, course);
+      const end = await start(work);
+
+      expect(isLocked()).toBe(true);
+      expect(screen.getByText('lesson tree').closest('[inert]')).not.toBeNull();
+      expect(message()).toBe('The course is loading.');
+      expect(screen.getByRole('status').closest('[inert]')).toBeNull();
+
+      act(() => release());
+      expect(await end()).toBeNull();
+      expect(isLocked()).toBe(false);
+      expect(screen.getByText('lesson tree').closest('[inert]')).toBeNull();
+      expect(message()).toBe('');
+      expect(document.activeElement).toBe(slide());
+      // The project does not read the course a second time.
+      expect(reads).toBe(1);
+      type('typed text');
+      openSaveDialog();
+      await run(() => lessons.saveCourseFile());
+      expect(volume.readFileSync(slidePath.replace('first', course), 'utf8')) //
+        .toBe('typed text');
+    },
+  );
+
+  it('locks the slide during a whole rename', async () => {
+    const write = fs.inOneSave;
+    let move: () => void = () => undefined;
+    const isReady = new Promise<void>((resolve) => (move = resolve));
+    jest.spyOn(fs, 'inOneSave').mockImplementationOnce(async (...args) => {
+      await isReady;
+      return write(...args);
+    });
+
+    const end = await start(() => git.handleRenameCourse('Renamed'));
+    expect(volume.existsSync(`${folder}/first`)).toBe(true);
+    expect(isLocked()).toBe(true);
+
+    act(() => move());
+    expect(await end()).toBeNull();
+    expect(volume.existsSync(`${folder}/renamed`)).toBe(true);
+    expect(isLocked()).toBe(false);
+  });
+
+  it('stays locked until a course that left old files is read', async () => {
+    const leftover = new KeptFileError(['first/old.md'], 'renamed', true);
+    const move = fs.mvFile;
+    jest.spyOn(fs, 'mvFile').mockImplementationOnce(async (...args) => {
+      await move(...args);
+      throw leftover;
+    });
+    type('typed text');
+    openSaveDialog();
+    const isShown = () =>
+      store.getState().courseBuilder.courseSource?.basePath === 'renamed';
+    const isRenamed = () =>
+      store.getState().repoManager.fileState.selectedCourse?.basePath ===
+      'renamed';
+    let wasUnlocked = false;
+    const stop = store.subscribe(() => {
+      if (!isRenamed() || isShown()) return;
+      wasUnlocked ||= store.getState().courseBuilder.runningReads === 0;
+    });
+    holdRead(1, 'renamed');
+
+    const end = await start(() => lessons.changeCourseName('Renamed'));
+    expect(isRenamed()).toBe(true);
+    expect(isLocked()).toBe(true);
+
+    act(() => release());
+    expect(await end()).toBe(leftover);
+    await settle();
+    stop();
+    expect(wasUnlocked).toBe(false);
+    expect(isShown()).toBe(true);
+    expect(reads).toBe(1);
+    expect(isLocked()).toBe(false);
+    expect(slide().value).toBe('typed text');
+  });
+
+  it('shows no message for a short read', async () => {
+    holdRead(1);
+    let end: Promise<unknown> = Promise.resolve();
+    await run(() => {
+      end = load();
+    });
+    await settle();
+
+    expect(isLocked()).toBe(true);
+    expect(message()).toBe('');
+
+    await run(() => {
+      release();
+      return end;
+    });
+    await run(() => new Promise((done) => setTimeout(done, 400)));
+    expect(message()).toBe('');
+  });
+
+  it('stays locked until the last of two reads ends', async () => {
+    holdRead(1);
+    const first = await start(load);
+    const releaseFirst = release;
+    holdRead(1);
+    const second = await start(load);
+
+    act(() => releaseFirst());
+    await first();
+    expect(isLocked()).toBe(true);
+    expect(message()).toBe('The course is loading.');
+
+    act(() => release());
+    await second();
+    expect(isLocked()).toBe(false);
+  });
+
+  it('takes text again after a read that failed', async () => {
+    const text = slide().value;
+    let fail: () => void = () => undefined;
+    jest.spyOn(fs, 'getFolderStructure').mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          fail = () => reject(new Error('The disk failed.'));
+        }),
+    );
+    const end = await start(() => lessons.discardLessonChanges());
+    expect(isLocked()).toBe(true);
+
+    act(() => fail());
+    expect(await end()).toEqual(
+      new SavedCourseHiddenError(discardNotReadMessage),
+    );
+    expect(isLocked()).toBe(false);
+    expect(slide().value).toBe(text);
+    expect(document.activeElement).toBe(slide());
+  });
+
+  const invalidText = '---\ntitle: [\n---\ntyped text';
+  it.each<[string, string, boolean]>([
+    ['text that is marked as unsaved', 'typed text', true],
+    ['text that was typed just before', 'typed text', false],
+    ['text that cannot be stored', invalidText, true],
+  ])('does not start over %s', async (_what, text, isMarked) => {
+    holdRead();
+    type(text);
+    if (isMarked) await waitForUnsavedMark();
+
+    const end = await start(load);
+    expect(await end()).toEqual(new AuthorError(unsavedTextMessage));
+
+    expect(reads).toBe(0);
+    expect(slide().value).toBe(text);
+    expect(isUnsaved()).toBe(true);
+    expect(isLocked()).toBe(false);
+  });
+
+  it('opens the chosen course right after a discard', async () => {
+    volume.mkdirSync(`${folder}/second`);
+    volume.writeFileSync(
+      `${folder}/second/RC5.yaml`,
+      volume.readFileSync(courseFile),
+    );
+    type('typed text');
+    // The save dialog does both without a pause, before the page is drawn.
+    const end = await start(async () => {
+      await lessons.discardLessonChanges();
+      await git.handleLoadCourse('second');
+    });
+    expect(await end()).toBeNull();
+    expect(
+      store.getState().repoManager.fileState.selectedCourse?.basePath,
+    ).toBe('second');
+  });
+
+  describe('and an upload is running', () => {
+    let endUpload: (work: () => void) => Promise<void>;
+    let end: Awaited<ReturnType<typeof start>>;
+
+    beforeEach(async () => {
+      let settleUpload: (work: () => void) => void = () => undefined;
+      const upload = runUpload(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            settleUpload = (work) => {
+              try {
+                resolve(work());
+              } catch (error) {
+                reject(error);
+              }
+            };
+          }),
+      );
+      // The text editor puts the picture in once the upload has ended.
+      let insert = () => undefined as void;
+      void upload.then(
+        () => insert(),
+        () => undefined,
+      );
+      endUpload = async (work) => {
+        insert = work;
+        await run(() => settleUpload(work === fail ? fail : () => undefined));
+      };
+      holdRead();
+      end = await start(load);
+      expect(reads).toBe(0);
+      expect(isLocked()).toBe(true);
+      expect(message()).toBe('The course is loading.');
+    });
+    const fail = () => {
+      throw new Error('The disk failed.');
+    };
+
+    it('keeps the picture', async () => {
+      await endUpload(() => type('text and picture'));
+
+      expect(await end()).toBeNull();
+      expect(
+        screen.queryAllByRole('alert').map(({ textContent }) => textContent),
+      ).toContain(courseKeptOpenMessage('first'));
+      expect(reads).toBe(0);
+      expect(slide().value).toBe('text and picture');
+      expect(isUnsaved()).toBe(true);
+      expect(isLocked()).toBe(false);
+    });
+
+    it('goes on when the upload fails', async () => {
+      await endUpload(fail);
+
+      expect(await end()).toBeNull();
+      expect(reads).toBe(1);
+      expect(isLocked()).toBe(false);
+    });
+  });
+
+  it('takes no text after a file of it was saved in Project Files, until that is shown', async () => {
+    holdRead(1);
+    const end = await start(() =>
+      git.handleUpdateFile('first/introduction/slide-1.md', 'text of the file'),
+    );
+
+    expect(savedText()).toBe('text of the file');
+    expect(isLocked()).toBe(true);
+    expect(
+      await ask('slide:updateCurrent', { markdown: 'answer' }),
+    ).toMatchObject({ ok: false, error: courseLoadingMessage });
+
+    act(() => release());
+    expect(await end()).toBeNull();
+    expect(isLocked()).toBe(false);
+    expect(slide().value).toBe('text of the file');
+    await typeAndSave('typed text');
+  });
+
+  it('keeps a picture of which the upload ends during a rename', async () => {
+    let endUpload: () => void = () => undefined;
+    const upload = runUpload(
+      () => new Promise<void>((resolve) => (endUpload = resolve)),
+    );
+    void upload.then(() => type('text and picture'));
+    const end = await start(() => lessons.changeCourseName('Renamed'));
+    expect(isLocked()).toBe(true);
+    expect(volume.existsSync(courseFile)).toBe(true);
+
+    act(() => endUpload());
+    expect(await end()).toBeNull();
+
+    expect(slide().value).toBe('text and picture');
+    expect(
+      volume.readFileSync(slidePath.replace('first', 'renamed'), 'utf8'),
+    ).toBe('text and picture');
+  });
+
+  it('refuses an update by the assistant, a rename and a new lesson', async () => {
+    const text = slide().value;
+    holdRead(1);
+    const end = await start(load);
+
+    expect(await ask('slide:updateCurrent', { markdown: 'answer' })).toEqual({
+      requestId: 'id',
+      ok: false,
+      error: courseLoadingMessage,
+    });
+    for (const change of [
+      () => git.handleRenameCourse('Renamed'),
+      () =>
+        courseData.handleCreateLesson({
+          auName: 'Next',
+          courseName: 'first',
+          blockName: courseBlock().blockName,
+          coursePath: 'first',
+        }),
+    ]) {
+      const failed = await start(async () => change());
+      expect(await failed()).toEqual(new AuthorError(courseLoadingMessage));
+    }
+    expect(slide().value).toBe(text);
+    expect(volume.existsSync(`${folder}/renamed`)).toBe(false);
+    expect(volume.existsSync(`${folder}/first/next`)).toBe(false);
+
+    act(() => release());
+    await end();
+    expect(
+      await ask('slide:updateCurrent', { markdown: 'answer' }),
+    ).toMatchObject({ ok: true });
+    expect(slide().value).toBe('answer');
+  });
+  const courseBlock = () => store.getState().courseBuilder.courseData.blocks[0];
+
+  describe('and the assistant creates a course', () => {
+    const create = () =>
+      ask('course:createCourse', {
+        repoName: repo.repoName,
+        course: {
+          ...structuredClone(store.getState().courseBuilder.courseData),
+          courseTitle: 'Second',
+        },
+      });
+
+    it('refuses it over unsaved text before it writes a file', async () => {
+      type('typed text');
+
+      expect(await create()).toEqual({
+        requestId: 'id',
+        ok: false,
+        error: unsavedTextMessage,
+      });
+      expect(volume.existsSync(`${folder}/second`)).toBe(false);
+      expect(slide().value).toBe('typed text');
+    });
+
+    it('refuses it after a save that left out an edit', async () => {
+      const { checkRef, onEditRefused } = mockWriteCheck.params ?? {};
+      if (!checkRef) throw new Error('The editor has no write check.');
+      checkRef.current = {
+        getUnwritablePart: () => 'edit',
+        openSlide: () => undefined,
+      };
+      act(() => onEditRefused?.());
+      await waitForUnsavedMark();
+      expect(await ask('course:saveCourse')).toMatchObject({ ok: true });
+
+      expect(await create()).toEqual({
+        requestId: 'id',
+        ok: false,
+        error: unsavedTextMessage,
+      });
+      expect(volume.existsSync(`${folder}/second`)).toBe(false);
+      expect(isUnsaved()).toBe(true);
+    });
+
+    it('locks the slide until the new course is open', async () => {
+      holdRead(1, 'second');
+      const end = await start(create);
+      expect(isLocked()).toBe(true);
+      expect(answers.has('course:createCourse:done')).toBe(false);
+
+      act(() => release());
+      await end();
+      expect(answers.get('course:createCourse:done')).toMatchObject({
+        ok: true,
+      });
+      expect(isLocked()).toBe(false);
+      expect(
+        store.getState().repoManager.fileState.selectedCourse?.basePath,
+      ).toBe('second');
+    });
+
+    it('refuses it while another course is read', async () => {
+      holdRead(1);
+      const end = await start(load);
+
+      expect(await create()).toMatchObject({
+        ok: false,
+        error: courseLoadingMessage,
+      });
+      expect(volume.existsSync(`${folder}/second`)).toBe(false);
+      act(() => release());
+      await end();
+    });
+
+    it('says that the new course is there but could not be opened', async () => {
+      const read = fs.getFolderStructure;
+      jest
+        .spyOn(fs, 'getFolderStructure')
+        .mockImplementation((...args) =>
+          args[1] === 'second'
+            ? Promise.reject(new Error('The disk failed.'))
+            : read(...args),
+        );
+
+      expect(await create()).toMatchObject({
+        ok: false,
+        error: courseCreatedNotOpenedMessage,
+      });
+      expect(volume.existsSync(`${folder}/second`)).toBe(true);
+    });
+  });
+
+  describe('and the author creates a course', () => {
+    const request = {
+      courseName: 'Second',
+      courseDescription: '',
+      courseId: 'https://example.com/second',
+      firstAuName: 'Introduction',
+    };
+    const create = async () => git.handleCreateCourse(request);
+    const zipOfFirst = async () => {
+      const zip = new JSZip();
+      for (const path of ['RC5.yaml', 'introduction/slide-1.md']) {
+        zip.file(
+          `compiled_course/blocks/first/${path}`,
+          volume.readFileSync(`${folder}/first/${path}`),
+        );
+      }
+      const bytes = await zip.generateAsync({ type: 'arraybuffer' });
+      return Object.assign(new File([], 'course.zip'), {
+        arrayBuffer: async () => bytes,
+      });
+    };
+
+    const importCourse = async () => {
+      await git.handleCreateCourse({
+        ...request,
+        // An import opens only when its folder is named as its path.
+        courseName: 'second',
+        zipFile: await zipOfFirst(),
+      });
+    };
+
+    it('locks the slide while an imported one is read, and then opens it', async () => {
+      holdRead(1, 'second');
+      const end = await start(importCourse);
+      expect(isLocked()).toBe(true);
+
+      act(() => release());
+      expect(await end()).toBeNull();
+      expect(isLocked()).toBe(false);
+      expect(store.getState().courseBuilder.courseSource?.basePath).toBe(
+        'second',
+      );
+    });
+
+    it.each<[string, () => Promise<unknown>]>([
+      ['a new one', create],
+      ['an imported one', importCourse],
+    ])(
+      'keeps text that came while the form was open for %s',
+      async (_what, make) => {
+        openSaveDialog();
+        expect(
+          await ask('slide:updateCurrent', { markdown: 'answer' }),
+        ).toMatchObject({ ok: true });
+
+        const end = await start(make);
+        expect(await end()).toEqual(new AuthorError(unsavedTextMessage));
+        expect(volume.existsSync(`${folder}/second`)).toBe(false);
+        expect(slide().value).toBe('answer');
+        expect(isUnsaved()).toBe(true);
+      },
+    );
+
+    it('locks the slide while its files are written', async () => {
+      holdRead(1, 'second');
+      const end = await start(create);
+      expect(reads).toBe(1);
+      expect(isLocked()).toBe(true);
+      expect(message()).toBe('The course is loading.');
+      expect(
+        await ask('slide:updateCurrent', { markdown: 'answer' }),
+      ).toMatchObject({ ok: false, error: courseLoadingMessage });
+
+      act(() => release());
+      expect(await end()).toBeNull();
+      expect(isLocked()).toBe(false);
+      expect(
+        store.getState().repoManager.fileState.selectedCourse?.basePath,
+      ).toBe('second');
+      expect(savedText()).not.toContain('answer');
+    });
+
+    it('refuses it while another course is read', async () => {
+      holdRead(1);
+      const end = await start(load);
+
+      const failed = await start(create);
+      expect(await failed()).toEqual(new AuthorError(courseLoadingMessage));
+      expect(volume.existsSync(`${folder}/second`)).toBe(false);
+      act(() => release());
+      await end();
+    });
+  });
+});
+
 describe('text typed while another course opens', () => {
   const slideOf = (course: string) =>
     `${folder}/${course}/introduction/slide-1.md`;
@@ -1195,24 +1804,25 @@ describe('text typed while another course opens', () => {
     expect(modal().type).toBe('');
   });
 
-  it('keeps the text of a course that was created in the meantime', async () => {
+  it('creates no course in the meantime, and keeps the text of the open one', async () => {
     const second = await chooseSlow('second');
     await run(() =>
-      git.handleCreateCourse({
-        courseName: 'fourth',
-        courseDescription: '',
-        courseId: 'https://example.com/fourth',
-        firstAuName: 'Introduction',
-      }),
+      expect(
+        git.handleCreateCourse({
+          courseName: 'fourth',
+          courseDescription: '',
+          courseId: 'https://example.com/fourth',
+          firstAuName: 'Introduction',
+        }),
+      ).rejects.toThrow(courseLoadingMessage),
     );
-    await waitForFiles();
+    expect(volume.existsSync(`${folder}/fourth`)).toBe(false);
     type('typed text');
     await second.release();
 
-    expect(list().value).toBe('fourth');
-    expect(typedText()).toBe('typed text');
+    expectFirstWith('typed text');
     await saveSlideAndCourse();
-    expect(volume.readFileSync(slideOf('fourth'), 'utf8')).toBe('typed text');
+    expect(savedText()).toBe('typed text');
     expect(volume.readFileSync(slideOf('second'), 'utf8')).toBe(
       'Welcome to second',
     );

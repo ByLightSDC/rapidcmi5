@@ -99,6 +99,7 @@ import {
   updateTeamScenario,
   courseDataCache,
   courseHiddenMessage,
+  isCourseLoading,
   markSlideEdited,
   openSlide,
   openSlideMark,
@@ -119,6 +120,7 @@ import { ActivityDirectiveDescriptor } from './directives/ActivityDirectiveDescr
 import { LayoutBoxDirectiveDescriptor } from './directives/layout-box/LayoutBoxDirectiveDescriptor';
 
 import { CoursePresentationProvider } from '@rapid-cmi5/ui';
+import { CourseLoadingStatus, CourseReadLock } from './CourseReadLock';
 
 import { RC5Context } from '../../../state/course/RC5Context';
 import { RapidCmi5Toolbar, SlideFields } from '../toolbar/RapidCmi5Toolbar';
@@ -170,6 +172,8 @@ function SlideEditor() {
   const { handleBlobImageFile, isFsLoaded, currentCourse } =
     useContext(GitContext);
   const courseData = useSelector(courseDataCache);
+  const isLoading = useSelector(isCourseLoading);
+  const needsFocusRef = useRef(false);
 
   const editorContainerRef = React.useRef<HTMLDivElement>(null);
   const isEditing = true;
@@ -901,7 +905,7 @@ function SlideEditor() {
       }
 
       loadedSlideMarkRef.current = shownSlideMark;
-      ref.current?.focus();
+      needsFocusRef.current = true;
     }
   }, [
     content,
@@ -911,6 +915,13 @@ function SlideEditor() {
     shownSlideMark,
     store,
   ]);
+
+  /** The slide can take the focus only once the read of the course has ended. */
+  useEffect(() => {
+    if (isLoading || !needsFocusRef.current) return;
+    needsFocusRef.current = false;
+    ref.current?.focus();
+  }, [content, currentSlideIndex, currentCourse, isLoading, shownSlideMark]);
 
   /**
    * Note: Animation indicators are now updated by AnimationResolver
@@ -938,17 +949,19 @@ function SlideEditor() {
           themeMode={themeMode}
           courseTheme={currentCourseTheme}
         >
-          <FieldEditContext.Provider value={scheduleDirtyFlag}>
-            <MDXEditor
-              className={mdxTheme}
-              onChange={onChange}
-              ref={ref}
-              markdown={''}
-              plugins={thePlugins}
-              readOnly={!isEditing}
-              onError={onErrorHelper}
-            />
-          </FieldEditContext.Provider>
+          <CourseReadLock>
+            <FieldEditContext.Provider value={scheduleDirtyFlag}>
+              <MDXEditor
+                className={mdxTheme}
+                onChange={onChange}
+                ref={ref}
+                markdown={''}
+                plugins={thePlugins}
+                readOnly={!isEditing}
+                onError={onErrorHelper}
+              />
+            </FieldEditContext.Provider>
+          </CourseReadLock>
         </CoursePresentationProvider>
       </ErrorBoundary>
     </Box>
@@ -963,27 +976,35 @@ function RC5VisualEditor() {
   const { currentCourse } = useContext(GitContext);
   const hiddenMessage = useSelector(courseHiddenMessage);
 
-  if (currentCourse && !hiddenMessage) return <SlideEditor />;
-  return (
-    <Box
-      sx={{
-        height: '100%',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
-      <Typography
-        variant="h6"
+  const editor =
+    currentCourse && !hiddenMessage ? (
+      <SlideEditor />
+    ) : (
+      <Box
         sx={{
-          color: 'text.secondary',
-          fontWeight: 400,
-          letterSpacing: '0.02em',
+          height: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
         }}
       >
-        {hiddenMessage ?? 'Please create or open a course to begin editing'}
-      </Typography>
-    </Box>
+        <Typography
+          variant="h6"
+          sx={{
+            color: 'text.secondary',
+            fontWeight: 400,
+            letterSpacing: '0.02em',
+          }}
+        >
+          {hiddenMessage ?? 'Please create or open a course to begin editing'}
+        </Typography>
+      </Box>
+    );
+  return (
+    <>
+      <CourseLoadingStatus />
+      {editor}
+    </>
   );
 }
 

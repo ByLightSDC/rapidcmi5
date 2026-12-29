@@ -107,10 +107,7 @@ import {
   unsavedFileMessage,
   unsavedTextMessage,
 } from '../../services/course/messages';
-import {
-  hasUnsavedText,
-  unsavedFile,
-} from '../../services/storage/unsavedText';
+import { hasTextToSave, unsavedFile } from '../../services/storage/unsavedText';
 import {
   AuthorError,
   CommitRefusedError,
@@ -214,7 +211,11 @@ interface IGitContext {
   handleChangeFileSystem: (fsType: fsType) => void;
   handleChangeRepoName: (name: string) => void;
   /** Opens a saved course, on this slide if there is one. */
-  handleLoadCourse: (coursePath: string, slide?: SlidePlace) => Promise<void>;
+  handleLoadCourse: (
+    coursePath: string,
+    slide?: SlidePlace,
+    canLeaveFields?: () => boolean,
+  ) => Promise<void>;
   handleDiscardChanges: (canClose: boolean) => Promise<void>;
   handlePathExists: (path: string) => Promise<boolean>;
   handleBlobImageFile: (
@@ -261,7 +262,10 @@ interface IGitContext {
   handleCheckoutBranch: (branch: string) => Promise<void>;
   handleResolveMerge: () => Promise<void>;
   handleGitSetConfig: (req: GitConfigType) => void;
-  handleCreateCourse: (req: CreateCourseType) => Promise<void>;
+  handleCreateCourse: (
+    req: CreateCourseType,
+    canLeaveFields?: () => boolean,
+  ) => Promise<void>;
   handleStageFile: (filepath: string) => Promise<void>;
   handleUnStageFile: (filepath: string) => Promise<void>;
   handleGetUniqueFilePath: (
@@ -312,7 +316,10 @@ interface IGitContext {
   numStaged: number;
   handleGetCourseData: (coursePath: string) => Promise<CourseData>;
   directoryTree: INode<IFlatMetadata>[];
-  handleRenameCourse: (newCourseName: string) => Promise<void>;
+  handleRenameCourse: (
+    newCourseName: string,
+    storeSlide?: () => boolean,
+  ) => Promise<void>;
   /** Makes a project with its first course, and resolves when it is open. */
   createProject: (
     project: NewProject,
@@ -832,10 +839,10 @@ export const GitContextProvider = (props: tProviderProps) => {
     if (hasUnfinishedSave(store.getState())) {
       throw new AuthorError(unfinishedSaveMessage);
     }
-    if (hasUnsavedText() && pullReview.status !== 'none')
+    if (hasTextToSave() && pullReview.status !== 'none')
       throw new AuthorError(unsavedInReviewMessage);
     if (unsavedFile()) throw new AuthorError(unsavedFileMessage);
-    if (hasUnsavedText()) throw new AuthorError(unsavedTextMessage);
+    if (hasTextToSave()) throw new AuthorError(unsavedTextMessage);
   };
 
   const showNotice = (message: string | null) => {
@@ -891,20 +898,34 @@ export const GitContextProvider = (props: tProviderProps) => {
     await deleteCourse(r, courseName, () => resolveDir(r, courseName));
   };
 
-  const handleLoadCourse = async (coursePath: string, slide?: SlidePlace) => {
+  const handleLoadCourse = async (
+    coursePath: string,
+    slide?: SlidePlace,
+    canLeaveFields?: () => boolean,
+  ) => {
     const r = getRepoAccess(repoAccessObject);
     // A slide is only wanted until the author chooses something else.
     const id = slide && nanoid();
     dispatch(setOpeningSlide(id));
     if (!slide) {
-      showNotice(await openChosenCourse(coursePath, r));
+      showNotice(
+        await openChosenCourse(
+          coursePath,
+          r,
+          undefined,
+          undefined,
+          canLeaveFields,
+        ),
+      );
       return;
     }
     const isWaiting = () => store.getState().courseBuilder.openingSlide === id;
     const isWanted = () =>
       isWaiting() && currentRepoAccessObjectSel(store.getState()) === r;
     try {
-      showNotice(await openChosenCourse(coursePath, r, slide, isWanted));
+      showNotice(
+        await openChosenCourse(coursePath, r, slide, isWanted, canLeaveFields),
+      );
     } catch (error) {
       if (isWanted()) throw error;
       debugLogError(`Could not open a slide that is not wanted: ${error}`);
@@ -1011,10 +1032,13 @@ export const GitContextProvider = (props: tProviderProps) => {
       autoHideDuration: 8000,
     });
 
-  const handleCreateCourse = async (req: CreateCourseType) => {
+  const handleCreateCourse = async (
+    req: CreateCourseType,
+    canLeaveFields?: () => boolean,
+  ) => {
     const r = getRepoAccess(repoAccessObject);
 
-    const course = await createCourse(req);
+    const course = await createCourse(req, canLeaveFields);
     // The course exists from here on, so a failure must not read as if it does
     // not. A second attempt would be refused because the name is in use.
     try {
@@ -1199,11 +1223,14 @@ export const GitContextProvider = (props: tProviderProps) => {
     await assertDeleted(r, filepath);
   };
 
-  const handleRenameCourse = async (newCourseName: string) => {
+  const handleRenameCourse = async (
+    newCourseName: string,
+    storeSlide?: () => boolean,
+  ) => {
     if (!currentCourse) throw Error('No course is currently selected.');
     const r = getRepoAccess(repoAccessObject);
     const cleanedCourseNewName = slugifyPath(newCourseName);
-    await renameCourse(r, newCourseName);
+    await renameCourse(r, newCourseName, storeSlide);
     try {
       await handleStageAll(false, [
         cleanedCourseNewName,

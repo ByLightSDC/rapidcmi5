@@ -10,7 +10,10 @@ import {
   openSlidePath,
 } from '../state/store/courseBuilderReducer';
 import type { RootState } from '../state/store/store';
-import { slideChangedMessage } from '../services/course/messages';
+import {
+  courseCreatedNotOpenedMessage,
+  slideChangedMessage,
+} from '../services/course/messages';
 import { AuthorError } from '../services/course/authorError';
 import { useElectronEvent } from './useElectronEvents';
 import {
@@ -84,10 +87,12 @@ export const ElectronEventsBridge = () => {
       ? 'The slide editor has crashed. The author has to open Project Files and return to the Visual Designer to start it again.'
       : 'No slide is currently active in the editor.';
 
-  const { assertCourseCanBeReplaced, loadCourse } = useCourseOperations(
-    fsInstance,
-    null,
-  );
+  const {
+    assertCourseCanBeReplaced,
+    assertNoCourseRead,
+    loadCourse,
+    replaceCourse,
+  } = useCourseOperations(fsInstance, null);
 
   useElectronEvent<{ requestId?: string }>(
     'course:saveCourse',
@@ -228,17 +233,29 @@ export const ElectronEventsBridge = () => {
       repoName: data.repoName,
     };
     try {
+      assertNoCourseRead();
       assertCourseCanBeReplaced();
       // The new course would close the field, and its text would go with it.
       const fieldMessage = getUnsavedFieldMessage();
       if (fieldMessage) throw new AuthorError(fieldMessage);
-      const courseId = await createNewCourseFS({
-        course: data.course,
-        fsInstance,
-        r,
+      const courseId = await replaceCourse(async () => {
+        const createdId = await createNewCourseFS({
+          course: data.course,
+          fsInstance,
+          r,
+        });
+        const basePath = slugifyPath(data.course.courseTitle);
+        const { status } = await loadCourse(basePath, r).catch(
+          (error: unknown) => {
+            console.error('Failed to open the new course.', error);
+            return { status: 'unreadable' };
+          },
+        );
+        if (status !== 'read') {
+          throw new AuthorError(courseCreatedNotOpenedMessage);
+        }
+        return createdId;
       });
-
-      await loadCourse(slugifyPath(data.course.courseTitle), r);
 
       if (data?.requestId) {
         window.electronEvents?.send('course:createCourse:done', {

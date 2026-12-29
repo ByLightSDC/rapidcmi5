@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { Message, MessageType } from '../dialogs/CourseBuilderTypes';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 
@@ -21,8 +22,16 @@ import {
   isExclusiveWorkRunning,
 } from '../../services/course/exclusiveSave';
 import { renameLesson } from '../../services/course/lessonIds';
+import {
+  courseLoadingMessage,
+  unsavedFieldBlocksMessage,
+} from '../../services/course/messages';
 import { useAskBeforeUnload } from '../../services/storage/useAskBeforeUnload';
-import { registerUnsavedText } from '../../services/storage/unsavedText';
+import {
+  hasUnsavedFields,
+  leaveOutClosedFields,
+  registerUnsavedText,
+} from '../../services/storage/unsavedText';
 
 import {
   createCourseModalId,
@@ -51,6 +60,7 @@ import {
 import {
   currentSlideNum,
   courseDataCache,
+  isCourseLoading,
   currentAu,
   currentBlock,
   updateBlockIndex,
@@ -133,6 +143,12 @@ interface IRC5Context {
   getUnsavedPartMessage: () => string | undefined;
   /** Names the fields that would lose their text with the open slide. */
   getUnsavedFieldMessage: () => string | undefined;
+  /**
+   * Tells whether the author agreed to lose the text of the fields that would
+   * lose it now.
+   * @param leftFields The message that named the fields to the author.
+   */
+  canLeaveFields: (leftFields?: string) => boolean;
   /** Asks about those fields, and tells whether there was one to ask about. */
   askAboutUnsavedField: () => boolean;
   /** Shows the open slide again without the text of those fields. */
@@ -188,6 +204,7 @@ export const RC5Context = createContext<IRC5Context>({
   },
   getUnsavedPartMessage: () => undefined,
   getUnsavedFieldMessage: () => undefined,
+  canLeaveFields: () => false,
   askAboutUnsavedField: () => false,
   discardUnsavedFields: () => {
     // The default context does nothing until a provider supplies this.
@@ -402,7 +419,8 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       return;
     }
 
-    await handleRenameCourse(newName);
+    // The rename itself says that a field has a change that is not saved.
+    await handleRenameCourse(newName, () => onSaveSlide(true));
   };
 
   const onChangeLessonMoveOn = (
@@ -519,8 +537,9 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     // Opening the saved course also drops the pending operations.
     await handleDiscardChanges(canClose);
     // The editor reloads a slide only when its stored text changes, and a
-    // discarded edit was never stored, so a new editor shows the saved text.
-    setEditorRevision((value) => value + 1);
+    // discarded edit was never stored, so a new editor shows the saved text. The
+    // old one goes at once, or its fields would still count as unsaved.
+    flushSync(() => setEditorRevision((value) => value + 1));
   };
 
   /**
@@ -661,6 +680,9 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       : `The fields ${names.join(', ')} and ${last} have changes that are not saved.`;
   };
 
+  const canLeaveFields = (leftFields?: string) =>
+    !!leftFields && leftFields === getUnsavedFieldMessage();
+
   const askAboutUnsavedField = () => {
     const message = getUnsavedFieldMessage();
     if (!message) return false;
@@ -686,6 +708,9 @@ export const RC5ContextProvider = (props: tProviderProps) => {
 
   const saveMarkdownToCurrentSlide = (markdown: string) => {
     assertCourseCanBeEdited();
+    if (isCourseLoading(store.getState())) {
+      throw new AuthorError(courseLoadingMessage);
+    }
     const validationResult = validateYamlFrontmatter(markdown);
 
     if (!validationResult.isValid) {
@@ -713,9 +738,11 @@ export const RC5ContextProvider = (props: tProviderProps) => {
   /**
    * Whether the author typed text that a save of the stored course leaves out.
    * The text editor can spell a slide differently without an edit, so another
-   * text alone does not count.
+   * text alone does not count. An edit that the editor cannot write is not in
+   * its text, but a save leaves it out as well.
    */
   const hasTypedText = () => {
+    if (editorRef.current?.getUnwritablePart?.() === 'edit') return true;
     const text = getMarkdownData();
     return (
       text !== undefined &&
@@ -734,7 +761,23 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       courseData.courseId?.trim()
         ? courseData
         : { ...courseData, courseId: newCourseId('') },
-      hasTypedText,
+      () => {
+        // The course is saved now, without the change of a field that is gone.
+        leaveOutClosedFields();
+        return hasTypedText();
+      },
+    );
+  };
+
+  /** Says why another course cannot be opened, and offers to discard a field. */
+  const warnCourseStaysOpen = (title: string, message: string) => {
+    dispatch(
+      setModal({
+        type: warningModalId,
+        id: null,
+        name: null,
+        meta: { title, message, canDiscardCourse: hasUnsavedFields() },
+      }),
     );
   };
 
@@ -752,27 +795,28 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       case MessageType.changeCourse:
         if (message.meta?.coursePath) {
           try {
-            await handleLoadCourse(message.meta.coursePath, message.meta.slide);
+            await handleLoadCourse(
+              message.meta.coursePath,
+              message.meta.slide,
+              () => canLeaveFields(message.meta?.leftFields),
+            );
           } catch (error) {
             console.error('Failed to open course', error);
-            dispatch(
-              setModal({
-                type: warningModalId,
-                id: null,
-                name: null,
-                meta: {
-                  title: 'Error Opening Course',
-                  message:
-                    error instanceof AuthorError
-                      ? error.message
-                      : courseNotReadMessage,
-                },
-              }),
+            warnCourseStaysOpen(
+              'Error Opening Course',
+              error instanceof AuthorError
+                ? error.message
+                : courseNotReadMessage,
             );
           }
         }
         break;
       case MessageType.createCourse:
+        // The form would only be refused at its end.
+        if (hasUnsavedFields() && !canLeaveFields(message.meta?.leftFields)) {
+          warnCourseStaysOpen('Create Course', unsavedFieldBlocksMessage);
+          break;
+        }
         dispatch(
           setModal({
             type: createCourseModalId,
@@ -780,6 +824,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
             name: null,
             meta: {
               title: 'Create Course',
+              leftFields: message.meta?.leftFields,
             },
           }),
         );
@@ -848,6 +893,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
         getMarkdownData,
         getUnsavedPartMessage,
         getUnsavedFieldMessage,
+        canLeaveFields,
         askAboutUnsavedField,
         discardUnsavedFields,
         hasEditorCrashed,

@@ -48,6 +48,8 @@ import {
   flushPendingFields,
   getFieldDrafts,
   getOpenFieldNames,
+  hasUnsavedFieldDrafts,
+  leaveOutClosedFields,
   useHasFieldDrafts,
   useCoursePresentation,
 } from '@rapid-cmi5/ui';
@@ -177,6 +179,10 @@ export const RapidCmi5Toolbar = ({
           if (drafts.length === 0) return [];
           const text = JSON.stringify(drafts, null, 2);
           return [{ name: 'unfinished-fields.json', text }];
+        },
+        fields: {
+          areUnsaved: () => hasUnsavedFieldDrafts(editor),
+          leaveOutClosed: () => leaveOutClosedFields(editor),
         },
       }),
     [editor],

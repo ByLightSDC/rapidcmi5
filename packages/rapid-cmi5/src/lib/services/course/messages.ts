@@ -32,6 +32,12 @@ export const filesChangingMessage =
   'Files of the project are being changed. Try again when this has finished.';
 export const unsavedTextMessage =
   'You have unsaved changes. Save or discard them in the Visual Designer, then try again.';
+export const unsavedFieldBlocksMessage =
+  'A field on the slide has a change that is not saved. Correct the field and save, or discard your changes, then try again.';
+export const courseLoadingStatus = 'The course is loading.';
+export const courseLoadingMessage = `${courseLoadingStatus} Try again when this has finished.`;
+export const courseCreatedNotOpenedMessage =
+  'The course was created, but it could not be opened. Choose it in the Visual Designer.';
 export const unsavedInReviewMessage =
   'You have unsaved changes, and nothing can be saved while a pull waits for your decisions. Copy your new text, discard the changes in the Visual Designer or in Project Files, then try again.';
 export const unsavedFileMessage =

@@ -22,6 +22,7 @@ import { SuperSaveFormType } from '../../../../state/dialogs/CourseBuilderApiTyp
 import {
   cacheWarning,
   saveCourseFileModalId,
+  unsavedFieldMessage,
 } from '../../../../state/dialogs/constants';
 import {
   currentRepoAccessObjectSel,
@@ -29,6 +30,7 @@ import {
 } from '../../../../state/store/repoManagerReducer';
 import { SavedCourseHiddenError } from '../../../../services/course/authorError';
 import { getFsInstance } from '../../../../services/storage/gitFsInstance';
+import { hasFieldChanges } from '../../../../services/storage/unsavedText';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { GitContext } from '../../../../state/session/GitContext';
 import { statusNotReadAfterSaveMessage } from '../../../../state/session/constants';
@@ -326,15 +328,15 @@ export function SaveCourseForm({
       } finally {
         setIsSaving(false);
       }
-      const unsavedFieldMessage = getUnsavedFieldMessage();
+      const fieldMessage = getUnsavedFieldMessage();
       // The field closes with the slide, and its text would go with it.
       shouldStay =
-        leavingActions.includes(modalObj.meta?.notify) && !!unsavedFieldMessage;
+        leavingActions.includes(modalObj.meta?.notify) && !!fieldMessage;
       const warning = [
         // A later step that read the status makes an earlier failure obsolete.
         unreadAfter.has(step) && statusNotReadAfterSaveMessage,
         unsavedPartMessage,
-        unsavedFieldMessage,
+        fieldMessage ?? (hasFieldChanges() && unsavedFieldMessage),
       ]
         .filter(Boolean)
         .join(' ');

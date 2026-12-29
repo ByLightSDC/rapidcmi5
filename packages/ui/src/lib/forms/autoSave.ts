@@ -118,6 +118,8 @@ export class FieldAttachment {
   private writtenRevision = 0;
   /** Set when a capture gave up on this field, until a new change or capture. */
   private stalled = false;
+  /** Set when a save went on without the draft, until a new change. */
+  private leftOut = false;
   private readonly connections = new Map<FieldConnection, Settle>();
   private readonly verifiers = new Map<FieldVerifier, FieldName | undefined>();
 
@@ -140,6 +142,7 @@ export class FieldAttachment {
         this.revision += 1;
         this.stalled = false;
         this.saved = false;
+        this.leftOut = false;
         this.draft = { key: this.key, values };
         this.owner = connection;
         this.scope.set(this.key, this);
@@ -201,6 +204,16 @@ export class FieldAttachment {
     if (!draft || this.hasOpenDraft()) return undefined;
     this.forget();
     return draft;
+  }
+
+  /** Keeps the draft of a closed form, but lets it hold up nothing any more. */
+  leaveOut(): void {
+    if (this.pendingDraft() && !this.hasOpenDraft()) this.leftOut = true;
+  }
+
+  /** Whether the draft still has to be saved or discarded. */
+  isUnsaved(): boolean {
+    return this.pendingDraft() !== undefined && !this.leftOut;
   }
 
   /** Starts the current change once and confirms it if the block took it at once. */
@@ -296,6 +309,7 @@ export class FieldAttachment {
   private forget(): void {
     this.stalled = false;
     this.saved = false;
+    this.leftOut = false;
     this.draft = undefined;
     this.scope.changed();
     this.owner = undefined;
@@ -431,6 +445,21 @@ export function getOpenFieldNames(editor: object): (string | undefined)[] {
 export function takeFieldDrafts(editor: object, keys: string[]): FieldDraft[] {
   const scope = scopes.get(editor);
   return keys.flatMap((key) => scope?.get(key)?.take() ?? []);
+}
+
+/**
+ * Tells that a save went on without the drafts whose form or nested editor has
+ * closed. They stay in getFieldDrafts, but do not count as unsaved any more.
+ */
+export function leaveOutClosedFields(editor: object): void {
+  scopes.get(editor)?.forEach((field) => field.leaveOut());
+}
+
+/** Whether a draft under the editor still has to be saved or discarded. */
+export function hasUnsavedFieldDrafts(editor: object): boolean {
+  return [...(scopes.get(editor)?.values() ?? [])].some((field) =>
+    field.isUnsaved(),
+  );
 }
 
 /**
