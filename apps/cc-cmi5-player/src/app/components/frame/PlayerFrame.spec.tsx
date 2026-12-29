@@ -1,6 +1,7 @@
 import { ReactNode, useContext, useLayoutEffect, useState } from 'react';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -13,6 +14,7 @@ import PlayerFrame, { PlayerFrameProps } from './PlayerFrame';
 import type { SlideEntry } from './ContentsList';
 
 const theme = createTheme({
+  button: { iconColor: 'rgb(1, 2, 3)' },
   nav: {
     fill: '',
     icon: '',
@@ -205,6 +207,62 @@ describe('the frame in a wide window', () => {
     expect(region.textContent).toBe('Not confirmed.');
   });
 
+  describe('in an LMS that shows only a part of it', () => {
+    const { IntersectionObserver } = window;
+    let show: (ratio: number) => void;
+
+    beforeEach(() => {
+      window.IntersectionObserver = class {
+        root = null;
+        rootMargin = '';
+        thresholds = [];
+        constructor(report: IntersectionObserverCallback) {
+          show = (intersectionRatio) =>
+            act(() =>
+              report(
+                [{ intersectionRatio } as IntersectionObserverEntry],
+                this,
+              ),
+            );
+        }
+        observe = () => undefined;
+        unobserve = () => undefined;
+        disconnect = () => undefined;
+        takeRecords = () => [];
+      };
+    });
+
+    afterEach(() => {
+      window.IntersectionObserver = IntersectionObserver;
+    });
+
+    it('shows the save status at the top while the bar is out of view', () => {
+      const status = { text: 'Not confirmed.', isWarning: true };
+      const { rerender } = render(<Subject saveStatus={status} />);
+      const texts = () => screen.getAllByText(/^(Not confirmed|Saved again)/);
+      expect(texts()).toHaveLength(1);
+
+      show(0);
+      const region = screen.getByRole('status');
+      const [notice, ...others] = texts();
+      expect(others).toEqual([region]);
+      // Only the region is read out, so the text is not announced twice.
+      expect(notice.closest('[aria-hidden="true"]')).toBeTruthy();
+
+      rerender(<Subject saveStatus={{ text: 'Saved again.' }} />);
+      expect(texts().map(({ textContent }) => textContent)).toEqual([
+        'Saved again.',
+        'Saved again.',
+      ]);
+      show(1);
+      expect(texts()).toEqual([region]);
+
+      show(0);
+      rerender(<Subject />);
+      expect(screen.queryByText(/^(Not confirmed|Saved again)/)).toBeNull();
+    });
+  });
+
   it('gives the position and the result of the slide', () => {
     render(<Subject activeIndex={1} visitNotice="This is a test." />);
 
@@ -279,8 +337,8 @@ describe('the frame in a narrow window', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('has no place for the lab', () => {
-    render(
+  it('keeps the place of the lab only until the lab gives it up', () => {
+    const { rerender } = render(
       <Subject
         dock={{
           label: 'Lab',
@@ -290,8 +348,11 @@ describe('the frame in a narrow window', () => {
         }}
       />,
     );
-
-    expect(screen.queryByRole('region', { name: 'Lab' })).toBeNull();
+    // A console that is taken off the page with its place would lose the focus.
+    expect(screen.getByRole('region', { name: 'Lab' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Split screen' })).toBeNull();
+
+    rerender(<Subject />);
+    expect(screen.queryByRole('region', { name: 'Lab' })).toBeNull();
   });
 });

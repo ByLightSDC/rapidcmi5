@@ -62,10 +62,17 @@ const watch = (element: HTMLElement | null) => {
 };
 const watchersOf = (element: Element) =>
   Watcher.all.filter(({ watched }) => watched.includes(element));
-/** The browser tells about the bar soon after the watch began. */
+const tell = (watcher: Watcher, isIntersecting: boolean) =>
+  watcher.report([{ isIntersecting }]);
 const showBar = (isIntersecting = true) =>
-  watchersOf(bar).forEach(({ report }) => report([{ isIntersecting }]));
-/** How far below the slide the end may lie, for each watcher of it. */
+  watchersOf(bar).forEach((watcher) => tell(watcher, isIntersecting));
+/** The end in the part of the slide that the window shows. */
+const showEnd = (isIntersecting: boolean) =>
+  tell(watchersOf(end)[0], isIntersecting);
+/** The end below the slide, in the height that the frame takes from it. */
+const putEndBelow = (isIntersecting: boolean) =>
+  tell(watchersOf(end).slice(-1)[0], isIntersecting);
+/** The part of the page in which each watcher of the end looks for it. */
 const margins = () => watchersOf(end).map(({ options }) => options?.rootMargin);
 
 beforeEach(() => {
@@ -102,67 +109,94 @@ describe('the end of a slide', () => {
   it('may lie as far below the slide as the frame takes height from it', () => {
     watch(slide);
     showBar();
+    showEnd(false);
+    putEndBelow(true);
 
     expect(watchersOf(end)[1].options?.root).toBe(slide);
-    expect(margins()).toEqual([undefined, '0px 0px 131px']);
+    // The first part is the slide itself, which is left out here.
+    expect(margins()).toEqual([undefined, '-589px 0px 131px']);
+    expect(seen).toEqual([false, true]);
   });
 
   it('has to be seen itself while the bar is outside the window of the LMS', () => {
     watch(slide);
-    // The browser tells about the size of the slide before anything is known of the bar.
-    SizeWatcher.changed?.();
+    showEnd(false);
+    putEndBelow(true);
     showBar(false);
-    expect(margins()).toEqual([undefined]);
+    expect(seen).toEqual([false]);
 
     showBar();
     showBar(false);
-    expect(margins()).toEqual([undefined, '0px 0px 131px', undefined]);
-    expect(watchersOf(end).map(({ isStopped }) => isStopped)).toEqual([
-      true,
-      true,
-      false,
-    ]);
+    expect(seen).toEqual([false, true, false]);
+    showEnd(true);
+    expect(seen).toEqual([false, true, false, true]);
   });
 
-  it('is measured again when a message makes the slide lower', () => {
+  it('has to be seen itself inside a slide that the LMS shows taller than the window', () => {
     watch(slide);
     showBar();
+    // A short slide after Next: its end is above what the window shows.
+    showEnd(false);
+    putEndBelow(false);
+    expect(seen).toEqual([false]);
+
+    showEnd(true);
+    expect(seen).toEqual([false, true]);
+  });
+
+  it('may not lie further below when a message makes the slide lower', () => {
+    watch(slide);
     height = 540;
     SizeWatcher.changed?.();
 
     expect(SizeWatcher.watched[0]).toBe(slide);
-    expect(margins().slice(1)).toEqual(['0px 0px 131px', '0px 0px 180px']);
+    expect(margins()).toEqual([
+      undefined,
+      '-589px 0px 131px',
+      '-540px 0px 131px',
+    ]);
     expect(watchersOf(end).map(({ isStopped }) => isStopped)).toEqual([
-      true,
+      false,
       true,
       false,
     ]);
   });
 
-  it('is watched on without a break while the frame takes the same height', () => {
+  it('may lie less far below the slide where the frame takes less height', () => {
+    height = 598;
     watch(slide);
-    showBar();
-    // The width of the slide changed, and then the window with the slide in it.
+    expect(margins()).toEqual([undefined, '-598px 0px 122px']);
+  });
+
+  it('is watched on without a break while the slide keeps its height', () => {
+    watch(slide);
+    // The width of the slide changed.
     SizeWatcher.changed?.();
+    window.dispatchEvent(new Event('resize'));
+    expect(margins()).toEqual([undefined, '-589px 0px 131px']);
+
+    // The window changed with the slide in it.
     height += 100;
     set({ innerHeight: 820 });
     window.dispatchEvent(new Event('resize'));
-
-    expect(margins()).toEqual([undefined, '0px 0px 131px']);
+    expect(margins().slice(2)).toEqual(['-689px 0px 131px']);
   });
 
-  it('tells when it comes into view and when it leaves', () => {
+  it('counts on while it goes from below the slide into it', () => {
     watch(slide);
     showBar();
-    watchersOf(end)[1].report([{ isIntersecting: false }]);
-    watchersOf(end)[1].report([{ isIntersecting: true }]);
-
+    showEnd(false);
+    putEndBelow(true);
+    showEnd(true);
+    putEndBelow(false);
     expect(seen).toEqual([false, true]);
+
+    showEnd(false);
+    expect(seen).toEqual([false, true, false]);
   });
 
   it('is no longer watched after the slide is left', () => {
     const stop = watch(slide);
-    showBar();
     stop();
     height = 540;
     window.dispatchEvent(new Event('resize'));

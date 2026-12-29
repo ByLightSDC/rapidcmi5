@@ -49,12 +49,12 @@ export default function BuildInfoButton({ color }: { color?: string }) {
         enterNextDelay={TOOLTIP_ENTER_NEXT_DELAY}
       >
         <IconButton
-          sx={{ width: '32px', height: '32px' }}
+          sx={{ width: '32px', height: '32px', color }}
           aria-label="About RapidCMI5"
           color="primary"
           onClick={(e) => setAnchor(e.currentTarget)}
         >
-          <InfoOutlinedIcon fontSize="small" sx={{ color }} />
+          <InfoOutlinedIcon fontSize="small" />
         </IconButton>
       </Tooltip>
       <Popover

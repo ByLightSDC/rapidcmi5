@@ -90,7 +90,6 @@ export default function ContentsList({
     '&:focus-visible': { zIndex: 1 },
     '&[aria-disabled="true"]': {
       cursor: 'not-allowed',
-      color: 'text.secondary',
       backgroundColor: 'transparent',
     },
   });
@@ -192,7 +191,6 @@ export default function ContentsList({
             letterSpacing: '0.08em',
             textTransform: 'uppercase',
             overflowWrap: 'anywhere',
-            color: 'text.secondary',
           }}
         >
           {lessonTitle}

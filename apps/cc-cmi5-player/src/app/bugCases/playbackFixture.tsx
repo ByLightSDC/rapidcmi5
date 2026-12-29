@@ -147,10 +147,19 @@ export async function studyFirstSlide(answer?: string) {
   }
 }
 
+let tokenReads = 0;
+
 /** Changes the token that the lesson was opened with. */
 export function setToken(token: string) {
-  Object.assign(cmi5Instance, { getAuthToken: () => token });
+  const getAuthToken = () => {
+    tokenReads += 1;
+    return token;
+  };
+  Object.assign(cmi5Instance, { getAuthToken });
 }
+
+/** How often the player read that token. */
+export const countTokenReads = () => tokenReads;
 
 export { MenuLayout };
 

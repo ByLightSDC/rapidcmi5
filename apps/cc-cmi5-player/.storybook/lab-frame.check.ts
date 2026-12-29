@@ -4,7 +4,7 @@ import { workspaceRoot } from '@nx/devkit';
 
 const storybookDir = path.resolve(
   workspaceRoot,
-  process.env.STORYBOOK_DIR ?? 'dist/storybook/rapid-cmi5-electron-frontend',
+  process.env.STORYBOOK_DIR ?? 'dist/storybook/cc-cmi5-player',
 );
 const origin = 'http://storybook.test';
 
@@ -19,7 +19,7 @@ async function openStory(page: Page, story: string, mode = 'light') {
     }),
   );
   await page.goto(
-    `${origin}/iframe.html?id=player-lab-window--${story}&viewMode=story&globals=productMode:${mode}`,
+    `${origin}/iframe.html?id=player-lab-window--${story}&viewMode=story&globals=playerMode:${mode}`,
   );
   await expect(page.getByText('Find the delay')).toBeAttached();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -35,7 +35,7 @@ async function boxOf(page: Page) {
 function misplaced(page: Page) {
   return frame(page).evaluate((root) => {
     const outer = root.getBoundingClientRect();
-    return [...root.querySelectorAll('button')]
+    return Array.from(root.querySelectorAll('button'))
       .filter((control) => !control.closest('[aria-label="Machines"]'))
       .filter((control) => {
         const box = control.getBoundingClientRect();
@@ -300,7 +300,7 @@ test('gives the tasks a view of their own in a very low window', async ({
   await expect(tasks).toBeVisible();
   await page
     .getByRole('button', { name: 'Open console', includeHidden: true })
-    .evaluate((control) => control.click());
+    .evaluate((control: HTMLElement) => control.click());
   await expect(display).toBeFocused();
   await expect(tasks).toBeHidden();
 });

@@ -4,7 +4,6 @@ module.exports = {
   ...rootMain,
   stories: [
     '../src/app/**/*.stories.@(js|jsx|ts|tsx)',
-    '../../cc-cmi5-player/src/app/**/*.stories.@(js|jsx|ts|tsx)',
     '../../../packages/rapid-cmi5/src/lib/features/**/*.stories.@(js|jsx|ts|tsx)',
     '../../../packages/rapid-cmi5/src/lib/app/**/*.stories.@(js|jsx|ts|tsx)',
   ],
