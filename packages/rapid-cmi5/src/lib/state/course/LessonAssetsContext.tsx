@@ -14,11 +14,17 @@ import {
 import { useSelector } from 'react-redux';
 import { getRepoPath, statIfExists } from '../../services/storage/fileSystem';
 import { getFsInstance } from '../../services/storage/gitFsInstance';
+import { AuthorError } from '../../services/course/authorError';
+import { staysInCourse } from '../../services/course/coursePaths';
 import { runUpload } from '../../services/course/exclusiveSave';
+import { lessonOutsideCourseMessage } from '../../services/course/messages';
 import { runProjectWork } from '../../services/storage/projectWork';
 import { join } from 'path-browserify';
 import { debugLogError } from '@rapid-cmi5/ui';
-import { currentRepoAccessObjectSel } from '../store/repoManagerReducer';
+import {
+  currentRepoAccessObjectSel,
+  selectedCoursePathSel,
+} from '../store/repoManagerReducer';
 import { currentAuPath, currentSlideNum } from '../store/courseBuilderReducer';
 import { GitContext } from '../session/GitContext';
 
@@ -83,6 +89,7 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
 
   const currentAuPathSel = useSelector(currentAuPath);
   const currentRepoAccessObject = useSelector(currentRepoAccessObjectSel);
+  const coursePath = useSelector(selectedCoursePathSel);
   const slideNumber = useSelector(currentSlideNum);
 
   const gitFs = getFsInstance();
@@ -137,6 +144,7 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
    * @param data - Raw file bytes to write.
    * @returns The AU-relative path to the saved asset
    * (e.g. `./Assets/Images/foo.png`).
+   * @throws If the file would not be in the folder of the selected course.
    */
   const uploadAsset = useCallback(
     async (
@@ -145,10 +153,18 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
       data: Uint8Array<ArrayBuffer>,
     ): Promise<string> => {
       const { auPath, repo } = getRequiredContext();
+      if (coursePath === undefined) throw new Error('No selected course');
 
       const dir = ASSET_DIRS[type];
+      const pathInCourse = (name: string) => {
+        const path = join(auPath, dir, name);
+        if (staysInCourse(coursePath, path)) return path;
+        throw new AuthorError(lessonOutsideCourseMessage(auPath));
+      };
       // Serialize uploads so files pasted together cannot claim the same name.
       const save = async () => {
+        // Nothing outside the course is looked up either.
+        pathInCourse(fileName);
         const directory = join(getRepoPath(repo), auPath, dir);
         const name = await findAvailableAssetName(
           fileName,
@@ -160,7 +176,7 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
             return entry !== null;
           },
         );
-        const relativePath = join(auPath, dir, name);
+        const relativePath = pathInCourse(name);
         await gitFs.createFile(repo, relativePath, data);
         try {
           await handleStageFile(relativePath);
@@ -185,7 +201,7 @@ export const CurrentLessonAssetsContextProvider = (props: tProviderProps) => {
       );
       return upload;
     },
-    [getRequiredContext, gitFs, handleStageFile],
+    [coursePath, getRequiredContext, gitFs, handleStageFile],
   );
 
   /**
