@@ -86,6 +86,12 @@ interface TerminalViewProps {
   onTryAgain?: () => void;
 }
 
+/** Whether the focus is in a field, such as the text of a slide. */
+const isTyping = () =>
+  !!document.activeElement?.closest(
+    'input, textarea, select, [contenteditable="true"]',
+  );
+
 function writeError(term: Terminal, message: string, hint?: string): void {
   term.write('\r\n\x1b[31m ✖  \x1b[1m' + message + '\x1b[0m\r\n');
   if (hint) term.write('\x1b[90m     ' + hint + '\x1b[0m\r\n');
@@ -240,7 +246,8 @@ export function TerminalView({
         fit.fit();
         const id = sessionIdRef.current;
         if (id) api.resize(id, term.cols, term.rows);
-        term.focus();
+        // The author can already be typing in the slide by now.
+        if (!isTyping()) term.focus();
       } catch {
         // ignore
       }
