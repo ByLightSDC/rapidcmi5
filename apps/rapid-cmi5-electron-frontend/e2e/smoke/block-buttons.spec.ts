@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openCourse, richText } from './support/slides';
+import { expect, test, type Locator, type Page } from './support/test';
 
 const slide = `:::tip{title="Folds" collapse="open"}
 This one folds.
