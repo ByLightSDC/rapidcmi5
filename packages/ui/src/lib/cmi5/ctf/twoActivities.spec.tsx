@@ -16,7 +16,7 @@ import {
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ComponentProps, ReactNode } from 'react';
+import { type ComponentProps, type ReactNode, StrictMode } from 'react';
 import { Provider } from 'react-redux';
 import { lightTheme } from '../../styles/muiTheme';
 import { TabContentEditor } from '../mdx/plugins/tabs/TabContentEditor';
@@ -334,6 +334,44 @@ describe.each<Layout>(['one slide', 'two tabs'])(
       }
     });
 
+    it('name each answer field after its own question', () => {
+      renderBoth(layout);
+      const named = (title: string, name: string) =>
+        activity(title).getByRole('textbox', { name, hidden: true });
+
+      const one = named('First', 'Answer: First question 1');
+      const two = named('Second', 'Answer: Second question 1');
+      expect(one.id).not.toBe(two.id);
+
+      activity('Second').press('Second question 2');
+      expect(named('Second', 'Answer: Second question 2')).toBe(two);
+    });
+
+    it('tell questions without their own text apart by number', () => {
+      const texts = ['Same', 'Same', '', 'Own'];
+      const content = ctf(
+        'First',
+        texts.map(() => 'alpha'),
+      );
+      content.questions.forEach((question, index) => {
+        question.title = `Tile ${index + 1}`;
+        question.question = texts[index];
+      });
+      renderBoth(layout, {}, [content, second]);
+
+      const names = texts.map((_text, index) => {
+        activity('First').press(`Tile ${index + 1}`);
+        return activity('First').field().getAttribute('aria-label');
+      });
+
+      expect(names).toEqual([
+        'Answer #1: Same',
+        'Answer #2: Same',
+        'Answer #3',
+        'Answer: Own',
+      ]);
+    });
+
     it('put the focus in the field whose label was clicked', async () => {
       renderBoth(layout);
 
@@ -643,6 +681,141 @@ describe('a page that changes while it is open', () => {
       });
     },
   );
+
+  describe('and gets a saved answer late', () => {
+    const later = {
+      ...blank,
+      currentQuestion: 1,
+      answers: { 0: 'bravo', 1: 'other' },
+      grades: { 0: 1 as const },
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      // Chromium also moves the focus to a field that is selected, which jsdom does not do.
+      jest
+        .spyOn(HTMLTextAreaElement.prototype, 'select')
+        .mockImplementation(function (this: HTMLTextAreaElement) {
+          this.focus();
+        });
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+      jest.useRealTimers();
+    });
+
+    const open = (id = 'second') => {
+      const record = watchedRecord();
+      const contents = [
+        ctf('First', ['alpha', 'delta'], 'first'),
+        ctf('Second', ['bravo', 'charlie'], id),
+      ];
+      render(
+        <StrictMode>
+          <input aria-label="Notes" />
+          <button>Next slide</button>
+          {page(newStore(), record.auProps, contents)}
+        </StrictMode>,
+      );
+      act(() => jest.runOnlyPendingTimers());
+      const answerLate = async () => {
+        await record.answerReads({ ...later, ctfId: id });
+        act(() => jest.runOnlyPendingTimers());
+        expect(activity('Second').field().value).toBe('other');
+      };
+      return { answerLate };
+    };
+
+    it.each<[string, () => HTMLElement]>([
+      ['the other activity', () => activity('First').field()],
+      ['a field beside it', () => screen.getByLabelText('Notes')],
+    ])('leaves the focus in %s', async (_place, find) => {
+      const { answerLate } = open();
+      act(() => find().focus());
+
+      await answerLate();
+
+      expect(document.activeElement).toBe(find());
+    });
+
+    it.each<[string, () => void]>([
+      ['nothing', () => (document.activeElement as HTMLElement).blur()],
+      ['a button', () => screen.getByText('Next slide').focus()],
+      ['its own field', () => activity('Second').field().focus()],
+    ])(
+      'puts the focus in its answer when %s has it',
+      async (_place, prepare) => {
+        const { answerLate } = open();
+        act(prepare);
+
+        await answerLate();
+
+        expect(document.activeElement).toBe(activity('Second').field());
+      },
+    );
+
+    it('still opens with the focus in its answer', () => {
+      open();
+      expect(document.activeElement).toBe(activity('Second').field());
+    });
+
+    describe.each(['First', 'Second'])('and shares its id', (used) => {
+      /** A click takes the focus out of the field before it does anything else. */
+      const click = (name: string) => {
+        // Only a detour takes it out of a closed field in jsdom.
+        const detour = screen.getByText('Next slide');
+        act(() => detour.focus());
+        act(() => detour.blur());
+        activity(used).press(name);
+        act(() => jest.runOnlyPendingTimers());
+      };
+
+      it.each([`${used} question 2`, 'Score Answer'])(
+        `keeps the focus in the ${used} after a click on %s`,
+        (name) => {
+          open('first');
+
+          click(name);
+
+          expect(document.activeElement).toBe(activity(used).field());
+        },
+      );
+
+      it.each([`${used} question 1`, 'Reset All'])(
+        `keeps the focus in the ${used} when %s leaves a right answer`,
+        (name) => {
+          open('first');
+          click(`${used} question 2`);
+          activity(used).type(used === 'First' ? 'delta' : 'charlie');
+          click('Score Answer');
+          click(`${used} question 2`);
+          // A right answer is closed, so it cannot take the focus.
+          expect(activity(used).field().disabled).toBe(true);
+
+          click(name);
+
+          expect(document.activeElement).toBe(activity(used).field());
+        },
+      );
+    });
+
+    it('leaves the focus in the copy that goes to the next question', () => {
+      open('first');
+      act(() => activity('First').field().focus());
+
+      fireEvent.keyDown(activity('First').field(), {
+        key: 'Enter',
+        keyCode: 13,
+      });
+      act(() => jest.runOnlyPendingTimers());
+
+      expect(
+        activity('Second').queryByText(/Now answering:\s*Second question 2/),
+      ).not.toBeNull();
+      expect(document.activeElement).toBe(activity('First').field());
+    });
+  });
 
   describe.each([
     ['the same id', 'flag'],

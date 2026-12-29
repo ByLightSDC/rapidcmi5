@@ -66,7 +66,7 @@ import {
 } from '../hooks/useLessonThemeStyles';
 
 import ScoreLabel from './ScoreLabel';
-import QuestionInput from './QuestionInput';
+import QuestionInput, { isInAnotherField } from './QuestionInput';
 import { FlagEffect } from './FlagEffect';
 import { useToaster } from '../../utility/useToaster';
 import { submitScoreMessage } from './constants';
@@ -168,6 +168,8 @@ function CTFActivity({
   const [isFocused, setIsFocused] = useState(currentQuestionIndex >= 0);
   const [focused, setFocused] = useState<Element | null>(null);
   const answerRef = useRef<HTMLInputElement>(null);
+  /** The question at the start or chosen in this activity, until another one is shown. */
+  const ownQuestion = useRef<number | null>(currentQuestionIndex);
   const displayToaster = useToaster();
 
   /* Constants */
@@ -198,6 +200,7 @@ function CTFActivity({
         if (currentGrades[questionIndex] === 0) {
           //bad grade
           debugLog(`found next incorrect question ${questionIndex}`);
+          ownQuestion.current = questionIndex;
           dispatch(setCurrentQuestion(questionIndex));
           setIsFocused(true);
           return true;
@@ -205,6 +208,7 @@ function CTFActivity({
       } else {
         //no grade
         debugLog(`found next question ${questionIndex}`);
+        ownQuestion.current = questionIndex;
         dispatch(setCurrentQuestion(questionIndex));
         setIsFocused(true);
         return true;
@@ -286,6 +290,7 @@ function CTFActivity({
     setIsFocused(true);
     focusAnswer();
     resetGrader();
+    ownQuestion.current = 0;
     dispatch(resetActivity());
   }, [dispatch, resetGrader, setIsFocused]);
 
@@ -294,6 +299,7 @@ function CTFActivity({
    * @param {number} index
    */
   const handleSelectQuestion = (index: number) => {
+    ownQuestion.current = index;
     dispatch(setCurrentQuestion(index));
     setIsFocused(true);
   };
@@ -352,7 +358,9 @@ function CTFActivity({
    * Updates question index ref used in key event handlers
    */
   useEffect(() => {
-    focusAnswer();
+    if (ownQuestion.current !== null || !isInAnotherField(answerRef.current)) {
+      focusAnswer();
+    }
   }, [currentQuestionIndex]);
 
   /**
@@ -506,6 +514,8 @@ function CTFActivity({
                 answer={currentAnswer}
                 answerRef={answerRef}
                 currentGrades={currentGrades}
+                ownQuestion={ownQuestion}
+                questions={ctfContent.questions}
                 questionIndex={currentQuestionIndex}
                 handleAnswerChange={handleAnswerChange}
                 handleNextQuestion={handleNextQuestion}

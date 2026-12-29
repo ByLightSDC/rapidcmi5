@@ -1,5 +1,15 @@
-import { AnswerType, CTFDisplay } from '@rapid-cmi5/cmi5-build-common';
-import { RefObject, useCallback, useEffect, useState } from 'react';
+import {
+  AnswerType,
+  CTFContent,
+  CTFDisplay,
+} from '@rapid-cmi5/cmi5-build-common';
+import {
+  MutableRefObject,
+  RefObject,
+  useCallback,
+  useEffect,
+  useState,
+} from 'react';
 import { TextField } from '@mui/material';
 
 /* Icons */
@@ -9,6 +19,19 @@ import ArrowForwardIosIcon from '@mui/icons-material/ArrowForwardIos';
 import { Stack } from '@mui/material';
 import { ButtonIcon } from '../../utility/buttons';
 import { isInputMethodKey } from '../../utility/keyboard';
+
+/**
+ * Says that the learner is in another field, or in a console.
+ * A button, a link and the page around the answer may lose the focus to it.
+ */
+export function isInAnotherField(answer: HTMLElement | null) {
+  const { activeElement } = document;
+  return (
+    !!activeElement &&
+    !activeElement.contains(answer) &&
+    !activeElement.matches('button, a, [role="button"]')
+  );
+}
 
 /**
  * QuestionInput
@@ -25,7 +48,9 @@ export function QuestionInput({
   handleAnswerChange,
   handleSubmitAnswer,
   numQuestions = -1,
+  ownQuestion,
   questionIndex,
+  questions,
 }: {
   answer?: AnswerType;
   answerRef: RefObject<HTMLInputElement>;
@@ -36,9 +61,19 @@ export function QuestionInput({
   handleSubmitAnswer: (input: AnswerType) => void;
   display?: CTFDisplay;
   numQuestions: number;
+  ownQuestion: MutableRefObject<number | null>;
   questionIndex: number;
+  questions: CTFContent['questions'];
 }) {
   const [isInputEnabled, setIsInputEnabled] = useState(false);
+  const label = display?.shouldNumberQuestions
+    ? `Answer #${questionIndex + 1}`
+    : 'Answer';
+  const { question } = questions[questionIndex];
+  /** The number tells questions apart that have no text or the same text. */
+  const isOwnText =
+    !!question && questions.filter((q) => q.question === question).length === 1;
+  const name = isOwnText ? label : `Answer #${questionIndex + 1}`;
 
   /**
    * Update grades
@@ -62,16 +97,20 @@ export function QuestionInput({
 
   /**
    * Select the answer when the active question changes.
+   * In some browsers this also moves the focus. A saved answer or
+   * another copy of the activity can change the question while the learner is elsewhere.
    */
   useEffect(() => {
+    if (ownQuestion.current !== questionIndex) ownQuestion.current = null;
+    const isOwn = ownQuestion.current !== null;
     const selectTimer = setTimeout(() => {
-      if (inputRef.current) {
-        inputRef.current.select();
+      if (isOwn || !isInAnotherField(inputRef.current)) {
+        inputRef.current?.select();
       }
     }, 100);
 
     return () => clearTimeout(selectTimer);
-  }, [inputRef, questionIndex]);
+  }, [inputRef, ownQuestion, questionIndex]);
 
   return (
     <Stack
@@ -100,15 +139,10 @@ export function QuestionInput({
         inputRef={inputRef}
         sx={{ position: 'relative', maxWidth: '480px', marginRight: '8px' }}
         fullWidth={true}
-        id="ctf-answer"
         name=""
         margin="dense"
         variant="outlined"
-        label={
-          display?.shouldNumberQuestions
-            ? `Answer #${questionIndex + 1} `
-            : 'Answer'
-        }
+        label={label}
         rows={2}
         multiline={true}
         placeholder="Type Here"
@@ -118,15 +152,11 @@ export function QuestionInput({
         slotProps={{
           inputLabel: {
             shrink: true, // always put label above box even if empty
-            // Another activity on the page can have a field with the same id.
-            onClick: (event: React.MouseEvent) => {
-              event.preventDefault();
-              inputRef.current?.focus();
-            },
           },
           input: {
             readOnly: !isInputEnabled,
           },
+          htmlInput: { 'aria-label': question ? `${name}: ${question}` : name },
         }}
         onChange={(event) => {
           handleAnswerChange(event.target.value);
