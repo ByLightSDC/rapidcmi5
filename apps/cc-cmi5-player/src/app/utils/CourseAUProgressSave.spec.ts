@@ -2342,7 +2342,7 @@ describe('when writes of the progress are slow', () => {
     });
   });
 
-  it('keeps saving after a write that failed', async () => {
+  it('confirms the newer slide save when the earlier one fails', async () => {
     scriptReads(found(storedRecord(player, { slides: [ONE] })));
     await player.resume();
     mockClient.createState.mockRejectedValueOnce({ response: { status: 503 } });
@@ -2351,7 +2351,8 @@ describe('when writes of the progress are slow', () => {
     player.readSlide(TWO);
     await settle();
 
-    expect(saved()).toHaveLength(2);
+    expect(saved()).toHaveLength(3);
+    expect(saved()[1].progress).toEqual(player.progress().progress);
     expect(lastSaved().progress).toEqual(player.progress().progress);
   });
 });
@@ -2497,6 +2498,39 @@ describe('when the only quiz of a unit is taken again', () => {
       expect(player.unitResult()).toMatchObject({ outcome: 'passed' });
     },
   );
+
+  it('stores the passing retry when an earlier quiz save lands last', async () => {
+    await openQuiz();
+    const late = pendingRead();
+    let failingSaves = 0;
+    let stored: CourseAUProgress | undefined;
+    mockClient.createState.mockImplementation(async ({ stateId, state }) => {
+      if (stateId !== PROGRESS_STATE_ID) return;
+      if (
+        state.progress.activityStatus[quizKey(QUIZ_B)]?.score?.raw === 65 &&
+        ++failingSaves > 1
+      ) {
+        await late.read();
+      }
+      stored = state;
+      return { status: 204 };
+    });
+
+    const failed = attempt(65);
+    await settle();
+    expect(failingSaves).toBeGreaterThan(1);
+    const passed = attempt(70);
+    await settle();
+    expect(stored?.progress.auPassed).toBe(true);
+    late.answer(null);
+    await Promise.all([failed, passed]);
+    await settle();
+    expect(stored?.progress.auPassed).toBe(true);
+    expect(stored?.progress.activityStatus[quizKey(QUIZ_B)]).toMatchObject({
+      passed: true,
+      score: { raw: 70 },
+    });
+  });
 
   it('reports a better score after the first report that waits', async () => {
     await openQuiz(0.8);

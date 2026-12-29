@@ -21,7 +21,7 @@ async function finish(http: AxiosInstance, config: InternalAxiosRequestConfig) {
  * Sends what `send` starts at once in a way that goes on after the page has closed.
  * The client takes no settings for one request, so its defaults change meanwhile.
  */
-function keepAlive<T>(send: () => T): T {
+export function keepAlive<T>(send: () => T): T {
   const client: object | null = cmi5Instance.xapi;
   // The bundled client has this method, but its types do not.
   if (!client || !('getAxios' in client)) return send();

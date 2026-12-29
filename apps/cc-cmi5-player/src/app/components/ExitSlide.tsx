@@ -8,6 +8,7 @@ import { sendTerminatedVerb } from '../utils/LmsStatementManager';
 import { checkForDevMode } from '../utils/DevMode';
 import { hasOpenAnswers } from '../utils/Cmi5Helpers';
 import { hasOpenResult } from '../utils/UnitStatements';
+import { keepAlive } from '../delivery/keepAlive';
 import { notSavedYetNoticeMs } from '../delivery/policy';
 import { saveLine } from '../delivery/SaveLine';
 import { logger } from '../debug';
@@ -24,8 +25,37 @@ const closeWaitMs = 1000;
 let ending: Promise<void> | undefined;
 let isEndSent = false;
 
+const hasOpenWork = () =>
+  saveLine.hasOpenWork() || hasOpenAnswers() || hasOpenResult();
+
+/**
+ * The LMS may stop accepting state when it receives the end of the lesson, so open
+ * saves go first. A page that closes meanwhile sends the end at once.
+ */
+function endAfterSaves(): Promise<void> {
+  if (cmi5Instance.getLaunchData().launchMode !== 'Normal' || !hasOpenWork())
+    return sendTerminatedVerb();
+  const deadline = Date.now() + notSavedYetNoticeMs;
+  return new Promise((resolve, reject) => {
+    let timer: number | undefined;
+    const end = (send: () => Promise<void>) => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pagehide', endWithPage);
+      send().then(resolve, reject);
+    };
+    const endWithPage = () => end(() => keepAlive(sendTerminatedVerb));
+    const check = () => {
+      const left = hasOpenWork() ? deadline - Date.now() : 0;
+      if (left > 0) timer = window.setTimeout(check, Math.min(100, left));
+      else end(sendTerminatedVerb);
+    };
+    window.addEventListener('pagehide', endWithPage);
+    check();
+  });
+}
+
 function sendEndOnce(): Promise<void> {
-  ending ??= sendTerminatedVerb().then(
+  ending ??= endAfterSaves().then(
     () => {
       isEndSent = true;
     },

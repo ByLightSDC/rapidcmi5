@@ -172,18 +172,23 @@ describe('the exit page after the unit is loaded', () => {
     expect(visit.storedSlides()).toEqual([1]);
   });
 
-  it('does not say saved after two saves that arrive in the other order', async () => {
+  it('confirms the newest slide record when the older one lands last', async () => {
     const saves = visit.lms.countSaves();
     const older = visit.lms.hold('save');
     const newer = visit.lms.hold('save');
     await visit.finishSlide(1);
     await visit.finishSlide(2);
     await visit.step(newer.accept);
+    const confirmation = visit.lms.hold('save');
     await visit.step(older.accept);
-    await visit.wait(longTimeMs);
+    expect(confirmation.hasArrived()).toBe(true);
     expect(visit.storedSlides()).toEqual([1]);
-    expect(shown).toEqual(['saving', 'notSaved']);
-    expect(visit.lms.countSaves() - saves).toBe(2);
+    expect(words()).not.toBe('saved');
+    await visit.step(confirmation.accept);
+    expect(visit.storedSlides()).toEqual([1, 2]);
+    expect(words()).toBe('saved');
+    expect(shown).not.toContain('untrue');
+    expect(visit.lms.countSaves() - saves).toBe(3);
 
     await visit.finishSlide(3);
     expect(words()).toBe('saved');
@@ -196,7 +201,8 @@ describe('the exit page after the unit is loaded', () => {
     await visit.finishSlide(2);
     await visit.step(() => older.answer(400));
 
-    expect(shown).toEqual(['saving', 'saved']);
+    // The first save was refused, so the newer one and its confirmation both count.
+    expect(shown).toEqual(['saving', 'saved', 'saving', 'saved']);
     expect(visit.storedSlides()).toEqual([1, 2]);
   });
 
@@ -251,7 +257,28 @@ describe('the exit page after the unit is loaded', () => {
     expect(visit.storedSlides()).toEqual([1, 2]);
   });
 
-  describe('never says saved after two saves of which the last', () => {
+  it.each(['newer refused', 'older reply lost'])(
+    'confirms overlapping progress after a failure (%s)',
+    async (failure) => {
+      await visit.passExercise(0);
+      const older = visit.lms.hold('save');
+      await visit.finishSlide(1);
+      const newer = visit.lms.hold('save');
+      await visit.finishSlide(2);
+      if (failure === 'newer refused') {
+        await visit.step(() => newer.answer(503));
+        await visit.step(older.accept);
+      } else {
+        await visit.step(newer.accept);
+        await visit.step(older.loseAnswer);
+      }
+      expect(visit.isFinishedWorkStored()).toBe(true);
+      expect(words()).toBe('saved');
+      expect(shown).not.toContain('untrue');
+    },
+  );
+
+  describe('never says saved when the newest save fails and its confirmation', () => {
     type Save = ReturnType<UnitVisit['lms']['hold']>;
 
     it.each<[string, (save: Save) => void, string]>([
@@ -261,14 +288,19 @@ describe('the exit page after the unit is loaded', () => {
       ['is refused', (save) => save.answer(403), 'notSaved'],
       ['comes after the session', (save) => save.answer(401), 'sessionEnded'],
     ])('%s', async (_name, endLast, expected) => {
+      const saves = visit.lms.countSaves();
       const older = visit.lms.hold('save');
       const newer = visit.lms.hold('save');
       await visit.finishSlide(1);
       await visit.finishSlide(2);
+      const confirmation = visit.lms.hold('save');
       await visit.step(older.accept);
       await visit.step(() => endLast(newer));
+      expect(confirmation.hasArrived()).toBe(true);
+      await visit.step(() => endLast(confirmation));
       await visit.wait(longTimeMs);
 
+      expect(visit.lms.countSaves() - saves).toBe(3);
       expect(visit.storedSlides()).toEqual([1]);
       expect(shown).toEqual(['saving', expected]);
     });

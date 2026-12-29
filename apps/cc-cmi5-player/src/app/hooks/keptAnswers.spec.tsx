@@ -954,19 +954,25 @@ describe('stored answers', () => {
       expect(lms.writes).toHaveLength(count);
     });
 
-    it('keep the grade of a flag when the save of a leave is stored after it', async () => {
-      await show([flags]);
-      await type('Como');
-      lms.holdsWrite = true;
-      await setVisibility('hidden');
-      await setVisibility('visible');
-      await press('Score Answer');
-      const scored = lms.documents.get(flagDocument);
-      expect(scored).toEqual(oneRight);
-      lms.goOn();
-      await clock.settle();
-      expect(lms.documents.get(flagDocument)).toEqual(scored);
-    });
+    it.each(['visible', 'hidden'])(
+      'keep the grade of a flag when an earlier save lands last (%s)',
+      async (visibility) => {
+        await show([flags]);
+        await type('Como');
+        lms.holdsWrite = true;
+        if (visibility === 'visible') await clock.advance(5_000);
+        else {
+          await setVisibility('hidden');
+          await setVisibility('visible');
+        }
+        await press('Score Answer');
+        const scored = lms.documents.get(flagDocument);
+        expect(scored).toEqual(oneRight);
+        lms.goOn();
+        await clock.settle();
+        expect(lms.documents.get(flagDocument)).toEqual(scored);
+      },
+    );
 
     it('are the newest ones when the save that repeats them is stored after newer ones', async () => {
       await show([flags]);

@@ -166,6 +166,8 @@ function createLms() {
     holdsReplies: false,
     /** Stores each write and never answers it. */
     losesReplies: false,
+    /** Stores the next write but reports a gateway timeout. */
+    timeoutAfterWrite: false,
     held: [] as { id: string; body: string; goOn: () => void }[],
     /** Answers the reads of one document in another way than the rest. */
     replies,
@@ -207,6 +209,10 @@ function createLms() {
             ? mergeEveryLevel(documents.get(id), sent)
             : sent,
         );
+        if (lms.timeoutAfterWrite) {
+          lms.timeoutAfterWrite = false;
+          return respond(504);
+        }
         if (refusal === 'a lost reply') throw new TypeError('Failed to fetch');
         if (lms.losesReplies) return new Promise<Response>(() => undefined);
         if (lms.holdsReplies) {
@@ -1093,10 +1099,15 @@ describe('the stored answers of a quiz', () => {
         // Now the POST that follows this refusal, which is the last write held.
         await letGo(answersOf('three'));
       }
+      // The confirmation of the two different PUTs uses the same fallback.
+      await letGo(answersOf('three'), 'Orta');
+      await letGo(answersOf('three'), 'Orta');
       expect(requestsFor(answersOf('three'))).toEqual([
         'PUT',
         'PUT',
         'POST',
+        'POST',
+        'PUT',
         'POST',
       ]);
       expect(stored('three')).toEqual({ answers: ['Orta', null, null] });
@@ -1176,10 +1187,10 @@ describe('the stored answers of a quiz', () => {
   );
 
   it.each([
-    ['PUT', undefined, ['PUT', 'PUT']],
-    ['POST', 'disconnected', ['PUT', 'POST', 'PUT']],
+    ['PUT', undefined, ['PUT', 'PUT', 'PUT']],
+    ['POST', 'disconnected', ['PUT', 'POST', 'PUT', 'PUT']],
   ] as const)(
-    'are not sent again when an older %s is answered before the newer PUT',
+    'are confirmed once after an overlapping %s even when its reply arrives first',
     async (_method, refusal, requests) => {
       const answers = answersOf('three');
       await openToCount(three);
@@ -1193,11 +1204,28 @@ describe('the stored answers of a quiz', () => {
       await show(null);
       await letGo(answers, 'Como');
       await letGo(answers, 'Orta');
+      // The order of replies cannot prove the order in which the LMS stored them.
+      await letGo(answers, 'Orta');
       await clock.advance(60_000);
       expect(requestsFor(answers)).toEqual(requests);
       expect(stored('three')).toEqual({ answers: ['Orta', null, null] });
     },
   );
+
+  it('leave a new launch alone when the previous client receives a late reply', async () => {
+    const id = answersOf('three');
+    await show([three]);
+    lms.holdsReplies = true;
+    await type('Como');
+    await clock.advance(5_000);
+    lms.holdsReplies = false;
+    await type('Orta');
+    await clock.advance(5_000);
+    Object.assign(cmi5Instance, { xapi: createStoreClient() });
+    await put(id, ['Garda', null, null]);
+    await letGo(id, 'Como');
+    expect(stored('three')).toEqual({ answers: ['Garda', null, null] });
+  });
 
   it.each([
     ['this window', ['Orta', null, null]],
@@ -1227,6 +1255,79 @@ describe('the stored answers of a quiz', () => {
     await clock.settle();
   };
   const outlivesPage = (id: string) => lms.outliving.includes(id);
+
+  it.each([
+    ['visible', 503],
+    ['hidden', 503],
+    ['visible', 504],
+    ['hidden', 504],
+  ] as const)(
+    'keep the last answer when overlapping saves fail (%s, %i)',
+    async (visibility, status) => {
+      await show([three]);
+      const id = answersOf('three');
+      lms.holdsWrites = true;
+      await type('Como');
+      await clock.advance(5_000);
+      lms.holdsWrites = false;
+      lms.refusesWrites = () => status === 503;
+      await type('Orta');
+      if (visibility === 'hidden') await setVisibility('hidden');
+      else await clock.advance(5_000);
+      lms.refusesWrites = () => false;
+      lms.timeoutAfterWrite = status === 504;
+      await letGo(id, 'Como');
+      expect(stored('three')).toEqual({ answers: ['Orta', null, null] });
+      expect(requestsFor(id)).toEqual(['PUT', 'PUT', 'PUT']);
+    },
+  );
+
+  it('confirm the position after an older write lands with a lost reply', async () => {
+    await show([three]);
+    const id = placeOf('three');
+    lms.holdsWrites = true;
+    await step('on');
+    lms.holdsWrites = false;
+    await step('on');
+    lms.timeoutAfterWrite = true;
+    await letGo(id);
+    expect(lms.documents.get(id)).toEqual({ currentQuestion: 2 });
+    expect(requestsFor(id)).toEqual(['POST', 'POST', 'POST']);
+  });
+
+  it.each([false, true])(
+    'restore the last answer and question after a fast submission and exit (later replies held: %s)',
+    async (holdReplies) => {
+      const id = holdReplies ? 'late-replies' : 'late-write';
+      const quiz = quizWith(id, 23);
+      await show([quiz]);
+      const answers = Array.from({ length: 23 }, (_, i) =>
+        i < 15 ? 'Como' : `Lake ${i + 1}`,
+      );
+      for (const [i, answer] of answers.entries()) {
+        await type(answer);
+        // Hold the save for the move to question 22. Later writes can reach the store first.
+        lms.holdsWrites = i === 20;
+        if (i === 21) lms.holdsReplies = holdReplies;
+        if (i < 22) await step('on');
+      }
+      await submit();
+      await show(null);
+      expect(lms.held.some((write) => write.id === placeOf(id))).toBe(true);
+      lms.holdsReplies = false;
+      for (const write of lms.held.splice(0)) {
+        write.goOn();
+        await clock.settle();
+      }
+
+      forgetPage();
+      await show([quiz]);
+      expect(stored(id)).toEqual({ answers });
+      expect(lms.documents.get(placeOf(id))).toEqual({ currentQuestion: 22 });
+      expect(fields()).toEqual(['Lake 23']);
+    },
+    30000,
+  );
 
   it('are written as soon as the learner submits', async () => {
     await show([lake]);

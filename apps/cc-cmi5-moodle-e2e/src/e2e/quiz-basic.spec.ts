@@ -1,6 +1,6 @@
 import { test, expect } from '../fixtures/moodle-course-fixture';
 import { resume } from '../support/resume';
-import { selectSlide, slides } from '../support/slides';
+import { outline, selectSlide, showSlides, slides } from '../support/slides';
 import type { FrameLocator, Locator, Page } from '@playwright/test';
 
 async function submit(player: FrameLocator, answer: string, score: number) {
@@ -67,6 +67,23 @@ test.describe('basic quiz @quizzes', () => {
   });
 });
 
+// The result is visible before the LMS has necessarily stored the last answer.
+async function exitAndResume(
+  player: FrameLocator,
+  page: Page,
+  relaunch: () => Promise<FrameLocator>,
+) {
+  await showSlides(player);
+  await outline(player)
+    .getByRole('button', { name: 'Exit', exact: true })
+    .click();
+  const exit = player.getByTestId('player-exit-slide');
+  await exit.getByRole('button', { name: 'Exit Course' }).click();
+  // While saving, the same button says Exiting. It disappears when the lesson ends.
+  await expect(exit.getByRole('button')).toBeHidden({ timeout: 15000 });
+  return resume(page, relaunch);
+}
+
 async function checkPass(
   player: FrameLocator,
   page: Page,
@@ -74,7 +91,7 @@ async function checkPass(
   raw: number,
 ) {
   await expect(slides(player).first()).toHaveAccessibleName(/, passed$/);
-  const resumed = await resume(page, relaunch);
+  const resumed = await exitAndResume(player, page, relaunch);
   expect(resumed.progress).toMatchObject({ auCompleted: true, auPassed: true });
   expect(Object.values(resumed.progress.activityStatus)).toMatchObject([
     { completed: true, passed: true, score: { raw } },
@@ -125,7 +142,7 @@ for (const [auName, count] of [
       await expect(
         first.getByRole('heading', { name: 'Not passed yet' }),
       ).toBeVisible();
-      const resumed = await resume(page, relaunch);
+      const resumed = await exitAndResume(player, page, relaunch);
       expect(Object.values(resumed.progress.activityStatus)).toMatchObject([
         { completed: true, score: { raw: 65 } },
       ]);
@@ -134,6 +151,9 @@ for (const [auName, count] of [
       await expect(
         review.getByRole('heading', { name: `Q ${count} / ${count}` }),
       ).toBeVisible();
+      await expect(
+        review.getByRole('textbox', { name: 'Your answer' }),
+      ).toHaveValue('red');
       for (let i = count; i > 16; i--)
         await review.getByRole('button', { name: 'Previous Question' }).click();
       const answer = review.getByRole('textbox', { name: 'Your answer' });
@@ -145,7 +165,7 @@ for (const [auName, count] of [
       await expect(
         second.getByRole('heading', { name: 'Passed' }),
       ).toBeVisible();
-      await checkPass(player, page, relaunch, 70);
+      await checkPass(resumed.player, page, relaunch, 70);
     });
   });
 }
