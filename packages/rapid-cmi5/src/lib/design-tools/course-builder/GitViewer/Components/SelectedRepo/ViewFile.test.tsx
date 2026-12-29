@@ -27,6 +27,7 @@ import courseBuilder, {
 import repoManager, {
   fsType,
   recalculateFileTree,
+  setCurrentRepo,
   setFileContent,
   setSelectedFile,
 } from '../../../../../state/store/repoManagerReducer';
@@ -75,8 +76,11 @@ const Project = ({ children }: { children: JSX.Element }) => (
   </GitContext.Provider>
 );
 
+const repo = { repoName: 'repo', fileSystemType: fsType.inBrowser };
+
 const openFile = async () => {
   const store = configureStore({ reducer: { courseBuilder, repoManager } });
+  store.dispatch(setCurrentRepo(repo));
   store.dispatch(setSelectedFile('course/slide.md'));
   store.dispatch(setFileContent({ content: 'First', type: 'string' }));
   render(
@@ -171,7 +175,6 @@ it.each([
 ])(
   'keeps the unsaved text in a refresh after a failed save when the file %s',
   async (_state, left) => {
-    const repo = { repoName: 'repo', fileSystemType: fsType.inBrowser };
     const path = '/inBrowser/repo/course/slide.md';
     const volume = Volume.fromJSON({ [path]: 'First' });
     const fs = createNewFsInstance(false);
