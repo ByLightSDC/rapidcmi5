@@ -67,6 +67,28 @@ describe.each([
     expect(getContrastRatio(fill, theme.nav.progressBarFill)).toBe(1);
     expect(getContrastRatio(fill, fillBehind(track))).toBeGreaterThanOrEqual(3);
   });
+
+  it.each([
+    ['the exit page', 1],
+    ['a slide', 0],
+  ])('keeps Exit readable on %s', (_, activeIndex) => {
+    render(
+      <ThemeProvider theme={theme}>
+        <ContentsList
+          lessonTitle="Lakes"
+          slides={[{ title: 'Lake Garda' }]}
+          activeIndex={activeIndex}
+          progress={42}
+          onSelect={() => undefined}
+        />
+      </ThemeProvider>,
+    );
+
+    const exit = screen.getByRole('button', { name: 'Exit' });
+    expect(
+      getContrastRatio(getComputedStyle(exit).color, fillBehind(exit)),
+    ).toBeGreaterThanOrEqual(4.5);
+  });
 });
 
 it('draws every text in the colour of the list on a dark list of a light page', () => {
