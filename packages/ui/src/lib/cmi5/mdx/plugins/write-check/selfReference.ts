@@ -1,11 +1,9 @@
-import { load } from 'js-yaml';
-
 /**
  * Tells which header of a slide refers to itself, as a sentence for the author.
  * The frontmatter editor of MDXEditor copies every value, so one without an end
- * stops it. The text is read with the parser of that editor.
+ * stops it.
  */
-export function getSelfReferenceError(yaml: string): string | undefined {
+export function getSelfReferenceError(document: unknown): string | undefined {
   // The values around the current one, each with the header that holds it.
   const around = new Map<object, string | undefined>();
   // A value can be used many times, but has to be searched only once.
@@ -29,5 +27,5 @@ export function getSelfReferenceError(yaml: string): string | undefined {
     searched.add(value);
     return undefined;
   };
-  return search(load(yaml));
+  return search(document);
 }

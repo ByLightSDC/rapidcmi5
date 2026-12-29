@@ -303,10 +303,6 @@ export const MdastJsxImageVisitor: MdastImportVisitor<
     }
 
     const src = getAttributeValue(imageNode, 'src');
-    if (!src) {
-      return;
-    }
-
     const altText = getAttributeValue(imageNode, 'alt') ?? '';
     const title = getAttributeValue(imageNode, 'title');
     const height = getAttributeValue(imageNode, 'height');
@@ -317,21 +313,25 @@ export const MdastJsxImageVisitor: MdastImportVisitor<
       href = getAttributeValue(imageNode, 'href');
     }
 
-    const excluded = ['src', 'alt', 'title', 'height', 'width', 'href', 'id'];
-    const rest = otherAttributes(imageNode, excluded).map((a) => ({
-      ...a,
-      name: dataAttrToNameMap[a.name] ?? a.name,
-    }));
+    // Keep the order and presence of empty attributes on a placeholder.
+    const fields = ['src', 'alt', 'title', 'height', 'width', 'href', 'id'];
+    const rest = otherAttributes(imageNode, src ? fields : ['href']).map(
+      (a) => ({
+        ...a,
+        value: fields.includes(a.name) ? null : a.value,
+        name: dataAttrToNameMap[a.name] ?? a.name,
+      }),
+    );
 
     const image = $createImageNode({
-      src,
+      src: src ?? '',
       altText,
       title,
       width: parseMediaSize(width),
       height: parseMediaSize(height),
       rest,
       href,
-      id,
+      id: id ?? (src ? undefined : ''),
     });
 
     if (lexicalParent.getType() === 'root') {

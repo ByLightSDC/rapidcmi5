@@ -789,3 +789,84 @@ describe('A media at the top of a slide', () => {
     },
   );
 });
+
+describe('line breaks in attributes', () => {
+  const value = 'One&#10;&#10;two&#13;three&#9;four&#13;&#10;five';
+  const withTitle = (title: string, id = 'a') =>
+    `<${video} data-video-id="${id}" title="${title}">Ask</video>`;
+  const movie = withTitle(value);
+  const style = 'Boat <span style="color: red;\nfont-size: 20px">Lake</span>';
+  const link =
+    'Boat <a href="./map" title="North\nPier" target="_blank">Map</a>';
+  const tab = withTitle('North\tPier');
+  const starts = [
+    '&#13;&#13;two',
+    '&#10; two',
+    '&#10;&#9;two',
+    '&#10;# Heading',
+    '&#10;> Quote',
+    '&#10;===',
+    '&#10;___',
+    '&#10;<span>',
+    '&#10;```',
+    '&#10;~~~',
+    '&#10;| Cell |',
+    '&#10;:::',
+    '&#10;$$',
+    '&#10;- item',
+    '&#10;+ item',
+    '&#10;* item',
+    '&#10;---',
+    '&#10;***',
+    '&#10;-',
+    '&#10;1. item',
+    '&#10;2) item',
+  ];
+  it.each([
+    ['a multiline style', style],
+    ['a multiline style in a tip', `:::tip\n${style}\n:::`],
+    ['a multiline link title', link],
+    ['a multiline link title in a tip', `:::tip\n${link}\n:::`],
+    ['a tab', tab],
+    ['a tab in a tip', `:::tip\n${tab}\n:::`],
+    [
+      'a single line break in a cell beside a tab',
+      htmlTable(tab + withTitle('North&#10;Pier', 'b')),
+    ],
+    ...starts.map((start) => [
+      `a block starting with ${start} beside a multiline link in a tip`,
+      `:::tip\n${link} ${withTitle('One' + start)}\n:::`,
+    ]),
+    ['a video', movie],
+    ['a video in a tip', `:::tip\n${movie}\n:::`],
+    ['a video in a cell', htmlTable(movie)],
+    ['a picture', `Boat <img alt="${value}" id="n" src="./lake.jpg" />`],
+    ['a link', `Boat <a href="./map" title="${value}" target="_blank">Map</a>`],
+    [
+      'an audio',
+      `<${audio} data-audio-id="a" data-caption-text="${value}"></audio>`,
+    ],
+  ])('keeps the attributes of %s across two saves', async (_name, block) => {
+    let saved = block;
+    for (let count = 0; count < 2; count++) {
+      const slide = await openSlide(saved);
+      await slide.type('Ending');
+      const file = slide.save();
+      expect(file).toBe(`Opening\n\n${block}\n\nEnding!`);
+      saved = file.slice('Opening\n\n'.length, -'\n\nEnding!'.length);
+      await close();
+    }
+  });
+
+  it('can open a title entered in the form again', async () => {
+    const slide = await openSlide(
+      `Boat <${video} data-video-id="a">Ask</video>`,
+    );
+    await slide.setTitle('Boat', 'One\n\ntwo\rthree\tfour\r\nfive');
+    expect(slide.save()).toBe(`Opening\n\nBoat ${movie}\n\nEnding`);
+    await close();
+    const next = await openSlide(`Boat ${movie}`);
+    await next.type('Ending');
+    expect(next.save()).toBe(`Opening\n\nBoat ${movie}\n\nEnding!`);
+  });
+});

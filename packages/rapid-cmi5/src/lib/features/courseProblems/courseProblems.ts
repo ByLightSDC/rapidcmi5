@@ -8,6 +8,7 @@ import {
   isLessonRuleOn,
   isMissingClassId,
   LabCount,
+  LESSON_BLOCKED_ERROR,
   NO_CLASS_ID_ERROR,
 } from '../scenarios/labProblems';
 
@@ -79,7 +80,25 @@ export async function findCourseProblems(
         // The export and the editor report a slide that cannot be read.
       }
     }
-    const labProblem = getLabProblem(addLabs(labs), isLessonRuleOn(lesson));
+    const counts = addLabs(labs);
+    const blocking = isLessonRuleOn(lesson);
+    let labProblem = getLabProblem(counts, blocking);
+    // The player uses the individual settings first, even after the lab was removed.
+    if (counts.team && !counts.individual) {
+      let setupProblem: string | undefined;
+      if (lesson.rangeosScenarioName || lesson.rangeosScenarioUUID) {
+        setupProblem =
+          'This lesson is set up for an individual lab. Move the team exercise to a separate lesson or remove the individual lab settings.';
+      } else if (lesson.teamSSOEnabled === false) {
+        setupProblem =
+          'The team exercise needs team sign-on. Select the exercise again and save the lesson before exporting.';
+      }
+      if (setupProblem) {
+        labProblem = blocking
+          ? `${setupProblem} ${LESSON_BLOCKED_ERROR}`
+          : setupProblem;
+      }
+    }
     if (labProblem)
       lessonProblems.push(`Lesson "${lesson.auName}": ${labProblem}`);
   }

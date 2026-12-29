@@ -197,8 +197,11 @@ export const imageDialogState$ = Cell<
       const file = values.file?.item(0);
       r.pub(pendingImageDialog$, dialogState);
       try {
-        const src = file ? await imageUploadHandler?.(file) : values.src;
-        if (!src || !isCurrent()) return;
+        const src =
+          (file ? await imageUploadHandler?.(file) : values.src) ?? '';
+        // A picture without a file can be edited, but not inserted.
+        if ((!src && (file || dialogState.type !== 'editing')) || !isCurrent())
+          return;
 
         if (dialogState.type === 'editing') {
           theEditor.update(() => {

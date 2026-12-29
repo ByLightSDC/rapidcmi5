@@ -67,6 +67,7 @@ import {
 } from '../history/vars';
 import { holdsMdast } from '../shared/useNestedFieldCapture';
 import { leaveFields } from '../shared/useUnwrapBlock';
+import { load } from 'js-yaml';
 import { getSelfReferenceError } from './selfReference';
 
 export type SettleResult =
@@ -364,7 +365,7 @@ export function createTextReplacement(
             $import();
             for (const node of $getNodesBelow($getRoot())) {
               if ($isFrontmatterNode(node)) {
-                reason ??= getSelfReferenceError(node.getYaml()) ?? null;
+                reason ??= getSelfReferenceError(load(node.getYaml())) ?? null;
               }
               if (!holdsMdast(node)) continue;
               contents.push(

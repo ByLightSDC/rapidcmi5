@@ -1,5 +1,6 @@
 import * as Mdast from 'mdast';
 import { TableNode, $isTableNode } from './TableNode';
+import { escapeCellBreaks } from '../html/attributeWhitespace';
 import { cellToHastOptions } from './cellContents';
 import { joinLines, type TableCaption } from './methods';
 import { LexicalExportVisitor } from '@mdxeditor/editor';
@@ -23,15 +24,6 @@ const contentToHast = (content: Mdast.PhrasingContent[]) =>
       return result.type === 'root' ? result.children : [result];
     })
     .filter((child) => child.type !== 'doctype' && child.type !== 'mdxjsEsm');
-
-/**
- * Writes a line break in an attribute as a reference. The slide could not be read
- * again with an empty line inside a tag.
- */
-const escapeLineBreaks = (html: string) =>
-  html.replace(/<[a-z](?:[^<>"]|"[^"]*")*>/gi, (tag) =>
-    tag.replace(/\r?\n/g, '&#10;'),
-  );
 
 const captionToHast = ({ style, children }: TableCaption): ElementContent => ({
   type: 'raw',
@@ -181,7 +173,14 @@ export const LexicalTableVisitor: LexicalExportVisitor<TableNode, Mdast.HTML> =
       };
 
       // 5. Convert HAST to HTML String
-      const htmlString = escapeLineBreaks(toHtml(tableHast, toHtmlOptions));
+      // Use the same entity spelling in a cell address as on the slide.
+      const htmlString = escapeCellBreaks(
+        toHtml(tableHast, toHtmlOptions),
+      ).replace(/<a\s(?:[^<>"]|"[^"]*")*>/gi, (tag) =>
+        tag.replace(/ href="[^"]*"/gi, (href) =>
+          href.replace(/&#x26;(?=#?\w+;)/g, '&amp;'),
+        ),
+      );
 
       // 6. Append as an HTML node
       actions.appendToParent(mdastParent, {

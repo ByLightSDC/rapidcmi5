@@ -685,3 +685,17 @@ describe('a field that holds only media', () => {
     expect(again.container.textContent).not.toContain('<');
   });
 });
+
+describe('an escaped address beside an edit', () => {
+  const link = '<a href="https://example.com/?a=&amp;copy;">Guide</a>';
+  it.each([
+    ['on the slide', link],
+    ['in a tip', `:::tip\n${link}\n:::`],
+    [
+      'in a cell',
+      `<table class="rc5-table"><thead><tr><th>Lake</th></tr></thead><tbody><tr><td>${link}</td></tr></tbody></table>`,
+    ],
+  ])('keeps the link %s on both saves', async (_place, block) => {
+    expect(await editBeside(block)).toBe(block);
+  });
+});

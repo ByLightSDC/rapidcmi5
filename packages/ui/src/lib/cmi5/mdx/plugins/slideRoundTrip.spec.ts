@@ -595,6 +595,7 @@ describe('frontmatter that MDXEditor cannot show', () => {
     ['only null', 'null', 'refused'],
     ['only blank lines', '\n', 'refused'],
     ['one blank line', '', 'opened'],
+    ['a shared value', 'a: &route [b]\nb: *route', 'opened'],
     ['entries', 'a: 1\nb: [c, d]', 'opened'],
     ['nested entries', 'a:\n  - b: 2020-01-01', 'opened'],
     ['a comment and an entry', '# note\na: 1', 'opened'],
@@ -618,6 +619,14 @@ describe('frontmatter that MDXEditor cannot show', () => {
       expect(checked.error).toBeUndefined();
       expect(checked.saved).toContain('Slide text');
     }
+  });
+
+  it('keeps a slide with a self-reference and identifies its header', async () => {
+    const slide = '---\nroute: &route [*route]\n---\n\nSlide text';
+    const result = await openFrontmatter(slide, true);
+    expect(result.isCrashed).toBe(false);
+    expect(result.error).toContain('The header "route" refers to itself');
+    expect(result.saved).toBe(slide);
   });
 
   it('names the line in the slide', async () => {
