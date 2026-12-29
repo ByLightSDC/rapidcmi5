@@ -78,6 +78,7 @@ import {
 import { FramePlacesContext, InFrame } from '../frame/FramePlaces';
 import { useSlideFocus } from '../frame/useSlideFocus';
 import SlideControlBar from './SlideControlBar';
+import { prepareSlideLink } from './slideLinks';
 import { useSlideNavigation } from './useSlideNavigation';
 import { useSlideEngagement } from './useSlideEngagement';
 import { guardDirectives, PlaybackBoundary } from './PlaybackBoundary';
@@ -193,14 +194,7 @@ function RC5Player() {
       ariaOverridePlugin(),
       listsPlugin(),
       linkPlugin(),
-      linkDialogPlugin({
-        onReadOnlyClickLinkCallback(e, _node, url) {
-          //this fxn overrides built in behavior
-          //opens link NOT in new tab instead of replacing CMI5 player app window
-          e.preventDefault();
-          window.open(url, '_blank', 'noreferrer');
-        },
-      }),
+      linkDialogPlugin(),
       quotePlugin(),
       tablePlugin(),
       thematicBreakPlugin(),
@@ -410,6 +404,9 @@ function RC5Player() {
           // slide can still be scrolled clear of the bar.
           pb: '72px',
         }}
+        // Links are read first, because a button or an animation of a question
+        // keeps a click to itself.
+        onClickCapture={prepareSlideLink}
         onClick={onClickSlide}
         ref={editorContainerRef}
       >

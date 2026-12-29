@@ -1,0 +1,181 @@
+import { prepareSlideLink } from './slideLinks';
+
+let slide: HTMLDivElement;
+let click: MouseEvent | undefined;
+
+/** Clicks the element with the id "inner", or else the link, and gives the link back. */
+function follow(html: string) {
+  slide.innerHTML = html;
+  const link = slide.querySelector('a, area');
+  if (!link) throw new Error('The slide has no link');
+  (slide.querySelector('#inner') ?? link).dispatchEvent(
+    new MouseEvent('click', { bubbles: true, cancelable: true }),
+  );
+  return link;
+}
+
+const opening = (link: Element) => ({
+  target: link.getAttribute('target'),
+  rel: link.getAttribute('rel'),
+  isRefused: isRefused,
+});
+let isRefused: boolean | undefined;
+
+const newWindow = {
+  target: '_blank',
+  rel: 'noopener noreferrer',
+  isRefused: false,
+};
+const untouched = { target: null, rel: null, isRefused: false };
+
+beforeEach(() => {
+  slide = document.createElement('div');
+  document.body.append(slide);
+  click = undefined;
+  isRefused = undefined;
+  slide.addEventListener('click', (event) => {
+    click = event;
+    prepareSlideLink(event);
+    isRefused = event.defaultPrevented;
+    // The test DOM cannot open a page.
+    event.preventDefault();
+  });
+});
+afterEach(() => {
+  expect(click).toBeDefined();
+  slide.remove();
+});
+
+describe('A link that leaves the lesson', () => {
+  it.each([
+    ['a relative address', '<a href="./guide.html">x</a>'],
+    ['another site', '<a href="https://example.com/a">x</a>'],
+    [
+      'an address with spaces and capitals',
+      '<a href="  HTTPS://Example.com ">x</a>',
+    ],
+    ['a place on another page', '<a href="./guide.html#place">x</a>'],
+    [
+      'the page of the lesson itself',
+      `<a href="${window.location.href}">x</a>`,
+    ],
+    ['no address', '<a href="">x</a>'],
+    ['the target _self', '<a href="./guide.html" target="_self">x</a>'],
+    ['the target _top', '<a href="./guide.html" target="_top">x</a>'],
+    ['the target _parent', '<a href="./guide.html" target="_parent">x</a>'],
+    ['a window name', '<a href="./guide.html" target="docs">x</a>'],
+    ['a picture', '<a href="./guide.html"><img id="inner" alt="x" /></a>'],
+    [
+      'an inner link without an address',
+      '<a href="./guide.html"><span><i id="inner">x</i></span></a>',
+    ],
+    ['an area of a picture', '<map><area href="./guide.html" /></map>'],
+    [
+      'a diagram',
+      '<svg><a xlink:href="./guide.html"><g id="inner" /></a></svg>',
+    ],
+    [
+      'a download from another site',
+      '<a href="https://example.com/a.pdf" download="a.pdf">x</a>',
+    ],
+  ])('opens a new window for %s', (_, html) => {
+    expect(opening(follow(html))).toEqual(newWindow);
+  });
+
+  it('keeps the words of the author in rel', () => {
+    const link = follow('<a href="./guide.html" rel="license noopener">x</a>');
+    expect(link.getAttribute('rel')).toBe('license noopener noreferrer');
+  });
+
+  it('finds the link around an element without an address', () => {
+    slide.innerHTML = '<a href="./guide.html"></a>';
+    const outer = slide.querySelector('a');
+    const inner = document.createElement('a');
+    outer?.append(inner);
+    inner.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true }),
+    );
+    expect(outer && opening(outer)).toEqual(newWindow);
+  });
+});
+
+describe('A link that stays in the lesson', () => {
+  it.each([
+    ['a place on the slide', '<a href="#place">x</a>'],
+    ['the top of the slide', '<a href="#">x</a>'],
+    ['a place with a target', '<a href="#place" target="_blank">x</a>'],
+    [
+      'a place with the full address',
+      `<a href="${window.location.href.split('#')[0]}#place">x</a>`,
+    ],
+    ['mail', '<a href="mailto:a@example.com">x</a>'],
+    ['a phone number', '<a href="tel:123">x</a>'],
+    ['a download of the same site', '<a href="./a.pdf" download>x</a>'],
+    ['a download in the link', '<a href="data:text/plain,a" download>x</a>'],
+    ['an address that cannot be read', '<a href="https://[">x</a>'],
+    ['no link address', '<a id="place">x</a>'],
+    ['a made file', '<a href="blob:https://example.com/1" download>x</a>'],
+  ])('is left to the browser for %s', (_, html) => {
+    expect(opening(follow(html))).toEqual(untouched);
+  });
+
+  it('opens in the frame of the slide that it names', () => {
+    const link = follow(
+      '<a href="./guide.html" target="map">x</a><iframe name="map"></iframe>',
+    );
+    expect(opening(link)).toEqual({ ...untouched, target: 'map' });
+  });
+
+  it('takes a target of the browser before a frame with that name', () => {
+    const link = follow(
+      '<a href="./guide.html" target="_self">x</a><iframe name="_self"></iframe>',
+    );
+    expect(opening(link)).toEqual(newWindow);
+  });
+
+  it('ignores a click beside a link', () => {
+    slide.innerHTML = '<p>x</p><a href="./guide.html">x</a>';
+    slide.querySelector('p')?.click();
+    const link = slide.querySelector('a');
+    expect(link && opening(link)).toEqual(untouched);
+  });
+});
+
+describe('A link whose address opens no page', () => {
+  const script = 'javascript:alert(1)';
+  it.each([
+    ['a script', script],
+    ['capitals', 'JavaScript:alert(1)'],
+    ['a space before it', '  ' + script],
+    ['a control character before it', '\u0001' + script],
+    ['a tab in it', 'java\tscript:alert(1)'],
+    ['lines in it', 'java\r\nscript\n:alert(1)'],
+    ['another script language', 'vbscript:alert(1)'],
+    ['a page in the address', 'data:text/html,<p>x</p>'],
+    ['an empty page', 'about:blank'],
+    ['a made page', 'blob:https://example.com/1'],
+    ['a socket', 'ws://example.com'],
+    ['a secure socket', 'wss://example.com'],
+  ])('does nothing for %s', (_, address) => {
+    slide.innerHTML = '<a>x</a><svg><a><g /></a></svg>';
+    const [link, shape] = Array.from(slide.querySelectorAll('a'));
+    for (const target of [null, '_blank', 'map']) {
+      link.setAttribute('href', address);
+      if (target) link.setAttribute('target', target);
+      isRefused = undefined;
+      link.click();
+      expect(isRefused).toBe(true);
+    }
+    shape.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', address);
+    isRefused = undefined;
+    shape.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true }),
+    );
+    expect(isRefused).toBe(true);
+  });
+
+  it('does nothing for a script with a download', () => {
+    follow(`<a href="${script}" download="a.txt">x</a>`);
+    expect(isRefused).toBe(true);
+  });
+});

@@ -257,6 +257,108 @@ describe('The style of a grid', () => {
   });
 });
 
+describe('A click on a link of a slide', () => {
+  const page = 'https://example.com/guide';
+  const picture = '<img src="./map.png" alt="Map" />';
+  const cell = (text: string) =>
+    `<table class="rc5-table"><tbody><tr><td>Lake ${text}</td></tr></tbody></table>`;
+  const question = (text: string) =>
+    quiz.replace('Lake Como is in Italy.', text);
+
+  /** Clicks what the link holds and tells what the browser is left to do. */
+  async function follow(text: string, address: string | null = page) {
+    const open = jest.spyOn(window, 'open').mockReturnValue(null);
+    let isRefused: boolean | undefined;
+    const last = (event: Event) => {
+      isRefused = event.defaultPrevented;
+      // The test DOM cannot open a page.
+      event.preventDefault();
+    };
+    try {
+      await openLesson([text]);
+      const link = await waitFor(() => {
+        const found = Array.from(container.querySelectorAll('main a')).find(
+          (one) => one.getAttribute('href') === address,
+        );
+        if (!found?.childNodes.length) throw new Error('No link is shown');
+        return found;
+      });
+      // Some blocks keep a click to themselves, so it is read at the link.
+      link.addEventListener('click', last);
+      // A picture shows its own editor for labels above it.
+      (
+        link.querySelector('[id^="image-labels"]') ??
+        link.querySelector('*') ??
+        link
+      ).dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true }),
+      );
+      return {
+        target: link.getAttribute('target'),
+        rel: link.getAttribute('rel'),
+        isRefused,
+        windows: open.mock.calls.length,
+      };
+    } finally {
+      open.mockRestore();
+    }
+  }
+
+  it.each([
+    ['a Markdown link', `[Guide](${page})`],
+    ['an element', `Lake <a href="${page}">Guide</a>`],
+    ['the target _self', `Lake <a href="${page}" target="_self">Guide</a>`],
+    ['a heading', `## Lake <a href="${page}">Guide</a>`],
+    ['a tip', `:::note[Tip]\nLake [Guide](${page})\n:::`],
+    ['an element in a tip', `:::note\nLake <a href="${page}">Guide</a>\n:::`],
+    ['a tip title', `:::note[Lake <a href="${page}">Guide</a>]\nText\n:::`],
+    ['a linked picture', `<a href="${page}">${picture}</a>`],
+    ['a titled linked picture', `[${picture}](${page} "Map page")`],
+    ['a table cell', cell(`<a href="${page}">Guide</a>`)],
+    ['a table cell with an id', cell(`<a href="${page}" id="n">Guide</a>`)],
+    ['a picture in a cell', cell(`<a href="${page}">${picture}</a>`)],
+    ['a quiz question', question(`Lake [Guide](${page})`)],
+    ['a quiz button', question(`<button href='${page}'>Guide</button>`)],
+    ['a download', `Lake <a href="${page}" download="g.pdf">Guide</a>`],
+  ])('opens one new window for %s', async (_, text) => {
+    expect(await follow(text)).toEqual({
+      target: '_blank',
+      rel: 'noopener noreferrer',
+      isRefused: false,
+      windows: 0,
+    });
+  });
+
+  it.each([
+    ['a Markdown link', 'Lake [Place](#place)'],
+    ['an element', 'Lake <a href="#place" target="_blank">Place</a>'],
+    ['a picture', `[${picture}](#place)`],
+    ['a table cell', cell('<a href="#place" id="n">Place</a>')],
+    ['a quiz question', question('Lake [Place](#place)')],
+    ['a quiz animation', question('<animate>[Place](#place)</animate>')],
+  ])('stays in the lesson for a place in %s', async (_, text) => {
+    expect(await follow(text, '#place')).toEqual({
+      target: null,
+      rel: null,
+      isRefused: false,
+      windows: 0,
+    });
+  });
+
+  const script = 'javascript:void(0)';
+  it.each([
+    ['a Markdown link', `Lake [Guide](${script})`, 'about:blank'],
+    ['a Markdown picture', `[${picture}](${script})`, 'about:blank'],
+    ['an element', `Lake <a href="${script}">Guide</a>`, script],
+    ['a table cell', cell(`<a href="${script}" id="n">Guide</a>`), script],
+  ])('does nothing without a page in %s', async (_, text, address) => {
+    expect(await follow(text, address)).toMatchObject({
+      isRefused: true,
+      windows: 0,
+    });
+  });
+});
+
 describe('Playing the animations of a slide', () => {
   const lakes = ['Como', 'Garda', 'Iseo'];
   const entry = (lake: string, order: string, key = `"${lake}"`) =>
