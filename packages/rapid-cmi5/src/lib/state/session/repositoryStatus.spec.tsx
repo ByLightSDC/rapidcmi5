@@ -14,6 +14,7 @@ import {
 } from '../course/LessonAssetsContext';
 import courseBuilder, {
   courseRevision,
+  endedFileChanges,
   fileChanges,
   updateAuPath,
 } from '../store/courseBuilderReducer';
@@ -493,6 +494,90 @@ describe('renaming in the file tree', () => {
     expect(fileChanges(state())).toBeGreaterThan(changes);
     // A new revision starts the editor again, which takes its focus and Undo.
     expect(courseRevision(state())).toBe(revision);
+  });
+
+  const heldRename = () =>
+    git.handleRenameFile('notes.txt', 'moved.txt', false);
+  const heldDelete = () => git.handleDeleteFile('notes.txt', false);
+  it.each([
+    ['a rename', 'rm', heldRename, ['moved.txt', 'notes.txt'], undefined],
+    ['a delete', 'unlink', heldDelete, ['notes.txt'], undefined],
+    [
+      'a delete that fails',
+      'unlink',
+      heldDelete,
+      ['notes.txt'],
+      'notes.txt could not be deleted',
+    ],
+  ] as const)(
+    'counts %s when it starts and notes its paths when it ends',
+    async (_what, step, start, paths, error) => {
+      const count = () => fileChanges(store.getState() as never);
+      const ended = () => endedFileChanges(store.getState() as never);
+      const work = fs.fs.promises[step];
+      let finish = (): void => undefined;
+      const gate = new Promise<void>((resolve) => (finish = resolve));
+      const held = jest
+        .spyOn(fs.fs.promises, step)
+        .mockImplementation(async (...args: unknown[]) => {
+          await gate;
+          if (error) throw new Error('Disk busy');
+          return Reflect.apply(work, fs.fs.promises, args);
+        });
+      const before = count();
+      const settled = jest.fn();
+      let change: Promise<unknown> = Promise.resolve();
+      await run(() => {
+        change = start().then(
+          () => settled('done'),
+          (reason: Error) => settled(reason.message),
+        );
+      });
+      await waitFor(() => expect(held).toHaveBeenCalled());
+      const during = count();
+      expect(during).toBeGreaterThan(before);
+      expect(ended()).toEqual([]);
+      expect(settled).not.toHaveBeenCalled();
+
+      finish();
+      await run(() => change);
+      expect(settled.mock.calls).toEqual([
+        [error ? expect.stringContaining(error) : 'done'],
+      ]);
+      expect(volume.existsSync(`${disk}notes.txt`)).toBe(Boolean(error));
+      expect(ended()).toEqual(paths);
+      // A card for another slide must stay, so the end is not counted for all.
+      expect(count()).toBe(during);
+    },
+  );
+
+  it.each([
+    [
+      'a new file',
+      () => git.handleCreateFile('media/new.txt', false, 'New'),
+      ['media/new.txt'],
+    ],
+    [
+      'a changed file',
+      () => git.handleUpdateFile('notes.txt', 'More notes'),
+      ['notes.txt'],
+    ],
+    [
+      'a copy',
+      () => git.handleCopyFile('notes.txt', 'media'),
+      ['notes.txt', 'media/notes.txt'],
+    ],
+    [
+      'a renamed folder',
+      () => git.handleRenameFile('media/images', 'pictures', true),
+      ['media/pictures', 'media/images'],
+    ],
+  ])('notes the paths of %s when it ends', async (_what, work, paths) => {
+    await run(work);
+    expect(endedFileChanges(store.getState() as never)).toEqual(paths);
+    for (const path of paths) {
+      expect(volume.existsSync(`${disk}${path}`)).toBe(path !== 'media/images');
+    }
   });
 
   it('reports a folder that cannot be deleted', async () => {

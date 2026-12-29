@@ -54,4 +54,33 @@ describe('differsOnlyInTargetKeys', () => {
   ])('reports %s', (_what, text) => {
     expect(differsOnlyInTargetKeys(text, shown)).toBe(false);
   });
+
+  const line = (key: number) => `    targetNodeKey: ${key}\n`;
+  it.each([
+    ['in the body', (key: number) => `${shown}\n\n${line(key)}`],
+    ['in the body without a header', (key: number) => `Intro\n\n${line(key)}`],
+    [
+      'in an animation list of the body',
+      (key: number) =>
+        `---\ntitle: Trip\n---\n\nanimations:\n  - id: a\n${line(key)}`,
+    ],
+    [
+      'in another field of the header',
+      (key: number) => slide('', `notes:\n  - id: a\n${line(key)}title: Trip`),
+    ],
+    [
+      'in a text of an animation',
+      (key: number) => slide(`    targetLabel: |\n  ${line(key)}`),
+    ],
+  ])('reports a line like a key %s', (_where, textWith) => {
+    expect(differsOnlyInTargetKeys(textWith(5), textWith(6))).toBe(false);
+  });
+
+  it('accepts new keys of every animation in a list without an indent', () => {
+    const list = (first: string, second: string) =>
+      `---\nanimations:\n- id: a\n  targetNodeKey: ${first}\n- id: b\n  targetNodeKey: ${second}\n  order: 2\ntitle: Trip\n---\nIntro`;
+    expect(differsOnlyInTargetKeys(list('"5"', '""'), list('"7"', '"8"'))).toBe(
+      true,
+    );
+  });
 });

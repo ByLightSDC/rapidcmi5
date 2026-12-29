@@ -39,8 +39,26 @@ export function areAnimationsEqual(
   });
 }
 
-/** The line of a key that the editor finds anew each time a slide is open. */
-const targetKeyLine = /^ +targetNodeKey: *(["']?)\d*\1\n/gm;
+/** The header at the start of a slide. */
+const slideHeader = /^---[ \t]*\n[\s\S]*?\n---[ \t]*(?=\n|$)/;
+/** The list of the animations in the header, up to its next field. */
+const animationList = /^animations:[ \t]*\n(?:(?: |- ).*\n|\n)*/m;
+
+/**
+ * Leaves out the keys that the editor finds anew each time a slide is open. A
+ * text of the author can have a line like it, so only a line with the indent of
+ * the fields of an animation counts.
+ */
+const withoutTargetKeys = (slide: string) =>
+  slide.replace(slideHeader, (header) =>
+    header.replace(animationList, (list) => {
+      const indent = /^ *- +/m.exec(list)?.[0].length ?? 0;
+      return list.replace(
+        new RegExp(`^ {${indent}}targetNodeKey: *(["']?)\\d*\\1\\n`, 'gm'),
+        '',
+      );
+    }),
+  );
 
 /**
  * Tells whether two texts of a slide are the same apart from the keys that the
@@ -52,5 +70,5 @@ const targetKeyLine = /^ +targetNodeKey: *(["']?)\d*\1\n/gm;
  * @returns true if nothing else differs
  */
 export function differsOnlyInTargetKeys(a: string, b: string): boolean {
-  return a.replace(targetKeyLine, '') === b.replace(targetKeyLine, '');
+  return withoutTargetKeys(a) === withoutTargetKeys(b);
 }

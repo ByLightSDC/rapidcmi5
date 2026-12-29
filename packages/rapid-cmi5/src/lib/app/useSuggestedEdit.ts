@@ -9,11 +9,14 @@ import {
 } from 'react';
 import { useStore } from 'react-redux';
 
+import { differsOnlyInTargetKeys } from '../design-tools/rapidcmi5_mdx/plugins/animation/utils/animationComparison';
 import { AuthorError } from '../services/course/authorError';
 import { slideChangedMessage } from '../services/course/messages';
+import { canTouchFile } from '../services/storage/archivePaths';
 import { RC5Context } from '../state/course/RC5Context';
 import {
   courseRevision,
+  endedFileChanges,
   fileChanges,
   isDisplayDirty,
   openSlide,
@@ -64,6 +67,7 @@ const placeOf = (state: RootState) => {
     source: courseBuilder.courseSource,
     revision: courseRevision(state),
     fileChanges: fileChanges(state),
+    endedFileChanges: endedFileChanges(state).length,
     block: currentBlockIndex,
     lesson: currentAuIndex,
     slide: currentSlideIndex,
@@ -83,7 +87,11 @@ const whereIs = (place: Place, state: RootState) => {
     place.isGone ||
     place.source !== now.source ||
     place.revision !== now.revision ||
-    place.fileChanges !== now.fileChanges
+    place.fileChanges !== now.fileChanges ||
+    // A change that ran during the read can have given the slide another text.
+    endedFileChanges(state)
+      .slice(place.endedFileChanges)
+      .some((path) => canTouchFile(path, place.filepath))
   ) {
     return 'gone';
   }
@@ -296,7 +304,9 @@ export function useSuggestedEdit(
           state: 'applied',
           applied: isRestorable ? applied.text : undefined,
           problem:
-            applied.text === undefined || applied.text === now.after
+            // The editor finds the targets of the animations by itself.
+            applied.text === undefined ||
+            differsOnlyInTargetKeys(applied.text, now.after)
               ? undefined
               : otherResultMessage,
           isUnsaved: isDisplayDirty(store.getState()),

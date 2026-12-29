@@ -12,6 +12,7 @@ import courseBuilder, {
   navigateSlide,
   openCourse,
   countFileChange,
+  endFileChange,
   raiseCourseRevision,
   updateDirtyDisplay,
 } from '../state/store/courseBuilderReducer';
@@ -339,6 +340,18 @@ describe('a suggested edit', () => {
       'the author changed a file of the project',
       () => store.dispatch(countFileChange()),
     ],
+    [
+      'a change of its file ended',
+      () => store.dispatch(endFileChange(['notes.txt', 'alpha/lesson/one.md'])),
+    ],
+    [
+      'a change of a folder above it ended',
+      () => store.dispatch(endFileChange(['alpha'])),
+    ],
+    [
+      'a change of a path that is not known ended',
+      () => store.dispatch(endFileChange([''])),
+    ],
   ];
   it.each(changes)('is refused after %s', async (_what, work) => {
     start();
@@ -349,6 +362,23 @@ describe('a suggested edit', () => {
       error: slideChangedMessage,
     });
     expect(card).toBeNull();
+  });
+
+  it('stays when a change of other files ends, before and after Apply', async () => {
+    const endOthers = () =>
+      store.dispatch(endFileChange(['notes.txt', 'alpha/lesson/two.md']));
+    start();
+    const { revision } = await read();
+    await change(endOthers);
+    expect(await suggest('Bay', revision)).toMatchObject({ ok: true });
+    await change(endOthers);
+    expect(card).toMatchObject({ state: 'waiting', canApply: true });
+
+    await press('apply');
+    await change(endOthers);
+    expect(card).toMatchObject({ state: 'applied', canUndo: true });
+    await press('undo');
+    expect(text).toBe('Harbor');
   });
 
   it.each([
@@ -738,6 +768,51 @@ describe('the card of a suggested edit', () => {
     });
     expect(card?.id).not.toBe(earlier);
   });
+
+  const animated = (keyLine: string, delay = 0) =>
+    `---\nanimations:\n  - id: entry\n    ${keyLine}\n    directiveId: anim_a\n    delay: ${delay}\n---\n\nBay`;
+  const example = (key: number) =>
+    `${animated('targetNodeKey: "42"')}\n\n    targetNodeKey: ${key}\n`;
+  it.each([
+    ['the key of an animation', animated('targetNodeKey: "6"'), undefined],
+    [
+      'the comment at a key',
+      animated('targetNodeKey: "6" # the pier'),
+      expect.stringContaining('another way'),
+    ],
+    [
+      'another line of an animation',
+      animated('targetNodeKey: "6"', 1),
+      expect.stringContaining('another way'),
+    ],
+    [
+      'a line like a key in the body',
+      example(6),
+      expect.stringContaining('another way'),
+      example(5),
+    ],
+  ])(
+    'tells after Apply whether the slide got another text, for %s',
+    async (
+      _what,
+      written,
+      problem,
+      suggested = animated('targetNodeKey: "42"'),
+    ) => {
+      await readAndSuggest(suggested);
+      await act(async () => jest.advanceTimersByTime(1000));
+      replaceText.mockImplementationOnce(async () => {
+        text = written;
+        return { status: 'replaced', text };
+      });
+      await press('apply');
+      expect(card).toMatchObject({ state: 'applied', canUndo: true });
+      expect(card?.problem).toEqual(problem);
+
+      await press('undo');
+      expect(text).toBe('Harbor');
+    },
+  );
 
   it('stays and says so when Apply changes nothing', async () => {
     replaceText.mockImplementationOnce(async () => ({
