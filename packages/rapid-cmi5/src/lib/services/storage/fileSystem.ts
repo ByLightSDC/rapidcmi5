@@ -23,6 +23,7 @@ import {
 import type { FileSystem } from '@zenfs/core';
 import { WebAccess } from '@zenfs/dom';
 import { wrapBrowserGitFs } from './browserGitFs';
+import { findUnreadSlides, isTextFile, type UnreadFiles } from './courseText';
 import type { RepositoryCompatibilityWarning } from './repositoryCompatibility';
 import { fsType, getRepoPath, RepoAccessObject } from './repository';
 import {
@@ -692,6 +693,38 @@ export class GitFS {
     if (!folderStructure) throw new Error('Course folder was empty');
     return readCourseForExport(folderStructure, coursePath, reportMissingSlide);
   };
+
+  /**
+   * Reads the course that readCourseForPackage reads, without reading the media
+   * and the other files that are no slide. Slides that are missing are left to
+   * the export to report.
+   */
+  readCourseWithoutMedia = async (r: RepoAccessObject, coursePath: string) => {
+    const ignoreMissing = () => undefined;
+    // The desktop app never reads the text of these files.
+    if (this.isElectron)
+      return this.readCourseForPackage(r, coursePath, ignoreMissing);
+
+    const unread: UnreadFiles = new Map();
+    const tree = await this.getFolderStructureRec(
+      join(getRepoPath(r), coursePath),
+      true,
+      null,
+      coursePath,
+      true,
+      true,
+      unread,
+    );
+    for (const [node, path] of findUnreadSlides(tree, unread)) {
+      node.content = await this.readText(path);
+    }
+    return readCourseForExport(tree, coursePath, ignoreMissing);
+  };
+
+  private async readText(path: string) {
+    const raw = await this.fs.promises.readFile(path);
+    return typeof raw === 'string' ? raw : new TextDecoder().decode(raw);
+  }
 
   /**
    * Builds the CMI5 course zip and returns the raw Blob without saving to disk.
@@ -2041,6 +2074,8 @@ export class GitFS {
    * It then fails when one of them cannot be read.
    * @param zip - If you want the contents of the directories to be zipped up.
    * @param mustBeComplete - Fails when a folder or a file cannot be read.
+   * @param unread - Receives the files that are not text, which then come
+   * without their contents.
    *
    */
   getFolderStructureRec = async (
@@ -2050,6 +2085,7 @@ export class GitFS {
     baseBath: string,
     isArchive = zip !== null,
     mustBeComplete = getContents || zip !== null,
+    unread?: UnreadFiles,
   ): Promise<FolderStruct[]> => {
     const childItems: FolderStruct[] = [];
     const entries = await this.readEntries(dir, {
@@ -2064,7 +2100,9 @@ export class GitFS {
 
       if (stat.isFile()) {
         node.isBranch = false;
-        if (getContents || zip) {
+        if (unread && !isTextFile(name)) {
+          unread.set(node, itemPath);
+        } else if (getContents || zip) {
           const raw = await this.fs.promises.readFile(itemPath);
           const text =
             typeof raw === 'string' ? raw : new TextDecoder().decode(raw);
@@ -2084,6 +2122,7 @@ export class GitFS {
           join(baseBath, node.name),
           isArchive,
           mustBeComplete,
+          unread,
         );
       }
 

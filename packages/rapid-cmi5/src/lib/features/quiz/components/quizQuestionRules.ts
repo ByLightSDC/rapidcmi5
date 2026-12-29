@@ -7,6 +7,7 @@ import {
 } from '@rapid-cmi5/cmi5-build-common';
 
 export const NO_CORRECT_OPTION_ERROR = 'Mark at least one option as correct';
+export const MANY_CORRECT_OPTIONS_ERROR = 'Mark only one option as correct';
 export const NO_CORRECT_ANSWER_ERROR = 'Choose the correct answer';
 export const DEFAULT_MATCHING_QUESTION = 'Match the following:';
 
@@ -46,8 +47,8 @@ const hasText = (value: unknown): boolean =>
   typeof value === 'string' && value.trim() !== '';
 
 /**
- * Returns whether a graded multiple-choice question cannot be answered
- * correctly because none of its options is marked as correct.
+ * Returns whether a graded question with options cannot be answered correctly
+ * because none of its options is marked as correct.
  * An option without text is reported first, on its own field, because an error
  * on the whole list would replace the error on that field.
  * The options can come from JSON that was edited by hand, so anything that is
@@ -58,12 +59,36 @@ export const isMissingCorrectOption = (
   grading?: unknown,
   options?: unknown,
 ): boolean =>
-  type === QuestionResponse.MultipleChoice &&
+  (type === QuestionResponse.MultipleChoice ||
+    type === QuestionResponse.SelectAll) &&
   grading === QuestionGrading.Exact &&
   !(Array.isArray(options) ? options : []).some(
     (option: Partial<QuizOption> | null | undefined) =>
       option && (!option.text || option.correct === true),
   );
+
+/**
+ * Returns whether a graded multiple-choice question accepts more than one
+ * answer. An option without text is reported first here too.
+ */
+export const hasManyCorrectOptions = (
+  type?: unknown,
+  grading?: unknown,
+  options?: unknown,
+): boolean => {
+  if (
+    type !== QuestionResponse.MultipleChoice ||
+    grading !== QuestionGrading.Exact ||
+    !Array.isArray(options)
+  ) {
+    return false;
+  }
+  const entries: Partial<QuizOption>[] = options.filter(Boolean);
+  return (
+    entries.every(({ text }) => text) &&
+    entries.filter(({ correct }) => correct === true).length > 1
+  );
+};
 
 /**
  * Returns the stored answer of a true or false question as the player reads

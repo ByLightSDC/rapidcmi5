@@ -9,12 +9,20 @@ import {
 } from '@rapid-cmi5/ui';
 import * as yup from 'yup';
 import {
+  hasManyCorrectOptions,
   isMissingCorrectOption,
+  MANY_CORRECT_OPTIONS_ERROR,
   NO_CORRECT_ANSWER_ERROR,
   NO_CORRECT_OPTION_ERROR,
   readTrueFalse,
   StoredQuestion,
 } from './quizQuestionRules';
+
+const ANSWER_ERRORS = [
+  NO_CORRECT_OPTION_ERROR,
+  MANY_CORRECT_OPTIONS_ERROR,
+  NO_CORRECT_ANSWER_ERROR,
+];
 
 /** The checks of one question, whose messages the author sees. */
 export const questionSchema = yup
@@ -37,14 +45,18 @@ export const questionSchema = yup
     }),
   })
   .test('has-correct-option', (value, context) => {
-    return isMissingCorrectOption(
+    const question = [
       value?.type,
       value?.typeAttributes?.grading,
       value?.typeAttributes?.options,
-    )
+    ] as const;
+    const message = isMissingCorrectOption(...question)
+      ? NO_CORRECT_OPTION_ERROR
+      : hasManyCorrectOptions(...question) && MANY_CORRECT_OPTIONS_ERROR;
+    return message
       ? context.createError({
           path: `${context.path ? `${context.path}.` : ''}typeAttributes.options`,
-          message: NO_CORRECT_OPTION_ERROR,
+          message,
         })
       : true;
   });
@@ -73,3 +85,14 @@ export const getQuestionProblems = (
   }
   return problems;
 };
+
+/**
+ * Returns the messages of a graded question about its right answer, for a list
+ * of problems outside the form.
+ */
+export const getAnswerProblems = (question: StoredQuestion): string[] =>
+  question.typeAttributes?.grading === QuestionGrading.None
+    ? []
+    : Object.values(getQuestionProblems(question)).filter((message) =>
+        ANSWER_ERRORS.includes(message),
+      );

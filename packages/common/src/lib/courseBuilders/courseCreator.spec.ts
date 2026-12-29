@@ -33,6 +33,49 @@ function textsOf(slidePaths: string[], fileIds: string[]) {
 }
 
 describe('generateCourseFromNav', () => {
+  it.each([
+    ['individual', 'scenario', { rangeosScenarioUUID: 'lab-one' }],
+    ['team', 'consoles', { teamSSOEnabled: true }],
+  ])(
+    'keeps the %s lab of a lesson when a later slide has no readable text',
+    (_kind, name, expected) => {
+      vi.spyOn(console, 'warn').mockReturnValue(undefined);
+      const lab = { uuid: 'lab-one', name: 'Lab one' };
+      const course: CourseData = {
+        courseTitle: 'Lab',
+        courseId: 'https://example.test/lab',
+        blocks: [
+          {
+            blockName: 'Lab',
+            aus: [
+              {
+                auName: 'Intro',
+                dirPath: 'lab/intro',
+                slides: ['lab.md', 'missing.md'].map((file) => ({
+                  slideTitle: file,
+                  filepath: `lab/intro/${file}`,
+                  // An empty line in RC5.yaml is read as null.
+                  ...JSON.parse('{"content":null}'),
+                })),
+              },
+            ],
+          },
+        ],
+      };
+      const files = [
+        {
+          ...fileOf('lab/intro/lab.md'),
+          content: `:::${name}\n\`\`\`json\n${JSON.stringify(lab)}\n\`\`\`\n:::`,
+        },
+      ];
+
+      expect(
+        generateCourseFromNav(files, course).blocks[0].aus[0],
+      ).toMatchObject(expected);
+      vi.restoreAllMocks();
+    },
+  );
+
   it('gives each slide its own text when one path ends with another', () => {
     const paths = ['lab/a-lab/intro/slide-1.md', 'lab/intro/slide-1.md'];
 

@@ -44,6 +44,7 @@ import {
   scenario,
   teamScenario,
 } from '../../../../state/store/courseBuilderReducer';
+import { useLessonLabs } from '../../../../features/scenarios/useLessonLabs';
 import { useInsertAccordion } from './InsertAccordion';
 import { useInsertActivity } from './InsertActivities';
 import { useInsertFile } from './InsertFile';
@@ -139,6 +140,7 @@ export function useInsertEntries(): {
   const [isYoutubeOpen, setIsYoutubeOpen] = useState(false);
   const scenarioSel = useSelector(scenario);
   const teamScenarioSel = useSelector(teamScenario);
+  const labs = useLessonLabs();
 
   const callouts = Object.values(AdmonitionTypeEnum).map(
     (type): InsertBlock => ({
@@ -198,7 +200,7 @@ export function useInsertEntries(): {
       icon: <TerminalIcon />,
       // The kinds of scenario cannot be mixed, so either one blocks another.
       refusal:
-        scenarioSel || teamScenarioSel
+        scenarioSel || teamScenarioSel || labs.individual || labs.team
           ? 'This lesson already has a scenario'
           : undefined,
       insert: () => insertActivity(RC5ActivityTypeEnum.scenario),

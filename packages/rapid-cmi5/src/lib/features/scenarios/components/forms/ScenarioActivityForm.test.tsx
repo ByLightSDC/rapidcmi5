@@ -76,6 +76,20 @@ describe('the scenario activity form', () => {
     ]);
   });
 
+  it('asks for a class id that was erased, and still saves the form', async () => {
+    const onSave = jest.fn();
+    renderForm({
+      onSave,
+      defaultFormData: { promptClass: true, defaultClassId: 'class-a' },
+    });
+
+    fireEvent.change(await classIdField(), { target: { value: '' } });
+
+    expect(await screen.findByText('Enter a class ID')).toBeVisible();
+    await waitFor(() => expect(onSave).toHaveBeenCalled(), { timeout: 5000 });
+    expect(onSave.mock.lastCall?.[1]).toMatchObject({ defaultClassId: '' });
+  });
+
   it('lets a viewer read a class deployment without changing it', async () => {
     renderForm({
       crudType: FormCrudType.view,

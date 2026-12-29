@@ -125,7 +125,18 @@ export const usePublishActions = (
     return 'completed';
   };
 
+  /** Reads the saved course as an export does. */
+  const readSavedCourse = async (): Promise<CourseData | undefined> => {
+    if (!currentCourse) return undefined;
+    const { courseData } = await fsInstance.readCourseWithoutMedia(
+      getRepoAccess(repoAccessObject),
+      currentCourse.basePath,
+    );
+    return courseData;
+  };
+
   return {
+    readSavedCourse,
     handleDownloadCmi5Zip,
   };
 };

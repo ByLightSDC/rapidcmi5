@@ -2,7 +2,7 @@ import {
   QuestionGrading,
   QuestionResponse,
 } from '@rapid-cmi5/cmi5-build-common';
-import { getQuestionProblems } from './quizQuestionProblems';
+import { getAnswerProblems, getQuestionProblems } from './quizQuestionProblems';
 import {
   completeQuestion,
   isMissingCorrectOption,
@@ -28,6 +28,33 @@ describe('isMissingCorrectOption', () => {
     expect(isMissing([null, undefined])).toBe(true);
     expect(isMissing([null, { text: 'One', correct: false }])).toBe(true);
     expect(isMissing([null, { text: 'One', correct: true }])).toBe(false);
+  });
+});
+
+describe('the right answer of a question with options', () => {
+  const problems = (type: string, marks: unknown[], grading = 'exact') =>
+    getAnswerProblems(
+      JSON.parse(
+        JSON.stringify({
+          type,
+          question: 'A',
+          typeAttributes: {
+            grading,
+            options: marks.map((correct) => ({ text: 'One', correct })),
+          },
+        }),
+      ),
+    );
+
+  it.each([
+    ['multipleChoice', [false, null], ['Mark at least one option as correct']],
+    ['multipleChoice', [true, false], []],
+    ['multipleChoice', [true, true], ['Mark only one option as correct']],
+    ['selectAll', [false, false], ['Mark at least one option as correct']],
+    ['selectAll', [true, true], []],
+  ])('of %s with the marks %j gives %j', (type, marks, expected) => {
+    expect(problems(type, marks)).toEqual(expected);
+    expect(problems(type, marks, 'none')).toEqual([]);
   });
 });
 

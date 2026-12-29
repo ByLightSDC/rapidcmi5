@@ -205,7 +205,7 @@ describe('QuizForm correct option rule', () => {
     expect(screen.queryByText(noCorrectOption)).toBeNull();
   });
 
-  it('does not apply to select all questions', async () => {
+  it('applies to select all questions too', async () => {
     await renderQuiz({
       questions: [
         { ...optionsQuestion(false), type: QuestionResponse.SelectAll },
@@ -213,7 +213,7 @@ describe('QuizForm correct option rule', () => {
     });
 
     expect(optionField(1, 'correct')).toBeTruthy();
-    expect(screen.queryByText(noCorrectOption)).toBeNull();
+    expect(screen.getByText(noCorrectOption)).toBeTruthy();
   });
 
   it('updates the error as the author changes the correct option', async () => {

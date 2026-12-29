@@ -130,31 +130,23 @@ export function generateCourseFromNav(
           }
         }
 
-        let scenarios: ScenarioContent[] = [];
-        let teamExerciseConsoles: ScenarioContent[] = [];
+        const scenarios: ScenarioContent[] = [];
+        const teamExerciseConsoles: ScenarioContent[] = [];
 
-        au.slides.map((slide) => {
-          //find scenarios
+        for (const { content } of au.slides) {
           try {
-            scenarios = scenarios.concat(
-              getScenarioDirectives(slide.content as string),
+            const found = getScenarioDirectives(content as string);
+            const foundConsoles = getScenarioDirectives(
+              content as string,
+              'consoles',
             );
+            scenarios.push(...found);
+            teamExerciseConsoles.push(...foundConsoles);
           } catch {
-            scenarios = [];
+            // A slide without readable text has no labs. The labs of the other
+            // slides still count.
           }
-
-          //find team exercise consoles
-          try {
-            teamExerciseConsoles = teamExerciseConsoles.concat(
-              getScenarioDirectives(
-                slide.content as string,
-                'consoles',
-              ) as ScenarioContent[],
-            );
-          } catch {
-            teamExerciseConsoles = [];
-          }
-        });
+        }
 
         //we only support one scenario
         if (scenarios && scenarios.length > 0) {
