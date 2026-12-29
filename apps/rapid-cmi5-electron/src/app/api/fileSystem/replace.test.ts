@@ -1203,16 +1203,19 @@ describe('the project files of the app', () => {
       const [saved] = (await run([save])).results;
 
       if (isMade && !isStaged) {
-        expect(saved).toEqual({
-          status: 'refused',
-          reason: 'stagedAsDeleted',
-          files: ['new.md'],
+        // The commit that was killed left the new file out of the index. The
+        // app did not stage it as deleted, so the save names it and keeps it.
+        expect(saved).toMatchObject({
+          status: 'committed',
+          leftOut: ['new.md'],
         });
+        expect(await filesIn()).toEqual(['course/slide.md', ...committed]);
         expect((await run([call('gitAdd', project, 'new.md')])).errors).toEqual(
           [null],
         );
         const [again] = (await run([save])).results;
         expect(again).toMatchObject({ status: 'committed' });
+        expect(again).not.toHaveProperty('leftOut');
       } else expect(saved).toMatchObject({ status: 'committed' });
       expect(await filesIn()).toEqual(['course/slide.md', ...committed]);
       expect(await damage()).toBe('');

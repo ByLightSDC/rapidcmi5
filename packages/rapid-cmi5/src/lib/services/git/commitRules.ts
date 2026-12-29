@@ -1,5 +1,5 @@
 import type * as Git from 'isomorphic-git';
-import { isBytes, isSame } from './gitIndex';
+import { GitRefusedError, isBytes, isSame } from './gitIndex';
 import { hasOpenReview } from './pullNote';
 import {
   clearMergeNotes,
@@ -15,6 +15,13 @@ import {
   type StatusRow,
   tipOf,
 } from './pullRules';
+import {
+  type Entry,
+  type NotedFiles,
+  readStagedNote,
+  rememberStagedNote,
+  writeStagedNote,
+} from './stagedNote';
 
 // How every commit of the app is made. It is built beside the index and only
 // then takes its place, so a commit that is refused has changed nothing. The
@@ -23,7 +30,10 @@ import {
 
 type CommitFs = PullProject['fs'] & {
   promises: {
-    readFile: (path: string) => Promise<unknown>;
+    readFile: (
+      path: string,
+      options?: { encoding: 'utf8' },
+    ) => Promise<unknown>;
     writeFile: (path: string, data: string | Uint8Array) => Promise<unknown>;
   };
 };
@@ -57,6 +67,13 @@ export interface CommitProject extends PullProject {
    * reads it. Only a status uses this. A commit reads every file that it takes.
    */
   recallId?: (file: string, read: () => Promise<string>) => Promise<string>;
+  /**
+   * Whether the host stages all files of the app through `stageInCopy`. A save
+   * then commits only what the app has staged, and leaves the rest staged.
+   */
+  isStagingNoted?: boolean;
+  /** Runs work while the app changes neither the index nor the note of it. */
+  inTurn?: (work: () => Promise<void>) => Promise<void>;
 }
 
 /** What the author was shown, and so what a commit of it holds. */
@@ -100,14 +117,23 @@ type RefusedFiles =
   | 'stagedDiffers'
   /** Staged as deleted, and on the disk all the same. */
   | 'stagedAsDeleted'
+  /** Staged by the app, and then with another text by another program. */
+  | 'stagedAgain'
   /** Not what the author was shown any more. */
   | 'changed';
+
+/** The files that a save leaves staged, because the app did not stage them. */
+export interface LeftOut {
+  leftOut?: string[];
+  /** New files that were staged and are not on the disk any more. */
+  gone?: string[];
+}
 
 /** What a commit did. One that fails with an error has committed nothing. */
 export type CommitOutcome =
   /** With an index that is behind, each new file has to be staged once more. */
-  | { status: 'committed'; commit: string; isIndexBehind: boolean }
-  | { status: 'nothingToCommit' }
+  | ({ status: 'committed'; commit: string; isIndexBehind: boolean } & LeftOut)
+  | ({ status: 'nothingToCommit' } & LeftOut)
   /** The branch could not be read after an error, so the commit may be there. */
   | { status: 'notConfirmed'; commit: string }
   | {
@@ -120,12 +146,6 @@ export type CommitOutcome =
         | 'otherCommit';
     }
   | { status: 'refused'; reason: RefusedFiles; files: string[] };
-
-/** A file in a commit or in the index. */
-interface Entry {
-  id: string;
-  mode: number;
-}
 
 /** The files that Git knows, and the places that are no files. */
 interface Tracked {
@@ -217,6 +237,30 @@ async function readTracked(
     },
   });
   return { files, folders, repositories };
+}
+
+/** Reads some files of a commit, and nothing from the index or the disk. */
+async function readCommitted(
+  { git, fs, dir, gitdir }: CommitProject,
+  commit: string | null,
+  wanted: string[],
+): Promise<Map<string, Entry>> {
+  const files = new Map<string, Entry>();
+  const onTheWay = new Set(['.', ...wanted, ...wanted.flatMap(foldersOf)]);
+  await git.walk({
+    fs,
+    dir,
+    gitdir,
+    trees: [git.TREE({ ref: commit ?? emptyTree })],
+    map: async (file, [entry]) => {
+      // Null keeps Git out of a folder.
+      if (!onTheWay.has(file)) return null;
+      if (entry && (await entry.type()) === 'blob')
+        files.set(file, { id: await entry.oid(), mode: await entry.mode() });
+      return undefined;
+    },
+  });
+  return files;
 }
 
 /**
@@ -492,6 +536,65 @@ const replaceInPlace =
     }
   };
 
+/** The staged files that differ from the last commit. */
+const stagedChanges = (project: CommitProject, tracked: Tracked) =>
+  [...tracked.files].flatMap(([file, { head, index }]) =>
+    isSameEntry(head, index) || project.isHidden?.(file, true)
+      ? []
+      : [{ file, head, index }],
+  );
+
+const changedModules = (tracked: Tracked) =>
+  [...tracked.repositories].flatMap(([file, { head, index }]) =>
+    isSameEntry(head, index) ? [] : [{ file, head }],
+  );
+
+/**
+ * Whether the note does not count for a staged file. The file has to be in the
+ * last commit as it was then. A later commit of it makes the note old.
+ */
+const isUnnoted = (
+  noted: NotedFiles,
+  { file, head }: { file: string; head: Entry | null },
+) => {
+  const row = noted.get(file);
+  return !row || !isSameEntry(row.head, head);
+};
+
+/**
+ * Lists the staged files that a commit of a save would leave out now. A save
+ * can still stage some of them itself.
+ */
+export async function readLeftOut(project: CommitProject): Promise<LeftOut> {
+  if (!project.isStagingNoted) return {};
+  const { branch, commit } = await readTip(project);
+  const own = withIndex(project, await readIndex(project)).project;
+  const tracked = await readTracked(own, commit);
+  const noted = await readStagedNote(project, branch);
+  const files = stagedChanges(project, tracked).filter((entry) =>
+    isUnnoted(noted, entry),
+  );
+  const added = files.filter(({ head }) => !head).map(({ file }) => file);
+  const disk = await readDisk(own, tracked, new Set(added));
+  const isGone = ({ file, head }: (typeof files)[number]) =>
+    !head && !disk.has(file);
+  return nameLeftOut(
+    [...files.filter((entry) => !isGone(entry)), ...changedModules(tracked)],
+    files.filter(isGone),
+  );
+}
+
+type Named = { file: string }[];
+
+function nameLeftOut(leftOut: Named, gone: Named): LeftOut {
+  const names = (files: Named) =>
+    [...new Set(files.map(({ file }) => file))].sort();
+  return {
+    ...(leftOut.length && { leftOut: names(leftOut) }),
+    ...(gone.length && { gone: names(gone) }),
+  };
+}
+
 /**
  * Commits what the author was shown, or what is staged. Everything is checked
  * and built before the branch moves, and the branch moves only from the commit
@@ -522,11 +625,14 @@ export async function commitFiles(
   const repo = { fs: own.project.fs, dir, gitdir };
   const tracked = await readTracked(own.project, commit);
   const listed: Reviewed['files'] = reviewed?.files ?? new Map();
-  const staged = [...tracked.files].flatMap(([file, { head, index }]) =>
-    isSameEntry(head, index) || project.isHidden?.(file, true)
-      ? []
-      : [{ file, head, index }],
-  );
+  const staged = stagedChanges(project, tracked);
+  const noted =
+    from === 'save' && project.isStagingNoted
+      ? await readStagedNote(project, branch)
+      : null;
+  const isOfOthers = (entry: (typeof staged)[number]) =>
+    noted !== null && isUnnoted(noted, entry);
+  const taken = staged.filter((entry) => !isOfOthers(entry));
   const disk = await readDisk(
     own.project,
     tracked,
@@ -540,7 +646,7 @@ export async function commitFiles(
   const unresolved = (await findUnmerged(own.project)).filter(
     (file) => !isGone(file),
   );
-  const differing = staged
+  const differing = taken
     .filter(
       ({ file, head, index }) =>
         index &&
@@ -552,6 +658,17 @@ export async function commitFiles(
   const refusals: [RefusedFiles, string[]][] = [
     ['unresolved', unresolved],
     [
+      'stagedAgain',
+      taken
+        .filter(
+          ({ file, index }) =>
+            noted &&
+            !isSameEntry(noted.get(file)?.index, index) &&
+            !isGone(file),
+        )
+        .map(({ file }) => file),
+    ],
+    [
       'stagedDiffers',
       // Nobody can have staged a part on purpose where size and time hide the
       // difference, so a review commits the text that it has shown.
@@ -561,7 +678,7 @@ export async function commitFiles(
       'stagedAsDeleted',
       from === 'sourceControl'
         ? []
-        : staged
+        : taken
             .filter(({ file, index }) => !index && disk.has(file))
             .map(({ file }) => file),
     ],
@@ -603,20 +720,26 @@ export async function commitFiles(
     [...listed.keys()].filter(moduleOf).map((file) => [file, moduleOf(file)]),
   );
   const after = next.bytes();
-  const leftOut = staged.filter(({ file }) =>
-    reviewed ? !listed.has(file) : isGone(file),
+  const leftOut = staged.filter((entry) =>
+    reviewed
+      ? !listed.has(entry.file)
+      : isOfOthers(entry) || isGone(entry.file),
   );
-  // No list shows a submodule, so a commit of a list leaves it out as well.
-  const modules = [...tracked.repositories].flatMap(
-    ([file, { head, index }]) =>
-      isSameEntry(head, index) ? [] : [{ file, head }],
+  // No list shows a submodule and the app stages none, so a commit of a list
+  // or of what the app has staged leaves it out as well.
+  const modules = changedModules(tracked);
+  const leftModules = reviewed || noted ? modules : [];
+  const ofOthers = leftOut.filter(isOfOthers);
+  const named = nameLeftOut(
+    [
+      ...ofOthers.filter(({ file }) => !isGone(file)),
+      ...(noted ? leftModules : []),
+    ],
+    ofOthers.filter(({ file }) => isGone(file)),
   );
   await setEntries(
     own.project,
-    [...leftOut, ...(reviewed ? modules : [])].map(({ file, head }) => [
-      file,
-      head,
-    ]),
+    [...leftOut, ...leftModules].map(({ file, head }) => [file, head]),
   );
 
   // A note of a merge can be left over from a commit that holds all of it.
@@ -628,10 +751,11 @@ export async function commitFiles(
     ).some(Boolean);
   const hasChanges = reviewed
     ? listed.size > 0
-    : staged.length + modules.length > leftOut.length;
-  if (!hasChanges && !merge && (reviewed || isOver)) {
+    : staged.length + modules.length > leftOut.length + leftModules.length;
+  const isLeftOut = Object.keys(named).length > 0;
+  if (!hasChanges && !merge && (reviewed || isOver || isLeftOut)) {
     await clearMergeNotes(project);
-    return { status: 'nothingToCommit' };
+    return { status: 'nothingToCommit', ...named };
   }
 
   const made = await git.commit({
@@ -719,5 +843,98 @@ export async function commitFiles(
     isIndexBehind = true;
   }
   await clearMergeNotes(project);
-  return { status: 'committed', commit: made, isIndexBehind };
+  await forgetCommitted(project);
+  return { status: 'committed', commit: made, isIndexBehind, ...named };
+}
+
+/**
+ * Takes the files of the last commit out of the note of staged files. Another
+ * program can lead the branch back to the commit before it and stage the files
+ * itself, and the note would then count them as staged by the app. The commit
+ * is made, so an error is only logged.
+ */
+export async function forgetCommitted(project: CommitProject) {
+  if (!project.isStagingNoted) return;
+  const forget = async () => {
+    const { branch, commit } = await readTip(project);
+    const noted = await readStagedNote(project, branch);
+    if (!noted.size) return;
+    const files = await readCommitted(project, commit, [...noted.keys()]);
+    const left = [...noted].filter(([file, { head }]) =>
+      isSameEntry(head, files.get(file)),
+    );
+    if (left.length < noted.size)
+      await writeStagedNote(project, branch, new Map(left));
+  };
+  try {
+    await (project.inTurn ?? ((work) => work()))(forget);
+  } catch (error) {
+    console.warn('Could not renew the note of staged files', error);
+  }
+}
+
+/**
+ * Stages or unstages files in a copy of the index, and gives its bytes with a
+ * way to note the files. The note belongs right before the bytes take the place
+ * of the index, so that the app stages no file without a note of it. A host
+ * that then cannot replace the index takes the note back, because the files of
+ * an earlier save are still staged. The host writes the bytes itself, because
+ * Git lets nobody read an index that it writes.
+ */
+export async function stageInCopy(
+  project: CommitProject,
+  changed: string[],
+  change: (project: CommitProject) => Promise<void>,
+) {
+  const copy = withIndex(project, await readIndex(project));
+  await change(copy.project);
+  const bytes = copy.bytes();
+  if (!bytes) return null;
+  let putBack: (() => Promise<void>) | undefined;
+  return {
+    bytes,
+    note: async () => {
+      putBack = await rememberStagedNote(project);
+      await noteStaged(project, changed, bytes);
+    },
+    /** @param reason Why the index was not replaced. */
+    takeBackNote: async (reason: unknown) => {
+      await putBack?.().catch((error: unknown) => {
+        console.error('Could not take back the note of staged files', {
+          reason,
+          error,
+        });
+        throw new GitRefusedError('noteKept');
+      });
+    },
+  };
+}
+
+async function noteStaged(
+  project: CommitProject,
+  changed: string[],
+  index: Uint8Array,
+) {
+  const { branch, commit } = await readTip(project);
+  const { files } = await readTracked(
+    withIndex(project, index).project,
+    commit,
+  );
+  const earlier = await readStagedNote(project, branch);
+  const names = new Set(changed);
+  // A folder is staged under its own name, and the index holds its files.
+  const isChanged = (file: string) =>
+    names.has(file) ||
+    [...file.matchAll(/\//g)].some(({ index }) =>
+      names.has(file.slice(0, index)),
+    );
+  const noted = [...files].flatMap(([file, entry]) => {
+    const known = isChanged(file) ? entry : earlier.get(file);
+    return known &&
+      !isSameEntry(entry.head, entry.index) &&
+      isSameEntry(known.head, entry.head)
+      ? [[file, known] as const]
+      : [];
+  });
+  await writeStagedNote(project, branch, new Map(noted));
 }

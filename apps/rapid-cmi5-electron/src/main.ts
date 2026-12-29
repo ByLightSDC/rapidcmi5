@@ -389,6 +389,10 @@ handleOwned('fs:isInMerge', async (_e, repoPath: string) => {
   }
 });
 
+handleOwned('fs:readLeftOut', (_e, repoPath: string) =>
+  getFsHandler().readLeftOut(repoPath),
+);
+
 handleOwned('fs:findUnresolved', async (_e, repoPath: string) => {
   try {
     return await getFsHandler().findUnresolved(repoPath);

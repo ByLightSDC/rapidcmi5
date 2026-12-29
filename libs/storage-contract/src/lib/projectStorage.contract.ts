@@ -697,6 +697,35 @@ function isGitObject(path: string, gitDirectory: string) {
   return path.startsWith(`${gitDirectory}/objects/`);
 }
 
+/** The file in which a backend may note what the editor has staged itself. */
+const stagedNote = (gitDirectory: string) =>
+  `${gitDirectory}/rapid-staged.json`;
+
+/**
+ * The note of a save. It names exactly the files that the save has staged with a
+ * change, each with its new content id and with the one of the last commit, and
+ * no file once they are committed. All files of the scenarios are plain files.
+ */
+function expectedNote(
+  scenario: Scenario,
+  before: ProjectSnapshot,
+  isCommitted: boolean,
+) {
+  const toEntry = (id: string | null) => id && [id, 0o100644];
+  const files = [
+    ...Object.entries(scenario.written).map(
+      ([path, bytes]) => [path, gitBlobId(bytes)] as const,
+    ),
+    ...scenario.removed.map((path) => [path, null] as const),
+  ]
+    .map(([path, id]) => [path, id, before.index[path] ?? null] as const)
+    .filter(([, id, head]) => id !== head && !isCommitted)
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([path, id, head]) => [path, toEntry(id), toEntry(head)]);
+  const note = { version: 1, branch: fixtureBranch, files };
+  return toBase64(encoder.encode(JSON.stringify(note)));
+}
+
 /**
  * The working paths a save changes: the files the scenario writes or removes,
  * and every folder or file outside Git that differs between the two
@@ -737,7 +766,8 @@ function sameIndex(a: ProjectSnapshot, b: ProjectSnapshot) {
  * every loose object hashes to its id, the old objects are unchanged, HEAD
  * resolves, and a commit advances the branch from the old commit to one whose
  * tree is the index. A save that does not commit leaves HEAD and the rest of
- * the Git folder as they were.
+ * the Git folder as they were. Only a backend that notes what the editor has
+ * staged adds that note, and it names exactly the changed files.
  */
 export function completedSaveProblems(
   scenario: Scenario,
@@ -771,6 +801,8 @@ export function completedSaveProblems(
       if (!parentOfTouched) expectEntry(path, before.entries[path]);
     } else if (isGitObject(path, gitDirectory)) {
       if (path in before.entries) expectEntry(path, before.entries[path]);
+    } else if (path === stagedNote(gitDirectory) && scenario.stages) {
+      expectEntry(path, expectedNote(scenario, before, scenario.commits));
     } else if (!isMovedBranch(scenario, path, gitDirectory)) {
       expectEntry(path, before.entries[path]);
     }
@@ -1000,8 +1032,16 @@ export function untouchedProblems(
   revisions: Revisions,
   gitDirectory: string,
 ): Problem[] {
-  const { before } = revisions;
+  const { before, after } = revisions;
   const changed = new Set(changedPaths(scenario, revisions, gitDirectory));
+  // The note is written just before the index and again after a commit, so it
+  // can name the staged files already, or be the one of the completed save. A
+  // note that is cut short is still a problem.
+  const stagedFiles = expectedNote(scenario, before, false);
+  const isNewNote = (path: string, snapshot: ProjectSnapshot) =>
+    path === stagedNote(gitDirectory) &&
+    scenario.stages &&
+    [stagedFiles, after.entries[path]].includes(snapshot.entries[path]);
   return reopened.flatMap((snapshot, i) =>
     [
       ...new Set([
@@ -1015,6 +1055,7 @@ export function untouchedProblems(
           !changed.has(path) &&
           !isGitObject(path, gitDirectory) &&
           !isMovedBranch(scenario, path, gitDirectory) &&
+          !isNewNote(path, snapshot) &&
           snapshot.entries[path] !== before.entries[path],
       )
       .map((path) => ({

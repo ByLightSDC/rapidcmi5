@@ -286,7 +286,9 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
       'shows a staged text that was edited since, and refuses to commit it from %s',
       async (from) => {
         fs.writeFileSync(slide, 'text 2');
-        await git.add({ fs, dir, gitdir, filepath });
+        await operations.gitAddAllModified(repo, [
+          { name: filepath, status: 'modified' },
+        ]);
         fs.writeFileSync(slide, 'text 3');
 
         const row = { name: filepath, status: 'staged_with_changes' };
@@ -371,7 +373,7 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
     });
 
     it('keeps a file from a save that is only staged as deleted', async () => {
-      await git.remove({ fs, dir, gitdir, filepath });
+      await operations.gitRemoveFromIndex(repo, [filepath]);
 
       await expect(commit('save')).rejects.toThrow(
         `Staged as deleted, but still in the project: ${filepath}. Nothing was committed. To keep these files, untick their rows in Source Control. To delete them, leave the rows ticked. Then commit there.`,
@@ -485,4 +487,254 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
       ).rejects.toThrow();
     },
   );
+});
+
+describe('A commit of a save beside another program', () => {
+  const start = async (fileSystemType: fsType) => {
+    const project = { repoName: 'repo', fileSystemType };
+    const dir = getRepoPath(project);
+    const gitdir = getGitDirectory(dir, false);
+    const fs = createFsFromVolume(new Volume());
+    /** The app as it is after it was closed and opened again. */
+    const open = () => {
+      const storage = new GitFS(false);
+      storage.fs = fs;
+      jest.spyOn(storage, 'savesTogether').mockReturnValue(false);
+      return new GitOperations(storage);
+    };
+    const write = (file: string, text: string) => {
+      fs.mkdirSync(`${dir}/course`, { recursive: true });
+      fs.writeFileSync(`${dir}/${file}`, text);
+    };
+    const files = ['course/one.md', 'course/two.md', 'whole.md', 'part.md'];
+    fs.mkdirSync(dir, { recursive: true });
+    await git.init({ fs, dir, gitdir, defaultBranch: 'main' });
+    for (const file of files) write(file, 'First');
+    await git.add({ fs, dir, gitdir, filepath: files });
+    const author = { name: 'Author', email: 'author@example.com' };
+    await git.commit({ fs, dir, gitdir, message: 'First', author });
+    return {
+      open,
+      write,
+      /** The disk refuses the next index, and takes every other file. */
+      refuseIndex: (andTheNote = false) => {
+        const { writeFile } = fs.promises;
+        let isRefused = false;
+        const refusal = jest
+          .spyOn(fs.promises, 'writeFile')
+          .mockImplementation(async (file, ...rest) => {
+            const isNote = file === `${gitdir}/rapid-staged.json`;
+            if (file === `${gitdir}/index` || (isNote && isRefused)) {
+              isRefused = andTheNote;
+              throw new Error('The disk is full');
+            }
+            return writeFile.call(fs.promises, file, ...rest);
+          });
+        return () => refusal.mockRestore();
+      },
+      remove: (file: string) => fs.unlinkSync(`${dir}/${file}`),
+      stageAsOther: (file: string) =>
+        git.add({ fs, dir, gitdir, filepath: file }),
+      removeAsOther: (file: string) =>
+        git.remove({ fs, dir, gitdir, filepath: file }),
+      save: async (operations: GitOperations, names: string[]) =>
+        operations.gitAddAllModified(
+          project,
+          await operations.gitRepoStatus(project, names),
+        ),
+      stageFile: (operations: GitOperations, file: string) =>
+        operations.gitStageFile(project, file),
+      unstageFile: (operations: GitOperations, file: string) =>
+        operations.gitUnStageFile(project, file),
+      readLeftOut: (operations: GitOperations) =>
+        operations.readLeftOut(project),
+      commit: (operations: GitOperations) =>
+        operations.gitCommit(
+          project,
+          'Save',
+          author.email,
+          author.name,
+          'save',
+        ),
+      textOf: async (filepath: string) => {
+        const [{ oid }] = await git.log({ fs, dir, gitdir, depth: 1 });
+        const read = { fs, dir, gitdir, oid, filepath };
+        return git.readBlob(read).then(
+          ({ blob }) => Buffer.from(blob).toString(),
+          () => null,
+        );
+      },
+      /** Another program leads the branch back by one commit. */
+      goBack: async () => {
+        const [, { oid }] = await git.log({ fs, dir, gitdir, depth: 2 });
+        const ref = 'refs/heads/main';
+        await git.writeRef({ fs, dir, gitdir, ref, value: oid, force: true });
+      },
+      stagedOf: async (filepath: string) =>
+        (await git.statusMatrix({ fs, dir, gitdir })).find(
+          ([file]) => file === filepath,
+        )?.[3],
+    };
+  };
+
+  it('leaves out and names what that program staged in a picked folder', async () => {
+    const at = await start(fsType.localFileSystem);
+    const app = at.open();
+    at.write('whole.md', 'Theirs');
+    at.write('part.md', 'Theirs');
+    await at.stageAsOther('whole.md');
+    await at.stageAsOther('part.md');
+    at.write('part.md', 'Theirs and more');
+    at.write('course/one.md', 'Saved');
+    await at.save(app, ['course/one.md']);
+
+    expect(await at.readLeftOut(app)).toEqual({
+      leftOut: ['part.md', 'whole.md'],
+    });
+    expect(await at.commit(app)).toMatchObject({
+      status: 'committed',
+      leftOut: ['part.md', 'whole.md'],
+    });
+
+    expect(await at.textOf('course/one.md')).toBe('Saved');
+    expect(await at.textOf('whole.md')).toBe('First');
+    expect(await at.textOf('part.md')).toBe('First');
+    expect(await at.stagedOf('whole.md')).toBe(2);
+    expect(await at.stagedOf('part.md')).toBe(3);
+  });
+
+  it('holds all that the app staged in a picked folder before a restart', async () => {
+    const at = await start(fsType.localFileSystem);
+    const before = at.open();
+    at.write('course/one.md', 'Saved earlier');
+    await at.save(before, ['course/one.md']);
+    at.write('course/picture.png', 'Picture');
+    await at.stageFile(before, 'course/picture.png');
+    at.remove('course/two.md');
+    await at.stageFile(before, 'course/two.md');
+    at.write('whole.md', 'Ticked, then unticked');
+    await at.stageFile(before, 'whole.md');
+    await at.unstageFile(before, 'whole.md');
+    await at.stageAsOther('whole.md');
+
+    const app = at.open();
+    expect(await at.readLeftOut(app)).toEqual({ leftOut: ['whole.md'] });
+    expect(await at.commit(app)).toMatchObject({ leftOut: ['whole.md'] });
+
+    expect(await at.textOf('course/one.md')).toBe('Saved earlier');
+    expect(await at.textOf('course/picture.png')).toBe('Picture');
+    expect(await at.textOf('course/two.md')).toBeNull();
+    expect(await at.textOf('whole.md')).toBe('First');
+  });
+
+  it('still holds an earlier save when a later one could not be staged', async () => {
+    const at = await start(fsType.localFileSystem);
+    const app = at.open();
+    at.write('course/one.md', 'Saved');
+    await at.save(app, ['course/one.md']);
+    at.write('course/one.md', 'First');
+    const accept = at.refuseIndex();
+    await expect(at.stageFile(app, 'course/one.md')).rejects.toThrow();
+    accept();
+    at.write('course/one.md', 'Saved');
+
+    expect(await at.readLeftOut(app)).toEqual({});
+    expect(await at.commit(app)).toMatchObject({ status: 'committed' });
+    expect(await at.textOf('course/one.md')).toBe('Saved');
+  });
+
+  it.each(['stageFile', 'unstageFile', 'save'] as const)(
+    'says that the note of an earlier save is wrong when %s and the way back fail',
+    async (action) => {
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      const at = await start(fsType.localFileSystem);
+      const app = at.open();
+      at.write('course/one.md', 'Saved');
+      at.write('course/two.md', 'Saved');
+      await at.save(app, ['course/one.md', 'course/two.md']);
+      at.write('course/one.md', 'Saved again');
+      const accept = at.refuseIndex(true);
+
+      const failed =
+        action === 'save'
+          ? at.save(app, ['course/one.md'])
+          : at[action](app, 'course/one.md');
+
+      await expect(failed).rejects.toBeInstanceOf(AuthorError);
+      await expect(failed).rejects.toThrow(gitRefusals.noteKept);
+      accept();
+    },
+  );
+
+  describe.each(['before it', 'while the first try failed'])(
+    'when that program staged a deletion of a save %s',
+    (moment) => {
+      it.each([
+        ['a deletion', []],
+        ['a move', ['course/moved.md']],
+      ])('holds all of %s', async (_name, added: string[]) => {
+        jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        const at = await start(fsType.localFileSystem);
+        const app = at.open();
+        const saved = [...added, 'course/one.md'];
+        for (const file of added) at.write(file, 'First');
+        at.remove('course/one.md');
+        if (moment !== 'before it') {
+          const accept = at.refuseIndex();
+          await expect(at.save(app, saved)).rejects.toThrow();
+          accept();
+        }
+        for (const file of added) await at.stageAsOther(file);
+        await at.removeAsOther('course/one.md');
+        await at.save(app, saved);
+
+        expect(await at.readLeftOut(app)).toEqual({});
+        expect(await at.commit(app)).not.toHaveProperty('leftOut');
+
+        expect(await at.textOf('course/one.md')).toBeNull();
+        for (const file of added) expect(await at.textOf(file)).toBe('First');
+      });
+    },
+  );
+
+  it('makes no commit of a new file that is gone, and names it', async () => {
+    const at = await start(fsType.localFileSystem);
+    const app = at.open();
+    at.write('gone.md', 'Theirs');
+    await at.stageAsOther('gone.md');
+    at.remove('gone.md');
+
+    expect(await at.readLeftOut(app)).toEqual({ gone: ['gone.md'] });
+    expect(await at.commit(app)).toEqual({
+      status: 'nothingToCommit',
+      gone: ['gone.md'],
+    });
+    expect(await at.stagedOf('gone.md')).toBe(3);
+  });
+
+  it('counts a committed save no more when the branch goes back', async () => {
+    const at = await start(fsType.localFileSystem);
+    const app = at.open();
+    at.write('course/one.md', 'Saved');
+    await at.save(app, ['course/one.md']);
+    await at.commit(app);
+    await at.goBack();
+    await at.stageAsOther('course/one.md');
+
+    expect(await at.commit(app)).toEqual({
+      status: 'nothingToCommit',
+      leftOut: ['course/one.md'],
+    });
+  });
+
+  it('takes all that is staged in browser storage', async () => {
+    const at = await start(fsType.inBrowser);
+    const app = at.open();
+    at.write('whole.md', 'Staged');
+    await at.stageAsOther('whole.md');
+
+    expect(await at.readLeftOut(app)).toEqual({});
+    expect(await at.commit(app)).not.toHaveProperty('leftOut');
+    expect(await at.textOf('whole.md')).toBe('Staged');
+  });
 });

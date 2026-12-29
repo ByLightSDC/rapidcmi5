@@ -2041,6 +2041,19 @@ describe('pulling on desktop', () => {
       expect(await readBlob(await branchTip(), slide)).toBe('Both texts');
     });
 
+    it('counts no more as staged by the app when another program undoes it', async () => {
+      await resolve();
+      expect(await finish()).toEqual({ status: 'merged' });
+      const runGit = (...args: string[]) =>
+        execFileSync('git', ['-C', dir, ...args]);
+      runGit('checkout', '--quiet', own, '--', slide);
+      runGit('commit', '--quiet', '--no-gpg-sign', '-m', 'Theirs');
+      fs.writeFileSync(path.join(dir, slide), 'Both texts');
+      runGit('add', slide);
+
+      expect(await handler.readLeftOut(project)).toEqual({ leftOut: [slide] });
+    });
+
     it('is finished when its own note cannot be removed', async () => {
       const note = path.join(gitdir, 'MERGE_HEAD');
       jest.spyOn(console, 'warn').mockImplementation(() => undefined);

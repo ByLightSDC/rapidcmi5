@@ -2621,6 +2621,14 @@ describe('finishing a merge', () => {
     expect(await operations.isInMerge(project)).toBe(false);
   });
 
+  it('counts no more as staged by the app when another program undoes it', async () => {
+    await finish();
+    const ref = 'refs/heads/work';
+    await isomorphicGit.writeRef({ ...repo(), ref, value: own, force: true });
+
+    expect((await operations.readLeftOut(project)).leftOut).toContain(slide);
+  });
+
   it('still does after a fetch brought a later commit', async () => {
     commitRemote('later.md', 'later');
     await isomorphicGit.fetch({ ...repo(), http, ref: 'work' });

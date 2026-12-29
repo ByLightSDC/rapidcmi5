@@ -27,6 +27,7 @@ import {
 import {
   currentRepoAccessObjectSel,
   fsType,
+  selectedCoursePathSel,
 } from '../../../../state/store/repoManagerReducer';
 import { SavedCourseHiddenError } from '../../../../services/course/authorError';
 import { slidesLeftOutMessage } from '../../../../services/course/messages';
@@ -41,6 +42,11 @@ import {
   SlideChangedError,
   StagingNotConfirmedError,
 } from '../../../../services/git/gitErrors';
+import type { LeftOut } from '../../../../services/git/commitRules';
+import {
+  leftOutMessage,
+  stayOutMessage,
+} from '../../../../services/git/pullMessages';
 import type { Destination } from '../../../../services/git/destinations';
 import { useDestination } from '../../../../services/git/savedAccounts';
 import { RC5Context } from '../../../../state/course/RC5Context';
@@ -88,6 +94,7 @@ export function SaveCourseForm({
     handleStageAll,
     isRepoConnectedToRemote,
     checkError,
+    readLeftOut,
   } = useContext(GitContext);
   const {
     discardLessonChanges,
@@ -99,6 +106,7 @@ export function SaveCourseForm({
   const displayToaster = useToaster();
   const dispatch = useDispatch();
   const repo = useSelector(currentRepoAccessObjectSel);
+  const coursePath = useSelector(selectedCoursePathSel);
   const courseOperationsSet = useSelector(courseOperations);
   const leftFiles = useSelector(filesLeftToStage);
   const isDiscardBlocked = useSelector(hasUnfinishedSave);
@@ -143,6 +151,32 @@ export function SaveCourseForm({
     hadChangeList.current = false;
     setSaveError(null);
   }, [isOpen]);
+
+  // Undefined until Git tells which staged files stay out of the commit, and
+  // null when it could not. The author is to know them before a commit.
+  const [stayingOut, setStayingOut] = useState<LeftOut | null>();
+  useEffect(() => {
+    if (!isOpen || isSaving) return undefined;
+    let isCurrent = true;
+    setStayingOut(undefined);
+    readLeftOut().then(
+      (files) => isCurrent && setStayingOut(files),
+      (error: unknown) => {
+        console.warn('Could not read which staged files stay out', error);
+        if (isCurrent) setStayingOut(null);
+      },
+    );
+    return () => {
+      isCurrent = false;
+    };
+  }, [isOpen, isSaving, readLeftOut]);
+
+  const stayingOutText =
+    stayingOut === undefined
+      ? 'Checking which staged files stay out of the commit...'
+      : stayingOut
+        ? stayOutMessage(stayingOut, coursePath)
+        : "Couldn't check which staged files stay out of the commit. Source Control shows what is staged.";
 
   const handleFormChanges = (data: SuperSaveFormType) => {
     setSuperData(data);
@@ -202,14 +236,18 @@ export function SaveCourseForm({
       handleCloseModal();
       return;
     } else if (whichButton === 2) {
+      // The box can be ticked right before Save, while the button still allows it.
+      if (choices.shouldAutoCommit && stayingOut === undefined) return;
       setIsSaving(true);
       const commit = choices.shouldAutoCommit;
       const push = choices.shouldAutoPush && isRepoConnectedToRemote;
       let step: 'save' | 'stage' | 'commit' | 'push' = 'save';
       let successMessage = 'Files Saved Locally';
-      let leftOutMessage = '';
+      let unstagedSlides = '';
       // The steps after which the Git status could not be read.
       const unreadAfter = new Set<string>();
+      let leftOut: string | null = null;
+      let hasCommit = true;
       // The save clears the list of changed slides that this message needs.
       const unsavedPartMessage = getUnsavedPartMessage();
       let areFilesWritten = false;
@@ -245,12 +283,12 @@ export function SaveCourseForm({
           );
         }
         try {
-          const leftOut = await handleStageAll(
+          const slides = await handleStageAll(
             false,
             filesToStage.current,
             true,
           );
-          if (leftOut?.length) leftOutMessage = slidesLeftOutMessage(leftOut);
+          if (slides?.length) unstagedSlides = slidesLeftOutMessage(slides);
         } catch (error) {
           if (error instanceof StagingNotConfirmedError) {
             throw new Error(`Your files are saved. ${error.message}`);
@@ -274,14 +312,18 @@ export function SaveCourseForm({
           step = 'commit';
           setSaveProgressMessage('Committing Changes...');
           const { commit: commitForm } = choices;
-          await handleCommit(
+          const outcome = await handleCommit(
             commitForm.commitMessage || hadChangeList.current
               ? commitForm
               : { ...commitForm, commitMessage: 'Save course' },
             'save',
             () => unreadAfter.add('commit'),
           );
-          successMessage = 'Files Saved & Committed Locally';
+          leftOut = leftOutMessage(outcome, coursePath);
+          hasCommit = !leftOut || outcome?.status !== 'nothingToCommit';
+          successMessage = hasCommit
+            ? 'Files Saved & Committed Locally'
+            : 'Files Saved Locally. The save had no change to commit';
         }
 
         if (push) {
@@ -294,7 +336,9 @@ export function SaveCourseForm({
             ),
           );
           successMessage = commit
-            ? 'Files Saved, Committed & Pushed to Remote'
+            ? hasCommit
+              ? 'Files Saved, Committed & Pushed to Remote'
+              : 'Files Saved Locally & Earlier Commits Pushed. The save had no change to commit'
             : 'Files Saved Locally. Only earlier commits were pushed. These edits are not committed';
         }
       } catch (e) {
@@ -304,7 +348,9 @@ export function SaveCourseForm({
           commit:
             "Your files are saved and staged. Couldn't confirm the commit.",
           push: commit
-            ? 'Your files are saved and committed locally.'
+            ? hasCommit
+              ? 'Your files are saved and committed locally.'
+              : 'Your files are saved locally. The save had no change to commit.'
             : 'Your files are saved locally and were not committed.',
         }[step];
         const message = errorMessage(
@@ -321,7 +367,8 @@ export function SaveCourseForm({
             'Commit did not run.',
           step !== 'push' && push && 'Push did not run.',
           unreadAfter.size > 0 && statusNotReadAfterSaveMessage,
-          leftOutMessage,
+          unstagedSlides,
+          leftOut,
           step !== 'save' && unsavedPartMessage,
         ]
           .filter(Boolean)
@@ -348,7 +395,8 @@ export function SaveCourseForm({
       const warning = [
         // A later step that read the status makes an earlier failure obsolete.
         unreadAfter.has(step) && statusNotReadAfterSaveMessage,
-        leftOutMessage,
+        unstagedSlides,
+        leftOut,
         unsavedPartMessage,
         fieldMessage ?? (hasFieldChanges() && unsavedFieldMessage),
       ]
@@ -488,6 +536,19 @@ export function SaveCourseForm({
           )}
         </>
 
+        {shouldCommit && stayingOutText && (
+          <Grid size={12}>
+            <Alert
+              severity={stayingOut === undefined ? 'info' : 'warning'}
+              role="status"
+              tabIndex={0}
+              sx={{ maxHeight: 200, overflow: 'auto' }}
+            >
+              {stayingOutText}
+            </Alert>
+          </Grid>
+        )}
+
         {isDiscardBlocked && (
           <Grid size={12}>
             <Alert severity="warning">
@@ -543,6 +604,7 @@ export function SaveCourseForm({
       }}
       disableButtons={isSaving}
       disabledButtons={isDiscardBlocked ? ['Discard'] : []}
+      disableSubmit={superSaveData.shouldAutoCommit && stayingOut === undefined}
       handleAction={handleSaveFileActions}
       maxWidth={saveError ? 'lg' : 'sm'}
     >

@@ -270,7 +270,7 @@ test('A review that the app was killed in goes on after the next start', async (
   await expect(next.getByText(/^Not finished/)).toBeVisible();
   await next.getByRole('button', { name: 'Apply again' }).click();
   // A busy computer needs a while for all of the files.
-  await expect(next.getByText(/^Not finished/)).toBeHidden({ timeout: 30_000 });
+  await expect(next.getByText(/^Not finished/)).toBeHidden({ timeout: 60_000 });
 
   const [{ commit }] = await git.log({ fs, dir, depth: 1 });
   expect(commit.parent).toEqual([own, theirs]);

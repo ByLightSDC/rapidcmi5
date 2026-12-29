@@ -1,14 +1,25 @@
-import type { ComponentProps } from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { type ComponentProps, type ContextType, useContext } from 'react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
+import { commonAppReducer } from '@rapid-cmi5/ui';
+import * as git from 'isomorphic-git';
+import { createFsFromVolume, Volume } from 'memfs';
 import repoManager from '../../../../state/store/repoManagerReducer';
 import { Provider } from 'react-redux';
 import { createTheme, ThemeProvider } from '@mui/material';
 import courseBuilder, {
+  keepSavedSlides,
   openCourse,
   updateDirtyDisplay,
 } from '../../../../state/store/courseBuilderReducer';
 import {
+  selectCourse,
   setCurrentRepo,
   setCurrentFileSystemType,
 } from '../../../../state/store/repoManagerReducer';
@@ -19,6 +30,9 @@ import {
 } from '../../../../state/session/GitContext';
 import { createNewFsInstance } from '../../../../services/storage/gitFsInstance';
 import { fsType } from '../../../../services/storage/repository';
+import type { LeftOut } from '../../../../services/git/commitRules';
+import { GitOperations } from '../../../../services/git/gitOperations';
+import { createNewCourseInFs } from '../../../../services/course/useCourseOperationsUtils';
 import { DestinationChangeError } from '../../../../services/git/gitErrors';
 import { SavedCourseHiddenError } from '../../../../services/course/authorError';
 import { RC5Context } from '../../../../state/course/RC5Context';
@@ -34,6 +48,14 @@ jest.mock('@rapid-cmi5/ui', () => ({
   ...jest.requireActual('@rapid-cmi5/ui'),
   useToaster: () => mockToast,
 }));
+jest.mock('../../../../state/session/usePublishActions', () => ({
+  usePublishActions: () => ({}),
+}));
+const mockServer = jest.fn();
+jest.mock('isomorphic-git/http/web', () => ({
+  __esModule: true,
+  default: { request: (request: unknown) => mockServer(request) },
+}));
 
 const explanation = /Discard is not available/;
 const createStore = () => {
@@ -42,6 +64,8 @@ const createStore = () => {
   store.dispatch(setCurrentRepo('project'));
   return store;
 };
+
+const noFiles = async (): Promise<LeftOut> => ({});
 
 const renderForm = (
   store: ComponentProps<typeof Provider>['store'],
@@ -52,13 +76,20 @@ const renderForm = (
     handlePushRepo?: jest.Mock;
     handleStageAll?: jest.Mock;
     isRepoConnectedToRemote?: boolean;
+    readLeftOut?: () => Promise<LeftOut>;
     saveCourseFile?: jest.Mock;
     getUnsavedPartMessage?: () => string | undefined;
     getUnsavedFieldMessage?: () => string | undefined;
   } = {},
   GitProvider = ({ children }: ComponentProps<typeof GitContextProvider>) => (
     <GitContext.Provider
-      value={{ isRepoConnectedToRemote: false, ...actions } as never}
+      value={
+        {
+          isRepoConnectedToRemote: false,
+          readLeftOut: noFiles,
+          ...actions,
+        } as never
+      }
     >
       {children}
     </GitContext.Provider>
@@ -106,10 +137,14 @@ const renderForm = (
 };
 
 const discardButton = () => screen.getByRole('button', { name: 'Discard' });
-const save = () =>
-  act(async () =>
-    fireEvent.click(screen.getByRole('button', { name: 'Save' })),
-  );
+const saveButton = () => screen.getByRole('button', { name: 'Save' });
+/** Saves once the window knows which staged files stay out of the commit. */
+const save = async () => {
+  await waitFor(() => expect(saveButton()).toHaveProperty('disabled', false), {
+    timeout: 4000,
+  });
+  await act(async () => fireEvent.click(saveButton()));
+};
 
 let forgetField: (() => void) | undefined;
 afterEach(() => {
@@ -535,6 +570,432 @@ it.each([
     );
   },
 );
+
+describe('staged files that are about to stay out of a commit', () => {
+  const stay =
+    /^These staged files stay out of the commit unless this save changes them, because they were not staged in the editor: from this course: training\/picture\.png; from elsewhere: notes\.md\. To commit them, check that their rows are ticked in Source Control/;
+  const open = (
+    readLeftOut: () => Promise<LeftOut>,
+    options: Partial<SuperSaveFormType> = { shouldAutoCommit: true },
+    actions: Parameters<typeof renderForm>[2] = {},
+  ) => {
+    const store = createStore();
+    store.dispatch(selectCourse({ basePath: 'training', courseData: null }));
+    return renderForm(
+      store,
+      jest.fn(),
+      { readLeftOut, ...actions },
+      undefined,
+      undefined,
+      options,
+    );
+  };
+  const files = async () => ({ leftOut: ['notes.md', 'training/picture.png'] });
+
+  it('are named in the window before the author commits', async () => {
+    const handleCommit = jest.fn();
+    open(files, undefined, { handleCommit });
+
+    expect(await screen.findByText(stay)).toBeTruthy();
+    expect(handleCommit).not.toHaveBeenCalled();
+  });
+
+  it('are named only while the save is to commit', async () => {
+    open(files, { shouldAutoCommit: false });
+    const box = await screen.findByRole('checkbox', { name: 'Commit Changes' });
+    expect(screen.queryByText(stay)).toBeNull();
+
+    fireEvent.click(box);
+
+    expect(await screen.findByText(stay)).toBeTruthy();
+  });
+
+  it('are all named, also when there are many', async () => {
+    const many = Array.from({ length: 14 }, (_, at) => `notes/${at}.md`);
+    open(async () => ({ leftOut: many }));
+
+    expect(
+      await screen.findByText((text) => text.includes(`: ${many.join(', ')}.`)),
+    ).toBeTruthy();
+  });
+
+  it('are named apart when they are new and not on the disk any more', async () => {
+    open(async () => ({ gone: ['gone.md'] }));
+
+    const text = await screen.findByText(
+      /deleted after staging .*: gone\.md\./,
+    );
+    expect(text.textContent).toMatch(/restore .* or tick their rows/i);
+    expect(text.textContent).not.toContain('then commit there');
+  });
+
+  it('are read before the author can commit', async () => {
+    let answer: (files: LeftOut) => void = () => undefined;
+    const readLeftOut = () =>
+      new Promise<LeftOut>((resolve) => {
+        answer = resolve;
+      });
+    const saveCourseFile = jest.fn().mockResolvedValue([]);
+    const handleCommit = jest.fn().mockResolvedValue(undefined);
+    open(readLeftOut, undefined, {
+      handleCommit,
+      handleStageAll: jest.fn().mockResolvedValue(undefined),
+      saveCourseFile,
+    });
+
+    expect(
+      await screen.findByText(/^Checking which staged files/),
+    ).toBeTruthy();
+    expect(saveButton()).toHaveProperty('disabled', true);
+    await act(async () => fireEvent.click(saveButton()));
+    expect(saveCourseFile).not.toHaveBeenCalled();
+
+    await act(async () => answer(await files()));
+    expect(screen.getByText(stay)).toBeTruthy();
+    await save();
+    expect(handleCommit).toHaveBeenCalled();
+  });
+
+  it('are read before a commit that the author chooses right before Save', async () => {
+    const saveCourseFile = jest.fn().mockResolvedValue([]);
+    open(
+      () => new Promise<LeftOut>(() => undefined),
+      { shouldAutoCommit: false },
+      { saveCourseFile },
+    );
+    const box = await screen.findByRole('checkbox', { name: 'Commit Changes' });
+
+    await act(async () => {
+      fireEvent.click(box);
+      fireEvent.click(saveButton());
+    });
+
+    expect(saveCourseFile).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText(/^Checking which staged files/),
+    ).toBeTruthy();
+  });
+
+  it('do not hold up a save without a commit', async () => {
+    const saveCourseFile = jest.fn().mockResolvedValue([]);
+    open(
+      () => new Promise<LeftOut>(() => undefined),
+      { shouldAutoCommit: false },
+      {
+        handleStageAll: jest.fn().mockResolvedValue(undefined),
+        saveCourseFile,
+      },
+    );
+    await screen.findByRole('checkbox', { name: 'Commit Changes' });
+    await save();
+
+    expect(saveCourseFile).toHaveBeenCalled();
+  });
+});
+
+describe('a save in a picked folder beside another program', () => {
+  const repo = { repoName: 'repo', fileSystemType: fsType.localFileSystem };
+  const dir = '/localFileSystem/repo';
+  const gitdir = `${dir}/.rapid-git`;
+
+  /** Opens the dialog over Git and a file system, with the browser replaced. */
+  const start = async (options: Partial<SuperSaveFormType> = {}) => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mockToast.mockClear();
+    const gitFs = createNewFsInstance(false);
+    gitFs.fs = createFsFromVolume(new Volume());
+    const operations = new GitOperations(gitFs);
+    await operations.initGitRepo(repo);
+    await createNewCourseInFs({
+      r: repo,
+      fsInstance: gitFs,
+      courseTitle: 'Course',
+      coursePath: 'course',
+      courseAu: 'intro',
+      courseDescription: 'Course',
+      courseId: 'course',
+    });
+    await gitFs.createFile(repo, 'notes.txt', 'First');
+    await operations.gitAddAllModified(
+      repo,
+      await operations.gitRepoStatus(repo),
+    );
+    await operations.gitCommit(repo, 'First', 'a@example.com', 'Author');
+    await operations.gitAttachRemoteRepo(
+      repo,
+      'https://git.example.com/course.git',
+    );
+    jest.spyOn(gitFs, 'openLocalRepo').mockResolvedValue(repo);
+
+    const store = configureStore({
+      reducer: { commonApp: commonAppReducer, courseBuilder, repoManager },
+      middleware: (getDefault) => getDefault({ serializableCheck: false }),
+    });
+    store.dispatch(setCurrentFileSystemType(repo.fileSystemType));
+    store.dispatch(setCurrentRepo(repo.repoName));
+    store.dispatch(selectCourse({ basePath: 'course', courseData: null }));
+
+    const at = { fs: gitFs.getFs(), dir, gitdir };
+    const stageAsOther = async () => {
+      for (const filepath of ['notes.txt', 'course/picture.png']) {
+        await gitFs.createFile(repo, filepath, 'Theirs');
+        await git.add({ ...at, filepath });
+      }
+    };
+    /** The disk refuses calls for one file. */
+    const refuse = (call: 'readFile' | 'writeFile', file: string) => {
+      const original = gitFs.fs.promises[call];
+      jest
+        .spyOn(gitFs.fs.promises, call)
+        .mockImplementation(async (...args: unknown[]) => {
+          if (args[0] === `${gitdir}/${file}`)
+            throw Object.assign(new Error('EIO: i/o error'), { code: 'EIO' });
+          return Reflect.apply(original, gitFs.fs.promises, args);
+        });
+    };
+    const saveCourseFile = jest.fn(async () => {
+      await gitFs.createFile(repo, 'course/slide.md', 'Saved');
+      return ['course/slide.md'];
+    });
+    /** A slide that a save wrote and could not stage, and that waits for the next. */
+    const waitWithEarlierSlide = async (stagedText: string) => {
+      // Opening the project reads its course, which replaces the open one.
+      await waitFor(() =>
+        expect(store.getState().courseBuilder.runningReads).toBe(0),
+      );
+      const filepath = 'course/earlier.md';
+      await gitFs.createFile(repo, filepath, stagedText);
+      await git.add({ ...at, filepath });
+      const slide = { slideTitle: 'Earlier', content: 'Earlier', filepath };
+      act(() => {
+        store.dispatch(
+          openCourse({
+            courseData: {
+              courseTitle: 'Course',
+              courseId: 'course',
+              blocks: [
+                {
+                  blockName: 'Block',
+                  aus: [
+                    { auName: 'intro', dirPath: 'course', slides: [slide] },
+                  ],
+                },
+              ],
+            },
+            source: null,
+          }),
+        );
+        store.dispatch(keepSavedSlides([filepath]));
+      });
+    };
+    return {
+      stageAsOther,
+      waitWithEarlierSlide,
+      refuse,
+      saveCourseFile,
+      committed: async () =>
+        git.listFiles({ ...at, ref: 'HEAD' }).then((files) => files.sort()),
+      open: async () => {
+        let app: ContextType<typeof GitContext> | undefined;
+        const Probe = () => {
+          app = useContext(GitContext);
+          return null;
+        };
+        renderForm(
+          store,
+          jest.fn(),
+          { saveCourseFile },
+          ({ children }) => (
+            <GitContextProvider>
+              <>
+                <Probe />
+                {children}
+              </>
+            </GitContextProvider>
+          ),
+          undefined,
+          {
+            commit: {
+              authorName: 'Author',
+              authorEmail: 'a@example.com',
+              commitMessage: 'Save',
+            },
+            shouldAutoCommit: true,
+            ...options,
+          },
+        );
+        await act(async () => {
+          await app?.openLocalRepo();
+        });
+      },
+    };
+  };
+  const named =
+    'from this course: course/picture.png; from elsewhere: notes.txt.';
+  // A commit in a real project takes longer than a wait does by default.
+  const patient = { timeout: 15_000 };
+  const alerts = () =>
+    [...screen.queryAllByRole('alert'), ...screen.queryAllByRole('status')]
+      .map(({ textContent }) => textContent)
+      .join('\n');
+
+  it('names the staged files again after the branch could not be written', async () => {
+    const project = await start();
+    const saveSlide = project.saveCourseFile.getMockImplementation();
+    project.saveCourseFile.mockImplementationOnce(async () => {
+      await project.stageAsOther();
+      return (await saveSlide?.()) ?? [];
+    });
+    project.refuse('writeFile', 'refs/heads/main');
+    await project.open();
+    await save();
+
+    await waitFor(
+      () => expect(alerts()).toContain('Your files are saved and staged.'),
+      patient,
+    );
+    await waitFor(() => expect(alerts()).toContain(named), patient);
+    expect(alerts()).toContain('stay out of the commit');
+    expect(await project.committed()).not.toContain('course/picture.png');
+  }, 40_000);
+
+  it('says that the staged files are unknown when the note cannot be read, and still saves', async () => {
+    const project = await start();
+    // The note is only there once the app has staged a file.
+    await project.saveCourseFile();
+    const operations = new GitOperations(getFsInstance());
+    await operations.gitStageFile(repo, 'course/slide.md');
+    project.refuse('readFile', 'rapid-staged.json');
+    await project.open();
+
+    expect(
+      await screen.findByText(
+        /Couldn't check which staged files stay out of the commit/,
+        {},
+        patient,
+      ),
+    ).toBeTruthy();
+    expect(saveButton()).toHaveProperty('disabled', false);
+  }, 40_000);
+
+  it.each([
+    ['commits', 'the text that was saved', 'Earlier', true],
+    ['leaves out and names', 'another text', 'Theirs', false],
+  ])(
+    '%s a slide of an earlier save when another program staged %s',
+    async (_does, _what, text, isCommitted) => {
+      const project = await start();
+      await project.open();
+      await project.waitWithEarlierSlide(text);
+      await save();
+
+      await waitFor(() => expect(mockToast).toHaveBeenCalled(), patient);
+      const files = await project.committed();
+      expect(files).toContain('course/slide.md');
+      expect(files.includes('course/earlier.md')).toBe(isCommitted);
+      const messages = JSON.stringify(mockToast.mock.calls);
+      expect(messages.includes('course/earlier.md')).toBe(!isCommitted);
+    },
+    40_000,
+  );
+
+  it('names the staged files that are not in the commit when the push fails', async () => {
+    const project = await start({ shouldAutoPush: true });
+    await project.stageAsOther();
+    mockServer.mockReset().mockRejectedValue(new TypeError('Failed to fetch'));
+    await project.open();
+    await screen.findByRole('checkbox', { name: 'Push to Remote' }, patient);
+    await save();
+
+    await waitFor(
+      () => expect(alerts()).toContain('are not in the commit'),
+      patient,
+    );
+    expect(alerts()).toContain(named);
+    expect(mockServer).toHaveBeenCalled();
+    expect(mockToast).not.toHaveBeenCalled();
+    const files = await project.committed();
+    expect(files).toContain('course/slide.md');
+    expect(files).not.toContain('course/picture.png');
+  }, 40_000);
+});
+
+describe('staged files that a save leaves out of its commit', () => {
+  const leftOut = [
+    ...Array.from({ length: 12 }, (_, at) => `another/${at}.md`),
+    'training/slides/one.md',
+  ];
+  const elsewhere = `${leftOut.slice(0, 10).join(', ')} and 2 more`;
+  const named = `These staged files are not in the commit, because they were not staged in the editor: from this course: training/slides/one.md; from elsewhere: ${elsewhere}. To commit them, check that their rows are ticked in Source Control, then commit there.`;
+  const committed = { status: 'committed', commit: 'id', isIndexBehind: false };
+  const saveWith = async (outcome: object, shouldAutoPush = false) => {
+    mockToast.mockClear();
+    const store = createStore();
+    store.dispatch(selectCourse({ basePath: 'training', courseData: null }));
+    renderForm(
+      store,
+      jest.fn(),
+      {
+        currentGitConfig: { remoteRepoUrl: 'https://example.com/course.git' },
+        isRepoConnectedToRemote: true,
+        handleCommit: jest.fn().mockResolvedValue(outcome),
+        handlePushRepo: jest.fn().mockResolvedValue(undefined),
+        handleStageAll: jest.fn().mockResolvedValue(undefined),
+        saveCourseFile: jest.fn().mockResolvedValue([]),
+      },
+      undefined,
+      undefined,
+      { shouldAutoCommit: true, shouldAutoPush },
+    );
+    await save();
+  };
+
+  it.each([
+    [
+      'after a commit',
+      { ...committed, leftOut },
+      false,
+      'Files Saved & Committed Locally',
+    ],
+    [
+      'after a push',
+      { ...committed, leftOut },
+      true,
+      'Files Saved, Committed & Pushed to Remote',
+    ],
+    [
+      'without a commit',
+      { status: 'nothingToCommit', leftOut },
+      false,
+      'Files Saved Locally. The save had no change to commit',
+    ],
+    [
+      'without a commit before a push',
+      { status: 'nothingToCommit', leftOut },
+      true,
+      'Files Saved Locally & Earlier Commits Pushed. The save had no change to commit',
+    ],
+  ])(
+    'are named %s, those of the open course first',
+    async (_name, outcome, isPushed, steps) => {
+      await saveWith(outcome, isPushed);
+
+      expect(mockToast.mock.calls).toEqual([
+        [{ message: `${steps}. ${named}`, severity: 'warning' }],
+      ]);
+    },
+  );
+
+  it('are not mentioned when there are none', async () => {
+    await saveWith(committed);
+
+    expect(mockToast.mock.calls).toEqual([
+      [{ message: 'Files Saved & Committed Locally', severity: 'success' }],
+    ]);
+  });
+});
 
 it.each([
   ['the commit', true, false, true],
