@@ -6,7 +6,7 @@ import {
   useCodeBlockEditorContext,
 } from '@mdxeditor/editor';
 import { useCellValues } from '@mdxeditor/gurx';
-import { Box, IconButton, Tooltip, useTheme } from '@mui/material';
+import { Box, IconButton, Tooltip } from '@mui/material';
 import EditIcon from '@mui/icons-material/Edit';
 import CodeIcon from '@mui/icons-material/Code';
 import VerticalAlignBottomIcon from '@mui/icons-material/VerticalAlignBottom';

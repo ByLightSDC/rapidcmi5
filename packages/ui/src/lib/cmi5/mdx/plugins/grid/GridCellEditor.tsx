@@ -8,7 +8,7 @@ import {
 import { useMemo, useState } from 'react';
 import { ContainerDirective } from 'mdast-util-directive';
 import { GridCellDirectiveNode } from './types';
-import { Box, useTheme } from '@mui/material';
+import { Box } from '@mui/material';
 import { editorInPlayback$ } from '../../state/vars';
 import { AlignmentToolbarControls } from '../../components/AlignmentToolbarControls';
 import { BlockTools } from '../../components/BlockTools';
