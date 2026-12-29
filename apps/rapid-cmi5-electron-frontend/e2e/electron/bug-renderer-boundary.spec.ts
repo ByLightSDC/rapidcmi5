@@ -132,8 +132,9 @@ test('the editor tells the author when the browser cannot open a link', async ({
     shell.openExternal = async () => {
       throw new Error('No browser');
     };
-    dialog.showErrorBox = (title) => {
-      messages.push(title);
+    dialog.showMessageBox = async (...args: unknown[]) => {
+      messages.push((args[1] as Electron.MessageBoxOptions).message);
+      return { response: 0, checkboxChecked: false };
     };
     return messages;
   });
@@ -475,10 +476,15 @@ test('the editor reloads on its start page and after a route change', async ({
 
 test('the editor explains which links it cannot open', async ({ app }) => {
   const { page, opened } = await captureLinks(app);
-  const errors = await app.evaluateHandle(({ dialog }) => {
+  const errors = await app.evaluateHandle(({ dialog, ipcMain }) => {
     const messages: string[] = [];
-    dialog.showErrorBox = (_title, message) => {
-      messages.push(message);
+    dialog.showMessageBox = (...args: unknown[]) => {
+      messages.push((args[1] as Electron.MessageBoxOptions).detail ?? '');
+      return new Promise((resolve) =>
+        ipcMain.once('test:answer', () =>
+          resolve({ response: 0, checkboxChecked: false }),
+        ),
+      );
     };
     return messages;
   });
@@ -488,13 +494,127 @@ test('the editor explains which links it cannot open', async ({ app }) => {
     window.open(window.location.href);
   });
   expect(await errors.jsonValue()).toEqual([]);
-  await page.evaluate(() => {
-    window.open('tel:1234', '_blank');
+
+  const openThree = () =>
+    page.evaluate(() => {
+      for (const number of [1, 2, 3]) window.open(`tel:${number}`, '_blank');
+    });
+  const message = 'This kind of link cannot be opened.';
+  await openThree();
+  expect(await errors.jsonValue()).toEqual([message]);
+  await app.evaluate(({ ipcMain }) => {
+    ipcMain.emit('test:answer');
   });
-  expect(await errors.jsonValue()).toEqual([
-    'This kind of link cannot be opened.',
-  ]);
+  await openThree();
+  expect(await errors.jsonValue()).toEqual([message, message]);
   expect(await opened.jsonValue()).toEqual([]);
+});
+
+/**
+ * Puts scripts in the place of the programs that Linux opens links with, and
+ * gives a function that reads which addresses they got.
+ */
+async function replacePrograms(app: ElectronApplication) {
+  const folder = test.info().outputPath('programs');
+  const list = join(folder, 'opened.txt');
+  mkdirSync(folder);
+  writeFileSync(list, '');
+  for (const name of ['xdg-open', 'xdg-email'])
+    writeFileSync(join(folder, name), `#!/bin/sh\necho "$1" >> '${list}'\n`, {
+      mode: 0o755,
+    });
+  await app.evaluate((_electron, folder) => {
+    process.env.PATH = `${folder}:${process.env.PATH}`;
+  }, folder);
+  return () => readFileSync(list, 'utf8').split('\n').filter(Boolean);
+}
+
+const linuxPrograms =
+  'The case replaces the programs that Linux opens links with.';
+
+test('a page in a slide opens the mail program and no other', async ({
+  app,
+}) => {
+  test.skip(process.platform !== 'linux', linuxPrograms);
+  const page = await app.firstWindow();
+  await page.waitForLoadState();
+  const started = await replacePrograms(app);
+  const type = 'text/html';
+  const links = (name: string) =>
+    `<a href="x-lesson:${name}">Start</a> <a href="mailto:${name}@example.com">Write</a> <a href="mailto:">Compose</a>`;
+  const { site, close } = await startServer({
+    outer: {
+      type,
+      body: `${links('outer')}<iframe src="inner"></iframe><iframe src="x-lesson:load"></iframe>`,
+    },
+    inner: { type, body: links('inner') },
+  });
+
+  await createRepo(page, 'e2e-links', 'main', 'test', 'test@example.com');
+  writeFileSync(
+    join(
+      test.info().outputPath('profile'),
+      'RapidCMI5Test/localFileSystem/e2e-links/introduction/introduction/slide-1.md',
+    ),
+    [
+      '# Links',
+      `<iframe src="${site}/outer" width="600" height="300"></iframe>`,
+      `<iframe src="${site}/outer" sandbox="allow-scripts allow-top-navigation-to-custom-protocols"></iframe>`,
+      '',
+    ].join('\n\n'),
+  );
+  await page.reload();
+  await selectRecentRepo(page, 'e2e-links');
+
+  const frames = page.locator('iframe');
+  await expect(frames).toHaveCount(2);
+  for (const each of await frames.all())
+    await expect(
+      each
+        .contentFrame()
+        .locator('iframe')
+        .first()
+        .contentFrame()
+        .getByText('Write'),
+    ).toBeAttached();
+  const outer = frames.first().contentFrame();
+  const innerOf = (frame: typeof outer) =>
+    frame.locator('iframe').first().contentFrame();
+  const mails: string[] = [];
+  const write = async (name: string, frame: typeof outer) => {
+    await frame.getByText('Compose').click();
+    mails.push('mailto:');
+    await expect.poll(started).toEqual(mails);
+    await frame.getByText('Write').click();
+    mails.push(`mailto:${name}@example.com`);
+    await expect.poll(started).toEqual(mails);
+  };
+  await innerOf(outer).getByText('Start').click();
+  await write('inner', innerOf(outer));
+  await write('outer', outer);
+  await outer.getByText('Start').click();
+  // The mail link comes last, so a program that started before it is in the list.
+  const sandboxed = innerOf(frames.last().contentFrame());
+  await sandboxed.getByText('Start').click();
+  await write('inner', sandboxed);
+  close();
+});
+
+test('another window of the app, such as a sign-in, starts the program it needs', async ({
+  app,
+}) => {
+  test.skip(process.platform !== 'linux', linuxPrograms);
+  await app.firstWindow();
+  const started = await replacePrograms(app);
+  const { site, close } = await startServer({
+    login: { type: 'text/html', body: '<iframe src="x-card:read"></iframe>' },
+  });
+  await app.evaluate(async ({ BrowserWindow }, address) => {
+    await new BrowserWindow().loadURL(address);
+  }, `${site}/login`);
+
+  await expect.poll(started).toEqual(['x-card:read']);
+  close();
 });
 
 test('a terminal link opens only after the author confirms its address', async ({

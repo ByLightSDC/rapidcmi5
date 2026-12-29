@@ -11,7 +11,7 @@ const web = 'http: https:';
  * What the editor may load. The page runs no script from another server and no
  * text as code. Authors put pictures, sound, video and frames of any web address
  * into a slide, and the page reads captions and its own copies of project files
- * as data.
+ * as data. A mail link in a frame opens the mail program.
  */
 const editorPolicy = [
   "default-src 'self'",
@@ -22,7 +22,7 @@ const editorPolicy = [
   `img-src 'self' data: blob: ${web}`,
   `media-src 'self' data: blob: ${web}`,
   `connect-src 'self' data: blob: ${web}`,
-  `frame-src ${web}`,
+  `frame-src ${web} mailto:`,
   "object-src 'none'",
   "base-uri 'self'",
 ].join('; ');
