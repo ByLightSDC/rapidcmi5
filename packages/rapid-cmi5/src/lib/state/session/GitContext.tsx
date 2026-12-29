@@ -159,6 +159,7 @@ import {
   currentViewMode,
   hasUnfinishedSave,
   countFileChange,
+  endFileChange,
   setIsChangingFiles,
   setOpeningSlide,
   setMatchedSlides,
@@ -610,11 +611,18 @@ export const GitContextProvider = (props: tProviderProps) => {
 
   // A change in Project Files cannot run beside an action that replaces files.
   const inCourseFiles =
-    <A extends unknown[], T>(change: (...args: A) => Promise<T>) =>
+    <A extends unknown[], T>(
+      change: (...args: A) => Promise<T>,
+      /** Gives every file and folder that the change writes, moves or removes. */
+      pathsOf: (...args: A) => string[],
+    ) =>
     (...args: A) => {
-      // The author can change the file of a slide that was read before.
+      // The author can change the file of a slide that was read before, or that
+      // is read while the change still runs.
       dispatch(countFileChange());
-      return runUpload(() => change(...args));
+      return runUpload(() => change(...args)).finally(() =>
+        dispatch(endFileChange(pathsOf(...args))),
+      );
     };
 
   const isFsLoaded = useMemo(() => {
@@ -1676,13 +1684,18 @@ export const GitContextProvider = (props: tProviderProps) => {
     }
   };
 
+  const renamePaths = (oldPath: string, newName: string) => [
+    join(dirname(oldPath), newName),
+    oldPath,
+  ];
+
   const handleRenameFile = async (
     oldPath: string,
     newName: string,
     isDir: boolean,
   ) => {
     const r = getRepoAccess(repoAccessObject);
-    const paths = [join(dirname(oldPath), newName), oldPath];
+    const paths = renamePaths(oldPath, newName);
 
     // A rename that stopped halfway can leave files under each of the names.
     const refresh = async () => {
@@ -2062,12 +2075,25 @@ export const GitContextProvider = (props: tProviderProps) => {
         handleCheckoutBranch: onOpenProject(handleCheckoutBranch),
         handleUnStageFile: onOpenProject(handleUnStageFile),
         handleRevertFile: onOpenProject(handleRevertFile),
-        handleCreateFile: onOpenProject(inCourseFiles(handleCreateFile)),
-        handleUpdateFile: onOpenProject(inCourseFiles(handleUpdateFile)),
-        handleDeleteFile: onOpenProject(inCourseFiles(handleDeleteFile)),
+        handleCreateFile: onOpenProject(
+          inCourseFiles(handleCreateFile, (path) => [path]),
+        ),
+        handleUpdateFile: onOpenProject(
+          inCourseFiles(handleUpdateFile, (path) => [path]),
+        ),
+        handleDeleteFile: onOpenProject(
+          inCourseFiles(handleDeleteFile, (path) => [path]),
+        ),
         handleGetFileContents,
-        handleCopyFile: onOpenProject(inCourseFiles(handleCopyFile)),
-        handleRenameFile: onOpenProject(inCourseFiles(handleRenameFile)),
+        handleCopyFile: onOpenProject(
+          inCourseFiles(handleCopyFile, (src, dest) => [
+            src,
+            join(dest, basename(src)),
+          ]),
+        ),
+        handleRenameFile: onOpenProject(
+          inCourseFiles(handleRenameFile, renamePaths),
+        ),
         handleGitCommitReset: onOpenProject(handleGitCommitReset),
         handlePushRepo: onOpenProject(handlePushRepo),
         getRemoteTarget,

@@ -50,6 +50,22 @@ export function isInCourseFolder(path: string, courseFolder: string) {
   return staysInside(path) && `${path}/`.startsWith(`${courseFolder}/`);
 }
 
+/**
+ * Whether a change of a file or folder can touch another file: the paths are
+ * one on some host, or the file is below the folder. A path that is not known,
+ * or that is not a plain path in the project, counts as one that can.
+ */
+export function canTouchFile(changed: string, file: string | undefined) {
+  if (!file || !staysInside(changed) || !staysInside(file)) return true;
+  const names = (path: string) =>
+    normalize(path.replace(/\\/g, '/'))
+      .split('/')
+      .map(hostName)
+      .filter(Boolean);
+  const target = names(file);
+  return names(changed).every((name, index) => name === target[index]);
+}
+
 interface NameNode {
   spelling: string;
   isFile: boolean;

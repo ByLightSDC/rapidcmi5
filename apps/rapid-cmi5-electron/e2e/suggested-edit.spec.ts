@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { type ElectronApplication, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -80,6 +80,9 @@ async function start({ folder, projects, launch }: Profile, text?: string) {
   const slideFile = path.join(projects, 'first/coast/introduction/slide-1.md');
   if (text !== undefined) {
     fs.writeFileSync(slideFile, text);
+    for (const name of ['notes.txt', 'plan.txt']) {
+      fs.writeFileSync(path.join(projects, 'first', name), 'Tides');
+    }
     await window.reload();
     await recentProject(window, 'first').click();
     await expect(slideOf(window).or(window.getByText(failed))).toBeVisible();
@@ -104,7 +107,7 @@ async function start({ folder, projects, launch }: Profile, text?: string) {
   };
   const suggest = (markdown: string, expectedRevision: string) =>
     call('rc5_update_current_slide', { markdown, expectedRevision });
-  return { window, read, suggest, slideFile };
+  return { app, window, read, suggest, slideFile };
 }
 
 /** What the page shows instead of an editor that has crashed. */
@@ -265,6 +268,70 @@ test('the card shows what the slide gets, and Take back gives the bytes of the f
     expect((await read()).markdown).toBe(stored);
     await save(window);
     expect(fs.readFileSync(slideFile, 'utf8')).toBe(stored);
+  });
+});
+
+test('the card has no warning when the editor finds the targets of the animations', async ({
+  profile,
+}) => {
+  const stored = `---
+animations:
+  - id: entry_a
+    order: 1
+    targetNodeKey: "42"
+    directiveId: anim_a
+    entranceEffect: fadeIn
+    trigger: onSlideOpen
+    duration: 1
+    delay: 0
+    enabled: true
+---
+
+:::anim{#anim_a}
+Low water
+:::
+
+Outro`;
+  const { window, read, suggest, slideFile } = await start(profile, stored);
+  const card = cardOf(window);
+  const warning = /another way|changed after/;
+
+  await test.step('after Apply, a save and another view', async () => {
+    const { markdown, revision } = await read();
+    expect(markdown).toBe(stored);
+    await suggest(stored.replace('Low', 'High'), revision);
+    await card.getByRole('button', { name: 'Apply' }).click();
+    await expect(slideOf(window)).toContainText('High water');
+    await expect(card).toContainText('Not saved yet.');
+    await expect(card).not.toContainText(warning);
+    await save(window);
+    // The editor wrote the key that the block has in this session.
+    const saved = fs.readFileSync(slideFile, 'utf8');
+    expect(saved).toContain('High water');
+    expect(saved).toContain('targetNodeKey');
+    expect(saved).not.toContain('"42"');
+    await buttonOf(window, 'Edit Markdown').click();
+    await buttonOf(window, 'Edit Rich Text').click();
+    await expect(slideOf(window)).toContainText('High water');
+    await expect(card).not.toContainText(warning);
+  });
+
+  await test.step('Take back gives the bytes of the file', async () => {
+    await card.getByRole('button', { name: 'Take back' }).click();
+    await expect(card).toBeHidden();
+    await save(window);
+    expect(fs.readFileSync(slideFile, 'utf8')).toBe(stored);
+  });
+
+  await test.step('what the author types still ends Take back', async () => {
+    const { markdown, revision } = await read();
+    await suggest(markdown.replace('Low', 'High'), revision);
+    await card.getByRole('button', { name: 'Apply' }).click();
+    await expect(card).toContainText('Not saved yet.');
+    await slideOf(window).getByText('Outro').click();
+    await window.keyboard.type('more ');
+    await expect(card).toContainText('changed after you applied');
+    await expect(card.getByRole('button', { name: 'Take back' })).toBeHidden();
   });
 });
 
@@ -441,6 +508,159 @@ test('Apply is for the edit, the slide and the file that the author saw', async 
     expect(fs.readFileSync(slideFile, 'utf8')).not.toBe(stored);
   });
 });
+
+/**
+ * Holds the next removal of a file in the main process, as a slow disk can.
+ * @param error What the removal then fails with.
+ */
+async function holdRemoval(app: ElectronApplication, error?: string) {
+  await app.evaluate(({ ipcMain }, failure) => {
+    // Electron has no public way to replace a handler and still call it.
+    const handlers: unknown = Reflect.get(ipcMain, '_invokeHandlers');
+    if (!(handlers instanceof Map)) {
+      throw new Error('Electron no longer keeps its handlers in a map.');
+    }
+    const remove: unknown = handlers.get('fs:rm');
+    if (typeof remove !== 'function') {
+      throw new Error('The app has no handler for "fs:rm".');
+    }
+    const held = { hasStarted: false, finish: (): void => undefined };
+    const gate = new Promise<void>((resolve) => (held.finish = resolve));
+    handlers.set('fs:rm', async (...args: unknown[]) => {
+      handlers.set('fs:rm', remove);
+      held.hasStarted = true;
+      await gate;
+      if (failure) throw new Error(failure);
+      return remove(...args);
+    });
+    Object.assign(globalThis, { held });
+  }, error);
+  const ask = (step: 'hasStarted' | 'finish') =>
+    app.evaluate((_electron, name) => {
+      const held: unknown = Reflect.get(globalThis, 'held');
+      if (typeof held !== 'object' || held === null) {
+        throw new Error('No removal is held in the main process.');
+      }
+      const value: unknown = Reflect.get(held, name);
+      if (typeof value === 'function') value();
+      return value === true;
+    }, step);
+  return {
+    hasStarted: () =>
+      expect
+        .poll(() => ask('hasStarted'), { message: 'A file is being removed.' })
+        .toBe(true),
+    finish: () => ask('finish'),
+  };
+}
+
+/** Starts to rename or delete a file in Project Files. */
+async function changeInTree(
+  window: Page,
+  name: string,
+  change: 'rename' | 'delete',
+) {
+  await window.getByRole('tree').getByText(name, { exact: true }).click({
+    button: 'right',
+  });
+  const menu = window.getByRole('menu');
+  if (change === 'rename') {
+    await menu.getByTestId('EditIcon').click();
+    await menu.getByRole('textbox').fill('moved.md');
+    await menu.getByRole('textbox').press('Enter');
+  } else {
+    await menu.getByTestId('DeleteIcon').click();
+    await menu.getByTestId('CheckIcon').click();
+  }
+}
+
+for (const change of ['rename', 'delete'] as const) {
+  test(`Apply goes away when a ${change} of the file ends after the read`, async ({
+    profile,
+  }) => {
+    const { app, window, read, suggest, slideFile } = await start(
+      profile,
+      'Port',
+    );
+    const card = cardOf(window);
+    await buttonOf(window, 'Project Files').click();
+    for (const name of ['coast', 'introduction']) {
+      await window.getByRole('tree').getByText(name, { exact: true }).click();
+    }
+
+    // Both changes remove the file last.
+    const removal = await holdRemoval(app);
+    await changeInTree(window, 'slide-1.md', change);
+    await removal.hasStarted();
+    await window.keyboard.press('Escape');
+    await buttonOf(window, 'Course outline').click();
+    await expect(slideOf(window)).toHaveText('Port');
+    await suggest('Harbor', (await read()).revision);
+    await expect(card.getByRole('button', { name: 'Apply' })).toBeVisible();
+
+    await removal.finish();
+    await expect.poll(() => fs.existsSync(slideFile)).toBe(false);
+    await expect(card).toContainText('This slide changed after');
+    await expect(card.getByRole('button', { name: 'Apply' })).toBeHidden();
+  });
+}
+
+for (const error of [undefined, 'Disk busy']) {
+  test(`the card stays when a delete of another file ${error ? 'fails' : 'ends'} after the read`, async ({
+    profile,
+  }) => {
+    const { app, window, read, suggest, slideFile } = await start(
+      profile,
+      'Port',
+    );
+    const card = cardOf(window);
+    const apply = card.getByRole('button', { name: 'Apply' });
+    const takeBack = card.getByRole('button', { name: 'Take back' });
+
+    /** Deletes a file, and does some work on the slide before that ends. */
+    const during = async (name: string, work: () => Promise<void>) => {
+      const file = path.join(profile.projects, 'first', name);
+      await buttonOf(window, 'Project Files').click();
+      const removal = await holdRemoval(app, error);
+      await changeInTree(window, name, 'delete');
+      await removal.hasStarted();
+      await window.keyboard.press('Escape');
+      await buttonOf(window, 'Course outline').click();
+      await expect(slideOf(window)).toHaveText('Port');
+      await suggest('Harbor', (await read()).revision);
+      await work();
+
+      await removal.finish();
+      await expect.poll(() => fs.existsSync(file)).toBe(Boolean(error));
+      // The card is compared with the slide twice a second.
+      await window.waitForTimeout(3_000);
+      expect(fs.existsSync(file)).toBe(Boolean(error));
+    };
+
+    await test.step('while it waits', async () => {
+      await during('notes.txt', () => expect(apply).toBeEnabled());
+      await expect(card).toContainText('Your slide has not changed.');
+      await apply.click();
+      await expect(slideOf(window)).toHaveText('Harbor');
+      await takeBack.click();
+      await expect(slideOf(window)).toHaveText('Port');
+      // Project Files opens only after a save.
+      await save(window);
+    });
+
+    await test.step('after Apply', async () => {
+      await during('plan.txt', async () => {
+        await apply.click();
+        await expect(slideOf(window)).toHaveText('Harbor');
+      });
+      await takeBack.click();
+      await expect(card).toBeHidden();
+      await expect(slideOf(window)).toHaveText('Port');
+      await save(window);
+      expect(fs.readFileSync(slideFile, 'utf8')).toBe('Port');
+    });
+  });
+}
 
 test('the assistant reads a slide that the editor cannot show, and the author corrects its file', async ({
   profile,

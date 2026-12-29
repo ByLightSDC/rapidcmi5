@@ -44,6 +44,7 @@ const courseBuilderPersistConfig = {
   blacklist: [
     'dirtyDisplay',
     'dirtyReason',
+    'endedFileChanges',
     'isChangingFiles',
     'openingSlide',
     'runningReads',

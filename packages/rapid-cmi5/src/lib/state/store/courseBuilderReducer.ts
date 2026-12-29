@@ -64,6 +64,9 @@ export type CourseBuilderState = {
   // How often the author changed files in Project Files. The course stays open
   // in the editor, so its revision does not count these.
   fileChanges: number;
+  // The files and folders of the changes that ended, one after another. A slide
+  // that was read during a change is out of date only when one can touch it.
+  endedFileChanges: string[];
   // An action replaces files of the project, so no course can be edited
   isChangingFiles?: boolean;
   // How many reads of a course are running. Each can replace the text in the
@@ -157,6 +160,7 @@ export const initialStateCourseBuilder: CourseBuilderState = {
   courseSource: null,
   courseRevision: 0,
   fileChanges: 0,
+  endedFileChanges: [],
   courseOperations: {},
   editedSlides: [],
   unstagedSavedFiles: [],
@@ -347,6 +351,10 @@ export const courseBuilderSlice = createSlice({
     },
     countFileChange: (state) => {
       state.fileChanges += 1;
+    },
+    /** Notes every path that a change can have touched, also when it failed. */
+    endFileChange: (state, action: PayloadAction<string[]>) => {
+      state.endedFileChanges.push(...action.payload);
     },
     addNewLesson: (state, action: PayloadAction<string>) => {
       state.newLessons = [...(state.newLessons ?? []), action.payload];
@@ -1002,6 +1010,7 @@ export const {
   reopenCourse,
   raiseCourseRevision,
   countFileChange,
+  endFileChange,
   setIsChangingFiles,
   startCourseRead,
   endCourseRead,
@@ -1109,6 +1118,8 @@ export const courseRevision = (state: RootState) =>
 
 export const fileChanges = (state: RootState) =>
   state.courseBuilder.fileChanges;
+export const endedFileChanges = (state: RootState) =>
+  state.courseBuilder.endedFileChanges;
 export const dirtyDisplay = (state: RootState) =>
   state.courseBuilder.dirtyDisplay;
 export const gitViewCurrentTab = (state: RootState) =>
