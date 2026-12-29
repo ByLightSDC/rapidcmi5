@@ -112,7 +112,11 @@ import { useCellValues, useRealm } from '@mdxeditor/gurx';
 
 import ColorPickerButton from './ColorPickerButton';
 import { TableStyleDialog } from './TableStyleDialog';
-import { cellContentsForEditor, cellContentsFromBlocks } from './cellContents';
+import {
+  cellContentsForEditor,
+  cellContentsFromBlocks,
+  readStoredMedia,
+} from './cellContents';
 import { editorInPlayback$ } from '../../state/vars';
 import { takeFieldDrafts } from '../../../../forms/autoSave';
 
@@ -1169,11 +1173,12 @@ const CellEditor: React.FC<CellProps> = ({
     createHistory$,
   );
 
-  const [{ editor, isUnread }] = React.useState(() => {
+  const [{ editor, isUnread, storedMedia }] = React.useState(() => {
     const editor = createEditor({
       nodes: usedLexicalNodes,
       theme: lexicalTheme,
     });
+    let storedMedia: ReturnType<typeof readStoredMedia> | undefined;
 
     let isUnread = false;
     const endWatch = watchContentLoad(editor, () => {
@@ -1185,7 +1190,11 @@ const CellEditor: React.FC<CellProps> = ({
         mdastRoot: {
           type: 'root',
           children: [
-            { type: 'paragraph', children: cellContentsForEditor(contents) },
+            {
+              type: 'paragraph',
+              // An export changes the nodes it reads, so the table keeps its own.
+              children: structuredClone(cellContentsForEditor(contents)),
+            },
           ],
         },
         visitors: [...importVisitors, MdastCellSpanVisitor],
@@ -1193,10 +1202,17 @@ const CellEditor: React.FC<CellProps> = ({
         directiveDescriptors,
         codeBlockEditorDescriptors,
       });
+      const mdast = exportLexicalTreeToMdast({
+        root: $getRoot(),
+        jsxComponentDescriptors,
+        visitors: exportVisitors,
+        jsxIsAvailable,
+      });
+      storedMedia = readStoredMedia(contents, mdast.children);
     });
     endWatch();
 
-    return { editor, isUnread };
+    return { editor, isUnread, storedMedia };
   });
 
   const [history] = React.useState(createHistory);
@@ -1216,9 +1232,11 @@ const CellEditor: React.FC<CellProps> = ({
     block: true,
     editor,
     blockContent: (content) =>
-      Array.isArray(content) ? cellContentsFromBlocks(content) : undefined,
+      Array.isArray(content)
+        ? cellContentsFromBlocks(content, storedMedia)
+        : undefined,
     getUpdatedMdastNode: (table, blocks) => {
-      const saved = cellContentsFromBlocks(blocks);
+      const saved = cellContentsFromBlocks(blocks, storedMedia);
       return {
         ...table,
         children: table.children.map((row, index) =>
@@ -1247,7 +1265,7 @@ const CellEditor: React.FC<CellProps> = ({
           visitors: exportVisitors,
           jsxIsAvailable,
         });
-        const saved = cellContentsFromBlocks(mdast.children);
+        const saved = cellContentsFromBlocks(mdast.children, storedMedia);
         // Leaving a cell without a change is no step for Undo, and it keeps Redo.
         const isNew = onSave(saved);
         if (isNew) keepForUndo(parentEditor);
@@ -1277,6 +1295,7 @@ const CellEditor: React.FC<CellProps> = ({
       parentEditor,
       rowIndex,
       setActiveCell,
+      storedMedia,
       trackCell,
     ],
   );

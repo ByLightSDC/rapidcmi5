@@ -1,6 +1,10 @@
 import * as Mdast from 'mdast';
 import { normalizeTableCellChildren } from '../../util/mdastHelpers';
-import { cellContentsForEditor, cellContentsFromBlocks } from './cellContents';
+import {
+  cellContentsForEditor,
+  cellContentsFromBlocks,
+  readStoredMedia,
+} from './cellContents';
 
 const text = (value: string): Mdast.Text => ({ type: 'text', value });
 const paragraph = (...children: Mdast.PhrasingContent[]): Mdast.Paragraph => ({
@@ -41,6 +45,48 @@ describe('cellContentsFromBlocks', () => {
         { type: 'list', children: [item('one'), item('two')] },
       ]),
     ).toEqual([text('intro'), lineBreak, text('one'), lineBreak, text('two')]);
+  });
+
+  it('writes a break inside a media as a line break of a cell', () => {
+    const video = (children: Mdast.PhrasingContent[]) =>
+      ({ ...jsx('video', children), type: 'mdxJsxTextElement' }) as never;
+    expect(
+      cellContentsFromBlocks([
+        paragraph(video([text('a'), { type: 'break' }])),
+      ]),
+    ).toEqual([video([text('a'), lineBreak])]);
+  });
+
+  it('reads a media that the editor wrote as HTML or with escapes', () => {
+    const src = 'a&amp;b.webm';
+    const escaped = 'a&amp;amp;b.webm';
+    const video = (children: unknown[], src: string, data?: object) =>
+      ({ ...jsx('video', children, { src }), ...(data && { data }) }) as never;
+    const source = (src: string) => jsx('source', [], { src });
+    expect(
+      cellContentsFromBlocks([
+        paragraph(
+          { type: 'html', value: `<video src="${escaped}"></video>` },
+          video([source(escaped)], escaped, { isEscaped: true }),
+          video([], escaped),
+        ),
+      ]),
+    ).toEqual([video([], src), video([source(src)], src), video([], escaped)]);
+  });
+
+  it('puts back a media that the editor writes in another way', () => {
+    const stored = jsx('video', [text('a')], { src: 'a.webm', loop: 'loop' });
+    const written = jsx('video', [text('a')], { src: 'a.webm' });
+    const changed = jsx('video', [text('a')], { src: 'b.webm' });
+    const blocks = (...nodes: unknown[]) => [paragraph(...(nodes as never[]))];
+    const media = readStoredMedia([stored as never], blocks(written));
+    expect(cellContentsFromBlocks(blocks(written, changed), media)).toEqual([
+      stored,
+      changed,
+    ]);
+    expect(
+      readStoredMedia([stored as never], blocks(written, changed)).size,
+    ).toBe(0);
   });
 
   it('writes a newline inside a text as a line break', () => {
@@ -118,6 +164,33 @@ describe('reading a cell back', () => {
     ]);
   });
 
+  it('keeps a media with its files, without scripts and expressions', () => {
+    const file = { src: 'https://example.com/lake.webm' };
+    const read = (attributes: object) =>
+      normalizeTableCellChildren([
+        jsx('video', [jsx('source', [], attributes), text('a')], attributes),
+      ] as never);
+    const kept = { ...file, loop: '', muted: null };
+    expect(
+      read({
+        ...kept,
+        onplay: 'go()',
+        ONERROR: 'go()',
+        poster: 'javascript:go()',
+        title: { type: 'mdxJsxAttributeValueExpression', value: 'go()' },
+      }),
+    ).toEqual([jsx('video', [jsx('source', [], kept), text('a')], kept)]);
+    // Without an address that opens a file, only the words are left.
+    for (const src of ['', 'JavaScript:go()', 'data:text/html,a', 'http://[']) {
+      expect(read({ src })).toEqual([text('a')]);
+    }
+    for (const src of ['lake.webm', 'data:video/webm;base64,AAAA']) {
+      expect(read({ src })).toEqual([
+        jsx('video', [jsx('source', [], { src }), text('a')], { src }),
+      ]);
+    }
+  });
+
   it('keeps the line breaks of a saved table', () => {
     const br = {
       type: 'mdxJsxTextElement',
@@ -149,6 +222,17 @@ describe('reading a cell back', () => {
       { type: 'strong', children: [text('two'), { type: 'break' }] },
       { type: 'break' },
     ]);
+  });
+
+  it('gives the cell editor a media with the attributes of a cell only', () => {
+    const attributes = { SRC: 'a.webm', onplay: 'go()', src: 'b.webm' };
+    const refused = { src: 'javascript:go()' };
+    expect(
+      cellContentsForEditor([
+        jsx('video', [text('a')], attributes),
+        jsx('video', [jsx('source', [], refused), text('b')], refused),
+      ] as never),
+    ).toEqual([jsx('video', [text('a')], { src: 'a.webm' }), text('b')]);
   });
 
   it('gives the cell editor the Markdown nodes it formats text from', () => {

@@ -3,6 +3,7 @@ import * as Mdast from 'mdast';
 import {
   createCellLineBreak,
   discardCellContents,
+  cellAttributes,
   isCellElement,
   isJsxElement,
 } from '../plugins/table/cellContents';
@@ -17,23 +18,35 @@ export function normalizeTableCellChildren(
 ): Mdast.PhrasingContent[] {
   console.log('normalizeTableCellChildren', nodes);
 
-  const result = nodes.flatMap(toCellContent);
+  const result = nodes.flatMap((node) => toCellContent(node));
   console.log('result', result);
   return result;
 }
 
-function toCellContent(node: Mdast.RootContent): Mdast.PhrasingContent[] {
+function toCellContent(
+  node: Mdast.RootContent,
+  parent?: Mdast.Nodes,
+): Mdast.PhrasingContent[] {
   if (node.type === 'paragraph') {
-    return node.children.flatMap(toCellContent);
+    return node.children.flatMap((child) => toCellContent(child, parent));
   }
-  if (isTag(node, 'br')) {
+  if (isTag(node, 'br') || node.type === 'break') {
     return [createCellLineBreak()];
   }
   if (isJsxElement(node)) {
     if (discardCellContents(node)) return [];
-    const children = node.children.flatMap(toCellContent);
-    return isCellElement(node)
-      ? [{ ...node, type: 'mdxJsxTextElement', children }]
+    const children = node.children.flatMap((child) =>
+      toCellContent(child, node),
+    );
+    return isCellElement(node, parent)
+      ? [
+          {
+            ...node,
+            type: 'mdxJsxTextElement',
+            attributes: cellAttributes(node),
+            children,
+          },
+        ]
       : children;
   }
   if (node.type === 'containerDirective') {
@@ -49,7 +62,7 @@ function toCellContent(node: Mdast.RootContent): Mdast.PhrasingContent[] {
   return [
     {
       ...node,
-      children: node.children.flatMap(toCellContent),
+      children: node.children.flatMap((child) => toCellContent(child)),
     } as unknown as Mdast.PhrasingContent,
   ];
 }

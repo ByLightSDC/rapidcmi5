@@ -8,6 +8,8 @@ jest.mock('./TableNode', () => ({
   $createTableNode: (mdastNode: unknown) => mdastNode,
 }));
 
+beforeEach(() => jest.mocked(toHtml).mockReturnValue(''));
+
 const handlers = cellToHastOptions.handlers ?? {};
 const state = { all: (node: { children: unknown[] }) => node.children };
 const jsx = (name: string, attributes: object[] = []) => ({
@@ -96,6 +98,21 @@ describe('exporting the content of a cell', () => {
 
   it('closes void elements, which the MDX parser requires', () => {
     expect(exportTable({})[1]).toMatchObject({ closeSelfClosing: true });
+  });
+
+  it('writes a line break in an attribute as a reference', () => {
+    const html = '<td title="a > b\n\nc">1 &#x3C; 2\n<br /></td>';
+    jest.mocked(toHtml).mockReturnValue(html);
+    const appendToParent = jest.fn();
+    LexicalTableVisitor.visitLexicalNode?.({
+      actions: { appendToParent },
+      lexicalNode: {
+        getMdastNode: () => ({ type: 'table', children: [{ children: [] }] }),
+      },
+    } as never);
+    expect(appendToParent.mock.lastCall[1].value).toBe(
+      '<td title="a > b&#10;&#10;c">1 &#x3C; 2\n<br /></td>',
+    );
   });
 });
 

@@ -24,10 +24,7 @@ import { $createAudioNode, $isAudioNode, AudioNode } from './AudioNode';
 import { LexicalAudioVisitor } from './LexicalAudioVisitor';
 import { $insertMediaNode } from '../insertMediaNode';
 import { LexicalMediaRootVisitor } from '../mediaContent';
-import {
-  MdastHtmlAudioVisitor,
-  MdastJsxAudioVisitor,
-} from './MdastAudioVisitor';
+import { MdastJsxAudioVisitor } from './MdastAudioVisitor';
 import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
 
 export const audioUploadError$ = Signal<string>();
@@ -287,7 +284,7 @@ export const audioPlugin = realmPlugin<{
 }>({
   init(realm, params) {
     realm.pubIn({
-      [addImportVisitor$]: [MdastHtmlAudioVisitor, MdastJsxAudioVisitor],
+      [addImportVisitor$]: MdastJsxAudioVisitor,
       [addLexicalNode$]: AudioNode,
       [addExportVisitor$]: [LexicalAudioVisitor, LexicalMediaRootVisitor],
       [addComposerChild$]: params?.AudioDialog ?? AudioDialog,

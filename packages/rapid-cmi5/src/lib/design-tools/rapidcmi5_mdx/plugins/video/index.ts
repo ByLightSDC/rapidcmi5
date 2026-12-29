@@ -50,10 +50,7 @@ import {
   VideoNode,
 } from './VideoNode';
 import { LexicalVideoVisitor } from './LexicalVideoVisitor';
-import {
-  MdastHtmlVideoVisitor,
-  MdastJsxVideoVisitor,
-} from './MdastVideoVisitor';
+import { MdastJsxVideoVisitor } from './MdastVideoVisitor';
 import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
 import { $insertMediaNode } from '../insertMediaNode';
 import { LexicalMediaRootVisitor } from '../mediaContent';
@@ -451,7 +448,7 @@ export const videoPlugin = realmPlugin<{
 }>({
   init(realm, params) {
     realm.pubIn({
-      [addImportVisitor$]: [MdastHtmlVideoVisitor, MdastJsxVideoVisitor],
+      [addImportVisitor$]: MdastJsxVideoVisitor,
       [addLexicalNode$]: VideoNode,
       [addExportVisitor$]: [LexicalVideoVisitor, LexicalMediaRootVisitor],
       [addComposerChild$]: params?.VideoDialog ?? VideoDialog,

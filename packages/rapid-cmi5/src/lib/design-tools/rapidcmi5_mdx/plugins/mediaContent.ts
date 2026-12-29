@@ -296,6 +296,8 @@ export function $writeMedia(
       })),
     ),
     children: keepsLines ? children : toOneLine(children),
+    // A table cell is written as HTML, so it takes the escapes back.
+    data: { isEscaped: true },
   } as MediaElement;
 }
 

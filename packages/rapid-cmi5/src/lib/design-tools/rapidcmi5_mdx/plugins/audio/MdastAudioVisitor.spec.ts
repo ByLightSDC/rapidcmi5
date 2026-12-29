@@ -103,8 +103,8 @@ describe('saving audio with an inline transcript', () => {
         [track],
       ),
     );
-    expect(saved).toEqual(
-      element(
+    expect(saved).toEqual({
+      ...element(
         'audio',
         {
           src: './demo.mp3',
@@ -113,7 +113,8 @@ describe('saving audio with an inline transcript', () => {
         },
         [track],
       ),
-    );
+      data: { isEscaped: true },
+    });
     expect(saveAudio(saved)).toEqual(saved);
   });
 
@@ -129,8 +130,8 @@ describe('saving audio with an inline transcript', () => {
         [track],
       ),
     );
-    expect(saved).toEqual(
-      element(
+    expect(saved).toEqual({
+      ...element(
         'audio',
         {
           src: './demo.mp3',
@@ -139,7 +140,8 @@ describe('saving audio with an inline transcript', () => {
         },
         [track],
       ),
-    );
+      data: { isEscaped: true },
+    });
   });
 });
 

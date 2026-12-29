@@ -507,6 +507,41 @@ describe('Playing the animations of a slide', () => {
   });
 });
 
+describe('Showing a media inside a block', () => {
+  const media =
+    '<video src="./Assets/lake.webm" controls="true" width="50%" loop data-video-id="v"></video>' +
+    '<audio src="./Assets/lake.mp3" controls="true" loop title="Waves" data-audio-id="a"></audio>';
+
+  beforeEach(() => {
+    // The player shows a video once its file was tried, which the test DOM never does.
+    window.Image = class extends browserImage {
+      constructor() {
+        super();
+        setTimeout(() => this.dispatchEvent(new Event('error')));
+      }
+    };
+  });
+
+  Object.entries({
+    'a table cell': `<table class="rc5-table"><thead><tr><th>Lake</th></tr></thead><tbody><tr><td>Boat ${media}</td></tr></tbody></table>`,
+    'a tip': `:::tip\nBoat ${media}\n:::`,
+    'a step': `::::steps\n:::stepContent{title="One"}\nBoat ${media}\n:::\n::::`,
+  }).forEach(([name, block]) => {
+    it('keeps its path, name and size in ' + name, async () => {
+      await openLesson([block]);
+      const find = (tag: string) =>
+        container.querySelector<HTMLElement>(`main ${tag}`);
+      await waitFor(() => expect(find('video')).not.toBeNull());
+      expect(find('video')?.getAttribute('src')).toBe('./Assets/lake.webm');
+      expect(find('video')?.dataset['videoId']).toBe('v');
+      expect(find('video')?.closest('[style*="50%"]')).not.toBeNull();
+      expect(find('audio')?.getAttribute('src')).toBe('./Assets/lake.mp3');
+      expect(find('audio')?.getAttribute('title')).toBe('Waves');
+      expect(message()).toBeUndefined();
+    });
+  });
+});
+
 describe('Reading a lesson', () => {
   Object.entries({
     missing: undefined,
