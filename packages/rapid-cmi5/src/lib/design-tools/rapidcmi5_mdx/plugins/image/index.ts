@@ -45,6 +45,8 @@ import {
   CreateImageNodeParameters,
   ImageNode,
 } from './ImageNode';
+import { LexicalLinkElementVisitor } from './linkAttributes';
+import { $setPictureLink } from './pictureLink';
 import { LexicalImageVisitor } from './LexicalImageVisitor';
 import { MdastImageVisitor, MdastJsxImageVisitor } from './MdastImageVisitor';
 import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
@@ -213,7 +215,7 @@ export const imageDialogState$ = Cell<
               values.width ?? 'inherit',
               values.height ?? 'inherit',
             );
-            imageNode.setHref(values.href);
+            $setPictureLink(imageNode, values.href);
             r.pub(imageDialogState$, { type: 'inactive' });
           });
         } else {
@@ -396,7 +398,7 @@ export const imagePlugin = realmPlugin<{
         //MdastHtmlLinkedImageVisitor,
       ],
       [addLexicalNode$]: ImageNode,
-      [addExportVisitor$]: LexicalImageVisitor,
+      [addExportVisitor$]: [LexicalImageVisitor, LexicalLinkElementVisitor],
       [addComposerChild$]: params?.ImageDialog ?? ImageDialog,
       [imageUploadHandler$]: params?.imageUploadHandler ?? null,
       [imageAutocompleteSuggestions$]:

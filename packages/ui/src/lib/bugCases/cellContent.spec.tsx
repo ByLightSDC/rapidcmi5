@@ -196,8 +196,7 @@ describe('a link that opens a new window', () => {
       saved = (await markAndSave(markdown, 'cells')).saved;
       expect(saved).toContain('>map</a> first</td>');
     });
-    // The author loses the choice to open the link in a new window.
-    it.failing('keeps its target', () => {
+    it('keeps its target', () => {
       expect(saved).toBe(markdown);
     });
   });

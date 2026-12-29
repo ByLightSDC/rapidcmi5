@@ -37,6 +37,7 @@ import {
   viewMode$,
 } from '@mdxeditor/editor';
 import { $isImageNode, ImageNode } from './ImageNode';
+import { $getLinkAround } from './pictureLink';
 import ImageResizer from './ImageResizer';
 import { useLessonAssets } from '../../../../state/course/LessonAssetsContext';
 
@@ -254,7 +255,8 @@ export function ImageEditor({
       if (node) {
         let linkUrl: string | undefined = undefined;
         if (node.getType() === 'image') {
-          linkUrl = (node as ImageNode).getHref();
+          linkUrl =
+            (node as ImageNode).getHref() ?? $getLinkAround(node)?.getURL();
         } else {
           const parent = node.getParent();
           if ($isLinkNode(parent)) {

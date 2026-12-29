@@ -158,7 +158,7 @@ describe('reading a cell back', () => {
         jsx('del', [text('c')]),
         jsx('mark', [text('d')]),
         jsx('a', [jsx('strong', [text('e')])], { href: '/x', title: 't' }),
-        // The image plugin drops any other link element together with its text.
+        // A Markdown link cannot hold a target, so this one stays an element.
         jsx('a', [text('f')], { href: '/y', target: '_blank' }),
         jsx('a', [text('g')], { id: 'anchor' }),
         jsx('strong', [text('h')], { class: 'own' }),
@@ -176,7 +176,10 @@ describe('reading a cell back', () => {
         title: 't',
         children: [{ type: 'strong', children: [text('e')] }],
       },
-      { type: 'link', url: '/y', title: undefined, children: [text('f')] },
+      {
+        ...jsx('a', [text('f')], { href: '/y', target: '_blank' }),
+        data: { isInCell: true },
+      },
       text('g'),
       jsx('strong', [text('h')], { class: 'own' }),
     ]);

@@ -84,6 +84,7 @@ export * from './plugins/steps/constants';
 export * from './plugins/steps/StepContentDirectiveDescriptor';
 export * from './plugins/steps/StepsDirectiveDescriptor';
 export * from './plugins/table';
+export { isLinkInCell } from './plugins/table/cellContents';
 export * from './plugins/table/methods';
 export * from './plugins/tabs/constants';
 export * from './plugins/tabs/TabContentDirectiveDescriptor';

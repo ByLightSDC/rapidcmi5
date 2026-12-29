@@ -19,6 +19,7 @@ import RoomIcon from '@mui/icons-material/Room';
 import PaletteIcon from '@mui/icons-material/Palette';
 import TextFieldsIcon from '@mui/icons-material/TextFields';
 
+import { $getLinkAround } from './pictureLink';
 import { openEditImageDialog$ } from './index';
 import { useEffect, useState } from 'react';
 import { useTheme } from '@mui/system';
@@ -183,7 +184,11 @@ export function EditImageToolbar({
                 rest: rest,
                 width, // undefined if 'inherit'
                 height, // undefined if 'inherit'
-                href,
+                href:
+                  href ??
+                  editor.read(() =>
+                    $getLinkAround($getNodeByKey(nodeKey))?.getURL(),
+                  ),
               },
             });
           }}
