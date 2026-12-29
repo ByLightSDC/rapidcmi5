@@ -1,0 +1,77 @@
+import type {
+  SlideActivityScore,
+  SlideActivityStatus,
+} from '@rapid-cmi5/cmi5-build-common';
+
+import type { CourseAUProgress } from '../types/CourseAUProgress';
+
+function isFiniteNumber(value: unknown): value is number {
+  return Number.isFinite(value);
+}
+
+function isScore(value: unknown): value is SlideActivityScore {
+  if (typeof value !== 'object' || value === null) return false;
+  const { raw, min, max } = value as Record<string, unknown>;
+  return (
+    isFiniteNumber(raw) &&
+    isFiniteNumber(min) &&
+    isFiniteNumber(max) &&
+    max > 0 &&
+    min < max &&
+    min <= raw &&
+    raw <= max
+  );
+}
+
+/**
+ * Reads the score that earned the pass of an activity. It is stored only while
+ * the latest attempt is a lower one, and any other value counts as missing.
+ */
+export function readPassedScore(
+  status?: SlideActivityStatus,
+): SlideActivityScore | undefined {
+  return status?.passed && isScore(status.passedScore)
+    ? status.passedScore
+    : undefined;
+}
+
+/**
+ * Tells if the pass of an activity stands although its latest attempt failed.
+ * This does not depend on whether the score of the pass can be read.
+ */
+export function isLowerRetake(status?: SlideActivityStatus): boolean {
+  return status?.passedScore !== undefined;
+}
+
+/**
+ * Tells if the unit still waits for a pass after a lower retake. The first pass
+ * that the LMS accepts is final, so a repeated report waits for the last one.
+ */
+export function waitsForPass(unit: CourseAUProgress): boolean {
+  return (
+    unit.courseStructure.moveOn !== 'NotApplicable' &&
+    Object.values(unit.progress.activityStatus).some((status) =>
+      isLowerRetake(status),
+    )
+  );
+}
+
+/**
+ * Prepares a stored result for the opened lesson. When the score of the pass is
+ * missing or unreadable, the latest score takes its place, so that the next pass
+ * still counts as one after a lower retake. An activity that no longer has to be
+ * passed counts with its latest score and waits for nothing.
+ */
+export function restorePassedScore(
+  status: SlideActivityStatus,
+  needsPass: boolean,
+): SlideActivityStatus {
+  const { passedScore, ...latest } = status;
+  const { passedAt, completedAt } = latest;
+  const isLower =
+    isLowerRetake(status) ||
+    (!!passedAt && !!completedAt && completedAt > passedAt);
+  return isLower && needsPass
+    ? { ...latest, passedScore: readPassedScore(status) ?? latest.score }
+    : latest;
+}

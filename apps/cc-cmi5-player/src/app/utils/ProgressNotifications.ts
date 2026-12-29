@@ -11,6 +11,7 @@ import type {
 } from '../types/CourseAUProgress';
 import type { AuProgressSnapshot } from './AuProgressTransition';
 import type { GradeActivityResult } from './gradeActivity';
+import { readPassedScore } from './PassedScore';
 import { calculateScorePercentage } from './ScoreUtils';
 
 type ActivityTitles = {
@@ -52,6 +53,8 @@ export interface ActivityNotificationParams {
   /** The activity's own title, when it has one. */
   activityTitle: string;
   result: GradeActivityResult;
+  /** The learner has a pass for the activity, from this or an earlier attempt. */
+  isPassKept?: boolean;
   metadata?: SlideActivityMetadata;
 }
 
@@ -67,7 +70,8 @@ export interface ActivityNotificationParams {
 export function buildActivityToast(
   params: ActivityNotificationParams,
 ): ToasterProps {
-  const { activityTypeLabel, activityTitle, result, metadata } = params;
+  const { activityTypeLabel, activityTitle, result, isPassKept, metadata } =
+    params;
 
   const percent = toPercent(result.score);
   const passingScore = metadata?.passingScore;
@@ -92,6 +96,16 @@ export function buildActivityToast(
         scored && passingScore !== undefined
           ? `${activityTypeLabel} passed\n${activityTitle} - you scored ${percent}%, above the ${passingScore}% needed.`
           : `${activityTypeLabel} passed\n${activityTitle} - you met what this activity required.`,
+    };
+  }
+
+  if (isPassKept) {
+    return {
+      severity: 'info',
+      preventDuplicate: false,
+      message: scored
+        ? `Your earlier pass still counts\n${activityTitle} - you scored ${percent}% this time.`
+        : `Your earlier pass still counts\n${activityTitle}`,
     };
   }
 
@@ -120,7 +134,8 @@ function buildUnitBreakdown(courseAUProgress: CourseAUProgress): {
   ).length;
 
   const activities = completedActivities.map(([id, status]) => {
-    const percent = toPercent(status.score);
+    // The list shows the scores that the grade of the unit counts.
+    const percent = toPercent(readPassedScore(status) ?? status.score);
 
     return {
       id,
