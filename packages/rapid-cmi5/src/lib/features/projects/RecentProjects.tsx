@@ -84,6 +84,8 @@ export interface RecentProjectsControls {
    * @returns False when the screen does not list the target.
    */
   open: (target: RecentTarget) => boolean;
+  /** Reads the lists again after a project was made outside the screen. */
+  reload: () => void;
 }
 
 export interface RecentProjectsProps {
@@ -577,6 +579,7 @@ function RecentProjectsScreen({
       if (row) openRow(row);
       return row !== undefined;
     },
+    reload: projects.reload,
   }));
 
   // The buttons that start these actions leave or turn off at once, so the row

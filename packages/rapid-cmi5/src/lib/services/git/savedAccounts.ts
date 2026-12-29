@@ -12,7 +12,7 @@ import {
 import { DestinationChangeError } from './gitErrors';
 import type { RemoteAction, RemoteTarget } from './pullRules';
 import { remoteReadTimeout } from './remoteTargets';
-import { typedAccountFor } from './typedAccounts';
+import { typedAccountFor, typedAccountOrigins } from './typedAccounts';
 
 /**
  * Returns the sign-in that may be used for a remote, which is the one typed for
@@ -27,6 +27,14 @@ export function accountForRemote(
   if (!origin) return undefined;
   const saved = accounts?.find((account) => account.origin === origin);
   return typedAccountFor(origin, saved) ?? saved;
+}
+
+/** Returns the sign-in for each server that has one, for a URL still to come. */
+export function accountsForRemotes(accounts: GitAccount[] = []): GitAccount[] {
+  const saved = accounts.map(({ origin }) => origin);
+  return [...new Set([...saved, ...typedAccountOrigins()])].flatMap(
+    (origin) => accountForRemote(accounts, origin) ?? [],
+  );
 }
 
 /**

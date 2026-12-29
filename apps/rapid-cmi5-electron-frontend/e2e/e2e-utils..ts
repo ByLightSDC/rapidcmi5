@@ -1,6 +1,14 @@
 import { ElectronApplication, expect, Locator, Page } from '@playwright/test';
 import { join } from 'path-browserify';
-import { openRecent, showTool, startClone, startNewProject } from './screens';
+import {
+  cloneDialog,
+  fillClone,
+  openRecent,
+  pressClone,
+  showTool,
+  startClone,
+  startNewProject,
+} from './screens';
 export const PUBLIC_TEST_REPO =
   'https://github.com/aaiirr123/rapid-cmi5-test-course.git';
 
@@ -307,43 +315,24 @@ export const cloneRepo = async (
   shallowClone: boolean,
 ) => {
   await startClone(window);
-
-  // Fill out course form
-  const modal = window.getByRole('dialog');
-  await expect(modal).toBeVisible();
-
-  const repoNameField = window.getByTestId('field-repoRemoteUrl');
-  await repoNameField.click();
-
-  await repoNameField.clear();
-  await repoNameField.press('End');
-  await repoNameField.press('Backspace');
-  await repoNameField.fill(repoUrl);
-  await window.getByTestId('field-repoDirName').fill(repoName);
-  await window.getByTestId('field-repoBranch').fill(branch);
-
-  // The credential and author fields live in the collapsed "Git Credentials" section.
-  const usernameField = window.getByTestId('field-repoUsername');
-  if (!(await usernameField.isVisible())) {
-    await modal.getByTestId('view-expand').click();
-  }
-  await expect(usernameField).toBeVisible();
-  await usernameField.fill(username);
-  await window.getByTestId('field-repoPassword').fill(password);
-  await window.getByTestId('field-authorName').fill(authorName);
-  await window.getByTestId('field-authorEmail').fill(email);
-  const shallowCloneCheckBox = window.getByRole('checkbox', {
-    name: 'Shallow Clone',
+  await fillClone(window, {
+    url: repoUrl,
+    name: repoName,
+    branch,
+    user: username,
+    password,
+    author: authorName,
+    email,
   });
-
-  if (shallowClone) await shallowCloneCheckBox.check();
-  // Submit form
-  const submitButton = window.getByTestId('submit-button');
-  await expect(submitButton).toBeEnabled();
-  await submitButton.click();
+  if (shallowClone) {
+    await cloneDialog(window)
+      .getByRole('checkbox', { name: 'Shallow clone' })
+      .check();
+  }
+  await pressClone(window);
 
   // The dialog closes only after a successful clone and stays open with an
   // error otherwise. A clone goes over the network, so it gets more time than
   // the default five seconds of an assertion.
-  await expect(modal).toBeHidden({ timeout: CLONE_TIMEOUT_MS });
+  await expect(cloneDialog(window)).toBeHidden({ timeout: CLONE_TIMEOUT_MS });
 };

@@ -53,10 +53,12 @@ import { createProjectsFolder } from './app/api/codex/projectsFolder';
 import { createToolService, type ToolAccess } from './app/api/mcp/toolService';
 import { takeInstanceLock } from './app/instanceLock';
 import { handleOwned } from './app/rendererOwner';
-import type {
-  Incoming,
-  RemoteAction,
-  RemoteTarget,
+import {
+  cloneLogEntry,
+  cloneRefusal,
+  type Incoming,
+  type RemoteAction,
+  type RemoteTarget,
 } from '@rapid-cmi5/react-editor/pull-rules';
 
 function defaultShell(): string {
@@ -266,7 +268,7 @@ handleOwned(
     password: string,
   ) => {
     try {
-      return await getFsHandler().cloneRepo(
+      await getFsHandler().cloneRepo(
         repoPath,
         url,
         branch,
@@ -274,9 +276,10 @@ handleOwned(
         username,
         password,
       );
+      return undefined;
     } catch (error) {
-      console.error('Error cloning repository:', error);
-      throw error;
+      console.error('Error cloning repository:', cloneLogEntry(error));
+      return cloneRefusal(error);
     }
   },
 );

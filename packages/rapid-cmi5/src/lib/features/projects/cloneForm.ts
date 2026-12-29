@@ -12,6 +12,8 @@ export interface SavedSignIn {
   origin: string;
   user: string;
   password: string;
+  /** Set for one that was typed earlier and is gone when the app closes. */
+  inMemoryOnly?: boolean;
 }
 
 /** The sign-in of a request. Its origin is the only server that may receive it. */
@@ -96,7 +98,7 @@ export function repositoryOf(url: string): string | undefined {
 export function shownSignIn(
   { url, typedSignIn }: CloneValues,
   savedSignIns: readonly SavedSignIn[],
-): { user: string; password: string } {
+): Omit<SavedSignIn, 'origin'> {
   if (typedSignIn) return typedSignIn;
   const server = serverOf(url);
   const saved = server && savedSignIns.find(({ origin }) => origin === server);

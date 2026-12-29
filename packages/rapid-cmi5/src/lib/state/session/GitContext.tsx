@@ -19,7 +19,6 @@ import {
   GitUserConfig,
 } from '@rapid-cmi5/cmi5-build-common';
 import {
-  CreateCloneType,
   CreateCommitType,
   CreateCourseType,
   CreateLocalRepoType,
@@ -56,7 +55,7 @@ import {
   useToaster,
 } from '@rapid-cmi5/ui';
 import { warningModalId } from '../dialogs/constants';
-import type { ModifiedFile } from '../../services/git/types';
+import type { CloneProject, ModifiedFile } from '../../services/git/types';
 import { ReadCommitResult } from 'isomorphic-git';
 import { sandboxIntro } from '../../services/course/sandboxIntro';
 import type { ProjectFacts } from '../../services/git/projectFacts';
@@ -239,10 +238,8 @@ interface IGitContext {
     courseData: CourseData,
     hasTypedText?: () => boolean,
   ) => Promise<string[]>;
-  handleCloneRepo: (
-    req: CreateCloneType,
-    typedFields?: (keyof GitUserConfig)[],
-  ) => Promise<void>;
+  /** Clones a project, and resolves when it is open. */
+  cloneProject: CloneProject;
   handleDeleteCurrentRepo: () => Promise<void>;
   handleDeleteCourse: (courseName: string) => Promise<void>;
   /** The course that is being deleted now, or null. */
@@ -399,7 +396,7 @@ const defaultGitContext: IGitContext = {
   handleChangeFileSystem: () => {},
   handleChangeRepoName: () => {},
   handleGitSetConfig: () => {},
-  handleCloneRepo: async (): Promise<void> => {},
+  cloneProject: async (): Promise<void> => {},
   handleCommit: async () => {},
   handleResolveMerge: async () => {},
   handleLoadCourse: async (): Promise<void> => {},
@@ -939,19 +936,24 @@ export const GitContextProvider = (props: tProviderProps) => {
     }
   };
 
-  const handleCloneRepo = async (
-    req: CreateCloneType,
-    typedFields?: (keyof GitUserConfig)[],
-  ) => {
-    const keepAccount = holdAccount(req);
-    const cleanedName = slugifyPath(req.repoDirName);
+  const cloneProject: CloneProject = async (project, onProgress) => {
+    const { name, url, author, signIn } = project;
+    const keepAccount = holdAccount({
+      repoUsername: signIn?.user,
+      repoPassword: signIn?.password,
+    });
     dispatch(setLoadingState(LoadingState.cloningRepo));
 
     try {
-      const r = await gitFs.createRepoInDir(cleanedName, ({ folderKey }) =>
-        cloneRemoteRepo(req, folderKey),
+      const r = await gitFs.createRepoInDir(
+        slugifyPath(name),
+        ({ folderKey }) => {
+          onProgress({ step: 'receiving' });
+          return cloneRemoteRepo(project, folderKey);
+        },
       );
-      keepAccount(req.repoRemoteUrl);
+      keepAccount(url);
+      onProgress({ step: 'opening' });
 
       const clonedAt = Date.now();
       await resetRepoStatus();
@@ -960,9 +962,9 @@ export const GitContextProvider = (props: tProviderProps) => {
 
       try {
         await configureNewCourse(r, {
-          authorEmail: req.authorEmail,
-          authorName: req.authorName,
-          remoteRepoUrl: req.repoRemoteUrl,
+          authorEmail: author.email,
+          authorName: author.name,
+          remoteRepoUrl: url,
         });
       } catch {
         throw new AuthorError(
@@ -977,14 +979,14 @@ export const GitContextProvider = (props: tProviderProps) => {
 
       setLocalFileSystemLoaded(true);
       setBrowserFileSystemLoaded(true);
-      await openNewProject(r, clonedAt);
-      attemptGlobalGitConfigOverride(
-        {
-          authorEmail: req.authorEmail,
-          authorName: req.authorName,
-        },
-        typedFields,
-      );
+      try {
+        await resolveCurrentRepo(r, clonedAt);
+      } catch (error) {
+        debugLogError(`Cloned ${r.repoName} without opening it: ${error}`);
+        throw new AuthorError(
+          `The project was cloned into "${r.repoName}", but it could not be opened. Open it from Recent projects.`,
+        );
+      }
     } catch (error) {
       closeListedProject();
       throw error;
@@ -1901,7 +1903,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         handleDeleteCurrentRepo: onOpenProject(handleDeleteCurrentRepo),
         handleDeleteCourse: onOpenProject(handleDeleteCourse),
         deletingCourse,
-        handleCloneRepo: asOneStep(trackOpening(handleCloneRepo)),
+        cloneProject: asOneStep(trackOpening(cloneProject)),
         handlePull: onOpenProject(handlePull),
         handleDownloadCmi5Zip,
         handleCommit: onOpenProject(handleCommit),

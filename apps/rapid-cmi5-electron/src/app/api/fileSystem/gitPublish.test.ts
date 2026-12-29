@@ -6,7 +6,10 @@ import os from 'os';
 import path from 'path';
 import zlib from 'zlib';
 import type { Reviewed } from '@rapid-cmi5/react-editor/commit-rules';
-import type { RemoteTarget } from '@rapid-cmi5/react-editor/pull-rules';
+import {
+  cloneRefusal,
+  type RemoteTarget,
+} from '@rapid-cmi5/react-editor/pull-rules';
 import { ElectronFsHandler } from './fileSystem';
 
 type Request = typeof http.request;
@@ -1636,15 +1639,85 @@ describe('pulling on desktop', () => {
 
   describe('making a copy in a new folder', () => {
     const destination = path.join(base, 'localFileSystem', 'copy');
-    const clone = () =>
+    const clone = ({ branch = 'work', user = '', password = '' } = {}) =>
       handler.cloneRepo(
         '/localFileSystem/copy',
         'https://example.com/project.git',
-        'work',
+        branch,
         false,
-        '',
-        '',
+        user,
+        password,
       );
+
+    test('takes the default branch when no branch is given', async () => {
+      await clone({ branch: '' });
+      expect(fs.readFileSync(path.join(destination, '.git/HEAD'), 'utf8')).toBe(
+        'ref: refs/heads/work\n',
+      );
+      expect(fs.readFileSync(path.join(destination, slide), 'utf8')).toBe(
+        'The first text',
+      );
+    });
+
+    test('signs in only when the author gave a sign-in', async () => {
+      const sent: (string | undefined)[] = [];
+      mockRequest = async (request) => {
+        sent.push(request.headers?.['Authorization']);
+        return request.headers?.['Authorization']
+          ? serveRemote(request)
+          : {
+              url: request.url,
+              statusCode: 401,
+              statusMessage: 'Sign in',
+              headers: {},
+            };
+      };
+      expect(cloneRefusal(await failureOf(() => clone()))).toEqual({
+        failure: { reason: 'sign-in' },
+        leftAt: undefined,
+      });
+      expect(sent).toStrictEqual([undefined]);
+
+      await clone({ user: 'ada', password: 'made-up' });
+      expect(
+        fs.readFileSync(path.join(destination, '.git/config'), 'utf8'),
+      ).not.toContain('made-up');
+    });
+
+    test('tells the window what the author can do', async () => {
+      mockRequest = async () => {
+        throw new TypeError('fetch failed');
+      };
+      expect(cloneRefusal(await failureOf(() => clone()))).toEqual({
+        failure: { reason: 'unreachable' },
+        leftAt: undefined,
+      });
+
+      mockRequest = serveRemote;
+      const allow = refuseWrites(
+        (file) =>
+          file.startsWith(destination + path.sep) &&
+          !file.startsWith(path.join(destination, '.git') + path.sep),
+      );
+      try {
+        expect(cloneRefusal(await failureOf(() => clone()))).toEqual({
+          failure: {
+            reason: 'other',
+            message: expect.stringMatching(
+              /^Could not write "[^/]+" \(ENOSPC\)/,
+            ),
+          },
+          leftAt: 'copy',
+        });
+      } finally {
+        allow();
+      }
+
+      expect(cloneRefusal(await failureOf(() => clone()))).toEqual({
+        failure: { reason: 'name-in-use' },
+        leftAt: undefined,
+      });
+    });
 
     const failures: [string, Request][] = [
       [

@@ -6,7 +6,14 @@ import { parse } from 'dotenv';
 import * as git from 'isomorphic-git';
 import { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { showTool, startClone } from '../screens';
+import {
+  cloneDialog,
+  cloneField,
+  fillClone,
+  pressClone,
+  showTool,
+  startClone,
+} from '../screens';
 
 // Read credentials only in the test worker. Never put them in browser bundles,
 // URLs, Playwright fill() step titles, attachments, or traced network requests.
@@ -198,20 +205,19 @@ test(`authenticated clone: commit a slide, delete it in the main editor, commit 
   );
   await localFolder.selectFolder(localFolder.folder);
   await startClone(page);
-  const dialog = page.getByRole('dialog');
-  await dialog.getByTestId('field-repoRemoteUrl').fill(remote!);
   const repoName = 'authenticated-e2e-clone';
-  await dialog.getByTestId('field-repoDirName').fill(repoName);
-  await dialog.getByTestId('field-repoBranch').fill(branch);
-  await dialog.getByTestId('view-expand').click();
-  await dialog
-    .getByTestId('field-repoUsername')
-    .fill(
+  await fillClone(page, {
+    url: remote!,
+    name: repoName,
+    branch,
+    user:
       settings.NX_E2E_USERNAME ||
-        (url.hostname.includes('github') ? 'x-access-token' : 'oauth2'),
-    );
+      (url.hostname.includes('github') ? 'x-access-token' : 'oauth2'),
+    author: 'Local FS E2E',
+    email: 'local-fs-e2e@example.com',
+  });
   // fill(token) would put the secret in the Playwright reporter's step title.
-  await dialog.getByTestId('field-repoPassword').evaluate((element, secret) => {
+  await cloneField(page, 'password').evaluate((element, secret) => {
     const input = element as HTMLInputElement;
     Object.getOwnPropertyDescriptor(
       HTMLInputElement.prototype,
@@ -219,13 +225,9 @@ test(`authenticated clone: commit a slide, delete it in the main editor, commit 
     )!.set!.call(input, secret);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   }, token!);
-  await dialog.getByTestId('field-authorName').fill('Local FS E2E');
-  await dialog
-    .getByTestId('field-authorEmail')
-    .fill('local-fs-e2e@example.com');
-  await dialog.getByTestId('submit-button').click();
+  await pressClone(page);
   try {
-    await expect(dialog).toBeHidden({ timeout: 60_000 });
+    await expect(cloneDialog(page)).toBeHidden({ timeout: 60_000 });
   } catch {
     const text = redact(
       `${diagnostics.join('\n')}\n\n${await page.locator('body').innerText()}`,

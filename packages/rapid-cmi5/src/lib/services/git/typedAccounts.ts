@@ -39,6 +39,9 @@ export function typedAccountFor(origin: string, saved?: GitAccount) {
   return typed && isSame(typed.saved, saved) ? typed.account : undefined;
 }
 
+/** Returns every server that a sign-in was typed for. */
+export const typedAccountOrigins = () => [...typedAccounts.keys()];
+
 /**
  * Call this before a Git action with the sign-in of its dialog. The answer
  * keeps that sign-in for the server of the remote, and is for an action that

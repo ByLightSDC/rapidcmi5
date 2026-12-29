@@ -1,6 +1,5 @@
 import { setModal } from '@rapid-cmi5/ui';
 import {
-  cloneRepoModalId,
   commitChangesModalId,
   createLocalRepoModalId,
   createNewLessonModalId,
@@ -121,19 +120,6 @@ export const useRC5Prompts = () => {
     } else {
       leaveWithoutSave(MessageType.changeCourse, { coursePath, slide });
     }
-  };
-
-  const promptCloneRepo = () => {
-    dispatch(
-      setModal({
-        type: cloneRepoModalId,
-        id: null,
-        name: null,
-        meta: {
-          title: 'Clone Repo',
-        },
-      }),
-    );
   };
 
   const promptCreateLocalRepo = () => {
@@ -358,7 +344,6 @@ export const useRC5Prompts = () => {
 
   return {
     promptChangeCourse,
-    promptCloneRepo,
     promptCreateLocalRepo,
     promptCommit,
     promptRevertToCommit,

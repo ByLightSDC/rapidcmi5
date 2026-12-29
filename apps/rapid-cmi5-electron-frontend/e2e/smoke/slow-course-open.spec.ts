@@ -1,7 +1,7 @@
 import { expect, Page, test } from './support/test';
 import { join } from 'node:path';
 import { createGitRemote } from '../git-remote';
-import { showTool, startClone } from '../screens';
+import { cloneProject, showTool } from '../screens';
 import {
   courseDirectory,
   createFirstCourse,
@@ -434,17 +434,14 @@ test('a file pulled while its course opens is what the Designer shows', async ({
       });
     });
     await page.goto('/');
-    await startClone(page);
+    await cloneProject(page, {
+      url: remoteUrl,
+      name: 'local-project',
+      branch: 'work',
+      user: 'author',
+      password: 'test',
+    });
     const dialog = page.getByRole('dialog');
-    await dialog.getByTestId('field-repoRemoteUrl').fill(remoteUrl);
-    await dialog.getByTestId('field-repoDirName').fill('local-project');
-    await dialog.getByTestId('field-repoBranch').fill('work');
-    await dialog.getByTestId('view-expand').click();
-    await dialog.getByTestId('field-repoUsername').fill('author');
-    await dialog.getByTestId('field-repoPassword').fill('test');
-    await dialog.getByTestId('field-authorName').fill('Smoke Author');
-    await dialog.getByTestId('field-authorEmail').fill('author@example.com');
-    await dialog.getByTestId('submit-button').click();
     await expect(dialog).toBeHidden({ timeout: 30_000 });
     await showTool(page, 'design');
     await expect(editor(page)).toContainText(welcome('first'));

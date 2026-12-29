@@ -1,3 +1,4 @@
+import type { CloneRefusal } from '../git/cloneFailure';
 import type { GitFacts, PushReceipt } from '../git/projectFacts';
 import {
   CourseData,
@@ -241,7 +242,7 @@ export interface fsApi {
     shallowClone: boolean,
     username: string,
     password: string,
-  ) => Promise<void>;
+  ) => Promise<CloneRefusal | undefined>;
 
   /** Reads from the project where an action on a branch goes. */
   getRemoteTarget: (

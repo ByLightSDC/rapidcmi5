@@ -1,6 +1,6 @@
 import { expect, test } from './support/test';
 import { createGitRemote } from '../git-remote';
-import { showTool, startClone } from '../screens';
+import { cloneProject, showTool } from '../screens';
 import { readProjectFile } from './support/project';
 
 const remoteUrl = 'https://git.example.org/course.git';
@@ -41,17 +41,14 @@ test('a save after a pull keeps what the remote changed in the open course', asy
       });
     });
     await page.goto('/');
-    await startClone(page);
+    await cloneProject(page, {
+      url: remoteUrl,
+      name: 'local-project',
+      branch: 'work',
+      user: 'author',
+      password: 'test',
+    });
     const dialog = page.getByRole('dialog');
-    await dialog.getByTestId('field-repoRemoteUrl').fill(remoteUrl);
-    await dialog.getByTestId('field-repoDirName').fill('local-project');
-    await dialog.getByTestId('field-repoBranch').fill('work');
-    await dialog.getByTestId('view-expand').click();
-    await dialog.getByTestId('field-repoUsername').fill('author');
-    await dialog.getByTestId('field-repoPassword').fill('test');
-    await dialog.getByTestId('field-authorName').fill('Smoke Author');
-    await dialog.getByTestId('field-authorEmail').fill('author@example.com');
-    await dialog.getByTestId('submit-button').click();
     await expect(dialog).toBeHidden({ timeout: 30_000 });
 
     await showTool(page, 'design');

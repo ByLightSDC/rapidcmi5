@@ -36,9 +36,10 @@ export interface RapidCmi5Opts {
   fetchScenario?: (uuid: string) => Promise<ScenarioApi>;
   /**
    * Gets the commit author of a project that was just created or cloned.
-   * `typedFields` names the parts that the person typed. The others are what the
-   * form proposed. The editor never passes the second value, which hosts may
-   * still name.
+   * Without `typedFields` the person asked to use this author for new projects.
+   * With it nobody asked, and it names the parts that the person typed. The
+   * others are what the form proposed. The editor never passes the second value,
+   * which hosts may still name.
    */
   handleOverrideGlobalGitConfig?: (
     config?: GitUserConfig,

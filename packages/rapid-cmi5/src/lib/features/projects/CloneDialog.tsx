@@ -105,6 +105,7 @@ export interface CloneDialogProps {
   takenNames: readonly string[];
   /** Each one is shown and sent only when the URL names its own server. */
   savedSignIns?: readonly SavedSignIn[];
+  /** Fills the author that was not typed, also when it changes later. */
   gitAccount?: { name: string; email: string };
   /**
    * Refuses an empty commit author. A host sets it while its first commit does
@@ -116,8 +117,11 @@ export interface CloneDialogProps {
     request: CloneRequest,
     onProgress: (progress: CloneProgress) => void,
   ) => Promise<CloneOutcome>;
-  /** Does only what is still missing, in the same place. */
-  onRetry: (
+  /**
+   * Does only what is still missing, in the same place. A host that never
+   * reports a part of a project needs none.
+   */
+  onRetry?: (
     created: ClonedProject,
     signIn: CloneSignIn | undefined,
     onProgress: (progress: CloneProgress) => void,
@@ -131,8 +135,8 @@ export interface CloneDialogProps {
   /** Without it the dialog offers no way to the Git account settings. */
   onOpenGitAccount?: () => void;
   /**
-   * Set when the app can keep a sign-in. Without it a typed sign-in serves only
-   * this clone.
+   * Set when the app can save a sign-in. Without it the dialog offers no saving,
+   * and the host decides how long a typed sign-in stays in memory.
    */
   offerRememberSignIn?: boolean;
   /** Called after a cancel and after the project opened. */
@@ -246,6 +250,27 @@ function OpenCloneDialog({
     rememberAuthor: false,
     shallow: false,
   });
+  // A sign-in can change or end while the form is open. Its author must not stay
+  // in the form then, but what a person typed does.
+  const [typedAuthor, setTypedAuthor] = useState({ name: false, email: false });
+  const [shownAccount, setShownAccount] = useState(gitAccount);
+  if (
+    gitAccount?.name !== shownAccount?.name ||
+    gitAccount?.email !== shownAccount?.email
+  ) {
+    setShownAccount(gitAccount);
+    setValues((current) => ({
+      ...current,
+      authorName: typedAuthor.name
+        ? current.authorName
+        : (gitAccount?.name ?? ''),
+      authorEmail: typedAuthor.email
+        ? current.authorEmail
+        : (gitAccount?.email ?? ''),
+      rememberAuthor:
+        current.rememberAuthor && typedAuthor.name && typedAuthor.email,
+    }));
+  }
   const [submitted, setSubmitted] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -316,13 +341,15 @@ function OpenCloneDialog({
     setValues((current) => ({ ...current, rememberSignIn: false }));
   }
   const signIn = shownSignIn(values, savedSignIns);
-  const isSavedSignIn = !values.typedSignIn && signIn.user !== '';
+  const isFilledIn = !values.typedSignIn && signIn.user !== '';
   const serverName = server?.replace(/^https?:\/\//, '') ?? '';
 
   const signInHint = !server
     ? 'Enter the repository URL first.'
-    : isSavedSignIn
-      ? `Saved for ${serverName}.`
+    : isFilledIn
+      ? signIn.inMemoryOnly
+        ? `Entered earlier for ${serverName}. It is not saved.`
+        : `Saved for ${serverName}.`
       : signInCleared
         ? 'Cleared because the server changed. Enter the sign-in for this server.'
         : undefined;
@@ -524,6 +551,7 @@ function OpenCloneDialog({
       return;
     }
     if (partial) {
+      if (!onRetry) return;
       const { created } = partial;
       const sent = requestSignIn(values, savedSignIns);
       run(sent, (onProgress) => onRetry(created, sent, onProgress));
@@ -866,14 +894,20 @@ function OpenCloneDialog({
                   'authorName',
                   'Author name',
                   values.authorName,
-                  (authorName) => change({ ...values, authorName }),
+                  (authorName) => {
+                    change({ ...values, authorName });
+                    setTypedAuthor((typed) => ({ ...typed, name: true }));
+                  },
                   { required: requireCommitAuthor },
                 )}
                 {textField(
                   'authorEmail',
                   'Author email',
                   values.authorEmail,
-                  (authorEmail) => change({ ...values, authorEmail }),
+                  (authorEmail) => {
+                    change({ ...values, authorEmail });
+                    setTypedAuthor((typed) => ({ ...typed, email: true }));
+                  },
                   { required: requireCommitAuthor },
                 )}
                 <FormControlLabel

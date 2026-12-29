@@ -27,11 +27,11 @@ const local = {
   repoRemoteUrl: '',
 };
 const clone = {
-  ...local,
-  repoRemoteUrl: 'https://example.com/made.git',
-  repoUsername: '',
-  repoPassword: '',
-  shallowClone: true,
+  name: 'made',
+  url: 'https://example.com/made.git',
+  branch: 'work',
+  shallow: true,
+  author: { name: author.authorName, email: author.authorEmail },
 };
 
 let git: React.ContextType<typeof GitContext>;
@@ -169,11 +169,22 @@ it('closes a project that could not be read once it was open', async () => {
   expect(held).toBeNull();
 });
 
-const making: [string, string, () => unknown][] = [
-  ['made', 'gitInitRepo', () => git.handleCreateLocalRepo(local)],
-  ['cloned', 'cloneRepo', () => git.handleCloneRepo(clone)],
+const cloneMade = () => git.cloneProject(clone, () => undefined);
+const making: [string, string, () => unknown, RegExp][] = [
+  [
+    'made',
+    'gitInitRepo',
+    () => git.handleCreateLocalRepo(local),
+    /The disk is gone.*"made"/,
+  ],
+  [
+    'cloned',
+    'cloneRepo',
+    cloneMade,
+    /was cloned into "made", but it could not be opened/,
+  ],
 ];
-describe.each(making)('a project that is %s', (_how, method, make) => {
+describe.each(making)('a project that is %s', (_how, method, make, unread) => {
   it('opens once it is there', async () => {
     await run(make);
 
@@ -216,7 +227,7 @@ describe.each(making)('a project that is %s', (_how, method, make) => {
     answers.getAllGitBranches = () => {
       throw new Error('The disk is gone');
     };
-    await expect(run(make)).rejects.toThrow(/The disk is gone.*"made"/);
+    await expect(run(make)).rejects.toThrow(unread);
     expect(folders.has('made')).toBe(true);
     expect(held).toBeNull();
     expect(viewMode()).toBe(ViewModeEnum.RepoSelector);
@@ -227,7 +238,7 @@ it('says that the project was cloned when only the settings write failed', async
   answers.setGitConfig = () => {
     throw new Error('Disk full');
   };
-  await expect(run(() => git.handleCloneRepo(clone))).rejects.toThrow(
+  await expect(run(cloneMade)).rejects.toThrow(
     'The project was cloned into "made", but its settings were not saved.',
   );
   expect(await answers.stat('/localFileSystem/made')).toEqual({

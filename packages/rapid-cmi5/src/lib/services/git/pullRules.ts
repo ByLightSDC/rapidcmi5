@@ -6,6 +6,7 @@ import type { PulledCommits } from './pullNote';
 export * from './gitIndex';
 export { readGitFacts, pushBranch, pushRefusal } from './projectFacts';
 export { makeGitProject } from '../storage/reserveRoot';
+export { cloneLogEntry, cloneRefusal, namingUnreachable } from './cloneFailure';
 
 // What a pull does, and how the merge that it can leave open is finished. The
 // browser and the main process of the desktop app both run this file, so it

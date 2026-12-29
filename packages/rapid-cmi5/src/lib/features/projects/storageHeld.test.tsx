@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { NotificationsProvider } from '@toolpad/core';
 import { createFsFromVolume, Volume } from 'memfs';
@@ -266,6 +267,39 @@ it('does not send a refused form again, and asks to choose the project again', a
   expect(creating).not.toHaveBeenCalled();
   expect(window.showDirectoryPicker).not.toHaveBeenCalled();
   expect(screen.queryByRole('dialog')).toBeNull();
+  window.showDirectoryPicker = picker;
+});
+
+it('says in the Clone dialog that another tab has a folder open, and keeps the form', async () => {
+  const picker = window.showDirectoryPicker;
+  window.showDirectoryPicker = jest.fn();
+  const close = await otherTab('picked-folders');
+  renderPage();
+  await click('Clone');
+  const field = (name: RegExp) => screen.findByRole('textbox', { name });
+  const url = 'https://git.example.com/team/new-course.git';
+  fireEvent.change(await field(/Repository URL/), { target: { value: url } });
+  await click('Advanced');
+  for (const [name, value] of [
+    [/Author name/, 'Author'],
+    [/Author email/, 'author@example.com'],
+  ] as const)
+    fireEvent.change(await field(name), { target: { value } });
+  const dialog = within(screen.getByRole('dialog'));
+  fireEvent.click(dialog.getByRole('button', { name: 'Clone' }));
+  expect(await dialog.findByRole('alert')).toHaveTextContent(
+    'Another tab has a project folder open',
+  );
+  expect(await field(/Repository URL/)).toHaveValue(url);
+  expect(window.showDirectoryPicker).not.toHaveBeenCalled();
+
+  fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(await panel()).toHaveTextContent(
+    'Another tab has a project folder open',
+  );
+  expect(screen.queryByRole('alert')).toBeNull();
+  await close();
   window.showDirectoryPicker = picker;
 });
 

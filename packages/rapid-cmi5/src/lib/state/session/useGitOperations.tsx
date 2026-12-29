@@ -8,9 +8,8 @@ import {
   RemoteChangeError,
 } from '../../services/git/gitErrors';
 import type { runPull } from '../../services/course/exclusiveSave';
-import type { ModifiedFile } from '../../services/git/types';
+import type { ModifiedFile, ProjectToClone } from '../../services/git/types';
 import {
-  CreateCloneType,
   CreateCommitType,
   PullType,
   PushType,
@@ -30,7 +29,7 @@ import {
 } from '../store/repoManagerReducer';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
 import { AppDispatch, RootState } from '../store/store';
-import { cloneFailMessage, pullFailMessage } from './constants';
+import { pullFailMessage } from './constants';
 import {
   handleRepoDeletion,
   setRepoViewScrollTop,
@@ -38,8 +37,6 @@ import {
 import { getRepoAccess } from './GitContext';
 import { useGitOperator } from './useGitOperator';
 import { GitFS } from '../../services/storage/fileSystem';
-import { StalledWriteError } from '../../services/storage/folderStore';
-import { UnfinishedProjectError } from '../../services/storage/reserveRoot';
 import { slugifyPath } from '../../services/course/useCourseOperationsUtils';
 
 export const useGitOperations = (
@@ -60,34 +57,24 @@ export const useGitOperations = (
     dispatch(setSelectedFile(null));
   };
 
-  const cloneRemoteRepo = async (req: CreateCloneType, folderKey?: string) => {
-    // Redact: req carries the git password/token
-    debugLog('clone repo', { ...req, repoPassword: '[redacted]' });
-    try {
-      const r = await gitOperator.cloneRepo(
-        req.repoDirName,
-        fsType.localFileSystem,
-        req.repoRemoteUrl,
-        req.repoBranch,
-        req.repoUsername,
-        req.repoPassword,
-        req.shallowClone,
-        folderKey,
-      );
-
-      debugLog('adding repo', r.repoName);
-      dispatch(setRepoViewScrollTop(0));
-      dispatch(addRepo(r.repoName));
-    } catch (error) {
-      debugLog('Failed to add repo ', req.repoDirName);
-      if (
-        error instanceof StalledWriteError ||
-        error instanceof UnfinishedProjectError
-      )
-        throw error;
-      const errorMessage = gitErrorMessage(error, cloneFailMessage);
-      throw Error(errorMessage);
-    }
+  const cloneRemoteRepo = async (
+    { name, url, branch, signIn, shallow }: ProjectToClone,
+    folderKey?: string,
+  ) => {
+    // The address and the sign-in stay out of the log.
+    debugLog('clone repo', slugifyPath(name));
+    const r = await gitOperator.cloneRepo(
+      name,
+      fsType.localFileSystem,
+      url,
+      branch ?? '',
+      signIn?.user ?? '',
+      signIn?.password ?? '',
+      shallow,
+      folderKey,
+    );
+    dispatch(setRepoViewScrollTop(0));
+    dispatch(addRepo(r.repoName));
   };
 
   const [currentGitConfig, setCurrentGitConfig] = useState<GitConfigType>({

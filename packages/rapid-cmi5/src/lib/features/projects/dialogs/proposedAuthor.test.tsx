@@ -3,21 +3,16 @@ import { ThemeProvider } from '@mui/material/styles';
 import { NotificationsProvider } from '@toolpad/core';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { defaultCloneRepoData, lightTheme } from '@rapid-cmi5/ui';
-import {
-  cloneRepoModalId,
-  createLocalRepoModalId,
-} from '../../../state/dialogs/constants';
-import { CloneRepoForm } from './CloneRepoForm';
+import { createLocalRepoModalId } from '../../../state/dialogs/constants';
 import { CreateLocalRepoForm } from './CreateLocalRepoForm';
 
 const mockSubmit = jest.fn<Promise<void>, [object, string[]]>();
 
-// The real context module loads the whole editor, and the forms only need their action.
+// The real context module loads the whole editor, and the form only needs its action.
 jest.mock('../../../state/session/GitContext', () => ({
   GitContext: jest.requireActual('react').createContext({
     handleCreateLocalRepo: (req: object, typed: string[]) =>
       mockSubmit(req, typed),
-    handleCloneRepo: (req: object, typed: string[]) => mockSubmit(req, typed),
   }),
 }));
 
@@ -27,34 +22,16 @@ const nobody = { authorName: '', authorEmail: '' };
 
 type Author = typeof ann;
 
-const forms = {
-  create: ({ author }: { author: Author }) => (
-    <CreateLocalRepoForm
-      defaultData={{ ...defaultCloneRepoData, repoRemoteUrl: '', ...author }}
-      modalObj={{ type: createLocalRepoModalId, id: null, name: null }}
-      handleCloseModal={jest.fn()}
-      handleModalAction={jest.fn()}
-    />
-  ),
-  clone: ({ author }: { author: Author }) => (
-    <CloneRepoForm
-      defaultData={{
-        ...defaultCloneRepoData,
-        repoRemoteUrl: 'https://example.com/group/demo.git',
-        repoUsername: 'account',
-        repoPassword: 'made-up',
-        shallowClone: false,
-        ...author,
-      }}
-      modalObj={{ type: cloneRepoModalId, id: null, name: null }}
-      handleCloseModal={jest.fn()}
-      handleModalAction={jest.fn()}
-    />
-  ),
-};
+const Form = ({ author }: { author: Author }) => (
+  <CreateLocalRepoForm
+    defaultData={{ ...defaultCloneRepoData, repoRemoteUrl: '', ...author }}
+    modalObj={{ type: createLocalRepoModalId, id: null, name: null }}
+    handleCloseModal={jest.fn()}
+    handleModalAction={jest.fn()}
+  />
+);
 
-describe.each(['create', 'clone'] as const)('the %s form', (kind) => {
-  const Form = forms[kind];
+describe('the create form', () => {
   const withAuthor = (author: Author) => (
     <ThemeProvider theme={lightTheme}>
       <NotificationsProvider>

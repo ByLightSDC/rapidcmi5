@@ -24,14 +24,11 @@ const otherSlide = `${destination}/intro/slide-1.md`;
 const otherText = 'Text the author wrote in another tab';
 
 const request = {
-  repoDirName: 'course',
-  repoRemoteUrl: 'https://example.com/course.git',
-  repoBranch: 'work',
-  repoUsername: '',
-  repoPassword: '',
-  authorName: 'Author',
-  authorEmail: 'author@example.com',
-  shallowClone: false,
+  name: 'course',
+  url: 'https://example.com/course.git',
+  branch: 'work',
+  author: { name: 'Author', email: 'author@example.com' },
+  shallow: false,
 };
 
 const originalFetch = Object.getOwnPropertyDescriptor(globalThis, 'fetch');
@@ -102,7 +99,7 @@ const writeOtherProject = async () => {
   expect(await readIfPresent(otherSlide)).toBe(otherText);
 };
 
-/** Renders the clone the clone form uses and returns a way to start it. */
+/** Renders the clone the Clone dialog uses and returns a way to start it. */
 const renderClone = () => {
   const instance = new GitFS(false);
   instance.fs = { ...fs, promises: holdFirstFolder(fs.promises) };
@@ -183,8 +180,8 @@ describe('cloning a project when the network fails', () => {
 
     beforeEach(async () => {
       const outcome = await runClone(writeOtherProject);
-      // A fixed clone may refuse the taken name instead of reaching the network.
-      expect(outcome).toBeInstanceOf(Error);
+      // The clone refuses the folder instead of reaching the network.
+      expect(outcome).toHaveProperty('code', 'EEXIST');
       slide = await readIfPresent(otherSlide);
     });
 

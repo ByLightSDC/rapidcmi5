@@ -18,7 +18,6 @@ import { RC5Context } from '../../../../state/course/RC5Context';
 import { useCourseData } from '../../../../state/course/useCourseData';
 import {
   createCourseModalId,
-  cloneRepoModalId,
   createNewLessonModalId,
   createLocalRepoModalId,
   commitChangesModalId,
@@ -39,7 +38,6 @@ import CreateCourseForm from '../courses/CreateCourseForm';
 import CreateLessonForm from '../courses/CreateLessonForm';
 import DownloadCmi5ZipForm from '../courses/DownloadCmi5ZipForm';
 import TestInPlayerDialog from '../courses/cmi5PlayerTests/TestInPlayerDialog';
-import CloneRepoForm from '../../../../features/projects/dialogs/CloneRepoForm';
 import CommitForm from './CommitForm';
 import CreateLocalRepoForm from '../../../../features/projects/dialogs/CreateLocalRepoForm';
 import GitConfigForm from './GitConfigForm';
@@ -109,10 +107,6 @@ export function SelectGitDialogs() {
     }
 
     switch (modalId) {
-      case cloneRepoModalId:
-        //after clone we end up here
-        // promptSelectRepo();
-        break;
       case createCourseModalId:
         break;
       case createNewLessonModalId:
@@ -142,20 +136,6 @@ export function SelectGitDialogs() {
 
   return (
     <div data-testid="git-modals">
-      {/* prompt clone */}
-      {modalObj.type === cloneRepoModalId && (
-        <CloneRepoForm
-          defaultData={{
-            ...defaultCloneRepoData,
-            authorEmail: currentAuth?.userEmail?.toLowerCase() || '',
-            authorName: currentAuth?.userName || '',
-            shallowClone: false,
-          }}
-          modalObj={modalObj}
-          handleCloseModal={handleCloseModal}
-          handleModalAction={handleModalResponse}
-        />
-      )}
       {modalObj.type === createLocalRepoModalId && (
         <CreateLocalRepoForm
           defaultData={{

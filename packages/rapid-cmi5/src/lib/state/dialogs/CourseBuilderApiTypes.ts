@@ -9,17 +9,6 @@ export type CreateLessonType = {
   existingAuFolders?: string[];
 };
 
-export type CreateCloneType = {
-  repoDirName: string;
-  repoRemoteUrl: string;
-  repoBranch: string;
-  repoUsername: string;
-  repoPassword: string;
-  authorName: string;
-  authorEmail: string;
-  shallowClone: boolean;
-};
-
 export type CreateLocalRepoType = {
   repoDirName: string;
   repoRemoteUrl: string;

@@ -346,6 +346,9 @@ describe('the commit author', () => {
       act(async () =>
         host().handleOverrideGlobalGitConfig?.(filled, undefined, typed),
       );
+    /** Creates a project whose author the person asked to keep. */
+    const createAndKeep = () =>
+      act(async () => host().handleOverrideGlobalGitConfig?.(other));
 
     it('is saved when none was', async () => {
       launch();
@@ -422,6 +425,23 @@ describe('the commit author', () => {
       await settle();
       await create();
       expect(api.setGitUserConfig).not.toHaveBeenCalled();
+    });
+
+    it('replaces the saved one when the person asked to keep it', async () => {
+      localStorage.setItem(authorKey, JSON.stringify(author));
+      launch();
+      await settle();
+      await createAndKeep();
+      expect(JSON.parse(localStorage.getItem(authorKey) ?? '')).toEqual(other);
+    });
+
+    it('is saved on request, also when the saved one could not be read', async () => {
+      const { api } = createDesktop();
+      api.getGitUserConfig.mockRejectedValue(new Error('Locked'));
+      launch();
+      await settle();
+      await createAndKeep();
+      expect(api.setGitUserConfig).toHaveBeenCalledWith(other);
     });
 
     it('is reported when it cannot be stored', async () => {
