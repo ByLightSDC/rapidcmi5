@@ -69,6 +69,8 @@ export type tMonacoEditorProps = {
   height?: string | number;
   error?: boolean;
   ariaLabel?: string;
+  /** Is called when the text editor is on screen, and never for plain text. */
+  onMount?: () => void;
 };
 
 export function MonacoEditor({
@@ -81,6 +83,7 @@ export function MonacoEditor({
   height = 200,
   error = false,
   ariaLabel,
+  onMount,
 }: tMonacoEditorProps) {
   const theme = useTheme();
   const monacoTheme = theme.palette.mode === 'light' ? 'light' : 'vs-dark';
@@ -121,6 +124,7 @@ export function MonacoEditor({
           if (onBlur) {
             editor.onDidBlurEditorWidget(onBlur);
           }
+          onMount?.();
         }}
       />
     </Box>
