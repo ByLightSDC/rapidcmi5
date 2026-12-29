@@ -16,6 +16,16 @@
         "main": "apps/cc-cmi5-player/src/main.tsx",
         "tsConfig": "apps/cc-cmi5-player/tsconfig.app.json",
         "assets": [
+          {
+            "input": "node_modules/monaco-editor/min/vs",
+            "glob": "{base/**,editor/**,language/**,loader.js,basic-languages/{cpp,csharp,css,go,html,java,javascript,kotlin,markdown,php,python,ruby,rust,shell,sql,swift,typescript,xml}/**}",
+            "output": "assets/vs"
+          },
+          {
+            "input": "node_modules/monaco-editor",
+            "glob": "{LICENSE,ThirdPartyNotices.txt}",
+            "output": "assets/vs"
+          },
           "apps/cc-cmi5-player/src/favicon.ico",
           "apps/cc-cmi5-player/src/assets",
           "apps/cc-cmi5-player/src/cfg.json",

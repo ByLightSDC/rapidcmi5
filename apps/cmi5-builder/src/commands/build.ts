@@ -3,8 +3,8 @@ import path from 'path';
 import fs from 'fs/promises';
 import YAML from 'yaml';
 import { CourseMeta } from '../build/courseOverrides';
-import { buildCmi5 } from '../build/buildCmi5';
-import { zipCmi5, generateTfJson } from '../build/outputs';
+import { buildCmi5, zipOutputPath } from '../build/buildCmi5';
+import { generateTfJson } from '../build/outputs';
 import { AuMappingService } from '../services/auMappingService';
 
 export function registerBuild(program: Command): void {
@@ -53,18 +53,8 @@ export function registerBuild(program: Command): void {
         outputPath,
         overrideData,
         options.convert,
+        options.zip ? zipOutputPath(options.zip) : undefined,
       );
-
-      if (options.zip) {
-        const zipPath = path.resolve(
-          typeof options.zip === 'string'
-            ? options.zip
-            : path.join(process.cwd(), 'cmi5-output', 'cmi5.zip'),
-        );
-
-        zipCmi5(outputPath, zipPath);
-      }
-
       if (!courseData) return;
 
       if (options.generateTf) {

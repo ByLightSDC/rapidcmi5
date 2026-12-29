@@ -1,3 +1,4 @@
+import AdmZip from 'adm-zip';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'fs/promises';
 import path from 'path';
@@ -60,6 +61,31 @@ describe('buildCmi5 and the course folder recorded in RC5.yaml', () => {
     await fs.writeFile(path.join(playerPath, 'favicon.ico'), 'icon');
     return playerPath;
   }
+
+  it.each(['plain', 'runner', 'missing'])(
+    'packages the editor for a %s slide when needed',
+    async (kind) => {
+      const course = await copyCourse('media');
+      const player = await createPlayer('player');
+      const slide = path.join(course, 'media/slide-1.md');
+      if (kind === 'runner')
+        await fs.writeFile(slide, ':::codeRunner\n{}\n:::');
+      if (kind === 'missing') await fs.rm(slide);
+      const loader = 'assets/vs/loader.js';
+      await fs.mkdir(path.join(player, 'assets/vs'), { recursive: true });
+      await fs.writeFile(path.join(player, loader), 'editor');
+      const zip = path.join(temporaryDirectory, 'course.zip');
+      const program = new Command();
+      registerBuild(program);
+      await program.parseAsync(['build', course, player, '--zip', zip], {
+        from: 'user',
+      });
+      expect(new AdmZip(zip).getEntry(loader) !== null).toBe(kind !== 'plain');
+      expect(await fs.readFile(path.join(player, loader), 'utf8')).toBe(
+        'editor',
+      );
+    },
+  );
 
   async function changeCourseFile(
     coursePath: string,

@@ -147,6 +147,8 @@ beforeAll(async () => {
   // An unpacked app reads the player beside its own script.
   const playerFolder = path.join(root, 'assets', 'cc-cmi5-player-dist');
   fs.mkdirSync(playerFolder, { recursive: true });
+  fs.mkdirSync(path.join(playerFolder, 'assets/vs'), { recursive: true });
+  fs.writeFileSync(path.join(playerFolder, loader), 'editor');
   for (const [name, content] of Object.entries(player))
     fs.writeFileSync(path.join(playerFolder, name), content);
 }, 60_000);
@@ -157,6 +159,44 @@ afterEach(() => {
 });
 
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+
+const runner = ':::codeRunner\n```json\n{}\n```\n:::';
+const loader = 'assets/vs/loader.js';
+
+describe('the text editor in an exported course', () => {
+  function prepareSlide(slide: string | undefined) {
+    const folder = copyCourse(
+      'media',
+      slide === undefined ? missFrom(11) : undefined,
+    );
+    if (slide !== undefined)
+      fs.writeFileSync(path.join(folder, 'media/slide-12.md'), slide);
+  }
+  for (const [name, slide, include] of [
+    ['a plain slide', '# Welcome', false],
+    ['an example', '````md\n' + runner + '\n````', false],
+    ['a code runner', runner, true],
+    ['a tab', `:::::tabs\n::::tabContent\n${runner}\n::::\n:::::`, true],
+    ['a grid', `:::::gridContainer\n::::grid\n${runner}\n::::\n:::::`, true],
+    [
+      'an accordion',
+      `:::::accordion\n::::accordionContent\n${runner}\n::::\n:::::`,
+      true,
+    ],
+    ['an unreadable slide', '<div>', true],
+    ['a missing slide', undefined, true],
+  ] as const) {
+    const expected = include
+      ? Buffer.from('editor').toString('hex')
+      : undefined;
+    test(`packages the expected files for ${name}`, async () => {
+      prepareSlide(slide);
+      const files = await exportFiles('media');
+      expect(files[loader]).toBe(expected);
+      expect(text(files['index.html'])).toBe(player['index.html']);
+    });
+  }
+});
 
 describe('the desktop export and the course folder recorded in RC5.yaml', () => {
   const relativePaths = (course: CourseData) => {

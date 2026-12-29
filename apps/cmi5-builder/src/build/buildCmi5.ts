@@ -8,6 +8,7 @@ import {
   generateCourseDist,
   generateCourseJson,
   moveToFolder,
+  needsTextEditor,
   RC5_FILENAME,
 } from '@rapid-cmi5/cmi5-build-common';
 import { getFolderStructureBackend } from '../fileSystem/fileSystem';
@@ -19,6 +20,7 @@ import {
 } from './courseOverrides';
 import { convertFromMkdocs } from './convertFromMkdocs';
 import { courseFiles } from './courseFiles';
+import { zipCmi5 } from './outputs';
 import { getRecordedCourse } from './recordedFolder';
 
 interface CourseFile {
@@ -65,6 +67,11 @@ async function replaceCourseFile(
   await fs.chmod(folder, folderMode);
 }
 
+export function zipOutputPath(option: unknown) {
+  const file = typeof option === 'string' ? option : 'cmi5-output/cmi5.zip';
+  return path.resolve(file);
+}
+
 /**
  * The files of a lesson do not depend on its id. The build checks and changes the
  * kept ids later, so the list of files must not do it a first time.
@@ -84,6 +91,7 @@ export async function buildCmi5(
   outputPath: string,
   overrideData?: CourseMeta,
   convert = false,
+  zipPath?: string,
 ) {
   console.log('📁  Course path:', inputPath);
   console.log('▶️  Dist path (Built CMI5 Player):', outputPath);
@@ -112,6 +120,7 @@ export async function buildCmi5(
       : undefined,
   );
   let courseData;
+  let missingSlide = false;
   let included: Set<string> | undefined;
   let distFolderName = '';
   let distFolderPath;
@@ -148,6 +157,10 @@ export async function buildCmi5(
       );
       courseData = generateCourseJson(
         moveToFolder(folderStructure, distFolderName),
+        (message) => {
+          missingSlide = true;
+          console.warn(message);
+        },
       );
 
       if (courseData && overrideData) {
@@ -239,6 +252,8 @@ export async function buildCmi5(
 
     console.log('✅ cmi5.xml generated at:', cmi5Path);
 
+    if (zipPath)
+      zipCmi5(outputPath, zipPath, missingSlide || needsTextEditor(courseData));
     return courseData;
   } finally {
     if (stagingPath) {

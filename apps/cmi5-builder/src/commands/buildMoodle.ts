@@ -3,8 +3,7 @@ import path from 'path';
 import fs from 'fs/promises';
 import YAML from 'yaml';
 import { CourseMeta } from '../build/courseOverrides';
-import { buildCmi5 } from '../build/buildCmi5';
-import { zipCmi5 } from '../build/outputs';
+import { buildCmi5, zipOutputPath } from '../build/buildCmi5';
 import { MoodleUploadServiceV2 } from '../services/moodle/moodleUploadServiceV2';
 
 export function registerBuildMoodle(program: Command): void {
@@ -44,22 +43,15 @@ export function registerBuildMoodle(program: Command): void {
           process.exit(1);
         }
       }
+      const zipPath = zipOutputPath(options.zip);
       const courseData = await buildCmi5(
         inputPath,
         outputPath,
         overrideData,
         options.convert,
+        zipPath,
       );
-
       if (courseData === null) return;
-
-      const zipPath = path.resolve(
-        typeof options.zip === 'string'
-          ? options.zip
-          : path.join(process.cwd(), 'cmi5-output', 'cmi5.zip'),
-      );
-
-      zipCmi5(outputPath, zipPath);
 
       const moodleWsToken = process.env['MOODLE_WS_TOKEN'];
 

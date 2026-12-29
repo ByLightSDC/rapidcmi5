@@ -43,8 +43,17 @@ export function cleanMkdocs(
 
   md = convertMkdocsAdmonitions(md);
 
+  parseSlideMarkdown(md, slidename, strictMode);
+  return md;
+}
+
+export function parseSlideMarkdown(
+  md: string,
+  slidename?: string,
+  strictMode = false,
+) {
   try {
-    fromMarkdown(md, {
+    return fromMarkdown(md, {
       extensions: [
         mdxJsx(),
         mdxMd(),
@@ -63,12 +72,13 @@ export function cleanMkdocs(
       ],
     });
   } catch (error) {
+    if (slidename === undefined) return undefined;
     const errorTemplate = `Could not parse the markdown provided ${error} ${slidename}`;
     if (strictMode) {
       throw Error(errorTemplate);
     } else {
       console.log(errorTemplate);
     }
+    return undefined;
   }
-  return md;
 }

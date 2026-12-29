@@ -27,9 +27,17 @@ function fileBehindLinks(file: string) {
  * Packs the output folder. A zip file that is already there keeps its bytes
  * until the new one is complete, and a failure leaves no part of the new one.
  */
-export function zipCmi5(cmi5CoursePath: string, zipPath: string) {
+export function zipCmi5(
+  cmi5CoursePath: string,
+  zipPath: string,
+  includeEditor = true,
+) {
   const zip = new AdmZip();
-  zip.addLocalFolder(cmi5CoursePath);
+  zip.addLocalFolder(
+    cmi5CoursePath,
+    '',
+    (name) => includeEditor || !/^assets[\\/]vs(?:[\\/]|$)/.test(name),
+  );
   files.mkdirSync(path.dirname(zipPath), { recursive: true });
   // A link at this path stays and leads to the new package.
   const target = fileBehindLinks(zipPath);
