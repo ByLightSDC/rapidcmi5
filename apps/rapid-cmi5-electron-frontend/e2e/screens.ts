@@ -107,6 +107,67 @@ export async function startClone(page: Page) {
     .click();
 }
 
+export const cloneDialog = (page: Page) => page.getByTestId('clone-dialog');
+
+// The fields are filled in this order. The name comes first, because the dialog
+// takes one from the URL when it has none.
+const cloneLabels = {
+  name: 'Project name',
+  url: 'Repository URL',
+  branch: 'Branch',
+  user: 'User name',
+  password: 'Personal access token',
+  author: 'Author name',
+  email: 'Author email',
+};
+export type CloneField = keyof typeof cloneLabels;
+
+/** A field of the Clone dialog. A required one has a star in its label. */
+export const cloneField = (page: Page, field: CloneField) =>
+  cloneDialog(page)
+    .getByLabel(new RegExp(`^${cloneLabels[field]}`))
+    .and(page.locator('input'));
+
+/** Shows every field of Clone except its URL and name, which always show. */
+export async function showCloneAdvanced(page: Page) {
+  const button = cloneDialog(page).getByRole('button', { name: 'Advanced' });
+  if ((await button.getAttribute('aria-expanded')) !== 'true')
+    await button.click();
+}
+
+/** Fills in the given fields of the open Clone dialog. */
+export async function fillClone(
+  page: Page,
+  values: Partial<Record<CloneField, string>>,
+) {
+  await showCloneAdvanced(page);
+  for (const field of Object.keys(cloneLabels) as CloneField[]) {
+    const value = values[field];
+    if (value !== undefined) await cloneField(page, field).fill(value);
+  }
+}
+
+/** Presses the main button of Clone, which says Try again after a failure. */
+export async function pressClone(page: Page) {
+  await cloneDialog(page)
+    .getByRole('button', { name: /^(Clone|Try again)$/ })
+    .click();
+}
+
+/** Opens Clone, fills it in with a made-up author and clones the repository. */
+export async function cloneProject(
+  page: Page,
+  project: { url: string } & Partial<Record<CloneField, string>>,
+) {
+  await startClone(page);
+  await fillClone(page, {
+    author: 'Smoke Author',
+    email: 'author@example.com',
+    ...project,
+  });
+  await pressClone(page);
+}
+
 /** The button for a project from a folder that the author picks. */
 export const folderButton = (page: Page) =>
   recentProjects(page).getByRole('button', {

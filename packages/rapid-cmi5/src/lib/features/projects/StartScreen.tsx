@@ -3,12 +3,15 @@ import { Box, Container, Stack } from '@mui/material';
 import { useToaster } from '@rapid-cmi5/ui';
 import { useSelector } from 'react-redux';
 import { errorMessage } from '../../services/git/gitErrors';
+import { accountsForRemotes } from '../../services/git/savedAccounts';
 import { StorageHeldError } from '../../services/storage/writerLock';
 import { useRC5Prompts } from '../../state/dialogs/useRC5Prompts';
 import { GitContext } from '../../state/session/GitContext';
+import { useRapidCmi5Opts } from '../../state/session/RapidCmi5OptsContext';
 import { useKeepText } from '../../state/session/useKeepText';
 import { isDisplayDirty } from '../../state/store/courseBuilderReducer';
 import type { RootState } from '../../state/store/store';
+import { CloneDialog } from './CloneDialog';
 import CloneLoadingOverlay from './LoadingOverlay';
 import {
   RecentProjects,
@@ -17,6 +20,7 @@ import {
 } from './RecentProjects';
 import StorageHeldPanel from './StorageHeldPanel';
 import StorageLostNotice from './StorageLostNotice';
+import { todayClone } from './todayClone';
 import { Opening, TodayCalls, todayProjectHost } from './todayProjectHost';
 
 const pageTitle = 'Recent projects · RapidCMI5';
@@ -41,7 +45,7 @@ function targetOf(opening: Opening): RecentTarget {
 
 /**
  * The screen without an open project. It puts the notices about other tabs
- * above the recent projects, and today's forms and loading picture around them.
+ * above the recent projects, and the dialogs and loading picture around them.
  */
 export function StartScreen() {
   const git = useContext(GitContext);
@@ -54,7 +58,8 @@ export function StartScreen() {
     takeOverStore,
   } = git;
   const displayToaster = useToaster();
-  const { promptCloneRepo, promptCreateLocalRepo } = useRC5Prompts();
+  const { promptCreateLocalRepo } = useRC5Prompts();
+  const { userAuth, handleOverrideGlobalGitConfig } = useRapidCmi5Opts();
   const { downloadText } = useKeepText();
   const hasUnsavedCourse = useSelector(isDisplayDirty);
   const loadingState = useSelector(
@@ -62,6 +67,7 @@ export function StartScreen() {
   );
   const [isTutorialOpening, setIsTutorialOpening] = useState(false);
   const [isAsking, setIsAsking] = useState(false);
+  const [isCloning, setIsCloning] = useState(false);
   const [heldProblem, setHeldProblem] = useState<string>();
   // What another tab kept this one from opening.
   const refusedOpening = useRef<Opening | null>(null);
@@ -160,6 +166,26 @@ export function StartScreen() {
     prompt();
   };
 
+  const canPickFolder = typeof window.showDirectoryPicker === 'function';
+
+  const cloneProject = todayClone(
+    () => {
+      heldBefore.current = latest.current.heldStore;
+      return latest.current;
+    },
+    {
+      onHeld: () => {
+        setHeldProblem(
+          heldBefore.current === 'picked-folders'
+            ? stillHeldMessage
+            : undefined,
+        );
+      },
+      onNotOpened: () => recentProjects.current?.reload(),
+      rememberAuthor: (author) => handleOverrideGlobalGitConfig?.(author),
+    },
+  );
+
   return (
     <Box
       sx={{
@@ -208,15 +234,14 @@ export function StartScreen() {
               ? { kind: 'desktop' }
               : {
                   kind: 'browser',
-                  canPickFolder:
-                    typeof window.showDirectoryPicker === 'function',
+                  canPickFolder,
                   // Only an attempt can tell. Its row then says what went wrong.
                   storageAvailable: true,
                   sitesExpire: false,
                 }
           }
           onNewProject={handleFormPrompt(promptCreateLocalRepo)}
-          onClone={handleFormPrompt(promptCloneRepo)}
+          onClone={handleFormPrompt(() => setIsCloning(true))}
           // The project shows by itself, because opening it changes the view.
           onOpened={() => undefined}
           desktopAppUrl={desktopAppUrl}
@@ -226,6 +251,27 @@ export function StartScreen() {
           whileOpening="refuse"
         />
       </Box>
+      <CloneDialog
+        open={isCloning}
+        host={isElectron ? { kind: 'desktop' } : { kind: 'web', canPickFolder }}
+        // The folder is chosen after the form, so its names are checked then.
+        takenNames={[]}
+        savedSignIns={accountsForRemotes(userAuth?.gitAccounts).map(
+          (account) => ({
+            origin: account.origin,
+            user: account.username,
+            password: account.password,
+            inMemoryOnly: !userAuth?.gitAccounts?.includes(account),
+          }),
+        )}
+        gitAccount={{
+          name: userAuth?.userName ?? '',
+          email: userAuth?.userEmail?.toLowerCase() ?? '',
+        }}
+        requireCommitAuthor
+        onClone={cloneProject}
+        onClose={() => setIsCloning(false)}
+      />
       <CloneLoadingOverlay
         loadingVariant={loadingState}
         forceShow={isTutorialOpening}

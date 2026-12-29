@@ -25,6 +25,7 @@ import {
   GitRefusedError,
   makeGitProject,
   type MergeOutcome,
+  namingUnreachable,
   type Incoming,
   type PullOutcome,
   type PullPlan,
@@ -1089,18 +1090,25 @@ export class ElectronFsHandler {
       projectDisk,
       fullPath,
       path.join(fullPath, '.git'),
-      this.getWorkingFs(fullPath, async () => branch, true),
+      this.getWorkingFs(
+        fullPath,
+        async () => branch || 'refs/remotes/origin/HEAD',
+        true,
+      ),
       (files) =>
         withFirstReason(() =>
           git.clone({
             fs: files,
-            http,
+            http: namingUnreachable(http),
             dir: fullPath,
             url,
-            ref: branch,
+            // Without a name, Git takes the default branch of the repository.
+            ref: branch || undefined,
             depth: shallowClone ? 1 : undefined,
             singleBranch: true,
-            onAuth: () => ({ username, password }),
+            // With an empty sign-in, Git would ask the server the same thing twice.
+            onAuth:
+              username || password ? () => ({ username, password }) : undefined,
           }),
         ),
     );

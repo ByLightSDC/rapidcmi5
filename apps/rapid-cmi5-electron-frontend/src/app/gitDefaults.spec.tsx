@@ -180,8 +180,11 @@ async function startRenewal() {
 type AuthorField = keyof typeof stored;
 const both: AuthorField[] = ['authorName', 'authorEmail'];
 
-/** Creates a project with the author of its form, of which some was typed. */
-const createProject = (author: typeof stored, typedFields: AuthorField[]) =>
+/**
+ * Creates a project with the author of its form, of which some was typed.
+ * Without the typed fields the person asked to keep this author.
+ */
+const createProject = (author: typeof stored, typedFields?: AuthorField[]) =>
   act(async () =>
     mockPassed.handleOverrideGlobalGitConfig?.(author, undefined, typedFields),
   );
@@ -323,6 +326,14 @@ it('keeps the first typed author when a later project has another one', async ()
   await createProject(ann, both);
   await signOut();
   expectDefaults(typed);
+});
+
+it('keeps the author that a person asked to keep, also over an earlier one', async () => {
+  await createProject(typed, both);
+  await createProject(ann);
+  await signOut();
+  expectDefaults(ann);
+  expect(stored).toEqual(ann);
 });
 
 it('does not keep the name of a person who signed in before the last one', async () => {

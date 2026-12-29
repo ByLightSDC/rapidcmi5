@@ -12,10 +12,7 @@ import courseBuilder from '../../state/store/courseBuilderReducer';
 import repoManager from '../../state/store/repoManagerReducer';
 import { StartScreen } from './StartScreen';
 
-const mockPrompts = {
-  promptCloneRepo: jest.fn(),
-  promptCreateLocalRepo: jest.fn(),
-};
+const mockPrompts = { promptCreateLocalRepo: jest.fn() };
 jest.mock('../../state/dialogs/useRC5Prompts', () => ({
   useRC5Prompts: () => mockPrompts,
 }));
@@ -126,13 +123,24 @@ it('names the page', async () => {
   expect(document.title).toBe('Recent projects · RapidCMI5');
 });
 
-it.each([
-  ['New project', 'promptCreateLocalRepo'],
-  ['Clone', 'promptCloneRepo'],
-] as const)('starts "%s" with its form', async (name, prompt) => {
+it.each([['New project', 'promptCreateLocalRepo']] as const)(
+  'starts "%s" with its form',
+  async (name, prompt) => {
+    renderProjects();
+    await userEvent.click(await screen.findByRole('button', { name }));
+    expect(mockPrompts[prompt]).toHaveBeenCalledTimes(1);
+  },
+);
+
+it('starts "Clone" with its dialog, which can be closed again', async () => {
   renderProjects();
-  await userEvent.click(await screen.findByRole('button', { name }));
-  expect(mockPrompts[prompt]).toHaveBeenCalledTimes(1);
+  await userEvent.click(await screen.findByRole('button', { name: 'Clone' }));
+  expect(
+    await screen.findByRole('dialog', { name: 'Clone a project' }),
+  ).toBeTruthy();
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(window.showDirectoryPicker).not.toHaveBeenCalled();
 });
 
 it.each([

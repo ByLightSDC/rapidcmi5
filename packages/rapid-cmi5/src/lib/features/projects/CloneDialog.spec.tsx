@@ -803,6 +803,82 @@ describe('Clone dialog, commit author', () => {
     });
   });
 
+  describe('while the sign-in changes', () => {
+    const ann = { name: 'Ann', email: 'ann@example.com' };
+    const renewed = { name: 'Ann Married', email: 'married@example.com' };
+    const nobody = { name: '', email: '' };
+    const rememberAuthor = () =>
+      screen.getByRole('checkbox', { name: 'Remember as my Git account' });
+    const show = async () => {
+      const dialog = setup({ gitAccount: ann, requireCommitAuthor: true });
+      await enterUrl(dialog.user);
+      await dialog.user.click(advanced());
+      const type = async (name: RegExp, text: string) => {
+        await dialog.user.clear(field(name));
+        await fill(dialog.user, field(name), text);
+      };
+      const sent = async () => {
+        await dialog.user.click(button('Clone'));
+        return requestOf(dialog.props, 0).author;
+      };
+      return { ...dialog, type, sent };
+    };
+
+    it('clones with the author of the renewed sign-in', async () => {
+      const { update, sent } = await show();
+      update({ gitAccount: renewed });
+      expect(await sent()).toEqual({ ...renewed, remember: false });
+      expect(urlField()).toHaveValue(repo);
+    });
+
+    it('asks for an author after the sign-in ended', async () => {
+      const { update, user, props } = await show();
+      update({ gitAccount: nobody });
+      await user.click(button('Clone'));
+      expect(field(/Author name/)).toHaveAccessibleDescription(
+        'Enter your name.',
+      );
+      expect(field(/Author email/)).toHaveValue('');
+      expect(props.onClone).not.toHaveBeenCalled();
+    });
+
+    it('keeps what was typed and follows the sign-in for the rest', async () => {
+      const { update, type, sent } = await show();
+      await type(/Author name/, 'Pen Name');
+      update({ gitAccount: renewed });
+      expect(await sent()).toEqual({
+        name: 'Pen Name',
+        email: renewed.email,
+        remember: false,
+      });
+    });
+
+    it('keeps a typed value that a sign-in proposes too', async () => {
+      const { update, type } = await show();
+      await type(/Author email/, renewed.email);
+      update({ gitAccount: renewed });
+      update({ gitAccount: nobody });
+      expect(field(/Author email/)).toHaveValue(renewed.email);
+      expect(field(/Author name/)).toHaveValue('');
+    });
+
+    it('remembers only an author that the person saw when agreeing', async () => {
+      const { update, type, user, sent } = await show();
+      await user.click(rememberAuthor());
+      update({ gitAccount: renewed });
+      expect(rememberAuthor()).not.toBeChecked();
+      await type(/Author name/, 'Pen Name');
+      await type(/Author email/, 'pen@example.com');
+      await user.click(rememberAuthor());
+      update({ gitAccount: ann });
+      expect(await sent()).toEqual({
+        name: 'Pen Name',
+        email: 'pen@example.com',
+        remember: true,
+      });
+    });
+  });
+
   it('opens the settings and keeps the fields', async () => {
     const { props, user } = setup();
     await enterUrl(user);
@@ -922,7 +998,10 @@ describe('Clone dialog, while it clones', () => {
 
   it('takes a sign-in for the rest of the files', async () => {
     const onRetry = jest
-      .fn<Promise<CloneOutcome>, Parameters<CloneDialogProps['onRetry']>>()
+      .fn<
+        Promise<CloneOutcome>,
+        Parameters<NonNullable<CloneDialogProps['onRetry']>>
+      >()
       .mockResolvedValueOnce({ kind: 'sign-in' })
       .mockResolvedValueOnce({ kind: 'done' });
     const { user } = setup({
@@ -980,7 +1059,10 @@ describe('Clone dialog, a step that failed after the clone', () => {
       created,
     });
     const onRetry = jest
-      .fn<Promise<CloneOutcome>, Parameters<CloneDialogProps['onRetry']>>()
+      .fn<
+        Promise<CloneOutcome>,
+        Parameters<NonNullable<CloneDialogProps['onRetry']>>
+      >()
       // The second failure does not say again what exists.
       .mockResolvedValueOnce({
         kind: 'failed',

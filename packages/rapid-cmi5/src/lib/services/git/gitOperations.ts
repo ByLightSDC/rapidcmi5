@@ -20,6 +20,7 @@ import {
   mapGitStatus,
   stagedStatuses,
 } from './StatusMatrix';
+import { namingUnreachable, refusedClone } from './cloneFailure';
 import { SaveNotConfirmedError } from '../storage/browserStore';
 import { GitFS, statIfExists } from '../storage/fileSystem';
 import {
@@ -199,7 +200,7 @@ export class GitOperations {
 
     checkProjectName([], cleanedName);
     if (this.gitFs.isElectron) {
-      await window.fsApi.cloneRepo(
+      const refusal = await window.fsApi.cloneRepo(
         dir,
         repoRemoteUrl,
         branch,
@@ -207,16 +208,19 @@ export class GitOperations {
         username,
         password,
       );
+      if (refusal) throw refusedClone(refusal);
       return r;
     }
 
     const source = {
-      http: this.http,
+      http: namingUnreachable(this.http),
       url: repoRemoteUrl,
-      ref: branch,
+      // Without a name, Git takes the default branch of the repository.
+      ref: branch || undefined,
       depth: shallowClone ? 1 : undefined,
       singleBranch: true,
-      onAuth: () => ({ username, password }),
+      // With an empty sign-in, Git would ask the server the same thing twice.
+      onAuth: username || password ? () => ({ username, password }) : undefined,
     };
     if (this.savesTogether(r)) {
       checkProjectName(await this.listRepos(fileSystemType), cleanedName);

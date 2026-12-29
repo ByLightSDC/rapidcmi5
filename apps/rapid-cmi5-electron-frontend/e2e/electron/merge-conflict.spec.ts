@@ -6,7 +6,6 @@ import {
   type Page,
 } from '@playwright/test';
 import fs from 'node:fs';
-import { createServer, type Server } from 'node:http';
 import path from 'node:path';
 import git from 'isomorphic-git';
 import {
@@ -20,7 +19,7 @@ import {
   uncheckAutoCommit,
   waitForModalToClose,
 } from '../e2e-utils.';
-import { createGitRemote, type GitRemote } from '../git-remote';
+import { createGitRemote, serveGitRemote, type GitRemote } from '../git-remote';
 import { openRecent, showTool } from '../screens';
 
 // The whole way of a conflict on desktop, from the pull to Merge Changes. The
@@ -33,7 +32,7 @@ const project = `/localFileSystem/${projectName}`;
 const notes = 'notes.md';
 
 let app: ElectronApplication | undefined;
-let server: Server;
+let server: Awaited<ReturnType<typeof serveGitRemote>>;
 let remote: GitRemote;
 
 /** Has the page call the main process, as the editor does. */
@@ -56,28 +55,8 @@ async function commitInApp(window: Page, dir: string, text: string) {
   return git.resolveRef({ fs, dir, ref: 'HEAD' });
 }
 
-/** Serves the remote repository for reading, as a Git server does. */
-const createGitServer = () =>
-  createServer((request, response) => {
-    const chunks: Buffer[] = [];
-    request.on('data', (chunk: Buffer) => chunks.push(chunk));
-    request.on('end', () => {
-      const answer = remote.answer(request.url ?? '/', Buffer.concat(chunks));
-      if (!answer) {
-        response.writeHead(403).end();
-        return;
-      }
-      response.setHeader('content-type', answer.contentType);
-      response.end(answer.body);
-    });
-  });
-
 /** Starts the app with a new project whose remote holds the same commit. */
 async function openLinkedProject() {
-  const address = server.address();
-  if (typeof address !== 'object' || !address)
-    throw new Error('The Git server has no port.');
-
   app = await electron.launch({
     args: electronTestArgs(),
     env: electronTestEnv(),
@@ -103,7 +82,7 @@ async function openLinkedProject() {
     'setGitConfig',
     project,
     'remote.origin.url',
-    `http://127.0.0.1:${address.port}/course.git`,
+    server.url,
   );
 
   const userData = await app.evaluate((main) => main.app.getPath('userData'));
@@ -129,17 +108,13 @@ async function openPullDialog(window: Page) {
 
 test.beforeEach(async () => {
   remote = createGitRemote();
-  server = createGitServer();
-  await new Promise<void>((resolve) =>
-    server.listen(0, '127.0.0.1', () => resolve()),
-  );
+  server = await serveGitRemote(remote);
 });
 
 test.afterEach(async () => {
   await app?.close();
   app = undefined;
-  server.closeAllConnections();
-  await new Promise((resolve) => server.close(resolve));
+  await server.close();
   remote.remove();
 });
 

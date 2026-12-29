@@ -1,6 +1,6 @@
 import { expect, type Page, test } from './support/test';
 import { createGitRemote } from '../git-remote';
-import { openRecent, openTutorial, showTool, startClone } from '../screens';
+import { cloneProject, openRecent, openTutorial, showTool } from '../screens';
 import { readProjectFile } from './support/project';
 
 const remoteUrl = 'https://git.example.org/course.git';
@@ -68,16 +68,14 @@ async function changeFirstSlide(page: Page) {
     });
   });
   await page.goto('/');
-  await startClone(page);
+  await cloneProject(page, {
+    url: remoteUrl,
+    name: project,
+    branch: 'work',
+    user: 'author',
+    password: 'test',
+  });
   const dialog = page.getByRole('dialog');
-  await dialog.getByTestId('field-repoRemoteUrl').fill(remoteUrl);
-  await dialog.getByTestId('field-repoDirName').fill(project);
-  await dialog.getByTestId('field-repoBranch').fill('work');
-  await dialog.getByTestId('view-expand').click();
-  await signIn(page);
-  await dialog.getByTestId('field-authorName').fill('Smoke Author');
-  await dialog.getByTestId('field-authorEmail').fill('author@example.com');
-  await dialog.getByTestId('submit-button').click();
   await expect(dialog).toBeHidden({ timeout: 30_000 });
 
   await showTool(page, 'design');

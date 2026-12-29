@@ -68,23 +68,26 @@ export function RapidCmi5Wrapper() {
   const signInEmail = parsedUserToken?.email?.toLowerCase();
 
   /**
-   * Keeps the first author that a new or cloned project gets, and no later one.
-   * This default outlives the sign-in, so it takes only the fields that the
-   * author typed and not what a sign-in filled in.
+   * Keeps the author that a person asked to use for new projects, also over an
+   * earlier one. When nobody asked, `typedFields` is given, and only the first
+   * author is kept. This default outlives the sign-in, so it then takes only the
+   * fields that the author typed and not what a sign-in filled in.
    */
   const handleOverrideGlobalGitConfig = async (
     config?: GitUserConfig,
     _creds?: Credentials,
-    typedFields: (keyof GitUserConfig)[] = [],
+    typedFields?: (keyof GitUserConfig)[],
   ) => {
     // The shown name can come from the sign-in, so the saved one decides.
     const hasSavedAuthor = !!(gitUser.authorName || gitUser.authorEmail);
-    if (!config || hasSavedAuthor || reads.gitUser.state !== 'loaded') return;
-    const typed = (field: keyof GitUserConfig) =>
-      typedFields.includes(field) ? config[field] : '';
+    if (!config) return;
+    if (typedFields && (hasSavedAuthor || reads.gitUser.state !== 'loaded'))
+      return;
+    const kept = (field: keyof GitUserConfig) =>
+      !typedFields || typedFields.includes(field) ? config[field] : '';
     const author = {
-      authorName: typed('authorName'),
-      authorEmail: typed('authorEmail'),
+      authorName: kept('authorName'),
+      authorEmail: kept('authorEmail'),
     };
     if (!author.authorName && !author.authorEmail) return;
     try {

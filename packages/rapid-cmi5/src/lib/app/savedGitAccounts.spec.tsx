@@ -34,7 +34,6 @@ import { getGitDirectory } from '../services/git/gitMetadata';
 import { forgetTypedAccounts } from '../services/git/typedAccounts';
 import { RC5ContextProvider } from '../state/course/RC5Context';
 import {
-  cloneRepoModalId,
   createLocalRepoModalId,
   gitPullModalId,
   gitPushModalId,
@@ -1005,10 +1004,7 @@ describe('a dialog for the open project', () => {
   });
 });
 
-describe.each([
-  ['Clone', cloneRepoModalId],
-  ['Create', createLocalRepoModalId],
-])('%s', (name, type) => {
+describe.each([['Create', createLocalRepoModalId]])('%s', (name, type) => {
   const enter = async (label: RegExp, value: string) =>
     fireEvent.change(await field(label), { target: { value } });
   const enterUrl = (value: string) => enter(/^Remote Repository URL/, value);
