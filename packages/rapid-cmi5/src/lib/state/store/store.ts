@@ -10,11 +10,12 @@ import {
   commonAppReducer,
   commonAppTransReducer,
   ctfReducer,
+  defaultExport,
   paginationReducer,
 } from '@rapid-cmi5/ui';
 
 //Persist
-import storage from 'redux-persist/lib/storage';
+import webStorage from 'redux-persist/lib/storage';
 import {
   persistReducer,
   persistStore,
@@ -26,6 +27,8 @@ import {
   REGISTER,
 } from 'redux-persist';
 import { CURRENT_STORE_VERSION } from './storeMigrations';
+
+const storage = defaultExport(webStorage);
 
 const persistConfig = {
   key: 'rapidCmi5Redux',

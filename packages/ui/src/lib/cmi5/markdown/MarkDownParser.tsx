@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import React from 'react';
 import { ExtraProps } from 'react-markdown';
-import ReactPlayer from 'react-player';
+import reactPlayer from 'react-player';
 import Button from '@mui/material/Button';
 
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
@@ -23,6 +23,9 @@ import MDTextEffects from './components/MDTextEffects';
 import MDAnimation from './components/MDAnimation';
 import MDAudio from './components/MDAudio';
 import { AuContextProps } from '@rapid-cmi5/cmi5-build-common';
+import { defaultExport } from '../../environments/defaultExport';
+
+const ReactPlayer = defaultExport(reactPlayer);
 
 /**
  * Take an html-like tag and extract its attributes into a record of key-value

@@ -20,6 +20,7 @@ import {
   ButtonMinorUi,
   config,
   modal,
+  readEnv,
   setModal,
   useRangeApi,
 } from '@rapid-cmi5/ui';
@@ -43,9 +44,9 @@ import { ScenarioSelectionModal } from '../../../../../features/scenarios/compon
 
 const DEFAULT_PLAYER_URL = `http://localhost:4201${config.PLAYER_PUBLIC_PATH}index.html`;
 
-const ENV_LMS_API_BASE = process.env['NX_PUBLIC_CPT_PLAYER_URL'];
-const ENV_LMS_COURSE_ID = process.env['NX_PUBLIC_CPT_COURSE_ID'];
-const ENV_LMS_TOKEN = process.env['NX_PUBLIC_CPT_TOKEN'];
+const ENV_LMS_API_BASE = readEnv(() => process.env['NX_PUBLIC_CPT_PLAYER_URL']);
+const ENV_LMS_COURSE_ID = readEnv(() => process.env['NX_PUBLIC_CPT_COURSE_ID']);
+const ENV_LMS_TOKEN = readEnv(() => process.env['NX_PUBLIC_CPT_TOKEN']);
 
 const DEFAULT_LMS_API_BASE =
   ENV_LMS_API_BASE || 'https://cpt-player.develop-cp.rangeos.engineering';

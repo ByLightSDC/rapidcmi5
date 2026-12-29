@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import uniqid from 'uniqid';
+import { v4 as uuidv4 } from 'uuid';
 import { SlideTrigger } from '../constants/SlideTriggers';
 import anime from 'animejs/lib/anime';
 import { SlideEvent } from '../constants/SlideEvents';
@@ -39,7 +39,7 @@ export default function MDAnimation(props: any) {
   // console.log('--------> ', props);
 
   // use a unique identifier for each animation
-  const [uniqueId] = useState(uniqid());
+  const [uniqueId] = useState(() => uuidv4());
   const id = 'animation-' + uniqueId;
   const targets = '#' + id;
 
