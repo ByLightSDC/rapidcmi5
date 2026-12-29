@@ -5,13 +5,15 @@ import { cloneProject, showTool } from '../screens';
 import {
   courseDirectory,
   createFirstCourse,
+  pauseCreation,
   readProjectFile,
+  renameCourse,
   submitCourse,
 } from './support/project';
 import { moveToEnd } from './support/slides';
 
-// Each case chooses a course whose files a slow disk has not given yet, and
-// does something else before they arrive.
+// Each case opens a course whose files a slow disk has not given yet, and does
+// something else before they arrive.
 
 const slideOf = (course: string) => `${course}/introduction/slide-1.md`;
 const welcome = (course: string) => `Welcome to ${course}`;
@@ -281,6 +283,38 @@ test('no course is created while another one opens', async ({ page }) => {
   await expectOpened(page, 'second');
   await courseDirectory(page).click();
   await expect(page.getByRole('option')).toHaveText(['first', 'second']);
+});
+
+test('a slide takes no text while its course is renamed, and keeps the text around it', async ({
+  page,
+}) => {
+  await createCourses(page);
+  await typeInSlide(page, ' before');
+  const folder = await pauseCreation(page, 'voyage', 'folder');
+  await renameCourse(page, 'Voyage');
+  await folder.wait();
+  await typeInLocked(page, slide(page));
+
+  // The copy also reads the slide, so the hold is set when the copy is done.
+  const removal = await pauseCreation(page, 'first', 'removal');
+  await folder.resume();
+  await removal.wait();
+  const text = `${welcome('first')} before`;
+  const renamed = await holdRead(page, text);
+  await removal.resume();
+  await renamed.wait();
+  await expect(courseDirectory(page)).toHaveValue('voyage');
+  await typeInLocked(page, slide(page));
+  await renamed.release();
+
+  await expect(editor(page)).toContainText(text);
+  await expect(editor(page)).not.toContainText(typed.trim());
+  await typeInSlide(page, typed);
+  await saveCourse(page);
+  await expect(editor(page)).toContainText(text + typed);
+  expect(await readProjectFile(page, slideOf('voyage'))).toContain(
+    text + typed,
+  );
 });
 
 /** Serves the installed text editor of Project Files, which has its own host. */
