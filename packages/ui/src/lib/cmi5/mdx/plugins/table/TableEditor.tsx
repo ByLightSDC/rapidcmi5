@@ -13,6 +13,8 @@ import {
   UnreadContentMessage,
   watchContentLoad,
 } from '../shared/unreadContent';
+import { isFollowing } from '../shared/followUndo';
+import { editorsAround, PASS_ON_TAG, passToSlide } from '../shared/passToSlide';
 import {
   holdsMdast,
   isSection,
@@ -38,7 +40,6 @@ import {
   COMMAND_PRIORITY_EDITOR,
   COMMAND_PRIORITY_LOW,
   EditorState,
-  EditorUpdateOptions,
   FOCUS_COMMAND,
   HISTORIC_TAG,
   HISTORY_MERGE_TAG,
@@ -207,9 +208,6 @@ const AlignToTailwindClassMap = {
   right: styles['rightAlignedCell'],
 };
 
-/** Marks an update that only passes on what the fields of a block show. */
-const PASS_ON_TAG = 'table-pass-on';
-
 /**
  * Gives Undo the table in a block as it is before a change. The history that a
  * block shares with the slide can hold the slide alone by then. Changes that
@@ -265,37 +263,6 @@ function undosOfTable(steps: HistoryState['undoStack'], table: TableNode) {
   return before && before !== contentIn(step.editor.getEditorState())
     ? index + 1
     : 0;
-}
-
-/** Lists an editor and the editors around it, up to the slide. */
-function editorsAround(editor: LexicalEditor): LexicalEditor[] {
-  const outer = editor._parentEditor;
-  return outer ? [editor, ...editorsAround(outer)] : [editor];
-}
-
-/**
- * Passes what a field shows to the slide. Unless other tags are given, the author
- * did not change anything here, so it adds no step for Undo in any of the editors.
- */
-function passToSlide(
-  field: LexicalEditor,
-  tag: EditorUpdateOptions['tag'] = [HISTORIC_TAG, PASS_ON_TAG],
-) {
-  const editors = editorsAround(field);
-  const options: EditorUpdateOptions = { tag };
-  // Each editor writes itself into the one around it, the innermost first. That
-  // one tells the next at once, so an update of every editor further out holds
-  // what arrives there. Without it Lexical refuses the change in a section that
-  // is inside another section.
-  editors.slice(0, -1).forEach((inner, index) => {
-    const pass = editors.slice(index + 1).reduce(
-      (change, outer) => () => outer.update(change, options),
-      () => {
-        inner.dispatchCommand(NESTED_EDITOR_UPDATED_COMMAND, undefined);
-      },
-    );
-    pass();
-  });
 }
 
 export interface TableEditorProps {
@@ -432,7 +399,8 @@ export const TableEditor: React.FC<TableEditorProps> = ({
           if (
             dirtyElements.size > 0 &&
             tags.has(HISTORIC_TAG) &&
-            !tags.has(PASS_ON_TAG)
+            !tags.has(PASS_ON_TAG) &&
+            !isFollowing(field)
           ) {
             passToSlide(field);
           }

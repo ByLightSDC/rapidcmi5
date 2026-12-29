@@ -192,7 +192,7 @@ const inLayoutBox = (content: string) => `::::layout\n${content}\n::::`;
 // These are the Undo steps after the form has saved by itself. A save right
 // after the removal must not add to them.
 for (const [name, place, steps] of [
-  ['a tab', inTab, 3],
+  ['a tab', inTab, 2],
   ['a layout box', inLayoutBox, 3],
 ] as const) {
   for (const isWaiting of [true, false]) {
@@ -212,6 +212,9 @@ for (const [name, place, steps] of [
         undone += 1;
       }
       expect(undone).toBe(steps);
+      await expect(page.locator('[name="files[1].name"]')).toHaveValue(
+        'Answers',
+      );
       await markdown(page).click();
       await expect(source(page)).toContainText('Answers');
     });

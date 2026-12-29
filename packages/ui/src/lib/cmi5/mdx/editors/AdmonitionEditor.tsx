@@ -431,14 +431,19 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
               <RC5NestedLexicalEditor<ContainerDirective>
                 ownsBlock
                 singleLine
-                getContent={titleField.getContent}
+                getContent={(node) =>
+                  titleField.getContent(getTitle(node.attributes))
+                }
                 name="title"
                 getUpdatedMdastNode={(node, paragraphChildren, refuse) => {
                   const titleStr = titleField.serialize(
                     paragraphChildren,
                     refuse,
                   );
-                  if (titleStr === undefined || titleStr === title) {
+                  if (
+                    titleStr === undefined ||
+                    titleStr === getTitle(node.attributes)
+                  ) {
                     return node;
                   }
 

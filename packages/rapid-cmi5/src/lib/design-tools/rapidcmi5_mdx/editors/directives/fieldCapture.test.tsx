@@ -1313,71 +1313,81 @@ describe('a field of each block on the slide', () => {
       'callout title',
       ':::tip{title="Lake"}\nWater\n:::',
       'Admonition Title',
-      4,
+      [4, 4],
     ],
-    ['callout', ':::tip{title="Note"}\nLake\n:::', 'Admonition Content', 4],
+    [
+      'callout',
+      ':::tip{title="Note"}\nLake\n:::',
+      'Admonition Content',
+      [4, 4],
+    ],
     [
       'accordion',
       '::::accordion\n:::accordionContent{title="Visit"}\nLake\n:::\n::::',
       'Visit content',
-      3,
+      [2, 1],
     ],
     [
       'grid',
       '::::gridContainer\n:::grid\nLake\n:::\n::::',
       'Grid cell 1 content',
-      3,
+      [2, 1],
     ],
     [
       'quotes',
       '::::quotes{preset="1"}\n:::quoteContent{author="Alex"}\nLake\n:::\n::::',
       'Quote 1, content',
-      3,
+      [2, 1],
     ],
     [
       'statements',
       '::::statements{preset="1"}\n:::statement\nLake\n:::\n::::',
       'Statement 1 content',
-      3,
+      [2, 1],
     ],
     [
       'steps',
       '::::steps\n:::stepContent{title="Visit"}\nLake\n:::\n::::',
       'Visit step content',
-      3,
+      [2, 1],
     ],
-    ['tabs', tabs('Lake'), 'Visit tab content', 3],
-    ['footnote', 'Look[^1]\n\n\n\n\n\n[^1]: Lake', 'Footnote 1 definition', 3],
+    ['tabs', tabs('Lake'), 'Visit tab content', [2, 1]],
+    [
+      'footnote',
+      'Look[^1]\n\n\n\n\n\n[^1]: Lake',
+      'Footnote 1 definition',
+      [3, 3],
+    ],
     [
       'effect',
       'Look :fx[Lake]{type="underline"} here',
       'Text effect content',
-      3,
+      [3, 3],
     ],
     [
       'animated text',
       'Look :anim[Lake]{#wave} here',
       'Animated text content',
-      3,
+      [3, 3],
     ],
-    ['layout box', ':::layout\nLake\n:::', 'Lake', 3],
+    ['layout box', ':::layout\nLake\n:::', 'Lake', [3, 3]],
     [
       'image text',
       ':::imageText{imageId="pic" x="0" y="0"}\nLake\n:::',
       'Image text overlay',
-      3,
+      [3, 3],
     ],
     [
       'image label title',
       ':::imageLabel{title="Lake" imageId="pic" x="0" y="0"}\nWater\n:::',
       'Image label title',
-      4,
+      [4, 4],
     ],
     [
       'image label',
       ':::imageLabel{title="Step" imageId="pic" x="0" y="0"}\nLake\n:::',
       'Step label content',
-      4,
+      [4, 4],
     ],
   ])(
     'saves the edit of a %s and takes it back',
@@ -1393,7 +1403,7 @@ describe('a field of each block on the slide', () => {
 
       const undo = await pressUntil(editor.UNDO_COMMAND, file);
       const redo = await pressUntil(editor.REDO_COMMAND, edited);
-      expect([undo, redo]).toEqual([presses, presses]);
+      expect([undo, redo]).toEqual(presses);
     },
   );
 

@@ -365,7 +365,9 @@ export const ImageLabelEditor: React.FC<
                   <RC5NestedLexicalEditor<ImageLabelDirectiveNode>
                     ownsBlock
                     singleLine
-                    getContent={titleField.getContent}
+                    getContent={(node) =>
+                      titleField.getContent(node.attributes.title ?? '')
+                    }
                     name="title"
                     getUpdatedMdastNode={(node, paragraphChildren, refuse) => {
                       const titleStr = titleField.serialize(
@@ -374,7 +376,7 @@ export const ImageLabelEditor: React.FC<
                       );
                       if (
                         titleStr === undefined ||
-                        titleStr === (title ?? '')
+                        titleStr === (node.attributes.title ?? '')
                       ) {
                         return node;
                       }

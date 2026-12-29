@@ -18,6 +18,7 @@ import { Alert, Box, Stack, Typography } from '@mui/material';
 import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 import { QuotesContext } from './QuotesContext';
 import { useInlineMarkdown } from '../shared/inlineToMarkdown';
+import { PASS_ON_TAG } from '../shared/passToSlide';
 import { imgCache } from '../image/constants';
 import { useCoursePresentation } from '../../contexts/PresentationContext';
 import { fontPresets } from './constants';
@@ -61,7 +62,7 @@ export const QuoteContentEditor: React.FC<
           attributes: { ...mdastNode.attributes, avatar },
         });
       },
-      { tag: [HISTORIC_TAG, SKIP_DOM_SELECTION_TAG] },
+      { tag: [HISTORIC_TAG, PASS_ON_TAG, SKIP_DOM_SELECTION_TAG] },
     );
   }, [avatar, isPhotoKnown, mdastNode, parentEditor, quoteKey]);
 
@@ -145,7 +146,9 @@ export const QuoteContentEditor: React.FC<
   const authorEl = (
     <RC5NestedLexicalEditor<QuoteContentDirectiveNode>
       singleLine
-      getContent={authorField.getContent}
+      getContent={(node) =>
+        authorField.getContent(node.attributes.author ?? '')
+      }
       getUpdatedMdastNode={(node, paragraphChildren, refuse) => {
         const author = authorField.serialize(paragraphChildren, refuse);
         if (author === undefined || author === (node.attributes.author ?? '')) {

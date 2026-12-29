@@ -256,8 +256,6 @@ test.describe('undo, redo and saving around a tabs block', () => {
     await deleteEditedTabsAndUndo(page);
     await page.keyboard.press('ControlOrMeta+Shift+z');
     const source = await readSource(page);
-    // Redo cannot take back the Undo of a deleted block, so the author cannot delete it again that way.
-    test.fail(true, 'Redo leaves the restored block in place.');
     expect(source).toBe(withoutTabs);
   });
 });
