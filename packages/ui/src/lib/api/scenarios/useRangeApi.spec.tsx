@@ -12,6 +12,7 @@ const lab = 'scenario-1';
 const windowFetch = window.fetch;
 
 let sent: Sent[];
+let names: string[];
 let isKnownLink: boolean;
 let api: ReturnType<typeof useRangeApi>;
 
@@ -21,6 +22,19 @@ function Calls() {
 }
 
 const answer = (method: string, path: string) => {
+  if (path.includes('/scenarios?')) {
+    const offset = Number(new URL(path, rangeUrl).searchParams.get('offset'));
+    return {
+      status: 200,
+      body: {
+        totalCount: names.length,
+        data: names.slice(offset, offset + 1).map((name) => ({
+          name,
+          uuid: `scenario-${offset}`,
+        })),
+      },
+    };
+  }
   if (path.includes('/auMapping') && method === 'GET' && !isKnownLink) {
     return { status: 404, body: {} };
   }
@@ -75,6 +89,35 @@ const linkRequests = () =>
 describe('the lab link of a lesson', () => {
   const blockId = 'https://example.com/course/net';
   const id = `${blockId}/intro`;
+
+  const named = {
+    ...lesson({ auName: 'Intro' }),
+    rangeosScenarioUUID: undefined,
+    rangeosScenarioName: 'Lake',
+  };
+
+  it('uses the exact name on a later page', async () => {
+    isKnownLink = false;
+    names = ['Lake shore', 'Lake'];
+    await act(() => api.processAu(named, blockId));
+    expect(linkRequests()[1].body).toMatchObject({ scenarios: [lab] });
+  });
+
+  it.each([
+    {
+      results: ['Lake shore', 'lake', ' Lake '],
+      message:
+        /No scenario found.*Lake.*Intro.*match exactly, including capitals and spaces.*choose the lab again in the lesson/i,
+    },
+    {
+      results: ['Lake', 'Lake'],
+      message: /More than one lab.*Lake.*Intro.*choose.*again/i,
+    },
+  ])('leaves the lesson alone for $results', async ({ results, message }) => {
+    names = results;
+    await expect(api.processAu(named, blockId)).rejects.toThrow(message);
+    expect(linkRequests()).toEqual([]);
+  });
 
   it.each([
     ['a lesson that was never renamed', { auName: 'Intro' }],

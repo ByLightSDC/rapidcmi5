@@ -2,6 +2,9 @@ import {
   CourseAU,
   CourseData,
   createAuMappingName,
+  findLab,
+  LabLookupError,
+  labNameHelp,
   generateBlockId,
   getLessonId,
 } from '@rapid-cmi5/cmi5-build-common';
@@ -112,16 +115,22 @@ export class AuMappingService {
 
         let scenarioUUID: string | undefined;
         try {
-          scenarioUUID = await this.getSceanrioUUID(scenario);
+          scenarioUUID = await this.getSceanrioUUID(scenario, au.auName);
         } catch (error) {
           failures.push(
-            httpFailure(`${failure}: its lab could not be looked up`, error)
-              .message,
+            error instanceof LabLookupError
+              ? `${failure}: ${error.message}`
+              : httpFailure(`${failure}: its lab could not be looked up`, error)
+                  .message,
           );
           continue;
         }
         if (!scenarioUUID) {
-          failures.push(`${failure}: its lab was not found`);
+          failures.push(
+            scenario.scenarioName
+              ? `${failure}: no lab named "${scenario.scenarioName}" was found. ${labNameHelp}`
+              : `${failure}: its lab was not found`,
+          );
           continue;
         }
 
@@ -155,7 +164,7 @@ export class AuMappingService {
    * @returns The UUID, or undefined when the service has no such lab.
    * @throws The error of a lookup that gave no answer, when no lab was found.
    */
-  async getSceanrioUUID(scenario: Scenario) {
+  async getSceanrioUUID(scenario: Scenario, lesson: string) {
     if (!scenario.scenarioUUID && !scenario.scenarioName) {
       console.warn('No UUID or name provided for scenario lookup');
       return;
@@ -185,23 +194,28 @@ export class AuMappingService {
 
     if (scenario.scenarioName) {
       try {
-        const res = await DevopsApiClient.scenariosList(
-          undefined,
+        const uuid = await findLab(
           scenario.scenarioName,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          this.options,
+          lesson,
+          async (offset, limit) => {
+            const res = await DevopsApiClient.scenariosList(
+              undefined,
+              scenario.scenarioName,
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              offset,
+              limit,
+              undefined,
+              undefined,
+              undefined,
+              this.options,
+            );
+            return res.data;
+          },
         );
-        const scenarioRes = res.data?.data?.[0];
-
-        if (scenarioRes?.uuid) return scenarioRes.uuid;
+        if (uuid) return uuid;
       } catch (error) {
         if (!isNotFound(error)) lookupError = error;
       }
