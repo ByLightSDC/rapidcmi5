@@ -140,6 +140,8 @@ export function TerminalView({
     fitRef.current = fit;
 
     let disposed = false;
+    // A program that cannot start can report that before its start has answered.
+    let failedId: string | undefined;
 
     const unsubData = api.onData((p) => {
       if (p.sessionId !== sessionIdRef.current) return;
@@ -153,6 +155,7 @@ export function TerminalView({
     });
     const unsubError = api.onError((p) => {
       if (sessionIdRef.current && p.sessionId !== sessionIdRef.current) return;
+      failedId = p.sessionId;
       const isMissing =
         missingBinaryName && /ENOENT|not found|spawn/i.test(p.message);
       const message = isMissing
@@ -192,7 +195,7 @@ export function TerminalView({
         }
         setProblem(problem);
         sessionIdRef.current = sessionId;
-        onStatusChange('running');
+        if (sessionId !== failedId) onStatusChange('running');
       })
       .catch((err: unknown) => {
         if (disposed) return;
