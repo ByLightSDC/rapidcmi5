@@ -239,13 +239,15 @@ function toXmlAttribute(value: unknown): string {
 }
 
 /**
- * Writes the folder of a lesson for a link. A character that XML cannot hold is
- * percent encoded instead of left out, so that the link still finds the folder.
+ * Writes the folder of a lesson for a link. A character that XML cannot hold or
+ * that has a meaning of its own in a link is percent encoded, so that the link
+ * still finds the folder.
  */
 function toXmlLink(folder: string): string {
   return toXmlText(
     String(folder)
       .replace(/\p{Surrogate}/gu, '\uFFFD')
+      .replace(/[%#?]/g, encodeURIComponent)
       .replace(NOT_ALLOWED_IN_XML, encodeURIComponent),
   );
 }
