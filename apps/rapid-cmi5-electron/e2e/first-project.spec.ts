@@ -1,3 +1,4 @@
+import { firstEditor } from './first-editor';
 import { expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,7 +10,7 @@ test('the first project is made while there is no projects folder', async ({
   const { projects } = profile;
   fs.rmSync(path.dirname(projects), { recursive: true });
   const app = await profile.launch();
-  const window = await app.firstWindow();
+  const window = await firstEditor(app);
   // The setup of the coding agents makes the folder at each start and writes
   // this file last. Without the folder, the project cannot count on that setup.
   const lastOfSetup = path.join(projects, 'AGENTS.md');

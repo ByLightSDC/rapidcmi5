@@ -1,3 +1,4 @@
+import { firstEditor } from './first-editor';
 import { expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,7 +12,7 @@ test('the Terminal runs what the author types and follows the size of the window
   profile,
 }) => {
   const app = await profile.launch({ ...env, HOME: profile.folder });
-  const window = await app.firstWindow();
+  const window = await firstEditor(app);
   const terminal = window.locator('.xterm-screen');
   const typed = async (command: string) => {
     await terminal.click();
@@ -51,7 +52,7 @@ test('the app closes while a program in the Terminal ignores the request to end'
   profile,
 }) => {
   const app = await profile.launch({ ...env, HOME: profile.folder });
-  const window = await app.firstWindow();
+  const window = await firstEditor(app);
   const file = path.join(profile.folder, 'started.txt');
   // The program takes the place of the shell, which would end at once.
   await runInTerminal(window, [
@@ -70,7 +71,7 @@ test('the Terminal and the settings work after the page is loaded again', async 
   profile,
 }) => {
   const app = await profile.launch({ ...env, HOME: profile.folder });
-  const window = await app.firstWindow();
+  const window = await firstEditor(app);
   await window.reload();
 
   const file = path.join(profile.folder, 'typed.txt');
@@ -107,7 +108,7 @@ test('the app starts and says so in the panel when its terminal module does not 
     };`,
   );
   const app = await profile.launch({ ...env, HOME: profile.folder }, script);
-  const window = await app.firstWindow();
+  const window = await firstEditor(app);
   const message = 'This computer cannot run the part of the app';
 
   await window.getByRole('button', { name: 'Terminal', exact: true }).click();

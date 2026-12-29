@@ -1,3 +1,4 @@
+import { firstEditor } from '../../../rapid-cmi5-electron/e2e/first-editor';
 import {
   test as base,
   expect,
@@ -110,7 +111,7 @@ test('a course is exported twice, and again after the page is loaded again', asy
 }) => {
   // The case builds three packages.
   test.setTimeout(90_000);
-  const window = await app.firstWindow();
+  const window = await firstEditor(app);
   // A new profile has nothing cached, so the first load can take a while.
   await window.waitForLoadState();
   await createRepo(window, project, 'main', 'test', 'test@example.com');

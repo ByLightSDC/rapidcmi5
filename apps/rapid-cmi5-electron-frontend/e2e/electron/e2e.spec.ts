@@ -1,5 +1,6 @@
 // e2e/electron-app.spec.ts
 
+import { firstEditor } from '../../../rapid-cmi5-electron/e2e/first-editor';
 import {
   test,
   expect,
@@ -45,17 +46,7 @@ test.describe.configure({ mode: 'serial' });
 // Helper Functions - App Lifecycle
 // ============================================================================
 
-async function getElectronWindow(): Promise<Page> {
-  electronApp = await electron.launch({
-    args: electronTestArgs(),
-    env: electronTestEnv(),
-  });
-
-  await electronApp.evaluate(async ({ session }) => {
-    await session.defaultSession.clearStorageData();
-  });
-
-  const window = await electronApp.firstWindow();
+function observeWindow(window: Page) {
   // The trace of an Electron launch records neither the page nor its console,
   // so uncaught errors, rejections and console errors of the app are kept for
   // the result. Every form is kept, because a thrown value that is not an
@@ -80,7 +71,19 @@ async function getElectronWindow(): Promise<Page> {
       );
     }
   });
-  await window.waitForLoadState('domcontentloaded');
+}
+
+async function getElectronWindow(): Promise<Page> {
+  electronApp = await electron.launch({
+    args: electronTestArgs(),
+    env: electronTestEnv(),
+  });
+
+  await electronApp.evaluate(async ({ session }) => {
+    await session.defaultSession.clearStorageData();
+  });
+
+  const window = await firstEditor(electronApp, observeWindow);
 
   // Safe storage decides whether the app can keep Git credentials, so what it
   // chose, and the switch and variables the app itself sees, are kept with the result.

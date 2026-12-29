@@ -284,13 +284,22 @@ export default class App {
     App.BrowserWindow = browserWindow;
     App.application = app;
 
+    // Only a window should select a client certificate for the user.
+    app.on('select-client-certificate', (event, page, _url, _list, select) => {
+      if (page !== null) return;
+      event.preventDefault();
+      select();
+    });
+
     App.application.on('window-all-closed', App.onWindowAllClosed); // Quit when all windows are closed.
     // Every window shares this session, so one policy lasts for all of them.
-    App.application.once('ready', () => {
+    const openEditor = () => {
       setEditorPolicy(session.defaultSession.webRequest, app.isPackaged);
       App.answerRequests(session);
-    });
-    App.application.on('ready', App.onReady); // App is ready to load data
+      App.onReady();
+    };
+    if (app.isReady()) openEditor();
+    else app.once('ready', openEditor);
     App.application.on('activate', App.onActivate); // App is activated
     App.application.on('second-instance', App.onSecondInstance); // App is started again
   }

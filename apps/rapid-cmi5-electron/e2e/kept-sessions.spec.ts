@@ -1,3 +1,4 @@
+import { firstEditor } from './first-editor';
 import { expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,7 +37,7 @@ async function start({ folder, launch }: Profile) {
         return false;
       }
     });
-  return { app, window: await app.firstWindow(), started, running };
+  return { app, window: await firstEditor(app), started, running };
 }
 
 /** The button of AI Tools. Its name also says that the assistant works. */

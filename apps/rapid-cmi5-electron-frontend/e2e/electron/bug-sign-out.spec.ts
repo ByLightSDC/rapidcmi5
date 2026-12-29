@@ -1,3 +1,7 @@
+import {
+  firstEditor,
+  rendererURL,
+} from '../../../rapid-cmi5-electron/e2e/first-editor';
 import { chmod, readFile } from 'node:fs/promises';
 import {
   test,
@@ -156,7 +160,7 @@ async function openSignedIn(later: LaterSignIn = 'cancelled'): Promise<Page> {
     ],
     env: electronTestEnv(),
   });
-  const window = await electronApp.firstWindow();
+  const window = await firstEditor(electronApp);
   await stubSignIn(electronApp, later);
   // The app asks for the session when it loads, so it loads again with the stub.
   await window.reload();
@@ -330,13 +334,13 @@ async function reopenWindow(window: Page): Promise<Page> {
     new BrowserWindow({ show: false });
   });
   await window.close();
-  const opened = electronApp.waitForEvent('window', (page) =>
-    page.url().startsWith('http://localhost'),
-  );
+  const opened = electronApp.waitForEvent('window');
   await electronApp.evaluate(({ app }) => {
     app.emit('activate');
   });
-  return opened;
+  const editor = await opened;
+  await editor.waitForURL(rendererURL, { waitUntil: 'domcontentloaded' });
+  return editor;
 }
 
 /** Starts the app with the made up service and the profile of this case. */
@@ -351,7 +355,7 @@ async function startWithService(): Promise<Page> {
     env: { ...electronTestEnv(), XDG_CURRENT_DESKTOP: '' },
   });
   await stubService(electronApp);
-  return electronApp.firstWindow();
+  return firstEditor(electronApp);
 }
 
 /** Turns single sign-on on, which signs the made up author in once. */

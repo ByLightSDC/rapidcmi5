@@ -1,3 +1,4 @@
+import { firstEditor } from '../../../rapid-cmi5-electron/e2e/first-editor';
 import {
   test,
   expect,
@@ -64,8 +65,7 @@ async function openLinkedProject() {
   await app.evaluate(({ session }) =>
     session.defaultSession.clearStorageData(),
   );
-  const window = await app.firstWindow();
-  await window.waitForLoadState('domcontentloaded');
+  const window = await firstEditor(app);
   // The app makes the project itself. No sign-in is given, because the app
   // keeps one only where the system offers a keyring. The form takes only
   // https addresses, so the local server becomes the remote afterwards.
@@ -260,7 +260,7 @@ test('A review that the app was killed in goes on after the next start', async (
     args: electronTestArgs(),
     env: electronTestEnv(),
   });
-  const next = await app.firstWindow();
+  const next = await firstEditor(app);
   await callApp(next, 'getRecentProjects');
   fs.mkdirSync(path.dirname(dir), { recursive: true });
   fs.renameSync(aside, dir);

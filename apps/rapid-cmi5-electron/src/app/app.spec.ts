@@ -7,7 +7,10 @@ jest.mock('electron', () => {
   const { EventEmitter } =
     jest.requireActual<typeof import('events')>('events');
   return {
-    app: Object.assign(new EventEmitter(), { setName: jest.fn() }),
+    app: Object.assign(new EventEmitter(), {
+      setName: jest.fn(),
+      isReady: () => false,
+    }),
     dialog: { showMessageBox: jest.fn() },
     shell: { openExternal: jest.fn() },
     screen: { getPrimaryDisplay: () => ({ workAreaSize: {} }) },
@@ -74,6 +77,36 @@ function isAllowed(
   });
   return answer.mock.calls;
 }
+
+describe('client certificate selection', () => {
+  function requestCertificate(page: Electron.WebContents | null) {
+    const event = new Event('select-client-certificate', { cancelable: true });
+    const choices: (Electron.Certificate | undefined)[] = [];
+    app.emit(
+      event.type,
+      event,
+      page,
+      'https://example.com',
+      [],
+      (certificate?: Electron.Certificate) => choices.push(certificate),
+    );
+    return { useDefault: !event.defaultPrevented, choices };
+  }
+
+  test('a background request continues without a certificate', () => {
+    expect(requestCertificate(null)).toEqual({
+      useDefault: false,
+      choices: [undefined],
+    });
+  });
+
+  test('a window keeps its own certificate selection', () => {
+    expect(requestCertificate(App.mainWindow.webContents)).toEqual({
+      useDefault: true,
+      choices: [],
+    });
+  });
+});
 
 describe('a page that starts another program', () => {
   const mail = 'mailto:author@example.com';

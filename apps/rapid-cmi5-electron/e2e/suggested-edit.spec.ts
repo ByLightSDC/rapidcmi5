@@ -1,3 +1,4 @@
+import { firstEditor } from './first-editor';
 import { type ElectronApplication, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -57,7 +58,7 @@ async function start({ folder, projects, launch }: Profile, text?: string) {
   });
   fs.writeFileSync(path.join(folder, '.profile'), `PATH="${programs}:$PATH"\n`);
   const app = await launch({ HOME: folder, SHELL: '/bin/bash' });
-  const window = await app.firstWindow();
+  const window = await firstEditor(app);
   // A case can end with unsaved text. The app then asks before it closes, and
   // Electron answers. Playwright would otherwise answer the same question again.
   app.context().on('dialog', (dialog) => {

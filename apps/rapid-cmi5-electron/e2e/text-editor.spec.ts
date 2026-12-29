@@ -1,3 +1,4 @@
+import { firstEditor } from './first-editor';
 import { expect } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -5,7 +6,7 @@ import { makeProject, recentProject, test } from './app-profile';
 
 test('the text editor works without a connection', async ({ profile }) => {
   const app = await profile.launch();
-  const page = await app.firstWindow();
+  const page = await firstEditor(app);
   const origin = new URL(page.url()).origin;
   await page
     .context()
@@ -51,7 +52,7 @@ test('the text editor works without a connection', async ({ profile }) => {
 
 test('the text editor marks a mistake in a JSON file', async ({ profile }) => {
   const app = await profile.launch();
-  const page = await app.firstWindow();
+  const page = await firstEditor(app);
   await makeProject(page, 'workshop');
   writeFileSync(
     join(profile.projects, 'workshop', 'maps', 'faulty.json'),

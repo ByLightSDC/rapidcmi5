@@ -732,10 +732,10 @@ describe('a course that is converted from MkDocs', () => {
 
       expect(await build(true)).toHaveProperty(['part/one.md']);
 
-      const names = new AdmZip(path.join(root, 'course.zip'))
-        .getEntries()
-        .map(({ entryName }) => entryName);
+      const zip = new AdmZip(path.join(root, 'course.zip'));
+      const names = zip.getEntries().map(({ entryName }) => entryName);
       expect(names).toContain('more/extra.txt');
+      expect(zip.readAsText('more/extra.txt')).toBe('extra of the course');
       expect(names).not.toContain('compiled_course/blocks/earlier.txt');
       expect(await fs.readFile(outside('one.md'), 'utf8')).toBe('from outside');
     });
@@ -852,9 +852,8 @@ describe('a course that is converted from MkDocs', () => {
 
       expect(await build(true)).toHaveProperty(['part/one.md']);
 
-      const names = new AdmZip(path.join(root, 'course.zip'))
-        .getEntries()
-        .map(({ entryName }) => entryName);
+      const zip = new AdmZip(path.join(root, 'course.zip'));
+      const names = zip.getEntries().map(({ entryName }) => entryName);
       expect(names).toEqual(
         expect.arrayContaining([
           'course/docs/more/extra.txt',
@@ -862,6 +861,14 @@ describe('a course that is converted from MkDocs', () => {
           'theme/map.png',
         ]),
       );
+      expect(zip.readAsText('course/docs/more/extra.txt')).toBe(
+        'extra of the course',
+      );
+      expect(zip.readAsText('course/shared/extra.txt')).toBe(
+        'extra of the course',
+      );
+      expect(zip.readAsText('logo.png')).toBe('from outside');
+      expect(zip.readAsText('theme/map.png')).toBe('from outside');
     });
   });
 

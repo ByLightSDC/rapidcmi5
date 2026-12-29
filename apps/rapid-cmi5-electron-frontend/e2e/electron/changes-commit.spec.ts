@@ -1,3 +1,4 @@
+import { firstEditor } from '../../../rapid-cmi5-electron/e2e/first-editor';
 import {
   test,
   expect,
@@ -28,8 +29,7 @@ test('Changes commits what it has shown, and nothing that came later', async () 
   await app.evaluate(({ session }) =>
     session.defaultSession.clearStorageData(),
   );
-  const window = await app.firstWindow();
-  await window.waitForLoadState('domcontentloaded');
+  const window = await firstEditor(app);
   await createRepo(
     window,
     'changes-commit',
