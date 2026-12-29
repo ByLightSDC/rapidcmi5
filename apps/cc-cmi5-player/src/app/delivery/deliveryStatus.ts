@@ -19,6 +19,7 @@ interface StatusText {
    * only its first words.
    */
   toolbar: string;
+  /** The text of the exit page. In a test the frame shows it on every page instead. */
   exit: string;
   /** The exit page shows the text as a warning. */
   isWarning?: boolean;
