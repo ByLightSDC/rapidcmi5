@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import { notSavedYetNoticeMs, savedAgainNoticeMs } from '../delivery/policy';
 import { startVisit, type UnitVisit } from '../delivery/testSupport/unitVisit';
@@ -399,26 +399,45 @@ it('leaves the text of a test to the frame, and promises nothing', async () => {
   expect(visit.lms.log).toEqual([]);
 });
 
-it('says that the lesson has ended when the tab stays open', async () => {
+it('keeps the lesson ended on this page once its end was sent', async () => {
   const close = jest.spyOn(window, 'close').mockImplementation(() => undefined);
+  const exitButton = () => screen.getByRole('button', { name: 'Exit Course' });
+  const press = () => visit.step(() => fireEvent.click(exitButton()));
+  /** The learner goes to another slide and back. */
+  const comeBack = () => {
+    cleanup();
+    render(<ExitSlide />);
+  };
+  const ends = () =>
+    visit.lms.log.filter((entry) => entry.endsWith('terminated'));
+  const ended = 'This lesson has ended. You can close this tab.';
   openExitPage();
   await visit.openUnit();
   await visit.finishSlide(1);
 
-  await visit.step(() =>
-    fireEvent.click(screen.getByRole('button', { name: 'Exit Course' })),
-  );
+  // An end that could not be sent can be tried again.
+  visit.lms.answerAll('terminated', 503);
+  await press();
   expect(close).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('status').textContent).toBe('');
-
   await visit.wait(longTimeMs);
-  expect(screen.getByRole('status').textContent).toBe(
-    'This lesson has ended. You can close this tab.',
-  );
+  expect(screen.getByRole('status').textContent).toBe(ended);
+  comeBack();
+  visit.lms.acceptAgain('terminated');
+  const sending = visit.lms.hold('terminated');
+  await press();
+  expect(ends()).toHaveLength(2);
+
+  // The learner comes back while the end is still on its way.
+  comeBack();
+  expect(screen.getByRole('button').hasAttribute('disabled')).toBe(true);
+  await visit.step(sending.accept);
+  expect(screen.getByRole('status').textContent).toBe(ended);
+
+  comeBack();
+  expect(screen.getByRole('status').textContent).toBe(ended);
   expect(screen.queryByRole('button')).toBeNull();
   expect(screen.queryByText('Ready to Leave?')).toBeNull();
-  expect(
-    visit.lms.log.filter((entry) => entry.endsWith('terminated')),
-  ).toHaveLength(1);
+  expect(ends()).toHaveLength(2);
   close.mockRestore();
 });

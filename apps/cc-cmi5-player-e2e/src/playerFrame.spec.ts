@@ -619,5 +619,14 @@ test('a tab that stays open after the exit says that the lesson has ended', asyn
   );
   await expect(exit.getByRole('button')).toHaveCount(0);
   expect(page.isClosed()).toBe(false);
+
+  // The lesson stays ended after the learner has read another slide.
+  await list.getByRole('button').first().click();
+  await expect(exit).toHaveCount(0);
+  await list.getByRole('button', { name: 'Exit' }).click();
+  await expect(exit.getByRole('status')).toHaveText(
+    'This lesson has ended. You can close this tab.',
+  );
+  await expect(exit.getByRole('button')).toHaveCount(0);
   expect(ends).toHaveLength(1);
 });

@@ -4,7 +4,7 @@ import XAPI from '@xapi/xapi';
 type RequestKind = 'save' | 'read' | 'other';
 
 /** One statement can be held by its verb, while all others are answered. */
-type StatementVerb = 'slidePassing' | 'passed' | 'completed';
+type StatementVerb = 'slidePassing' | 'passed' | 'completed' | 'terminated';
 
 interface Answer {
   status: number;
