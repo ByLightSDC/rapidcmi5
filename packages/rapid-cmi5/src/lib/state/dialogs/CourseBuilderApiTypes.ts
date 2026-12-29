@@ -48,7 +48,11 @@ export type DownloadCmi5Type = {
 };
 
 /** How an export ended when it did not fail. A failed export rejects. */
-export type DownloadCmi5Outcome = 'started' | 'canceled' | { filePath: string };
+export type DownloadCmi5Outcome =
+  | 'started'
+  | 'linked'
+  | 'canceled'
+  | { filePath: string };
 
 export type PushType = WithDestination & {
   branch?: string;

@@ -14,7 +14,7 @@ import Grid from '@mui/material/Grid2';
 import { UseFormReturn } from 'react-hook-form';
 import { NAME_GROUP_OPT } from '@rapid-cmi5/ui';
 import { DownloadCmi5Type } from '../../../../state/dialogs/CourseBuilderApiTypes';
-import { useContext } from 'react';
+import { useContext, useLayoutEffect } from 'react';
 import { GitContext } from '../../../../state/session/GitContext';
 import { CourseProblems } from './CourseProblems';
 import { downloadCmi5ZipModalId } from '../../../../state/dialogs/constants';
@@ -37,7 +37,8 @@ export function DownloadCmi5ZipForm({
     data?: DownloadCmi5Type,
   ) => void;
 }) {
-  const { handleDownloadCmi5Zip } = useContext(GitContext);
+  const { handleDownloadCmi5Zip, clearExport } = useContext(GitContext);
+  useLayoutEffect(() => clearExport, [clearExport]);
   const displayToaster = useToaster();
 
   const validationSchema = yup.object().shape({
@@ -59,9 +60,11 @@ export function DownloadCmi5ZipForm({
     );
     if (outcome === 'canceled') return;
     const message =
-      outcome === 'started'
-        ? 'Download started'
-        : `Course saved to ${outcome.filePath}`;
+      outcome === 'linked'
+        ? 'Lab links finished'
+        : outcome === 'started'
+          ? 'Download started'
+          : `Course saved to ${outcome.filePath}`;
     if (missingSlides.length === 0) {
       displayToaster({ message, severity: 'success' });
     } else {

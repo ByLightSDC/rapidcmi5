@@ -87,7 +87,7 @@ describe('exporting a package from the desktop app', () => {
     window.ipc = originalIpc;
   });
 
-  it('reports a refused link before attempting to read the course in the window', async () => {
+  it('reports the refused link from the builder even when the window cannot read the course', async () => {
     const message =
       'The link "course/unit" leads to a missing file, so the course cannot be exported. Replace the link with the files themselves, or remove it.';
     cmi5Build.mockRejectedValue(new Error(message));
@@ -98,7 +98,9 @@ describe('exporting a package from the desktop app', () => {
     await expect(
       result.current.handleDownloadCmi5Zip({ zipName: 'package' }),
     ).rejects.toThrow(message);
-    expect(read).not.toHaveBeenCalled();
+    expect(read.mock.invocationCallOrder[0]).toBeLessThan(
+      cmi5Build.mock.invocationCallOrder[0],
+    );
     expect(mockProcessAu).not.toHaveBeenCalled();
   });
 
