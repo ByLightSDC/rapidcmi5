@@ -24,8 +24,9 @@ export function useCodeRunnerApi() {
    *
    * The submission and evaluator are concatenated before being sent so the
    * evaluator runs in the same process as the learner code. Throws on a
-   * non-200 response so callers can distinguish a runner/transport failure
-   * from a successful run where `success` is `false` (failed evaluation).
+   * non-200 response, and on one without a result, so callers can distinguish
+   * a runner/transport failure from a successful run where `success` is
+   * `false` (failed evaluation).
    */
   const executeCode = async (
     submissionStr: string,
@@ -39,13 +40,15 @@ export function useCodeRunnerApi() {
       },
     });
 
-    if (status != 200) throw Error('failed code runner');
+    // A server in front of the runner can answer in its place with a page.
+    if (status != 200 || typeof body?.success !== 'boolean') {
+      throw Error('failed code runner');
+    }
     const stdout = body.stdout?.trim() ?? '';
     const stderr = body.stderr?.trim() ?? '';
     const cmpinfo = body.cmpinfo?.trim() ?? '';
-    const success = body.success ?? false;
 
-    return { stdout, stderr, cmpinfo, success };
+    return { stdout, stderr, cmpinfo, success: body.success };
   };
   return {
     getLanguages,

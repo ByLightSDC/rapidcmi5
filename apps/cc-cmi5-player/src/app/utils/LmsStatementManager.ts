@@ -3,6 +3,7 @@ import { Dispatch } from '@reduxjs/toolkit';
 import {
   ActivityScore,
   ActivityType,
+  defaultPassingScore,
   getActivityTypeFromDisplayName,
   SlideActivityScore,
   SlideActivityType,
@@ -967,7 +968,7 @@ function calculateActivityScore(
     ),
     passingScore:
       (activityData.activityContent as { passingScore?: number })
-        .passingScore || 70,
+        .passingScore ?? defaultPassingScore,
   };
 }
 

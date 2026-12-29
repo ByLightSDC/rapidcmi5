@@ -1295,6 +1295,48 @@ describe('activity score calculation by activity type', () => {
     expect(gradeCall().passingScore).toBe(70);
   });
 
+  it.each([
+    { resolvedType: 'quiz', passingScore: 0, raw: 0, passed: true },
+    { resolvedType: 'quiz', passingScore: 0, raw: 40, passed: true },
+    { resolvedType: 'ctf', passingScore: 0, raw: 40, passed: true },
+    { resolvedType: 'quiz', passingScore: undefined, raw: 69, passed: false },
+    { resolvedType: 'quiz', passingScore: undefined, raw: 70, passed: true },
+    { resolvedType: 'quiz', passingScore: 60, raw: 59, passed: false },
+    { resolvedType: 'quiz', passingScore: 60, raw: 60, passed: true },
+  ])(
+    'saves and sends passed: $passed for a $resolvedType with $raw% and the passing score $passingScore',
+    async ({ resolvedType, passingScore, raw, passed }) => {
+      mockGradeActivity.mockImplementationOnce(
+        jest.requireActual('./gradeActivity').gradeActivity,
+      );
+      mockCalculateQuizScore.mockReturnValue({ raw, min: 0, max: 100 });
+
+      await runActivityScoring({
+        resolvedType,
+        activityContent: { cmi5QuizId: 'quiz-1', passingScore },
+      });
+
+      expect(updateActivityStatus).toHaveBeenCalledWith(
+        expect.objectContaining({ activityId: 'quiz-1' }),
+        passed,
+      );
+      const { ACTIVITY_PASSED, ACTIVITY_FAILED } = RANGEOS_VERBS;
+      const results = sentStatements().filter(({ verb }) =>
+        [ACTIVITY_PASSED, ACTIVITY_FAILED].includes(verb.id),
+      );
+      expect(results).toEqual([
+        expect.objectContaining({
+          verb: expect.objectContaining({
+            id: passed ? ACTIVITY_PASSED : ACTIVITY_FAILED,
+          }),
+          result: expect.objectContaining({
+            score: expect.objectContaining({ raw }),
+          }),
+        }),
+      ]);
+    },
+  );
+
   it('routes a download activity through the quiz path, where it scores 0', async () => {
     // EDGE CASE: download has no branch of its own, so it inherits quiz
     // scoring and can never pass the default 70. Latent today - nothing
