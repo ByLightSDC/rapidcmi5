@@ -22,7 +22,7 @@ declare module 'mdast' {
   interface Data {
     /** Whether a link was read from a table cell. */
     isInCell?: boolean;
-    /** Whether the attributes in a media are escaped for the writer of a slide. */
+    /** Whether the attributes of a media or a link are escaped for the writer of a slide. */
     isEscaped?: boolean;
   }
 }
@@ -62,11 +62,14 @@ const isFileAddress = (address: string) => {
   }
 };
 
+const isEventAttribute = (attribute: JsxAttribute) =>
+  attribute.type === 'mdxJsxAttribute' && /^on/i.test(attribute.name);
+
 /** A media keeps its plain attributes, but no scripts and no expressions. */
 const isMediaAttribute = (
   attribute: JsxAttribute,
 ): attribute is MdxJsxAttribute => {
-  if (attribute.type !== 'mdxJsxAttribute' || /^on/i.test(attribute.name)) {
+  if (attribute.type !== 'mdxJsxAttribute' || isEventAttribute(attribute)) {
     return false;
   }
   const { name, value } = attribute;
@@ -79,6 +82,9 @@ const isMediaAttribute = (
  * its names in small letters, and a browser uses the first of two with one name.
  */
 export const cellAttributes = (node: JsxElement): JsxAttribute[] => {
+  if (node.name === 'img') {
+    return node.attributes.filter((attribute) => !isEventAttribute(attribute));
+  }
   if (!isMediaPart(node)) return node.attributes;
   const kept = new Map<string, JsxAttribute>();
   for (const attribute of node.attributes) {
@@ -305,18 +311,26 @@ const unescapeAttributes = <T extends Mdast.Nodes>(node: T): T => ({
         : attribute,
     ),
   }),
+});
+
+/** A media was escaped together with all that is in it. */
+const unescapeContent = <T extends Mdast.Nodes>(node: T): T => ({
+  ...unescapeAttributes(node),
   ...('children' in node && {
-    children: (node.children as Mdast.Nodes[]).map(unescapeAttributes),
+    children: (node.children as Mdast.Nodes[]).map(unescapeContent),
   }),
 });
 
 /**
  * Returns a media as an element, which the rules of a cell apply to. The editor
  * writes one without content as HTML and one with content as an escaped element.
+ * A link is escaped as well, but what is in it was written on its own.
  */
-function mediaToElement(node: Mdast.PhrasingContent): Mdast.PhrasingContent {
+function readWritten(node: Mdast.PhrasingContent): Mdast.PhrasingContent {
   if (isJsxElement(node) && node.data?.isEscaped) {
-    const { data, ...element } = unescapeAttributes(node);
+    const { data, ...element } = isMedia(node)
+      ? unescapeContent(node)
+      : unescapeAttributes(node);
     return element as Mdast.PhrasingContent;
   }
   if (node.type !== 'html' || !/^<(video|audio)\b/i.test(node.value)) {
@@ -397,7 +411,7 @@ export function cellContentsFromBlocks(
     // The words in a media are not edited here, so they still hold break nodes.
     if (node.type === 'break') return [createCellLineBreak()];
     if (isEmptyFormat(node)) return [];
-    const content = mediaToElement(node);
+    const content = readWritten(node);
     const key = JSON.stringify(content);
     const same = storedMedia?.get(key);
     if (!same) return [content];

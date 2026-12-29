@@ -587,8 +587,6 @@ const contents = {
   audio: `<${audio} data-audio-id="a" data-caption-text="Read me" data-caption-src="./lake.vtt"></audio>`,
   code: '<code>a  &#x3C; b</code>',
 };
-type Styled = 'span' | 'key';
-const styled: Styled[] = ['span', 'key'];
 
 it('keeps each byte of a table when a text outside of it changes', async () => {
   const rows = Object.entries(contents)
@@ -602,22 +600,14 @@ it('keeps each byte of a table when a text outside of it changes', async () => {
   expect(slide.save()).toBe(`Opening\n\n${table}\n\nEnding!`);
 });
 
-const keepsStyles = async (table: (cell: string) => string, name: Styled) => {
-  const cell = `Boat ${contents[name]}`;
-  expect(await saveCell(table(cell), 'Ending')).toBe(cell);
-};
-
-describe.each(places.slice(0, 2))('The styles in %s', (_place, table) => {
-  it.each(styled)('stay in a %s when another part changes', (name) =>
-    keepsStyles(table, name),
-  );
-});
-
-describe('The styles in a table in a tip', () => {
-  // The text of the tip still gives the outer element the style of the inner one.
-  it.failing.each(styled)('stay in a %s when another part changes', (name) =>
-    keepsStyles(places[2][1], name),
-  );
+describe.each(places)('The styles in %s', (_place, table) => {
+  it.each([
+    ['a span', `Boat ${contents.span}`],
+    ['a key', `Boat ${contents.key}`],
+    ['the cell', '<span style="color: red">big</span>'],
+  ])('stay in %s when another part changes', async (_name, cell) => {
+    expect(await saveCell(table(cell), 'Ending')).toBe(cell);
+  });
 });
 
 it('reads a media on lines of its own into the one line of a cell', async () => {
@@ -667,4 +657,135 @@ it('gives a media without an id none while the slide is only open', async () => 
   const cell = `Boat <${video}></video><${audio}>Ask a guide</audio>`;
   const slide = await openSlide(htmlTable(cell));
   expect(readCell(slide.save())).toBe(cell);
+});
+
+/** Reads the attributes of each element as a browser does. */
+const readAttributes = (html: string, elements: string) =>
+  Array.from(
+    new DOMParser()
+      .parseFromString(html, 'text/html')
+      .querySelectorAll(elements),
+    (element) =>
+      Array.from(element.attributes, ({ name, value }) => [name, value]),
+  );
+
+describe.each(places)('A link in a cell of %s', (_place, table) => {
+  const link =
+    '<a href="https://example.com/?a=1&amp;amp;b&amp;c=2" title="A &amp;copy;" target="_blank" rel="noopener">';
+
+  it.each(['Ending', 'Boat'])(
+    'keeps an ampersand in its attributes each time that %s changes',
+    async (words) => {
+      const cell = `Boat ${link}guide</a>`;
+      const slide = await openSlide(table(cell));
+      for (let edits = 0; edits < 3; edits++) {
+        await slide.type(words);
+        expect(readAttributes(slide.save(), 'td a')).toEqual(
+          readAttributes(cell, 'a'),
+        );
+      }
+      const saved = slide.save();
+      await close();
+      const again = await openSlide(saved);
+      await again.type(words);
+      expect(readAttributes(again.save(), 'td a')).toEqual(
+        readAttributes(cell, 'a'),
+      );
+    },
+  );
+
+  it.each(['', 'Ask'])(
+    'keeps an ampersand in a media inside it with the words "%s"',
+    async (words) => {
+      const cell =
+        `Boat ${link}guide <${video} data-video-id="a" title="A &amp;amp;copy;">` +
+        `${words && `<source src="./a&amp;amp;amp;b.mp4" />${words}`}</video></a>`;
+      const saved = await saveCell(table(cell), 'Boat');
+      for (const elements of ['a', 'video', 'source']) {
+        expect(readAttributes(saved, elements)).toEqual(
+          readAttributes(cell, elements),
+        );
+      }
+      await close();
+      const slide = await openSlide(table(cell));
+      await slide.setTitle('guide', 'B &amp;copy;');
+      expect(readAttributes(slide.save(), 'td video')[0]).toContainEqual([
+        'title',
+        'B &amp;copy;',
+      ]);
+    },
+  );
+});
+
+const events = ['onclick', 'onClick', 'ONERROR'];
+const picture = (attribute: string) =>
+  `<img src="./lake.png" alt="Lake" id="p"${attribute} style="float: left" />`;
+
+describe.each(places)('A picture in a cell of %s', (_place, table) => {
+  it.each(
+    events.flatMap((name) => ['Ending', 'Boat'].map((words) => [name, words])),
+  )('is written without %s when %s changes', async (name, words) => {
+    const cell = (attribute: string) =>
+      `${picture(attribute)}<a href="./guide.md" target="_blank">${picture(attribute)}</a>`;
+    const saved = await saveCell(
+      table(`Boat ${cell(` ${name}="go()"`)}`),
+      words,
+    );
+    expect(readAttributes(saved, 'img')).toEqual(
+      readAttributes(cell(''), 'img').map((attributes) =>
+        expect.arrayContaining(attributes),
+      ),
+    );
+    expect(saved).not.toMatch(/\son/i);
+  });
+});
+
+describe('A media at the top of a slide', () => {
+  const elements: [string, (attribute: string) => string][] = [
+    ['a picture', picture],
+    ['a video', (on) => `<${video} data-video-id="a"${on}></video>`],
+    ['an audio', (on) => `<${audio} data-audio-id="a"${on}></audio>`],
+    [
+      'a video with files and words',
+      (on) =>
+        `<video controls="true" data-video-id="a"${on}><source src="./lake.webm"${on} />` +
+        `<track src="./lake.vtt"${on} />Ask ${picture(on)}</video>`,
+    ],
+    [
+      'an audio with a file and words',
+      (on) =>
+        `<audio controls="true" data-audio-id="a"${on}><source src="./lake.mp3"${on} />Ask</audio>`,
+    ],
+  ];
+  const blocks: [string, (content: string) => string, string][] = [
+    ['beside words', (content) => `Boat ${content}`, 'Ending'],
+    ['alone', (content) => content, 'Ending'],
+    [
+      'in the text of a tip',
+      (content) => `:::tip\nBoat ${content}\n:::`,
+      'Boat',
+    ],
+  ];
+
+  it.each(
+    elements.flatMap(([kind, element]) =>
+      blocks.flatMap(([place, block, words]) =>
+        events.map((name) => ({ kind, element, place, block, words, name })),
+      ),
+    ),
+  )(
+    'writes $kind $place without $name and keeps the rest',
+    async ({ element, block, words, name }) => {
+      const save = async (attribute: string) => {
+        const slide = await openSlide(block(element(attribute)));
+        await slide.type(words);
+        const saved = slide.save();
+        await close();
+        return saved;
+      };
+      const saved = await save(` ${name}="go()"`);
+      expect(saved).toBe(await save(''));
+      expect(saved).toContain('./');
+    },
+  );
 });

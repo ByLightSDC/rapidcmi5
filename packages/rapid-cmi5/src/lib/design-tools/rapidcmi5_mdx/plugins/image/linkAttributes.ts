@@ -113,6 +113,8 @@ export const LexicalLinkElementVisitor: LexicalExportVisitor<
     actions.addAndStepInto('mdxJsxTextElement', {
       name: 'a',
       attributes: escapeAttributes(attributes),
+      // A table cell is written as HTML, so it takes the escapes back.
+      data: { isEscaped: true },
     });
   },
   priority: 10,
