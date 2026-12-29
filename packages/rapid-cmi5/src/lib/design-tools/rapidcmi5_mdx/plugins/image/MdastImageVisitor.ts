@@ -2,6 +2,8 @@ import type { MdxJsxAttribute } from 'mdast-util-mdx-jsx';
 import * as Mdast from 'mdast';
 import { MdastImportVisitor } from '@mdxeditor/editor';
 import { $createLinkNode } from '@lexical/link';
+import { parseMediaSize } from '@rapid-cmi5/cmi5-build-common';
+import { getAttributeValue } from '../mediaContent';
 import { $createImageNode } from './ImageNode';
 import { MdxJsxTextElement, MdxJsxFlowElement } from 'mdast-util-mdx';
 import { $createParagraphNode, ElementNode, RootNode } from 'lexical';
@@ -26,19 +28,6 @@ export const MdastImageVisitor: MdastImportVisitor<Mdast.Image> = {
     );
   },
 };
-
-function getAttributeValue(
-  node: MdxJsxTextElement | MdxJsxFlowElement,
-  attributeName: string,
-) {
-  const attribute = node.attributes.find(
-    (a) => a.type === 'mdxJsxAttribute' && a.name === attributeName,
-  );
-  if (!attribute) {
-    return undefined;
-  }
-  return attribute.value as string | undefined;
-}
 
 type JsxElement = MdxJsxTextElement | MdxJsxFlowElement;
 
@@ -277,8 +266,8 @@ export const MdastJsxImageVisitor: MdastImportVisitor<
       src,
       altText,
       title,
-      width: width ? parseInt(width, 10) : undefined,
-      height: height ? parseInt(height, 10) : undefined,
+      width: parseMediaSize(width),
+      height: parseMediaSize(height),
       rest,
       href,
       id,

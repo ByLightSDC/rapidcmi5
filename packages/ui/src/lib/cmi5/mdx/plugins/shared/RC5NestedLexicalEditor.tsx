@@ -64,9 +64,9 @@ const hasMediaContent = (node: Mdast.Nodes): boolean =>
 /**
  * Whether a field may write its stored content as it is. The editor writes a
  * table and HTML in its own spelling, and a table in a block saves itself again
- * until the block holds that spelling. Its spelling of a video or audio leaves
- * out what is inside, such as a transcript, so a field with one keeps its other
- * elements as well.
+ * until the block holds that spelling. A field with a video or audio that holds
+ * something, such as a transcript, keeps its other elements as well, so that they
+ * stay as the author wrote them until the field is edited.
  */
 const canKeepStored = (content: Mdast.RootContent[]) => {
   const keepsElements = content.some(hasMediaContent);

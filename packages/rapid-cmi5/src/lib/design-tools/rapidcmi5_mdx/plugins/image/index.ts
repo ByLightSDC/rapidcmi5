@@ -84,8 +84,8 @@ interface BaseImageParameters {
 export interface SrcImageParameters extends BaseImageParameters {
   src: string;
   rest?: (MdxJsxAttribute | MdxJsxExpressionAttribute)[];
-  width?: number;
-  height?: number;
+  width?: number | string;
+  height?: number | string;
   href?: string;
 }
 /**
@@ -95,8 +95,8 @@ export interface SaveImageParameters extends BaseImageParameters {
   src?: string;
   file?: FileList;
   rest?: (MdxJsxAttribute | MdxJsxExpressionAttribute)[];
-  width?: number; // undefined means 'inherit'
-  height?: number; // undefined means 'inherit'
+  width?: number | string; // undefined means 'inherit'
+  height?: number | string; // undefined means 'inherit'
   href?: string;
 }
 
@@ -124,8 +124,6 @@ export interface EditingImageDialogState {
   type: 'editing';
   nodeKey: string;
   initialValues: Omit<SaveImageParameters, 'file'> & {
-    width?: number | 'inherit';
-    height?: number | 'inherit';
     resolvedSrc?: string; // blob/resolved URL used to load natural dimensions
   };
 }

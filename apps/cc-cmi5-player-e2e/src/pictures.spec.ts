@@ -1,0 +1,106 @@
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/test';
+
+// The editor has a spec with the same pictures and places, so that a learner sees
+// what the author saw. Keep the two lists alike.
+const pictures = [
+  '<img alt="plain" src="./Assets/Images/wide.svg" />',
+  '<img alt="left" src="./Assets/Images/wide.svg" width="300" height="150" />',
+  '<img alt="center" src="./Assets/Images/wide.svg" width="300" height="150" data-text-align="center" />',
+  '<img alt="right" src="./Assets/Images/wide.svg" width="300" data-text-align="right" />',
+  '<img alt="half" src="./Assets/Images/wide.svg" width="50%" />',
+  '<img alt="half right" src="./Assets/Images/wide.svg" width="50%" data-text-align="right" />',
+  '<img alt="huge" src="./Assets/Images/wide.svg" width="2000" height="1000" />',
+  '<img alt="small" src="./Assets/Images/wide.svg" width="2000" data-content-width="small" />',
+  '<img alt="full" src="./Assets/Images/wide.svg" width="300" height="150" data-content-width="none" data-text-align="center" />',
+];
+
+/** Gives the places in a text column of this width. A picture is twice as wide as high. */
+function places(column: number) {
+  const at = (width: number, side: 'left' | 'center' | 'right' = 'left') => {
+    const shown = Math.min(width, column);
+    const share = { left: 0, center: 0.5, right: 1 }[side];
+    return {
+      left: Math.round((column - shown) * share),
+      width: Math.round(shown),
+      height: Math.round(shown / 2),
+    };
+  };
+  return {
+    plain: at(600),
+    left: at(300),
+    center: at(300, 'center'),
+    right: at(300, 'right'),
+    half: at(column / 2),
+    'half right': at(column / 2, 'right'),
+    huge: at(2000),
+    small: at(column * 0.55),
+    full: at(300, 'center'),
+  };
+}
+
+async function measure(page: Page) {
+  const line = await page
+    .locator('p')
+    .filter({ hasText: /^Before$/ })
+    .first()
+    .boundingBox();
+  if (!line) throw new Error('The text is not shown.');
+  const shown = await page.locator('img[alt]').evaluateAll(
+    (images, left) =>
+      images
+        .filter((image) => image.getAttribute('src'))
+        .map((image) => {
+          const box = image.getBoundingClientRect();
+          return [
+            image.getAttribute('alt'),
+            {
+              left: Math.round(box.left - left),
+              width: Math.round(box.width),
+              height: Math.round(box.height),
+            },
+          ];
+        }),
+    line.x,
+  );
+  return { column: line.width, shown: Object.fromEntries(shown) };
+}
+
+for (const width of [1440, 360]) {
+  test(`pictures take the place and width of their author at ${width} pixels`, async ({
+    page,
+    context,
+    openLesson,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await context.route('**/Assets/Images/wide.svg', (route) =>
+      route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="300"><rect width="600" height="300" fill="gray"/></svg>',
+      }),
+    );
+    await openLesson({
+      labs: [],
+      isSetUp: false,
+      text: ['Before', ...pictures].join('\n\n'),
+    });
+    await expect(page.locator('img[alt="full"]')).toBeVisible();
+    await expect(async () => {
+      const { column, shown } = await measure(page);
+      expect(shown).toMatchObject(places(column));
+    }).toPass({ timeout: 5_000 });
+
+    // No part of the page scrolls sideways.
+    const scrolling = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('*'))
+        .filter(
+          (element) =>
+            element.querySelector('img[alt="huge"]') &&
+            element.scrollWidth > element.clientWidth + 1 &&
+            element.clientWidth > 0,
+        )
+        .map((element) => `${element.tagName}.${element.className}`),
+    );
+    expect(scrolling).toEqual([]);
+  });
+}

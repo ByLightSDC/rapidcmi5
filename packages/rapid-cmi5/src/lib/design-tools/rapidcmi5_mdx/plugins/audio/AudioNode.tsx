@@ -13,6 +13,13 @@ import type {
 import { DecoratorNode } from 'lexical';
 import { AudioEditor } from './AudioEditor';
 import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
+import {
+  getCaptionTrackSrc,
+  getSourceSrc,
+  MediaContent,
+  withCaptionTrack,
+  withoutSources,
+} from '../mediaContent';
 
 function convertAudioElement(domNode: Node): null | DOMConversionOutput {
   if (domNode instanceof HTMLAudioElement) {
@@ -45,6 +52,8 @@ export type SerializedAudioNode = Spread<
      * rendered read-only, but never produced by the editor anymore.
      */
     captionText?: string;
+    /** What the author wrote between the tags. */
+    content?: MediaContent;
     type: 'audio';
     version: 1;
   },
@@ -68,6 +77,8 @@ export class AudioNode extends DecoratorNode<JSX.Element> {
   __captionSrc: string | undefined;
   /** @internal Back-compat: preserved legacy inline transcript text. */
   __captionText: string | undefined;
+  /** @internal */
+  __content: MediaContent | undefined;
 
   /** @internal */
   __rest: (MdxJsxAttribute | MdxJsxExpressionAttribute)[];
@@ -88,6 +99,7 @@ export class AudioNode extends DecoratorNode<JSX.Element> {
       node.__autoplay,
       node.__captionSrc,
       node.__captionText,
+      node.__content,
     );
     cloned.__id = node.__id;
     return cloned;
@@ -95,7 +107,7 @@ export class AudioNode extends DecoratorNode<JSX.Element> {
 
   /** @internal */
   static override importJSON(serializedNode: SerializedAudioNode): AudioNode {
-    const { title, src, rest, autoplay, captionSrc, captionText } =
+    const { title, src, rest, autoplay, captionSrc, captionText, content } =
       serializedNode;
     // `id` is deliberately dropped: importJSON is the clipboard path, so a
     // pasted copy must mint its own GUID rather than clone the source's,
@@ -108,6 +120,7 @@ export class AudioNode extends DecoratorNode<JSX.Element> {
       autoplay,
       captionSrc,
       captionText,
+      content,
     });
     return node;
   }
@@ -115,7 +128,7 @@ export class AudioNode extends DecoratorNode<JSX.Element> {
   /** @internal */
   override exportDOM(): DOMExportOutput {
     const element = document.createElement('audio');
-    element.setAttribute('src', this.__src);
+    element.setAttribute('src', this.getSrc());
     element.setAttribute('controls', 'true');
     if (this.__title) {
       element.setAttribute('title', this.__title);
@@ -149,6 +162,7 @@ export class AudioNode extends DecoratorNode<JSX.Element> {
     autoplay?: boolean,
     captionSrc?: string,
     captionText?: string,
+    content?: MediaContent,
   ) {
     super(key);
     this.__src = src;
@@ -158,6 +172,7 @@ export class AudioNode extends DecoratorNode<JSX.Element> {
     this.__autoplay = autoplay ?? false;
     this.__captionSrc = captionSrc;
     this.__captionText = captionText;
+    this.__content = content;
   }
 
   /** @internal */
@@ -174,12 +189,13 @@ export class AudioNode extends DecoratorNode<JSX.Element> {
   override exportJSON(): SerializedAudioNode {
     return {
       title: this.getTitle(),
-      src: this.getSrc(),
+      src: this.__src,
       rest: this.__rest,
       id: this.__id,
       autoplay: this.__autoplay,
       captionSrc: this.__captionSrc,
       captionText: this.__captionText,
+      content: this.__content,
       type: 'audio',
       version: 1,
     };
@@ -201,8 +217,18 @@ export class AudioNode extends DecoratorNode<JSX.Element> {
     return false;
   }
 
+  /** Gives the file, which can be named by a source inside the element. */
   getSrc(): string {
+    return this.__src || (getSourceSrc(this.__content) ?? '');
+  }
+
+  /** Gives the file that the element names itself. */
+  getOwnSrc(): string {
     return this.__src;
+  }
+
+  getContent(): MediaContent | undefined {
+    return this.__content;
   }
 
   getTitle(): string | undefined {
@@ -225,8 +251,12 @@ export class AudioNode extends DecoratorNode<JSX.Element> {
     this.getWritable().__title = title;
   }
 
+  /** Sets another file. It takes the place of the sources in the element. */
   setSrc(src: string): void {
-    this.getWritable().__src = src;
+    if (src === this.getSrc()) return;
+    const writable = this.getWritable();
+    writable.__src = src;
+    writable.__content = withoutSources(writable.__content);
   }
 
   setRest(
@@ -239,12 +269,35 @@ export class AudioNode extends DecoratorNode<JSX.Element> {
     this.getWritable().__autoplay = autoplay;
   }
 
+  /** Gives the caption file, which can be named by a track in the element. */
   getCaptionSrc(): string | undefined {
+    // An inline transcript is shown before the file of a track.
+    return (
+      this.__captionSrc ||
+      (this.__captionText ? undefined : getCaptionTrackSrc(this.__content))
+    );
+  }
+
+  /** Gives the caption file that the element names itself. */
+  getOwnCaptionSrc(): string | undefined {
     return this.__captionSrc;
   }
 
+  /** Sets another caption file, in the track that names the present one. */
   setCaptionSrc(captionSrc: string | undefined): void {
-    this.getWritable().__captionSrc = captionSrc;
+    const current = this.getCaptionSrc();
+    if ((captionSrc || undefined) === (current || undefined)) return;
+    const writable = this.getWritable();
+    if (current) {
+      writable.__content = withCaptionTrack(
+        writable.__content,
+        current,
+        captionSrc,
+      );
+    }
+    if (this.__captionSrc || !current) {
+      writable.__captionSrc = captionSrc;
+    }
   }
 
   /**
@@ -272,7 +325,7 @@ export class AudioNode extends DecoratorNode<JSX.Element> {
         rest={this.__rest}
         id={this.__id}
         autoplay={this.__autoplay}
-        captionSrc={this.__captionSrc}
+        captionSrc={this.getCaptionSrc()}
         captionText={this.__captionText}
       />
     );
@@ -293,6 +346,8 @@ export interface CreateAudioNodeParameters {
   captionSrc?: string;
   /** Back-compat only: preserved legacy inline transcript text. */
   captionText?: string;
+  /** What the author wrote between the tags. */
+  content?: MediaContent;
 }
 
 /**
@@ -301,8 +356,17 @@ export interface CreateAudioNodeParameters {
  * @group Audio
  */
 export function $createAudioNode(params: CreateAudioNodeParameters): AudioNode {
-  const { title, src, key, rest, id, autoplay, captionSrc, captionText } =
-    params;
+  const {
+    title,
+    src,
+    key,
+    rest,
+    id,
+    autoplay,
+    captionSrc,
+    captionText,
+    content,
+  } = params;
   return new AudioNode(
     src,
     title,
@@ -312,6 +376,7 @@ export function $createAudioNode(params: CreateAudioNodeParameters): AudioNode {
     autoplay,
     captionSrc,
     captionText,
+    content,
   );
 }
 

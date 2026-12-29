@@ -6,7 +6,8 @@ import {
   screen,
 } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { ImageDialog, mergeImageAttributes } from './ImageDialog';
+import { withAttribute } from '../mediaContent';
+import { ImageDialog } from './ImageDialog';
 import type { EditingImageDialogState, SaveImageParameters } from './index';
 
 const attribute = (name: string, value: string) => ({
@@ -80,15 +81,18 @@ jest.mock('@rapid-cmi5/ui', () => ({
   TextFieldMainUi: ({
     label,
     value,
+    placeholder,
     onChange,
   }: {
     label: string;
     value: string;
+    placeholder?: string;
     onChange: (value: string) => void;
   }) => (
     <input
       aria-label={label}
       value={value}
+      placeholder={placeholder}
       onChange={(e) => onChange(e.target.value)}
     />
   ),
@@ -148,13 +152,15 @@ it.each([
   expect(submit()).toEqual(saved);
 });
 
-it('defaults to the natural size when neither dimension was supplied', async () => {
+it('shows the natural size of a picture without a size, and does not save it', async () => {
   const image = preview();
   await act(async () => {
     render(<ImageDialog />);
   });
   fireEvent.load(image);
-  expect(submit()).toMatchObject({ width: 1200, height: 800 });
+  expect(screen.getByLabelText('Width (px)')).toMatchObject({ value: '1200' });
+  expect(screen.getByLabelText('Height (px)')).toMatchObject({ value: '800' });
+  expect(submit()).toMatchObject({ width: undefined, height: undefined });
 });
 
 it('uses the natural ratio for a manual resize', async () => {
@@ -195,14 +201,41 @@ it('keeps the ratio when typing continues after the preview loads', async () => 
   expect(submit()).toMatchObject({ width: 600, height: 400 });
 });
 
+it.each([
+  ['a percentage', '50%'],
+  ['a word', 'auto'],
+])('shows %s as a hint and keeps it', async (_kind, width) => {
+  mockState.initialValues = { src: 'image.png', width };
+  const image = preview();
+  await act(async () => {
+    render(<ImageDialog />);
+  });
+  fireEvent.load(image);
+  expect(screen.getByLabelText('Width (px)')).toMatchObject({
+    value: '',
+    placeholder: width,
+  });
+  expect(submit()).toMatchObject({ width, height: undefined });
+});
+
+it('shows no size for a drawing that has none', async () => {
+  const image = preview(0, 0);
+  await act(async () => {
+    render(<ImageDialog />);
+  });
+  fireEvent.load(image);
+  expect(screen.getByLabelText('Width (px)')).toMatchObject({ value: '' });
+  expect(screen.getByLabelText('Height (px)')).toMatchObject({ value: '' });
+});
+
 describe('after the image is replaced', () => {
   const resizeTo = (value: string) =>
     fireEvent.change(screen.getByLabelText('Width (px)'), {
       target: { value },
     });
 
-  async function open() {
-    mockState.initialValues = { src: 'image.png', width: 300, height: 200 };
+  async function open(src = 'image.png') {
+    mockState.initialValues = { src, width: 300, height: 200 };
     mockGetAllAssets.mockResolvedValue(['square.png']);
     fireEvent.load(await renderWithPreview());
     return preview(500, 500);
@@ -216,6 +249,81 @@ describe('after the image is replaced', () => {
     return image;
   }
 
+  const upload = () =>
+    fireEvent.change(screen.getByLabelText('Upload File'), {
+      target: { files: [new File(['image'], 'square.png')] },
+    });
+
+  it.each([
+    ['only a width', { width: 300 }],
+    ['only a height', { height: 200 }],
+    ['a ratio of its own', { width: 300, height: 50 }],
+    ['a percentage', { width: '50%' }],
+    ['no size', {}],
+  ])('keeps %s', async (_kind, size) => {
+    mockState.initialValues = { src: 'image.png', ...size };
+    fireEvent.load(await renderWithPreview());
+    const replacement = preview(500, 500);
+    upload();
+    fireEvent.load(replacement);
+    expect(submit()).toMatchObject({
+      width: undefined,
+      height: undefined,
+      ...size,
+    });
+  });
+
+  it('keeps a size entered before the new image loaded', async () => {
+    const replacement = await open();
+    upload();
+    resizeTo('450');
+    fireEvent.load(replacement);
+    expect(submit()).toMatchObject({ width: 450, height: 200 });
+  });
+
+  it('gives the old shape back when the old image is chosen again', async () => {
+    const choose = async (file: string, image: HTMLImageElement) => {
+      await act(async () => {
+        fireEvent.change(screen.getByLabelText('Image'), {
+          target: { value: file },
+        });
+      });
+      fireEvent.load(image);
+    };
+    const replacement = await open('./Assets/Images/image.png');
+    await choose('square.png', replacement);
+    expect(submit()).toMatchObject({ width: 300, height: 300 });
+    await choose('image.png', preview());
+    expect(submit()).toMatchObject({ width: 300, height: 200 });
+  });
+
+  it('keeps the size of a picture that is opened next', async () => {
+    mockState.initialValues = { src: 'image.png', width: 300, height: 200 };
+    const image = preview();
+    let dialog: ReturnType<typeof render> | undefined;
+    await act(async () => {
+      dialog = render(<ImageDialog />);
+    });
+    fireEvent.load(image);
+    const replacement = preview(500, 500);
+    upload();
+    fireEvent.load(replacement);
+
+    const size = { width: 300, height: 50 };
+    mockState = {
+      ...mockState,
+      initialValues: { src: 'other.png', ...size },
+    };
+    // The dialog asks for one more picture before it has cleared the old file.
+    preview();
+    const other = preview();
+    await act(async () => {
+      dialog?.rerender(<ImageDialog />);
+    });
+    fireEvent.load(other);
+    expect(submit()).toMatchObject(size);
+  });
+
   it('locks the size to the ratio of an uploaded file', async () => {
     const replacement = await open();
     fireEvent.change(screen.getByLabelText('Upload File'), {
@@ -223,7 +331,7 @@ describe('after the image is replaced', () => {
     });
     expect(replacement.src).toBe('blob:file');
     fireEvent.load(replacement);
-    expect(submit()).toMatchObject({ width: 300, height: 200 });
+    expect(submit()).toMatchObject({ width: 300, height: 300 });
     resizeTo('600');
     expect(submit()).toMatchObject({ width: 600, height: 600 });
 
@@ -340,12 +448,12 @@ it('keeps image layout and style when editing alt text', async () => {
 });
 
 it('replaces only the style attribute', () => {
-  expect(mergeImageAttributes(rest, 'b')).toEqual([
+  expect(withAttribute(rest, 'style', 'b')).toEqual([
     ...layout,
     attribute('style', 'b'),
   ]);
 });
 
 it('removes only the style attribute when cleared', () => {
-  expect(mergeImageAttributes(rest, '')).toEqual(layout);
+  expect(withAttribute(rest, 'style', '')).toEqual(layout);
 });

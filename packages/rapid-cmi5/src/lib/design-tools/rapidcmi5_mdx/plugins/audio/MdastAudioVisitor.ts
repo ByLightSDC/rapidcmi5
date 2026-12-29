@@ -3,61 +3,12 @@ import { MdastImportVisitor } from '@mdxeditor/editor';
 import { $createAudioNode } from './AudioNode';
 import { MdxJsxTextElement, MdxJsxFlowElement } from 'mdast-util-mdx';
 import { $createParagraphNode, RootNode } from 'lexical';
-
-function getAttributeValue(
-  node: MdxJsxTextElement | MdxJsxFlowElement,
-  attributeName: string,
-) {
-  const attribute = node.attributes.find(
-    (a) => a.type === 'mdxJsxAttribute' && a.name === attributeName,
-  );
-  if (!attribute) {
-    return undefined;
-  }
-  return attribute.value as string | undefined;
-}
-
-const isSource = (element: MdxJsxTextElement | MdxJsxFlowElement) =>
-  element.name === 'source';
-
-/**
- * Tells a caption track from chapters, metadata and other timed text. A track
- * without a kind holds subtitles, and one with an unknown kind holds metadata.
- */
-const isCaptionTrack = (element: MdxJsxTextElement | MdxJsxFlowElement) => {
-  const kind = getAttributeValue(element, 'kind');
-  return (
-    element.name === 'track' &&
-    (kind === undefined ||
-      ['captions', 'subtitles'].includes(String(kind).toLowerCase()))
-  );
-};
-
-/**
- * Finds the first nested element that is accepted and has a src attribute.
- * Such an element can sit inside a paragraph when it shares a line with text.
- * A src written as a JSX expression has an object as its value and is skipped.
- */
-function getNestedSrc(
-  node: Mdast.Parents,
-  accepts: (element: MdxJsxTextElement | MdxJsxFlowElement) => boolean,
-): string | undefined {
-  for (const child of node.children) {
-    if (!('children' in child)) {
-      continue;
-    }
-    const src =
-      (child.type === 'mdxJsxTextElement' ||
-        child.type === 'mdxJsxFlowElement') &&
-      accepts(child)
-        ? getAttributeValue(child, 'src')
-        : getNestedSrc(child, accepts);
-    if (typeof src === 'string' && src) {
-      return src;
-    }
-  }
-  return undefined;
-}
+import {
+  getAttributeValue,
+  getSourceSrc,
+  otherAttributes,
+  readMediaContent,
+} from '../mediaContent';
 
 export const MdastHtmlAudioVisitor: MdastImportVisitor<Mdast.Html> = {
   testNode: (node) => {
@@ -111,9 +62,9 @@ export const MdastJsxAudioVisitor: MdastImportVisitor<
     );
   },
   visitNode({ mdastNode, lexicalParent }) {
-    const src =
-      getAttributeValue(mdastNode, 'src') || getNestedSrc(mdastNode, isSource);
-    if (!src) {
+    const src = getAttributeValue(mdastNode, 'src') || '';
+    const content = readMediaContent(mdastNode);
+    if (!src && !getSourceSrc(content)) {
       return;
     }
 
@@ -123,28 +74,21 @@ export const MdastJsxAudioVisitor: MdastImportVisitor<
     const autoplay = autoplayAttr !== undefined;
     // Back-compat: legacy inline transcript text (no file).
     const captionText = getAttributeValue(mdastNode, 'data-caption-text');
-    // A track does not replace an inline transcript, because the text is not
-    // saved once the audio has a caption file.
     const captionSrc =
-      getAttributeValue(mdastNode, 'data-caption-src') ||
-      (captionText ? undefined : getNestedSrc(mdastNode, isCaptionTrack));
+      getAttributeValue(mdastNode, 'data-caption-src') || undefined;
 
-    const rest = mdastNode.attributes.filter((a) => {
-      return (
-        a.type === 'mdxJsxAttribute' &&
-        ![
-          'src',
-          'title',
-          'controls',
-          'data-audio-id',
-          'data-caption-src',
-          'data-caption-kind',
-          'data-caption-text',
-          'autoplay',
-          'muted',
-        ].includes(a.name)
-      );
-    });
+    const rest = otherAttributes(mdastNode, [
+      'src',
+      'title',
+      'controls',
+      'data-audio-id',
+      'data-caption-src',
+      'data-caption-kind',
+      'data-caption-text',
+      'autoplay',
+      // The autoplay setting writes both, and muted alone is a choice of its own.
+      ...(autoplay ? ['muted'] : []),
+    ]);
 
     const audioNode = $createAudioNode({
       src,
@@ -154,6 +98,7 @@ export const MdastJsxAudioVisitor: MdastImportVisitor<
       autoplay,
       captionSrc,
       captionText: captionText || undefined,
+      content,
     });
 
     if (lexicalParent.getType() === 'root') {

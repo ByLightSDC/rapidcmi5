@@ -35,7 +35,7 @@ type Editor = Pick<
 
 const entry = `
 import { createElement } from 'react';
-import { MDXEditor, codeBlockPlugin, directivesPlugin, realmPlugin } from '@mdxeditor/editor';
+import { MDXEditor, codeBlockPlugin, directivesPlugin, listsPlugin, quotePlugin, realmPlugin, toolbarPlugin } from '@mdxeditor/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Provider } from 'react-redux';
 import { ThemeProvider } from '@mui/material/styles';
@@ -45,6 +45,8 @@ import { audioPlugin } from '../design-tools/rapidcmi5_mdx/plugins/audio';
 import { imagePlugin } from '../design-tools/rapidcmi5_mdx/plugins/image';
 import { videoPlugin } from '../design-tools/rapidcmi5_mdx/plugins/video';
 import { ActivityDirectiveDescriptor } from '../design-tools/rapidcmi5_mdx/editors/directives/ActivityDirectiveDescriptor';
+import { LayoutBoxDirectiveDescriptor } from '../design-tools/rapidcmi5_mdx/editors/directives/layout-box/LayoutBoxDirectiveDescriptor';
+import { InsertLayoutBox } from '../design-tools/rapidcmi5_mdx/toolbar/components/InsertLayoutBox';
 export { $createTextNode, $getRoot, $isElementNode, getNearestEditorFromDOMNode } from 'lexical';
 export { act, createRef } from 'react';
 export { createRoot } from 'react-dom/client';
@@ -54,6 +56,7 @@ const preview = async (source) => source;
 const authoring = realmPlugin({ init: (realm) => realm.pub(ui.editorInPlayback$, false) });
 const directiveDescriptors = [
   ActivityDirectiveDescriptor,
+  LayoutBoxDirectiveDescriptor,
   ...Object.entries(ui)
     .filter(([name]) => name.endsWith('DirectiveDescriptor'))
     .map(([, descriptor]) => descriptor),
@@ -71,7 +74,7 @@ export const slide = (ref, check) =>
       markdown: '',
       plugins: [
         authoring(), directivesPlugin({ directiveDescriptors, escapeUnknownTextDirectives: true }),
-        ui.keepBlockPlugin(),
+        ui.keepBlockPlugin(), listsPlugin(), quotePlugin(),
         imagePlugin({ imagePreviewHandler: preview }),
         videoPlugin({ videoPreviewHandler: preview }),
         audioPlugin({ audioPreviewHandler: preview }),
@@ -79,6 +82,7 @@ export const slide = (ref, check) =>
           { priority: 0, match: () => true, Editor: ({ code }) => code },
         ] }),
         ui.htmlPlugin(), ui.rc5TablePlugin(), ui.diffSourcePlugin(), check,
+        toolbarPlugin({ toolbarContents: () => createElement(InsertLayoutBox) }),
       ],
     }),
   );
@@ -118,6 +122,10 @@ afterEach(async () => {
 
 const frame = (block: string) => `Opening\n\n${block}\n\nEnding`;
 const editable = '[contenteditable=true]';
+/** The text field of a tip comes after the field for its title. */
+const lastField = () =>
+  Array.from(document.querySelectorAll(`${editable} ${editable}`)).pop() ??
+  null;
 
 async function openSlide(text: string) {
   const { act } = editor;
@@ -152,11 +160,11 @@ async function openSlide(text: string) {
   const slide = () => lexical(container.querySelector(editable));
   const saved = () => ref.current?.getMarkdown() ?? '';
   /** Adds text at the end of a field, where the focus stays. */
-  const type = async (field: Element | null, added: string) => {
+  const type = async (field: Element | null, added: string, line = -1) => {
     await act(async () => {
       lexical(field).update(
         () => {
-          const last = editor.$getRoot().getLastChild();
+          const last = editor.$getRoot().getChildren().at(line);
           if (!editor.$isElementNode(last)) throw new Error('Missing text');
           last.append(editor.$createTextNode(added));
         },
@@ -172,6 +180,19 @@ async function openSlide(text: string) {
         fireEvent.click(screen.getByLabelText(label));
       });
       await wait();
+    },
+    /** Puts the cursor at the end of a paragraph of the slide. */
+    select: async (line: number) => {
+      await act(async () => {
+        slide().update(
+          () => {
+            const block = editor.$getRoot().getChildren().at(line);
+            if (!editor.$isElementNode(block)) throw new Error('Missing text');
+            block.selectEnd();
+          },
+          { discrete: true },
+        );
+      });
     },
     /** The words that no hidden panel around them keeps from the author. */
     visible: () => {
@@ -357,6 +378,167 @@ it.each([
   const slide = await openSlide(frame(block));
   await slide.leaveFieldsAndEdit();
   expect(slide.saved()).toBe(frame(block) + '!');
+});
+
+describe.each([
+  ['a video', film],
+  ['audio', song],
+])('the words inside %s', (_name, media) => {
+  const table = '| A | B |\n| - | - |\n| 1 | 2 |';
+  const savedTable =
+    '<table class="rc5-table"><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>';
+
+  it.each([
+    ['at the top of a slide', media],
+    ['in a sentence', `Watch ${media} now`],
+    ['in a quote', `> ${media}`],
+    ['in a list', `* ${media}`],
+    ['in a step with a table', stepsOf(step('One', `${table}\n\n${media}`))],
+  ])('stay %s when the slide is edited', async (_place, block) => {
+    const slide = await openSlide(frame(block));
+    await slide.leaveFieldsAndEdit();
+    expect(slide.saved()).toBe(`${frame(block).replace(table, savedTable)}!`);
+  });
+
+  it('stay in a tip that is edited', async () => {
+    const tip = `:::tip\n${media}\n\nLake\n:::`;
+    const slide = await openSlide(frame(tip));
+    await slide.type(lastField(), ' shore');
+    await slide.leaveFieldsAndEdit();
+    expect(slide.saved()).toBe(frame(tip.replace('Lake', 'Lake shore')) + '!');
+  });
+});
+
+it('writes one span outside a media as before', async () => {
+  const slide = await openSlide(
+    frame('<div class="box"><span lang="en">Words</span></div>'),
+  );
+  await slide.leaveFieldsAndEdit();
+  expect(slide.saved()).toContain('<div class="box" lang="en">Words</div>');
+});
+
+describe.each([
+  ['video', 'src="./a.mp4" controls="true" data-video-id="v"'],
+  ['audio', 'src="./a.mp3" controls="true" data-audio-id="s"'],
+])('one span inside %s keeps its attributes', (name, attributes) => {
+  const start = `<${name} ${attributes} title="Tides" style="width: 40%">`;
+  const span =
+    '<span class="note" title="Text" lang="en" hidden="" style="display: none; width: 1px">Words</span>';
+  const media = `${start}${span}</${name}>`;
+
+  it.each([
+    ['at the top of a slide', media],
+    ['in a sentence', `Watch ${media} now`],
+    ['in a quote', `> ${media}`],
+    ['in a list', `* ${media}`],
+    ['in a box', `<div class="box">${media}</div>`],
+    ['in a tip', `:::tip\n${media}\n:::`],
+    ['in a paragraph of its own', `${start}<p>${span}</p></${name}>`],
+    ['in another span', `${start}<span id="outer">${span}</span></${name}>`],
+  ])('%s', async (_place, block) => {
+    const text = frame(block);
+    const slide = await openSlide(text);
+    // The fields inside the slide stay closed for the first save.
+    await slide.type(document.querySelector(editable), '!');
+    expect(slide.saved()).toBe(`${text}!`);
+    await slide.leaveFieldsAndEdit();
+    expect(slide.saved()).toBe(`${text}!!`);
+    await close();
+    const again = await openSlide(`${text}!!`);
+    await again.leaveFieldsAndEdit();
+    expect(again.saved()).toBe(`${text}!!!`);
+  });
+
+  it('on a line of its own in a quote', async () => {
+    const slide = await openSlide(
+      frame(`> ${start}\n>   ${span}\n> </${name}>`),
+    );
+    await slide.leaveFieldsAndEdit();
+    expect(slide.saved()).toBe(`${frame(`> ${media}`)}!`);
+  });
+
+  it('in a paragraph that is put into a layout box', async () => {
+    const slide = await openSlide(frame(`Watch ${media} now`));
+    await slide.select(1);
+    await slide.press('Layout Box');
+    await slide.leaveFieldsAndEdit();
+    expect(slide.saved()).toContain(`\nWatch ${media} now\n:::`);
+  });
+
+  it('in a tip that is edited', async () => {
+    const tip = `:::tip\n${media}\n\nLake\n:::`;
+    const slide = await openSlide(frame(tip));
+    await slide.type(lastField(), ' shore');
+    await slide.leaveFieldsAndEdit();
+    expect(slide.saved()).toBe(frame(tip.replace('Lake', 'Lake shore')) + '!');
+  });
+});
+
+describe.each([
+  ['video', 'data-video-id="v"', './a.webm', './a.mp4'],
+  ['audio', 'data-audio-id="s"', './a.ogg', './a.mp3'],
+])('the sources and tracks of %s', (name, id, first, second) => {
+  const inside = [
+    `<source src="${first}" type="one" />`,
+    `<source src="${second}" type="two" />`,
+    '<track kind="captions" src="./a.vtt" srclang="en" label="English" />',
+    'My fallback',
+  ];
+  const media = `<${name} controls="true" ${id}>\n${inside.map((line) => `  ${line}`).join('\n\n')}\n</${name}>`;
+
+  it('stay when the slide is edited and opened again', async () => {
+    const written = media.replaceAll('\n\n', '\n');
+    const slide = await openSlide(frame(written));
+    await slide.leaveFieldsAndEdit();
+    const saved = slide.saved();
+    expect(saved).toBe(frame(media) + '!');
+    await close();
+    const again = await openSlide(saved);
+    await again.leaveFieldsAndEdit();
+    expect(again.saved()).toBe(frame(media) + '!!');
+  });
+
+  it('stay when words are typed next to it', async () => {
+    const slide = await openSlide(media);
+    await slide.type(document.querySelector(editable), 'Lake', 0);
+    const saved = slide.saved();
+    expect(saved).toBe(
+      `<${name} controls="true" ${id}>${inside.join(' ')}</${name}>Lake`,
+    );
+    await close();
+    const again = await openSlide(saved);
+    await again.type(document.querySelector(editable), '!', 0);
+    expect(again.saved()).toBe(`${saved}!`);
+  });
+});
+
+it('writes media without content and untouched pictures as before', async () => {
+  const blocks = [
+    '<video src="./a.mp4?a=1&amp;b=2" controls="true" data-video-id="v" height="90" width="160" title="Tides" autoplay="true" muted="true" poster="./a.png" data-caption-src="./a.vtt"></video>',
+    '<audio src="./a.mp3" controls="true" data-audio-id="s" title="Tides" preload="none" data-caption-text="Hello"></audio>',
+    '<img width="320" height="200" alt="Lake" title="Tides" id="i" style="margin: 4px" data-text-align="center" data-content-width="small" src="./lake.png" />',
+    '<a href="https://example.com/" target="_blank"><img alt="Hill" id="j" src="./hill.png" /></a>',
+  ];
+  const text = frame(blocks.join('\n\n'));
+  const slide = await openSlide(text);
+  await slide.leaveFieldsAndEdit();
+  expect(slide.saved()).toBe(`${text}!`);
+});
+
+it('keeps attributes without a value and sizes that are not numbers', async () => {
+  const text = frame(
+    [
+      '<video src="./a.mp4" controls="true" data-video-id="v" height="auto" width="50%" loop="" muted=""></video>',
+      '<audio src="./a.mp3" controls="true" data-audio-id="s" loop=""></audio>',
+      '<img width="50%" height="auto" alt="Lake" id="i" hidden="" src="./lake.png" />',
+      '<a href="https://example.com/" target="_blank"><img width="50%" alt="Hill" id="j" src="./hill.png" /></a>',
+      ':::tip\n<img width="50%" alt="Reef" id="k" src="./reef.png" />\n\nLake\n:::',
+    ].join('\n\n'),
+  );
+  const slide = await openSlide(text.replaceAll('=""', ''));
+  await slide.type(lastField(), ' shore');
+  await slide.leaveFieldsAndEdit();
+  expect(slide.saved()).toBe(`${text.replace('\nLake', '\nLake shore')}!`);
 });
 
 it('offers only to add a step to empty Steps', async () => {

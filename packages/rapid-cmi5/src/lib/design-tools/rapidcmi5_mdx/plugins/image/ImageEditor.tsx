@@ -56,7 +56,7 @@ import {
   imgCache,
   parseCssString,
   imagePreviewHandler$,
-  resolveBlockMaxWidth,
+  getImageLayout,
 } from '@rapid-cmi5/ui';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 
@@ -65,8 +65,8 @@ export interface ImageEditorProps {
   src: string;
   alt?: string;
   title?: string;
-  width: number | 'inherit';
-  height: number | 'inherit';
+  width: number | string;
+  height: number | string;
   rest: (MdxJsxAttribute | MdxJsxExpressionAttribute)[];
   href?: string;
   id?: string; // Unique persistent ID for animation targeting
@@ -94,8 +94,8 @@ function LazyImage({
   className: string | null;
   imageRef: { current: null | HTMLImageElement };
   src: string;
-  width: number | 'inherit';
-  height: number | 'inherit';
+  width: number | string;
+  height: number | string;
   rest: (MdxJsxAttribute | MdxJsxExpressionAttribute)[];
   style?: React.CSSProperties;
   id?: string;
@@ -135,22 +135,6 @@ function LazyImage({
     };
   }, [src, getLocalFileBlobUrl]);
 
-  // Build dimension styles that work correctly with the CSS max-width: 100% rule.
-  // - width only: cap at that pixel value, height auto (natural AR preserved)
-  // - both: use aspect-ratio so height scales correctly when container is narrower
-  const dimStyle: React.CSSProperties = {};
-  if (typeof width === 'number' && typeof height === 'number') {
-    dimStyle.width = `min(${width}px, 100%)`;
-    dimStyle.aspectRatio = `${width} / ${height}`;
-    dimStyle.height = 'auto';
-  } else if (typeof width === 'number') {
-    dimStyle.width = `min(${width}px, 100%)`;
-    dimStyle.height = 'auto';
-  } else if (typeof height === 'number') {
-    dimStyle.height = height;
-    dimStyle.width = 'auto';
-  }
-
   return (
     <img
       className={className ?? undefined}
@@ -161,7 +145,7 @@ function LazyImage({
       draggable="false"
       width={width}
       height={height}
-      style={{ ...dimStyle, ...style }}
+      style={style}
       id={id}
     />
   );
@@ -252,7 +236,12 @@ export function ImageEditor({
       item.type === 'mdxJsxAttribute' && item.name === 'contentWidth',
   );
   const contentWidth = contentWidthAttr?.value as ContentWidthEnum | undefined;
-  const blockMaxWidth = resolveBlockMaxWidth(contentWidth);
+  const layout = getImageLayout({
+    width,
+    height,
+    contentWidth,
+    textAlign: imageTextAlign,
+  });
 
   /**
    * Check click outside for Image Label feature
@@ -423,7 +412,7 @@ export function ImageEditor({
       alt={alt ?? ''}
       imageRef={imageRef}
       rest={rest}
-      style={style}
+      style={{ ...layout.picture, ...style }}
     />
   );
 
@@ -603,24 +592,7 @@ export function ImageEditor({
         onMouseOver={() => setIsHovered(true)}
         onMouseOut={() => setIsHovered(false)}
       >
-        <div
-          className={styles['imageWrapper']}
-          data-editor-block-type="image"
-          {...(contentWidth !== undefined
-            ? { 'data-block-override': 'true' }
-            : {})}
-          {...(blockMaxWidth === null ? { 'data-block-expand': 'true' } : {})}
-          {...(blockMaxWidth === null && imageTextAlign
-            ? { 'data-image-align': imageTextAlign }
-            : {})}
-          {...(contentWidth !== undefined
-            ? {
-                style: {
-                  '--block-max-width': blockMaxWidth ?? 'none',
-                } as React.CSSProperties,
-              }
-            : {})}
-        >
+        <div className={styles['imageWrapper']} {...layout.frame}>
           <div
             id={`image-labels-${id}`}
             ref={labelsRef}

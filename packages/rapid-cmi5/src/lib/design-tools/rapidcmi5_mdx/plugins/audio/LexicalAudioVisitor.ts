@@ -1,62 +1,56 @@
 import * as Mdast from 'mdast';
 import { LexicalExportVisitor } from '@mdxeditor/editor';
 import { AudioNode, $isAudioNode } from './AudioNode';
+import { $writeMedia, addOtherAttributes, MediaElement } from '../mediaContent';
 
 /**
- * Exports audio as HTML <audio /> elements
+ * Exports audio as <audio /> elements, with what the author wrote in them
  */
-export const LexicalAudioVisitor: LexicalExportVisitor<AudioNode, Mdast.Html> =
-  {
-    testLexicalNode: $isAudioNode,
-    visitLexicalNode({ mdastParent, lexicalNode, actions }) {
-      const audio = document.createElement('audio');
-      const id = lexicalNode.getId(); // ✅ Get id for persistence
+export const LexicalAudioVisitor: LexicalExportVisitor<
+  AudioNode,
+  Mdast.Html | MediaElement
+> = {
+  testLexicalNode: $isAudioNode,
+  visitLexicalNode({ mdastParent, lexicalNode, actions }) {
+    const attributes = new Map<string, string>();
+    const id = lexicalNode.getId(); // ✅ Get id for persistence
 
-      // ❌ DO NOT set audio.src directly - it resolves blob URLs!
-      // audio.src = lexicalNode.getSrc();
+    // A file named by a source in the element is not written a second time.
+    const src = lexicalNode.getOwnSrc();
+    if (src || !lexicalNode.getSrc()) attributes.set('src', src);
+    attributes.set('controls', 'true');
+    attributes.set('data-audio-id', id); // ✅ Add id for persistence
 
-      // Use setAttribute to preserve the original path
-      const src = lexicalNode.getSrc();
-      audio.setAttribute('src', src);
-      audio.setAttribute('controls', 'true');
-      audio.setAttribute('data-audio-id', id); // ✅ Add id for persistence
+    const title = lexicalNode.getTitle();
+    if (title) {
+      attributes.set('title', title);
+    }
 
-      const title = lexicalNode.getTitle();
-      if (title) {
-        audio.setAttribute('title', title);
-      }
+    if (lexicalNode.getAutoplay()) {
+      attributes.set('autoplay', 'true');
+      attributes.set('muted', 'true');
+    }
 
-      if (lexicalNode.getAutoplay()) {
-        audio.setAttribute('autoplay', 'true');
-        audio.setAttribute('muted', 'true');
-      }
+    addOtherAttributes(attributes, lexicalNode.getRest());
 
-      for (const attr of lexicalNode.getRest()) {
-        if (attr.type === 'mdxJsxAttribute') {
-          if (typeof attr.value === 'string') {
-            audio.setAttribute(attr.name, attr.value);
-          }
-        }
-      }
+    // Transcript is a caption file (`.vtt` or `.txt`) referenced by
+    // data-caption-src; its content decides timed-vs-plain at render time.
+    const captionSrc = lexicalNode.getOwnCaptionSrc();
+    if (captionSrc) {
+      attributes.set('data-caption-src', captionSrc);
+    }
 
-      // Transcript is a caption file (`.vtt` or `.txt`) referenced by
-      // data-caption-src; its content decides timed-vs-plain at render time.
-      const captionSrc = lexicalNode.getCaptionSrc();
-      if (captionSrc) {
-        audio.setAttribute('data-caption-src', captionSrc);
-      }
+    // Back-compat: legacy content authored with inline text (no file) is
+    // round-tripped so re-saving never drops an existing transcript. The
+    // editor no longer produces this attribute for new content.
+    const captionText = lexicalNode.getCaptionText();
+    if (!captionSrc && captionText) {
+      attributes.set('data-caption-text', captionText);
+    }
 
-      // Back-compat: legacy content authored with inline text (no file) is
-      // round-tripped so re-saving never drops an existing transcript. The
-      // editor no longer produces this attribute for new content.
-      const captionText = lexicalNode.getCaptionText();
-      if (!captionSrc && captionText) {
-        audio.setAttribute('data-caption-text', captionText);
-      }
-
-      actions.appendToParent(mdastParent, {
-        type: 'html',
-        value: audio.outerHTML,
-      });
-    },
-  };
+    actions.appendToParent(
+      mdastParent,
+      $writeMedia(lexicalNode, 'audio', attributes, lexicalNode.getContent()),
+    );
+  },
+};

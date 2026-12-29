@@ -15,8 +15,8 @@ export interface EditVideoToolbarProps {
   initialVideoPath: string | null;
   title: string;
   rest: (MdxJsxAttribute | MdxJsxExpressionAttribute)[];
-  width?: number;
-  height?: number;
+  width?: number | string;
+  height?: number | string;
   autoplay?: boolean;
   captionSrc?: string;
 }

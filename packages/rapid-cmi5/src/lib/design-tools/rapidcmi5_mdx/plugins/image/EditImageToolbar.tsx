@@ -39,7 +39,7 @@ import type {
 import { $isImageNode } from './ImageNode';
 
 import { StyleDialog } from './StyleDialog';
-import { useImageStyle } from './useImageStyle';
+import { getTextAttribute, withAttribute } from '../mediaContent';
 
 export interface EditImageToolbarProps {
   nodeKey: string;
@@ -48,8 +48,8 @@ export interface EditImageToolbarProps {
   title: string;
   alt: string;
   rest: (MdxJsxAttribute | MdxJsxExpressionAttribute)[];
-  width?: number;
-  height?: number;
+  width?: number | string;
+  height?: number | string;
   href?: string;
   contentWidth?: ContentWidthEnum;
   textAlign?: 'left' | 'center' | 'right';
@@ -88,7 +88,6 @@ export function EditImageToolbar({
   const [position, setPosition] = useState({ x: 0, y: 0 });
 
   // For letting style dialogue work outside of image dialog.
-  const { imageStyle, setImageStyle } = useImageStyle(nodeKey);
   const [isStyleDialogOpen, setIsStyleDialogOpen] = useState(false);
   const [isAlignOpen, setIsAlignOpen] = useState(false);
 
@@ -308,18 +307,11 @@ export function EditImageToolbar({
               editor.update(() => {
                 const node = $getNodeByKey(nodeKey);
                 if ($isImageNode(node)) {
-                  const filteredRest = (rest ?? []).filter(
-                    (a) =>
-                      a.type !== 'mdxJsxAttribute' || a.name !== 'textAlign',
+                  // The attribute is left out for the default place.
+                  const align = value === 'left' ? '' : value;
+                  node.setRest(
+                    withAttribute(node.getRest(), 'textAlign', align),
                   );
-                  if (value !== 'left') {
-                    filteredRest.push({
-                      type: 'mdxJsxAttribute',
-                      name: 'textAlign',
-                      value,
-                    });
-                  }
-                  node.setRest(filteredRest);
                 }
               });
             }}
@@ -331,27 +323,20 @@ export function EditImageToolbar({
       {/* Style Dialog — includes Content Width (block appearance) */}
       <StyleDialog
         isOpen={isStyleDialogOpen}
-        style={imageStyle}
-        setImageStyle={setImageStyle}
+        style={getTextAttribute(rest, 'style')}
         setIsStyleDialogOpen={setIsStyleDialogOpen}
         contentWidth={contentWidth}
-        onContentWidthSave={(newContentWidth) => {
+        onSave={(style, newContentWidth) => {
           editor.update(() => {
             const node = $getNodeByKey(nodeKey);
-            if ($isImageNode(node)) {
-              const filteredRest = (rest ?? []).filter(
-                (a) =>
-                  a.type !== 'mdxJsxAttribute' || a.name !== 'contentWidth',
-              );
-              if (newContentWidth !== undefined) {
-                filteredRest.push({
-                  type: 'mdxJsxAttribute',
-                  name: 'contentWidth',
-                  value: newContentWidth,
-                });
-              }
-              node.setRest(filteredRest);
-            }
+            if (!$isImageNode(node)) return;
+            const current = node.getRest();
+            const next = withAttribute(
+              withAttribute(current, 'style', style),
+              'contentWidth',
+              newContentWidth ?? '',
+            );
+            if (next !== current) node.setRest(next);
           });
         }}
       />

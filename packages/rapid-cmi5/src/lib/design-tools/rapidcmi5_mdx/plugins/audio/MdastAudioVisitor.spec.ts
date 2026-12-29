@@ -83,16 +83,13 @@ const saveAudio = (mdastNode: MdxJsxFlowElement) => {
     },
     { discrete: true },
   );
-  const saved = new DOMParser()
-    .parseFromString(appendToParent.mock.calls[0][1].value, 'text/html')
-    .querySelector('audio') as HTMLAudioElement;
-  saved.removeAttribute('data-audio-id');
-  return element(
-    'audio',
-    Object.fromEntries(
-      Array.from(saved.attributes, ({ name, value }) => [name, value]),
+  const saved = appendToParent.mock.calls[0][1];
+  return {
+    ...saved,
+    attributes: saved.attributes.filter(
+      ({ name }: { name: string }) => name !== 'data-audio-id',
     ),
-  );
+  };
 };
 
 describe('saving audio with an inline transcript', () => {
@@ -107,11 +104,15 @@ describe('saving audio with an inline transcript', () => {
       ),
     );
     expect(saved).toEqual(
-      element('audio', {
-        src: './demo.mp3',
-        controls: 'true',
-        'data-caption-text': 'Hello & "welcome"',
-      }),
+      element(
+        'audio',
+        {
+          src: './demo.mp3',
+          controls: 'true',
+          'data-caption-text': 'Hello & "welcome"',
+        },
+        [track],
+      ),
     );
     expect(saveAudio(saved)).toEqual(saved);
   });
@@ -129,11 +130,15 @@ describe('saving audio with an inline transcript', () => {
       ),
     );
     expect(saved).toEqual(
-      element('audio', {
-        src: './demo.mp3',
-        controls: 'true',
-        'data-caption-src': './own.vtt',
-      }),
+      element(
+        'audio',
+        {
+          src: './demo.mp3',
+          controls: 'true',
+          'data-caption-src': './own.vtt',
+        },
+        [track],
+      ),
     );
   });
 });
@@ -185,11 +190,8 @@ describe('MdastJsxAudioVisitor', () => {
       ]);
       expect(importAudio(source)?.captionSrc).toBe('./demo.vtt');
       const saved = saveAudio(source);
-      expect(saved.attributes).toContainEqual({
-        type: 'mdxJsxAttribute',
-        name: 'data-caption-src',
-        value: './demo.vtt',
-      });
+      expect(saved.children).toEqual(source.children);
+      expect(importAudio(saved)?.captionSrc).toBe('./demo.vtt');
       expect(saveAudio(saved)).toEqual(saved);
     },
   );

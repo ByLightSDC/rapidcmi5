@@ -24,6 +24,7 @@ import {
   disableVideoSettingsButton$,
 } from './index';
 import { $isVideoNode } from './VideoNode';
+import { isPercentage } from '@rapid-cmi5/cmi5-build-common';
 import styles from './styles/video-plugin.module.css';
 import { useCellValues } from '@mdxeditor/gurx';
 import VideoResizer from './VideoResizer';
@@ -52,8 +53,8 @@ interface LazyVideoProps {
   src: string;
   title?: string;
   nodeKey: NodeKey;
-  width: 'inherit' | number;
-  height: 'inherit' | number;
+  width: number | string;
+  height: number | string;
   resizable: boolean;
   videoId: string;
   captionSrc?: string;
@@ -88,8 +89,8 @@ interface VideoComponentProps {
   src: string;
   title?: string;
   nodeKey: NodeKey;
-  width: 'inherit' | number;
-  height: 'inherit' | number;
+  width: number | string;
+  height: number | string;
   resizable: boolean;
   videoId: string;
   captionSrc?: string;
@@ -229,7 +230,13 @@ function VideoComponent({
 
   return (
     <React.Suspense fallback={null}>
-      <div style={{ position: 'relative', display: 'inline-block' }}>
+      <div
+        style={{
+          position: 'relative',
+          display: 'inline-block',
+          width: isPercentage(width) ? '100%' : undefined,
+        }}
+      >
         <video
           className={
             isFocused
@@ -240,9 +247,14 @@ function VideoComponent({
           title={title}
           ref={videoRef}
           style={{
-            height: height === 'inherit' ? 'inherit' : `${height}px`,
+            height: typeof height === 'number' ? `${height}px` : height,
             maxWidth: '100%',
-            width: width === 'inherit' ? 'inherit' : `${width}px`,
+            // The frame around the video has the width of a percentage.
+            width: isPercentage(width)
+              ? '100%'
+              : typeof width === 'number'
+                ? `${width}px`
+                : width,
           }}
           controls
           muted={false}
@@ -277,8 +289,8 @@ export interface VideoEditorProps {
   src: string;
   title?: string;
   nodeKey: NodeKey;
-  width: 'inherit' | number;
-  height: 'inherit' | number;
+  width: number | string;
+  height: number | string;
   rest: (MdxJsxAttribute | MdxJsxExpressionAttribute)[];
   videoId: string;
   autoplay: boolean;
@@ -335,7 +347,13 @@ export function VideoEditor({
 
   return (
     <React.Suspense fallback={Placeholder ? <Placeholder /> : null}>
-      <div style={{ position: 'relative', display: 'inline-block' }}>
+      <div
+        style={{
+          position: 'relative',
+          display: 'inline-block',
+          width: isPercentage(width) ? width : undefined,
+        }}
+      >
         <LazyVideo
           src={previewSrc || videoSource}
           title={title}
@@ -353,8 +371,8 @@ export function VideoEditor({
             initialVideoPath={initialVideoPath}
             title={title || ''}
             rest={rest}
-            width={typeof width === 'number' ? width : undefined}
-            height={typeof height === 'number' ? height : undefined}
+            width={width === 'inherit' ? undefined : width}
+            height={height === 'inherit' ? undefined : height}
             autoplay={autoplay}
             captionSrc={captionSrc}
           />

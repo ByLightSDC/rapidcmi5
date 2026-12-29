@@ -3,7 +3,7 @@ import Grid from '@mui/material/Grid2';
 import { Stack } from '@mui/material';
 
 import { useEffect, useState } from 'react';
-import { useFieldArray, UseFormReturn } from 'react-hook-form';
+import { UseFormReturn } from 'react-hook-form';
 import DownloadIcon from '@mui/icons-material/Download';
 
 import download from 'js-file-download';
@@ -42,7 +42,7 @@ export function FileFormFieldArray({
   testId,
   uploadHandler,
 }: tFormFieldArrayProps) {
-  const { control } = formMethods;
+  const { control, getValues, setValue } = formMethods;
   const { errors } = formState;
 
   const displayToaster = useToaster();
@@ -50,18 +50,12 @@ export function FileFormFieldArray({
   const [downloadBlob, setDownloadBlobData] = useState<any>(null);
   const [downloadFileData, setDownloadFileData] = useState<any>(null);
 
-  const { fields, append } = useFieldArray({
-    control,
-    name: arrayFieldName,
-  });
-
   /**
    * Retrieves blob data
    * @param fieldName
-   * @param fieldIndex
    */
-  const triggerDownload = async (fieldName: string, fieldIndex: number) => {
-    const theFileData = fields[fieldIndex]; //getValues(fieldName);
+  const triggerDownload = async (fieldName: string) => {
+    const theFileData = getValues(fieldName);
     setDownloadFileData(theFileData);
     const blobData = await downloadHandler(theFileData);
     if (blobData) {
@@ -104,7 +98,15 @@ export function FileFormFieldArray({
                   return;
                 }
               }
-              append({ name: file.name, path, type: file.type });
+              // The list below shows a new file only when the form value changes.
+              setValue(
+                arrayFieldName,
+                [
+                  ...(getValues(arrayFieldName) ?? []),
+                  { name: file.name, path, type: file.type },
+                ],
+                { shouldDirty: true, shouldTouch: true, shouldValidate: true },
+              );
             }}
             testId={testId}
           />
@@ -113,7 +115,7 @@ export function FileFormFieldArray({
       <Grid size={12}>
         <FormFieldArray
           allowAdd={false}
-          arrayFieldName={'files'}
+          arrayFieldName={arrayFieldName}
           arrayRenderItem={(props: tFormFieldRendererProps) => {
             return (
               <Stack
@@ -139,10 +141,7 @@ export function FileFormFieldArray({
 
                     onClick: (event) => {
                       event.stopPropagation();
-                      triggerDownload(
-                        props.indexedArrayField,
-                        props.rowIndex || 0,
-                      );
+                      triggerDownload(props.indexedArrayField);
                     },
                   }}
                 >
