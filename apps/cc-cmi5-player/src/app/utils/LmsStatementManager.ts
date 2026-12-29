@@ -22,7 +22,8 @@ import { RootState } from '../redux/store';
 import { cmi5Instance } from '../session/cmi5';
 import { CourseAUProgress, SlideStatus } from '../types/CourseAUProgress';
 import { SlideChangedStatus } from '../types/SlideState';
-import { isAccepted } from './AcceptedResult';
+import { acceptedResult, isAccepted } from './AcceptedResult';
+import { getActivityStatusKey } from './ActivityStatusKey';
 import { shouldReportAuProgress } from './AuProgressTransition';
 import {
   calculateQuizScore,
@@ -46,6 +47,7 @@ import {
 } from './CourseAUProgressHelpers';
 import { checkForDevMode } from './DevMode';
 import { createSlideActivityScore, gradeActivity } from './gradeActivity';
+import { isLowerRetake, readPassedScore, waitsForPass } from './PassedScore';
 import {
   buildActivityToast,
   buildUnitResult,
@@ -441,7 +443,10 @@ function calculateAverageScores(
 ): SlideActivityScore | null {
   const scores = Object.values(courseAUProgress.progress.activityStatus)
     .filter((status) => status.completed && status.score)
-    .map((status) => status.score as SlideActivityScore);
+    .map(
+      (status) =>
+        readPassedScore(status) ?? (status.score as SlideActivityScore),
+    );
 
   if (!scores.length) return null;
 
@@ -595,6 +600,9 @@ async function handleAuLMSProgress(
  * slide can do that, and so can the stored and the session progress together.
  * What either record finished by itself has already been reported, and so has
  * what the LMS accepted before an older player lowered the stored record.
+ * A unit that waits for a pass after a lower retake is saved as unfinished. Opening
+ * it again reports nothing, unless the lesson no longer has or needs that pass, or
+ * the LMS has the pass while the rule of the unit now asks for its completion too.
  * Returns true when it reports the unit, which also saves the record.
  */
 export function reportResumedCompletion(
@@ -602,11 +610,16 @@ export function reportResumedCompletion(
   merged: CourseAUProgress,
   session: CourseAUProgress,
 ): boolean {
+  const isStillWaiting =
+    waitsForPass(merged) &&
+    !acceptedResult().passed &&
+    Object.values(restored.progress.slideStatus).every(({ passed }) => passed);
   const isNew = (flag: 'auCompleted' | 'auPassed') =>
     merged.progress[flag] &&
     !isAccepted(flag, merged.courseStructure.moveOn) &&
     !restored.progress[flag] &&
-    !session.progress[flag];
+    !session.progress[flag] &&
+    !isStillWaiting;
   const completed = isNew('auCompleted');
   const passed = isNew('auPassed');
   if (!completed && !passed) return false;
@@ -626,6 +639,28 @@ export function reportResumedCompletion(
     'Error reporting completion on resume',
   );
   return true;
+}
+
+/**
+ * Finds what the LMS does not have yet of a unit that a retake left as it was.
+ * An earlier send can have failed, or the mastery score held the pass back. A
+ * pass after a lower attempt reports that again, once no other activity waits for
+ * such a pass. A unit without a move-on rule is reported by the lower attempt as
+ * well, for an enrolment that has nothing.
+ */
+function findUnreported(
+  unit: CourseAUProgress,
+  isPassedAgain: boolean,
+  isLower: boolean,
+): { completed: boolean; passed: boolean } {
+  const { moveOn } = unit.courseStructure;
+  const hasRule = moveOn !== 'NotApplicable';
+  const { auCompleted, auPassed } = unit.progress;
+  const isDue = isPassedAgain ? !waitsForPass(unit) : isLower && !hasRule;
+  return {
+    completed: isDue && auCompleted && !isAccepted('auCompleted', moveOn),
+    passed: isDue && hasRule && auPassed && !isAccepted('auPassed', moveOn),
+  };
 }
 
 /**
@@ -1070,6 +1105,10 @@ export async function handleActivityScoring(
       activityData,
       activityType,
     );
+    const statusKey = getActivityStatusKey(slideGuid, activityId);
+    const wasLower = isLowerRetake(
+      courseAUProgress.progress.activityStatus[statusKey],
+    );
     endGrading = beginGrading(slideGuid);
 
     const gradeResult = await gradeActivity(
@@ -1132,6 +1171,7 @@ export async function handleActivityScoring(
     updateAuStatus(updatedProgress);
     saveUpdatedProgress(updatedProgress, dispatch);
 
+    const status = updatedProgress.progress.activityStatus[statusKey];
     try {
       dispatch(
         queueProgressToast(
@@ -1142,6 +1182,7 @@ export async function handleActivityScoring(
               activityData.activityType,
             ),
             result: gradeResult,
+            isPassKept: status?.passed,
             metadata:
               updatedProgress.slideActivitiesMeta[slideGuid][activityId],
           }),
@@ -1153,6 +1194,11 @@ export async function handleActivityScoring(
     }
 
     const currentAu = getAuSnapshot(updatedProgress);
+    const unreported = findUnreported(
+      updatedProgress,
+      wasLower && gradeResult.passed,
+      isLowerRetake(status),
+    );
     if (shouldReportAuProgress(previousAu, currentAu)) {
       reportUnitResult(previousAu, currentAu, updatedProgress, dispatch);
       await handleAuLMSProgress(
@@ -1160,6 +1206,14 @@ export async function handleActivityScoring(
         currentAu.progress,
         currentAu.completed,
         currentAu.passed,
+        updatedProgress,
+      );
+    } else if (unreported.completed || unreported.passed) {
+      await handleAuLMSProgress(
+        true,
+        currentAu.progress,
+        unreported.completed,
+        unreported.passed,
         updatedProgress,
       );
     } else if (isProgressUnreported(currentAu.progress)) {

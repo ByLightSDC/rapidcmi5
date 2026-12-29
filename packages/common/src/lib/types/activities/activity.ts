@@ -90,6 +90,8 @@ export interface SlideActivityStatus {
   completedAt?: string;
   passedAt?: string;
   score?: SlideActivityScore;
+  /** The score that earned the pass, while the latest attempt is a lower one. */
+  passedScore?: SlideActivityScore;
   metadata?: Record<string, unknown>;
   meetsCriteria?: boolean;
 }

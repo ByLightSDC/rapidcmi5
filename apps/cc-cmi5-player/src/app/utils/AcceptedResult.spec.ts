@@ -493,11 +493,13 @@ describe.each(rulesWithPass)(
       await learner.open(longer);
       expect(learner.percent() === 100).toBe(!needsPass);
       await learner.answer('lake', false);
-      await learner.answer('river', true);
       expect(learner.results()).toEqual([]);
-      await learner.answer('lake', true);
+      // The earlier pass of the other quiz still counts, with its score.
+      await learner.answer('river', true);
       expect(learner.results()).toEqual(['passed 67%']);
       expect(learner.accepted()).toMatchObject({ passed: true, score: 0.67 });
+      await learner.answer('lake', true);
+      expect(learner.results()).toEqual([]);
       await expectFinished(longer);
       expect(learner.results()).toEqual([]);
     });
@@ -669,11 +671,36 @@ describe.each<[MoveOn, MoveOn]>([
     expect(learner.results()).toEqual([]);
   });
 
+  it('reports the completion once after a lower retake', async () => {
+    await learner.open(lesson);
+    await learner.answer('lake', false);
+    await learner.open(lesson, after);
+    expect(learner.results()).toEqual(['completed']);
+    await expectFinished(lesson);
+    expect(learner.results()).toEqual([]);
+  });
+
   it('sends nothing on opening when only the rule changes', async () => {
     await expectFinished(lesson, after);
     await expectFinished(lesson);
     expect(learner.results()).toEqual([]);
   });
+});
+
+describe('a second enrolment after a lower retake', () => {
+  it.each<MoveOn>(['CompletedOrPassed', 'CompletedAndPassed'])(
+    'is not reported when it is opened, rule %s',
+    async (moveOn) => {
+      const lesson: Lesson = { intro: text, lake: Passed };
+      learner = startLearner(moveOn);
+      await learner.finish(lesson);
+      expect(learner.results()).toContain('passed 100%');
+      await learner.answer('lake', false);
+      learner.enrol('second-enrolment');
+      await learner.open(lesson);
+      expect(learner.results()).toEqual([]);
+    },
+  );
 });
 
 describe('a lesson without a move-on rule', () => {
@@ -1018,10 +1045,12 @@ describe.each<[string, (verb: 'passed' | 'completed') => void]>([
     learner = startLearner('CompletedOrPassed');
     answerBy('passed');
     await learner.finish(lesson);
-    await learner.answer('lake', false);
-    expect(record().progress.auPassed).toBe(false);
-    await learner.answer('lake', true);
     expect(learner.results()).toEqual(['passed 100%']);
+    await learner.answer('lake', false);
+    expect(record().progress.auPassed).toBe(true);
+    expect(learner.results()).toEqual([]);
+    await learner.answer('lake', true);
+    expect(learner.results()).toEqual([]);
     expect(learner.accepted()).toEqual({});
   });
 

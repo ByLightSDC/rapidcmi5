@@ -64,6 +64,21 @@ describe('buildActivityToast', () => {
     expect(rest).toHaveLength(1);
   });
 
+  it('says that an earlier pass still counts after a lower retake', () => {
+    const toast = buildActivityToast({
+      activityTypeLabel: 'Quiz',
+      activityTitle: 'Filter Syntax',
+      result: { completed: true, passed: false, score: score(60) },
+      isPassKept: true,
+      metadata: gradedMeta,
+    });
+
+    expect(toast.severity).toBe('info');
+    expect(toast.message).toBe(
+      'Your earlier pass still counts\nFilter Syntax - you scored 60% this time.',
+    );
+  });
+
   it('reports a failure as retryable rather than final', () => {
     const toast = buildActivityToast({
       activityTypeLabel: 'Quiz',

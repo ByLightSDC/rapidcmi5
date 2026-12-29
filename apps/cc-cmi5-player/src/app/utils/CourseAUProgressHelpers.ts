@@ -31,6 +31,7 @@ import {
   restoreAcceptedResult,
 } from './AcceptedResult';
 import { getActivityStatus, getActivityStatusKey } from './ActivityStatusKey';
+import { restorePassedScore, waitsForPass } from './PassedScore';
 
 type ActivityMetadataMap = Record<string, SlideActivityMetadata>;
 type ActivityDirectiveData = {
@@ -493,16 +494,16 @@ function activityIsPassed(
   status: SlideActivityStatus,
   metadata: SlideActivityMetadata,
 ): boolean {
-  switch (metadata.completionRequired) {
-    case 'attempted':
-    case 'completed':
-    case 'not-applicable':
-      return status.completed;
-    case 'passed':
-    case 'completed-and-passed':
-    default:
-      return status.passed;
-  }
+  return acceptsAnyAttempt(metadata) ? status.completed : status.passed;
+}
+
+/** Tells if the activity counts after any attempt, so that it needs no pass. */
+export function acceptsAnyAttempt({
+  completionRequired,
+}: SlideActivityMetadata): boolean {
+  return ['attempted', 'completed', 'not-applicable'].includes(
+    completionRequired,
+  );
 }
 
 function summarizeSlideActivities(
@@ -689,6 +690,13 @@ export function mergeRestoredProgress(
       !current.activityStatus[key] &&
       key.startsWith(getActivityStatusKey(status.slideGuid, '')),
   );
+  const restoreScore = ([key, status]: [string, SlideActivityStatus]) => {
+    const id = readActivityId(key, status.slideGuid) ?? '';
+    const metadata =
+      currentProgress.slideActivitiesMeta[status.slideGuid]?.[id];
+    const needsPass = !metadata || !acceptsAnyAttempt(metadata);
+    return [key, restorePassedScore(status, needsPass)];
+  };
   const merged: SessionAU = {
     ...currentProgress,
     progress: {
@@ -701,10 +709,12 @@ export function mergeRestoredProgress(
       ),
       activityStatus: Object.fromEntries([
         ...retained,
-        ...Object.entries(current.activityStatus).map(([key, status]) => [
-          key,
-          mergeActivityStatus(status, saved.activityStatus?.[key]),
-        ]),
+        ...Object.entries(current.activityStatus).map(([key, status]) =>
+          restoreScore([
+            key,
+            mergeActivityStatus(status, saved.activityStatus?.[key]),
+          ]),
+        ),
       ]),
     },
     lastUpdated: restoredProgress.lastUpdated || new Date().toISOString(),
@@ -1024,12 +1034,15 @@ async function writeProgressDocument(
   const accepted = acceptedToStore();
   // The stored flags say what the slides show. What the LMS accepted is stored
   // beside them, because it does not count for another enrolment or for every
-  // rule, and the unit can then still need the result.
+  // rule, and the unit can then still need the result. It also needs one while it
+  // waits for a pass after a lower retake.
   const { auCompleted, auPassed } = latestProgress.progress;
+  const isWaiting = waitsForPass(latestProgress);
   const progress = {
     ...latestProgress.progress,
-    auCompleted: auCompleted && isAUCompletedByMoveOn(latestProgress),
-    auPassed: auPassed && isAUPassedByMoveOn(latestProgress),
+    auCompleted:
+      auCompleted && !isWaiting && isAUCompletedByMoveOn(latestProgress),
+    auPassed: auPassed && !isWaiting && isAUPassedByMoveOn(latestProgress),
   };
   try {
     const write = xapi.createState({

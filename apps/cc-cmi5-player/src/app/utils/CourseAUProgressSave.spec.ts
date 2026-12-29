@@ -737,7 +737,7 @@ describe('when the first read succeeds', () => {
     });
   });
 
-  it('lets a new attempt replace a stored pass, as before', async () => {
+  it('keeps a stored pass when a new attempt fails', async () => {
     const stored = storedRecord(player, { quizzes: { [QUIZ_A]: true } });
     scriptReads(found(stored));
     await player.resume();
@@ -745,9 +745,11 @@ describe('when the first read succeeds', () => {
     await player.submitQuiz(QUIZ_A, 0);
     await settle();
 
-    expect(lastSaved().progress.activityStatus[quizKey(QUIZ_A)].passed).toBe(
-      false,
-    );
+    expect(lastSaved().progress.activityStatus[quizKey(QUIZ_A)]).toMatchObject({
+      passed: true,
+      meetsCriteria: true,
+      score: { raw: 0 },
+    });
   });
 
   it.each([
@@ -2237,7 +2239,7 @@ describe('when writes of the progress are slow', () => {
           await settle();
         }
 
-        if (!secondScore) return expectUnitNotReported();
+        // A lower second attempt leaves the pass and the score that earned it.
         expectUnitReportedOnce();
         expect(mockCmi5.pass).toHaveBeenCalledWith(
           expect.objectContaining({ raw: 95 }),
@@ -2550,7 +2552,6 @@ describe('when the only quiz of a unit is taken again', () => {
     it.each([
       ['a better score', 0.8, 100, [0.85, 1]],
       ['a score below the mastery score', 0.8, 75, [0.85]],
-      ['a score that fails the unit', undefined, 50, [0.85]],
     ])('follows %s', async (_name, masteryScore, next, sent) => {
       await openQuiz(masteryScore);
       mockCmi5.pass.mockRejectedValueOnce(failure).mockResolvedValue(undefined);
@@ -2565,12 +2566,33 @@ describe('when the only quiz of a unit is taken again', () => {
       await jest.advanceTimersByTimeAsync(10000);
       expect(passedScores()).toEqual(sent);
 
-      // The unit changes from failed to passed, which reports it once more.
+      // A pass after a lower retake reports the unit once more.
       void attempt(50);
       await jest.advanceTimersByTimeAsync(10000);
       void attempt(100);
       await jest.advanceTimersByTimeAsync(10000);
       expect(passedScores()).toEqual([0.85, 1]);
+    });
+
+    it('keeps the score of the pass when a lower retake comes first', async () => {
+      await openQuiz();
+      mockCmi5.pass.mockRejectedValueOnce(failure).mockResolvedValue(undefined);
+      jest.useFakeTimers();
+      const first = attempt(85);
+      await settleNow();
+      const lower = attempt(50);
+      await settleNow();
+      expect(passedScores()).toEqual([0.85]);
+
+      await jest.advanceTimersByTimeAsync(10000);
+      await Promise.all([first, lower]);
+      expect(passedScores()).toEqual([0.85, 0.85]);
+
+      // The LMS has the pass now, so nothing more is sent.
+      const last = attempt(100);
+      await jest.advanceTimersByTimeAsync(10000);
+      await last;
+      expect(passedScores()).toEqual([0.85, 0.85]);
     });
 
     it('waits for the unit to change when every send failed', async () => {
@@ -2804,7 +2826,9 @@ describe('when the stored record decides about the unit', () => {
       await settle();
 
       await player.submitQuiz(QUIZ_B, 10);
-      expect(player.progress().progress.auPassed).toBe(false);
+      await settle();
+      expect(player.progress().progress.auPassed).toBe(true);
+      expect(unitVerbs()).toEqual(['pass']);
       await player.submitQuiz(QUIZ_B, 100);
       await settle();
 
