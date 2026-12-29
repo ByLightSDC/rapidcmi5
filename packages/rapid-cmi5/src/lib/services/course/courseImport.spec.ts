@@ -75,6 +75,21 @@ describe('resolveCourseZipPaths', () => {
     expect(resolveCourseZipPaths('', 'NewCourse')).toBeNull();
   });
 
+  it.each(['blocks-old/au1/lesson.md', 'blocks.../lesson.md', 'blocks.md'])(
+    'returns null for %s, which is beside the blocks folder',
+    (path) => {
+      for (const replacesFolder of [true, false]) {
+        expect(
+          resolveCourseZipPaths(
+            `compiled_course/${path}`,
+            'NewCourse',
+            replacesFolder,
+          ),
+        ).toBeNull();
+      }
+    },
+  );
+
   it('maps a nested file path to the new course name', () => {
     const result = resolveCourseZipPaths(
       'compiled_course/blocks/OrigCourse/au1/lesson.md',
@@ -204,6 +219,20 @@ describe('getRc5Content', () => {
     await expect(getRc5Content(zip)).rejects.toThrow(
       'No RC5.yaml file was found in the uploaded zip file',
     );
+  });
+
+  it.each([
+    ['directly in the blocks folder', '', 'Course'],
+    ['in the first folder', 'a/', 'Copy'],
+  ])('reads the RC5.yaml %s after a copy', async (_, folder, expected) => {
+    const zip = new JSZip();
+    const put = (path: string, courseTitle: string) =>
+      zip.file(path, YAML.stringify(makeCourseData({ courseTitle })));
+    put(`${COMPILED_COURSE_PREFIX}-old/${RC5_FILENAME}`, 'Old');
+    put(`${COMPILED_COURSE_PREFIX}/a/copy/${RC5_FILENAME}`, 'Copy');
+    put(`${COMPILED_COURSE_PREFIX}/${folder}${RC5_FILENAME}`, 'Course');
+
+    expect((await getRc5Content(zip)).courseTitle).toBe(expected);
   });
 
   it('finds RC5.yaml regardless of its location in the zip', async () => {
@@ -359,12 +388,12 @@ describe('updateCourseData', () => {
       expected: 'journey/map/start.md',
     },
     {
-      name: 'shortens a path with a leading slash when the zip has no course folder',
+      name: 'keeps the lesson folder when the zip has no course folder',
       rc5Folder: '',
       dirPath: '/map',
       filepath: '/map/start.md',
-      expectedFolder: 'journey',
-      expected: 'journey/start.md',
+      expectedFolder: 'journey/map',
+      expected: 'journey/map/start.md',
     },
   ])(
     '$name',
@@ -385,6 +414,41 @@ describe('updateCourseData', () => {
 
       expect(result.blocks[0].aus[0].dirPath).toBe(expectedFolder);
       expect(result.blocks[0].aus[0].slides[0].filepath).toBe(expected);
+    },
+  );
+
+  it.each([
+    { name: 'without a course folder', rc5Folder: '', folder: 'docs/map' },
+    { name: 'with a course folder', rc5Folder: '/field', folder: 'field/map' },
+  ])(
+    'moves the path of a block, a lesson and a slide once when they are used twice $name',
+    async ({ rc5Folder, folder }) => {
+      const filepath = `${folder}/pages/start.md`;
+      const slide = { filepath, content: '', slideTitle: 'Start' };
+      const lesson = { auName: 'Map', dirPath: folder, slides: [slide, slide] };
+      const block = { blockName: 'Field', aus: [lesson, lesson] };
+      const courseData = makeCourseData({
+        blocks: [block, block],
+      });
+
+      const encoded = await updateCourseData(
+        courseData,
+        { folder: 'journey', title: 'journey', id: 'id', description: 'desc' },
+        `${COMPILED_COURSE_PREFIX}${rc5Folder}/${RC5_FILENAME}`,
+      );
+      const result: CourseData = YAML.parse(new TextDecoder().decode(encoded));
+
+      const [first, second] = result.blocks[0].aus;
+      const lessons = result.blocks.flatMap(({ aus }) => aus);
+      const expected = rc5Folder ? 'journey/map' : 'journey/docs/map';
+      expect(first.dirPath).toBe(expected);
+      expect(first.slides[0].filepath).toBe(`${expected}/pages/start.md`);
+      expect(first.slides[1]).toBe(first.slides[0]);
+      expect(second.dirPath).toBe(expected);
+      expect(second.slides[0]).toBe(first.slides[0]);
+      expect(lessons).toHaveLength(4);
+      expect(lessons[3].dirPath).toBe(expected);
+      expect(lessons[3].slides[0]).toBe(first.slides[0]);
     },
   );
 

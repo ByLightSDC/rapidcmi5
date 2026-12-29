@@ -64,10 +64,14 @@ import {
 } from '../git/gitMetadata';
 import {
   assertCanBeSaved,
+  findCourseFile,
   getRc5Content,
+  hasCourseFolder,
   ImportedCourse,
   isExcludedAuFile,
+  pathInCourse,
   resolveCourseZipPaths,
+  textsWithoutFile,
   updateCourseData,
 } from '../course/courseImport';
 import {
@@ -1724,6 +1728,12 @@ export class GitFS {
       );
       const repoPath = getRepoPath(r);
 
+      const zipPaths = Object.values(zip.files)
+        .filter((entry) => !entry.dir)
+        .map((entry) => entry.name);
+      const mainCourseFile = findCourseFile(zipPaths);
+      const replacesFolder = hasCourseFolder(mainCourseFile);
+
       const incoming = [];
       const clashes = createClashCheck();
       for (const [relativePath, entry] of Object.entries(zip.files)) {
@@ -1736,14 +1746,25 @@ export class GitFS {
             importRefusedMessage(name, 'has no place in the course folder'),
           );
         }
-        const paths = resolveCourseZipPaths(relativePath, course.folder);
+        const isCourseFile =
+          !entry.dir && basename(entry.name) === RC5_FILENAME;
+        // The project would list a copy inside the course as a course of its own.
+        if (!replacesFolder && isCourseFile && entry.name !== mainCourseFile)
+          continue;
+        const paths = resolveCourseZipPaths(
+          relativePath,
+          course.folder,
+          replacesFolder,
+        );
         if (!paths || isExcludedAuFile(paths.pathInZip, auDirPaths)) continue;
         const { pathInZip, pathInRepo } = paths;
         if (!entry.dir) await this.assertShownName(join(repoPath, pathInRepo));
         // Finder leaves a file in each folder that is opened, also beside the
         // course folder. The last one is kept, and so is the last loose file.
+        // A course without a folder of its own has no loose files.
         const isCompared =
-          pathInZip.includes('/') && basename(pathInZip) !== '.DS_Store';
+          (!replacesFolder || pathInZip.includes('/')) &&
+          basename(pathInZip) !== '.DS_Store';
         const segments = pathInRepo.split('/').filter(Boolean);
         if (isCompared && clashes(segments, entry.dir)) {
           throw new AuthorError(
@@ -1751,16 +1772,45 @@ export class GitFS {
           );
         }
         // We need to regenerate the RC5.yaml file to reflect the new name, course id, and description
-        const courseFile =
-          !entry.dir && basename(entry.name) === RC5_FILENAME
-            ? await updateCourseData(courseData, course, entry.name)
-            : undefined;
+        const courseFile = isCourseFile
+          ? await updateCourseData(courseData, course, entry.name, zipPaths)
+          : undefined;
         // The next course file changes the same data, so each keeps its own copy.
         const written = courseFile && structuredClone(courseData);
         incoming.push({ entry, name, pathInRepo, courseFile, written });
       }
+      const files = new Set(
+        incoming.flatMap(({ entry, pathInRepo }) =>
+          entry.dir ? [] : pathInRepo,
+        ),
+      );
+      const slideTexts = new Map<string, string>();
       for (const { name, written } of incoming) {
-        if (written) assertCanBeSaved(written, course.folder, name);
+        if (!written) continue;
+        assertCanBeSaved(written, course.folder, name);
+        // A course with a folder of its own is imported with the files it has.
+        if (replacesFolder) continue;
+        for (const [path, text] of textsWithoutFile(written, files, name)) {
+          // The path comes from the course file, so it gets the check of an entry name.
+          if (!staysBelow(pathInCourse(path))) {
+            throw new AuthorError(
+              importRefusedMessage(
+                name,
+                `has a text for the slide "${pathInCourse(path)}", which has no place in the course folder`,
+              ),
+            );
+          }
+          await this.assertShownName(join(repoPath, path));
+          if (clashes(path.split('/'), false)) {
+            throw new AuthorError(
+              importRefusedMessage(
+                name,
+                `has a text for the slide "${pathInCourse(path)}", and another entry has the same name`,
+              ),
+            );
+          }
+          slideTexts.set(path, text);
+        }
       }
 
       await this.makeCourseFolder(repoPath, course.folder);
@@ -1773,6 +1823,9 @@ export class GitFS {
           const content = courseFile ?? (await entry.async('uint8array'));
           await this.createFile(r, pathInRepo, content);
         }
+      }
+      for (const [path, text] of slideTexts) {
+        await this.createFile(r, path, text);
       }
     } catch (error) {
       if (
