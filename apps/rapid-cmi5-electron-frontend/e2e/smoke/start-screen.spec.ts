@@ -32,6 +32,20 @@ async function holdFolder(page: Page) {
   return () => held.evaluate((release) => release());
 }
 
+/** The keys of the projects that the browser has in its list now. */
+const listedProjects = (page: Page) =>
+  page.evaluate(async () => {
+    const open = indexedDB.open('keyval-store');
+    await new Promise((resolve) => (open.onsuccess = resolve));
+    const keys = open.result
+      .transaction('keyval')
+      .objectStore('keyval')
+      .getAllKeys();
+    await new Promise((resolve) => (keys.onsuccess = resolve));
+    open.result.close();
+    return keys.result.map(String).filter((key) => key.startsWith('courses/'));
+  });
+
 test('a second project waits while the first one opens', async ({ page }) => {
   await createFirstCourse(page);
   await page.goto('/');
@@ -148,6 +162,8 @@ test('a row opens nothing after another tab chose another folder for it', async 
   }, project);
   await recentProject(page, project).click();
   await expect(projectMessage(page, /^Not found/)).toBeVisible();
+  const [moved] = await listedProjects(page);
+  expect(moved).toBeDefined();
 
   const other = await context.newPage();
   await other.addInitScript((name) => {
@@ -166,6 +182,9 @@ test('a row opens nothing after another tab chose another folder for it', async 
     .click();
   await other.getByRole('button', { name: 'Use this folder' }).click();
   await expect(recentProjects(other)).toBeHidden();
+  // The project is shown first and takes its place in the list after that. A
+  // tab that closes in between leaves the old row, which is then still right.
+  await expect.poll(() => listedProjects(page)).not.toContain(moved);
   await other.close();
   // The browser gives the lock of a closed tab back a moment later.
   await expect
