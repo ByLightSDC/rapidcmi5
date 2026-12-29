@@ -264,9 +264,11 @@ describe('the frame in a wide window', () => {
   });
 
   it('gives the position and the result of the slide', () => {
-    render(<Subject activeIndex={1} visitNotice="This is a test." />);
+    render(<Subject activeIndex={0} visitNotice="This is a test." />);
+    expect(screen.getByText('1 of 4 · Passed')).toBeTruthy();
+    fireEvent.click(row('Questions, failed'));
 
-    expect(screen.getByText('2 of 4 · Not passed')).toBeTruthy();
+    expect(screen.getByText('2 of 4 · Failed')).toBeTruthy();
     expect(screen.getByRole('note').textContent).toBe('This is a test.');
   });
 });

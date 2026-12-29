@@ -232,7 +232,7 @@ describe('the player in its frame', () => {
     expect(
       within(screen.getByTestId('player-slide-nav')).getAllByRole('button'),
     ).toHaveLength(8);
-    expect(screen.getByText('1 of 8')).toBeTruthy();
+    expect(screen.getByText('1 of 8 · Viewed, not done')).toBeTruthy();
   });
 
   it('opens the slide of the list that was chosen and gives it the focus', async () => {
@@ -252,6 +252,44 @@ describe('the player in its frame', () => {
         .getByRole('progressbar', { name: 'Slide progress' })
         .getAttribute('aria-valuenow'),
     ).toBe('13');
+  });
+
+  it('distinguishes viewed, completed and unseen slides in the list and on exit', async () => {
+    const unit = courseAUProgressSel(store.getState());
+    if (!unit) throw new Error('The unit is not loaded.');
+    const { slideStatus } = unit.progress;
+    await visit.step(() =>
+      store.dispatch(
+        setCourseAUProgress({
+          ...unit,
+          progress: {
+            ...unit.progress,
+            slideStatus: {
+              ...slideStatus,
+              'slide-2.md': { ...slideStatus['slide-2.md'], viewed: true },
+              'slide-3.md': {
+                ...slideStatus['slide-3.md'],
+                viewed: true,
+                completed: true,
+              },
+            },
+          },
+        }),
+      ),
+    );
+    expect(button('Slide 2, viewed, not done')).toBeTruthy();
+    expect(button('Slide 3, completed')).toBeTruthy();
+    expect(button('Slide 4')).toBeTruthy();
+    await click('Exit');
+    const summary = within(main()).getByRole('list', {
+      name: 'Slide progress',
+    });
+    expect(summary.getAttribute('role')).toBe('list');
+    expect(within(summary).getAllByText('Viewed, not done')).toHaveLength(2);
+    expect(within(summary).getByText('Completed')).toBeTruthy();
+    expect(within(summary).getAllByText('Not viewed').length).toBeGreaterThan(
+      0,
+    );
   });
 
   it('keeps a slide that was failed marked as failed', async () => {
@@ -299,7 +337,7 @@ describe('the player in its frame', () => {
   it('keeps the frame when a lab arrives and mounts the lesson again', async () => {
     const parts = () => [
       screen.getByRole('banner'),
-      button('Slide 1'),
+      button('Slide 1, viewed, not done'),
       region(),
       screen.getByTestId('player-slide-content'),
     ];

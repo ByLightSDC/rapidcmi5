@@ -6,12 +6,12 @@ import {
   Typography,
   useTheme,
 } from '@mui/material';
-import { Check, Lock, LogOut, X } from 'lucide-react';
+import { Check, Eye, Lock, LogOut, X } from 'lucide-react';
 
 export interface SlideEntry {
   title: string;
   /** The result of the slide. Leave it out while there is none. */
-  result?: 'passed' | 'failed';
+  result?: 'passed' | 'failed' | 'completed' | 'viewed';
   /** Why the slide cannot be opened yet. Leave it out for an open slide. */
   lockedReason?: string;
 }
@@ -33,11 +33,15 @@ const iconSize = 14;
 
 /** The name of a row for a screen reader. The marks in the row are only for the eye. */
 function rowName({ title, result, lockedReason }: SlideEntry) {
-  const name = result ? `${title}, ${result}` : title;
+  const name = result
+    ? `${title}, ${result === 'viewed' ? 'viewed, not done' : result}`
+    : title;
   return lockedReason ? `${name}, locked. ${lockedReason}` : name;
 }
 
-const marks = {
+export const marks = {
+  viewed: <Eye size={iconSize} />,
+  completed: <Check size={iconSize} strokeWidth={2.4} />,
   passed: <Check size={iconSize} strokeWidth={2.4} />,
   failed: <X size={iconSize} strokeWidth={2.4} />,
 };
@@ -97,8 +101,13 @@ export default function ContentsList({
   const mark = (isCurrent: boolean, result: SlideEntry['result']) => {
     // A theme can ask for marks without the colours for passed and failed.
     const hasColors = nav.shouldColorTabIndicator;
-    const colors = result === 'passed' ? palette.success : palette.error;
-    const fill = result && (hasColors ? colors.main : nav.deselectedTabText);
+    const colors = result === 'failed' ? palette.error : palette.success;
+    const fill =
+      result && result !== 'viewed'
+        ? hasColors
+          ? colors.main
+          : nav.deselectedTabText
+        : undefined;
     const onFill = hasColors
       ? palette.background.paper
       : palette.primary.contrastText;

@@ -163,7 +163,12 @@ function useIsOutOfView(element: HTMLElement | null) {
   return isOutOfView;
 }
 
-const resultText = { passed: 'Complete', failed: 'Not passed' };
+const resultText = {
+  viewed: 'Viewed, not done',
+  completed: 'Completed',
+  passed: 'Passed',
+  failed: 'Failed',
+};
 
 /**
  * The frame around a lesson: the header, the slide list, the slide with an optional
