@@ -35,10 +35,10 @@ The editor shows the lessons and slides of a course beside the slide that you ar
   </picture>
 </p>
 
-Choose **Insert**, or type `/` on an empty line, to add a block such as a callout. You type its text on the slide.
+Choose **Insert**, or type `/` on an empty line, to add a block such as guided steps. You type its text on the slide.
 
 <p align="center">
-  <img src="./documents/readme/add-block.webp" alt="A clip of the editor: the author opens the block menu below the last paragraph, searches for tip, chooses Tip, and types one sentence into it" width="820">
+  <img src="./documents/readme/add-block.webp" alt="A clip of the editor: the author opens the block menu below the last paragraph, searches for guided, chooses Guided steps, and types the title and the text of the first step" width="820">
 </p>
 
 A quiz is also edited on its slide. **Preview** shows the slide as a learner will see it.
