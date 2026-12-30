@@ -102,6 +102,82 @@ for (const [mode, band] of [
   });
 }
 
+test('task lists and fields in a dark quiz question follow the card', async ({
+  page,
+  openLesson,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await openLesson({
+    text: activity('quiz', {
+      title: 'Checklist',
+      questions: [
+        {
+          cmi5QuestionId: 'checks',
+          type: 'trueFalse',
+          question: [
+            '- [ ] First task\n- [x] Second task',
+            '<input type="range" title="Distance"> <input type="date" title="Date">',
+            '<input title="City"> <input type="text" title="Region"> <input type="number" title="Height">',
+            '<span>Visit</span> <select title="Lake"><option>Como</option></select> <span>today.</span>',
+          ].join('\n\n'),
+          typeAttributes: { correctAnswer: 'true' },
+        },
+      ],
+    }),
+  });
+  const tasks = page.getByRole('checkbox');
+  await expect(tasks).toHaveCount(2);
+  await expect(tasks.first()).toBeDisabled();
+  await expect(tasks.last()).toBeChecked();
+  await expect(tasks.last()).toHaveCSS('appearance', 'none');
+  await expect(page.getByTitle('Distance')).toHaveCSS('color-scheme', 'dark');
+  const lake = page.getByTitle('Lake');
+  const inSentence = await lake.evaluate((select) => {
+    const box = select.getBoundingClientRect();
+    return [select.previousElementSibling, select.nextElementSibling].every(
+      (word) => {
+        if (!word) return false;
+        const bounds = word.getBoundingClientRect();
+        return bounds.bottom > box.top && bounds.top < box.bottom;
+      },
+    );
+  });
+  expect.soft(inSentence).toBe(true);
+  for (const title of ['Date', 'Lake', 'Height', 'City', 'Region']) {
+    await expect(page.getByTitle(title)).toHaveCSS('color-scheme', 'dark');
+    await expect(page.getByTitle(title)).toHaveCSS('border-radius', '7px');
+  }
+});
+
+test('a checked answer keeps its fill when printing without backgrounds', async ({
+  page,
+  openLesson,
+}) => {
+  await openLesson({
+    text: activity('quiz', {
+      title: 'Lakes',
+      questions: [
+        {
+          cmi5QuestionId: 'lakes',
+          type: 'selectAll',
+          question: 'Which are lakes?',
+          typeAttributes: {
+            options: [
+              { text: 'Como', correct: true },
+              { text: 'Rhine', correct: false },
+            ],
+          },
+        },
+      ],
+    }),
+  });
+  const answer = page.getByRole('checkbox', { name: 'Como' });
+  await answer.check();
+  await page.emulateMedia({ media: 'print' });
+  await expect(answer).toBeChecked();
+  await expect(answer).toHaveCSS('print-color-adjust', 'exact');
+});
+
 test('an answer that is not chosen has an empty mark on a dark page', async ({
   page,
   openLesson,
@@ -112,7 +188,7 @@ test('an answer that is not chosen has an empty mark on a dark page', async ({
     .getByTestId('activity-quiz')
     .getByRole('radio', { name: 'True' });
   const picture = (await mark.screenshot()).toString('base64');
-  const centre = await page.evaluate(async (data) => {
+  const { centre, corner, diameter } = await page.evaluate(async (data) => {
     const image = new Image();
     image.src = `data:image/png;base64,${data}`;
     await image.decode();
@@ -122,14 +198,22 @@ test('an answer that is not chosen has an empty mark on a dark page', async ({
     const context = canvas.getContext('2d');
     if (!context) throw new Error('No canvas');
     context.drawImage(image, 0, 0);
-    const [red, green, blue] = context.getImageData(
-      image.width / 2,
-      image.height / 2,
-      1,
-      1,
-    ).data;
-    return `rgb(${red}, ${green}, ${blue})`;
+    const colourAt = (x: number, y: number) => {
+      const [red, green, blue] = context.getImageData(x, y, 1, 1).data;
+      return `rgb(${red}, ${green}, ${blue})`;
+    };
+    const middle = image.height / 2;
+    return {
+      centre: colourAt(image.width / 2, middle),
+      corner: colourAt(0, 0),
+      diameter: Array.from({ length: image.width }, (_, x) =>
+        colourAt(x, middle),
+      ),
+    };
   }, picture);
+  expect(centre).toBe(corner);
+  const contrast = diameter.map((colour) => getContrastRatio(colour, centre));
+  expect(Math.max(...contrast)).toBeGreaterThanOrEqual(3);
   expect(getContrastRatio(centre, 'rgb(255, 255, 255)')).toBeGreaterThan(7);
 });
 

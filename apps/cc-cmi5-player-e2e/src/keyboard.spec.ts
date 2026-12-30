@@ -91,6 +91,26 @@ async function tabTo(page: Page, control: Locator, key = 'Tab') {
 const button = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true });
 
+test('quiz marks use the system controls in forced colours', async ({
+  page,
+  openLesson,
+}) => {
+  await openLesson(slide(quiz));
+  const choose = async (mark: Locator) => {
+    await expect(mark).toHaveCSS('appearance', 'none');
+    await page.emulateMedia({ forcedColors: 'active' });
+    await expect(mark).toHaveCSS('appearance', 'auto');
+    await tabTo(page, mark);
+    await page.keyboard.press('Space');
+    await expect(mark).toBeChecked();
+    await page.emulateMedia({ forcedColors: 'none' });
+    await expect(mark).toBeChecked();
+  };
+  await choose(page.getByRole('radio', { name: 'True', exact: true }));
+  await button(page, 'Next Question').click();
+  await choose(page.getByRole('checkbox', { name: 'Rhine' }));
+});
+
 test('a quiz is answered, submitted and reviewed from the keyboard', async ({
   page,
   openLesson,

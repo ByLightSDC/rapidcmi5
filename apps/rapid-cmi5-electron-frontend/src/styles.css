@@ -145,27 +145,6 @@ div#horizontalgap {
   outline: 3px solid var(--rc-focus);
 }
 
-/* REF  Scrollbar Styles
-Moved to theme
-*/
-
-/*::-webkit-scrollbar {
-
-}
-
-::-webkit-scrollbar-track {
-
-}
-
-::-webkit-scrollbar-thumb {
-
-}
-
-::-webkit-scrollbar-corner {
-	background-color: transparent;
-}
-*/
-
 /* Activity Styles */
 .paper-activity {
   padding: 4;

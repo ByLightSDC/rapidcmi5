@@ -181,7 +181,6 @@ export function DynamicModal<T>({
     surfaceHover: theme.palette.action.hover,
     surfaceSelected: theme.palette.action.selected,
     border: theme.palette.divider,
-    borderHover: theme.palette.text.disabled,
     textPrimary: theme.palette.text.primary,
     textSecondary: theme.palette.text.secondary,
     textDisabled: theme.palette.text.disabled,
@@ -324,13 +323,6 @@ export function DynamicModal<T>({
           bgcolor: colors.background,
           flex: 1,
           overflow: 'auto',
-          '&::-webkit-scrollbar': { width: 8 },
-          '&::-webkit-scrollbar-track': { bgcolor: 'transparent' },
-          '&::-webkit-scrollbar-thumb': {
-            bgcolor: colors.border,
-            borderRadius: 4,
-            '&:hover': { bgcolor: colors.borderHover },
-          },
         }}
       >
         {/* Results Summary */}

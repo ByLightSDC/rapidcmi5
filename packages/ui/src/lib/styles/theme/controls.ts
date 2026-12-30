@@ -49,6 +49,17 @@ export const editorBar = {
   showInsertLabel: 520,
 };
 
+export const scrollbarStyles = {
+  '*': {
+    scrollbarWidth: 'thin',
+    scrollbarColor: 'var(--rc-divider) transparent',
+    '@media (forced-colors: active)': {
+      scrollbarWidth: 'auto',
+      scrollbarColor: 'auto',
+    },
+  },
+} as const;
+
 export const railLayout = {
   gap: '6px',
   paddingBlock: '16px 14px',

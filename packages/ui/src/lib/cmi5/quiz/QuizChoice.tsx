@@ -1,3 +1,4 @@
+import { QuizMark } from './QuizMark';
 import { Box, styled } from '@mui/material';
 import { activityLayout } from '../../styles/theme/activities';
 import { learnerLayout } from '../../styles/theme/learner';
@@ -17,32 +18,30 @@ const Choice = styled('label')(({ theme }) => ({
     minHeight: controlSizes.touch,
   },
   border: 'var(--rc-learner-rule)',
-  borderRadius: 'var(--rc-control-radius)',
+  borderRadius: activityLayout.choiceRadius,
   color: 'var(--rc-heading)',
   '&:has(input:enabled)': { cursor: 'pointer' },
   '&:has(input:enabled):hover, &:has(input:enabled:checked)': {
     color: 'var(--rc-link)',
     backgroundColor: 'var(--rc-tint)',
-    borderColor: 'var(--rc-link)',
   },
-  '&:has(input:focus-visible)': {
+  '&:has(input:enabled:checked)': { borderColor: 'currentColor' },
+  '&:focus-within': {
     outline: 'var(--rc-focus-width) solid var(--rc-focus)',
-    outlineOffset: theme.spacing(0.25),
+    outlineOffset: theme.spacing(0.125),
   },
-  '&[data-result]': {
+  '&[data-result="right"]': {
     color: 'var(--rc-success)',
+    borderColor: 'color-mix(in srgb, currentColor 60%, var(--rc-field))',
+    backgroundColor: 'var(--rc-success-fill)',
+  },
+  '&[data-result="wrong"]': {
+    color: 'var(--rc-critical)',
     borderColor: 'currentColor',
-    backgroundColor: 'color-mix(in srgb, currentColor 10%, var(--rc-panel))',
+    backgroundColor: activityLayout.wrongFill[theme.palette.mode],
   },
-  '&[data-result="wrong"]': { color: 'var(--rc-critical)' },
-  '& input': {
-    margin: 0,
-    width: controlSizes.headerIcon,
-    height: controlSizes.headerIcon,
-    flexShrink: 0,
-    accentColor: 'var(--rc-link)',
-    colorScheme: theme.palette.mode,
-  },
+  '& input': { outline: 'none' },
+  '&[data-result="right"] input[type=radio] ~ svg': { color: 'inherit' },
 }));
 
 export function QuizChoice({
@@ -72,7 +71,7 @@ export function QuizChoice({
           : undefined;
   return (
     <Choice data-result={result}>
-      <input
+      <QuizMark
         type={type}
         name={name}
         value={text}

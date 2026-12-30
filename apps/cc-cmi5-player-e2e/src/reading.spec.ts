@@ -34,6 +34,9 @@ test('the lesson introduces the centered slide and its heading occurs once', asy
     'scrollbar-gutter',
     'stable both-edges',
   );
+  const scroller = page.getByTestId('player-slide-content');
+  await expect(scroller).toHaveCSS('scrollbar-width', 'thin');
+  await expect(scroller).toHaveCSS('scrollbar-color', /rgba\(0, 0, 0, 0\)$/);
   await expect(slide.getByRole('heading', { name: 'More' })).toHaveCSS(
     'font-size',
     '21.76px',
