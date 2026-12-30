@@ -5,34 +5,47 @@ import { UseFormReturn, useWatch } from 'react-hook-form';
 /* MUI */
 import {
   Box,
-  Button,
+  Stack,
   FormHelperText,
   ListItemText,
   Menu,
   MenuItem,
   Typography,
+  useTheme,
+  useMediaQuery,
 } from '@mui/material';
-import AddIcon from '@mui/icons-material/Add';
-import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
-import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
-import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
-import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
-import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import DeleteIcon from '@mui/icons-material/Delete';
-import MoreVertIcon from '@mui/icons-material/MoreVert';
-import SearchIcon from '@mui/icons-material/Search';
 
+import {
+  ArrowDown,
+  ArrowUp,
+  Bookmark,
+  ListChecks,
+  ShieldCheck,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Ellipsis,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 import { QuizQuestion } from '@rapid-cmi5/cmi5-build-common';
 import {
-  ButtonModalMinorUi,
+  ActivityBody,
+  ActivityCard,
+  ActivityHeader,
+  ActivityTitle,
+  controlSizes,
+  ToolButton,
+  ToolbarButton,
   defaultQuestion,
   ModalDialog,
   SPECIFY_AT_LEAST_ONE_ERROR,
 } from '@rapid-cmi5/ui';
+import { visuallyHidden } from '@mui/utils';
 import {
-  CardButton,
   MAX_ENTRIES,
   QuizQuestionFields,
+  QuestionSettings,
 } from './QuizQuestionFields';
 import { getQuestionProblems } from './quizQuestionProblems';
 import {
@@ -43,6 +56,9 @@ import {
 } from './quizQuestionRules';
 
 interface QuizQuestionCardProps {
+  settings: React.ReactNode;
+  settingsError: boolean;
+  tools?: React.ReactNode;
   formMethods: UseFormReturn;
   isCtf: boolean;
   readOnly: boolean;
@@ -59,6 +75,9 @@ interface QuizQuestionCardProps {
  * Undo.
  */
 export function QuizQuestionCard({
+  settings,
+  settingsError,
+  tools,
   formMethods,
   isCtf,
   readOnly,
@@ -68,6 +87,8 @@ export function QuizQuestionCard({
   onSearchBank,
 }: QuizQuestionCardProps) {
   const { control, getValues, setValue } = formMethods;
+  const score = useWatch({ control, name: 'passingScore' });
+  const [freshPrompt, setFreshPrompt] = useState<string>();
   const stored: unknown = useWatch({ control, name: 'questions' });
   const questions = toRows(stored).filter(isQuestion);
   const last = questions.length - 1;
@@ -92,7 +113,7 @@ export function QuizQuestionCard({
       const element = card.current?.querySelector<HTMLElement>(
         `[name="${name}"]:not(:disabled)`,
       );
-      if (element) {
+      if (element && !element.closest('[hidden]')) {
         element.focus();
         return;
       }
@@ -101,17 +122,21 @@ export function QuizQuestionCard({
 
   const focused = useRef<Element | null>(null);
   useLayoutEffect(() => {
-    // Undo can take away the field with the focus, or turn the button with the
-    // focus off. The focus then moves to the number of the question, so that
-    // the next key still reaches the slide.
+    // Undo can remove, hide or disable the focused control. Keep focus in the
+    // card so the next keyboard command still reaches the slide.
     const element = focused.current;
-    if (!element || (element.isConnected && !element.matches(':disabled'))) {
+    if (
+      !element ||
+      (element.isConnected &&
+        !element.matches(':disabled') &&
+        !element.closest('[hidden]'))
+    ) {
       return;
     }
     focused.current = null;
     // The browser takes the focus from a button that is off only later.
     if ([document.body, element].includes(document.activeElement ?? element)) {
-      focusOn('question-number', 'add-question');
+      focusOn('question-number', 'add-question', 'activity-settings');
     }
   });
 
@@ -153,11 +178,10 @@ export function QuizQuestionCard({
   const addQuestion = () => {
     const rows = readFilledRows();
     const added = placesOf(rows).length;
+    const id = newQuestionId();
     saveAtOnce(() => {
-      writeRows([
-        ...rows,
-        { ...defaultQuestion, cmi5QuestionId: newQuestionId() },
-      ]);
+      writeRows([...rows, { ...defaultQuestion, cmi5QuestionId: id }]);
+      setFreshPrompt(id);
       setCurrent(added);
     });
     focusOn(questionField(added));
@@ -191,9 +215,133 @@ export function QuizQuestionCard({
     focusOn('more-question-actions', 'add-question');
   };
 
+  const compact = useMediaQuery(useTheme().breakpoints.down('md'), {
+    noSsr: true,
+  });
   const isFull = questions.length >= MAX_ENTRIES;
   const position = `Question ${shown + 1} of ${questions.length}`;
 
+  const gradingProblem =
+    question && getQuestionProblems(question)['typeAttributes.grading'];
+  const singleFlag = isCtf && questions.length === 1;
+  const deleteButton = !readOnly && (
+    <ToolbarButton
+      Icon={Trash2}
+      size="small"
+      color="inherit"
+      label={`Delete question ${shown + 1}`}
+      name="remove-question"
+      onClick={removeQuestion}
+    >
+      Delete question
+    </ToolbarButton>
+  );
+  const actions = (
+    <>
+      {question && (
+        <ToolbarButton
+          Icon={ListChecks}
+          label={position}
+          name="question-number"
+          size="small"
+          aria-haspopup="menu"
+          aria-expanded={openMenu?.name === 'jump'}
+          onClick={({ currentTarget }) =>
+            setOpenMenu({ name: 'jump', anchor: currentTarget })
+          }
+        >
+          {position} <ChevronDown size={controlSizes.smallIcon} />
+        </ToolbarButton>
+      )}
+      {!readOnly && (
+        <>
+          <ToolbarButton
+            label="Add question"
+            Icon={Plus}
+            variant="outlined"
+            id="add-question-button"
+            name="add-question"
+            size="small"
+            disabled={isFull}
+            onClick={addQuestion}
+          />
+          {onSearchBank && (
+            <ToolbarButton
+              label="Question bank"
+              Icon={Bookmark}
+              id="search-question-bank-button"
+              size="small"
+              onClick={onSearchBank}
+            />
+          )}
+          {question && (
+            <ToolButton
+              compact
+              Icon={Ellipsis}
+              label="More question actions"
+              name="more-question-actions"
+              aria-haspopup="menu"
+              aria-expanded={openMenu?.name === 'more'}
+              onClick={({ currentTarget }) =>
+                setOpenMenu({ name: 'more', anchor: currentTarget })
+              }
+            />
+          )}
+        </>
+      )}
+    </>
+  );
+  const navigation = question && (
+    <Stack
+      direction="row"
+      alignItems="center"
+      justifyContent="space-between"
+      flexWrap="wrap"
+      gap={1}
+    >
+      <ToolbarButton
+        size="small"
+        iconOnly={compact}
+        emphasized
+        Icon={ChevronLeft}
+        label="Previous question"
+        name="previous-question"
+        disabled={shown === 0}
+        onClick={() => open(shown - 1, 'previous-question', 'next-question')}
+      />
+      {!readOnly && (
+        <Stack direction="row">
+          <ToolButton
+            compact
+            Icon={ArrowUp}
+            label={`Move question ${shown + 1} earlier`}
+            name="move-earlier"
+            disabled={shown === 0}
+            onClick={() => moveQuestion(shown - 1)}
+          />
+          <ToolButton
+            compact
+            Icon={ArrowDown}
+            label={`Move question ${shown + 1} later`}
+            name="move-later"
+            disabled={shown === last}
+            onClick={() => moveQuestion(shown + 1)}
+          />
+        </Stack>
+      )}
+      <ToolbarButton
+        variant="outlined"
+        size="small"
+        iconEnd
+        iconOnly={compact}
+        Icon={ChevronRight}
+        label="Next question"
+        name="next-question"
+        disabled={shown === last}
+        onClick={() => open(shown + 1, 'next-question', 'previous-question')}
+      />
+    </Stack>
+  );
   return (
     <Box
       ref={card}
@@ -205,147 +353,107 @@ export function QuizQuestionCard({
       onBlur={() => {
         focused.current = null;
       }}
-      sx={{
-        border: 1,
-        borderColor: 'divider',
-        borderRadius: 1,
-        padding: 1,
-        width: '100%',
-        minWidth: 0,
-      }}
+      sx={{ minWidth: 0 }}
     >
-      <Box
-        sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}
-      >
-        {question && (
-          <Box sx={{ display: 'flex', alignItems: 'center' }}>
-            <CardButton
-              label="Previous question"
-              name="previous-question"
-              disabled={shown === 0}
-              onClick={() =>
-                open(shown - 1, 'previous-question', 'next-question')
-              }
-            >
-              <ChevronLeftIcon />
-            </CardButton>
-            <Button
-              name="question-number"
-              size="small"
-              color="inherit"
-              aria-haspopup="menu"
-              aria-expanded={openMenu?.name === 'jump'}
-              endIcon={<ArrowDropDownIcon />}
-              onClick={({ currentTarget }) =>
-                setOpenMenu({ name: 'jump', anchor: currentTarget })
-              }
-              sx={{ textTransform: 'none' }}
-            >
-              {position}
-            </Button>
-            <CardButton
-              label="Next question"
-              name="next-question"
-              disabled={shown === last}
-              onClick={() =>
-                open(shown + 1, 'next-question', 'previous-question')
-              }
-            >
-              <ChevronRightIcon />
-            </CardButton>
-          </Box>
-        )}
-        <Box role="status" sx={hiddenText}>
-          {question ? position : 'No questions'}
-        </Box>
-        {!readOnly && (
-          <>
-            {question && (
-              <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                <CardButton
-                  label={`Move question ${shown + 1} earlier`}
-                  name="move-earlier"
-                  disabled={shown === 0}
-                  onClick={() => moveQuestion(shown - 1)}
-                >
-                  <ArrowUpwardIcon fontSize="small" />
-                </CardButton>
-                <CardButton
-                  label={`Move question ${shown + 1} later`}
-                  name="move-later"
-                  disabled={shown === last}
-                  onClick={() => moveQuestion(shown + 1)}
-                >
-                  <ArrowDownwardIcon fontSize="small" />
-                </CardButton>
-                <CardButton
-                  label={`Remove question ${shown + 1}`}
-                  name="remove-question"
-                  onClick={removeQuestion}
-                >
-                  <DeleteIcon fontSize="small" />
-                </CardButton>
-              </Box>
-            )}
-            <ButtonModalMinorUi
-              id="add-question-button"
-              name="add-question"
-              size="small"
-              disabled={isFull}
-              onClick={addQuestion}
-              startIcon={<AddIcon fontSize="small" />}
-            >
-              Add question
-            </ButtonModalMinorUi>
-            {onSearchBank && (
-              <ButtonModalMinorUi
-                id="search-question-bank-button"
-                size="small"
-                onClick={onSearchBank}
-                startIcon={<SearchIcon fontSize="small" />}
-              >
-                Quiz Bank
-              </ButtonModalMinorUi>
-            )}
-            {question && (
-              <CardButton
-                label="More question actions"
-                name="more-question-actions"
-                aria-haspopup="menu"
-                aria-expanded={openMenu?.name === 'more'}
-                onClick={({ currentTarget }) =>
-                  setOpenMenu({ name: 'more', anchor: currentTarget })
-                }
-              >
-                <MoreVertIcon fontSize="small" />
-              </CardButton>
-            )}
-          </>
-        )}
+      <Box role="status" sx={visuallyHidden}>
+        {question ? position : 'No questions'}
       </Box>
-      {isFull && !readOnly && (
-        <FormHelperText>
-          A {isCtf ? 'CTF' : 'quiz'} can have at most {MAX_ENTRIES} questions.
-        </FormHelperText>
+      {!isCtf && (
+        <Box sx={{ mb: 2, mt: 0.5 }}>
+          <ActivityTitle control={control} readOnly={readOnly} />
+        </Box>
       )}
+      <ActivityCard>
+        <ActivityHeader
+          label={isCtf ? 'CTF settings' : 'Quiz settings'}
+          kind={isCtf ? 'Capture the flag' : undefined}
+          Icon={isCtf ? ShieldCheck : ListChecks}
+          actions={singleFlag ? undefined : actions}
+          summary={
+            !singleFlag && typeof score === 'number' && !settingsError
+              ? score + '% to pass'
+              : undefined
+          }
+          tools={tools}
+          hasError={settingsError}
+          closedNotice={
+            gradingProblem && (
+              <FormHelperText
+                error
+                role="alert"
+                sx={{ mx: { xs: 'var(--rc-row)', sm: 'var(--rc-page-pad)' } }}
+              >
+                <strong>Response type</strong>
+                <br />
+                {gradingProblem}
+              </FormHelperText>
+            )
+          }
+        >
+          {singleFlag && (
+            <Stack direction="row" flexWrap="wrap" alignItems="center" gap={1}>
+              {actions}
+              {deleteButton}
+            </Stack>
+          )}
+          {settings}
+          {question && (
+            <QuestionSettings
+              gradingProblem={gradingProblem}
+              name={`questions[${shown}]`}
+              question={question}
+              isCtf={isCtf}
+              readOnly={readOnly}
+              editQuestion={editQuestion}
+            />
+          )}
+        </ActivityHeader>
+        <ActivityBody sx={singleFlag ? { pt: 1, gap: 1 } : undefined}>
+          {isCtf && <ActivityTitle control={control} readOnly={readOnly} />}
+          {isFull && !readOnly && (
+            <FormHelperText>
+              A {isCtf ? 'CTF' : 'quiz'} can have at most {MAX_ENTRIES}{' '}
+              questions.
+            </FormHelperText>
+          )}
 
-      {question ? (
-        <QuizQuestionFields
-          key={shown}
-          name={`questions[${shown}]`}
-          question={question}
-          isCtf={isCtf}
-          readOnly={readOnly}
-          editQuestion={editQuestion}
-          focusOn={focusOn}
-        />
-      ) : (
-        <>
-          <Typography sx={{ marginTop: 1 }}>No questions yet</Typography>
-          <FormHelperText error>{SPECIFY_AT_LEAST_ONE_ERROR}</FormHelperText>
-        </>
-      )}
+          {question ? (
+            <QuizQuestionFields
+              key={shown}
+              fresh={
+                freshPrompt !== undefined &&
+                freshPrompt === question.cmi5QuestionId
+              }
+              onPromptBlur={() => setFreshPrompt(undefined)}
+              deleteButton={!singleFlag && deleteButton}
+              name={`questions[${shown}]`}
+              question={question}
+              isCtf={isCtf}
+              readOnly={readOnly}
+              editQuestion={editQuestion}
+              focusOn={focusOn}
+            />
+          ) : (
+            <>
+              <Typography variant="subtitle1" sx={{ mt: 2 }}>
+                No questions yet
+              </Typography>
+              {!readOnly && (
+                <Typography variant="body2">
+                  {isCtf
+                    ? 'Add a question and its accepted flag.'
+                    : 'Add a question to get started.'}
+                </Typography>
+              )}
+              <FormHelperText error>
+                {SPECIFY_AT_LEAST_ONE_ERROR}
+              </FormHelperText>
+            </>
+          )}
 
+          {!singleFlag && navigation}
+        </ActivityBody>
+      </ActivityCard>
       <Menu
         open={openMenu?.name === 'jump'}
         MenuListProps={{ 'aria-label': 'Questions' }}
@@ -376,6 +484,21 @@ export function QuizQuestionCard({
             />
           </MenuItem>
         ))}
+        {!readOnly &&
+          last > 0 &&
+          (['earlier', 'later'] as const).map((direction) => {
+            const destination = shown + (direction === 'earlier' ? -1 : 1);
+            return (
+              <MenuItem
+                key={direction}
+                disabled={destination < 0 || destination > last}
+                onClick={() => {
+                  flushSync(() => setOpenMenu(undefined));
+                  moveQuestion(destination);
+                }}
+              >{`Move question ${shown + 1} ${direction}`}</MenuItem>
+            );
+          })}
       </Menu>
       <Menu
         open={openMenu?.name === 'more'}
@@ -393,8 +516,8 @@ export function QuizQuestionCard({
             }}
           >
             <ListItemText
-              primary="Add to Quiz Bank"
-              secondary="Adding questions to the Quiz Bank allows you to reuse them in future quizzes, lessons, and courses."
+              primary="Add to question bank"
+              secondary="Reuse this question in other quizzes, lessons and courses."
               sx={{ maxWidth: '18rem', whiteSpace: 'normal' }}
             />
           </MenuItem>
@@ -416,8 +539,8 @@ export function QuizQuestionCard({
             open: true,
             onClose: () => closeRemoveAll(false),
           }}
-          message="Delete all of the entries?"
-          title="Delete All"
+          message="This removes every question from this activity."
+          title="Delete all questions?"
           handleAction={(buttonIndex: number) =>
             closeRemoveAll(buttonIndex === 1)
           }
@@ -427,16 +550,6 @@ export function QuizQuestionCard({
     </Box>
   );
 }
-
-/** Text for screen readers only. */
-const hiddenText = {
-  position: 'absolute',
-  width: '1px',
-  height: '1px',
-  overflow: 'hidden',
-  clipPath: 'inset(50%)',
-  whiteSpace: 'nowrap',
-};
 
 /** Returns the rows of the stored list, which can hold anything. */
 const toRows = (stored: unknown): unknown[] =>

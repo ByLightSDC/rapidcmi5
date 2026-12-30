@@ -185,20 +185,30 @@ export function CodeRunner({
       sx={{ ...outerSx, clipPath: 'none', boxShadow: 'none' }}
       {...outerStyle}
     >
-      <ActivityCard sx={{ ...innerSx, p: 0 }}>
-        <ActivityBody>
+      <ActivityCard
+        sx={{ ...innerSx, p: 0, mt: `${activityLayout.cardGap}px` }}
+      >
+        <ActivityBody
+          py={activityLayout.panelPadding}
+          px={activityLayout.panelPadding}
+        >
           <Stack gap={1.5}>
             <Stack
               direction="row"
-              gap={1}
+              gap={1.5}
               alignItems="center"
               color="var(--rc-link)"
             >
-              <SquareTerminal size={controlSizes.smallIcon} aria-hidden />
+              <SquareTerminal
+                size={controlSizes.headerIcon}
+                strokeWidth={controlSizes.stroke}
+                aria-hidden
+              />
               <Typography
                 component="span"
-                fontSize={controlSizes.actionText}
-                fontWeight="bold"
+                fontSize={controlSizes.text}
+                lineHeight="var(--rc-prose-leading)"
+                fontWeight="var(--rc-heading-weight)"
               >
                 Code Runner · {content.programmingLanguage || monacoLanguage}
               </Typography>
@@ -222,12 +232,21 @@ export function CodeRunner({
                 )}
 
                 {content.title && (
-                  <Typography variant="h3" fontSize={productTokens.font.size.l}>
+                  <Typography
+                    variant="h3"
+                    fontSize={{
+                      xs: activityLayout.compactTitle,
+                      sm: productTokens.font.size.l,
+                    }}
+                    lineHeight={activityLayout.titleLeading}
+                  >
                     {content.title}
                   </Typography>
                 )}
                 {content.description && (
-                  <Typography color="text.primary">
+                  <Typography
+                    sx={{ font: 'inherit', color: 'var(--rc-text)', pb: 0.75 }}
+                  >
                     {content.description}
                   </Typography>
                 )}
@@ -325,6 +344,7 @@ export function CodeRunner({
                       }}
                       aria-disabled={isRunning || undefined}
                       sx={{
+                        ...activityLayout.target,
                         // The repeated & outweighs the colors that the theme gives to
                         // each button without the disabled class, also under the pointer.
                         '&&&&&[aria-disabled="true"]': {

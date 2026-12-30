@@ -1,3 +1,6 @@
+import { productTokens } from '../styles/theme/tokens';
+import { controlSizes } from '../styles/theme/controls';
+import { formLayout } from '../styles/theme/forms';
 import { useEffect, useId, useMemo, useRef } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 
@@ -33,7 +36,7 @@ const defaultClearedUuidValue = ClearedUuidValue.Empty;
  * @property {ClearedUuidValue} [clearedUuidValue=ClearedUuidValue.Empty] Set field to this value when cleared
  * @property {FormCrudType} crudType Current mode of form
  * @property {string} [dataIdField] Alternate uuid property for applying selection data
- * @property {string} [marginTop = '-12px'] Negative margin for top of layout
+ * @property {string} [marginTop] Negative margin for top of layout
  * @property {tFormFieldRendererProps} formProps React hook form props
  * @property {string} [infoText] Helper text for field
  * @property {Partial<tUUIDFieldInspectorProps>} [inspectorProps] Properties passed to UUIDFieldInspector
@@ -108,7 +111,7 @@ export function DynamicSelectorFieldGroup(
     clearedUuidValue = defaultClearedUuidValue,
     crudType,
     dataIdField = 'uuid',
-    marginTop = '0px',
+    marginTop = '0',
     formProps,
     infoText = '',
     isKeyValue = false,
@@ -413,7 +416,7 @@ export function DynamicSelectorFieldGroup(
     <div
       className="content-row-icons"
       ref={divRef}
-      style={{ marginTop: marginTop, gap: '4px' }} //negative margin to undo extra div vertical
+      style={{ marginTop: marginTop, gap: productTokens.space.small / 2 }} //negative margin to undo extra div vertical
     >
       <>
         {!readOnly && (
@@ -429,10 +432,10 @@ export function DynamicSelectorFieldGroup(
               shouldShowButtonText
                 ? {
                     width: 'auto',
-                    minWidth: '90px', //hack for node 1, node 2 in BGP Link Form
-                    marginBottom: '8px',
+                    minWidth: formLayout.selectorWidth, //hack for node 1, node 2 in BGP Link Form
+                    marginBottom: 1,
                   }
-                : { width: '40px', minWidth: '0px', marginBottom: '8px' }
+                : { width: controlSizes.target, minWidth: 0, marginBottom: 1 }
             }
           >
             {shouldShowButtonText ? itemName : ''}

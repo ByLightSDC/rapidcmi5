@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 
 /* MUI */
 import {
@@ -6,24 +6,28 @@ import {
   Checkbox,
   FormControlLabel,
   FormHelperText,
-  IconButton,
-  IconButtonProps,
   MenuItem,
   Radio,
   TextField,
+  Typography,
+  Stack,
   TextFieldProps,
 } from '@mui/material';
-import AddIcon from '@mui/icons-material/Add';
-import DeleteIcon from '@mui/icons-material/Delete';
-import RadioButtonCheckedIcon from '@mui/icons-material/RadioButtonChecked';
-import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
 
 import {
   gradingOptions,
   QuestionResponse,
   responseOptions,
 } from '@rapid-cmi5/cmi5-build-common';
-import { ButtonModalMinorUi } from '@rapid-cmi5/ui';
+import { Circle, CircleCheck, Plus, X } from 'lucide-react';
+import {
+  ActivityAnswer,
+  ActivityText,
+  ToolbarButton,
+  ToolButton,
+  controlSizes,
+} from '@rapid-cmi5/ui';
+import { visuallyHidden } from '@mui/utils';
 import { toTitleCase } from '../../../shared/forms/formUtils';
 import { getQuestionProblems } from './quizQuestionProblems';
 import {
@@ -45,15 +49,14 @@ export type EditQuestion = (
   isSavedAtOnce: boolean,
 ) => void;
 
-/** An icon button with the same name for the mouse and for screen readers. */
-export function CardButton({
-  label,
-  ...props
-}: IconButtonProps & { label: string; name: string }) {
-  return (
-    <IconButton size="small" aria-label={label} title={label} {...props} />
-  );
-}
+const questionTypes = new Map<string, string>([
+  [QuestionResponse.MultipleChoice, 'Multiple choice'],
+  [QuestionResponse.SelectAll, 'Select all that apply'],
+  [QuestionResponse.TrueFalse, 'True / false'],
+  [QuestionResponse.FreeResponse, 'Free response'],
+  [QuestionResponse.Number, 'Number'],
+  [QuestionResponse.Matching, 'Matching'],
+]);
 
 /** Returns the text that a field shows for a stored value. */
 const toText = (value: unknown): string =>
@@ -85,12 +88,14 @@ function CardField({
 /** A choice from a fixed list, which also shows a stored word it lacks. */
 function CardSelect({
   choices,
+  labels,
   value,
   onChoose,
   ...props
 }: Omit<TextFieldProps, 'onChange'> & {
   name: string;
   choices: string[];
+  labels?: ReadonlyMap<string, string>;
   onChoose: (choice: string) => void;
 }) {
   const text = toText(value);
@@ -100,7 +105,7 @@ function CardSelect({
       required
       fullWidth={false}
       value={text}
-      sx={{ minWidth: '9rem', flex: '1 1 9rem', maxWidth: '14rem' }}
+      sx={{ minWidth: 0, maxWidth: '100%', width: 'auto' }}
       onChange={(event) => onChoose(event.target.value)}
       {...props}
     >
@@ -109,7 +114,9 @@ function CardSelect({
         : [text, ...choices]
       ).map((choice) => (
         <MenuItem key={choice} value={choice}>
-          {choices.includes(choice) ? toTitleCase(choice) : choice}
+          {choices.includes(choice)
+            ? (labels?.get(choice) ?? toTitleCase(choice))
+            : choice}
         </MenuItem>
       ))}
     </CardField>
@@ -130,9 +137,9 @@ function CardList({
     <Box
       component="fieldset"
       aria-describedby={error ? errorId : undefined}
-      sx={{ border: 0, margin: 0, marginTop: 1, padding: 0, minWidth: 0 }}
+      sx={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}
     >
-      <Box component="legend" sx={{ typography: 'body2', padding: 0 }}>
+      <Box component="legend" sx={visuallyHidden}>
         {title}
       </Box>
       {error && (
@@ -160,10 +167,12 @@ function AddEntryButton({
   const isFull = count >= MAX_ENTRIES;
   return (
     <>
-      <ButtonModalMinorUi
+      <ToolbarButton
         id={`${props.name}-button`}
         size="small"
-        startIcon={<AddIcon fontSize="small" />}
+        label={props.children}
+        emphasized
+        Icon={Plus}
         {...props}
         disabled={props.disabled || isFull}
       />
@@ -181,7 +190,7 @@ const isChoice = (type: unknown) =>
   type === QuestionResponse.MultipleChoice ||
   type === QuestionResponse.SelectAll;
 
-interface QuizQuestionFieldsProps {
+interface QuestionSettingsProps {
   /** The place of the question in the form, such as questions[0]. */
   name: string;
   question: StoredQuestion;
@@ -189,6 +198,12 @@ interface QuizQuestionFieldsProps {
   isCtf: boolean;
   readOnly: boolean;
   editQuestion: EditQuestion;
+}
+
+interface QuizQuestionFieldsProps extends QuestionSettingsProps {
+  fresh: boolean;
+  onPromptBlur: () => void;
+  deleteButton: React.ReactNode;
   focusOn: (...names: string[]) => void;
 }
 
@@ -199,15 +214,7 @@ export function QuizQuestionFields(props: QuizQuestionFieldsProps) {
   const problems = getQuestionProblems(question);
   const isMatching = type === QuestionResponse.Matching;
 
-  const editAttributes = (change: Attributes, isSavedAtOnce: boolean) =>
-    editQuestion(
-      (stored) => ({
-        ...stored,
-        typeAttributes: { ...fieldsOf(stored.typeAttributes), ...change },
-      }),
-      isSavedAtOnce,
-    );
-
+  const editAttributes = changeAttributes(editQuestion);
   const chooseType = (choice: string) => {
     const newType = responseOptions.find((option) => option === choice);
     if (!newType) return;
@@ -229,72 +236,79 @@ export function QuizQuestionFields(props: QuizQuestionFieldsProps) {
     }, true);
   };
 
-  const chooseGrading = (choice: string) => {
-    const grading = gradingOptions.find((option) => option === choice);
-    if (grading) editAttributes({ grading }, true);
-  };
-
+  const help =
+    type === QuestionResponse.MultipleChoice
+      ? 'Mark one correct answer.'
+      : type === QuestionResponse.SelectAll
+        ? 'Mark every correct answer.'
+        : type === QuestionResponse.TrueFalse
+          ? 'Mark the correct answer.'
+          : isMatching
+            ? 'Enter each option and its match.'
+            : type === QuestionResponse.Number
+              ? 'Enter the correct number.'
+              : undefined;
   return (
-    <Box sx={{ marginTop: 1 }}>
-      <Box
-        sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'start', gap: 1 }}
-      >
-        {!isCtf && (
-          <CardSelect
-            name={`${name}.type`}
-            label="Question Type"
-            value={type}
-            choices={responseOptions}
-            onChoose={chooseType}
-            disabled={readOnly}
-            error={Boolean(problems['type'])}
-            helperText={problems['type']}
-          />
-        )}
-        <CardSelect
-          name={`${name}.typeAttributes.grading`}
-          label="Response Type"
-          value={typeAttributes?.grading}
-          choices={gradingOptions}
-          onChoose={chooseGrading}
-          disabled={readOnly || isCtf || isMatching}
-          error={Boolean(problems['typeAttributes.grading'])}
-          helperText={problems['typeAttributes.grading']}
+    <Stack gap={2}>
+      {(!isCtf || props.deleteButton) && (
+        <Stack
+          direction="row"
+          alignItems="center"
+          flexWrap="wrap"
+          justifyContent="space-between"
+          gap={1}
+        >
+          {!isCtf && (
+            <CardSelect
+              name={`${name}.type`}
+              label="Question type"
+              sx={{
+                minWidth: 0,
+                maxWidth: '100%',
+                width: 'auto',
+                flexDirection: 'row',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                columnGap: 1.5,
+                '& .MuiInputLabel-root': { margin: 0 },
+                '& .MuiFormHelperText-root': { flexBasis: '100%' },
+              }}
+              value={type}
+              choices={Array.from(questionTypes.keys())}
+              labels={questionTypes}
+              onChoose={chooseType}
+              disabled={readOnly}
+              error={Boolean(problems['type'])}
+              helperText={problems['type']}
+            />
+          )}
+          {props.deleteButton && (
+            <Box sx={{ ml: 'auto' }}>{props.deleteButton}</Box>
+          )}
+        </Stack>
+      )}
+      <Stack gap={0.5}>
+        <ActivityText
+          name={`${name}.question`}
+          label={isCtf ? 'Instructions' : 'Question'}
+          variant={isCtf ? 'instructions' : 'question'}
+          placeholder={isMatching ? DEFAULT_MATCHING_QUESTION : undefined}
+          value={toText(question.question)}
+          required
+          disabled={readOnly}
+          onBlur={props.onPromptBlur}
+          message={problems['question']}
+          deferMessage={props.fresh}
+          onChange={(value) =>
+            editQuestion((stored) => ({ ...stored, question: value }), false)
+          }
         />
-        {isChoice(type) && (
-          <FormControlLabel
-            label="Shuffle Answer Order"
-            sx={{ marginLeft: 0 }}
-            disabled={readOnly}
-            control={
-              <Checkbox
-                name={`${name}.typeAttributes.shuffleAnswers`}
-                checked={Boolean(typeAttributes?.shuffleAnswers)}
-                onChange={(_event, shuffleAnswers) =>
-                  editAttributes({ shuffleAnswers }, true)
-                }
-              />
-            }
-          />
+        {help && typeAttributes?.grading !== 'none' && (
+          <Typography variant="body2" color="text.secondary">
+            {help}
+          </Typography>
         )}
-      </Box>
-      <CardField
-        name={`${name}.question`}
-        label="Question"
-        placeholder={isMatching ? DEFAULT_MATCHING_QUESTION : 'Question'}
-        value={question.question}
-        multiline
-        required
-        disabled={readOnly}
-        error={Boolean(problems['question'])}
-        helperText={problems['question']}
-        onChange={({ target }) =>
-          editQuestion(
-            (stored) => ({ ...stored, question: target.value }),
-            false,
-          )
-        }
-      />
+      </Stack>
       {isChoice(type) ? (
         <QuestionOptions {...props} problems={problems} />
       ) : isMatching ? (
@@ -305,31 +319,41 @@ export function QuizQuestionFields(props: QuizQuestionFieldsProps) {
           error={problems['typeAttributes.correctAnswer']}
         >
           {(['True', 'False'] as const).map((answer) => (
-            <FormControlLabel
+            <ActivityAnswer
               key={answer}
-              label={answer}
-              disabled={readOnly}
-              control={
-                // Each circle has a name of its own, so that an arrow key does
-                // not choose another answer.
-                <Radio
-                  name={`${name}.typeAttributes.correctAnswer.${answer}`}
-                  checked={
-                    readTrueFalse(typeAttributes?.correctAnswer) === answer
-                  }
-                  onChange={() =>
-                    editAttributes({ correctAnswer: answer }, true)
-                  }
-                />
-              }
-            />
+              correct={readTrueFalse(typeAttributes?.correctAnswer) === answer}
+            >
+              <FormControlLabel
+                sx={{ m: 0, flex: 1 }}
+                label={answer}
+                disabled={readOnly}
+                control={
+                  // Each circle has a name of its own, so that an arrow key does
+                  // not choose another answer.
+                  <Radio
+                    name={`${name}.typeAttributes.correctAnswer.${answer}`}
+                    checked={
+                      readTrueFalse(typeAttributes?.correctAnswer) === answer
+                    }
+                    onChange={() =>
+                      editAttributes({ correctAnswer: answer }, true)
+                    }
+                  />
+                }
+              />
+              {readTrueFalse(typeAttributes?.correctAnswer) === answer && (
+                <Typography variant="caption" color="var(--rc-success)">
+                  Correct
+                </Typography>
+              )}
+            </ActivityAnswer>
           ))}
         </CardList>
       ) : (
         <CardField
           name={`${name}.typeAttributes.correctAnswer`}
-          label="Answer"
-          placeholder="Answer"
+          label={isCtf ? 'Accepted flag' : 'Answer'}
+          placeholder={isCtf ? 'Accepted flag' : 'Answer'}
           value={typeAttributes?.correctAnswer}
           multiline
           disabled={readOnly}
@@ -338,7 +362,7 @@ export function QuizQuestionFields(props: QuizQuestionFieldsProps) {
           }
         />
       )}
-    </Box>
+    </Stack>
   );
 }
 
@@ -354,6 +378,7 @@ function QuestionOptions({
 }: QuizQuestionFieldsProps & { problems: Record<string, string> }) {
   const list = `${name}.typeAttributes.options`;
   const options = listOf(typeAttributes?.options);
+  const [freshOption, setFreshOption] = useState<number>();
   const isSingle = type === QuestionResponse.MultipleChoice;
   const textProblem = (index: number) =>
     problems[`typeAttributes.options[${index}].text`] ??
@@ -390,7 +415,7 @@ function QuestionOptions({
   return (
     <CardList title="Options *" error={problems['typeAttributes.options']}>
       {options.map((option, index) => (
-        <Box key={index} sx={{ ...rowStyle, flexWrap: 'wrap' }}>
+        <ActivityAnswer key={index} correct={Boolean(option?.correct)}>
           <Checkbox
             name={`${list}[${index}].correct`}
             inputProps={{ 'aria-label': `Option ${index + 1} is correct` }}
@@ -398,56 +423,62 @@ function QuestionOptions({
             disabled={readOnly}
             onChange={(_event, correct) => markOption(index, correct)}
             {...(isSingle && {
-              icon: <RadioButtonUncheckedIcon />,
-              checkedIcon: <RadioButtonCheckedIcon />,
+              icon: <Circle size={controlSizes.icon} />,
+              checkedIcon: <CircleCheck size={controlSizes.icon} />,
             })}
           />
-          {/* On a narrow screen the text goes below its circle. */}
-          <Box sx={{ ...rowStyle, flex: '1 1 12rem', minWidth: 0 }}>
-            <CardField
-              name={`${list}[${index}].text`}
-              label={`Option ${index + 1}`}
-              placeholder="Enter Option"
-              value={option?.text}
-              multiline
-              required
-              disabled={readOnly}
-              error={Boolean(textProblem(index))}
-              helperText={textProblem(index)}
-              onChange={({ target }) =>
+          <ActivityText
+            variant="option"
+            name={`${list}[${index}].text`}
+            label={`Option ${index + 1}`}
+            placeholder="Enter option"
+            value={toText(option?.text)}
+            required
+            disabled={readOnly}
+            onBlur={() => setFreshOption(undefined)}
+            message={textProblem(index)}
+            deferMessage={freshOption === index}
+            onChange={(value) =>
+              editOptions(
+                (stored) =>
+                  stored.map((entry, place) =>
+                    place === index
+                      ? { ...fieldsOf(entry), text: value }
+                      : entry,
+                  ),
+                false,
+              )
+            }
+          />
+          {option?.correct && (
+            <Typography
+              variant="caption"
+              color="var(--rc-success)"
+              fontWeight="medium"
+            >
+              Correct
+            </Typography>
+          )}
+          {!readOnly && (
+            <ToolButton
+              compact
+              Icon={X}
+              label={`Remove option ${index + 1}`}
+              name={`remove-option-${index + 1}`}
+              onClick={() => {
                 editOptions(
-                  (stored) =>
-                    stored.map((entry, place) =>
-                      place === index
-                        ? { ...fieldsOf(entry), text: target.value }
-                        : entry,
-                    ),
-                  false,
-                )
-              }
+                  (stored) => stored.filter((_entry, place) => place !== index),
+                  true,
+                );
+                focusOn(
+                  `${list}[${index}].text`,
+                  `${list}[${index - 1}].text`,
+                  'add-option',
+                );
+              }}
             />
-            {!readOnly && (
-              <CardButton
-                label={`Remove option ${index + 1}`}
-                name={`remove-option-${index + 1}`}
-                onClick={() => {
-                  editOptions(
-                    (stored) =>
-                      stored.filter((_entry, place) => place !== index),
-                    true,
-                  );
-                  focusOn(
-                    `${list}[${index}].text`,
-                    `${list}[${index - 1}].text`,
-                    'add-option',
-                  );
-                }}
-              >
-                <DeleteIcon fontSize="small" />
-              </CardButton>
-            )}
-          </Box>
-        </Box>
+          )}
+        </ActivityAnswer>
       ))}
       {!readOnly && (
         <AddEntryButton
@@ -456,6 +487,7 @@ function QuestionOptions({
           entries="options"
           disabled={options.some((_option, index) => textProblem(index))}
           onClick={() => {
+            setFreshOption(options.length);
             editOptions(
               (stored) => [...stored, { text: '', correct: false }],
               true,
@@ -538,7 +570,9 @@ function QuestionPairs({
             ))}
           </Box>
           {!readOnly && (
-            <CardButton
+            <ToolButton
+              compact
+              Icon={X}
               label={`Remove pair ${index + 1}`}
               name={`remove-pair-${index + 1}`}
               onClick={() => {
@@ -552,9 +586,7 @@ function QuestionPairs({
                   'add-pair',
                 );
               }}
-            >
-              <DeleteIcon fontSize="small" />
-            </CardButton>
+            />
           )}
         </Box>
       ))}
@@ -575,5 +607,64 @@ function QuestionPairs({
         </AddEntryButton>
       )}
     </CardList>
+  );
+}
+
+const changeAttributes =
+  (editQuestion: EditQuestion) =>
+  (change: Attributes, isSavedAtOnce: boolean) =>
+    editQuestion(
+      (stored) => ({
+        ...stored,
+        typeAttributes: { ...fieldsOf(stored.typeAttributes), ...change },
+      }),
+      isSavedAtOnce,
+    );
+
+export function QuestionSettings({
+  gradingProblem,
+  name,
+  question,
+  isCtf,
+  readOnly,
+  editQuestion,
+}: QuestionSettingsProps & { gradingProblem?: string }) {
+  const { type, typeAttributes } = question;
+  const isMatching = type === QuestionResponse.Matching;
+  const editAttributes = changeAttributes(editQuestion);
+  const chooseGrading = (choice: string) => {
+    const grading = gradingOptions.find((option) => option === choice);
+    if (grading) editAttributes({ grading }, true);
+  };
+
+  return (
+    <Stack direction="row" gap={2} flexWrap="wrap" alignItems="center">
+      <CardSelect
+        name={`${name}.typeAttributes.grading`}
+        label="Response Type"
+        value={typeAttributes?.grading}
+        choices={gradingOptions}
+        onChoose={chooseGrading}
+        disabled={readOnly || isCtf || isMatching}
+        error={Boolean(gradingProblem)}
+        helperText={gradingProblem}
+      />
+      {isChoice(type) && (
+        <FormControlLabel
+          label="Shuffle Answer Order"
+          sx={{ marginLeft: 0 }}
+          disabled={readOnly}
+          control={
+            <Checkbox
+              name={`${name}.typeAttributes.shuffleAnswers`}
+              checked={Boolean(typeAttributes?.shuffleAnswers)}
+              onChange={(_event, shuffleAnswers) =>
+                editAttributes({ shuffleAnswers }, true)
+              }
+            />
+          }
+        />
+      )}
+    </Stack>
   );
 }

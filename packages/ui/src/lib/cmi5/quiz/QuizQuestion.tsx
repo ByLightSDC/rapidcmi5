@@ -61,7 +61,7 @@ export default function AuQuizQuestion({
           direction="row"
           alignItems="center"
           justifyContent="space-between"
-          mb={1}
+          mb={1.375}
         >
           <Typography
             component="div"

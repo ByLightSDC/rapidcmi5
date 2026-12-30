@@ -59,6 +59,7 @@ import { OuterStyle } from '@rapid-cmi5/cmi5-build-common';
 
  */
 export type MiniFormProps = {
+  activity?: boolean;
   autoSaveDebounceTime?: number;
   className?: string;
   contextMenu?: JSX.Element;
@@ -97,6 +98,7 @@ export type MiniFormProps = {
   onResponse?: (isSuccess: boolean, data: any, message: string) => void;
 };
 export function MiniForm({
+  activity = false,
   autoSaveDebounceTime = 500,
   className,
   contextMenu,
@@ -137,7 +139,8 @@ export function MiniForm({
   const [isLoaded, setIsLoaded] = useState(false);
   const displayToaster = useToaster();
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const debouncer = useRef<NodeJS.Timeout>();
+  const debouncer = useRef<NodeJS.Timeout | 'blur'>();
+  const commitOn = useRef<'change' | 'blur'>();
 
   /**
    * Form Constants & Validation
@@ -278,7 +281,7 @@ export function MiniForm({
     if (debouncer.current === undefined) {
       return false;
     }
-    clearTimeout(debouncer.current);
+    if (debouncer.current !== 'blur') clearTimeout(debouncer.current);
     debouncer.current = undefined;
     return true;
   }, []);
@@ -360,7 +363,8 @@ export function MiniForm({
    */
   const handleBlur = (event: FocusEvent<HTMLElement>) => {
     if (
-      !event.currentTarget.contains(event.relatedTarget) &&
+      (debouncer.current === 'blur' ||
+        !event.currentTarget.contains(event.relatedTarget)) &&
       cancelPendingAutoSave()
     ) {
       autoSave();
@@ -570,7 +574,10 @@ export function MiniForm({
     // The block sees the raw values at once, before validation or the timer.
     connection.current?.change(getValues());
     hasPublished.current = true;
-    if (autoSaveDebounceTime > 0) {
+    if (commitOn.current === 'blur') {
+      debouncer.current = 'blur';
+      if (!wasPending) onFieldEdit?.();
+    } else if (autoSaveDebounceTime > 0 && commitOn.current !== 'change') {
       debouncer.current = setTimeout(() => {
         debouncer.current = undefined;
         setIsSubmitting(true);
@@ -607,9 +614,55 @@ export function MiniForm({
           ...outerSx,
         }}
         {...outerStyle}
+        onFocusCapture={({ target, currentTarget }) => {
+          // The pane hosts fields through a portal. A select can also open a menu of its own.
+          if (target.closest('[data-commit-fields]')) {
+            commitOn.current = target.matches(
+              'input:not([type=checkbox], [type=radio], [type=range]),textarea',
+            )
+              ? 'blur'
+              : 'change';
+          } else if (currentTarget.contains(target)) {
+            commitOn.current = undefined;
+          }
+        }}
+        onKeyDownCapture={(event) => {
+          if (
+            event.key === 'Enter' &&
+            !event.nativeEvent.isComposing &&
+            debouncer.current === 'blur'
+          ) {
+            event.preventDefault();
+            cancelPendingAutoSave();
+            autoSave();
+          }
+        }}
         onBlur={handleBlur}
       >
-        {isLoaded && (
+        {isLoaded && activity && (
+          <Box
+            component="form"
+            data-testid="form"
+            onSubmit={handleSubmit(onSubmit, onSubmitInvalid)}
+            sx={{
+              ...formSxProps,
+              width: '100%',
+              minWidth: 0,
+              padding: 0,
+              border: 0,
+              backgroundColor: 'transparent',
+              boxShadow: 'none',
+            }}
+          >
+            {children}
+            {submitError && (
+              <Alert severity="error" onClose={() => setSubmitError('')}>
+                {submitError}
+              </Alert>
+            )}
+          </Box>
+        )}
+        {isLoaded && !activity && (
           <Form
             contextMenu={contextMenu}
             instructions={instructions}

@@ -14,9 +14,8 @@ import Grid from '@mui/material/Grid2';
 import Box from '@mui/material/Box';
 
 /* Icons */
-import Check from '@mui/icons-material/Check';
-import RocketLaunch from '@mui/icons-material/RocketLaunch';
-import DesignServicesIcon from '@mui/icons-material/DesignServices';
+import { Check, Pencil, Rocket } from 'lucide-react';
+import { controlSizes } from '../styles/theme/controls';
 
 /* Branded */
 
@@ -332,9 +331,14 @@ export function SharedFormWithProvider<
    */
   const getTitleIcon = () => {
     if (crudType === FormCrudType.design) {
-      // return <ShapeLineIcon sx={{marginRight:'6px'}} />;
-      //return <DrawIcon sx={{ marginRight: '6px' }} />;
-      return <DesignServicesIcon sx={{ marginRight: '6px' }} />;
+      return (
+        <Box
+          component={Pencil}
+          size={controlSizes.icon}
+          aria-hidden
+          sx={{ mr: 0.75 }}
+        />
+      );
     }
     return undefined;
   };
@@ -906,11 +910,7 @@ export function SharedFormWithProvider<
             titleStartIcon={titleStartIcon}
             formWidth={formWidth} //!isModal ? formWidth : 880}
             sxProps={{
-              margin: isModal
-                ? hasStepper && shouldShowStepper
-                  ? '12px'
-                  : '0px'
-                : '12px',
+              margin: !isModal || (hasStepper && shouldShowStepper) ? 1.5 : 0,
               ...formSxProps,
             }}
             showBorder={!isModal}
@@ -988,9 +988,9 @@ export function SharedFormWithProvider<
                           data-testid="submit-button"
                           startIcon={
                             submitButtonText === 'Deploy' ? (
-                              <RocketLaunch />
+                              <Rocket aria-hidden size={controlSizes.icon} />
                             ) : (
-                              <Check />
+                              <Check aria-hidden size={controlSizes.icon} />
                             )
                           }
                           disabled={
@@ -1063,9 +1063,9 @@ export function SharedFormWithProvider<
                           data-testid="submit-button"
                           startIcon={
                             submitButtonText === 'Deploy' ? (
-                              <RocketLaunch />
+                              <Rocket aria-hidden size={controlSizes.icon} />
                             ) : (
-                              <Check />
+                              <Check aria-hidden size={controlSizes.icon} />
                             )
                           }
                           disabled={

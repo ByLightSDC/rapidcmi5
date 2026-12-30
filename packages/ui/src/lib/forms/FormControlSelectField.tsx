@@ -2,6 +2,7 @@
  *   Copyright (c) 2023 - 2024 By Light Professional IT Services LLC
  *   All rights reserved.
  */
+import { formLayout } from '../styles/theme/forms';
 import { useEffect, useState } from 'react';
 import { Control, Controller } from 'react-hook-form';
 
@@ -102,7 +103,7 @@ export function FormControlSelectField({
             {!readOnly ? (
               <TextField
                 sx={{
-                  borderRadius: '4px',
+                  borderRadius: formLayout.fieldRadius,
                   width: '100%',
                   ...sxProps,
                 }}

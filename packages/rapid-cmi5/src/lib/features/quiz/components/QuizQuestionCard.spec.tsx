@@ -156,6 +156,26 @@ beforeEach(() => {
 });
 
 describe('the place in the quiz', () => {
+  it('lists the six kinds in authoring order without changing the first question', async () => {
+    await openQuestions(question('A'));
+    const kind = screen.getByRole('combobox', { name: 'Question type' });
+    expect(kind.textContent).toBe('Free response');
+    expect(button('Delete question 1').textContent).toContain(
+      'Delete question',
+    );
+    fireEvent.mouseDown(kind);
+    expect(
+      screen.getAllByRole('option').map((option) => option.textContent),
+    ).toEqual([
+      'Multiple choice',
+      'Select all that apply',
+      'True / false',
+      'Free response',
+      'Number',
+      'Matching',
+    ]);
+  });
+
   it('shows the first question without a click', async () => {
     await openQuestions(...abc);
 
@@ -198,6 +218,8 @@ describe('the place in the quiz', () => {
       '3. CNeeds attention',
       '4. DNeeds attention',
       '5. E',
+      'Move question 1 earlier',
+      'Move question 1 later',
     ]);
   });
 
@@ -263,7 +285,7 @@ describe('the questions written by the card', () => {
     async (position) => {
       await openQuestions(...abc);
       for (let i = 1; i < position; i++) await press('Next question');
-      await press(`Remove question ${position}`);
+      await press(`Delete question ${position}`);
       await press('Add question');
       expect(await places()).toEqual([
         ...['lakes_q1 A', 'lakes_q2 B', 'lakes_q3 C'].filter(
@@ -315,7 +337,7 @@ describe('the questions written by the card', () => {
     expect(await places()).toEqual(['intro A', 'depth B', 'q3 C']);
 
     onSave.mockClear();
-    await press('Remove question 1');
+    await press('Delete question 1');
     expect(await places()).toEqual(['depth B', 'q3 C']);
 
     onSave.mockClear();
@@ -341,7 +363,7 @@ describe('the questions written by the card', () => {
     await openQuestions(...abc);
     await press('Next question');
 
-    await press('Remove question 2');
+    await press('Delete question 2');
 
     expect(await places()).toEqual(['lakes_q1 A', 'lakes_q3 C']);
     expect(focused()).toBe('questions[1].question');
@@ -387,13 +409,13 @@ describe('the questions written by the card', () => {
       '"options":[{"text":"o0","correct":true},{"text":"o1","correct":false},{"text":"o2","correct":false}],"correctAnswer":"True"';
 
     for (const [label, name, added] of [
-      ['True False', 'trueFalse', ''],
-      ['Free Response', 'freeResponse', ''],
+      ['True / false', 'trueFalse', ''],
+      ['Free response', 'freeResponse', ''],
       ['Matching', 'matching', ',"matching":[]'],
-      ['Multiple Choice', 'multipleChoice', ',"matching":[]'],
+      ['Multiple choice', 'multipleChoice', ',"matching":[]'],
     ]) {
       onSave.mockClear();
-      await choose('Question Type', label);
+      await choose('Question type', label);
       const [saved] = JSON.parse(await savedQuestions());
       expect(saved.type).toBe(name);
       expect(JSON.stringify(saved.typeAttributes)).toContain(`${kept}${added}`);
@@ -404,7 +426,7 @@ describe('the questions written by the card', () => {
     await open(quiz([]));
     await press('Add question');
     await type('questions[0].question', 'Q?');
-    if (label !== 'Free Response') await choose('Question Type', label);
+    if (label !== 'Free response') await choose('Question type', label);
   };
   const stored = (name: string, attributes: string) =>
     `[{"question":"Q?","type":"${name}","typeAttributes":{"correctAnswer":${attributes}},"cmi5QuestionId":"lakes_q1"}]`;
@@ -413,14 +435,17 @@ describe('the questions written by the card', () => {
     'for a new free response and number, response type %s',
     async (grading) => {
       for (const [label, name, answer] of [
-        ['Free Response', 'freeResponse', 'Como'],
+        ['Free response', 'freeResponse', 'Como'],
         ['Number', 'number', '42'],
       ]) {
         document.body.innerHTML = '';
         onSave.mockClear();
         await newQuestion(label);
         await type('questions[0].typeAttributes.correctAnswer', answer);
-        if (grading === 'None') await choose('Response Type', 'None');
+        if (grading === 'None') {
+          await press('Quiz settings');
+          await choose('Response Type', 'None');
+        }
         await waitFor(
           async () =>
             expect(await savedQuestions()).toBe(
@@ -434,13 +459,13 @@ describe('the questions written by the card', () => {
 
   it.each([
     [
-      'Multiple Choice',
+      'Multiple choice',
       'multipleChoice',
       [1],
       '"","grading":"exact","options":[{"text":"o0","correct":false},{"text":"o1","correct":true}],"shuffleAnswers":true',
     ],
     [
-      'Select All',
+      'Select all that apply',
       'selectAll',
       [0],
       '"","grading":"exact","options":[{"text":"o0","correct":true},{"text":"o1","correct":false}],"shuffleAnswers":true',
@@ -458,6 +483,7 @@ describe('the questions written by the card', () => {
     for (const index of clicked) {
       await mark('checkbox', `Option ${index + 1} is correct`);
     }
+    await press('Quiz settings');
     await mark('checkbox', 'Shuffle Answer Order');
 
     await waitFor(
@@ -468,6 +494,7 @@ describe('the questions written by the card', () => {
 
   it('for a new matching question, whose response type is fixed', async () => {
     await newQuestion('Matching');
+    await press('Quiz settings');
     expect(
       screen
         .getByRole('combobox', { name: 'Response Type' })
@@ -494,7 +521,7 @@ describe('the questions written by the card', () => {
   });
 
   it('for a new true or false question, which starts as True', async () => {
-    await newQuestion('True False');
+    await newQuestion('True / false');
 
     expect(
       screen.getByRole<HTMLInputElement>('radio', { name: 'True' }).checked,
@@ -827,7 +854,7 @@ describe('other stored values', () => {
     [
       'freeResponse',
       'correctAnswer',
-      () => choose('Question Type', 'True False'),
+      () => choose('Question type', 'True / false'),
     ],
   ])(
     'writes only fields in place of the attributes of a %s question',
@@ -898,8 +925,9 @@ describe('other stored values', () => {
   it('shows and keeps a type and a response type that it does not know', async () => {
     await openQuestions(question('A', 'essay', { grading: 'any' }));
     expect(
-      screen.getByRole('combobox', { name: 'Question Type' }).textContent,
+      screen.getByRole('combobox', { name: 'Question type' }).textContent,
     ).toBe('essay');
+    await press('Quiz settings');
     expect(
       screen.getByRole('combobox', { name: 'Response Type' }).textContent,
     ).toBe('any');
@@ -965,7 +993,7 @@ describe('the menu of the card', () => {
     mockIsBankEnabled = true;
     await openQuestions(question('A', 'trueFalse', { correctAnswer: 'maybe' }));
     const bankEntry = () =>
-      screen.getByRole('menuitem', { name: /^Add to Quiz Bank/ });
+      screen.getByRole('menuitem', { name: /^Add to question bank/ });
 
     await press('More question actions');
     expect(bankEntry().getAttribute('aria-disabled')).toBe('true');
@@ -995,9 +1023,9 @@ describe('the menu of the card', () => {
       },
     ]);
     await openQuestions(abc[2]);
-    await press('Quiz Bank');
+    await press('Question bank');
     await press('Use the chosen');
-    await press('Quiz Bank');
+    await press('Question bank');
     await press('Use the chosen');
 
     const saved = JSON.parse(await savedQuestions());
@@ -1037,8 +1065,9 @@ it('offers no change of a quiz that is read only', async () => {
 
   expect(enabledFields()).toEqual([]);
   expect(offered()).toEqual([
-    'Previous question',
     'Question 1 of 2',
+    'Quiz settings',
+    'Previous question',
     'Next question',
   ]);
   await jumpTo('Question 1 of 2', '2. B');
@@ -1070,7 +1099,7 @@ describe('a CTF', () => {
 
   it.each([
     ['Add question', [text('A', 1), text('B', 2), text('C', 3), added(4)]],
-    ['Remove question 1', [text('B', 2), text('C', 3)]],
+    ['Delete question 1', [text('B', 2), text('C', 3)]],
     ['Move question 1 later', [text('B', 2), text('A', 1), text('C', 3)]],
   ])('%s keeps the ids with their questions', async (name, expected) => {
     await openCtf(abc);
@@ -1088,7 +1117,7 @@ describe('a CTF', () => {
         'Add question',
         [text('A', 1), kept, text('B', 2), text('C', 3), added(4)],
       ],
-      ['Remove question 1', [kept, text('B', 2), text('C', 3)]],
+      ['Delete question 1', [kept, text('B', 2), text('C', 3)]],
       [
         'Move question 1 later',
         [kept, text('B', 2), text('A', 1), text('C', 3)],
@@ -1132,7 +1161,7 @@ describe('a CTF', () => {
     it('removes the question that is open', async () => {
       await openCtf([row, abc[0], abc[1]]);
       await press('Next question');
-      await press('Remove question 2');
+      await press('Delete question 2');
       expect(await savedQuestions()).toBe(`[${kept},${text('A', 1)}]`);
     });
   });
@@ -1160,9 +1189,10 @@ describe('a CTF', () => {
 
   it('shows no type and a fixed response type', async () => {
     await openCtf([abc[0]]);
+    await press('CTF settings');
 
     expect(
-      screen.queryByRole('combobox', { name: 'Question Type' }),
+      screen.queryByRole('combobox', { name: 'Question type' }),
     ).toBeNull();
     expect(
       screen
@@ -1180,7 +1210,7 @@ describe('a CTF', () => {
     await press('Next question');
     await type('questions[1].question', 'Changed');
 
-    expect(JSON.parse(await savedQuestions())).toEqual([
+    const expected = [
       {
         ...choice,
         typeAttributes: {
@@ -1197,7 +1227,12 @@ describe('a CTF', () => {
         question: 'Changed',
         cmi5QuestionId: 'own-B',
       },
-    ]);
+    ];
+    // The option may already have been saved while the prompt still waits.
+    await waitFor(
+      () => expect(onSave.mock.lastCall?.[1].questions).toEqual(expected),
+      { timeout: 3000 },
+    );
   });
 
   it('gets questions of the bank at the end', async () => {
@@ -1213,7 +1248,8 @@ describe('a CTF', () => {
       },
     ]);
     await openCtf([abc[0]]);
-    await press('Quiz Bank');
+    await press('CTF settings');
+    await press('Question bank');
     await press('Use the chosen');
 
     expect(JSON.parse(await savedQuestions())).toMatchObject([
@@ -1243,4 +1279,86 @@ describe('a CTF', () => {
     expect(screen.queryByRole('button', { name: 'Add question' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
   });
+});
+
+it.each([
+  [RC5ActivityTypeEnum.quiz, undefined, 'Field is required', 'Quiz settings'],
+  [
+    RC5ActivityTypeEnum.ctf,
+    'unknown',
+    'Please select a valid value from dropdown',
+    'CTF settings',
+  ],
+] as const)(
+  'explains an invalid response type on a %s with settings closed',
+  async (kind, grading, reason, label) => {
+    await open(
+      quiz([question('A', 'freeResponse', { grading })]),
+      FormCrudType.edit,
+      kind,
+    );
+    expect(button(label).getAttribute('aria-expanded')).toBe('false');
+    const message = screen.getByRole('alert');
+    expect(message.textContent).toContain('Response type');
+    expect(message.textContent).toContain(reason);
+    await press(label);
+    expect(button(label).getAttribute('aria-expanded')).toBe('true');
+    await press(label);
+    expect(button(label).getAttribute('aria-expanded')).toBe('false');
+    expect(onSave).not.toHaveBeenCalled();
+  },
+);
+
+it('waits for a new prompt to lose focus before asking for text', async () => {
+  await openQuestions(question('A'));
+  await press('Add question');
+  const prompt = field('questions[1].question');
+  expect(document.activeElement).toBe(prompt);
+  expect(screen.queryByText('Field is required')).toBeNull();
+  await act(async () => prompt.blur());
+  expect(screen.getByText('Field is required')).toBeTruthy();
+});
+
+it('shows the pass mark and marks the selected row as correct', async () => {
+  await openQuestions(
+    question('A', 'multipleChoice', { options: options(true, false) }),
+  );
+  expect(screen.getByText('80% to pass')).toBeTruthy();
+  expect(screen.getByText('Mark one correct answer.')).toBeTruthy();
+  expect(
+    screen
+      .getByText('Correct')
+      .parentElement?.contains(
+        field('questions[0].typeAttributes.options[0].text'),
+      ),
+  ).toBe(true);
+  await mark('checkbox', 'Option 2 is correct');
+  expect(
+    screen
+      .getByText('Correct')
+      .parentElement?.contains(
+        field('questions[0].typeAttributes.options[1].text'),
+      ),
+  ).toBe(true);
+});
+
+it('shows a single flag in place and restores the strip for two flags', async () => {
+  await open(quiz([abc[0]]), FormCrudType.edit, RC5ActivityTypeEnum.ctf);
+  expect(screen.getByText('Capture the flag')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Add question' })).toBeNull();
+  expect(screen.getByRole('textbox', { name: 'Accepted flag' })).toHaveProperty(
+    'value',
+    'a',
+  );
+  await press('CTF settings');
+  expect(onSave).not.toHaveBeenCalled();
+  await type('questions[0].question', 'A new flag');
+  await press('Add question');
+  expect(button('Question 2 of 2')).toBeTruthy();
+  expect(focused()).toBe('questions[1].question');
+  await press('Delete question 2');
+  expect(focused()).toBe('questions[0].question');
+  expect(await savedQuestions()).toEqual(
+    JSON.stringify([{ ...abc[0], question: 'A new flag' }]),
+  );
 });

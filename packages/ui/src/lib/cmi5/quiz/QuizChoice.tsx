@@ -1,5 +1,6 @@
 import { Box, styled } from '@mui/material';
 import { activityLayout } from '../../styles/theme/activities';
+import { learnerLayout } from '../../styles/theme/learner';
 import { controlSizes } from '../../styles/theme/controls';
 
 const Choice = styled('label')(({ theme }) => ({
@@ -8,8 +9,13 @@ const Choice = styled('label')(({ theme }) => ({
   gap: theme.spacing(1),
   minHeight: activityLayout.choiceHeight,
   boxSizing: 'border-box',
-  padding: theme.spacing(0.75, 2),
+  padding: theme.spacing(0.75, 1.875),
+  lineHeight: controlSizes.leading,
   fontSize: activityLayout.choiceText,
+  [learnerLayout.phone.query]: {
+    fontSize: controlSizes.actionText,
+    minHeight: controlSizes.touch,
+  },
   border: 'var(--rc-learner-rule)',
   borderRadius: 'var(--rc-control-radius)',
   color: 'var(--rc-heading)',
@@ -31,8 +37,8 @@ const Choice = styled('label')(({ theme }) => ({
   '&[data-result="wrong"]': { color: 'var(--rc-critical)' },
   '& input': {
     margin: 0,
-    width: controlSizes.smallIcon,
-    height: controlSizes.smallIcon,
+    width: controlSizes.headerIcon,
+    height: controlSizes.headerIcon,
     flexShrink: 0,
     accentColor: 'var(--rc-link)',
     colorScheme: theme.palette.mode,

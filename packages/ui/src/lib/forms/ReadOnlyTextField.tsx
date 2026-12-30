@@ -1,6 +1,8 @@
 /* MUI */
+import { fieldFrame, formLayout } from '../styles/theme/forms';
 import TextField, { TextFieldProps } from '@mui/material/TextField';
-import CloseIcon from '@mui/icons-material/Close';
+import { X } from 'lucide-react';
+import { controlSizes } from '../styles/theme/controls';
 import InputAdornment from '@mui/material/InputAdornment';
 import { fieldMarginTop } from '../styles/muiTheme';
 import { ButtonIcon, ButtonInfoField } from '../utility/buttons';
@@ -50,9 +52,9 @@ export function ReadOnlyTextField({
             },
           }}
           tooltip="Clear"
-          sxProps={{ marginLeft: '0px', marginRight: '0px', ...sxProps }}
+          sxProps={{ marginLeft: 0, marginRight: 0, ...sxProps }}
         >
-          <CloseIcon color="primary" fontSize="small" />
+          <X aria-hidden size={controlSizes.icon} color="var(--rc-link)" />
         </ButtonIcon>
       </InputAdornment>
     ) : null;
@@ -63,21 +65,17 @@ export function ReadOnlyTextField({
       <TextField
         {...props}
         sx={{
-          borderRadius: '4px',
+          borderRadius: formLayout.fieldRadius,
           '& .MuiOutlinedInput-root.Mui-disabled': {
             '& > fieldset': {
               borderStyle: 'solid',
-              borderWidth: '1px',
+              borderWidth: 1,
               borderColor: 'divider',
             },
           },
-          '& .MuiOutlinedInput-root': {
-            width: 'inherit',
-            height: 'inherit',
-          },
+          ...fieldFrame,
           ...sxProps,
-          marginBottom: '8px',
-          //REF marginTop:'8px', //without this readonly text fields were crowded, now moved to FormControl components sxProps = { marginTop: fieldMarginTop }
+          marginBottom: 1,
         }}
         data-testid={fieldName}
         name={fieldName}

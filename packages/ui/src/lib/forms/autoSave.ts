@@ -346,8 +346,8 @@ export const FieldCaptureContext = createContext<FieldAttachment | undefined>(
 );
 
 /**
- * Called when the author takes back a change of a form in a block before the
- * form saved it. The editor gets no new text then and cannot see the edit.
+ * Marks edits the editor cannot see yet, including the first change in a
+ * field waiting for blur and a draft taken back before the form saved it.
  */
 export const FieldEditContext = createContext<(() => void) | undefined>(
   undefined,

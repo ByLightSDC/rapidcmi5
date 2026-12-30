@@ -9,6 +9,7 @@ import { Check, Pencil, TriangleAlert, X } from 'lucide-react';
 import { QuizContent } from '@rapid-cmi5/cmi5-build-common';
 import { ResultBadge } from './ResultBadge';
 import { ToolButton } from '../../inputs/buttons/ToolButton';
+import { activityLayout } from '../../styles/theme/activities';
 import { controlSizes } from '../../styles/theme';
 
 export type QuestionNavProps = {
@@ -70,7 +71,7 @@ export default function QuestionNav({
                 }
                 aria-current={currentQuestion === index || undefined}
                 selected={currentQuestion === index}
-                sx={{ gap: 1, width: '100%' }}
+                sx={{ ...activityLayout.target, gap: 1, width: '100%' }}
                 onClick={() => goToQuestion(number)}
               >
                 {!getGrade && (

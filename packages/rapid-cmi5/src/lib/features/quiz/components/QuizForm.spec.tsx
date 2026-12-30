@@ -351,12 +351,16 @@ describe.each<[QuizVarations, string]>([
     await openStored();
     const help = { name: /LRS Statements/ };
     expect(isOpen()).toBe(false);
-    expect(reachable()).toEqual([]);
+    expect(reachable()).toEqual(['title']);
     expect(screen.queryByRole('button', help)).toBeNull();
 
     await press(toggle());
     expect(isOpen()).toBe(true);
-    expect(reachable()).toEqual(['cmi5QuizId', 'title', 'passingScore']);
+    expect(reachable()).toEqual(
+      activityType === RC5ActivityTypeEnum.ctf
+        ? ['cmi5QuizId', 'title', 'passingScore']
+        : ['title', 'cmi5QuizId', 'passingScore'],
+    );
     expect(
       screen.getByRole('combobox', { name: /Move On Criteria/ }),
     ).toBeTruthy();

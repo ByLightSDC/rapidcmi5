@@ -133,6 +133,7 @@ export function QuestionInput({
           },
           input: {
             readOnly: !isInputEnabled,
+            sx: { minHeight: 'var(--rc-touch-height)' },
           },
           htmlInput: {
             'aria-describedby': hintId,

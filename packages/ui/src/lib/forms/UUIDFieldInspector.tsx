@@ -11,12 +11,14 @@ Form can be opened in any crud mode (view, edit, create), but NOTE that you can 
 Because we use react hook form , clicking submit button in one form will trigger all submit buttons in modal
 */
 
+import { productTokens } from '../styles/theme/tokens';
+import { formLayout } from '../styles/theme/forms';
 import React, { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router';
 
-import EditIcon from '@mui/icons-material/Edit';
-import PreviewIcon from '@mui/icons-material/Preview';
+import { Eye, Pencil } from 'lucide-react';
+import { controlSizes } from '../styles/theme/controls';
 
 import TextField from '@mui/material/TextField';
 
@@ -331,11 +333,6 @@ export function UUIDFieldInspector(props: tUUIDFieldInspectorProps) {
             InputProps={{
               sx: {
                 backgroundColor: 'background.paper',
-
-                '& .MuiOutlinedInput-root': {
-                  width: 'inherit',
-                  height: 'inherit',
-                },
               },
               inputProps: {
                 'data-testid': formFieldProps.name,
@@ -368,12 +365,12 @@ export function UUIDFieldInspector(props: tUUIDFieldInspectorProps) {
           <LoadingUi
             sxProps={{
               position: 'absolute',
-              top: '16px',
-              left: '4px',
+              top: productTokens.space.small * 2,
+              left: productTokens.space.small / 2,
               display: 'flex',
               flexDirection: 'row',
               zIndex: 999, // force it on top!
-              height: '24px',
+              height: formLayout.menuRow,
             }}
           />
         )}
@@ -386,9 +383,9 @@ export function UUIDFieldInspector(props: tUUIDFieldInspectorProps) {
             props={{
               onClick: handleViewOrEditData,
             }}
-            sxProps={{ margin: '0px' }}
+            sxProps={{ margin: 0 }}
           >
-            <EditIcon fontSize="medium" />
+            <Pencil aria-hidden size={controlSizes.icon} />
           </ButtonIcon>
         )}
         {!isModalEditable && data && modalFormId && !apiRequestError && (
@@ -400,7 +397,7 @@ export function UUIDFieldInspector(props: tUUIDFieldInspectorProps) {
               onClick: handleViewOrEditData,
             }}
           >
-            <PreviewIcon fontSize="medium" />
+            <Eye aria-hidden size={controlSizes.icon} />
           </ButtonIcon>
         )}
         {getRenderItems ? <>{getRenderItems(data, 2)}</> : null}

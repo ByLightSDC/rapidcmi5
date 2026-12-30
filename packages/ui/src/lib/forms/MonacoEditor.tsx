@@ -2,6 +2,8 @@ import {
   Editor as DefaultEditor,
   type EditorProps,
 } from '@monaco-editor/react';
+import { controlSizes } from '../styles/theme/controls';
+import { productTokens } from '../styles/theme/tokens';
 import Box from '@mui/material/Box';
 import { useTheme } from '@mui/system';
 import { createContext, useContext, type ComponentType } from 'react';
@@ -60,6 +62,7 @@ export const resolveMonacoLanguage = (lang: string): string =>
   runtimeToMonacoLanguage[lang.toLowerCase()] ?? lang.toLowerCase();
 
 export type tMonacoEditorProps = {
+  activity?: boolean;
   value?: string;
   onChange?: (value: string | undefined) => void;
   onBlur?: () => void;
@@ -74,6 +77,7 @@ export type tMonacoEditorProps = {
 };
 
 export function MonacoEditor({
+  activity = false,
   value = '',
   onChange,
   onBlur,
@@ -99,6 +103,16 @@ export function MonacoEditor({
         borderColor: error ? 'error.main' : 'divider',
         borderRadius: 1,
         overflow: 'hidden',
+        ...(activity && {
+          bgcolor: 'var(--rc-outline)',
+          borderColor: 'var(--rc-divider)',
+          borderRadius: 'var(--rc-control-radius)',
+          p: 1.5,
+          '& .monaco-editor, & .monaco-editor-background, & .monaco-editor .margin':
+            {
+              backgroundColor: 'var(--rc-outline)',
+            },
+        }),
         '&:focus-within': {
           borderColor: error ? 'error.main' : 'primary.main',
           borderWidth: 2,
@@ -117,8 +131,15 @@ export function MonacoEditor({
           minimap: { enabled: false },
           scrollBeyondLastLine: false,
           wordWrap: 'on',
-          fontSize: 13,
-          lineNumbers: 'on',
+          fontSize: productTokens.font.size.tip,
+          lineNumbers: activity ? 'off' : 'on',
+          ...(activity && {
+            fontFamily: productTokens.font.mono,
+            lineHeight: controlSizes.codeLine,
+            renderLineHighlight: 'none',
+            lineDecorationsWidth: 0,
+            overviewRulerLanes: 0,
+          }),
           tabSize: 2,
         }}
         onChange={onChange}

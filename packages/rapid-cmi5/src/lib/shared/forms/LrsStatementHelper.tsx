@@ -1,3 +1,5 @@
+import { activity, EditorIcon } from '@rapid-cmi5/ui';
+import { ChevronDown, GraduationCap } from 'lucide-react';
 import { useState } from 'react';
 import {
   Box,
@@ -8,8 +10,6 @@ import {
   Paper,
   Divider,
 } from '@mui/material';
-import SchoolIcon from '@mui/icons-material/School';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { RC5ActivityTypeEnum } from '@rapid-cmi5/cmi5-build-common';
 
 export default function LrsHeaderWithDetails({
@@ -28,7 +28,7 @@ export default function LrsHeaderWithDetails({
           display: 'flex',
           alignItems: 'center',
           backgroundColor: 'primary.main',
-          borderRadius: '5px',
+          borderRadius: activity.labelRadius,
           p: 1,
           color: 'white',
           cursor: 'pointer',
@@ -52,7 +52,7 @@ export default function LrsHeaderWithDetails({
             }}
             aria-label="Toggle LRS details"
           >
-            <SchoolIcon sx={{ mr: 0.5 }} />
+            <EditorIcon as={GraduationCap} sx={{ mr: 0.5 }} />
           </IconButton>
         </Tooltip>
 
@@ -60,7 +60,8 @@ export default function LrsHeaderWithDetails({
           {activityType} Activity LRS Statements
         </Typography>
 
-        <ExpandMoreIcon
+        <EditorIcon
+          as={ChevronDown}
           sx={{
             transform: open ? 'rotate(180deg)' : 'rotate(0deg)',
             transition: 'transform 200ms ease',
@@ -82,8 +83,9 @@ export default function LrsHeaderWithDetails({
           sx={{
             mt: 1,
             p: 2,
-            borderRadius: '6px',
-            border: (t) => `1px solid ${t.palette.divider}`,
+            borderRadius: activity.badgeRadius,
+            border: 1,
+            borderColor: 'divider',
             bgcolor: 'background.paper',
             maxHeight: 360,
             overflow: 'auto',
