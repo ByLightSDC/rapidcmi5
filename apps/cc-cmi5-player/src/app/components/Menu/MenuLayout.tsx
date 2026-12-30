@@ -92,10 +92,15 @@ function ExitPage({
   return (
     <Box
       component="main"
+      data-reading-column
       id="main-content"
       ref={main}
       tabIndex={-1}
-      sx={{ height: '100%', '&:focus': { outline: 'none' } }}
+      sx={{
+        height: '100%',
+        containerType: 'inline-size',
+        '&:focus': { outline: 'none' },
+      }}
     >
       <ExitSlide
         slides={slides}

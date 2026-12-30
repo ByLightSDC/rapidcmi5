@@ -20,11 +20,13 @@ import {
 import '@mdxeditor/editor/style.css';
 import { useContext, useEffect, useMemo, useState, useRef } from 'react';
 
-import { Box, type PaletteOptions, Typography } from '@mui/material';
+import { Box, Typography } from '@mui/material';
 import {
+  controlSizes,
   learnerLayout as layout,
-  readingColours,
+  courseReading,
   AdmonitionDirectiveDescriptor,
+  CodeMirrorEditor,
   codeMirrorPlugin,
   YoutubeDirectiveDescriptor,
   headingsPlugin,
@@ -37,6 +39,7 @@ import {
   MermaidCodeBlockDescriptor,
   languageList,
   htmlPlugin,
+  listFormattingPlugin,
   FxDirectiveDescriptor,
   AnimDirectiveDescriptor,
   InlineAnimDirectiveDescriptor,
@@ -78,7 +81,6 @@ import {
 } from '../../redux/auReducer';
 import { FramePlacesContext, InFrame } from '../frame/FramePlaces';
 import { useSlideFocus } from '../frame/useSlideFocus';
-import { CodeSample } from './CodeSample';
 import { PageContents } from './PageContents';
 import SlideControlBar from './SlideControlBar';
 import { prepareSlideLink } from './slideLinks';
@@ -122,10 +124,10 @@ function RC5Player() {
   const slideWidthSel = useSelector(slideWidth);
 
   const { rc5Theme } = useCoursePresentation();
-  const palette: PaletteOptions | undefined = rc5Theme?.[themeSel]?.palette;
-  // The slide normally sits on the frame canvas. Some courses supply only paper.
-  const paper = palette?.background?.default ?? palette?.background?.paper;
-  const reading = readingColours(themeSel, paper, palette?.text);
+  const { reading, paper } = courseReading(
+    themeSel,
+    rc5Theme?.[themeSel]?.palette,
+  );
 
   const authoredWidth =
     rc5Theme?.contentWidth && rc5Theme.contentWidth !== 'none';
@@ -195,7 +197,7 @@ function RC5Player() {
             match: (language, meta) =>
               !MathCodeBlockDescriptor.match(language, meta) &&
               !MermaidCodeBlockDescriptor.match(language, meta),
-            Editor: CodeSample,
+            Editor: CodeMirrorEditor,
           },
         ],
       }),
@@ -244,6 +246,7 @@ function RC5Player() {
       animationPlayerPlugin(),
       ariaOverridePlugin(),
       listsPlugin(),
+      listFormattingPlugin(),
       linkPlugin(),
       linkDialogPlugin(),
       quotePlugin(),
@@ -459,14 +462,23 @@ function RC5Player() {
               ref={mainRef}
               sx={{
                 ...reading,
+                ...(reading && { '--rc-lead-ink': 'var(--rc-text)' }),
                 mx: 'auto',
                 // Authored widths are relative to the full pane.
                 maxWidth: authoredWidth ? 'none' : layout.proseWidth,
                 ...columnSize(layout),
-                [layout.narrow.query]: columnSize(layout.narrow),
+                [layout.narrow.query]: {
+                  ...columnSize(layout.narrow),
+                  '--rc-lead-size': '1em',
+                  '--rc-lead-gap': 'var(--rc-panel-pad)',
+                },
                 [layout.phone.query]: {
                   ...columnSize(layout.phone),
                   '--rc-learner-heading': layout.phone.heading,
+                  '--rc-learner-tab-content': `${layout.body.small}px`,
+                  '--rc-learner-table-inset': layout.narrowTableInset,
+                  '--rc-learner-label-width': layout.narrowRow,
+                  '--rc-table-copy-size': layout.narrowTable,
                 },
               }}
             >
@@ -476,6 +488,7 @@ function RC5Player() {
                   display: 'flex',
                   alignItems: 'center',
                   minHeight: layout.bylineHeight,
+                  '@media (pointer: coarse)': { minHeight: controlSizes.touch },
                   justifyContent: 'space-between',
                   gap: 1,
                 }}
@@ -484,13 +497,34 @@ function RC5Player() {
                   variant="body2"
                   noWrap
                   color={reading ? 'var(--rc-muted)' : 'text.secondary'}
-                  sx={{ flex: 1 }}
+                  sx={{
+                    flex: 1,
+                    fontWeight: 500,
+                    fontSize: controlSizes.text,
+                    lineHeight: 'var(--rc-prose-leading)',
+                    letterSpacing: layout.bylineTracking,
+                    [layout.narrow.query]: { fontSize: controlSizes.smallText },
+                  }}
                 >
                   {lesson?.auName}
                 </Typography>
                 <Box
                   id="page-contents-trigger"
-                  sx={{ '&:empty': { display: 'none' } }}
+                  sx={{
+                    '&:empty': { display: 'none' },
+                    my: -0.25,
+                    '@media (pointer: coarse)': { my: 0 },
+                    '& button': {
+                      fontSize: layout.detailText,
+                      fontWeight: 500,
+                      px: 1,
+                      color: 'var(--rc-muted)',
+                      '& svg': {
+                        width: controlSizes.smallIcon,
+                        height: controlSizes.smallIcon,
+                      },
+                    },
+                  }}
                 />
               </Box>
               {page?.slideTitle && (

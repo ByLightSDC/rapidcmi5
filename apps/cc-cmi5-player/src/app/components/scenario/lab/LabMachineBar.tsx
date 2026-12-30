@@ -1,4 +1,4 @@
-import { controlSizes } from '@rapid-cmi5/ui';
+import { controlSizes, learnerLayout } from '@rapid-cmi5/ui';
 import Box from '@mui/material/Box';
 import { Monitor, Server } from 'lucide-react';
 import { LabTextButton, lowWindow, smallBar } from './LabButton';
@@ -28,7 +28,8 @@ export function LabMachineBar({
         maxHeight: 106,
         overflow: 'auto',
         paddingInline: 1.5,
-        paddingBlock: 0.75,
+        paddingBlock: 0.5,
+        '@media (pointer: coarse)': { paddingBlock: 0.25 },
         borderTop: 1,
         borderColor: 'divider',
         backgroundColor: 'action.disabledBackground',
@@ -46,9 +47,9 @@ export function LabMachineBar({
             onClick={() => onShowMachine(id)}
             sx={{
               flex: '0 1 auto',
-              minWidth: 0,
+              fontSize: learnerLayout.detailText,
               maxWidth: '100%',
-              paddingInline: 1.25,
+              paddingInline: 1.5,
               border: 1,
               borderColor: 'transparent',
               fontWeight: 500,

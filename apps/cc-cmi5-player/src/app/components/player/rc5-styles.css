@@ -11,10 +11,6 @@
   --basePageBg: transparent;
 }
 
-.mdxeditor-root-contenteditable > div > [data-lexical-editor] {
-  padding: 0;
-}
-
 .admonition-header p {
   margin: 0;
   padding: 0;
@@ -34,78 +30,9 @@
 .inline-code {
   display: inline-block;
   padding: var(--rc-focus-width) calc(var(--rc-gap) / 2);
-  color: #eeeeee;
-  background-color: #272822;
+  color: var(--rc-inline-code-ink);
+  background-color: var(--rc-inline-code-background);
   border-radius: 0.1875rem;
-}
-
-.mdxeditor .mdxeditor-root-contenteditable {
-  font-family: var(--rc-ui);
-  font-size: var(--rc-learner-body);
-  line-height: var(--rc-prose-leading);
-  letter-spacing: var(--rc-learner-tracking);
-  color: var(--rc-text);
-  overflow-wrap: anywhere;
-  -webkit-font-smoothing: antialiased;
-}
-
-.slide-title,
-.mdxeditor-root-contenteditable :is(h1, h2, h3, h4, h5, h6) {
-  font-family: var(--rc-heading-font);
-  font-weight: var(--rc-heading-weight);
-  line-height: var(--rc-learner-heading-leading);
-  letter-spacing: var(--rc-prose-heading-tracking);
-  margin-block: var(--rc-prose-heading-gap) var(--rc-prose-after-heading);
-  scroll-margin-top: var(--rc-learner-heading-inset);
-}
-
-.slide-title,
-.mdxeditor-root-contenteditable > div > div > :is(h1, h2, h3, h4, h5, h6) {
-  color: var(--rc-heading);
-}
-
-.slide-title,
-.mdxeditor-root-contenteditable h1 {
-  overflow-wrap: anywhere;
-  font-size: var(--rc-learner-title);
-  line-height: var(--rc-learner-title-leading);
-  letter-spacing: var(--rc-prose-title-tracking);
-  margin-block: var(--rc-gap) var(--rc-prose-gap);
-}
-
-.mdxeditor-root-contenteditable h2 {
-  font-size: var(--rc-learner-heading);
-}
-
-.mdxeditor-root-contenteditable h3 {
-  font-size: var(--rc-learner-subheading);
-}
-
-.mdxeditor-root-contenteditable > div > div > :is(p, ul, ol, blockquote) {
-  margin-block: 0 var(--rc-prose-gap);
-}
-
-.mdxeditor-root-contenteditable blockquote {
-  margin-inline: 0;
-  border-inline-start: var(--rc-focus-width) solid var(--rc-muted);
-  padding-inline-start: var(--rc-prose-gap);
-  font-style: italic;
-}
-
-.mdxeditor-root-contenteditable hr {
-  border: none;
-  border-top: var(--rc-learner-rule);
-  margin-block: var(--rc-page-pad);
-}
-
-.mdxeditor-root-contenteditable li::marker {
-  color: var(--rc-link);
-}
-
-.mdxeditor-root-contenteditable a {
-  color: var(--rc-link);
-  text-decoration: underline;
-  text-underline-offset: var(--rc-focus-width);
 }
 
 :root button.MuiButtonBase-root:focus-visible,
@@ -165,80 +92,6 @@ input:focus-visible {
 
 .rc5-table[data-striped='true'] tbody tr:nth-child(even) td {
   background-color: var(--stripe-even, var(--rc-panel));
-}
-
-/* Let an authored table keep its own cell colours and borders. */
-.mdxeditor-root-contenteditable table :is(td, th):not([style*='border']) {
-  border-color: var(--rc-divider);
-}
-
-.mdxeditor-root-contenteditable table th:not([style*='background']) {
-  background-color: var(--rc-tint);
-  color: var(--rc-heading);
-}
-
-/* The editable tab fields reserve space for tools along both sides. */
-.mdxeditor-root-contenteditable [aria-label='Tabs content'],
-.mdxeditor-root-contenteditable [role='tabpanel'] > [data-lexical-editor] {
-  padding-inline: 0;
-}
-
-.mdxeditor-root-contenteditable .MuiAccordion-heading {
-  margin-block: 0;
-  font: inherit;
-}
-
-.mdxeditor-root-contenteditable .MuiAccordionSummary-root {
-  min-height: var(--rc-touch-height);
-}
-
-.mdxeditor-root-contenteditable .MuiAccordionSummary-content {
-  margin-block: var(--rc-gap);
-}
-
-/* Keep the avatar, author and statement together even in a narrow column. */
-.mdxeditor-root-contenteditable :is([role='quote'], [role='statement']) {
-  overflow-wrap: anywhere;
-}
-
-.mdxeditor-root-contenteditable
-  :is([role='quote'], [role='statement'])
-  > .MuiStack-root {
-  max-width: 100%;
-  box-sizing: border-box;
-  flex-wrap: wrap;
-}
-
-.mdxeditor-root-contenteditable
-  :is([role='quote'], [role='statement'])
-  [data-lexical-editor] {
-  min-width: 0;
-  max-width: 100%;
-}
-
-.mdxeditor-root-contenteditable :is(audio, video) {
-  max-width: 100%;
-  box-sizing: border-box;
-  border-radius: var(--rc-control-radius);
-  margin-block: var(--rc-gap);
-}
-
-.mdxeditor-root-contenteditable audio {
-  display: block;
-  width: 100%;
-  padding: var(--rc-gap) var(--rc-row);
-  background: var(--rc-outline);
-}
-
-.mdxeditor-root-contenteditable audio + div:has(button[aria-expanded]) {
-  border: var(--rc-learner-rule);
-  border-radius: var(--rc-control-radius);
-  padding: var(--rc-gap) var(--rc-prose-gap);
-}
-
-.mdxeditor-root-contenteditable audio + div button[aria-expanded] {
-  min-height: var(--rc-control-height);
-  color: var(--rc-link);
 }
 
 /* Course blocks can supply their own compact button and input sizes. */

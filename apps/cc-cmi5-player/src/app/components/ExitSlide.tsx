@@ -251,13 +251,21 @@ export default function ExitSlide({
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        justifyContent: 'center',
+        justifyContent: hasEnded ? 'center' : 'flex-start',
         minHeight: '100%',
         gap: 3,
         boxSizing: 'border-box',
-        width: `min(${learnerLayout.summaryWidth}px, calc(100% - 2 * var(--rc-page-pad)))`,
+        width: `min(${learnerLayout.summaryWidth}px, calc(100% - ${learnerLayout.columnInset}px))`,
         mx: 'auto',
-        py: 2,
+        pt: `${learnerLayout.summaryTop}px`,
+        pb: 2.25,
+        [learnerLayout.narrow.query]: {
+          width: `calc(100% - ${learnerLayout.narrow.columnInset}px)`,
+        },
+        [learnerLayout.phone.query]: {
+          pt: `${learnerLayout.summaryPhoneTop}px`,
+          width: `calc(100% - ${learnerLayout.phone.columnInset}px)`,
+        },
       }}
     >
       {hasEnded && logo}
@@ -276,7 +284,7 @@ export default function ExitSlide({
         </Typography>
       )}
       {!hasEnded && (
-        <Stack alignItems="center" gap={1.5}>
+        <Stack alignItems="center" gap={1.75} width="100%">
           <Box
             sx={{
               display: 'grid',
@@ -286,10 +294,14 @@ export default function ExitSlide({
               bgcolor: 'var(--rc-tint)',
               color: 'var(--rc-link)',
               borderRadius: '50%',
-              mb: 1.5,
+              mb: 0.75,
             }}
           >
-            <ClipboardList size={learnerLayout.summaryIcon} aria-hidden />
+            <ClipboardList
+              size={learnerLayout.summaryIcon}
+              strokeWidth={controlSizes.stroke}
+              aria-hidden
+            />
           </Box>
           <Typography
             component="h1"
@@ -298,8 +310,9 @@ export default function ExitSlide({
               fontFamily: 'var(--rc-heading-font)',
               color: 'var(--rc-heading)',
               fontWeight: 'var(--rc-heading-weight)',
+              width: '100%',
               fontSize: learnerLayout.title,
-              letterSpacing: readingLayout.titleTracking,
+              letterSpacing: learnerLayout.titleTracking,
               lineHeight: learnerLayout.titleLeading,
               [`@media ${learnerLayout.phoneWindow}`]: {
                 fontSize: learnerLayout.phone.title,
@@ -309,7 +322,13 @@ export default function ExitSlide({
             Lesson summary
           </Typography>
           {slides.length > 0 && (
-            <Typography color="text.secondary" align="center">
+            <Typography
+              color="var(--rc-text)"
+              fontSize="var(--rc-learner-body)"
+              lineHeight={readingLayout.leading}
+              letterSpacing="var(--rc-learner-tracking)"
+              align="center"
+            >
               {completed} of {slides.length} slides complete. Select a slide to
               return to it.
             </Typography>
@@ -329,11 +348,7 @@ export default function ExitSlide({
           }}
         >
           {slides.map((slide, index) => (
-            <Box
-              component="li"
-              key={index}
-              sx={{ borderBottom: 1, borderColor: 'divider' }}
-            >
+            <Box component="li" key={index}>
               <ListItemButton
                 component="button"
                 type="button"
@@ -346,7 +361,25 @@ export default function ExitSlide({
                   gap: 1.5,
                   p: 1.5,
                   minHeight: learnerLayout.summaryRow,
-                  typography: 'body2',
+                  borderBottom: 1,
+                  borderColor: 'divider',
+                  borderRadius: 0,
+                  color: 'var(--rc-text)',
+                  fontSize: controlSizes.actionText,
+                  fontWeight: 500,
+                  lineHeight: controlSizes.leading,
+                  letterSpacing: 'var(--rc-learner-tracking)',
+                  '& svg': {
+                    width: controlSizes.headerIcon,
+                    height: controlSizes.headerIcon,
+                    strokeWidth: controlSizes.stroke,
+                  },
+                  [`@media ${learnerLayout.phoneWindow}`]: {
+                    display: 'grid',
+                    gridTemplateColumns: 'auto 1fr auto',
+                    rowGap: 0.75,
+                    '& > svg': { gridColumn: 3, gridRow: '1 / span 2' },
+                  },
                   textAlign: 'start',
                 }}
               >
@@ -379,7 +412,17 @@ export default function ExitSlide({
                   component="span"
                   variant="caption"
                   color={isFinished(slide) ? 'success.main' : 'text.secondary'}
-                  sx={{ maxWidth: '40%', overflowWrap: 'anywhere' }}
+                  sx={{
+                    maxWidth: '40%',
+                    overflowWrap: 'anywhere',
+                    fontSize: controlSizes.smallText,
+                    fontWeight: 500,
+                    lineHeight: controlSizes.leading,
+                    [`@media ${learnerLayout.phoneWindow}`]: {
+                      gridColumn: 2,
+                      maxWidth: '100%',
+                    },
+                  }}
                 >
                   {slide.lockedReason || progressLabel(slide)}
                 </Typography>
@@ -425,7 +468,7 @@ export default function ExitSlide({
               { position: 'static' },
             bottom: 0,
             bgcolor: 'background.default',
-            py: 1,
+            py: 0,
             width: '100%',
           }}
         >
@@ -444,10 +487,16 @@ export default function ExitSlide({
               busy ? (
                 <CircularProgress size={controlSizes.icon} color="inherit" />
               ) : (
-                <LogOut size={controlSizes.icon} />
+                <LogOut
+                  size={controlSizes.headerIcon}
+                  strokeWidth={controlSizes.stroke}
+                />
               )
             }
-            sx={{ minHeight: controlSizes.target }}
+            sx={{
+              minHeight: controlSizes.target,
+              '@media (pointer: coarse)': { minHeight: controlSizes.touch },
+            }}
             onClick={handleExit}
             disabled={busy}
           >

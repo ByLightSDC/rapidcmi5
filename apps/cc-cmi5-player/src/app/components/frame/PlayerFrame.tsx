@@ -154,6 +154,7 @@ export default function PlayerFrame({
     bgcolor: barColours?.background ?? 'background.paper',
     ...(barColours?.icon && {
       '--rc-text': barColours.icon,
+      '--rc-muted': barColours.icon,
       '--rc-link': barColours.icon,
       '--rc-focus': barColours.icon,
       '--rc-tint':
@@ -308,6 +309,7 @@ export default function PlayerFrame({
         </Box>
       )}
       <ToolButton
+        variant="header"
         label={isRailVisible ? 'Hide navigation' : 'Course navigation'}
         Icon={isCompact ? Menu : isRailVisible ? PanelLeftClose : PanelLeftOpen}
         aria-expanded={isCompact ? isPanelOpen : isRailVisible}
@@ -353,7 +355,8 @@ export default function PlayerFrame({
             ? learnerLayout.compactHeader
             : learnerLayout.header,
           ...barStyle,
-          pr: isCompact ? 1 : 3,
+          pr: isCompact ? 1.5 : 3,
+          [phoneWindow]: { pr: 0.625 },
           borderBottom: 1,
           borderColor: 'divider',
         }}
@@ -389,11 +392,17 @@ export default function PlayerFrame({
           sx={{
             flex: 1,
             minWidth: 0,
-            ml: isRailVisible ? 3 : 1,
-            mr: isRailVisible ? 2 : 1,
+            ml: isRailVisible ? 3.25 : 1,
+            mr: isRailVisible ? 2.25 : 1,
             fontSize: learnerLayout.body.small,
             fontWeight: 600,
-            letterSpacing: 'var(--rc-learner-tracking)',
+            letterSpacing: learnerLayout.courseTracking,
+            lineHeight: learnerLayout.courseLeading,
+            [phoneWindow]: {
+              fontSize: learnerLayout.actionText,
+              ml: 1.25,
+              mr: 0.625,
+            },
           }}
         >
           {courseTitle || lessonTitle}
@@ -402,7 +411,12 @@ export default function PlayerFrame({
           role="group"
           aria-label="Lesson options"
           direction="row"
-          sx={{ alignItems: 'center', flex: 'none', gap: 0.5 }}
+          sx={{
+            alignItems: 'center',
+            flex: 'none',
+            gap: 0.5,
+            [phoneWindow]: { gap: 0.125 },
+          }}
         >
           <Box
             ref={setTools}
@@ -410,6 +424,7 @@ export default function PlayerFrame({
           />
           {dock && !isCompact && (
             <ToolButton
+              variant="header"
               label="Split screen"
               Icon={Columns2}
               pressed={dock.isOpen}
@@ -419,6 +434,7 @@ export default function PlayerFrame({
           {readingTools}
           {!isCompact && current && (
             <ToolButton
+              variant="header"
               Icon={focused ? Minimize2 : Maximize2}
               label={focused ? 'Leave focus mode' : 'Focus mode'}
               pressed={focused}
@@ -526,10 +542,28 @@ export default function PlayerFrame({
                 gridColumn: '1 / -1',
                 display: 'grid',
                 gridTemplateColumns: 'minmax(0,1fr)',
+                alignContent: 'center',
                 alignItems: 'center',
                 boxSizing: 'border-box',
                 minHeight: current || saveStatus ? learnerLayout.footer : 0,
                 py: current || saveStatus ? 1 : 0,
+                ...(current || saveStatus
+                  ? {
+                      [phoneWindow]: {
+                        minHeight: 0,
+                        py: 1.25,
+                        px: 1.75,
+                        fontSize: controlSizes.smallText,
+                      },
+                      [`@media ${learnerLayout.smallWindow}`]: {
+                        px: 1.5,
+                        py: 1.125,
+                        paddingBottom:
+                          'max(var(--rc-footer-pad),env(safe-area-inset-bottom))',
+                        fontWeight: 500,
+                      },
+                    }
+                  : {}),
                 paddingInline: learnerLayout.footerInset,
                 borderTop: 1,
                 borderColor: 'divider',
@@ -552,6 +586,7 @@ export default function PlayerFrame({
                 sx={{
                   gridRow: 2,
                   alignItems: 'center',
+                  ...(!saveStatus && { height: 0 }),
                   gap: 1,
                   justifyContent: 'center',
                   ...(saveStatus && { pb: 1 }),
@@ -574,6 +609,8 @@ export default function PlayerFrame({
                     justifySelf: 'center',
                     alignItems: 'center',
                     fontVariantNumeric: 'tabular-nums',
+                    letterSpacing: controlSizes.tracking,
+                    lineHeight: learnerLayout.courseLeading,
                     pointerEvents: 'none',
                     color: 'text.secondary',
                   }}
@@ -670,7 +707,21 @@ export default function PlayerFrame({
         }}
       >
         <PanelTitle
+          variant="reading"
           title="Course navigation"
+          actions={
+            logo && (
+              <Box
+                sx={{
+                  display: 'none',
+                  minWidth: 0,
+                  [phoneWindow]: { display: 'flex', maxWidth: '30%' },
+                }}
+              >
+                {logo}
+              </Box>
+            )
+          }
           hideButton={
             <ToolButton
               label="Close panel"
@@ -679,19 +730,6 @@ export default function PlayerFrame({
             />
           }
         />
-        {logo && (
-          <Box
-            sx={{
-              display: 'none',
-              flex: 'none',
-              px: 3,
-              pt: 2,
-              [phoneWindow]: { display: 'flex' },
-            }}
-          >
-            {logo}
-          </Box>
-        )}
         <ContentsList
           {...contents}
           tools={infoTools}

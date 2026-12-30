@@ -1,14 +1,16 @@
 import { useLayoutEffect, useState } from 'react';
 import {
+  Box,
   Stack,
   ToggleButton,
   ToggleButtonGroup,
   Typography,
   useMediaQuery,
 } from '@mui/material';
-import { CaseSensitive, Moon, Sun } from 'lucide-react';
+import { Moon, Sun } from 'lucide-react';
 import { useDispatch } from 'react-redux';
 import {
+  controlSizes,
   learnerLayout,
   ModalDialog,
   type ProductPreference,
@@ -72,6 +74,24 @@ export function useReadingSettings() {
   return { preference, mode, save };
 }
 
+function ReadingMark() {
+  return (
+    <Box
+      component="span"
+      aria-hidden
+      sx={{
+        color: 'var(--rc-heading)',
+        fontFamily: 'var(--rc-heading-font)',
+        fontSize: controlSizes.headerIcon,
+        fontWeight: 'var(--rc-heading-weight)',
+        letterSpacing: learnerLayout.readingMarkTracking,
+      }}
+    >
+      Aa
+    </Box>
+  );
+}
+
 export function ReadingSettings({
   preference,
   mode,
@@ -84,13 +104,15 @@ export function ReadingSettings({
   return (
     <>
       <ToolButton
+        variant="header"
         label="Reading settings"
-        Icon={CaseSensitive}
+        Icon={ReadingMark}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       />
       {!phone && (
         <ToolButton
+          variant="header"
           label={dark ? 'Light theme' : 'Dark theme'}
           Icon={dark ? Sun : Moon}
           onClick={() => save({ theme: dark ? 'light' : 'dark' })}

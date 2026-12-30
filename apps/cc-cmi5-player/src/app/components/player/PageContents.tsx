@@ -10,6 +10,7 @@ import { createPortal } from 'react-dom';
 import { Box, Drawer, ListItemButton, useMediaQuery } from '@mui/material';
 import { List, X } from 'lucide-react';
 import {
+  controlSizes,
   learnerLayout,
   PanelTitle,
   type TableOfContentsEntry,
@@ -107,10 +108,16 @@ function PageLinks({ entries }: Headings) {
       }}
     >
       <PanelTitle
+        variant="reading"
         ref={title}
         title="On this page"
         hideButton={
-          <ToolButton label="Close On this page" Icon={X} onClick={close} />
+          <ToolButton
+            variant="header"
+            label="Close On this page"
+            Icon={X}
+            onClick={close}
+          />
         }
       />
       <Box
@@ -131,8 +138,25 @@ function PageLinks({ entries }: Headings) {
             aria-current={active === id ? 'location' : undefined}
             sx={{
               typography: 'body2',
+              fontSize: controlSizes.text,
+              letterSpacing: controlSizes.tracking,
+              lineHeight: controlSizes.leading,
+              color: 'var(--rc-muted)',
+              borderLeft: 'var(--rc-learner-rule)',
+              borderRadius: learnerLayout.panelLinkRadius,
+              px: 1.5,
+              pl: 1.875,
+              py: 0.75,
+              '&[aria-current="location"]': {
+                color: 'var(--rc-link)',
+                fontWeight: 600,
+                bgcolor: 'var(--rc-tint)',
+                borderLeft: 'var(--rc-focus-width) solid currentColor',
+                pl: 1.75,
+              },
+              minHeight: controlSizes.target,
+              '@media (pointer: coarse)': { minHeight: controlSizes.touch },
               overflowWrap: 'anywhere',
-              borderRadius: 1,
             }}
             onClick={(event) => {
               if (

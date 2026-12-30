@@ -649,7 +649,9 @@ describe('Reading a lesson', () => {
           expect.stringContaining('Lake Como is in Italy.'),
         ]),
       );
-      expect(container.querySelector('h2')?.textContent).toBe('Two');
+      expect(
+        container.querySelector('h3[data-section="step"]')?.textContent,
+      ).toBe('Two');
       expect(player.engage(0)).toBe(0);
       const { verbs, records } = await player.studyFirstSlide('True');
       expect(verbs).toContain('activityPassed');

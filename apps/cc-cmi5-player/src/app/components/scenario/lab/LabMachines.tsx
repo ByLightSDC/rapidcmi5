@@ -1,4 +1,4 @@
-import { controlSizes } from '@rapid-cmi5/ui';
+import { controlSizes, learnerLayout } from '@rapid-cmi5/ui';
 import { useContext, useId, type ReactNode } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -48,13 +48,20 @@ export function LabMachines({
   scenarioId,
 }: LabMachinesProps) {
   const consoleLoad = loads[Topic.ResourceConsole];
+  // A resource being deleted no longer needs a row or a group heading.
+  const stays = ({ status }: { status?: string }) => status !== 'Deleting';
+  const vms = machines.filter(stays);
+  const services = containers.filter(stays);
+  const compact = vms.length <= 1 && services.length <= 1;
   const rowOf = (
     { uuid = '', name = '' }: { uuid?: string; name?: string },
     state: LabState,
     icon: ReactNode,
+    kind: string,
   ) => (
     <LabMachineRow
       key={uuid}
+      kind={compact ? kind : undefined}
       name={name}
       icon={icon}
       state={state}
@@ -65,8 +72,6 @@ export function LabMachines({
   );
   const iconOf = (type: unknown, usual: ReactNode) =>
     typeof type === 'string' && type ? getVmImageIcon(type) : usual;
-  // One that is being deleted is on its way out of the lab.
-  const stays = ({ status }: { status?: string }) => status !== 'Deleting';
   return (
     <>
       {consoleLoad?.state === 'failed' && (
@@ -75,47 +80,50 @@ export function LabMachines({
         </LabFailure>
       )}
       <LabList
+        compact={compact}
         testId={queryKeyRangeResourceVMs}
         label="Machines"
         what="machines"
         none="No VMs Found"
         load={loads[Topic.ResourceVM]}
       >
-        {machines
-          .filter(stays)
-          .map((machine) =>
-            rowOf(
-              machine,
-              machineState(machine),
-              iconOf(
-                machine.vmImage?.bootDetails?.meta?.iconType,
-                <Monitor size={controlSizes.icon} />,
-              ),
+        {vms.map((machine) =>
+          rowOf(
+            machine,
+            machineState(machine),
+            iconOf(
+              machine.vmImage?.bootDetails?.meta?.iconType,
+              <Monitor size={controlSizes.icon} />,
             ),
-          )}
+            'Virtual machine',
+          ),
+        )}
       </LabList>
       <LabList
+        compact={compact}
         testId={queryKeyRangeResourceContainers}
         label="Containers"
         what="containers"
         none="No Containers Found"
         load={loads[Topic.ResourceContainer]}
       >
-        {containers
-          .filter(stays)
-          .map((container) =>
-            rowOf(
-              container,
-              containerState(container),
-              iconOf(container.chartIcon, <Server size={controlSizes.icon} />),
-            ),
-          )}
+        {services.map((container) =>
+          rowOf(
+            container,
+            containerState(container),
+            iconOf(container.chartIcon, <Server size={controlSizes.icon} />),
+            'Container',
+          ),
+        )}
       </LabList>
     </>
   );
 }
 
+const divider = { mt: 2, pt: 2, borderTop: 1, borderColor: 'divider' };
+
 function LabList({
+  compact,
   testId,
   label,
   what,
@@ -123,6 +131,7 @@ function LabList({
   load,
   children,
 }: {
+  compact: boolean;
   testId: string;
   label: string;
   /** The name of the list in the middle of a sentence. */
@@ -153,16 +162,23 @@ function LabList({
         </Alert>
       )}
       {hasRows && (
-        <Box sx={{ '& + &': { marginTop: 2 } }}>
-          <Typography
-            id={labelId}
-            color="text.secondary"
-            variant="body2"
-            sx={{ fontWeight: 600 }}
+        <Box sx={{ '& + &': compact ? divider : { mt: 2 } }}>
+          {!compact && (
+            <Typography
+              id={labelId}
+              color="text.secondary"
+              variant="body2"
+              sx={{ fontWeight: 600, mb: 1, fontSize: controlSizes.text }}
+            >
+              {label}
+            </Typography>
+          )}
+          <Box
+            role="list"
+            aria-label={compact ? label : undefined}
+            aria-labelledby={compact ? undefined : labelId}
+            data-testid={testId}
           >
-            {label}
-          </Typography>
-          <Box role="list" aria-labelledby={labelId} data-testid={testId}>
             {children}
           </Box>
         </Box>
@@ -172,6 +188,7 @@ function LabList({
 }
 
 function LabMachineRow({
+  kind,
   name,
   icon,
   state,
@@ -179,6 +196,7 @@ function LabMachineRow({
   rangeId,
   scenarioId,
 }: {
+  kind?: string;
   name: string;
   icon: ReactNode;
   state: LabState;
@@ -198,6 +216,9 @@ function LabMachineRow({
     if (!connectionId || !isOpen) return 'closed';
     return inSight.has(connectionId) ? 'inSight' : 'hidden';
   };
+  const detail = [kind, consoles.length === 1 && consoles[0].protocol]
+    .filter(Boolean)
+    .join(' · ');
   // Two consoles of one machine can share the protocol, and then their names differ.
   const protocols = new Set(consoles.map(({ protocol }) => protocol));
   const labelOf = (one: Console) => {
@@ -211,10 +232,9 @@ function LabMachineRow({
         display: 'flex',
         flexWrap: 'wrap',
         alignItems: 'center',
-        columnGap: 1.5,
+        columnGap: `${learnerLayout.lab.machineGap}px`,
         rowGap: 1,
-        paddingBlock: 1.5,
-        '& + &': { borderTop: 1, borderColor: 'divider' },
+        '& + &': divider,
       }}
     >
       <Box
@@ -223,11 +243,15 @@ function LabMachineRow({
           display: 'grid',
           placeItems: 'center',
           flex: 'none',
-          width: 'var(--rc-touch-height)',
-          height: 'var(--rc-touch-height)',
+          boxSizing: 'border-box',
+          width: learnerLayout.lab.machine,
+          height: learnerLayout.lab.machine,
+          border: 1,
+          borderColor: 'divider',
+          '& svg.lucide': { strokeWidth: controlSizes.stroke },
           bgcolor: 'var(--rc-subtle)',
-          borderRadius: 'var(--rc-panel-radius)',
-          color: 'text.secondary',
+          borderRadius: `${learnerLayout.lab.machineRadius}px`,
+          color: 'var(--rc-text)',
         }}
       >
         {icon}
@@ -236,14 +260,23 @@ function LabMachineRow({
         <Typography
           color="text.primary"
           variant="body2"
-          sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}
+          sx={{
+            fontWeight: 600,
+            lineHeight: 'var(--rc-prose-leading)',
+            overflowWrap: 'anywhere',
+          }}
         >
           {name}
         </Typography>
         <Box display="flex" alignItems="center" flexWrap="wrap" columnGap={1}>
-          {consoles.length === 1 && consoles[0].protocol && (
-            <Typography variant="caption" color="text.secondary">
-              {consoles[0].protocol}
+          {detail && (
+            <Typography
+              variant="caption"
+              fontSize={learnerLayout.detailText}
+              lineHeight={learnerLayout.lab.detailLeading}
+              color="text.secondary"
+            >
+              {detail}
             </Typography>
           )}
           <LabStateWord state={state} />
@@ -257,6 +290,8 @@ function LabMachineRow({
             flexDirection: 'column',
             gap: 1,
             marginInlineStart: 'auto',
+            [learnerLayout.phone.query]: { width: '100%', mt: 0.5 },
+            minWidth: `min(100%, ${learnerLayout.lab.buttonWidth}px)`,
             maxWidth: '100%',
           }}
         >

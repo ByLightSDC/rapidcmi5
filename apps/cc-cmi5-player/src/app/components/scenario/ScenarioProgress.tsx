@@ -1,4 +1,4 @@
-import { controlSizes } from '@rapid-cmi5/ui';
+import { controlSizes, learnerLayout, readingLayout } from '@rapid-cmi5/ui';
 import { Circle, CircleCheck } from 'lucide-react';
 import {
   Alert,
@@ -67,12 +67,24 @@ export default function ScenarioProgress({
         direction="row"
         alignItems="baseline"
         justifyContent="space-between"
-        spacing={2}
+        spacing={1}
       >
-        <Typography variant="subtitle1" fontWeight={600}>
+        <Typography
+          variant="body2"
+          color="text.primary"
+          fontSize={controlSizes.text}
+          lineHeight={readingLayout.leading}
+          fontWeight={600}
+        >
           Task progress
         </Typography>
-        <Typography variant="body2" color="text.secondary" role="status">
+        <Typography
+          variant="body2"
+          fontSize={controlSizes.text}
+          lineHeight={readingLayout.leading}
+          color="text.secondary"
+          role="status"
+        >
           {completed} of {autoGraders.length} complete
         </Typography>
       </Stack>
@@ -81,7 +93,13 @@ export default function ScenarioProgress({
         variant="determinate"
         value={labProgress}
         color={completed === autoGraders.length ? 'success' : 'primary'}
-        sx={{ mt: 1, mb: 2, height: 6, borderRadius: 3 }}
+        sx={{
+          mt: 1.25,
+          mb: 1,
+          height: learnerLayout.lab.taskTrack,
+          borderRadius: 'var(--rc-panel-radius)',
+          bgcolor: 'divider',
+        }}
       />
       <Collapse in={allComplete}>
         <Alert severity="success" sx={{ mb: 2 }}>
@@ -94,15 +112,15 @@ export default function ScenarioProgress({
           const animate = done && justFinished.has(task.uuid);
           return (
             <ListItem
-              divider
+              divider={index < autoGraders.length - 1}
               key={task.uuid}
               disableGutters
               sx={(theme) => ({
                 alignItems: 'flex-start',
-                gap: 1.5,
-                py: 1.75,
-                px: 1,
-                borderRadius: 1,
+                gap: 1.25,
+                pt: 2,
+                pb: index === autoGraders.length - 1 ? 0.75 : 2,
+                px: 0,
                 // A finished row keeps a faint green tint; the change from no tint
                 // is eased so the row is seen turning green.
                 backgroundColor: done
@@ -119,6 +137,10 @@ export default function ScenarioProgress({
                 color={done ? 'success.main' : 'text.secondary'}
                 sx={{
                   display: 'inline-flex',
+                  '& svg': {
+                    width: `var(--rc-task-icon, ${controlSizes.smallIcon}px)`,
+                    height: `var(--rc-task-icon, ${controlSizes.smallIcon}px)`,
+                  },
                   mt: 0.25,
                   animation: animate
                     ? `${tickPop} 450ms cubic-bezier(0.2, 0.8, 0.2, 1)`
@@ -129,23 +151,51 @@ export default function ScenarioProgress({
                 }}
               >
                 {done ? (
-                  <CircleCheck aria-hidden size={controlSizes.smallIcon} />
+                  <CircleCheck
+                    aria-hidden
+                    size={controlSizes.smallIcon}
+                    strokeWidth={controlSizes.stroke}
+                  />
                 ) : (
-                  <Circle aria-hidden size={controlSizes.smallIcon} />
+                  <Circle
+                    aria-hidden
+                    size={controlSizes.smallIcon}
+                    strokeWidth={controlSizes.stroke}
+                  />
                 )}
               </Box>
               <Box sx={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
-                <Typography variant="body2" fontWeight={600}>
+                <Typography
+                  variant="body2"
+                  color="text.primary"
+                  lineHeight={learnerLayout.lab.detailLeading}
+                  fontWeight={600}
+                >
                   {task.name || `Task ${index + 1}`}
                 </Typography>
                 {task.question && (
-                  <Typography color="text.secondary" variant="body2">
+                  <Typography
+                    color="text.secondary"
+                    variant="body2"
+                    fontSize={learnerLayout.detailText}
+                    lineHeight={learnerLayout.lab.detailLeading}
+                    mt={0.375}
+                  >
                     {task.question}
                   </Typography>
                 )}
               </Box>
               <Chip
                 size="small"
+                sx={{
+                  fontSize: readingLayout.caption,
+                  fontWeight: 500,
+                  borderRadius: `${learnerLayout.lab.badgeRadius}px`,
+                  ...(!done && {
+                    bgcolor: 'var(--rc-subtle)',
+                    color: 'text.secondary',
+                  }),
+                }}
                 color={done ? 'success' : 'default'}
                 label={done ? 'Completed' : 'Pending'}
               />

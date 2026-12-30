@@ -109,15 +109,17 @@ export default function ContentsList({
   const row = (isCurrent: boolean) => ({
     width: '100%',
     minHeight: learnerLayout.rowHeight,
+    [`@media ${learnerLayout.phoneWindow}`]: { minHeight: controlSizes.touch },
     justifyContent: 'flex-start',
-    gap: 1.5,
+    gap: `${learnerLayout.rowGap}px`,
     py: 1.25,
     px: 1.5,
-    borderRadius: 1,
+    borderRadius: `${learnerLayout.rowRadius}px`,
+    letterSpacing: controlSizes.tracking,
     textAlign: 'left',
     fontFamily: 'inherit',
     fontSize: readingLayout.courseText,
-    fontWeight: isCurrent ? 600 : 500,
+    fontWeight: 500,
     lineHeight: learnerLayout.rowLeading,
     overflowWrap: 'anywhere',
     color: isCurrent ? nav.selectedTabText : nav.deselectedTabText,
@@ -153,6 +155,7 @@ export default function ContentsList({
       height: markSize,
       borderRadius: '50%',
       fontSize: readingLayout.caption,
+      fontWeight: 600,
       fontVariantNumeric: 'tabular-nums',
       ...(isCurrent
         ? { color: nav.selectedTab, backgroundColor: nav.selectedTabText }
@@ -165,6 +168,16 @@ export default function ContentsList({
     };
   };
 
+  const endRow = (selected: boolean) => ({
+    ...row(selected),
+    minHeight: learnerLayout.actionHeight,
+    fontSize: controlSizes.text,
+    lineHeight: controlSizes.leading,
+    gap: 1.5,
+    py: 0.75,
+    borderRadius: 1,
+    '@media (pointer: coarse)': { minHeight: controlSizes.touch },
+  });
   const isExit = activeIndex === slides.length;
 
   return (
@@ -192,7 +205,9 @@ export default function ContentsList({
           sx={{
             display: 'flex',
             justifyContent: 'space-between',
-            mb: 1.5,
+            mb: 1.375,
+            letterSpacing: controlSizes.tracking,
+            lineHeight: learnerLayout.courseLeading,
             fontSize: productTokens.font.size.tip,
             fontWeight: 500,
           }}
@@ -229,7 +244,9 @@ export default function ContentsList({
           flex: 1,
           minHeight: learnerLayout.rowHeight * 2,
           overflowY: 'auto',
-          py: 0.75,
+          pt: 0.25,
+          [`@media ${learnerLayout.phoneWindow}`]: { pt: 1.375 },
+          pb: 2.5,
           px: 1.5,
         }}
       >
@@ -241,7 +258,13 @@ export default function ContentsList({
             onClick={() => setFoldedAt(expanded ? activeIndex : undefined)}
             sx={{
               width: '100%',
-              minHeight: learnerLayout.bylineHeight,
+              minHeight: controlSizes.target,
+              my: -0.25,
+              lineHeight: controlSizes.leading,
+              '@media (pointer: coarse)': {
+                minHeight: controlSizes.touch,
+                my: 0,
+              },
               px: 1.5,
               py: 0.75,
               justifyContent: 'space-between',
@@ -259,7 +282,11 @@ export default function ContentsList({
             }}
           >
             {lessonTitle}
-            <Chevron size={iconSize} aria-hidden />
+            <Chevron
+              size={iconSize}
+              strokeWidth={controlSizes.stroke}
+              aria-hidden
+            />
           </ButtonBase>
         </Typography>
         <Box
@@ -275,7 +302,11 @@ export default function ContentsList({
             const isCurrent = index === activeIndex;
             return (
               // The slides of a lesson keep their order, and titles can repeat.
-              <Box component="li" key={index} sx={{ my: 0.25 }}>
+              <Box
+                component="li"
+                key={index}
+                sx={{ mt: 0.25, '& + &': { mt: 0.5 } }}
+              >
                 {/* A locked row stays in the focus order, so its reason can be read. */}
                 <ButtonBase
                   ref={isCurrent ? currentRef : undefined}
@@ -321,7 +352,8 @@ export default function ContentsList({
       <Box
         sx={{
           flex: 'none',
-          p: 1.5,
+          py: 1.5,
+          px: 1.75,
           borderTop: 1,
           borderColor: nav.deselectedTabBorder,
         }}
@@ -334,18 +366,26 @@ export default function ContentsList({
           data-testid="player-summary-tab"
           aria-current={isExit ? 'page' : undefined}
           onClick={() => onSelect(slides.length)}
-          sx={row(isExit)}
+          sx={endRow(isExit)}
         >
-          <ClipboardCheck size={iconSize} aria-hidden />
+          <ClipboardCheck
+            size={controlSizes.toolbarIcon}
+            strokeWidth={controlSizes.stroke}
+            aria-hidden
+          />
           Course summary
         </ButtonBase>
         <ButtonBase
           disableRipple
           data-testid="player-exit-tab"
           onClick={() => onSelect(slides.length, 'exit')}
-          sx={row(false)}
+          sx={endRow(false)}
         >
-          <LogOut size={iconSize} aria-hidden />
+          <LogOut
+            size={controlSizes.toolbarIcon}
+            strokeWidth={controlSizes.stroke}
+            aria-hidden
+          />
           Exit course
         </ButtonBase>
       </Box>

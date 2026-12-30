@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Stack, useMediaQuery } from '@mui/material';
-import { ToolbarButton, learnerLayout } from '@rapid-cmi5/ui';
+import { ToolbarButton, controlSizes, learnerLayout } from '@rapid-cmi5/ui';
 import {
   ChevronLeft,
   ChevronRight,
@@ -179,10 +179,26 @@ export default function SlideControlBar({
       sx={{
         gap: 0.5,
         alignItems: 'center',
+        '& [data-slide-control]': {
+          fontSize: learnerLayout.actionText,
+          '&:disabled': {
+            opacity: learnerLayout.disabledActionOpacity,
+            color: 'var(--rc-text)',
+          },
+          minHeight: learnerLayout.actionHeight,
+          '@media (pointer: coarse)': { minHeight: controlSizes.touch },
+        },
+        '& [data-slide-control="previous"]': {
+          px: narrow ? 1.5 : 1.625,
+          fontWeight: 500,
+          minWidth: narrow ? controlSizes.touch : learnerLayout.actionWidth,
+        },
         '& > :last-child': { ml: 'auto' },
         '& [data-slide-control="next"]': {
           flexDirection: 'row-reverse',
-          minWidth: learnerLayout.actionWidth,
+          px: narrow ? 1.5 : 2,
+          '& svg': { width: controlSizes.smallIcon },
+          minWidth: narrow ? controlSizes.touch : learnerLayout.actionWidth,
         },
       }}
     >

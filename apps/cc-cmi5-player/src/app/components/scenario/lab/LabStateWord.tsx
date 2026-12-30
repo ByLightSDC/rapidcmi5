@@ -1,3 +1,4 @@
+import { learnerLayout } from '@rapid-cmi5/ui';
 import Box from '@mui/material/Box';
 import type { LabState, LabStateKind } from './labStates';
 
@@ -34,7 +35,10 @@ export function LabStateWord({
         alignItems: 'center',
         gap: 0.75,
         typography: 'body2',
-        color: 'text.primary',
+        fontSize: learnerLayout.detailText,
+        fontWeight: 500,
+        lineHeight: learnerLayout.lab.detailLeading,
+        color: isReady ? dotColours[kind] : 'text.primary',
       }}
     >
       <Box
@@ -43,8 +47,9 @@ export function LabStateWord({
         data-testid={isReady ? undefined : dotTestId}
         sx={{
           flex: 'none',
-          width: 8,
-          height: 8,
+          boxSizing: 'border-box',
+          width: learnerLayout.lab.dot,
+          height: learnerLayout.lab.dot,
           borderRadius: '50%',
           border: 2,
           borderColor: dotColours[kind],
