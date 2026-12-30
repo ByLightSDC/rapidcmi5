@@ -502,6 +502,9 @@ describe('a course with two blocks', () => {
 
     it('Move On Criteria changes only that lesson', async () => {
       await chooseInMenu('Trail', 'lesson options', 'Move On Criteria');
+      expect(
+        screen.getByRole('combobox', { name: /Move On Criteria/i }),
+      ).toBeTruthy();
       await click(screen.getByRole('button', { name: 'Save' }));
 
       expect(

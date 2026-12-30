@@ -123,6 +123,7 @@ export function SharedFormWithProvider<
   hasFile = false,
   hasAuthoringInfo = true,
   instructions,
+  embedded = false,
   isModal = false,
   isRoutable = true,
   loadingShouldEnableCancel = false,
@@ -171,6 +172,7 @@ export function SharedFormWithProvider<
   hasFile?: boolean;
   hasAuthoringInfo?: boolean;
   instructions?: string;
+  embedded?: boolean;
   isModal?: boolean;
   isRoutable?: boolean;
   loadingShouldEnableCancel?: boolean;
@@ -872,8 +874,7 @@ export function SharedFormWithProvider<
       <Box
         sx={{
           display: 'flex',
-          maxHeight: '100%', // so form will be correct height for scrolling when necessary
-          overflow: 'hidden', // so only form will have scrollbar
+          ...(!embedded && { maxHeight: '100%', overflow: 'hidden' }),
         }}
       >
         {isStepperEnabled && hasStepper && shouldShowStepper && (
@@ -904,10 +905,11 @@ export function SharedFormWithProvider<
         {isLoaded ? (
           <Form
             instructions={instructions}
-            title={formTitle}
+            title={embedded ? undefined : formTitle}
+            showPaper={!embedded}
             subTitle={getStepTitle()}
             testId={testId}
-            titleStartIcon={titleStartIcon}
+            titleStartIcon={embedded ? undefined : titleStartIcon}
             formWidth={formWidth} //!isModal ? formWidth : 880}
             sxProps={{
               margin: !isModal || (hasStepper && shouldShowStepper) ? 1.5 : 0,
@@ -964,6 +966,7 @@ export function SharedFormWithProvider<
                     {crudType !== FormCrudType.view ? (
                       <>
                         <ButtonModalCancelUi
+                          data-dialog-cancel={onCancel ? true : undefined}
                           data-testid="cancel-button"
                           disabled={
                             loadingShouldEnableCancel ? false : isLoading
@@ -1011,6 +1014,8 @@ export function SharedFormWithProvider<
                         <StepNavigationButtons />
                         <div style={{ minWidth: 120 }}>
                           <ButtonModalMainUi
+                            data-dialog-cancel={onClose ? 'close' : undefined}
+                            disabled={isLoading}
                             data-testid="close-button"
                             startIcon={null}
                             type="button"
@@ -1040,6 +1045,7 @@ export function SharedFormWithProvider<
                     {crudType !== FormCrudType.view ? (
                       <>
                         <ButtonModalCancelUi
+                          data-dialog-cancel={onCancel ? true : undefined}
                           data-testid="cancel-button"
                           disabled={
                             loadingShouldEnableCancel ? false : isLoading
@@ -1083,6 +1089,8 @@ export function SharedFormWithProvider<
                     ) : (
                       <>
                         <ButtonModalMainUi
+                          data-dialog-cancel={onClose ? 'close' : undefined}
+                          disabled={isLoading}
                           data-testid="close-button"
                           startIcon={null}
                           type="button"

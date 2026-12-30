@@ -59,7 +59,6 @@ export function DeleteDialog({
     >
       <Box
         sx={{
-          px: 3,
           pt: 1,
           pb: 2,
           display: 'flex',

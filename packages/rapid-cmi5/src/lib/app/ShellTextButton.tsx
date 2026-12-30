@@ -10,7 +10,6 @@ export const ShellTextButton = forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         type="button"
         variant="text"
-        disableRipple
         {...props}
         sx={[
           {

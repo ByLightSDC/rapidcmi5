@@ -153,7 +153,9 @@ export function FormControlSelectField({
                 }}
               />
             )}
-            {infoText && <ButtonInfoField message={infoText} />}
+            {infoText && (
+              <ButtonInfoField fieldLabel={label} message={infoText} />
+            )}
           </div>
         )}
       />

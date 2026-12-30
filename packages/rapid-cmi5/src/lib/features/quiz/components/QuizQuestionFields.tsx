@@ -436,8 +436,7 @@ function QuestionOptions({
             required
             disabled={readOnly}
             onBlur={() => setFreshOption(undefined)}
-            message={textProblem(index)}
-            deferMessage={freshOption === index}
+            message={freshOption === index ? undefined : textProblem(index)}
             onChange={(value) =>
               editOptions(
                 (stored) =>

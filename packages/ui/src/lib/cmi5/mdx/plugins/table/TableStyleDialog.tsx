@@ -2,40 +2,22 @@ import { tableDefaults, tablePreview } from '../../../../styles/theme/tables';
 import React, { useEffect, useState } from 'react';
 import parse from 'inline-style-parser';
 
-/* MUI */
-import {
-  FormControlLabel,
-  Paper,
-  Slider,
-  Stack,
-  Switch,
-  TextField,
-  ToggleButton,
-  ToggleButtonGroup,
-  Typography,
-  Box,
-} from '@mui/material';
-import Grid from '@mui/material/Grid2';
-import { MuiColorInput } from 'mui-color-input';
+import { Box, Stack, FormControlLabel, Switch } from '@mui/material';
 import { SelectorMainUi } from '../../../../inputs/selectors/selectors';
 import ModalDialog from '../../../../modals/ModalDialog';
 import {
+  BlockWidthControl,
   BLOCK_WIDTH_INHERIT,
   BlockWidthValue,
 } from '../shared/BlockAppearanceForm';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import {
-  drawerTitleStyles,
-  drawerTitleVariant,
-} from '../../../../styles/typography';
-
-const contentWidthDescriptions: Record<BlockWidthValue, string> = {
-  [BLOCK_WIDTH_INHERIT]: 'Use lesson-level content width setting',
-  [ContentWidthEnum.None]: 'No width constraint (full editor width)',
-  [ContentWidthEnum.Small]: 'Narrow content area (55% of available width)',
-  [ContentWidthEnum.Medium]: 'Standard content area (75% of available width)',
-  [ContentWidthEnum.Large]: 'Full width content area',
-};
+  StyleNumber,
+  StyleColor,
+  StylePanels,
+  StylePanel,
+} from '../shared/StyleFields';
+import { productTokens } from '../../../../styles/theme/tokens';
 
 interface TableStyleProps {
   isOpen: boolean;
@@ -223,35 +205,11 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
     setIsStyleDialogOpen(false);
   };
 
-  // Handlers
-  const handleBorderWidthSliderChange = (
-    e: Event,
-    value: number | number[],
-  ) => {
-    if (typeof value === 'number') setBorderWidth(value);
-  };
-  const handleBorderRadiusSliderChange = (
-    e: Event,
-    value: number | number[],
-  ) => {
-    if (typeof value === 'number') setBorderRadius(value);
-  };
-
-  // Shadow Handlers
-  const handleShadowXChange = (e: Event, value: number | number[]) => {
-    if (typeof value === 'number') setShadowX(value);
-  };
-  const handleShadowYChange = (e: Event, value: number | number[]) => {
-    if (typeof value === 'number') setShadowY(value);
-  };
-  const handleShadowBlurChange = (e: Event, value: number | number[]) => {
-    if (typeof value === 'number') setShadowBlur(value);
-  };
-
   // Generate dynamic styles for the preview table
   const previewTableStyle: React.CSSProperties = {
     width: tablePreview.width,
-    backgroundColor: 'white',
+    backgroundColor: productTokens.surface.light.canvas,
+    color: productTokens.surface.light.text,
     // Apply Border
     borderWidth: `${borderWidth}px`,
     borderStyle: borderStyle,
@@ -273,475 +231,215 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
       title="Edit Table Style"
       maxWidth="md"
       buttons={['Cancel', 'Apply']}
+      inset
       dialogProps={{ open: isOpen, fullWidth: true }}
-      sxProps={{ overflow: 'auto', maxHeight: '80vh' }}
-      handleAction={(index: number) => {
+      handleAction={(index) => {
         if (index === 0) handleStyleCancel();
         else handleStyleSubmit();
       }}
     >
-      <div style={{ margin: 0, width: '100%', padding: tablePreview.inset }}>
-        <Grid container spacing={2}>
-          {/* --- ROW 1 LEFT: ALTERNATING ROW COLORS --- */}
-          <Grid size={6}>
-            <Paper variant="outlined" sx={{ p: 2, height: '100%' }}>
-              <Stack spacing={2}>
-                <Typography variant="h6">Alternating Row Colors</Typography>
-
-                <FormControlLabel
-                  control={
-                    <Switch
-                      checked={stripedEnabled}
-                      onChange={(e) => setStripedEnabled(e.target.checked)}
-                    />
-                  }
-                  label="Enable alternating row colors"
-                />
-
-                <Box sx={{ visibility: stripedEnabled ? 'visible' : 'hidden' }}>
-                  <Grid container spacing={2}>
-                    <Grid size={6}>
-                      <Stack spacing={1}>
-                        <Typography variant="caption">
-                          Odd rows (1st, 3rd…)
-                        </Typography>
-                        <MuiColorInput
-                          format="hex"
-                          value={stripeOddColor}
-                          onChange={setStripeOddColor}
-                          isAlphaHidden={true}
-                          fullWidth
-                        />
-                      </Stack>
-                    </Grid>
-                    <Grid size={6}>
-                      <Stack spacing={1}>
-                        <Typography variant="caption">
-                          Even rows (2nd, 4th…)
-                        </Typography>
-                        <MuiColorInput
-                          format="hex"
-                          value={stripeEvenColor}
-                          onChange={setStripeEvenColor}
-                          isAlphaHidden={true}
-                          fullWidth
-                        />
-                      </Stack>
-                    </Grid>
-                  </Grid>
-                </Box>
-              </Stack>
-            </Paper>
-          </Grid>
-
-          {/* --- ROW 1 RIGHT: STYLE PREVIEW --- */}
-          <Grid size={6}>
-            <Paper variant="outlined" sx={{ p: 2, height: '100%' }}>
-              <Stack spacing={2}>
-                <Typography variant="h6">Style Preview</Typography>
-                <Box
-                  sx={{
-                    width: '100%',
-                    bgcolor: 'action.hover',
-                    display: 'flex',
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                    minHeight: tablePreview.minHeight,
-                    borderRadius: 1,
-                    border: 1,
-                    borderColor: 'divider',
-                  }}
-                >
-                  <table style={previewTableStyle}>
-                    <thead>
-                      <tr>
-                        <th
-                          style={{
-                            padding: tablePreview.cell,
-                            borderBottom: tablePreview.divider,
-                            borderRight: tablePreview.divider,
-                          }}
-                        >
-                          Header A
-                        </th>
-                        <th
-                          style={{
-                            padding: tablePreview.cell,
-                            borderBottom: tablePreview.divider,
-                          }}
-                        >
-                          Header B
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td
-                          style={{
-                            backgroundColor: stripedEnabled
-                              ? stripeOddColor
-                              : undefined,
-                            padding: tablePreview.cell,
-                            borderRight: tablePreview.divider,
-                          }}
-                        >
-                          Row 1
-                        </td>
-                        <td
-                          style={{
-                            backgroundColor: stripedEnabled
-                              ? stripeOddColor
-                              : undefined,
-                            padding: tablePreview.cell,
-                          }}
-                        >
-                          Row 1
-                        </td>
-                      </tr>
-                      <tr>
-                        <td
-                          style={{
-                            backgroundColor: stripedEnabled
-                              ? stripeEvenColor
-                              : undefined,
-                            padding: tablePreview.cell,
-                            borderRight: tablePreview.divider,
-                          }}
-                        >
-                          Row 2
-                        </td>
-                        <td
-                          style={{
-                            backgroundColor: stripedEnabled
-                              ? stripeEvenColor
-                              : undefined,
-                            padding: tablePreview.cell,
-                          }}
-                        >
-                          Row 2
-                        </td>
-                      </tr>
-                      <tr>
-                        <td
-                          style={{
-                            backgroundColor: stripedEnabled
-                              ? stripeOddColor
-                              : undefined,
-                            padding: tablePreview.cell,
-                            borderRight: tablePreview.divider,
-                          }}
-                        >
-                          Row 3
-                        </td>
-                        <td
-                          style={{
-                            backgroundColor: stripedEnabled
-                              ? stripeOddColor
-                              : undefined,
-                            padding: tablePreview.cell,
-                          }}
-                        >
-                          Row 3
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </Box>
-              </Stack>
-            </Paper>
-          </Grid>
-
-          {/* --- ROW 2 LEFT: BORDER --- */}
-          <Grid size={6}>
-            <Paper variant="outlined" sx={{ p: 2, height: '100%' }}>
-              <Stack spacing={2}>
-                <Typography variant="h6">Border</Typography>
-
-                {/* Border Width */}
-                <Grid
-                  container
-                  alignItems="center"
-                  spacing={2}
-                  sx={{ width: '100%' }}
-                >
-                  <Grid size={2}>
-                    <Typography variant="caption">Width</Typography>
-                  </Grid>
-                  <Grid size={6}>
-                    <Slider
-                      size={'small'}
-                      value={borderWidth}
-                      onChange={handleBorderWidthSliderChange}
-                      min={0}
-                      max={20}
-                      step={1}
-                    />
-                  </Grid>
-                  <Grid size={4}>
-                    <TextField
-                      margin="dense"
-                      type="number"
-                      value={borderWidth}
-                      fullWidth
-                      size="small"
-                      slotProps={{
-                        input: { inputProps: { step: 1, min: 0, max: 20 } },
-                      }}
-                      onChange={(e) => setBorderWidth(Number(e.target.value))}
-                    />
-                  </Grid>
-                </Grid>
-
-                {/* Border Color */}
-                <Grid
-                  container
-                  alignItems="center"
-                  spacing={2}
-                  sx={{ width: '100%' }}
-                >
-                  <Grid size={2}>
-                    <Typography variant="caption">Color</Typography>
-                  </Grid>
-                  <Grid size={10}>
-                    <MuiColorInput
-                      format="hex"
-                      value={borderColor}
-                      onChange={setBorderColor}
-                      isAlphaHidden={true}
-                      fullWidth
-                    />
-                  </Grid>
-                </Grid>
-
-                {/* Border Style */}
-                <Grid
-                  container
-                  alignItems="center"
-                  spacing={2}
-                  sx={{ width: '100%' }}
-                >
-                  <Grid size={2}>
-                    <Typography variant="caption">Style</Typography>
-                  </Grid>
-                  <Grid size={10}>
-                    <SelectorMainUi
-                      defaultValue={borderStyle}
-                      options={BorderStyles}
-                      onSelect={setBorderStyle}
-                    />
-                  </Grid>
-                </Grid>
-
-                {/* Border Radius */}
-                <Grid
-                  container
-                  alignItems="center"
-                  spacing={2}
-                  sx={{ width: '100%' }}
-                >
-                  <Grid size={2}>
-                    <Typography variant="caption">Radius</Typography>
-                  </Grid>
-                  <Grid size={6}>
-                    <Slider
-                      size={'small'}
-                      value={borderRadius}
-                      onChange={handleBorderRadiusSliderChange}
-                      min={0}
-                      max={50}
-                      step={1}
-                    />
-                  </Grid>
-                  <Grid size={4}>
-                    <TextField
-                      margin="dense"
-                      type="number"
-                      value={borderRadius}
-                      fullWidth
-                      size="small"
-                      slotProps={{
-                        input: { inputProps: { step: 1, min: 0, max: 50 } },
-                      }}
-                      onChange={(e) => setBorderRadius(Number(e.target.value))}
-                    />
-                  </Grid>
-                </Grid>
-              </Stack>
-            </Paper>
-          </Grid>
-
-          {/* --- ROW 2 RIGHT: DROP SHADOW --- */}
-          <Grid size={6}>
-            <Paper variant="outlined" sx={{ p: 2, height: '100%' }}>
-              <Stack spacing={2}>
-                <Typography variant="h6">Drop Shadow</Typography>
-
-                {/* Shadow X */}
-                <Grid
-                  container
-                  alignItems="center"
-                  spacing={2}
-                  sx={{ width: '100%' }}
-                >
-                  <Grid size={2}>
-                    <Typography variant="caption">Offset X</Typography>
-                  </Grid>
-                  <Grid size={6}>
-                    <Slider
-                      size={'small'}
-                      value={shadowX}
-                      onChange={handleShadowXChange}
-                      min={-50}
-                      max={50}
-                      step={1}
-                    />
-                  </Grid>
-                  <Grid size={4}>
-                    <TextField
-                      margin="dense"
-                      type="number"
-                      value={shadowX}
-                      fullWidth
-                      size="small"
-                      onChange={(e) => setShadowX(Number(e.target.value))}
-                    />
-                  </Grid>
-                </Grid>
-
-                {/* Shadow Y */}
-                <Grid
-                  container
-                  alignItems="center"
-                  spacing={2}
-                  sx={{ width: '100%' }}
-                >
-                  <Grid size={2}>
-                    <Typography variant="caption">Offset Y</Typography>
-                  </Grid>
-                  <Grid size={6}>
-                    <Slider
-                      size={'small'}
-                      value={shadowY}
-                      onChange={handleShadowYChange}
-                      min={-50}
-                      max={50}
-                      step={1}
-                    />
-                  </Grid>
-                  <Grid size={4}>
-                    <TextField
-                      margin="dense"
-                      type="number"
-                      value={shadowY}
-                      fullWidth
-                      size="small"
-                      onChange={(e) => setShadowY(Number(e.target.value))}
-                    />
-                  </Grid>
-                </Grid>
-
-                {/* Shadow Blur */}
-                <Grid
-                  container
-                  alignItems="center"
-                  spacing={2}
-                  sx={{ width: '100%' }}
-                >
-                  <Grid size={2}>
-                    <Typography variant="caption">Blur</Typography>
-                  </Grid>
-                  <Grid size={6}>
-                    <Slider
-                      size={'small'}
-                      value={shadowBlur}
-                      onChange={handleShadowBlurChange}
-                      min={0}
-                      max={50}
-                      step={1}
-                    />
-                  </Grid>
-                  <Grid size={4}>
-                    <TextField
-                      margin="dense"
-                      type="number"
-                      value={shadowBlur}
-                      fullWidth
-                      size="small"
-                      onChange={(e) => setShadowBlur(Number(e.target.value))}
-                    />
-                  </Grid>
-                </Grid>
-
-                {/* Shadow Color */}
-                <Grid
-                  container
-                  alignItems="center"
-                  spacing={2}
-                  sx={{ width: '100%' }}
-                >
-                  <Grid size={2}>
-                    <Typography variant="caption">Color</Typography>
-                  </Grid>
-                  <Grid size={10}>
-                    <MuiColorInput
-                      format="hex"
-                      value={shadowColor}
-                      onChange={setShadowColor}
-                      isAlphaHidden={true}
-                      fullWidth
-                    />
-                  </Grid>
-                </Grid>
-              </Stack>
-            </Paper>
-          </Grid>
-
-          {/* --- CONTENT WIDTH --- */}
-          <Grid size={12}>
-            <Paper variant="outlined" sx={{ p: 2 }}>
-              <Typography
-                variant={drawerTitleVariant}
-                sx={{ ...drawerTitleStyles, mb: 1 }}
-              >
-                Content Width
-              </Typography>
-              <Box sx={{ display: 'flex', justifyContent: 'center' }}>
-                <ToggleButtonGroup
-                  value={blockWidthValue}
-                  exclusive
-                  onChange={(_, val: BlockWidthValue | null) => {
-                    if (val !== null) setBlockWidthValue(val);
-                  }}
-                  size="small"
-                  sx={{ width: '60%' }}
-                >
-                  <ToggleButton value={BLOCK_WIDTH_INHERIT} sx={{ flex: 1 }}>
-                    Lesson
-                  </ToggleButton>
-                  <ToggleButton value={ContentWidthEnum.None} sx={{ flex: 1 }}>
-                    None
-                  </ToggleButton>
-                  <ToggleButton value={ContentWidthEnum.Small} sx={{ flex: 1 }}>
-                    S
-                  </ToggleButton>
-                  <ToggleButton
-                    value={ContentWidthEnum.Medium}
-                    sx={{ flex: 1 }}
+      <StylePanels>
+        <StylePanel title="Alternating row colors">
+          <FormControlLabel
+            control={
+              <Switch
+                data-dialog-focus
+                checked={stripedEnabled}
+                onChange={(e) => setStripedEnabled(e.target.checked)}
+              />
+            }
+            label="Enable alternating row colors"
+          />
+          {stripedEnabled && (
+            <Stack spacing={2}>
+              <StyleColor
+                label="Odd rows (1st, 3rd…)"
+                value={stripeOddColor}
+                onChange={setStripeOddColor}
+              />
+              <StyleColor
+                label="Even rows (2nd, 4th…)"
+                value={stripeEvenColor}
+                onChange={setStripeEvenColor}
+              />
+            </Stack>
+          )}
+        </StylePanel>
+        <StylePanel title="Style preview">
+          <Box
+            sx={{
+              width: '100%',
+              bgcolor: 'action.hover',
+              display: 'flex',
+              justifyContent: 'center',
+              alignItems: 'center',
+              minHeight: tablePreview.minHeight,
+              borderRadius: 1,
+              border: 1,
+              borderColor: 'divider',
+            }}
+          >
+            <table style={previewTableStyle}>
+              <thead>
+                <tr>
+                  <th
+                    style={{
+                      padding: tablePreview.cell,
+                      borderBottom: tablePreview.divider,
+                      borderRight: tablePreview.divider,
+                    }}
                   >
-                    M
-                  </ToggleButton>
-                  <ToggleButton value={ContentWidthEnum.Large} sx={{ flex: 1 }}>
-                    L
-                  </ToggleButton>
-                </ToggleButtonGroup>
-              </Box>
-              <Typography variant="body2" sx={{ mt: 0.5, textAlign: 'center' }}>
-                {contentWidthDescriptions[blockWidthValue]}
-              </Typography>
-            </Paper>
-          </Grid>
-        </Grid>
-      </div>
+                    Header A
+                  </th>
+                  <th
+                    style={{
+                      padding: tablePreview.cell,
+                      borderBottom: tablePreview.divider,
+                    }}
+                  >
+                    Header B
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td
+                    style={{
+                      backgroundColor: stripedEnabled
+                        ? stripeOddColor
+                        : undefined,
+                      padding: tablePreview.cell,
+                      borderRight: tablePreview.divider,
+                    }}
+                  >
+                    Row 1
+                  </td>
+                  <td
+                    style={{
+                      backgroundColor: stripedEnabled
+                        ? stripeOddColor
+                        : undefined,
+                      padding: tablePreview.cell,
+                    }}
+                  >
+                    Row 1
+                  </td>
+                </tr>
+                <tr>
+                  <td
+                    style={{
+                      backgroundColor: stripedEnabled
+                        ? stripeEvenColor
+                        : undefined,
+                      padding: tablePreview.cell,
+                      borderRight: tablePreview.divider,
+                    }}
+                  >
+                    Row 2
+                  </td>
+                  <td
+                    style={{
+                      backgroundColor: stripedEnabled
+                        ? stripeEvenColor
+                        : undefined,
+                      padding: tablePreview.cell,
+                    }}
+                  >
+                    Row 2
+                  </td>
+                </tr>
+                <tr>
+                  <td
+                    style={{
+                      backgroundColor: stripedEnabled
+                        ? stripeOddColor
+                        : undefined,
+                      padding: tablePreview.cell,
+                      borderRight: tablePreview.divider,
+                    }}
+                  >
+                    Row 3
+                  </td>
+                  <td
+                    style={{
+                      backgroundColor: stripedEnabled
+                        ? stripeOddColor
+                        : undefined,
+                      padding: tablePreview.cell,
+                    }}
+                  >
+                    Row 3
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </Box>
+        </StylePanel>
+        <StylePanel title="Border">
+          <StyleNumber
+            label="Border width"
+            value={borderWidth}
+            min={0}
+            max={20}
+            onChange={setBorderWidth}
+          />
+          <StyleColor
+            label="Border color"
+            value={borderColor}
+            onChange={setBorderColor}
+          />
+          <SelectorMainUi
+            label="Border style"
+            defaultValue={borderStyle}
+            options={BorderStyles}
+            onSelect={setBorderStyle}
+          />
+          <StyleNumber
+            label="Border radius"
+            value={borderRadius}
+            min={0}
+            max={50}
+            onChange={setBorderRadius}
+          />
+        </StylePanel>
+        <StylePanel title="Drop shadow">
+          <StyleNumber
+            label="Offset X"
+            value={shadowX}
+            min={-50}
+            max={50}
+            onChange={setShadowX}
+            limitInput={false}
+          />
+          <StyleNumber
+            label="Offset Y"
+            value={shadowY}
+            min={-50}
+            max={50}
+            onChange={setShadowY}
+            limitInput={false}
+          />
+          <StyleNumber
+            label="Blur radius"
+            value={shadowBlur}
+            min={0}
+            max={50}
+            onChange={setShadowBlur}
+            limitInput={false}
+          />
+          <StyleColor
+            label="Shadow color"
+            value={shadowColor}
+            onChange={setShadowColor}
+          />
+        </StylePanel>
+        <StylePanel wide title="Content width">
+          <BlockWidthControl
+            value={blockWidthValue}
+            onChange={setBlockWidthValue}
+          />
+        </StylePanel>
+      </StylePanels>
     </ModalDialog>
   );
 };

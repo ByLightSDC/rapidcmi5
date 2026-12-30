@@ -104,7 +104,9 @@ export function ReadOnlyTextField({
           },
         }}
       />
-      {fieldInfo && <ButtonInfoField message={fieldInfo} />}
+      {fieldInfo && (
+        <ButtonInfoField fieldLabel={fieldLabel} message={fieldInfo} />
+      )}
     </div>
   );
 }

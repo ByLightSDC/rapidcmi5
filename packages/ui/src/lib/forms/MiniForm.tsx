@@ -12,7 +12,12 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useForm, UseFormReturn, useWatch } from 'react-hook-form';
+import {
+  type FieldValues,
+  useForm,
+  UseFormReturn,
+  useWatch,
+} from 'react-hook-form';
 
 import { AxiosError } from 'axios';
 import { isEqual } from 'lodash';
@@ -24,6 +29,7 @@ import {
 import { FormStateType } from '../types/form';
 import { FormControlUIContext } from './FormControlUIContext';
 import Form from './Form';
+import { DropQuestion } from '../modals/DropQuestion';
 import {
   FieldCaptureContext,
   FieldEditContext,
@@ -66,6 +72,7 @@ export type MiniFormProps = {
   crudType?: FormCrudType;
   dataCache?: any;
   doAction?: (data: any) => Promise<void> | void;
+  discardMessage?: (data: FieldValues) => string | undefined;
   formWidth?: number | string | null;
   formMaxWidth?: number | string | null;
   formSxProps?: SxProps;
@@ -105,6 +112,7 @@ export function MiniForm({
   crudType = FormCrudType.edit,
   dataCache,
   doAction,
+  discardMessage,
   getFormFields,
   formTitle,
   formWidth,
@@ -138,6 +146,7 @@ export function MiniForm({
   const [submitError, setSubmitError] = useState<string | JSX.Element>('');
   const [isLoaded, setIsLoaded] = useState(false);
   const displayToaster = useToaster();
+  const [question, setQuestion] = useState<string>();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const debouncer = useRef<NodeJS.Timeout | 'blur'>();
   const commitOn = useRef<'change' | 'blur'>();
@@ -598,6 +607,12 @@ export function MiniForm({
     onFieldEdit,
   ]);
 
+  const cancel = () => {
+    setQuestion(undefined);
+    reset(initialData);
+    onCancel?.();
+  };
+
   const submitting =
     isSubmitting || (shouldOverrideIsSubmitting && isOverrideSubmitting);
   return (
@@ -702,15 +717,13 @@ export function MiniForm({
                 {crudType !== FormCrudType.view && shouldDisplaySave ? (
                   <Stack direction="row" spacing={1}>
                     <ButtonModalCancelUi
+                      data-dialog-cancel={onCancel ? true : undefined}
                       data-testid="cancel-button"
-                      disabled={isSubmitting}
+                      disabled={submitting}
                       onClick={() => {
-                        if (reset) {
-                          reset(initialData);
-                        }
-                        if (onCancel) {
-                          onCancel();
-                        }
+                        const message = discardMessage?.(getValues());
+                        if (message) setQuestion(message);
+                        else cancel();
                       }}
                     >
                       Cancel
@@ -740,6 +753,8 @@ export function MiniForm({
                       ))}
                     {onClose && (
                       <ButtonModalMainUi
+                        data-dialog-cancel="close"
+                        disabled={submitting}
                         data-testid="close-button"
                         startIcon={null}
                         type="button"
@@ -761,8 +776,14 @@ export function MiniForm({
             onCloseAlert={() => setSubmitError('')}
           />
         )}
-        {/* {contextMenu} */}
       </Box>
+      {question && (
+        <DropQuestion
+          message={question}
+          onCancel={() => setQuestion(undefined)}
+          onConfirm={cancel}
+        />
+      )}
     </FieldCaptureContext.Provider>
   );
 }

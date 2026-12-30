@@ -1,6 +1,7 @@
 import {
   controlSizes,
   FileUpload,
+  FieldLabel,
   FormControlTextField,
   FormControlUIProvider,
   FormStateType,
@@ -121,11 +122,14 @@ export function CreateCourseForm({
 
     const zipUploadField = (
       <Grid size={12}>
-        <Tooltip title="Import a cmi5 course from a .zip file made with a supported version of RapidCMI5.">
-          <IconButton size="small" aria-label="About importing a course">
-            <Info size={controlSizes.smallIcon} />
-          </IconButton>
-        </Tooltip>
+        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+          <FieldLabel>Import a course</FieldLabel>
+          <Tooltip title="Import a cmi5 course from a .zip file made with a supported version of RapidCMI5.">
+            <IconButton size="small" aria-label="About importing a course">
+              <Info size={controlSizes.smallIcon} />
+            </IconButton>
+          </Tooltip>
+        </Box>
         <FileUpload
           buttonEmphasis={false}
           buttonTitle="Import..."
@@ -160,27 +164,15 @@ export function CreateCourseForm({
           />
         </Grid>
         <Grid size={6}>
-          <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
-            <Box sx={{ flex: 1 }}>
-              <FormControlTextField
-                control={control}
-                error={Boolean(errors?.courseId)}
-                helperText={errors?.courseId?.message}
-                name="courseId"
-                required
-                label="Course ID"
-              />
-            </Box>
-            <Tooltip title="Use a unique course ID to track learner statements and deploy scenarios for this course.">
-              <IconButton
-                size="small"
-                aria-label="About the course ID"
-                sx={{ mt: 1 }}
-              >
-                <Info size={controlSizes.smallIcon} />
-              </IconButton>
-            </Tooltip>
-          </Box>
+          <FormControlTextField
+            control={control}
+            error={Boolean(errors?.courseId)}
+            helperText={errors?.courseId?.message}
+            name="courseId"
+            required
+            label="Course ID"
+            infoText="Use a unique course ID to track learner statements and deploy scenarios for this course."
+          />
         </Grid>
         <Grid size={12}>
           <FormControlTextField
@@ -199,6 +191,8 @@ export function CreateCourseForm({
 
   return (
     <ModalDialog
+      inset
+      title="Create Course"
       testId={createCourseModalId}
       buttons={[]}
       dialogProps={{
@@ -210,7 +204,6 @@ export function CreateCourseForm({
         <MiniForm
           dataCache={defaultData}
           doAction={createCourseWithUUID}
-          formTitle="Create Course"
           getFormFields={getFormFields}
           instructions=""
           submitButtonText="Create"

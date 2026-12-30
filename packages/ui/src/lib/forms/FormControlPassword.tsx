@@ -138,7 +138,9 @@ export function FormControlPassword({
                   onChange={field.onChange}
                 />
 
-                {infoText && <ButtonInfoField message={infoText} />}
+                {infoText && (
+                  <ButtonInfoField fieldLabel={label} message={infoText} />
+                )}
               </div>
             )}
           </>

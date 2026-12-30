@@ -114,7 +114,6 @@ export const ToolButton = forwardRef<HTMLButtonElement, ToolButtonProps>(
         aria-disabled={inactive || undefined}
         aria-busy={busy || undefined}
         disabled={inactive && !keepFocusable}
-        disableRipple
         onClick={inactive ? undefined : onClick}
         sx={{
           ...interaction,
@@ -247,7 +246,6 @@ export const ToolbarButton = forwardRef<HTMLButtonElement, ToolbarButtonProps>(
         {...props}
         ref={ref}
         variant={tinted ? 'text' : variant}
-        disableRipple
         aria-label={label}
         aria-pressed={pressed}
         sx={{

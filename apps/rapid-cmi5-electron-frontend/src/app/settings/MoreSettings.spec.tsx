@@ -438,6 +438,28 @@ describe('cfg.json', () => {
   const colour = (value: string) =>
     JSON.stringify({ ...player(firstServer), colour: value });
 
+  it('keeps unsaved config text until the author agrees to drop it', async () => {
+    const desktop = installDesktop();
+    const dialog = await openConfig();
+    const text = colour('bright');
+    await enter(dialog, text);
+    await userEvent.keyboard('{Escape}');
+    const question = () =>
+      screen.findByRole('dialog', { name: 'Drop your changes?' });
+    await userEvent.click(
+      within(await question()).getByRole('button', { name: 'Keep editing' }),
+    );
+    expect(field(dialog)).toHaveValue(text);
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Cancel' }),
+    );
+    await userEvent.click(
+      within(await question()).getByRole('button', { name: 'Drop changes' }),
+    );
+    await dialogsGone();
+    expect(desktop.writes).toBe(0);
+  });
+
   it('shows what the file holds and writes a change once', async () => {
     const desktop = installDesktop();
     const dialog = await openConfig();
@@ -529,6 +551,16 @@ describe('cfg.json', () => {
     expect(screen.queryByText('JSON saved')).toBeNull();
     expect(field(dialog)).toHaveValue(text);
 
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Close' }),
+    );
+    const drop = await screen.findByRole('dialog', {
+      name: 'Drop your changes?',
+    });
+    await userEvent.click(
+      within(drop).getByRole('button', { name: 'Keep editing' }),
+    );
+    expect(field(dialog)).toHaveValue(text);
     question = await askedFor();
     await userEvent.click(
       within(question).getByRole('button', { name: 'Use addresses' }),

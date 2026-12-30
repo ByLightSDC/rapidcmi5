@@ -2,6 +2,7 @@ import {
   blockEditor,
   EditorIcon,
   ModalDialog,
+  FieldLabel,
   RC5NestedLexicalEditor,
   useUnwrapBlock,
 } from '@rapid-cmi5/ui';
@@ -10,7 +11,7 @@ import {
   AlignEndHorizontal,
   AlignStartHorizontal,
 } from 'lucide-react';
-import React, { useState, useRef, useEffect, ChangeEvent } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 
 import { DirectiveEditorProps, useMdastNodeUpdater } from '@mdxeditor/editor';
 
@@ -19,13 +20,10 @@ import { LayoutBoxToolbar } from './LayoutBoxToolbar';
 
 /* MUI */
 import {
-  Box,
-  Paper,
   Stack,
   TextField,
   ToggleButton,
   ToggleButtonGroup,
-  Typography,
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 
@@ -56,6 +54,7 @@ export const LayoutBoxEditor: React.FC<
   const [isFocused, setIsFocused] = useState(false);
   const [styleDialogOpen, setStyleDialogOpen] = useState(false);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
 
   // local form state
@@ -146,6 +145,7 @@ export const LayoutBoxEditor: React.FC<
     const handleFocusIn = () => setIsFocused(true);
     const handleFocusOut = (e: FocusEvent) => {
       const next = e.relatedTarget;
+      if (next instanceof Node && dialogRef.current?.contains(next)) return;
       if (!(next instanceof Node) || !div.contains(next)) {
         setIsFocused(false);
       }
@@ -248,7 +248,13 @@ export const LayoutBoxEditor: React.FC<
             const a = mdastNode.attributes ?? {};
             const jc = a.justifyContent ?? 'flex-start';
             const ai = a.alignItems ?? 'flex-start';
-            setForm((s) => ({ ...s, justifyContent: jc, alignItems: ai }));
+            setForm((s) => ({
+              ...s,
+              justifyContent: jc,
+              alignItems: ai,
+              width: a.width ?? '',
+              height: a.height ?? '',
+            }));
             setStyleDialogOpen(true);
           }}
         />
@@ -271,165 +277,104 @@ export const LayoutBoxEditor: React.FC<
 
       <ModalDialog
         title="Edit Layout Box"
-        buttons={['Cancel', 'apply']}
-        dialogProps={{
-          open: styleDialogOpen,
-        }}
-        handleAction={(index: number) => {
-          if (index === 0) {
-            setStyleDialogOpen(false);
-          } else {
-            handleSaveStyles();
-          }
+        inset
+        buttons={['Cancel', 'Apply']}
+        dialogProps={{ open: styleDialogOpen, fullWidth: true, ref: dialogRef }}
+        handleAction={(index) => {
+          if (index === 1) handleSaveStyles();
+          else setStyleDialogOpen(false);
         }}
       >
-        <div
-          className="scrollingDiv"
-          style={{ margin: 0, height: '100%', width: blockEditor.previewWidth }}
-        >
-          <Box sx={{ width: '99%', overflowX: 'hidden' }}>
-            <Stack spacing={2}>
-              <Paper variant="outlined" sx={{ p: 2 }}>
-                <Stack spacing={0.1}>
-                  {/* Justification */}
-                  <Grid
-                    container
-                    alignItems="center"
-                    spacing={2}
-                    sx={{ width: '100%' }}
-                  >
-                    <Grid size={3}>
-                      <Typography gutterBottom>Horizontal Alignment</Typography>
-                    </Grid>
-                    <Grid size={9}>
-                      <ToggleButtonGroup
-                        value={form.justifyContent}
-                        exclusive
-                        onChange={(e, newValue: string | null) =>
-                          setForm((s) => ({
-                            ...s,
-                            justifyContent: newValue ? newValue : '',
-                          }))
-                        }
-                        aria-label="justification"
-                      >
-                        <ToggleButton value="flex-start" aria-label="left">
-                          <EditorIcon
-                            as={AlignEndHorizontal}
-                            sx={{ transform: 'rotate(90deg)' }}
-                          />
-                        </ToggleButton>
-                        <ToggleButton value="center" aria-label="centered">
-                          <EditorIcon
-                            as={AlignCenterHorizontal}
-                            sx={{ transform: 'rotate(90deg)' }}
-                          />
-                        </ToggleButton>
-                        <ToggleButton value="flex-end" aria-label="right">
-                          <EditorIcon
-                            as={AlignStartHorizontal}
-                            sx={{ transform: 'rotate(90deg)' }}
-                          />
-                        </ToggleButton>
-                      </ToggleButtonGroup>
-                    </Grid>
-                  </Grid>
-
-                  {/* Vertical Alignment */}
-                  <Grid
-                    container
-                    alignItems="center"
-                    spacing={2}
-                    sx={{ width: '100%' }}
-                  >
-                    <Grid size={3}>
-                      <Typography gutterBottom>Vertical Alignment</Typography>
-                    </Grid>
-                    <Grid size={9}>
-                      <ToggleButtonGroup
-                        value={form.alignItems}
-                        exclusive
-                        onChange={(e, newValue: string | null) =>
-                          setForm((s) => ({
-                            ...s,
-                            alignItems: newValue ? newValue : '',
-                          }))
-                        }
-                        aria-label="alignment"
-                      >
-                        <ToggleButton value="flex-start" aria-label="top">
-                          <EditorIcon as={AlignStartHorizontal} />
-                        </ToggleButton>
-                        <ToggleButton value="center" aria-label="centered">
-                          <EditorIcon as={AlignCenterHorizontal} />
-                        </ToggleButton>
-                        <ToggleButton value="flex-end" aria-label="bottom">
-                          <EditorIcon as={AlignEndHorizontal} />
-                        </ToggleButton>
-                      </ToggleButtonGroup>
-                    </Grid>
-                  </Grid>
-
-                  {/* Width */}
-                  <Grid
-                    container
-                    alignItems="center"
-                    spacing={2}
-                    sx={{ width: '100%' }}
-                  >
-                    <Grid size={3}>
-                      <Typography gutterBottom>Width</Typography>
-                    </Grid>
-                    <Grid size={9}>
-                      <TextField
-                        autoFocus
-                        margin="dense"
-                        type="text"
-                        value={form.width}
-                        fullWidth={false}
-                        onChange={(
-                          event: ChangeEvent<
-                            HTMLInputElement | HTMLTextAreaElement
-                          >,
-                        ) =>
-                          setForm((s) => ({ ...s, width: event.target.value }))
-                        }
-                      />
-                    </Grid>
-                  </Grid>
-
-                  {/* Height */}
-                  <Grid
-                    container
-                    alignItems="center"
-                    spacing={2}
-                    sx={{ width: '100%' }}
-                  >
-                    <Grid size={3}>
-                      <Typography gutterBottom>Height</Typography>
-                    </Grid>
-                    <Grid size={9}>
-                      <TextField
-                        autoFocus
-                        margin="dense"
-                        type="text"
-                        value={form.height}
-                        fullWidth={false}
-                        onChange={(
-                          event: ChangeEvent<
-                            HTMLInputElement | HTMLTextAreaElement
-                          >,
-                        ) =>
-                          setForm((s) => ({ ...s, height: event.target.value }))
-                        }
-                      />
-                    </Grid>
-                  </Grid>
-                </Stack>
-              </Paper>
+        <Grid container spacing={2} sx={{ py: 1 }}>
+          <Grid size={{ xs: 12, sm: 6 }}>
+            <Stack spacing={1}>
+              <FieldLabel>Horizontal alignment</FieldLabel>
+              <ToggleButtonGroup
+                value={form.justifyContent}
+                exclusive
+                onChange={(e, newValue: string | null) =>
+                  setForm((s) => ({
+                    ...s,
+                    justifyContent: newValue ? newValue : '',
+                  }))
+                }
+                aria-label="Horizontal alignment"
+                fullWidth
+                size="small"
+              >
+                <ToggleButton value="flex-start" aria-label="left">
+                  <EditorIcon
+                    as={AlignEndHorizontal}
+                    sx={{ transform: 'rotate(90deg)' }}
+                  />
+                </ToggleButton>
+                <ToggleButton value="center" aria-label="centered">
+                  <EditorIcon
+                    as={AlignCenterHorizontal}
+                    sx={{ transform: 'rotate(90deg)' }}
+                  />
+                </ToggleButton>
+                <ToggleButton value="flex-end" aria-label="right">
+                  <EditorIcon
+                    as={AlignStartHorizontal}
+                    sx={{ transform: 'rotate(90deg)' }}
+                  />
+                </ToggleButton>
+              </ToggleButtonGroup>
             </Stack>
-          </Box>
-        </div>
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6 }}>
+            <Stack spacing={1}>
+              <FieldLabel>Vertical alignment</FieldLabel>
+              <ToggleButtonGroup
+                value={form.alignItems}
+                exclusive
+                onChange={(e, newValue: string | null) =>
+                  setForm((s) => ({
+                    ...s,
+                    alignItems: newValue ? newValue : '',
+                  }))
+                }
+                aria-label="Vertical alignment"
+                fullWidth
+                size="small"
+              >
+                <ToggleButton value="flex-start" aria-label="top">
+                  <EditorIcon as={AlignStartHorizontal} />
+                </ToggleButton>
+                <ToggleButton value="center" aria-label="centered">
+                  <EditorIcon as={AlignCenterHorizontal} />
+                </ToggleButton>
+                <ToggleButton value="flex-end" aria-label="bottom">
+                  <EditorIcon as={AlignEndHorizontal} />
+                </ToggleButton>
+              </ToggleButtonGroup>
+            </Stack>
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6 }}>
+            <TextField
+              data-dialog-focus
+              label="Width"
+              size="small"
+              fullWidth
+              value={form.width}
+              onChange={(event) =>
+                setForm((s) => ({ ...s, width: event.target.value }))
+              }
+            />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6 }}>
+            <TextField
+              label="Height"
+              size="small"
+              fullWidth
+              value={form.height}
+              onChange={(event) =>
+                setForm((s) => ({ ...s, height: event.target.value }))
+              }
+            />
+          </Grid>
+        </Grid>
       </ModalDialog>
     </div>
   );

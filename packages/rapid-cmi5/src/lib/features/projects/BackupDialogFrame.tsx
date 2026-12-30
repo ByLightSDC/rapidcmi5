@@ -12,7 +12,7 @@ interface BackupDialogFrameProps {
   disableSubmit?: boolean;
   onButton: (button: string) => void;
   /** Called for Escape. */
-  onEscape: () => void;
+  onEscape?: () => void;
   children: ReactNode;
 }
 
@@ -36,6 +36,7 @@ export function BackupDialogFrame({
         testId={testId}
         title={title}
         buttons={buttons}
+        hideCloseButton={!onEscape}
         disabledButtons={disabledButtons}
         disableSubmit={disableSubmit}
         // The shared dialog cuts off what does not fit, such as at a high zoom.
@@ -45,7 +46,7 @@ export function BackupDialogFrame({
           fullWidth: true,
           // A click beside the dialog does not close it, so no choice is lost.
           onClose: (_event, reason) => {
-            if (reason === 'escapeKeyDown') onEscape();
+            if (reason === 'escapeKeyDown') onEscape?.();
           },
         }}
         handleAction={(index) => onButton(buttons[index])}
@@ -55,7 +56,6 @@ export function BackupDialogFrame({
             display: 'flex',
             flexDirection: 'column',
             gap: 2,
-            px: 3,
             pt: 1,
             overflowWrap: 'anywhere',
           }}

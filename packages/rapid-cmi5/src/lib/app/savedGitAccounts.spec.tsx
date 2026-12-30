@@ -729,9 +729,8 @@ describe('a dialog for the open project', () => {
       ).toBeVisible();
       if (name === 'Save') {
         await enterMessage();
-        // Commit Changes comes first and Push to Remote second.
-        const [, pushInfo] = screen.getAllByRole('button', {
-          name: 'button-info',
+        const pushInfo = screen.getByRole('button', {
+          name: 'About Push to Remote',
         });
         fireEvent.focus(pushInfo);
         const tooltip = await screen.findByRole('tooltip');

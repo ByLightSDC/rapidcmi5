@@ -276,3 +276,19 @@ it.each([
 
   expect(screen.getByLabelText(label, { selector: 'input' }).id).toBe(id);
 });
+
+it('names the help button for the field it explains', () => {
+  function Topic() {
+    const { control } = useForm({ defaultValues: { topic: '' } });
+    return (
+      <FormControlTextField
+        name="topic"
+        label="Topic"
+        control={control}
+        infoText="Use a short topic."
+      />
+    );
+  }
+  render(<Topic />);
+  expect(screen.getByRole('button', { name: 'About Topic' })).toBeTruthy();
+});

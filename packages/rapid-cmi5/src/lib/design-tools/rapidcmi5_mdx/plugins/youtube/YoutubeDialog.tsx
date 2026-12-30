@@ -62,8 +62,10 @@ export const YoutubeDialog: React.FC<YoutubeDialogProps> = ({
   return (
     <ModalDialog
       title="Insert YouTube Video"
+      inset
       buttons={['Cancel', 'Insert']}
-      dialogProps={{ open: true }}
+      dialogProps={{ open: true, fullWidth: true }}
+      compact
       handleAction={(index: number) => {
         if (index === 0) {
           onClose();
@@ -72,8 +74,9 @@ export const YoutubeDialog: React.FC<YoutubeDialogProps> = ({
         }
       }}
     >
-      <Stack spacing={2} sx={{ minWidth: 360 }}>
+      <Stack spacing={2}>
         <TextFieldMainUi
+          stacked
           autoFocus
           margin="dense"
           label="YouTube URL or Video ID"

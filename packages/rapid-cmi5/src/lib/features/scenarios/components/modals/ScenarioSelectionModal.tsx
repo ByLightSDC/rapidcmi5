@@ -39,9 +39,7 @@ export function ScenarioSelectionModal({
         };
       }}
       getItemId={(s) => s.uuid}
-      renderItem={(s, isSelected) => (
-        <ScenarioCard scenario={s} isSelected={isSelected} />
-      )}
+      renderItem={(s) => <ScenarioCard scenario={s} />}
       confirmLabel="Select Scenario"
       onSelect={(scenarios) => onSelect(scenarios[0])}
     />

@@ -6,9 +6,9 @@ import { EditorView } from '@codemirror/view';
 import { MermaidEditDialog } from './MermaidEditDialog';
 
 jest.mock('@rapid-cmi5/ui', () => ({
+  ...jest.requireActual('@rapid-cmi5/ui'),
   MermaidDiagram: () => null,
   parseMermaid: async () => null,
-  useOpenDialog: () => undefined,
 }));
 
 const asks = () =>

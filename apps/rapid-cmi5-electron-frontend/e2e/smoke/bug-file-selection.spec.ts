@@ -1071,3 +1071,22 @@ test('Project Files downloads the stored bytes and protects binary files from ed
     ).toHaveCount(editable ? 1 : 0);
   }
 });
+
+test('Delete project lines the confirmation up with the title and warning', async ({
+  page,
+}) => {
+  await createProject(page, 'First');
+  await chooseInProjectMenu(page, 'Delete project…');
+  const dialog = page.getByRole('dialog');
+  const title = await dialog.getByRole('heading').boundingBox();
+  const field = await dialog.getByTestId('name-confirmation').boundingBox();
+  const warning = await dialog.getByRole('alert').boundingBox();
+  if (!title || !field || !warning)
+    throw new Error('The project confirmation must be visible.');
+  expect(field.x).toBeCloseTo(title.x);
+  expect(warning.x).toBeCloseTo(title.x);
+  const prompt = dialog.getByText('Confirm project name below...', {
+    exact: true,
+  });
+  expect(await prompt.textContent()).toBe('Confirm project name below...');
+});

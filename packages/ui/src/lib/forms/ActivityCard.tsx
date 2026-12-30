@@ -5,6 +5,7 @@ import { Controller, type Control } from 'react-hook-form';
 
 import { ToolButton } from '../inputs/buttons/ToolButton';
 import { learnerLayout } from '../styles/theme/learner';
+import { activity } from '../styles/theme/editorActivities';
 import { controlSizes } from '../styles/theme/controls';
 import { productTokens } from '../styles/theme/tokens';
 
@@ -221,6 +222,15 @@ export function ActivityText({
         },
       }}
       sx={{
+        // The error must fit without moving the next button during a click.
+        ...(variant === 'option' && {
+          minHeight: controlSizes.target,
+          justifyContent: 'center',
+          '& .MuiFormHelperText-root': {
+            mt: 0,
+            lineHeight: controlSizes.leading,
+          },
+        }),
         '&& .MuiInput-root': {
           m: 0,
           p: 0,
@@ -232,11 +242,13 @@ export function ActivityText({
             fontSize: variant === 'title' ? font.size.l : font.size.m,
             lineHeight: 1.4,
           }),
-          '&.Mui-focused': {
-            outline: 'var(--rc-focus-width) solid var(--rc-focus)',
-            outlineOffset: productTokens.focusWidth,
-            borderRadius: 'var(--rc-control-radius)',
-          },
+          ...(variant !== 'option' && {
+            '&.Mui-focused': {
+              outline: 'var(--rc-focus-width) solid var(--rc-focus)',
+              outlineOffset: productTokens.focusWidth,
+              borderRadius: 'var(--rc-control-radius)',
+            },
+          }),
         },
         '& .MuiInput-input': { p: 0, lineHeight: 'inherit', height: 'auto' },
       }}
@@ -285,7 +297,11 @@ export function ActivityAnswer({
       gap={0.5}
       sx={{
         px: 0.5,
-        py: 0.5,
+        minHeight: activity.optionHeight,
+        '&:focus-within': {
+          outline: 'var(--rc-focus-width) solid var(--rc-focus)',
+          outlineOffset: productTokens.focusWidth,
+        },
         mb: 1,
         minWidth: 0,
         border: 1,

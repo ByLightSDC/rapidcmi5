@@ -98,6 +98,7 @@ export const QuotesSettings = ({
       compact
       onDismiss={phase === 'saving' ? undefined : cancel}
       title="Attributed quote"
+      inset
       buttons={[
         'Cancel',
         phase === 'uploading'

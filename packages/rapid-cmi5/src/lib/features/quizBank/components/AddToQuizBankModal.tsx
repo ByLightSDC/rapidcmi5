@@ -192,14 +192,19 @@ export function AddToQuizBankForm({
   };
 
   return (
-    <ModalDialog buttons={[]} dialogProps={{ open: true }} maxWidth="sm">
+    <ModalDialog
+      inset
+      title="Add to Quiz Bank"
+      buttons={[]}
+      dialogProps={{ open: true }}
+      maxWidth="sm"
+    >
       <FormControlUIProvider>
         <MiniForm
           dataCache={{
             public: true,
           }}
           doAction={doAction}
-          formTitle="Add to Quiz Bank"
           getFormFields={getFormFields}
           instructions=""
           submitButtonText="Add to Bank"

@@ -9,13 +9,6 @@ function withoutMotion(theme: Theme): Theme {
     transitions: { ...theme.transitions, create: () => 'none' },
     components: {
       ...components,
-      MuiButtonBase: {
-        ...components?.MuiButtonBase,
-        defaultProps: {
-          ...components?.MuiButtonBase?.defaultProps,
-          disableRipple: true,
-        },
-      },
       MuiDialog: {
         ...components?.MuiDialog,
         defaultProps: {

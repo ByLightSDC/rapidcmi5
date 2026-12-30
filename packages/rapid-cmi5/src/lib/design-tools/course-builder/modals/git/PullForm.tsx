@@ -142,6 +142,8 @@ export function PullForm({
 
   return (
     <ModalDialog
+      inset
+      title="Pull Git Repo"
       testId={gitPullModalId}
       buttons={[]}
       dialogProps={{
@@ -157,7 +159,6 @@ export function PullForm({
               handlePull({ ...req, destination }),
             )
           }
-          formTitle="Pull Git Repo"
           getFormFields={pullFormFields}
           instructions={destinationNotice}
           submitButtonText="Pull"

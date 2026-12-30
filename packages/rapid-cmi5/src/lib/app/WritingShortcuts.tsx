@@ -30,7 +30,7 @@ export function WritingShortcuts({
       handleAction={onClose}
       dialogProps={{ open, onClose }}
     >
-      <Box component="dl" sx={{ px: 3, my: 0 }}>
+      <Box component="dl" sx={{ my: 0 }}>
         {shortcuts.map(([action, keys]) => (
           <Box
             key={action}

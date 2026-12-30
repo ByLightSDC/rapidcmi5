@@ -119,13 +119,14 @@ export function ReadingSettings({
         />
       )}
       <ModalDialog
+        inset
         compact
         buttons={[]}
         title="Reading settings"
         onDismiss={close}
         dialogProps={{ open, onClose: close, 'aria-label': 'Reading settings' }}
       >
-        <Stack spacing={2.5} sx={{ px: 3, pb: 3 }}>
+        <Stack spacing={2.5} sx={{ pb: 3 }}>
           <Stack gap={1}>
             <Typography variant="subtitle2">Text size</Typography>
             <ToggleButtonGroup

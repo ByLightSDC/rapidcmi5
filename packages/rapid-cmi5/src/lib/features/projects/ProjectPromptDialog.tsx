@@ -63,7 +63,7 @@ export function ProjectPromptDialog({
       }}
       handleAction={(index) => onAnswer(index === 1 ? { choice } : 'cancel')}
     >
-      <Box sx={{ px: 3, pt: courses.length > 0 ? 2 : 0 }}>
+      <Box sx={{ pt: courses.length > 0 ? 2 : 0 }}>
         {courses.length > 0 && (
           <>
             <Typography component="div" variant="subtitle2">

@@ -10,7 +10,6 @@ export const tableDefaults = {
 export const tablePreview = {
   width: '200px',
   minHeight: 150,
-  inset: 10,
   cell: productTokens.space.small,
   divider: '1px solid #ddd',
 };

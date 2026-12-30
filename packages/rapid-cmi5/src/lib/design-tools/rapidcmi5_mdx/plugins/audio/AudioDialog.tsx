@@ -203,7 +203,7 @@ export const AudioDialog: React.FC = () => {
   return (
     <ModalDialog
       compact
-      sxProps={{ px: { xs: 1, sm: 'var(--rc-page-pad)' } }}
+      inset
       title={state.type === 'editing' ? 'Audio settings' : 'Insert audio'}
       onDismiss={pending === state ? undefined : handleCancel}
       disableSubmit={pending === state}

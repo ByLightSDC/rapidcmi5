@@ -2,6 +2,7 @@
  *   Copyright (c) 2023 - 2024 By Light Professional IT Services LLC
  *   All rights reserved.
  */
+import { fieldLayout } from '../styles/theme/workspace';
 import { controlSizes } from '../styles/theme/controls';
 import { Control, Controller } from 'react-hook-form';
 import { useState } from 'react';
@@ -74,8 +75,7 @@ export function FormControlCheckboxField(props: tFieldProps) {
               sx={{
                 display: 'flex',
                 alignItems: 'center',
-                height: controlSizes.compact,
-                paddingTop: 1,
+                minHeight: controlSizes.target,
                 ...boxSxProps,
               }}
             >
@@ -99,17 +99,21 @@ export function FormControlCheckboxField(props: tFieldProps) {
                 <Typography
                   component="span"
                   variant="body1"
-                  sx={{ lineHeight: 1.1, marginRight: 0.5 }}
+                  sx={{
+                    fontSize: fieldLayout.text,
+                    lineHeight: 1.1,
+                    marginRight: 0.5,
+                  }}
                 >
                   {isRequired ? label + requiredDecorator : label}
                 </Typography>
               </Box>
 
-              {infoText && <ButtonInfoField message={infoText} />}
+              {infoText && (
+                <ButtonInfoField fieldLabel={label} message={infoText} />
+              )}
             </Stack>
-            <FormHelperText error={error ? true : false}>
-              {error || ' '}
-            </FormHelperText>
+            {error && <FormHelperText error>{error}</FormHelperText>}
           </>
         )}
       />

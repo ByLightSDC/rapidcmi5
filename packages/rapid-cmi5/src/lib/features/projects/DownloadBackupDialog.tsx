@@ -176,9 +176,7 @@ export function DownloadBackupDialog({
       disabledButtons={isRunning && phase.isStopping ? ['Cancel'] : []}
       disableSubmit={isRunning}
       onButton={handleButton}
-      onEscape={() => {
-        if (!isRunning) onClose();
-      }}
+      onEscape={isRunning ? undefined : onClose}
     >
       {isAsking && (
         <>

@@ -194,6 +194,8 @@ export function ImageEditor({
   const [editor] = useLexicalComposerContext();
   const [selection, setSelection] = React.useState<BaseSelection | null>(null);
   const [isHovered, setIsHovered] = React.useState(false);
+  const [isStyleDialogOpen, setIsStyleDialogOpen] = React.useState(false);
+  const [hasToolFocus, setHasToolFocus] = React.useState(false);
   const activeEditorRef = React.useRef<LexicalEditor | null>(null);
   const [isResizing, setIsResizing] = React.useState<boolean>(false);
   const [imageSource, setImageSource] = React.useState<string | null>(null);
@@ -599,6 +601,8 @@ export function ImageEditor({
     >
       <div
         style={wrapperStyle}
+        onFocusCapture={() => setHasToolFocus(true)}
+        onBlurCapture={() => setHasToolFocus(false)}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
       >
@@ -625,21 +629,25 @@ export function ImageEditor({
             />
           )}
         </div>
-        {!readOnly && !isPlayback && (isFocused || isHovered) && (
-          <EditImageToolbar
-            nodeKey={nodeKey}
-            imageSource={imageSource}
-            initialImagePath={src}
-            title={title ?? ''}
-            alt={alt ?? ''}
-            rest={rest ?? []}
-            width={width === 'inherit' ? undefined : width}
-            height={height === 'inherit' ? undefined : height}
-            href={href}
-            contentWidth={contentWidth}
-            textAlign={imageTextAlign}
-          />
-        )}
+        {!readOnly &&
+          !isPlayback &&
+          (isFocused || isHovered || hasToolFocus || isStyleDialogOpen) && (
+            <EditImageToolbar
+              isStyleDialogOpen={isStyleDialogOpen}
+              setIsStyleDialogOpen={setIsStyleDialogOpen}
+              nodeKey={nodeKey}
+              imageSource={imageSource}
+              initialImagePath={src}
+              title={title ?? ''}
+              alt={alt ?? ''}
+              rest={rest ?? []}
+              width={width === 'inherit' ? undefined : width}
+              height={height === 'inherit' ? undefined : height}
+              href={href}
+              contentWidth={contentWidth}
+              textAlign={imageTextAlign}
+            />
+          )}
       </div>
       {isUrlShowing && urlRef.current && (
         <RC5LinkEditor

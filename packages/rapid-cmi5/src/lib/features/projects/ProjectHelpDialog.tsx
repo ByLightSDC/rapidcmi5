@@ -71,7 +71,6 @@ export function ProjectHelpDialog({
         role="region"
         aria-label={`Help for ${title}`}
         sx={{
-          px: 3,
           typography: 'body2',
           overflow: 'auto',
           overflowWrap: 'anywhere',

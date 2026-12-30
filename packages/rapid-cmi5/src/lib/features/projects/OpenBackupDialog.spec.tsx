@@ -428,6 +428,7 @@ describe('a running restore', () => {
     act(() => jest.mocked(props.onRestore).mock.calls[0][1]('extracting'));
     const status = screen.getByText('Extracting…');
     expect(status.closest('[role="status"]')).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
     fireEvent.keyDown(status, { key: 'Escape' });
     expect(props.onClose).not.toHaveBeenCalled();
 

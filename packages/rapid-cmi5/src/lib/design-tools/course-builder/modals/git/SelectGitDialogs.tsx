@@ -353,8 +353,7 @@ const confirmMessage = (
       {promptMessage}
       <div>
         {confirmNameOnDelete
-          ? `
-    Confirm ${confirmItemLabel} below...`
+          ? `Confirm ${confirmItemLabel} below...`
           : `${permanentWarning}`}
       </div>
     </>

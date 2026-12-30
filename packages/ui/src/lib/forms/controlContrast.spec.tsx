@@ -5,6 +5,14 @@ import { configureStore } from '@reduxjs/toolkit';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Box from '@mui/material/Box';
+import {
+  CardActionArea,
+  Checkbox,
+  Radio,
+  Slider,
+  Switch,
+  Tab,
+} from '@mui/material';
 import MenuItem from '@mui/material/MenuItem';
 import { Theme, ThemeProvider } from '@mui/material/styles';
 import {
@@ -252,6 +260,58 @@ describe.each(themes)('the shared controls in the %s theme', (_name, theme) => {
     expect(outlineContrast(button, page, 'outline')).toBeGreaterThanOrEqual(3);
   });
 
+  it.each([
+    ['card', <CardActionArea>Question</CardActionArea>],
+    ['tab', <Tab tabIndex={0} label="Slide" />],
+    ['slider', <Slider aria-label="Opacity" />],
+  ] as const)(
+    'keeps the keyboard ring visible on the %s',
+    async (name, control) => {
+      show(control);
+      await userEvent.tab();
+      const focused = document.activeElement?.closest(
+        name === 'slider' ? '.MuiSlider-thumb' : '.MuiButtonBase-root',
+      );
+      if (!focused) throw new Error('Missing focused control');
+      expect(outlineContrast(focused, page, 'outline')).toBeGreaterThanOrEqual(
+        3,
+      );
+      if (name !== 'slider') {
+        const style = getComputedStyle(focused);
+        expect(
+          parseFloat(style.outlineOffset) + parseFloat(style.outline),
+        ).toBeLessThanOrEqual(0);
+      }
+    },
+  );
+
+  it.each([
+    ['checkbox', <Checkbox />],
+    ['radio', <Radio />],
+    ['switch', <Switch />],
+  ] as const)(
+    'keeps the keyboard ring on the %s without a ripple',
+    async (name, control) => {
+      show(control);
+      await userEvent.tab();
+      const input = screen.getByRole(name === 'radio' ? 'radio' : 'checkbox');
+      expect(document.activeElement).toBe(input);
+      const button = input.closest('.MuiButtonBase-root');
+      if (!button) throw new Error('Missing control around the input');
+      expect(outlineContrast(button, page, 'outline')).toBeGreaterThanOrEqual(
+        3,
+      );
+      if (name !== 'checkbox') {
+        // A switch and a radio in a result list have no room for an outer ring.
+        const style = getComputedStyle(button);
+        expect(
+          parseFloat(style.outlineOffset) + parseFloat(style.outline),
+        ).toBeLessThanOrEqual(0);
+      }
+      expect(button.querySelector('.MuiTouchRipple-root')).toBeNull();
+    },
+  );
+
   it('shows the loading text alone while a button is loading', () => {
     show(<ButtonLoadingUi loadingText="Saving">Create</ButtonLoadingUi>);
     const button = screen.getByRole('button');
@@ -367,6 +427,35 @@ describe.each(themes)('the shared controls in the %s theme', (_name, theme) => {
     expect(getComputedStyle(content).overflowY).toBe('auto');
   });
 
+  it('lets the keyboard select an item in the search results', async () => {
+    show(
+      <DynamicModal<string>
+        open
+        onClose={() => undefined}
+        onSelect={() => undefined}
+        fetchItems={() => ({
+          body: { data: ['Router', 'Server'], totalCount: 2, totalPages: 1 },
+          error: undefined,
+          isPending: false,
+        })}
+        getItemId={(item) => item}
+        renderItem={(item) => <span>{item}</span>}
+      />,
+    );
+    const user = userEvent.setup();
+    const search = screen.getByRole('textbox');
+    await user.click(search);
+    await user.tab();
+    expect(document.activeElement).toBe(
+      screen.getByRole('radio', { name: 'Router' }),
+    );
+    await user.keyboard('[Space]');
+    expect(screen.getByRole('button', { name: 'Select' })).toHaveProperty(
+      'disabled',
+      false,
+    );
+  });
+
   it('keeps the texts of the selection dialog readable', () => {
     show(
       <DynamicModal<string>
@@ -383,6 +472,7 @@ describe.each(themes)('the shared controls in the %s theme', (_name, theme) => {
         renderItem={(item) => <span>{item}</span>}
       />,
     );
+    expect(screen.getByRole('dialog', { name: 'Select Item' })).toBeTruthy();
     ['Select Item', 'Router', '1 / 3', 'Cancel', 'Add 0 items'].forEach(
       (text) =>
         expect(

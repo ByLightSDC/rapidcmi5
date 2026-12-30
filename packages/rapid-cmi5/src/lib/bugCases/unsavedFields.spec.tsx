@@ -418,6 +418,15 @@ describe.each([
     isInField();
   }, 30_000);
 
+  it('keeps the field when Escape dismisses the question', async () => {
+    await chooseOtherCourse();
+    const dialog = screen.getByRole('dialog');
+    await run(() => fireEvent.keyDown(dialog, { key: 'Escape' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(openCourse()).toBe('alpha');
+    isInField();
+  }, 30_000);
+
   it('goes when the author leaves for another course without it', async () => {
     await chooseOtherCourse();
     await clickButton('Leave without saving');

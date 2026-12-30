@@ -4,22 +4,12 @@ import {
   MermaidDiagram,
   MermaidEditDialogProps,
   parseMermaid,
-  useOpenDialog,
+  ModalDialog,
+  FieldLabel,
 } from '@rapid-cmi5/ui';
 import { TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import {
-  Alert,
-  Box,
-  Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  Stack,
-  Typography,
-  useTheme,
-} from '@mui/material';
+import { Alert, Box, Stack, Typography, useTheme } from '@mui/material';
 import { Compartment, EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { basicSetup } from 'codemirror';
@@ -48,7 +38,6 @@ export function MermaidEditDialog({
   onSave,
   onClose,
 }: MermaidEditDialogProps) {
-  useOpenDialog(true);
   const [draft, setDraft] = useState(code);
   const [lastValid, setLastValid] = useState<string | null>(null);
   const [check, setCheck] = useState<CheckState>({ status: 'checking' });
@@ -86,111 +75,27 @@ export function MermaidEditDialog({
   const showPrevious = isInvalid || check.status === 'unavailable';
 
   return (
-    <Dialog
-      open
-      fullWidth
+    <ModalDialog
+      inset
+      title="Edit diagram"
       maxWidth="lg"
-      aria-labelledby="mermaid-edit-dialog-title"
-      onClose={(_event, reason) => {
-        // a stray click outside shouldn't throw away edits
-        if (reason === 'backdropClick' && isDirty) return;
-        onClose();
+      buttons={['Cancel', isInvalid ? 'Save anyway' : 'Save']}
+      disableSubmit={!isDirty}
+      handleAction={(index) => {
+        if (index === 0) onClose();
+        else onSave(draft);
       }}
-      // The dialog is portaled, but React events still bubble through the
-      // component tree into the Lexical decorator that rendered it.
-      onClick={(e) => e.stopPropagation()}
-      onMouseDown={(e) => e.stopPropagation()}
-      onKeyDown={(e) => e.stopPropagation()}
-    >
-      <DialogTitle id="mermaid-edit-dialog-title">Edit diagram</DialogTitle>
-      <DialogContent>
-        <Stack direction={{ xs: 'column', md: 'row' }} spacing={3}>
-          <Stack spacing={1} sx={{ flex: 1, minWidth: 0 }}>
-            <Typography variant="subtitle2" color="text.secondary">
-              Mermaid source
-            </Typography>
-            <MermaidSourceEditor initialCode={code} onChange={setDraft} />
-            {check.status === 'unavailable' ? (
-              <Alert severity="warning">
-                Could not load Mermaid to validate or preview this diagram.
-              </Alert>
-            ) : isInvalid ? (
-              <Alert severity="error" role="alert">
-                <Typography
-                  component="pre"
-                  variant="body2"
-                  sx={{
-                    m: 0,
-                    whiteSpace: 'pre-wrap',
-                    fontFamily: 'monospace',
-                  }}
-                >
-                  {check.message}
-                </Typography>
-              </Alert>
-            ) : (
-              <Typography
-                variant="body2"
-                color={
-                  check.status === 'valid' ? 'success.main' : 'text.secondary'
-                }
-              >
-                {check.status === 'valid' ? 'Valid diagram' : 'Checking…'}
-              </Typography>
-            )}
-          </Stack>
-
-          <Stack spacing={1} sx={{ flex: 1, minWidth: 0 }}>
-            <Typography variant="subtitle2" color="text.secondary">
-              Preview
-            </Typography>
-            <Box
-              sx={{
-                border: 1,
-                borderColor: 'divider',
-                borderRadius: 1,
-                minHeight: 300,
-                display: 'flex',
-                flexDirection: 'column',
-                overflow: 'hidden',
-              }}
-            >
-              {showPrevious && lastValid !== null && (
-                <Alert severity="warning" sx={{ borderRadius: 0 }}>
-                  Showing the last version that worked
-                </Alert>
-              )}
-              <Box
-                sx={{
-                  flexGrow: 1,
-                  p: 2,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  opacity: showPrevious ? 0.45 : 1,
-                }}
-              >
-                {lastValid !== null ? (
-                  <Box sx={{ width: '100%' }}>
-                    <MermaidDiagram code={lastValid} />
-                  </Box>
-                ) : (
-                  isInvalid && (
-                    <Typography variant="body2" color="text.secondary">
-                      Fix the error to see a preview
-                    </Typography>
-                  )
-                )}
-              </Box>
-            </Box>
-            <Typography variant="caption" color="text.secondary">
-              The preview updates when you stop typing.
-            </Typography>
-          </Stack>
-        </Stack>
-      </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2, flexWrap: 'wrap', gap: 1 }}>
-        {isInvalid && (
+      dialogProps={{
+        open: true,
+        fullWidth: true,
+        onClose: (_event, reason) => {
+          if (reason === 'backdropClick' && isDirty) return;
+          onClose();
+        },
+        onKeyDown: (event) => event.stopPropagation(),
+      }}
+      actionStart={
+        isInvalid && (
           <Stack
             direction="row"
             spacing={1}
@@ -206,17 +111,90 @@ export function MermaidEditDialog({
               will see an error instead of the diagram until it's fixed.
             </Typography>
           </Stack>
-        )}
-        <Button onClick={onClose}>Cancel</Button>
-        <Button
-          variant="contained"
-          disabled={!isDirty}
-          onClick={() => onSave(draft)}
-        >
-          {isInvalid ? 'Save anyway' : 'Save'}
-        </Button>
-      </DialogActions>
-    </Dialog>
+        )
+      }
+    >
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={3}>
+        <Stack spacing={1} sx={{ flex: 1, minWidth: 0 }}>
+          <FieldLabel>Mermaid source</FieldLabel>
+          <MermaidSourceEditor initialCode={code} onChange={setDraft} />
+          {check.status === 'unavailable' ? (
+            <Alert severity="warning">
+              Could not load Mermaid to validate or preview this diagram.
+            </Alert>
+          ) : isInvalid ? (
+            <Alert severity="error" role="alert">
+              <Typography
+                component="pre"
+                variant="body2"
+                sx={{
+                  m: 0,
+                  whiteSpace: 'pre-wrap',
+                  fontFamily: 'monospace',
+                }}
+              >
+                {check.message}
+              </Typography>
+            </Alert>
+          ) : (
+            <Typography
+              variant="body2"
+              color={
+                check.status === 'valid' ? 'success.main' : 'text.secondary'
+              }
+            >
+              {check.status === 'valid' ? 'Valid diagram' : 'Checking…'}
+            </Typography>
+          )}
+        </Stack>
+
+        <Stack spacing={1} sx={{ flex: 1, minWidth: 0 }}>
+          <FieldLabel>Preview</FieldLabel>
+          <Box
+            sx={{
+              border: 1,
+              borderColor: 'divider',
+              borderRadius: 1,
+              minHeight: 300,
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+            }}
+          >
+            {showPrevious && lastValid !== null && (
+              <Alert severity="warning" sx={{ borderRadius: 0 }}>
+                Showing the last version that worked
+              </Alert>
+            )}
+            <Box
+              sx={{
+                flexGrow: 1,
+                p: 2,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                opacity: showPrevious ? 0.45 : 1,
+              }}
+            >
+              {lastValid !== null ? (
+                <Box sx={{ width: '100%' }}>
+                  <MermaidDiagram code={lastValid} />
+                </Box>
+              ) : (
+                isInvalid && (
+                  <Typography variant="body2" color="text.secondary">
+                    Fix the error to see a preview
+                  </Typography>
+                )
+              )}
+            </Box>
+          </Box>
+          <Typography variant="caption" color="text.secondary">
+            The preview updates when you stop typing.
+          </Typography>
+        </Stack>
+      </Stack>
+    </ModalDialog>
   );
 }
 

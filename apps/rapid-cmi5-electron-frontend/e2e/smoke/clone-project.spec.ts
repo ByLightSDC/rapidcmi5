@@ -8,6 +8,7 @@ import {
   pressClone,
   recentProject,
   showTool,
+  startClone,
   toRecentProjects,
 } from '../screens';
 
@@ -132,4 +133,16 @@ test('a clone named with a space and a capital gets a name that a folder can hav
   } finally {
     remote.remove();
   }
+});
+
+test('Clone keeps its introductory message at the field text size', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await startClone(page);
+  const size = (element: Element) => getComputedStyle(element).fontSize;
+  const message = cloneDialog(page).getByText(/^Copies a Git repository/);
+  expect(await message.evaluate(size)).toBe(
+    await cloneField(page, 'url').evaluate(size),
+  );
 });

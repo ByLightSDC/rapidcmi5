@@ -51,6 +51,7 @@ export function ButtonInfoField({
   buttonSxProps = {},
   infoIcon = <CircleQuestionMark aria-hidden size={controlSizes.icon} />,
   name = '',
+  fieldLabel,
   props = {},
   message = 'More Information',
   popperPlacement = 'top', //'left-end',
@@ -62,6 +63,7 @@ export function ButtonInfoField({
   buttonSxProps?: any;
   infoIcon?: JSX.Element;
   name?: string;
+  fieldLabel?: React.ReactNode;
   props?: IconButtonProps;
   message?: string | JSX.Element;
   popperPlacement?:
@@ -128,6 +130,7 @@ export function ButtonInfoField({
 
   return (
     <Box
+      data-field-help
       sx={{
         margin: 0.25,
         padding: 0,
@@ -150,8 +153,14 @@ export function ButtonInfoField({
         onClick={handleClick}
       >
         <ButtonIcon
-          id={name || 'button-info'}
-          name={name || 'button-info'}
+          name={
+            name ||
+            (typeof fieldLabel === 'string' && fieldLabel
+              ? `About ${fieldLabel}`
+              : typeof message === 'string'
+                ? message
+                : 'More information')
+          }
           props={{ ...props }}
           sxProps={{ backgroundColor: bgColor, ...buttonSxProps }}
         >

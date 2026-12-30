@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import {
   act,
@@ -499,4 +500,42 @@ describe('Lists when the sign-in changes', () => {
     expect(await screen.findByText('Kept entry')).toBeInTheDocument();
     expect(screen.queryByText('Entry to delete')).toBeNull();
   });
+});
+
+test('Add includes each selected question once in selection order across pages', async () => {
+  const choices: string[][] = [];
+  render(
+    <DynamicModal
+      open
+      multiSelect
+      itemLabel="question"
+      onClose={() => undefined}
+      onSelect={(values) => choices.push(values)}
+      fetchItems={(_query, _limit, offset) => ({
+        body: {
+          data: offset ? ['Third'] : ['First', 'Second'],
+          totalCount: 3,
+          totalPages: 2,
+        },
+        isPending: false,
+        error: null,
+      })}
+      getItemId={(item: string) => item}
+      renderItem={(item) => <span>{item}</span>}
+    />,
+  );
+
+  await userEvent.click(screen.getByText('Second'));
+  await userEvent.click(screen.getByRole('button', { name: 'Show Next Page' }));
+  await userEvent.click(screen.getByText('Third'));
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Show First Page' }),
+  );
+  await userEvent.click(screen.getByText('First'));
+  await userEvent.click(screen.getByText('Second'));
+  await userEvent.click(screen.getByText('Second'));
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Add 3 questions' }),
+  );
+  expect(choices).toEqual([['Third', 'First', 'Second']]);
 });

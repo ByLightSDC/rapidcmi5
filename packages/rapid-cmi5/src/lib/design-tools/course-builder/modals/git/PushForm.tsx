@@ -148,6 +148,8 @@ export function PushForm({
 
   return (
     <ModalDialog
+      inset
+      title="Push to remote"
       testId={gitPushModalId}
       buttons={[]}
       dialogProps={{
@@ -158,7 +160,6 @@ export function PushForm({
       <FormControlUIProvider>
         <MiniForm
           formWidth="100%"
-          formSxProps={{ margin: 0 }}
           showPaper={false}
           dataCache={defaultData}
           doAction={(req: PushType) =>
@@ -166,7 +167,6 @@ export function PushForm({
               handlePushRepo({ ...req, destination }),
             )
           }
-          formTitle="Push to remote"
           getFormFields={pushFormFields}
           instructions={destinationNotice}
           submitButtonText="Push"

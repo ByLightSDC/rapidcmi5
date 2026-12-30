@@ -27,6 +27,8 @@ import { cmi5Instance } from '../../session/cmi5';
 import { useSlideFocus } from '../frame/useSlideFocus';
 import { LabDockContext } from '../scenario/lab/LabDock';
 import MenuLayout from './MenuLayout';
+import UnitResultDialog from '../UnitResultDialog';
+import { setUnitResult } from '../../redux/progressNotificationReducer';
 
 // The package entry loads every editor plugin, which Jest cannot parse. The theme,
 // the store and the button behind it are the real ones.
@@ -243,6 +245,32 @@ describe('the player in its frame', () => {
     expect(button('Slide 3').getAttribute('aria-current')).toBe('page');
     await visit.wait(focusDelayMs);
     expect(document.activeElement).toBe(main());
+  });
+
+  it('keeps the learner on the slide when Escape closes the result', async () => {
+    const slide = activeTabSel(store.getState());
+    await visit.step(() =>
+      store.dispatch(
+        setUnitResult({
+          outcome: 'passed',
+          auTitle: 'Lakes',
+          scoredActivityCount: 1,
+          gradePercent: 90,
+          activities: [],
+        }),
+      ),
+    );
+    render(
+      <Provider store={store}>
+        <ThemeProvider theme={courseLightTheme}>
+          <UnitResultDialog />
+        </ThemeProvider>
+      </Provider>,
+    );
+    const result = screen.getByRole('dialog');
+    await visit.step(() => fireEvent.keyDown(result, { key: 'Escape' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(activeTabSel(store.getState())).toBe(slide);
   });
 
   it('shows the result and the progress of a finished slide', async () => {

@@ -162,8 +162,7 @@ export default function RC5Modals() {
         )}
         <div>
           {confirmNameOnDelete
-            ? `
-    Confirm ${confirmItemLabel} below...`
+            ? `Confirm ${confirmItemLabel} below...`
             : `${permanentWarning}`}
         </div>
       </>
@@ -392,6 +391,7 @@ export default function RC5Modals() {
           <ModalDialog
             testId={leaveFieldModalId}
             buttons={['Leave without saving', 'Stay']}
+            onEscape={handleCloseModal}
             dialogProps={{ open: modalObj.type === leaveFieldModalId }}
             message={modalObj.meta?.message || ''}
             title={modalObj.meta?.title || 'Warning'}
@@ -468,7 +468,8 @@ export default function RC5Modals() {
                 }}
                 data-testid={'name-confirmation'}
                 id={'name-confirmation'}
-                aria-label={'Name Confirmation'}
+                label="Project name"
+                data-dialog-focus
                 name={'name-confirmation'}
                 value={confirmationName}
                 required
@@ -512,9 +513,8 @@ export default function RC5Modals() {
                   : ['Ok']
             }
             disableButtons={isDiscarding}
-            dialogProps={{
-              open: modalObj.type === warningModalId,
-            }}
+            onEscape={handleCloseModal}
+            dialogProps={{ open: modalObj.type === warningModalId }}
             message={modalObj.meta?.message || ''}
             title={modalObj.meta?.title || 'Warning'}
             handleAction={handleWarningAction}

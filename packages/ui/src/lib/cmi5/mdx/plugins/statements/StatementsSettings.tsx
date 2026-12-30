@@ -40,6 +40,7 @@ export const StatementsSettings = ({
       compact
       onDismiss={handleCancel}
       title="Statement layout"
+      inset
       buttons={['Cancel', 'Apply']}
       dialogProps={{
         open: true,

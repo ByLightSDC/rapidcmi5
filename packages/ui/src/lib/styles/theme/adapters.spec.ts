@@ -180,6 +180,9 @@ describe.each(modes)('product roles in %s mode', (mode) => {
     expect(contained.backgroundColor).toBe('#4534A1');
     expect(cssVariables(tokens, mode)['--rc-action']).toBe('#4534A1');
     expect(next.shape.borderRadius).toBe(15);
+    expect(
+      next.components.MuiCardActionArea.styleOverrides.root,
+    ).toHaveProperty('borderRadius', next.shape.borderRadius);
     expect(cssVariables(tokens, mode)['--rc-control-radius']).toBe('15px');
     expect(cssVariables(tokens, mode)['--rc-panel']).toBe(
       variables['--rc-panel'],

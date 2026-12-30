@@ -151,8 +151,12 @@ async function commit(message?: string, whileOpen?: () => unknown, clicks = 1) {
   }
   return dialog;
 }
-const cancel = async (dialog: HTMLElement) => {
+const cancel = async (dialog: HTMLElement, discardMessage = false) => {
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  if (discardMessage)
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Drop changes' }),
+    );
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 };
 
@@ -895,6 +899,29 @@ describe('committing from the screen', () => {
     expect([await head(), index()]).toEqual(before);
   });
 
+  it('keeps a commit message until the author agrees to drop it', async () => {
+    await openProject(changed);
+    await status('2 changes');
+    const before = await head();
+    const dialog = await commit();
+    const field = within(dialog).getByRole('textbox', {
+      name: /^Commit Message/,
+    });
+    fireEvent.change(field, { target: { value: 'Keep this draft' } });
+    fireEvent.keyDown(field, { key: 'Escape' });
+    const question = () =>
+      screen.findByRole('dialog', { name: 'Drop your changes?' });
+    fireEvent.keyDown(await question(), { key: 'Escape' });
+    await waitFor(() => expect(field).toBeVisible());
+    expect(field).toHaveValue('Keep this draft');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(
+      within(await question()).getByRole('button', { name: 'Drop changes' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await head()).toBe(before);
+  });
+
   it('makes one commit of a double click, with staged and unstaged files', async () => {
     await openProject(changed);
     await status('2 changes');
@@ -977,7 +1004,7 @@ describe('committing from the screen', () => {
       });
       await waitFor(() => expect(dialog).toHaveTextContent(reason));
       expect([await head(), index()]).toEqual(before);
-      await cancel(dialog);
+      await cancel(dialog, true);
       // The file that came late was not in the way, and is listed now.
       await status('3 changes');
       expect(screen.getByText('late.txt')).toBeInTheDocument();
@@ -996,7 +1023,7 @@ describe('committing from the screen', () => {
     await waitFor(() => expect(dialog).toHaveTextContent('Disk full'));
     expect([await head(), index()]).toEqual(before);
     jest.mocked(fs.fs.promises.writeFile).mockRestore();
-    await cancel(dialog);
+    await cancel(dialog, true);
     await status('2 changes');
   });
 
@@ -1057,7 +1084,10 @@ describe('committing from the screen', () => {
     isBroken = false;
     // The commit is there, so the same dialog must not try it once more.
     expect(within(dialog).queryByRole('button', { name: 'Commit' })).toBeNull();
-    fireEvent.click(within(dialog).getByTestId('close-button'));
+    expect(within(dialog).getByTestId('close-button')).toBeEnabled();
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Close dialog' }),
+    );
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await status('No new course changes');
     expect(await messages()).toEqual(['Both files', 'First']);

@@ -447,6 +447,28 @@ afterEach(() => {
 describe('without a remote', () => {
   beforeEach(() => createProject(false));
 
+  it('asks before losing an edited commit message when cancelling Save', async () => {
+    const dialog = await openSaveDialog();
+    const field = within(dialog).getByRole('textbox', {
+      name: 'Commit Message',
+    });
+    const value = 'Save for review';
+    await userEvent(() => fireEvent.change(field, { target: { value } }));
+    await userEvent(() => fireEvent.keyDown(field, { key: 'Escape' }));
+    const question = await screen.findByRole('dialog', {
+      name: 'Drop your changes?',
+    });
+    await click(within(question).getByRole('button', { name: 'Keep editing' }));
+    expect(field).toHaveProperty('value', value);
+    await click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await click(
+      within(
+        await screen.findByRole('dialog', { name: 'Drop your changes?' }),
+      ).getByRole('button', { name: 'Drop changes' }),
+    );
+    await until(() => openDialogs() === 0);
+  });
+
   it('uses the slide list when the edit arrives after the dialog opens', async () => {
     const dialog = await openSaveDialog(original);
     const field = within(dialog).getByRole('textbox', {
@@ -507,7 +529,11 @@ describe('without a remote', () => {
     within(dialog).getByText(missing);
     expect(await head()).toBe(before);
 
-    await click(within(dialog).getByRole('button', { name: 'Close' }));
+    await click(
+      within(within(dialog).getByRole('alert')).getByRole('button', {
+        name: 'Close',
+      }),
+    );
     expect(within(dialog).queryByText(missing)).toBeNull();
     await click(within(dialog).getByRole('button', { name: 'Save' }));
     await saveEnded();

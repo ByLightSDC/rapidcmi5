@@ -585,6 +585,7 @@ function OpenCloneDialog({
     return (
       <Box key={field === 'url' ? urlCount : field} data-focus={field}>
         <TextFieldMainUi
+          stacked
           disabled={locked}
           {...fieldProps}
           id={`${idPrefix}${field}`}
@@ -680,9 +681,11 @@ function OpenCloneDialog({
   return (
     <>
       <ModalDialog
+        inset
         testId="clone-dialog"
         title="Clone a project"
         buttons={[]}
+        hideCloseButton={!!work}
         maxWidth="sm"
         // The shared dialog hides what does not fit, so the form scrolls.
         sxProps={{ overflowY: 'auto' }}
@@ -704,7 +707,7 @@ function OpenCloneDialog({
           noValidate
           onSubmit={submit}
           aria-busy={Boolean(work)}
-          sx={{ px: { xs: 1, sm: 3 }, pb: 3, overflowWrap: 'anywhere' }}
+          sx={{ pb: 3, overflowWrap: 'anywhere' }}
         >
           <Stack spacing={2}>
             <Typography>

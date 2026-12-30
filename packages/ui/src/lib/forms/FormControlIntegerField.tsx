@@ -177,7 +177,9 @@ export function FormControlIntegerField(props: tFieldProps) {
                       sxProps={sxProps}
                     />
                   )}
-                  {infoText && <ButtonInfoField message={infoText} />}
+                  {infoText && (
+                    <ButtonInfoField fieldLabel={label} message={infoText} />
+                  )}
                 </div>
               )}
             </>

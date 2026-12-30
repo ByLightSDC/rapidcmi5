@@ -136,6 +136,8 @@ export function CommitForm({
 
   return (
     <ModalDialog
+      inset
+      title={reviewed ? 'Commit All Changes' : 'Commit Staged Changes'}
       testId={commitChangesModalId}
       buttons={[]}
       dialogProps={{
@@ -148,11 +150,14 @@ export function CommitForm({
           // The commit can be there, so this dialog can then only be closed.
           crudType={isUnconfirmed ? FormCrudType.view : FormCrudType.edit}
           formWidth="100%"
-          formSxProps={{ margin: 0 }}
           showPaper={false}
           dataCache={defaultData}
+          discardMessage={({ commitMessage }) =>
+            commitMessage === defaultData.commitMessage
+              ? undefined
+              : 'Your commit message will be lost.'
+          }
           doAction={commit}
-          formTitle={reviewed ? 'Commit All Changes' : 'Commit Staged Changes'}
           getFormFields={getFormFields}
           instructions={
             reviewed

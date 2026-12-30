@@ -3,6 +3,7 @@ import { alpha } from '@mui/material/styles';
 export const activity = {
   badgeRadius: '6px',
   optionRadius: 1,
+  optionHeight: 48,
   cardRadius: '10px',
   labelRadius: '5px',
   ruleWidth: '1px',

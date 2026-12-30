@@ -42,6 +42,7 @@ import type {
 } from '@rapid-cmi5/react-editor';
 import {
   ModalDialog,
+  DropQuestion,
   SelectorMainUi,
   ToolButton,
   settingsLayout as layout,
@@ -261,6 +262,8 @@ function SettingsWindow({
 
   return (
     <ModalDialog
+      hideCloseButton
+      inset={false}
       testId="settings-dialog"
       title={narrow ? 'Settings' : undefined}
       maxWidth="md"
@@ -505,6 +508,7 @@ function SettingsWindow({
         )}
         {pendingEdit && (
           <DropQuestion
+            testId="settings-drop-question"
             message="Opening the editor closes Export. Your new file name will be lost."
             onCancel={() => {
               setPendingEdit(undefined);
@@ -518,6 +522,8 @@ function SettingsWindow({
         )}
         {waiting && (
           <DropQuestion
+            testId="settings-drop-question"
+            message="Settings closes to open this. What you changed in Integrations is not saved yet."
             onCancel={() => setWaiting(undefined)}
             onConfirm={() => {
               setWaiting(undefined);
@@ -527,36 +533,6 @@ function SettingsWindow({
         )}
       </>
     </ModalDialog>
-  );
-}
-
-/** Asks before Settings closes for another dialog and drops what was entered. */
-function DropQuestion({
-  message = 'Settings closes to open this. What you changed in Integrations is not saved yet.',
-  onCancel,
-  onConfirm,
-}: {
-  message?: string;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  const titleId = useId();
-  return (
-    <ModalDialog
-      testId="settings-drop-question"
-      title={<span id={titleId}>Drop your changes?</span>}
-      message={message}
-      buttons={['Keep editing', 'Drop changes']}
-      handleAction={(index) => (index === 1 ? onConfirm() : onCancel())}
-      dialogProps={{
-        open: true,
-        'aria-labelledby': titleId,
-        sx: { zIndex: 'tooltip' },
-        onClose: (_event, reason) => {
-          if (reason === 'escapeKeyDown') onCancel();
-        },
-      }}
-    />
   );
 }
 
@@ -663,7 +639,6 @@ function SectionList({
             <Button
               key={id}
               fullWidth
-              disableRipple
               aria-current={id === current ? 'page' : undefined}
               onClick={() => onSelect(id)}
               sx={{

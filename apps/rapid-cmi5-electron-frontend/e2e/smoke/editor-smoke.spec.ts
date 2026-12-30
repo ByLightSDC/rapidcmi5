@@ -455,3 +455,19 @@ test('deleting the open slide keeps Undo and the view as they were', async ({
     await expect(preview).toBeDisabled();
   });
 });
+
+test('Escape cancels the named course form without creating a course', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await openTutorial(page);
+  const original = await courseDirectory(page).inputValue();
+  await startNewCourse(page);
+  const dialog = page.getByRole('dialog', { name: 'Create Course' });
+  const name = dialog.getByRole('textbox', { name: 'Course Name' });
+  await expect(name).toBeFocused();
+  await name.fill('An unfinished course');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(courseDirectory(page)).toHaveValue(original);
+});

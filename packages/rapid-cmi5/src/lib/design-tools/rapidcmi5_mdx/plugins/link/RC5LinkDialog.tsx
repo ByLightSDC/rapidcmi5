@@ -284,7 +284,7 @@ function LinkForm({
       <Stack
         component="form"
         onSubmit={handleSubmit(onSave)}
-        sx={{ px: 'var(--rc-page-pad)', pb: 'var(--rc-page-pad)' }}
+        sx={{ pb: 'var(--rc-page-pad)' }}
         spacing={2}
       >
         {linkFields.map(({ name, label, placeholder }) => (

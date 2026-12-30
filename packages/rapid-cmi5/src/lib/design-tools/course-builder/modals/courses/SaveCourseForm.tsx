@@ -1,5 +1,6 @@
 import {
   ModalDialog,
+  DropQuestion,
   FormControlTextField,
   FormControlUIProvider,
   FormStateType,
@@ -144,6 +145,8 @@ export function SaveCourseForm({
   const canCloseCourse = useRef(false);
   // Saving clears the operations before a retry, even if the author cleared the message.
   const hadChangeList = useRef(false);
+  const [asking, setAsking] = useState(false);
+  const startingMessage = useRef(defaultData.commit.commitMessage);
   const readForm = useRef<() => Partial<SuperSaveFormType>>();
   const isOpen = modalObj.type === modalId;
   useEffect(() => {
@@ -195,7 +198,10 @@ export function SaveCourseForm({
         'File: ' + filepath + ', Operation: ' + operation,
     );
     const defaultCommit = courseOperationsList.join('\n');
-    if (defaultCommit) hadChangeList.current = true;
+    if (defaultCommit) {
+      hadChangeList.current = true;
+      startingMessage.current ||= defaultCommit;
+    }
 
     setSuperData((prev) => {
       if (prev.commit.commitMessage || !defaultCommit) return prev;
@@ -239,6 +245,10 @@ export function SaveCourseForm({
       }
       dispatch(updateDirtyDisplay({ counter: 0 }));
     } else if (whichButton === 1) {
+      if (choices.commit.commitMessage !== startingMessage.current) {
+        setAsking(true);
+        return;
+      }
       handleCloseModal();
       return;
     } else if (whichButton === 2) {
@@ -447,7 +457,7 @@ export function SaveCourseForm({
       <>
         <>
           {shouldCommit && (
-            <Grid size={11.5}>
+            <Grid size={12}>
               <FormControlTextField
                 control={control}
                 error={Boolean(errors?.commit?.commitMessage)}
@@ -580,6 +590,8 @@ export function SaveCourseForm({
 
   return (
     <ModalDialog
+      inset
+      title={modalObj?.meta?.title || 'Save Changes?'}
       testId={modalId}
       buttons={['Discard', 'Cancel', 'Save']}
       dialogProps={{
@@ -597,7 +609,6 @@ export function SaveCourseForm({
           autoSaveDebounceTime={100}
           dataCache={superSaveData}
           doAction={handleFormChanges}
-          formTitle={modalObj?.meta?.title || 'Save Changes?'}
           formWidth="100%"
           getFormFields={getFormFields}
           instructions={destinationNotice}
@@ -612,6 +623,13 @@ export function SaveCourseForm({
           successToasterMessage="Saved Successfully"
           validationSchema={validationSchema}
         />
+        {asking && (
+          <DropQuestion
+            message="Your commit message will be lost."
+            onCancel={() => setAsking(false)}
+            onConfirm={handleCloseModal}
+          />
+        )}
       </FormControlUIProvider>
     </ModalDialog>
   );
