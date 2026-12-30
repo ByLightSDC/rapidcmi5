@@ -1,6 +1,7 @@
 import type { FileSystem } from '@zenfs/core';
 import { normalize } from 'path-browserify';
 import type { BrowserStore } from './browserStore';
+import { fileSystemView } from './fileSystemView';
 import type { FileSystemObject } from './fileSystem';
 import {
   StorageNotOwnedError,
@@ -84,39 +85,32 @@ export function fenceWrites(
   fs: FileSystemObject,
   projects: () => BrowserStore | undefined = () => undefined,
 ): FileSystemObject {
-  const promises = new Proxy(fs.promises, {
-    get(target, method) {
-      const original = Reflect.get(target, method);
-      const written = writtenPaths.get(method);
-      const isRead = readingCalls.has(method);
-      if (!(written || isRead) || typeof original !== 'function') {
-        return original;
+  return fileSystemView(fs, (target, method) => {
+    const original = Reflect.get(target, method);
+    const written = writtenPaths.get(method);
+    const isRead = readingCalls.has(method);
+    if (!(written || isRead) || typeof original !== 'function') {
+      return original;
+    }
+    return async (...args: unknown[]) => {
+      const paths = (written ?? []).map((position) => args[position]);
+      const leases = leasesFor(paths);
+      const store = projects();
+      const run = async () => Reflect.apply(original, target, args);
+      if (store && paths.some((path) => storeOf(path) === 'browser-store')) {
+        const save = store.save(async ({ promises: draft }) =>
+          Reflect.apply(Reflect.get(draft, method), draft, args),
+        );
+        leases.forEach((lease) => lease.track(save));
+        return save;
       }
-      return async (...args: unknown[]) => {
-        const paths = (written ?? []).map((position) => args[position]);
-        const leases = leasesFor(paths);
-        const store = projects();
-        const run = async () => Reflect.apply(original, target, args);
-        if (store && paths.some((path) => storeOf(path) === 'browser-store')) {
-          const save = store.save(async ({ promises: draft }) =>
-            Reflect.apply(Reflect.get(draft, method), draft, args),
-          );
-          leases.forEach((lease) => lease.track(save));
-          return save;
-        }
-        const call =
-          store && isRead && storeOf(args[0]) === 'browser-store'
-            ? store.read(run)
-            : run();
-        leases.forEach((lease) => lease.track(call));
-        return call;
-      };
-    },
-  });
-  return new Proxy(fs, {
-    get(target, property) {
-      return property === 'promises' ? promises : Reflect.get(target, property);
-    },
+      const call =
+        store && isRead && storeOf(args[0]) === 'browser-store'
+          ? store.read(run)
+          : run();
+      leases.forEach((lease) => lease.track(call));
+      return call;
+    };
   });
 }
 

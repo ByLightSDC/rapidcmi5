@@ -1,5 +1,6 @@
 import { normalize } from 'path-browserify';
 import { randomUuid } from '../../shared/randomUuid';
+import { fileSystemView } from './fileSystemView';
 import type { FileSystemObject } from './fileSystem';
 import {
   FolderFileError,
@@ -279,20 +280,14 @@ export class PickedFolders {
       isWithin(normalize(path), PICKED_FOLDERS_ROOT);
     // The calls are looked up when they are used, because the library can
     // replace them until then.
-    const promises = new Proxy(fs.promises, {
-      get: (_, method) => {
-        const original = Reflect.get(fs.promises, method);
-        if (typeof original !== 'function') return original;
-        return (...args: unknown[]) =>
-          // Only paths decide this, because the text of a file can look like one.
-          (pathPositions.get(method) ?? [0]).some((at) => isPicked(args[at]))
-            ? this.call(method, args)
-            : Reflect.apply(original, fs.promises, args);
-      },
-    });
-    return new Proxy(fs, {
-      get: (target, property) =>
-        property === 'promises' ? promises : Reflect.get(target, property),
+    return fileSystemView(fs, (_, method) => {
+      const original = Reflect.get(fs.promises, method);
+      if (typeof original !== 'function') return original;
+      return (...args: unknown[]) =>
+        // Only paths decide this, because the text of a file can look like one.
+        (pathPositions.get(method) ?? [0]).some((at) => isPicked(args[at]))
+          ? this.call(method, args)
+          : Reflect.apply(original, fs.promises, args);
     });
   }
 }
