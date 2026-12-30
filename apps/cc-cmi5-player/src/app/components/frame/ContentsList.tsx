@@ -124,6 +124,7 @@ export default function ContentsList({
     overflowWrap: 'anywhere',
     color: isCurrent ? nav.selectedTabText : nav.deselectedTabText,
     backgroundColor: isCurrent ? nav.selectedTab : 'transparent',
+    boxShadow: isCurrent ? learnerLayout.currentShadow : 'none',
     '&:hover': { backgroundColor: isCurrent ? nav.selectedTab : nav.tabHover },
     // The focus ring of a row lies over the rows beside it.
     '&:focus-visible': { zIndex: 1 },
@@ -155,7 +156,7 @@ export default function ContentsList({
       height: markSize,
       borderRadius: '50%',
       fontSize: readingLayout.caption,
-      fontWeight: 600,
+      fontWeight: 500,
       fontVariantNumeric: 'tabular-nums',
       ...(isCurrent
         ? { color: nav.selectedTab, backgroundColor: nav.selectedTabText }

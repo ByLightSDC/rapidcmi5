@@ -2,13 +2,14 @@ import { useCallback, useState } from 'react';
 
 import { Palette } from 'lucide-react';
 import { controlSizes } from '../../../../styles/theme/controls';
+import { colourExtremes } from '../../../../styles/theme/namedColours';
 import { HIGHLIGHT_PRESET_COLORS } from '../../constants/colors';
 import { ColorSelectionPopover } from '../../../../colors/ColorSelectionPopover';
 import { IconButton, Tooltip } from '@mui/material';
 
 export default function ColorPickerButton({
   onColorPicked,
-  defaultColor = '#FFFFFF',
+  defaultColor = colourExtremes[1],
   disabled,
   openCallback,
 }: {

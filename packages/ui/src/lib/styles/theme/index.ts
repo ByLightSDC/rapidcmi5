@@ -19,6 +19,7 @@ export * from './editorActivities';
 export * from './projectForms';
 export * from './tools';
 export {
+  menuLayout,
   aiPanelLayout,
   dialogLayout,
   propertiesLayout,

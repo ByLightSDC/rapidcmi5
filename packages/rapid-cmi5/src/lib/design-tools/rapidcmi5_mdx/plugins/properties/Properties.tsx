@@ -459,6 +459,9 @@ function PropertiesLayout({ children }: { children: ReactNode }) {
             anchor="right"
             open
             onClose={close}
+            slotProps={{
+              backdrop: { sx: { backgroundColor: dialogLayout.backdrop } },
+            }}
             PaperProps={{
               role: 'dialog',
               'aria-label': 'Properties',

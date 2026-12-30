@@ -483,3 +483,17 @@ test('a short tab has a title line and one settings menu', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(settings).toBeFocused();
 });
+
+for (const label of ['Add tab', 'Remove tab']) {
+  test(`the tooltip closes when clicking ${label}`, async ({ page }) => {
+    await open(page, slide(block(visit, stay)));
+    const action = button(page, label);
+    await action.hover();
+    const hint = page.getByRole('tooltip', { name: label, exact: true });
+    await expect(hint).toBeVisible();
+    await action.click();
+    if (label === 'Remove tab') await expect(action).toBeHidden();
+    else await expect(nameField(page)).toBeVisible();
+    await expect(hint).toBeHidden();
+  });
+}

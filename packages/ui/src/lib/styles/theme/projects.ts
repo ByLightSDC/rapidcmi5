@@ -91,7 +91,12 @@ export const projectsLayout = {
     minHeight: 43,
     fontSize: searchLayout.text,
     paddingInline: 16,
-    '&.MuiButton-contained': { minWidth: 140 },
+    lineHeight: controlSizes.leading,
+    '&.Mui-focusVisible': { outlineWidth: controlSizes.focus },
+    '&.MuiButton-contained': {
+      minWidth: 140,
+      boxShadow: '0 1px 2px #12071514',
+    },
     letterSpacing: '-0.018em',
     '&.MuiButton-outlined': {
       borderColor: 'var(--rc-divider)',

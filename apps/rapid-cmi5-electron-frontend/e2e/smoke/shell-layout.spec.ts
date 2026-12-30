@@ -1,6 +1,7 @@
 import { expect, Locator, Page, test } from './support/test';
 import {
   chooseMoreTool,
+  newProjectButton,
   openProjectMenu,
   openTutorial,
   showTool,
@@ -232,6 +233,19 @@ for (const mode of ['light', 'dark'] as const) {
       );
     });
 
+    test('the block type menu uses the menu surface', async ({ page }) => {
+      await launchSandbox(page);
+      await page.getByRole('combobox', { name: 'Block type' }).click();
+      const menu = page.getByRole('listbox');
+      await expect
+        .soft(menu)
+        .toHaveCSS('background-color', await themeColour(page, '--rc-field'));
+      await expect.soft(menu).toHaveCSS('width', '264px');
+      await expect
+        .soft(menu.getByRole('option', { name: 'Quote', exact: true }))
+        .toHaveCSS('color', await themeColour(page, '--rc-text'));
+    });
+
     test('a menu and a dialog take the colours of the mode', async ({
       page,
     }) => {
@@ -254,3 +268,108 @@ for (const mode of ['light', 'dark'] as const) {
     });
   });
 }
+
+test('start actions keep their header icons and keyboard outline', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const create = newProjectButton(page);
+  await create.focus();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(create).toBeFocused();
+  await expect.soft(create).toHaveCSS('outline-width', '3px');
+  await expect.soft(create).toHaveCSS('line-height', '18.9px');
+  await expect
+    .soft(
+      page
+        .getByRole('button', { name: 'Settings', exact: true })
+        .locator('svg'),
+    )
+    .toHaveCSS('width', '18px');
+});
+
+test('the project and formatting menus use the same surface', async ({
+  page,
+}) => {
+  await launchSandbox(page);
+  await openProjectMenu(page);
+  const project = page.getByRole('menu').locator('..');
+  await expect.soft(project).toHaveCSS('width', '264px');
+  await expect.soft(project).toHaveCSS('border-radius', '12px');
+  await page.keyboard.press('Escape');
+  await page
+    .getByRole('button', { name: 'More formatting and Markdown' })
+    .click();
+  const more = page.getByRole('dialog', { name: 'More slide tools' });
+  // A fast click on Edit Markdown must land where the button first appeared.
+  const moving = await more.evaluate((menu) =>
+    menu
+      .getAnimations()
+      .some(
+        (animation) =>
+          animation instanceof CSSTransition &&
+          animation.transitionProperty === 'transform',
+      ),
+  );
+  expect(moving).toBe(false);
+  await expect.soft(more).toHaveCSS('width', '264px');
+  await expect.soft(more).toHaveCSS('border-radius', '12px');
+});
+
+test('Insert keeps the search field visible while the choices scroll', async ({
+  page,
+}) => {
+  await launchSandbox(page);
+  await page.getByRole('button', { name: 'Insert', exact: true }).click();
+  const popup = page.getByRole('dialog', { name: 'Search blocks' });
+  await expect.soft(popup).toHaveCSS('width', '342px');
+  await expect.soft(popup).toHaveCSS('height', '430px');
+  const field = popup.getByRole('combobox');
+  await field.press('ArrowUp');
+  await expect(field).toBeInViewport();
+  await expect(popup.getByRole('option').last()).toBeInViewport();
+});
+
+test('the writing shortcuts show individual keys in the dark dialog', async ({
+  page,
+}) => {
+  await launchSandbox(page);
+  const dark = page.getByRole('button', { name: 'Use dark theme' });
+  if (await dark.isVisible()) await dark.click();
+  await page
+    .getByRole('button', { name: 'Keyboard shortcuts', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Writing shortcuts' });
+  const keys = dialog.locator('kbd').first();
+  await expect
+    .soft(dialog)
+    .toHaveCSS('background-color', await themeColour(page, '--rc-field'));
+  await expect.soft(keys).toHaveCSS('font-size', '12px');
+  await expect
+    .soft(keys)
+    .toHaveCSS('background-color', await themeColour(page, '--rc-subtle'));
+});
+
+test('the narrow Properties drawer dims the slide like a dialog', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 940 });
+  await launchSandbox(page);
+  const properties = page.getByRole('button', {
+    name: 'Properties',
+    exact: true,
+  });
+  await expect.soft(properties).toHaveCSS('font-weight', '500');
+  await properties.hover();
+  await expect(properties).toHaveCSS(
+    'color',
+    await themeColour(page, '--rc-link'),
+  );
+  await properties.click();
+  const tray = page.getByRole('dialog', { name: 'Properties' });
+  await expect(tray.locator('..').locator('.MuiBackdrop-root')).toHaveCSS(
+    'background-color',
+    'rgba(11, 22, 44, 0.36)',
+  );
+});

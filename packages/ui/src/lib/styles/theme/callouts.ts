@@ -111,3 +111,13 @@ export function calloutTile(tone: {
     },
   };
 }
+
+/** Older lessons and the public alert helpers use these original colours. */
+export const legacyCallout = {
+  example: '#CBB8FE',
+  quote: '#808080BF',
+  info: { fill: '#03a9f41A', border: '#03a9f4' },
+  success: { fill: '#4caf501A', border: '#4caf50' },
+  warning: { fill: '#ff98001A', border: '#ff9800' },
+  error: { fill: '#EF53501A', border: '#EF5350' },
+};

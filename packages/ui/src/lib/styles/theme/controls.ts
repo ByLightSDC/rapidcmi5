@@ -42,7 +42,6 @@ export const editorBar = {
   blockWidth: 125,
   compactBlockWidth: 108,
   blockChevron: 14,
-  moreWidth: 320,
   showLabels: 1200,
   showLists: 950,
   showFormatting: 830,

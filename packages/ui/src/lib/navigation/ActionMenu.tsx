@@ -8,7 +8,6 @@ import {
   type ActionGroup,
   GroupLabel,
   MenuContent,
-  menuPaper,
   menuRow,
 } from './MenuContent';
 
@@ -24,8 +23,8 @@ export interface ActionMenuProps {
 }
 
 const MenuSurface = styled(Menu)({
-  '& .MuiMenu-paper': menuPaper,
-  '& .MuiMenu-list': { padding: menuLayout.inset },
+  '& .MuiMenu-paper': menuLayout.paper,
+  '& .MuiMenu-list': { padding: menuLayout.padding },
   '& .MuiListSubheader-root': {
     lineHeight: 'inherit',
     background: 'transparent',

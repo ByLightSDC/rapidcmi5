@@ -37,6 +37,11 @@ export const headerSx = {
 const compactActions = `@container shell-header (width < ${editorBar.headerLabels}px)`;
 
 export const headerRowSx = {
+  '& button svg.lucide': {
+    width: controlSizes.headerIcon,
+    height: controlSizes.headerIcon,
+    strokeWidth: controlSizes.stroke,
+  },
   display: 'flex',
   alignItems: 'center',
   gap: 'var(--rc-gap)',
@@ -164,11 +169,6 @@ export function WorkspaceHeader({
       <Box
         sx={{
           ...headerRowSx,
-          '& button svg.lucide': {
-            width: controlSizes.headerIcon,
-            height: controlSizes.headerIcon,
-            strokeWidth: controlSizes.stroke,
-          },
           '& .MuiButton-contained': { px: 2 },
           minHeight: editorBar.headerHeight - 1,
           py: 0,
