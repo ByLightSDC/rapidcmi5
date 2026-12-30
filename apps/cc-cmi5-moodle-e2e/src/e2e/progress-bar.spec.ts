@@ -75,11 +75,15 @@ test.describe('player progress bar @chrome', () => {
         .toBeGreaterThanOrEqual(atLeast);
     }
     await outline(player)
-      .getByRole('button', { name: 'Exit', exact: true })
+      .getByRole('button', { name: 'Exit course', exact: true })
       .click();
-    await expect(player.getByText('Ready to Leave?')).toBeVisible();
     await expect(
-      player.getByRole('button', { name: 'Exit Course' }),
+      player.getByRole('heading', { name: 'Lesson summary' }),
+    ).toBeVisible();
+    await expect(
+      player
+        .getByTestId('player-exit-slide')
+        .getByRole('button', { name: 'Exit Course' }),
     ).toBeVisible();
     await expect(
       player.getByText('Your completion and scores are saved.', {
