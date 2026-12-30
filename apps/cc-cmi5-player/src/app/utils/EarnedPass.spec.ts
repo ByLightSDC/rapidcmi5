@@ -16,7 +16,7 @@ import {
   createStoreClient,
 } from '../delivery/testSupport/fakeStore';
 import { setCourseAUProgress } from '../redux/auReducer';
-import { setActiveTab } from '../redux/navigationReducer';
+import { setActiveTab, startNavigation } from '../redux/navigationReducer';
 import { store } from '../redux/store';
 import { cmi5Instance } from '../session/cmi5';
 import { getActivityStatusKey } from './ActivityStatusKey';
@@ -185,6 +185,7 @@ function startLearner(
     enrol: (next: string) => (launchParameters.registration = next),
     open: async () => {
       store.dispatch(setActiveTab(0));
+      store.dispatch(startNavigation());
       const blank = beginCourseAUProgress({ auJson: unit });
       slides.forEach((name, slideIndex) => {
         const slideGuid = pathOf(name);

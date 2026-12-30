@@ -4,6 +4,7 @@ import {
   setCourseAUProgress,
   setCourseData,
 } from '../redux/auReducer';
+import { startNavigation } from '../redux/navigationReducer';
 import { useDispatch } from 'react-redux';
 
 import { beginCourseAUProgress } from '../utils/CourseAUProgressHelpers';
@@ -43,6 +44,7 @@ export const useAuContent = () => {
   const loadContent = async () => {
     const request = ++newestRequest;
     const isSuperseded = () => request !== newestRequest;
+    dispatch(startNavigation());
 
     // load course level config
     try {

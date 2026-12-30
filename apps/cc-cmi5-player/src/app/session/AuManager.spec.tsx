@@ -623,6 +623,42 @@ describe('AuManager', () => {
     expect(savedViewedSlides()).toEqual(['lab.md', 'summary.md']);
   });
 
+  it.each([
+    ['is found', async () => ({ data: savedProgress('intro.md') })],
+    ['is missing', () => Promise.reject(missingDocument)],
+    ['cannot be read', () => Promise.reject({ response: { status: 503 } })],
+  ])(
+    'stays on the slide that was opened during the lab start when the record %s',
+    async (_, read) => {
+      getState.mockImplementation(async ({ stateId }) =>
+        stateId === progressStateId ? read() : {},
+      );
+      const finish = deferDeployment();
+      await startUnit();
+      await viewSlide(2);
+      expect(getState).not.toHaveBeenCalled();
+
+      await act(async () => finish());
+      await settle();
+
+      expect(getState).toHaveBeenCalled();
+      expect(store.getState().navigation.activeTab).toBe(2);
+    },
+  );
+
+  it('opens the first unfinished slide after the lab start when nothing was opened', async () => {
+    getState.mockImplementation(async ({ stateId }) =>
+      stateId === progressStateId ? { data: savedProgress('intro.md') } : {},
+    );
+    const finish = deferDeployment();
+    await startUnit();
+
+    await act(async () => finish());
+    await settle();
+
+    expect(store.getState().navigation.activeTab).toBe(1);
+  });
+
   it('stops the unit with an error when the session fails', async () => {
     initialize.mockRejectedValue(new Error('No session'));
 
@@ -1179,6 +1215,17 @@ describe('AuManager', () => {
         );
       },
     );
+
+    it('stays on the slide that was opened before the second restore', async () => {
+      const { lrs, answerFirstRead, answerConfiguration } =
+        await openLessonBeforeRestore(savedProgress('intro.md'));
+      await viewSlide(2);
+      await answerConfiguration();
+      await answerFirstRead(lrs.read);
+
+      expect(activeTab()).toBe(2);
+      expect(savedViewedSlides()).toEqual(['intro.md', 'summary.md']);
+    });
 
     it('credits the first slide of a new learner without another visit', async () => {
       const { lrs, answerFirstRead, dwell, holdNextRead, answerConfiguration } =

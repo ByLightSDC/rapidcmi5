@@ -59,14 +59,12 @@ function getResumeSlideIndex(progress: CourseAUProgress): number {
   return firstIncompleteSlide;
 }
 
-/** Notices whether the open slide changes from now on, also when it returns. */
-function watchNavigation() {
-  const startTab = store.getState().navigation.activeTab;
-  let hasNavigated = false;
-  const stop = store.subscribe(() => {
-    hasNavigated ||= store.getState().navigation.activeTab !== startTab;
-  });
-  return { hasNavigated: () => hasNavigated, stop };
+/**
+ * The lesson is open before its progress is read, for example while a lab starts.
+ * A learner who has opened another slide by then is not taken away from it.
+ */
+function hasNavigated(): boolean {
+  return store.getState().navigation.hasChangedTab;
 }
 
 /**
@@ -177,7 +175,6 @@ export async function resumeAU(
   const isCurrentLoad = trackProgressLoad();
   // The manager can be replaced before a new load, and one manager can load again.
   const ownsRestore = () => isCurrent() && isCurrentLoad();
-  const navigation = watchNavigation();
   try {
     const activityId = cmi5Instance.getLaunchParameters().activityId;
     const restoredProgress = await getCourseAUProgressFromLRS(activityId);
@@ -222,7 +219,7 @@ export async function resumeAU(
     // slide does not open again when the learner is already on it.
     const isViewMissing = !isActiveSlideViewed(mergedProgress);
     if (isViewMissing) recordActiveSlide(auJson, dispatch);
-    dispatch(setActiveTab(resumeSlideIndex));
+    if (!hasNavigated()) dispatch(setActiveTab(resumeSlideIndex));
     const isReported = reportResumedCompletion(
       restoredProgress,
       mergedProgress,
@@ -247,11 +244,8 @@ export async function resumeAU(
     recordActiveSlide(auJson, dispatch);
     await restoreLegacyBookmark(
       dispatch,
-      () =>
-        ownsRestore() && !isStoredProgressKnown() && !navigation.hasNavigated(),
+      () => ownsRestore() && !isStoredProgressKnown() && !hasNavigated(),
     );
-  } finally {
-    navigation.stop();
   }
 }
 

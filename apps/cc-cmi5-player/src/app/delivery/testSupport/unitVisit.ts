@@ -6,7 +6,7 @@ import {
 
 import { refreshLoggingConfig } from '../../debug';
 import { setCourseAUProgress } from '../../redux/auReducer';
-import { setActiveTab } from '../../redux/navigationReducer';
+import { setActiveTab, startNavigation } from '../../redux/navigationReducer';
 import { store } from '../../redux/store';
 import { cmi5Instance } from '../../session/cmi5';
 import { getActivityStatusKey } from '../../utils/ActivityStatusKey';
@@ -160,6 +160,7 @@ export function startVisit({ isTest = false } = {}) {
     openUnit: () =>
       step(() => {
         store.dispatch(setActiveTab(0));
+        store.dispatch(startNavigation());
         store.dispatch(
           setCourseAUProgress(
             beginCourseAUProgress({
