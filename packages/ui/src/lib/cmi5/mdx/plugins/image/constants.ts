@@ -11,19 +11,26 @@ export const BROKEN_IMG_URI =
 
 // https://css-tricks.com/pre-caching-image-with-react-suspense/
 export const imgCache = {
-  __cache: {} as Record<string, string | Promise<void>>,
+  __cache: {} as Record<
+    string,
+    { src: string; naturalWidth: number } | Promise<void>
+  >,
   read(src: string) {
+    return this.readImage(src).src;
+  },
+  readImage(src: string) {
     if (!this.__cache[src]) {
       this.__cache[src] = new Promise<void>((resolve) => {
         const img = new Image();
 
         img.onerror = () => {
-          this.__cache[src] = BROKEN_IMG_URI;
+          this.__cache[src] = { src: BROKEN_IMG_URI, naturalWidth: 0 };
           resolve();
         };
 
         img.onload = () => {
-          this.__cache[src] = src;
+          // WebKit reports the rendered width of an SVG once it is in the page.
+          this.__cache[src] = { src, naturalWidth: img.naturalWidth };
           resolve();
         };
 
@@ -35,7 +42,7 @@ export const imgCache = {
       // eslint-disable-next-line @typescript-eslint/no-throw-literal, @typescript-eslint/only-throw-error
       throw this.__cache[src];
     }
-    return this.__cache[src] as string;
+    return this.__cache[src];
   },
 };
 

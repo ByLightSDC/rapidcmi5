@@ -189,7 +189,11 @@ test('the code editor says how to leave it, and that works', async ({
   const editor = page.getByRole('textbox', { name: /Add numbers editor/ });
   await tabTo(page, editor);
 
-  await page.keyboard.press('Control+m');
+  // Monaco chooses its keyboard layout from the platform in the user agent.
+  const shortcut = await page.evaluate(() =>
+    navigator.userAgent.includes('Macintosh') ? 'Control+Shift+m' : 'Control+m',
+  );
+  await page.keyboard.press(shortcut);
   await page.keyboard.press('Tab');
 
   await expect(editor).not.toBeFocused();
@@ -321,12 +325,12 @@ test('flag questions are chosen and answered from the keyboard', async ({
 
   await expect(field(1)).toBeFocused();
   await expect(field(1)).toHaveAccessibleDescription(/arrow keys/);
-  await tabTo(page, card(2), 'Shift+Tab');
+  await tabTo(page, card(2));
   await page.keyboard.press('Enter');
   await expect(field(2)).toBeFocused();
   await field(2).fill('bravo');
   await page.keyboard.press('Enter');
-  await tabTo(page, card(1), 'Shift+Tab');
+  await tabTo(page, card(1));
   await page.keyboard.press('Enter');
   await expect(field(1)).toBeFocused();
 
@@ -375,7 +379,7 @@ test('the contents of a slide keep the keyboard where the learner is', async ({
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Part two' })).toBeFocused();
 
-  await tabTo(page, button(page, 'Close On this page'), 'Shift+Tab');
+  await tabTo(page, button(page, 'Close On this page'));
   await page.keyboard.press('Enter');
   await expect(contents).toBeFocused();
   await expect(contents).toHaveAttribute('aria-expanded', 'false');
@@ -390,7 +394,8 @@ test('the student information opens from the keyboard', async ({
   const details = page
     .getByRole('dialog', { name: 'Student Information' })
     .filter({ hasText: 'User Name' });
-  await tabTo(page, information);
+  await expect(page.getByRole('main')).toBeFocused();
+  await tabTo(page, information, 'Shift+Tab');
   await expect(details).toBeHidden();
   await page.keyboard.press('Space');
   await expect(details).toBeVisible();

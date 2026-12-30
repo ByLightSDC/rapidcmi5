@@ -151,6 +151,28 @@ function RC5Player() {
 
   const mainRef = useRef<HTMLElement>(null);
   useSlideFocus(activeTab, mainRef);
+
+  // Inactive tabs and collapsed sections keep their headings mounted. WebKit
+  // can keep a stale :has() match when an ancestor of a heading changes.
+  useEffect(() => {
+    const main = mainRef.current;
+    const title = main?.querySelector<HTMLElement>(':scope > .slide-title');
+    if (!main || !title) return;
+    const update = () => {
+      const authored = main.querySelector(
+        '.mdxeditor-root-contenteditable h1:not([hidden] *, [style*="display: none"] *, .MuiCollapse-hidden *)',
+      );
+      if (title.hidden !== Boolean(authored)) title.hidden = Boolean(authored);
+    };
+    update();
+    const observer = new MutationObserver(update);
+    observer.observe(main, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ['class', 'style', 'hidden'],
+    });
+    return () => observer.disconnect();
+  }, [activeTab, page?.slideTitle]);
   // marks the end of the slide; seeing it credits a slide without activities
   const slideEndRef = useRef<HTMLDivElement>(null);
   useSlideEngagement(activeTab, slideData, slideEndRef);

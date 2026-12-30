@@ -98,3 +98,93 @@ test('comments do not occupy a tab, a column or a quiz', async ({
     page.locator('.mdxeditor h2:empty, .mdxeditor h2:has(> br:only-child)'),
   ).toHaveCount(0);
 });
+
+/** Records the browser option on the actual save request as the page goes away. */
+async function leavePage(page: Page, phase: 'hidden' | 'pagehide') {
+  return page.evaluate((phase) => {
+    const fetch = window.fetch;
+    const writes: { body: string; keepalive: boolean }[] = [];
+    window.fetch = (input, options) => {
+      writes.push({
+        body: String(options?.body),
+        keepalive: new Request(input, options).keepalive,
+      });
+      return fetch.call(window, input, options);
+    };
+    try {
+      if (phase === 'hidden') {
+        Object.defineProperty(document, 'visibilityState', {
+          value: 'hidden',
+          configurable: true,
+        });
+        document.dispatchEvent(new Event('visibilitychange'));
+      } else {
+        window.dispatchEvent(new PageTransitionEvent('pagehide'));
+      }
+    } finally {
+      Reflect.deleteProperty(document, 'visibilityState');
+      window.fetch = fetch;
+    }
+    return writes;
+  }, phase);
+}
+
+test('the latest answer can outlive the page while its save timer is waiting', async ({
+  page,
+  openLesson,
+  lms,
+}) => {
+  await openLesson(lesson);
+  await field(page).fill('Como');
+  const writes = await leavePage(page, 'hidden');
+  expect(writes).toContainEqual({
+    body: expect.stringContaining('Como'),
+    keepalive: true,
+  });
+  await expect
+    .poll(() =>
+      [...lms.states.values()].some((value) => value.includes('Como')),
+    )
+    .toBe(true);
+});
+
+test('pagehide during Exit sends the end once while a quiz save is still open', async ({
+  page,
+  openLesson,
+}) => {
+  let release: () => void = () => undefined;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const ends: string[] = [];
+  page.on('request', (request) => {
+    if (request.postData()?.includes('verbs/terminated'))
+      ends.push(request.url());
+  });
+  await page.route('**/lrs/activities/state*', async (route) => {
+    if (route.request().postData()?.includes('Como')) await pending;
+    await route.fallback();
+  });
+  await openLesson(lesson);
+  await field(page).fill('Como');
+  const answer = page.waitForRequest((request) =>
+    Boolean(request.postData()?.includes('Como')),
+  );
+  try {
+    await button(page, 'Course summary').click();
+    await answer;
+    const exit = page.getByTestId('player-exit-slide');
+    await exit.getByRole('button', { name: 'Exit Course' }).click();
+    await expect(
+      exit.getByRole('button', { name: 'Continue lesson' }),
+    ).toBeHidden();
+    expect(ends).toHaveLength(0);
+    expect(await leavePage(page, 'pagehide')).toEqual([
+      { body: expect.stringContaining('verbs/terminated'), keepalive: true },
+    ]);
+    expect(await leavePage(page, 'pagehide')).toEqual([]);
+    await expect.poll(() => ends).toHaveLength(1);
+  } finally {
+    release();
+  }
+});

@@ -27,6 +27,7 @@ export const learnerLayout = {
   },
   compactWidth,
   compactWindow: `(max-width: ${compactWidth}px)`,
+  shortWindow: '(max-height: 320px)',
   phoneWindow: '(max-width: 740px)',
   smallWindow: '(max-width: 437px)',
   singlePanelWindow: '(max-width: 1309.95px)',

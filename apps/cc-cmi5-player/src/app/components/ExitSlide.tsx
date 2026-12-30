@@ -419,7 +419,10 @@ export default function ExitSlide({
           gap={2}
           justifyContent="center"
           sx={{
+            // Wrapped actions would cover the focused row at high zoom.
             position: 'sticky',
+            [`@media ${learnerLayout.shortWindow} and ${learnerLayout.smallWindow}`]:
+              { position: 'static' },
             bottom: 0,
             bgcolor: 'background.default',
             py: 1,

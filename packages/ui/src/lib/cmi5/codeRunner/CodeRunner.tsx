@@ -240,7 +240,8 @@ export function CodeRunner({
                         minHeight: activityLayout.codeMinHeight,
                         height: initialHeight,
                         resize: 'vertical',
-                        overflow: 'auto',
+                        // WebKit needs a scrollbar to offer the native resize handle.
+                        overflow: 'auto scroll',
                         border: 'var(--rc-learner-rule)',
                         borderRadius: 'var(--rc-panel-radius)',
                         bgcolor: 'var(--rc-outline)',

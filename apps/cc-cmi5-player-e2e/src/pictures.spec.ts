@@ -55,7 +55,8 @@ async function measure(page: Page) {
           return [
             image.getAttribute('alt'),
             {
-              left: Math.round(box.left - left),
+              // Ignore the sign of zero after rounding a subpixel offset.
+              left: Math.round(box.left - left) || 0,
               width: Math.round(box.width),
               height: Math.round(box.height),
             },
@@ -169,4 +170,29 @@ test('a viewBox alone fills the column without overflowing it', async ({
     expect(rect?.width).toBeCloseTo(column ?? NaN, 0);
     expect(rect?.height).toBeCloseTo((column ?? NaN) / 2, 0);
   }
+});
+
+test('a viewBox alone fills the column of a tab that opens later', async ({
+  page,
+  context,
+  openLesson,
+}) => {
+  await context.route('**/view.svg', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1"><rect width="2" height="1" fill="teal"/></svg>',
+    }),
+  );
+  await openLesson({
+    labs: [],
+    isSetUp: false,
+    text: '::::tabs\n:::tabContent{title="First"}\nWelcome\n:::\n:::tabContent{title="Second"}\n![Lake](./view.svg)\n:::\n::::',
+  });
+  await page.getByRole('tab', { name: 'Second' }).click();
+  const image = page.locator('img[alt="Lake"]').first();
+  await expect(image).toBeVisible();
+  const column = await image.evaluate((el) => el.closest('p')?.clientWidth);
+  const rect = await image.boundingBox();
+  expect(rect?.width).toBeCloseTo(column ?? NaN, 0);
+  expect(rect?.height).toBeCloseTo((column ?? NaN) / 2, 0);
 });

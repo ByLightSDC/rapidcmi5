@@ -1,5 +1,5 @@
 import { forwardRef, type ComponentType } from 'react';
-import { controlSizes } from '@rapid-cmi5/ui';
+import { controlSizes, learnerLayout } from '@rapid-cmi5/ui';
 import Button, { type ButtonProps } from '@mui/material/Button';
 import Tooltip from '@mui/material/Tooltip';
 
@@ -9,7 +9,7 @@ export type LabIcon = ComponentType<{ size?: number | string }>;
 export const lowWindow = '@media (max-height: 550px)';
 
 /** A window with no room for the tasks and the console, such as one at 400 % zoom. */
-export const shortWindow = '@media (max-height: 320px)';
+export const shortWindow = `@media ${learnerLayout.shortWindow}`;
 
 /** The bars measure themselves, because the frame can be narrow in a wide window. */
 export const barContainer = {
