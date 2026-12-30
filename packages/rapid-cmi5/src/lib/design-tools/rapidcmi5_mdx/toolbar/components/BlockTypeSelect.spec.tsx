@@ -42,6 +42,8 @@ jest.mock('@mdxeditor/editor', () => ({
 }));
 
 jest.mock('@rapid-cmi5/ui', () => ({
+  controlSizes: {},
+  editorBar: {},
   $createFootnoteReferenceNode: jest.fn(),
   $createTocHeadingNode: jest.fn(),
   githubSlugger$: 'githubSlugger',

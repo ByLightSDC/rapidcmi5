@@ -98,6 +98,7 @@ function loadEditor(): Bundle {
               <MDXEditor ref={ref} markdown="Ready" plugins={[
                 edit(), directivesPlugin({ directiveDescriptors, escapeUnknownTextDirectives: true }),
                 ui.rc5TablePlugin(),
+                ui.slideHistoryPlugin(),
                 ui.footnotePlugin({
                   footnoteDefinitionEditorDescriptors: [ui.FootnoteDefinitionDescriptor],
                   footnoteReferenceEditorDescriptors: [ui.FootnoteReferenceDescriptor],

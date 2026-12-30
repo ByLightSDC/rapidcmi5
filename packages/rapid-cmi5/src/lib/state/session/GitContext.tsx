@@ -17,6 +17,7 @@ import { CourseData, DirMeta } from '@rapid-cmi5/cmi5-build-common';
 import {
   CreateCommitType,
   CreateCourseType,
+  ConfirmLabLinks,
   DownloadCmi5Outcome,
   DownloadCmi5Type,
   PullType,
@@ -62,7 +63,6 @@ import {
   ProjectNotOpenedError,
   writeNewProject,
 } from '../../services/course/writeNewProject';
-import { sandboxIntro } from '../../services/course/sandboxIntro';
 import type { ProjectFacts } from '../../services/git/projectFacts';
 import {
   applyFailure,
@@ -183,9 +183,8 @@ import {
 } from '../store/repoManagerReducer';
 import { AppDispatch, RootState } from '../store/store';
 import { getFsInstance } from '../../services/storage/gitFsInstance';
-import { newCourseId } from '../../shared/courseId';
 import {
-  createNewCourseInFs,
+  writeSampleCourses,
   createUniquePath,
   findAllCourses,
   slugifyPath,
@@ -255,9 +254,12 @@ interface IGitContext {
   handleDownloadCmi5Zip: (
     req: DownloadCmi5Type,
     reportMissingSlide?: (message: string) => void,
+    confirmLinks?: ConfirmLabLinks,
   ) => Promise<DownloadCmi5Outcome>;
   clearExport: () => void;
-  readSavedCourse: () => Promise<CourseData | undefined>;
+  readSavedCourse: (
+    reportMissingSlide?: (message: string) => void,
+  ) => Promise<CourseData | undefined>;
   syncCurrentCourseWithGit: (
     courseData: CourseData,
     hasTypedText?: () => boolean,
@@ -553,6 +555,7 @@ const asOneStep =
 export const GitContextProvider = (props: tProviderProps) => {
   const { children } = props;
   const rapidCmi5Opts = useRapidCmi5Opts();
+  const { developerTools } = rapidCmi5Opts;
   const gitFs = getFsInstance();
   const isElectron = gitFs.isElectron;
 
@@ -1412,10 +1415,11 @@ export const GitContextProvider = (props: tProviderProps) => {
     const outcome = await changeInReview(r, () =>
       changeFiles(r, () => gitOperator.applyReview(r, request), runReviewStep),
     );
-    const failure = applyFailure(outcome, isElectron);
+    const failure = applyFailure(outcome, isElectron, developerTools);
     if (failure) throw new AuthorError(failure);
     const notStaged = 'notStaged' in outcome && outcome.notStaged;
-    if (notStaged) return warnUntilClosed(notStagedMessage(notStaged));
+    if (notStaged)
+      return warnUntilClosed(notStagedMessage(notStaged, developerTools));
     displayToaster({
       message: 'Your decisions are applied and committed. Push to share them.',
       severity: 'success',
@@ -1427,7 +1431,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     const files = await changeInReview(r, () =>
       changeFiles(r, () => gitOperator.putBackReview(r), runReviewStep),
     );
-    if (files.length) warnUntilClosed(notPutBackMessage(files));
+    if (files.length) warnUntilClosed(notPutBackMessage(files, developerTools));
   };
 
   // This changes no file, so text that is not saved can stay in the editor.
@@ -1509,7 +1513,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     dispatch(setSelectedFile(filePath));
     dispatch(changeViewMode(ViewModeEnum.CodeEditor));
     const fileContent = await gitFs
-      .getFileContent(r, filePath)
+      .getFileContent(r, filePath, 'preview')
       .catch((error: unknown) => {
         displayToaster({
           message: errorMessage(error, 'Could not open the file.'),
@@ -1584,7 +1588,7 @@ export const GitContextProvider = (props: tProviderProps) => {
   const handleGetFileContents = async (filePath: string) => {
     const r = getRepoAccess(repoAccessObject);
 
-    return await gitFs.getFileContent(r, filePath);
+    return await gitFs.getFileContent(r, filePath, 'preview');
   };
 
   const handleUpdateFile = async (filePath: string, data: string) => {
@@ -1788,7 +1792,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     let outcome: CommitOutcome;
     try {
       outcome = await commit(req, from);
-      showNotice(commitWarning(outcome));
+      showNotice(commitWarning(outcome, developerTools));
       // The author chose what this commit holds, so what it left out stays out.
       if (from !== 'save') dispatch(forgetSavedSlides());
     } catch (error) {
@@ -1858,9 +1862,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     [gitFs],
   );
 
-  // This function creates an environment where the user can test changes without being connected to a remote git repo
-  // It needs to not use the handle functions as most of those use the current repo variable set in redux,
-  // instead this function expliciltly calls filesystem functions itself to get around having to wait for redux state
+  // The previous project may still be selected while this one is created.
   const handleCreateSandBox = async (r: RepoAccessObject) => {
     // One save stores all of it or nothing, so checkSandBox never finds a part.
     await gitOperator.inOneSave(r, async (git, files) => {
@@ -1871,17 +1873,7 @@ export const GitContextProvider = (props: tProviderProps) => {
       await files.fs.promises.mkdir(getRepoPath(r));
       await git.initGitRepo(r);
 
-      await createNewCourseInFs({
-        r,
-        fsInstance: files,
-        courseTitle: 'sandbox',
-        coursePath: 'sandbox',
-        courseAu: 'intro',
-        courseDescription: 'A place to test CMI5 content',
-        courseId: newCourseId('https://sandbox'),
-        baseSlideTitle: 'Slide 1',
-        baseSlideContent: sandboxIntro,
-      });
+      await writeSampleCourses({ r, fsInstance: files });
 
       // The sandbox files wait in the index for the author's first commit.
       await git.gitAddAllModified(r, await git.gitRepoStatus(r));

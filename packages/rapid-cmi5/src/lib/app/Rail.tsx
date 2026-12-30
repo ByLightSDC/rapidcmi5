@@ -1,8 +1,8 @@
 import { Fragment, useRef, useState, type KeyboardEvent } from 'react';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
-import { Settings } from 'lucide-react';
-import { ToolButton } from './ToolButton';
+import { CircleHelp, Settings } from 'lucide-react';
+import { ToolButton, railLayout } from '@rapid-cmi5/ui';
 import type { ControlId, RegisterControl } from './shellLayout';
 import type { WorkspaceTool, WorkspaceToolId } from './workspaceTools';
 
@@ -37,6 +37,7 @@ interface RailProps {
   isPressed: (id: WorkspaceToolId) => boolean;
   onTool: (id: WorkspaceToolId) => void;
   onSettings: () => void;
+  onShortcuts: () => void;
   git: GitIndicator;
   aiThinking: boolean;
   /** A suggested edit waits for the author. */
@@ -48,7 +49,7 @@ interface RailProps {
   registerControl?: RegisterControl;
 }
 
-type RailItem = WorkspaceToolId | 'settings';
+type RailItem = WorkspaceToolId | 'shortcuts' | 'settings';
 
 const mostShown = 99;
 
@@ -89,6 +90,7 @@ export function Rail({
   isPressed,
   onTool,
   onSettings,
+  onShortcuts,
   git,
   aiThinking,
   aiHasEdit = false,
@@ -98,7 +100,11 @@ export function Rail({
 }: RailProps) {
   const buttons = useRef(new Map<RailItem, HTMLButtonElement>());
   const [lastFocused, setLastFocused] = useState<RailItem>('outline');
-  const items: RailItem[] = [...tools.map((tool) => tool.id), 'settings'];
+  const items: RailItem[] = [
+    ...tools.map((tool) => tool.id),
+    'shortcuts',
+    'settings',
+  ];
   // A tool that has gone, such as one of the developer tools, leaves the tab stop to the first.
   const tabStop = items.includes(lastFocused) ? lastFocused : items[0];
   const firstDeveloperTool = tools.find((tool) => tool.developer)?.id;
@@ -121,7 +127,7 @@ export function Rail({
     ref: (element: HTMLButtonElement | null) => {
       if (element) buttons.current.set(id, element);
       else buttons.current.delete(id);
-      registerControl?.(id, element);
+      if (id !== 'shortcuts') registerControl?.(id, element);
     },
     tabIndex: id === tabStop ? 0 : -1,
     onFocus: () => setLastFocused(id),
@@ -150,12 +156,7 @@ export function Rail({
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        gap: 'var(--rc-gap)',
-        paddingBlock: 'var(--rc-row)',
-        paddingInline: 'var(--rc-gap)',
-        overflowY: 'auto',
-        backgroundColor: 'var(--rc-panel)',
-        borderInlineEnd: '1px solid var(--rc-seam)',
+        ...railLayout,
       }}
     >
       {tools.map((tool) => (
@@ -172,12 +173,19 @@ export function Rail({
             Icon={tool.Icon}
             pressed={isPressed(tool.id)}
             disabled={disabled}
+            keepFocusable
             busy={pending === tool.id}
             onClick={() => onTool(tool.id)}
           />
         </Fragment>
       ))}
       <Box sx={{ flex: 1 }} />
+      <ToolButton
+        {...itemProps('shortcuts')}
+        label="Keyboard shortcuts"
+        Icon={CircleHelp}
+        onClick={onShortcuts}
+      />
       <ToolButton
         {...itemProps('settings')}
         label="Settings"

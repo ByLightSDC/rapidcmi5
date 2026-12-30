@@ -1,14 +1,14 @@
 import './lesson-tree.css';
 import TreeView, {
-  INode,
   ITreeViewOnExpandProps,
   NodeId,
 } from 'react-accessible-treeview';
-import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
-import { useContext, useEffect, useReducer, useRef, useState } from 'react';
+
+import { useContext, useMemo, useReducer, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   currentBlock,
+  getReindexedPosition,
   navigateSlide,
 } from '../../../../state/store/courseBuilderReducer';
 
@@ -22,12 +22,7 @@ import {
   ILessonNode,
   LessonTreeNodeType,
 } from '../../../../state/course/lessonNode';
-import {
-  ILessonNodeSelectProps,
-  LessonNodeActionEnum,
-  LessonTreeNode,
-  SlideNodeActionEnum,
-} from './LessonTreeNode';
+import { ILessonNodeSelectProps, LessonTreeNode } from './LessonTreeNode';
 import { CourseData, MoveOnCriteriaEnum } from '@rapid-cmi5/cmi5-build-common';
 
 import { RC5Context } from '../../../../state/course/RC5Context';
@@ -37,30 +32,57 @@ import { MoveOnCriteriaForm } from './MoveOnCriteriaForm';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 
-import { useToaster } from '@rapid-cmi5/ui';
+import { ArrowDown, ArrowUp, Pencil, Plus, Trash2, Trophy } from 'lucide-react';
+import {
+  ActionMenu,
+  OutlineAddButton,
+  controlSizes,
+  type MenuAction,
+  useToaster,
+  LiveStatusRegion,
+  useLiveAnnouncer,
+} from '@rapid-cmi5/ui';
 import { Box } from '@mui/system';
 
-const textColor = 'text.hint';
+/** One slot in the outline shows the first activity on the slide. */
+function firstActivity(content: unknown): ILessonNode['activity'] {
+  if (typeof content !== 'string') return;
+  const name = /^ *:{3,}(\w+)/gm;
+  for (const [, kind] of content.matchAll(name)) {
+    switch (kind) {
+      case 'quiz':
+      case 'ctf':
+      case 'codeRunner':
+      case 'scenario':
+      case 'consoles':
+        return kind;
+    }
+  }
+  return;
+}
 
 /** The tree needs one id for each lesson, also when blocks have equal names. */
 const getLessonId = (blockIndex: number, lessonIndex: number) =>
   `lesson-${blockIndex}-${lessonIndex}`;
 
-/** The prefix keeps a course ID from being equal to the id of a lesson. */
+const getSlideId = (block: number, lesson: number, slide: number) =>
+  `slide-${block}-${lesson}-${slide}`;
+
 const getRootId = (courseId: string) => `course-${courseId}`;
 
+export type LessonExpansion = React.MutableRefObject<NodeId[] | undefined>;
+
 interface LessonTreeViewProps {
+  expansion?: LessonExpansion;
   courseData?: CourseData;
   courses?: CourseData[];
   isReadOnly?: boolean;
-  paddingBase?: number;
-  onCreateLesson?: () => void;
 }
 
 function LessonTree({
+  expansion,
   courseData,
   isReadOnly = false,
-  paddingBase = 12,
 }: LessonTreeViewProps) {
   const {
     changeLesson,
@@ -81,14 +103,20 @@ function LessonTree({
   const dispatch = useDispatch<AppDispatch>();
   const displayToaster = useToaster();
   const addSlide = useAddSlide();
-  const [treeData, setTreeData] = useState<INode<IFlatMetadata>[]>([]);
-  const currentExpandedNodes = useRef<NodeId[]>([]);
+  const { ref: announceRef, announce } = useLiveAnnouncer();
+  const [move, setMove] = useState({ revision: 0, id: '' });
   const { promptDeleteLesson } = useRC5Prompts();
   const currentBlockIndex = useSelector(currentBlock);
+  const localExpansion = useRef<NodeId[]>();
+  const expandedLessons = expansion ?? localExpansion;
 
   const [menuNode, setMenuNode] = useState<ILessonNode | null>(null);
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
-  const [menuAnchorPos, setMenuAnchorPos] = useState<number[]>([0, 0]);
+  const [options, setOptions] = useState<{
+    anchor: HTMLElement;
+    node: ILessonNode;
+    count: number;
+  } | null>(null);
   const [moveOnCriteriaForm, setMoveOnCriteriaForm] =
     useState<ILessonNode | null>(null);
   // The tree clears a selection only when it renders again, so a refused
@@ -135,71 +163,13 @@ function LessonTree({
     }
   };
 
-  /**
-   *
-   * @param element Node context menu action
-   * @param whichAction
-   */
-  const handleNodeAction = async (
-    event: React.MouseEvent<HTMLElement>,
-    element: ILessonNode,
-    whichAction: number,
-  ) => {
-    if (element.type === LessonTreeNodeType.Lesson) {
-      switch (whichAction) {
-        case LessonNodeActionEnum.TriggerRename:
-          setMenuAnchorPos([event.clientX - 60, event.clientY + 20]);
-          setMenuNode(element);
-          break;
-        case LessonNodeActionEnum.AddSlide: {
-          if (!saveSlide()) return;
-          const slideTitle = `Slide ${element.children.length + 1}`;
-
-          if (element.block == null || element.lesson == null) {
-            throw new Error('Slide could not be added: missing lesson');
-          }
-
-          await addSlide({
-            blockIndex: element.block,
-            auIndex: element.lesson,
-            slideTitle,
-          });
-          break;
-        }
-        case LessonNodeActionEnum.Rename:
-          setMenuAnchor(event.currentTarget);
-          break;
-
-        case LessonNodeActionEnum.SetMoveOnCriteria:
-          setMoveOnCriteriaForm(element);
-          break;
-        case LessonNodeActionEnum.Delete:
-          if (element.lesson !== undefined && element.block !== undefined) {
-            promptDeleteLesson(element.name, element.lesson, element.block);
-          }
-          break;
-      }
-    }
-    if (element.type === LessonTreeNodeType.Slide) {
-      switch (whichAction) {
-        case SlideNodeActionEnum.Delete:
-          if (
-            !element.isOnlySlide &&
-            element.slide !== undefined &&
-            element.lesson !== undefined
-          ) {
-            deleteSlide(element.lesson, element.slide);
-          }
-          break;
-        case SlideNodeActionEnum.TriggerRename:
-          setMenuAnchorPos([event.clientX - 60, event.clientY + 20]);
-          setMenuNode(element);
-          break;
-        case SlideNodeActionEnum.Rename:
-          setMenuAnchor(event.currentTarget);
-          break;
-      }
-    }
+  const appendSlide = async (element: ILessonNode) => {
+    if (element.block == null || element.lesson == null || !saveSlide()) return;
+    await addSlide({
+      blockIndex: element.block,
+      auIndex: element.lesson,
+      slideTitle: `Slide ${element.children.length + 1}`,
+    });
   };
 
   /**
@@ -220,10 +190,6 @@ function LessonTree({
         currentBlockIndex !== element.block ||
         currentAuIndex !== element.lesson
       ) {
-        const lessonId = getLessonId(element.block, element.lesson);
-        if (!currentExpandedNodes.current.includes(lessonId)) {
-          currentExpandedNodes.current.push(lessonId);
-        }
         changeLesson(element.block, element.lesson, element.slide);
       } else {
         if (typeof element.slide !== 'undefined') {
@@ -233,37 +199,15 @@ function LessonTree({
     }
   };
 
-  /**
-   * Keeps track of which node(s) are currently expanded for the current repo
-   * @param {ITreeViewOnExpandProps} props props from OnExpand callback of TreeView
-   */
-  const handleNodeExpand = ({
-    element,
-    isExpanded,
-  }: ITreeViewOnExpandProps) => {
-    const currentlyExpanded: NodeId[] = [...currentExpandedNodes.current];
-    if (isExpanded) {
-      if (!currentlyExpanded.includes(element.id)) {
-        currentlyExpanded.push(element.id);
-      }
-    } else {
-      const foundIndex = currentlyExpanded.findIndex((id) => id === element.id);
-      if (foundIndex >= 0) {
-        currentlyExpanded.splice(foundIndex, 1);
-      }
-    }
-
-    currentExpandedNodes.current = currentlyExpanded;
+  const handleNodeExpand = ({ treeState }: ITreeViewOnExpandProps) => {
+    expandedLessons.current = Array.from(treeState.expandedIds);
   };
 
   const handleCancel = () => {
     setMenuAnchor(null);
   };
 
-  /**
-   * UE recreates tree data when course data changes
-   */
-  useEffect(() => {
+  const treeData = useMemo<ILessonNode[]>(() => {
     if (courseData && courseData.blocks) {
       const theLessons: string[] = [];
       const theTreeData = [];
@@ -276,8 +220,6 @@ function LessonTree({
         isBranch: true,
         type: LessonTreeNodeType.Course,
       };
-
-      currentExpandedNodes.current = [];
 
       let theSlidesChildren: string[] = [];
       theTreeData.push(theCourse);
@@ -310,14 +252,7 @@ function LessonTree({
 
           const theSlides = currentAu.slides;
           for (let k = 0; k < theSlides.length; k++) {
-            const slideId = `slide-${i}-${j}-${k}`; //REF redux slides not saved to file system do not have a file path yet theSlides[k].filepath || `slide${k}`;
-            const content = theSlides[k].content as string;
-            const hasActivity =
-              content &&
-              (content.indexOf(':::scenario') >= 0 ||
-                content.indexOf(':::quiz') >= 0 ||
-                content.indexOf(':::ctf') >= 0 ||
-                content.indexOf(':::codeRunner') >= 0);
+            const slideId = getSlideId(i, j, k);
             theSlidesChildren.push(slideId);
             theTreeData.push({
               id: slideId,
@@ -330,29 +265,30 @@ function LessonTree({
               block: i,
               slide: k,
               isOnlySlide: theSlides.length <= 1,
-              hasActivity: hasActivity,
+              activity: firstActivity(theSlides[k].content),
             });
           }
         }
-        //REF
-        // console.log('theTreeData', theTreeData);
-        setTreeData(theTreeData);
       }
+      return theTreeData;
     }
+    return [];
   }, [courseData]);
 
-  /**
-   * UE will select slide
-   */
-  useEffect(() => {
-    // expand current selected lesson if it is not already expanded
-    const lessonId = getLessonId(currentBlockIndex, currentAuIndex);
-    if (!currentExpandedNodes.current.includes(lessonId)) {
-      const currentlyExpanded: NodeId[] = [...currentExpandedNodes.current];
-      currentlyExpanded.push(lessonId);
-      currentExpandedNodes.current = currentlyExpanded;
-    }
-  }, [currentSlideIndex, currentAuIndex, currentBlockIndex, courseData]);
+  const expandedIds = () =>
+    expandedLessons.current ?? treeData[0]?.children ?? [];
+
+  // The tree stores focus and expansion by position. Recreate it with the
+  // new positions even if two successive moves end at the same index.
+  const finishMove = (
+    id: string,
+    name: string,
+    index: number,
+    count: number,
+  ) => {
+    setMove(({ revision }) => ({ revision: revision + 1, id }));
+    announce(`${name} moved to position ${index + 1} of ${count}.`);
+  };
 
   const moveNode = (drag: ILessonNode, hover: ILessonNode) => {
     // Every reorder works on the open block.
@@ -360,14 +296,35 @@ function LessonTree({
       return;
     }
 
-    // === Lesson Reordering ===
+    const lessons = courseData?.blocks[currentBlockIndex]?.aus;
+    if (!lessons) return;
     if (
       drag.type === LessonTreeNodeType.Lesson &&
       hover.type === LessonTreeNodeType.Lesson
     ) {
       if (drag.lesson === undefined || hover.lesson === undefined) return;
       if (drag.lesson === hover.lesson) return;
-      handleReorderLesson(drag.lesson, hover.lesson);
+      const from = drag.lesson;
+      const to = hover.lesson;
+      const expanded = new Set(expandedIds());
+      expandedLessons.current = treeData.flatMap((node) => {
+        if (!expanded.has(node.id)) return [];
+        if (node.block !== currentBlockIndex || node.lesson === undefined)
+          return [node.id];
+        return [
+          getLessonId(
+            currentBlockIndex,
+            getReindexedPosition(node.lesson, from, to),
+          ),
+        ];
+      });
+      handleReorderLesson(from, to);
+      finishMove(
+        getLessonId(currentBlockIndex, to),
+        drag.name,
+        to,
+        lessons.length,
+      );
       return;
     }
 
@@ -386,100 +343,209 @@ function LessonTree({
 
       if (drag.slide === hover.slide) return;
 
-      handleReorderSlide(drag.lesson, drag.lesson, drag.slide, hover.slide);
-      return;
-    }
-
-    // === FUTURE Slide Move to Another Lesson ===
-    if (
-      drag.type === LessonTreeNodeType.Slide &&
-      hover.type === LessonTreeNodeType.Lesson
-    ) {
       if (
-        drag.lesson === undefined ||
-        drag.slide === undefined ||
-        hover.lesson === undefined
-      )
-        return;
-
-      if (hover.lesson === drag.lesson) {
-        return;
+        handleReorderSlide(drag.lesson, drag.lesson, drag.slide, hover.slide)
+      ) {
+        finishMove(
+          getSlideId(currentBlockIndex, drag.lesson, hover.slide),
+          drag.name,
+          hover.slide,
+          lessons[drag.lesson].slides.length,
+        );
       }
-
-      return;
     }
   };
 
+  const menuItems = ({
+    anchor,
+    node,
+    count,
+  }: NonNullable<typeof options>): MenuAction[] => {
+    const lesson = node.type === LessonTreeNodeType.Lesson;
+    const position = lesson ? node.lesson : node.slide;
+    const move = (step: number) => {
+      if (position === undefined) return;
+      const next = position + step;
+      if (next < 0 || next >= count) return;
+      moveNode(
+        node,
+        lesson ? { ...node, lesson: next } : { ...node, slide: next },
+      );
+    };
+    const items: MenuAction[] = [];
+    if (lesson)
+      items.push({
+        id: 'add',
+        label: 'Add Slide',
+        Icon: Plus,
+        onSelect: () => appendSlide(node),
+      });
+    items.push({
+      id: 'rename',
+      label: lesson ? 'Rename Lesson' : 'Rename Slide',
+      Icon: Pencil,
+      onSelect: () => {
+        setMenuAnchor(anchor);
+        setMenuNode(node);
+      },
+    });
+    if (lesson)
+      items.push({
+        id: 'criteria',
+        label: 'Move On Criteria',
+        Icon: Trophy,
+        onSelect: () => setMoveOnCriteriaForm(node),
+      });
+    items.push(
+      {
+        id: 'up',
+        label: 'Move up',
+        Icon: ArrowUp,
+        disabledReason: position === 0 ? 'Already first' : undefined,
+        onSelect: () => move(-1),
+      },
+      {
+        id: 'down',
+        label: 'Move down',
+        Icon: ArrowDown,
+        disabledReason: position === count - 1 ? 'Already last' : undefined,
+        onSelect: () => move(1),
+      },
+      {
+        id: 'delete',
+        label: lesson ? 'Delete Lesson' : 'Delete Slide',
+        Icon: Trash2,
+        danger: true,
+        disabledReason: node.isOnlySlide
+          ? 'A lesson needs one slide'
+          : undefined,
+        onSelect: () => {
+          if (node.lesson === undefined || node.block !== currentBlockIndex)
+            return;
+          if (lesson) promptDeleteLesson(node.name, node.lesson, node.block);
+          else if (!node.isOnlySlide && node.slide !== undefined)
+            deleteSlide(node.lesson, node.slide);
+        },
+      },
+    );
+    return items;
+  };
+
   return (
-    // The tree scrolls below the course controls. In a low window it keeps room
-    // for a few rows and the whole panel scrolls.
     <Box
       component="nav"
       aria-label="Lesson Navigation"
-      sx={{ flex: 1, minHeight: '8rem', overflow: 'auto' }}
+      className="lesson-navigation"
     >
+      <LiveStatusRegion announceRef={announceRef} />
       <DndProvider backend={HTML5Backend}>
         <>
           {/* only show the tree when there is data to show to prevent errors while in process of switching repos - tree not yet filled in */}
           {treeData.length > 1 && (
-            <div
-              className="directory"
-              style={{
-                flex: 1,
-                color: textColor,
-                height: 'auto',
-              }}
-            >
+            <div className="directory">
               <TreeView
+                key={move.revision}
+                focusedId={move.id || undefined}
                 data={treeData}
                 aria-label="directory tree"
                 data-testid="course-tree"
                 onNodeSelect={handleNodeSelect}
                 onExpand={handleNodeExpand}
-                defaultExpandedIds={currentExpandedNodes.current}
+                defaultExpandedIds={expandedIds()}
                 selectedIds={[]}
                 nodeRenderer={({
                   element,
                   isBranch,
                   isExpanded,
                   getNodeProps,
-                  level,
-                }) => (
-                  <div
-                    {...getNodeProps()}
-                    style={{
-                      marginTop: '2px',
-                      paddingLeft: paddingBase * (level - 1),
-                    }}
-                  >
-                    <LessonTreeNode
-                      key={
-                        element.id.toString() +
-                        '/' +
-                        (element.parent || 0).toString()
-                      }
-                      data-testid={
-                        'slide-node-' +
-                        element.id.toString() +
-                        '/' +
-                        (element.parent || 0).toString()
-                      }
-                      isOpen={isExpanded}
-                      element={element}
-                      isReadOnly={isReadOnly}
-                      currentBlock={currentBlockIndex}
-                      currentLesson={currentAuIndex}
-                      currentSlide={currentSlideIndex}
-                      onAction={handleNodeAction}
-                      moveNode={moveNode}
-                    />
-                  </div>
-                )}
+                  setsize,
+                  posinset,
+                }) => {
+                  const node: ILessonNode = element;
+                  const lastSlide = !isBranch && posinset === setsize;
+                  const appendTo =
+                    lastSlide && !isReadOnly && node.block === currentBlockIndex
+                      ? treeData.find((parent) => parent.id === element.parent)
+                      : undefined;
+                  const siblingCount =
+                    isBranch && node.block !== undefined
+                      ? (courseData?.blocks[node.block]?.aus.length ?? 0)
+                      : setsize;
+                  const current =
+                    !isBranch &&
+                    node.block === currentBlockIndex &&
+                    node.lesson === currentAuIndex &&
+                    node.slide === currentSlideIndex;
+                  return (
+                    <>
+                      <div
+                        {...getNodeProps()}
+                        aria-current={current ? 'page' : undefined}
+                      >
+                        <LessonTreeNode
+                          siblingCount={siblingCount}
+                          key={
+                            element.id.toString() +
+                            '/' +
+                            (element.parent || 0).toString()
+                          }
+                          data-testid={
+                            'slide-node-' +
+                            element.id.toString() +
+                            '/' +
+                            (element.parent || 0).toString()
+                          }
+                          isOpen={isExpanded}
+                          element={element}
+                          isReadOnly={isReadOnly}
+                          currentBlock={currentBlockIndex}
+                          currentLesson={currentAuIndex}
+                          onMenu={(anchor, node, count) =>
+                            setOptions({ anchor, node, count })
+                          }
+                          onAppend={appendSlide}
+                          moveNode={moveNode}
+                        />
+                      </div>
+                      {appendTo && (
+                        <OutlineAddButton
+                          type="button"
+                          aria-label={'Add slide to ' + appendTo.name}
+                          onKeyDown={(event) => event.stopPropagation()}
+                          onClick={async (event) => {
+                            event.stopPropagation();
+                            await appendSlide(appendTo);
+                          }}
+                        >
+                          <Plus size={controlSizes.smallIcon} aria-hidden />
+                          Add slide
+                        </OutlineAddButton>
+                      )}
+                    </>
+                  );
+                }}
               />
+              {options && (
+                <ActionMenu
+                  label={options.node.name}
+                  anchorEl={options.anchor}
+                  groups={[
+                    {
+                      label:
+                        options.node.type === LessonTreeNodeType.Lesson &&
+                        options.node.block === currentBlockIndex &&
+                        options.node.lesson === currentAuIndex
+                          ? 'Current lesson'
+                          : undefined,
+                      items: menuItems(options),
+                    },
+                  ]}
+                  onClose={() => setOptions(null)}
+                />
+              )}
               {menuAnchor && (
                 <Renamer
                   anchor={menuAnchor}
-                  anchorPos={menuAnchorPos}
                   element={menuNode}
                   onClose={handleCancel}
                   onSave={handleRename}

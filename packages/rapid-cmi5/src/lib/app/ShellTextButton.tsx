@@ -1,6 +1,6 @@
 import { forwardRef } from 'react';
 import Button, { type ButtonProps } from '@mui/material/Button';
-import { productTokens } from '@rapid-cmi5/ui';
+import { controlSizes, productTokens } from '@rapid-cmi5/ui';
 
 /** A quiet button with a text, for the header rows and the popovers of the shell. */
 export const ShellTextButton = forwardRef<HTMLButtonElement, ButtonProps>(
@@ -23,7 +23,10 @@ export const ShellTextButton = forwardRef<HTMLButtonElement, ButtonProps>(
             },
             gap: 1,
             paddingInline: 1,
-            typography: 'body2',
+            fontSize: controlSizes.actionText,
+            fontWeight: 500,
+            letterSpacing: controlSizes.tracking,
+            lineHeight: controlSizes.leading,
             color: 'text.primary',
             '&:hover': {
               color: 'primary.main',

@@ -7,6 +7,8 @@ import { ModalDialog, TextFieldMainUi } from '@rapid-cmi5/ui';
 interface YoutubeDialogProps {
   open: boolean;
   onClose: () => void;
+  /** Runs right before the video is put in. */
+  makeRoom?: () => void;
 }
 
 function extractVideoId(input: string): string {
@@ -34,6 +36,7 @@ function extractVideoId(input: string): string {
 export const YoutubeDialog: React.FC<YoutubeDialogProps> = ({
   open,
   onClose,
+  makeRoom,
 }) => {
   const [input, setInput] = useState('');
   const insertDirective = usePublisher(insertDirective$);
@@ -47,6 +50,7 @@ export const YoutubeDialog: React.FC<YoutubeDialogProps> = ({
   const handleSubmit = () => {
     const id = extractVideoId(input);
     if (!id) return;
+    makeRoom?.();
     insertDirective({
       type: 'leafDirective',
       name: 'youtube',

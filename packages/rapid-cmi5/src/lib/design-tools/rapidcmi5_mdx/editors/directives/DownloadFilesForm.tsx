@@ -14,7 +14,6 @@ import {
   FormControlUIProvider,
   MiniForm,
 } from '@rapid-cmi5/ui';
-import { useState } from 'react';
 import { UseFormReturn } from 'react-hook-form';
 import { useSelector } from 'react-redux';
 import { useAssetUploadHandlers } from '../../../../state/course/useUploadFile';
@@ -26,7 +25,7 @@ import {
 } from '../../../../state/course/LessonAssetsContext';
 
 /**
- * Form course creators can use to attack files to a Lesson AU
+ * Authors can attach multiple files to the lesson.
  * @param param0
  * @returns
  */
@@ -56,7 +55,6 @@ export const DownloadFilesForm = ({
   const validationSchema = yup.object().shape({});
   const auDir = useSelector(currentAuPath);
 
-  const [formHeadTitle, setFormHeadTitle] = useState<string>('Files');
   const { getLocalFileBlob, getLocalFileBlobUrl } = useLessonAssets();
   const isDebugId = false;
 
@@ -90,14 +88,6 @@ export const DownloadFilesForm = ({
     formMethods: UseFormReturn,
     formState: FormStateType,
   ): JSX.Element => {
-    const { getValues } = formMethods;
-
-    if (crudType === FormCrudType.preview) {
-      setFormHeadTitle(getValues('title'));
-    } else {
-      setFormHeadTitle('Download Files');
-    }
-
     return (
       <FileFormFieldArray
         arrayFieldName="files"
@@ -139,7 +129,7 @@ export const DownloadFilesForm = ({
             dataCache={defaultFormData}
             titleEndChildren={deleteButton}
             doAction={onSaveAction}
-            formTitle={formHeadTitle}
+            formTitle="Download file"
             formWidth={null}
             formSxProps={{ width: '100%', flexGrow: 1, ...innerSx, margin: 0 }}
             getFormFields={getFormFields}

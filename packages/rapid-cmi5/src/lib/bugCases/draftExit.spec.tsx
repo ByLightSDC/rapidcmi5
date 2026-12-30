@@ -9,6 +9,7 @@ import { createFsFromVolume, Volume } from 'memfs';
 import YAML from 'yaml';
 import {
   addBrowserGaps,
+  clickMoreTool,
   loadEditor,
   realTimeout,
 } from './editorBundle.spec.helper';
@@ -292,7 +293,17 @@ function find(selector: string) {
 }
 
 const click = (selector: string) => run(() => fireEvent.click(find(selector)));
-const clickLabel = (label: string) => click(`[aria-label="${label}"]`);
+const clickLabel = async (label: string) => {
+  if (label === 'Edit Markdown' || label === 'Add Slide')
+    return clickMoreTool(label, run);
+  return click(`[aria-label="${label}"]`);
+};
+const newCourse = async () => {
+  await clickLabel('New');
+  await run(() =>
+    fireEvent.click(getByRole(document.body, 'menuitem', { name: 'Course' })),
+  );
+};
 
 /** Clicks an entry of the lesson tree by its text. */
 function clickTree(text: string) {
@@ -338,8 +349,7 @@ const edits = {
     removed: () =>
       expect(container.querySelector('[name="files[1].name"]')).toBeNull(),
   },
-  // The chosen card replaces its Select button, so the focus has nowhere to
-  // go and leaving causes no blur, as with a removed row.
+  // The selected button identifies the new mode before autosave runs.
   scenario: {
     remove: () => clickLabel('Select Team Exercise'),
     removed: () => find('#scenario-type-team-selected'),
@@ -608,10 +618,7 @@ describe.each<Leave>([
   ['a slide in the lesson tree', () => clickTree('End'), openSlide(0, 2)],
   [
     'a slide of another lesson in the lesson tree',
-    async () => {
-      await clickTree('second');
-      await clickTree('Other');
-    },
+    () => clickTree('Other'),
     openSlide(1, 0),
   ],
   [
@@ -1100,7 +1107,7 @@ describe('a field with text its block refuses', () => {
     ['Source Control', () => clickLabel('Source Control')],
     ['Recent projects', () => clickLabel('Recent projects')],
     ['another course', chooseAnotherCourse],
-    ['Create Course', () => clickLabel('create new course')],
+    ['Create Course', () => newCourse()],
     ['Next Slide', () => clickLabel('Next Slide')],
     ['Previous Slide', () => clickLabel('Previous Slide')],
     ['a slide in the lesson tree', () => clickTree('End')],
@@ -1148,10 +1155,11 @@ describe('a field with text its block refuses', () => {
       });
       expect(editor().courseData.blocks[0].aus).toHaveLength(2);
       expect(author()).toContain('Second line');
-      expect(find('[aria-label="Edit Rich Text"]')).toHaveProperty(
-        'disabled',
-        true,
+      expect(find('.mdxeditor-rich-text-editor')).toHaveProperty(
+        'style.display',
+        'block',
       );
+      expect(container.querySelector('.cm-content')).toBeNull();
     };
     const asksEachTime = async () => {
       await asks();
@@ -1901,7 +1909,9 @@ describe('a save after the author undid an edit', () => {
     }
     async function typeAndTypeBack(name: string, text: string) {
       const input = find(`[name="${name}"]`);
-      if (!(input instanceof HTMLInputElement)) throw new Error(`No ${name}`);
+      const fieldType =
+        name === 'title' ? HTMLTextAreaElement : HTMLInputElement;
+      if (!(input instanceof fieldType)) throw new Error(`No ${name}`);
       const { value } = input;
       startFakeClock();
       await run(() => fireEvent.keyDown(input));
@@ -1949,11 +1959,11 @@ async function answerFieldQuestion(answer: 'Stay' | 'Leave without saving') {
 
 /** Chooses the other course in the list of courses. */
 async function chooseAnotherCourse() {
-  await run(() => fireEvent.mouseDown(find('#courses')));
-  const option = Array.from(document.querySelectorAll('[role="option"]')).find(
-    (item) => item.textContent === 'beta',
-  );
-  if (!option) throw new Error('The other course is missing.');
+  await run(() => fireEvent.click(find('#courses')));
+  const option = getByRole(document.body, 'option', {
+    name: 'beta',
+    description: 'beta',
+  });
   await run(() => fireEvent.click(option));
 }
 
@@ -1980,7 +1990,7 @@ describe.each([
   ],
   [
     'a new course',
-    () => clickLabel('create new course'),
+    () => newCourse(),
     () =>
       expect(store.getState().commonApp.modal.type).toBe('createCourseModalId'),
   ],

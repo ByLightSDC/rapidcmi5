@@ -151,7 +151,11 @@ const chooseInMenu = async (
   menu: 'lesson options' | 'slide options',
   action: string,
 ) => {
-  await click(row(name).getByLabelText(menu));
+  await click(
+    row(name).getByLabelText(
+      menu === 'slide options' ? menu + ' for ' + name : menu,
+    ),
+  );
   await click(screen.getByText(action));
 };
 
@@ -278,27 +282,52 @@ describe('a course with one block', () => {
   beforeEach(() => openCourse(oneBlock));
 
   it('offers every action on every lesson and slide', async () => {
-    await click(screen.getByText('Trail'));
-
     expect(
       screen.getAllByRole('treeitem').map((item) => item.textContent),
     ).toEqual([
-      'MapLakeRiver',
-      'Lake',
-      'River',
-      'TrailHillPeak',
-      'Hill',
-      'Peak',
+      'Map1Lake2RiverAdd slide',
+      '1Lake',
+      '2River',
+      'Trail1Hill2PeakAdd slide',
+      '1Hill',
+      '2Peak',
     ]);
     expect(screen.getAllByLabelText('lesson options')).toHaveLength(2);
-    expect(screen.getAllByLabelText('slide options')).toHaveLength(4);
-    expect(row('Map').getByTestId('BookmarkBorderIcon')).toBeTruthy();
-    expect(screen.getAllByTestId('BookmarkBorderIcon')).toHaveLength(1);
+    expect(screen.getAllByLabelText(/^slide options for /)).toHaveLength(4);
+    expect(row('Map').queryByRole('img')).toBeNull();
+    await click(row('Map').getByLabelText('lesson options'));
+    expect(screen.getByText('Current lesson')).toBeTruthy();
     expect(screen.getAllByLabelText('add slide')).toHaveLength(1);
   });
 
+  it('moves the open slide down and back from its menu', async () => {
+    await chooseInMenu('Lake', 'slide options', 'Move down');
+    expect(outline()[0][1][0]).toEqual(['Map', ['River', 'Lake']]);
+    expect(openSlide()).toBe('Lake');
+    await chooseInMenu('Lake', 'slide options', 'Move up');
+    expect(outline()).toEqual(oneBlock);
+    expect(openSlide()).toBe('Lake');
+  });
+
+  it('moves a lesson without changing the open slide', async () => {
+    await chooseInMenu('Trail', 'lesson options', 'Move up');
+    expect(outline()[0][1].map(([name]) => name)).toEqual(['Trail', 'Map']);
+    expect(openSlide()).toBe('Lake');
+    await chooseInMenu('Trail', 'lesson options', 'Move down');
+    expect(outline()).toEqual(oneBlock);
+  });
+
+  it('adds a slide below another expanded lesson', async () => {
+    await click(screen.getByRole('button', { name: 'Add slide to Trail' }));
+    await waitFor(() =>
+      expect(outline()[0][1][1]).toEqual([
+        'Trail',
+        ['Hill', 'Peak', 'Slide 3'],
+      ]),
+    );
+  });
+
   it('changes a lesson that is not open', async () => {
-    await click(screen.getByText('Trail'));
     await chooseInMenu('Trail', 'lesson options', 'Rename Lesson');
     await enterName('Walk');
     await chooseInMenu('Peak', 'slide options', 'Rename Slide');
@@ -337,8 +366,8 @@ it('shows a course that has the id of a lesson in the tree', async () => {
 
 describe('Delete Slide in the menu of a slide', () => {
   const deleteItem = async (slide: string) => {
-    await click(row(slide).getByLabelText('slide options'));
-    return screen.getByRole('button', { name: 'Delete Slide' });
+    await click(row(slide).getByLabelText('slide options for ' + slide));
+    return screen.getByRole('menuitem', { name: 'Delete Slide' });
   };
 
   it('is disabled on the only slide of a lesson', async () => {
@@ -379,23 +408,29 @@ describe('a course with two blocks', () => {
 
   beforeEach(async () => {
     await openCourse(twoBlocks);
-    await click(screen.getAllByText('Map')[1]);
-    await click(screen.getByText('Trail'));
   });
 
   it('offers actions only in the open block', async () => {
     expect(openSlide()).toBe('Lake');
     expect(screen.getAllByLabelText('lesson options')).toHaveLength(1);
-    expect(screen.getAllByLabelText('slide options')).toHaveLength(2);
-    expect(screen.getAllByTestId('BookmarkBorderIcon')).toHaveLength(1);
+    expect(screen.getAllByLabelText(/^slide options for /)).toHaveLength(2);
+    expect(
+      screen
+        .getAllByText('Map')
+        .filter(
+          (name) =>
+            name.closest('[role="treeitem"]')?.getAttribute('aria-current') ===
+            'true',
+        ),
+    ).toHaveLength(1);
 
     await click(screen.getByText('Oak'));
 
     expect(openSlide()).toBe('Oak');
     expect(screen.getAllByLabelText('lesson options')).toHaveLength(2);
-    expect(screen.getAllByLabelText('slide options')).toHaveLength(4);
-    expect(row('Trail').getByTestId('BookmarkBorderIcon')).toBeTruthy();
-    expect(screen.getAllByTestId('BookmarkBorderIcon')).toHaveLength(1);
+    expect(screen.getAllByLabelText(/^slide options for /)).toHaveLength(4);
+    await click(row('Trail').getByLabelText('lesson options'));
+    expect(screen.getByText('Current lesson')).toBeTruthy();
   });
 
   describe('with a slide of the second block open', () => {
@@ -553,7 +588,6 @@ describe('while Add Slide looks for a free file name', () => {
 
   beforeEach(async () => {
     await openCourse(blocks);
-    await click(screen.getByText('Trail'));
 
     const { stat } = fs.fs.promises;
     const gate = new Promise<void>((resolve) => (release = resolve));
@@ -731,7 +765,6 @@ it.each([
         await lessonActions.saveCourseFile();
       });
     await save();
-    await click(screen.getByText('Trail'));
     await click(screen.getByText('Hill'));
     await chooseInMenu('Trail', 'lesson options', 'Rename Lesson');
     await enterName('Map');
@@ -790,7 +823,6 @@ describe('two blocks with one name', () => {
 
   beforeEach(async () => {
     await openCourse(blocks);
-    await click(screen.getByText('Trail'));
     await click(screen.getByText('Hill'));
     expect(openSlide()).toBe('Hill');
   });
@@ -866,7 +898,6 @@ it('keeps the slide open that was chosen in the tree when a later lesson is dele
     ],
   ]);
   await click(screen.getByText('River'));
-  await click(screen.getByText('Trail'));
   await click(screen.getByText('Hill'));
   await click(screen.getByText('Lake'));
   await chooseInMenu('Coast', 'lesson options', 'Delete Lesson');
@@ -988,7 +1019,6 @@ describe('a course whose file changes the blocks', () => {
   };
   const create = () => click(screen.getByRole('button', { name: 'Create' }));
   const openHill = async () => {
-    await click(screen.getByText('Trail'));
     await click(screen.getByText('Hill'));
     expect(openSlide()).toBe('Hill');
   };
@@ -1149,7 +1179,6 @@ it('returns to the next lesson after a save gave the folder of a deleted one to 
       await lessonActions.saveCourseFile();
     });
   await save();
-  await click(screen.getByText('Trail'));
   await click(screen.getByText('Hill'));
   await chooseInMenu('Trail', 'lesson options', 'Rename Lesson');
   await enterName('Map');

@@ -1,0 +1,36 @@
+import { Play, Upload } from 'lucide-react';
+import { ToolbarButton } from '@rapid-cmi5/ui';
+import { usePublishCourse } from '../../../../state/course/usePublishCourse';
+import { SaveSlideButton } from './SaveSlideButton';
+
+export function HeaderActions({
+  compact,
+  playing,
+  preview,
+}: {
+  compact: boolean;
+  playing: boolean;
+  preview: () => void;
+}) {
+  const { canPublish, publishCourse } = usePublishCourse();
+  return (
+    <>
+      <SaveSlideButton iconOnly={compact} />
+      <ToolbarButton
+        variant="outlined"
+        Icon={Play}
+        label="Preview"
+        iconOnly={compact}
+        disabled={playing}
+        onClick={preview}
+      />
+      <ToolbarButton
+        variant="contained"
+        Icon={Upload}
+        label="Export"
+        disabled={!canPublish}
+        onClick={publishCourse}
+      />
+    </>
+  );
+}

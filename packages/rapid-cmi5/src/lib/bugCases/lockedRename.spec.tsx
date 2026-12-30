@@ -43,6 +43,7 @@ jest.mock('@mdxeditor/editor', () => {
     jest.requireActual<typeof import('react')>('react');
   const createPlugin = () => () => ({});
   return {
+    GenericHTMLNode: class {},
     ...Object.fromEntries(
       [
         'toolbarPlugin',

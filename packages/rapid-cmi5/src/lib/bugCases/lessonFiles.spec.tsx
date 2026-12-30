@@ -8,7 +8,7 @@ import {
 } from '@testing-library/react';
 import { PropsWithChildren } from 'react';
 import { Provider } from 'react-redux';
-import { InsertQuotes } from '../design-tools/rapidcmi5_mdx/toolbar/components/InsertQuotes';
+import { useInsertQuotes } from '../design-tools/rapidcmi5_mdx/toolbar/components/InsertQuotes';
 import { AuthorError } from '../services/course/authorError';
 import { lessonOutsideCourseMessage } from '../services/course/messages';
 import {
@@ -76,14 +76,15 @@ jest.mock('@rapid-cmi5/ui', () => ({
     <button onClick={() => props.handleSubmit({ id: '1' }, '')}>Apply</button>
   ),
 }));
-jest.mock(
-  '../design-tools/rapidcmi5_mdx/toolbar/components/MUIButtonWithTooltip',
-  () => ({
-    MUIButtonWithTooltip: (props: { onClick: () => void }) => (
-      <button onClick={props.onClick}>Quotes</button>
-    ),
-  }),
-);
+function QuoteForm() {
+  const { selectLayout, form } = useInsertQuotes();
+  return (
+    <>
+      <button onClick={() => selectLayout()}>Quotes</button>
+      {form}
+    </>
+  );
+}
 
 const picture = Uint8Array.from([137, 80, 78, 71, 0, 255]);
 const pictureText = Buffer.from(picture).toString('latin1');
@@ -126,7 +127,7 @@ async function addQuote(lessonPath: string) {
     headers: new Map([['content-type', 'image/png']]),
     arrayBuffer: async () => picture.slice().buffer,
   });
-  const page = render(<InsertQuotes />, { wrapper: lessonPage(lessonPath) });
+  const page = render(<QuoteForm />, { wrapper: lessonPage(lessonPath) });
   fireEvent.click(page.getByText('Quotes'));
   fireEvent.click(page.getByText('Apply'));
   await act(() =>

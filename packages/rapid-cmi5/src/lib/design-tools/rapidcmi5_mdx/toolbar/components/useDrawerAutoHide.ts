@@ -88,22 +88,6 @@ export function useDrawerAutoHide(
   // The effective open state: activated + (autohide off OR mouse inside)
   const effectiveOpen = isActivated && (!autoHide || hoverVisible);
 
-  /**
-   * sx props to spread onto the Drawer `sx` prop.
-   * When effectively closed, suppress Paper pointer events so the off-screen
-   * Paper can't be accidentally hovered.
-   */
-  const getDrawerSx = (baseSx: Record<string, unknown> = {}) => {
-    if (effectiveOpen) return baseSx;
-    return {
-      ...baseSx,
-      '& .MuiDrawer-paper': {
-        ...((baseSx['& .MuiDrawer-paper'] as Record<string, unknown>) ?? {}),
-        pointerEvents: 'none',
-      },
-    };
-  };
-
   return {
     autoHide,
     toggleAutoHide,
@@ -111,6 +95,5 @@ export function useDrawerAutoHide(
     effectiveOpen,
     handleMouseEnter,
     handleMouseLeave,
-    getDrawerSx,
   };
 }

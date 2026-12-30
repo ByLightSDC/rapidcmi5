@@ -85,6 +85,7 @@ jest.mock('@mdxeditor/editor', () => {
     jest.requireActual<typeof import('react')>('react');
   const createPlugin = () => () => ({});
   return {
+    GenericHTMLNode: class {},
     ...Object.fromEntries(
       [
         'toolbarPlugin',
@@ -681,7 +682,7 @@ it('opens a repaired course when the author chooses it in the course list', asyn
     name: 'Course Directory',
   });
   const chooseFirst = () => {
-    fireEvent.mouseDown(list);
+    fireEvent.click(list);
     fireEvent.click(screen.getByRole('option', { name: 'first' }));
     fireEvent.blur(list);
   };
@@ -909,7 +910,7 @@ describe('setting up a project of which a course is selected', () => {
         expect(closedMessage).toBeUndefined();
         expect(courseSource?.basePath).toBe('first');
         expect(store.getState().repoManager.fileState.availableCourses).toEqual(
-          [{ basePath: 'first' }],
+          [{ basePath: 'first', courseTitle: 'first' }],
         );
         expect(shownText()).toBe(savedText());
         expect(volume.readFileSync(courseFile, 'utf8')).toBe(file);
@@ -1096,6 +1097,21 @@ describe('while the open course is read', () => {
     await run(load);
     await settle();
     act(() => slide().focus());
+  });
+
+  it('keeps slide insertion locked in the New menu during a read', async () => {
+    holdRead(1, 'first');
+    const end = await start(load);
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'New' }));
+      const insert = screen.getByRole('menuitem', {
+        name: 'Slide after current',
+      });
+      expect(insert.getAttribute('aria-disabled')).toBe('true');
+    } finally {
+      act(() => release());
+      await end();
+    }
   });
 
   it.each<[string, string, () => Promise<unknown>]>([
@@ -1536,7 +1552,7 @@ describe('text typed while another course opens', () => {
       name: 'Course Directory',
     });
   const choose = async (course: string) => {
-    fireEvent.mouseDown(list());
+    fireEvent.click(list());
     fireEvent.click(screen.getByRole('option', { name: course }));
     fireEvent.blur(list());
     await waitForFiles();

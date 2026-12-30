@@ -1,3 +1,4 @@
+import { compactToolHeight } from '@rapid-cmi5/ui';
 import {
   alpha,
   ButtonProps,
@@ -29,20 +30,15 @@ export const MUIButtonWithTooltip = ({
         className={className}
         data-testid={testId}
         sx={{
-          height: '30px',
+          height: compactToolHeight,
           ...sx,
-          '&:hover': {
-            backgroundColor: alpha(theme.palette.primary.light, 0.4), // custom hover color
-          },
-          /* disabled button styles */
-          '&.Mui-disabled': {
-            //backgroundColor: theme.palette.action.disabledBackground,
+          // The older filled symbols use a fixed fill instead of currentColor.
+          '&&:disabled': {
             color: theme.palette.action.disabled,
+            '& svg:not(.lucide)': { fill: theme.palette.action.disabled },
           },
-
-          /* ensure the icon itself matches disabled color */
-          '&.Mui-disabled svg': {
-            fill: theme.palette.action.disabled,
+          '&:hover': {
+            backgroundColor: alpha(theme.palette.primary.light, 0.4),
           },
         }}
         style={styles}

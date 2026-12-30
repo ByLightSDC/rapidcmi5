@@ -15,10 +15,9 @@ import {
   LexicalNode,
 } from 'lexical';
 
-import LanguageIcon from '@mui/icons-material/Language';
-import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 import { LanguageSelectionPopover } from '@rapid-cmi5/ui';
-import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
+import { ToolButton } from '@rapid-cmi5/ui';
+import { Languages } from 'lucide-react';
 
 /**
  * Read the `lang` attribute off a GenericHTMLNode span, if present.
@@ -53,7 +52,7 @@ function findEnclosingLangSpan(
  * with the correct pronunciation. Rendered as a GenericHTMLNode, which the
  * MDXEditor html plugin round-trips losslessly to `<span lang="fr">…</span>`.
  */
-export function LanguageSpanButton() {
+export function LanguageSpanButton({ onDismiss }: { onDismiss?: () => void }) {
   const editor = useCellValue(activeEditor$);
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const [currentTag, setCurrentTag] = useState<string | null>(null);
@@ -82,7 +81,10 @@ export function LanguageSpanButton() {
     setAnchorEl(target);
   };
 
-  const closePicker = () => setAnchorEl(null);
+  const closePicker = () => {
+    setAnchorEl(null);
+    onDismiss?.();
+  };
 
   /**
    * Apply (or update) a language tag on the current selection.
@@ -188,34 +190,13 @@ export function LanguageSpanButton() {
 
   return (
     <>
-      <MUIButtonWithTooltip
-        title="Apply Language"
-        aria-label="Apply Language"
+      <ToolButton
+        Icon={Languages}
+        label="Apply Language"
         onClick={openPicker}
+        aria-haspopup="dialog"
         disabled={disabled}
-        sx={{ marginRight: '-6px' }}
-      >
-        <LanguageIcon fontSize="small" />
-      </MUIButtonWithTooltip>
-
-      <MUIButtonWithTooltip
-        title="Select Language"
-        onClick={openPicker}
-        disabled={disabled}
-        sx={{
-          width: '12px',
-          minWidth: 0,
-          padding: '8px',
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          lineHeight: 1,
-          height: '12px',
-          marginTop: '10px',
-        }}
-      >
-        <ArrowDropDownIcon fontSize="medium" />
-      </MUIButtonWithTooltip>
+      />
 
       <LanguageSelectionPopover
         anchorEl={anchorEl}

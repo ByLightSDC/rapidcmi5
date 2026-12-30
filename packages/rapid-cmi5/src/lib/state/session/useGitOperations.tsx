@@ -35,6 +35,7 @@ import {
   setRepoViewScrollTop,
 } from '../store/courseBuilderReducer';
 import { getRepoAccess } from './GitContext';
+import { useRapidCmi5Opts } from './RapidCmi5OptsContext';
 import { useGitOperator } from './useGitOperator';
 import { GitFS } from '../../services/storage/fileSystem';
 import { slugifyPath } from '../../services/course/useCourseOperationsUtils';
@@ -46,6 +47,7 @@ export const useGitOperations = (
   const [isPerformingOperation, setIsPerformingOperation] = useState(false);
 
   const dispatch = useDispatch<AppDispatch>();
+  const { developerTools } = useRapidCmi5Opts();
   const gitOperator = useGitOperator(fsInstance, repoAccessObject);
 
   const { currentBranch }: RepoState = useSelector(
@@ -129,7 +131,12 @@ export const useGitOperations = (
     try {
       setIsPerformingOperation(true);
       const r: RepoAccessObject = getRepoAccess(repoAccessObject);
-      return await gitOperator.gitAddAllModified(r, modifiedFiles, texts);
+      return await gitOperator.gitAddAllModified(
+        r,
+        modifiedFiles,
+        texts,
+        developerTools,
+      );
     } catch (error) {
       debugLogError('Could not stage files: ' + error);
       throw error;
@@ -163,6 +170,7 @@ export const useGitOperations = (
       req.authorName,
       from,
       req.branch || undefined,
+      developerTools,
     );
   };
 
@@ -258,7 +266,11 @@ export const useGitOperations = (
         replaceFiles,
         onFetched,
       );
-      const failure = pullFailure(outcome, fsInstance.isElectron);
+      const failure = pullFailure(
+        outcome,
+        fsInstance.isElectron,
+        developerTools,
+      );
       if (failure) throw new Error(failure);
       return outcome;
     } catch (error) {

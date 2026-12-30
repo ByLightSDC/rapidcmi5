@@ -1,5 +1,5 @@
 import { act, fireEvent, render, renderHook } from '@testing-library/react';
-import { InsertQuotes } from './InsertQuotes';
+import { useInsertQuotes } from './InsertQuotes';
 import { StorageNotOwnedError } from '../../../../services/storage/writerLock';
 import { useAssetUploadHandlers } from '../../../../state/course/useUploadFile';
 
@@ -20,11 +20,15 @@ jest.mock('@rapid-cmi5/ui', () => ({
   useToaster: () => mockToast,
   debugLogError: jest.fn(),
 }));
-jest.mock('./MUIButtonWithTooltip', () => ({
-  MUIButtonWithTooltip: (props: { onClick: () => void }) => (
-    <button onClick={props.onClick}>Quotes</button>
-  ),
-}));
+function QuoteForm() {
+  const { selectLayout, form } = useInsertQuotes();
+  return (
+    <>
+      <button onClick={() => selectLayout()}>Quotes</button>
+      {form}
+    </>
+  );
+}
 jest.mock('../../../../hooks/useSelectionHelper', () => ({
   useSelectionHelper: jest.fn(),
 }));
@@ -46,7 +50,7 @@ it('keeps quote settings open when the default avatar cannot be written', async 
     headers: new Map([['content-type', 'image/png']]),
     arrayBuffer: async () => new ArrayBuffer(1),
   });
-  const { getByText } = render(<InsertQuotes />);
+  const { getByText } = render(<QuoteForm />);
   fireEvent.click(getByText('Quotes'));
   await mockSettings.mock.calls[0][0].handleSubmit({ id: 'quote' }, '');
   expect(mockUpload).toHaveBeenCalled();
@@ -66,7 +70,7 @@ describe('a default avatar answered with status 200', () => {
       arrayBuffer: async () => new ArrayBuffer(1),
     });
     mockUpload.mockResolvedValueOnce('./Assets/Images/avatar.png');
-    const { getByText, queryByText } = render(<InsertQuotes />);
+    const { getByText, queryByText } = render(<QuoteForm />);
     fireEvent.click(getByText('Quotes'));
     await act(() =>
       mockSettings.mock.calls[0][0].handleSubmit({ id: 'quote' }, ''),

@@ -1,130 +1,47 @@
-/* MUI */
 import {
-  Box,
-  Divider,
-  IconButton,
-  List,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
-  Tooltip,
-  Typography,
-  TypographyOwnProps,
-} from '@mui/material';
+  ChevronRight,
+  Ellipsis,
+  Plus,
+  CodeXml,
+  Flag,
+  ListChecks,
+  FlaskConical,
+} from 'lucide-react';
 import type { Identifier } from 'dnd-core';
 import { useDrag, useDrop } from 'react-dnd';
 
-/**
- * Icons
- */
-import BookmarkBorderIcon from '@mui/icons-material/BookmarkBorder';
-import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
-import EditIcon from '@mui/icons-material/Edit';
-import ExpandLessIcon from '@mui/icons-material/ExpandLess';
-import LocalActivity from '@mui/icons-material/LocalActivity';
-import MoreVertIcon from '@mui/icons-material/MoreVert';
-import NewspaperOutlinedIcon from '@mui/icons-material/NewspaperOutlined';
-import NoteAddIcon from '@mui/icons-material/NoteAdd';
-import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
-
-import React, { useRef } from 'react';
-import { ButtonOptions, RowAction } from '@rapid-cmi5/ui';
+import React, { useLayoutEffect, useRef } from 'react';
+import { ToolButton, controlSizes } from '@rapid-cmi5/ui';
 import { ITreeViewOnNodeSelectProps } from 'react-accessible-treeview';
 import {
   ILessonNode,
   LessonTreeNodeType,
 } from '../../../../state/course/lessonNode';
 
+const activityMarks = {
+  quiz: { Icon: ListChecks, name: 'Quiz' },
+  ctf: { Icon: Flag, name: 'Capture the flag' },
+  codeRunner: { Icon: CodeXml, name: 'Code Runner' },
+  scenario: { Icon: FlaskConical, name: 'Lab' },
+  consoles: { Icon: FlaskConical, name: 'Team lab' },
+};
+
 interface NodeProps {
   isOpen: boolean;
   isReadOnly?: boolean;
-  element: ILessonNode; //INode<IFlatMetadata>;
-  currentCourse?: string;
+  element: ILessonNode;
+  siblingCount: number;
+
   currentBlock?: number;
   currentLesson?: number;
-  currentSlide?: number;
-  onAction?: (
-    event: React.MouseEvent<HTMLElement>,
-    element: ILessonNode,
-    whichAction: number,
-  ) => void;
+  onMenu: (anchor: HTMLElement, node: ILessonNode, count: number) => void;
+  onAppend: (node: ILessonNode) => void;
   moveNode: (dragIndex: ILessonNode, hoverIndex: ILessonNode) => void;
 }
 
 export interface ILessonNodeSelectProps extends ITreeViewOnNodeSelectProps {
   element: ILessonNode;
 }
-
-export enum LessonNodeActionEnum {
-  TriggerRename,
-  AddSlide,
-  Rename,
-  SetMoveOnCriteria,
-  Delete,
-}
-
-export enum SlideNodeActionEnum {
-  TriggerRename,
-  Rename,
-  Delete,
-}
-
-/**
- * context menu for lesson node
- */
-const lessonNodeActions = [
-  {
-    tooltip: 'Rename Lesson',
-    icon: <EditIcon color="inherit" />,
-    hidden: true, // hidden for showing the edit field to rename lesson
-  },
-  {
-    tooltip: 'Add Slide',
-    icon: <NoteAddIcon color="inherit" />,
-  },
-  {
-    tooltip: 'Rename Lesson',
-    icon: <EditIcon color="inherit" />,
-  },
-  {
-    tooltip: 'Move On Criteria',
-    icon: <EmojiEventsIcon color="inherit" />,
-  },
-  {
-    tooltip: 'Delete Lesson',
-    icon: <DeleteForeverIcon color="inherit" />,
-  },
-];
-
-/**
- * context menu for slide node
- */
-const slideNodeActions = [
-  {
-    tooltip: 'Rename Slide',
-    icon: <EditIcon color="inherit" />,
-    hidden: true,
-  },
-  {
-    tooltip: 'Rename Slide',
-    icon: <EditIcon color="inherit" />,
-  },
-  {
-    tooltip: 'Delete Slide',
-    icon: <DeleteForeverIcon color="inherit" />,
-  },
-];
-
-/**
- * styles
- */
-const fontStyle = { fontSize: '15px', padding: 0, lineHeight: 1 }; //fontFamily: 'monaco',
-export const listItemProps: TypographyOwnProps = {
-  color: 'primary',
-  fontSize: 'small',
-  fontWeight: 'lighter',
-  textTransform: 'none',
-};
 
 export const ItemTypes = {
   lesson: 'lesson',
@@ -139,11 +56,11 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
   isOpen,
   isReadOnly,
   element,
-  currentCourse,
+  siblingCount,
   currentBlock,
   currentLesson,
-  currentSlide,
-  onAction,
+  onMenu,
+  onAppend,
   moveNode,
 }) => {
   const [insertionDirection, setInsertionDirection] = React.useState<
@@ -270,12 +187,11 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
     },
   });
 
-  const [{ opacity }, drag] = useDrag({
+  const [{ isDragging }, drag] = useDrag({
     type: ItemTypes.slide,
     item: element,
-    canDrag: isInOpenBlock,
+    canDrag: isInOpenBlock && !isReadOnly,
     collect: (monitor) => ({
-      opacity: monitor.isDragging() ? 0.5 : 1,
       isDragging: monitor.isDragging(),
     }),
   });
@@ -286,298 +202,86 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
     typeof currentLesson !== 'undefined' &&
     currentLesson === element.lesson;
 
-  const focusColor = 'primary.main';
+  // The tree library puts focus on the enclosing list item for branches.
+  useLayoutEffect(() => {
+    if (!isCurrentLessonFolder) return;
+    const item = ref.current?.closest('[role="treeitem"]');
+    item?.setAttribute('aria-current', 'true');
+    return () => item?.removeAttribute('aria-current');
+  }, [isCurrentLessonFolder]);
 
-  const isCurrentSlide =
-    element.type === LessonTreeNodeType.Slide &&
-    isInOpenBlock &&
-    typeof currentLesson !== 'undefined' &&
-    typeof currentSlide !== 'undefined' &&
-    currentLesson === element.lesson &&
-    currentSlide === element.slide;
-
-  const expandIconTransform = isOpen ? 'rotate(180deg)' : 'rotate(90deg)';
-  const insertionBar = (
-    <Box
-      sx={{
-        height: '2px',
-        opacity: opacity,
-        backgroundColor: 'primary.main',
-        position: 'absolute',
-        left: 0,
-        right: 0,
-        top: insertionDirection === 'above' ? 0 : 'unset',
-        bottom: insertionDirection === 'below' ? 0 : 'unset',
-        zIndex: 10,
-      }}
-    />
-  );
+  const lesson = element.type === LessonTreeNodeType.Lesson;
+  const activity = element.activity && activityMarks[element.activity];
+  const actions = isInOpenBlock && !isReadOnly;
   drag(drop(ref));
   return (
-    <Box
+    <div
       ref={ref}
       data-handler-id={handlerId}
-      sx={{
-        position: 'relative',
-        opacity: opacity,
-        display: 'flex',
-        justifyContent: 'space-between', //makes action icons align far right
-        width: '100%',
-        minHeight: '28px', //no other way to trim vertical padding on folder icons
-        color: 'text.hint',
-      }}
+      className={
+        lesson ? 'outline-row outline-lesson' : 'outline-row outline-slide'
+      }
+      data-dragging={isDragging || undefined}
+      data-insertion={insertionDirection}
     >
-      {insertionDirection && insertionBar}
-      <Box
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: element.isBranch ? 0.5 : 1,
-          padding: 0,
-          width: '100%',
-        }}
-      >
-        {element.isBranch && (
-          <ExpandLessIcon
-            sx={
-              isCurrentLessonFolder
-                ? {
-                    transform: expandIconTransform,
-                    color: focusColor,
-                  }
-                : { transform: expandIconTransform }
-            }
-          />
-        )}
-
-        {!element.isBranch && (
-          <Box
-            sx={{
-              ...fontStyle,
-              display: 'flex',
-              justifyContent: 'center',
-              marginLeft: '1px',
-              color: isCurrentSlide ? focusColor : 'text.hint',
-            }}
-          >
-            {element.type === LessonTreeNodeType.Slide &&
-            element.hasActivity === true ? (
-              <LocalActivity color="inherit" />
-            ) : (
-              <NewspaperOutlinedIcon color="inherit" />
-            )}
-          </Box>
-        )}
-        {isCurrentLessonFolder && (
-          <BookmarkBorderIcon
-            sx={{
-              marginLeft: -0.5,
-              padding: 0,
-              color: focusColor,
-            }}
-          />
-        )}
-        <Typography
-          sx={{
-            ...fontStyle,
-            lineHeight: 1.2,
-            overflowWrap: 'anywhere',
-            color: (element.isBranch ? isCurrentLessonFolder : isCurrentSlide)
-              ? focusColor
-              : 'text.hint',
-          }}
+      {lesson ? (
+        <ChevronRight
+          size={controlSizes.smallIcon}
+          className={isOpen ? 'expanded' : undefined}
+          aria-hidden
+        />
+      ) : (
+        <span aria-hidden className="slide-number">
+          {(element.slide ?? 0) + 1}
+        </span>
+      )}
+      <span className="outline-name" title={lesson ? element.name : undefined}>
+        {element.name}
+      </span>
+      {activity && (
+        <activity.Icon
+          className={actions ? 'outline-activity' : undefined}
+          size={controlSizes.smallIcon}
+          role="img"
+          aria-label={activity.name}
+        />
+      )}
+      {actions && (
+        <div
+          className="outline-controls"
+          onKeyDown={(event) => event.stopPropagation()}
         >
-          {element.name}
-        </Typography>
-
-        <Box sx={{ flexGrow: 1 }} />
-        {element.type === LessonTreeNodeType.Slide && isInOpenBlock && (
-          <ButtonOptions
-            optionButton={(
-              handleClick: React.MouseEventHandler<HTMLButtonElement>,
-            ) => {
-              return (
-                <IconButton
-                  aria-label="slide options"
-                  className="nodrag"
-                  sx={{
-                    color: 'primary',
-                  }}
-                  onClick={handleClick}
-                >
-                  <MoreVertIcon fontSize="inherit" color="primary" />
-                </IconButton>
-              );
-            }}
-            closeOnClick={true}
-            onTrigger={(event: React.MouseEvent<HTMLButtonElement>) => {
-              if (onAction) {
-                onAction(event, element, SlideNodeActionEnum.TriggerRename);
+          {lesson && (
+            <ToolButton
+              Icon={Plus}
+              variant="outline"
+              label={
+                isCurrentLessonFolder
+                  ? 'add slide'
+                  : 'Add slide in ' + element.name
               }
+              hint={'Add slide to ' + element.name}
+              onClick={(event) => {
+                event.stopPropagation();
+                onAppend(element);
+              }}
+            />
+          )}
+          <ToolButton
+            Icon={Ellipsis}
+            variant="outline"
+            label={
+              lesson ? 'lesson options' : 'slide options for ' + element.name
+            }
+            hint={'Options for ' + element.name}
+            aria-haspopup="menu"
+            onClick={(event) => {
+              event.stopPropagation();
+              onMenu(event.currentTarget, element, siblingCount);
             }}
-          >
-            <List
-              sx={{
-                backgroundColor: (theme) => theme.nav.fill,
-                color: (theme) => theme.nav.icon,
-                display: 'flex',
-                flexDirection: 'column',
-                width: '100%',
-                height: 'auto',
-              }}
-              component="nav"
-            >
-              <Typography sx={{ marginLeft: '12px' }} variant="caption">
-                {element.name}
-              </Typography>
-              {slideNodeActions.map((option: RowAction, index: number) => {
-                if (option.hidden) return null;
-
-                return (
-                  <React.Fragment key={option.tooltip}>
-                    {index > 0 && <Divider />}
-                    <ListItemButton
-                      disabled={
-                        index === SlideNodeActionEnum.Delete &&
-                        element.isOnlySlide
-                      }
-                      sx={{
-                        height: 30,
-                      }}
-                      onClick={(event) => {
-                        if (onAction) {
-                          onAction(event, element, index);
-                        }
-                      }}
-                    >
-                      <ListItemIcon
-                        sx={{
-                          padding: '0px',
-                          margin: '0px',
-                          marginRight: '2px',
-                          minWidth: '0px',
-                        }}
-                      >
-                        {option.icon}
-                      </ListItemIcon>
-                      <ListItemText
-                        primary={option.tooltip}
-                        slotProps={{ primary: listItemProps }}
-                      />
-                    </ListItemButton>
-                  </React.Fragment>
-                );
-              })}
-            </List>
-          </ButtonOptions>
-        )}
-
-        {element.type === LessonTreeNodeType.Lesson && isInOpenBlock && (
-          <>
-            {isCurrentLessonFolder && (
-              <Tooltip title="Add Slide">
-                <IconButton
-                  aria-label="add slide"
-                  className="nodrag"
-                  sx={{
-                    color: 'primary',
-                    marginRight: -0.5,
-                  }}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    if (onAction) {
-                      onAction(event, element, LessonNodeActionEnum.AddSlide);
-                    }
-                  }}
-                >
-                  <NoteAddIcon color="inherit" />
-                </IconButton>
-              </Tooltip>
-            )}
-            <ButtonOptions
-              optionButton={(
-                handleClick: React.MouseEventHandler<HTMLButtonElement>,
-              ) => {
-                return (
-                  <Tooltip title="Lesson Options">
-                    <span>
-                      <IconButton
-                        aria-label="lesson options"
-                        className="nodrag"
-                        sx={{
-                          color: 'primary',
-                        }}
-                        onClick={handleClick}
-                      >
-                        <MoreVertIcon fontSize="inherit" color="primary" />
-                      </IconButton>
-                    </span>
-                  </Tooltip>
-                );
-              }}
-              closeOnClick={true}
-              onTrigger={(event: React.MouseEvent<HTMLButtonElement>) => {
-                if (onAction) {
-                  onAction(event, element, LessonNodeActionEnum.TriggerRename);
-                }
-              }}
-            >
-              <List
-                sx={{
-                  backgroundColor: (theme) => theme.nav.fill,
-                  color: (theme) => theme.nav.icon,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  width: '100%',
-                  height: 'auto',
-                }}
-                component="nav"
-              >
-                <Typography
-                  sx={{ marginLeft: '12px', lineHeight: 1.5, height: 'auto' }}
-                  variant="caption"
-                >
-                  {element.name}
-                </Typography>
-
-                {lessonNodeActions.map((option: RowAction, index: number) => {
-                  if (option.hidden) return null;
-                  // only allow add slide on current lesson
-
-                  return (
-                    <React.Fragment key={option.tooltip}>
-                      {index > 0 && <Divider />}
-                      <ListItemButton
-                        sx={{ height: 30 }}
-                        onClick={(event) => {
-                          if (onAction) {
-                            onAction(event, element, index);
-                          }
-                        }}
-                      >
-                        <ListItemIcon
-                          sx={{
-                            padding: '0px',
-                            margin: '0px',
-                            marginRight: '2px',
-                            minWidth: '0px',
-                          }}
-                        >
-                          {option.icon}
-                        </ListItemIcon>
-                        <ListItemText
-                          primary={option.tooltip}
-                          slotProps={{ primary: listItemProps }}
-                        />
-                      </ListItemButton>
-                    </React.Fragment>
-                  );
-                })}
-              </List>
-            </ButtonOptions>
-          </>
-        )}
-      </Box>
-    </Box>
+          />
+        </div>
+      )}
+    </div>
   );
 };

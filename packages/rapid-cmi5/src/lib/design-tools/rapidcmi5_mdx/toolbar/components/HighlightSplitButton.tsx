@@ -7,27 +7,25 @@ import {
   $patchStyleText,
 } from '@lexical/selection';
 
-import BorderColorIcon from '@mui/icons-material/BorderColor';
-import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 import { ColorSelectionPopover, HIGHLIGHT_PRESET_COLORS } from '@rapid-cmi5/ui';
-import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
+import { ToolButton } from '@rapid-cmi5/ui';
+import { Highlighter } from 'lucide-react';
 
 const DEFAULT_HIGHLIGHT = '#FFFF00';
-export const highlightColorLast$ = Cell<string>(DEFAULT_HIGHLIGHT);
+export const highlightColorLast$ = Cell<string>('');
 
-/**
- * Displays two buttons:
- * A normal-sized button to highlight text, and a smaller button to open a
- * popover for color selection.
- * @constructor
- */
-export function HighlightSplitButton() {
+export function HighlightSplitButton({
+  onDismiss,
+  single = false,
+}: {
+  onDismiss?: () => void;
+  single?: boolean;
+}) {
   const editor = useCellValue(activeEditor$);
   const lastColor = useCellValue(highlightColorLast$);
   const publishLastColor = usePublisher(highlightColorLast$);
 
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
-  const [showDefaultIcon, setShowDefaultIcon] = useState(false);
   const disabled = !editor;
 
   // highlight a selection of text by setting the text's background color
@@ -48,74 +46,51 @@ export function HighlightSplitButton() {
   };
 
   const handleMainClick = () => {
-    applyHighlight(lastColor);
+    applyHighlight(lastColor || DEFAULT_HIGHLIGHT);
   };
 
   const openPicker = (e: React.MouseEvent<HTMLElement>) => {
     setAnchorEl(e.currentTarget);
   };
 
-  const closePicker = () => setAnchorEl(null);
+  const closePicker = () => {
+    setAnchorEl(null);
+    onDismiss?.();
+  };
 
   const onPickColor = (c: string) => {
     publishLastColor(c);
-    setShowDefaultIcon(false);
     applyHighlight(c);
   };
 
   const onClear = () => {
-    setShowDefaultIcon(true);
+    publishLastColor('');
     applyHighlight(null);
   };
 
   return (
     <>
-      <MUIButtonWithTooltip
-        title="Apply Text Background Color"
-        onClick={handleMainClick}
+      <ToolButton
+        Icon={Highlighter}
+        swatch={lastColor}
+        hint={'Text Background Color ' + lastColor}
+        label="Apply Text Background Color"
+        onClick={single ? handleMainClick : openPicker}
+        aria-haspopup={single ? undefined : 'dialog'}
+        aria-expanded={single ? undefined : Boolean(anchorEl)}
         disabled={disabled}
-        sx={{
-          '& svg': {
-            stroke: 'grey', // resolves issue where some text isnt readable against background
-            strokeWidth: 1,
-          },
-          marginRight: '-4px',
-        }}
-      >
-        <BorderColorIcon
-          fontSize="small"
-          style={showDefaultIcon ? undefined : { color: lastColor }}
-        />
-      </MUIButtonWithTooltip>
-
-      <MUIButtonWithTooltip
-        title="Select Text Background Color"
-        onClick={openPicker}
-        disabled={disabled}
-        sx={{
-          width: '12px',
-          minWidth: 0,
-          padding: '8px',
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          lineHeight: 1,
-          height: '12px',
-          marginTop: '10px',
-        }}
-      >
-        <ArrowDropDownIcon fontSize="medium" />
-      </MUIButtonWithTooltip>
-
-      <ColorSelectionPopover
-        anchorEl={anchorEl}
-        onClose={closePicker}
-        lastColor={lastColor}
-        palette={HIGHLIGHT_PRESET_COLORS}
-        onPickColor={onPickColor}
-        onClear={onClear}
-        noneLabel="No highlight"
       />
+      {!single && (
+        <ColorSelectionPopover
+          anchorEl={anchorEl}
+          onClose={closePicker}
+          lastColor={lastColor || DEFAULT_HIGHLIGHT}
+          palette={HIGHLIGHT_PRESET_COLORS}
+          onPickColor={onPickColor}
+          onClear={onClear}
+          noneLabel="No highlight"
+        />
+      )}
     </>
   );
 }

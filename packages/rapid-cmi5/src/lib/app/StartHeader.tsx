@@ -2,7 +2,7 @@ import Box from '@mui/material/Box';
 import { Settings } from 'lucide-react';
 import type { HostOptions } from './hostOptions';
 import { srOnly } from './shellLayout';
-import { ToolButton } from './ToolButton';
+import { projectsLayout, ToolButton } from '@rapid-cmi5/ui';
 import {
   BrandLogo,
   headerRowSx,
@@ -24,7 +24,13 @@ export function StartHeader({ chrome, ...host }: StartHeaderProps) {
   if (!chrome.headerVisible) return null;
   return (
     <Box component="header" sx={headerSx}>
-      <Box sx={headerRowSx}>
+      <Box
+        sx={{
+          ...headerRowSx,
+          boxSizing: 'border-box',
+          ...projectsLayout.header,
+        }}
+      >
         <Box sx={{ position: 'relative', display: 'inline-flex' }}>
           <BrandLogo />
           <Box component="span" sx={srOnly}>

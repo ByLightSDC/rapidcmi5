@@ -133,7 +133,11 @@ it.each([
     },
   );
   const publish = () =>
-    result.current.handleDownloadCmi5Zip({ zipName: 'package' });
+    result.current.handleDownloadCmi5Zip(
+      { zipName: 'package' },
+      undefined,
+      async () => true,
+    );
   if (signingOut || switching) {
     const saving = publish();
     if (signingOut) {

@@ -1,4 +1,5 @@
 import { realmPlugin, addComposerChild$ } from '@mdxeditor/editor';
+import { Cell } from '@mdxeditor/gurx';
 import { AnimationDrawer } from './components/AnimationDrawer';
 import { AnimationResolver } from './components/AnimationResolver';
 import { AnimationConfig } from './types/Animation.types';
@@ -12,11 +13,13 @@ import {
 } from './state/animationCells';
 
 import { getMarkdownFn$, setMarkdownFn$ } from './state/animationCells';
-import { areAnimationsEqual } from './utils/animationComparison';
 import { highlightAnimatedElement } from './utils/updateAnimationIndicators';
 import { debugLog, onAnimDirectiveClick$ } from '@rapid-cmi5/ui';
 import { BlockLibraryDrawer } from '../../toolbar/components/BlockLibraryDrawer';
 import { LessonStyleDrawer } from '../../toolbar/components/LessonStyleDrawer';
+
+/** The list that the editor was given last. */
+const givenAnimations$ = Cell<AnimationConfig[] | undefined>(undefined);
 
 export interface AnimationPluginParams {
   initialAnimations?: AnimationConfig[];
@@ -64,6 +67,7 @@ export const animationPlugin = realmPlugin<AnimationPluginParams>({
       [getMarkdownFn$]: params?.getMarkdown ?? null,
       [setMarkdownFn$]: params?.setMarkdown ?? null,
       [currentSlideIndex$]: slideIndex,
+      [givenAnimations$]: params?.initialAnimations,
       [onAnimationsChangeCb$]: params?.onAnimationsChange ?? null,
     });
 
@@ -172,27 +176,32 @@ export const animationPlugin = realmPlugin<AnimationPluginParams>({
       [onAnimationsChangeCb$]: params?.onAnimationsChange ?? null,
     });
 
-    // If incoming animations match current resolved animations, skip publish to avoid churn
     const currentResolved = realm.getValue(slideAnimations$);
     const incoming = params?.initialAnimations ?? [];
+    // The page can render again before it has the list that the editor changed.
+    // A new list is taken even when it says the same, because the slide was written
+    // again with it and its blocks have other keys.
+    const isGivenAgain =
+      realm.getValue(givenAnimations$) === params?.initialAnimations;
+    realm.pub(givenAnimations$, params?.initialAnimations);
 
-    if (incoming.length === 0 && currentResolved.length === 0) {
+    if (isGivenAgain) {
+      debugLog(
+        '[AnimationPlugin] update() got the same list again; skipping setAnimations$',
+        undefined,
+        undefined,
+        'plugin',
+      );
+    } else if (incoming.length === 0 && currentResolved.length === 0) {
       debugLog(
         '[AnimationPlugin] update() both incoming and current animations are empty; skipping setAnimations$',
         undefined,
         undefined,
         'plugin',
       );
-    } else if (areAnimationsEqual(currentResolved, incoming)) {
-      debugLog(
-        '[AnimationPlugin] update() incoming animations identical to current; skipping setAnimations$',
-        undefined,
-        undefined,
-        'plugin',
-      );
     } else {
       debugLog(
-        '[AnimationPlugin] animations NOT equal, publishing setAnimations$',
+        '[AnimationPlugin] update() got another list, publishing setAnimations$',
         undefined,
         undefined,
         'plugin',

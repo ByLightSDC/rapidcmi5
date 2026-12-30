@@ -16,6 +16,7 @@ type Bundle = typeof Editor &
     | '$getRoot'
     | '$isElementNode'
     | '$isTextNode'
+    | 'CLEAR_HISTORY_COMMAND'
     | 'getNearestEditorFromDOMNode'
     | 'KEY_BACKSPACE_COMMAND'
     | 'KEY_DELETE_COMMAND'
@@ -61,7 +62,7 @@ function loadEditor(): Bundle {
         import { imageUploadHandler$ } from '../../../../../../../ui/src/lib/cmi5/mdx/plugins/image/methods';
         export { FootnoteReferenceNode } from '../../../../../../../ui/src/lib/cmi5/mdx/plugins/footnote/FootnoteReferenceNode';
         export * from '@mdxeditor/editor';
-        export { $createParagraphNode, $createTextNode, $getRoot, $isElementNode, $isTextNode, getNearestEditorFromDOMNode, KEY_BACKSPACE_COMMAND, KEY_DELETE_COMMAND, REDO_COMMAND, TextNode, UNDO_COMMAND } from 'lexical';
+        export { CLEAR_HISTORY_COMMAND, $createParagraphNode, $createTextNode, $getRoot, $isElementNode, $isTextNode, getNearestEditorFromDOMNode, KEY_BACKSPACE_COMMAND, KEY_DELETE_COMMAND, REDO_COMMAND, TextNode, UNDO_COMMAND } from 'lexical';
         export { act, createRef } from 'react';
         export { createRoot } from 'react-dom/client';
         export { captureFields, flushPendingFields, getFieldDrafts, takeFieldDrafts } from '@rapid-cmi5/ui';
@@ -617,7 +618,14 @@ describe('a form after Undo and Redo', () => {
       await open(quiz);
       await type('field-passingScore', '101');
       await wait(600);
-      if (form === 'opened again') await reopen.Preview();
+      if (form === 'opened again') {
+        await reopen.Preview();
+        await editor.act(async () => {
+          fireEvent.click(
+            screen.getByRole('button', { name: 'Quiz settings' }),
+          );
+        });
+      }
       for (const name of ['Block Appearance', 'S', 'Apply']) {
         await editor.act(async () => {
           fireEvent.click(screen.getByRole('button', { name }));
@@ -1309,103 +1317,72 @@ describe('a field of each block on the slide', () => {
   };
 
   it.each([
-    [
-      'callout title',
-      ':::tip{title="Lake"}\nWater\n:::',
-      'Admonition Title',
-      [4, 4],
-    ],
-    [
-      'callout',
-      ':::tip{title="Note"}\nLake\n:::',
-      'Admonition Content',
-      [4, 4],
-    ],
+    ['callout title', ':::tip{title="Lake"}\nWater\n:::', 'Admonition Title'],
+    ['callout', ':::tip{title="Note"}\nLake\n:::', 'Admonition Content'],
     [
       'accordion',
       '::::accordion\n:::accordionContent{title="Visit"}\nLake\n:::\n::::',
       'Visit content',
-      [2, 1],
     ],
     [
       'grid',
       '::::gridContainer\n:::grid\nLake\n:::\n::::',
       'Grid cell 1 content',
-      [2, 1],
     ],
     [
       'quotes',
       '::::quotes{preset="1"}\n:::quoteContent{author="Alex"}\nLake\n:::\n::::',
       'Quote 1, content',
-      [2, 1],
     ],
     [
       'statements',
       '::::statements{preset="1"}\n:::statement\nLake\n:::\n::::',
       'Statement 1 content',
-      [2, 1],
     ],
     [
       'steps',
       '::::steps\n:::stepContent{title="Visit"}\nLake\n:::\n::::',
       'Visit step content',
-      [2, 1],
     ],
-    ['tabs', tabs('Lake'), 'Visit tab content', [2, 1]],
-    [
-      'footnote',
-      'Look[^1]\n\n\n\n\n\n[^1]: Lake',
-      'Footnote 1 definition',
-      [3, 3],
-    ],
-    [
-      'effect',
-      'Look :fx[Lake]{type="underline"} here',
-      'Text effect content',
-      [3, 3],
-    ],
-    [
-      'animated text',
-      'Look :anim[Lake]{#wave} here',
-      'Animated text content',
-      [3, 3],
-    ],
-    ['layout box', ':::layout\nLake\n:::', 'Lake', [3, 3]],
+    ['tabs', tabs('Lake'), 'Visit tab content'],
+    ['footnote', 'Look[^1]\n\n\n\n\n\n[^1]: Lake', 'Footnote 1 definition'],
+    ['effect', 'Look :fx[Lake]{type="underline"} here', 'Text effect content'],
+    ['animated text', 'Look :anim[Lake]{#wave} here', 'Animated text content'],
+    ['layout box', ':::layout\nLake\n:::', 'Lake'],
     [
       'image text',
       ':::imageText{imageId="pic" x="0" y="0"}\nLake\n:::',
       'Image text overlay',
-      [3, 3],
     ],
     [
       'image label title',
       ':::imageLabel{title="Lake" imageId="pic" x="0" y="0"}\nWater\n:::',
       'Image label title',
-      [4, 4],
     ],
     [
       'image label',
       ':::imageLabel{title="Step" imageId="pic" x="0" y="0"}\nLake\n:::',
       'Step label content',
-      [4, 4],
     ],
-  ])(
-    'saves the edit of a %s and takes it back',
-    async (_, block, label, presses) => {
-      const file = `Intro\n\n${block}`;
-      await open(file);
-      await wait(100);
-      expect(ref.current?.getMarkdown()).toBe(file);
+  ])('saves the edit of a %s and takes it back', async (_, block, label) => {
+    const file = `Intro\n\n${block}`;
+    await open(file);
+    await wait(100);
+    expect(ref.current?.getMarkdown()).toBe(file);
 
-      await typeAndLeave(label, ' shore');
-      const edited = file.replace('Lake', 'Lake shore');
-      expect(ref.current?.getMarkdown()).toBe(edited);
+    await typeAndLeave(label, ' shore');
+    const edited = file.replace('Lake', 'Lake shore');
+    expect(ref.current?.getMarkdown()).toBe(edited);
 
-      const undo = await pressUntil(editor.UNDO_COMMAND, file);
-      const redo = await pressUntil(editor.REDO_COMMAND, edited);
-      expect([undo, redo]).toEqual(presses);
-    },
-  );
+    await editor.act(async () => {
+      slideEditor().dispatchCommand(editor.UNDO_COMMAND, undefined);
+    });
+    expect(ref.current?.getMarkdown()).toBe(file);
+    await editor.act(async () => {
+      slideEditor().dispatchCommand(editor.REDO_COMMAND, undefined);
+    });
+    expect(ref.current?.getMarkdown()).toBe(edited);
+  });
 
   // The editor drops this line break and the alignment of this table.
   const brokenLine = 'Low water\\\nat noon';
@@ -1496,6 +1473,13 @@ describe('a field of each block on the slide', () => {
     const file = `Intro\n\n:::tip{title="Note"}\n${brokenLine}\n:::`;
     await open(file);
     await wait(100);
+    // The app opens a slide with an empty history and the cursor in it.
+    await editor.act(async () => {
+      slideEditor().dispatchCommand(editor.CLEAR_HISTORY_COMMAND, undefined);
+      slideEditor().update(() => editor.$getRoot().selectStart(), {
+        tag: 'skip-dom-selection',
+      });
+    });
     await visit(element('Admonition Content'));
     await typeAndLeave('Admonition Content', ' shore');
     const edited = file.replace(brokenLine, 'Low water\nat noon shore');
@@ -1508,7 +1492,7 @@ describe('a field of each block on the slide', () => {
       });
       undone.push(ref.current?.getMarkdown());
     }
-    expect(undone).toEqual([edited, edited, edited, edited, file]);
+    expect(undone).toEqual([file, file, file, file, file]);
   });
 
   it.each([

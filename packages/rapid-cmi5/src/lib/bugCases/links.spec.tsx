@@ -202,7 +202,7 @@ async function openSlide(block: string) {
         '[data-lexical-editor] [data-lexical-editor]',
       );
       expect(fields.length).toBeGreaterThan(1);
-      for (const field of fields) {
+      for (const field of Array.from(fields)) {
         await act(async () => field.dispatchEvent(new FocusEvent('focus')));
         await act(async () => field.dispatchEvent(new FocusEvent('blur')));
       }
@@ -225,7 +225,7 @@ async function openSlide(block: string) {
       await act(async () => {
         fireEvent.change(linkField(), { target: { value: address } });
       });
-      await click(screen.getByRole('button', { name: 'apply' }));
+      await click(screen.getByRole('button', { name: 'Apply' }));
     },
   };
 }

@@ -1,7 +1,7 @@
 import { useCellValue, usePublisher } from '@mdxeditor/gurx';
-import PaletteIcon from '@mui/icons-material/Palette';
 import { DRAWER_TYPE, drawerMode$, stylesShowSeq$ } from './drawers';
-import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
+import { ToolButton } from '@rapid-cmi5/ui';
+import { Palette } from 'lucide-react';
 
 /**
  * Toolbar button to toggle Lesson Style Drawer
@@ -16,12 +16,10 @@ export const LessonStyleButton = () => {
   };
 
   return (
-    <MUIButtonWithTooltip
-      title="Course Appearance"
+    <ToolButton
+      Icon={Palette}
+      label="Course Appearance"
       onClick={handleClick}
-      aria-label="Course Appearance"
-    >
-      <PaletteIcon fontSize="medium" />
-    </MUIButtonWithTooltip>
+    />
   );
 };

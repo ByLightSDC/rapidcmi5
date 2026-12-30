@@ -1,3 +1,13 @@
+import {
+  EditorIcon,
+  AnimationConfig,
+  EntranceEffect,
+  ExitEffect,
+  AnimationTrigger,
+  SelectorMainUi,
+  animDeletePortalTargets$,
+} from '@rapid-cmi5/ui';
+import { ChevronDown } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Stack,
@@ -9,17 +19,8 @@ import {
   Box,
 } from '@mui/material';
 
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { usePublisher, useCellValue, useRealm } from '@mdxeditor/gurx';
 import { selectedAnimation$, updateAnimation$ } from '../state/animationCells';
-import {
-  AnimationConfig,
-  EntranceEffect,
-  ExitEffect,
-  AnimationTrigger,
-  SelectorMainUi,
-  animDeletePortalTargets$,
-} from '@rapid-cmi5/ui';
 
 interface Props {
   animation: AnimationConfig;
@@ -234,7 +235,7 @@ export function AnimationItem({ animation }: Props) {
               transition: 'transform 0.2s ease',
             }}
           >
-            <ExpandMoreIcon fontSize="small" />
+            <EditorIcon as={ChevronDown} small />
           </IconButton>
 
           <Box sx={{ flex: 1 }}>

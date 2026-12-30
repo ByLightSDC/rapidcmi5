@@ -1,7 +1,9 @@
 import './RC5VisualEditor.css';
+import { SlidePage, sourceFooterPlugin } from './SlidePage';
 import '../plugins/animation/styles/animationIndicators.css';
 
 import {
+  defaultSvgIcons,
   MDXEditor,
   MDXEditorMethods,
   toolbarPlugin,
@@ -48,6 +50,7 @@ import {
   languageList,
   CodeMirrorEditor,
   htmlPlugin,
+  listFormattingPlugin,
   diffSourcePlugin,
   frontmatterCheckPlugin,
   debugLog,
@@ -56,6 +59,7 @@ import {
   InlineAnimDirectiveDescriptor,
   animationDirectivePlugin,
   keepBlockPlugin,
+  slideHistoryPlugin,
   rc5TablePlugin,
   TabsDirectiveDescriptor,
   TabContentDirectiveDescriptor,
@@ -130,7 +134,8 @@ import { directiveLinter } from './code/codeMirrorUtils';
 import { ActivityDirectiveDescriptor } from './directives/ActivityDirectiveDescriptor';
 import { LayoutBoxDirectiveDescriptor } from './directives/layout-box/LayoutBoxDirectiveDescriptor';
 
-import { CoursePresentationProvider } from '@rapid-cmi5/ui';
+import { ChevronDown } from 'lucide-react';
+import { CoursePresentationProvider, editorBar } from '@rapid-cmi5/ui';
 import { CourseLoadingStatus, CourseReadLock } from './CourseReadLock';
 
 import {
@@ -141,11 +146,12 @@ import { RapidCmi5Toolbar, SlideFields } from '../toolbar/RapidCmi5Toolbar';
 import { ErrorBoundary } from './ErrorBoundary';
 import { linkDialogPlugin } from '../plugins/link-dialog';
 import { draggableBlockPlugin } from '../plugins/draggable-block';
+import { propertiesPlugin } from '../plugins/properties/Properties';
 import { gutterClickPlugin } from '../plugins/gutter-click/GutterClickPlugin';
 import { slideFocusPlugin } from '../plugins/slide-focus/slideFocusPlugin';
 import { slideUndoPlugin } from '../plugins/slide-undo/slideUndoPlugin';
 import { blockTabPlugin } from '../plugins/slide-focus/blockTabPlugin';
-import { ScenarioContent } from '@rapid-cmi5/cmi5-build-common';
+import { isSlideAddress, ScenarioContent } from '@rapid-cmi5/cmi5-build-common';
 
 /** The editor has crashed or is not there yet. */
 const notReady = {
@@ -579,7 +585,7 @@ function SlideEditor() {
       }),
       codeMirrorPlugin({
         codeBlockLanguages: languageList,
-        codeMirrorExtensions: [autocompletion(), history(), directiveLinter],
+        codeMirrorExtensions: [directiveLinter],
       }),
       footnotePlugin({
         footnoteDefinitionEditorDescriptors: [FootnoteDefinitionDescriptor],
@@ -587,6 +593,7 @@ function SlideEditor() {
       }),
       animationDirectivePlugin(),
       keepBlockPlugin(),
+      slideHistoryPlugin(),
       imagePlugin({
         imageUploadHandler: imageUploadHandler,
         imagePreviewHandler: imagePreviewHandler,
@@ -606,8 +613,9 @@ function SlideEditor() {
         setMarkdown: setMarkdownCb,
         onAnimationsChange: onAnimationsChangeCb,
       }),
-      htmlPlugin(),
+      htmlPlugin({ editor: true }),
       listsPlugin(),
+      listFormattingPlugin(),
       linkPlugin({ disableAutoLink: false }),
       linkDialogPlugin({
         LinkDialog: () => <RC5LinkDialog />,
@@ -628,7 +636,7 @@ function SlideEditor() {
             undefined,
             'editor',
           );
-          window.open(url, '_blank', 'noreferrer');
+          if (isSlideAddress(url)) window.open(url, '_blank', 'noreferrer');
         },
       }),
       quotePlugin(),
@@ -642,11 +650,11 @@ function SlideEditor() {
         },
       }),
       blockTabPlugin(),
-      headingsPlugin({ topOffset: 112 }),
     ];
 
     if (!isEditing) {
       return initialList.concat(
+        headingsPlugin(),
         toolbarPlugin({
           toolbarClassName: 'mdxeditor-preview-toolbar',
           toolbarContents: () => <div />,
@@ -655,6 +663,7 @@ function SlideEditor() {
     } else {
       return initialList.concat(
         draggableBlockPlugin(),
+        propertiesPlugin(),
         writeCheckPlugin({
           slideTitle,
           checkRef: writeCheckRef,
@@ -669,11 +678,13 @@ function SlideEditor() {
             displayToaster({ message, severity: 'warning' }),
         }),
         diffSourcePlugin({
-          previewPlugins: initialList,
+          previewPlugins: [...initialList, headingsPlugin()],
           readOnlyDiff: true,
           viewMode: 'rich-text',
           codeMirrorExtensions: [autocompletion(), history(), directiveLinter],
         }),
+        headingsPlugin({ ContentsWrapper: SlidePage }),
+        sourceFooterPlugin(),
         toolbarPlugin({
           toolbarClassName: 'mdxeditor-editor-toolbar',
           toolbarContents: () => (
@@ -1113,6 +1124,16 @@ function SlideEditor() {
               <PendingSlideEdit.Provider value={pendingEdit}>
                 <FieldEditContext.Provider value={scheduleDirtyFlag}>
                   <MDXEditor
+                    iconComponentFor={(name) =>
+                      name === 'arrow_drop_down' ? (
+                        <ChevronDown
+                          size={editorBar.blockChevron}
+                          aria-hidden
+                        />
+                      ) : (
+                        defaultSvgIcons[name]
+                      )
+                    }
                     className={mdxTheme}
                     onChange={onChange}
                     ref={ref}

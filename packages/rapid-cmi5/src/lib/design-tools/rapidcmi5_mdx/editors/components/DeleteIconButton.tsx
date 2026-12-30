@@ -1,5 +1,6 @@
 import { IconButton, Tooltip } from '@mui/material';
-import { rapidIconFor, RapidIconKey } from '../Icons';
+import { EditorIcon } from '@rapid-cmi5/ui';
+import { Trash2 } from 'lucide-react';
 import { tooltipStyle } from '../../styles/styles';
 
 /**
@@ -23,7 +24,7 @@ function DeleteIconButton({
     >
       {' '}
       <Tooltip arrow title={tooltipText} {...tooltipStyle}>
-        {rapidIconFor(RapidIconKey.delete)}
+        <EditorIcon as={Trash2} sx={{ color: 'primary.main' }} />
       </Tooltip>
     </IconButton>
   );

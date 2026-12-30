@@ -1,6 +1,14 @@
+import {
+  dialogField,
+  dialogFieldGroup,
+  ButtonCopyText,
+  modal,
+  setModal,
+  defaultCommitData,
+  ModalDialog,
+} from '@rapid-cmi5/ui';
 /* eslint-disable react/jsx-no-useless-fragment */
 
-import { ButtonCopyText, modal, setModal } from '@rapid-cmi5/ui';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   deleteCourseModalId,
@@ -11,7 +19,6 @@ import {
   saveCourseFileModalId,
   warningModalId,
 } from '../state/dialogs/constants';
-import { defaultCommitData, ModalDialog } from '@rapid-cmi5/ui';
 import { RC5Context } from '../state/course/RC5Context';
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { Alert, Box, TextField, Typography } from '@mui/material';
@@ -130,8 +137,8 @@ export default function RC5Modals() {
                       color="textPrimary"
                       variant="body1"
                       sx={{
-                        paddingBottom: '2px',
-                        paddingRight: '4px',
+                        pb: 0.25,
+                        pr: 0.5,
                         height: 'auto',
                       }}
                     >
@@ -446,14 +453,10 @@ export default function RC5Modals() {
             }}
             maxWidth="sm"
           >
-            <Box sx={{ marginLeft: '24px', marginRight: '24px', width: '90%' }}>
+            <Box sx={dialogFieldGroup}>
               <TextField
                 autoComplete="off"
-                sx={{
-                  borderRadius: '4px',
-                  width: '100%',
-                  marginBottom: '8px',
-                }}
+                sx={dialogField}
                 InputLabelProps={{ shrink: true }} // always put label above box even if empty
                 InputProps={{
                   sx: {

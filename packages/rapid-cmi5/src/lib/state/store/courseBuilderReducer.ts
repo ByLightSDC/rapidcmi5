@@ -125,7 +125,6 @@ export type CourseBuilderState = {
   currentBlockIndex: number;
   currentAuPath?: string;
   expandedFileTreeNodes: { [key: string]: string[] };
-  isFileTreeOpen: boolean;
   repoFolderChange: boolean;
   repoViewScrollTop: number;
   // The repo cache allows us to store current AU and slide per repo and course pair
@@ -185,7 +184,6 @@ export const initialStateCourseBuilder: CourseBuilderState = {
   currentAuPath: '',
   repoCache: {},
   expandedFileTreeNodes: {},
-  isFileTreeOpen: true,
   repoFolderChange: false,
   repoViewScrollTop: 0,
 };
@@ -987,7 +985,7 @@ function updateLastSlidePath(state: CourseBuilderState) {
  * It determines how the position of your current slide or lesson changes due to the move.
  *
  */
-function getReindexedPosition(
+export function getReindexedPosition(
   currentIndex: number,
   fromIndex: number,
   toIndex: number,
@@ -1158,8 +1156,6 @@ export const currentCourse = (state: RootState) =>
   state.courseBuilder.currentCourse;
 export const expandedFileTreeNodes = (state: RootState) =>
   state.courseBuilder.expandedFileTreeNodes;
-export const isFileTreeOpen = (state: RootState) =>
-  state.courseBuilder.isFileTreeOpen;
 export const isDisplayDirty = (state: RootState) =>
   state.courseBuilder.dirtyDisplay > 0 ? true : false;
 /**

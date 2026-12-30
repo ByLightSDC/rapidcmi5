@@ -1,3 +1,15 @@
+import {
+  blockEditor,
+  EditorIcon,
+  ModalDialog,
+  RC5NestedLexicalEditor,
+  useUnwrapBlock,
+} from '@rapid-cmi5/ui';
+import {
+  AlignCenterHorizontal,
+  AlignEndHorizontal,
+  AlignStartHorizontal,
+} from 'lucide-react';
 import React, { useState, useRef, useEffect, ChangeEvent } from 'react';
 
 import { DirectiveEditorProps, useMdastNodeUpdater } from '@mdxeditor/editor';
@@ -16,15 +28,6 @@ import {
   Typography,
 } from '@mui/material';
 import Grid from '@mui/material/Grid2';
-
-import VerticalAlignCenterIcon from '@mui/icons-material/VerticalAlignCenter';
-import VerticalAlignBottomIcon from '@mui/icons-material/VerticalAlignBottom';
-import VerticalAlignTopIcon from '@mui/icons-material/VerticalAlignTop';
-import {
-  ModalDialog,
-  RC5NestedLexicalEditor,
-  useUnwrapBlock,
-} from '@rapid-cmi5/ui';
 
 /**
  * Custom editor component for the Layout Box directive
@@ -164,7 +167,7 @@ export const LayoutBoxEditor: React.FC<
     boxSizing: 'border-box',
     padding: 0,
     margin: 0,
-    outline: isFocused ? '1px dashed gray' : undefined,
+    outline: isFocused ? blockEditor.layoutFocus : undefined,
     outlineOffset: 2,
   };
 
@@ -227,6 +230,12 @@ export const LayoutBoxEditor: React.FC<
           flex: 0 0 auto;
           min-width: auto;
         }
+
+        /* Blocks using inline size containment need a width from their parent. */
+        .${ceClass} > [data-lexical-decorator]:has(> [data-rc-fill-row]) {
+          flex: 0 0 100%;
+          min-width: 0;
+        }
       `}</style>
 
       {isFocused && (
@@ -276,7 +285,7 @@ export const LayoutBoxEditor: React.FC<
       >
         <div
           className="scrollingDiv"
-          style={{ margin: 0, height: '100%', width: '1024px' }}
+          style={{ margin: 0, height: '100%', width: blockEditor.previewWidth }}
         >
           <Box sx={{ width: '99%', overflowX: 'hidden' }}>
             <Stack spacing={2}>
@@ -305,17 +314,20 @@ export const LayoutBoxEditor: React.FC<
                         aria-label="justification"
                       >
                         <ToggleButton value="flex-start" aria-label="left">
-                          <VerticalAlignBottomIcon
+                          <EditorIcon
+                            as={AlignEndHorizontal}
                             sx={{ transform: 'rotate(90deg)' }}
                           />
                         </ToggleButton>
                         <ToggleButton value="center" aria-label="centered">
-                          <VerticalAlignCenterIcon
+                          <EditorIcon
+                            as={AlignCenterHorizontal}
                             sx={{ transform: 'rotate(90deg)' }}
                           />
                         </ToggleButton>
                         <ToggleButton value="flex-end" aria-label="right">
-                          <VerticalAlignTopIcon
+                          <EditorIcon
+                            as={AlignStartHorizontal}
                             sx={{ transform: 'rotate(90deg)' }}
                           />
                         </ToggleButton>
@@ -346,13 +358,13 @@ export const LayoutBoxEditor: React.FC<
                         aria-label="alignment"
                       >
                         <ToggleButton value="flex-start" aria-label="top">
-                          <VerticalAlignTopIcon />
+                          <EditorIcon as={AlignStartHorizontal} />
                         </ToggleButton>
                         <ToggleButton value="center" aria-label="centered">
-                          <VerticalAlignCenterIcon />
+                          <EditorIcon as={AlignCenterHorizontal} />
                         </ToggleButton>
                         <ToggleButton value="flex-end" aria-label="bottom">
-                          <VerticalAlignBottomIcon />
+                          <EditorIcon as={AlignEndHorizontal} />
                         </ToggleButton>
                       </ToggleButtonGroup>
                     </Grid>

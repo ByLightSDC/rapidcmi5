@@ -16,5 +16,5 @@ export interface ILessonNode extends INode {
   slide?: number;
   /** The lesson has no other slide, so this one cannot be deleted. */
   isOnlySlide?: boolean;
-  hasActivity?: boolean;
+  activity?: 'quiz' | 'ctf' | 'codeRunner' | 'scenario' | 'consoles';
 }

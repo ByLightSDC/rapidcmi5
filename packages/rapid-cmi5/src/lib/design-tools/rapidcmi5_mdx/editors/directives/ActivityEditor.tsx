@@ -10,17 +10,14 @@ import {
   DirectiveEditorProps,
   rootEditor$,
   useCellValue,
-  useLexicalNodeRemove,
   useMdastNodeUpdater,
 } from '@mdxeditor/editor';
 
 import {
   Alert,
   Box,
-  IconButton,
   Stack,
   ThemeProvider,
-  Tooltip,
   Typography,
   useTheme,
 } from '@mui/material';
@@ -29,16 +26,15 @@ import { CodeRunnerForm } from '../../../../features/codeRunner/components/CodeR
 
 import { QuizForm } from '../../../../features/quiz/components/QuizForm';
 import { useAuContext } from '../../../../state/course/useAuContext';
-import DeleteIconButton from '../components/DeleteIconButton';
 import { useDispatch } from 'react-redux';
 import {
   $getNodeByKey,
   COMMAND_PRIORITY_CRITICAL,
   LexicalCommand,
   REDO_COMMAND,
+  SKIP_DOM_SELECTION_TAG,
   UNDO_COMMAND,
 } from 'lexical';
-import PaletteIcon from '@mui/icons-material/Palette';
 
 import { DownloadFilesForm } from './DownloadFilesForm';
 import {
@@ -50,6 +46,7 @@ import {
   ContentWidthEnum,
 } from '@rapid-cmi5/cmi5-build-common';
 import {
+  LabPlayback,
   useTimeStampUUID,
   editorInPlayback$,
   debugLog,
@@ -62,12 +59,14 @@ import {
   useLessonStyles,
   maxFormWidths,
   BlockAppearanceForm,
+  BlockDeleteButton,
+  BlockSettingsButton,
   BlockTools,
   ActivityDirectiveNode,
-  InsertLineReturnButton,
   useCoursePresentation,
   FieldCaptureContext,
   useFieldAttachment,
+  removeBlock,
 } from '@rapid-cmi5/ui';
 
 import { LabNotice } from './LabNotice';
@@ -134,7 +133,6 @@ export const ActivityEditor: React.FC<
   const { generateId } = useTimeStampUUID();
   const { name } = mdastNode; //scenario, quiz, etc.
   const dispatch = useDispatch();
-  const removeNode = useLexicalNodeRemove();
   const [rc5id, setRC5Id] = useState<string>();
   const [fromJson, setFromJson] = useState<ActivityContent>();
   const updateMdastNode = useMdastNodeUpdater();
@@ -192,7 +190,7 @@ export const ActivityEditor: React.FC<
     rc5Theme,
     mdastNode?.attributes?.contentWidth,
     maxFormWidths.downloadsEditor,
-    muiTheme.palette.background.paper,
+    undefined,
     muiTheme.activity.backgroundColor,
     isPlayback,
     false,
@@ -231,11 +229,20 @@ export const ActivityEditor: React.FC<
     const draft = field?.pendingDraft();
     if (draft) savedValues.set(updatedCodeBlock, draft.values);
 
-    updateMdastNode({
-      ...mdastNode,
-      name: directiveName ?? mdastNode.name,
-      children: [updatedCodeBlock],
-    });
+    const write = () =>
+      updateMdastNode({
+        ...mdastNode,
+        name: directiveName ?? mdastNode.name,
+        children: [updatedCodeBlock],
+      });
+    // Only the slide has a Properties pane outside the editor. A nested editor
+    // must finish its write before it notifies its parent about the change.
+    if (parentEditor === rootEditor) {
+      parentEditor.update(write, {
+        discrete: true,
+        tag: SKIP_DOM_SELECTION_TAG,
+      });
+    } else write();
   };
 
   /**
@@ -421,34 +428,41 @@ export const ActivityEditor: React.FC<
     } else if (directiveNameRef.current === teamDirectiveName) {
       dispatch(updateTeamScenario({ scenario: undefined }));
     }
-    removeNode();
-  }, [dispatch, removeNode]);
+    removeBlock({ parentEditor, lexicalNode });
+  }, [dispatch, lexicalNode, parentEditor]);
 
   /** Shared context menu */
   const contextMenu = useMemo(() => {
-    /* Gutter buttons — absolutely positioned to the right of the decorator */
     if (!isPlayback) {
-      return (
-        <BlockTools>
-          <Tooltip title="Block Appearance">
-            <IconButton
-              onClick={() => setBlockAppearanceOpen(true)}
-              size="small"
-            >
-              <PaletteIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-
-          <InsertLineReturnButton
-            parentEditor={parentEditor}
-            lexicalNode={lexicalNode}
+      const tools = (
+        <>
+          <BlockSettingsButton
+            blockKey={lexicalNode.getKey()}
+            onOpen={() => setBlockAppearanceOpen(true)}
           />
-          <DeleteIconButton onDelete={onDelete} />
-        </BlockTools>
+
+          <BlockDeleteButton
+            after={{ parentEditor, lexicalNode }}
+            blockKey={lexicalNode.getKey()}
+            onDelete={onDelete}
+          />
+        </>
+      );
+      return activity?.name === 'download' ? (
+        <BlockTools>{tools}</BlockTools>
+      ) : (
+        tools
       );
     }
     return undefined;
-  }, [isPlayback, lexicalNode, onDelete, parentEditor, setBlockAppearanceOpen]);
+  }, [
+    activity?.name,
+    isPlayback,
+    lexicalNode,
+    onDelete,
+    parentEditor,
+    setBlockAppearanceOpen,
+  ]);
 
   /** Get Default Form Data from MDAST Node */
   React.useEffect(() => {
@@ -470,7 +484,14 @@ export const ActivityEditor: React.FC<
     return (
       <Alert
         severity="error"
-        action={!isPlayback && <DeleteIconButton onDelete={onDelete} />}
+        action={
+          !isPlayback && (
+            <BlockDeleteButton
+              blockKey={lexicalNode.getKey()}
+              onDelete={onDelete}
+            />
+          )
+        }
       >
         This activity could not be read. Use Edit Markdown to repair it.
       </Alert>
@@ -490,17 +511,21 @@ export const ActivityEditor: React.FC<
           {scenario && (
             <>
               {isPlayback && (
-                <ScenarioMock
-                  activity={
-                    name === teamDirectiveName
-                      ? RC5ActivityTypeEnum.consoles
-                      : RC5ActivityTypeEnum.scenario
-                  }
-                  scenarioName={scenario.name}
-                  innerSx={innerActivitySx}
-                  outerSx={outerSx}
-                  outerStyle={outerStyle}
-                />
+                <LabPlayback
+                  lab={name === scenarioDirectiveName ? scenario : undefined}
+                >
+                  <ScenarioMock
+                    activity={
+                      name === teamDirectiveName
+                        ? RC5ActivityTypeEnum.consoles
+                        : RC5ActivityTypeEnum.scenario
+                    }
+                    scenarioName={scenario.name}
+                    innerSx={innerActivitySx}
+                    outerSx={outerSx}
+                    outerStyle={outerStyle}
+                  />
+                </LabPlayback>
               )}
               {!isPlayback && <LabNotice isTeam={name === teamDirectiveName} />}
               {!isPlayback && (
@@ -593,6 +618,7 @@ export const ActivityEditor: React.FC<
               )}
               {!isPlayback && (
                 <CodeRunnerForm
+                  blockKey={lexicalNode.getKey()}
                   contextMenu={contextMenu}
                   crudType={isEditable ? FormCrudType.edit : FormCrudType.view}
                   defaultFormData={activity.content}
@@ -623,6 +649,7 @@ export const ActivityEditor: React.FC<
         )}
       </div>
       <BlockAppearanceForm
+        blockKey={lexicalNode.getKey()}
         open={blockAppearanceOpen}
         currentContentWidth={contentWidthDisplay}
         onClose={() => setBlockAppearanceOpen(false)}

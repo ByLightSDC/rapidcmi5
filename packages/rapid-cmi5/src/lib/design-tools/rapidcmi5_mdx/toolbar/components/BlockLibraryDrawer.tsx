@@ -1,3 +1,14 @@
+import {
+  activity,
+  toolDrawer,
+  toolPaper,
+  ActivityTable,
+  EditorIcon,
+  ButtonInfoField,
+  drawerHeaderStyles,
+  drawerHeaderVariant,
+} from '@rapid-cmi5/ui';
+import { Layers, Pin, PinOff, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -9,16 +20,8 @@ import {
   Typography,
   useTheme,
 } from '@mui/material';
-import CloseIcon from '@mui/icons-material/Close';
-import PushPinIcon from '@mui/icons-material/PushPin';
-import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
 
 import { useDrawerAutoHide } from './useDrawerAutoHide';
-
-import Markdown from 'react-markdown';
-import rehypeKatex from 'rehype-katex';
-import rehypeRaw from 'rehype-raw';
-import remarkGfm from 'remark-gfm';
 
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import {
@@ -30,15 +33,9 @@ import {
 import { useCellValue, useCellValues, usePublisher } from '@mdxeditor/gurx';
 
 import { drawerMode$, DRAWER_TYPE, blockShowSeq$ } from './drawers';
-import {
-  ButtonInfoField,
-  drawerHeaderStyles,
-  drawerHeaderVariant,
-} from '@rapid-cmi5/ui';
 
 import { InsertList } from './InsertList';
-import WidgetsIcon from '@mui/icons-material/Widgets';
-import { activitiesTable } from '../../constants/toolbar';
+import { activityGuide } from '../../constants/toolbar';
 import { activeEditor$, markdownProcessingError$ } from '@mdxeditor/editor';
 import { mergeRegister } from '@lexical/utils';
 import {
@@ -86,7 +83,6 @@ export function BlockLibraryDrawer() {
     handleMouseEnter,
     handleMouseLeave,
     effectiveOpen,
-    getDrawerSx,
   } = useDrawerAutoHide('block', isOpen, showSeq);
 
   // The search takes the focus when the author asks for the library. A drawer
@@ -149,21 +145,11 @@ export function BlockLibraryDrawer() {
       open={effectiveOpen}
       variant="persistent" // Stay open while user clicks elsewhere
       onClose={handleClose}
-      sx={getDrawerSx({
-        position: 'absolute',
-        zIndex: 1400, // Higher than MUI modals (1300) and directive editors
-        pointerEvents: 'none', // Root div never captures clicks; Paper has its own pointer events
-        '& .MuiDrawer-paper': {
-          width: 360,
-          maxWidth: '90vw',
-          zIndex: 1400,
-          overflowY: 'hidden',
-          pointerEvents: 'auto',
-        },
-      })}
+      sx={toolDrawer(effectiveOpen)}
       PaperProps={{
         onMouseEnter: handleMouseEnter,
         onMouseLeave: handleMouseLeave,
+        sx: { ...toolPaper, overflowY: 'hidden' },
       }}
     >
       <Stack
@@ -183,7 +169,7 @@ export function BlockLibraryDrawer() {
             borderColor: 'divider',
           }}
         >
-          <WidgetsIcon color="primary" />
+          <EditorIcon as={Layers} sx={{ color: 'primary.main' }} />
 
           <Typography variant={drawerHeaderVariant} sx={drawerHeaderStyles}>
             Block Library
@@ -202,14 +188,14 @@ export function BlockLibraryDrawer() {
               sx={{ color: autoHide ? 'primary.main' : 'text.disabled' }}
             >
               {autoHide ? (
-                <PushPinOutlinedIcon fontSize="small" />
+                <EditorIcon as={PinOff} small />
               ) : (
-                <PushPinIcon fontSize="small" />
+                <EditorIcon as={Pin} small />
               )}
             </IconButton>
           </Tooltip>
           <IconButton onClick={handleClose} aria-label="Close Block Library">
-            <CloseIcon />
+            <EditorIcon as={X} />
           </IconButton>
         </Stack>
         <Alert
@@ -227,22 +213,43 @@ export function BlockLibraryDrawer() {
           help={
             <ButtonInfoField
               alertSxProps={{
-                maxWidth: '640px',
+                maxWidth: activity.descriptionWidth,
               }}
               popperPlacement="auto-end"
-              message={
-                <Markdown
-                  remarkPlugins={[remarkGfm]}
-                  rehypePlugins={[rehypeRaw, rehypeKatex]}
-                >
-                  {activitiesTable}
-                </Markdown>
-              }
+              message={<ActivityHelp />}
               triggerOnClick={true}
             />
           }
         />
       </Stack>
     </Drawer>
+  );
+}
+
+function ActivityHelp() {
+  return (
+    <ActivityTable>
+      <colgroup>
+        <col />
+        <col />
+      </colgroup>
+      <thead>
+        <tr>
+          <th>Activity</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+        {activityGuide.map(({ icon, label, description }) => (
+          <tr key={label}>
+            <td>
+              <EditorIcon as={icon} aria-hidden />
+              {label}
+            </td>
+            <td>{description}</td>
+          </tr>
+        ))}
+      </tbody>
+    </ActivityTable>
   );
 }

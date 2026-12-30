@@ -205,7 +205,9 @@ courseDescription: ""
     const lesson = courseFile().replace('auName: Intro', "auName: '1_000'");
     const { files } = await added('1_000', withCourseFile(lesson));
     expect(files).toEqual(courseFiles('1000'));
-    expect(await findAllCourses(store)).toEqual([{ basePath: '1000' }]);
+    expect(await findAllCourses(store)).toEqual([
+      { basePath: '1000', courseTitle: '1_000' },
+    ]);
     const data = parseCourseDataYaml(files['/library/1000/RC5.yaml']);
     expect(data.courseTitle).toBe('1_000');
     expect(data.blocks[0].aus[0].auName).toBe('1_000');

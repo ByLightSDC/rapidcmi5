@@ -1,3 +1,12 @@
+import {
+  diagramPane,
+  EditorIcon,
+  MermaidDiagram,
+  MermaidEditDialogProps,
+  parseMermaid,
+  useOpenDialog,
+} from '@rapid-cmi5/ui';
+import { TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
@@ -11,18 +20,11 @@ import {
   Typography,
   useTheme,
 } from '@mui/material';
-import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import { Compartment, EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { basicSetup } from 'codemirror';
 import { githubDark, githubLight } from '@uiw/codemirror-theme-github';
 import { mermaid as mermaidLanguage } from 'codemirror-lang-mermaid';
-import {
-  MermaidDiagram,
-  MermaidEditDialogProps,
-  parseMermaid,
-  useOpenDialog,
-} from '@rapid-cmi5/ui';
 import { useAskBeforeUnload } from '../../../../services/storage/useAskBeforeUnload';
 
 /** wait for a pause in typing before parsing / re-rendering the preview */
@@ -193,12 +195,12 @@ export function MermaidEditDialog({
             direction="row"
             spacing={1}
             sx={{
-              flex: '1 1 320px',
+              flex: diagramPane,
               alignItems: 'center',
               color: 'warning.main',
             }}
           >
-            <WarningAmberIcon fontSize="small" />
+            <EditorIcon as={TriangleAlert} small />
             <Typography variant="body2">
               This diagram has an error. You can still save it, but learners
               will see an error instead of the diagram until it's fixed.

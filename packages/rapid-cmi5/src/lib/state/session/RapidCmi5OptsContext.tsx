@@ -31,6 +31,8 @@ export type UserAuth = {
 export type AiPanelMode = 'claude' | 'codex' | 'terminal';
 
 export interface RapidCmi5Opts {
+  /** Shows Source Control and the terminal. They show unless the host passes false. */
+  developerTools?: boolean;
   userAuth?: UserAuth;
   downloadCmi5Player?: () => Promise<Pick<Response, 'blob'>>;
   fetchScenario?: (uuid: string) => Promise<ScenarioApi>;

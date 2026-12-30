@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { ButtonOptions } from '@rapid-cmi5/ui';
+import { ActionMenu } from '@rapid-cmi5/ui';
 import type { ILessonNode } from '../../../../state/course/lessonNode';
 import { Renamer } from './Renamer';
 
@@ -9,22 +9,33 @@ const slide = { name: 'Slide 1' } as ILessonNode;
 
 function SlideRow() {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [menu, setMenu] = useState<HTMLElement | null>(null);
   return (
     <>
-      <ButtonOptions
-        closeOnClick
-        optionButton={(open: React.MouseEventHandler) => (
-          <button onClick={open}>slide options</button>
-        )}
-      >
-        <button onClick={(event) => setAnchor(event.currentTarget)}>
-          Rename Slide
-        </button>
-      </ButtonOptions>
+      <button onClick={(event) => setMenu(event.currentTarget)}>
+        slide options
+      </button>
+      {menu && (
+        <ActionMenu
+          label="Slide options"
+          anchorEl={menu}
+          onClose={() => setMenu(null)}
+          groups={[
+            {
+              items: [
+                {
+                  id: 'rename',
+                  label: 'Rename Slide',
+                  onSelect: () => setAnchor(menu),
+                },
+              ],
+            },
+          ]}
+        />
+      )}
       {anchor && (
         <Renamer
           anchor={anchor}
-          anchorPos={[0, 0]}
           element={slide}
           onClose={() => setAnchor(null)}
           onSave={save}
@@ -57,7 +68,10 @@ afterEach(() => jest.clearAllMocks());
 
 it.each([
   ['Enter', (field: HTMLElement) => pressEnter(field)],
-  ['the check button', () => fireEvent.click(screen.getByTestId('CheckIcon'))],
+  [
+    'the check button',
+    () => fireEvent.click(screen.getByRole('button', { name: 'Save name' })),
+  ],
 ])('saves with %s and leaves the options menu closed', (_, confirm) => {
   const { options, field } = startRename();
   confirm(field);

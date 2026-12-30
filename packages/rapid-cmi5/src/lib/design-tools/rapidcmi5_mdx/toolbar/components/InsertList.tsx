@@ -7,15 +7,32 @@ import {
 } from 'react';
 import { useCellValue } from '@mdxeditor/gurx';
 import { activeEditor$ } from '@mdxeditor/editor';
-import { $getSelection, $isRangeSelection } from 'lexical';
+import { $getSelection, $isRangeSelection, type LexicalEditor } from 'lexical';
 import { Box, Stack, Typography } from '@mui/material';
-import { productTokens, SearchBar } from '@rapid-cmi5/ui';
+import { controlSizes, productTokens, SearchBar } from '@rapid-cmi5/ui';
 import {
   findEntries,
   type InsertBlock,
   type InsertEntry,
   useInsertEntries,
 } from './insertEntries';
+
+/** Restore the slide selection before dispatch and give a dialog a safe return target. */
+export function insertAtCursor(
+  editor: LexicalEditor | null,
+  entry: InsertBlock,
+  focusTarget: HTMLElement | null,
+) {
+  const run = () => {
+    focusTarget?.focus({ preventScroll: true });
+    entry.insert();
+  };
+  const hasCursor = editor
+    ?.getEditorState()
+    .read(() => $isRangeSelection($getSelection()));
+  if (editor && hasCursor) editor.focus(run);
+  else run();
+}
 
 const rowId = ({ id }: InsertEntry) => `insert-${id}`;
 
@@ -52,10 +69,9 @@ function InsertRow({
         opacity: refusal ? 0.6 : 1,
         bgcolor: isMarked ? 'action.selected' : undefined,
         '&:hover': { bgcolor: 'action.hover' },
-        '& .MuiSvgIcon-root': { fontSize: 20 },
       }}
     >
-      {entry.icon}
+      <entry.Icon size={controlSizes.icon} />
       <Box sx={{ minWidth: 0 }}>
         <Typography variant="body2">{entry.name}</Typography>
         <Typography
@@ -113,15 +129,7 @@ export function InsertList({
    * it one, and the insert refuses that case itself.
    */
   const insert = (entry: InsertBlock) => {
-    const run = () => {
-      document.getElementById(rowId(entry))?.focus({ preventScroll: true });
-      entry.insert();
-    };
-    const hasCursor = activeEditor
-      ?.getEditorState()
-      .read(() => $isRangeSelection($getSelection()));
-    if (activeEditor && hasCursor) activeEditor.focus(run);
-    else run();
+    insertAtCursor(activeEditor, entry, document.getElementById(rowId(entry)));
   };
 
   const choose = (entry: InsertEntry) => {

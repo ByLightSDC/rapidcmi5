@@ -1,4 +1,5 @@
-/* MUI */
+import { useLeaveStep } from '../../../app/leaveStep';
+import { ViewModeEnum } from '../../../state/dialogs/CourseBuilderTypes';
 import { Box } from '@mui/material';
 import ViewFile from '../../course-builder/GitViewer/Components/SelectedRepo/ViewFile';
 import { currentFsTypeSel } from '../../../state/store/repoManagerReducer';
@@ -7,43 +8,26 @@ import { useSelector } from 'react-redux';
 import { GitContext } from '../../../state/session/GitContext';
 import FileSystemLoader from './components/FileSystemLoader';
 
-/**
- * Rapid CMI5 File Editor
- * @returns
- */
 export default function RC5FileEditor() {
-  /**
-   * UE for debugging
-   */
-
+  const leave = useLeaveStep();
   const currentFsType = useSelector(currentFsTypeSel);
   const { isFsLoaded, isGitLoaded } = useContext(GitContext);
 
   return (
     <Box
       sx={{
-        backgroundColor: 'background.default',
-        width: '100%',
         height: '100%',
-        padding: '12px',
-        overflowY: 'auto',
+        minHeight: 0,
         position: 'relative',
+        overflow: 'auto',
       }}
     >
-      <Box
-        sx={{
-          flex: 1,
-          overflow: 'auto',
-        }}
-      >
-        <FileSystemLoader
-          isFileSystemLoaded={isFsLoaded}
-          isGitLoaded={isGitLoaded}
-          currentFsType={currentFsType}
-        />
-
-        <ViewFile />
-      </Box>
+      <FileSystemLoader
+        isFileSystemLoaded={isFsLoaded}
+        isGitLoaded={isGitLoaded}
+        currentFsType={currentFsType}
+      />
+      <ViewFile onBack={() => leave(ViewModeEnum.Designer)} />
     </Box>
   );
 }

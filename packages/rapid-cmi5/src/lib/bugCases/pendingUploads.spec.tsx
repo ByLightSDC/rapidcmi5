@@ -2,6 +2,7 @@ import { fireEvent } from '@testing-library/dom';
 import { createFsFromVolume, Volume } from 'memfs';
 import {
   addBrowserGaps,
+  keepSlideSelectionOnFocus,
   loadEditor,
   nextTurn,
   realTimeout,
@@ -784,11 +785,17 @@ describe('in a slide of a saved course', () => {
         value: fetchAvatar,
       });
       const close = await openSlide();
+      const restoreFocus = keepSlideSelectionOnFocus();
       try {
         await run(() => find('[contenteditable="true"]', HTMLElement).focus());
-        await click(
-          find('button[aria-label="Insert Quotes"]', HTMLButtonElement),
+        const insert = find('button[aria-label="Insert"]', HTMLButtonElement);
+        await run(() => fireEvent.click(insert));
+        const quote = find(
+          '[role="option"][aria-label="Attributed quote"]',
+          HTMLElement,
         );
+        await run(() => fireEvent.click(quote));
+        await waitUntil(() => expect(dialog()?.textContent).toContain('Apply'));
         expect(warnings()).toEqual([]);
         await clickInDialog('Apply');
         // The dialog says that it is saving until the picture is stored or
@@ -805,6 +812,7 @@ describe('in a slide of a saved course', () => {
           text: lessons.getMarkdownData(),
         };
       } finally {
+        restoreFocus();
         await close();
         if (originalFetch) {
           Object.defineProperty(globalThis, 'fetch', originalFetch);

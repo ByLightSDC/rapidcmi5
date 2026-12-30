@@ -91,9 +91,9 @@ jest.setTimeout(30_000);
 afterEach(() => close());
 
 const buttons = {
-  img: ['edit', 'apply'],
-  video: ['Edit Video Settings', 'apply'],
-  audio: ['Edit Audio Settings', 'apply'],
+  img: ['edit', 'Apply'],
+  video: ['Edit Video Settings', 'Apply'],
+  audio: ['Edit Audio Settings', 'Apply'],
   palette: ['edit styles', 'Apply'],
 };
 
@@ -233,11 +233,6 @@ describe.each([
       ),
     );
     await slide.open(name);
-    if (name === 'video') {
-      await editor.act(async () => {
-        fireEvent.click(screen.getByTestId('view-expand'));
-      });
-    }
     await slide.choose(captions, chosen);
     expect(await slide.apply(name)).toBe(
       inside(

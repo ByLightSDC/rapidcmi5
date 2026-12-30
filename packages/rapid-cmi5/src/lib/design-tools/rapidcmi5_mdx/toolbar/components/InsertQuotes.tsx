@@ -10,8 +10,6 @@ import type { LexicalEditor } from 'lexical';
 
 import { useCellValue, useCellValues } from '@mdxeditor/gurx';
 
-import FormatQuoteIcon from '@mui/icons-material/FormatQuote';
-
 import { ContainerDirective } from 'mdast-util-directive';
 
 import {
@@ -21,8 +19,7 @@ import {
   QuotePreset,
   useToaster,
 } from '@rapid-cmi5/ui';
-import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import quoteAuthorPlaceholder from './assets/quoteAuthorPlaceholder.png';
 import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
@@ -38,6 +35,7 @@ export const useInsertQuotes = () => {
   const [syntaxExtensions] = useCellValues(syntaxExtensions$);
   const selectionHelper = useSelectionHelper();
   const [isConfiguring, setIsConfiguring] = useState(false);
+  const makeRoom = useRef<() => void>();
   const displayToaster = useToaster();
   const { getAsset, uploadAsset } = useLessonAssets();
 
@@ -47,6 +45,7 @@ export const useInsertQuotes = () => {
    */
   const insertAtSelection = (preset: string, avatar?: string) => {
     if (!editor) return;
+    makeRoom.current?.();
 
     // Re-focus the editor so Lexical restores its last known selection,
     // then run the insert inside that callback.
@@ -135,8 +134,9 @@ export const useInsertQuotes = () => {
    * Set flag for configuring layout
    * @returns
    */
-  const selectLayout = () => {
+  const selectLayout = (beforeInsert?: () => void) => {
     if (!editor) return;
+    makeRoom.current = beforeInsert;
 
     editor.update(() => {
       const selection = $getSelection();
@@ -154,28 +154,4 @@ export const useInsertQuotes = () => {
   );
 
   return { selectLayout, form };
-};
-
-/**
- * A toolbar button component that inserts a quotes into the editor.
- * @component
- * @returns A button with a tooltip labeled "Quotes" and a quote icon.
- */
-export const InsertQuotes = () => {
-  const { selectLayout, form } = useInsertQuotes();
-
-  return (
-    <>
-      <MUIButtonWithTooltip
-        title="Insert Quotes"
-        aria-label="insert-quotes"
-        onClick={() => {
-          selectLayout();
-        }}
-      >
-        <FormatQuoteIcon fontSize="small" />
-      </MUIButtonWithTooltip>
-      {form}
-    </>
-  );
 };

@@ -12,8 +12,6 @@ import type { BlockContent } from 'mdast';
 import { ContainerDirective } from 'mdast-util-directive';
 import { convertMarkdownToMdast, DEFAULT_STEPS } from '@rapid-cmi5/ui';
 
-import InputIcon from '@mui/icons-material/Input';
-import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
 import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
 
 /** Gives the action that inserts a stepper at the cursor. */
@@ -65,25 +63,4 @@ export const useInsertSteps = () => {
   };
 
   return insertAtSelection;
-};
-
-/**
- * A toolbar button component that inserts a stepper structure into the editor.
- * @component
- * @returns A button with a tooltip labeled "Insert Stepper" and a stepper icon.
- */
-export const InsertSteps = () => {
-  const insertAtSelection = useInsertSteps();
-
-  return (
-    <MUIButtonWithTooltip
-      title="Insert Steps"
-      aria-label="insert-steps"
-      onClick={() => {
-        insertAtSelection();
-      }}
-    >
-      <InputIcon fontSize="small" />
-    </MUIButtonWithTooltip>
-  );
 };

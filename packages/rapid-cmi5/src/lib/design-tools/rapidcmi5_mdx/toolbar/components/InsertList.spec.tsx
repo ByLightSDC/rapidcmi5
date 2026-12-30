@@ -7,6 +7,7 @@ import type * as ReactDom from 'react-dom/client';
 import type * as DrawersModule from './drawers';
 import {
   addBrowserGaps,
+  keepSlideSelectionOnFocus,
   loadEditor,
   nextTurn,
 } from '../../../../bugCases/editorBundle.spec.helper';
@@ -111,6 +112,7 @@ let ref: React.RefObject<Editor.MDXEditorMethods>;
 let container: HTMLElement;
 let root: ReturnType<Bundle['createRoot']>;
 let removeGaps: () => void;
+let restoreFocus: () => void;
 
 beforeAll(() => {
   removeGaps = addBrowserGaps();
@@ -125,24 +127,13 @@ beforeAll(() => {
     }),
     IS_REACT_ACT_ENVIRONMENT: true,
   });
-  // jsdom moves the selection to every element that gets the focus. A browser
-  // only does that for a text field.
-  const { focus } = HTMLElement.prototype;
-  jest.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
-    this: HTMLElement,
-    options,
-  ) {
-    const selection = window.getSelection();
-    const range = selection?.rangeCount ? selection.getRangeAt(0) : undefined;
-    focus.call(this, options);
-    if (range && !(this instanceof HTMLInputElement)) {
-      selection?.removeAllRanges();
-      selection?.addRange(range);
-    }
-  });
+  restoreFocus = keepSlideSelectionOnFocus();
   editor = loadEditor<Bundle>(entry);
 }, 60000);
-afterAll(() => removeGaps());
+afterAll(() => {
+  restoreFocus();
+  removeGaps();
+});
 
 const settle = async () => {
   for (let turn = 0; turn < 5; turn++) {
@@ -303,17 +294,17 @@ const blocks: [id: string, oldName: string, text: string][] = [
   [
     'columns',
     'Layout Grid',
-    '::::gridContainer{style="margin: 4px;"}\n:::grid\nGrid Content Goes Here\n:::\n::::',
+    '::::gridContainer{preset="cards"}\n:::grid\n### First point\n\nGrid Content Goes Here\n:::\n\n:::grid\n### Second point\n\nGrid Content Goes Here\n:::\n::::',
   ],
   [
     'quotation',
     'Quotes',
-    '::::quotes{preset="1" style="margin: 4px;"}\n:::quoteContent{author="Alex Mercer, Senior Threat Intelligence Analyst" avatar="./Assets/Images/quoteAuthorPlaceholder.png"}\n"The question isn\'t whether you\'ve been breached — it\'s whether you know about it yet."\n:::\n::::',
+    '::::quotes{preset="4" style="margin: 4px;"}\n:::quoteContent{author="Alex Mercer, Senior Threat Intelligence Analyst" avatar="./Assets/Images/quoteAuthorPlaceholder.png"}\n"The question isn\'t whether you\'ve been breached — it\'s whether you know about it yet."\n:::\n::::',
   ],
   [
     'statement',
     'Statements',
-    '::::statements{preset="1"}\n:::statement\nStop chasing every alert in the queue. Step back, breathe, and look at the full picture. The signal is there. The pattern is clear. There\'s a threat to neutralize.\n:::\n::::',
+    '::::statements{preset="5"}\n:::statement\n### Key point\n\nStop chasing every alert in the queue. Step back, breathe, and look at the full picture. The signal is there. The pattern is clear. There\'s a threat to neutralize.\n:::\n::::',
   ],
   ['steps', 'Stepper', parts('steps', 'stepContent', 'Step')],
   [
@@ -366,9 +357,9 @@ describe('what the library writes', () => {
   });
 
   it.each([
-    ['image', 'Image', 'Insert Image'],
-    ['video', 'Video', 'Insert Video'],
-    ['audio', 'Audio', 'Insert Audio'],
+    ['image', 'Image', 'Insert image'],
+    ['video', 'Video', 'Insert video'],
+    ['audio', 'Audio', 'Insert audio'],
   ])('%s opens its own form', async (id, oldName, title) => {
     await open('Start here.', 'end');
     await type(oldName);

@@ -1,8 +1,12 @@
+import {
+  EditorIcon,
+  AnimationEngine,
+  PlaybackState,
+  debugLog,
+} from '@rapid-cmi5/ui';
+import { Play, RotateCcw, Square } from 'lucide-react';
 import React, { useState, useRef, useEffect } from 'react';
 import { Box, IconButton, Tooltip, Stack } from '@mui/material';
-import PlayArrowIcon from '@mui/icons-material/PlayArrow';
-import StopIcon from '@mui/icons-material/Stop';
-import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import { useCellValue, usePublisher } from '@mdxeditor/gurx';
 import {
   slideAnimations$,
@@ -15,7 +19,6 @@ import {
   clearAnimationIndicators,
   updateAnimationIndicators,
 } from '../utils/updateAnimationIndicators';
-import { AnimationEngine, PlaybackState, debugLog } from '@rapid-cmi5/ui';
 
 /**
  * Animation Preview Controls
@@ -258,7 +261,7 @@ export function AnimationPreview() {
               disabled={!hasEnabledAnimations || isPlaying}
               color="primary"
             >
-              <PlayArrowIcon />
+              <EditorIcon as={Play} />
             </IconButton>
           </span>
         </Tooltip>
@@ -271,7 +274,7 @@ export function AnimationPreview() {
               disabled={!isPlaying}
               color="error"
             >
-              <StopIcon />
+              <EditorIcon as={Square} />
             </IconButton>
           </span>
         </Tooltip>
@@ -284,7 +287,7 @@ export function AnimationPreview() {
               disabled={!hasAnimations}
               color="default"
             >
-              <RestartAltIcon />
+              <EditorIcon as={RotateCcw} />
             </IconButton>
           </span>
         </Tooltip>

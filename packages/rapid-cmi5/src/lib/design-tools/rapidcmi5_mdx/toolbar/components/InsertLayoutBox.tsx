@@ -19,7 +19,6 @@ import {
 import type { LexicalEditor } from 'lexical';
 
 import { useCellValue, useCellValues } from '@mdxeditor/gurx';
-import ViewComfyIcon from '@mui/icons-material/ViewComfy';
 import type { BlockContent } from 'mdast';
 import { ContainerDirective } from 'mdast-util-directive';
 import { Options as ToMarkdownOptions } from 'mdast-util-to-markdown';
@@ -29,13 +28,12 @@ import {
   defaultToMarkdownExtensions,
   placeCaretInsideDirective,
 } from '@rapid-cmi5/ui';
-import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
 
 const DEFAULT_MARKDOWN_OPTIONS: ToMarkdownOptions = {
   listItemIndent: 'one',
 };
 
-export const InsertLayoutBox = () => {
+export const useInsertLayoutBox = () => {
   const editor = useCellValue(rootEditor$) as LexicalEditor | null;
   const [
     exportVisitors,
@@ -153,14 +151,5 @@ export const InsertLayoutBox = () => {
     });
   };
 
-  return (
-    <MUIButtonWithTooltip
-      title="Layout Box"
-      onClick={() => {
-        wrapSelectionOrBlock();
-      }}
-    >
-      <ViewComfyIcon fontSize="small" />
-    </MUIButtonWithTooltip>
-  );
+  return wrapSelectionOrBlock;
 };

@@ -23,15 +23,18 @@ import {
   type RegisterControl,
 } from './shellLayout';
 import { ShellTextButton } from './ShellTextButton';
-import { ToolButton } from './ToolButton';
+import { ToolButton, controlSizes, editorBar } from '@rapid-cmi5/ui';
 
 export const headerSx = {
   ...headerContainer,
   flex: 'none',
   color: 'var(--rc-text)',
   backgroundColor: 'var(--rc-panel)',
-  borderBlockEnd: '1px solid var(--rc-seam)',
+  borderBottom: 1,
+  borderColor: 'var(--rc-seam)',
 } as const;
+
+const compactActions = `@container shell-header (width < ${editorBar.headerLabels}px)`;
 
 export const headerRowSx = {
   display: 'flex',
@@ -111,11 +114,10 @@ function LocationChip({
       onClick={(event) => onOpen(event.currentTarget)}
       sx={{
         flex: '0 1 auto',
-        border: '1px solid',
-        borderColor: inBrowser ? 'warning.main' : 'divider',
-        color: inBrowser ? 'warning.main' : 'text.secondary',
+        color: 'var(--rc-text)',
+        fontSize: controlSizes.text,
         // The text leaves the screen but stays the name of the button.
-        [narrowHeader]: {
+        [compactActions]: {
           position: 'relative',
           flex: 'none',
           '& [data-part="text"]': srOnly,
@@ -137,6 +139,7 @@ export interface ProjectBarProps {
   /** Absent until the session reports a save state. */
   save?: SaveView;
   registerControl?: RegisterControl;
+  actionRef?: (element: HTMLDivElement | null) => void;
 }
 
 /** The save popover belongs to the open project, so its backup must too. */
@@ -153,11 +156,29 @@ export function WorkspaceHeader({
   save,
   appearance,
   registerControl,
+  actionRef,
 }: ProjectBarProps & { appearance: HostAppearance }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   return (
     <Box component="header" sx={headerSx}>
-      <Box sx={headerRowSx}>
+      <Box
+        sx={{
+          ...headerRowSx,
+          '& button svg.lucide': {
+            width: controlSizes.headerIcon,
+            height: controlSizes.headerIcon,
+            strokeWidth: controlSizes.stroke,
+          },
+          '& .MuiButton-contained': { px: 2 },
+          minHeight: editorBar.headerHeight - 1,
+          py: 0,
+          paddingInline: `${editorBar.headerInset}px`,
+          gap: `${editorBar.headerGap}px`,
+          [compactActions]: { gap: 0.75, px: 1.5 },
+          [narrowHeader]: { gap: 0.5, px: 1 },
+          [phoneHeader]: { gap: 0, px: 0.5, flexWrap: 'wrap' },
+        }}
+      >
         <ShellTextButton
           ref={(element) => registerControl?.('recent-projects', element)}
           aria-label="Recent projects"
@@ -167,7 +188,7 @@ export function WorkspaceHeader({
           onClick={() => {
             if (menu.pending !== 'recent-projects') menu.onRecentProjects();
           }}
-          sx={{ flex: 'none', paddingInline: 0.5 }}
+          sx={{ flex: 'none', paddingInline: 0.5, py: 0 }}
         >
           <BrandLogo />
         </ShellTextButton>
@@ -175,6 +196,9 @@ export function WorkspaceHeader({
           orientation="vertical"
           flexItem
           sx={{
+            alignSelf: 'center',
+            height: editorBar.headerDivider,
+            mx: controlSizes.buttonGap + 'px',
             borderColor: 'var(--rc-divider)',
             [narrowHeader]: { display: 'none' },
           }}
@@ -184,12 +208,12 @@ export function WorkspaceHeader({
           projectName={project.name}
           triggerRef={(element) => registerControl?.('project-menu', element)}
         />
+        <Box sx={{ flex: 1 }} />
         <LocationChip
           project={project}
           open={anchor !== null}
           onOpen={setAnchor}
         />
-        <Box sx={{ flex: 1 }} />
         {save && (
           <SaveStateButton
             buttonRef={(element) => registerControl?.('save', element)}
@@ -199,6 +223,20 @@ export function WorkspaceHeader({
           />
         )}
         <ThemeToggle appearance={appearance} />
+        <Box
+          ref={actionRef}
+          sx={{
+            display: 'contents',
+            [phoneHeader]: {
+              '&:not(:empty)': {
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: 1,
+                flexBasis: '100%',
+              },
+            },
+          }}
+        />
       </Box>
       <SavePopover
         anchor={anchor}

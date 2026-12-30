@@ -120,11 +120,9 @@ async function openCourse(layout: Layout, startAtHill = false) {
 const lake = 'field/lake/start.md';
 const hill = 'field/hill/start.md';
 
-function expandLessons() {
+function visibleSlides() {
   const fallback = screen.queryByTestId('lesson-tree-error');
   if (fallback) return fallback.textContent;
-  if (!screen.queryByText('Lake')) fireEvent.click(screen.getByText('Map'));
-  if (!screen.queryByText('Hill')) fireEvent.click(screen.getByText('Trail'));
   return ['Lake', 'Hill'].filter((title) => screen.queryByText(title));
 }
 
@@ -134,7 +132,7 @@ describe.each([
 ])('selecting $target', ({ startAtHill, target, expected }) => {
   async function switchLesson(layout: 'unique' | 'blocks') {
     const selected = await openCourse(layout, startAtHill);
-    const visible = expandLessons();
+    const visible = visibleSlides();
     if (!Array.isArray(visible)) return visible;
     expect(visible).toEqual(['Lake', 'Hill']);
     fireEvent.click(screen.getByText(target));
@@ -158,10 +156,10 @@ describe.each([
 });
 
 describe('expanding two populated blocks', () => {
-  let visible: ReturnType<typeof expandLessons>;
+  let visible: ReturnType<typeof visibleSlides>;
   beforeEach(async () => {
     await openCourse('blocks');
-    visible = expandLessons();
+    visible = visibleSlides();
   });
 
   it('shows both first slides together', () => {
@@ -173,7 +171,6 @@ async function selectMap(target: 'Lake' | 'Hill') {
   const selected = await openCourse('duplicate', target === 'Lake');
   const lessons = screen.getAllByText('Map');
   expect(lessons).toHaveLength(2);
-  fireEvent.click(lessons[target === 'Lake' ? 0 : 1]);
   fireEvent.click(screen.getByText(target));
   return selected();
 }
@@ -202,7 +199,7 @@ it('opens a renamed lesson by its new name', async () => {
   fireEvent.keyDown(input, { key: 'Enter' });
   expect(screen.queryByText('Trail')).toBeNull();
   expect(selected()).toBe(lake);
-  fireEvent.click(screen.getByText('Walk'));
+  expect(screen.queryByText('Walk')).not.toBeNull();
   fireEvent.click(screen.getByText('Hill'));
   expect(selected()).toBe(hill);
 });

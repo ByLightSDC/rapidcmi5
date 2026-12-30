@@ -1,14 +1,17 @@
 import {
+  projectFiles,
+  EditorIcon,
+  controlSizes,
+  productTokens,
+} from '@rapid-cmi5/ui';
+import { CircleCheck, Database, FolderOpen, GitBranch } from 'lucide-react';
+import {
   Box,
   CircularProgress,
   Typography,
   Stack,
   LinearProgress,
 } from '@mui/material';
-import FolderOpenIcon from '@mui/icons-material/FolderOpen';
-import StorageIcon from '@mui/icons-material/Storage';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import AccountTreeIcon from '@mui/icons-material/AccountTree';
 import { fsType } from '../../../../state/store/repoManagerReducer';
 
 interface FileSystemLoaderProps {
@@ -44,8 +47,7 @@ export default function FileSystemLoader({
         left: 0,
         right: 0,
         bottom: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.7)',
-        backdropFilter: 'blur(4px)',
+        ...projectFiles.loader,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -99,16 +101,18 @@ export default function FileSystemLoader({
             }}
           >
             {currentFsType === fsType.localFileSystem ? (
-              <FolderOpenIcon
+              <EditorIcon
+                as={FolderOpen}
                 sx={{
-                  fontSize: 32,
+                  fontSize: controlSizes.smallIcon * 2,
                   color: isFileSystemLoaded ? 'success.main' : 'primary.main',
                 }}
               />
             ) : (
-              <StorageIcon
+              <EditorIcon
+                as={Database}
                 sx={{
-                  fontSize: 32,
+                  fontSize: controlSizes.smallIcon * 2,
                   color: isFileSystemLoaded ? 'success.main' : 'primary.main',
                 }}
               />
@@ -126,7 +130,13 @@ export default function FileSystemLoader({
             </Box>
 
             {isFileSystemLoaded ? (
-              <CheckCircleIcon color="success" sx={{ fontSize: 28 }} />
+              <EditorIcon
+                as={CircleCheck}
+                sx={{
+                  color: 'success.main',
+                  fontSize: productTokens.font.size.xl,
+                }}
+              />
             ) : (
               <CircularProgress size={24} />
             )}
@@ -144,9 +154,10 @@ export default function FileSystemLoader({
               opacity: !isFileSystemLoaded ? 0.5 : isGitLoaded ? 0.8 : 1,
             }}
           >
-            <AccountTreeIcon
+            <EditorIcon
+              as={GitBranch}
               sx={{
-                fontSize: 32,
+                fontSize: controlSizes.smallIcon * 2,
                 color: isGitLoaded
                   ? 'success.main'
                   : isFileSystemLoaded
@@ -174,7 +185,13 @@ export default function FileSystemLoader({
             </Box>
 
             {isGitLoaded ? (
-              <CheckCircleIcon color="success" sx={{ fontSize: 28 }} />
+              <EditorIcon
+                as={CircleCheck}
+                sx={{
+                  color: 'success.main',
+                  fontSize: productTokens.font.size.xl,
+                }}
+              />
             ) : isFileSystemLoaded ? (
               <CircularProgress size={24} />
             ) : (
