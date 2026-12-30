@@ -6,31 +6,67 @@ import {
   useCellValues,
   useMdastNodeUpdater,
 } from '@mdxeditor/editor';
-import {
-  IconButton,
-  ListItemIcon,
-  ListItemText,
-  Menu,
-  MenuItem,
-  Tooltip,
-} from '@mui/material';
+import { IconButton, useTheme, Menu, MenuItem, Tooltip } from '@mui/material';
 import { $getNodeByKey, HISTORY_MERGE_TAG } from 'lexical';
 import { useEffect, useRef, useState } from 'react';
+import { AdmonitionTypeEnum } from '@rapid-cmi5/cmi5-build-common';
 import {
-  admonitionLabels,
-  AdmonitionTypeEnum,
-} from '@rapid-cmi5/cmi5-build-common';
+  calloutPicker,
+  calloutTile,
+  calloutLayout,
+  calloutColors,
+} from '../../../styles/theme/callouts';
 import { capitalizeFirstLetter } from '../../../utility/string';
-import { getAdmonitionIcon } from '../../markdown/components/AdmonitionStyles';
-import { calloutLayout as layout } from '../../../styles/theme/callouts';
+import { calloutKinds } from '../../markdown/components/AdmonitionStyles';
 import { editorInPlayback$ } from '../state/vars';
 
-const buttonSize = 36;
+const descriptions: Record<AdmonitionTypeEnum, string> = {
+  note: 'Add a detail worth keeping.',
+  info: 'Give readers context.',
+  abstract: 'Summarize the key ideas.',
+  tip: 'Share a practical shortcut.',
+  question: 'Prompt reflection.',
+  success: 'Show the expected result.',
+  warning: 'Flag a potential problem.',
+  failure: 'Explain what went wrong.',
+  danger: 'Highlight a critical risk.',
+  bug: 'Document a known issue.',
+  example: 'Show how it works.',
+  quote: 'Feature a quotation.',
+};
+
+const types = Object.values(AdmonitionTypeEnum).sort(
+  (a, b) =>
+    Object.keys(calloutKinds).indexOf(a) - Object.keys(calloutKinds).indexOf(b),
+);
+
+function navigateTiles(event: React.KeyboardEvent<HTMLUListElement>) {
+  const { currentTarget: list, key } = event;
+  const items = Array.from(
+    list.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+  );
+  const index = items.findIndex((item) => item === document.activeElement);
+  if (index < 0 || !key.startsWith('Arrow')) return;
+  const columns = items.filter(
+    (item) => item.offsetTop === items[0].offsetTop,
+  ).length;
+  const step =
+    key === 'ArrowDown'
+      ? columns
+      : key === 'ArrowUp'
+        ? -columns
+        : key === 'ArrowLeft'
+          ? -1
+          : 1;
+  event.preventDefault();
+  event.stopPropagation();
+  items[(index + step + items.length) % items.length].focus();
+}
 
 /**
  * Lets the author choose another type for a callout. The button lies over the
- * icon in the title row, because a screen reader does not reach a button inside
- * that row, which is a button itself.
+ * icon in the title row, because a screen reader does not reach
+ * a button inside that row, which is a button itself.
  */
 export function AdmonitionTypeButton({
   lexicalNode,
@@ -46,6 +82,7 @@ export function AdmonitionTypeButton({
   const updateMdastNode = useMdastNodeUpdater();
 
   const hidden = isPlayback || readOnly;
+  const mode = useTheme().palette.mode;
 
   // The slide listens to every key pressed inside it, and would type an Enter or
   // a Tab at its last cursor. This holds for the button and for the title row,
@@ -102,18 +139,8 @@ export function AdmonitionTypeButton({
           aria-haspopup="menu"
           aria-expanded={Boolean(anchor)}
           onClick={(event) => setAnchor(event.currentTarget)}
-          sx={{
-            position: 'absolute',
-            // The button is centred on the icon in the first line of the title.
-            top: `${layout.separation + layout.block + (layout.text * layout.leading - buttonSize) / 2}px`,
-            left: `${layout.edge + layout.inset + (layout.icon - buttonSize) / 2}px`,
-            width: buttonSize,
-            height: buttonSize,
-            // The title row is at 100.
-            zIndex: 101,
-          }}
+          sx={calloutPicker.button}
         >
-          {/* The title row below draws the icon. */}
           <span aria-hidden />
         </IconButton>
       </Tooltip>
@@ -121,21 +148,34 @@ export function AdmonitionTypeButton({
         open={Boolean(anchor)}
         anchorEl={anchor}
         onClose={() => setAnchor(null)}
-        MenuListProps={{ 'aria-label': 'Callout type' }}
+        slotProps={{ paper: { sx: calloutPicker.paper } }}
+        MenuListProps={{
+          'aria-label': 'Callout type',
+          sx: calloutPicker.grid,
+          onKeyDownCapture: navigateTiles,
+        }}
       >
-        {admonitionLabels.map((type) => (
-          <MenuItem
-            key={type}
-            selected={type === mdastNode.name}
-            aria-current={type === mdastNode.name ? 'true' : undefined}
-            onClick={() => chooseType(type)}
-          >
-            <ListItemIcon>
-              {getAdmonitionIcon(type as AdmonitionTypeEnum)}
-            </ListItemIcon>
-            <ListItemText>{capitalizeFirstLetter(type)}</ListItemText>
-          </MenuItem>
-        ))}
+        {types.map((type) => {
+          const { Icon, tint } = calloutKinds[type];
+          const tone = calloutColors[mode][tint];
+          const name = capitalizeFirstLetter(type);
+          return (
+            <MenuItem
+              key={type}
+              aria-label={name}
+              selected={type === mdastNode.name}
+              aria-current={type === mdastNode.name ? 'true' : undefined}
+              onClick={() => chooseType(type)}
+              sx={calloutTile(tone)}
+            >
+              <strong>
+                <Icon size={calloutLayout.icon} color={tone.ink} aria-hidden />
+                {name}
+              </strong>
+              {descriptions[type]}
+            </MenuItem>
+          );
+        })}
       </Menu>
     </>
   );

@@ -1,3 +1,6 @@
+import { blockLayout } from '../../../styles/theme/blocks';
+import { productTokens } from '../../../styles/theme/tokens';
+import { controlSizes } from '../../../styles/theme/controls';
 import React, {
   ReactElement,
   ReactNode,
@@ -107,7 +110,9 @@ export default function MDMuiAlert({
       sx={(theme) => ({
         borderColor: adHexColor || adColor,
         bgcolor: 'background.paper', //need until we implement a custom admonition component
-        borderWidth: editorIsFocused ? '4px' : '2px',
+        borderWidth: editorIsFocused
+          ? productTokens.focusWidth * 2
+          : productTokens.focusWidth,
         ...linkOnFill(theme.palette.background.paper),
       })}
       // onClick={handleClick}
@@ -148,8 +153,8 @@ export default function MDMuiAlert({
             bgcolor: 'background.paper',
             color: 'text.primary',
             //REF see text area ux snafu backgroundColor: 'pink',
-            minWidth: '100px', //this helps input area
-            minHeight: '40px',
+            minWidth: blockLayout.calloutMinWidth,
+            minHeight: controlSizes.target,
           }}
         >
           {content}

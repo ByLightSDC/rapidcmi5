@@ -1,7 +1,6 @@
 import {
   $isDirectiveNode,
   DirectiveEditorProps,
-  NestedLexicalEditor,
   readOnly$,
   useCellValues,
   useMdastNodeUpdater,
@@ -13,7 +12,7 @@ import { StepContentDirectiveNode } from './types';
 import { useTheme } from '@mui/material';
 import { editorInPlayback$ } from '../../state/vars';
 import { AlignmentToolbarControls } from '../../components/AlignmentToolbarControls';
-import { BlockTools } from '../../components/BlockTools';
+import { createPortal } from 'react-dom';
 import {
   TextAlign,
   useScopedAlignmentStyles,
@@ -29,7 +28,7 @@ import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 export const StepContentEditor: React.FC<
   DirectiveEditorProps<StepContentDirectiveNode>
 > = ({ lexicalNode, mdastNode, parentEditor }) => {
-  const { step, idPrefix } = useContext(StepsContext);
+  const { step, idPrefix, alignmentSlot } = useContext(StepsContext);
   const muiTheme = useTheme();
   const updateMdastNode = useMdastNodeUpdater();
   const [isPlayback, readOnly] = useCellValues(editorInPlayback$, readOnly$);
@@ -102,12 +101,9 @@ export const StepContentEditor: React.FC<
       style={{
         display: contentIsVisible ? undefined : 'none',
         position: 'relative',
-        border: isFocused ? '1px dashed' : '1px dashed transparent',
-        borderColor: isFocused ? muiTheme.palette.divider : 'transparent',
+        outline: 'var(--rc-line-width) dashed',
+        outlineColor: isFocused ? muiTheme.palette.divider : 'transparent',
         borderRadius: 4,
-        padding: 4,
-        // The alignment buttons have a row of their own above the content.
-        paddingTop: isPlayback ? 4 : 36,
       }}
       role="tabpanel"
       id={`${idPrefix}-tabpanel-${tabIndex}`}
@@ -115,15 +111,26 @@ export const StepContentEditor: React.FC<
     >
       {alignmentStyles}
 
-      {isFocused && !isPlayback && (
-        <BlockTools sx={{ top: 2, right: 4 }}>
-          <AlignmentToolbarControls
-            currentAlignment={textAlign}
-            onAlignmentChange={handleAlignmentChange}
-            disabled={readOnly}
-          />
-        </BlockTools>
-      )}
+      {contentIsVisible &&
+        !isPlayback &&
+        !readOnly &&
+        (alignmentSlot
+          ? createPortal(
+              <AlignmentToolbarControls
+                currentAlignment={textAlign}
+                onAlignmentChange={handleAlignmentChange}
+              />,
+              alignmentSlot,
+            )
+          : isFocused && (
+              <div>
+                <AlignmentToolbarControls
+                  currentAlignment={textAlign}
+                  onAlignmentChange={handleAlignmentChange}
+                  disabled={readOnly}
+                />
+              </div>
+            ))}
 
       <RC5NestedLexicalEditor<ContainerDirective>
         block={true}
@@ -134,6 +141,7 @@ export const StepContentEditor: React.FC<
         })}
         contentEditableProps={{
           className: scopedClass,
+          style: { paddingInline: 0 },
           'aria-label': mdastNode.attributes?.title
             ? `${mdastNode.attributes.title} step content`
             : `Step ${tabIndex + 1} content`,

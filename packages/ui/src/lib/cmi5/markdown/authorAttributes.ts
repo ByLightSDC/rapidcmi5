@@ -1,6 +1,6 @@
 import type { Element, Root } from 'hast';
 import type { CSSProperties } from 'react';
-import { defaultUrlTransform } from 'react-markdown';
+import { isSlideAddress } from '@rapid-cmi5/cmi5-build-common';
 import type { Plugin } from 'unified';
 import { SKIP, visit } from 'unist-util-visit';
 
@@ -141,7 +141,7 @@ export const authorAttributesPlugin: Plugin<[], Root> = () => (tree) => {
         (takesFile && name === 'value') ||
         (typeof value === 'string' &&
           linkAddress.test(name) &&
-          defaultUrlTransform(value) !== value)
+          !isSlideAddress(value))
       ) {
         delete properties[name];
       }

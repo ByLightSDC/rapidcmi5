@@ -1,4 +1,4 @@
-import { createContext } from 'react';
+import { createContext, type ReactNode } from 'react';
 import type { Block } from '../shared/useSections';
 
 /**
@@ -9,6 +9,8 @@ export interface iAccordionContext {
    * The numbers of the open sections.
    */
   openSections: number[];
+  header?: ReactNode;
+  addSlot?: HTMLElement | null;
   /**
    * Opens a closed section and closes an open one.
    */

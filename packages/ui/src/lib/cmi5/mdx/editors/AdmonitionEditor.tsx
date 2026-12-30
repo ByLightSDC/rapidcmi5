@@ -1,9 +1,9 @@
+import { BlockHeader } from '../components/BlockHeader';
 import {
   DirectiveEditorProps,
-  editorInFocus$,
+  readOnly$,
   syntaxExtensions$,
   useCellValues,
-  useLexicalNodeRemove,
   useMdastNodeUpdater,
 } from '@mdxeditor/editor';
 import { ContainerDirective } from 'mdast-util-directive';
@@ -14,14 +14,12 @@ import {
   AccordionSummary,
   Alert,
   Box,
-  IconButton,
   Popover,
   SxProps,
-  Tooltip,
   useTheme,
   alpha,
 } from '@mui/material';
-import { ChevronDown, Palette, Pencil } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import {
   calloutColors,
   calloutLayout as layout,
@@ -38,13 +36,6 @@ import {
 } from '../../markdown/components/AdmonitionStyles';
 
 import { AdmonitionTypeButton } from './AdmonitionTypeButton';
-import {
-  BLOCK_TOOLS_ROOM,
-  BlockTools,
-  NarrowBlockToolsRow,
-} from '../components/BlockTools';
-import DeleteIconButton from '../components/DeleteIconButton';
-import InsertLineReturnButton from '../components/InsertLineReturnButton';
 import { AdmonitionTypeEnum } from '@rapid-cmi5/cmi5-build-common';
 import { SelectorMainUi } from '../../../inputs/selectors/selectors';
 import { editorInPlayback$ } from '../state/vars';
@@ -53,13 +44,11 @@ import {
   resolveLessonThemeCSS,
   resolveBlockMaxWidth,
 } from '../../../styles/lessonThemeStyles';
-import { useGutterRight } from '../plugins/shared/useGutterRight';
 import { BlockAppearanceForm } from '../plugins/shared/BlockAppearanceForm';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import { ColorSelectionPopover } from '../../../colors/ColorSelectionPopover';
 import { SHAPE_PRESET_COLORS } from '../constants/colors';
 import { useBackgroundColors } from '../../../hooks/useBackgroundColors';
-import { BackgroundColorTrigger } from '../../../colors/BackgroundColorTrigger';
 import { RC5NestedLexicalEditor } from '../plugins/shared/RC5NestedLexicalEditor';
 
 /**
@@ -84,14 +73,11 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
   const [defaultCollapseSel, setDefaultCollapseSel] = useState<
     string | undefined
   >(undefined);
-  const removeNode = useLexicalNodeRemove();
   const updateMdastNode = useMdastNodeUpdater();
   const [isCollapsible, setIsCollapsible] = useState(false);
 
   const [configureAnchor, setConfigureAnchor] =
     useState<HTMLButtonElement | null>(null);
-  const [isFocused, setIsFocused] = useState(false); //editor focused
-  const [isPlaceholderAllowed, setIsPlaceholderAllowed] = useState(false); //editor focused
 
   const [isOpen, setIsOpen] = useState(true);
   const adType =
@@ -101,7 +87,7 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
   const {
     backgroundColor,
     colorPickerAnchor,
-    openPicker,
+    openPickerAt,
     pendingColor,
     pendingColorRef,
     setBackgroundColor,
@@ -116,11 +102,6 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
   >(mdastNode?.attributes?.['contentWidth'] as ContentWidthEnum | undefined);
   const [blockAppearanceOpen, setBlockAppearanceOpen] = useState(false);
   const blockMaxWidth = resolveBlockMaxWidth(contentWidth);
-  const { containerRef, menuRight } = useGutterRight(
-    resolvedThemeCSS,
-    blockMaxWidth,
-  );
-
   const [syntaxExtensions] = useCellValues(syntaxExtensions$);
   const mode = muiTheme.palette.mode;
   const severity = getAdmonitionColor(adType);
@@ -140,10 +121,7 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
     }
   }
 
-  const [editorInFocus, isPlayback] = useCellValues(
-    editorInFocus$,
-    editorInPlayback$,
-  );
+  const [isPlayback, readOnly] = useCellValues(editorInPlayback$, readOnly$);
   const toneMode = isPlayback
     ? surfaceMode(muiTheme.palette.background.default, mode)
     : mode;
@@ -155,17 +133,6 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
   const onAccordionChange = useCallback(() => {
     setIsOpen(!isOpen);
   }, [isOpen]);
-
-  /**
-   * delete mdast node
-   */
-  const onDelete = useCallback(
-    (e?: React.MouseEvent<HTMLButtonElement>) => {
-      e?.stopPropagation();
-      removeNode();
-    },
-    [removeNode],
-  );
 
   const getTitle = (attributes?: any) => {
     if (
@@ -246,24 +213,6 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
     }
   }, [mdastNode?.attributes, title]);
 
-  /**
-   * UE sets a flag if this editor is focused
-   * If focused, set a flag that allows UI to display placeholder text so user can find cursor input location
-   */
-  useEffect(() => {
-    let editorIsFocused = false;
-    if (
-      editorInFocus &&
-      editorInFocus?.rootNode?.getKey() === lexicalNode.getKey()
-    ) {
-      editorIsFocused = true;
-      setIsPlaceholderAllowed(false);
-    } else {
-      setIsPlaceholderAllowed(true);
-    }
-    setIsFocused(editorIsFocused);
-  }, [editorInFocus, lexicalNode]);
-
   // Sync backgroundColor and contentWidth from mdastNode
   useEffect(() => {
     const bgColor = mdastNode?.attributes?.['backgroundColor'] ?? '';
@@ -291,7 +240,7 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
 
   return (
     <Box
-      ref={containerRef}
+      data-rc-fill-row=""
       {...(backgroundColor ? { 'data-bgcolor': 'true' } : {})}
       {...(contentWidth !== undefined ? { 'data-block-override': 'true' } : {})}
       {...(contentWidth !== undefined
@@ -308,11 +257,11 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
         ...outerSx,
       }}
     >
-      {!isPlayback && <NarrowBlockToolsRow />}
       <Box
         sx={{
           position: 'relative',
           width: '100%',
+          container: 'callout / inline-size',
           // Space above and below, so two callouts in a row do not touch.
           paddingBlock: `${layout.separation}px`,
           ...(blockMaxWidth
@@ -356,17 +305,26 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
             className="admonition-header"
             sx={{
               fontSize: layout.text,
+              letterSpacing: 'var(--rc-learner-tracking)',
               fontWeight: 'var(--rc-heading-weight)',
               lineHeight: layout.leading,
               color:
                 toneMode === mode
                   ? 'var(--rc-heading)'
                   : muiTheme.palette.text.primary,
+              fontFamily: 'var(--rc-ui)',
+              '& [aria-label="Admonition Title"], & [aria-label="Admonition Title"] p':
+                {
+                  font: 'inherit',
+                },
               paddingInline: `${layout.inset}px`,
               paddingTop: `${layout.block}px`,
               paddingBottom: isCollapsible && !isOpen ? `${layout.block}px` : 0,
               '&&, &&.Mui-expanded': {
-                minHeight: isCollapsible ? controlSizes.touch : 0,
+                minHeight: isCollapsible
+                  ? controlSizes.touch
+                  : controlSizes.target,
+                '@media (pointer: coarse)': { minHeight: controlSizes.touch },
               },
               '& .MuiAccordionSummary-expandIconWrapper': {
                 marginInlineStart: `${layout.gap}px`,
@@ -374,9 +332,15 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
               '&& .MuiAccordionSummary-content, && .MuiAccordionSummary-content.Mui-expanded':
                 {
                   margin: 0,
+                  minWidth: 0,
                   gap: `${layout.gap}px`,
                   alignItems: 'flex-start',
-                  '& > svg': { flex: 'none', height: `${layout.leading}em` },
+                  '& > svg': {
+                    flex: 'none',
+                    alignSelf: 'center',
+                    strokeWidth: controlSizes.stroke,
+                    color: accent ?? tone.ink,
+                  },
                   // An author needs room to click an empty title, and whole
                   // words keep clear of the next column.
                   '& > div': { minWidth: isPlayback ? 0 : 'min-content' },
@@ -390,8 +354,22 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
                 },
               ...(!isPlayback && {
                 justifyContent: 'flex-start',
-                paddingRight: BLOCK_TOOLS_ROOM,
+                width: `calc(100% - ${controlSizes.touch}px)`,
               }),
+              // In a narrow column the title goes below the type and settings buttons.
+              [layout.narrow]: {
+                width: '100%',
+                paddingTop: !isPlayback
+                  ? `${layout.block + controlSizes.touch}px`
+                  : undefined,
+                ...(!isPlayback && {
+                  '& .MuiAccordionSummary-content > svg': {
+                    position: 'absolute',
+                    top: layout.block,
+                  },
+                }),
+                '&& .MuiAccordionSummary-content > div': { minWidth: 0 },
+              },
               zIndex: 100,
             }}
           >
@@ -448,6 +426,16 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
             sx={{
               padding: `${layout.edge}px ${layout.inset}px ${layout.block}px`,
               paddingInlineStart: `${layout.inset + layout.icon + layout.gap}px`,
+              ...(isPlayback && { color: 'var(--rc-text)' }),
+              '& [aria-label="Admonition Content"]': {
+                fontFamily: 'var(--rc-ui)',
+                fontSize: layout.text,
+                lineHeight: layout.leading,
+                minHeight: `${layout.leading}em`,
+              },
+              ...(!isPlayback && {
+                [layout.narrow]: { paddingInlineStart: `${layout.inset}px` },
+              }),
             }}
           >
             <RC5NestedLexicalEditor<ContainerDirective>
@@ -466,51 +454,29 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
             />
           </AccordionDetails>
         </Accordion>
+        {!isPlayback && !readOnly && (
+          <Box
+            sx={{
+              position: 'absolute',
+              insetInlineEnd: layout.gap,
+              top:
+                layout.separation +
+                layout.block +
+                (layout.text * layout.leading - controlSizes.target) / 2,
+              zIndex: 102,
+            }}
+          >
+            <BlockHeader
+              title="Callout"
+              after={{ parentEditor, lexicalNode }}
+              onOpen={() => setBlockAppearanceOpen(true)}
+              onConfigure={setConfigureAnchor}
+              backgroundColor={backgroundColor}
+              onBackground={openPickerAt}
+            />
+          </Box>
+        )}
       </Box>
-
-      {/* Gutter buttons — absolutely positioned outside decorator at S/M, inside at L/None */}
-      {!isPlayback && (
-        <BlockTools
-          sx={{
-            // Level with the title row, which starts 6 pixels below the block.
-            top: backgroundColor ? `calc(${blockPadding} + 12px)` : '12px',
-            right: `calc(${menuRight} + 6px)`,
-            // In a narrow cell these lie over the button of the type, at 101.
-            zIndex: 102,
-          }}
-        >
-          <Tooltip title="Edit Settings">
-            <IconButton
-              onClick={(e: React.MouseEvent<HTMLButtonElement>) => {
-                e.stopPropagation();
-                setConfigureAnchor(e.currentTarget);
-              }}
-            >
-              <Pencil size={controlSizes.icon} />
-            </IconButton>
-          </Tooltip>
-          <Tooltip title="Block Appearance">
-            <IconButton
-              onClick={(e: React.MouseEvent<HTMLButtonElement>) => {
-                e.stopPropagation();
-                setBlockAppearanceOpen(true);
-              }}
-              size="small"
-            >
-              <Palette size={controlSizes.smallIcon} />
-            </IconButton>
-          </Tooltip>
-          <BackgroundColorTrigger
-            currentColor={backgroundColor ? { color: pendingColor } : undefined}
-            onTrigger={openPicker}
-          />
-          <InsertLineReturnButton
-            parentEditor={parentEditor}
-            lexicalNode={lexicalNode}
-          />
-          <DeleteIconButton onDelete={onDelete} />
-        </BlockTools>
-      )}
 
       {/* Options Popover */}
       <Popover
@@ -592,6 +558,7 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
       />
 
       <BlockAppearanceForm
+        blockKey={lexicalNode.getKey()}
         open={blockAppearanceOpen}
         currentContentWidth={contentWidth}
         onClose={() => setBlockAppearanceOpen(false)}

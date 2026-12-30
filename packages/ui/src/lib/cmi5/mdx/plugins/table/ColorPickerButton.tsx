@@ -1,11 +1,10 @@
-import { ButtonWithTooltip } from '@mdxeditor/editor';
 import { useCallback, useState } from 'react';
 
-import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
+import { Palette } from 'lucide-react';
+import { controlSizes } from '../../../../styles/theme/controls';
 import { HIGHLIGHT_PRESET_COLORS } from '../../constants/colors';
 import { ColorSelectionPopover } from '../../../../colors/ColorSelectionPopover';
 import { IconButton, Tooltip } from '@mui/material';
-import PaletteIcon from '@mui/icons-material/Palette';
 
 export default function ColorPickerButton({
   onColorPicked,
@@ -49,22 +48,6 @@ export default function ColorPickerButton({
 
   return (
     <>
-      {/* <ButtonWithTooltip
-        title="Select text background color"
-        onClick={openPicker}
-        disabled={disabled}
-        style={{
-          width: '10px',
-          minWidth: 0,
-          padding: 0,
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          lineHeight: 1,
-        }}
-      >
-        <ArrowDropDownIcon fontSize="small" />
-      </ButtonWithTooltip> */}
       <Tooltip title="Background Color">
         <IconButton
           tabIndex={-1}
@@ -73,7 +56,7 @@ export default function ColorPickerButton({
           color="primary"
           onClick={openPicker}
         >
-          <PaletteIcon fontSize="small" />
+          <Palette aria-hidden size={controlSizes.icon} />
         </IconButton>
       </Tooltip>
       <ColorSelectionPopover

@@ -45,7 +45,7 @@ export const FootnoteDefinitionEditor: React.FC<FootnoteDefEditorProps> = ({
     <>
       {/*REF debugging order <Typography
         variant="caption"
-        sx={{ position: 'absolute', padding: '2px' }}
+        sx={{ position: 'absolute', padding: 0.25 }}
       >
         {label}-{theCounter}
       </Typography> */}

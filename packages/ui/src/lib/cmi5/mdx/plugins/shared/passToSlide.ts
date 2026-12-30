@@ -10,6 +10,28 @@ export function editorsAround(editor: LexicalEditor): LexicalEditor[] {
   return outer ? [editor, ...editorsAround(outer)] : [editor];
 }
 
+/** The editor around a field that draws or tells its listeners right now. */
+export const editorAtWork = (parentEditor: LexicalEditor) =>
+  editorsAround(parentEditor).find((editor) => editor._updating);
+
+/**
+ * Makes a change now, or after the editor around a field that draws right now.
+ * A block that goes away takes the focus from its field while Lexical draws, and
+ * any other change at that moment would break the drawing. The history has its
+ * step for what is drawn before this change follows.
+ */
+export function afterDrawing(parentEditor: LexicalEditor, change: () => void) {
+  const drawing = editorAtWork(parentEditor);
+  if (!drawing) {
+    change();
+    return;
+  }
+  const end = drawing.registerUpdateListener(() => {
+    end();
+    change();
+  });
+}
+
 /**
  * Passes what a field shows to the slide. Unless other tags are given, the author
  * did not change anything here, so it adds no step for Undo in any of the editors.

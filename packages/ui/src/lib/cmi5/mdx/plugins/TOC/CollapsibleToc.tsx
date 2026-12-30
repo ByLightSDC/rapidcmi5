@@ -1,3 +1,5 @@
+import { contentsLayout } from '../../../../styles/theme/blocks';
+import { productTokens } from '../../../../styles/theme/tokens';
 import { MouseEvent, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -13,9 +15,9 @@ import {
   alpha,
   Box,
 } from '@mui/material';
-import FormatListBulletedRoundedIcon from '@mui/icons-material/FormatListBulletedRounded';
+import { List, X } from 'lucide-react';
+import { controlSizes } from '../../../../styles/theme/controls';
 import { TableOfContentsEntry } from './TocPlugin';
-import CloseIcon from '@mui/icons-material/Close';
 
 import { toolbarRect$ } from '../toolbar/vars';
 import { useSignalEffect } from '@preact/signals-react';
@@ -180,19 +182,20 @@ export const TOCComponent = ({
           position: 'absolute',
           right: 24,
           top: topPosition,
-          width: isExpanded ? '240px' : undefined,
-          maxWidth: '320px',
+          width: isExpanded ? contentsLayout.width : undefined,
+          maxWidth: contentsLayout.maxWidth,
           backgroundColor: isExpanded ? 'background.paper' : 'transparent',
           borderStyle: isExpanded ? 'solid' : 'none',
-          borderWidth: '1px',
+          borderWidth: 1,
           borderColor: 'divider',
-          borderRadius: '8px',
+          borderRadius: 'var(--rc-control-radius)',
           boxShadow: isExpanded ? 3 : 'none',
           // The slide text has its own font; the panel is part of the player's
           // controls, so it uses the theme font and not the browser default.
           fontFamily: theme.typography.fontFamily,
           minHeight: 0,
-          padding: isExpanded ? '8px 4px 8px 4px' : '4px',
+          px: 0.5,
+          py: isExpanded ? 1 : 0.5,
           margin: 0,
           marginTop: 2,
         }}
@@ -207,7 +210,7 @@ export const TOCComponent = ({
             padding: 0,
             margin: 0,
             minHeight: 0,
-            maxHeight: '32px',
+            maxHeight: contentsLayout.toggle,
             borderRadius: isExpanded ? 0 : 8, //hack to avoid extra vertical space below Table of Contents
             '& .MuiAccordionSummary-content': { margin: 0 },
           }}
@@ -221,15 +224,15 @@ export const TOCComponent = ({
                       display: 'flex',
                       justifyContent: 'center',
                       alignItems: 'center',
-                      width: '32px',
-                      height: '32px',
+                      width: contentsLayout.toggle,
+                      height: contentsLayout.toggle,
                       boxSizing: 'border-box',
                       backgroundColor: 'background.paper',
-                      border: '1px solid',
+                      border: 1,
                       borderColor: 'divider',
-                      borderRadius: '8px',
+                      borderRadius: 'var(--rc-control-radius)',
                       color: 'text.secondary',
-                      fontSize: '20px',
+                      fontSize: controlSizes.icon,
                       transition:
                         'color 150ms ease, background-color 150ms ease, border-color 150ms ease',
                       '&:hover': {
@@ -239,7 +242,7 @@ export const TOCComponent = ({
                       },
                     }}
                   >
-                    <FormatListBulletedRoundedIcon fontSize="inherit" />
+                    <List aria-hidden size={controlSizes.icon} />
                   </Box>
                 </span>
               </Tooltip>
@@ -250,8 +253,8 @@ export const TOCComponent = ({
             <Stack
               direction="row"
               sx={{
-                marginLeft: '12px',
-                marginRight: '4px',
+                marginLeft: 1.5,
+                marginRight: 0.5,
                 width: '100%',
                 display: 'flex',
                 justifyContent: 'space-between',
@@ -263,7 +266,7 @@ export const TOCComponent = ({
                 color="text.secondary"
                 sx={{
                   width: '100%',
-                  fontSize: '12px',
+                  fontSize: contentsLayout.countSize,
                   fontWeight: 600,
                   letterSpacing: '0.06em',
                   textTransform: 'uppercase',
@@ -281,7 +284,7 @@ export const TOCComponent = ({
                 }}
                 aria-label="Close Table of Contents"
               >
-                <CloseIcon />
+                <X aria-hidden size={controlSizes.icon} />
               </IconButton>
             </Stack>
           )}
@@ -291,7 +294,7 @@ export const TOCComponent = ({
             sx={{
               padding: 0,
               margin: 0,
-              marginTop: '4px',
+              marginTop: 0.5,
             }}
           >
             <ul
@@ -299,10 +302,12 @@ export const TOCComponent = ({
               style={{
                 // A thin rule runs down the left of the list; the current section
                 // replaces its part of the rule with a heavier, coloured one.
-                margin: '0 8px 4px 12px',
+                margin: contentsLayout.listMargin,
                 padding: 0,
                 listStyle: 'none',
-                borderLeft: `1px solid ${theme.palette.divider}`,
+                borderLeftStyle: 'solid',
+                borderLeftWidth: 1,
+                borderLeftColor: theme.palette.divider,
               }}
             >
               {tocEntries.map(([key, text, tag, id]) => (
@@ -310,11 +315,11 @@ export const TOCComponent = ({
                   component="li"
                   key={key}
                   sx={{
-                    marginLeft: '-1px',
-                    borderLeft: '2px solid',
+                    marginLeft: -0.125,
+                    borderLeft: 2,
                     borderLeftColor:
                       id === activeId ? 'primary.main' : 'transparent',
-                    borderRadius: '0 6px 6px 0',
+                    borderRadius: contentsLayout.edge,
                     '&:hover': {
                       backgroundColor: 'action.hover',
                     },
@@ -326,9 +331,11 @@ export const TOCComponent = ({
                     style={{
                       // The page title is the top level; each level below it is
                       // indented and the top level is slightly heavier.
-                      padding: '5px 8px',
-                      paddingLeft: `${10 + (parseInt(tag[1]) - 1) * 12}px`,
-                      fontSize: '13px',
+                      padding: contentsLayout.rowPadding,
+                      paddingLeft:
+                        contentsLayout.firstIndent +
+                        (parseInt(tag[1]) - 1) * productTokens.space.row,
+                      fontSize: productTokens.font.size.tip,
                       lineHeight: 1.4,
                       fontWeight: id === activeId ? 600 : 400,
                       color:

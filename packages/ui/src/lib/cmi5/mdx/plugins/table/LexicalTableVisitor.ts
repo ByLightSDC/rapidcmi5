@@ -1,3 +1,4 @@
+import { tableDefaults } from '../../../../styles/theme/tables';
 import * as Mdast from 'mdast';
 import { TableNode, $isTableNode } from './TableNode';
 import { escapeCellBreaks } from '../html/attributeWhitespace';
@@ -152,7 +153,7 @@ export const LexicalTableVisitor: LexicalExportVisitor<TableNode, Mdast.HTML> =
         const existingStyle = ((hProps['style'] as string) || '')
           .replace(/--stripe-(odd|even):[^;]*(;|$)\s*/g, '')
           .trim();
-        const stripeVars = `--stripe-odd: ${hProps['data-stripe-odd'] || '#d6e4f7'}; --stripe-even: ${hProps['data-stripe-even'] || '#ffffff'};`;
+        const stripeVars = `--stripe-odd: ${hProps['data-stripe-odd'] || tableDefaults.odd}; --stripe-even: ${hProps['data-stripe-even'] || tableDefaults.even};`;
         hProps['style'] = existingStyle
           ? `${existingStyle.replace(/;?$/, ';')} ${stripeVars}`
           : stripeVars;

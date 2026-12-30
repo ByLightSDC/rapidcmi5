@@ -1,3 +1,4 @@
+import { isSlideAddress } from '@rapid-cmi5/cmi5-build-common';
 import * as Mdast from 'mdast';
 import type { ElementContent } from 'hast';
 import { directiveToMarkdown, type TextDirective } from 'mdast-util-directive';
@@ -52,16 +53,6 @@ const isMediaFile = (node: JsxElement) =>
   /^(source|track)$/.test(node.name ?? '');
 const isMediaPart = (node: JsxElement) => isMedia(node) || isMediaFile(node);
 
-/** Accepts the address of a page or a file, as a browser reads it, and no script. */
-const isFileAddress = (address: string) => {
-  try {
-    const { href } = new URL(address, 'https://example.com');
-    return /^(https?:|data:(audio|image|video)\/|data:text\/vtt\b)/i.test(href);
-  } catch {
-    return false;
-  }
-};
-
 const isEventAttribute = (attribute: JsxAttribute) =>
   attribute.type === 'mdxJsxAttribute' && /^on/i.test(attribute.name);
 
@@ -74,7 +65,10 @@ const isMediaAttribute = (
   }
   const { name, value } = attribute;
   if (typeof value !== 'string') return value === null || value === undefined;
-  return !/^(src|poster|data-caption-src)$/i.test(name) || isFileAddress(value);
+  return (
+    !/^(src|poster|data-caption-src)$/i.test(name) ||
+    isSlideAddress(value, 'media')
+  );
 };
 
 /**

@@ -78,12 +78,12 @@ export function takeSectionFocus(
 }
 
 /** Keeps the numbers of the open sections, also when the block is replaced. */
-export function useOpenSections({
-  lexicalNode,
-  parentEditor,
-}: Block): [number[], (sections: number[]) => void] {
+export function useOpenSections(
+  { lexicalNode, parentEditor }: Block,
+  initial: number[] = [],
+): [number[], (sections: number[]) => void] {
   const [open, setOpen] = useState(
-    () => viewOf({ lexicalNode, parentEditor })?.open ?? [],
+    () => viewOf({ lexicalNode, parentEditor })?.open ?? initial,
   );
   const openSections = useCallback(
     (sections: number[]) => {
@@ -159,6 +159,52 @@ function replaceBlock(
   parentEditor.dispatchCommand(NESTED_EDITOR_UPDATED_COMMAND, undefined);
 }
 
+/** Capture the open fields before replacing a block and its nested editors. */
+function useSavedFields({ lexicalNode, parentEditor }: Block) {
+  const realm = useRealm();
+  const isMounted = useRef(false);
+
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
+
+  return useCallback(
+    async (apply: (block: Block, current: ContainerDirective) => void) => {
+      try {
+        const block = { lexicalNode, parentEditor };
+        const before = attributesOf(readBlock(block));
+        const rootEditor = realm.getValue(rootEditor$);
+        // A field that closed with unsaved text would refuse every change.
+        if (rootEditor) await captureFields(rootEditor, { openOnly: true });
+        // The author can have left the slide meanwhile.
+        if (!isMounted.current) return undefined;
+        const current = readBlock(block);
+        if (attributesOf(current) !== before) {
+          throw new Error('The block changed in the meantime.');
+        }
+        apply(block, current);
+        return undefined;
+      } catch (error) {
+        return error instanceof Error ? error : new Error(String(error));
+      }
+    },
+    [lexicalNode, parentEditor, realm],
+  );
+}
+
+export function useReplaceBlock(block: Block) {
+  const saveFieldsThen = useSavedFields(block);
+  return (change: (current: ContainerDirective) => ContainerDirective) =>
+    saveFieldsThen((target, current) => {
+      const next = change(current);
+      write(next);
+      replaceBlock(target, next, { open: [] });
+    });
+}
+
 /** The new sections, the number of the one to open and what gets the focus. */
 export interface SectionChange {
   sections: Sections;
@@ -189,14 +235,7 @@ export function useSections(
     const last = viewOf({ lexicalNode, parentEditor })?.removal;
     return last?.offeredAt === section ? last : undefined;
   });
-  const isMounted = useRef(false);
-
-  useEffect(() => {
-    isMounted.current = true;
-    return () => {
-      isMounted.current = false;
-    };
-  }, []);
+  const saveFieldsThen = useSavedFields({ lexicalNode, parentEditor });
 
   useEffect(() => {
     if (!removal) return undefined;
@@ -219,29 +258,6 @@ export function useSections(
     };
   }, [lexicalNode, parentEditor, realm, removal]);
 
-  const saveFieldsThen = useCallback(
-    async (apply: (block: Block, current: ContainerDirective) => void) => {
-      try {
-        const block = { lexicalNode, parentEditor };
-        const before = attributesOf(readBlock(block));
-        const rootEditor = realm.getValue(rootEditor$);
-        // A field that closed with unsaved text would refuse every change.
-        if (rootEditor) await captureFields(rootEditor, { openOnly: true });
-        // The author can have left the slide meanwhile.
-        if (!isMounted.current) return undefined;
-        const current = readBlock(block);
-        if (attributesOf(current) !== before) {
-          throw new Error('The block changed in the meantime.');
-        }
-        apply(block, current);
-        return undefined;
-      } catch (error) {
-        return error instanceof Error ? error : new Error(String(error));
-      }
-    },
-    [lexicalNode, parentEditor, realm],
-  );
-
   const changeSections = useCallback(
     (change: (sections: Sections) => SectionChange) =>
       saveFieldsThen((block, current) => {
@@ -250,7 +266,8 @@ export function useSections(
         const changed: ContainerDirective = { ...current, children: sections };
         // Check that the block can be saved before changing the slide.
         const blockText = write(changed);
-        const wasOpen = viewOf(block)?.open ?? [];
+        const wasOpen =
+          viewOf(block)?.open ?? (current.name === 'accordion' ? [0] : []);
         const removed = before.findIndex((item) => !sections.includes(item));
         const removal: Removal | undefined =
           removed < 0

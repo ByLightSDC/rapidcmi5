@@ -1,3 +1,4 @@
+import { blockLayout } from '../../../styles/theme/blocks';
 import {
   DirectiveDescriptor,
   insertMarkdown$,
@@ -7,10 +8,9 @@ import {
 import { LeafDirective } from 'mdast-util-directive';
 import { useState } from 'react';
 import { Box, IconButton, Stack, TextField, Tooltip } from '@mui/material';
-import DeleteIcon from '@mui/icons-material/Delete';
-import EditIcon from '@mui/icons-material/Edit';
-import CheckIcon from '@mui/icons-material/Check';
-import CloseIcon from '@mui/icons-material/Close';
+import { Check, Pencil, Trash2, X } from 'lucide-react';
+import { controlSizes } from '../../../styles/theme/controls';
+
 import { usePublisher } from '@mdxeditor/gurx';
 
 /**
@@ -104,12 +104,12 @@ const YoutubeEditor = ({
             <>
               <Tooltip title="Save">
                 <IconButton size="small" onClick={handleSave} color="primary">
-                  <CheckIcon fontSize="small" />
+                  <Check aria-hidden size={controlSizes.icon} />
                 </IconButton>
               </Tooltip>
               <Tooltip title="Cancel">
                 <IconButton size="small" onClick={handleCancel}>
-                  <CloseIcon fontSize="small" />
+                  <X aria-hidden size={controlSizes.icon} />
                 </IconButton>
               </Tooltip>
             </>
@@ -117,12 +117,12 @@ const YoutubeEditor = ({
             <>
               <Tooltip title="Edit video ID">
                 <IconButton size="small" onClick={() => setEditing(true)}>
-                  <EditIcon fontSize="small" />
+                  <Pencil aria-hidden size={controlSizes.icon} />
                 </IconButton>
               </Tooltip>
               <Tooltip title="Delete">
                 <IconButton size="small" onClick={handleDelete} color="error">
-                  <DeleteIcon fontSize="small" />
+                  <Trash2 aria-hidden size={controlSizes.icon} />
                 </IconButton>
               </Tooltip>
             </>
@@ -132,7 +132,11 @@ const YoutubeEditor = ({
 
       {/* Edit input */}
       {!isReadOnly && editing && (
-        <Stack direction="row" spacing={1} sx={{ mb: 1, paddingRight: '90px' }}>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{ mb: 1, pr: blockLayout.videoTools }}
+        >
           <TextField
             size="small"
             label="YouTube URL or Video ID"

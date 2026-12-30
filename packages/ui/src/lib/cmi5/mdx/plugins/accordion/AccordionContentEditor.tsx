@@ -4,7 +4,13 @@ import {
   useCellValues,
   useMdastNodeUpdater,
 } from '@mdxeditor/editor';
-import { useCallback, useContext, useId } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useId,
+} from 'react';
 
 import { ContainerDirective } from 'mdast-util-directive';
 import { AccordionContext } from './AccordionContext';
@@ -18,22 +24,36 @@ import {
   Typography,
 } from '@mui/material';
 
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { controlSizes } from '../../../../styles/theme/controls';
 import { editorInPlayback$ } from '../../state/vars';
 import { AlignmentToolbarControls } from '../../components/AlignmentToolbarControls';
-import { BLOCK_TOOLS_ROOM, BlockTools } from '../../components/BlockTools';
+
 import {
   TextAlign,
   useScopedAlignmentStyles,
 } from '../shared/useScopedAlignmentStyles';
-import { useFocusWithin } from '../shared/useFocusWithin';
+
 import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 import { SectionBar } from '../shared/SectionBar';
 import { useButtonKeys } from '../shared/useButtonKeys';
 import type { Block } from '../shared/useSections';
 
+const RowActions = createContext<ReactNode>(null);
+
+// Commands sit beside the summary so a button is never nested in a button.
+function AccordionHeading({ children }: { children?: ReactNode }) {
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
+      {children}
+      {useContext(RowActions)}
+    </Box>
+  );
+}
+
 interface SectionButtonsProps {
+  addSlot?: HTMLElement | null;
+  isOpen?: boolean;
   block: Block & { count: number };
   index: number;
   title?: string;
@@ -43,13 +63,20 @@ interface SectionButtonsProps {
  * The buttons of an open section. Their group takes the focus after a removal,
  * because a second Enter on the header would close the section again.
  */
-function SectionButtons({ block, index, title }: SectionButtonsProps) {
+function SectionButtons({
+  block,
+  index,
+  title,
+  addSlot,
+  isOpen,
+}: SectionButtonsProps) {
   const ref = useButtonKeys<HTMLDivElement>();
   const focusGroup = useCallback(() => ref.current?.focus(), [ref]);
 
   return (
     <Box
       ref={ref}
+      sx={{ ml: 'auto' }}
       role="group"
       aria-label={`${title || 'Untitled'} section`}
       tabIndex={-1}
@@ -64,6 +91,8 @@ function SectionButtons({ block, index, title }: SectionButtonsProps) {
         newSection={DEFAULT_ACCORDION}
         focusSection={focusGroup}
         isVertical
+        addSlot={addSlot}
+        collapsed={!isOpen}
         isInSection
       />
     </Box>
@@ -88,7 +117,7 @@ export const AccordionContentEditor: React.FC<
   const isOpen = accordion?.openSections.includes(index);
   const editable = accordion?.editable;
   const title = mdastNode.attributes?.title;
-  const { isFocused, ref: contentRef } = useFocusWithin<HTMLDivElement>();
+
   const updateMdastNode = useMdastNodeUpdater();
   const [isPlayback, readOnly] = useCellValues(editorInPlayback$, readOnly$);
 
@@ -113,88 +142,125 @@ export const AccordionContentEditor: React.FC<
   };
 
   return (
-    <Accordion
-      disableGutters={isPlayback}
-      expanded={isOpen}
-      onChange={() => accordion?.toggleSection(index)}
-      slots={{ heading: 'div' }}
-      sx={{
-        width: '100%',
-        // The accordion around the sections draws their frame.
-        backgroundColor: 'transparent',
-        backgroundImage: 'none',
-        boxShadow: 'none',
-        '&::before': {
-          display: 'none',
-        },
-      }}
+    <RowActions.Provider
+      value={
+        editable && (
+          <>
+            {isOpen && !isPlayback && !readOnly && (
+              <Box
+                data-rc-alignment=""
+                sx={{
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <AlignmentToolbarControls
+                  currentAlignment={textAlign}
+                  onAlignmentChange={handleAlignmentChange}
+                />
+              </Box>
+            )}
+
+            {index === 0 && accordion.header}
+            <SectionButtons
+              block={editable}
+              index={index}
+              title={title}
+              isOpen={isOpen}
+              addSlot={
+                index ===
+                (accordion.openSections.length
+                  ? Math.min(...accordion.openSections)
+                  : editable.count - 1)
+                  ? accordion.addSlot
+                  : null
+              }
+            />
+          </>
+        )
+      }
     >
-      <AccordionSummary
-        ref={headerRef}
-        expandIcon={<ChevronDown size={controlSizes.icon} aria-hidden />}
-        aria-controls={`${sectionId}-content`}
-        id={`${sectionId}-header`}
+      <Accordion
+        disableGutters
+        expanded={isOpen}
+        onChange={() => accordion?.toggleSection(index)}
+        slots={{ heading: AccordionHeading }}
         sx={{
-          flexDirection: 'row-reverse',
-          gap: 1.5,
-          paddingRight: isPlayback ? undefined : BLOCK_TOOLS_ROOM,
+          width: '100%',
+          '&:not(:focus-within) > :first-child [data-rc-alignment]': {
+            display: 'none',
+          },
+          // The accordion around the sections draws their frame.
+          backgroundColor: 'transparent',
+          backgroundImage: 'none',
+          boxShadow: 'none',
+          '&::before': {
+            display: 'none',
+          },
         }}
       >
-        <Typography sx={{ fontWeight: 600 }} component="span">
-          {title || (isPlayback ? '' : 'Untitled')}
-        </Typography>
-      </AccordionSummary>
-      <AccordionDetails
-        role="region"
-        aria-labelledby={`${sectionId}-header`}
-        // The text starts below the title, after the fold icon.
-        sx={{ pr: 2, pb: 2, pl: 5.5 }}
-      >
-        {editable && (
-          <SectionButtons block={editable} index={index} title={title} />
-        )}
-
-        <Box
-          ref={contentRef}
+        <AccordionSummary
+          ref={headerRef}
+          expandIcon={
+            isOpen ? (
+              <ChevronDown size={controlSizes.icon} />
+            ) : (
+              <ChevronRight size={controlSizes.icon} />
+            )
+          }
+          aria-controls={`${sectionId}-content`}
+          id={`${sectionId}-header`}
           sx={{
-            position: 'relative',
-            // The alignment buttons have a row of their own above the content.
-            paddingTop: isPlayback ? 0 : 4.5,
+            flexDirection: 'row-reverse',
+            gap: 1.5,
+            flex: '1 1 min-content',
+            width: 'auto',
+            '& .MuiAccordionSummary-expandIconWrapper': {
+              color: 'var(--rc-link)',
+              transform: 'none',
+            },
+            '& .MuiAccordionSummary-expandIconWrapper.Mui-expanded': {
+              transform: 'none',
+            },
+            minWidth: 0,
+            overflowWrap: 'anywhere',
           }}
         >
-          {alignmentStyles}
-
-          {isFocused && !isPlayback && (
-            <BlockTools sx={{ top: '2px', right: 0 }}>
-              <AlignmentToolbarControls
-                currentAlignment={textAlign}
-                onAlignmentChange={handleAlignmentChange}
-                disabled={readOnly}
+          <Typography sx={{ fontWeight: 600 }} component="span">
+            {title || (isPlayback ? '' : 'Untitled')}
+          </Typography>
+        </AccordionSummary>
+        <AccordionDetails
+          role="region"
+          aria-labelledby={`${sectionId}-header`}
+          // The text starts below the title, after the fold icon.
+          sx={{ pt: 0, pr: 2, pb: 2, pl: 5.5 }}
+        >
+          <Box>
+            {alignmentStyles}
+            {/* A section inside this one belongs to no accordion, so it opens by itself. */}
+            <AccordionContext.Provider value={undefined}>
+              <RC5NestedLexicalEditor<ContainerDirective>
+                block={true}
+                getContent={(node) => {
+                  return node.children;
+                }}
+                getUpdatedMdastNode={(node, children: any) => ({
+                  ...node,
+                  children,
+                })}
+                contentEditableProps={{
+                  className: scopedClass,
+                  'aria-label': mdastNode.attributes?.title
+                    ? `${mdastNode.attributes.title} content`
+                    : 'Accordion panel content',
+                }}
               />
-            </BlockTools>
-          )}
-
-          {/* A section inside this one belongs to no accordion, so it opens by itself. */}
-          <AccordionContext.Provider value={undefined}>
-            <RC5NestedLexicalEditor<ContainerDirective>
-              block={true}
-              getContent={(node) => {
-                return node.children;
-              }}
-              getUpdatedMdastNode={(node, children: any) => ({
-                ...node,
-                children,
-              })}
-              contentEditableProps={{
-                className: scopedClass,
-                'aria-label': mdastNode.attributes?.title
-                  ? `${mdastNode.attributes.title} content`
-                  : 'Accordion panel content',
-              }}
-            />
-          </AccordionContext.Provider>
-        </Box>
-      </AccordionDetails>
-    </Accordion>
+            </AccordionContext.Provider>
+          </Box>
+        </AccordionDetails>
+      </Accordion>
+    </RowActions.Provider>
   );
 };

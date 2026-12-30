@@ -5,7 +5,7 @@ import {
   hslToRgb,
 } from '@mui/system/colorManipulator';
 import { fillColours, linkOnColours } from '../../styles/theme/adapters';
-import { namedColours } from '../../styles/theme/namedColours';
+import { colourExtremes, namedColours } from '../../styles/theme/namedColours';
 
 interface HtmlNode {
   type: string;
@@ -115,7 +115,7 @@ const extremes = (colours: string[]) => {
 /** The colours of a surface of the theme, or black and white when they cannot be read. */
 const surface = (fill = '') => {
   const colours = fillColours(fill);
-  return colours.length ? extremes(colours) : ['#000000', '#FFFFFF'];
+  return colours.length ? extremes(colours) : [...colourExtremes];
 };
 
 /**

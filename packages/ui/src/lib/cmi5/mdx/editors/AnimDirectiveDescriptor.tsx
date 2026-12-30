@@ -3,6 +3,7 @@
  *   All rights reserved.
  */
 
+import { orderBadge, orderAction } from '../../../styles/theme/effects';
 import {
   DirectiveDescriptor,
   useCellValue,
@@ -36,7 +37,8 @@ import {
 
 // MUI components for Accordion-style icons
 import { Box, IconButton, Stack, Tooltip } from '@mui/material';
-import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
+import { Trash2 } from 'lucide-react';
+import { controlSizes } from '../../../styles/theme/controls';
 import { debugLog } from '../../../utility/logger';
 import { useToaster } from '../../../utility/useToaster';
 
@@ -335,34 +337,7 @@ export const AnimDirectiveDescriptor: DirectiveDescriptor<ContainerDirective> =
             {!isReadOnly && (
               <div
                 onClick={handleIndicatorClick}
-                style={{
-                  position: 'absolute',
-                  top: '-10px',
-                  left: '-10px',
-                  minWidth: '24px',
-                  height: '24px',
-                  padding: '0 4px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '11px',
-                  fontWeight: 'bold',
-                  fontFamily:
-                    '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-                  backgroundColor: isSelected ? '#f4b183' : '#d0d0d0',
-                  color: isSelected ? '#000' : '#666',
-                  border: '2px solid #fff',
-                  borderRadius: '2px',
-                  cursor: 'pointer',
-                  zIndex: isSelected ? 20 : 10,
-                  userSelect: 'none',
-                  boxShadow: isSelected
-                    ? '0 2px 6px rgba(0, 0, 0, 0.3)'
-                    : '0 1px 3px rgba(0, 0, 0, 0.2)',
-                  opacity: isHovered || isSelected ? 1 : 0.85,
-                  transform: isSelected ? 'scale(1.05)' : 'scale(1)',
-                  transition: 'all 0.2s ease',
-                }}
+                style={orderBadge('block', isSelected, isHovered)}
                 title={`Animation: ${animId}${timelineOrder ? ` (Order: ${timelineOrder})` : ''}\nClick to select`}
               >
                 {timelineOrder ?? '?'}
@@ -411,7 +386,7 @@ export const AnimDirectiveDescriptor: DirectiveDescriptor<ContainerDirective> =
                       }}
                       sx={{ opacity: isLastAnimation ? 1 : 0.3 }}
                     >
-                      <DeleteForeverIcon fontSize="small" color="primary" />
+                      <Trash2 aria-hidden size={controlSizes.icon} />
                     </IconButton>
                   </span>
                 </Tooltip>,
@@ -420,18 +395,7 @@ export const AnimDirectiveDescriptor: DirectiveDescriptor<ContainerDirective> =
             {!isReadOnly &&
               !deletePortalTarget &&
               (isHovered || isSelected) && (
-                <Box
-                  sx={{
-                    border: 1,
-                    borderColor: 'divider',
-                    backgroundColor: 'background.paper',
-                    position: 'absolute',
-                    left: '16px', // Badge at left:-10px + 24px width + 2px gap = 16px
-                    top: '-10px', // Align with badge top
-                    display: 'flex',
-                    borderRadius: '4px',
-                  }}
-                >
+                <Box sx={orderAction('block')}>
                   <Tooltip
                     title={
                       isLastAnimation
@@ -453,7 +417,7 @@ export const AnimDirectiveDescriptor: DirectiveDescriptor<ContainerDirective> =
                         opacity: isLastAnimation ? 1 : 0.3,
                       }}
                     >
-                      <DeleteForeverIcon fontSize="small" color="primary" />
+                      <Trash2 aria-hidden size={controlSizes.icon} />
                     </IconButton>
                   </Tooltip>
                 </Box>
@@ -611,34 +575,7 @@ export const InlineAnimDirectiveDescriptor: DirectiveDescriptor<TextDirective> =
           {!isReadOnly && (
             <div
               onClick={handleIndicatorClick}
-              style={{
-                position: 'absolute',
-                top: '-12px',
-                left: '-6px',
-                minWidth: '18px',
-                height: '18px',
-                padding: '0 3px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: '9px',
-                fontWeight: 'bold',
-                fontFamily:
-                  '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-                backgroundColor: isSelected ? '#f4b183' : '#d0d0d0',
-                color: isSelected ? '#000' : '#666',
-                border: '2px solid #fff',
-                borderRadius: '2px',
-                cursor: 'pointer',
-                zIndex: isSelected ? 20 : 10,
-                userSelect: 'none',
-                boxShadow: isSelected
-                  ? '0 2px 4px rgba(0, 0, 0, 0.3)'
-                  : '0 1px 2px rgba(0, 0, 0, 0.2)',
-                opacity: isHovered || isSelected ? 1 : 0.85,
-                transform: isSelected ? 'scale(1.05)' : 'scale(1)',
-                transition: 'all 0.2s ease',
-              }}
+              style={orderBadge('inline', isSelected, isHovered)}
               title={`Animation: ${animId}${timelineOrder ? ` (Order: ${timelineOrder})` : ''}\nClick to open animation panel`}
             >
               {timelineOrder ?? '?'}
@@ -670,26 +607,14 @@ export const InlineAnimDirectiveDescriptor: DirectiveDescriptor<TextDirective> =
                     }}
                     sx={{ opacity: isLastAnimation ? 1 : 0.3 }}
                   >
-                    <DeleteForeverIcon fontSize="small" color="primary" />
+                    <Trash2 aria-hidden size={controlSizes.icon} />
                   </IconButton>
                 </span>
               </Tooltip>,
               deletePortalTarget,
             )}
           {!isReadOnly && !deletePortalTarget && (isHovered || isSelected) && (
-            <Box
-              sx={{
-                position: 'absolute',
-                left: '14px', // Badge at left:-6px + 18px width + 2px gap = 14px
-                top: '-12px', // Align with badge top
-                display: 'flex',
-                border: 1,
-                borderColor: 'divider',
-                backgroundColor: 'background.paper',
-                borderRadius: '3px',
-                zIndex: 100,
-              }}
-            >
+            <Box sx={{ ...orderAction('inline'), zIndex: 100 }}>
               <Tooltip
                 title={
                   isLastAnimation
@@ -708,14 +633,11 @@ export const InlineAnimDirectiveDescriptor: DirectiveDescriptor<TextDirective> =
                     }
                   }}
                   sx={{
-                    padding: '2px',
+                    padding: 0.25,
                     opacity: isLastAnimation ? 1 : 0.3,
                   }}
                 >
-                  <DeleteForeverIcon
-                    sx={{ fontSize: '14px' }}
-                    color="primary"
-                  />
+                  <Trash2 aria-hidden size={controlSizes.smallIcon} />
                 </IconButton>
               </Tooltip>
             </Box>

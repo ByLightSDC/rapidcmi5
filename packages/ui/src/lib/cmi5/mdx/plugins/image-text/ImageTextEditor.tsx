@@ -1,3 +1,4 @@
+import { formLayout } from '../../../../styles/theme/forms';
 import {
   DirectiveEditorProps,
   readOnly$,
@@ -15,8 +16,8 @@ import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext
 import { alpha, Box, IconButton, Stack, useTheme } from '@mui/material';
 
 /** Icons */
-import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
-import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
+import { GripVertical, Trash2 } from 'lucide-react';
+import { controlSizes } from '../../../../styles/theme/controls';
 
 import { ImageTextDirectiveNode } from './types';
 import { debugLog } from '../../../../utility/logger';
@@ -250,13 +251,18 @@ export const ImageTextEditor: React.FC<
           <Stack
             direction="row"
             sx={{
-              minWidth: '32px',
-              maxHeight: '32px',
+              minWidth: formLayout.controlHeight,
+              maxHeight: formLayout.controlHeight,
             }}
           >
             {!readOnly && !isPlayback && isHovered && (
               <IconButton onMouseDown={handleMouseDown}>
-                <DragIndicatorIcon color="warning" />
+                <GripVertical
+                  aria-hidden
+                  size={controlSizes.icon}
+                  data-testid="DragIndicatorIcon"
+                  color="var(--rc-warning)"
+                />
               </IconButton>
             )}
           </Stack>
@@ -278,7 +284,7 @@ export const ImageTextEditor: React.FC<
           />
           {!readOnly && !isPlayback && isHovered && (
             <IconButton
-              sx={{ maxHeight: '32px' }}
+              sx={{ maxHeight: formLayout.controlHeight }}
               aria-label="delete"
               onClick={(e) => {
                 e.preventDefault();
@@ -287,7 +293,7 @@ export const ImageTextEditor: React.FC<
                 });
               }}
             >
-              <DeleteForeverIcon />
+              <Trash2 aria-hidden size={controlSizes.icon} />
             </IconButton>
           )}
         </Stack>

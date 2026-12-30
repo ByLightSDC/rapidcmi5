@@ -1,26 +1,14 @@
+import { BlockHeader } from '../../components/BlockHeader';
+import { useButtonKeys } from '../shared/useButtonKeys';
 import {
   DirectiveEditorProps,
   readOnly$,
-  syntaxExtensions$,
   useCellValues,
 } from '@mdxeditor/editor';
 import { ContainerDirective } from 'mdast-util-directive';
-import {
-  CSSProperties,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
 
-import { Box, IconButton, SxProps, Tooltip } from '@mui/material';
-
-/** Icons */
-import DeleteIconButton from '../../components/DeleteIconButton';
-import { BlockTools, NarrowBlockToolsRow } from '../../components/BlockTools';
-import PaletteIcon from '@mui/icons-material/Palette';
-import InsertLineReturnButton from '../../components/InsertLineReturnButton';
+import { Box, SxProps } from '@mui/material';
 
 import { AccordionContext } from './AccordionContext';
 import { AccordionDirectiveNode } from './types';
@@ -36,8 +24,6 @@ import { BlockAppearanceForm } from '../shared/BlockAppearanceForm';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import { ColorSelectionPopover } from '../../../../colors/ColorSelectionPopover';
 import { SHAPE_PRESET_COLORS } from '../../constants/colors';
-import { useGutterRight } from '../shared/useGutterRight';
-import { BackgroundColorTrigger } from '../../../../colors/BackgroundColorTrigger';
 import { useBackgroundColors } from '../../../../hooks/useBackgroundColors';
 import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 import { isSection, useOpenSections } from '../shared/useSections';
@@ -56,14 +42,13 @@ export const AccordionEditor: React.FC<
     ? (resolvedThemeCSS.blockPadding ?? '0px')
     : '32px';
   const [sxProps, setSxProps] = useState<SxProps>({});
-  const [openSections, setOpenSections] = useOpenSections({
-    lexicalNode,
-    parentEditor,
-  });
+  // The author can start typing immediately. Learners have their own view.
+  const editing = useOpenSections({ lexicalNode, parentEditor }, [0]);
+  const reading = useState<number[]>([]);
   const {
     backgroundColor,
     colorPickerAnchor,
-    openPicker,
+    openPickerAt,
     pendingColor,
     pendingColorRef,
     setBackgroundColor,
@@ -80,16 +65,13 @@ export const AccordionEditor: React.FC<
   );
   const [blockAppearanceOpen, setBlockAppearanceOpen] = useState(false);
   const blockMaxWidth = resolveBlockMaxWidth(contentWidth);
-  const { containerRef, gutterRef, menuRight } = useGutterRight(
-    resolvedThemeCSS,
-    blockMaxWidth,
-  );
+  const headerRef = useButtonKeys<HTMLDivElement>();
+  const [addSlot, setAddSlot] = useState<HTMLDivElement | null>(null);
 
-  const [isPlayback, readOnly, syntaxExtensions] = useCellValues(
-    editorInPlayback$,
-    readOnly$,
-    syntaxExtensions$,
-  );
+  const [isPlayback, readOnly] = useCellValues(editorInPlayback$, readOnly$);
+
+  const [openSections, setOpenSections] =
+    isPlayback || readOnly ? reading : editing;
 
   const toggleSection = (section: number) =>
     setOpenSections(
@@ -101,6 +83,7 @@ export const AccordionEditor: React.FC<
   const canChangeSections =
     !isPlayback &&
     !readOnly &&
+    mdastNode.children.length > 0 &&
     mdastNode.children.every((item) => isSection(item, 'accordionContent'));
 
   /**
@@ -157,6 +140,18 @@ export const AccordionEditor: React.FC<
     ? { maxWidth: blockMaxWidth, marginLeft: 'auto', marginRight: 'auto' }
     : {};
 
+  const header = !isPlayback && !readOnly && (
+    <div ref={headerRef}>
+      <BlockHeader
+        title="Accordion"
+        onOpen={() => setBlockAppearanceOpen(true)}
+        after={{ parentEditor, lexicalNode }}
+        backgroundColor={backgroundColor}
+        onBackground={openPickerAt}
+        actions={canChangeSections && <div ref={setAddSlot} />}
+      />
+    </div>
+  );
   /**
    * Render Accordion and Nested Content
    */
@@ -164,7 +159,6 @@ export const AccordionEditor: React.FC<
     <>
       <Box
         data-testid="directive-accordion"
-        ref={containerRef}
         {...(backgroundColor ? { 'data-bgcolor': 'true' } : {})}
         {...(contentWidth !== undefined
           ? { 'data-block-override': 'true' }
@@ -184,7 +178,6 @@ export const AccordionEditor: React.FC<
           margin: 0,
         }}
       >
-        {!isPlayback && <NarrowBlockToolsRow />}
         <Box
           sx={{
             width: '100%',
@@ -203,8 +196,11 @@ export const AccordionEditor: React.FC<
             ...innerSx,
           }}
         >
+          {!canChangeSections && header}
           <AccordionContext.Provider
             value={{
+              addSlot,
+              header,
               openSections,
               toggleSection,
               editable: canChangeSections
@@ -230,48 +226,6 @@ export const AccordionEditor: React.FC<
             />
           </AccordionContext.Provider>
         </Box>
-
-        {/* Gutter buttons — absolutely positioned outside decorator at S/M, inside at L/None */}
-        {!isPlayback && (
-          <BlockTools
-            ref={gutterRef as any}
-            sx={{
-              top: backgroundColor ? `calc(${blockPadding} + 9px)` : '9px',
-              right: `calc(${menuRight} + 8px)`,
-            }}
-          >
-            <Tooltip title="Block Appearance">
-              <IconButton
-                onClick={() => setBlockAppearanceOpen(true)}
-                size="small"
-              >
-                <PaletteIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
-            <BackgroundColorTrigger
-              currentColor={
-                backgroundColor ? { color: pendingColor } : undefined
-              }
-              onTrigger={openPicker}
-            />
-            <InsertLineReturnButton
-              parentEditor={parentEditor}
-              lexicalNode={lexicalNode}
-            />
-            <DeleteIconButton
-              onDelete={() => {
-                parentEditor.update(() => {
-                  if (lexicalNode.getPreviousSibling()) {
-                    lexicalNode.selectPrevious();
-                  } else {
-                    lexicalNode.selectNext();
-                  }
-                  lexicalNode.remove();
-                });
-              }}
-            />
-          </BlockTools>
-        )}
       </Box>
 
       {/* Background Color Popover */}
@@ -310,6 +264,7 @@ export const AccordionEditor: React.FC<
       />
 
       <BlockAppearanceForm
+        blockKey={lexicalNode.getKey()}
         open={blockAppearanceOpen}
         currentContentWidth={contentWidth}
         onClose={() => setBlockAppearanceOpen(false)}

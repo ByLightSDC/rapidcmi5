@@ -398,102 +398,10 @@
   animation-fill-mode: both;
 }
 
-/* =============================================================================
-   EMPHASIS EFFECTS (Future)
-   ============================================================================= */
-
-/* Pulse */
-@keyframes pulse {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.1);
-  }
-}
-
-.anim-emphasis-pulse {
-  animation-name: pulse;
-  animation-fill-mode: both;
-}
-
-/* Shake */
-@keyframes shake {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  10%,
-  30%,
-  50%,
-  70%,
-  90% {
-    transform: translateX(-10px);
-  }
-  20%,
-  40%,
-  60%,
-  80% {
-    transform: translateX(10px);
-  }
-}
-
-.anim-emphasis-shake {
-  animation-name: shake;
-  animation-fill-mode: both;
-}
-
-/* Spin */
-@keyframes spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.anim-emphasis-spin {
-  animation-name: spin;
-  animation-fill-mode: both;
-}
-
-/* =============================================================================
-   UTILITY CLASSES
-   ============================================================================= */
-
 /* Hidden state before animation */
 .anim-hidden {
   opacity: 0;
   visibility: hidden;
-}
-
-/* Visible state after animation */
-.anim-visible {
-  opacity: 1;
-  visibility: visible;
-}
-
-/* Prevent animation during setup */
-.anim-no-transition {
-  transition: none !important;
-  animation: none !important;
-}
-
-/* Preserve 3D transformations */
-.anim-preserve-3d {
-  transform-style: preserve-3d;
-  backface-visibility: hidden;
-}
-
-/* Animation state indicators (for debugging) */
-.anim-debug-running {
-  outline: 2px solid blue !important;
-}
-
-.anim-debug-complete {
-  outline: 2px solid green !important;
 }
 
 /* Reduce motion for accessibility */
@@ -521,10 +429,7 @@
   .anim-exit-slideOut-top,
   .anim-exit-slideOut-bottom,
   .anim-exit-slideOut-left,
-  .anim-exit-slideOut-right,
-  .anim-emphasis-pulse,
-  .anim-emphasis-shake,
-  .anim-emphasis-spin {
+  .anim-exit-slideOut-right {
     animation-duration: 0.01s !important;
     animation-delay: 0s !important;
   }

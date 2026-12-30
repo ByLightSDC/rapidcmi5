@@ -1,3 +1,4 @@
+import { effectVisibilityMargin } from '../../../styles/theme/effects';
 import React, { useState, useRef, useEffect } from 'react';
 import { RoughNotation } from 'react-rough-notation';
 import { SlideTrigger } from '../constants/SlideTriggers';
@@ -50,7 +51,7 @@ export default function MDTextEffects(props: any) {
   const isVisible = useItemVisibleInBounds(
     effectItemRef,
     null,
-    '2px',
+    effectVisibilityMargin,
     (isVisible: boolean) => {
       // console.log('visibility changed', id, isVisible);
       if (trigger === SlideTrigger.InView) {

@@ -127,9 +127,6 @@ jest.mock('../shared/RC5NestedLexicalEditor', () => {
     },
   };
 });
-jest.mock('../../../../colors/BackgroundColorTrigger', () => ({
-  BackgroundColorTrigger: () => null,
-}));
 jest.mock('../../../../hooks/useBackgroundColors', () => ({
   useBackgroundColors: () => ({
     backgroundColor: '',
@@ -328,8 +325,21 @@ beforeEach(() => {
 });
 
 /** A button by its label. In an accordion several sections can have the same one. */
-const button = (name: string, at = 0) =>
-  screen.getAllByRole('button', { name })[at];
+const button = (name: string, at = 0) => {
+  if (name.startsWith('Move section ')) {
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'More section actions' })[at],
+    );
+    return screen.getByRole('menuitem', { name });
+  }
+  if (name.startsWith('Move step ')) {
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Guided steps settings' }),
+    );
+    return screen.getByRole('menuitem', { name });
+  }
+  return screen.getAllByRole('button', { name })[at];
+};
 /** The change waits for the fields of the slide, so it ends a moment later. */
 const press = (element: HTMLElement, detail = 1) =>
   act(async () => {
@@ -347,7 +357,11 @@ async function giveName(label: string, name?: string) {
 const headers = () =>
   screen
     .getAllByRole('button')
-    .filter((item) => item.hasAttribute('aria-expanded'));
+    .filter(
+      (item) =>
+        item.hasAttribute('aria-expanded') &&
+        item.getAttribute('aria-haspopup') !== 'menu',
+    );
 /** The headers of an accordion, with a mark at the open ones. */
 const accordion = () =>
   headers().map(
@@ -355,7 +369,9 @@ const accordion = () =>
       item.textContent +
       (item.getAttribute('aria-expanded') === 'true' ? '*' : ''),
   );
-const heading = () => screen.getByRole('heading').textContent;
+const heading = () =>
+  (screen.queryByRole('heading', { level: 3 }) ?? screen.getByRole('heading'))
+    .textContent;
 const openNumber = () => {
   const [current] = document.querySelectorAll('[aria-current="step"]');
   return current.textContent;
@@ -367,7 +383,17 @@ const kinds = [
     section: 'accordionContent',
     noun: 'section',
     added: 'New Accordion',
-    show: (title: string) => press(button(title)),
+    show: async (title: string) => {
+      for (const item of headers()) {
+        if (
+          item.getAttribute('aria-expanded') === 'true' &&
+          item.textContent !== title
+        )
+          await press(item);
+      }
+      if (button(title).getAttribute('aria-expanded') !== 'true')
+        await press(button(title));
+    },
   },
   {
     name: 'steps',
@@ -410,7 +436,11 @@ describe.each(kinds)('$name in the slide', (kind) => {
       },
       [visit, stay, part(section, added, `${added} Content`), eat],
     ],
-    ['Remove', () => press(button(`Remove ${noun}`)), [visit, eat]],
+    [
+      'Remove',
+      () => press(button(`Remove ${noun}`, name === 'accordion' ? 1 : 0)),
+      [visit, eat],
+    ],
   ];
 
   it.each(changes)('%s changes only that', async (_name, change, parts) => {
@@ -433,7 +463,7 @@ describe.each(kinds)('$name in the slide', (kind) => {
     open(block(part(section, 'Visit', body), stay));
     if (name === 'accordion') await show('Visit');
     await press(button(`Move ${noun} down`));
-    await press(button(`Remove ${noun}`));
+    await press(button(`Remove ${noun}`, name === 'accordion' ? 1 : 0));
     await press(button('Undo'));
     expect(written()).toBe(block(stay, part(section, 'Visit', body)));
   });
@@ -453,7 +483,7 @@ describe.each(kinds)('$name in the slide', (kind) => {
     );
     if (name === 'accordion') await show('Visit');
     await press(button(`Move ${noun} down`));
-    await press(button(`Remove ${noun}`));
+    await press(button(`Remove ${noun}`, name === 'accordion' ? 1 : 0));
     expect(saves).toEqual([block(stay, visit), block(stay)]);
   });
 
@@ -485,7 +515,6 @@ describe.each(kinds)('$name in the slide', (kind) => {
   it('shows a missing name as Untitled only to the author', async () => {
     const unnamed = `:::${section}\nLake\n:::`;
     open(block(unnamed, stay));
-    if (name === 'accordion') await press(button('Untitled'));
     expect(screen.getAllByText('Untitled')).toHaveLength(1);
     await press(button(`Rename ${noun}`));
     await giveName(`Name of the ${noun}`);
@@ -525,10 +554,20 @@ describe('an accordion with several open sections', () => {
   ].map(([title, body]) => part('accordionContent', title, body));
   const block = (...parts: string[]) => wrap('accordion', parts);
 
-  it('has buttons only in the open sections, each for its own', async () => {
-    open(block(visit, stay, eat));
-    expect(screen.queryByRole('button', { name: 'Rename section' })).toBeNull();
+  it('opens the first section for editing without writing the slide', async () => {
+    const original = block(visit, stay);
+    open(original);
+    expect(accordion()).toEqual(['Visit*', 'Stay']);
+    expect(
+      screen.getAllByRole('button', { name: 'Remove section' }),
+    ).toHaveLength(2);
     await press(button('Visit'));
+    expect(accordion()).toEqual(['Visit', 'Stay']);
+    expect(written()).toBe(original);
+  });
+
+  it('renames only open sections, each for its own', async () => {
+    open(block(visit, stay, eat));
     await press(button('Eat'));
     expect(
       screen.getAllByRole('button', { name: 'Rename section' }),
@@ -540,12 +579,15 @@ describe('an accordion with several open sections', () => {
 
   it('leaves the others open when their numbers change', async () => {
     open(block(visit, stay, eat));
-    await press(button('Visit'));
     await press(button('Eat'));
     await press(button('Add section'));
     await giveName('Name of the section', 'Swim');
     expect(accordion()).toEqual(['Visit*', 'Swim*', 'Stay', 'Eat*']);
-    await press(button('Move section down', 2));
+    const lastMove = button('Move section down', 2);
+    expect(lastMove.getAttribute('aria-disabled')).toBe('true');
+    await press(lastMove);
+    fireEvent.keyDown(lastMove, { key: 'Escape' });
+    await screen.findByRole('button', { name: 'Visit' });
     expect(accordion()).toEqual(['Visit*', 'Swim*', 'Stay', 'Eat*']);
     await press(button('Move section up', 2));
     expect(accordion()).toEqual(['Visit*', 'Swim*', 'Eat*', 'Stay']);
@@ -555,9 +597,10 @@ describe('an accordion with several open sections', () => {
 
   it('opens the neighbour of a removed section, which offers it back', async () => {
     open(block(visit, stay, eat));
+    await press(button('Visit'));
     await press(button('Stay'));
     await press(button('Eat'));
-    await press(button('Remove section'));
+    await press(button('Remove section', 1));
     expect(accordion()).toEqual(['Visit*', 'Eat*']);
     expect(screen.getAllByRole('status')).toHaveLength(1);
     expect(document.activeElement).toBe(
@@ -590,7 +633,6 @@ describe('an accordion with several open sections', () => {
     );
     try {
       open(block(visit, stay, eat));
-      await press(button('Visit'));
       await press(button('Stay'));
       expect(accordion()).toEqual(['Visit*', 'Stay*', 'Inner', 'Eat']);
       await press(button('Inner'));
@@ -603,8 +645,9 @@ describe('an accordion with several open sections', () => {
 
   it('refuses to put a section back over a change', async () => {
     open(block(visit, stay, eat));
+    await press(button('Visit'));
     await press(button('Stay'));
-    await press(button('Remove section'));
+    await press(button('Remove section', 1));
     const other = block(visit, part('accordionContent', 'Eat', 'Soup'));
     // A slide that cannot be written does not tell about its changes.
     mockSlide.readers.clear();
@@ -626,11 +669,13 @@ describe('an accordion with several open sections', () => {
     'takes a double click on %s as one press',
     async (label) => {
       open(block(visit, stay, eat));
-      await press(button('Visit'));
       await press(button(label));
       const [once, shown] = [written(), accordion()];
       // The content moved, so the second click is on another section.
-      for (const element of [button(label), headers()[1]]) {
+      for (const element of [
+        button(label.startsWith('Move') ? 'More section actions' : label),
+        headers()[1],
+      ]) {
         fireEvent.mouseDown(element, { detail: 2 });
         await press(element, 2);
       }
@@ -662,14 +707,18 @@ describe('the numbers of the steps', () => {
     expect(button('Step 4')).toBeTruthy();
     await press(button('Remove step'));
     expect([heading(), openNumber()]).toEqual(['Visit', '2']);
-    expect(document.activeElement).toBe(screen.getByRole('heading'));
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { level: 3 }),
+    );
     expect(screen.queryByRole('button', { name: 'Step 4' })).toBeNull();
     expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(
       button('Step 2').id,
     );
     await press(button('Undo'));
     expect([heading(), openNumber()]).toEqual(['Swim', '3']);
-    expect(document.activeElement).toBe(screen.getByRole('heading'));
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { level: 3 }),
+    );
   });
 
   it('stay in the block when its last step is deleted elsewhere', async () => {
@@ -691,10 +740,44 @@ describe('the numbers of the steps', () => {
     expect([heading(), openNumber()]).toEqual(['Stay', '2']);
   });
 
-  it('move two places for a double click, because the buttons stay', async () => {
+  it('move two places when the command is chosen twice', async () => {
     open(steps);
     await press(button('Move step down'));
     await press(button('Move step down'), 2);
     expect([heading(), openNumber()]).toEqual(['Visit', '3']);
   });
+});
+
+it('puts Add step beside Guided steps settings', () => {
+  open(
+    wrap('steps', [
+      part('stepContent', 'Visit', 'Lake'),
+      part('stepContent', 'Eat', 'Bread'),
+    ]),
+  );
+  const header = button('Guided steps settings').closest(
+    '[data-rc-block-header]',
+  );
+  expect(header?.contains(button('Add step'))).toBe(true);
+  expect(
+    screen.queryByRole('button', { name: 'More block actions' }),
+  ).toBeNull();
+});
+
+it('puts Add section beside Accordion settings even when every section is closed', async () => {
+  open(
+    wrap('accordion', [
+      part('accordionContent', 'Visit', 'Lake'),
+      part('accordionContent', 'Eat', 'Bread'),
+    ]),
+  );
+  await press(button('Visit'));
+  const header = button('Accordion settings').closest('[data-rc-block-header]');
+  expect(header?.contains(button('Add section'))).toBe(true);
+  expect(
+    screen.queryByRole('button', { name: 'More block actions' }),
+  ).toBeNull();
+  await press(button('Add section'));
+  await giveName('Name of the section', 'Rest');
+  expect(accordion()).toEqual(['Visit', 'Eat', 'Rest*']);
 });

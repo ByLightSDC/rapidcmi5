@@ -7,6 +7,7 @@ import {
 import {
   resolveBlockMaxWidth,
   resolveLessonThemeCSS,
+  resolveBlockPadding,
 } from '../../styles/lessonThemeStyles';
 
 import {
@@ -83,11 +84,7 @@ export const useLessonStyles = (
     blockMaxWidth,
   );
 
-  // When a theme is set but padding is None, resolvedThemeCSS.blockPadding is null — use 0.
-  // When no theme is set at all (resolvedThemeCSS is null), default to M (32px).
-  const blockPadding = resolvedThemeCSS
-    ? (resolvedThemeCSS.blockPadding ?? '0px')
-    : '32px';
+  const blockPadding = resolveBlockPadding(resolvedThemeCSS);
 
   const halfBlockPadding = parseInt(blockPadding, 10) / 2.0;
 
@@ -121,14 +118,13 @@ export const useLessonStyles = (
     ...widthOverrideSx,
   };
 
-  // Outer box: full-width background color band when backgroundColor is set.
-  // paddingTop provides the colored space above the content (safe, layout-based).
-  // clipPath 0 top avoids overdrawing elements above; negative bottom absorbs the
-  // trailing <p>'s margin-top so the band fills flush to the next block.
+  // Only an explicitly supplied fill may extend past the edges of the card.
   const outerSx: SxProps = {
-    boxShadow: `0 0 0 100vmax ${bgColor}`,
-    bgColor,
-    clipPath: bgColor ? `inset(0 -100vmax 0)` : undefined,
+    ...(bgColor && {
+      boxShadow: `0 0 0 100vmax ${bgColor}`,
+      backgroundColor: bgColor,
+      clipPath: 'inset(0 -100vmax 0)',
+    }),
     paddingTop: halfBlockPadding,
     paddingBottom: halfBlockPadding,
   };
@@ -162,11 +158,11 @@ export const useLessonStyles = (
     return {
       ...innerSx,
       boxShadow: 3,
-      borderRadius: '12px',
+      borderRadius: 'var(--rc-panel-radius)',
       borderColor: muiTheme.palette.divider,
-      padding: 4,
+      padding: hasOwnFill ? 4 : { xs: 1, sm: 4 },
       borderStyle: 'solid',
-      borderWidth: '1px',
+      borderWidth: 1,
       backgroundColor: hasOwnFill
         ? activityBackgroundColor || 'var(--rc-panel)'
         : 'background.default',

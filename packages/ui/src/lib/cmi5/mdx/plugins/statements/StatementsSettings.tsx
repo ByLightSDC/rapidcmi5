@@ -1,7 +1,8 @@
-import { Box, Paper, Stack, Typography } from '@mui/material';
+import { Lightbulb } from 'lucide-react';
+import { blockLayout } from '../../../../styles/theme/blocks';
+import { LayoutChooser, LayoutThumbnail } from '../shared/LayoutChooser';
 import ModalDialog from '../../../../modals/ModalDialog';
 import { useCallback, useState } from 'react';
-import Grid from '@mui/material/Grid2';
 import { STATEMENT_PRESETS } from './constants';
 import { StatementPreset } from './types';
 
@@ -25,17 +26,20 @@ export const StatementsSettings = ({
   handleSubmit: (preset: StatementPreset) => void;
 }) => {
   const [selectedPreset, setSelectedPreset] = useState<StatementPreset>(
-    currentPreset || STATEMENT_PRESETS[0],
+    currentPreset ??
+      STATEMENT_PRESETS.find((item) => item.id === '5') ??
+      STATEMENT_PRESETS[0],
   );
 
   const handleApply = useCallback(() => {
     handleSubmit(selectedPreset);
-  }, [selectedPreset]);
+  }, [handleSubmit, selectedPreset]);
 
   return (
     <ModalDialog
-      maxWidth="sm"
-      title="Statements"
+      compact
+      onDismiss={handleCancel}
+      title="Statement layout"
       buttons={['Cancel', 'Apply']}
       dialogProps={{
         open: true,
@@ -48,63 +52,23 @@ export const StatementsSettings = ({
         }
       }}
     >
-      <Paper variant="outlined" sx={{ p: 2 }}>
-        <Stack spacing={2}>
-          <Typography variant="subtitle1" gutterBottom>
-            Select Layout
-          </Typography>
-          <Grid container spacing={2}>
-            {STATEMENT_PRESETS.map((preset) => (
-              <Grid size={6} key={preset.id}>
-                <Paper
-                  variant={
-                    selectedPreset.id === preset.id ? 'elevation' : 'outlined'
-                  }
-                  elevation={selectedPreset.id === preset.id ? 4 : 0}
-                  sx={{
-                    p: 1.5,
-                    cursor: 'pointer',
-                    border:
-                      selectedPreset.id === preset.id
-                        ? '2px solid'
-                        : '1px solid',
-                    borderColor:
-                      selectedPreset.id === preset.id
-                        ? 'primary.main'
-                        : 'divider',
-                    '&:hover': {
-                      borderColor: 'primary.main',
-                    },
-                  }}
-                  onClick={() => {
-                    setSelectedPreset(preset);
-                  }}
-                >
-                  <Typography
-                    variant="caption"
-                    align="center"
-                    display="block"
-                    sx={{ mb: 1, fontWeight: 'medium' }}
-                  >
-                    {preset.name}
-                  </Typography>
-                  {/* Visual preview: render equal-width mini grid boxes */}
-                  <Box
-                    sx={{ display: 'flex', justifyContent: 'center', gap: 0.5 }}
-                  >
-                    <img
-                      width={preset.thumbnailWidth}
-                      height={preset.thumbnailHeight}
-                      src={`./assets/images/statement_preset_${preset.id}.png`}
-                      alt={`${preset.name} image`}
-                    />
-                  </Box>
-                </Paper>
-              </Grid>
-            ))}
-          </Grid>
-        </Stack>
-      </Paper>
+      <LayoutChooser
+        presets={STATEMENT_PRESETS}
+        selected={selectedPreset}
+        onSelect={setSelectedPreset}
+        preview={(preset) =>
+          preset.id === '5' ? (
+            <Lightbulb size={blockLayout.quote.icon} />
+          ) : (
+            <LayoutThumbnail
+              width={preset.thumbnailWidth}
+              height={preset.thumbnailHeight}
+              src={`./assets/images/statement_preset_${preset.id}.png`}
+              alt=""
+            />
+          )
+        }
+      />
     </ModalDialog>
   );
 };

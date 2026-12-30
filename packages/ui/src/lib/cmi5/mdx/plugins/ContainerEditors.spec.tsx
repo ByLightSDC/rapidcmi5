@@ -13,9 +13,6 @@ jest.mock('./shared/RC5NestedLexicalEditor', () => ({
 jest.mock('../../../hooks/useBackgroundColors', () => ({
   useBackgroundColors: () => ({ setOverrideColor: jest.fn() }),
 }));
-jest.mock('../../../colors/BackgroundColorTrigger', () => ({
-  BackgroundColorTrigger: () => null,
-}));
 jest.mock('../contexts/PresentationContext', () => ({
   useCoursePresentation: () => ({}),
 }));
@@ -23,8 +20,7 @@ jest.mock('../../markdown/MarkDownParser', () => ({}));
 jest.mock('../../../colors/ColorSelectionPopover', () => ({
   ColorSelectionPopover: () => null,
 }));
-jest.mock('../components/DeleteIconButton', () => () => null);
-jest.mock('../components/InsertLineReturnButton', () => () => null);
+jest.mock('../components/BlockHeader', () => ({ BlockHeader: () => null }));
 jest.mock('./shared/useGutterRight', () => ({ useGutterRight: () => ({}) }));
 jest.mock('./image/methods', () => ({}));
 jest.mock('./quotes/QuotesSettings', () => () => null);

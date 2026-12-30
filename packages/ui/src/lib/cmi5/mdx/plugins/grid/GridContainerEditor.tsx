@@ -1,63 +1,38 @@
+import { Plus, Columns2 } from 'lucide-react';
+import { BlockHeader } from '../../components/BlockHeader';
+import { ToolbarButton } from '../../../../inputs/buttons/ToolButton';
+import { useReplaceBlock } from '../shared/useSections';
+import { LayoutChooser, LayoutPreview } from '../shared/LayoutChooser';
+import { useButtonKeys } from '../shared/useButtonKeys';
 import {
-  $createDirectiveNode,
   DirectiveEditorProps,
-  NESTED_EDITOR_UPDATED_COMMAND,
+  readOnly$,
   useCellValues,
 } from '@mdxeditor/editor';
 
 import { ContainerDirective } from 'mdast-util-directive';
-import {
-  CSSProperties,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
-import { $getNodeByKey } from 'lexical';
+import { CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
 
 import { editorInPlayback$ } from '../../state/vars';
 import ModalDialog from '../../../../modals/ModalDialog';
 import { parseStyleString } from '../../../markdown/MarkDownParser';
 
-import {
-  Box,
-  IconButton,
-  Paper,
-  SxProps,
-  Tooltip,
-  Typography,
-} from '@mui/material';
-import Grid from '@mui/material/Grid2';
+import { Box, Alert, SxProps } from '@mui/material';
 
-import DeleteIconButton from '../../components/DeleteIconButton';
-import { BlockTools } from '../../components/BlockTools';
-import EditIcon from '@mui/icons-material/Edit';
-import PaletteIcon from '@mui/icons-material/Palette';
-import InsertLineReturnButton from '../../components/InsertLineReturnButton';
-
-import {
-  GridCellDirectiveNode,
-  GridContainerDirectiveNode,
-  GridPreset,
-} from './types';
+import { GridContainerDirectiveNode, GridPreset } from './types';
 import { createGridCell, findMatchingPreset, GRID_PRESETS } from './constants';
-import { GridContextProvider } from './GridContext';
-import {
-  CoursePresentationContext,
-  useCoursePresentation,
-} from '../../contexts/PresentationContext';
+import { blockLayout } from '../../../../styles/theme/blocks';
+import { learnerLayout } from '../../../../styles/theme/learner';
+import { GridContext } from './GridContext';
+import { useCoursePresentation } from '../../contexts/PresentationContext';
 import {
   resolveLessonThemeCSS,
   resolveBlockMaxWidth,
 } from '../../../../styles/lessonThemeStyles';
-import { useGutterRight } from '../shared/useGutterRight';
 import { BlockAppearanceForm } from '../shared/BlockAppearanceForm';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import { ColorSelectionPopover } from '../../../../colors/ColorSelectionPopover';
 import { SHAPE_PRESET_COLORS } from '../../constants/colors';
-import { BackgroundColorTrigger } from '../../../../colors/BackgroundColorTrigger';
 import { useBackgroundColors } from '../../../../hooks/useBackgroundColors';
 import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 
@@ -79,22 +54,25 @@ export const GridContainerEditor: React.FC<
   >(mdastNode?.attributes?.contentWidth);
   const [blockAppearanceOpen, setBlockAppearanceOpen] = useState(false);
   const blockMaxWidth = resolveBlockMaxWidth(contentWidth);
-  const { containerRef, menuRight } = useGutterRight(
-    resolvedThemeCSS,
-    blockMaxWidth,
+  const headerRef = useButtonKeys<HTMLDivElement>();
+  const replace = useReplaceBlock({ lexicalNode, parentEditor });
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [active, select] = useState(0);
+  const [alignmentSlot, setAlignmentSlot] = useState<HTMLDivElement | null>(
+    null,
   );
+  const cells = mdastNode.children;
+  const nextPreset = findMatchingPreset(cells.length + 1);
 
   const [sxProps, setSxProps] = useState<SxProps>({});
-  const [formData, setFormData] = useState<Array<GridCellDirectiveNode>>(
-    structuredClone(mdastNode.children),
-  );
   const [isConfiguring, setIsConfiguring] = useState(false);
-  const [isPlayback] = useCellValues(editorInPlayback$);
+  const [isPlayback, readOnly] = useCellValues(editorInPlayback$, readOnly$);
 
   const {
     backgroundColor,
     colorPickerAnchor,
-    openPicker,
+    openPickerAt,
     pendingColor,
     pendingColorRef,
     setBackgroundColor,
@@ -108,121 +86,53 @@ export const GridContainerEditor: React.FC<
   /**
    * Determine the current preset based on cell count
    */
-  const currentPreset = useMemo(() => {
-    return findMatchingPreset(formData.length) || GRID_PRESETS[0];
-  }, [formData.length]);
-
+  const currentPreset = findMatchingPreset(cells.length) ?? GRID_PRESETS[0];
   const [selectedPreset, setSelectedPreset] =
     useState<GridPreset>(currentPreset);
 
-  /**
-   * Migrates content when changing column count.
-   * When reducing: merges content from removed columns into the last kept column.
-   * When expanding: adds new empty cells.
-   */
-  const migrateContent = useCallback(
-    (
-      currentCells: GridCellDirectiveNode[],
-      newPreset: GridPreset,
-    ): GridCellDirectiveNode[] => {
-      const currentCount = currentCells.length;
-      const newCount = newPreset.columns;
-
-      if (newCount >= currentCount) {
-        // Expanding or same: keep existing cells and add empty cells if needed
-        const result: GridCellDirectiveNode[] = [...currentCells];
-        for (let i = currentCount; i < newCount; i++) {
-          result.push(createGridCell());
-        }
-        return result;
+  const applyLayout = async (preset: GridPreset) => {
+    if (busy) return;
+    setBusy(true);
+    setError(undefined);
+    const failure = await replace((current) => {
+      const previous = current.children;
+      if (
+        !previous.every(
+          (child) =>
+            child.type === 'containerDirective' && child.name === 'grid',
+        )
+      ) {
+        throw new Error(
+          'Move the text outside the columns before changing the layout.',
+        );
       }
-
-      // Reducing columns: merge content from removed columns into the last kept column
-      const keptCells = currentCells.slice(0, newCount);
-      const removedCells = currentCells.slice(newCount);
-
-      // Merge all removed cell children into the last kept cell
-      const lastKeptIndex = newCount - 1;
-      const lastKeptCell = keptCells[lastKeptIndex];
-
-      const mergedChildren = [
-        ...lastKeptCell.children,
-        // Add a visual separator (thematic break) between merged content
-        { type: 'thematicBreak' as const },
-        // Flatten all removed cells' children
-        ...removedCells.flatMap((cell) => cell.children),
-      ];
-
-      const result = keptCells.map((cell, index) => ({
-        ...cell,
-        children: index === lastKeptIndex ? mergedChildren : cell.children,
-      }));
-
-      return result as GridCellDirectiveNode[];
-    },
-    [],
-  );
-
-  /**
-   * Core rebuild: puts a new gridContainer node in place of the old node.
-   * Used by both handleSubmit (layout changes) and color picker.
-   */
-  const rebuildNode = useCallback(
-    (
-      cells: GridCellDirectiveNode[],
-      bgColor: string,
-      blockContentWidth?: ContentWidthEnum,
-    ) => {
-      if (!parentEditor) return;
-
-      const attributes: Record<string, string> = {};
-      if (mdastNode.attributes?.style)
-        attributes['style'] = mdastNode.attributes.style;
-      if (bgColor) attributes['backgroundColor'] = bgColor;
-      if (blockContentWidth) attributes['contentWidth'] = blockContentWidth;
-
-      parentEditor.update(
-        () => {
-          $getNodeByKey(lexicalNode.getKey())?.replace(
-            $createDirectiveNode({
-              type: 'containerDirective',
-              name: 'gridContainer',
-              attributes,
-              children: cells,
-            }),
+      const kept = previous.slice(0, preset.columns);
+      const last = kept.at(-1);
+      if (
+        last?.type === 'containerDirective' &&
+        previous.length > preset.columns
+      ) {
+        const merged = previous
+          .slice(preset.columns)
+          .flatMap((cell) =>
+            cell.type === 'containerDirective' ? cell.children : [],
           );
-        },
-        { discrete: true },
-      );
-      // A grid inside another block reaches the slide with this command.
-      parentEditor.dispatchCommand(NESTED_EDITOR_UPDATED_COMMAND, undefined);
-    },
-    [lexicalNode, mdastNode.attributes, parentEditor],
-  );
-
-  /**
-   * Reverts changes and closes modal
-   */
+        kept[kept.length - 1] = {
+          ...last,
+          children: [...last.children, { type: 'thematicBreak' }, ...merged],
+        };
+      }
+      while (kept.length < preset.columns) kept.push(createGridCell());
+      return { ...current, children: kept };
+    });
+    setBusy(false);
+    if (failure) setError('The layout did not change. ' + failure.message);
+    else setIsConfiguring(false);
+  };
   const handleCancel = () => {
-    setSelectedPreset(currentPreset);
+    setError(undefined);
     setIsConfiguring(false);
   };
-
-  /**
-   * Saves changes by putting a new node in place of the original.
-   */
-  const handleSubmit = useCallback(() => {
-    setIsConfiguring(false);
-    const newCells = migrateContent(formData, selectedPreset);
-    rebuildNode(newCells, backgroundColor, contentWidth);
-  }, [
-    rebuildNode,
-    migrateContent,
-    formData,
-    selectedPreset,
-    backgroundColor,
-    contentWidth,
-  ]);
 
   /**
    * Clears the background color
@@ -243,18 +153,9 @@ export const GridContainerEditor: React.FC<
   }, [lexicalNode, mdastNode, parentEditor]);
 
   /**
-   * Opens the settings modal
-   */
-  const handleConfigure = useCallback(() => {
-    setIsConfiguring(!isConfiguring);
-  }, [isConfiguring]);
-
-  /**
    * Sync form data, styles, and backgroundColor when mdastNode changes
    */
   useEffect(() => {
-    setFormData(mdastNode.children);
-
     if (mdastNode.attributes?.style) {
       try {
         const theSx = parseStyleString(mdastNode.attributes.style);
@@ -269,16 +170,6 @@ export const GridContainerEditor: React.FC<
     setContentWidth(mdastNode?.attributes?.contentWidth);
   }, [mdastNode]);
 
-  /**
-   * Sync selected preset when form data changes
-   */
-  useEffect(() => {
-    const matchingPreset = findMatchingPreset(formData.length);
-    if (matchingPreset) {
-      setSelectedPreset(matchingPreset);
-    }
-  }, [formData.length]);
-
   // Outer box: full-width background color band when backgroundColor is set.
   const outerSx: SxProps = backgroundColor
     ? {
@@ -290,6 +181,53 @@ export const GridContainerEditor: React.FC<
       }
     : {};
 
+  const cards = mdastNode.attributes?.preset === 'cards';
+  const header = !isPlayback && !readOnly && (
+    <div ref={headerRef}>
+      <BlockHeader
+        title="Columns"
+        after={{ parentEditor, lexicalNode }}
+        backgroundColor={backgroundColor}
+        onBackground={openPickerAt}
+        onOpen={() => setBlockAppearanceOpen(true)}
+        commands={[
+          {
+            id: 'layout',
+            label: 'Edit Grid Layout',
+            Icon: Columns2,
+            onSelect: () => {
+              setSelectedPreset(currentPreset);
+              setIsConfiguring(true);
+            },
+          },
+        ]}
+        actions={
+          <>
+            <Box
+              ref={setAlignmentSlot}
+              data-grid-alignment=""
+              sx={{ display: 'flex', flexWrap: 'wrap' }}
+            />
+            {nextPreset && (
+              <ToolbarButton
+                size="small"
+                emphasized
+                Icon={Plus}
+                label="Add column"
+                disabled={busy}
+                onClick={() => applyLayout(nextPreset)}
+              />
+            )}
+          </>
+        }
+      />
+      {error && !isConfiguring && (
+        <Alert severity="error" onClose={() => setError(undefined)}>
+          {error}
+        </Alert>
+      )}
+    </div>
+  );
   return (
     <>
       <Box
@@ -319,16 +257,12 @@ export const GridContainerEditor: React.FC<
           sx={{
             position: 'relative',
             width: '100%',
-            padding: 1,
-            // The buttons of the block and of a cell have a row of their own,
-            // or two rows in a grid below 250px wide.
-            paddingTop: isPlayback
-              ? 1
-              : 'clamp(36px, (250px - 100%) * 999, 70px)',
-            border: isPlayback ? 0 : '1px dashed',
-            borderColor: 'divider',
-            borderRadius: 1.5,
-            backgroundColor: (theme) => theme.palette.background.paper,
+            padding: cards ? 0 : 1,
+            '&:not(:focus-within) [data-grid-alignment]': {
+              visibility: 'hidden',
+            },
+            borderRadius: 'var(--rc-panel-radius)',
+            backgroundColor: cards ? 'transparent' : 'background.paper',
             '& [data-lexical-editor="true"]': {
               backgroundColor: 'transparent',
             },
@@ -341,15 +275,28 @@ export const GridContainerEditor: React.FC<
               : {}),
           }}
         >
-          {/* Grid layout using CSS Grid - equal-width columns based on cell count */}
-          <GridContextProvider columnCount={mdastNode.children.length}>
+          {header && (
+            <Box sx={{ mb: blockLayout.cards.headerGap }}>{header}</Box>
+          )}
+          <GridContext.Provider
+            value={{ cards, alignmentSlot, active, select }}
+          >
             <Box
               sx={{
+                container: 'columns / inline-size',
                 // Target the NestedLexicalEditor's wrapper div to apply grid layout
                 '& > [data-lexical-editor="true"]': {
                   display: 'grid',
-                  gridTemplateColumns: `repeat(${mdastNode.children.length}, 1fr)`,
-                  gap: 2,
+                  ...(cards && { padding: 0 }),
+                  gridTemplateColumns: isPlayback
+                    ? `repeat(${cells.length}, 1fr)`
+                    : `repeat(${cells.length}, minmax(0, 1fr))`,
+                  gap: cards ? blockLayout.cards.gap : 2,
+                  [cards
+                    ? learnerLayout.narrow.query
+                    : blockLayout.narrowColumns]: {
+                    gridTemplateColumns: 'minmax(0, 1fr)',
+                  },
                 },
               }}
             >
@@ -364,51 +311,8 @@ export const GridContainerEditor: React.FC<
                 contentEditableProps={{ 'aria-label': 'Grid layout sections' }}
               />
             </Box>
-          </GridContextProvider>
+          </GridContext.Provider>
         </Box>
-
-        {/* Gutter buttons — absolutely positioned outside decorator at S/M, inside at L/None */}
-        {!isPlayback && (
-          <BlockTools
-            sx={{ top: backgroundColor ? blockPadding : 0, right: menuRight }}
-          >
-            <Tooltip title="Edit Grid Layout">
-              <IconButton onClick={handleConfigure}>
-                <EditIcon />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title="Block Appearance">
-              <IconButton
-                onClick={() => setBlockAppearanceOpen(true)}
-                size="small"
-              >
-                <PaletteIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
-            <BackgroundColorTrigger
-              currentColor={
-                backgroundColor ? { color: pendingColor } : undefined
-              }
-              onTrigger={openPicker}
-            />
-            <InsertLineReturnButton
-              parentEditor={parentEditor}
-              lexicalNode={lexicalNode}
-            />
-            <DeleteIconButton
-              onDelete={() => {
-                parentEditor.update(() => {
-                  if (lexicalNode.getPreviousSibling()) {
-                    lexicalNode.selectPrevious();
-                  } else {
-                    lexicalNode.selectNext();
-                  }
-                  lexicalNode.remove();
-                });
-              }}
-            />
-          </BlockTools>
-        )}
       </Box>
 
       {/* Background Color Popover */}
@@ -447,6 +351,7 @@ export const GridContainerEditor: React.FC<
       />
 
       <BlockAppearanceForm
+        blockKey={lexicalNode.getKey()}
         open={blockAppearanceOpen}
         currentContentWidth={contentWidth}
         onClose={() => setBlockAppearanceOpen(false)}
@@ -472,7 +377,9 @@ export const GridContainerEditor: React.FC<
 
       {isConfiguring && (
         <ModalDialog
-          maxWidth="sm"
+          compact
+          onDismiss={handleCancel}
+          disableButtons={busy}
           title="Grid Layout Settings"
           buttons={['Cancel', 'Apply']}
           dialogProps={{
@@ -480,87 +387,33 @@ export const GridContainerEditor: React.FC<
           }}
           handleAction={(index: number) => {
             if (index === 0) {
-              handleCancel();
+              return handleCancel();
             } else {
-              handleSubmit();
+              return applyLayout(selectedPreset);
             }
           }}
         >
-          <Paper variant="outlined" sx={{ p: 2 }}>
-            <Typography variant="subtitle1" gutterBottom>
-              Select Layout
-            </Typography>
-            <Grid container spacing={2}>
-              {GRID_PRESETS.map((preset) => (
-                <Grid size={6} key={preset.id}>
-                  <Paper
-                    variant={
-                      selectedPreset.id === preset.id ? 'elevation' : 'outlined'
-                    }
-                    elevation={selectedPreset.id === preset.id ? 4 : 0}
-                    sx={{
-                      p: 1.5,
-                      cursor: 'pointer',
-                      border:
-                        selectedPreset.id === preset.id
-                          ? '2px solid'
-                          : '1px solid',
-                      borderColor:
-                        selectedPreset.id === preset.id
-                          ? 'primary.main'
-                          : 'divider',
-                      '&:hover': {
-                        borderColor: 'primary.main',
-                      },
-                    }}
-                    onClick={() => setSelectedPreset(preset)}
-                  >
-                    <Typography
-                      variant="caption"
-                      align="center"
-                      display="block"
-                      sx={{ mb: 1, fontWeight: 'medium' }}
-                    >
-                      {preset.name}
-                    </Typography>
-                    {/* Visual preview: render equal-width mini grid boxes */}
-                    <Box sx={{ display: 'flex', gap: 0.5 }}>
-                      {Array.from({ length: preset.columns }).map((_, idx) => (
-                        <Box
-                          key={idx}
-                          sx={{
-                            flex: 1,
-                            height: 32,
-                            backgroundColor:
-                              selectedPreset.id === preset.id
-                                ? 'primary.light'
-                                : 'action.selected',
-                            border: '1px solid',
-                            borderColor:
-                              selectedPreset.id === preset.id
-                                ? 'primary.main'
-                                : 'divider',
-                            borderRadius: 0.5,
-                          }}
-                        />
-                      ))}
-                    </Box>
-                  </Paper>
-                </Grid>
-              ))}
-            </Grid>
-            {selectedPreset.columns < formData.length && (
-              <Typography
-                variant="caption"
-                color="warning.main"
-                sx={{ mt: 2, display: 'block' }}
-              >
-                Content from columns {selectedPreset.columns + 1}-
-                {formData.length} will be merged into column{' '}
-                {selectedPreset.columns}.
-              </Typography>
+          <>
+            <LayoutChooser
+              presets={GRID_PRESETS}
+              selected={selectedPreset}
+              onSelect={setSelectedPreset}
+              preview={(preset) => (
+                <LayoutPreview aria-hidden>
+                  {Array.from({ length: preset.columns }, (_, index) => (
+                    <span key={index} />
+                  ))}
+                </LayoutPreview>
+              )}
+            />
+            {error && <Alert severity="error">{error}</Alert>}
+            {selectedPreset.columns < cells.length && (
+              <Alert severity="warning">
+                Content from columns {selectedPreset.columns + 1}–{cells.length}{' '}
+                will be merged into column {selectedPreset.columns}.
+              </Alert>
             )}
-          </Paper>
+          </>
         </ModalDialog>
       )}
     </>

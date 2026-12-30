@@ -1,3 +1,5 @@
+import { Lightbulb } from 'lucide-react';
+import { blockLayout } from '../../../../styles/theme/blocks';
 import { DirectiveEditorProps } from '@mdxeditor/editor';
 import { useContext, useMemo, useRef, useState } from 'react';
 import { ContainerDirective } from 'mdast-util-directive';
@@ -84,14 +86,45 @@ export const StatementEditor: React.FC<
     <Box
       sx={{
         position: 'relative',
-        minHeight: '60px',
-        marginLeft: blockPadding,
-        marginRight: blockPadding,
+        minHeight: blockLayout.minHeight,
+        marginInline: preset === '5' ? 0 : { xs: 0, sm: blockPadding },
       }}
       role="statement"
       aria-label={`Statement ${cellIndex + 1}`}
     >
       {fontStyles}
+      {preset === '5' && (
+        <Stack
+          direction="row"
+          sx={{
+            gap: blockLayout.quote.gap,
+            '& > svg': {
+              flexShrink: 0,
+              mt: blockLayout.statement.iconOffset,
+              color: 'var(--rc-link)',
+            },
+            '& > [data-lexical-editor]': {
+              minWidth: 0,
+              flex: 1,
+              padding: 0,
+              '& > h3': {
+                fontFamily: 'var(--rc-heading-font)',
+                fontWeight: 'var(--rc-heading-weight)',
+                color: 'var(--rc-heading)',
+                fontSize: blockLayout.quote.size,
+                lineHeight: blockLayout.quote.leading,
+                letterSpacing: blockLayout.quote.tracking,
+                margin: 0,
+                mb: blockLayout.quote.authorGap,
+              },
+              '& > p': { margin: 0 },
+            },
+          }}
+        >
+          <Lightbulb size={blockLayout.quote.icon} aria-hidden />
+          {statementBlock}
+        </Stack>
+      )}
       {preset === '1' && (
         <Stack
           direction="column"
@@ -102,8 +135,7 @@ export const StatementEditor: React.FC<
             alignItems: 'center',
             padding: 2,
             paddingBottom: 0,
-            marginLeft: '25%',
-            marginRight: '25%',
+            marginInline: { xs: 0, sm: '25%' },
           }}
         >
           <Box
@@ -114,7 +146,9 @@ export const StatementEditor: React.FC<
             }}
           />
           <Box />
-          <strong>{statementBlock}</strong>
+          <Box component="strong" sx={{ alignSelf: 'stretch' }}>
+            {statementBlock}
+          </Box>
           <Box />
           <Box
             sx={{
@@ -145,8 +179,7 @@ export const StatementEditor: React.FC<
               width: '10%',
             }}
           />
-          <Box />
-          {statementBlock}
+          <Box sx={{ alignSelf: 'stretch' }}>{statementBlock}</Box>
         </Stack>
       )}
       {preset === '3' && (
@@ -162,7 +195,9 @@ export const StatementEditor: React.FC<
             paddingTop: 0,
           }}
         >
-          <Stack direction="column">{statementBlock}</Stack>
+          <Stack direction="column" width="100%" minWidth={0}>
+            {statementBlock}
+          </Stack>
         </Stack>
       )}
       {preset === '4' && (
@@ -178,7 +213,7 @@ export const StatementEditor: React.FC<
             paddingTop: 0,
           }}
         >
-          <Stack direction="column">
+          <Stack direction="column" width="100%" minWidth={0}>
             <Box
               sx={{
                 margin: '8px',

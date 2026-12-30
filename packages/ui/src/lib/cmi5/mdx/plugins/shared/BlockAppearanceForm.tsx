@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useContext, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { BlockPropertiesContext } from '../../components/BlockProperties';
 import {
   Box,
   Button,
@@ -12,6 +14,7 @@ import {
 } from '@mui/material';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import { useOpenDialog } from '../../../../modals/openDialogs';
+import { propertiesLayout } from '../../../../styles/theme/workspace';
 
 /**
  * The sentinel value meaning "inherit from lesson theme" (no block-level override).
@@ -30,6 +33,7 @@ const descriptions: Record<BlockWidthValue, string> = {
 };
 
 interface BlockAppearanceFormProps {
+  blockKey?: string;
   open: boolean;
   /** Current block-level contentWidth attribute value, or undefined when inheriting. */
   currentContentWidth: ContentWidthEnum | undefined;
@@ -45,21 +49,23 @@ interface BlockAppearanceFormProps {
  * Selecting None/S/M/L sets an explicit block-level width that overrides the lesson.
  */
 export const BlockAppearanceForm: React.FC<BlockAppearanceFormProps> = ({
+  blockKey,
   open,
   currentContentWidth,
   onClose,
   onSave,
 }) => {
+  const pane = useContext(BlockPropertiesContext);
+  const target = pane?.selected === blockKey ? pane?.target : null;
   useOpenDialog(open);
-  const [value, setValue] = useState<BlockWidthValue>(
+  const [draft, setValue] = useState<BlockWidthValue>(
     currentContentWidth ?? BLOCK_WIDTH_INHERIT,
   );
 
-  // Reset local state when the dialog opens so it always reflects the current attribute.
+  const value = open ? draft : (currentContentWidth ?? BLOCK_WIDTH_INHERIT);
+  // Only the standalone dialog keeps a draft.
   React.useEffect(() => {
-    if (open) {
-      setValue(currentContentWidth ?? BLOCK_WIDTH_INHERIT);
-    }
+    setValue(currentContentWidth ?? BLOCK_WIDTH_INHERIT);
   }, [open, currentContentWidth]);
 
   const handleSave = () => {
@@ -67,42 +73,63 @@ export const BlockAppearanceForm: React.FC<BlockAppearanceFormProps> = ({
     onClose();
   };
 
+  if (!open && !target) return null;
+  const controls = (
+    <Box sx={{ mt: 1 }}>
+      <Typography
+        variant="subtitle2"
+        sx={{
+          mb: 1,
+          ...(open ? { fontWeight: 'bold' } : propertiesLayout.fieldLabel),
+        }}
+      >
+        {open ? 'Content Width' : 'Content width'}
+      </Typography>
+      <ToggleButtonGroup
+        value={value}
+        exclusive
+        onChange={(_, val: BlockWidthValue | null) => {
+          if (val === null) return;
+          if (open) setValue(val);
+          else onSave(val === BLOCK_WIDTH_INHERIT ? undefined : val);
+        }}
+        size="small"
+        fullWidth
+      >
+        <ToggleButton value={BLOCK_WIDTH_INHERIT}>Lesson</ToggleButton>
+        <ToggleButton value={ContentWidthEnum.None}>None</ToggleButton>
+        <ToggleButton value={ContentWidthEnum.Small}>S</ToggleButton>
+        <ToggleButton value={ContentWidthEnum.Medium}>M</ToggleButton>
+        <ToggleButton value={ContentWidthEnum.Large}>L</ToggleButton>
+      </ToggleButtonGroup>
+      <Typography variant="body2" sx={{ mt: 0.5 }}>
+        {descriptions[value]}
+      </Typography>
+    </Box>
+  );
+  const actions = (
+    <>
+      <Button
+        onClick={() => {
+          setValue(currentContentWidth ?? BLOCK_WIDTH_INHERIT);
+          onClose();
+        }}
+        size="small"
+      >
+        Cancel
+      </Button>
+      <Button onClick={handleSave} variant="contained" size="small">
+        Apply
+      </Button>
+    </>
+  );
+
+  if (target && !open) return createPortal(controls, target);
   return (
     <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
       <DialogTitle>Block Appearance</DialogTitle>
-      <DialogContent>
-        <Box sx={{ mt: 1 }}>
-          <Typography variant="subtitle2" fontWeight="bold" sx={{ mb: 1 }}>
-            Content Width
-          </Typography>
-          <ToggleButtonGroup
-            value={value}
-            exclusive
-            onChange={(_, val: BlockWidthValue | null) => {
-              if (val !== null) setValue(val);
-            }}
-            size="small"
-            fullWidth
-          >
-            <ToggleButton value={BLOCK_WIDTH_INHERIT}>Lesson</ToggleButton>
-            <ToggleButton value={ContentWidthEnum.None}>None</ToggleButton>
-            <ToggleButton value={ContentWidthEnum.Small}>S</ToggleButton>
-            <ToggleButton value={ContentWidthEnum.Medium}>M</ToggleButton>
-            <ToggleButton value={ContentWidthEnum.Large}>L</ToggleButton>
-          </ToggleButtonGroup>
-          <Typography variant="body2" sx={{ mt: 0.5 }}>
-            {descriptions[value]}
-          </Typography>
-        </Box>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose} size="small">
-          Cancel
-        </Button>
-        <Button onClick={handleSave} variant="contained" size="small">
-          Apply
-        </Button>
-      </DialogActions>
+      <DialogContent>{controls}</DialogContent>
+      <DialogActions>{actions}</DialogActions>
     </Dialog>
   );
 };

@@ -1,17 +1,19 @@
 import {
   DirectiveEditorProps,
-  NestedLexicalEditor,
   readOnly$,
   useCellValues,
   useMdastNodeUpdater,
 } from '@mdxeditor/editor';
-import { useMemo, useState } from 'react';
+import { blockLayout, columnCard } from '../../../../styles/theme/blocks';
+import { createPortal } from 'react-dom';
+import { GridContext } from './GridContext';
+import { useContext, useMemo, useState } from 'react';
 import { ContainerDirective } from 'mdast-util-directive';
 import { GridCellDirectiveNode } from './types';
 import { Box } from '@mui/material';
 import { editorInPlayback$ } from '../../state/vars';
 import { AlignmentToolbarControls } from '../../components/AlignmentToolbarControls';
-import { BlockTools } from '../../components/BlockTools';
+
 import {
   TextAlign,
   useScopedAlignmentStyles,
@@ -27,6 +29,8 @@ import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 export const GridCellEditor: React.FC<
   DirectiveEditorProps<GridCellDirectiveNode>
 > = ({ lexicalNode, mdastNode, parentEditor }) => {
+  const grid = useContext(GridContext);
+  const cards = grid?.cards;
   const [cellIndex, setCellIndex] = useState(-1);
   const { isFocused, ref: contentRef } = useFocusWithin<HTMLDivElement>();
   const updateMdastNode = useMdastNodeUpdater();
@@ -69,12 +73,14 @@ export const GridCellEditor: React.FC<
   return (
     <Box
       ref={contentRef}
+      onFocusCapture={() => grid?.select(cellIndex)}
       sx={{
-        minHeight: '60px',
+        minHeight: blockLayout.minHeight,
+        minWidth: 0,
+        overflowWrap: 'anywhere',
         border: 1,
         borderColor: isFocused && !isPlayback ? 'primary.main' : 'divider',
-        borderRadius: 1.5,
-        p: 1,
+        ...(cards ? columnCard : { p: 1, borderRadius: 1.5 }),
         '&:hover': isPlayback ? undefined : { borderColor: 'primary.main' },
       }}
       role="gridcell"
@@ -83,25 +89,17 @@ export const GridCellEditor: React.FC<
       {/* Scoped flex layout CSS (only when alignment is non-default) */}
       {alignmentStyles}
 
-      {isFocused && !isPlayback && (
-        <BlockTools
-          sx={{
-            // The cell has no position of its own, so these start at the left
-            // of the grid, away from the grid's buttons at the right. In a grid
-            // below 250px wide they go to a second row. The percentage of a
-            // margin is that of the width.
-            right: 'auto',
-            left: 0,
-            marginTop: 'clamp(0px, (250px - 100%) * 999, 34px)',
-          }}
-        >
+      {!isPlayback &&
+        grid?.alignmentSlot &&
+        grid.active === cellIndex &&
+        createPortal(
           <AlignmentToolbarControls
             currentAlignment={textAlign}
             onAlignmentChange={handleAlignmentChange}
             disabled={readOnly}
-          />
-        </BlockTools>
-      )}
+          />,
+          grid.alignmentSlot,
+        )}
 
       <RC5NestedLexicalEditor<ContainerDirective>
         block={true}

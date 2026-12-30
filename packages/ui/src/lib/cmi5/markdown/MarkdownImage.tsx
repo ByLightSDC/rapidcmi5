@@ -37,8 +37,6 @@ export default function MarkdownImage({
     loadImage();
   }, []);
 
-  // handle tag styles, like
-  // {: style="width:200px;height:300px;"}
   let theAttributes = {};
   if (moreAttributes) {
     theAttributes = parseAttributeList(moreAttributes);

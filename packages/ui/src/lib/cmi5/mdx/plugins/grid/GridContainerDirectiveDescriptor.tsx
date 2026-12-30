@@ -13,7 +13,7 @@ export const GridContainerDirectiveDescriptor: DirectiveDescriptor<GridContainer
     testNode(node) {
       return node.name === 'gridContainer';
     },
-    attributes: ['style', 'backgroundColor', 'contentWidth'],
+    attributes: ['style', 'backgroundColor', 'contentWidth', 'preset'],
     hasChildren: true,
     Editor: GridContainerEditor,
   };

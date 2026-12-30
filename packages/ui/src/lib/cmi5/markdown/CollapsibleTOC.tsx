@@ -1,10 +1,12 @@
+import { contentsLayout } from '../../styles/theme/blocks';
 import {
   Accordion,
   AccordionSummary,
   Typography,
   AccordionDetails,
 } from '@mui/material';
-import TocIcon from '@mui/icons-material/Toc';
+import { List } from 'lucide-react';
+import { controlSizes } from '../../styles/theme/controls';
 import { useId, useState } from 'react';
 
 /**
@@ -38,13 +40,13 @@ export default function CollapsibleTOC({
       sx={{
         overflow: 'auto',
         width: 'fit-content',
-        maxWidth: '320px',
+        maxWidth: contentsLayout.maxWidth,
         '&, &.Mui-expanded': { margin: '1em 0 1em auto' },
-        backgroundColor: '#21212580',
+        backgroundColor: contentsLayout.background,
         borderColor: 'info',
         borderStyle: 'solid',
         borderRadius: 2,
-        borderWidth: '1px',
+        borderWidth: 1,
       }}
     >
       <AccordionSummary
@@ -52,11 +54,11 @@ export default function CollapsibleTOC({
         aria-controls={`${id}-content`}
         aria-label={name}
         expandIcon={
-          <TocIcon color="primary" sx={{ padding: '0px', margin: '0px' }} />
+          <List aria-hidden size={controlSizes.icon} color="var(--rc-link)" />
         }
       >
         {isExpanded && (
-          <Typography align="center" sx={{ width: '100%', marginLeft: '12px' }}>
+          <Typography align="center" sx={{ width: '100%', marginLeft: 1.5 }}>
             {name}
           </Typography>
         )}
