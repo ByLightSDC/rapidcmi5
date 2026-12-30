@@ -1,4 +1,3 @@
-import { useSaveSlide } from '../../toolbar/components/SaveSlideButton';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import {
   $isDirectiveNode,
@@ -229,7 +228,6 @@ function PropertiesPane({
 }: PaneProps) {
   const blocks = useBlocks(editor);
   const pane = useRef<HTMLDivElement>(null);
-  const { save } = useSaveSlide();
   useEffect(() => {
     const element = pane.current;
     // A portal sends React events through its block, but native events through the pane.
@@ -240,19 +238,7 @@ function PropertiesPane({
         close();
         return;
       }
-      if (
-        (!event.ctrlKey && !event.metaKey) ||
-        event.altKey ||
-        !editor.isEditable()
-      )
-        return;
-      const key = event.key.toLowerCase();
-      if (key === 's' && !event.shiftKey) {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!event.repeat) save();
-        return;
-      }
+      if (!editor.isEditable()) return;
       const command = historyCommandOf(event);
       if (!command) return;
       event.preventDefault();
@@ -261,7 +247,7 @@ function PropertiesPane({
     };
     element?.addEventListener('keydown', keyDown);
     return () => element?.removeEventListener('keydown', keyDown);
-  }, [close, editor, save]);
+  }, [close, editor]);
   const index = blocks.findIndex((item) => item.key === selected);
   const block = blocks[index];
   useLayoutEffect(() => {

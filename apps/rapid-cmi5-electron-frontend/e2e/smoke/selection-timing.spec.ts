@@ -1,5 +1,11 @@
 import { expect, type Page } from '@playwright/test';
-import { button, editor, openSlide, test } from './support/clearAnimation';
+import {
+  append,
+  button,
+  editor,
+  openSlide,
+  test,
+} from './support/clearAnimation';
 
 // The browser can deliver the next key before it notifies the editor of a
 // selection change. Keep the real page selection and exercise that order.
@@ -193,4 +199,22 @@ test('Enter on an empty bold line before selectionchange keeps the next line bol
   await page.keyboard.type('Next');
   await expect(lines).toHaveText(['Bold', '', 'Next', 'Outro']);
   await expect(lines.nth(2).locator('strong')).toHaveText('Next');
+});
+
+test('Ctrl+S keeps the selection made before selectionchange', async ({
+  page,
+}) => {
+  await openSlide(page, 'Intro\n\nMiddle\n\nOutro');
+  await append(page, 'Outro', '!');
+  await keyBeforeSelectionChange(page, 's');
+  const body = editor(page);
+  await body.getByText('Middle', { exact: true }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('ControlOrMeta+s');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('textbox')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.keyboard.type('ZZ');
+  await expect(body).toContainText('MiddleZZ');
 });

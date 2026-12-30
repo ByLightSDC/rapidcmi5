@@ -10,7 +10,7 @@
   width: var(--rc-video-grip);
   height: var(--rc-video-grip);
   background-color: var(--rc-video-accent);
-  border: var(--rc-block-rule) solid white;
+  border: var(--rc-block-rule) solid var(--rc-canvas);
   border-radius: var(--rc-focus-width);
 }
 

@@ -77,7 +77,7 @@ it('says why the tutorial was not made, and makes it on the next try', async () 
       },
     ),
   ).toBeTruthy();
-  expect(screen.queryByText('Opening the tutorial...')).toBeNull();
+  expect(screen.queryByText('Opening RapidCMI5 tutorial…')).toBeNull();
   expect(store.getState().repoManager.repoAccessObject).toBeNull();
   expect(await git.checkSandBox()).toBe(false);
   expect(await fs.fs.promises.readdir('/inBrowser')).toEqual([]);
@@ -105,10 +105,10 @@ it('covers the screen while the tutorial opens', async () => {
     return create(...args);
   });
   const opening = open();
-  expect(await screen.findByText('Opening the tutorial...')).toBeTruthy();
+  expect(await screen.findByText('Opening RapidCMI5 tutorial…')).toBeTruthy();
   resume();
   await opening;
-  expect(screen.queryByText('Opening the tutorial...')).toBeNull();
+  expect(screen.queryByText('Opening RapidCMI5 tutorial…')).toBeNull();
 });
 
 it('names the page', async () => {
@@ -172,3 +172,54 @@ it.each([
     );
   }
 });
+
+it.each([
+  [
+    'Webpack',
+    Object.assign(new Error('Loading chunk 12 failed.'), {
+      name: 'ChunkLoadError',
+    }),
+  ],
+  [
+    'Chromium',
+    new TypeError(
+      'Failed to fetch dynamically imported module: https://example.com/app.js',
+    ),
+  ],
+  [
+    'Firefox',
+    new TypeError(
+      'error loading dynamically imported module: https://example.com/app.js',
+    ),
+  ],
+  ['Safari', new TypeError('Importing a module script failed.')],
+] as const)(
+  'ends the wait and hides the failed module address in %s',
+  async (_browser, error) => {
+    const { saving, open } = renderProjects();
+    let fail: (error: Error) => void = () => undefined;
+    const pending = new Promise<never>((_, reject) => (fail = reject));
+    jest.spyOn(saving, 'createFile').mockReturnValueOnce(pending);
+    const opening = open();
+    await screen.findByRole('dialog', { name: 'Opening RapidCMI5 tutorial…' });
+    fail(error);
+    await opening;
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const problem = await screen.findByText(
+      /Check your connection and try again/,
+      {
+        ignore: '[role="status"]',
+      },
+    );
+    expect(document.body.textContent).not.toContain(error.message);
+    expect(document.body.textContent).not.toContain(
+      'https://example.com/app.js',
+    );
+    expect(problem.closest('[data-row-message]')).toBe(document.activeElement);
+    expect(
+      screen.getByRole('button', {
+        name: 'Try again to open RapidCMI5 tutorial',
+      }),
+    ).toBeTruthy();
+  },
+);

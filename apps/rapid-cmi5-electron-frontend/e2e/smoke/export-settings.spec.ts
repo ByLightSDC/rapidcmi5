@@ -95,3 +95,30 @@ test('Export distinguishes section titles from check details', async ({
     expect(await size(title)).toBeGreaterThan(details);
   }
 });
+
+test('Export keeps its dialog width on wide screens and fits a phone', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1821, height: 1311 });
+  await createFirstCourse(page);
+  await publishFromOutline(page);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect.poll(async () => (await dialog.boundingBox())?.width).toBe(850);
+  const field = await fileName(page).boundingBox();
+  const checks = dialog.getByRole('button', { name: /View checks/ });
+  await expect(checks).toBeVisible();
+  const row = await checks.boundingBox();
+  if (!field || !row) throw new Error('The export controls must be visible.');
+  expect(row.y - field.y - field.height).toBeLessThan(field.height);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect
+    .poll(async () =>
+      dialog.evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth &&
+          el.getBoundingClientRect().right <= window.innerWidth,
+      ),
+    )
+    .toBe(true);
+});

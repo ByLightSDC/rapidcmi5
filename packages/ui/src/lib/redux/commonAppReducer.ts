@@ -90,7 +90,7 @@ export interface State {
 export const initialCommonAppState: tCommonAppState = {
   expanded: {},
   iconColor: 'primary',
-  dividerColor: 'grey',
+  dividerColor: 'var(--rc-divider)',
   themeColor: 'light',
   isLoading: false,
   isNavOpen: true,

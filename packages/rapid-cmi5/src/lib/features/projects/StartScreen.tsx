@@ -9,10 +9,10 @@ import { newCourseId } from '../../shared/courseId';
 import { GitContext } from '../../state/session/GitContext';
 import { useRapidCmi5Opts } from '../../state/session/RapidCmi5OptsContext';
 import { useKeepText } from '../../state/session/useKeepText';
-import { isDisplayDirty } from '../../state/store/courseBuilderReducer';
+import { LoadingState } from '../../state/store/repoManagerReducer';
 import type { RootState } from '../../state/store/store';
+import { isDisplayDirty } from '../../state/store/courseBuilderReducer';
 import { CloneDialog } from './CloneDialog';
-import CloneLoadingOverlay from './LoadingOverlay';
 import { NewProjectDialog } from './NewProjectDialog';
 import {
   RecentProjects,
@@ -51,7 +51,7 @@ function targetOf(opening: Opening): RecentTarget {
 
 /**
  * The screen without an open project. It puts the notices about other tabs
- * above the recent projects, and the dialogs and loading picture around them.
+ * above the recent projects, and the dialogs that report their own progress.
  */
 export function StartScreen() {
   const git = useContext(GitContext);
@@ -66,11 +66,11 @@ export function StartScreen() {
   const displayToaster = useToaster();
   const { userAuth, handleOverrideGlobalGitConfig } = useRapidCmi5Opts();
   const { downloadText } = useKeepText();
-  const hasUnsavedCourse = useSelector(isDisplayDirty);
-  const loadingState = useSelector(
-    (state: RootState) => state.repoManager.loadingState,
+  const choosingFolder = useSelector(
+    (state: RootState) =>
+      state.repoManager.loadingState === LoadingState.choosingFolder,
   );
-  const [isTutorialOpening, setIsTutorialOpening] = useState(false);
+  const hasUnsavedCourse = useSelector(isDisplayDirty);
   const [isAsking, setIsAsking] = useState(false);
   // Every opening of the dialog suggests another course ID.
   const [newProject, setNewProject] = useState<{ courseId: string }>();
@@ -88,20 +88,9 @@ export function StartScreen() {
 
   const [host] = useState(() => {
     const calls = (): TodayCalls => {
-      const { openSandbox, ...others } = latest.current;
       // Each opening starts here, so a refusal can tell whether it is the first.
       heldBefore.current = latest.current.heldStore;
-      return {
-        ...others,
-        openSandbox: async () => {
-          setIsTutorialOpening(true);
-          try {
-            await openSandbox();
-          } finally {
-            setIsTutorialOpening(false);
-          }
-        },
-      };
+      return latest.current;
     };
     return todayProjectHost(calls, {
       isDesktop: isElectron,
@@ -276,6 +265,7 @@ export function StartScreen() {
           offerTutorial={!isElectron}
           newProjectNeedsFolder
           whileOpening="refuse"
+          choosingFolder={choosingFolder}
         />
       </Box>
       {newProject && (
@@ -315,13 +305,6 @@ export function StartScreen() {
         requireCommitAuthor
         onClone={cloneProject}
         onClose={() => setIsCloning(false)}
-      />
-      <CloneLoadingOverlay
-        loadingVariant={loadingState}
-        forceShow={isTutorialOpening}
-        overrideMessage={
-          isTutorialOpening ? 'Opening the tutorial...' : undefined
-        }
       />
     </Box>
   );

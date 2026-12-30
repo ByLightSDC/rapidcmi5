@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Box, Typography, useTheme } from '@mui/material';
+import { Alert, Box, Typography, useTheme } from '@mui/material';
 
+import { isAppLoadError } from '../../../../utility/appLoadProblem';
 import { diagramColours } from '../../../../styles/theme/tokens';
 
 type MermaidApi = (typeof import('mermaid'))['default'];
@@ -15,7 +16,13 @@ let activeTheme: MermaidTheme | null = null;
  */
 const loadMermaid = (): Promise<MermaidApi> => {
   if (!mermaidPromise) {
-    mermaidPromise = import('mermaid').then(({ default: mermaid }) => mermaid);
+    mermaidPromise = import('mermaid')
+      .then(({ default: mermaid }) => mermaid)
+      .catch((error: unknown) => {
+        // The next diagram can try again after the connection returns.
+        mermaidPromise = null;
+        throw error;
+      });
   }
   return mermaidPromise;
 };
@@ -52,6 +59,7 @@ export const parseMermaid = async (code: string): Promise<string | null> => {
     await mermaid.parse(code.trim());
     return null;
   } catch (err: unknown) {
+    if (isAppLoadError(err)) throw err;
     return err instanceof Error ? err.message : String(err);
   }
 };
@@ -86,7 +94,22 @@ export const withMermaidAlign = (
   return rest ? `${rest} align=${align}` : `align=${align}`;
 };
 
+export function DiagramLoadNotice({ inEditor }: { inEditor: boolean }) {
+  return (
+    <Alert
+      severity="error"
+      data-testid="mermaid-diagram"
+      data-mermaid-status="error"
+    >
+      {inEditor
+        ? 'This diagram could not be loaded. Save your changes, then reload the page.'
+        : 'This diagram could not be loaded. Reload the page to try again.'}
+    </Alert>
+  );
+}
+
 type RenderState =
+  | { status: 'unavailable' }
   | { status: 'loading' }
   | { status: 'rendered'; svg: string }
   | { status: 'error'; message: string };
@@ -103,9 +126,11 @@ type RenderState =
 export function MermaidDiagram({
   code,
   align = DEFAULT_MERMAID_ALIGN,
+  inEditor = false,
 }: {
   code: string;
   align?: MermaidAlign;
+  inEditor?: boolean;
 }) {
   // useId returns ':r0:' style ids — mermaid uses the id in css selectors
   const diagramId = `mermaid-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
@@ -150,16 +175,23 @@ export function MermaidDiagram({
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        setRenderState({
-          status: 'error',
-          message: err instanceof Error ? err.message : String(err),
-        });
+        setRenderState(
+          isAppLoadError(err)
+            ? { status: 'unavailable' }
+            : {
+                status: 'error',
+                message: err instanceof Error ? err.message : String(err),
+              },
+        );
       });
 
     return () => {
       cancelled = true;
     };
   }, [code, diagramId, isVisible, theme]);
+
+  if (renderState.status === 'unavailable')
+    return <DiagramLoadNotice inEditor={inEditor} />;
 
   if (renderState.status === 'error') {
     return (

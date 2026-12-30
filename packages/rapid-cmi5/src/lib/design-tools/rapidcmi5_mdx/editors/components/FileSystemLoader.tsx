@@ -60,14 +60,14 @@ export default function FileSystemLoader({
           borderRadius: 2,
           padding: 4,
           boxShadow: 24,
-          minWidth: 400,
+          maxWidth: '100%',
           textAlign: 'center',
         }}
       >
         <Stack spacing={3} alignItems="stretch">
           {/* Main Status */}
           <Typography variant="h6" fontWeight="bold">
-            Initializing Repository
+            Opening the project…
           </Typography>
 
           {/* Progress Bar */}
@@ -124,8 +124,8 @@ export default function FileSystemLoader({
               </Typography>
               <Typography variant="caption" color="text.secondary">
                 {currentFsType === fsType.localFileSystem
-                  ? 'Accessing local file system...'
-                  : 'Initializing browser storage...'}
+                  ? 'Accessing local file system…'
+                  : 'Initializing browser storage…'}
               </Typography>
             </Box>
 
@@ -179,8 +179,8 @@ export default function FileSystemLoader({
                 color={isFileSystemLoaded ? 'text.secondary' : 'text.disabled'}
               >
                 {!isFileSystemLoaded
-                  ? 'Waiting for file system...'
-                  : 'Loading repository data...'}
+                  ? 'Waiting for file system…'
+                  : 'Loading repository data…'}
               </Typography>
             </Box>
 

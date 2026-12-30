@@ -252,7 +252,10 @@ for (const [loss, cause] of Object.entries(losses)) {
 
     const dialog = await saveFiles(page);
     await expect(dialog.getByText(/nothing was saved/)).toBeVisible();
-    await dialog.getByRole('button', { name: 'Close' }).click();
+    await dialog
+      .getByRole('alert')
+      .getByRole('button', { name: 'Close' })
+      .click();
     await dialog.getByRole('button', { name: 'Discard' }).click();
     await expect(dialog.getByText(/nothing was saved/)).toBeVisible();
     await dialog.getByRole('button', { name: 'Cancel' }).click();

@@ -4,8 +4,8 @@
 .inline-code {
   display: inline-block;
   padding: 2px 4px;
-  color: #eeeeee;
-  background-color: #272822;
+  color: var(--rc-text);
+  background-color: var(--rc-subtle);
   border-radius: 3px;
 }
 
@@ -42,7 +42,6 @@ body {
 }
 
 div#root {
-  /*background-color: rgb(252, 1, 201);*/
   overflow: hidden;
   width: auto;
   height: 100vh;
@@ -51,7 +50,6 @@ div#root {
 
 /* Right Side */
 div#app-views {
-  /*background-color: rgb(246, 199, 248);*/
   display: flex;
   flex-direction: column;
   /* use 100% instead of 100vh to make this always fit within the root element */
@@ -154,9 +152,7 @@ div#horizontalgap {
   margin-right: 'auto';
   border-radius: 16px;
   padding: 24px;
-  box-shadow:
-    0 3px 6px rgba(0, 0, 0, 0.16),
-    0 3px 6px rgba(0, 0, 0, 0.23);
+  box-shadow: var(--rc-shadow);
 }
 
 /* Form Styles */
@@ -280,7 +276,6 @@ div#horizontalgap {
 }
 
 .content-row-icons {
-  /* background-color:aquamarine; */
   display: flex;
   flex-direction: row;
   justify-content: flex-start;
@@ -296,7 +291,6 @@ div#horizontalgap {
   align-content: center;
   align-items: center;
   width: 100%;
-  /* background-color:bisque; */
 }
 
 .content-row-stretch {
@@ -306,7 +300,6 @@ div#horizontalgap {
   align-content: center;
   align-items: center;
   width: 100%;
-  /* background-color:rgb(228, 224, 168); */
 }
 
 /* display: flex;
@@ -345,7 +338,7 @@ align-items: center; */
   padding: 8px 12px;
   word-wrap: break-word; /* Prevents text from pushing columns wide */
   overflow-wrap: break-word;
-  border: 1px solid rgba(185, 184, 184, 0.2); /* Fallback border */
+  border: 1px solid var(--rc-divider); /* Fallback border */
 }
 
 /* Ensure alignment classes from your TableEditor.tsx also work here */
@@ -361,10 +354,10 @@ align-items: center; */
 
 /* Alternating row colors — activated by data-striped="true" on the table */
 .rc5-table[data-striped='true'] tbody tr:nth-child(odd) td {
-  background-color: var(--stripe-odd, #d6e4f7);
+  background-color: var(--stripe-odd, var(--rc-tint));
 }
 .rc5-table[data-striped='true'] tbody tr:nth-child(even) td {
-  background-color: var(--stripe-even, #ffffff);
+  background-color: var(--stripe-even, var(--rc-canvas));
 }
 /* Explicit cell background-color (set via inline style) takes precedence */
 .rc5-table[data-striped='true'] tbody td[style*='background-color'] {

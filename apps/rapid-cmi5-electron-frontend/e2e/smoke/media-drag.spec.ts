@@ -8,7 +8,7 @@ import {
   slidePath,
   test,
 } from './support/clearAnimation';
-import { readProjectFile } from './support/project';
+import { confirmSaveFiles, readProjectFile } from './support/project';
 
 const drawing =
   'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22120%22 height=%2260%22%3E%3C/svg%3E';
@@ -197,3 +197,68 @@ for (const [name, box, words] of [
     expect(await readSlide(page)).toBe(`${slide}!`);
   });
 }
+
+for (const [block, tag, y] of [
+  [picture, 'img#harbour', 48],
+  [video, 'video', 10],
+] as const) {
+  test(`typing after saving a selected ${tag} stays off the first line`, async ({
+    page,
+  }) => {
+    await openSlide(page, slideWith('Intro', block));
+    await append(page, 'Intro', '!');
+    const selected = await select(page, tag, y);
+    await page.keyboard.press('ControlOrMeta+s');
+    await expect(await confirmSaveFiles(page)).toBeHidden();
+    await expect(tag === 'video' ? selected : editor(page)).toBeFocused();
+    await page.keyboard.type('z');
+    await expect(selected).toBeVisible();
+    await expect(
+      editor(page).getByText('Intro!', { exact: true }),
+    ).toBeVisible();
+  });
+}
+
+for (const action of ['End', 'Find', 'type']) {
+  test(`after selecting a picture, ${action} respects the page selection`, async ({
+    page,
+  }) => {
+    await openSlide(page, slideWith('Intro words', picture));
+    await select(page, 'img#harbour', 48);
+    if (action === 'End') await page.keyboard.press('End');
+    if (action === 'Find')
+      await page.evaluate(() => {
+        const browser = window as typeof window & {
+          find: (
+            text: string,
+            matchCase: boolean,
+            backwards: boolean,
+            wrap: boolean,
+          ) => boolean;
+        };
+        browser.find('words', true, false, true);
+      });
+    await page.keyboard.type('ZZ');
+    const text =
+      action === 'End'
+        ? 'Intro wordsZZ'
+        : action === 'Find'
+          ? 'Intro ZZ'
+          : 'Intro words';
+    await expect(editor(page).getByText(text, { exact: true })).toBeVisible();
+    await expect(editor(page).locator('img#harbour')).toBeVisible();
+  });
+}
+
+test('Arrow Down from a selected picture goes to the line below it', async ({
+  page,
+}) => {
+  await openSlide(
+    page,
+    slideWith('First', 'Second', 'Third', picture, 'Below'),
+  );
+  await select(page, 'img#harbour', 48);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.type('Z');
+  await expect(editor(page)).toContainText('ZBelow');
+});

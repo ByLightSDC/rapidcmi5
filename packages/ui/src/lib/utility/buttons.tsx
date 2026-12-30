@@ -395,7 +395,7 @@ export function ButtonAlertUi({
       {...props} //order important
       sx={{
         backgroundColor: (theme: any) => getButtonColor(theme),
-        color: 'white',
+        color: (theme) => theme.palette.getContrastText(getButtonColor(theme)),
         margin: 0.75,
         ...sxProps,
         maxHeight: formLayout.shortControlHeight,

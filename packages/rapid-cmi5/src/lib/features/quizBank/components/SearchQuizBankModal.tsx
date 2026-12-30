@@ -58,7 +58,7 @@ export function QuizBankSearchForm({
         submitForm(q);
         closeModal();
       }}
-      renderItem={(q, isSelected, isExpanded, onToggleExpand) => (
+      renderItem={(q, isSelected, isExpanded, onToggleExpand, onRemoved) => (
         <QuestionCard
           multiSelect={true}
           isExpanded={isExpanded}
@@ -69,7 +69,10 @@ export function QuizBankSearchForm({
             return;
           }}
           currentUser={userAuth?.apiUser}
-          onDelete={deleteQuestion}
+          onDelete={async (uuid) => {
+            await deleteQuestion(uuid);
+            onRemoved();
+          }}
         />
       )}
     />

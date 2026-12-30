@@ -321,7 +321,10 @@ test('the course outline stays when AI Tools opens in the default window', async
   );
 });
 
-for (const item of ['TLS Certificates', 'Clear Data']) {
+for (const [item, action] of [
+  ['TLS Certificates', 'Close'],
+  ['Clear Data', 'Cancel'],
+] as const) {
   test(`${item} opens from Settings and gives the focus back`, async ({
     page,
   }) => {
@@ -329,7 +332,7 @@ for (const item of ['TLS Certificates', 'Clear Data']) {
     await expect(page.getByTestId('settings-dialog')).toBeHidden();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
-    await dialog.getByRole('button', { name: /^(Cancel|Close)$/ }).click();
+    await dialog.getByRole('button', { name: action, exact: true }).click();
     await expect(dialog).toBeHidden();
     await expect(
       page.getByRole('button', { name: 'Settings', exact: true }),

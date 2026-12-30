@@ -621,3 +621,22 @@ test('the image chooser leaves room for keyboard focus and lines help up with ea
     ).toBeLessThan(2);
   }
 });
+
+test('the video width help action leaves room before the height field', async ({
+  page,
+}) => {
+  await start(page);
+  await caretAfterHeading(page);
+  await page.keyboard.press('Enter');
+  await chooseInsert(page, 'Video');
+  const dialog = page.getByRole('dialog');
+  const help = await dialog
+    .getByRole('button', { name: 'About Width (px)' })
+    .boundingBox();
+  const height = await dialog
+    .getByRole('spinbutton', { name: 'Height (px)' })
+    .boundingBox();
+  if (!help || !height)
+    throw new Error('Both video size controls must be visible.');
+  expect(height.x - help.x - help.width).toBeGreaterThanOrEqual(help.width / 4);
+});

@@ -180,7 +180,10 @@ test('the open project names the page, and its settings open from the menu', asy
   page,
 }) => {
   await launchSandbox(page);
-  await expect(page).toHaveTitle('sandbox · RapidCMI5');
+  await expect(page).toHaveTitle('RapidCMI5 tutorial · RapidCMI5');
+  await expect(
+    page.getByRole('button', { name: 'Project menu, RapidCMI5 tutorial' }),
+  ).toBeVisible();
   await chooseInProjectMenu(page, 'Project settings');
   await expect(
     page.getByRole('dialog').getByTestId('field-authorName'),
@@ -191,7 +194,7 @@ test('the open project names the page, and its settings open from the menu', asy
     .click();
   await toRecentProjects(page);
   await expect(tutorialButton(page)).toBeVisible();
-  await expect(page).not.toHaveTitle(/sandbox/);
+  await expect(page).toHaveTitle('Recent projects · RapidCMI5');
 });
 
 test('the start screen has Settings and a theme button of its own', async ({

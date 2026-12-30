@@ -254,6 +254,7 @@ jest.mock('mdast-util-directive', () => ({
 
 jest.mock('@mdxeditor/editor', () => ({
   GenericHTMLNode: class {},
+  $isFrontmatterNode: (node) => node.getType() === 'frontmatter',
   __esModule: true,
   Cell: jest.fn((value) => ({
     get: () => value,

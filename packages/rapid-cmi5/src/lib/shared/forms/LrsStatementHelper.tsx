@@ -30,7 +30,7 @@ export default function LrsHeaderWithDetails({
           backgroundColor: 'primary.main',
           borderRadius: activity.labelRadius,
           p: 1,
-          color: 'white',
+          color: 'primary.contrastText',
           cursor: 'pointer',
         }}
         onClick={toggle}

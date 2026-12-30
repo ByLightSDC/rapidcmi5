@@ -3,15 +3,18 @@ import { useSelector } from 'react-redux';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import { debugLogError } from '@rapid-cmi5/ui';
+import { debugLogError, useToaster } from '@rapid-cmi5/ui';
 import { FileDrawer } from '../design-tools/rapidcmi5_mdx/drawers/FileDrawer';
 import { GitDrawer } from '../design-tools/rapidcmi5_mdx/drawers/GitDrawer';
 import { LessonDrawer } from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer';
 import RC5FileEditor from '../design-tools/rapidcmi5_mdx/editors/RC5FileEditor';
 import RC5GitEditor from '../design-tools/rapidcmi5_mdx/editors/RC5GitEditor';
 import RC5VisualEditor from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor';
+import { useSaveShortcut } from '../design-tools/rapidcmi5_mdx/editors/useSaveShortcut';
 import { ChangesScreen } from '../features/changes/ChangesScreen';
 import FolderTroubleNotice from '../features/projects/FolderTroubleNotice';
+import { tutorialName } from '../features/projects/useRecentProjects';
+import { sandBoxName } from '../services/course/messages';
 import StorageLostNotice from '../features/projects/StorageLostNotice';
 import {
   openReviewMessage,
@@ -19,7 +22,7 @@ import {
 } from '../services/git/pullMessages';
 import { detectIsElectron } from '../services/storage/gitFsInstance';
 import { fsType, getRepoPath } from '../services/storage/repository';
-import { hasUnsavedText } from '../services/storage/unsavedText';
+import { hasUnsavedText, unsavedFile } from '../services/storage/unsavedText';
 import { CurrentLessonAssetsContextProvider } from '../state/course/LessonAssetsContext';
 import { RC5Context } from '../state/course/RC5Context';
 import { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
@@ -118,8 +121,31 @@ export function ProjectWorkspace({
     !!currentCourse && !hiddenMessage && lessonSlides.length === 0;
   const name = currentRepo ?? '';
   const destination = useDestination(name);
+  const displayName =
+    destination.kind === 'browser' && name === sandBoxName
+      ? tutorialName
+      : name;
+
+  // The start screen and its focused project row have left the page.
+  useEffect(() => {
+    if (document.activeElement === document.body) {
+      document
+        .querySelector<HTMLElement>('[data-skip-target]')
+        ?.focus({ preventScroll: true });
+    }
+  }, []);
 
   const activeTool = toolOf[useSelector(currentViewMode)] ?? 'outline';
+  const notify = useToaster();
+  // The slide toolbar handles its own shortcut, including drafts in nested fields.
+  useSaveShortcut(
+    activeTool === 'outline' && !hasNoSlide
+      ? undefined
+      : () => {
+          if (activeTool === 'files' && unsavedFile()) void askFile('save');
+          else notify({ message: 'No changes to save', severity: 'info' });
+        },
+  );
   // Switching tools unmounts the outline while the course stays open.
   const outline = useMemo(
     () => ({
@@ -222,7 +248,7 @@ export function ProjectWorkspace({
         <WorkspaceFrame
           host={host}
           projectId={repo ? getRepoPath(repo) : ''}
-          project={describeProject(name, destination)}
+          project={describeProject(displayName, destination)}
           backupAction={null}
           closeProject={closeProject}
           closeRisk={closeRisk}

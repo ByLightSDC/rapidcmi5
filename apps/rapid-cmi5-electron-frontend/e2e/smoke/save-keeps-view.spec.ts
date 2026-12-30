@@ -1,7 +1,7 @@
-import { chooseMoreTool, chooseInsert } from '../screens';
+import { chooseMoreTool, chooseInsert, showTool } from '../screens';
 import { Page } from '@playwright/test';
 import { expect, test } from './support/test';
-import { readProjectFile } from './support/project';
+import { confirmSaveFiles, holdSave, readProjectFile } from './support/project';
 import {
   openCourse,
   openSlide,
@@ -9,6 +9,7 @@ import {
   save,
   saveButton,
   slidePath,
+  table,
   typeAfter,
 } from './support/slides';
 
@@ -95,6 +96,26 @@ for (const [what, text] of [
     expect(file?.replace(/targetNodeKey: "\d+"/, 'targetNodeKey: ""')).toBe(
       text.trimEnd().replace('Intro!', line),
     );
+  });
+}
+
+for (const [where, text] of [
+  ['the slide', 'Intro!\n\nLine\n\nOutro'],
+  ['a cell', table('Line')],
+  ['a callout', 'Intro!\n\n:::tip\nLine\n:::'],
+  ['a tab', 'Intro!\n\n::::tabs\n:::tabContent{title="Bay"}\nLine\n:::\n::::'],
+]) {
+  test(`typing after Ctrl+S continues in ${where} without refocusing`, async ({
+    page,
+  }) => {
+    await openCourse(page, ['Start', text]);
+    await openSlide(page, 2, 2);
+    await typeAfter(page, 'Line', ' one');
+    await page.keyboard.press('ControlOrMeta+s');
+    await expect(await confirmSaveFiles(page)).toBeHidden();
+    await page.keyboard.type(' two');
+    await expect(richText(page)).toContainText('Line one two');
+    expect(await readProjectFile(page, slidePath(2))).toContain('Line one');
   });
 }
 
@@ -244,4 +265,285 @@ test('a slide takes the focus when it is opened', async ({ page }) => {
   await openSlide(page, 2, 2);
   await expect(richText(page)).toContainText('Outro');
   await expect(richText(page)).toBeFocused();
+});
+
+test('tabbing back into an untouched slide keeps the caret at the end', async ({
+  page,
+}) => {
+  await openCourse(page, ['Start', 'First line\n\nLast line']);
+  await openSlide(page, 2, 2);
+  await expect(richText(page)).toBeFocused();
+  await page.getByRole('button', { name: 'Insert at end of slide' }).focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(richText(page)).toBeFocused();
+  await page.keyboard.type('New ');
+  await expect(richText(page)).toContainText('Last lineNew');
+});
+
+test('typing replaces the match found by the browser after leaving the slide', async ({
+  page,
+}) => {
+  await openCourse(page, ['Start', 'First words\n\nSecond line']);
+  await openSlide(page, 2, 2);
+  await typeAfter(page, 'Second line', '!');
+  await richText(page).evaluate((root) => {
+    root.blur();
+    const browser = window as typeof window & {
+      find: (
+        text: string,
+        matchCase: boolean,
+        backwards: boolean,
+        wrap: boolean,
+      ) => boolean;
+    };
+    browser.find('words', true, false, true);
+    root.focus();
+  });
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe('words');
+  await page.keyboard.type('z');
+  await expect(richText(page)).toHaveText('First zSecond line!');
+});
+
+for (const mode of ['source', 'code', 'preview']) {
+  test(`Ctrl+S handles repeated keys in ${mode} when nothing has changed`, async ({
+    page,
+  }) => {
+    await openCourse(page, ['Start', 'Intro\n\n```js\nSample\n```']);
+    await openSlide(page, 2, 2);
+    if (mode === 'source') await chooseMoreTool(page, 'Edit Markdown');
+    if (mode === 'preview') await press(page, 'Preview');
+    if (mode === 'code')
+      await page.locator('.cm-content:visible').first().click();
+    await holdSave(page);
+    await expect(page.getByText('No changes to save')).toHaveCount(1);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+}
+
+for (const view of ['Preview', 'Edit Markdown']) {
+  test(`Ctrl+S after clicking ${view} saves once and skips the dialog`, async ({
+    page,
+  }) => {
+    await openCourse(page, ['Start', 'Intro']);
+    await openSlide(page, 2, 2);
+    await typeAfter(page, 'Intro', ' revised');
+    if (view === 'Preview') await press(page, view);
+    else await chooseMoreTool(page, view);
+    await holdSave(page);
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('textbox')).toBeFocused();
+    await holdSave(page);
+    await expect(dialog).toHaveCount(1);
+    await expect(await confirmSaveFiles(page)).toBeHidden();
+    expect(await readProjectFile(page, slidePath(2))).toContain(
+      'Intro revised',
+    );
+  });
+}
+
+const longSlide = Array.from({ length: 100 }, (_, i) => 'Line ' + (i + 1)).join(
+  '\n\n',
+);
+const viewport = (page: Page) =>
+  page.locator('.mdxeditor-diff-source-wrapper').first();
+
+test('Ctrl+S keeps line 80 in view and ready for typing', async ({ page }) => {
+  await openCourse(page, ['Start', longSlide]);
+  await openSlide(page, 2, 2);
+  await typeAfter(page, 'Line 80', ' typed');
+  const scrollTop = () =>
+    viewport(page).evaluate((element) => element.scrollTop);
+  const top = await scrollTop();
+  await page.keyboard.press('ControlOrMeta+s');
+  await expect(await confirmSaveFiles(page)).toBeHidden();
+  await expect(richText(page).getByText('Line 80 typed')).toBeInViewport();
+  expect(await scrollTop()).toBe(top);
+  await page.keyboard.type('ZZ');
+  await expect(richText(page)).toContainText('Line 80 typedZZ');
+  await page.keyboard.press('Shift+ArrowLeft');
+  await page.keyboard.press('ControlOrMeta+s');
+  await expect(await confirmSaveFiles(page)).toBeHidden();
+  expect(await scrollTop()).toBe(top);
+  await page.keyboard.type('Y');
+  await expect(richText(page)).toContainText('Line 80 typedZY');
+});
+
+const quiz = `:::quiz\n\`\`\`json\n${JSON.stringify({
+  cmi5QuizId: 'lakes',
+  title: 'Lakes',
+  passingScore: 80,
+  moveOnCriteria: 'passed',
+  completionRequired: 'passed',
+  questions: [
+    {
+      question: 'Which lake?',
+      type: 'freeResponse',
+      typeAttributes: { correctAnswer: 'yes', grading: 'exact' },
+      cmi5QuestionId: 'lakes_q1',
+    },
+  ],
+})}\n\`\`\`\n:::`;
+for (const [name, block] of [
+  ['callout', ':::tip\nInside\n:::'],
+  ['steps', '::::steps\n:::stepContent{title="Look"}\nInside\n:::\n::::'],
+  [
+    'accordion',
+    '::::accordion\n:::accordionContent{title="Bay"}\nWest\n:::\n::::',
+  ],
+  ['tabs', '::::tabs\n:::tabContent{title="Bay"}\nInside\n:::\n::::'],
+  [
+    'layout',
+    '::::gridContainer\n:::grid\nLeft\n:::\n\n:::grid\nRight\n:::\n::::',
+  ],
+  ['table', '| Bay |\n| --- |\n| Cell |'],
+  ['quiz', quiz],
+]) {
+  test(`Ctrl+S keeps the caret after a leading ${name}`, async ({ page }) => {
+    await openCourse(page, ['Start', block + '\n\nMiddle\n\nOutro']);
+    await openSlide(page, 2, 2);
+    await typeAfter(page, 'Middle', ' typed');
+    await page.keyboard.press('ControlOrMeta+s');
+    await expect(await confirmSaveFiles(page)).toBeHidden();
+    await page.keyboard.type('ZZ');
+    await expect(richText(page)).toContainText('Middle typedZZ');
+  });
+}
+
+test('dismissing Save returns its backward selection through a second dialog', async ({
+  page,
+}) => {
+  await openCourse(page, ['Start', 'Intro\n\nMiddle\n\nOutro']);
+  await openSlide(page, 2, 2);
+  await typeAfter(page, 'Middle', ' word');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowLeft');
+  const dialog = page.getByRole('dialog');
+  for (const action of ['Escape', 'Close', 'Cancel', 'Drop changes']) {
+    await page.keyboard.press('ControlOrMeta+s');
+    await expect(dialog.getByRole('textbox')).toBeFocused();
+    if (action === 'Escape') await page.keyboard.press('Escape');
+    else {
+      if (action === 'Drop changes') {
+        await page.keyboard.type('edited');
+        await page.keyboard.press('Escape');
+        await expect(
+          page.getByRole('dialog', { name: 'Drop your changes?' }),
+        ).toBeVisible();
+      }
+      await dialog.getByRole('button', { name: action, exact: true }).click();
+    }
+    await expect(dialog).toBeHidden();
+    await expect(richText(page)).toBeFocused();
+    expect(
+      await page.evaluate(() => {
+        const range = window.getSelection();
+        return [range?.toString(), range?.anchorOffset, range?.focusOffset];
+      }),
+    ).toEqual(['word', 11, 7]);
+  }
+  await page.keyboard.type('Replaced');
+  await expect(richText(page)).toContainText('Middle Replaced');
+
+  await openSlide(page, 1, 2);
+  await expect(richText(page)).toHaveText('Start');
+  await expect(richText(page)).toBeFocused();
+  await page.keyboard.type('New ');
+  await expect(richText(page)).toHaveText('StartNew');
+});
+
+test('a window switch leaves the scroll position and a script can choose the first character', async ({
+  page,
+  context,
+}) => {
+  await openCourse(page, ['Start', longSlide]);
+  await openSlide(page, 2, 2);
+  await typeAfter(page, 'Line 4', '!');
+  const root = richText(page);
+  const scroller = viewport(page);
+  await scroller.evaluate((element) => (element.scrollTop = 1500));
+  const other = await context.newPage();
+  await other.bringToFront();
+  await page.bringToFront();
+  await root.evaluate((element) => {
+    element.blur();
+    element.focus({ preventScroll: true });
+  });
+  expect(await scroller.evaluate((element) => element.scrollTop)).toBe(1500);
+  await root.getByText('Line 1', { exact: true }).evaluate((line) => {
+    (document.activeElement as HTMLElement).blur();
+    document.getSelection()?.collapse(line.firstChild, 0);
+  });
+  await expect(root).toBeFocused();
+  await page.keyboard.type('First ');
+  await expect(root).toContainText('First Line 1');
+});
+
+const ends = {
+  paragraph: 'Plain words',
+  callout: ':::tip\nInside\n:::',
+  table: '| Header |\n| --- |\n| Cell |',
+  code: '```js\ncode()\n```',
+  tabs: '::::tabs\n:::tabContent{title="Look"}\nInside\n:::\n::::',
+  picture:
+    '<img width="120" height="60" alt="Harbour" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22%3E%3C/svg%3E" />',
+  quiz,
+};
+for (const [name, first] of Object.entries(ends)) {
+  test(`typing on opening a slide starting with a ${name} appends to its end`, async ({
+    page,
+  }) => {
+    const slides = Object.values(ends).map((last) =>
+      [first, 'Middle', last].join('\n\n'),
+    );
+    await openCourse(page, ['Start', ...slides]);
+    for (const [index, last] of Object.keys(ends).entries()) {
+      await openSlide(page, index + 2, slides.length + 1);
+      await page.keyboard.type('ZZ');
+      await expect(
+        richText(page).locator(':scope > :last-child'),
+        last,
+      ).toHaveText(last === 'paragraph' ? 'Plain wordsZZ' : 'ZZ');
+    }
+  });
+}
+
+test('Escape from the slash menu keeps the caret after the slash', async ({
+  page,
+}) => {
+  await openCourse(page, ['Start', 'Intro\n\nMiddle\n\nOutro']);
+  await openSlide(page, 2, 2);
+  await richText(page).getByText('Middle').click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('/');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.keyboard.type('ZZ');
+  await expect(richText(page)).toContainText('/ZZ');
+});
+
+for (const tool of ['changes', 'git'] as const) {
+  test(`Ctrl+S stays in the app in ${tool}`, async ({ page }) => {
+    await openCourse(page, ['Start']);
+    await showTool(page, tool);
+    await holdSave(page);
+    await expect(page.getByText('No changes to save')).toBeVisible();
+  });
+}
+
+test('Ctrl+S keeps the offset when Save rewrites the header', async ({
+  page,
+}) => {
+  await openCourse(page, [
+    'Start',
+    '---\nanimations: []\n---\n\nIntro!\n\nMiddle line\n\nOutro',
+  ]);
+  await openSlide(page, 2, 2);
+  await typeAfter(page, 'Middle line', ' typed');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ControlOrMeta+s');
+  await expect(await confirmSaveFiles(page)).toBeHidden();
+  await page.keyboard.type('ZZ');
+  await expect(richText(page)).toContainText('Middle line typeZZd');
 });

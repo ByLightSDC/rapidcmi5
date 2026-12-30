@@ -3,7 +3,7 @@ import NoAuManager from './session/NoAuManager';
 import ProgressToaster from './components/ProgressToaster';
 import UnitResultDialog from './components/UnitResultDialog';
 import { BrowserRouter as Router } from 'react-router';
-import { GlobalStyles, Theme } from '@mui/material';
+import { Box, GlobalStyles, Theme } from '@mui/material';
 import { config, cssVariables, productTokens } from '@rapid-cmi5/ui';
 
 // Strip trailing slash so relative fetches (e.g. ../RC5.yaml) resolve against
@@ -25,16 +25,16 @@ export default function AppRoutes() {
   return (
     <Router basename={isTestMode ? TEST_MODE_BASENAME : undefined}>
       <GlobalStyles styles={rootVariables} />
-      <div
+      <Box
         id="app"
         className="flex h-screen w-screen"
-        style={{ backgroundColor: 'black' }}
+        sx={{ bgcolor: 'background.default' }}
       >
         {hasConsoleTab ? <NoAuManager /> : <AuManager />}
 
         <UnitResultDialog />
         <ProgressToaster />
-      </div>
+      </Box>
     </Router>
   );
 }
