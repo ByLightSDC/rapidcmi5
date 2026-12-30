@@ -2,6 +2,7 @@ import { productTokens } from './tokens';
 
 export const calloutLayout = {
   text: 15,
+  narrow: '@container callout (max-width: 228px)',
   leading: 1.65,
   icon: productTokens.font.size.s,
   gap: 11,
@@ -32,3 +33,81 @@ export const calloutColors = {
     slate: { ink: '#b1c2dc', background: '#1c293c', edge: '#849ab9' },
   },
 };
+
+/** The callout choices use the same tints as the blocks they insert or change. */
+export const calloutPicker = {
+  paper: {
+    width: 910,
+    borderRadius: '17px',
+    padding: '24px 28px 28px',
+    '@media (max-width:585px)': { padding: '14px 17px 20px' },
+  },
+  grid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(3,minmax(0,1fr))',
+    padding: 0,
+    gap: '12px',
+    '@media (max-width:810px)': {
+      gridTemplateColumns: 'repeat(2,minmax(0,1fr))',
+    },
+    '@media (max-width:585px)': {
+      gridTemplateColumns: 'minmax(0,1fr)',
+      gap: '10px',
+    },
+  },
+  button: {
+    position: 'absolute',
+    top:
+      calloutLayout.separation +
+      calloutLayout.block +
+      (calloutLayout.text * calloutLayout.leading -
+        productTokens.minHeight.control) /
+        2,
+    left:
+      calloutLayout.edge +
+      calloutLayout.inset +
+      (calloutLayout.icon - productTokens.minHeight.control) / 2,
+    width: productTokens.minHeight.control,
+    height: productTokens.minHeight.control,
+    zIndex: 101,
+  },
+};
+export function calloutTile(tone: {
+  ink: string;
+  background: string;
+  edge: string;
+}) {
+  return {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    justifyContent: 'center',
+    whiteSpace: 'normal',
+    gap: '5px',
+    padding: '15px 16px',
+    minHeight: 92,
+    borderRadius: calloutLayout.radius,
+    borderInlineStart: `${calloutLayout.edge}px solid ${tone.edge}`,
+    color: 'var(--rc-text)',
+    backgroundColor: tone.background,
+    fontSize: productTokens.font.size.tip,
+    lineHeight: 1.45,
+    '& strong': {
+      display: 'flex',
+      alignItems: 'center',
+      gap: '9px',
+      fontSize: calloutLayout.text,
+      fontWeight: 600,
+      color: 'var(--rc-heading)',
+    },
+    '&.Mui-selected, &:hover, &.Mui-focusVisible, &.Mui-selected:hover, &.Mui-selected.Mui-focusVisible':
+      {
+        backgroundColor: tone.background,
+        outline: `var(--rc-focus-width) solid ${tone.edge}`,
+        outlineOffset: 1,
+      },
+    '&.Mui-focusVisible, &.Mui-selected.Mui-focusVisible': {
+      outlineColor: 'var(--rc-focus)',
+    },
+  };
+}

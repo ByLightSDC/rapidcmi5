@@ -1,4 +1,6 @@
 /*MUI */
+import { productTokens } from '../styles/theme/tokens';
+import { formLayout } from '../styles/theme/forms';
 import { alpha, styled, useTheme } from '@mui/material';
 
 import Button, { ButtonProps } from '@mui/material/Button';
@@ -10,10 +12,16 @@ import Tooltip, { TooltipProps } from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 
 /*Icon */
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import ContentCopyIcon from '@mui/icons-material/ContentCopy';
-import MoreVertIcon from '@mui/icons-material/MoreVert';
-import TouchAppIcon from '@mui/icons-material/TouchApp';
+import {
+  CircleCheck,
+  CircleQuestionMark,
+  Copy,
+  Ellipsis,
+  MousePointerClick,
+  X,
+} from 'lucide-react';
+import { controlSizes } from '../styles/theme/controls';
+
 import {
   Alert,
   AlertProps,
@@ -24,13 +32,10 @@ import {
   Popper,
 } from '@mui/material';
 import { useMemo, useState } from 'react';
-import CloseIcon from '@mui/icons-material/Close';
-import QuestionMarkIcon from '@mui/icons-material/QuestionMark';
+
 import { copyTextToClipboard } from './copy';
 
 /*Constants */
-const minButtonHeight = '32px';
-const maxButtonHeight = '30px';
 
 const zOrderAboveDialog = 9999;
 const defaultInfoIcon = <div />;
@@ -44,12 +49,7 @@ export function ButtonInfoField({
   alertSxProps = {},
   boxProps = {},
   buttonSxProps = {},
-  infoIcon = (
-    <QuestionMarkIcon
-      fontSize="small"
-      //sx={{ backgroundColor: 'info.light', borderRadius: 18 }}
-    />
-  ),
+  infoIcon = <CircleQuestionMark aria-hidden size={controlSizes.icon} />,
   name = '',
   props = {},
   message = 'More Information',
@@ -129,9 +129,9 @@ export function ButtonInfoField({
   return (
     <Box
       sx={{
-        margin: '2px',
-        padding: '0px',
-        maxHeight: '64px',
+        margin: 0.25,
+        padding: 0,
+        maxHeight: formLayout.helpHeight,
         display: 'flex',
         alignItems: 'center',
         ...boxProps,
@@ -168,15 +168,15 @@ export function ButtonInfoField({
           <Box
             sx={{
               backgroundColor: 'background.paper',
-              borderRadius: '6px',
-              margin: '4px',
+              borderRadius: formLayout.groupRadius,
+              margin: 0.5,
             }}
           >
             <Alert
               severity="info"
               sx={{
                 backgroundColor: bgColorPopper,
-                maxWidth: '480px',
+                maxWidth: formLayout.helpWidth,
                 whiteSpace: 'pre-wrap',
                 wordWrap: 'break-word',
 
@@ -187,7 +187,10 @@ export function ButtonInfoField({
                 <>
                   {triggerOnClick ? (
                     <IconButton
-                      sx={{ position: 'absolute', right: '12px' }}
+                      sx={{
+                        position: 'absolute',
+                        right: productTokens.space.row,
+                      }}
                       aria-label="close"
                       color="inherit"
                       size="small"
@@ -195,7 +198,7 @@ export function ButtonInfoField({
                         handleCloseAlert(evt);
                       }}
                     >
-                      <CloseIcon fontSize="inherit" />
+                      <X aria-hidden size={controlSizes.icon} />
                     </IconButton>
                   ) : undefined}
                 </>
@@ -214,7 +217,7 @@ const StyledButton = styled(Button)({
   margin: 2, //REF
   padding: 0,
   //REF paddingTop: 1, //text align fix
-  minHeight: minButtonHeight,
+  minHeight: formLayout.controlHeight,
 });
 
 const StyledChip = styled(Chip)(({ theme }: { theme: any }) => ({
@@ -257,26 +260,14 @@ export function ButtonMainUi(props: BrandedButtonProps) {
       variant="contained"
       sx={{
         borderStyle: 'solid',
-        borderWidth: '1px',
+        borderWidth: 1,
         borderColor: 'primary.light',
         backgroundColor: 'primary.dark',
         color: 'primary.contrastText',
         //Recent fix to make button fit child text
         minWidth: 'auto',
-        //this effects select & create button
-        //icon height determines height of button
-        //start icon has a padding that causes right side to look off
-        paddingLeft: props?.children
-          ? props?.startIcon
-            ? '0px'
-            : '6px'
-          : '0px',
-        paddingRight: props?.children
-          ? props?.startIcon
-            ? '6px'
-            : '6px'
-          : '0px',
-
+        paddingLeft: props.children && !props.startIcon ? 0.75 : 0,
+        paddingRight: props.children ? 0.75 : 0,
         whiteSpace: 'nowrap',
         '&:hover': {
           backgroundColor: 'primary.main',
@@ -290,7 +281,7 @@ export function ButtonMainUi(props: BrandedButtonProps) {
         },
         ...props?.sxProps,
       }}
-      startIcon={<CheckCircleIcon />}
+      startIcon={<CircleCheck aria-hidden size={controlSizes.icon} />}
       {...buttonProps}
     >
       {props.children}
@@ -317,19 +308,15 @@ export function ButtonMinorUi(props: BrandedButtonProps) {
                 //Recent fix to make button fit child text
                 minWidth: 'auto',
                 whiteSpace: 'nowrap',
-                px: props?.children
-                  ? props?.startIcon
-                    ? '8px 12px'
-                    : '12px'
-                  : '8px',
-                py: '6px',
+                px: !props.children ? 1 : props.startIcon ? undefined : 1.5,
+                py: 0.75,
                 height: 'auto',
-                minHeight: '32px',
-                //margin: '8px',
+                minHeight: formLayout.controlHeight,
+
                 '&:hover': { boxShadow: 3 },
                 '& .MuiButton-startIcon': {
-                  marginRight: props?.children ? '6px' : '0px',
-                  marginLeft: '-2px',
+                  marginRight: props?.children ? 0.75 : 0,
+                  marginLeft: -0.25,
                 },
                 ...props?.sxProps,
               }}
@@ -350,12 +337,8 @@ export function ButtonMinorUi(props: BrandedButtonProps) {
             //Recent fix to make button fit child text
             minWidth: 'auto',
             whiteSpace: 'nowrap',
-            paddingLeft: props?.startIcon ? '4px' : '6px',
-            paddingRight: props?.children
-              ? props?.startIcon
-                ? '8px'
-                : '8px'
-              : '4px',
+            paddingLeft: props?.startIcon ? 0.5 : 0.75,
+            paddingRight: props.children ? 1 : 0.5,
             '&:hover': { boxShadow: 3 },
             ...props?.sxProps,
           }}
@@ -404,9 +387,9 @@ export function ButtonAlertUi({
       sx={{
         backgroundColor: (theme: any) => getButtonColor(theme),
         color: 'white',
-        margin: '6px',
+        margin: 0.75,
         ...sxProps,
-        maxHeight: maxButtonHeight,
+        maxHeight: formLayout.shortControlHeight,
       }}
     >
       {children}
@@ -463,9 +446,9 @@ export function ButtonLoadingUi(props: BrandedButtonProps) {
           <Typography
             sx={{
               color: 'text.primary',
-              marginLeft: '4px',
-              fontSize: '12px',
-              minWidth: '52px',
+              marginLeft: 0.5,
+              fontSize: formLayout.captionSize,
+              minWidth: formLayout.progressWidth,
               maxWidth: undefined,
             }}
             variant="button"
@@ -476,15 +459,15 @@ export function ButtonLoadingUi(props: BrandedButtonProps) {
       }
       sx={{
         boxShadow: 1,
-        border: '1px solid',
+        border: 1,
         borderColor: 'primary.main',
         backgroundColor: 'primary.dark',
         color: 'primary.contrastText',
-        minHeight: minButtonHeight,
-        paddingLeft: props?.startIcon ? '8px' : '12px',
-        paddingRight: '12px',
+        minHeight: formLayout.controlHeight,
+        paddingLeft: props?.startIcon ? 1 : 1.5,
+        paddingRight: 1.5,
         '&:hover': {
-          border: '1px solid',
+          border: 1,
           borderColor: 'primary.light',
           backgroundColor: 'primary.main',
           cursor: 'pointer',
@@ -498,7 +481,7 @@ export function ButtonLoadingUi(props: BrandedButtonProps) {
         '&.MuiButton-loading': { color: 'transparent' },
         ...props.sxProps,
       }}
-      startIcon={<CheckCircleIcon />}
+      startIcon={<CircleCheck aria-hidden size={controlSizes.icon} />}
       {...props}
     >
       {props.children}
@@ -517,15 +500,15 @@ export function ButtonSelectUi(props: BrandedButtonProps) {
       variant="contained"
       sx={{
         borderStyle: 'solid',
-        borderWidth: '1px',
+        borderWidth: 1,
         borderColor: 'primary.light',
         backgroundColor: 'primary.dark',
         color: 'primary.contrastText',
         minWidth: 'auto',
-        height: '36px',
-        paddingLeft: '6px',
-        paddingRight: '6px',
-        marginTop: '8px',
+        height: formLayout.selectHeight,
+        paddingLeft: 0.75,
+        paddingRight: 0.75,
+        marginTop: 1,
         whiteSpace: 'nowrap',
         '&:hover': {
           backgroundColor: 'primary.main',
@@ -538,16 +521,7 @@ export function ButtonSelectUi(props: BrandedButtonProps) {
         },
         ...props?.sxProps,
       }}
-      startIcon={
-        <TouchAppIcon
-          sx={{
-            margin: 0,
-            padding: 0,
-            width: '24px',
-            height: '24px', //minButtonHeight-2, //MG maybe
-          }}
-        />
-      }
+      startIcon={<MousePointerClick aria-hidden size={controlSizes.icon} />}
       {...buttonProps}
     />
   );
@@ -606,8 +580,13 @@ export function ButtonCopyText({
     >
       <>
         {label}
-        <ContentCopyIcon
-          sx={{ color: iconColor ?? 'inherit', size: iconSize }}
+        <Copy
+          data-testid="ContentCopyIcon"
+          aria-hidden
+          size={
+            iconSize === 'small' ? controlSizes.smallIcon : controlSizes.icon
+          }
+          color={iconColor ?? 'currentColor'}
         />
       </>
     </ButtonIcon>
@@ -617,13 +596,13 @@ export function ButtonCopyText({
 //For buttons next to Form Headers
 //because the buttoninfofield is not working correctly
 export const ButtonInfoFormHeaderLayout = {
-  margin: '0px 8px',
+  margin: `0 ${productTokens.space.small}px`,
 };
 
 export const ButtonInfoGridItemLayout = {
   display: 'flex',
   alignItems: 'center',
-  maxHeight: '36px',
+  maxHeight: formLayout.selectHeight,
 };
 
 export function ButtonIcon({
@@ -757,7 +736,7 @@ export function ButtonOptions({
         disabled: disabled,
       }}
     >
-      <MoreVertIcon fontSize="medium" />
+      <Ellipsis aria-hidden size={controlSizes.icon} />
     </ButtonIcon>
   );
 
@@ -806,8 +785,8 @@ export function ButtonOptions({
             sx: {
               bgcolor: 'transparent',
               height: 'auto',
-              padding: '0px',
-              margin: '0px',
+              padding: 0,
+              margin: 0,
             },
           }}
           open={open}

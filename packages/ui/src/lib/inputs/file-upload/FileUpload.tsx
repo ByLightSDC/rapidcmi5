@@ -1,5 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable react-hooks/exhaustive-deps */
+import { formLayout } from '../../styles/theme/forms';
+import { productTokens } from '../../styles/theme/tokens';
 import { useEffect, useRef, useState } from 'react';
 
 /* MUI */
@@ -101,18 +103,22 @@ export function FileUpload({
         alignItems: 'flex-end',
         justifyContent: 'center',
         backgroundColor: 'background.paper',
-        border: '1px solid',
-        borderRadius: '4px',
+        border: 1,
+        borderRadius: formLayout.fieldRadius,
         borderColor: 'text.disabled',
-        maxHeight: '200px',
-        padding: '8px',
+        maxHeight: formLayout.upload.height,
+        padding: 1,
         textAlign: 'center',
         ...sxProps,
       }}
     >
       <div>
         {isUploading === true ? (
-          <Box display="flex" alignItems="center" sx={{ minWidth: '300px' }}>
+          <Box
+            display="flex"
+            alignItems="center"
+            sx={{ minWidth: formLayout.upload.width }}
+          >
             <Box width="100%" mr={1}>
               <LinearProgress variant="determinate" value={percentLoaded} />
             </Box>
@@ -157,9 +163,9 @@ export function FileUpload({
 
         <Box
           sx={{
-            maxHeight: '100px',
+            maxHeight: formLayout.upload.namesHeight,
             overflowY: 'auto',
-            marginTop: '8px',
+            marginTop: 1,
           }}
         >
           {fileNames.map((fileName, idx) => (
@@ -167,7 +173,7 @@ export function FileUpload({
               data-testid="file-name"
               variant="body2"
               textAlign={'left'}
-              style={{ marginTop: '8px' }}
+              style={{ marginTop: productTokens.space.small }}
               key={idx}
             >
               {fileName}

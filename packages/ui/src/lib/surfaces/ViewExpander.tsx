@@ -1,3 +1,5 @@
+import { formLayout } from '../styles/theme/forms';
+import Box from '@mui/material/Box';
 import { useEffect, useState } from 'react';
 /* MUI */
 import Divider, { DividerProps } from '@mui/material/Divider';
@@ -7,7 +9,8 @@ import Typography from '@mui/material/Typography';
 import { Variant } from '@mui/material/styles/createTypography';
 
 /* Icons */
-import ExpandLessIcon from '@mui/icons-material/ExpandLess';
+import { ChevronUp } from 'lucide-react';
+import { controlSizes } from '../styles/theme/controls';
 import { SxProps } from '@mui/system';
 import {
   ButtonInfoField,
@@ -97,17 +100,23 @@ export function ViewExpander({
           onClick={toggleExpanded}
         >
           <ListItemIcon data-testid={expandTestId}>
-            <ExpandLessIcon
-              color="primary"
-              sx={{ transform: iconTransform, ...iconSxProps }}
+            <Box
+              component={ChevronUp}
+              size={controlSizes.icon}
+              aria-hidden
+              sx={{
+                color: 'primary.main',
+                transform: iconTransform,
+                ...iconSxProps,
+              }}
             />
           </ListItemIcon>
           {titleIcon}
           <Typography
             variant={titleVariant}
             sx={{
-              height: '24px',
-              paddingRight: '4px',
+              height: formLayout.menuRow,
+              paddingRight: 0.5,
               ...titleSxProps,
             }}
           >

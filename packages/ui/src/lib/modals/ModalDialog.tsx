@@ -33,7 +33,7 @@ import { ToolButton } from '../inputs/buttons/ToolButton';
 import { controlSizes } from '../styles/theme/controls';
 import { productTokens } from '../styles/theme/tokens';
 import { dialogLayout as layout } from '../styles/theme/workspace';
-import { Fragment } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { useOpenDialog } from './openDialogs';
 
 const icons = new Map([
@@ -72,7 +72,13 @@ const Frame = styled(Dialog)(({ theme }) => ({
     width: '100%',
     maxWidth: layout.compact,
   },
-  '& .contentBox': { display: 'flex', flexDirection: 'column', minHeight: 0 },
+  '& .contentBox': {
+    display: 'flex',
+    flexDirection: 'column',
+    minHeight: 0,
+    height: '100%',
+    overflow: 'hidden',
+  },
   '& .MuiDialogTitle-root': {
     padding: 0,
     flex: 1,
@@ -122,6 +128,7 @@ interface ModalDialogProps {
   alertTitle?: string;
   alertSeverity?: AlertColor;
   buttons?: string[];
+  actionStart?: ReactNode;
   children?: JSX.Element;
 
   disableSubmit?: boolean;
@@ -154,6 +161,7 @@ export function ModalDialog(props: ModalDialogProps) {
     alertMessage,
     alertSeverity = 'error',
     buttons = ['Ok'],
+    actionStart,
     dialogProps,
     dialogContentProps,
     disableSubmit = false,
@@ -242,6 +250,7 @@ export function ModalDialog(props: ModalDialogProps) {
         </Content>
         {buttons && buttons.length > 0 && (
           <DialogActions disableSpacing>
+            {actionStart}
             {buttons?.map((button: string, index: number) => {
               const Icon = icons.get(button.toLowerCase());
               const buttonIcon = Icon && (

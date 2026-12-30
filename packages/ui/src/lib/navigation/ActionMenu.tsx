@@ -20,6 +20,7 @@ export interface ActionMenuProps {
   anchorEl: HTMLElement | null;
   onClose: () => void;
   groups: readonly ActionGroup[];
+  onExited?: () => void;
 }
 
 const MenuSurface = styled(Menu)({
@@ -40,6 +41,7 @@ export function ActionMenu({
   anchorEl,
   onClose,
   groups,
+  onExited,
 }: ActionMenuProps) {
   const prefix = useId();
   return (
@@ -51,6 +53,7 @@ export function ActionMenu({
       variant="menu"
       slotProps={{
         list: { 'aria-label': label },
+        transition: { onExited },
       }}
     >
       {groups.flatMap((group, index) => {
@@ -62,7 +65,9 @@ export function ActionMenu({
               key={item.id}
               aria-label={item.label}
               disabled={Boolean(item.disabledReason)}
-              aria-describedby={item.disabledReason ? reasonId : undefined}
+              aria-describedby={
+                item.disabledReason || item.detail ? reasonId : undefined
+              }
               data-danger={item.danger}
               data-divider={index > 0 && i === 0 && !group.label}
               onClick={() => {

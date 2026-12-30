@@ -1,6 +1,8 @@
 /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
 
 /* MUI */
+import { productTokens } from '../../styles/theme/tokens';
+import { formLayout } from '../../styles/theme/forms';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
 import Stepper, { Orientation } from '@mui/material/Stepper';
@@ -9,7 +11,8 @@ import StepButton from '@mui/material/StepButton';
 import Typography from '@mui/material/Typography';
 
 /* Icons */
-import ErrorIcon from '@mui/icons-material/Error';
+import { CircleAlert } from 'lucide-react';
+import { controlSizes } from '../../styles/theme/controls';
 
 /* Constants */
 import {
@@ -33,8 +36,14 @@ export interface StepperProps {
   onStepChange?: (arg0: number) => void;
 }
 
-const maxStepperWidth = '160px';
-const errorIcon = <ErrorIcon color="error" name="error-info" />;
+const errorIcon = (
+  <CircleAlert
+    aria-hidden
+    size={controlSizes.icon}
+    color="var(--rc-critical)"
+    name="error-info"
+  />
+);
 
 export function StepperUi(props: StepperProps) {
   const {
@@ -70,9 +79,9 @@ export function StepperUi(props: StepperProps) {
         flexDirection: orientation === 'horizontal' ? 'row' : 'column',
         width: width,
         minWidth: width,
-        margin: '12px',
-        padding: '12px',
-        paddingTop: '24px',
+        margin: 1.5,
+        padding: 1.5,
+        paddingTop: 3,
       }}
       elevation={0}
       variant="outlined"
@@ -85,12 +94,14 @@ export function StepperUi(props: StepperProps) {
             orientation === 'horizontal'
               ? {
                   width: 'auto',
-                  padding: '12px 8px 8px 8px',
+                  p: 1,
+                  pt: 1.5,
                   textTransform: 'uppercase',
                 }
               : {
                   width: '100%',
-                  padding: '8px 8px 8px 0px',
+                  p: 1,
+                  pl: 0,
                 }
           }
         >
@@ -102,7 +113,14 @@ export function StepperUi(props: StepperProps) {
           activeStep={activeStep}
           //nonLinear={true}//REF if we don't want it to checkmark steps when we go to next
           orientation={orientation}
-          connector={<div style={{ height: '10px', width: '10px' }} />}
+          connector={
+            <div
+              style={{
+                height: formLayout.stepper.connector,
+                width: formLayout.stepper.connector,
+              }}
+            />
+          }
         >
           {steps.map((label, index) => {
             let optionalNode = <></>;
@@ -114,7 +132,7 @@ export function StepperUi(props: StepperProps) {
                   variant="caption"
                   className="clipped-text"
                   sx={{
-                    maxWidth: maxStepperWidth,
+                    maxWidth: formLayout.stepper.step,
                     display: 'inline-block', // so maxWidth will apply to span created in list item
                   }}
                 >
@@ -143,9 +161,9 @@ export function StepperUi(props: StepperProps) {
                       sx={{
                         boxShadow: 0,
                         backgroundColor: 'primary.main',
-                        borderBottomWidth: '4px',
-                        margin: '4px',
-                        borderRadius: '12px',
+                        borderBottomWidth: productTokens.focusWidth * 2,
+                        margin: 0.5,
+                        borderRadius: 'var(--rc-panel-radius)',
                       }}
                     />
                   )}

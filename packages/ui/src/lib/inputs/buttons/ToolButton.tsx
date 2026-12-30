@@ -19,8 +19,10 @@ type ToolButtonProps = Action &
   Omit<IconButtonProps, 'size' | 'children' | 'sx'> & {
     Icon: Icon;
     compact?: boolean;
+    variant?: 'outline' | 'header';
     busy?: boolean;
     badge?: ReactNode;
+    swatch?: string;
     tooltipPlacement?: 'right' | 'bottom' | 'top' | 'left';
     /** Keep unavailable tools in the keyboard order of a roving toolbar. */
     keepFocusable?: boolean;
@@ -28,6 +30,9 @@ type ToolButtonProps = Action &
 
 const interaction = {
   flex: 'none',
+  '& svg.lucide': { strokeWidth: size.stroke },
+  letterSpacing: size.tracking,
+  lineHeight: size.leading,
   borderRadius: 'var(--rc-control-radius)',
   '&[aria-pressed="true"]': {
     color: 'var(--rc-link)',
@@ -51,7 +56,9 @@ export const ToolButton = forwardRef<HTMLButtonElement, ToolButtonProps>(
       disabled,
       busy,
       badge,
+      swatch,
       compact,
+      variant,
       keepFocusable,
       tooltipPlacement = 'bottom',
       onClick,
@@ -63,7 +70,8 @@ export const ToolButton = forwardRef<HTMLButtonElement, ToolButtonProps>(
       noSsr: true,
     });
     const inactive = disabled || busy;
-    const target = compact ? size.compact : size.target;
+    const outline = variant === 'outline';
+    const target = compact && !outline ? size.compact : size.target;
     const button = (
       <IconButton
         {...props}
@@ -80,11 +88,19 @@ export const ToolButton = forwardRef<HTMLButtonElement, ToolButtonProps>(
           minWidth: target,
           minHeight: target,
           p: 0,
+          marginBlock: outline
+            ? 'calc((var(--rc-outline-height) - var(--rc-control-height)) / 2)'
+            : undefined,
           '@media (pointer: coarse)': {
             minWidth: size.touch,
             minHeight: size.touch,
+            marginBlock: outline ? 0 : undefined,
           },
-          color: 'var(--rc-text)',
+          color: outline
+            ? 'inherit'
+            : variant === 'header'
+              ? 'var(--rc-muted)'
+              : 'var(--rc-text)',
           '&:hover': {
             color: 'var(--rc-link)',
             backgroundColor: 'var(--rc-tint)',
@@ -93,16 +109,33 @@ export const ToolButton = forwardRef<HTMLButtonElement, ToolButtonProps>(
             color: 'var(--rc-inactive)',
             cursor: busy ? 'progress' : 'default',
           },
-          '&[aria-pressed="true"]::before': {
-            content: '""',
-            position: 'absolute',
-            insetBlock: 'var(--rc-gap)',
-            insetInlineStart: 0,
-            borderInlineStart: 'var(--rc-focus-width) solid currentColor',
-          },
         }}
       >
-        <Icon size={compact ? size.smallIcon : size.icon} />
+        <Icon
+          size={
+            compact || outline
+              ? size.smallIcon
+              : variant === 'header'
+                ? size.headerIcon
+                : size.icon
+          }
+        />
+        {swatch && (
+          <Box
+            component="span"
+            aria-hidden="true"
+            sx={{
+              position: 'absolute',
+              bottom: 'var(--rc-gap)',
+              width: size.icon,
+              height: 'var(--rc-gap)',
+              bgcolor: swatch,
+              borderRadius: 'var(--rc-control-radius)',
+              boxSizing: 'border-box',
+              border: 'thin solid var(--rc-field-border)',
+            }}
+          />
+        )}
         {badge && (
           <Box
             component="span"
@@ -146,9 +179,12 @@ export const ToolButton = forwardRef<HTMLButtonElement, ToolButtonProps>(
 );
 
 type ToolbarButtonProps = Action &
-  Omit<ButtonProps, 'size' | 'sx'> & {
+  Omit<ButtonProps, 'size' | 'sx' | 'variant'> & {
+    size?: 'small' | 'medium';
+    variant?: ButtonProps['variant'] | 'tinted';
     Icon: Icon;
     iconOnly?: boolean;
+    iconEnd?: boolean;
     emphasized?: boolean;
   };
 
@@ -161,18 +197,30 @@ export const ToolbarButton = forwardRef<HTMLButtonElement, ToolbarButtonProps>(
       Icon,
       pressed,
       iconOnly,
+      iconEnd,
       emphasized,
       children,
       variant = 'text',
+      size: buttonSize,
       ...props
     },
     ref,
   ) {
+    const small = buttonSize === 'small';
+    const tinted = variant === 'tinted';
+    const icon = <Icon size={small ? size.smallIcon : size.headerIcon} />;
+    const content = (
+      <>
+        {!iconEnd && icon}
+        {!iconOnly && (children ?? label)}
+        {iconEnd && icon}
+      </>
+    );
     const button = (
       <Button
         {...props}
         ref={ref}
-        variant={variant}
+        variant={tinted ? 'text' : variant}
         disableRipple
         aria-label={label}
         aria-pressed={pressed}
@@ -185,7 +233,7 @@ export const ToolbarButton = forwardRef<HTMLButtonElement, ToolbarButtonProps>(
             minHeight: size.touch,
           },
           gap: 1,
-          px: iconOnly ? 0 : 1.5,
+          px: iconOnly || small ? 0 : 1.5,
           py: 0,
           whiteSpace: 'nowrap',
           fontSize:
@@ -194,6 +242,12 @@ export const ToolbarButton = forwardRef<HTMLButtonElement, ToolbarButtonProps>(
             color: emphasized ? 'var(--rc-link)' : 'var(--rc-text)',
             '&:hover': { bgcolor: 'var(--rc-tint)' },
           }),
+          ...(tinted && {
+            color: 'var(--rc-link)',
+            bgcolor: small ? 'transparent' : 'var(--rc-selected)',
+            '&:hover': { bgcolor: small ? 'transparent' : 'var(--rc-tint)' },
+            '&:hover > span': { bgcolor: 'var(--rc-tint)' },
+          }),
           ...(variant === 'outlined' && {
             borderColor: emphasized ? 'var(--rc-link)' : 'var(--rc-divider)',
             color: 'var(--rc-heading)',
@@ -201,8 +255,25 @@ export const ToolbarButton = forwardRef<HTMLButtonElement, ToolbarButtonProps>(
           }),
         }}
       >
-        <Icon size={size.icon} />
-        {!iconOnly && (children ?? label)}
+        {small ? (
+          <Box
+            component="span"
+            sx={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 0.5,
+              px: 1,
+              minHeight: size.compact,
+              fontSize: size.text,
+              borderRadius: 'inherit',
+              ...(tinted && { bgcolor: 'var(--rc-selected)' }),
+            }}
+          >
+            {content}
+          </Box>
+        ) : (
+          content
+        )}
       </Button>
     );
     return (

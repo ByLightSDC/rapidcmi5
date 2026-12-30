@@ -1,4 +1,5 @@
 /* MUI */
+import { formLayout } from '../styles/theme/forms';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
 import Typography from '@mui/material/Typography';
@@ -30,12 +31,12 @@ export function LoadingUi(props: tLoadingUiProps) {
   return (
     <Box
       sx={{
-        margin: '0px',
-        padding: '6px',
+        margin: 0,
+        padding: 0.75,
         width: '100%',
         display: 'flex',
         flexDirection: 'row',
-        height: '64px',
+        height: formLayout.helpHeight,
         alignItems: 'center',
         ...sxProps,
       }}

@@ -1,5 +1,7 @@
 import { forwardRef, type ReactNode } from 'react';
 import { styled } from '@mui/material/styles';
+import { learnerLayout } from '../styles/theme/learner';
+import { productTokens } from '../styles/theme/tokens';
 import { panelTitleLayout as layout } from '../styles/theme/workspace';
 
 const TitleRow = styled('div')({
@@ -11,6 +13,26 @@ const TitleRow = styled('div')({
   marginInlineStart: layout.insetStart,
   marginInlineEnd: layout.insetEnd,
   gap: layout.gap,
+  '&[data-surface="files"]': layout.files,
+  '&[data-surface="properties"]': layout.properties,
+  '&[data-compact]': {
+    flexWrap: 'wrap',
+    marginBlock: 0,
+    marginInline: layout.gap,
+    '& h2': { flexBasis: 'auto' },
+  },
+  '&[data-surface="reading"]': {
+    marginBlock: learnerLayout.contentsTitle.inset,
+    marginInlineStart: learnerLayout.contentsTitle.start,
+    marginInlineEnd: learnerLayout.contentsTitle.end,
+    gap: learnerLayout.contentsTitle.gap,
+    '& h2': {
+      fontSize: productTokens.font.size.s,
+      lineHeight: learnerLayout.panelTitleLeading,
+      letterSpacing: learnerLayout.panelTitleTracking,
+      fontFamily: 'var(--rc-heading-font)',
+    },
+  },
 });
 
 const Heading = styled('h2')({
@@ -30,6 +52,8 @@ const Heading = styled('h2')({
 });
 
 export interface PanelTitleProps {
+  compact?: boolean;
+  variant?: 'reading' | 'files' | 'properties';
   id?: string;
   title: string;
   actions?: ReactNode;
@@ -38,9 +62,12 @@ export interface PanelTitleProps {
 
 /** The heading receives focus when a keyboard shortcut opens its panel. */
 export const PanelTitle = forwardRef<HTMLHeadingElement, PanelTitleProps>(
-  function PanelTitle({ id, title, actions, hideButton }, ref) {
+  function PanelTitle(
+    { id, title, actions, hideButton, compact, variant },
+    ref,
+  ) {
     return (
-      <TitleRow>
+      <TitleRow data-compact={compact || undefined} data-surface={variant}>
         <Heading ref={ref} id={id} tabIndex={-1}>
           {title}
         </Heading>

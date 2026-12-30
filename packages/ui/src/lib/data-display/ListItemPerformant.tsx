@@ -1,8 +1,9 @@
+import { listLayout } from '../styles/theme/forms';
 import { useEffect, useRef, useState } from 'react';
 import { useItemVisibleInBounds, useVariableItemHeight } from '../..';
 
 // the height of the list item needs a default until the real height can be determined
-const DEFAULT_ITEM_HEIGHT = 38;
+const DEFAULT_ITEM_HEIGHT = listLayout.row;
 
 /**
  * A performant list item watches for changes in visibility on screen.
@@ -19,7 +20,7 @@ export default function ListItemPerformant<T>(props: any) {
   const isVisible = useItemVisibleInBounds(
     outerContainerRef,
     props.parent,
-    '100px',
+    listLayout.overscan,
   );
 
   // the inner container, used to calculate the height of the item contents

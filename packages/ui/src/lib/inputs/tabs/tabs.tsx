@@ -1,11 +1,8 @@
 /* MUI */
 
+import { controlSizes } from '../../styles/theme/controls';
 import Tab, { TabProps } from '@mui/material/Tab';
-import { styled, SxProps } from '@mui/system';
-
-const StyledTab = styled(Tab)(({ theme }: { theme: any }) => ({
-  margin: 4, //bw tabs
-}));
+import { SxProps } from '@mui/system';
 
 export interface BrandedTabProps extends TabProps {
   label?: string;
@@ -17,26 +14,21 @@ export function TabMainUi(props: BrandedTabProps) {
   const { sxProps, ...subset } = props;
 
   return (
-    <StyledTab
-      //REF icon={<SearchIcon />}
-      //REF iconPosition="start"
+    <Tab
       {...subset}
       sx={{
-        '&:Mui-selected': {
-          //this can only be overridden in theme file
-        },
-        maxHeight: '28px', //was 16
-        minHeight: '0px',
-        height: '28px', //was 16
+        maxHeight: controlSizes.compact,
+        minHeight: 0,
+        height: controlSizes.compact,
         width: 'auto',
-        minWidth: '0px',
-        paddingLeft: '12px',
-        paddingRight: '12px',
-        margin: '0px',
-        marginLeft: '4px',
-        marginRight: '4px',
+        minWidth: 0,
+        paddingLeft: 1.5,
+        paddingRight: 1.5,
+        margin: 0,
+        marginLeft: 0.5,
+        marginRight: 0.5,
         ...sxProps,
       }}
-    ></StyledTab>
+    />
   );
 }

@@ -93,3 +93,74 @@ test('the popover takes its panel color from the surrounding theme outside the a
     productTokens.surface.dark.panel,
   );
 });
+
+function InsertMenu() {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [result, setResult] = useState('');
+  return (
+    <>
+      <button onClick={(event) => setAnchor(event.currentTarget)}>
+        Insert
+      </button>
+      <SearchPopover
+        label="Search blocks"
+        anchorEl={anchor}
+        onClose={() => setAnchor(null)}
+        onDismiss={() => {
+          setAnchor(null);
+          setResult('Returned to slide');
+        }}
+        groups={(query) => [
+          {
+            items:
+              query === 'tip'
+                ? [
+                    {
+                      id: 'tip',
+                      label: 'Tip',
+                      onSelect: () => setResult('Tip added'),
+                    },
+                  ]
+                : [{ id: 'callouts', label: 'Callouts', search: 'tip' }],
+          },
+        ]}
+      />
+      <output>{result}</output>
+    </>
+  );
+}
+
+test.each(['Escape', 'backdrop'])(
+  'Insert can take back focus on one %s even during a search',
+  async (how) => {
+    const user = userEvent.setup();
+    render(<InsertMenu />);
+    const trigger = screen.getByRole('button');
+    await user.click(trigger);
+    await user.keyboard('call');
+    if (how === 'Escape') await user.keyboard('{Escape}');
+    else {
+      const backdrop = document.querySelector('.MuiBackdrop-root');
+      if (!backdrop) throw new Error('The popover has no backdrop.');
+      await user.click(backdrop);
+    }
+    await waitFor(() =>
+      expect(screen.queryByRole('combobox')).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Returned to slide');
+    expect(trigger).not.toHaveFocus();
+  },
+);
+
+test('choosing a category searches again and leaves the next result ready for Enter', async () => {
+  const user = userEvent.setup();
+  render(<InsertMenu />);
+  await user.click(screen.getByRole('button'));
+  await user.click(screen.getByRole('option', { name: 'Callouts' }));
+  expect(screen.getByRole('combobox')).toHaveValue('tip');
+  expect(screen.getByRole('combobox')).toHaveFocus();
+  await user.keyboard('{Enter}');
+  await waitFor(() =>
+    expect(screen.getByRole('status')).toHaveTextContent('Tip added'),
+  );
+});

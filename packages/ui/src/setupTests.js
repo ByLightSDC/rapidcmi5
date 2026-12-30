@@ -173,6 +173,7 @@ jest.mock('hast-util-to-html', () => ({
  */
 
 jest.mock('@mdxeditor/editor', () => ({
+  GenericHTMLNode: class {},
   __esModule: true,
   Cell: jest.fn((value) => ({
     get: () => value,

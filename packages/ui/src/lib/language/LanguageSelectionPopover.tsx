@@ -117,7 +117,7 @@ export function LanguageSelectionPopover({
             mt: 1,
             maxHeight: 240,
             overflowY: 'auto',
-            border: '1px solid',
+            border: 1,
             borderColor: 'divider',
             borderRadius: 1,
             py: 0,

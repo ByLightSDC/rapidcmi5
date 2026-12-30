@@ -1,4 +1,5 @@
-import { Typography, TypographyVariant } from '@mui/material';
+import { visuallyHidden } from '@mui/utils';
+import { Typography } from '@mui/material';
 import { useEffect } from 'react';
 
 export function HiddenHeader({
@@ -21,18 +22,7 @@ export function HiddenHeader({
     return null;
   }
   return (
-    <Typography
-      component={variant}
-      sx={{
-        position: 'absolute',
-        width: '1px',
-        height: '1px',
-        overflow: 'hidden',
-        clip: 'rect(0, 0, 0, 0)',
-        whiteSpace: 'nowrap',
-        border: 0,
-      }}
-    >
+    <Typography component={variant} sx={visuallyHidden}>
       {header}
     </Typography>
   );

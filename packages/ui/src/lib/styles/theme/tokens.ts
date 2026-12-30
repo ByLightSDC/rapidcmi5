@@ -28,6 +28,7 @@ type SurfaceRoles = {
   divider: string;
   fieldBorder: string;
   success: string;
+  successFill: string;
   critical: string;
   warning: string;
   shadow: string;
@@ -97,6 +98,7 @@ export const productTokens: ProductTokens = {
       fieldBorder: '#847684',
       glow: '#D4EFF1',
       success: '#05714E',
+      successFill: '#E9F8F0',
       critical: '#AC372B',
       warning: '#78350F',
       shadow: '0 2px 8px rgb(18 7 21 / 7%)',
@@ -119,6 +121,7 @@ export const productTokens: ProductTokens = {
       fieldBorder: '#8D8992',
       glow: '#1D171E',
       success: '#72DFB6',
+      successFill: '#11342E',
       critical: '#FFB4A5',
       warning: '#FCD34D',
       shadow: '0 2px 8px rgb(0 0 0 / 25%)',
@@ -141,4 +144,23 @@ export const productTokens: ProductTokens = {
   space: { small: 8, row: 12, panel: 20, page: 24 },
   minHeight: { control: 40, touch: 44 },
   focusWidth: 2,
+};
+
+/** Diagram nodes and edges follow the reading surface. */
+export const diagramColours = (mode: ProductMode) => {
+  const surface = productTokens.surface[mode];
+  const accent = productTokens.accent[mode];
+  return {
+    darkMode: mode === 'dark',
+    background: surface.canvas,
+    primaryColor: accent.tint,
+    primaryTextColor: surface.heading,
+    primaryBorderColor: accent.interactive,
+    secondaryColor: accent.selected,
+    tertiaryColor: surface.subtle,
+    lineColor: accent.interactive,
+    textColor: surface.text,
+    edgeLabelBackground: surface.panel,
+    fontFamily: productTokens.font.ui,
+  };
 };

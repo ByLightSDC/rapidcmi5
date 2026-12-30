@@ -119,11 +119,6 @@ export function legacyOptions(t: ProductTokens, mode: ProductMode) {
     hint: c.muted,
     interactable: c.text,
   };
-  const iconMargin = {
-    marginLeft: unit / 4,
-    marginRight: unit / 4,
-    marginTop: -unit / 4,
-  };
   const indicator = { color: c.fill, bottom: '6px' };
   const underline = { borderBottom: `1px solid ${c.divider}` };
   const mui = {
@@ -206,9 +201,6 @@ export function legacyOptions(t: ProductTokens, mode: ProductMode) {
           },
           primary: { fontWeight: t.font.buttonWeight },
         },
-      },
-      MuiButton: {
-        styleOverrides: { endIcon: iconMargin, startIcon: iconMargin },
       },
       MuiIconButton: {
         styleOverrides: {

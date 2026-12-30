@@ -353,3 +353,16 @@ describe.each(modes)('the shared %s theme', (mode) => {
     ).toBeGreaterThanOrEqual(3);
   });
 });
+
+it.each(modes)(
+  'separates both button icons from the label in %s mode',
+  (mode) => {
+    const icons = shared[mode].components?.MuiButton?.styleOverrides;
+    expect(icons?.startIcon).toMatchObject({
+      marginRight: productTokens.space.small,
+    });
+    expect(icons?.endIcon).toMatchObject({
+      marginLeft: productTokens.space.small,
+    });
+  },
+);
