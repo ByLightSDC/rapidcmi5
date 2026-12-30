@@ -94,6 +94,7 @@ jest.mock('@rapid-cmi5/ui', () => ({
   commentPreview$: 'commentPreview',
   toolDrawer: () => ({}),
   activity: {},
+  menuLayout: { paper: {} },
   EditorIcon: () => null,
   ActivityTable: 'table',
   courseTheme$: 'courseTheme',

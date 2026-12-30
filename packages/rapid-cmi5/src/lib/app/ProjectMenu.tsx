@@ -9,7 +9,7 @@ import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
-import { productTokens } from '@rapid-cmi5/ui';
+import { menuLayout, productTokens } from '@rapid-cmi5/ui';
 import {
   Check,
   ChevronDown,
@@ -106,7 +106,6 @@ export function ProjectMenu({
         run();
       }}
       sx={{
-        // The menu opens outside the scope of the CSS variables, so its sizes come from the tokens.
         // The class outranks the sizes that the library sets for wide windows.
         '&&': {
           minHeight: productTokens.minHeight.control,
@@ -114,13 +113,16 @@ export function ProjectMenu({
             minHeight: productTokens.minHeight.touch,
           },
           gap: 1,
-          typography: 'body2',
+          paddingInline: 'var(--rc-row)',
+          borderRadius: 'var(--rc-control-radius)',
+          fontSize: menuLayout.text,
+          fontWeight: menuLayout.weight,
           color: options.destructive ? 'error.main' : 'text.primary',
         },
       }}
     >
       <Box component="span" sx={{ display: 'inline-flex', flexShrink: 0 }}>
-        <Icon size={smallIconSize} />
+        <Icon size={menuLayout.icon} />
       </Box>
       <Box component="span" sx={{ flex: 1 }}>
         {text}
@@ -161,7 +163,13 @@ export function ProjectMenu({
         anchorEl={anchor}
         onClose={() => setAnchor(null)}
         transitionDuration={duration}
-        slotProps={{ list: { 'aria-labelledby': `${id}-trigger` } }}
+        slotProps={{
+          paper: { sx: menuLayout.paper },
+          list: {
+            'aria-labelledby': `${id}-trigger`,
+            sx: { padding: menuLayout.padding },
+          },
+        }}
       >
         {item('recent-projects', 'Recent projects', House, onRecentProjects)}
         <Divider />

@@ -41,6 +41,7 @@ export const learnerLayout = {
   narrowTableInset: '9px',
   rowGap: 11,
   rowRadius: 9,
+  currentShadow: '0 2px 3px rgba(20, 60, 149, 0.1)',
   lab: {
     dot: 7,
     machine: 43,

@@ -127,9 +127,20 @@ export function DraggableBlockHandle() {
       activityTarget !== null
         ? activityTarget.getBoundingClientRect()
         : blockEl.getBoundingClientRect();
+    // The fixed controls escape the slide's clipping when its first line scrolls away.
+    const viewport = blockEl.closest('.mdxeditor-diff-source-wrapper');
+    const isAbove =
+      !!viewport && rect.top < viewport.getBoundingClientRect().top;
+    if (isAbove && !handle.querySelector(':focus-visible')) {
+      handle.style.display = 'none';
+      return;
+    }
     const leftOffset = activityTarget ? 32 : 6;
 
     handle.style.display = 'flex';
+    // A button that the keyboard is on is only invisible, or the page would lose the focus.
+    handle.style.opacity = isAbove ? '0' : '';
+    handle.style.pointerEvents = isAbove ? 'none' : '';
     handle.style.top = `${rect.top}px`;
     handle.style.left = `${rect.left - handle.offsetWidth - leftOffset}px`;
   };

@@ -12,6 +12,7 @@ import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext
 import { mergeRegister } from '@lexical/utils';
 import { $getNodeByKey, COMMAND_PRIORITY_LOW } from 'lexical';
 import { RoughNotation, types } from 'react-rough-notation';
+import { defaultEffectColour } from '../../../styles/theme/effects';
 import { MdxJsxTextElement, MdxJsxFlowElement } from 'mdast-util-mdx';
 import { useEffect, useState } from 'react';
 
@@ -45,7 +46,7 @@ export const FxDirectiveDescriptor: DirectiveDescriptor<FxDirectiveNode> = {
     const updateMdastNode = useMdastNodeUpdater();
 
     const theType: types = mdastNode.attributes?.type || 'underline';
-    const theColor: string = mdastNode.attributes?.color || '#0adf0dff';
+    const theColor: string = mdastNode.attributes?.color || defaultEffectColour;
 
     const [editorInFocus, showTextFx] = useCellValues(
       editorInFocus$,

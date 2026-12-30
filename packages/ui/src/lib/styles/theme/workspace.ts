@@ -25,8 +25,31 @@ export const panelTitleLayout = {
 };
 
 export const menuLayout = {
-  width: 264,
-  inset: 6,
+  paper: {
+    width: 264,
+    backgroundColor: 'var(--rc-field)',
+    backgroundImage: 'none',
+    border: '1px solid var(--rc-divider)',
+    borderRadius: 'var(--rc-panel-radius)',
+    boxShadow: 'var(--rc-popup-shadow)',
+  },
+  padding: '6px',
+  searchWidth: 342,
+  searchHeight: 430,
+  searchRow: 37,
+  searchRadius: 4,
+  searchInset: '13px 9px 12px',
+  searchGap: 4,
+  searchLabel: {
+    display: 'block',
+    margin: '13px 10px 4px',
+    fontSize: 10,
+    fontWeight: productTokens.font.headingWeight,
+    letterSpacing: '0.08em',
+    lineHeight: 1.52,
+    color: 'var(--rc-muted)',
+    textTransform: 'uppercase',
+  } as const,
   rowInset: 10,
   icon: 18,
   text: 14,
@@ -236,7 +259,18 @@ export const dialogLayout = {
   tracking: '-0.025em',
   buttonInset: 16,
   backdrop: '#0b162c5c',
-  shadow: '0 16px 52px rgb(9 24 57 / 18%)',
+  shortcut: {
+    display: 'inline-block',
+    fontFamily: 'var(--rc-ui)',
+    fontSize: controlSizes.smallText,
+    fontWeight: 500,
+    lineHeight: 'normal',
+    padding: '1px 4px',
+    backgroundColor: 'var(--rc-subtle)',
+    border: '1px solid var(--rc-divider)',
+    borderRadius: '4px',
+    color: 'var(--rc-text)',
+  },
   border: 1,
 };
 

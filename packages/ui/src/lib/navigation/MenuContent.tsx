@@ -18,16 +18,6 @@ export interface ActionGroup<Item = MenuAction> {
   items: readonly Item[];
 }
 
-export const menuPaper = {
-  width: layout.width,
-  backgroundColor: 'var(--rc-panel)',
-  backgroundImage: 'none',
-  border: 'solid var(--rc-divider)',
-  borderWidth: layout.border,
-  borderRadius: 'var(--rc-panel-radius)',
-  boxShadow: 'var(--rc-shadow)',
-};
-
 export const menuRow = {
   display: 'flex',
   alignItems: 'center',

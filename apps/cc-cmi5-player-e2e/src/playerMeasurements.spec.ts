@@ -19,6 +19,10 @@ for (const width of [1440, 1024, 390]) {
           .filter({ has: button })
           .first();
         const first = page.getByTestId('player-slide-tab-0');
+        await expect.soft(first).not.toHaveCSS('box-shadow', 'none');
+        await expect
+          .soft(first.locator('span').first())
+          .toHaveCSS('font-weight', '500');
         expect.soft((await first.boundingBox())?.y).toBeCloseTo(193, 0);
         expect
           .soft((await machine.boundingBox())?.height)

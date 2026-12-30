@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import {
   calloutLayout,
+  legacyCallout,
   type calloutColors,
 } from '../../../styles/theme/callouts';
 
@@ -74,62 +75,39 @@ export const getAdmonitionColor = (admonitionType: AdmonitionTypeEnum) => {
 export const getAdmonitionHexColor = (admonitionType: AdmonitionTypeEnum) => {
   switch (admonitionType) {
     case AdmonitionTypeEnum.example:
-      return '#CBB8FE';
+      return legacyCallout.example;
     case AdmonitionTypeEnum.quote:
-      return '#808080BF';
+      return legacyCallout.quote;
     default:
       return '';
   }
 };
 
-export const getSeverityHexColor = (
-  severity:
-    | 'info'
-    | 'disabled'
-    | 'action'
-    | 'inherit'
-    | 'success'
-    | 'warning'
-    | 'error'
-    | 'primary'
-    | 'secondary',
-) => {
-  switch (severity) {
-    case 'info':
-      return '#03a9f41A';
-    case 'success':
-      return '#4caf501A';
-    case 'warning':
-      return '#ff98001A';
-    case 'error':
-      return '#EF53501A';
-    default:
-      return '';
-  }
-};
+type Severity =
+  | 'info'
+  | 'disabled'
+  | 'action'
+  | 'inherit'
+  | 'success'
+  | 'warning'
+  | 'error'
+  | 'primary'
+  | 'secondary';
 
-export const getSeverityHexBorderColor = (
-  severity:
-    | 'info'
-    | 'disabled'
-    | 'action'
-    | 'inherit'
-    | 'success'
-    | 'warning'
-    | 'error'
-    | 'primary'
-    | 'secondary',
-) => {
+function severityColours(severity: Severity) {
   switch (severity) {
     case 'info':
-      return '#03a9f4';
     case 'success':
-      return '#4caf50';
     case 'warning':
-      return '#ff9800';
     case 'error':
-      return '#EF5350';
+      return legacyCallout[severity];
     default:
-      return '';
+      return undefined;
   }
-};
+}
+
+export const getSeverityHexColor = (severity: Severity) =>
+  severityColours(severity)?.fill ?? '';
+
+export const getSeverityHexBorderColor = (severity: Severity) =>
+  severityColours(severity)?.border ?? '';

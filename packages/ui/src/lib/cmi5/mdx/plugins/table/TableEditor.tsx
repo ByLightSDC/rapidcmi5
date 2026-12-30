@@ -14,7 +14,11 @@ import {
   Rows2,
 } from 'lucide-react';
 import { controlSizes } from '../../../../styles/theme/controls';
-import { tableHeaderLayout } from '../../../../styles/theme/tables';
+import { blockLayout } from '../../../../styles/theme/blocks';
+import {
+  tableDefaults,
+  tableHeaderLayout,
+} from '../../../../styles/theme/tables';
 import { Box, Divider, Stack } from '@mui/material';
 import { createPortal } from 'react-dom';
 import { BlockHeader } from '../../components/BlockHeader';
@@ -172,7 +176,7 @@ const getTableStyles = (
   const colorMatch = styleString.match(/border-color:\s*([^;]+)/i);
 
   if (widthMatch || styleMatch || colorMatch) {
-    const w = widthMatch ? widthMatch[1].trim() : '0px';
+    const w = widthMatch ? widthMatch[1].trim() : blockLayout.padding.none;
     const s = styleMatch ? styleMatch[1].trim() : 'solid';
     const c = colorMatch ? colorMatch[1].trim() : 'transparent';
 
@@ -307,8 +311,8 @@ export const TableEditor: React.FC<TableEditorProps> = ({
 
   const resolvedThemeCSS = resolveLessonThemeCSS(rc5Theme);
   const blockPadding = resolvedThemeCSS
-    ? (resolvedThemeCSS.blockPadding ?? '0px')
-    : '32px';
+    ? (resolvedThemeCSS.blockPadding ?? blockLayout.padding.none)
+    : blockLayout.padding.medium;
 
   const [contentWidth, setContentWidth] = useState<
     ContentWidthEnum | undefined
@@ -503,9 +507,9 @@ export const TableEditor: React.FC<TableEditorProps> = ({
   >;
   const stripedEnabled = tableHProps['data-striped'] === 'true';
   const stripeOddColor =
-    (tableHProps['data-stripe-odd'] as string) || '#d6e4f7';
+    (tableHProps['data-stripe-odd'] as string) || tableDefaults.odd;
   const stripeEvenColor =
-    (tableHProps['data-stripe-even'] as string) || '#ffffff';
+    (tableHProps['data-stripe-even'] as string) || tableDefaults.even;
 
   // get styles to apply to the table
   const tableStyle = tableHProps['style'] as string | undefined;

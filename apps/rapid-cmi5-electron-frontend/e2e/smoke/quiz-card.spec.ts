@@ -526,3 +526,27 @@ test('a narrow CTF keeps the question controls inside the card', async ({
   await button(page, 'Next question').click();
   await expect(position(page)).toHaveText('Question 2 of 2');
 });
+
+for (const label of ['Add option', 'Add question', 'Remove option 1']) {
+  test(`the tooltip closes when clicking ${label}`, async ({ page }) => {
+    await openBlock(page, quiz(choice));
+    const action = button(page, label);
+    await action.hover();
+    const hint = page.getByRole('tooltip', { name: label, exact: true });
+    await expect(hint).toBeVisible();
+    await action.click();
+    await expect(hint).toBeHidden();
+  });
+}
+
+test('a quick Add option click cancels the pending tooltip', async ({
+  page,
+}) => {
+  await openBlock(page, quiz(choice));
+  await page.clock.install();
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
+  await button(page, 'Add option').click();
+  await page.clock.runFor(500);
+  await expect(button(page, 'Remove option 4')).toBeVisible();
+  await expect(page.getByRole('tooltip', { name: 'Add option' })).toBeHidden();
+});

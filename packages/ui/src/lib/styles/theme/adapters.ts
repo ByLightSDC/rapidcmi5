@@ -1,4 +1,5 @@
 import { deepmerge } from '@mui/utils';
+import { menuLayout, messageLayout } from './workspace';
 import { learnerVariables } from './learner';
 import { namedColours } from './namedColours';
 import { blockVariables } from './editorBlocks';
@@ -72,6 +73,10 @@ export function cssVariables(t: ProductTokens, mode: ProductMode) {
     '--rc-panel-pad': `${t.space.panel}px`,
     '--rc-page-pad': `${t.space.page}px`,
     '--rc-shadow': c.shadow,
+    '--rc-menu-width': `${menuLayout.paper.width}px`,
+    '--rc-menu-padding': menuLayout.padding,
+    '--rc-menu-weight': String(menuLayout.weight),
+    '--rc-popup-shadow': messageLayout.shadow[mode],
   };
 }
 

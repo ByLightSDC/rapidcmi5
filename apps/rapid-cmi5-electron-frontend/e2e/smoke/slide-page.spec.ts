@@ -11,6 +11,7 @@ import {
   openMoreTools,
   openSample,
   openTutorial,
+  toolButton,
 } from '../screens';
 
 test('the slide uses the reading fonts and links to its sections', async ({
@@ -440,4 +441,69 @@ test('Properties toggles from the toolbar and shares its place with contents', a
     await expect(close).toBeHidden();
     await expect(properties).toHaveAttribute('aria-pressed', 'false');
   }
+});
+
+for (const width of [1440, 1024]) {
+  test(`block controls stay below the toolbar at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 600 });
+    await page.goto('/');
+    await openSample(page);
+    const heading = page.locator('.slide-body h1').first();
+    const plus = page.getByRole('button', { name: 'Insert after block' });
+    const grip = page.getByTitle('Drag to reorder');
+    const outline = toolButton(page, 'design');
+    const scroll = page.locator('.mdxeditor-diff-source-wrapper').first();
+    await expect(heading).toBeVisible();
+    for (const expanded of [true, false]) {
+      if ((await outline.getAttribute('aria-pressed')) !== String(expanded))
+        await outline.click();
+      await expect(outline).toHaveAttribute('aria-pressed', String(expanded));
+      await heading.hover();
+      await expect(plus).toBeVisible();
+      await expect(grip).toBeVisible();
+      const point = await heading.evaluate((el) => {
+        const view = el.closest('.mdxeditor-diff-source-wrapper');
+        if (!view) throw new Error('Missing slide viewport.');
+        const { top } = view.getBoundingClientRect();
+        const box = el.getBoundingClientRect();
+        view.scrollTop += box.top - top + box.height / 2;
+        return { x: box.left + box.width / 2, y: top + 5 };
+      });
+      await page.mouse.move(point.x, point.y);
+      await expect(heading).toBeInViewport();
+      await expect(plus).toBeHidden();
+      await expect(grip).toBeHidden();
+      await scroll.evaluate((el) => (el.scrollTop = 0));
+      await heading.hover();
+      await expect(plus).toBeVisible();
+      await expect(grip).toBeVisible();
+    }
+  });
+}
+
+test('the plus keeps the keyboard when its block scrolls out of view', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 600 });
+  await page.goto('/');
+  await openSample(page);
+  const heading = page.locator('.slide-body h1').first();
+  const plus = page.getByRole('button', { name: 'Insert after block' });
+  await heading.hover();
+  await plus.click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(plus).toBeFocused();
+  const controls = plus.locator('..');
+  await heading.hover();
+  await page.mouse.wheel(0, 400);
+  await expect(heading).not.toBeInViewport();
+  await expect(controls).toHaveCSS('opacity', '0');
+  await expect(plus).toBeFocused();
+  await page.mouse.wheel(0, -400);
+  await expect(controls).toHaveCSS('opacity', '1');
+  await plus.press('Enter');
+  await expect(page.getByRole('dialog')).toBeVisible();
 });

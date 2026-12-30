@@ -1,6 +1,8 @@
 import type { CSSProperties } from 'react';
 import { controlSizes } from './controls';
 
+export const defaultEffectColour = '#0adf0dff';
+
 export const animationOrder = {
   block: {
     top: -10,

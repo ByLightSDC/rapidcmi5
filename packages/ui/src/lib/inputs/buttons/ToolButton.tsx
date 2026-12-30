@@ -1,8 +1,14 @@
-import { forwardRef, type ComponentType, type ReactNode } from 'react';
+import {
+  forwardRef,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
 import Box from '@mui/material/Box';
 import Button, { type ButtonProps } from '@mui/material/Button';
 import IconButton, { type IconButtonProps } from '@mui/material/IconButton';
-import Tooltip from '@mui/material/Tooltip';
+import Tooltip, { type TooltipProps } from '@mui/material/Tooltip';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { controlSizes as size } from '../../styles/theme/controls';
 import { productTokens } from '../../styles/theme/tokens';
@@ -45,6 +51,36 @@ const interaction = {
   '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
 } as const;
 
+// A click can move the button before the pointer sends a leave event.
+function ToolHint(
+  props: Pick<TooltipProps, 'title' | 'placement' | 'children'>,
+) {
+  const [open, setOpen] = useState(false);
+  const lastClick = useRef(-1);
+  const reduced = useMediaQuery('(prefers-reduced-motion: reduce)', {
+    noSsr: true,
+  });
+  return (
+    <Tooltip
+      {...props}
+      disableInteractive
+      describeChild
+      arrow
+      open={open}
+      onOpen={(event) => {
+        // The hover delay can expire after a quick click has moved the button.
+        if (event.timeStamp > lastClick.current) setOpen(true);
+      }}
+      onClose={() => setOpen(false)}
+      onClickCapture={(event) => {
+        lastClick.current = event.timeStamp;
+        setOpen(false);
+      }}
+      slotProps={reduced ? { transition: { timeout: 0 } } : undefined}
+    />
+  );
+}
+
 /** A named icon action for a rail, a toolbar or a compact row. */
 export const ToolButton = forwardRef<HTMLButtonElement, ToolButtonProps>(
   function ToolButton(
@@ -66,9 +102,6 @@ export const ToolButton = forwardRef<HTMLButtonElement, ToolButtonProps>(
     },
     ref,
   ) {
-    const reduced = useMediaQuery('(prefers-reduced-motion: reduce)', {
-      noSsr: true,
-    });
     const inactive = disabled || busy;
     const outline = variant === 'outline';
     const target = compact && !outline ? size.compact : size.target;
@@ -158,14 +191,7 @@ export const ToolButton = forwardRef<HTMLButtonElement, ToolButtonProps>(
       </IconButton>
     );
     return (
-      <Tooltip
-        disableInteractive
-        describeChild
-        arrow
-        title={hint}
-        placement={tooltipPlacement}
-        slotProps={reduced ? { transition: { timeout: 0 } } : undefined}
-      >
+      <ToolHint title={hint} placement={tooltipPlacement}>
         {inactive && !keepFocusable ? (
           <Box component="span" sx={{ display: 'inline-flex', flex: 'none' }}>
             {button}
@@ -173,7 +199,7 @@ export const ToolButton = forwardRef<HTMLButtonElement, ToolButtonProps>(
         ) : (
           button
         )}
-      </Tooltip>
+      </ToolHint>
     );
   },
 );
@@ -239,8 +265,9 @@ export const ToolbarButton = forwardRef<HTMLButtonElement, ToolbarButtonProps>(
           fontSize:
             variant === 'text' ? productTokens.font.size.tip : size.actionText,
           ...(variant === 'text' && {
+            fontWeight: emphasized ? productTokens.font.buttonWeight : 500,
             color: emphasized ? 'var(--rc-link)' : 'var(--rc-text)',
-            '&:hover': { bgcolor: 'var(--rc-tint)' },
+            '&:hover': { color: 'var(--rc-link)', bgcolor: 'var(--rc-tint)' },
           }),
           ...(tinted && {
             color: 'var(--rc-link)',
@@ -277,7 +304,7 @@ export const ToolbarButton = forwardRef<HTMLButtonElement, ToolbarButtonProps>(
       </Button>
     );
     return (
-      <Tooltip title={hint} arrow disableInteractive describeChild>
+      <ToolHint title={hint}>
         {props.disabled ? (
           <Box component="span" sx={{ display: 'inline-flex', flex: 'none' }}>
             {button}
@@ -285,7 +312,7 @@ export const ToolbarButton = forwardRef<HTMLButtonElement, ToolbarButtonProps>(
         ) : (
           button
         )}
-      </Tooltip>
+      </ToolHint>
     );
   },
 );

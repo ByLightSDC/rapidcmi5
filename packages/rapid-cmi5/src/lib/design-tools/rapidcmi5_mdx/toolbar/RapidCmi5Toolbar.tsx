@@ -59,6 +59,7 @@ import {
   CONTENT_UPDATED_COMMAND,
   controlSizes,
   editorBar,
+  menuLayout,
   ToolButton,
   ToolbarButton,
   flushPendingFields,
@@ -350,6 +351,7 @@ export const RapidCmi5Toolbar = ({
         <Popover
           open
           anchorEl={more}
+          transitionDuration={0}
           onClose={() => {
             close();
             more.focus();
@@ -361,7 +363,7 @@ export const RapidCmi5Toolbar = ({
             paper: {
               role: 'dialog',
               'aria-label': 'More slide tools',
-              sx: { p: 1.5, width: editorBar.moreWidth },
+              sx: { ...menuLayout.paper, padding: menuLayout.padding },
             },
           }}
         >

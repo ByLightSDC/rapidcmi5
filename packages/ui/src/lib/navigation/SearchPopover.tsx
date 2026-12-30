@@ -12,9 +12,7 @@ import { menuLayout as layout } from '../styles/theme/workspace';
 import {
   type ActionGroup,
   type MenuAction,
-  GroupLabel,
   MenuContent,
-  menuPaper,
   menuRow,
 } from './MenuContent';
 import type { ActionMenuProps } from './ActionMenu';
@@ -38,45 +36,51 @@ export interface SearchPopoverProps extends Omit<ActionMenuProps, 'groups'> {
 
 const Surface = styled(Popover)({
   '& .MuiPopover-paper': {
-    ...menuPaper,
+    ...layout.paper,
+    width: layout.searchWidth,
+    maxHeight: `min(${layout.searchHeight}px, calc(100dvh - ${2 * layout.rowInset}px))`,
     display: 'flex',
     flexDirection: 'column',
-    padding: layout.inset,
+    padding: layout.padding,
   },
 });
 
 const Field = styled('label')({
   display: 'flex',
   alignItems: 'center',
-  padding: layout.groupInset,
+  padding: layout.searchInset,
+  marginBottom: layout.searchGap,
   gap: 'var(--rc-gap)',
   color: 'var(--rc-muted)',
   borderBottom: 'solid var(--rc-divider)',
   borderBottomWidth: layout.border,
-  '&:focus-within': { borderBottomColor: 'var(--rc-focus)' },
   '& input': {
     flex: 1,
     minWidth: 0,
     border: 0,
-    outline: 'none',
+    borderRadius: layout.searchRadius,
+    '&:focus': {
+      outline: 'var(--rc-focus-width) solid var(--rc-focus)',
+      outlineOffset: 'var(--rc-focus-width)',
+    },
     background: 'transparent',
     fontFamily: 'var(--rc-ui)',
     fontSize: layout.text,
-    color: 'var(--rc-text)',
+    lineHeight: 1.52,
+    color: 'var(--rc-heading)',
   },
 });
 
+const GroupLabel = styled('span')(layout.searchLabel);
 const Results = styled('div')({ overflowY: 'auto' });
 const Option = styled('div')({
   ...menuRow,
+  minHeight: layout.searchRow,
+  paddingInline: 'var(--rc-row)',
   cursor: 'pointer',
   '&[aria-disabled=true]': {
     ...menuRow['&[aria-disabled=true]'],
     cursor: 'default',
-  },
-  '&[data-active=true]': {
-    color: 'var(--rc-link)',
-    backgroundColor: 'var(--rc-tint)',
   },
 });
 
@@ -246,7 +250,9 @@ export function SearchPopover(props: SearchPopoverProps) {
           role: 'dialog',
           'aria-label': label,
           style: belowAnchor
-            ? { maxHeight: `calc(100dvh - ${top + layout.rowInset}px)` }
+            ? {
+                maxHeight: `min(${layout.searchHeight}px, calc(100dvh - ${top + layout.rowInset}px))`,
+              }
             : undefined,
         },
       }}

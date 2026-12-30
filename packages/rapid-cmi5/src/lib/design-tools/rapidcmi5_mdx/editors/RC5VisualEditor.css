@@ -210,7 +210,41 @@ a:where(:visited) {
   z-index: 9999;
 }
 
-/* maybe below */
+/* The editor mounts its select menus outside the toolbar. */
+.mdxeditor-select-content[role='listbox'] {
+  box-sizing: border-box;
+  width: min(var(--rc-menu-width), var(--radix-select-content-available-width));
+  background: var(--rc-field);
+  color: var(--rc-text);
+  font-family: var(--rc-ui);
+  font-weight: var(--rc-menu-weight);
+  border: thin solid var(--rc-divider);
+  border-radius: var(--rc-panel-radius);
+  box-shadow: var(--rc-popup-shadow);
+  filter: none;
+}
+
+.mdxeditor-select-content [data-editor-dropdown] {
+  box-sizing: border-box;
+  padding: var(--rc-menu-padding);
+}
+
+.mdxeditor-select-content [role='option'] {
+  min-height: var(--rc-control-height);
+  align-items: center;
+  border-radius: var(--rc-control-radius);
+}
+
+.mdxeditor-select-content [role='option'][data-state='checked'] {
+  color: var(--rc-link);
+  background: var(--rc-selected);
+}
+
+.mdxeditor-select-content [role='option'][data-highlighted] {
+  background: var(--rc-tint);
+  outline: var(--rc-focus-width) solid var(--rc-focus);
+  outline-offset: calc(-1 * var(--rc-focus-width));
+}
 
 /* Monaco Editor. The fills are faint, so the code on them stays readable. */
 
