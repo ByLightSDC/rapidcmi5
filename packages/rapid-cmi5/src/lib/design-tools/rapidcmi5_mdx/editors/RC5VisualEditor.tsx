@@ -669,7 +669,7 @@ function SlideEditor() {
             displayToaster({ message, severity: 'warning' }),
         }),
         diffSourcePlugin({
-          //diffMarkdown: 'placeholder markdown',
+          previewPlugins: initialList,
           readOnlyDiff: true,
           viewMode: 'rich-text',
           codeMirrorExtensions: [autocompletion(), history(), directiveLinter],

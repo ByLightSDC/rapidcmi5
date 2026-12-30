@@ -1452,3 +1452,17 @@ describe('A lesson whose token changes', () => {
     expect(answer()?.checked).toBe(true);
   });
 });
+
+it('reads the quiz after adjacent comments without a blank paragraph', async () => {
+  await openLesson([
+    quiz.replace(':::quiz', ':::quiz\n<!-- a --> <!-- b -->\n'),
+  ]);
+  await waitFor(() => expect(main()).toContain('Lake Como is in Italy.'));
+  expect(main()).not.toContain('<!--');
+});
+
+it('omits the space between a leading comment and a paragraph', async () => {
+  await openLesson(['<!-- note --> North']);
+  await waitFor(() => expect(main()).toContain('North'));
+  expect(container.querySelector('main p')?.textContent).toBe('North');
+});

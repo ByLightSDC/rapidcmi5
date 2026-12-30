@@ -205,6 +205,7 @@ jest.mock('@mdxeditor/gurx', () => ({
 
 jest.mock('./lib/cmi5/mdx/state/vars', () => ({
   editorInPlayback$: false,
+  commentPreview$: () => null,
   setProgress$: () => jest.fn(),
   submitScore$: () => jest.fn(),
 }));

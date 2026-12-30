@@ -14,9 +14,10 @@ import {
   convertSelectionToNode$,
   createRootEditorSubscription$,
   realmPlugin,
+  readOnly$,
 } from '@mdxeditor/editor';
 import { LexicalHeadingVisitor } from './LexicalHeadingVisitor';
-import { MdastHeadingVisitor } from './MdastHeadingVisitor';
+import { headingVisitor } from './MdastHeadingVisitor';
 
 import {
   $createParagraphNode,
@@ -111,7 +112,7 @@ export const headingsPlugin = realmPlugin<{
   init(realm, params) {
     realm.pubIn({
       [addActivePlugin$]: 'headings',
-      [addImportVisitor$]: MdastHeadingVisitor,
+      [addImportVisitor$]: headingVisitor(realm.getValue(readOnly$)),
       [addLexicalNode$]: [TOCHeadingNode],
 
       [addExportVisitor$]: LexicalHeadingVisitor,

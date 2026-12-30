@@ -1,3 +1,5 @@
+import { moveToEnd, openCourse, openSlide } from './support/slides';
+import { slideText } from './support/replaceText';
 import {
   Browser,
   expect,
@@ -37,6 +39,8 @@ const tip = (...blocks: string[]) =>
   `:::tip{title="Tides"}\n${blocks.join('\n\n')}\n:::`;
 const windowsLines = (text: string) => text.replace(/\n/g, '\r\n');
 
+const note = '<!-- Check the times. -->';
+const inside = `Inside\n\n${note}`;
 const list = '* one\n* two';
 const code = '```js\nlet a = 1;\n```';
 // The editor drops this line break only when it writes the tip again.
@@ -95,7 +99,40 @@ const slides = {
     settled: (page) => paragraph(page, 'High water'),
   },
   spelling: { text: around('A _calm_ bay.') },
-  comment: { text: around('<!-- Check the times. -->') },
+  comment: { text: around(note) },
+  commentEnds: { text: `${note}\n\nIntro\n\nOutro\n\n<!-- Last -->` },
+  commentLine: { text: around(`Before ${note} after`) },
+  commentList: { text: around(`* one ${note} two`) },
+  commentQuote: { text: around(`> one ${note} two`) },
+  commentTip: { text: around(tip(inside)), edit: 'Inside' },
+  commentTab: {
+    text: around(`::::tabs\n:::tabContent{title="Bay"}\n${inside}\n:::\n::::`),
+    edit: 'Inside',
+  },
+  commentStep: {
+    text: around(
+      `::::steps\n:::stepContent{title="Look"}\n${inside}\n:::\n::::`,
+    ),
+    edit: 'Inside',
+  },
+  commentColumn: {
+    text: around(
+      `::::gridContainer\n:::grid\n${inside}\n:::\n\n:::grid\nCell 2\n:::\n::::`,
+    ),
+    edit: 'Inside',
+  },
+  commentLayout: {
+    text: around(
+      `:::layout{justifyContent="center" alignItems="center"}\n${inside}\n:::`,
+    ),
+    edit: 'Inside',
+  },
+  commentTable: { text: around(`| Bay |\n| --- |\n| North ${note} here |`) },
+  commentOpen: {
+    text: around('<!-- unfinished'),
+    settled: (page) =>
+      paragraph(page, intro).or(page.getByText(/^Error parsing markdown/)),
+  },
   emptyHeading: { text: around('#') },
   emptyHeadingAfterHeading: {
     text: '# Inside\n\n##\n\nOutro',
@@ -385,20 +422,39 @@ test.describe('a slide with one edited paragraph', () => {
   });
 
   test('keeps a comment between two paragraphs', () => {
-    // The author loses the notes that the source of the slide holds.
-    test.fail(true, 'The comment is dropped.');
     expect(saved.comment).toBe(edited('comment'));
   });
 
+  for (const name of [
+    'commentEnds',
+    'commentLine',
+    'commentList',
+    'commentQuote',
+    'commentTip',
+    'commentTab',
+    'commentStep',
+    'commentLayout',
+    'commentColumn',
+  ] as const) {
+    test(`keeps the comment in ${name}`, () => {
+      expect(saved[name]).toBe(edited(name));
+    });
+  }
+
+  test('keeps the comment in a table cell written as HTML', () => {
+    expect(saved.commentTable).toContain(`North ${note} here`);
+  });
+
+  test('leaves an unfinished comment in Markdown', () => {
+    expect(closed.has('commentOpen')).toBe(true);
+    expect(saved.commentOpen).toBe(original('commentOpen'));
+  });
+
   test('keeps an empty heading', () => {
-    // The author loses a heading that still waits for its text.
-    test.fail(true, 'The empty heading is dropped.');
     expect(saved.emptyHeading).toBe(edited('emptyHeading'));
   });
 
   test('keeps an empty heading below an edited heading', () => {
-    // The author loses a heading that still waits for its text.
-    test.fail(true, 'The empty heading is dropped.');
     expect(saved.emptyHeadingAfterHeading).toBe(
       edited('emptyHeadingAfterHeading'),
     );
@@ -484,3 +540,154 @@ test.describe('a slide with one edited paragraph', () => {
     expect(saved.animation).toBe(edited('animation'));
   });
 });
+
+test('copies, cuts and deletes a comment on its own slide', async ({
+  page,
+}) => {
+  await openCourse(page, ['First', note, 'Last']);
+  await openSlide(page, 2);
+  const marker = editor(page).getByRole('note', {
+    name: 'Comment Check the times.',
+  });
+  await expect(marker).toBeVisible();
+  await marker.click();
+  await page.keyboard.press('Control+c');
+  await page.keyboard.press('Delete');
+  await expect(marker).toHaveCount(0);
+  await page.keyboard.press('Control+v');
+  await expect(marker).toBeVisible();
+  await marker.click();
+  await page.keyboard.press('Control+x');
+  await expect(marker).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect(marker).toBeVisible();
+  await page.keyboard.press('Control+y');
+  await expect(marker).toHaveCount(0);
+  await page.keyboard.press('Control+v');
+  await expect(marker).toBeVisible();
+  await expect.poll(() => slideText(page)).toBe(note);
+});
+
+test('shows the words of a comment only in rich text', async ({ page }) => {
+  const text = [
+    '## Morning <!-- Check the heading. -->',
+    'Intro',
+    '<!-- <b id="times">Check the times.</b> -->',
+    '##',
+    'Outro',
+  ].join('\n\n');
+  await openCourse(page, ['First', text, 'Last']);
+  await openSlide(page, 2);
+  const marker = editor(page).getByRole('note');
+  await expect(marker).toHaveText([
+    'Check the heading.',
+    '<b id="times">Check the times.</b>',
+  ]);
+  await paragraph(page, 'Intro').click();
+  await moveToEnd(editor(page));
+  await page.keyboard.press('Delete');
+  await expect(marker).toHaveCount(1);
+  await page.keyboard.press('Control+z');
+  await expect(marker).toHaveCount(2);
+  await expect(page.locator('#times')).toHaveCount(0);
+  await button(page, 'Preview').click();
+  await expect(button(page, 'Preview')).toBeDisabled();
+  await expect(marker).toHaveCount(0);
+  await expect(paragraph(page, 'Outro')).toBeVisible();
+  await expect(editor(page).locator('h2')).toHaveCount(1);
+  await page.getByLabel('Open Table of Contents', { exact: true }).click();
+  const toc = page.getByRole('navigation', { name: 'Table of Contents' });
+  await expect(toc.getByRole('link')).toHaveText(['Morning']);
+  await expect(page.getByText(/Check the (times|heading)/)).toHaveCount(0);
+  await expect(page.locator('#times')).toHaveCount(0);
+  await button(page, 'Edit Rich Text').click();
+  await expect(marker).toHaveCount(2);
+  expect(await slideText(page)).toBe(text);
+});
+
+test('keeps comments before tabs, columns and quizzes in Markdown and previews their contents', async ({
+  page,
+}) => {
+  const text = [
+    `::::tabs\n${note}\n\n:::tabContent{title="Bay"}\nFirst tab\n:::\n::::`,
+    `::::gridContainer\n:::grid\nNorth\n:::\n\n${note}\n\n:::grid\nSouth\n:::\n::::`,
+    [quiz[0], note, '', ...quiz.slice(1)].join('\n'),
+  ].join('\n\n');
+  await openCourse(page, ['First', text, 'Last']);
+  await openSlide(page, 2);
+  const warning = page
+    .getByRole('alert')
+    .filter({ hasText: /cannot keep a comment/ });
+  await expect(warning).toBeVisible();
+  await expect.poll(() => slideText(page)).toBe(text);
+  await button(page, 'Preview').click();
+  await expect(page.getByText('First tab', { exact: true })).toBeVisible();
+  await expect(page.getByText('North', { exact: true })).toBeVisible();
+  await expect(page.getByText('South', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Which lake is in Italy?', { exact: false }),
+  ).toBeVisible();
+  await expect(page.getByText(/Check the times/)).toHaveCount(0);
+  await button(page, 'Edit Rich Text').click();
+  await expect(warning).toBeVisible();
+  await expect.poll(() => slideText(page)).toBe(text);
+});
+
+for (const [name, block] of [
+  ['tip', tip('Inside')],
+  ['tab', '::::tabs\n:::tabContent{title="Bay"}\nInside\n:::\n::::'],
+  ['cell', '| Bay |\n| --- |\n| Inside |'],
+]) {
+  test(`pastes a comment from the slide into a ${name}`, async ({ page }) => {
+    const text = around(`${note}\n\n${block}`);
+    await openCourse(page, ['First', text, 'Last']);
+    await openSlide(page, 2);
+    const markers = editor(page).getByRole('note', {
+      name: 'Comment Check the times.',
+    });
+    await markers.click();
+    await page.keyboard.press('Control+c');
+    await paragraph(page, 'Inside').click();
+    if (name === 'cell') {
+      await moveToEnd(editor(page).locator('td [contenteditable=true]'));
+    }
+    await page.keyboard.press('Control+v');
+    await expect(markers).toHaveCount(2);
+    await paragraph(page, 'Outro').click();
+    const saved = await slideText(page);
+    expect(saved?.split(note)).toHaveLength(3);
+    if (name === 'cell') expect(saved).toContain(`<td>Inside${note}</td>`);
+    await visitSource(page);
+    await expect(markers).toHaveCount(2);
+    expect(await slideText(page)).toBe(saved);
+  });
+}
+
+for (const [name, slide, warning] of [
+  [
+    'cell',
+    '<!-- Check\nthe times. -->\n\n| Bay |\n| --- |\n| Inside |',
+    'A comment in a table cell must fit on one line.',
+  ],
+  [
+    'tip',
+    `<!-- Check\n:::\nthe times. -->\n\n${tip('Inside')}`,
+    'Rich text cannot paste this comment here.',
+  ],
+]) {
+  test(`refuses a multiline comment pasted into a ${name} when unsafe`, async ({
+    page,
+  }) => {
+    const text = around(slide);
+    await openCourse(page, ['First', text, 'Last']);
+    await openSlide(page, 2);
+    await editor(page).getByRole('note').click();
+    await page.keyboard.press('Control+c');
+    await paragraph(page, 'Inside').click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Control+v');
+    await expect(page.getByText(warning)).toBeVisible();
+    await paragraph(page, 'Outro').click();
+    expect(await slideText(page)).toBe(text);
+  });
+}

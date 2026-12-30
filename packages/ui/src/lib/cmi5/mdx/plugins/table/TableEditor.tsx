@@ -6,6 +6,8 @@ import * as RadixPopover from '@radix-ui/react-popover';
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
 import PaletteIcon from '@mui/icons-material/Palette';
 import { Divider, IconButton, Tooltip } from '@mui/material';
+import { CommentNode } from '../html/CommentNode';
+import { useToaster } from '../../../../utility/useToaster';
 import { useGutterRight } from '../shared/useGutterRight';
 import { useFocusWithin } from '../shared/useFocusWithin';
 import {
@@ -32,6 +34,8 @@ import {
   $createParagraphNode,
   $getNodeByKey,
   $getRoot,
+  $isElementNode,
+  SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
   $setSelection,
   BLUR_COMMAND,
   CAN_REDO_COMMAND,
@@ -1141,6 +1145,7 @@ const CellEditor: React.FC<CellProps> = ({
     createHistory$,
   );
 
+  const displayToaster = useToaster();
   const [{ editor, isUnread, storedMedia }] = React.useState(() => {
     const editor = createEditor({
       nodes: usedLexicalNodes,
@@ -1271,6 +1276,31 @@ const CellEditor: React.FC<CellProps> = ({
   React.useEffect(() => {
     return mergeRegister(
       editor.registerCommand(
+        SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
+        ({ nodes }) => {
+          // A table cell holds one line. Refuse the entire paste before
+          // replacing a selection or recording an Undo step.
+          const hasLongComment = (node: LexicalNode): boolean =>
+            node instanceof CommentNode
+              ? /[\r\n]/.test(node.getTextContent())
+              : $isElementNode(node) && node.getChildren().some(hasLongComment);
+          if (nodes.some(hasLongComment)) {
+            displayToaster({
+              message: 'A comment in a table cell must fit on one line.',
+              severity: 'warning',
+            });
+            return true;
+          }
+          nodes.forEach((node, index) => {
+            if (node instanceof CommentNode && !node.isInline()) {
+              nodes[index] = new CommentNode(node.getTextContent(), true);
+            }
+          });
+          return false;
+        },
+        COMMAND_PRIORITY_CRITICAL,
+      ),
+      editor.registerCommand(
         KEY_TAB_COMMAND,
         (payload) => {
           payload.preventDefault();
@@ -1371,6 +1401,7 @@ const CellEditor: React.FC<CellProps> = ({
     );
   }, [
     colIndex,
+    displayToaster,
     editor,
     history,
     lexicalTable,

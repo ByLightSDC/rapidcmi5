@@ -175,3 +175,25 @@ test('opens a changed slide of another course', async ({ page }) => {
   await expect(courseDirectory(page)).toHaveValue('first');
   await expect(richText(page)).toHaveText('Swift');
 });
+
+test('keeps a comment on both sides of a slide edit in Changes', async ({
+  page,
+}) => {
+  const comment = '<!-- Check the times. -->';
+  await openCourse(page, ['Robin', `Wren\n\n${comment}\n\nSwift`]);
+  await stageAll(page);
+  await openChanges(page);
+  await expect(await commit(page, 'Birds')).toBeHidden();
+  await showTool(page, 'design');
+  await page
+    .getByTestId('course-tree')
+    .getByText('Slide 2', { exact: true })
+    .click();
+  await typeAfter(page, 'Wren', ' and robin');
+  await expect(await saveFiles(page)).toBeHidden();
+  await openChanges(page);
+  await button(page, /Slide 2.*Edited/).click();
+  for (const name of ['Before', 'Current']) {
+    await expect(page.getByRole('region', { name })).toContainText(comment);
+  }
+});

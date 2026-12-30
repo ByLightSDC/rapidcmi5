@@ -65,6 +65,16 @@ describe.each(places)('a table %s', (_, place) => {
     expect(await saveAfterEdit(place(stored))).toBe(place(stored));
   };
 
+  it.each(['North <!-- Bay --> here', '<!-- Bay -->'])(
+    'keeps a comment in the cell %s',
+    async (cell) => {
+      await expectSaved(
+        `| Lake |\n| --- |\n| ${cell} |`,
+        plain.replace('Como', cell),
+      );
+    },
+  );
+
   it.each([
     ['text', withCaption('Deep lakes')],
     ['no text', withCaption('')],

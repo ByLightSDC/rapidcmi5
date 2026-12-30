@@ -1,4 +1,4 @@
-import { Cell } from '@mdxeditor/editor';
+import { Cell, type RealmPlugin } from '@mdxeditor/editor';
 import {
   ActivityScore,
   GetActivityCacheHandler,
@@ -12,6 +12,9 @@ import {
  * Whether editor will display what CMI5 participants see
  */
 export const editorInPlayback$ = Cell<boolean>(true);
+
+/** A separate read-only view owns the slide and its table of contents while active. */
+export const commentPreview$ = Cell<RealmPlugin[] | null>(null);
 
 export const setProgress$ = Cell<SetCmi5ProgressHandler | null>(null);
 export const submitScore$ = Cell<SubmitCmiScoreHandler | null>(null);

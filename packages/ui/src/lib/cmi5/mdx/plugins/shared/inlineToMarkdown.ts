@@ -10,6 +10,7 @@ import {
 } from 'mdast-util-mdx-jsx';
 import type { Extension } from 'micromark-util-types';
 import { useState } from 'react';
+import { commentFromMarkdown } from '../html/comment';
 import { convertMdastToMarkdown } from '../../util/conversion';
 import { isCellElement, isJsxElement } from '../table/cellContents';
 
@@ -99,6 +100,7 @@ function readInline(markdown: string, syntaxExtensions: Extension[]) {
     const { children } = fromMarkdown(markdown, {
       extensions: syntaxExtensions,
       mdastExtensions: [
+        commentFromMarkdown,
         mdxJsxFromMarkdown(),
         directiveFromMarkdown(),
         gfmStrikethroughFromMarkdown(),

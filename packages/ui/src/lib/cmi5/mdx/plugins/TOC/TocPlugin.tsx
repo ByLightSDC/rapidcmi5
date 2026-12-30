@@ -11,11 +11,15 @@ import {
   $isElementNode,
   ElementNode,
   LexicalEditor,
+  LexicalNode,
   NodeKey,
   NodeMutation,
   TextNode,
 } from 'lexical';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useCellValue } from '@mdxeditor/editor';
+import { commentPreview$ } from '../../state/vars';
+import { CommentNode } from '../html/CommentNode';
 import { $isTOCHeadingNode, TOCHeadingNode } from './TocHeading';
 
 export type TableOfContentsEntry = [
@@ -25,10 +29,17 @@ export type TableOfContentsEntry = [
   id: string,
 ];
 
+// Comments carry their Markdown for the clipboard, but never name a link.
+function headingText(node: LexicalNode): string {
+  if (node instanceof CommentNode) return '';
+  if ($isElementNode(node)) return node.getChildren().map(headingText).join('');
+  return node.getTextContent();
+}
+
 function toEntry(heading: TOCHeadingNode): TableOfContentsEntry {
   return [
     heading.getKey(),
-    heading.getTextContent(),
+    headingText(heading),
     heading.getTag(),
     heading.getId(),
   ];
@@ -162,12 +173,7 @@ export function TableOfContentsPlugin({ children }: Props): JSX.Element {
       const updateCurrentTableOfContents = (node: ElementNode) => {
         for (const child of node.getChildren()) {
           if ($isTOCHeadingNode(child)) {
-            currentTableOfContents.push([
-              child.getKey(),
-              child.getTextContent(),
-              child.getTag(),
-              child.getId(),
-            ]);
+            currentTableOfContents.push(toEntry(child));
           } else if ($isElementNode(child)) {
             updateCurrentTableOfContents(child);
           }
@@ -282,5 +288,11 @@ export function TableOfContentsPlugin({ children }: Props): JSX.Element {
     };
   }, [editor]);
 
-  return children(tableOfContents, editor);
+  // An empty heading stays in the slide but has no link until it has a name.
+  const namedHeadings = useMemo(
+    () => tableOfContents.filter(([, text]) => text.trim()),
+    [tableOfContents],
+  );
+  const preview = useCellValue(commentPreview$);
+  return children(preview ? [] : namedHeadings, editor);
 }
