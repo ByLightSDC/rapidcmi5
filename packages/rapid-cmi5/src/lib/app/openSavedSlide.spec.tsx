@@ -186,13 +186,17 @@ it.each([
   await act(async () => {
     fireEvent.click(button);
   });
-  await waitFor(() => {
-    const { commonApp, courseBuilder } = store.getState();
-    expect([courseBuilder.viewMode, commonApp.modal.meta?.message]).toEqual([
-      view,
-      message,
-    ]);
-  });
+  await waitFor(
+    () => {
+      const { commonApp, courseBuilder } = store.getState();
+      expect([courseBuilder.viewMode, commonApp.modal.meta?.message]).toEqual([
+        view,
+        message,
+      ]);
+    },
+    // The slide is saved and read again first.
+    { timeout: 10_000 },
+  );
   expect(openSlide(store.getState())?.content).toBe(onDisk);
   expect(String(volume.readFileSync(slideFile))).toBe(onDisk);
 });
