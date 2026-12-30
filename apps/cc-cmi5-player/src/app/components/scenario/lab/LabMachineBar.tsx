@@ -1,6 +1,7 @@
+import { controlSizes } from '@rapid-cmi5/ui';
 import Box from '@mui/material/Box';
 import { Monitor, Server } from 'lucide-react';
-import { LabTextButton, lowWindow, smallBar, smallIconSize } from './LabButton';
+import { LabTextButton, lowWindow, smallBar } from './LabButton';
 import { connectionText, type LabMachine } from './labTypes';
 
 interface LabMachineBarProps {
@@ -60,7 +61,7 @@ export function LabMachineBar({
               },
             }}
           >
-            <Icon size={smallIconSize} />
+            <Icon size={controlSizes.smallIcon} />
             <Box
               component="span"
               sx={{

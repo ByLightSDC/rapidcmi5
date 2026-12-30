@@ -55,7 +55,7 @@ import CourseModals, {
   classPromptModalId,
 } from '../components/CourseModals';
 import { debugLogError } from '../debug';
-import { config } from '@rapid-cmi5/ui';
+import { productTokens, config } from '@rapid-cmi5/ui';
 import { useActivitySession } from '../hooks/useActivitySession';
 import { handleActivityScoring } from '../utils/LmsStatementManager';
 import { debugLog } from '@rapid-cmi5/ui';
@@ -284,11 +284,11 @@ function AuManager() {
       if (portalTarget) {
         return createPortal(
           <Stack direction="row" sx={{ padding: 1, width: '70%' }}>
-            <CircularProgress size="18px" />
-            <Typography color="text.primary" sx={{ marginLeft: '8px' }}>
+            <CircularProgress size={productTokens.font.size.s} />
+            <Typography color="text.primary" sx={{ marginLeft: 1 }}>
               {auManagerState + loadingMessage}
             </Typography>
-            <Box sx={{ minWidth: '48px' }} />
+            <Box sx={{ minWidth: (theme) => theme.spacing(6) }} />
           </Stack>,
           portalTarget, // Render the children into the portalTarget DOM node
         );

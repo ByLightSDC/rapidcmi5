@@ -13,6 +13,11 @@ import { LabFrame, type LabFrameHandle } from './LabFrame';
 import { LabDemo } from './LabDemo';
 import type { LabConnection, LabMachine } from './labTypes';
 
+jest.mock(
+  '@rapid-cmi5/ui',
+  () => jest.requireActual('../../testSupport/controls').controls,
+);
+
 type FrameProps = ComponentProps<typeof LabFrame>;
 
 const workstation = (connection: LabConnection): LabMachine => ({

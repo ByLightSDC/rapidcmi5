@@ -3,7 +3,7 @@ import Stack from '@mui/material/Stack';
 import Box from '@mui/material/Box';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConnectionState, AlertSeverity } from './constants';
-import ArrowBackIosIcon from '@mui/icons-material/ArrowBackIos';
+import { RefreshCw } from 'lucide-react';
 import { ButtonMinorUi } from '@rapid-cmi5/ui';
 
 const MAX_SECONDS_COUNTDOWN = 10;
@@ -131,8 +131,11 @@ export default function ConnectionAttemptDisplay({
       {connectionState === ConnectionState.Success ? (
         <div></div>
       ) : (
-        <div style={{ padding: '12px' }}>
-          <Alert severity={severity} sx={{ width: 'auto', maxWidth: '580px' }}>
+        <Box sx={{ p: 1.5 }}>
+          <Alert
+            severity={severity}
+            sx={{ width: 'auto', maxWidth: (theme) => theme.spacing(72.5) }}
+          >
             {connectionState === ConnectionState.Connecting && 'Connecting...'}
             {connectionState === ConnectionState.ErrorRetry && (
               <Stack>
@@ -145,7 +148,7 @@ export default function ConnectionAttemptDisplay({
                 <Box>
                   <ButtonMinorUi
                     sxProps={{ color: 'inherit' }}
-                    startIcon={<ArrowBackIosIcon />}
+                    startIcon={<RefreshCw size="1em" />}
                     onClick={onRetryNowClick}
                   >
                     Retry Now
@@ -160,7 +163,7 @@ export default function ConnectionAttemptDisplay({
                 <Box>
                   <ButtonMinorUi
                     sxProps={{ color: 'inherit' }}
-                    startIcon={<ArrowBackIosIcon />}
+                    startIcon={<RefreshCw size="1em" />}
                     onClick={onRetryNowClick}
                   >
                     Retry Again
@@ -169,7 +172,7 @@ export default function ConnectionAttemptDisplay({
               </Stack>
             )}
           </Alert>
-        </div>
+        </Box>
       )}
     </div>
   );

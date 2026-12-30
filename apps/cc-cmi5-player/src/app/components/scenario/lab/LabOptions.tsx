@@ -1,3 +1,4 @@
+import { controlSizes } from '@rapid-cmi5/ui';
 import {
   useEffect,
   useLayoutEffect,
@@ -7,7 +8,7 @@ import {
 } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import { LabTextButton, smallIconSize, type LabIcon } from './LabButton';
+import { LabTextButton, type LabIcon } from './LabButton';
 
 export interface LabOption {
   label: string;
@@ -86,14 +87,15 @@ export function LabOptions({
       }}
       sx={{
         position: 'absolute',
-        top: 48,
-        right: 8,
+        top: (theme) => theme.spacing(6),
+        right: 'var(--rc-gap)',
         zIndex: 4,
         display: 'flex',
         flexDirection: 'column',
         width: 'max-content',
-        maxWidth: 'min(280px, calc(100% - 16px))',
-        maxHeight: 'calc(100% - 56px)',
+        maxWidth: (theme) =>
+          `min(${theme.spacing(35)}, calc(100% - 2 * var(--rc-gap)))`,
+        maxHeight: (theme) => `calc(100% - ${theme.spacing(7)})`,
         overflow: 'auto',
         padding: 0.75,
         border: 1,
@@ -128,7 +130,7 @@ export function LabOptions({
             },
           }}
         >
-          <Icon size={smallIconSize} />
+          <Icon size={controlSizes.smallIcon} />
           {label}
         </LabTextButton>
       ))}

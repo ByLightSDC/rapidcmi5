@@ -12,7 +12,6 @@ import { ScenarioAccessIssue } from '../utils/accessErrors';
 type tAuState = {
   auLogoDark: string;
   auLogoLight: string;
-  auLogoWidth?: string | number;
   auPath: string;
   auProgress: number;
   auViewedSlides: number[];
@@ -46,7 +45,6 @@ type tAuState = {
 export const initialState: tAuState = {
   auLogoDark: '',
   auLogoLight: '',
-  auLogoWidth: '200px',
   auPath: '',
   auProgress: 0,
   auViewedSlides: [],

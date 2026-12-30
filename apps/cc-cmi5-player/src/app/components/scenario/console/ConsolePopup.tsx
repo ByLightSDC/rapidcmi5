@@ -19,19 +19,20 @@ import Guacamole from 'guacamole-common-js';
 import 'react-resizable/css/styles.css';
 
 /** MUI */
-import { Box } from '@mui/material';
+import { alpha, Box, useTheme } from '@mui/material';
 import { Backdrop, Typography, AppBar, IconButton } from '@mui/material';
 import Tooltip from '@mui/material/Tooltip';
 
-/** Icons */
-import CloseIcon from '@mui/icons-material/Close';
-import LaunchIcon from '@mui/icons-material/Launch';
-import LoginIcon from '@mui/icons-material/Login';
-import OpenInFullIcon from '@mui/icons-material/OpenInFull';
-import CloseFullscreenIcon from '@mui/icons-material/CloseFullscreen';
-import KeyboardIcon from '@mui/icons-material/Keyboard';
-import KeyboardHideIcon from '@mui/icons-material/KeyboardHide';
-import ContentPasteGoIcon from '@mui/icons-material/ContentPasteGo';
+import {
+  ClipboardPaste,
+  ExternalLink,
+  Keyboard,
+  KeyboardOff,
+  LogIn,
+  Maximize,
+  Minimize,
+  X,
+} from 'lucide-react';
 
 import keyboardData from './virtual-keyboard/en-us-qwerty.json';
 import './virtual-keyboard/osk.css';
@@ -41,6 +42,7 @@ import { getTunnelErrorMessage } from './constants';
 import { ConsoleContext } from './ConsoleContext';
 import { authIdToken, isSSOEnabled } from '@rapid-cmi5/keycloak';
 import {
+  controlSizes,
   useToaster,
   debugLogSuccess,
   debugLogError,
@@ -75,8 +77,6 @@ const INIT_BASE_ZOOM = -999;
 
 // ctrl-alt-delete keycode (just a made up number that won't clash with real keycodes)
 const KEYCODE_CTRL_ALT_DEL = 99999;
-
-const ICON_FONTSIZE = '22px';
 
 export type ConsoleStatus =
   | 'connected'
@@ -142,6 +142,8 @@ export type ConsolePopupProps = {
 export function ConsolePopup(props: ConsolePopupProps) {
   const ssoAuthIdToken = useSelector(authIdToken);
   const displayToaster = useToaster();
+  const { palette } = useTheme();
+  const keyboardBackground = alpha(palette.common.black, 0.77);
 
   const {
     connectionId,
@@ -1543,7 +1545,7 @@ export function ConsolePopup(props: ConsolePopupProps) {
             width: '100%',
             height: '100%',
             overflow: 'hidden',
-            backgroundColor: 'black',
+            backgroundColor: palette.common.black,
           }}
           onClick={() => {
             guacClientRef.current?.getDisplay().getElement().focus();
@@ -1557,7 +1559,7 @@ export function ConsolePopup(props: ConsolePopupProps) {
             position: 'absolute',
             bottom: 0,
             left: 0,
-            backgroundColor: '#000000C4',
+            backgroundColor: keyboardBackground,
           }}
         ></div>
       </div>
@@ -1608,9 +1610,7 @@ export function ConsolePopup(props: ConsolePopupProps) {
           id="window-container"
           ref={nodeRef}
           style={{
-            borderColor: 'grey',
-            borderWidth: '1px',
-            borderStyle: 'solid',
+            border: 'var(--rc-learner-rule)',
             pointerEvents: 'all',
             zIndex: zIndex,
             position: 'absolute',
@@ -1624,8 +1624,8 @@ export function ConsolePopup(props: ConsolePopupProps) {
               sx={{
                 //dont try to add a border here, it wont look good
                 backgroundColor: (theme: any) => `${theme.header.default}`,
-                padding: '0px',
-                margin: '0px',
+                padding: 0,
+                margin: 0,
                 height: APP_BAR_HEIGHT + 'px',
                 boxShadow: 0,
                 shapeRendering: 'crispEdges',
@@ -1633,8 +1633,8 @@ export function ConsolePopup(props: ConsolePopupProps) {
             >
               <Box //REF was Toolbar
                 sx={{
-                  margin: '0px',
-                  padding: '0px',
+                  margin: 0,
+                  padding: 0,
                   display: 'flex',
                 }}
               >
@@ -1642,7 +1642,7 @@ export function ConsolePopup(props: ConsolePopupProps) {
                   variant="caption"
                   component="div"
                   //REF sx={{ flexGrow: 1 }}
-                  sx={{ padding: '8px', color: (theme) => theme.header.title }}
+                  sx={{ padding: 1, color: (theme) => theme.header.title }}
                   style={{ userSelect: 'none' }}
                 >
                   {title}
@@ -1666,11 +1666,10 @@ export function ConsolePopup(props: ConsolePopupProps) {
                           position: 'absolute',
                           right: 6,
                           color: (theme) => theme.header.buttonColor,
-                          fontSize: ICON_FONTSIZE,
                         }}
                         onClick={handleClose}
                       >
-                        <CloseIcon fontSize="inherit" />
+                        <X size={controlSizes.icon} />
                       </IconButton>
                     </Tooltip>
 
@@ -1690,11 +1689,10 @@ export function ConsolePopup(props: ConsolePopupProps) {
                           position: 'absolute',
                           right: 36,
                           color: (theme) => theme.header.buttonColor,
-                          fontSize: ICON_FONTSIZE,
                         }}
                         onClick={handleLaunch}
                       >
-                        <LaunchIcon fontSize="inherit" />
+                        <ExternalLink size={controlSizes.icon} />
                       </IconButton>
                     </Tooltip>
 
@@ -1714,14 +1712,13 @@ export function ConsolePopup(props: ConsolePopupProps) {
                           position: 'absolute',
                           right: 66,
                           color: (theme) => theme.header.buttonColor,
-                          fontSize: ICON_FONTSIZE,
                         }}
                         onClick={handleMaximizeToggle}
                       >
                         {isMaximizedRef.current ? (
-                          <CloseFullscreenIcon fontSize="inherit" />
+                          <Minimize size={controlSizes.icon} />
                         ) : (
-                          <OpenInFullIcon fontSize="inherit" />
+                          <Maximize size={controlSizes.icon} />
                         )}
                       </IconButton>
                     </Tooltip>
@@ -1744,12 +1741,11 @@ export function ConsolePopup(props: ConsolePopupProps) {
                       position: 'absolute',
                       right: isTab ? 36 : 96,
                       color: (theme) => theme.header.buttonColor,
-                      fontSize: ICON_FONTSIZE,
                     }}
                     onClick={handleVirtualKeyboardToggle}
                   >
-                    {!isKeyboardOpen && <KeyboardIcon fontSize="inherit" />}
-                    {isKeyboardOpen && <KeyboardHideIcon fontSize="inherit" />}
+                    {!isKeyboardOpen && <Keyboard size={controlSizes.icon} />}
+                    {isKeyboardOpen && <KeyboardOff size={controlSizes.icon} />}
                   </IconButton>
                 </Tooltip>
 
@@ -1769,11 +1765,10 @@ export function ConsolePopup(props: ConsolePopupProps) {
                       position: 'absolute',
                       right: isTab ? 6 : 126,
                       color: (theme) => theme.header.buttonColor,
-                      fontSize: ICON_FONTSIZE,
                     }}
                     onClick={handleCtrlAltDeleteClick}
                   >
-                    <LoginIcon fontSize="inherit" />
+                    <LogIn size={controlSizes.icon} />
                   </IconButton>
                 </Tooltip>
 
@@ -1794,11 +1789,10 @@ export function ConsolePopup(props: ConsolePopupProps) {
                         position: 'absolute',
                         right: isTab ? 66 : 156,
                         color: (theme) => theme.header.buttonColor,
-                        fontSize: ICON_FONTSIZE,
                       }}
                       onClick={handleLocalClipboardPaste}
                     >
-                      <ContentPasteGoIcon fontSize="inherit" />
+                      <ClipboardPaste size={controlSizes.icon} />
                     </IconButton>
                   </Tooltip>
                 )}
@@ -1808,9 +1802,9 @@ export function ConsolePopup(props: ConsolePopupProps) {
           <div
             style={{
               // terminal area background
-              backgroundColor: 'black',
-              padding: '0px',
-              margin: '0px',
+              backgroundColor: palette.common.black,
+              padding: 0,
+              margin: 0,
             }}
           >
             <Resizable
@@ -1856,8 +1850,8 @@ export function ConsolePopup(props: ConsolePopupProps) {
           </div>
           <div
             style={{
-              backgroundColor: '#000000C4',
-              borderRadius: '12px',
+              backgroundColor: keyboardBackground,
+              borderRadius: 'var(--rc-panel-radius)',
               width: 'auto',
               height: 'auto',
               position: 'absolute',

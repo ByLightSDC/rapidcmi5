@@ -1,3 +1,4 @@
+import { learnerLayout } from '@rapid-cmi5/ui';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
@@ -58,7 +59,10 @@ function FakeDisplay({ display }: { display: React.Ref<HTMLDivElement> }) {
         backgroundColor: 'common.black',
         color: 'common.white',
         fontFamily: 'monospace',
-        '&:focus': { outline: '2px solid', outlineOffset: -2 },
+        '&:focus': {
+          outline: 'var(--rc-focus-width) solid',
+          outlineOffset: -2,
+        },
       }}
     >
       Last key: {last}
@@ -81,7 +85,7 @@ export function LabDemo({
   const [machines, setMachines] = useState(given);
   const [activeId, setActiveId] = useState(props.activeId);
   const shown = machines.find(({ id }) => id === activeId) ?? machines[0];
-  const small = useMediaQuery('(max-width: 919.95px)');
+  const small = useMediaQuery(learnerLayout.compactWindow);
   const [view, setView] = useState(props.view ?? 'docked');
   const [restoresTo, setRestoresTo] = useState<'docked' | 'floating'>('docked');
   const [rect, setRect] = useState<LabRect | null>(props.rect ?? null);

@@ -436,7 +436,7 @@ export const LabFrame = forwardRef<LabFrameHandle, LabFrameProps>(
                 borderTop: 1,
                 borderColor: 'divider',
                 '&:focus-visible': {
-                  outline: '2px solid',
+                  outline: 'var(--rc-focus-width) solid',
                   outlineColor: 'primary.main',
                   outlineOffset: -2,
                 },

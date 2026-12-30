@@ -1,234 +1,6 @@
-/* You can add global styles to this file, and also import other style files */
-
-.inline-code {
-  display: inline-block;
-  padding: 2px 4px;
-  color: #eeeeee;
-  background-color: #272822;
-  border-radius: 3px;
-}
-
-.slide-link:hover {
-  color: #6f96ff;
-}
-
-.toc-link:hover {
-  color: #6f96ff;
-}
-
-a {
-  color: var(--rc-link);
-  text-decoration: none;
-}
-
-a:hover {
-  color: var(--rc-action-hover);
-}
-
-a:visited {
-  color: var(--rc-link);
-}
-
-/* Visually hidden but still announced to screen readers (e.g. ARIA live regions) */
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-/* Skip to main content link - visually hidden until focused */
-.skip-link {
-  position: absolute;
-  top: -100%;
-  left: 0;
-  z-index: 10000;
-  min-height: 40px;
-  padding: 8px 24px;
-  display: flex;
-  align-items: center;
-  background: var(--rc-action);
-  color: var(--rc-action-text) !important;
-  font-family: var(--rc-ui);
-  font-size: 16px;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.skip-link:focus {
-  top: 0;
-  outline: 2px solid transparent;
-  box-shadow: 0 0 0 3px var(--skip-link-outline-color, var(--rc-focus));
-}
-
-/* Activity Styles */
-.paper-activity {
-  margin: 0;
-  padding: 0;
-  min-width: '320px';
-  max-width: 1440;
-  border-radius: 12px;
-  box-shadow:
-    0 3px 6px rgba(0, 0, 0, 0.16),
-    0 3px 6px rgba(0, 0, 0, 0.23);
-}
-
-/* Audio Player Styles for Dark Theme */
-audio {
-  display: block;
-  max-width: 100%;
-  width: 100%;
-  padding: 4px;
-  margin: 8px 0;
-}
-
-audio::-webkit-media-controls-panel {
-  background-color: #2d3748;
-}
-
-audio::-webkit-media-controls-enclosure {
-  background-color: #2d3748;
-}
-
-/* Make all control buttons white */
-audio::-webkit-media-controls-play-button {
-  filter: brightness(0) invert(1);
-}
-
-audio::-webkit-media-controls-mute-button {
-  filter: brightness(0) invert(1);
-}
-
-audio::-webkit-media-controls-overflow-button {
-  filter: brightness(0) invert(1) !important;
-  -webkit-filter: brightness(0) invert(1) !important;
-  opacity: 1 !important;
-  background-color: transparent !important;
-}
-
-audio::-webkit-media-controls-toggle-closed-captions-button {
-  filter: brightness(0) invert(1) !important;
-  -webkit-filter: brightness(0) invert(1) !important;
-}
-
-/* Try to catch any button elements */
-audio::-internal-media-controls-overflow-button {
-  filter: brightness(0) invert(1) !important;
-}
-
-/* Time display - white text */
-audio::-webkit-media-controls-current-time-display,
-audio::-webkit-media-controls-time-remaining-display {
-  color: #ffffff;
-}
-
-/* Style the timeline/scrubber with subtle white/gray */
-audio::-webkit-media-controls-timeline {
-  background-color: rgba(255, 255, 255, 0.2);
-  border-radius: 25px;
-  padding: 0;
-}
-
-/* Slider thumb (the draggable circle) */
-audio::-webkit-media-slider-thumb {
-  background-color: #ffffff;
-  border-radius: 50%;
-  box-shadow: 0 0 5px rgba(0, 0, 0, 0.5);
-}
-
-/* Volume slider */
-audio::-webkit-media-controls-volume-slider {
-  background-color: rgba(255, 255, 255, 0.2);
-  border-radius: 25px;
-}
-
-/* Firefox */
-audio::-moz-media-controls {
-  background-color: #2d3748;
-}
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-
-.rc5-table {
-  table-layout: fixed !important; /* Force columns to share width */
-  width: 100% !important; /* Force table to fill the slide */
-  /* One line between rows instead of a box around every cell. */
-  border-collapse: collapse;
-  border-spacing: 0;
-  margin: 1.25rem 0;
-  font-size: 0.95em;
-  line-height: 1.5;
-}
-
-.rc5-table th,
-.rc5-table td {
-  padding: 10px 14px;
-  word-wrap: break-word; /* Prevents text from pushing columns wide */
-  overflow-wrap: break-word;
-  text-align: left;
-  vertical-align: top;
-  border: 0;
-  /* Neutral grey with alpha so the same rule reads well in light and dark mode. */
-  border-bottom: 1px solid rgba(127, 127, 127, 0.25);
-}
-
-/* The header row is a quiet label band: small, spaced capitals on a faint tint. */
-.rc5-table th {
-  font-size: 0.8em;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  background-color: rgba(127, 127, 127, 0.1);
-  border-bottom: 1px solid rgba(127, 127, 127, 0.4);
-}
-
-.rc5-table tbody tr:last-child td {
-  border-bottom: 0;
-}
-
-/* A global rule draws a dark box around every table and row; these tables use row lines only. */
-.rc5-table,
-.rc5-table tr {
-  border: 0;
-  border-radius: 0;
-}
-
-/* A global rule gives every first cell its own padding, which sets the first column off the grid. */
-.rc5-table th:first-child,
-.rc5-table td:first-child {
-  padding: 10px 14px;
-}
-
-/* Ensure alignment classes from your TableEditor.tsx also work here */
-.rc5-table .leftAlignedCell {
-  text-align: left;
-}
-.rc5-table .rightAlignedCell {
-  text-align: right;
-}
-.rc5-table .centeredCell {
-  text-align: center;
-}
-
-/* Alternating row colors — activated by data-striped="true" on the table */
-.rc5-table[data-striped='true'] tbody tr:nth-child(odd) td {
-  background-color: var(--stripe-odd, #d6e4f7);
-}
-.rc5-table[data-striped='true'] tbody tr:nth-child(even) td {
-  background-color: var(--stripe-even, #ffffff);
-}
-/* Explicit cell background-color (set via inline style) takes precedence */
-.rc5-table[data-striped='true'] tbody td[style*='background-color'] {
-  background-color: revert;
-}
 
 @layer base {
   html,
@@ -237,11 +9,45 @@ audio::-moz-media-controls {
     padding: 0;
     width: 100%;
     height: 100%;
-    overflow-x: hidden;
-    overflow-y: hidden;
+    overflow: hidden;
     -webkit-font-smoothing: antialiased;
   }
-  .container {
-    @apply mx-auto px-4 sm:px-6 md:px-8;
-  }
+}
+
+a,
+a:visited {
+  color: var(--rc-link);
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--rc-action-hover);
+}
+
+.visually-hidden {
+  @apply sr-only;
+}
+
+a.skip-link {
+  position: absolute;
+  top: -100%;
+  left: 0;
+  z-index: 10000;
+  min-height: var(--rc-control-height);
+  padding: var(--rc-gap) var(--rc-page-pad);
+  display: flex;
+  align-items: center;
+  background: var(--rc-action);
+  color: var(--rc-action-text);
+  font-family: var(--rc-ui);
+  font-size: var(--rc-prose-body);
+  font-weight: var(--rc-heading-weight);
+  white-space: nowrap;
+}
+
+a.skip-link:focus {
+  top: 0;
+  outline: var(--rc-focus-width) solid transparent;
+  box-shadow: 0 0 0 var(--skip-link-outline)
+    var(--skip-link-outline-color, var(--rc-focus));
 }

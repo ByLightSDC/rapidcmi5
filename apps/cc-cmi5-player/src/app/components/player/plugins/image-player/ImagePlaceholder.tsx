@@ -1,17 +1,19 @@
-// This is unchanged from the original
-import React from 'react';
-import ImageIcon from '@mui/icons-material/Image';
-import styles from './styles/image-plugin.module.css'; // Adjust path if needed
+import Box from '@mui/material/Box';
+import { Image } from 'lucide-react';
 
-/**
- * A custom placeholder for images.
- * This will be shown until the image is ready to be displayed.
- * @constructor
- */
-export const ImagePlaceholder: React.FC = () => {
+/** The placeholder occupies the image frame while the picture loads. */
+export function ImagePlaceholder() {
   return (
-    <div className={styles['imagePlaceholder']}>
-      <ImageIcon />
-    </div>
+    <Box
+      sx={{
+        border: 'var(--rc-focus-width) dashed',
+        p: 6,
+        m: 1.5,
+        width: 'fit-content',
+        height: 'fit-content',
+      }}
+    >
+      <Image aria-hidden />
+    </Box>
   );
-};
+}

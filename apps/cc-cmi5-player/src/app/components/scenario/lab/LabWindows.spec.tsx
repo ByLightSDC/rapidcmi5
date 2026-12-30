@@ -19,7 +19,10 @@ const mockPopups: Record<
   { opened: number; report: (status: ConsoleStatus) => void }
 > = {};
 
-jest.mock('@rapid-cmi5/ui', () => ({ useToaster: () => mockToast }));
+jest.mock('@rapid-cmi5/ui', () => ({
+  ...jest.requireActual('../../testSupport/controls').controls,
+  useToaster: () => mockToast,
+}));
 jest.mock('../../../debug', () => ({ logger: { error: jest.fn() } }));
 jest.mock('../../team-consoles/TeamScenarioContext', () => {
   const { createContext } = jest.requireActual<typeof import('react')>('react');

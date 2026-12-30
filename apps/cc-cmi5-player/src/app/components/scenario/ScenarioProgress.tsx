@@ -1,5 +1,5 @@
+import { controlSizes } from '@rapid-cmi5/ui';
 import { Circle, CircleCheck } from 'lucide-react';
-import { smallIconSize } from './lab/LabButton';
 import {
   Alert,
   Box,
@@ -129,9 +129,9 @@ export default function ScenarioProgress({
                 }}
               >
                 {done ? (
-                  <CircleCheck aria-hidden size={smallIconSize} />
+                  <CircleCheck aria-hidden size={controlSizes.smallIcon} />
                 ) : (
-                  <Circle aria-hidden size={smallIconSize} />
+                  <Circle aria-hidden size={controlSizes.smallIcon} />
                 )}
               </Box>
               <Box sx={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>

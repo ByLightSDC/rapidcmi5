@@ -66,7 +66,7 @@ export function LabStatePanel({
         backgroundColor: 'background.default',
         color: 'text.secondary',
         '&:focus-visible': {
-          outline: '2px solid',
+          outline: 'var(--rc-focus-width) solid',
           outlineColor: 'primary.main',
           outlineOffset: -4,
         },

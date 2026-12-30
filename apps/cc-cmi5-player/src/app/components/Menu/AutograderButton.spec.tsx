@@ -11,7 +11,7 @@ jest.mock('@rapid-cmi5/ui', () => {
     config: { CMI5_SSO_ENABLED: false },
     ...jest.requireActual(`${lib}/layout/PanelTitle`),
     ...jest.requireActual(`${lib}/inputs/buttons/ToolButton`),
-    ...jest.requireActual(`${lib}/styles/theme/learner`),
+    ...jest.requireActual(`${lib}/styles/theme`),
   };
 });
 jest.mock('react-redux', () => ({ useSelector: () => null }));

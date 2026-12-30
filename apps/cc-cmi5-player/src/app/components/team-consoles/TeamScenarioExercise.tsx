@@ -10,10 +10,7 @@ import { useSelector } from 'react-redux';
 import { Box, SxProps } from '@mui/material';
 import { Users } from 'lucide-react';
 import type { DeployedScenario } from '@rapid-cmi5/range-api-client';
-import {
-  queryKeyRangeResourceAutoGraders,
-  Topic,
-} from '@rapid-cmi5/range-data-access';
+import { type DeployedAutoGrader, Topic } from '@rapid-cmi5/range-data-access';
 import {
   AuContextProps,
   ScenarioContent,
@@ -149,7 +146,7 @@ function ConnectedTeamScenario({
   const [search, setSearch] = useState<Search>({});
   const [attempt, setAttempt] = useState(0);
   const [currentTab, setCurrentTab] = useState(0);
-  const [notificationsCounter, setNotificationsCounter] = useState(0);
+  const [, setNotificationsCounter] = useState(0);
   const [allLoads, setAllLoads] = useState<Record<string, LabLoads>>({});
 
   const {
@@ -161,7 +158,7 @@ function ConnectedTeamScenario({
     loadScenario,
     registerExercise,
     removeListener,
-    autoGraderStatusChangeCounter,
+    getAutogradersPercentComplete,
     setUpdate,
     setUpdates,
   } = team;
@@ -265,7 +262,7 @@ function ConnectedTeamScenario({
   const state = scenarioState(record);
   const isFinal = state.kind === 'ended' || state.kind === 'broken';
   const hasGraders = getInitialized(scenarioId, Topic.ResourceAutoGrader);
-  const graders: { result?: { success?: boolean } }[] = Object.values(
+  const graders: DeployedAutoGrader[] = Object.values(
     getUpdates(scenarioId, Topic.ResourceAutoGrader),
   );
   const updates = { rangeId, scenarioId, setLoad, setUpdate, setUpdates };
@@ -312,13 +309,9 @@ function ConnectedTeamScenario({
       )}
       {currentTab === 1 && (
         <RangeResources
-          counter={autoGraderStatusChangeCounter}
-          counter2={notificationsCounter}
-          getUpdates={getUpdates}
+          graders={graders}
           isLoaded={hasGraders}
-          scenarioId={scenarioId}
-          queryKey={queryKeyRangeResourceAutoGraders}
-          title="Tasks"
+          progress={hasGraders ? getAutogradersPercentComplete(scenarioId) : 0}
         />
       )}
       <TeamConsoleUpdates {...updates} />

@@ -128,7 +128,7 @@ export default function CourseModals({
         }}
         dialogContentProps={{
           sx: {
-            padding: '0px',
+            padding: 0,
           },
         }}
         message={modalObj.meta?.message || ''}
@@ -143,8 +143,8 @@ export default function CourseModals({
         }}
         dialogContentProps={{
           sx: {
-            padding: '8px',
-            margin: '8px',
+            padding: 1,
+            margin: 1,
           },
         }}
       >

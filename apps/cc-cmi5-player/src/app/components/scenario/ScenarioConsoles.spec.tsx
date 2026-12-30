@@ -41,6 +41,7 @@ jest.mock('@rapid-cmi5/ui', () => {
   );
   const displayToaster = jest.fn();
   return {
+    ...jest.requireActual('../testSupport/controls').controls,
     config: {
       DEVOPS_API_URL: 'http://localhost',
       DEVOPS_API_CMI_VERSION: '/v1',
