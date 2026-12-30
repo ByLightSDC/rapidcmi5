@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { useOverrideConfigs } from '../hooks/useOverrideConfig';
-import { config, debugLog } from '@rapid-cmi5/ui';
+import { productTokens, config, debugLog } from '@rapid-cmi5/ui';
 import {
   Alert,
   AlertTitle,
@@ -84,8 +84,8 @@ function NoAuManager() {
             display: 'flex',
           }}
         >
-          <CircularProgress size="18px" />
-          <Typography color="text.primary" sx={{ marginLeft: '8px' }}>
+          <CircularProgress size={productTokens.font.size.s} />
+          <Typography color="text.primary" sx={{ marginLeft: 1 }}>
             {noAuManagerState + loadingMessage}
           </Typography>
         </div>

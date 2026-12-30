@@ -24,6 +24,7 @@ jest.mock('@rapid-cmi5/ui', () => {
     <button onClick={onClick}>{children}</button>
   );
   return {
+    ...jest.requireActual('../testSupport/controls').controls,
     ButtonMainUi: Button,
     ButtonMinorUi: Button,
     OverflowTypography: () => null,

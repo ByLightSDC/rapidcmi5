@@ -10,10 +10,10 @@ import Tabs from '@mui/material/Tabs';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { Clock, ListChecks, Monitor, RefreshCw } from 'lucide-react';
-import { ButtonMinorUi } from '@rapid-cmi5/ui';
+import { ButtonMinorUi, controlSizes } from '@rapid-cmi5/ui';
 import { activityActionColour } from '../../../styles/activityAction';
 import TimeClock from '../TimeClock';
-import { iconSize, smallIconSize, type LabIcon } from './LabButton';
+import { type LabIcon } from './LabButton';
 import type { LabState } from './labStates';
 import { LabStateWord } from './LabStateWord';
 
@@ -65,7 +65,7 @@ export function LabCard({
             fontWeight: 600,
           }}
         >
-          <Icon size={smallIconSize} />
+          <Icon size={controlSizes.smallIcon} />
           {overline}
         </Typography>
         {header}
@@ -134,7 +134,7 @@ export function LabHead({
               },
             }}
           >
-            <Clock size={iconSize} />
+            <Clock size={controlSizes.icon} />
           </IconButton>
         </Tooltip>
         {hasClock && <TimeClock startDateStr={startedAt ?? ''} />}
@@ -191,12 +191,12 @@ export function LabTabs({
       className="lab-tabs"
     >
       <Tab
-        icon={<Monitor size={smallIconSize} />}
+        icon={<Monitor size={controlSizes.smallIcon} />}
         iconPosition="start"
         label="Consoles"
       />
       <Tab
-        icon={<ListChecks size={smallIconSize} />}
+        icon={<ListChecks size={controlSizes.smallIcon} />}
         iconPosition="start"
         label={
           tasks && tasks.total > 0 ? (
@@ -238,7 +238,7 @@ export function LabLoading({
       role={isRead ? 'status' : undefined}
       sx={{ display: 'flex', alignItems: 'center', gap: 1.5, paddingBlock: 1 }}
     >
-      <CircularProgress size={smallIconSize} thickness={5} />
+      <CircularProgress size={controlSizes.smallIcon} thickness={5} />
       <Typography color="text.secondary" variant="body2">
         {children}
       </Typography>
@@ -264,7 +264,7 @@ export function LabFailure({
     >
       <AlertTitle>{children}</AlertTitle>
       <ButtonMinorUi
-        startIcon={<RefreshCw size={smallIconSize} />}
+        startIcon={<RefreshCw size={controlSizes.smallIcon} />}
         sxProps={{
           color: activityActionColour,
           '@media (pointer: coarse)': { minHeight: 'var(--rc-touch-height)' },

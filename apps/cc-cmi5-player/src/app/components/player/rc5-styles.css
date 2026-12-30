@@ -20,16 +20,23 @@
   padding: 0;
 }
 
-.imageWrapper,
 [data-editor-block-type='image'] {
   display: inline-block;
   position: relative;
 }
 
-.imageWrapper img,
 [data-editor-block-type='image'] img {
   max-width: 100%;
   max-height: 100%;
+}
+
+/* Inline code in the Markdown renderer uses the Okaidia palette. */
+.inline-code {
+  display: inline-block;
+  padding: var(--rc-focus-width) calc(var(--rc-gap) / 2);
+  color: #eeeeee;
+  background-color: #272822;
+  border-radius: 0.1875rem;
 }
 
 /* Inactive tabs and collapsed sections keep their headings mounted. */
@@ -123,6 +130,60 @@ input:focus-visible {
   outline: none;
 }
 
+/* The reader renders course tables directly, including those saved by older releases. */
+.mdxeditor-root-contenteditable .rc5-table {
+  table-layout: fixed;
+  width: 100%;
+  border-collapse: collapse;
+  border-spacing: 0;
+  margin: var(--rc-panel-pad) 0;
+  font-size: 0.95em;
+  line-height: 1.5;
+}
+
+.rc5-table,
+.rc5-table tr {
+  border: 0;
+  border-radius: 0;
+}
+
+.rc5-table :is(th, td),
+.rc5-table :is(th, td):first-child {
+  @apply py-2.5 px-3.5;
+  overflow-wrap: break-word;
+  text-align: left;
+  vertical-align: top;
+  border: 0;
+  border-bottom: var(--rc-learner-rule);
+}
+
+.rc5-table th {
+  font-size: 0.8em;
+  font-weight: var(--rc-heading-weight);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.rc5-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.rc5-table .rightAlignedCell {
+  text-align: right;
+}
+
+.rc5-table .centeredCell {
+  text-align: center;
+}
+
+.rc5-table[data-striped='true'] tbody tr:nth-child(odd) td {
+  background-color: var(--stripe-odd, var(--rc-tint));
+}
+
+.rc5-table[data-striped='true'] tbody tr:nth-child(even) td {
+  background-color: var(--stripe-even, var(--rc-panel));
+}
+
 /* Let an authored table keep its own cell colours and borders. */
 .mdxeditor-root-contenteditable table :is(td, th):not([style*='border']) {
   border-color: var(--rc-divider);
@@ -177,6 +238,13 @@ input:focus-visible {
   box-sizing: border-box;
   border-radius: var(--rc-control-radius);
   margin-block: var(--rc-gap);
+}
+
+.mdxeditor-root-contenteditable audio {
+  display: block;
+  width: 100%;
+  padding: var(--rc-gap) var(--rc-row);
+  background: var(--rc-outline);
 }
 
 .mdxeditor-root-contenteditable audio + div:has(button[aria-expanded]) {

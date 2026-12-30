@@ -9,7 +9,7 @@ import {
   type PropsWithChildren,
 } from 'react';
 import useMediaQuery from '@mui/material/useMediaQuery';
-import { useToaster } from '@rapid-cmi5/ui';
+import { learnerLayout, useToaster } from '@rapid-cmi5/ui';
 import { logger } from '../../../debug';
 import { ConsoleContext, type OpenConsole } from '../console/ConsoleContext';
 import { consolePageAddress } from '../console/ConsolePopup';
@@ -107,7 +107,7 @@ function OpenWindows() {
   const focusNext = useRef<FocusNext | null>(null);
   const frames = useRef(new Map<string, LabWindowHandle>());
 
-  const isSmall = useMediaQuery('(max-width: 919.95px)', { noSsr: true });
+  const isSmall = useMediaQuery(learnerLayout.compactWindow, { noSsr: true });
   // Full screen changes the width of the page. The windows wait for its end,
   // because moving the one that fills the screen would end it.
   const [narrow, setNarrow] = useState(isSmall);

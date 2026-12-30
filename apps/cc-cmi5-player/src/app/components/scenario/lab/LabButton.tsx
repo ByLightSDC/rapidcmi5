@@ -1,10 +1,7 @@
 import { forwardRef, type ComponentType } from 'react';
+import { controlSizes } from '@rapid-cmi5/ui';
 import Button, { type ButtonProps } from '@mui/material/Button';
 import Tooltip from '@mui/material/Tooltip';
-
-/** The brand draws interface icons at 20 pixels, and 16 beside a text. */
-export const iconSize = 20;
-export const smallIconSize = 16;
 
 export type LabIcon = ComponentType<{ size?: number | string }>;
 
@@ -51,7 +48,10 @@ export const LabTextButton = forwardRef<HTMLButtonElement, ButtonProps>(
             // The bars cut off what lies outside them, so the ring is drawn inside.
             '&.Mui-focusVisible': { outlineOffset: -2 },
             '& svg': { flex: 'none' },
-            '@media (pointer: coarse)': { minWidth: 44, minHeight: 44 },
+            '@media (pointer: coarse)': {
+              minWidth: controlSizes.touch,
+              minHeight: controlSizes.touch,
+            },
             '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
           },
           ...(Array.isArray(sx) ? sx : [sx]),
@@ -76,7 +76,7 @@ export const LabIconButton = forwardRef<HTMLButtonElement, LabIconButtonProps>(
         slotProps={{ popper: { disablePortal: true } }}
       >
         <LabTextButton ref={ref} aria-label={label} {...props}>
-          <Icon size={iconSize} />
+          <Icon size={controlSizes.icon} />
         </LabTextButton>
       </Tooltip>
     );

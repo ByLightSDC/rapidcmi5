@@ -12,6 +12,7 @@ import TeamScenarioExercise from './TeamScenarioExercise';
 
 // The shared test setup cannot load these modules, or they draw parts that no case here reads.
 jest.mock('@rapid-cmi5/ui', () => ({
+  ...jest.requireActual('../testSupport/controls').controls,
   OverflowTypography: () => null,
   TabMainUi: jest.requireActual('@mui/material').Tab,
   commonAppReducer: (state = {}) => state,

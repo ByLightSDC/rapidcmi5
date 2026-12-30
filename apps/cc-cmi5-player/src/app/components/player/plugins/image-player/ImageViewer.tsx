@@ -4,7 +4,6 @@ import classNames from 'classnames';
 import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
 
 import { imagePlaceholder$ as imagePlaceholderComponent$ } from './index';
-import styles from './styles/image-plugin.module.css';
 import type { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import {
   ToolbarButton,
@@ -263,7 +262,6 @@ export function ImageViewer({
       <div id="image-styles" style={wrapperStyle}>
         <div
           id="image-wrapper"
-          className={styles['imageWrapper']}
           {...layout.frame}
           style={{
             ...layout.frame.style,

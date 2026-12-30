@@ -2,7 +2,7 @@ import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
-import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import { CircleCheck } from 'lucide-react';
 import { ModalDialog } from '@rapid-cmi5/ui';
 import { useDispatch, useSelector } from 'react-redux';
 
@@ -40,8 +40,12 @@ export default function UnitResultDialog() {
     <ModalDialog
       testId="unit-result-dialog"
       title={
-        <Stack direction="row" sx={{ alignItems: 'center', gap: '8px' }}>
-          <CheckCircleOutlineIcon color={passed ? 'success' : 'primary'} />
+        <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
+          <Box
+            component={CircleCheck}
+            aria-hidden
+            sx={{ color: passed ? 'success.main' : 'primary.main' }}
+          />
           {passed ? 'Unit passed' : 'Unit complete'}
         </Stack>
       }
@@ -51,7 +55,7 @@ export default function UnitResultDialog() {
     >
       <Stack
         direction="column"
-        sx={{ padding: '0px 24px', gap: '18px' }}
+        sx={{ px: 3, gap: 2.25 }}
         data-testid="unit-result-body"
       >
         <Typography variant="body1" color="text.primary">
@@ -63,14 +67,18 @@ export default function UnitResultDialog() {
             <Typography
               variant="body2"
               color="text.secondary"
-              sx={{ letterSpacing: '1.2px', fontWeight: 700 }}
+              sx={{ letterSpacing: '0.075rem', fontWeight: 'fontWeightBold' }}
             >
               {passed ? 'FINAL GRADE' : 'GRADE'}
             </Typography>
             <Typography
               data-testid="unit-result-grade"
               color="text.primary"
-              sx={{ fontSize: '48px', fontWeight: 700, lineHeight: 1.1 }}
+              sx={{
+                fontSize: 'calc(2 * var(--rc-prose-h2))',
+                fontWeight: 'fontWeightBold',
+                lineHeight: 1.1,
+              }}
             >
               {`${unitResult.gradePercent}%`}
             </Typography>
@@ -87,7 +95,11 @@ export default function UnitResultDialog() {
             <Typography
               variant="body2"
               color="text.secondary"
-              sx={{ letterSpacing: '1.2px', fontWeight: 700, paddingBottom: 1 }}
+              sx={{
+                letterSpacing: '0.075rem',
+                fontWeight: 'fontWeightBold',
+                paddingBottom: 1,
+              }}
             >
               HOW IT ADDS UP
             </Typography>
@@ -98,14 +110,14 @@ export default function UnitResultDialog() {
                   direction="row"
                   sx={{
                     alignItems: 'center',
-                    gap: '12px',
-                    paddingY: '8px',
+                    gap: 1.5,
+                    py: 1,
                   }}
                 >
                   <Typography
                     variant="body2"
                     color="text.secondary"
-                    sx={{ minWidth: '66px' }}
+                    sx={{ minWidth: (theme) => theme.spacing(8.25) }}
                   >
                     {activity.slideLabel}
                   </Typography>
@@ -119,7 +131,7 @@ export default function UnitResultDialog() {
                   <Typography
                     variant="body2"
                     color="text.primary"
-                    sx={{ fontWeight: 700 }}
+                    sx={{ fontWeight: 'fontWeightBold' }}
                   >
                     {activity.scoreLabel}
                   </Typography>

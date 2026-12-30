@@ -1,37 +1,6 @@
 import { config } from '@rapid-cmi5/ui';
 
-export const debugColorWarning = 'background:lightyellow';
-export const debugColorError = 'background:lightred';
-
-// Color schemes for different log types
-export const debugColorInfo =
-  'background:lightcyan; color:black; padding:2px 4px; border-radius:2px;';
-export const debugColorDebug =
-  'background:lavender; color:black; padding:2px 4px; border-radius:2px;';
-export const debugColorTrace =
-  'background:lightpink; color:black; padding:2px 4px; border-radius:2px;';
-
-// Component-specific colors
-export const componentColors = {
-  auManager:
-    'background:#e3f2fd; color:#1976d2; padding:2px 4px; border-radius:2px;',
-  cmi5: 'background:#f3e5f5; color:#7b1fa2; padding:2px 4px; border-radius:2px;',
-  auth: 'background:#fdf7e3; color:#e8b81a; padding:2px 4px; border-radius:2px;',
-  redux:
-    'background:#fff3e0; color:#f57c00; padding:2px 4px; border-radius:2px;',
-  navigation:
-    'background:#e8f5e8; color:#2e7d32; padding:2px 4px; border-radius:2px;',
-  hooks:
-    'background:#fce4ec; color:#c2185b; padding:2px 4px; border-radius:2px;',
-  api: 'background:#f1f8e9; color:#558b2f; padding:2px 4px; border-radius:2px;',
-  performance:
-    'background:#fff8e1; color:#f9a825; padding:2px 4px; border-radius:2px;',
-  lms: 'background:#e1f5fe; color:#0277bd; padding:2px 4px; border-radius:2px;',
-  media:
-    'background:#fce4ec; color:#d81b60; padding:2px 4px; border-radius:2px;',
-};
-// Enhanced logging functions
-type ComponentType = keyof typeof componentColors;
+type ComponentType = Exclude<keyof LoggingConfig['components'], 'all'>;
 
 // Logging configuration - can be overridden by localStorage
 interface LoggingConfig {
@@ -186,9 +155,9 @@ export const logger = {
     if (shouldLog(LogLevel.ERROR, component)) {
       const formattedMsg = formatMessage(component, message);
       if (data !== undefined) {
-        console.error(`%c${formattedMsg}`, debugColorError, data);
+        console.error(`%c${formattedMsg}`, 'font-weight: bold', data);
       } else {
-        console.error(`%c${formattedMsg}`, debugColorError);
+        console.error(`%c${formattedMsg}`, 'font-weight: bold');
       }
     }
   },
@@ -197,9 +166,9 @@ export const logger = {
     if (shouldLog(LogLevel.WARN, component)) {
       const formattedMsg = formatMessage(component, message);
       if (data !== undefined) {
-        console.warn(`%c${formattedMsg}`, debugColorWarning, data);
+        console.warn(`%c${formattedMsg}`, 'font-weight: bold', data);
       } else {
-        console.warn(`%c${formattedMsg}`, debugColorWarning);
+        console.warn(`%c${formattedMsg}`, 'font-weight: bold');
       }
     }
   },
@@ -207,11 +176,10 @@ export const logger = {
   info: (message: string, data?: any, component?: ComponentType) => {
     if (shouldLog(LogLevel.INFO, component)) {
       const formattedMsg = formatMessage(component, message);
-      const color = component ? componentColors[component] : debugColorInfo;
       if (data !== undefined) {
-        console.log(`%c${formattedMsg}`, color, data);
+        console.log(formattedMsg, data);
       } else {
-        console.log(`%c${formattedMsg}`, color);
+        console.log(formattedMsg);
       }
     }
   },
@@ -219,11 +187,10 @@ export const logger = {
   debug: (message: string, data?: any, component?: ComponentType) => {
     if (shouldLog(LogLevel.DEBUG, component)) {
       const formattedMsg = formatMessage(component, message);
-      const color = component ? componentColors[component] : debugColorDebug;
       if (data !== undefined) {
-        console.log(`%c${formattedMsg}`, color, data);
+        console.log(formattedMsg, data);
       } else {
-        console.log(`%c${formattedMsg}`, color);
+        console.log(formattedMsg);
       }
     }
   },
@@ -231,11 +198,10 @@ export const logger = {
   trace: (message: string, data?: any, component?: ComponentType) => {
     if (shouldLog(LogLevel.TRACE, component)) {
       const formattedMsg = formatMessage(component, message);
-      const color = component ? componentColors[component] : debugColorTrace;
       if (data !== undefined) {
-        console.log(`%c${formattedMsg}`, color, data);
+        console.log(formattedMsg, data);
       } else {
-        console.log(`%c${formattedMsg}`, color);
+        console.log(formattedMsg);
       }
     }
   },
@@ -256,8 +222,7 @@ export const logger = {
   // Group logging for complex operations
   group: (title: string, component?: ComponentType) => {
     if (shouldLog(LogLevel.INFO, component)) {
-      const color = component ? componentColors[component] : debugColorInfo;
-      console.group(`%c${formatMessage(component, title)}`, color);
+      console.group(formatMessage(component, title));
     }
   },
 

@@ -45,8 +45,7 @@ import {
   OuterStyle,
   ScenarioContent,
 } from '@rapid-cmi5/cmi5-build-common';
-import { iconSize } from './lab/LabButton';
-import { ButtonMainUi, setModal } from '@rapid-cmi5/ui';
+import { ButtonMainUi, setModal, controlSizes } from '@rapid-cmi5/ui';
 
 /**
  * Slide that displays a Deployed Scenario status, VMs, Containers, and provides Consoles access
@@ -181,7 +180,7 @@ function ScenarioConsoles({
           >
             <AlertTitle>{rangeDataError}</AlertTitle>
             <ButtonMainUi
-              startIcon={<RotateCcw size={iconSize} />}
+              startIcon={<RotateCcw size={controlSizes.icon} />}
               onClick={() => {
                 dispatch(setRangeDataAttempts(-1));
               }}
@@ -191,7 +190,7 @@ function ScenarioConsoles({
             <br />
             <br />
             <ButtonMainUi
-              startIcon={<ContactRound size={iconSize} />}
+              startIcon={<ContactRound size={controlSizes.icon} />}
               onClick={() => {
                 dispatch(
                   setModal({

@@ -7,6 +7,7 @@ import {
   AppNotificationsProvider,
   CoursePresentationProvider,
   learnerLayout,
+  productTokens,
   themeColor,
 } from '@rapid-cmi5/ui';
 import { useSelector } from 'react-redux';
@@ -20,15 +21,22 @@ const playerStyles = (theme: Theme) => {
     '.MuiSnackbar-anchorOriginBottomCenter': {
       marginBottom: learnerLayout.footer,
     },
-    '*::-webkit-scrollbar': { width: '10px', height: '10px' },
+    '.mdxeditor-root-contenteditable audio': {
+      colorScheme: theme.palette.mode,
+      height: theme.spacing(8.25),
+    },
+    '*::-webkit-scrollbar': {
+      width: theme.spacing(1.25),
+      height: theme.spacing(1.25),
+    },
     '*::-webkit-scrollbar-track': { backgroundColor: 'transparent' },
     '*::-webkit-scrollbar-corner': { backgroundColor: 'transparent' },
     '*::-webkit-scrollbar-thumb': {
       backgroundColor: thumb,
       backgroundClip: 'padding-box',
-      border: '2px solid transparent',
-      borderRadius: '999px',
-      minHeight: '40px',
+      border: 'var(--rc-focus-width) solid transparent',
+      borderRadius: '100vmax',
+      minHeight: productTokens.minHeight.control,
     },
     '*::-webkit-scrollbar-thumb:hover': { backgroundColor: thumbHover },
     '*::-webkit-scrollbar-thumb:active': {

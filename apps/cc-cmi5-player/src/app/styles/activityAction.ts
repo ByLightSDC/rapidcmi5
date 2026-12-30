@@ -22,8 +22,8 @@ function paint(colour: string, behind: string): string {
 }
 
 function readableShade({ activity, palette }: Theme): string {
-  const { action, background, primary } = palette;
-  const page = paint(background.default, '#FFFFFF');
+  const { action, background, common, primary } = palette;
+  const page = paint(background.default, common.white);
   const card = paint(activity.backgroundColor ?? '', page);
   const hovered = paint(alpha(primary.main, action.hoverOpacity), card);
   const lowestContrast = (colour: string) =>
@@ -36,9 +36,9 @@ function readableShade({ activity, palette }: Theme): string {
     (colour) => lowestContrast(colour) >= readable,
   );
   if (shade) return shade;
-  return lowestContrast('#FFFFFF') >= lowestContrast('#000000')
-    ? '#FFFFFF'
-    : '#000000';
+  return lowestContrast(common.white) >= lowestContrast(common.black)
+    ? common.white
+    : common.black;
 }
 
 /**

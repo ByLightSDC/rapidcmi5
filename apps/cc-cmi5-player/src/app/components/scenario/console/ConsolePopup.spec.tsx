@@ -16,6 +16,7 @@ jest.mock('@rapid-cmi5/keycloak', () => ({
   isSSOEnabled: () => false,
 }));
 jest.mock('@rapid-cmi5/ui', () => ({
+  ...jest.requireActual('../../testSupport/controls').controls,
   useToaster: () => jest.fn(),
   debugLog: jest.fn(),
   debugLogError: jest.fn(),

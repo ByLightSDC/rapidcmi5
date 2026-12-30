@@ -615,12 +615,12 @@ export default function PlayerFrame({
                   // A mouse can hit the first pixels of the console beside it.
                   hitAreaMargins={{ fine: 0, coarse: 15 }}
                   sx={{
-                    width: '5px',
+                    width: (theme) => theme.spacing(0.625),
                     backgroundColor: 'divider',
                     '&:hover, &:focus-visible, &[data-resize-handle-state="drag"]':
                       { backgroundColor: 'primary.main' },
                     '&:focus-visible': {
-                      outline: '3px solid',
+                      outline: `${controlSizes.focus}px solid`,
                       outlineColor: 'primary.main',
                     },
                   }}

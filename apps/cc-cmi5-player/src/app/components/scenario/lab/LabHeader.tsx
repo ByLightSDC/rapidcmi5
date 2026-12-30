@@ -1,3 +1,4 @@
+import { controlSizes } from '@rapid-cmi5/ui';
 import type { HTMLAttributes, KeyboardEventHandler, RefObject } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
@@ -12,13 +13,7 @@ import {
   PictureInPicture2,
   X,
 } from 'lucide-react';
-import {
-  LabIconButton,
-  LabTextButton,
-  lowWindow,
-  smallBar,
-  smallIconSize,
-} from './LabButton';
+import { LabIconButton, LabTextButton, lowWindow, smallBar } from './LabButton';
 import type { LabTasks, LabView } from './labTypes';
 
 interface LabHeaderProps {
@@ -129,7 +124,7 @@ export function LabHeader({
             },
           }}
         >
-          <ArrowLeft size={smallIconSize} />
+          <ArrowLeft size={controlSizes.smallIcon} />
           <span className="lab-long">Back to the lesson</span>
           <span className="lab-short">Lesson</span>
         </LabTextButton>
@@ -157,7 +152,7 @@ export function LabHeader({
           onClick={onTasksToggle}
           sx={{ color: 'primary.main', whiteSpace: 'nowrap' }}
         >
-          <ListChecks size={smallIconSize} />
+          <ListChecks size={controlSizes.smallIcon} />
           <Box
             component="span"
             sx={{
@@ -173,7 +168,7 @@ export function LabHeader({
       )}
       {inTab && !fullScreen && (
         <LabTextButton onClick={() => onViewChange('docked')}>
-          <PanelRight size={smallIconSize} />
+          <PanelRight size={controlSizes.smallIcon} />
           Dock
         </LabTextButton>
       )}

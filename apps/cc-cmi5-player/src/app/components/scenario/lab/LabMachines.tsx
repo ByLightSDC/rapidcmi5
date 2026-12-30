@@ -1,3 +1,4 @@
+import { controlSizes } from '@rapid-cmi5/ui';
 import { useContext, useId, type ReactNode } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -16,7 +17,6 @@ import {
 import ConsoleButton from '../console/ConsoleButton';
 import { ConsoleContext } from '../console/ConsoleContext';
 import { getVmImageIcon } from '../icons/iconConstants';
-import { iconSize } from './LabButton';
 import { LabDetail, LabFailure, LabLoading } from './LabCard';
 import type { LabLoad, LabLoads } from './labLoads';
 import { containerState, machineState, type LabState } from './labStates';
@@ -64,9 +64,7 @@ export function LabMachines({
     />
   );
   const iconOf = (type: unknown, usual: ReactNode) =>
-    typeof type === 'string' && type
-      ? getVmImageIcon(type, { color: 'currentColor' })
-      : usual;
+    typeof type === 'string' && type ? getVmImageIcon(type) : usual;
   // One that is being deleted is on its way out of the lab.
   const stays = ({ status }: { status?: string }) => status !== 'Deleting';
   return (
@@ -91,7 +89,7 @@ export function LabMachines({
               machineState(machine),
               iconOf(
                 machine.vmImage?.bootDetails?.meta?.iconType,
-                <Monitor size={iconSize} />,
+                <Monitor size={controlSizes.icon} />,
               ),
             ),
           )}
@@ -109,7 +107,7 @@ export function LabMachines({
             rowOf(
               container,
               containerState(container),
-              iconOf(container.chartIcon, <Server size={iconSize} />),
+              iconOf(container.chartIcon, <Server size={controlSizes.icon} />),
             ),
           )}
       </LabList>

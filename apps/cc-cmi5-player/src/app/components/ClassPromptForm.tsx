@@ -7,6 +7,7 @@ import * as yup from 'yup';
 /* Branded */
 
 /* MUI */
+import { useTheme } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 
 /* Constants */
@@ -63,10 +64,11 @@ export default function ClassPromptForm(props: tFormProps) {
     endDate: yup.date(),
   });
 
+  const theme = useTheme();
   const formSxProps = {
     position: 'relative',
     color: 'text.secondary',
-    width: '360px',
+    width: theme.spacing(45),
     height: 'auto',
     minHeight: 0,
     padding: 4,

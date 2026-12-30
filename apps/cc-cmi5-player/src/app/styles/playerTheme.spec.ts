@@ -223,16 +223,17 @@ describe('the letter spacing of headings', () => {
 });
 
 describe('the player style sheets', () => {
-  it.each(['styles.css', 'app/components/player/rc5-styles.css'])(
-    'read only product variables that exist in %s',
-    (file) => {
-      const known = Object.keys(cssVariables(productTokens, 'light'));
-      const used = read(file).match(/--rc-[a-z-]+/g) ?? [];
+  it.each([
+    'styles.css',
+    'app/components/player/rc5-styles.css',
+    'app/components/scenario/console/virtual-keyboard/osk.css',
+  ])('read only product variables that exist in %s', (file) => {
+    const known = Object.keys(cssVariables(productTokens, 'light'));
+    const used = read(file).match(/--rc-[a-z-]+/g) ?? [];
 
-      expect(used.length).toBeGreaterThan(0);
-      expect(used.filter((name) => !known.includes(name))).toEqual([]);
-    },
-  );
+    expect(used.length).toBeGreaterThan(0);
+    expect(used.filter((name) => !known.includes(name))).toEqual([]);
+  });
 
   it('load every font of the tokens from files in the package', () => {
     const css = read('assets/fonts/stylesheet.css');

@@ -15,7 +15,10 @@ jest.mock('@rapid-cmi5/ui', () => {
     startIcon?: ReactNode;
     sxProps?: object;
   }) => <button {...props} />;
-  return { ButtonMinorUi: Button };
+  return {
+    ...jest.requireActual('../../testSupport/controls').controls,
+    ButtonMinorUi: Button,
+  };
 });
 jest.mock('@rapid-cmi5/range-api-client', () => ({
   DeployedRangeConsoleStatusEnum: { Ready: 'Ready' },

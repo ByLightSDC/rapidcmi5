@@ -12,6 +12,7 @@ import {
 import TeamScenarioExercise from './TeamScenarioExercise';
 
 jest.mock('@rapid-cmi5/ui', () => ({
+  ...jest.requireActual('../testSupport/controls').controls,
   OverflowTypography: () => null,
   TabMainUi: jest.requireActual('@mui/material').Tab,
 }));

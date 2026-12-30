@@ -1,3 +1,4 @@
+import { controlSizes } from '@rapid-cmi5/ui';
 import { useContext, useId, type MouseEvent } from 'react';
 import Box from '@mui/material/Box';
 import { Columns2, PanelRightClose } from 'lucide-react';
@@ -6,7 +7,7 @@ import {
   DeployedRangeConsoleStatusEnum,
 } from '@rapid-cmi5/range-api-client';
 import { activityActionColour } from '../../../styles/activityAction';
-import { LabTextButton, smallIconSize } from '../lab/LabButton';
+import { LabTextButton } from '../lab/LabButton';
 import { LabDetail } from '../lab/LabCard';
 import { ScenarioActivityIdContext, type ConsoleKind } from './ConsoleContext';
 
@@ -114,7 +115,7 @@ export function ConsoleButton({
         disabled={isDisabled}
         onClick={onClick}
       >
-        <Icon size={smallIconSize} />
+        <Icon size={controlSizes.smallIcon} />
         {text}
       </LabTextButton>
       {isDisabled && (

@@ -17,10 +17,6 @@
  * under the License.
  */
 
-.osk {
-    position: relative;
-}
-
 .guac-keyboard {
     display: inline-block;
     width: 100%;
@@ -53,24 +49,20 @@
     top:    0;
     bottom: 0;
 
-    background: #444;
+    background: var(--rc-subtle);
 
-    border: 0.125em solid #666;
+    border: 0.125em solid var(--rc-divider);
     -moz-border-radius:    0.25em;
     -webkit-border-radius: 0.25em;
     -khtml-border-radius:  0.25em;
     border-radius:         0.25em;
 
-    color: white;
+    color: var(--rc-text);
     font-size: 40%;
-    font-weight: lighter;
+    font-weight: 500;
     text-align: center;
     white-space: pre;
 
-    text-shadow:  1px  1px 0 rgba(0, 0, 0, 0.25),
-                  1px -1px 0 rgba(0, 0, 0, 0.25),
-                 -1px  1px 0 rgba(0, 0, 0, 0.25),
-                 -1px -1px 0 rgba(0, 0, 0, 0.25);
 
 }
 
@@ -79,8 +71,8 @@
 }
 
 .guac-keyboard .guac-keyboard-key.highlight {
-    background: #666;
-    border-color: #666;
+    background: var(--rc-tint);
+    border-color: var(--rc-link);
 }
 
 /* Align some keys to the left */
@@ -121,13 +113,14 @@
 
 /* Active latin */
 .guac-keyboard.guac-keyboard-modifier-lat .guac-keyboard-key-latin {
-    background: #882;
-    border-color: #DD4;
+    background: var(--rc-selected);
+    border-color: var(--rc-focus);
 }
 
 .guac-keyboard .guac-keyboard-key.guac-keyboard-pressed {
-    background: #822;
-    border-color: #D44;
+    background: var(--rc-action-pressed);
+    color: var(--rc-action-text);
+    border-color: var(--rc-action);
 }
 
 .guac-keyboard .guac-keyboard-group {

@@ -1,4 +1,5 @@
 import { useTheme } from '@mui/material';
+import { controlSizes } from '@rapid-cmi5/ui';
 import { MouseEvent } from 'react';
 
 /**
@@ -26,6 +27,7 @@ export default function SkipLink() {
       onClick={handleClick}
       style={
         {
+          '--skip-link-outline': `${controlSizes.focus}px`,
           '--skip-link-outline-color': theme?.header?.selColor,
         } as React.CSSProperties
       }
