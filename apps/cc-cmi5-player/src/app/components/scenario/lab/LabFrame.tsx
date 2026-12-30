@@ -58,6 +58,8 @@ export interface LabFrameProps {
   restoresTo?: 'docked' | 'floating';
   /** The lesson has no room beside the console, so the console fills the page. */
   narrow?: boolean;
+  /** A window can stay mounted while the learner is back in the lesson. */
+  hidden?: boolean;
   /** Shows the lesson again while keeping the consoles connected. */
   onBack: () => void;
   /** Ends just the chosen console. */
@@ -137,6 +139,7 @@ export const LabFrame = forwardRef<LabFrameHandle, LabFrameProps>(
       onViewChange,
       restoresTo = 'docked',
       narrow = false,
+      hidden = false,
       onBack,
       onClose,
       fullScreen = false,
@@ -316,6 +319,7 @@ export const LabFrame = forwardRef<LabFrameHandle, LabFrameProps>(
     return (
       <Box
         ref={root}
+        data-full-page-lab={shownView === 'full' && !hidden ? '' : undefined}
         role="region"
         aria-label={`${active.name} console`}
         onPointerDownCapture={floating ? onRaise : undefined}

@@ -1,4 +1,5 @@
 import { codeVariables } from './code';
+import { smallWindow } from './controls';
 import { tableVariables } from './tables';
 import { readingLayout } from './reading';
 import { productTokens } from './tokens';
@@ -43,6 +44,9 @@ export const learnerLayout = {
   rowRadius: 9,
   currentShadow: '0 2px 3px rgba(20, 60, 149, 0.1)',
   lab: {
+    lowHeaderHeight: 42,
+    lowTabsHeight: 58,
+    statusHeight: 34,
     dot: 7,
     machine: 43,
     machineGap: 13,
@@ -76,9 +80,10 @@ export const learnerLayout = {
   },
   compactWidth,
   compactWindow: `(max-width: ${compactWidth}px)`,
+  lowWindow: '(max-height: 550px)',
   shortWindow: '(max-height: 320px)',
   phoneWindow: '(max-width: 740px)',
-  smallWindow: '(max-width: 437px)',
+  smallWindow,
   singlePanelWindow: '(max-width: 1309.95px)',
   header: 65,
   compactHeader: 56,

@@ -1,5 +1,10 @@
 import { productTokens } from './tokens';
-import { controlSizes, editorBar, terminalLayout } from './controls';
+import {
+  controlSizes,
+  editorBar,
+  smallWindow,
+  terminalLayout,
+} from './controls';
 import { readingLayout } from './reading';
 
 const panelHeading = {
@@ -280,12 +285,10 @@ export const dialogLayout = {
 };
 
 export const messageLayout = {
-  bottom: 25,
   inset: 16,
   padding: 10,
   line: 14,
   radius: 9,
-  maxWidth: '90vw',
   shadow: {
     light: '0 8px 35px #192c4d20, 0 1px 4px #0b172816',
     dark: '0 12px 32px #0006',
@@ -562,6 +565,12 @@ export const settingsLayout = {
   },
 };
 
+const reviewMessageBottom =
+  productTokens.space.page +
+  controlSizes.target +
+  2 * productTokens.space.row +
+  1;
+
 /** Comparison pages leave room for two versions of the same slide. */
 export const reviewLayout = {
   count: {
@@ -614,6 +623,13 @@ export const reviewLayout = {
     '& button[aria-disabled="true"]': { opacity: 0.5, cursor: 'default' },
   },
   footer: {
+    'body:has(&)': {
+      '--rc-message-bottom': `${reviewMessageBottom}px`,
+      // The actions can wrap onto a second row on small screens.
+      [`@media ${smallWindow}`]: {
+        '--rc-message-bottom': `${reviewMessageBottom + controlSizes.target + productTokens.space.small}px`,
+      },
+    },
     padding: 'var(--rc-row) var(--rc-page-pad)',
     borderTop: '1px solid var(--rc-divider)',
     backgroundColor: 'var(--rc-panel)',

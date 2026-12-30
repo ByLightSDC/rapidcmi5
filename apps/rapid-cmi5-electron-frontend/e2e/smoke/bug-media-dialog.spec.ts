@@ -1,7 +1,11 @@
 import { chooseMoreTool, chooseInsert } from '../screens';
 import { expect, Page, test } from './support/test';
 import { crc32, deflateSync } from 'node:zlib';
-import { createFirstCourse, readProjectFile } from './support/project';
+import {
+  createFirstCourse,
+  readProjectFile,
+  saveFiles,
+} from './support/project';
 
 const slidePath = 'first/introduction/slide-1.md';
 const captions = Buffer.from('WEBVTT\n\n00:00.000 --> 00:01.000\nHello\n');
@@ -512,6 +516,46 @@ test('clearing the style from the image toolbar removes it', async ({
     src: './Assets/Images/wide.png',
   });
 });
+
+for (const size of [
+  { width: 1366, height: 768 },
+  { width: 390, height: 844 },
+]) {
+  test(`image style actions stay clear of the save message at ${size.width}px`, async ({
+    page,
+  }) => {
+    await startWithPicture(page);
+    const saveDialog = await saveFiles(page);
+    const notice = page
+      .getByRole('alert', { includeHidden: true })
+      .filter({ hasText: 'Files Saved' });
+    await expect(notice).toBeVisible();
+    // Keep the save message on screen while the dialog and list open.
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+    await page.clock.runFor(500);
+    await expect(saveDialog).toBeHidden();
+    await imageBlock(page, 'wide').hover();
+    await button(page, 'edit styles').click();
+    await page.clock.runFor(500);
+    const dialog = page.getByRole('dialog', { name: 'Edit Image Style' });
+    await expect(
+      dialog.getByRole('spinbutton', { name: 'Opacity' }),
+    ).toBeFocused();
+    await page.setViewportSize(size);
+    const actions = dialog.locator('.MuiDialogActions-root');
+    await expect(actions).toBeVisible();
+    const row = await actions.boundingBox();
+    const message = await notice.boundingBox();
+    if (!row || !message)
+      throw new Error('Expected a message and an action row.');
+    expect(message.y + message.height).toBeLessThan(row.y);
+    expect(message.y).toBe(24);
+    expect(message.x + message.width).toBe(size.width - 24);
+    await dialog.getByRole('combobox').click();
+    await expect(page.getByRole('listbox')).toBeVisible();
+    expect(await notice.boundingBox()).toEqual(message);
+  });
+}
 
 test('image styles stay open when the pointer leaves the image at narrow widths', async ({
   page,

@@ -52,11 +52,11 @@ describe('notifications raised while a dialog is open', () => {
     );
   });
 
-  it('centres messages at the bottom and leaves the close action available', async () => {
+  it('places messages at the bottom right and leaves the close action available', async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
     const alert = await screen.findByRole('alert');
     expect(alert.closest('.MuiSnackbar-root')).toHaveClass(
-      'MuiSnackbar-anchorOriginBottomCenter',
+      'MuiSnackbar-anchorOriginBottomRight',
     );
     expect(within(alert).getByRole('button', { name: 'Close' })).toBeEnabled();
   });

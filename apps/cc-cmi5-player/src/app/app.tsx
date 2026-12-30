@@ -7,6 +7,7 @@ import {
   AppNotificationsProvider,
   CoursePresentationProvider,
   learnerLayout,
+  productTokens,
   scrollbarStyles,
   themeColor,
 } from '@rapid-cmi5/ui';
@@ -16,8 +17,8 @@ import { courseDataSel, orgThemeSel } from './redux/auReducer';
 
 const playerStyles = (theme: Theme) => ({
   ...scrollbarStyles,
-  '.MuiSnackbar-anchorOriginBottomCenter': {
-    marginBottom: learnerLayout.footer,
+  body: {
+    '--rc-message-bottom': `${learnerLayout.footer + learnerLayout.lab.statusHeight + productTokens.space.page}px`,
   },
   '.mdxeditor-root-contenteditable audio': {
     colorScheme: theme.palette.mode,

@@ -1,5 +1,7 @@
 import { productTokens } from './tokens';
 
+export const smallWindow = '(max-width: 437px)';
+
 /** Shared icon and action sizes for the shell, compact lists and toolbars. */
 export const controlSizes = {
   icon: productTokens.font.size.m,

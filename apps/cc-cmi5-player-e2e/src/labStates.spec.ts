@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import {
   consoleButton,
+  consoleWindow,
   expectConnected,
   machineRow,
   openConsole,
@@ -33,6 +34,12 @@ async function expectRequests(labs: Labs, count: number) {
   await expect.poll(() => labs.startRequests.length).toBe(count);
 }
 
+async function bounds(control: Locator) {
+  const box = await control.boundingBox();
+  assert(box);
+  return box;
+}
+
 test('a lab without tasks announces readiness by name without a score', async ({
   page,
   labs,
@@ -41,7 +48,126 @@ test('a lab without tasks announces readiness by name without a score', async ({
   labs.list[0].tasks = [];
   await openLesson();
   await expect(labHeader(page).getByRole('status')).toHaveText('Ready');
-  await expect(page.getByRole('alert')).toHaveText('Lab ready Practice lab');
+  const notice = page.getByRole('alert');
+  await expect(notice).toHaveText('Lab ready Practice lab');
+  await page.setViewportSize({ width: 320, height: 720 });
+  await expect
+    .poll(() => notice.evaluate((node) => node.getBoundingClientRect().left))
+    .toBe(24);
+  const message = await bounds(notice);
+  const next = await bounds(page.getByRole('button', { name: 'Next Slide' }));
+  expect(message.width).toBe(320 - 2 * message.x);
+  expect(message.y + message.height).toBeLessThan(next.y);
+});
+
+test('the closed Autograders drawer leaves the message above Previous and Next', async ({
+  page,
+  labs,
+  openLesson,
+}) => {
+  labs.list[0].tasks = [];
+  await openLesson();
+  const notice = page.getByRole('alert');
+  await expect(notice).toHaveText('Lab ready Practice lab');
+  for (const size of [
+    { width: 1366, height: 768 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size);
+    const message = await bounds(notice);
+    expect(message.y).toBeGreaterThan(size.height / 2);
+    for (const name of ['Previous Slide', 'Next Slide']) {
+      const control = await bounds(page.getByRole('button', { name }));
+      expect(message.y + message.height).toBeLessThan(control.y);
+    }
+  }
+});
+
+test('opening a console leaves the current message above its status line', async ({
+  page,
+  labs,
+  openLesson,
+}) => {
+  labs.list[0].tasks = [];
+  await openLesson();
+  const notice = page.getByRole('alert');
+  await expect(notice).toHaveText('Lab ready Practice lab');
+  await expect
+    .poll(() =>
+      notice.evaluate(
+        (node) => window.innerWidth - node.getBoundingClientRect().right,
+      ),
+    )
+    .toBe(24);
+  const before = await bounds(notice);
+  const panel = await openConsole(page, 'Workstation');
+  const status = await bounds(panel.getByTestId('console-connected'));
+  expect(before.y + before.height).toBeLessThan(status.y);
+  expect(await bounds(notice)).toEqual(before);
+  await press(panel, 'Float console');
+  await press(panel, 'Console options');
+  await press(panel, 'Show on-screen keyboard');
+  await expect(panel.locator('[id^="keyboard-"]')).toBeVisible();
+  expect(await bounds(notice)).toEqual(before);
+});
+
+test('a short full-page console keeps the message clear of Reconnect and the tabs', async ({
+  page,
+  labs,
+  consoles,
+  openLesson,
+}) => {
+  labs.list[0].tasks = [];
+  consoles.refuseLogins = true;
+  await page.setViewportSize({ width: 720, height: 450 });
+  await openLesson();
+  await consoleButton(page, 'Workstation').click();
+  const panel = consoleWindow(page, 'Workstation');
+  const reconnect = panel.getByRole('button', {
+    name: 'Reconnect',
+    exact: true,
+  });
+  await expect(reconnect).toBeVisible();
+  const notice = page.getByRole('alert').filter({ hasText: 'Lab ready' });
+  await expect(notice).toBeVisible();
+  await expect(notice).toHaveText(/^Lab ready\nPractice lab$/, {
+    useInnerText: true,
+  });
+  const message = await bounds(notice);
+  const tabs = await bounds(panel.getByRole('tab'));
+  expect(message.y).toBeGreaterThan(tabs.y + tabs.height);
+  expect(message.y + message.height).toBeLessThan((await bounds(reconnect)).y);
+  consoles.refuseLogins = false;
+  await reconnect.click();
+  await expectConnected(panel);
+  await press(panel, 'Back to the lesson');
+  await expect
+    .poll(async () => (await bounds(notice)).y)
+    .toBeGreaterThan(450 / 2);
+});
+
+test('an open message follows the dialog and the viewport', async ({
+  page,
+  labs,
+  openLesson,
+}) => {
+  labs.list[0].tasks = [];
+  await openLesson();
+  const notice = page
+    .getByRole('alert', { includeHidden: true })
+    .filter({ hasText: 'Lab ready' });
+  await page.setViewportSize({ width: 1100, height: 450 });
+  await expect(notice).toBeVisible();
+  expect((await bounds(notice)).y).toBeGreaterThan(450 / 2);
+  await page.getByRole('button', { name: 'About RapidCMI5' }).click();
+  const dialog = page.getByRole('dialog', { name: 'About RapidCMI5' });
+  await expect(dialog).toBeVisible();
+  await expect
+    .poll(() => notice.evaluate((node) => node.getBoundingClientRect().top))
+    .toBe(24);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(dialog).toBeVisible();
+  expect((await bounds(notice)).y).toBe(24);
 });
 
 test('a lab becomes ready while the learner waits', async ({

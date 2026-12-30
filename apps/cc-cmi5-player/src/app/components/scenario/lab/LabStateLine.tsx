@@ -70,7 +70,7 @@ export function LabStateLine({ machine, clockFrom, grip }: LabStateLineProps) {
         flex: 'none',
         alignItems: 'center',
         gap: 1.5,
-        minHeight: 34,
+        minHeight: learnerLayout.lab.statusHeight,
         paddingInlineStart: 1.75,
         borderTop: 1,
         borderColor: 'divider',

@@ -104,7 +104,10 @@ export function LabMachineBar({
           borderColor: 'divider',
           backgroundColor: 'action.disabledBackground',
           [smallBar]: { paddingInline: 0.75 },
-          [lowWindow]: { paddingBlock: 0.25, maxHeight: 58 },
+          [lowWindow]: {
+            paddingBlock: 0.25,
+            maxHeight: learnerLayout.lab.lowTabsHeight,
+          },
         }}
       >
         {/* Only tabs belong to the tab list. Each close button sits beside its tab. */}
