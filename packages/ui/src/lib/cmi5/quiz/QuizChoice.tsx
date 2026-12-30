@@ -35,6 +35,7 @@ const Choice = styled('label')(({ theme }) => ({
     height: controlSizes.smallIcon,
     flexShrink: 0,
     accentColor: 'var(--rc-link)',
+    colorScheme: theme.palette.mode,
   },
 }));
 

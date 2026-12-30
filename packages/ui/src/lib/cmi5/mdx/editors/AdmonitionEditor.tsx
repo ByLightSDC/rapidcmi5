@@ -336,9 +336,10 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
           sx={{
             border: 0,
             borderInlineStart: `${layout.edge}px solid ${accent ?? tone.edge}`,
+            // The author's colour is the band around the callout. The text keeps
+            // the tint that it is readable on.
             backgroundColor:
-              backgroundColor ||
-              (accent ? alpha(accent, 0.1) : tone.background),
+              accent && !backgroundColor ? alpha(accent, 0.1) : tone.background,
             backgroundImage: 'none',
             overflow: 'hidden',
             margin: 0,

@@ -84,6 +84,55 @@ for (const mode of ['light', 'dark'] as const) {
   });
 }
 
+for (const [mode, band] of [
+  ['light', '#1d1f20'],
+  ['dark', '#ffeecc'],
+] as const) {
+  test(`a callout stays readable on the band ${band} in ${mode} mode`, async ({
+    page,
+    openLesson,
+  }) => {
+    await page.emulateMedia({ colorScheme: mode });
+    await openLesson({
+      text: `:::tip{title="Tides" backgroundColor="${band}"}\nHigh at noon.\n:::`,
+    });
+    const slide = page.locator('main');
+    await checkText(slide.getByText('Tides', { exact: true }));
+    await checkText(slide.getByText('High at noon.', { exact: true }));
+  });
+}
+
+test('an answer that is not chosen has an empty mark on a dark page', async ({
+  page,
+  openLesson,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await openLesson({ text });
+  const mark = page
+    .getByTestId('activity-quiz')
+    .getByRole('radio', { name: 'True' });
+  const picture = (await mark.screenshot()).toString('base64');
+  const centre = await page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('No canvas');
+    context.drawImage(image, 0, 0);
+    const [red, green, blue] = context.getImageData(
+      image.width / 2,
+      image.height / 2,
+      1,
+      1,
+    ).data;
+    return `rgb(${red}, ${green}, ${blue})`;
+  }, picture);
+  expect(getContrastRatio(centre, 'rgb(255, 255, 255)')).toBeGreaterThan(7);
+});
+
 for (const contentWidth of ['none', 'small', 'medium', 'large']) {
   for (const alignment of ['left', 'center', 'right']) {
     test(`activity titles stay within their cards at ${contentWidth} width aligned ${alignment}`, async ({
