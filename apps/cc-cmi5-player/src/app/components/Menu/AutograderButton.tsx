@@ -1,17 +1,16 @@
-import { useState } from 'react';
-import {
-  Alert,
-  Box,
-  Button,
-  Drawer,
-  IconButton,
-  Stack,
-  Typography,
-} from '@mui/material';
-import ChecklistIcon from '@mui/icons-material/Checklist';
-import CloseIcon from '@mui/icons-material/Close';
+import { useContext, useState } from 'react';
+import { Alert, Box, Button, Drawer, Stack, Typography } from '@mui/material';
+import { BookOpen, ListChecks, X } from 'lucide-react';
+import { AuManagerContext } from '../../session/AuManager';
+import { LabTasksContext } from '../scenario/lab/LabDock';
 import { useLessonScenarios } from '../scenario/useLessonScenarios';
-import { config } from '@rapid-cmi5/ui';
+import {
+  config,
+  PanelTitle,
+  ToolButton,
+  ToolbarButton,
+  learnerLayout,
+} from '@rapid-cmi5/ui';
 import { useSelector } from 'react-redux';
 import {
   rangeDataErrorSel,
@@ -65,41 +64,57 @@ function IndividualPanel() {
   );
 }
 
-export default function AutograderButton() {
+export default function AutograderButton({
+  onSelect,
+}: {
+  onSelect: (index: number) => void;
+}) {
+  const { activeTab } = useContext(AuManagerContext);
+  const tasksOf = useContext(LabTasksContext);
   const [open, setOpen] = useState(false);
   const team = config.CMI5_SSO_ENABLED;
   const scenarios = useLessonScenarios(team ? 'consoles' : 'scenario');
   if (!scenarios.length) return null;
+  const tasks =
+    scenarios.length === 1 ? tasksOf(scenarios[0].content) : undefined;
+  const count = tasks ? `${tasks.done}/${tasks.total}` : undefined;
 
   return (
     <>
-      <Button
+      <ToolbarButton
+        label="Autograders"
+        Icon={ListChecks}
+        emphasized
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label="Autograders"
+        aria-description={
+          tasks ? `${tasks.done} of ${tasks.total} complete` : undefined
+        }
         onClick={() => setOpen(true)}
-        size="small"
-        sx={{
-          minWidth: 36,
-          mx: 0.5,
-          gap: 0.75,
-          textTransform: 'none',
-          color: 'text.primary',
-          fontWeight: 600,
-        }}
       >
-        <ChecklistIcon fontSize="small" />
         <Box
           component="span"
           sx={{
             display: { xs: 'none', sm: 'inline' },
-            // Beside a wide console the toolbar has room for the icon only.
-            '@container (max-width: 340px)': { display: 'none' },
+            [learnerLayout.phone.query]: { display: 'none' },
           }}
         >
           Autograders
         </Box>
-      </Button>
+        {count && (
+          <Box
+            component="span"
+            sx={{
+              px: 0.75,
+              borderRadius: 'var(--rc-control-radius)',
+              bgcolor: 'var(--rc-tint)',
+              fontVariantNumeric: 'tabular-nums',
+            }}
+          >
+            {count}
+          </Box>
+        )}
+      </ToolbarButton>
       <Drawer
         anchor="right"
         open={open}
@@ -110,49 +125,56 @@ export default function AutograderButton() {
             role: 'dialog',
             'aria-modal': true,
             'aria-labelledby': 'autograder-title',
-            sx: { width: 'min(100%, 420px)' },
+            sx: { width: learnerLayout.drawerWidth },
           },
         }}
       >
-        <Stack
-          direction="row"
-          alignItems="center"
-          justifyContent="space-between"
-          sx={{ px: 3, py: 2, borderBottom: 1, borderColor: 'divider' }}
-        >
-          <Typography
-            component="h2"
-            variant="h5"
+        <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
+          <PanelTitle
             id="autograder-title"
-            fontWeight={600}
-          >
-            Autograders
-          </Typography>
-          <IconButton
-            aria-label="Close autograders"
-            onClick={() => setOpen(false)}
-          >
-            <CloseIcon />
-          </IconButton>
-        </Stack>
+            title="Autograders"
+            hideButton={
+              <ToolButton
+                label="Close autograders"
+                Icon={X}
+                onClick={() => setOpen(false)}
+              />
+            }
+          />
+        </Box>
         <Stack spacing={4} sx={{ p: 3, overflowY: 'auto' }}>
-          {(team ? scenarios : scenarios.slice(0, 1)).map((content) => (
-            <Box key={content.uuid || content.name}>
-              <Typography
-                component="h3"
-                variant="subtitle2"
-                color="text.secondary"
-                sx={{ mb: 2, overflowWrap: 'anywhere' }}
-              >
-                {content.name}
-              </Typography>
-              {team ? (
-                <TeamGraderPanel content={content} />
-              ) : (
-                <IndividualPanel />
-              )}
-            </Box>
-          ))}
+          {(team ? scenarios : scenarios.slice(0, 1)).map(
+            ({ content, slideIndices }) => (
+              <Box key={content.uuid || content.name}>
+                <Typography variant="caption" color="var(--rc-link)">
+                  {team ? 'Team exercise' : 'RangeOS scenario'}
+                </Typography>
+                <Typography
+                  component="h3"
+                  variant="h5"
+                  sx={{ mb: 2, overflowWrap: 'anywhere' }}
+                >
+                  {content.name}
+                </Typography>
+                {team ? (
+                  <TeamGraderPanel content={content} />
+                ) : (
+                  <IndividualPanel />
+                )}
+                {!slideIndices.includes(activeTab) && (
+                  <ToolbarButton
+                    Icon={BookOpen}
+                    label={`Go to slide ${slideIndices[0] + 1}`}
+                    emphasized
+                    onClick={() => {
+                      setOpen(false);
+                      onSelect(slideIndices[0]);
+                    }}
+                  />
+                )}
+              </Box>
+            ),
+          )}
         </Stack>
       </Drawer>
     </>

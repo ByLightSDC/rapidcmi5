@@ -69,7 +69,6 @@ function TeamScenarioExercise({
 
   return (
     <Box
-      className="paper-activity"
       sx={{
         backgroundColor: 'background.default',
         ...outerSx,

@@ -1,3 +1,6 @@
+import { deepmerge } from '@mui/utils';
+import { learnerVariables } from './learner';
+import { readingVariables } from './reading';
 // Pure mappings from the product tokens. They accept resolved modes only and hold
 // no React state, storage, course data or DOM writes.
 import type { Theme, ThemeOptions } from '@mui/material';
@@ -23,6 +26,8 @@ function roles(t: ProductTokens, mode: ProductMode) {
 export function cssVariables(t: ProductTokens, mode: ProductMode) {
   const c = roles(t, mode);
   return {
+    ...readingVariables,
+    ...learnerVariables,
     '--rc-canvas': c.canvas,
     '--rc-panel': c.panel,
     '--rc-outline': c.outline,
@@ -110,6 +115,78 @@ const mostReadable = (texts: string[], colours: string[]) =>
   texts.reduce((best, text) =>
     lowestContrast(text, colours) > lowestContrast(best, colours) ? text : best,
   );
+
+/**
+ * An activity can be dark on a light slide or light on a dark slide. Scope the
+ * palette and the CSS variables together so labels in both renderers follow
+ * the same surface. The normal panel keeps the course's existing theme.
+ */
+export function activityPresentation(theme: Theme, fill?: string) {
+  const t = productTokens;
+  const panel = t.surface[theme.palette.mode].panel;
+  if (!fill || fill === panel || !isSolidColour(fill)) {
+    return { theme, variables: {} };
+  }
+
+  const { black, white } = theme.palette.common;
+  const mode =
+    getContrastRatio(fill, white) > getContrastRatio(fill, black)
+      ? 'dark'
+      : 'light';
+  const c = roles(t, mode);
+  const readable = (ink: string) => mostReadable([ink, white, black], [fill]);
+  const text = readable(c.text);
+  const muted = readable(c.muted);
+  const heading = readable(c.heading);
+  const link = readable(c.interactive);
+  const divider = readable(c.fieldBorder);
+  const success = readable(c.success);
+  const critical = readable(c.critical);
+  const warning = readable(c.warning);
+
+  return {
+    variables: {
+      ...cssVariables(t, mode),
+      '--rc-panel': fill,
+      '--rc-heading': heading,
+      '--rc-text': text,
+      '--rc-muted': muted,
+      '--rc-link': link,
+      '--rc-focus': link,
+      '--rc-divider': divider,
+      '--rc-field-border': divider,
+      '--rc-success': success,
+      '--rc-critical': critical,
+      '--rc-warning': warning,
+      color: text,
+      borderColor: divider,
+    },
+    theme: deepmerge(theme, {
+      palette: {
+        mode,
+        text: { primary: text, secondary: muted, disabled: muted },
+        background: { paper: fill },
+        primary: { main: link },
+        success: { main: success },
+        error: { main: critical },
+        warning: { main: warning },
+        divider,
+        action: {
+          disabled: muted,
+          disabledBackground: c.subtle,
+          hover: c.tint,
+          selected: c.selected,
+        },
+      },
+      typography: {
+        h2: { color: heading },
+        h3: { color: heading },
+        h4: { color: heading },
+        h5: { color: heading },
+      },
+    }),
+  };
+}
 
 /** The link colour for a surface that shows all of these solid colours. */
 export function linkOnColours(colours: string[]) {

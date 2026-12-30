@@ -1,18 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Typography } from '@mui/material';
 import { ScenarioContent } from '@rapid-cmi5/cmi5-build-common';
-import {
-  AutoGraderMetadata,
-  DeployedAutoGrader,
-  Topic,
-} from '@rapid-cmi5/range-data-access';
+import { DeployedAutoGrader, Topic } from '@rapid-cmi5/range-data-access';
 import {
   isScenarioAccessIssue,
   ScenarioAccessIssue,
 } from '../../utils/accessErrors';
 import ScenarioAccessAlert from '../scenario/ScenarioAccessAlert';
 import ScenarioProgress from '../scenario/ScenarioProgress';
-import { compareAutoGraders } from '../scenario/compareAutoGraders';
+import { teamTasks } from './teamTasks';
 import { useTeamScenario } from './TeamScenarioContext';
 import TeamAutoGraderUpdates from './queries/TeamAutoGraderUpdates';
 
@@ -79,21 +75,7 @@ export default function TeamGraderPanel({
   const rows: DeployedAutoGrader[] = Object.values(
     getUpdates(scenarioId, Topic.ResourceAutoGrader),
   );
-  const tasks = rows
-    .map(({ uuid, autograder }) => {
-      const meta = (autograder.metadata as AutoGraderMetadata | undefined)
-        ?.rangeOsUI?.quizQuestion;
-      return {
-        uuid,
-        name: autograder.name || '',
-        questionId: meta?.questionId,
-        question: meta?.question || '',
-      };
-    })
-    .sort(compareAutoGraders);
-  const completed = new Set(
-    rows.filter((row) => row.result?.success).map((row) => row.uuid),
-  );
+  const { tasks, completed } = teamTasks(rows);
   return (
     <>
       <TeamAutoGraderUpdates

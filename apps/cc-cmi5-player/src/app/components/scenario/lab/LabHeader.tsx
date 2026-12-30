@@ -158,7 +158,17 @@ export function LabHeader({
           sx={{ color: 'primary.main', whiteSpace: 'nowrap' }}
         >
           <ListChecks size={smallIconSize} />
-          {tasks.done} of {tasks.total}
+          <Box
+            component="span"
+            sx={{
+              bgcolor: 'var(--rc-tint)',
+              px: 0.75,
+              borderRadius: 'var(--rc-control-radius)',
+              fontVariantNumeric: 'tabular-nums',
+            }}
+          >
+            {tasks.done}/{tasks.total}
+          </Box>
         </LabTextButton>
       )}
       {inTab && !fullScreen && (

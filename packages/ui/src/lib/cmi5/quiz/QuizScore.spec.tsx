@@ -1,6 +1,8 @@
+import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { render, screen } from '@testing-library/react';
 import {
   QuizContentSchemaZod,
+  QuizCompletionEnum,
   type QuizContent,
 } from '@rapid-cmi5/cmi5-build-common';
 import { QuizScore } from './QuizScore';
@@ -31,3 +33,26 @@ describe('QuizScore', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 });
+it.each([
+  [QuizCompletionEnum.Attempted, 100, false],
+  [QuizCompletionEnum.Attempted, 30, false],
+  [QuizCompletionEnum.Passed, 30, true],
+  [QuizCompletionEnum.Passed, 100, false],
+] as const)(
+  'only warns about a missed threshold for %s at %s percent',
+  (completionRequired, score, warn) => {
+    const theme = createTheme();
+    const probe = document.createElement('span');
+    probe.style.color = theme.palette.warning.main;
+    const graded = { ...quiz, completionRequired, passingScore: 75 };
+    render(
+      <ThemeProvider theme={theme}>
+        <QuizScore quiz={graded} score={score} />
+      </ThemeProvider>,
+    );
+    expect(
+      getComputedStyle(screen.getByText(/Your score/)).color ===
+        probe.style.color,
+    ).toBe(warn);
+  },
+);

@@ -67,16 +67,17 @@ export const ActivityPlayback: React.FC<
 
   const muiTheme = useTheme();
   const { rc5Theme } = useCoursePresentation();
-  const { innerActivitySx, outerSx, outerStyle } = useLessonStyles(
-    rc5Theme,
-    mdastNode?.attributes?.contentWidth,
-    maxFormWidths.downloadsEditor,
-    // The band behind the card takes the page colour, so only the card shows.
-    muiTheme.palette.background.default,
-    muiTheme.activity.backgroundColor,
-    true,
-    true,
-  );
+  const { activityTheme, innerActivitySx, outerSx, outerStyle } =
+    useLessonStyles(
+      rc5Theme,
+      mdastNode?.attributes?.contentWidth,
+      maxFormWidths.downloadsEditor,
+      // The band behind the card takes the page colour, so only the card shows.
+      muiTheme.palette.background.default,
+      muiTheme.activity.backgroundColor,
+      true,
+      true,
+    );
 
   /** Get Default Form Data from MDAST Node */
   React.useEffect(() => {
@@ -117,9 +118,7 @@ export const ActivityPlayback: React.FC<
         width: '100%',
       }}
     >
-      {/* Activities follow the page's light or dark mode, like the rest of the
-          slide. They used to be drawn with the dark theme in both modes. */}
-      <ThemeProvider theme={muiTheme}>
+      <ThemeProvider theme={activityTheme}>
         {name === SlideActivityType.SCENARIO && fromJson && (
           <ScenarioConsoles
             auProps={auProps}

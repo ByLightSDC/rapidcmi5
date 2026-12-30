@@ -11,12 +11,9 @@ import {
   defaultPassingScore,
 } from '@rapid-cmi5/cmi5-build-common';
 
-import Grid from '@mui/material/Grid2';
-
 import {
   type ComponentProps,
   useCallback,
-  useContext,
   useEffect,
   useId,
   useRef,
@@ -29,21 +26,17 @@ import useCTFGrader from './useCTFGrader';
 
 import {
   Alert,
-  alpha,
-  Paper,
+  Box,
+  Button,
+  ButtonBase,
   SxProps,
+  Stack,
   Typography,
-  useTheme,
 } from '@mui/material';
-
-/* Icons */
-import UploadIcon from '@mui/icons-material/Upload';
-import HourglassBottomIcon from '@mui/icons-material/HourglassBottom';
-import InfoIcon from '@mui/icons-material/Info';
-import OutlinedFlagIcon from '@mui/icons-material/OutlinedFlag';
-import SportsScoreIcon from '@mui/icons-material/SportsScore';
-import RestartAltIcon from '@mui/icons-material/RestartAlt';
-import ReportIcon from '@mui/icons-material/Report';
+import { Flag, Info, RotateCcw, ShieldCheck, Upload } from 'lucide-react';
+import { ToolbarButton } from '../../inputs/buttons/ToolButton';
+import { controlSizes, productTokens } from '../../styles/theme';
+import { ActivityBody, ActivityCard } from '../ActivityCard';
 
 import {
   getAllCTFAnswers,
@@ -56,32 +49,12 @@ import {
 import { SavedAnswersNotice } from '../SavedAnswersNotice';
 import { useCTFCache } from './useCTFCache';
 import { useCTFState } from './useCTFState';
-import { Box, Stack } from '@mui/material';
-import { ButtonInfoField, ButtonMainUi } from '../../utility/buttons';
-import {
-  CoursePresentationContext,
-  useCoursePresentation,
-} from '../mdx/contexts/PresentationContext';
-import {
-  maxFormWidths,
-  useLessonThemeStyles,
-} from '../hooks/useLessonThemeStyles';
-
+import { ButtonInfoField } from '../../utility/buttons';
 import ScoreLabel from './ScoreLabel';
 import QuestionInput, { isInAnotherField } from './QuestionInput';
 import { FlagEffect } from './FlagEffect';
 import { useToaster } from '../../utility/useToaster';
 import { submitScoreMessage } from './constants';
-
-const answerBoxGridSize = 3.8;
-const attemptedLabel = '#Attempted';
-const accuracyLabel = 'Flags';
-const ctfButtonProps = {
-  minWidth: 140,
-  '&.Mui-disabled': {
-    boxShadow: 0,
-  },
-};
 
 /** Capture the Flag Activity
  * @param props
@@ -168,7 +141,7 @@ function CTFActivity({
   } = useCTFGrader(ctfContent, dispatch);
 
   const [isFocused, setIsFocused] = useState(currentQuestionIndex >= 0);
-  const [focused, setFocused] = useState<Element | null>(null);
+
   const hintId = useId();
   const answerRef = useRef<HTMLInputElement>(null);
   const chosenCardRef = useRef<HTMLButtonElement>(null);
@@ -180,18 +153,6 @@ function CTFActivity({
   /* Constants */
   const noneFound = 'No Questions Found';
   const passingScore = ctfContent.passingScore ?? defaultPassingScore;
-
-  /* Lesson Theme */
-  const { rc5Theme } = useCoursePresentation();
-  const { outerActivitySxWithConstrainedWidth } = useLessonThemeStyles(
-    rc5Theme,
-    maxFormWidths.ctfPlayback,
-  );
-
-  const muiTheme = useTheme();
-  const { palette } = muiTheme;
-  const defaultHighContrastColor =
-    palette.mode === 'light' ? 'common.white' : 'common.black';
 
   /**
    * Selects question if it is available (no grade or bad grade)
@@ -404,20 +365,16 @@ function CTFActivity({
     }
   }, [currentGrades]);
 
-  /**
-   * UE Logs Question Box Focus
-   */
-  useEffect(() => {
-    //console.log('UE isFocused', isFocused);
-  }, [isFocused]);
-
-  //#endregion
+  const single = ctfContent.questions.length === 1;
+  const active = ctfContent.questions[currentQuestionIndex];
+  const passed = accuracy >= passingScore;
+  const finished = numAttempted === ctfContent.questions.length;
 
   const infoTag = (
     <ButtonInfoField
-      infoIcon={<InfoIcon fontSize="small" color="info" />}
+      infoIcon={<Info data-testid="InfoIcon" size={controlSizes.smallIcon} />}
       alertProps={{
-        icon: <InfoIcon fontSize="small" color="inherit" />,
+        icon: <Info size={controlSizes.smallIcon} />,
         severity: 'info',
       }}
       message={`A score of ${passingScore}% is required to pass this activity`}
@@ -430,335 +387,230 @@ function CTFActivity({
     />
   );
 
-  return (
-    ctfContent.questions && (
-      <Box
-        id="ctf-activity"
-        className="paper-activity"
+  const prompt = (option: CTFQuestion, index: number) => {
+    const selected = index === currentQuestionIndex;
+    const grade = currentGrades[index];
+    return (
+      <ButtonBase
+        key={index}
+        ref={selected ? chosenCardRef : undefined}
+        aria-pressed={selected}
+        onClick={() => handleSelectQuestion(index)}
         sx={{
-          ...outerSx,
+          display: 'flex',
+          gap: 1,
+          alignItems: 'start',
+          justifyContent: 'start',
+          textAlign: 'left',
+          minWidth: 0,
+          borderRadius: 'var(--rc-control-radius)',
+          color: 'text.primary',
+          ...(single
+            ? { width: '100%' }
+            : {
+                border: 1,
+                borderColor: selected && isFocused ? 'primary.main' : 'divider',
+                p: 1.5,
+                bgcolor:
+                  selected && isFocused
+                    ? 'action.selected'
+                    : 'background.paper',
+                '&:hover': { bgcolor: 'action.hover' },
+              }),
         }}
-        {...outerStyle}
       >
-        <Box sx={{ padding: 2, ...innerSx }}>
-          {ctfContent.title && (
-            <Typography
-              color="text.primary"
-              align="center"
-              variant="h3"
-              style={{
-                fontWeight: 800,
-                paddingBottom: '8px',
-                paddingTop: '12px',
-              }}
-            >
-              {ctfContent.title}
+        {ctfContent.display?.shouldNumberQuestions && (
+          <Typography component="span" color="text.primary">
+            {index + 1}
+          </Typography>
+        )}
+        <Stack component="span" gap={0.5}>
+          {option.title && (
+            <Typography component="span" variant="subtitle1" fontWeight="bold">
+              {option.title}
             </Typography>
           )}
-          {/* A longer activity with the same id can be past the last question. */}
-          {ctfContent.questions[currentQuestionIndex] && (
-            <div
-              className="w-full prose-xl"
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-              }}
-            >
-              {keepsStored && <SavedAnswersNotice />}
-              <Stack
-                direction="row"
-                spacing={4}
-                useFlexGap
-                sx={{
-                  flexWrap: 'wrap',
-                  padding: '8px',
-                  displat: 'flex',
-                  alignItems: 'flex-start',
-                  justifyContent: 'center',
-                  rowGap: 1,
-                }}
-              >
-                <ScoreLabel
-                  label={attemptedLabel}
-                  value={`${numAttempted}/${ctfContent.questions.length}`}
-                />
-
-                <ScoreLabel
-                  label={accuracyLabel}
-                  value={`${numCorrect}`}
-                  startIconDisplay={<OutlinedFlagIcon color="success" />}
-                />
-
-                <ScoreLabel label="Score" value={`${accuracy}%`}>
-                  <>
-                    {infoTag}
-                    {accuracy >= passingScore ? (
-                      <>
-                        <SportsScoreIcon
-                          color="success"
-                          sx={{ marginLeft: '8px' }}
-                        />
-                        <Typography
-                          component="span"
-                          color="success"
-                          variant="h6"
-                        >
-                          Pass
-                        </Typography>
-                      </>
-                    ) : numAttempted === ctfContent.questions.length ? (
-                      <>
-                        <ReportIcon color="error" sx={{ marginLeft: '8px' }} />
-                        <Typography component="span" color="error" variant="h6">
-                          Fail
-                        </Typography>
-                      </>
-                    ) : (
-                      <>
-                        <HourglassBottomIcon
-                          color="info"
-                          sx={{ marginLeft: '8px' }}
-                        />
-                        <Typography
-                          component="span"
-                          color="info"
-                          variant="h6"
-                          sx={{ lineHeight: 1.1 }}
-                        >
-                          In Progress
-                        </Typography>
-                      </>
-                    )}
-                  </>
-                </ScoreLabel>
-              </Stack>
-              {/* aria-live region */}
-              <div aria-live="polite" className="sr-only">
-                Now answering:
-                {ctfContent.questions[currentQuestionIndex].question}
-              </div>
-              <QuestionInput
-                display={ctfContent.display}
-                hintId={hintId}
-                answer={currentAnswer}
-                answerRef={answerRef}
-                currentGrades={currentGrades}
-                ownQuestion={ownQuestion}
-                questions={ctfContent.questions}
-                questionIndex={currentQuestionIndex}
-                handleAnswerChange={handleAnswerChange}
-                handleNextQuestion={handleNextQuestion}
-                handlePreviousQuestion={handlePreviousQuestion}
-                handleSubmitAnswer={handleSubmitAnswer}
-                numQuestions={ctfContent.questions?.length}
-              />
-
-              <Stack
-                spacing={2}
-                useFlexGap
-                direction="row"
-                sx={{
-                  flexWrap: 'wrap',
-                  margin: 1,
-                  flexGrow: 1,
-                  display: 'flex',
-                  justifyContent: 'center',
-                }}
-              >
-                <ButtonMainUi
-                  sxProps={ctfButtonProps}
-                  startIcon={<UploadIcon fontSize="small" />}
-                  disabled={
-                    numAttempted !== ctfContent.questions.length || hasSubmitted
-                  }
-                  onClick={submitQuiz}
-                >
-                  Submit Score
-                </ButtonMainUi>
-                <ButtonMainUi
-                  id="ctf-submit-answer"
-                  sxProps={{ ...ctfButtonProps, minWidth: 140 }}
-                  startIcon={null}
-                  disabled={currentGrades[currentQuestionIndex] === 1}
-                  onClick={() => handleSubmitAnswer(currentAnswer)}
-                >
-                  Score Answer
-                </ButtonMainUi>
-                <ButtonMainUi
-                  id="ctf-reset"
-                  sxProps={{ ...ctfButtonProps, minWidth: 100 }}
-                  onClick={handleReset}
-                  startIcon={<RestartAltIcon />}
-                >
-                  Reset All
-                </ButtonMainUi>
-              </Stack>
-              <Typography
-                color="text.primary"
-                variant="caption"
-                id={hintId}
-                sx={{
-                  display: 'flex',
-                  justifyContent: 'center',
-                  flexGrow: 1,
-                }}
-              >
-                Use arrow keys at the start or end of your answer to switch
-                questions.
+          <Typography
+            component="span"
+            color="text.primary"
+            variant={single ? 'body1' : 'body2'}
+          >
+            {option.question}
+          </Typography>
+        </Stack>
+        {grade !== undefined && (
+          <Stack
+            component="span"
+            direction="row"
+            alignItems="center"
+            gap={0.5}
+            ml="auto"
+            color={grade ? 'success.main' : 'error.main'}
+          >
+            <FlagEffect isSuccess={grade === 1} decorative={single} />
+            {single && (
+              <Typography component="span" variant="body2">
+                {grade ? 'Correct' : 'Incorrect'}
               </Typography>
-              <Grid
-                container
-                rowSpacing={0}
-                columnSpacing={0} //this warps buttons
-                sx={{ padding: '8px', width: '100%' }}
-              >
-                {ctfContent.questions.map(
-                  (option: CTFQuestion, index: number) => {
-                    let grade: undefined | 0 | 1 = undefined;
+            )}
+          </Stack>
+        )}
+      </ButtonBase>
+    );
+  };
 
-                    if (
-                      Object.prototype.hasOwnProperty.call(currentGrades, index)
-                    ) {
-                      grade = currentGrades[index];
+  return (
+    <Box
+      id="ctf-activity"
+      className="paper-activity"
+      sx={{ ...outerSx, boxShadow: 'none' }}
+      {...outerStyle}
+    >
+      <ActivityCard
+        sx={{
+          ...innerSx,
+          p: 0,
+          border: 'var(--rc-learner-rule)',
+          boxShadow: 'var(--rc-shadow)',
+        }}
+      >
+        <ActivityBody>
+          <Stack gap={1.5}>
+            <Stack
+              direction="row"
+              gap={1}
+              alignItems="center"
+              color="var(--rc-link)"
+            >
+              <ShieldCheck size={controlSizes.smallIcon} />
+              <Typography
+                component="span"
+                fontSize={controlSizes.actionText}
+                fontWeight="bold"
+              >
+                Capture the flag
+              </Typography>
+            </Stack>
+            {ctfContent.title && ctfContent.title !== 'Capture the flag' && (
+              <Typography variant="h3" fontSize={productTokens.font.size.l}>
+                {ctfContent.title}
+              </Typography>
+            )}
+            {active && (
+              <>
+                {keepsStored && <SavedAnswersNotice />}
+                {single && prompt(active, currentQuestionIndex)}
+                <Stack
+                  direction="row"
+                  alignItems="center"
+                  flexWrap="wrap"
+                  columnGap={2}
+                  rowGap={0.5}
+                >
+                  <ScoreLabel
+                    label="#Attempted"
+                    value={`${numAttempted}/${ctfContent.questions.length}`}
+                  />
+                  <ScoreLabel
+                    label="Flags"
+                    value={String(numCorrect)}
+                    startIconDisplay={<Flag size={controlSizes.smallIcon} />}
+                  />
+                  <ScoreLabel label="Score" value={`${accuracy}%`}>
+                    {infoTag}
+                  </ScoreLabel>
+                  <Typography
+                    role="status"
+                    variant="body2"
+                    fontWeight="bold"
+                    color={
+                      passed
+                        ? 'success.main'
+                        : finished
+                          ? 'error.main'
+                          : 'text.secondary'
                     }
+                  >
+                    {passed ? 'Pass' : finished ? 'Fail' : 'In Progress'}
+                  </Typography>
+                </Stack>
+                <div aria-live="polite" className="sr-only">
+                  Now answering:{active.question}
+                </div>
+                <Stack
+                  direction="row"
+                  alignItems="center"
+                  flexWrap="wrap"
+                  gap={1.5}
+                >
+                  <QuestionInput
+                    display={ctfContent.display}
+                    hintId={single ? undefined : hintId}
+                    answer={currentAnswer}
+                    answerRef={answerRef}
+                    currentGrades={currentGrades}
+                    ownQuestion={ownQuestion}
+                    questions={ctfContent.questions}
+                    questionIndex={currentQuestionIndex}
+                    handleAnswerChange={handleAnswerChange}
+                    handleNextQuestion={handleNextQuestion}
+                    handlePreviousQuestion={handlePreviousQuestion}
+                    handleSubmitAnswer={handleSubmitAnswer}
+                    numQuestions={ctfContent.questions?.length}
+                  />
 
-                    return (
-                      <Grid
-                        component="button"
-                        type="button"
-                        ref={
-                          currentQuestionIndex === index
-                            ? chosenCardRef
-                            : undefined
-                        }
-                        aria-pressed={currentQuestionIndex === index}
-                        key={`q${index}`}
-                        size={answerBoxGridSize}
-                        sx={{
-                          display: 'flex',
-                          alignItems: 'flex-start',
-                          margin: '4px',
-                          padding: '8px',
-
-                          font: 'inherit',
-                          textAlign: 'left',
-                          borderRadius: 2,
-                          background:
-                            currentQuestionIndex === index && isFocused
-                              ? palette.action.selected
-                              : undefined,
-                          backgroundColor:
-                            currentQuestionIndex === index && isFocused
-                              ? undefined
-                              : defaultHighContrastColor,
-                          border:
-                            currentQuestionIndex === index && isFocused
-                              ? `2px solid ${alpha(palette.primary.main, 0.8)}`
-                              : `2px solid ${alpha(palette.primary.main, 0.4)}`,
-                          transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-                          color: 'text.primary',
-                          '&:disabled': {
-                            backgroundColor: 'pink',
-                            background: 'none',
-                          },
-                          '&:hover': {
-                            background: alpha(palette.primary.main, 0.17),
-                            borderColor: alpha(palette.primary.main, 0.3),
-                            transform: 'translateY(-2px)',
-                            boxShadow: alpha(palette.primary.main, 0.3),
-                            cursor: 'pointer',
-                          },
-                        }}
-                        onClick={() => handleSelectQuestion(index)}
-                      >
-                        {option.title && (
-                          <div
-                            style={{
-                              display: 'flex',
-                              flexDirection: 'column',
-                            }}
-                          >
-                            <div
-                              style={{
-                                display: 'flex',
-                                flexDirection: 'row',
-                              }}
-                            >
-                              {ctfContent.display?.shouldNumberQuestions && (
-                                <Typography
-                                  variant="body1"
-                                  sx={{ padding: '8px', paddingTop: '0px' }}
-                                >
-                                  {`${index + 1}`}
-                                </Typography>
-                              )}
-                              {option.title && (
-                                <Typography
-                                  variant="body1"
-                                  sx={{ padding: '8px', paddingTop: '0px' }}
-                                >
-                                  {option.title}
-                                </Typography>
-                              )}
-                              {grade === 0 && <FlagEffect isSuccess={false} />}
-                              {grade === 1 && <FlagEffect />}
-                            </div>
-                            <Typography
-                              component="span"
-                              variant="h6"
-                              sx={{
-                                lineHeight: 1.3,
-                              }}
-                            >
-                              {option.question}
-                            </Typography>
-                          </div>
-                        )}
-                        {!option.title && (
-                          <>
-                            {ctfContent.display?.shouldNumberQuestions && (
-                              <Typography
-                                variant="body1"
-                                sx={{ padding: '8px', paddingTop: '0px' }}
-                              >
-                                {`${index + 1}`}
-                              </Typography>
-                            )}
-
-                            <Typography
-                              component="span"
-                              variant="h6"
-                              sx={{
-                                lineHeight: 1.3,
-                              }}
-                            >
-                              {option.question}
-                            </Typography>
-                            {grade === 0 && <FlagEffect isSuccess={false} />}
-                            {grade === 1 && <FlagEffect />}
-                          </>
-                        )}
-                      </Grid>
-                    );
-                  },
+                  <Button
+                    variant="contained"
+                    id="ctf-submit-answer"
+                    disabled={currentGrades[currentQuestionIndex] === 1}
+                    onClick={() => handleSubmitAnswer(currentAnswer)}
+                  >
+                    Score Answer
+                  </Button>
+                </Stack>
+                {!single && (
+                  <Typography variant="caption" id={hintId}>
+                    Use arrow keys at the start or end of your answer to switch
+                    questions.
+                  </Typography>
                 )}
-              </Grid>
-            </div>
-          )}
-          {ctfContent.questions.length === 0 && (
-            <Box sx={{ margin: '12px' }}>
-              <Alert
-                severity="info"
-                sx={{ padding: '12px', maxWidth: '480px' }}
-              >
-                {noneFound}
-              </Alert>
-            </Box>
-          )}
-          <Box sx={{ minHeight: '12px' }} />
-        </Box>
-      </Box>
-    )
+                <Stack direction="row" flexWrap="wrap" gap={1}>
+                  <ToolbarButton
+                    label="Submit Score"
+                    variant="outlined"
+                    Icon={Upload}
+                    disabled={!finished || hasSubmitted}
+                    onClick={submitQuiz}
+                  />
+                  <ToolbarButton
+                    label="Reset All"
+                    id="ctf-reset"
+                    Icon={RotateCcw}
+                    onClick={handleReset}
+                  />
+                </Stack>
+                {!single && (
+                  <Box
+                    display="grid"
+                    gap={1}
+                    gridTemplateColumns={{
+                      xs: '1fr',
+                      sm: 'repeat(2,minmax(0,1fr))',
+                      md: 'repeat(3,minmax(0,1fr))',
+                    }}
+                  >
+                    {ctfContent.questions.map(prompt)}
+                  </Box>
+                )}
+              </>
+            )}
+            {ctfContent.questions.length === 0 && (
+              <Alert severity="info">{noneFound}</Alert>
+            )}
+          </Stack>
+        </ActivityBody>
+      </ActivityCard>
+    </Box>
   );
 }
 

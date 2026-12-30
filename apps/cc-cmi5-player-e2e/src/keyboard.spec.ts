@@ -413,3 +413,64 @@ test('the text of a slide is not announced as a field', async ({
     page.locator('[aria-readonly], [aria-autocomplete]'),
   ).toHaveCount(0);
 });
+
+test('a short code editor can grow and suggestions on the last line are reachable', async ({
+  page,
+  openLesson,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openLesson(slide(runner));
+  const editor = page.locator('.monaco-editor').first();
+  await expect(editor).toBeVisible();
+  const frame = page.getByTestId('code-editor-frame');
+  await expect(frame).toHaveCSS('resize', 'vertical');
+  const height = () => frame.evaluate((el) => el.clientHeight);
+  const start = await height();
+  expect(start).toBeGreaterThanOrEqual(158);
+  expect(start).toBeLessThan(200);
+  await editor.locator('.view-line').first().click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.insertText(
+    '\namount\nanimal\napple\narray\natom\nalpine\narrow\nair\na',
+  );
+  await page.keyboard.press('Control+Space');
+  const choices = page.getByRole('option');
+  await expect(choices.nth(5)).toBeVisible();
+  await choices.first().click({ trial: true });
+  await choices.last().click({ trial: true });
+  await page.keyboard.press('Escape');
+  const { right, bottom } = await frame.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return { right: rect.right, bottom: rect.bottom };
+  });
+  await page.mouse.move(right - 4, bottom - 4);
+  await page.mouse.down();
+  await page.mouse.move(right - 4, bottom + 100, {
+    steps: 5,
+  });
+  await page.mouse.up();
+  await expect.poll(height).toBeGreaterThan(start + 80);
+});
+
+test('the code editor fits starter lines up to its initial height limit', async ({
+  page,
+  openLesson,
+}) => {
+  const code = (lines: number) =>
+    block('codeRunner', {
+      cmi5QuizId: 'code' + lines,
+      title: 'Code ' + lines,
+      programmingLanguage: 'python',
+      languageVersion: '3',
+      student: Array(lines).fill('x = 1').join('\n'),
+      evaluator: 'print(x)',
+      completionRequired: 'attempted',
+    });
+  await openLesson(slide(code(14), code(60)));
+  const frames = page.getByTestId('code-editor-frame');
+  await expect(frames).toHaveCount(2);
+  const medium = await frames.first().evaluate((el) => el.clientHeight);
+  expect(medium).toBeGreaterThan(200);
+  expect(medium).toBeLessThan(400);
+  await expect(frames.last()).toHaveCSS('height', '400px');
+});

@@ -319,11 +319,7 @@ describe('stored answers', () => {
     lms.held.splice(0).forEach((end) => end(reply));
     await clock.settle();
   };
-  const nextQuestion = async () => {
-    const flagButton = screen.queryByLabelText('next-question');
-    fireEvent.click(flagButton ?? screen.getAllByTestId('minor-button')[1]);
-    await clock.settle();
-  };
+  const nextQuestion = () => press('Next Question');
 
   const quizAnswers = { answers: ['Garda', 'Iseo'] };
   const kinds = {

@@ -18,7 +18,7 @@ import {
   type LabConsoleHandle,
   type LabConsoleState,
 } from './LabConsole';
-import { LabDockContext } from './LabDock';
+import { LabDockContext, LabTasksContext } from './LabDock';
 import { LabWindow, type LabPart, type LabWindowHandle } from './LabWindow';
 import type { LabMachine, LabRect, LabView } from './labTypes';
 import { useLab } from './useLab';
@@ -90,6 +90,7 @@ function OpenWindows() {
     useContext(ConsoleContext);
   const { slot, setWanted, setCovered } = useContext(LabDockContext);
   const labOf = useLab();
+  const tasksOf = useContext(LabTasksContext);
   const displayToaster = useToaster();
 
   const [states, setStates] = useState<Record<string, LabConsoleState>>({});
@@ -359,6 +360,7 @@ function OpenWindows() {
             place={floatsNow || narrow || fills ? document.body : slot}
             hidden={isHidden(key)}
             title={labOf(active.scenarioId).name}
+            tasks={tasksOf(active.scenarioId)}
             machines={holds.map(machineOf)}
             activeId={active.id}
             onShowMachine={setMainId}

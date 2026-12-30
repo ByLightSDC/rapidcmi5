@@ -58,7 +58,7 @@ async function open(question: QuizQuestion, stored?: AnswerType) {
       }}
     />,
   );
-  await screen.findByText('Q 1 / 1');
+  await screen.findByText('Question 1 of 1');
   return scores;
 }
 
@@ -98,7 +98,9 @@ describe('a matching question', () => {
 
       press('find unanswered');
       expect(screen.queryByText('1 Question Unanswered...')).not.toBeNull();
-      expect(screen.getAllByTestId('WarningAmberIcon')).toHaveLength(1);
+      expect(
+        screen.getAllByRole('button', { name: /, not answered$/ }),
+      ).toHaveLength(1);
     },
   );
 

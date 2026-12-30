@@ -1,21 +1,10 @@
 import { Box, CircularProgress, Fade, Stack, Typography } from '@mui/material';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import ReplayIcon from '@mui/icons-material/Replay';
-import { PieChart } from '@mui/x-charts/PieChart';
-import CircleIcon from '@mui/icons-material/Circle';
+import { CircleCheck, RotateCcw } from 'lucide-react';
+import { controlSizes } from '../../styles/theme';
+import { activityLayout } from '../../styles/theme/activities';
 import { QuizContent, QuizCompletionEnum } from '@rapid-cmi5/cmi5-build-common';
 
-export function QuizScore({
-  quiz,
-  score,
-}: {
-  quiz: QuizContent;
-  score: number;
-}) {
-  const theScore = score;
-  const pieSize = 150;
-  const pieSizePx = `${pieSize}`;
-
+export function quizPassMark(quiz: QuizContent) {
   // The quiz has a pass mark when it must be passed to count, whichever of the
   // two "passed" completion settings the course uses.
   const mustPass =
@@ -24,161 +13,97 @@ export function QuizScore({
 
   // A pass mark only exists when the quiz must be passed to complete. It can be
   // 0, and a course that was written by hand can leave it out.
-  const passMark = mustPass ? (quiz.passingScore ?? undefined) : undefined;
+  return mustPass ? (quiz.passingScore ?? undefined) : undefined;
+}
+
+export function QuizScore({
+  quiz,
+  score,
+}: {
+  quiz: QuizContent;
+  score: number;
+}) {
+  const passMark = quizPassMark(quiz);
   const hasPassMark = passMark !== undefined;
-  const isPassed = hasPassMark && theScore >= passMark;
-  const maybePassingColor = isPassed ? 'success' : 'warning';
+  const isPassed = hasPassMark && score >= passMark;
+  const colour = !hasPassMark ? 'primary' : isPassed ? 'success' : 'warning';
+  const Icon = isPassed ? CircleCheck : RotateCcw;
 
   return (
-    // The score screen replaces the questions in one step; fade it in so the
-    // change does not read as a jump.
-    <Fade in timeout={400}>
-      <Box sx={{ width: '100%' }}>
-        {/* The result in words and with an icon, so pass or fail does not depend on
-          reading the ring's colour. */}
+    <Fade in>
+      <Stack alignItems="center" gap={1.5} mb={1}>
         {hasPassMark && (
           <Stack
-            direction="row"
-            spacing={1}
             role="status"
-            sx={{
-              justifyContent: 'center',
-              alignItems: 'center',
-              paddingBottom: '12px',
-            }}
+            direction="row"
+            gap={1}
+            alignItems="center"
+            color={isPassed ? 'success.main' : 'warning.main'}
           >
-            {isPassed ? (
-              <CheckCircleIcon color="success" />
-            ) : (
-              <ReplayIcon color="warning" />
-            )}
-            <Typography
-              variant="h5"
-              color={isPassed ? 'success.main' : 'warning.main'}
-            >
+            <Icon size={controlSizes.icon} aria-hidden />
+            <Typography variant="subtitle1">
               {isPassed ? 'Passed' : 'Not passed yet'}
             </Typography>
           </Stack>
         )}
-        {/* The ring repeats the numbers below it. */}
-        <div
-          aria-hidden="true"
-          style={{
-            width: '100%',
-            height: '150px',
-            display: 'flex',
-            justifyContent: 'center',
+
+        <Box
+          aria-hidden
+          data-score={`${score}%`}
+          sx={{
+            display: 'grid',
+            placeItems: 'center',
+            '&::after': {
+              content: 'attr(data-score)',
+              gridArea: '1 / 1',
+              fontSize: activityLayout.scoreText,
+              fontFamily: 'var(--rc-heading-font)',
+              fontWeight: 'var(--rc-heading-weight)',
+              color: 'var(--rc-heading)',
+            },
+            '& > *': { gridArea: '1 / 1' },
           }}
         >
-          <div
-            style={{
-              width: pieSizePx,
-              height: pieSizePx,
-              position: 'relative',
-              margin: '6px',
-            }}
-          >
-            {/* pie background color */}
-            <Box
-              sx={{
-                color: 'background.paper',
-              }}
-            >
-              <CircularProgress
-                variant="determinate"
-                color="inherit"
-                thickness={10}
-                size={pieSize}
-                value={100}
-                className="z-1"
-              />
-            </Box>
-            {/* show passing score in pie fill */}
-            {hasPassMark && (
-              <Box
-                sx={{
-                  color: 'primary.main',
-                  width: '100%',
-                }}
-              >
-                <CircularProgress
-                  variant="determinate"
-                  color="inherit"
-                  thickness={10}
-                  size={pieSize}
-                  value={passMark}
-                  className="z-2 absolute top-0 left-0"
-                />
-              </Box>
-            )}
-            {theScore > 0 && (
-              <CircularProgress
-                variant="determinate"
-                color={
-                  !quiz.passingScore || theScore >= quiz.passingScore
-                    ? 'success'
-                    : 'warning'
-                }
-                thickness={10}
-                size={pieSize}
-                value={theScore}
-                className="z-3 absolute top-0 left-0"
-              />
-            )}
-          </div>
-        </div>
-
-        <Stack
-          direction="column"
-          sx={{ display: 'flex', alignItems: 'center', paddingTop: '8px' }}
-        >
-          {mustPass && (
-            <Stack
-              direction="row"
-              sx={{
-                padding: '4px',
-                display: 'flex',
-                alignItems: 'center',
-              }}
-            >
-              <CircleIcon
-                fontSize="small"
-                color="primary"
-                sx={{ paddingRight: '4px' }}
-              />
-              <Typography color="text.primary" variant="body1">
-                Required score: {quiz.passingScore}%
-              </Typography>
-            </Stack>
-          )}
-          <Stack
-            direction="row"
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              padding: '4px',
-            }}
-          >
-            <CircleIcon
-              fontSize="small"
-              color={maybePassingColor}
-              sx={{ paddingRight: '4px' }}
+          <CircularProgress
+            variant="determinate"
+            size={activityLayout.scoreDiameter}
+            value={100}
+            sx={{ color: 'var(--rc-subtle)' }}
+          />
+          {hasPassMark && (
+            <CircularProgress
+              variant="determinate"
+              size={activityLayout.scoreDiameter}
+              value={passMark}
+              color="primary"
             />
-            <Typography color="text.primary" variant="body1" fontWeight={600}>
-              Your score: {theScore}%
-            </Typography>
-          </Stack>
-          {hasPassMark && !isPassed && (
-            <Typography
-              variant="body2"
-              color="text.secondary"
-              sx={{ paddingTop: '4px' }}
-            >
-              Review your answers, then try again.
-            </Typography>
           )}
-        </Stack>
-      </Box>
+          {score > 0 && (
+            <CircularProgress
+              variant="determinate"
+              size={activityLayout.scoreDiameter}
+              value={score}
+              color={colour}
+            />
+          )}
+        </Box>
+        {hasPassMark && (
+          <Typography variant="body2" color="primary">
+            Required score: {quiz.passingScore}%
+          </Typography>
+        )}
+        <Typography
+          variant="body2"
+          color={hasPassMark ? colour + '.main' : 'text.primary'}
+        >
+          Your score: {score}%
+        </Typography>
+        {hasPassMark && !isPassed && (
+          <Typography variant="body2" color="text.secondary">
+            Review your answers, then try again.
+          </Typography>
+        )}
+      </Stack>
     </Fade>
   );
 }

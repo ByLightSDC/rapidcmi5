@@ -1,5 +1,5 @@
-import OutlinedFlagIcon from '@mui/icons-material/OutlinedFlag';
-import ErrorIcon from '@mui/icons-material/Error';
+import { Flag, CircleAlert } from 'lucide-react';
+import { controlSizes } from '../../styles/theme';
 import { useMediaQuery } from '@mui/material';
 import { usePositiveParticleBurst } from '../../hooks/particles/usePositiveParticleBurst';
 import { useSmokeBurst } from '../../hooks/particles/useSmokeBurst';
@@ -9,7 +9,13 @@ import { useSmokeBurst } from '../../hooks/particles/useSmokeBurst';
  * @param isSuccess - When `true`, displays a celebratory burst effect. When `false`, displays a smoke dissolve effect. Defaults to `true`.
  * @returns A positioned canvas element with an animated particle effect.
  */
-export function FlagEffect({ isSuccess = true }: { isSuccess?: boolean }) {
+export function FlagEffect({
+  isSuccess = true,
+  decorative,
+}: {
+  isSuccess?: boolean;
+  decorative?: boolean;
+}) {
   const isStill = useMediaQuery('(prefers-reduced-motion: reduce)', {
     noSsr: true,
   });
@@ -17,11 +23,24 @@ export function FlagEffect({ isSuccess = true }: { isSuccess?: boolean }) {
   const canvasRefNegative = useSmokeBurst(!isStill);
 
   return (
-    <div style={{ position: 'relative', display: 'inline-flex' }}>
+    <span
+      aria-hidden={decorative}
+      style={{ position: 'relative', display: 'inline-flex' }}
+    >
       {isSuccess ? (
-        <OutlinedFlagIcon color="success" titleAccess="Correct" />
+        <Flag
+          role="img"
+          aria-label="Correct"
+          size={controlSizes.icon}
+          color="var(--rc-success)"
+        />
       ) : (
-        <ErrorIcon color="error" titleAccess="Not correct" />
+        <CircleAlert
+          role="img"
+          aria-label="Not correct"
+          size={controlSizes.icon}
+          color="var(--rc-critical)"
+        />
       )}
 
       <canvas
@@ -34,6 +53,6 @@ export function FlagEffect({ isSuccess = true }: { isSuccess?: boolean }) {
           transform: 'translate(-50%, -50%)',
         }}
       />
-    </div>
+    </span>
   );
 }

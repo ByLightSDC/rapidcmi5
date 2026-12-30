@@ -138,7 +138,7 @@ export default function MenuLayout() {
   const lesson = (
     <IndividualGraderProvider>
       <InFrame place="tools">
-        <AutograderButton />
+        <AutograderButton onSelect={(index) => dispatch(setActiveTab(index))} />
       </InFrame>
       {activeTab === auJson?.slides?.length ? (
         <ExitPage index={activeTab} slides={slides} />

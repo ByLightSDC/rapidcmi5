@@ -120,9 +120,10 @@ const match = (row: number, response: string) => {
     within(screen.getByRole('listbox')).getByText(response, { exact: true }),
   );
 };
-const next = () => fireEvent.click(screen.getAllByTestId('minor-button')[1]);
+const next = () =>
+  fireEvent.click(screen.getByRole('button', { name: 'Next Question' }));
 
-const place = () => screen.getByText(/^Q \d+ \/ \d+$/).textContent;
+const place = () => screen.getByText(/^Question \d+ of \d+$/).textContent;
 const left = () =>
   screen.queryByText(/left to answer$/)?.textContent ?? 'none left';
 const canSubmit = () =>
@@ -134,7 +135,7 @@ const press = (name: string) =>
 const chosen = (choices = options) =>
   choices
     .map(({ text }) => text)
-    .filter((text) => screen.getByText(text).className.includes('bg-blue-600'));
+    .filter((text) => screen.getByLabelText<HTMLInputElement>(text).checked);
 
 /** Fails until the question on the page has what a learner answers it with. */
 const expectWholeQuestion = (questions: QuizQuestion[]) => {
@@ -169,7 +170,7 @@ describe('a quiz that is opened again partway through', () => {
     expect(left()).toBe('1 left to answer');
 
     await learner.launch();
-    expect(place()).toBe('Q 2 / 2');
+    expect(place()).toBe('Question 2 of 2');
     expect(left()).toBe('1 left to answer');
     expect(canSubmit()).toBe(false);
 
@@ -224,7 +225,7 @@ describe('a quiz that is opened again partway through', () => {
     expect(left()).toBe('1 left to answer');
 
     await learner.launch();
-    expect(place()).toBe('Q 2 / 2');
+    expect(place()).toBe('Question 2 of 2');
     expect(left()).toBe('1 left to answer');
     type('Como');
     expect(left()).toBe('none left');
@@ -242,7 +243,7 @@ describe('a quiz that is opened again partway through', () => {
     expect(left()).toBe('2 left to answer');
 
     await learner.launch();
-    expect(place()).toBe('Q 2 / 2');
+    expect(place()).toBe('Question 2 of 2');
     expect(left()).toBe('2 left to answer');
     type('Como');
     expect(left()).toBe('1 left to answer');
@@ -272,7 +273,9 @@ describe('a quiz that is opened again partway through', () => {
 
     press('find unanswered');
     expect(screen.getByText('2 Questions Unanswered...')).toBeTruthy();
-    expect(screen.getAllByTestId('WarningAmberIcon')).toHaveLength(2);
+    expect(
+      screen.getAllByRole('button', { name: /, not answered$/ }),
+    ).toHaveLength(2);
   });
 
   it('marks a cleared number as unanswered and waits for it before submission', async () => {
@@ -290,7 +293,9 @@ describe('a quiz that is opened again partway through', () => {
     expect(left()).toBe('1 left to answer');
     press('find unanswered');
     expect(screen.getByLabelText('Edit question 2, not answered')).toBeTruthy();
-    expect(screen.getAllByTestId('WarningAmberIcon')).toHaveLength(1);
+    expect(
+      screen.getAllByRole('button', { name: /, not answered$/ }),
+    ).toHaveLength(1);
   });
 
   it('counts an answer that is taken away again', async () => {
@@ -399,18 +404,18 @@ describe('a quiz that was submitted', () => {
     return learner;
   };
 
-  it.each(['Try Again', 'Retake'])(
+  it.each(['Retry quiz', 'Retake'])(
     'starts with no answers after "%s", also when it is opened again',
     async (button) => {
       const learner = await submitted();
       if (button === 'Retake') press('Review Answers');
       press(button);
-      expect(place()).toBe('Q 1 / 2');
+      expect(place()).toBe('Question 1 of 2');
       expect(left()).toBe('2 left to answer');
       expect(canSubmit()).toBe(false);
 
       await learner.launch();
-      expect(place()).toBe('Q 1 / 2');
+      expect(place()).toBe('Question 1 of 2');
       expect(left()).toBe('2 left to answer');
       expect(canSubmit()).toBe(false);
     },
@@ -419,7 +424,7 @@ describe('a quiz that was submitted', () => {
   it('comes back at its last question with the answers and no score', async () => {
     const learner = await submitted();
     await learner.launch();
-    expect(place()).toBe('Q 2 / 2');
+    expect(place()).toBe('Question 2 of 2');
     expect(screen.getByDisplayValue('Como')).toBeTruthy();
     expect(screen.queryByText(/Your score/)).toBeNull();
     expect(learner.scores).toHaveLength(1);
@@ -484,7 +489,7 @@ describe('a second submission of a quiz that is opened again', () => {
     press('Review Answers');
     expect(screen.getByText('Your Answer is Correct')).toBeTruthy();
     press('Retake');
-    expect(place()).toBe('Q 1 / 2');
+    expect(place()).toBe('Question 1 of 2');
     expect(left()).toBe('2 left to answer');
     expect(screen.queryByDisplayValue('Como')).toBeNull();
   });
@@ -531,7 +536,9 @@ describe('stored answers with a question number that belong to other questions',
       { currentQuestion: 0, answers: [[0, 2]] },
     );
     await learner.launch();
-    expect(screen.getByText('Lake Como').className).toContain('bg-blue-600');
+    expect(screen.getByLabelText<HTMLInputElement>('Lake Como').checked).toBe(
+      true,
+    );
     expect(left()).toBe('none left');
   });
 });
@@ -554,9 +561,11 @@ describe('answers that were stored without a question number', () => {
     );
     await learner.launch();
     next();
-    expect(place()).toBe('Q 2 / 2');
-    expect(screen.getByText('Vico').className).toContain('bg-blue-600');
-    expect(screen.getByText('Bolsena').className).not.toContain('bg-blue-600');
+    expect(place()).toBe('Question 2 of 2');
+    expect(screen.getByLabelText<HTMLInputElement>('Vico').checked).toBe(true);
+    expect(screen.getByLabelText<HTMLInputElement>('Bolsena').checked).toBe(
+      false,
+    );
   });
 
   it('show the number zero', async () => {
@@ -596,7 +605,9 @@ describe('a number that is empty or half typed', () => {
       next();
       type('19');
       type(text);
-      fireEvent.click(screen.getAllByTestId('minor-button')[0]);
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Previous Question' }),
+      );
       expect(learner.saves.at(-1)?.answers).toEqual(['Como', null]);
       next();
       expect(
@@ -752,15 +763,15 @@ describe('each type of question, partly answered', () => {
         .join('|');
     }
     return [...lakes, 'True', 'False']
-      .filter((text) =>
-        screen.queryByText(text)?.className.includes('bg-blue-600'),
+      .filter(
+        (text) => screen.queryByLabelText<HTMLInputElement>(text)?.checked,
       )
       .join('+');
   };
   const goBack = () =>
-    fireEvent.click(screen.getAllByTestId('minor-button')[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Previous Question' }));
   const shownAnswers = () => {
-    while (!place()?.startsWith('Q 1')) goBack();
+    while (!place()?.startsWith('Question 1')) goBack();
     return [0, 1, 2].map((index) => {
       if (index > 0) next();
       return shownAnswer();
@@ -996,4 +1007,31 @@ describe('each type of question, partly answered', () => {
     press('Submit');
     expect(screen.getByText(/Your score/).textContent).toContain('100');
   });
+});
+
+it('keeps an ungraded choice in review without marking it right or wrong', async () => {
+  const learner = learnerWith(
+    question('Which lake?', QuestionResponse.MultipleChoice, {
+      options,
+      grading: QuestionGrading.None,
+    }),
+  );
+  await learner.launch();
+  pick('Lake Geneva');
+  press('Submit');
+  press('Review Answers');
+  const group = screen.getByRole('group', {
+    name: 'Question 1 of 1 Which lake?',
+  });
+  expect(within(group).getByText('Not graded')).toBeTruthy();
+  const answer = within(group).getByRole<HTMLInputElement>('radio', {
+    name: 'Lake Geneva',
+  });
+  expect(answer.checked).toBe(true);
+  expect(answer.disabled).toBe(true);
+  expect(screen.queryByText(/correct|missed|your answer/i)).toBeNull();
+  const entry = screen.getByRole('button', {
+    name: 'View question 1, not graded',
+  });
+  expect(entry.closest('li')).toBeTruthy();
 });

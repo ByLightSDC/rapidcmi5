@@ -1,31 +1,17 @@
-import { useMemo, useState } from 'react';
-
-/* MUI */
+import { useState } from 'react';
 import {
   Alert,
   Box,
-  Divider,
-  IconButton,
   Stack,
   SxProps,
   Tabs,
-  Tooltip,
+  Tab,
   Typography,
 } from '@mui/material';
-
-/* Icons*/
-import AccessTimeIcon from '@mui/icons-material/AccessTime';
-import AutoModeIcon from '@mui/icons-material/AutoMode';
-import TerminalIcon from '@mui/icons-material/Terminal';
-
-import { OverflowTypography, TabMainUi } from '@rapid-cmi5/ui';
-
+import { Clock, ListChecks, Monitor, Server, Users } from 'lucide-react';
+import { controlSizes, ToolButton } from '@rapid-cmi5/ui';
 import { RC5ActivityTypeEnum, OuterStyle } from '@rapid-cmi5/cmi5-build-common';
 
-/**
- * Mock Activity display so course authors can perceive activity layout in preview mode
- * @returns JSX.Element
- */
 function ScenarioMock({
   activity,
   scenarioName,
@@ -41,151 +27,75 @@ function ScenarioMock({
 }) {
   const [currentTab, setCurrentTab] = useState(0);
 
-  const handleChangeTab = (event: React.SyntheticEvent, newValue: number) => {
-    setCurrentTab(newValue);
-  };
-
-  const scenarioStatus = useMemo(() => {
-    return (
-      <Stack
-        direction="row"
+  const team = activity === RC5ActivityTypeEnum.consoles;
+  const Icon = team ? Users : Server;
+  return (
+    <Box id="scenario-activity" sx={outerSx} {...outerStyle}>
+      <Box
         sx={{
-          display: 'flex',
-          alignItems: 'center',
-          alignContent: 'center',
+          ...innerSx,
+          p: 0,
+          borderRadius: 'var(--rc-panel-radius)',
+          overflow: 'hidden',
+          boxShadow: 'var(--rc-shadow)',
         }}
       >
-        <OverflowTypography
-          uuid="Scenario UUID"
-          title={scenarioName || 'Scenario Name'}
-          variant="h5"
-          sxProps={{
-            fontWeight: 'bold',
-          }}
-        />
-      </Stack>
-    );
-  }, [scenarioName]);
-
-  return (
-    <Box
-      id="scenario-activity"
-      className="paper-activity"
-      sx={{
-        //REF Background backgroundColor: 'background.default',
-        ...outerSx,
-      }}
-      {...outerStyle}
-    >
-      <Stack sx={{ padding: 2, ...innerSx }}>
-        <Typography variant="caption">{activity}</Typography>
-        <Stack
-          direction="row"
-          sx={{
-            padding: 0,
-            position: 'relative',
-          }}
-        >
-          {scenarioStatus}
+        <Stack gap={1} bgcolor="var(--rc-tint)" px={{ xs: 2, sm: 3 }} py={2.5}>
           <Stack
             direction="row"
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              minWidth: '132px',
-            }}
+            alignItems="center"
+            gap={1}
+            color="var(--rc-link)"
           >
-            <IconButton aria-label="toggle-clock">
-              <Tooltip
-                arrow
-                enterDelay={500}
-                enterNextDelay={500}
-                title="Toggles clock during a lesson"
-                placement="bottom"
-              >
-                <AccessTimeIcon />
-              </Tooltip>
-            </IconButton>
+            <Icon size={controlSizes.smallIcon} />
+            <Typography variant="body2">
+              {team ? 'Team Exercise' : 'Scenario'}
+            </Typography>
           </Stack>
-          <Box
-            sx={{
-              height: '30px',
-              display: 'flex',
-              flexGrow: 1,
-              justifyContent: 'flex-end',
-              position: 'absolute', //force tabs to sit on divider
-              top: '-6px',
-              right: 0,
-            }}
-          >
-            <Tabs
-              orientation="horizontal"
-              aria-label="Scenario Tabs"
-              sx={{ marginTop: 0 }}
-              value={currentTab}
-              onChange={handleChangeTab}
-              slotProps={{
-                indicator: {
-                  sx: {
-                    height: 4,
-                    margin: '12px',
-                    marginLeft: '0px',
-                    marginBottom: 1,
-                  },
-                },
-              }}
+          <Stack direction="row" alignItems="center" gap={1}>
+            <Typography
+              variant="h3"
+              fontSize="var(--rc-prose-h2)"
+              sx={{ overflowWrap: 'anywhere' }}
             >
-              <TabMainUi
-                icon={<TerminalIcon color="inherit" fontSize="small" />}
-                iconPosition="start"
-                label="Consoles"
-                style={{ marginBottom: 0 }}
-              />
-              <TabMainUi
-                icon={<AutoModeIcon color="inherit" fontSize="small" />}
-                iconPosition="start"
-                label="AutoGraders"
-                style={{ marginBottom: 0 }}
-              />
-            </Tabs>
-          </Box>
+              {scenarioName || 'Scenario Name'}
+            </Typography>
+            <ToolButton
+              label="toggle-clock"
+              hint="Toggles clock during a lesson"
+              Icon={Clock}
+              disabled
+              keepFocusable
+            />
+          </Stack>
         </Stack>
-        <Divider />
-        {currentTab === 0 && (
-          <Box sx={{ margin: '12px' }}>
-            <Alert
-              severity="info"
-              sx={{
-                backgroundColor: 'transparent',
-                borderColor: 'transparent',
-                padding: '12px',
-                maxWidth: '640px',
-              }}
-            >
-              During a lesson, consoles associated with this scenario can be
-              accessed here
-            </Alert>
-          </Box>
-        )}
-
-        {currentTab === 1 && (
-          <Box sx={{ margin: '12px' }}>
-            <Alert
-              severity="info"
-              sx={{
-                backgroundColor: 'transparent',
-                borderColor: 'transparent',
-                padding: '12px',
-                maxWidth: '480px',
-              }}
-            >
-              During a lesson, autograder tasks appear here
-            </Alert>
-          </Box>
-        )}
-      </Stack>
+        <Box px={{ xs: 2, sm: 3 }} py={2}>
+          <Tabs
+            className="lab-tabs"
+            aria-label="Scenario Tabs"
+            variant="scrollable"
+            value={currentTab}
+            onChange={(_, next: number) => setCurrentTab(next)}
+          >
+            <Tab
+              icon={<Monitor size={controlSizes.smallIcon} />}
+              iconPosition="start"
+              label="Consoles"
+            />
+            <Tab
+              icon={<ListChecks size={controlSizes.smallIcon} />}
+              iconPosition="start"
+              label="AutoGraders"
+            />
+          </Tabs>
+          <Alert severity="info">
+            {currentTab === 0
+              ? 'During a lesson, consoles associated with this scenario can be accessed here'
+              : 'During a lesson, autograder tasks appear here'}
+          </Alert>
+        </Box>
+      </Box>
     </Box>
   );
 }
-
 export default ScenarioMock;

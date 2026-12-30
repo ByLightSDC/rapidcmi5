@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Stack, TextField, Typography } from '@mui/material';
 
-import CloseIcon from '@mui/icons-material/Close';
-import DoneIcon from '@mui/icons-material/Done';
 import { QuizQuestion } from '@rapid-cmi5/cmi5-build-common';
 
 function FreeResponse({
@@ -19,7 +17,7 @@ function FreeResponse({
   currentQuestion: number;
   currentAnswer: string;
   correctAnswer: string;
-  isCorrect: boolean;
+  isCorrect?: boolean;
   isGraded: boolean;
 }) {
   const [userInput, setUserInput] = useState<string | number>(
@@ -38,43 +36,7 @@ function FreeResponse({
   return (
     <div>
       <Stack direction="row">
-        {isGraded && (
-          <div style={{ position: 'relative' }}>
-            {isCorrect && (
-              <DoneIcon
-                sx={{ position: 'absolute', right: '0px', top: '8px' }}
-                color="success"
-              />
-            )}
-            {!isCorrect && (
-              <CloseIcon
-                sx={{ position: 'absolute', right: '-6px', top: '24px' }}
-                color="error"
-              />
-            )}
-          </div>
-        )}
-
-        {/*REF <input
-          disabled={isGraded}
-          autoComplete="off"
-          type="text"
-          placeholder="Your Answer..."
-          value={userInput}
-          name={`question-${currentQuestion}`}
-          onChange={handleChange}
-          className={
-            isGraded
-              ? 'w-full p-2 border border-gray-900 rounded-lg text-grey'
-              : 'w-full p-2 border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500'
-          }
-        /> */}
         <TextField
-          className={
-            isGraded
-              ? 'w-full p-2 border border-gray-900 rounded-lg text-grey'
-              : 'w-full p-2 border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500'
-          }
           slotProps={{
             inputLabel: { shrink: true }, // always put label above box even if empty
             htmlInput: { 'aria-label': 'Your answer' },
@@ -96,13 +58,8 @@ function FreeResponse({
         />
       </Stack>
 
-      {isGraded && (
-        <Typography
-          align="center"
-          sx={{ width: '100%', paddingRight: '24px', textAlign: 'center' }}
-          variant="body2"
-          color="text.primary"
-        >
+      {isGraded && isCorrect !== undefined && (
+        <Typography align="center" variant="body2" color="text.primary">
           {isCorrect
             ? 'Your Answer is Correct'
             : `The Correct Answer is ${correctAnswer}`}

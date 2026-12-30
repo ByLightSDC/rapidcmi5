@@ -135,7 +135,7 @@ async function resume(content: QuizContent, answers: AnswerType[]) {
       }}
     />,
   );
-  await screen.findByText(/^Q 1 \/ \d+$/);
+  await screen.findByText(/^Question 1 of \d+$/);
   const left = screen.queryByText(/left to answer$/);
   if (left) return left.textContent;
   await press('Submit');

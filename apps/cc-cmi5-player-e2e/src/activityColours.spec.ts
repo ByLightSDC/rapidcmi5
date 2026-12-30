@@ -1,0 +1,128 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { getContrastRatio } from '@mui/material/styles';
+import type { Locator } from '@playwright/test';
+import { expect, test } from './support/test';
+
+function activity(kind: string, data: object) {
+  const content = {
+    cmi5QuizId: kind,
+    completionRequired: 'passed',
+    moveOnCriteria: 'passed',
+    ...data,
+  };
+  return `:::${kind}\n\`\`\`json\n${JSON.stringify(content)}\n\`\`\`\n:::`;
+}
+
+const text = [
+  activity('quiz', {
+    title: 'Lakes',
+    passingScore: 75,
+    questions: [
+      {
+        cmi5QuestionId: 'lake',
+        type: 'trueFalse',
+        question: 'Is Como a lake?',
+        typeAttributes: { correctAnswer: 'true' },
+      },
+    ],
+  }),
+  activity('ctf', {
+    title: 'Flags',
+    questions: [
+      {
+        cmi5QuestionId: 'flag',
+        type: 'freeResponse',
+        question: 'Enter the flag.',
+        typeAttributes: { correctAnswer: 'a', grading: 'exact' },
+      },
+    ],
+  }),
+  activity('codeRunner', {
+    title: 'Double a number',
+    student: 'x = 1',
+    evaluator: 'print(x)',
+    programmingLanguage: 'python',
+    languageVersion: '3',
+  }),
+].join('\n\n');
+
+async function checkText(label: Locator, expectedFill?: string) {
+  await expect(label).toBeVisible();
+  const { ink, fill } = await label.evaluate((el) => {
+    let painted = el;
+    while (
+      painted.parentElement &&
+      getComputedStyle(painted).backgroundColor === 'rgba(0, 0, 0, 0)'
+    )
+      painted = painted.parentElement;
+    return {
+      ink: getComputedStyle(el).color,
+      fill: getComputedStyle(painted).backgroundColor,
+    };
+  });
+  if (expectedFill) expect.soft(fill, String(label)).toBe(expectedFill);
+  expect
+    .soft(getContrastRatio(ink, fill), String(label))
+    .toBeGreaterThanOrEqual(4.5);
+}
+
+type Theme = Record<
+  'light' | 'dark',
+  { activity: { backgroundColor: string } }
+>;
+const { locations }: { locations: { config: { THEME?: Theme } }[] } =
+  JSON.parse(
+    readFileSync(
+      path.join(__dirname, '../../cc-cmi5-player/src/cfg.json'),
+      'utf8',
+    ),
+  );
+const organisation = locations.find(({ config }) => config.THEME?.light)?.config
+  .THEME;
+if (!organisation) throw new Error('Missing bundled organisation theme');
+
+for (const mode of ['light', 'dark'] as const) {
+  test(`the activity fill keeps all four cards readable on a ${mode} page`, async ({
+    page,
+    openLesson,
+  }) => {
+    await openLesson({ text, theme: organisation });
+    const backgroundColor = await page.evaluate((fill) => {
+      const panel = document.createElement('div');
+      panel.style.backgroundColor = fill;
+      return panel.style.backgroundColor;
+    }, organisation[mode].activity.backgroundColor);
+    await page
+      .getByRole('switch', { name: /^Switch to/ })
+      .setChecked(mode === 'dark');
+    const slide = page.locator('main');
+    for (const label of [
+      'Choose one answer.',
+      'Enter the flag.',
+      'Double a number',
+      'Workstation',
+    ]) {
+      await checkText(slide.getByText(label, { exact: true }), backgroundColor);
+    }
+    await checkText(slide.getByText('Question 1 of 1'));
+    await checkText(slide.getByRole('tab', { name: 'Consoles' }));
+    await checkText(slide.getByRole('tab', { name: /AutoGraders/ }));
+    await checkText(slide.getByText('0/2', { exact: true }));
+    await checkText(slide.getByText('True', { exact: true }));
+    const quiz = slide.getByTestId('activity-quiz');
+    const option = quiz.getByRole('radio', { name: 'True' });
+    const border = await option.evaluate(
+      (el) => getComputedStyle(el.closest('label') ?? el).borderColor,
+    );
+    expect
+      .soft(getContrastRatio(border, backgroundColor))
+      .toBeGreaterThanOrEqual(4.5);
+    await option.check();
+    await quiz.getByRole('button', { name: 'Submit' }).click();
+    await quiz.getByRole('button', { name: 'Review Answers' }).click();
+    await checkText(
+      quiz.getByRole('group').getByText('Correct', { exact: true }).first(),
+    );
+  });
+}

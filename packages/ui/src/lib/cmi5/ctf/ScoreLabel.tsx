@@ -17,39 +17,19 @@ export function ScoreLabel({
   startIconDisplay?: JSX.Element;
 }) {
   return (
-    <Box
-      sx={{
-        display: 'flex',
-        justifyContent: 'center',
-        alignItems: 'center',
-        alignContent: 'center',
-        height: '40px',
-      }}
-    >
-      {label && value && (
-        <Typography component="span" variant="h5" noWrap color="text.primary">
-          {label}
-        </Typography>
-      )}
+    <Box display="flex" alignItems="center" gap={0.5} color="text.secondary">
+      <Typography component="span" variant="body2">
+        {label}:
+      </Typography>
       {startIconDisplay}
-
-      {label && value && (
-        <Typography
-          color="text.primary"
-          sx={{ marginLeft: '1px' }}
-          component="span"
-          variant="h5"
-        >{`:`}</Typography>
-      )}
-      {value && (
-        <Typography
-          color="text.primary"
-          sx={{ marginLeft: '4px' }}
-          component="span"
-          variant="h5"
-          noWrap
-        >{`${value}`}</Typography>
-      )}
+      <Typography
+        component="span"
+        variant="body2"
+        color="text.primary"
+        fontWeight="bold"
+      >
+        {value}
+      </Typography>
       {children}
     </Box>
   );

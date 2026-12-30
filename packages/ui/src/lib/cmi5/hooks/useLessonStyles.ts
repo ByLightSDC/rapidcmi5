@@ -19,9 +19,9 @@ import {
   useState,
 } from 'react';
 import { DIRECTIVE_INNER_BOX_SHADOW } from '../mdx/constants/directiveLayout';
-import { darken, lighten, SxProps, useTheme } from '@mui/material';
+import { darken, lighten, SxProps, Theme, useTheme } from '@mui/material';
 
-import { linkOnFill } from '../../styles/theme/adapters';
+import { activityPresentation, linkOnFill } from '../../styles/theme/adapters';
 import { useGutterRight } from '../mdx/plugins/shared/useGutterRight';
 import { useSignalEffect } from '@preact/signals-react';
 import { maxSlideWidth$ } from '../mdx';
@@ -34,6 +34,7 @@ type UseLessonStylesReturn = {
   contentWidthDisplay: ContentWidthEnum | undefined;
   innerSx: SxProps;
   innerActivitySx: SxProps;
+  activityTheme: Theme;
   outerSx: SxProps;
   outerStyle: OuterStyle;
   defaultBackgroundColor: string;
@@ -52,7 +53,7 @@ export const useLessonStyles = (
   isPlayback?: boolean,
   isReadonly?: boolean,
 ): UseLessonStylesReturn => {
-  const muiTheme: any = useTheme();
+  const muiTheme = useTheme();
   const activityAlign =
     lessonTheme?.defaultActivityAlignment || DefaultAlignmentEnum.Center;
   const [blockAppearanceOpen, setBlockAppearanceOpen] = useState(false);
@@ -147,6 +148,15 @@ export const useLessonStyles = (
     return darken(muiTheme.palette.background.paper, 0.1);
   }, [muiTheme.palette.mode, muiTheme.palette.background.paper]);
 
+  const { theme: activityTheme, variables } = useMemo(
+    () =>
+      activityPresentation(
+        muiTheme,
+        isPlayback ? activityBackgroundColor : undefined,
+      ),
+    [muiTheme, isPlayback, activityBackgroundColor],
+  );
+
   const innerActivitySx = useMemo(() => {
     const hasOwnFill = isPlayback || isReadOnly;
     return {
@@ -158,12 +168,14 @@ export const useLessonStyles = (
       borderStyle: 'solid',
       borderWidth: '1px',
       backgroundColor: hasOwnFill
-        ? activityBackgroundColor
+        ? activityBackgroundColor || 'var(--rc-panel)'
         : 'background.default',
+      ...variables,
       ...(hasOwnFill && linkOnFill(activityBackgroundColor)),
     };
   }, [
     muiTheme.palette.divider,
+    variables,
     innerSx,
     isPlayback,
     isReadOnly,
@@ -190,6 +202,7 @@ export const useLessonStyles = (
     contentWidthDisplay: overrideContentWidthStr,
     innerSx,
     innerActivitySx,
+    activityTheme,
     outerSx: outerSx,
     outerStyle: outerStyle,
     defaultBackgroundColor: muiTheme.palette.background.default,

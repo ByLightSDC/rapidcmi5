@@ -1,3 +1,5 @@
+import type { ScenarioContent } from '@rapid-cmi5/cmi5-build-common';
+import type { LabTasks } from './labTypes';
 import { createContext } from 'react';
 
 /** The place for a lab window beside the slide. The frame of the player provides it. */
@@ -14,3 +16,8 @@ export const LabDockContext = createContext<LabDock>({
   setWanted: () => undefined,
   setCovered: () => undefined,
 });
+
+/** The task list belongs to the scenario of the visible machine. */
+export const LabTasksContext = createContext<
+  (scenario?: string | ScenarioContent) => LabTasks | undefined
+>(() => undefined);

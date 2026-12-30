@@ -388,3 +388,40 @@ test('each task is saved once, when it is passed', async ({
   expect(saved()).toEqual({ autoGraders: ['Find the file', 'Close the port'] });
   expect(saves()).toHaveLength(2);
 });
+
+for (const kind of ['individual', 'team'] as const) {
+  test(`the ${kind} task count and link follow the lab across slides`, async ({
+    page,
+    openLesson,
+  }) => {
+    await openLesson({ kind });
+    const tasks = page
+      .getByRole('group', { name: 'Lesson options' })
+      .getByRole('button', { name: 'Autograders' });
+    await expect(tasks).toContainText('0/2');
+    const clock = page.getByRole('button', { name: 'Show Clock' });
+    await expect.soft(clock.locator('svg')).toHaveCSS('width', '20px');
+    await page.getByRole('button', { name: 'Next Slide' }).click();
+    await tasks.click();
+    const drawer = page.getByRole('dialog');
+    await expect(drawer.getByText('Pending')).toHaveCount(2);
+    const list = drawer.getByRole('list', { name: 'Autograder tasks' });
+    await expect(list.locator('svg').first()).toHaveCSS('width', '16px');
+    await drawer.getByRole('button', { name: 'Go to slide 1' }).click();
+    await expect(drawer).toBeHidden();
+    await expect(consoleButton(page, 'Workstation')).toBeVisible();
+  });
+}
+
+test('a narrow lab shows both tabs with the task count', async ({
+  page,
+  openLesson,
+}) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await openLesson();
+  const tasks = labBlock(page).getByRole('tab', { name: /AutoGraders/ });
+  await expect(tasks).toContainText('0/2');
+  await expect(tasks).toBeInViewport({ ratio: 0.99 });
+  const machine = machineRow(page, 'Workstation');
+  await expect(machine.locator('svg').first()).toHaveCSS('width', '20px');
+});

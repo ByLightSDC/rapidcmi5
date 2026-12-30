@@ -1,6 +1,5 @@
-import CloseIcon from '@mui/icons-material/Close';
-import DoneIcon from '@mui/icons-material/Done';
-import { Typography } from '@mui/material';
+import { Stack, Typography } from '@mui/material';
+import { QuizChoice } from '../../QuizChoice';
 import { QuizQuestion, QuizOption } from '@rapid-cmi5/cmi5-build-common';
 import { useEffect, useId, useState } from 'react';
 
@@ -18,7 +17,7 @@ function QuestionMultipleChoice({
   currentQuestion: number;
   currentAnswer: number;
   correctAnswer: string;
-  isCorrect: boolean;
+  isCorrect?: boolean;
   isGraded: boolean;
 }) {
   // Two quizzes can be on one slide, and each needs its own group of choices.
@@ -83,63 +82,31 @@ function QuestionMultipleChoice({
   };
 
   return (
-    <div>
-      {options.map((option: QuizOption, index: number) => {
-        return (
-          <label key={index}>
-            {isGraded && index === displayAnswer && (
-              <div style={{ position: 'sticky', width: '0px', height: '0px' }}>
-                <div style={{ position: 'absolute', right: 0 }}>
-                  {option.correct ? (
-                    <DoneIcon color="success" />
-                  ) : (
-                    <CloseIcon color="error" />
-                  )}
-                </div>
-              </div>
-            )}
-            {/* sr-only keeps the radio in the tab order (a display:none input cannot
-                be reached with the keyboard); "peer" lets the visible option below
-                show a focus ring when the radio has keyboard focus. */}
-            <input
-              disabled={isGraded}
-              className="sr-only peer"
-              checked={displayAnswer === index}
-              onChange={() => onAnswerClick(index)}
-              type="radio"
-              name={`${groupName}-${currentQuestion}`}
-              value={option.text}
-            />
-
-            <div
-              className={`py-2 px-5 my-3 rounded-lg border hover:border-blue-600
-          cursor-pointer transition-colors duration-150
-          peer-focus-visible:ring-2 peer-focus-visible:ring-blue-400
-          ${
-            displayAnswer === index
-              ? 'bg-blue-600 border-blue-600 text-white'
-              : 'bg-[color-mix(in_srgb,currentColor_5%,transparent)] border-[color-mix(in_srgb,currentColor_18%,transparent)]'
-          }`}
-            >
-              {option.text}
-            </div>
-          </label>
-        );
-      })}
-
-      {isGraded && (
-        <Typography
-          align="center"
-          sx={{ width: '100%', paddingRight: '24px', textAlign: 'center' }}
-          variant="body2"
-          color="text.primary"
-        >
-          {isCorrect
-            ? 'Your Answer is Correct'
-            : `The Correct Answer is ${theCorrectAnswer}`}
-        </Typography>
-      )}
-    </div>
+    <Stack spacing={1}>
+      {options.map((option, index) => (
+        <QuizChoice
+          key={index}
+          type="radio"
+          name={`${groupName}-${currentQuestion}`}
+          checked={displayAnswer === index}
+          disabled={isGraded}
+          correct={
+            isCorrect === undefined ? undefined : option.correct === true
+          }
+          text={option.text}
+          onChange={() => onAnswerClick(index)}
+        />
+      ))}
+      {isGraded &&
+        isCorrect !== undefined &&
+        (isCorrect ? (
+          <Typography variant="body2">Your Answer is Correct</Typography>
+        ) : (
+          <Typography variant="body2">
+            The Correct Answer is {theCorrectAnswer}
+          </Typography>
+        ))}
+    </Stack>
   );
 }
 

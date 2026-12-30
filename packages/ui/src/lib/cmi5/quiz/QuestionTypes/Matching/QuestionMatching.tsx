@@ -2,8 +2,7 @@ import React, { useEffect, useId, useState } from 'react';
 import Grid from '@mui/material/Grid2';
 import Typography from '@mui/material/Typography';
 
-import CloseIcon from '@mui/icons-material/Close';
-import DoneIcon from '@mui/icons-material/Done';
+import { ResultBadge } from '../../ResultBadge';
 import { QuizQuestion } from '@rapid-cmi5/cmi5-build-common';
 import { SelectorMainUi } from '../../../../inputs/selectors/selectors';
 
@@ -19,7 +18,7 @@ function Matching({
   handlePickAnswer: (answers: string[]) => void;
   currentQuestion: number;
   currentAnswers: string[];
-  isCorrect: boolean;
+  isCorrect?: boolean;
   isGraded: boolean;
 }) {
   const pairs = question.typeAttributes?.matching || [];
@@ -70,32 +69,15 @@ function Matching({
         {pairs.map((p, index) => (
           <React.Fragment key={index}>
             <Grid size={6} key={p.option}>
-              <>
-                {isGraded && (
-                  <div
-                    style={{
-                      position: 'sticky',
-                      width: '0px',
-                      height: '0px',
-                    }}
-                  >
-                    <div style={{ position: 'absolute', right: 0 }}>
-                      {currentAnswers[index] === p.response ? (
-                        <DoneIcon color="success" />
-                      ) : (
-                        <CloseIcon color="error" />
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                <Typography
-                  id={`${idPrefix}-option-${index}`}
-                  sx={{ whiteSpace: 'pre-wrap', fontWeight: 'bold' }}
-                >
-                  {p.option}
-                </Typography>
-              </>
+              {isGraded && isCorrect !== undefined && (
+                <ResultBadge correct={currentAnswers[index] === p.response} />
+              )}
+              <Typography
+                id={`${idPrefix}-option-${index}`}
+                sx={{ whiteSpace: 'pre-wrap', fontWeight: 'bold' }}
+              >
+                {p.option}
+              </Typography>
             </Grid>
             <Grid size={6}>
               <SelectorMainUi
@@ -120,48 +102,20 @@ function Matching({
         ))}
       </Grid>
 
-      {isGraded && (
-        // eslint-disable-next-line react/jsx-no-useless-fragment
-        <>
-          {isCorrect ? (
-            <Typography
-              align="center"
-              sx={{ width: '100%', paddingRight: '24px', textAlign: 'center' }}
-              variant="body2"
-              color="text.primary"
-            >
-              Your Answer is Correct
-            </Typography>
-          ) : (
-            <>
-              <Typography
-                align="left"
-                sx={{ width: '100%' }}
-                variant="body2"
-                color="palette.grey.50"
-              >
-                The Correct Answers are:
+      {isGraded &&
+        isCorrect !== undefined &&
+        (isCorrect ? (
+          <Typography variant="body2">Your Answer is Correct</Typography>
+        ) : (
+          <div>
+            <Typography variant="body2">The Correct Answers are:</Typography>
+            {pairs.map((p, index) => (
+              <Typography key={index} variant="body2">
+                • <strong>{p.option}</strong>: {p.response}
               </Typography>
-              {pairs.map((p) => (
-                <Typography
-                  align="left"
-                  sx={{
-                    width: '100%',
-                    paddingLeft: '20px', // indent
-                    textIndent: '-20px', // first line - not indented
-                    marginTop: '2px !important',
-                    overflowWrap: 'break-word', // handles long words nicely
-                  }}
-                  variant="body2"
-                  color="palette.grey.50"
-                >
-                  • <strong>{`${p.option}`}</strong>: {`${p.response}`}
-                </Typography>
-              ))}
-            </>
-          )}
-        </>
-      )}
+            ))}
+          </div>
+        ))}
     </>
   );
 }

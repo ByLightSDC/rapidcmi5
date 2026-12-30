@@ -1,29 +1,39 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import useQuizGrader from './hooks/useQuizGrader';
 
 import AuQuizQuestion from './QuizQuestion';
-import QuizScore from './QuizScore';
+import QuizScore, { quizPassMark } from './QuizScore';
 
-/** Icons */
-import ArrowBackIosIcon from '@mui/icons-material/ArrowBackIos';
-import ArrowForwardIosIcon from '@mui/icons-material/ArrowForwardIos';
-import RestartAltIcon from '@mui/icons-material/RestartAlt';
-import SavedSearchIcon from '@mui/icons-material/SavedSearch';
-import SearchOffIcon from '@mui/icons-material/SearchOff';
-
+import {
+  BadgeCheck,
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw,
+  Search,
+  SearchX,
+  ListChecks,
+} from 'lucide-react';
 import {
   Alert,
   Box,
+  Button,
   CircularProgress,
-  IconButton,
   Stack,
   SxProps,
-  Tooltip,
   Typography,
 } from '@mui/material';
+import { ToolButton, ToolbarButton } from '../../inputs/buttons/ToolButton';
+import { controlSizes, productTokens } from '../../styles/theme';
+import { ActivityBody, ActivityCard, ActivityBand } from '../ActivityCard';
 import { debugLog } from '../../utility/logger';
-import QuizReview from './QuizReview';
 import QuestionNav from './QuestionNav';
 import { SavedAnswersNotice } from '../SavedAnswersNotice';
 import { usePersistQuizProgress } from './hooks/usePersistQuiz';
@@ -31,6 +41,7 @@ import { understoodAnswers, useHydrateQuiz } from './hooks/useHydrateQuiz';
 import {
   AnswerType,
   AuContextProps,
+  QuestionGrading,
   QuizContent,
   QuizQuestion,
   QuestionResponse,
@@ -39,13 +50,6 @@ import {
   RC5ActivityTypeEnum,
   OuterStyle,
 } from '@rapid-cmi5/cmi5-build-common';
-import { ButtonMinorUi, ButtonMainUi } from '../../utility/buttons';
-import { useCoursePresentation } from '../mdx/contexts/PresentationContext';
-import {
-  maxFormWidths,
-  useLessonThemeStyles,
-} from '../hooks/useLessonThemeStyles';
-
 /** Says whether an answer counts, so that the quiz can be submitted. */
 function hasAnswer(question: QuizQuestion, answer?: AnswerType): boolean {
   if (answer === undefined || answer === null) return false;
@@ -83,6 +87,11 @@ export function AuQuiz({
   outerStyle?: OuterStyle;
 }) {
   const { getGrade, gradeQuiz } = useQuizGrader();
+  const positionId = useId();
+  const reviewGrade = (index: number) =>
+    content.questions[index].typeAttributes?.grading === QuestionGrading.None
+      ? undefined
+      : getGrade(index);
   const {
     setProgress,
     getActivityCache,
@@ -99,13 +108,6 @@ export function AuQuiz({
   const [allAnswers, setAllAnswers] = useState<AnswerType[]>(
     Array(content.questions.length).fill(null),
   );
-  /* Lesson Theme */
-  const { rc5Theme } = useCoursePresentation();
-  const { outerActivitySxWithConstrainedWidth } = useLessonThemeStyles(
-    rc5Theme,
-    maxFormWidths.quizPlayback,
-  );
-
   const readyToHydrate = useMemo(() => {
     return isTestMode || isAuthenticated || false;
   }, [isTestMode, isAuthenticated]);
@@ -349,256 +351,213 @@ export function AuQuiz({
     }
   }, [isSubmitted]);
 
+  const hasNext = currentQuestion < content.questions.length - 1;
+  const passMark = quizPassMark(content);
   return (
-    <Box
-      data-testid="activity-quiz"
-      className="paper-activity"
-      sx={{
-        //REF Background backgroundColor: 'background.default',
-        ...outerSx,
-      }}
-      {...outerStyle}
-    >
-      <Box sx={{ padding: 2, ...innerSx }}>
-        {content.title && (
-          <Typography
-            color="text.primary"
-            align="center"
-            variant="h2"
-            style={{
-              fontWeight: 800,
-              paddingBottom: '8px',
-            }}
-          >
-            {content.title}
-          </Typography>
-        )}
-        {isLoading && (
-          <Box
-            display="flex"
-            flexDirection="column"
-            alignItems="center"
-            justifyContent="center"
-            minHeight="200px"
-          >
-            <CircularProgress aria-label="Loading quiz" />
-            <Typography variant="body1" sx={{ marginTop: 2 }}>
-              Loading quiz...
-            </Typography>
-          </Box>
-        )}
+    <Box data-testid="activity-quiz" sx={outerSx} {...outerStyle}>
+      {content.title && (
+        <Typography
+          variant="h2"
+          color="var(--rc-heading)"
+          fontSize={productTokens.font.size.l}
+          mb={2}
+        >
+          {content.title}
+        </Typography>
+      )}
+      <ActivityCard sx={{ ...innerSx, p: 0 }}>
         {!isLoading && activeQuestion && (
-          <>
-            {keepsStored && <SavedAnswersNotice />}
-            {showQuestion && (
-              <>
-                <AuQuizQuestion
-                  // A question keeps its picked choices, so each attempt gets a new one.
-                  key={attempt}
-                  viewRef={viewRef}
-                  question={activeQuestion}
-                  currentQuestion={currentQuestion}
-                  numQuestions={content.questions.length}
-                  currentAnswer={allAnswers[currentQuestion]}
-                  handlePickAnswer={handlePickAnswer}
-                  correctAnswer={
-                    content.questions[currentQuestion]?.typeAttributes
-                      ?.correctAnswer
-                  }
-                  isCorrect={isSubmitted ? getGrade(currentQuestion) : false}
-                  isGraded={isSubmitted}
-                />
-                <div className="flex flex-row flex-wrap py-4 gap-4">
-                  <div style={{ minWidth: '80px' }}>
-                    <IconButton
-                      ref={navToggleRef}
-                      aria-label="find unanswered"
-                      aria-expanded={showQuestionNav}
-                      //size={'small'}
-                      color="primary"
-                      onClick={toggleQuestionNav}
-                    >
-                      <Tooltip
-                        arrow
-                        enterDelay={200}
-                        enterNextDelay={500}
-                        title="Find Question"
-                        placement="bottom"
-                      >
-                        <>
-                          {showQuestionNav && <SearchOffIcon />}
-                          {!showQuestionNav && <SavedSearchIcon />}
-                        </>
-                      </Tooltip>
-                    </IconButton>
-                    {!isSubmitted && (
-                      <IconButton
-                        aria-label="Reset"
-                        color="primary"
-                        onClick={startAgain}
-                      >
-                        <Tooltip
-                          arrow
-                          enterDelay={200}
-                          enterNextDelay={500}
-                          title="Reset"
-                          placement="bottom"
-                        >
-                          <RestartAltIcon />
-                        </Tooltip>
-                      </IconButton>
-                    )}
-                  </div>
-                  <div
-                    style={{
-                      flexGrow: 1,
-                      display: 'flex',
-                      justifyContent: 'center',
-                    }}
+          <ActivityBand>
+            <BadgeCheck size={controlSizes.smallIcon} aria-hidden />
+            <span id={positionId}>
+              {showScore
+                ? 'Quiz result'
+                : `Question ${currentQuestion + 1} of ${content.questions.length}`}
+            </span>
+            {passMark != null && (
+              <Box
+                component="span"
+                ml="auto"
+                color="var(--rc-text)"
+                fontWeight="medium"
+              >
+                {passMark}% to pass
+              </Box>
+            )}
+          </ActivityBand>
+        )}
+        <ActivityBody>
+          {isLoading && (
+            <Box
+              display="flex"
+              flexDirection="column"
+              alignItems="center"
+              justifyContent="center"
+            >
+              <CircularProgress aria-label="Loading quiz" />
+              <Typography variant="body1" sx={{ marginTop: 2 }}>
+                Loading quiz...
+              </Typography>
+            </Box>
+          )}
+          {!isLoading && activeQuestion && (
+            <>
+              {keepsStored && <SavedAnswersNotice />}
+              {showQuestion && (
+                <>
+                  <AuQuizQuestion
+                    // A question keeps its picked choices, so each attempt gets a new one.
+                    key={attempt}
+                    positionId={positionId}
+                    viewRef={viewRef}
+                    question={activeQuestion}
+                    currentQuestion={currentQuestion}
+                    currentAnswer={allAnswers[currentQuestion]}
+                    handlePickAnswer={handlePickAnswer}
+                    correctAnswer={
+                      content.questions[currentQuestion]?.typeAttributes
+                        ?.correctAnswer
+                    }
+                    isCorrect={
+                      isSubmitted ? reviewGrade(currentQuestion) : undefined
+                    }
+                    isGraded={isSubmitted}
+                  />
+                  <Stack
+                    direction="row"
+                    alignItems="center"
+                    flexWrap="wrap"
+                    gap={1}
+                    mt={2}
                   >
-                    <ButtonMinorUi
-                      aria-label="Previous Question"
-                      startIcon={null}
-                      sxProps={{ marginRight: '4px' }}
-                      endIcon={
-                        <ArrowBackIosIcon
-                          color="primary"
-                          sx={{
-                            padding: '0px',
-                            margin: '0px',
-                          }}
-                        />
-                      }
-                      onClick={handlePrevQuestion}
-                      disabled={currentQuestion <= 0 ? true : false}
-                      tooltip="Previous Question"
-                    ></ButtonMinorUi>
-
-                    <ButtonMinorUi
-                      aria-label="Next Question"
-                      onClick={handleNextQuestion}
-                      disabled={
-                        currentQuestion >= content.questions.length - 1
-                          ? true
-                          : false
-                      }
-                      sxProps={{ marginLeft: '4px' }}
-                      startIcon={null}
-                      tooltip="Next Question"
-                      endIcon={
-                        <ArrowForwardIosIcon
-                          color="primary"
-                          sx={{
-                            padding: '0px',
-                            margin: '0px',
-                          }}
-                        />
-                      }
-                    ></ButtonMinorUi>
-                  </div>
-                  {!isSubmitted && (
+                    <ToolButton
+                      ref={navToggleRef}
+                      label="find unanswered"
+                      hint="Find Question"
+                      Icon={showQuestionNav ? SearchX : Search}
+                      aria-expanded={showQuestionNav}
+                      onClick={toggleQuestionNav}
+                    />
+                    {!isSubmitted && (
+                      <ToolButton
+                        label="Reset"
+                        Icon={RotateCcw}
+                        onClick={startAgain}
+                      />
+                    )}
+                    {!isSubmitted && unansweredQuestions.length > 0 && (
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        role="status"
+                      >
+                        {unansweredQuestions.length} left to answer
+                      </Typography>
+                    )}
                     <Stack
                       direction="row"
-                      spacing={1.5}
-                      sx={{ alignItems: 'center' }}
+                      alignItems="center"
+                      flexWrap="wrap"
+                      gap={1}
+                      ml="auto"
+                      justifyContent="end"
                     >
-                      {/* Submit stays disabled until every question has an answer.
-                          Say how many are left, so a grey button is not a mystery. */}
-                      {unansweredQuestions.length > 0 && (
-                        <Typography
-                          variant="caption"
-                          color="text.secondary"
-                          role="status"
-                        >
-                          {unansweredQuestions.length} left to answer
-                        </Typography>
+                      {content.questions.length > 1 && (
+                        <>
+                          <ToolButton
+                            data-testid="minor-button"
+                            label="Previous Question"
+                            Icon={ChevronLeft}
+                            onClick={handlePrevQuestion}
+                            disabled={!currentQuestion}
+                          />
+                          <Button
+                            data-testid="minor-button"
+                            variant="outlined"
+                            aria-label="Next Question"
+                            onClick={handleNextQuestion}
+                            disabled={!hasNext}
+                            endIcon={
+                              <ChevronRight size={controlSizes.smallIcon} />
+                            }
+                          >
+                            Next question
+                          </Button>
+                        </>
                       )}
-                      <ButtonMainUi
-                        disabled={!isSubmitEnabled}
-                        sxProps={{ maxWidth: '180px' }}
-                        onClick={submitQuiz}
-                      >
-                        Submit
-                      </ButtonMainUi>
+                      {isSubmitted ? (
+                        <ToolbarButton
+                          label="Retake"
+                          Icon={RotateCcw}
+                          variant="contained"
+                          onClick={startAgain}
+                        />
+                      ) : (
+                        <Button
+                          variant="contained"
+                          disabled={!isSubmitEnabled}
+                          onClick={submitQuiz}
+                        >
+                          Submit
+                        </Button>
+                      )}
                     </Stack>
+                  </Stack>
+                  {showQuestionNav && (
+                    <QuestionNav
+                      content={content}
+                      currentQuestion={currentQuestion}
+                      getGrade={showReviewAnswers ? reviewGrade : undefined}
+                      unansweredQuestions={unansweredQuestions}
+                      goToQuestion={goToQuestion}
+                      setShowQuestionNav={closeQuestionNav}
+                    />
                   )}
-                  {isSubmitted && (
-                    <ButtonMainUi
-                      sxProps={{ maxWidth: '180px' }}
-                      startIcon={<RestartAltIcon />}
-                      onClick={startAgain}
+                </>
+              )}
+
+              {showScore && (
+                <Stack
+                  ref={viewRef}
+                  role="group"
+                  aria-label="Quiz result"
+                  tabIndex={-1}
+                  direction="column"
+                  sx={{ justifyContent: 'center', alignItems: 'center' }}
+                  spacing={1}
+                >
+                  <QuizScore quiz={content} score={score} />
+
+                  <Stack
+                    direction="row"
+                    flexWrap="wrap"
+                    gap={1}
+                    justifyContent="center"
+                  >
+                    <ToolbarButton
+                      label="Review Answers"
+                      variant="outlined"
+                      Icon={ListChecks}
+                      onClick={reviewAnswers}
                     >
-                      Retake
-                    </ButtonMainUi>
-                  )}
-                </div>
-                {!showReviewAnswers && showQuestionNav && (
-                  <QuestionNav
-                    content={content}
-                    currentQuestion={currentQuestion}
-                    unansweredQuestions={unansweredQuestions}
-                    goToQuestion={goToQuestion}
-                    setShowQuestionNav={closeQuestionNav}
-                  />
-                )}
-                {showReviewAnswers && showQuestionNav && (
-                  <QuizReview
-                    content={content}
-                    currentQuestion={currentQuestion}
-                    getGrade={getGrade}
-                    goToQuestion={goToQuestion}
-                    setShowQuestionNav={closeQuestionNav}
-                  />
-                )}
-              </>
-            )}
-
-            {showScore && (
-              <Stack
-                ref={viewRef}
-                role="group"
-                aria-label="Quiz result"
-                tabIndex={-1}
-                direction="column"
-                sx={{ justifyContent: 'center', alignItems: 'center' }}
-                spacing={1}
-              >
-                <QuizScore quiz={content} score={score} />
-
-                <ButtonMainUi
-                  sxProps={{ maxWidth: '180px' }}
-                  startIcon={<SavedSearchIcon />}
-                  onClick={reviewAnswers}
-                >
-                  Review Answers
-                </ButtonMainUi>
-                <ButtonMainUi
-                  sxProps={{ maxWidth: '180px' }}
-                  startIcon={<RestartAltIcon />}
-                  onClick={startAgain}
-                >
-                  Try Again
-                </ButtonMainUi>
-              </Stack>
-            )}
-          </>
-        )}
-        {!isLoading && !activeQuestion && (
-          <Box sx={{ margin: '12px' }}>
-            <Alert
-              severity="info"
-              sx={{
-                backgroundColor: 'transparent',
-                borderColor: 'transparent',
-                padding: '12px',
-                maxWidth: '640px',
-              }}
-            >
-              {noneFound}
-            </Alert>
-          </Box>
-        )}
-      </Box>
+                      Review answers
+                    </ToolbarButton>
+                    <ToolbarButton
+                      label="Retry quiz"
+                      variant="contained"
+                      Icon={RotateCcw}
+                      onClick={startAgain}
+                    />
+                  </Stack>
+                </Stack>
+              )}
+            </>
+          )}
+          {!isLoading && !activeQuestion && (
+            <Alert severity="info">{noneFound}</Alert>
+          )}
+        </ActivityBody>
+      </ActivityCard>
     </Box>
   );
 }

@@ -282,8 +282,28 @@ describe('the frame under a console', () => {
   };
   const isInert = (element: HTMLElement) => element.closest('[inert]') !== null;
 
+  it.each([true, false])(
+    'restores the outline after docking with navigation shown equal to %s',
+    (shown) => {
+      const { rerender } = render(<Subject />);
+      if (!shown) fireEvent.click(row('Hide navigation'));
+      rerender(<Subject dock={dock} />);
+      expect(screen.queryByRole('navigation')).toBeNull();
+      fireEvent.click(row('Course navigation'));
+      expect(screen.getByRole('navigation')).toBeTruthy();
+      rerender(<Subject />);
+      expect(Boolean(screen.queryByRole('navigation'))).toBe(shown);
+      rerender(<Subject dock={dock} />);
+      expect(screen.queryByRole('navigation')).toBeNull();
+    },
+  );
+
   it('takes what the console hides out of use, and gives it back', () => {
     const { rerender } = render(
+      <Subject dock={dock} slideControls={<button>Next</button>} />,
+    );
+    fireEvent.click(row('Course navigation'));
+    rerender(
       <Subject dock={dock} slideControls={<button>Next</button>} isCovered />,
     );
     const hidden = [
