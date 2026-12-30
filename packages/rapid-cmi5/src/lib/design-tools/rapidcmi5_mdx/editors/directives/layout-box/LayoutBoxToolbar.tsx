@@ -1,16 +1,18 @@
+import { EditorIcon, BlockTools } from '@rapid-cmi5/ui';
+import {
+  AlignCenterHorizontal,
+  AlignEndHorizontal,
+  AlignStartHorizontal,
+  Ban,
+} from 'lucide-react';
 import { readOnly$ } from '@mdxeditor/editor';
 import { useCellValues } from '@mdxeditor/gurx';
 import { tooltipStyle } from '../../../styles/styles';
-import { BlockTools } from '@rapid-cmi5/ui';
 
 // MUI
 import { Tooltip } from '@mui/material';
 import IconButton from '@mui/material/IconButton';
-import VerticalAlignCenterIcon from '@mui/icons-material/VerticalAlignCenter';
-import VerticalAlignBottomIcon from '@mui/icons-material/VerticalAlignBottom';
-import VerticalAlignTopIcon from '@mui/icons-material/VerticalAlignTop';
 import SettingsIconButton from '../../components/SettingsIconButton';
-import NotInterestedIcon from '@mui/icons-material/NotInterested';
 import DeleteIconButton from '../../components/DeleteIconButton';
 
 interface AlignmentToolbarProps {
@@ -48,8 +50,9 @@ export function LayoutBoxToolbar({
         }}
       >
         <Tooltip arrow title={`Align Left`} {...tooltipStyle}>
-          <VerticalAlignBottomIcon
-            fontSize="small"
+          <EditorIcon
+            as={AlignEndHorizontal}
+            small
             sx={{ transform: 'rotate(90deg)' }}
           />
         </Tooltip>
@@ -63,8 +66,9 @@ export function LayoutBoxToolbar({
         }}
       >
         <Tooltip arrow title={`Align Center`} {...tooltipStyle}>
-          <VerticalAlignCenterIcon
-            fontSize="small"
+          <EditorIcon
+            as={AlignCenterHorizontal}
+            small
             sx={{ transform: 'rotate(90deg)' }}
           />
         </Tooltip>
@@ -78,8 +82,9 @@ export function LayoutBoxToolbar({
         }}
       >
         <Tooltip arrow title={`Align Right`} {...tooltipStyle}>
-          <VerticalAlignTopIcon
-            fontSize="small"
+          <EditorIcon
+            as={AlignStartHorizontal}
+            small
             sx={{ transform: 'rotate(90deg)' }}
           />
         </Tooltip>
@@ -96,7 +101,7 @@ export function LayoutBoxToolbar({
         }}
       >
         <Tooltip arrow title={`Clear Layout (Keep Content)`} {...tooltipStyle}>
-          <NotInterestedIcon fontSize="small" />
+          <EditorIcon as={Ban} small />
         </Tooltip>
       </IconButton>
 

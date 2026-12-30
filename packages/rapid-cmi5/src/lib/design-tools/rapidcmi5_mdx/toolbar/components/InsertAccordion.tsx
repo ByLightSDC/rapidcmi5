@@ -11,9 +11,7 @@ import { useCellValue, useCellValues } from '@mdxeditor/gurx';
 import type { BlockContent } from 'mdast';
 import { ContainerDirective } from 'mdast-util-directive';
 
-import ViewStreamIcon from '@mui/icons-material/ViewStream';
 import { convertMarkdownToMdast } from '@rapid-cmi5/ui';
-import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
 import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
 
 /** The first line return is REQUIRED!!!! */
@@ -77,25 +75,4 @@ export const useInsertAccordion = () => {
   };
 
   return insertAtSelection;
-};
-
-/**
- * A toolbar button component that inserts an accordion structure into the editor.
- * @component
- * @returns A button with a tooltip labeled "Accordion" and an Accordion icon.
- */
-export const InsertAccordion = () => {
-  const insertAtSelection = useInsertAccordion();
-
-  return (
-    <MUIButtonWithTooltip
-      title="Insert Accordion"
-      aria-label="insert-accordion"
-      onClick={() => {
-        insertAtSelection();
-      }}
-    >
-      <ViewStreamIcon fontSize="small" />
-    </MUIButtonWithTooltip>
-  );
 };

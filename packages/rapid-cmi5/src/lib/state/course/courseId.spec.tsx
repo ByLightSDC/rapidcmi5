@@ -241,7 +241,7 @@ describe('Save', () => {
 
       const courses = await findAllCourses({ r: repo, fsInstance: fs });
       // A course that the list cannot read has a mark here.
-      expect(courses).toEqual([{ basePath: 'field' }]);
+      expect(courses).toEqual([{ basePath: 'field', courseTitle: 'field' }]);
       expect(savedId()).toBe(id);
       // This is how the player reads the course file.
       const files = (await buildPackage()).file(/RC5\.yaml$/);
@@ -266,7 +266,7 @@ describe('Save', () => {
         newCourseTitle: 'moved',
       });
       const renamed = await findAllCourses({ r: repo, fsInstance: fs });
-      expect(renamed).toEqual([{ basePath: 'moved' }]);
+      expect(renamed).toEqual([{ basePath: 'moved', courseTitle: 'moved' }]);
       expect(savedId('moved')).toBe(id);
     },
   );

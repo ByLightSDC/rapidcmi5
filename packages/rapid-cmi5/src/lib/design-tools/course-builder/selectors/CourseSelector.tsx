@@ -1,86 +1,107 @@
-import { MenuItem } from '@mui/material';
+import { useId, useState } from 'react';
+import Tooltip from '@mui/material/Tooltip';
+import { BookOpen, ChevronsUpDown } from 'lucide-react';
+import { controlSizes, PickerField, SearchPopover } from '@rapid-cmi5/ui';
+import type { Course } from '../../../state/store/repoManagerReducer';
 
-import AnySelector from '../AnySelector';
+const courseTitle = (course?: Course) =>
+  course?.courseData?.courseTitle || course?.courseTitle;
 
-import { useEffect } from 'react';
-
-import { Course } from '../../../state/store/repoManagerReducer';
-
-/**
- * Selector Component for displaying packages and L3s in a Package Group
- * @param param0 Props
- * @returns React Component
- */
 export default function CourseSelector({
   availableCourses,
   currentCoursePath,
   currentRepo,
   disabled,
   onSelect,
-  styleProps = {},
-  onAction,
 }: {
   currentCoursePath?: string;
   currentRepo?: string;
   availableCourses: Course[];
   disabled?: boolean;
-  styleProps?: React.CSSProperties;
-  onAction?: () => void;
-  onSelect?: (coursePath: string) => void;
+  onSelect: (coursePath: string) => void;
 }) {
-  const noneFound = 'No Courses Found';
-  const noRepoSel = 'No Repo Selected';
-
-  const handleSelect = (coursePath: string) => {
-    if (onSelect) {
-      onSelect(coursePath);
-    }
-  };
-
-  //REF console.log('data', data);
-
-  const hasNoCourse =
-    (!currentCoursePath && !availableCourses) || availableCourses.length === 0;
-
-  const hasNoRepo = !currentRepo;
-
-  useEffect(() => {
-    //REF selector doesnt always pick up default value changes
-    //console.log('[Course Selector] currentCoursePath', currentCoursePath);
-    //console.log('[Course Selector] availableCourses', availableCourses);
-  }, [currentCoursePath, availableCourses]);
-
+  const popupId = useId();
+  const folderId = useId();
+  const [anchor, setAnchor] = useState<HTMLInputElement | null>(null);
+  const selected = availableCourses?.find(
+    (course) => course.basePath === currentCoursePath,
+  );
+  const title = courseTitle(selected);
+  const path = selected?.basePath;
+  const placeholder = !currentRepo
+    ? 'No Repo Selected'
+    : availableCourses?.length
+      ? 'Select Course'
+      : 'No Courses Found';
   return (
-    <AnySelector
-      id="courses"
-      data-testid="course-selector"
-      theValue={currentCoursePath || ''}
-      onChange={handleSelect}
-      topicLabel="Course Directory"
-      hasNoOptions={hasNoCourse}
-      noOptionsPlaceholder={hasNoRepo ? noRepoSel : noneFound}
-      optionsPlaceholder="Select Course"
-      iconButtonHandler={onAction}
-      iconButtonTooltip="Create Course"
-      iconButtonDisabled={false}
-      styleProps={styleProps}
-      selectorStyleProps={{
-        width: '180px',
-        minWidth: 0,
-        height: 32,
-        minHeight: 32,
-      }}
-    >
-      {availableCourses &&
-        availableCourses.map((course) => (
-          <MenuItem
-            key={course.basePath}
-            value={course.basePath}
-            onClick={() => handleSelect(course.basePath)}
-          >
-            {course.basePath}
-          </MenuItem>
-        ))}
-    </AnySelector>
+    <>
+      <Tooltip
+        disableInteractive
+        describeChild
+        title={
+          !anchor && path ? (
+            <>
+              {title && <div>{title}</div>}
+              <div>{path}</div>
+            </>
+          ) : (
+            ''
+          )
+        }
+      >
+        <PickerField data-testid="courses-selector">
+          <BookOpen size={controlSizes.smallIcon} aria-hidden />
+          <input
+            id="courses"
+            readOnly
+            role="combobox"
+            aria-label="Course Directory"
+            aria-haspopup="dialog"
+            aria-controls={anchor ? popupId : undefined}
+            aria-expanded={Boolean(anchor)}
+            value={title || path || ''}
+            aria-describedby={path ? folderId : undefined}
+            disabled={disabled || !availableCourses?.length}
+            placeholder={placeholder}
+            onClick={(event) => setAnchor(event.currentTarget)}
+            onKeyDown={(event) => {
+              if (['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
+                event.preventDefault();
+                setAnchor(event.currentTarget);
+              }
+            }}
+          />
+          <span hidden id={folderId} data-testid="course-folder">
+            {path}
+          </span>
+          <ChevronsUpDown size={controlSizes.smallIcon} aria-hidden />
+        </PickerField>
+      </Tooltip>
+      {anchor && (
+        <SearchPopover
+          id={popupId}
+          label="Search courses"
+          anchorEl={anchor}
+          onClose={() => setAnchor(null)}
+          selectedId={path}
+          groups={[
+            {
+              items: availableCourses.map((course) => {
+                const { basePath } = course;
+                const title = courseTitle(course);
+                return {
+                  id: basePath,
+                  label: title || basePath,
+                  detail: title ? basePath : undefined,
+                  onSelect: () => {
+                    if (basePath !== path) onSelect(basePath);
+                  },
+                };
+              }),
+            },
+          ]}
+        />
+      )}
+    </>
   );
 }

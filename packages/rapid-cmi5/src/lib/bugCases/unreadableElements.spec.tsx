@@ -534,6 +534,7 @@ it.each(commentCases)(
       return slide.saved();
     };
     const first = await save(frame(block));
+    if (first === undefined) throw new Error('The slide editor is missing.');
     expect(first).toContain(comment);
     await close();
     expect(await save(first)).toBe(first + '!');

@@ -24,7 +24,6 @@ import {
   SHAPE_PRESET_COLORS,
   refreshTextFx$,
   selFxNode$,
-  defaultFxColor,
   debugLog,
   CHANGE_TEXT_FX,
   ButtonMinorUi,
@@ -70,6 +69,8 @@ const toggleButtonStyle = {
 export type TextFxPopoverProps = {
   anchorEl: HTMLElement | null;
   onClose: () => void;
+  color: string;
+  onApplyColor: (value: string) => void;
   onApplyNew: (shape: FxDirectiveAttributes) => void;
 };
 
@@ -81,6 +82,8 @@ export function TextFxPopover({
   anchorEl,
   onClose,
   onApplyNew,
+  color,
+  onApplyColor,
 }: TextFxPopoverProps) {
   const open = Boolean(anchorEl);
   const anchorRef = useRef(null);
@@ -95,8 +98,8 @@ export function TextFxPopover({
   const selFxNode = useCellValue(selFxNode$);
 
   const [shapeType, setShapeType] = useState<types | 'none'>('none');
-  const [borderColor, setBorderColor] = useState(defaultFxColor);
-  const [borderPickerColor, setBorderPickerColor] = useState(defaultFxColor);
+  const [borderColor, setBorderColor] = useState(color);
+  const [borderPickerColor, setBorderPickerColor] = useState(color);
 
   const handleApply = () => {
     if (selFxNode) {
@@ -122,6 +125,7 @@ export function TextFxPopover({
         color: borderColor,
       });
     }
+    onApplyColor(borderColor);
     onClose();
   };
 
@@ -184,14 +188,14 @@ export function TextFxPopover({
 
   useEffect(() => {
     if (open) {
+      setBorderColor(color);
+      setBorderPickerColor(color);
       if (selFxNode) {
         debugLog('opened with selFxNode=', selFxNode);
         setShapeType(selFxNode.attributes.type);
-        setBorderColor(selFxNode.attributes.color || defaultFxColor);
-        setBorderPickerColor(selFxNode.attributes.color || defaultFxColor);
       }
     }
-  }, [open, selFxNode]);
+  }, [open, selFxNode, color]);
 
   return (
     <Popover

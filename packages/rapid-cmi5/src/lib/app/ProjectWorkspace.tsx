@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -41,7 +41,7 @@ import { useFileStep, useLeaveStep } from './leaveStep';
 import { describeProject } from './projectLocationText';
 import { gitIndicator } from './Rail';
 import { WorkspaceFrame } from './WorkspaceFrame';
-import type { PanelTool } from './workspaceTools';
+import { hasDeveloperTools, type PanelTool } from './workspaceTools';
 
 const viewOf: Record<PanelTool, ViewModeEnum> = {
   outline: ViewModeEnum.Designer,
@@ -120,6 +120,14 @@ export function ProjectWorkspace({
   const destination = useDestination(name);
 
   const activeTool = toolOf[useSelector(currentViewMode)] ?? 'outline';
+  // Switching tools unmounts the outline while the course stays open.
+  const outline = useMemo(
+    () => ({
+      key: JSON.stringify([name, currentCourse?.basePath]),
+      expansion: { current: undefined },
+    }),
+    [name, currentCourse?.basePath],
+  );
   const [panelOpen, setPanelOpen] = useState(true);
   // The panel opens with the view, which waits for the author's answer.
   const [wanted, setWanted] = useState<PanelTool>();
@@ -134,7 +142,7 @@ export function ProjectWorkspace({
   };
 
   const panels: Record<PanelTool, JSX.Element | null> = {
-    outline: <LessonDrawer />,
+    outline: <LessonDrawer key={outline.key} expansion={outline.expansion} />,
     files: <FileDrawer />,
     changes: null,
     'source-control': <GitDrawer />,
@@ -152,7 +160,15 @@ export function ProjectWorkspace({
       </CurrentLessonAssetsContextProvider>
     ),
     files: <RC5FileEditor />,
-    changes: <ChangesScreen />,
+    changes: (
+      <ChangesScreen
+        openDeveloperSettings={
+          hasDeveloperTools(host)
+            ? undefined
+            : () => host.settings.open('developer-tools')
+        }
+      />
+    ),
     'source-control': <RC5GitEditor />,
   };
 

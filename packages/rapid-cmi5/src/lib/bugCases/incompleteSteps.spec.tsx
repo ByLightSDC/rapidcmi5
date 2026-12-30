@@ -46,7 +46,7 @@ import { imagePlugin } from '../design-tools/rapidcmi5_mdx/plugins/image';
 import { videoPlugin } from '../design-tools/rapidcmi5_mdx/plugins/video';
 import { ActivityDirectiveDescriptor } from '../design-tools/rapidcmi5_mdx/editors/directives/ActivityDirectiveDescriptor';
 import { LayoutBoxDirectiveDescriptor } from '../design-tools/rapidcmi5_mdx/editors/directives/layout-box/LayoutBoxDirectiveDescriptor';
-import { InsertLayoutBox } from '../design-tools/rapidcmi5_mdx/toolbar/components/InsertLayoutBox';
+import { useInsertLayoutBox } from '../design-tools/rapidcmi5_mdx/toolbar/components/InsertLayoutBox';
 export { $createTextNode, $getRoot, $isElementNode, getNearestEditorFromDOMNode } from 'lexical';
 export { act, createRef } from 'react';
 export { createRoot } from 'react-dom/client';
@@ -82,7 +82,7 @@ export const slide = (ref, check) =>
           { priority: 0, match: () => true, Editor: ({ code }) => code },
         ] }),
         ui.htmlPlugin(), ui.rc5TablePlugin(), ui.diffSourcePlugin(), check,
-        toolbarPlugin({ toolbarContents: () => createElement(InsertLayoutBox) }),
+        toolbarPlugin({ toolbarContents: () => createElement('button', { 'aria-label': 'Layout Box', onClick: useInsertLayoutBox() }) }),
       ],
     }),
   );
@@ -207,14 +207,15 @@ async function openSlide(text: string) {
       }
       return words.join(' ');
     },
-    heading: () => container.querySelector('h2')?.textContent,
+    heading: () =>
+      container.querySelector('h3[data-section=step]')?.textContent,
     alerts: () =>
       screen.queryAllByRole('alert').map((item) => item.textContent),
     /** Edits the last paragraph once every field has passed on its content. */
     leaveFieldsAndEdit: async () => {
       await act(async () => {
         // The inner fields come last, and each one writes to the field around it.
-        [...container.querySelectorAll(`${editable} ${editable}`)]
+        Array.from(container.querySelectorAll(`${editable} ${editable}`))
           .reverse()
           .forEach((field) =>
             lexical(field).dispatchCommand(
@@ -306,7 +307,7 @@ describe.each([
   it('show every step in turn with its own title', async () => {
     const slide = await openSlide(frame(block));
     for (const [index, [title, words]] of expected.entries()) {
-      if (index > 0) await slide.press('next-step');
+      if (index > 0) await slide.press('Next step');
       expect(slide.heading()).toBe(title);
       expect(slide.visible()).toContain(words);
       expect(slide.visible()).toContain('Intro');
@@ -314,7 +315,7 @@ describe.each([
         if (other !== words) expect(slide.visible()).not.toContain(other);
       }
     }
-    expect(screen.getByLabelText('next-step').closest('button')?.disabled).toBe(
+    expect(screen.getByLabelText('Next step').closest('button')?.disabled).toBe(
       true,
     );
     await slide.leaveFieldsAndEdit();
@@ -543,7 +544,12 @@ it('keeps attributes without a value and sizes that are not numbers', async () =
 
 it('offers only to add a step to empty Steps', async () => {
   const slide = await openSlide(frame(':::steps\n:::'));
-  for (const label of ['Rename step', 'Move step up', 'Move step down']) {
+  expect(screen.getByLabelText('Rename step').hasAttribute('disabled')).toBe(
+    true,
+  );
+  await slide.press('Rename step');
+  await slide.press('Guided steps settings');
+  for (const label of ['Move step up', 'Move step down']) {
     expect(screen.getByLabelText(label).getAttribute('aria-disabled')).toBe(
       'true',
     );
@@ -553,6 +559,9 @@ it('offers only to add a step to empty Steps', async () => {
   expect(
     screen.queryByRole('textbox', { name: 'Name of the step' }),
   ).toBeNull();
+  await editor.act(async () => {
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+  });
   await slide.press('Add step');
   expect(slide.saved()).toContain(':::stepContent');
   expect(slide.alerts()).toEqual([]);

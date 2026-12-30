@@ -97,10 +97,12 @@ function renderDialogs(gitAccounts: GitAccount[] | undefined = accounts) {
         <ThemeProvider theme={lightTheme}>
           <NotificationsProvider>
             <GitContextProvider>
-              <Status />
-              <RC5ContextProvider>
-                <RC5Modals />
-              </RC5ContextProvider>
+              <>
+                <Status />
+                <RC5ContextProvider>
+                  <RC5Modals />
+                </RC5ContextProvider>
+              </>
             </GitContextProvider>
           </NotificationsProvider>
         </ThemeProvider>

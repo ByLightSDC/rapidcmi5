@@ -26,6 +26,7 @@ export function CompactBar({
   menu,
   save,
   registerControl,
+  actionRef,
 }: ProjectBarProps & { registerControl?: RegisterControl }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const leaving = menu.pending === 'recent-projects';
@@ -61,6 +62,7 @@ export function CompactBar({
             onOpen={setAnchor}
           />
         )}
+        <Box ref={actionRef} sx={{ display: 'contents' }} />
       </Box>
       <SavePopover
         anchor={anchor}

@@ -1,19 +1,20 @@
+import { controlSizes, editorBar } from '@rapid-cmi5/ui';
 import { createContext } from 'react';
 import useMediaQuery from '@mui/material/useMediaQuery';
 
 /** The brand draws interface icons at 20 pixels, and 16 beside a text. */
-export const iconSize = 20;
-export const smallIconSize = 16;
+export const iconSize = controlSizes.icon;
+export const smallIconSize = controlSizes.smallIcon;
 
 /** The brand sizes of the artwork in a header. */
-export const markSize = 32;
-export const wordmarkHeight = 36;
+export const markSize = editorBar.headerMark;
+export const wordmarkHeight = editorBar.wordmark;
 
 /** Below this window width the rail hides and its tools stay in the project menu. */
 const railMinWindowWidth = 920;
 
 /** Below this width of its own the header shows icons where it can. */
-const wideHeaderMinWidth = 730;
+const wideHeaderMinWidth = editorBar.headerCompact;
 
 /** The side panel gives way before the editing area gets narrower than this. */
 export const editingAreaMinWidth = 600;
@@ -89,3 +90,6 @@ export type RegisterControl = (
   id: ControlId,
   element: HTMLElement | null,
 ) => void;
+
+/** The outline can place its actions beside the panel heading. */
+export const OutlineActionsContext = createContext<HTMLDivElement | null>(null);

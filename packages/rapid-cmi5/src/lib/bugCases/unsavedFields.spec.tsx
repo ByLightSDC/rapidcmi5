@@ -4,6 +4,7 @@ import { createFsFromVolume, Volume } from 'memfs';
 import YAML from 'yaml';
 import {
   addBrowserGaps,
+  clickMoreTool,
   loadEditor,
   realTimeout,
 } from './editorBundle.spec.helper';
@@ -216,8 +217,15 @@ const find = (selector: string) => {
   if (!element) throw new Error(`Nothing matches ${selector}`);
   return element;
 };
-const clickLabel = (label: string) =>
-  run(() => fireEvent.click(find(`[aria-label="${label}"]`)));
+const clickLabel = async (label: string) => {
+  if (label === 'Edit Markdown') return clickMoreTool(label, run);
+  return run(() => fireEvent.click(find(`[aria-label="${label}"]`)));
+};
+const newCourse = async () => {
+  await clickLabel('New');
+  await clickLabel('Course');
+};
+
 const clickButton = (name: string) =>
   run(() =>
     fireEvent.click(
@@ -323,7 +331,7 @@ async function addParagraph(label: string, text = '') {
 
 /** Chooses the other course in the list, as the author does. */
 async function chooseOtherCourse() {
-  await run(() => fireEvent.mouseDown(find('#courses')));
+  await run(() => fireEvent.click(find('#courses')));
   await run(() =>
     fireEvent.click(screen.getByRole('option', { name: 'beta' })),
   );
@@ -421,7 +429,7 @@ describe.each([
     expect(await readFile('beta/intro/start.md')).toBe('Start text');
 
     // Nothing of it stops the next course.
-    await run(() => fireEvent.mouseDown(find('#courses')));
+    await run(() => fireEvent.click(find('#courses')));
     await run(() =>
       fireEvent.click(screen.getByRole('option', { name: 'alpha' })),
     );
@@ -430,7 +438,7 @@ describe.each([
   }, 30_000);
 
   it('goes when the author leaves for a new course without it', async () => {
-    await clickLabel('create new course');
+    await newCourse();
     expect(dialogText()).toContain('Leave Without Saving?');
     await clickButton('Leave without saving');
     await createGamma();
@@ -442,7 +450,7 @@ describe.each([
   }, 30_000);
 
   it('stays when the author gives up the new course', async () => {
-    await clickLabel('create new course');
+    await newCourse();
     await clickButton('Leave without saving');
     await waitUntil(() => screen.getByRole('dialog'));
     await clickButton('Cancel');
@@ -497,7 +505,7 @@ describe.each([
 it('creates no course over the text of a field that the author was not asked about', async () => {
   await openSlide([tip, quote].join('\n\n'));
   await addParagraph('Author Name');
-  await clickLabel('create new course');
+  await newCourse();
   expect(dialogText()).toContain('"Author Name"');
   await clickButton('Leave without saving');
   await waitUntil(() => find('[name="courseName"]'));
@@ -837,11 +845,11 @@ describe.each([
     // The files in memory stand in for the browser storage.
     fsInstance.isBrowserFsLoaded = true;
     await run(() => git.openSandbox());
-    expect(openCourse()).toBe('sandbox');
+    expect(openCourse()).toBe('network-foundations');
     await wait(1200);
     expect(await readFile(`alpha/${slideFile}`)).toContain(typed);
     const { promises } = fsInstance.fs;
-    const folder = '/inBrowser/sandbox/sandbox/intro';
+    const folder = '/inBrowser/sandbox/network-foundations/packet-delivery';
     for (const name of await promises.readdir(folder)) {
       const text = await promises.readFile(`${folder}/${name}`, 'utf8');
       expect(String(text)).not.toContain(typed);
@@ -859,7 +867,7 @@ describe.each([
   );
 
   it('is only in its own course when a new one is created', async () => {
-    await clickLabel('create new course');
+    await newCourse();
     await clickButton('Save');
     await wait(100);
     expect(await readFile(`alpha/${slideFile}`)).toContain(typed);

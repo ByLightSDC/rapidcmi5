@@ -2992,6 +2992,7 @@ describe('what the Git view says about the remote', () => {
       isPressed={() => false}
       onTool={() => undefined}
       onSettings={() => undefined}
+      onShortcuts={() => undefined}
       git={gitIndicator(useContext(GitContext))}
       aiThinking={false}
     />
@@ -3293,7 +3294,7 @@ it.each([
     expect(await operations.getCurrentGitBranch(sandbox)).toBe('main');
     expect(
       volume.readFileSync(`${sandboxDir}/sandbox/RC5.yaml`, 'utf8'),
-    ).toContain('https://sandbox');
+    ).toContain('https://example.com/getting-started/');
     expect(volume.toJSON(setup)).toEqual(left);
 
     volume.writeFileSync(`${sandboxDir}/notes.md`, 'My text');

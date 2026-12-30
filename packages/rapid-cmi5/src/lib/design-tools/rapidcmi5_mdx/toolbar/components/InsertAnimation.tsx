@@ -1,7 +1,7 @@
 import { useCellValue, usePublisher } from '@mdxeditor/gurx';
-import MotionPhotosAutoIcon from '@mui/icons-material/MotionPhotosAuto';
 import { animationDrawerOpen$ } from '../../plugins/animation';
-import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
+import { ToolButton } from '@rapid-cmi5/ui';
+import { Clapperboard } from 'lucide-react';
 import { animationShowSeq$ } from './drawers';
 
 /**
@@ -18,12 +18,10 @@ export const InsertAnimation = () => {
   };
 
   return (
-    <MUIButtonWithTooltip
-      title="Animation Library"
+    <ToolButton
+      Icon={Clapperboard}
+      label="Animation Library"
       onClick={handleClick}
-      aria-label="Toggle Animation Library"
-    >
-      <MotionPhotosAutoIcon fontSize="medium" />
-    </MUIButtonWithTooltip>
+    />
   );
 };

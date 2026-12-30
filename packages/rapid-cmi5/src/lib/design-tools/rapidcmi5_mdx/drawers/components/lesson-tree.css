@@ -1,11 +1,206 @@
-.directory .tree-node:hover {
-  background: transparent;
+.course-outline {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  background: var(--rc-outline);
 }
 
-.directory .tree .tree-node--focused {
-  background: transparent;
+.outline-course {
+  display: flex;
+  align-items: center;
+  margin: 0 var(--rc-outline-inset) var(--rc-row) var(--rc-row);
+  min-height: var(--rc-course-height);
+  color: var(--rc-link);
 }
 
-.directory .tree .tree-node--selected {
-  background: transparent;
+.outline-footer {
+  margin-top: auto;
+  padding: var(--rc-row);
+  border-top: calc(var(--rc-focus-width) / 2) solid var(--rc-divider);
+}
+
+.outline-footer > button {
+  color: var(--rc-link);
+  background: var(--rc-field);
+}
+
+.outline-row[data-dragging] {
+  opacity: 0.5;
+}
+
+.outline-row[data-insertion]::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  height: var(--rc-focus-width);
+  background: var(--rc-link);
+}
+
+.outline-row[data-insertion='above']::after {
+  top: 0;
+}
+.outline-row[data-insertion='below']::after {
+  bottom: 0;
+}
+
+/* The tree scrolls below the course controls. In a low window it keeps room
+   for a few rows and the whole panel scrolls. */
+.lesson-navigation svg.lucide {
+  stroke-width: var(--rc-outline-stroke);
+}
+
+.lesson-navigation {
+  flex: 1;
+  min-height: var(--rc-outline-min-height);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding: var(--rc-gap);
+  padding: var(--rc-focus-width) var(--rc-prose-after-heading) var(--rc-gap);
+  color: var(--rc-text);
+}
+
+.lesson-navigation .tree,
+.lesson-navigation .tree [role='group'] {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lesson-navigation .tree > [role='treeitem'] + [role='treeitem'] {
+  border-top: calc(var(--rc-focus-width) / 2) solid var(--rc-divider);
+  margin-top: var(--rc-gap);
+  padding-top: calc(var(--rc-gap) - var(--rc-line-width));
+}
+
+.outline-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--rc-outline-inset);
+  min-height: var(--rc-outline-height);
+  cursor: pointer;
+  border-radius: var(--rc-control-radius);
+  padding: 0 calc(var(--rc-outline-inset) / 2) 0 calc(var(--rc-gap) / 2);
+  font: normal var(--rc-outline-text) / var(--rc-outline-number) var(--rc-ui);
+}
+
+.outline-row > svg,
+.outline-controls,
+.slide-number {
+  flex: none;
+  color: var(--rc-muted);
+}
+
+.outline-row .expanded {
+  transform: rotate(90deg);
+}
+
+.outline-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  letter-spacing: var(--rc-outline-tracking);
+  line-height: var(--rc-outline-number);
+}
+
+.outline-lesson .outline-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.outline-lesson {
+  font-weight: var(--rc-heading-weight);
+  color: var(--rc-heading);
+}
+
+.outline-slide {
+  padding-left: calc(var(--rc-row) + var(--rc-line-width));
+  gap: var(--rc-gap);
+}
+
+.slide-number {
+  text-align: center;
+  width: var(--rc-outline-number);
+  font-size: var(--rc-prose-caption);
+  border-radius: var(--rc-outline-inset);
+}
+
+.outline-controls {
+  display: flex;
+  align-items: center;
+}
+
+.outline-row:hover,
+.outline-row:focus-within {
+  background: var(--rc-tint);
+}
+
+[role='treeitem'][aria-current='page'] > .outline-row {
+  background: var(--rc-selected);
+  color: var(--rc-link);
+  font-weight: var(--rc-heading-weight);
+}
+
+[role='treeitem'][aria-current='page'] > .outline-row .slide-number {
+  color: var(--rc-action-text);
+  background: var(--rc-action);
+}
+
+[role='treeitem'][aria-current='page'] > .outline-row .outline-controls {
+  color: inherit;
+}
+
+.lesson-navigation [role='treeitem']:focus-visible > .tree-node > .outline-row,
+.lesson-navigation [role='treeitem']:focus-visible > .outline-row {
+  outline: calc(var(--rc-outline-inset) / 2) solid var(--rc-focus);
+  outline-offset: calc(-1 * var(--rc-focus-width));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .outline-slide {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 0;
+  }
+
+  .slide-number {
+    margin-inline-end: var(--rc-gap);
+  }
+
+  .lesson-navigation {
+    padding-inline-end: calc(var(--rc-prose-after-heading) / 2);
+  }
+
+  .outline-row {
+    padding-inline-end: 0;
+  }
+
+  .outline-slide .outline-activity,
+  .outline-slide .outline-controls {
+    grid-area: 1 / 3;
+    justify-self: center;
+  }
+
+  .outline-slide .outline-activity {
+    pointer-events: none;
+    opacity: 0;
+  }
+
+  .tree-node:not([aria-current], :focus-within) > .outline-slide:not(:hover) {
+    .outline-controls {
+      opacity: 0;
+    }
+
+    .outline-activity {
+      opacity: 1;
+    }
+  }
+}
+
+@media (pointer: coarse) {
+  .outline-row {
+    min-height: var(--rc-touch-height);
+  }
 }

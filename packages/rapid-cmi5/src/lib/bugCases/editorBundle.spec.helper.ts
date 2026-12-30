@@ -1,3 +1,4 @@
+import { fireEvent, getByRole } from '@testing-library/dom';
 import { execFileSync } from 'child_process';
 import { builtinModules } from 'module';
 
@@ -145,4 +146,39 @@ export function addBrowserGaps() {
       else Reflect.deleteProperty(target, name);
     }
   };
+}
+
+/** Match a browser's selection when a button takes focus from the slide. */
+export function keepSlideSelectionOnFocus() {
+  // jsdom moves the selection to every element that gets the focus. A browser
+  // only does that for a text field.
+  const { focus } = HTMLElement.prototype;
+  const spy = jest
+    .spyOn(HTMLElement.prototype, 'focus')
+    .mockImplementation(function (this: HTMLElement, options) {
+      const selection = window.getSelection();
+      const range = selection?.rangeCount ? selection.getRangeAt(0) : undefined;
+      focus.call(this, options);
+      if (range && !(this instanceof HTMLInputElement)) {
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+      }
+    });
+  return () => spy.mockRestore();
+}
+
+/** More renders its actions in a portal outside the editor container. */
+export async function clickMoreTool(
+  label: string,
+  run: (work: () => unknown) => Promise<void>,
+) {
+  await run(() =>
+    fireEvent.click(
+      getByRole(document.body, 'button', {
+        name: 'More formatting and Markdown',
+      }),
+    ),
+  );
+  const menu = getByRole(document.body, 'dialog', { name: 'More slide tools' });
+  await run(() => fireEvent.click(getByRole(menu, 'button', { name: label })));
 }

@@ -129,7 +129,7 @@ const refuse = async (field: HTMLElement, first: string, second: string) => {
 /** Clicks the button with the name, which takes the focus as in the browser. */
 const click = async (name: string) => {
   const target = Array.from(
-    document.querySelectorAll<HTMLElement>('button'),
+    document.querySelectorAll<HTMLElement>('button,[role="menuitem"]'),
   ).find(
     (button) =>
       button.getAttribute('aria-label') === name || button.textContent === name,
@@ -318,6 +318,107 @@ describe.each(boxes)('the field of a %s', (name, box, label) => {
       await typeAndLeave(label, ' clear');
       expect(file()).toContain('Lake clear');
     }
+  });
+});
+
+describe('every text of a callout', () => {
+  /** Writes a burst of typing, which is one step of the author. */
+  const burst = async (label: string, index: number, text: string) => {
+    const field = Array.from(
+      container.querySelectorAll<HTMLElement>(`[aria-label="${label}"]`),
+    )[index];
+    if (field !== document.activeElement) await focus(field);
+    await edit(
+      field,
+      () => {
+        editor.$getRoot().getFirstDescendant()?.selectEnd().insertText(text);
+      },
+      'history-push',
+    );
+  };
+  /** Presses until nothing changes, in the field that has the cursor. */
+  const pressAll = async (command: Lexical.LexicalCommand<void>) => {
+    const seen = [text()];
+    for (let same = 0; same < 2; ) {
+      const field = document.activeElement;
+      await press(command, field instanceof HTMLElement ? field : slide());
+      same = text() === seen.at(-1) ? same + 1 : 0;
+      if (same === 0) seen.push(text());
+    }
+    return seen;
+  };
+  const labels = ['Admonition Title', 'Admonition Content'];
+  const text = () =>
+    Array.from(container.querySelectorAll('[contenteditable=true][aria-label]'))
+      .filter((field) =>
+        labels.includes(field.getAttribute('aria-label') ?? ''),
+      )
+      .map((field) => field.textContent)
+      .join(' / ');
+  const [title, content] = labels;
+
+  it.each<[string, [string, number, string][]]>([
+    [
+      'two bursts',
+      [
+        [content, 0, ' one'],
+        [content, 0, ' two'],
+      ],
+    ],
+    [
+      'two callouts',
+      [
+        [content, 0, ' one'],
+        [content, 1, ' two'],
+      ],
+    ],
+    [
+      'the title and the content',
+      [
+        [title, 0, ' one'],
+        [content, 0, ' two'],
+      ],
+    ],
+    [
+      'a callout that is visited again',
+      [
+        [content, 0, ' one'],
+        [content, 1, ' two'],
+        [content, 0, ' three'],
+      ],
+    ],
+  ])('comes back with Redo after %s', async (_, steps) => {
+    for (const isLeft of [false, true]) {
+      await open(`Intro\n\n${callout('Low')}\n\n${callout('High', 'Hill')}`);
+      const before = [file(), text()];
+      for (const step of steps) await burst(...step);
+      if (isLeft) await focus(slide());
+      const typed = text();
+
+      const undone = await pressAll(editor.UNDO_COMMAND);
+      expect([file(), text()]).toEqual(before);
+      const redone = await pressAll(editor.REDO_COMMAND);
+      expect(text()).toBe(typed);
+      // Each way shows the same texts, so none appears that the author never had.
+      expect(redone).toEqual([...undone].reverse());
+      await capture();
+      for (const [, , word] of steps) expect(file()).toContain(word);
+      await close();
+    }
+  });
+
+  it('comes back with Redo after an Undo in the field that was left', async () => {
+    await open(`Intro\n\n${callout('Low')}`);
+    await burst(content, 0, ' one');
+    await burst(content, 0, ' two');
+    await press(editor.UNDO_COMMAND, fieldOf(content));
+    expect(fieldOf(content).textContent).toBe('Low one');
+    await focus(slide());
+    expect(file()).toContain('Low one\n');
+
+    await press(editor.REDO_COMMAND);
+    expect(fieldOf(content).textContent).toBe('Low one two');
+    expect(file()).toContain('Low one two\n');
   });
 });
 
@@ -511,6 +612,7 @@ it.each([
       if (redos) await press(editor.UNDO_COMMAND);
       await pressTimes(editor.REDO_COMMAND, redos);
       const shown = fieldOf(label).textContent;
+      if (name === 'grid') await click('Columns settings');
       await click(button);
       const photo = document.querySelector('input[type=file]');
       if (photo) {
@@ -550,7 +652,7 @@ it('keeps the photo of a quote away that Undo took back', async () => {
 
 it.each([
   ['tab', 'tabs', 'tabContent', '[role=tab]'],
-  ['step', 'steps', 'stepContent', '[aria-label^="Step "]'],
+  ['step', 'steps', 'stepContent', '[role="button"][aria-label^="Step "]'],
 ])(
   'shows the controls of the sections in a tip that Undo leaves in a %s',
   async (noun, box, part, control) => {
@@ -558,7 +660,7 @@ it.each([
     const count = () => container.querySelectorAll(control).length;
     const sections = () => file().split(`:::${part}`).length - 1;
     for (const [undos, redos, left] of [
-      [2, 0, 2],
+      [2, 0, 1],
       [6, 0, 1],
       [6, 6, 2],
     ]) {

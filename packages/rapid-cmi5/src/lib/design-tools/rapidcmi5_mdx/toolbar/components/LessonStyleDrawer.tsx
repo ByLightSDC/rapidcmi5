@@ -1,3 +1,13 @@
+import {
+  toolDrawer,
+  toolPaper,
+  EditorIcon,
+  drawerHeaderStyles,
+  drawerHeaderVariant,
+  drawerTitleStyles,
+  drawerTitleVariant,
+} from '@rapid-cmi5/ui';
+import { Ellipsis, Palette, Pin, PinOff, X } from 'lucide-react';
 import { useContext, useEffect, useMemo, useState } from 'react';
 
 import {
@@ -24,12 +34,6 @@ import { drawerMode$, DRAWER_TYPE, stylesShowSeq$ } from './drawers';
 
 import { useSelector } from 'react-redux';
 
-import CloseIcon from '@mui/icons-material/Close';
-import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
-import PaletteIcon from '@mui/icons-material/Palette';
-import PushPinIcon from '@mui/icons-material/PushPin';
-import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
-
 import { useDrawerAutoHide } from './useDrawerAutoHide';
 
 import {
@@ -44,12 +48,6 @@ import {
 } from '../../drawers/constants';
 import { RC5Context } from '../../../../state/course/RC5Context';
 import { courseDataCache } from '../../../../state/store/courseBuilderReducer';
-import {
-  drawerHeaderStyles,
-  drawerHeaderVariant,
-  drawerTitleStyles,
-  drawerTitleVariant,
-} from '@rapid-cmi5/ui';
 
 /**
  * Apply styles globally
@@ -93,7 +91,6 @@ export function LessonStyleDrawer() {
     handleMouseEnter,
     handleMouseLeave,
     effectiveOpen,
-    getDrawerSx,
   } = useDrawerAutoHide('styles', isOpen, showSeq);
 
   const handleSetContentWidth = (val: ContentWidthEnum) => {
@@ -141,21 +138,11 @@ export function LessonStyleDrawer() {
       open={effectiveOpen}
       variant="persistent" // Stay open while user clicks elsewhere
       onClose={handleClose}
-      sx={getDrawerSx({
-        position: 'absolute',
-        zIndex: 1400, // Higher than MUI modals (1300) and directive editors
-        pointerEvents: 'none', // Root div never captures clicks; Paper has its own pointer events
-        '& .MuiDrawer-paper': {
-          width: 360,
-          maxWidth: '90vw',
-          zIndex: 1400,
-          pointerEvents: 'auto',
-        },
-      })}
+      sx={toolDrawer(effectiveOpen)}
       PaperProps={{
         onMouseEnter: handleMouseEnter,
         onMouseLeave: handleMouseLeave,
-        sx: { zIndex: 1400 },
+        sx: toolPaper,
       }}
     >
       <Stack
@@ -174,7 +161,7 @@ export function LessonStyleDrawer() {
             borderColor: 'divider',
           }}
         >
-          <PaletteIcon color="primary" />
+          <EditorIcon as={Palette} sx={{ color: 'primary.main' }} />
 
           <Typography variant={drawerHeaderVariant} sx={drawerHeaderStyles}>
             Course Appearance
@@ -193,9 +180,9 @@ export function LessonStyleDrawer() {
               sx={{ color: autoHide ? 'primary.main' : 'text.disabled' }}
             >
               {autoHide ? (
-                <PushPinOutlinedIcon fontSize="small" />
+                <EditorIcon as={PinOff} small />
               ) : (
-                <PushPinIcon fontSize="small" />
+                <EditorIcon as={Pin} small />
               )}
             </IconButton>
           </Tooltip>
@@ -203,7 +190,7 @@ export function LessonStyleDrawer() {
             onClick={handleClose}
             aria-label="Close Course Appearance"
           >
-            <CloseIcon />
+            <EditorIcon as={X} />
           </IconButton>
         </Stack>
         <Alert severity="info" sx={{ margin: 2 }}>
@@ -264,7 +251,7 @@ export function LessonStyleDrawer() {
                 value={BlockPaddingEnum.Custom}
                 aria-label="Custom padding"
               >
-                <MoreHorizIcon fontSize="small" />
+                <EditorIcon as={Ellipsis} small />
               </ToggleButton>
             </ToggleButtonGroup>
             <Typography variant="body2" sx={{ mt: 0.5 }}>

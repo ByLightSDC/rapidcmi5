@@ -47,12 +47,18 @@ export type DownloadCmi5Type = {
   zipName: string;
 };
 
+export type SavedExport = 'started' | { filePath: string };
+export type ConfirmLabLinks = (
+  lessons: string[],
+  saved: SavedExport | 'previous',
+) => Promise<boolean>;
+
 /** How an export ended when it did not fail. A failed export rejects. */
 export type DownloadCmi5Outcome =
-  | 'started'
+  | SavedExport
   | 'linked'
-  | 'canceled'
-  | { filePath: string };
+  | 'skipped'
+  | 'canceled';
 
 export type PushType = WithDestination & {
   branch?: string;

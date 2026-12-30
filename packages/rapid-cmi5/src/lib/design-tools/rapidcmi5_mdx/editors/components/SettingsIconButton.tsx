@@ -1,5 +1,6 @@
+import { EditorIcon } from '@rapid-cmi5/ui';
+import { Pencil } from 'lucide-react';
 import { IconButton, Tooltip } from '@mui/material';
-import EditIcon from '@mui/icons-material/Edit';
 import { tooltipStyle } from '../../styles/styles';
 
 /**
@@ -17,7 +18,7 @@ function SettingsIconButton({
   return (
     <IconButton aria-label="configure" onClick={onConfigure}>
       <Tooltip arrow title={tooltipText} {...tooltipStyle}>
-        <EditIcon />
+        <EditorIcon as={Pencil} />
       </Tooltip>
     </IconButton>
   );

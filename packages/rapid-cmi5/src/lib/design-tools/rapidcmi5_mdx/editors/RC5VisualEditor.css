@@ -3,33 +3,11 @@
  */
 
 .mdxeditor {
+  --basePageBg: var(--rc-canvas);
   display: flex;
   flex-direction: column;
   height: 100%;
 }
-
-/* makes accordion nested content dark */
-.dark-editor {
-  --basePageBg: var(--rc-canvas);
-  /* --baseText:rgb(10, 243, 76); */
-  /* --baseTextContrast:rgb(23, 213, 156); tooltip color, content editable */
-  /* --tooltip-bg:  */
-}
-
-/* makes accordion nested content dark */
-.light-editor {
-  --basePageBg: var(--rc-canvas);
-  /* --baseTextContrast:rgb(59, 9, 222); */
-  /* --baseText:rgb(215, 9, 222); */
-  /* --tooltip-bg:  */
-}
-
-/* future fix background color of code editors by passing in themes
-.dark-cm-editor {
-  .cm-editor {
-    background-color: aqua;
-  }
-} */
 
 /* :where keeps the states as weak as the plain rule, so a link that is drawn as a
    button keeps the text colour of its own class. A surface with a fill of its own
@@ -45,25 +23,13 @@ a:where(:visited) {
   color: var(--rc-link-on-fill, var(--rc-link));
 }
 
-.nested-editable-dark {
-  --basePageBg: var(--rc-canvas);
-
-  /* inline code block 
-  original color matches bg so its invisible */
-  /*nested editor bg transparent to support rough notation highlight color. bg color here was obscurring highlight */
-  ._code_1tncs_52 {
-    background-color: var(--rc-subtle);
-  }
-  ._nestedEditor_1e2ox_961 {
-    background-color: transparent;
-  }
+/* Nested text inherits the slide paper and any background chosen for the block. */
+.slide-body [data-lexical-editor] [data-lexical-editor] {
+  --basePageBg: transparent;
 }
 
-.nested-editable-light {
-  --basePageBg: var(--rc-canvas);
-  ._nestedEditor_1e2ox_961 {
-    background-color: transparent;
-  }
+.nested-editable-dark ._code_1tncs_52 {
+  background-color: var(--rc-subtle);
 }
 
 .mdxeditor-diff-source-wrapper {
@@ -76,25 +42,146 @@ a:where(:visited) {
   text-align: start;
 }
 
-/* The headings that an author types do not read the course theme, so they get its
-   letter spacing here. The player's rc5-styles.css sets the same values. */
-.mdxeditor-root-contenteditable h1 {
-  letter-spacing: -0.048em;
+.slide-page {
+  container-type: inline-size;
+  display: flex;
+  align-items: flex-start;
+  font-family: var(--rc-ui);
 }
 
-.mdxeditor-root-contenteditable h2,
-.mdxeditor-root-contenteditable h3,
-.mdxeditor-root-contenteditable h4,
-.mdxeditor-root-contenteditable h5,
-.mdxeditor-root-contenteditable h6 {
-  letter-spacing: -0.035em;
+.slide-body {
+  padding-block: var(--rc-prose-top) var(--rc-page-pad);
+  flex: 1;
+  min-width: 0;
+  --rc-reading-width: min(
+    var(--rc-prose-width),
+    calc(100% - var(--rc-prose-gutter) * 2)
+  );
 }
 
-/* The link colour is close to the text colour in dark mode, so links in a slide are
-   underlined, as they are in the player. */
-.mdxeditor-root-contenteditable a {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.slide-body[data-course-width] {
+  --rc-reading-width: calc(100% - 2 * var(--content-margin));
+}
+
+/* Picture percentages use the text column even when the block spans the page. */
+.slide-body:not([data-course-width])
+  .mdxeditor-root-contenteditable
+  > div
+  > [contenteditable]
+  > p
+  > [data-lexical-decorator]:has(
+    [data-editor-block-type='image'][data-block-override]
+  ),
+.slide-body > .slide-end,
+.slide-body > .slide-caption,
+.slide-body:not([data-course-width])
+  .mdxeditor-root-contenteditable
+  > div
+  > [contenteditable]
+  > :not(:has([data-block-expand], [data-block-override='true'])) {
+  max-width: var(--rc-reading-width);
+  margin-inline: auto;
+}
+
+.slide-end {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--rc-gap);
+  padding-top: var(--rc-end-size);
+  min-height: var(--rc-end-space);
+}
+
+.slide-end button {
+  display: flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--rc-muted);
+  font: inherit;
+  font-size: var(--rc-end-size);
+  text-align: start;
+  min-height: var(--rc-end-button);
+  cursor: pointer;
+}
+
+.slide-end button:first-child {
+  flex: none;
+  width: var(--rc-block-add);
+  min-height: var(--rc-block-add);
+  margin-top: var(--rc-gap);
+  border: var(--rc-line-width) solid var(--rc-divider);
+  border-radius: var(--rc-control-radius);
+  justify-content: center;
+}
+
+.slide-end button:hover {
+  color: var(--rc-link);
+}
+
+.slide-caption {
+  color: var(--rc-muted);
+  font: var(--rc-heading-weight) var(--rc-prose-caption) /
+    var(--rc-prose-leading) var(--rc-ui);
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.slide-body > .slide-caption {
+  display: flex;
+  align-items: center;
+  gap: var(--rc-prose-after-heading);
+  padding-bottom: calc(var(--rc-gap) / 2);
+  letter-spacing: var(--rc-prose-caption-tracking);
+}
+
+.slide-caption i {
+  flex: none;
+  width: calc(var(--rc-gap) / 2);
+  height: calc(var(--rc-gap) / 2);
+  background: var(--rc-inactive);
+  border-radius: 50%;
+}
+
+.slide-caption span {
+  flex: none;
+  color: var(--rc-link);
+}
+
+.slide-contents {
+  margin-block-start: var(--rc-prose-top);
+  position: sticky;
+  top: var(--rc-row);
+  width: var(--rc-contents-width);
+  max-height: calc(100vh - var(--rc-prose-top) * 2);
+  overflow: auto;
+  color: var(--rc-muted);
+  font-size: var(--rc-outline-text);
+  padding-inline: var(--rc-gap) var(--rc-contents-inset);
+}
+
+.slide-contents .slide-caption {
+  font-size: var(--rc-contents-caption);
+  letter-spacing: var(--rc-prose-caption-tracking);
+  padding: var(--rc-gap) calc(var(--rc-row) + var(--rc-focus-width))
+    var(--rc-prose-gap);
+}
+
+[role='dialog'] > .slide-contents {
+  position: static;
+  width: auto;
+  max-height: none;
+  margin-block-start: 0;
+  padding: var(--rc-panel-pad);
+  font-family: var(--rc-ui);
+}
+
+[role='dialog'] > .slide-contents > :first-child {
+  margin-block-end: var(--rc-prose-gap);
+}
+
+[role='dialog'] > .slide-contents .slide-caption {
+  padding: 0;
 }
 
 .mdxeditor-source-editor {
@@ -103,7 +190,11 @@ a:where(:visited) {
 }
 
 .mdxeditor-rich-text-editor {
-  margin: 12px;
+  margin: var(--rc-row);
+}
+
+.mdxeditor-rich-text-editor:has(> .slide-page) {
+  margin: 0;
 }
 
 /* .mdxeditor-preview-toolbar {

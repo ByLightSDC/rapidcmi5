@@ -3,6 +3,7 @@ import { createFsFromVolume, Volume } from 'memfs';
 import YAML from 'yaml';
 import {
   addBrowserGaps,
+  clickMoreTool,
   loadEditor,
   realTimeout,
 } from './editorBundle.spec.helper';
@@ -250,7 +251,10 @@ function find(selector: string) {
 }
 
 const click = (selector: string) => run(() => fireEvent.click(find(selector)));
-const clickLabel = (label: string) => click(`[aria-label="${label}"]`);
+const clickLabel = async (label: string) => {
+  if (label === 'Edit Markdown') return clickMoreTool(label, run);
+  return click(`[aria-label="${label}"]`);
+};
 
 /**
  * Removes the row that holds the field. Its delete button goes away with the
@@ -484,12 +488,12 @@ describe('an option removed and saved before Preview', () => {
   });
 });
 
-describe('an option removed right before Preview and Edit Rich Text', () => {
+describe('an option removed right before Preview and Back to editor', () => {
   let shown: ReturnType<typeof shownOptions>;
   beforeEach(async () => {
     await switchRightAfterEdit(
       () => clickLabel('Preview'),
-      () => clickLabel('Edit Rich Text'),
+      () => clickLabel('Back to editor'),
     );
     await settle();
     await waitUntil(() => {
@@ -540,12 +544,12 @@ describe('an option removed and saved before Edit Markdown', () => {
   });
 });
 
-describe('an option removed right before Edit Markdown and Edit Rich Text', () => {
+describe('an option removed right before Edit Markdown and Back to editor', () => {
   let shown: ReturnType<typeof shownOptions>;
   beforeEach(async () => {
     await switchRightAfterEdit(
       () => clickLabel('Edit Markdown'),
-      () => clickLabel('Edit Rich Text'),
+      () => clickLabel('Back to editor'),
     );
     await settle();
     await waitUntil(() => {

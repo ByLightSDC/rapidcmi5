@@ -25,7 +25,6 @@ const mockToast = jest.fn();
 jest.mock('@rapid-cmi5/ui', () => ({
   ...jest.requireActual('@rapid-cmi5/ui'),
   useToaster: () => mockToast,
-  ButtonOptions: ({ children }: React.PropsWithChildren) => children,
 }));
 jest.mock('../../../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
@@ -84,7 +83,7 @@ it.each(['old', 'new'])(
         return Reflect.apply(original, fs.fs.promises, args);
       });
     const theme = { ...createTheme(), nav: { fill: 'white', icon: 'black' } };
-    const { getByText } = render(
+    const { getByText, getByLabelText } = render(
       <Provider store={store}>
         <ThemeProvider theme={theme}>
           <GitContextProvider>
@@ -105,6 +104,7 @@ it.each(['old', 'new'])(
     // Selecting the course loads it a second time.
     await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
     store.dispatch(saveSlideContent({ position: 0, content: 'own text' }));
+    fireEvent.click(getByLabelText('course options'));
     fireEvent.click(getByText('Rename Course'));
     fireEvent.click(getByText('Apply'));
     await waitFor(() =>

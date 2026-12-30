@@ -11,13 +11,11 @@ import {
   $patchStyleText,
 } from '@lexical/selection';
 
-import FormatColorTextIcon from '@mui/icons-material/FormatColorText';
-import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 import { ColorSelectionPopover, TEXT_PRESET_COLORS } from '@rapid-cmi5/ui';
-import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
+import { ToolButton } from '@rapid-cmi5/ui';
+import { Baseline, ChevronDown } from 'lucide-react';
 
-const DEFAULT_COLOR = '#FFFFFF';
-export const textColorLast$ = Cell<string>(DEFAULT_COLOR);
+export const textColorLast$ = Cell<string>('');
 
 /**
  * Displays two buttons:
@@ -25,13 +23,16 @@ export const textColorLast$ = Cell<string>(DEFAULT_COLOR);
  * a popover for color selection.
  * @constructor
  */
-export function ColorTextSplitButton() {
+export function ColorTextSplitButton({
+  onDismiss,
+}: {
+  onDismiss?: () => void;
+}) {
   const editor = useCellValue(activeEditor$);
   const lastColor = useCellValue(textColorLast$);
   const publishLastColor = usePublisher(textColorLast$);
 
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
-  const [showDefaultIcon, setShowDefaultIcon] = useState(false);
   const disabled = !editor;
 
   // set the color of a selection of text
@@ -63,62 +64,43 @@ export function ColorTextSplitButton() {
     setAnchorEl(e.currentTarget);
   };
 
-  const closePicker = () => setAnchorEl(null);
+  const closePicker = () => {
+    setAnchorEl(null);
+    onDismiss?.();
+  };
 
   const onPickColor = (c: string) => {
     publishLastColor(c);
-    setShowDefaultIcon(false);
     applyColor(c);
   };
 
   const onClear = () => {
-    setShowDefaultIcon(true);
     applyColor(null);
   };
 
   return (
     <>
-      <MUIButtonWithTooltip
-        title="Apply Text Color"
-        onClick={handleMainClick}
+      <ToolButton
+        Icon={Baseline}
+        label="Apply Text Color"
+        swatch={lastColor}
+        hint={lastColor ? 'Apply Text Color ' + lastColor : 'Select Text Color'}
+        aria-haspopup={lastColor ? undefined : 'dialog'}
+        onClick={lastColor ? handleMainClick : openPicker}
         disabled={disabled}
-        sx={{
-          '& svg': {
-            stroke: 'grey', // resolves issue where some text isnt readable against background
-            strokeWidth: 1,
-          },
-          marginRight: '-4px',
-        }}
-      >
-        <FormatColorTextIcon
-          fontSize="small"
-          style={showDefaultIcon ? undefined : { color: lastColor }}
-        />
-      </MUIButtonWithTooltip>
-
-      <MUIButtonWithTooltip
-        title="Select Text Color"
+      />
+      <ToolButton
+        Icon={ChevronDown}
+        label="Select Text Color"
         onClick={openPicker}
+        aria-haspopup="dialog"
         disabled={disabled}
-        sx={{
-          width: '12px',
-          minWidth: 0,
-          padding: '8px',
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          lineHeight: 1,
-          height: '12px',
-          marginTop: '10px',
-        }}
-      >
-        <ArrowDropDownIcon fontSize="medium" />
-      </MUIButtonWithTooltip>
+      />
 
       <ColorSelectionPopover
         anchorEl={anchorEl}
         onClose={closePicker}
-        lastColor={lastColor}
+        lastColor={lastColor || TEXT_PRESET_COLORS[0]}
         palette={TEXT_PRESET_COLORS}
         onPickColor={onPickColor}
         onClear={onClear}

@@ -7,13 +7,13 @@ import {
 } from 'react';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
-import ListItemIcon from '@mui/material/ListItemIcon';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import { productTokens } from '@rapid-cmi5/ui';
 import {
   Check,
   ChevronDown,
+  CircleHelp,
   Download,
   Folder,
   House,
@@ -48,6 +48,7 @@ export interface ProjectMenuProps extends ProjectActions {
   isPressed: (id: WorkspaceToolId) => boolean;
   onTool: (id: WorkspaceToolId) => void;
   onSettings: () => void;
+  onShortcuts: () => void;
   /** Hidden while it is null or belongs to another project. */
   backupAction: BackupAction | null;
   /** The project is still opening, so only leaving it and Settings can be chosen. */
@@ -71,6 +72,7 @@ export function ProjectMenu({
   onCloseProject,
   onDeleteProject,
   onSettings,
+  onShortcuts,
   backupAction,
   disabled = false,
   readOnly = false,
@@ -106,7 +108,7 @@ export function ProjectMenu({
       sx={{
         // The menu opens outside the scope of the CSS variables, so its sizes come from the tokens.
         // The class outranks the sizes that the library sets for wide windows.
-        '&.MuiMenuItem-root': {
+        '&&': {
           minHeight: productTokens.minHeight.control,
           '@media (pointer: coarse)': {
             minHeight: productTokens.minHeight.touch,
@@ -114,13 +116,12 @@ export function ProjectMenu({
           gap: 1,
           typography: 'body2',
           color: options.destructive ? 'error.main' : 'text.primary',
-          '& .MuiListItemIcon-root': { color: 'inherit', minWidth: 0 },
         },
       }}
     >
-      <ListItemIcon>
+      <Box component="span" sx={{ display: 'inline-flex', flexShrink: 0 }}>
         <Icon size={smallIconSize} />
-      </ListItemIcon>
+      </Box>
       <Box component="span" sx={{ flex: 1 }}>
         {text}
       </Box>
@@ -190,6 +191,9 @@ export function ProjectMenu({
           destructive: true,
         })}
         <Divider />
+        {item('shortcuts', 'Keyboard shortcuts', CircleHelp, onShortcuts, {
+          disabled,
+        })}
         {item('settings', 'Settings', Settings, onSettings)}
       </Menu>
     </>

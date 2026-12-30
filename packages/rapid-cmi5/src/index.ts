@@ -2,6 +2,11 @@
 import type {} from './theme';
 
 export { editingAreaMinWidth } from './lib/app/shellLayout';
+export {
+  useEditorPreferences,
+  saveEditorPreferences,
+  type EditorPreferences,
+} from './lib/app/useEditorPreferences';
 export { RapidCmi5 } from './lib/app/main';
 export type {
   BackupAction,
@@ -17,6 +22,9 @@ export type {
   LastBackup,
   OpenProject,
   ProjectDestination,
+  CourseSection,
+  ShowCoursePanel,
+  OpenExportForm,
   SettingsSection,
   SuggestedEdit,
 } from './lib/app/hostOptions';

@@ -478,7 +478,6 @@ describe('a scenario edit that waits for its autosave', () => {
         await scenarioForm();
         holdTimers();
         await editScenario('class-a');
-        await click(screen.getByText('lab'));
         await click(screen.getByText('start'));
         expect(selection()).toEqual([1, 0]);
         shownIds = shownClassIds();
@@ -525,7 +524,6 @@ describe('a scenario edit that waits for its autosave', () => {
       await editScenario('class-a');
       await passAutosaveDelays();
       jest.useRealTimers();
-      await click(screen.getByText('lab'));
       await click(screen.getByText('start'));
       expect(selection()).toEqual([1, 0]);
       await saveCourse();

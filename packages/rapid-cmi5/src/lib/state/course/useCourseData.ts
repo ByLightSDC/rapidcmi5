@@ -203,7 +203,7 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
     // We need to save the current file we are on
 
     // A reorder can store the editor text, so that text must be valid first.
-    if (!saveSlide(true)) return;
+    if (!saveSlide(true)) return false;
     const currentSlideMarkdown = getMarkdownData();
 
     dispatch(
@@ -218,6 +218,7 @@ export const useCourseData = (shouldUseEffects?: boolean) => {
     );
 
     dispatch(updateDirtyDisplay({ reason: 'slides reordered' }));
+    return true;
   };
 
   /**

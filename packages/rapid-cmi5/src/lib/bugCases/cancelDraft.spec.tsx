@@ -485,29 +485,26 @@ const removeSecondFile = async () => {
   expect(lessons.getMarkdownData()).toContain('Answers');
 };
 
-/** The Delete button of the block whose content starts with the text. */
-const deleteButtonOf = (text: string) => {
-  const button = screen
-    .getAllByRole('button', { name: 'delete' })
-    .find((candidate) =>
-      candidate
-        .closest('[data-lexical-decorator]')
-        ?.textContent?.trim()
-        .startsWith(text),
-    );
-  expect(button).toBeDefined();
-  return button ?? document.body;
+const deleteBlock = async (menu: string) => {
+  await click(screen.getByRole('button', { name: menu }));
+  await click(screen.getByRole('menuitem', { name: 'Delete block' }));
 };
 const editorText = () => lessons.getMarkdownData();
 const lessonCount = () =>
   store.getState().courseBuilder.courseData.blocks[0].aus.length;
 
 const slideRoutes: [string, () => Promise<void>][] = [
-  ['the toolbar', () => click(screen.getByLabelText('Delete Slide'))],
+  [
+    'the toolbar',
+    async () => {
+      await click(screen.getByLabelText('More formatting and Markdown'));
+      await click(screen.getByLabelText('Delete Slide'));
+    },
+  ],
   [
     'the lesson tree',
     async () => {
-      await click(screen.getAllByLabelText('slide options')[1]);
+      await click(screen.getAllByLabelText(/^slide options for /)[1]);
       await click(screen.getByText('Delete Slide'));
     },
   ],
@@ -613,7 +610,7 @@ describe('deleting work while a scenario edit waits for its autosave', () => {
       expect(canInsertScenario()).toBe(false);
       holdTimers();
       await editScenario('class-a');
-      await click(deleteButtonOf('Tab 1'));
+      await deleteBlock('Tabs settings');
       expect(editorText()).toBe('First');
       await passAutosaveDelays();
       jest.useRealTimers();
@@ -713,11 +710,11 @@ describe('deleting work while a removed download file waits for its autosave', (
 });
 
 describe.each([
-  ['a tabs block that holds it', inTabs(chosenScenario), 'Tab 1'],
-  ['its own block', chosenScenario, 'Scenario'],
+  ['a tabs block that holds it', inTabs(chosenScenario), 'Tabs settings'],
+  ['its own block', chosenScenario, 'More block actions'],
 ])(
   'removing the chosen scenario of a lesson by deleting %s',
-  (_name, block, blockStart) => {
+  (_name, block, menu) => {
     let canAdd: boolean;
 
     beforeEach(async () => {
@@ -726,7 +723,10 @@ describe.each([
       ]);
       await scenarioForm();
       expect(canInsertScenario()).toBe(false);
-      await click(deleteButtonOf(blockStart));
+      if (menu === 'More block actions') {
+        await click(screen.getByRole('button', { name: 'Lab settings' }));
+      }
+      await deleteBlock(menu);
       expect(editorText()).toBe('First');
       canAdd = canInsertScenario();
     });

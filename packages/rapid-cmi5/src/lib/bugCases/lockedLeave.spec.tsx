@@ -61,6 +61,7 @@ jest.mock('@mdxeditor/editor', () => {
     jest.requireActual<typeof import('react')>('react');
   const createPlugin = () => () => ({});
   return {
+    GenericHTMLNode: class {},
     ...Object.fromEntries(
       [
         'toolbarPlugin',
@@ -334,6 +335,11 @@ describe.each([
   },
 );
 
+function publish() {
+  fireEvent.click(screen.getByLabelText('course options'));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Export' }));
+}
+
 /** Renames the open course to Renamed from its menu, as the author does. */
 async function rename() {
   fireEvent.click(screen.getByLabelText('course options'));
@@ -371,28 +377,28 @@ describe('while a rename writes the course', () => {
   });
 
   it('asks to save before publishing and says why that save must wait', async () => {
-    fireEvent.click(screen.getByLabelText('publish course'));
+    publish();
     expect(await screen.findByText('Save Changes First?')).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
 
     expect(await screen.findByText(saveRunningMessage)).toBeTruthy();
-    expect(screen.queryByText('Publish Course')).toBeNull();
+    expect(screen.queryByText('Export course')).toBeNull();
   });
 
   it('offers the download once the rename has finished', async () => {
     await write.release();
     await renamed();
     expect(editor().dirtyDisplay).toBe(0);
-    fireEvent.click(screen.getByLabelText('publish course'));
+    publish();
 
-    expect(await screen.findByText('Publish Course')).toBeTruthy();
+    expect(await screen.findByText('Export course')).toBeTruthy();
     expect(screen.queryByText('Save Changes First?')).toBeNull();
   });
 });
 
 /** Chooses beta in the course list while the change is still running. */
 async function chooseBeta() {
-  fireEvent.click(screen.getByLabelText('Open'));
+  fireEvent.click(screen.getByLabelText('Course Directory'));
   const option = await screen.findByRole('option', { name: 'beta' });
   await act(async () => {
     fireEvent.click(option);
@@ -599,8 +605,12 @@ describe('another project that opens while a rename runs', () => {
   const routes = [
     {
       route: 'the sandbox',
+      courses: ['network-foundations', 'sandbox'],
       open: () => git.openSandbox(),
-      source: { repoPath: '/inBrowser/sandbox', basePath: 'sandbox' },
+      source: {
+        repoPath: '/inBrowser/sandbox',
+        basePath: 'network-foundations',
+      },
     },
     {
       route: 'an opened folder',
@@ -725,7 +735,7 @@ describe('another project that opens while a rename runs', () => {
     expect(course).not.toContain('alpha/');
   }
 
-  describe.each(routes)('$route', ({ open, source }) => {
+  describe.each(routes)('$route', ({ open, source, courses }) => {
     it.each(stages)(
       'keeps its own course when the rename $stage',
       async ({ begin }) => {
@@ -739,7 +749,7 @@ describe('another project that opens while a rename runs', () => {
         expect(fileState.selectedCourse?.basePath).toBe(source.basePath);
         expect(
           fileState.availableCourses.map(({ basePath }) => basePath),
-        ).toEqual([source.basePath]);
+        ).toEqual(courses ?? [source.basePath]);
         expect(editor().courseSource).toEqual(source);
         expect(disk.readdirSync(source.repoPath)).not.toContain('renamed');
       },
@@ -780,12 +790,12 @@ describe('another project that opens while a rename runs', () => {
   );
 });
 
-/** Opens Publish for the clean course and submits Download. */
+/** Exports the clean course. */
 async function download() {
-  fireEvent.click(screen.getByLabelText('publish course'));
-  expect(await screen.findByText('Publish Course')).toBeTruthy();
+  publish();
+  expect(await screen.findByText('Export course')).toBeTruthy();
   const submit = screen.getByRole<HTMLButtonElement>('button', {
-    name: 'Download',
+    name: 'Export',
   });
   await waitFor(() => expect(submit.disabled).toBe(false));
   await act(async () => {

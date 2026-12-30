@@ -5,8 +5,6 @@ import type { LexicalEditor } from 'lexical';
 
 import { useCellValue } from '@mdxeditor/gurx';
 
-import SubjectIcon from '@mui/icons-material/Subject';
-
 import { ContainerDirective } from 'mdast-util-directive';
 
 import {
@@ -14,8 +12,7 @@ import {
   StatementPreset,
   DEFAULT_STATEMENT,
 } from '@rapid-cmi5/ui';
-import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
 
 /** Gives the action that asks for a layout and inserts statements, and its form. */
@@ -23,6 +20,7 @@ export const useInsertStatements = () => {
   const editor = useCellValue(rootEditor$) as LexicalEditor | null;
   const selectionHelper = useSelectionHelper();
   const [isConfiguring, setIsConfiguring] = useState(false);
+  const makeRoom = useRef<() => void>();
 
   /**
    * Inserts default Statements at the current selection.
@@ -31,6 +29,7 @@ export const useInsertStatements = () => {
    */
   const insertAtSelection = (preset: string) => {
     if (!editor) return;
+    makeRoom.current?.();
 
     editor.focus(() => {
       editor.update(() => {
@@ -52,6 +51,17 @@ export const useInsertStatements = () => {
               name: 'statement',
               attributes: {},
               children: [
+                ...(preset === '5'
+                  ? [
+                      {
+                        type: 'heading' as const,
+                        depth: 3 as const,
+                        children: [
+                          { type: 'text' as const, value: 'Key point' },
+                        ],
+                      },
+                    ]
+                  : []),
                 {
                   type: 'paragraph',
                   children: [
@@ -87,8 +97,9 @@ export const useInsertStatements = () => {
   /**
    * Set flag for configuring layout
    */
-  const selectLayout = () => {
+  const selectLayout = (beforeInsert?: () => void) => {
     if (!editor) return;
+    makeRoom.current = beforeInsert;
 
     editor.update(() => {
       const selection = $getSelection();
@@ -109,28 +120,4 @@ export const useInsertStatements = () => {
   );
 
   return { selectLayout, form };
-};
-
-/**
- * A toolbar button component that inserts a statements block into the editor.
- * @component
- * @returns A button with a tooltip labeled "Statements" and a subject icon.
- */
-export const InsertStatements = () => {
-  const { selectLayout, form } = useInsertStatements();
-
-  return (
-    <>
-      <MUIButtonWithTooltip
-        title="Insert Statements"
-        aria-label="insert-statements"
-        onClick={() => {
-          selectLayout();
-        }}
-      >
-        <SubjectIcon fontSize="small" />
-      </MUIButtonWithTooltip>
-      {form}
-    </>
-  );
 };

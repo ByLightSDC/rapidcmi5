@@ -3,6 +3,7 @@
  * owns the host policy, and the editor, which owns the project. They are
  * defined here once, so that every screen of the shell reads the same shape.
  */
+import type { RapidCmi5Opts } from '../state/session/RapidCmi5OptsContext';
 import type { ProductMode, ProductPreference } from '@rapid-cmi5/ui';
 
 /** Which parts of the page around the editor the host wants to show. */
@@ -19,7 +20,23 @@ export interface HostAppearance {
   setPreference: (preference: ProductPreference) => void;
 }
 
+export type CourseSection =
+  | 'course-details'
+  | 'player-appearance'
+  | 'lab-connections';
+
+export interface CoursePanel {
+  section: CourseSection;
+  target: HTMLElement;
+  close: () => void;
+  edit?: (action: () => void) => void;
+  pending: boolean;
+}
+
+export type ShowCoursePanel = (panel: CoursePanel | null) => void;
+
 export type SettingsSection =
+  | CourseSection
   | 'appearance'
   | 'integrations'
   | 'developer-tools'
@@ -28,8 +45,16 @@ export type SettingsSection =
   | 'more'
   | 'about';
 
+/** Settings can return to Export or leave both windows for the course editor. */
+export interface OpenExportForm {
+  changed: boolean;
+  close: () => void;
+}
+
 export interface HostSettings {
-  open: (section?: SettingsSection) => void;
+  /** A slide editor can supply course controls while it is mounted. */
+  registerCoursePanel?: (show: ShowCoursePanel) => () => void;
+  open: (section?: SettingsSection, fromExport?: OpenExportForm) => void;
 }
 
 /** Hiding the terminal keeps its session and output. */
@@ -140,9 +165,7 @@ export interface SuggestedEdit {
 }
 
 /** What the frontend passes to the editor. */
-export interface HostOptions {
-  /** Shows Source Control and the terminal. They show unless the host passes false. */
-  developerTools?: boolean;
+export interface HostOptions extends Pick<RapidCmi5Opts, 'developerTools'> {
   chrome: HostChrome;
   appearance: HostAppearance;
   settings: HostSettings;

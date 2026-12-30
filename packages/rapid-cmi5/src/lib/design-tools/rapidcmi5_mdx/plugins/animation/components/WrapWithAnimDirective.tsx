@@ -1,3 +1,10 @@
+import {
+  EditorIcon,
+  debugLog,
+  EntranceEffect,
+  AnimationTrigger,
+} from '@rapid-cmi5/ui';
+import { CirclePlus } from 'lucide-react';
 /*
  *   Copyright (c) 2025 By Light Professional IT Services LLC
  *   All rights reserved.
@@ -5,7 +12,6 @@
 
 import React, { useRef } from 'react';
 import { Button } from '@mui/material';
-import AddCircleOutlineIcon from '@mui/icons-material/AddCircleOutline';
 import { usePublisher, useCellValue, useCellValues } from '@mdxeditor/gurx';
 import {
   activeEditor$,
@@ -19,7 +25,6 @@ import { addAnimation$, slideAnimations$ } from '../state/animationCells';
 import { DirectiveWrapper } from '../wrapping';
 
 import { useLexicalSelection } from '../hooks/useLexicalSelection';
-import { debugLog, EntranceEffect, AnimationTrigger } from '@rapid-cmi5/ui';
 
 /**
  * Component to wrap selected content with an animation directive
@@ -208,7 +213,7 @@ export function WrapWithAnimDirective() {
   return (
     <Button
       variant="outlined"
-      startIcon={<AddCircleOutlineIcon />}
+      startIcon={<EditorIcon as={CirclePlus} />}
       onClick={handleWrap}
       fullWidth
       // Spacing is controlled by the parent drawer layout for consistent vertical rhythm

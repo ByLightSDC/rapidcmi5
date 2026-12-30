@@ -5,7 +5,6 @@ import {
   render,
   screen,
   waitFor,
-  within,
 } from '@testing-library/react';
 import { createTheme, ThemeProvider } from '@mui/material';
 import { configureStore } from '@reduxjs/toolkit';
@@ -61,12 +60,11 @@ import {
   warningModalId,
 } from '../../../state/dialogs/constants';
 import { SaveSlideButton } from '../toolbar/components/SaveSlideButton';
-import { SlideMenu } from './SlideMenu';
+import { SlideMenu, SlideNavigation } from './SlideMenu';
 
 jest.mock('@rapid-cmi5/ui', () => ({
   ...jest.requireActual('@rapid-cmi5/ui'),
   useToaster: () => jest.fn(),
-  ButtonOptions: ({ children }: React.PropsWithChildren) => children,
 }));
 jest.mock('../../../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
@@ -221,7 +219,19 @@ const typeJustNow = (text: string) =>
 const click = (label: string) =>
   run(() => fireEvent.click(screen.getByLabelText(label)));
 
-/** Clicks the first match in the lesson tree, whose menus are always open. */
+const choose = async (menu: string, action: string, index = 0) => {
+  await run(() =>
+    fireEvent.click(
+      screen.getAllByLabelText(
+        menu === 'slide options' ? /^slide options for / : menu,
+      )[index],
+    ),
+  );
+  await run(() =>
+    fireEvent.click(screen.getByRole('menuitem', { name: action })),
+  );
+};
+
 const clickTree = (text: string) =>
   run(() => fireEvent.click(screen.getAllByText(text)[0]));
 
@@ -267,6 +277,7 @@ beforeEach(async () => {
           <RC5ContextProvider>
             <Editor />
             <SlideMenu />
+            <SlideNavigation />
             <Exits />
             <GitLoaded>
               <SaveSlideButton />
@@ -323,15 +334,23 @@ describe('a slide with invalid frontmatter', () => {
     ['Add Slide', 0, () => click('Add Slide')],
     ['Save Files', 0, () => click('Save Files')],
     ['another slide in the lesson tree', 0, () => clickTree('Slide 2')],
-    ['Create Course', 0, () => click('create new course')],
-    ['Create Course in the menu', 0, () => clickText('Create Course')],
+    ['Create Course', 0, () => choose('New', 'Course')],
+    [
+      'Create Course in the menu',
+      0,
+      () => choose('course options', 'Create Course'),
+    ],
     ['Create Lesson', 0, () => click('create new lesson')],
-    ['Publish', 0, () => click('publish course')],
+    ['Publish', 0, () => choose('course options', 'Export')],
     ['another course', 0, () => clickText('Open beta')],
     ['All Projects', 0, () => clickText('Go to Repo Selector')],
     ['Project Files', 0, () => clickText('Go to Code Editor')],
     ['Git', 0, () => clickText('Go to Git Editor')],
-    ['deleting another slide', 1, () => clickTree('Delete Slide')],
+    [
+      'deleting another slide',
+      1,
+      () => choose('slide options', 'Delete Slide'),
+    ],
     [
       'reordering slides',
       0,
@@ -360,7 +379,7 @@ describe('a slide with invalid frontmatter', () => {
 
   it('keeps the edit and the course folder when the course is renamed', async () => {
     type(invalid);
-    await clickText('Rename Course');
+    await choose('course options', 'Rename Course');
     await clickText('Apply name');
 
     expect(markdown).toBe(invalid);
@@ -413,9 +432,7 @@ describe('a slide with invalid frontmatter', () => {
     });
     type(invalid);
     const before = editor();
-    await run(() =>
-      fireEvent.click(screen.getAllByText('Delete Lesson')[lessonIndex]),
-    );
+    await choose('lesson options', 'Delete Lesson', lessonIndex);
     await run(() =>
       fireEvent.click(screen.getByRole('button', { name: 'Delete' })),
     );
@@ -635,8 +652,8 @@ describe('a slide whose editor has crashed', () => {
 describe('a slide that is left within a second of typing', () => {
   it.each([
     ['another course', () => clickText('Open beta')],
-    ['Create Course', () => click('create new course')],
-    ['Publish', () => click('publish course')],
+    ['Create Course', () => choose('New', 'Course')],
+    ['Publish', () => choose('course options', 'Export')],
     ['Git', () => clickText('Go to Git Editor')],
   ])('asks to save first on %s', async (_name, leave) => {
     typeJustNow('typed text');
@@ -664,7 +681,11 @@ describe('a slide that is left within a second of typing', () => {
     ['the last slide from the toolbar', 1, () => click('Delete Slide')],
     ['the first slide from the toolbar', 0, () => click('Delete Slide')],
     // The first match in the tree is the first slide.
-    ['the first slide from the tree', 0, () => clickTree('Delete Slide')],
+    [
+      'the first slide from the tree',
+      0,
+      () => choose('slide options', 'Delete Slide'),
+    ],
   ])('forgets the edit when it deletes %s', async (_name, index, remove) => {
     act(() => {
       store.dispatch(navigateSlide(index));
@@ -704,8 +725,8 @@ describe('a slide that is left within a second of typing', () => {
 
 describe('a slide with valid text that is not stored yet', () => {
   it.each([
-    ['the button', () => click('create new course')],
-    ['the menu', () => clickText('Create Course')],
+    ['the button', () => choose('New', 'Course')],
+    ['the menu', () => choose('course options', 'Create Course')],
   ])('stores the text on Create Course from %s', async (_name, create) => {
     type('typed text');
     await create();
@@ -719,20 +740,21 @@ describe('a slide with valid text that is not stored yet', () => {
 });
 
 it('offers no deletion of the only slide in the lesson tree', async () => {
-  const deletions = () =>
-    within(screen.getByLabelText('Lesson Navigation'))
-      .getAllByText('Delete Slide')
-      .map((text) => text.closest('[role="button"]'));
-  expect(deletions()).toHaveLength(2);
-  deletions().forEach((item) =>
-    expect(item?.getAttribute('aria-disabled')).toBeNull(),
-  );
-
-  await clickTree('Delete Slide');
-
+  const checkDeletion = async (index: number, disabled: string | null) => {
+    await run(() =>
+      fireEvent.click(screen.getAllByLabelText(/^slide options for /)[index]),
+    );
+    const item = screen.getByRole('menuitem', { name: 'Delete Slide' });
+    expect(item.getAttribute('aria-disabled')).toBe(disabled);
+    await run(() => fireEvent.keyDown(item, { key: 'Escape' }));
+  };
+  expect(screen.getAllByLabelText(/^slide options for /)).toHaveLength(2);
+  await checkDeletion(0, null);
+  await checkDeletion(1, null);
+  await choose('slide options', 'Delete Slide');
   expect(slides()).toHaveLength(1);
-  expect(deletions()).toHaveLength(1);
-  expect(deletions()[0]?.getAttribute('aria-disabled')).toBe('true');
+  expect(screen.getAllByLabelText(/^slide options for /)).toHaveLength(1);
+  await checkDeletion(0, 'true');
 });
 
 describe('deleting the open slide with a scenario that is not stored yet', () => {
@@ -741,7 +763,7 @@ describe('deleting the open slide with a scenario that is not stored yet', () =>
   // Each row names the menu, the text of the slide and the action itself.
   const menus: [string, () => Promise<void>][] = [
     ['toolbar', () => click('Delete Slide')],
-    ['lesson tree', () => clickTree('Delete Slide')],
+    ['lesson tree', () => choose('slide options', 'Delete Slide')],
   ];
   const texts = [
     ['valid', ''],

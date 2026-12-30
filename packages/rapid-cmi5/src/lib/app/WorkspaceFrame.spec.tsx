@@ -1,3 +1,5 @@
+import { createPortal } from 'react-dom';
+import { useWorkspacePanels } from './WorkspacePanels';
 import { StrictMode, useLayoutEffect, useState } from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -144,12 +146,60 @@ describe('which tools the rail and the project menu show', () => {
     render(
       <Subject options={options} git={{ kind: 'connected', unpushed: 0 }} />,
     );
-    expect(railNames()).toEqual([...expected, 'Settings']);
+    expect(railNames()).toEqual([
+      ...expected,
+      'Keyboard shortcuts',
+      'Settings',
+    ]);
     expect(toolNames(await openMenu()).sort()).toEqual([...expected].sort());
   });
 });
 
 describe('the rail', () => {
+  it.each(['a narrow window', 'focus mode'])(
+    'opens shortcuts from the project menu in %s',
+    async (mode) => {
+      if (mode === 'a narrow window') mockMedia(narrowWindow);
+      render(
+        <Subject>
+          <PanelControls />
+        </Subject>,
+      );
+      if (mode === 'focus mode')
+        await press(
+          within(screen.getByRole('banner')).getByRole('button', {
+            name: 'Focus',
+          }),
+        );
+      expect(
+        screen.queryByRole('toolbar', { name: 'Workspace tools' }),
+      ).toBeNull();
+      await press(
+        within(await openMenu()).getByRole('menuitem', {
+          name: 'Keyboard shortcuts',
+        }),
+      );
+      const dialog = await screen.findByRole('dialog', {
+        name: 'Writing shortcuts',
+      });
+      expect(dialog).toHaveTextContent('/ on a blank line');
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(menuButton()).toHaveFocus());
+    },
+  );
+  it('opens writing shortcuts and returns focus to the rail on Escape', async () => {
+    render(<Subject />);
+    const shortcut = within(rail()).getByRole('button', {
+      name: 'Keyboard shortcuts',
+    });
+    await press(shortcut);
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Writing shortcuts',
+    });
+    expect(dialog).toHaveTextContent('/ on a blank line');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(shortcut).toHaveFocus());
+  });
   it('is one tab stop that the arrow keys, Home and End move inside', async () => {
     const user = userEvent.setup();
     render(<Subject git={{ kind: 'connected', unpushed: 0 }} />);
@@ -517,6 +567,10 @@ describe('the project menu', () => {
       expect(actions.onDeleteProject).not.toHaveBeenCalled();
 
       await userEvent.keyboard('{End}{ArrowUp}');
+      expect(
+        screen.getByRole('menuitem', { name: 'Keyboard shortcuts' }),
+      ).toHaveFocus();
+      await userEvent.keyboard('{ArrowUp}');
       expect(
         screen.getByRole('menuitem', { name: 'Close project' }),
       ).toHaveFocus();
@@ -935,4 +989,59 @@ it('reports the open project again after a strict remount', () => {
     </StrictMode>,
   );
   expect(onProjectChange).toHaveBeenLastCalledWith(projects.folder);
+});
+
+function PanelControls() {
+  const panels = useWorkspacePanels();
+  if (!panels?.toolbar || !panels.headerActions) return null;
+  const { focus, contents, properties } = panels;
+  return (
+    <>
+      {createPortal(
+        <button aria-pressed={focus.open} onClick={focus.toggle}>
+          Focus
+        </button>,
+        panels.headerActions,
+      )}
+      {createPortal(
+        <>
+          <button aria-pressed={contents.open} onClick={contents.toggle}>
+            Contents
+          </button>
+          <button aria-pressed={properties.open} onClick={properties.toggle}>
+            Properties
+          </button>
+        </>,
+        panels.toolbar,
+      )}
+    </>
+  );
+}
+
+it('restores the outline and the selected side view after focus mode', async () => {
+  render(
+    <Subject>
+      <PanelControls />
+    </Subject>,
+  );
+  const toggle = within(screen.getByRole('banner')).getByRole('button', {
+    name: 'Focus',
+  });
+  const contents = screen.getByRole('button', { name: 'Contents' });
+  const properties = screen.getByRole('button', { name: 'Properties' });
+  await press(properties);
+  expect(properties).toHaveAttribute('aria-pressed', 'true');
+  expect(contents).toHaveAttribute('aria-pressed', 'false');
+  await press(toggle);
+  expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  expect(properties).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.queryByRole('toolbar', { name: 'Workspace tools' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Hide side panel' })).toBeNull();
+  await press(toggle);
+  expect(rail()).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Hide side panel' })).toBeVisible();
+  expect(properties).toHaveAttribute('aria-pressed', 'true');
+  await press(contents);
+  expect(contents).toHaveAttribute('aria-pressed', 'true');
+  expect(properties).toHaveAttribute('aria-pressed', 'false');
 });

@@ -270,7 +270,7 @@ async function open(
           '[aria-label="Quote layout sections"], [aria-label="Statement layout sections"]',
         )?.textContent ?? '',
       saved: ref.current?.getMarkdown(),
-      title: container.querySelector('h2')?.textContent,
+      title: container.querySelector('h3[data-section=step]')?.textContent,
       canAddQuestion: !!container.querySelector('button[name="add-question"]'),
       canRename: !!container.querySelector('[aria-label="Rename step"]'),
       canRemove: !!container.querySelector('[aria-label="Remove step"]'),

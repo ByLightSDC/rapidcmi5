@@ -49,6 +49,7 @@ const mockRealm = { pub: mockPublish };
 const mockCommands = new Map<unknown, (payload: boolean) => boolean>();
 const mockEditor = {
   dispatchCommand: jest.fn(),
+  registerUpdateListener: () => () => undefined,
   registerCommand: (
     command: unknown,
     listener: (payload: boolean) => boolean,
@@ -64,8 +65,10 @@ function mockButton(name: string) {
 
 jest.mock('@mdxeditor/editor', () => ({
   viewMode$: 'viewMode',
+  readOnly$: 'readOnly',
   markdownProcessingError$: 'markdownProcessingError',
   activeEditor$: 'activeEditor',
+  rootEditor$: 'rootEditor',
   iconComponentFor$: 'iconComponentFor',
   ...mockCellHooks(),
   usePublisher: (cell: string) => mockUsePublisher(cell),
@@ -78,12 +81,26 @@ jest.mock('@mdxeditor/gurx', () => ({
   ...mockCellHooks(),
   usePublisher: (cell: string) => mockUsePublisher(cell),
 }));
+jest.mock('../../../state/course/usePublishCourse', () => ({
+  usePublishCourse: () => ({ canPublish: true, publishCourse: jest.fn() }),
+}));
+jest.mock('../plugins/image/ImageNode', () => ({ $isImageNode: () => false }));
 jest.mock('@rapid-cmi5/ui', () => ({
+  ...jest.requireActual(
+    '../../../../../../ui/src/lib/inputs/buttons/ToolButton',
+  ),
+  ...jest.requireActual('../../../../../../ui/src/lib/styles/theme/controls'),
   editorInPlayback$: 'editorInPlayback',
+  commentPreview$: 'commentPreview',
+  toolDrawer: () => ({}),
+  activity: {},
+  EditorIcon: () => null,
+  ActivityTable: 'table',
   courseTheme$: 'courseTheme',
   toolbarRect$: {},
   maxSlideWidth$: {},
   debugLog: jest.fn(),
+  useToaster: () => jest.fn(),
   useHasFieldDrafts: () => mockCellHooks().useCellValue('drafts'),
   useCoursePresentation: () => ({ rc5Theme: undefined }),
   ButtonInfoField: () => null,
@@ -128,6 +145,7 @@ jest.mock('./components/HighlightSplitButton', () => ({
 }));
 jest.mock('./components/TextFxButton', () => ({
   TextFxButton: mockButton('Text Effects'),
+  useTextFxRefresh: () => undefined,
 }));
 jest.mock('./components/LanguageSpanButton', () => ({
   LanguageSpanButton: mockButton('Language'),
@@ -144,48 +162,6 @@ jest.mock('./components/LessonStyleButton', () => ({
 jest.mock('./components/InsertLink', () => ({
   InsertLink: mockButton('Insert Link'),
 }));
-jest.mock('./components/InsertImage', () => ({
-  InsertImage: mockButton('Insert Image'),
-}));
-jest.mock('./components/InsertVideo', () => ({
-  InsertVideo: mockButton('Insert Video'),
-}));
-jest.mock('./components/InsertAudio', () => ({
-  InsertAudio: mockButton('Insert Audio'),
-}));
-jest.mock('./components/InsertFile', () => ({
-  InsertFile: mockButton('Insert File'),
-}));
-jest.mock('./components/InsertCodeBlock', () => ({
-  InsertCodeBlock: mockButton('Insert Code Block'),
-}));
-jest.mock('./components/InsertGrid', () => ({
-  InsertGrid: mockButton('Insert Grid'),
-}));
-jest.mock('./components/InsertLayoutBox', () => ({
-  InsertLayoutBox: mockButton('Insert Layout Box'),
-}));
-jest.mock('./components/InsertAccordion', () => ({
-  InsertAccordion: mockButton('Insert Accordion'),
-}));
-jest.mock('./components/InsertQuotes', () => ({
-  InsertQuotes: mockButton('Insert Quotes'),
-}));
-jest.mock('./components/InsertStatements', () => ({
-  InsertStatements: mockButton('Insert Statements'),
-}));
-jest.mock('./components/InsertSteps', () => ({
-  InsertSteps: mockButton('Insert Steps'),
-}));
-jest.mock('./components/InsertTable', () => ({
-  InsertTable: mockButton('Insert Table'),
-}));
-jest.mock('./components/InsertTabs', () => ({
-  InsertTabs: mockButton('Insert Tabs'),
-}));
-jest.mock('./components/InsertThematicBreak', () => ({
-  InsertThematicBreak: mockButton('Insert Thematic Break'),
-}));
 jest.mock('./components/InsertAnimation', () => ({
   InsertAnimation: mockButton('Insert Animation'),
 }));
@@ -197,39 +173,20 @@ const importError = { error: 'Unknown directive', source: '::unknown' };
 const undoRedo = ['Undo', 'Redo'];
 const alwaysAvailable = [
   'Save Files',
-  'Slides',
-  'Edit Rich Text',
   'Preview',
-  'Edit Markdown',
+  'Export',
+  'More formatting and Markdown',
 ];
 const courseAppearance = 'Course Appearance';
 const editingRow = [
   'Bold',
-  'Text Color',
   'Highlight',
-  'Text Effects',
-  'More Text Tools...',
   'Lists',
   'Insert Link',
   'Block Type',
-  'Insert Image',
-  'Insert Video',
-  'Insert Audio',
-  'Insert File',
-  'Insert Code Block',
-  'Insert Grid',
-  'Insert Layout Box',
-  'Insert Accordion',
-  'Insert Quotes',
-  'Insert Statements',
-  'Insert Steps',
-  'Insert Table',
-  'Insert Tabs',
-  'Insert Thematic Break',
-  'Insert Animation',
   'Insert Block',
 ];
-
+const more = 'More formatting and Markdown';
 /** Lists the buttons a person can reach, which leaves out hidden ones. */
 const buttonNames = () =>
   screen
@@ -245,6 +202,7 @@ describe('RapidCmi5Toolbar', () => {
     mockCells.clear();
     mockCells.set('markdownProcessingError', null);
     mockCells.set('activeEditor', mockEditor);
+    mockCells.set('rootEditor', mockEditor);
     global.ResizeObserver = class {
       observe = jest.fn();
       unobserve = jest.fn();
@@ -266,11 +224,25 @@ describe('RapidCmi5Toolbar', () => {
     expect(canLeave()).toBe(true);
   });
 
-  it('shows every control while the slide is imported', () => {
+  it('offers primary tools in the row and other formatting through More', () => {
     render(<RapidCmi5Toolbar />);
 
     expect(buttonNames().sort()).toEqual(
-      [...editingRow, courseAppearance, ...undoRedo, ...alwaysAvailable].sort(),
+      [...editingRow, ...undoRedo, ...alwaysAvailable].sort(),
+    );
+    fireEvent.click(button(more));
+    expect(buttonNames().sort()).toEqual(
+      [
+        'Bold',
+        'Lists',
+        'Text Color',
+        'Text Effects',
+        'Language',
+        'Slides',
+        'Edit Markdown',
+        'Insert Animation',
+        courseAppearance,
+      ].sort(),
     );
   });
 
@@ -278,18 +250,30 @@ describe('RapidCmi5Toolbar', () => {
     render(<RapidCmi5Toolbar />);
     setImportError(importError);
 
-    const inRichText = [courseAppearance, ...alwaysAvailable].sort();
+    const inRichText = [...alwaysAvailable].sort();
     expect(buttonNames().sort()).toEqual(inRichText);
 
-    // Course Appearance belongs to the rich text view, with or without an error.
-    for (const view of ['Edit Markdown', 'Preview', 'Edit Rich Text']) {
-      expect(button(view).disabled).toBe(false);
-      fireEvent.click(button(view));
-      expect(button(view).disabled).toBe(true);
-      expect(buttonNames().sort()).toEqual(
-        view === 'Edit Rich Text' ? inRichText : [...alwaysAvailable].sort(),
-      );
-    }
+    fireEvent.click(button(more));
+    expect(buttonNames()).toEqual([
+      'Slides',
+      'Edit Markdown',
+      courseAppearance,
+    ]);
+    fireEvent.click(button('Edit Markdown'));
+    expect(buttonNames().sort()).toEqual(
+      [...inRichText, 'Back to editor'].sort(),
+    );
+    fireEvent.click(button(more));
+    expect(button('Edit Markdown').disabled).toBe(true);
+    expect(buttonNames()).toEqual(['Slides', 'Edit Markdown']);
+    fireEvent.keyDown(button('Edit Markdown'), { key: 'Escape' });
+    fireEvent.click(button('Preview'));
+    expect(button('Preview').disabled).toBe(true);
+    expect(buttonNames().sort()).toEqual(
+      [...inRichText, 'Back to editor'].sort(),
+    );
+    fireEvent.click(button('Back to editor'));
+    expect(buttonNames().sort()).toEqual(inRichText);
   });
 
   it('restores the controls and the undo state once the import succeeds', () => {
@@ -303,7 +287,7 @@ describe('RapidCmi5Toolbar', () => {
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
 
     setImportError(null);
-    expect(button('Insert Image')).toBeTruthy();
+    expect(button('Insert Block')).toBeTruthy();
     expect(button('Undo').disabled).toBe(false);
   });
 

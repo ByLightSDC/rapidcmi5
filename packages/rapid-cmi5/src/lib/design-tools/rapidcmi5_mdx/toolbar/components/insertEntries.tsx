@@ -1,7 +1,13 @@
-import { type ReactElement, type ReactNode, useState } from 'react';
-import { useSelector } from 'react-redux';
-import { usePublisher } from '@mdxeditor/gurx';
+import { type ComponentType, type ReactNode, useState } from 'react';
 import {
+  $getNearestNodeFromDOMNode,
+  getNearestEditorFromDOMNode,
+} from 'lexical';
+import { useSelector } from 'react-redux';
+import { usePublisher, useCellValue } from '@mdxeditor/gurx';
+import {
+  activeEditor$,
+  $isDirectiveNode,
   insertCodeBlock$,
   insertDirective$,
   insertThematicBreak$,
@@ -10,32 +16,31 @@ import {
   AdmonitionTypeEnum,
   RC5ActivityTypeEnum,
 } from '@rapid-cmi5/cmi5-build-common';
-import { capitalizeFirstLetter, getAdmonitionIcon } from '@rapid-cmi5/ui';
+import { capitalizeFirstLetter } from '@rapid-cmi5/ui';
 
-/**
- * Icons
- */
-import AccountTreeIcon from '@mui/icons-material/AccountTree';
-import AttachFileIcon from '@mui/icons-material/AttachFile';
-import AudioFileIcon from '@mui/icons-material/AudioFile';
-import CampaignIcon from '@mui/icons-material/CampaignOutlined';
-import CodeIcon from '@mui/icons-material/Code';
-import FlagIcon from '@mui/icons-material/FlagOutlined';
-import FormatQuoteIcon from '@mui/icons-material/FormatQuote';
-import GridViewIcon from '@mui/icons-material/GridView';
-import HorizontalRuleIcon from '@mui/icons-material/HorizontalRule';
-import ImageIcon from '@mui/icons-material/Image';
-import InputIcon from '@mui/icons-material/Input';
-import IntegrationInstructionsIcon from '@mui/icons-material/IntegrationInstructions';
-import QuizIcon from '@mui/icons-material/QuizOutlined';
-import SubjectIcon from '@mui/icons-material/Subject';
-import TabIcon from '@mui/icons-material/Tab';
-import TableChartIcon from '@mui/icons-material/TableChart';
-import TerminalIcon from '@mui/icons-material/Terminal';
-import VideocamIcon from '@mui/icons-material/Videocam';
-import ViewStreamIcon from '@mui/icons-material/ViewStream';
-import YouTubeIcon from '@mui/icons-material/YouTube';
-
+import {
+  Network,
+  Paperclip,
+  AudioLines,
+  Megaphone,
+  CodeXml,
+  Flag,
+  Quote,
+  Columns2,
+  Minus,
+  Image,
+  ListOrdered,
+  SquareCode,
+  ListChecks,
+  TextAlignStart,
+  PanelsTopLeft,
+  Table2,
+  Terminal,
+  Video,
+  Rows3,
+  SquarePlay,
+  MessageSquareQuote,
+} from 'lucide-react';
 import { openNewAudioDialog$ } from '../../plugins/audio';
 import { openNewImageDialog$ } from '../../plugins/image';
 import { openNewVideoDialog$ } from '../../plugins/video';
@@ -59,17 +64,21 @@ import { useInsertTabs } from './InsertTabs';
 type InsertEntryText = {
   /** Unique, and the end of the id of the row. */
   id: string;
-  group: 'Basic' | 'Callouts' | 'Activities' | 'Layout' | 'Media';
+  group: 'Basic' | 'Callouts' | 'Activities' | 'Layout' | 'Media' | 'Library';
   name: string;
   description: string;
   /** Other names that find the entry. */
   aliases?: string;
-  icon: ReactElement;
+  command?: string;
+  Icon: ComponentType<{ size?: number | string }>;
 };
 
 /** A block that an author can insert. */
 export type InsertBlock = InsertEntryText & {
-  insert: () => void;
+  /** @param makeRoom Runs right before the block is put in, if it is. */
+  insert: (makeRoom?: () => void) => void;
+  /** What the author sees before the block is put in. */
+  opens?: 'dialog' | 'panel';
   /** Why the block cannot be inserted now. */
   refusal?: string;
   /** Leaves the block out of the list until the author searches. */
@@ -108,8 +117,20 @@ export function findEntries(entries: InsertEntry[], query: string) {
   return entries.filter((entry) => {
     if ('search' in entry) return false;
     const { group, name, description, aliases = '' } = entry;
-    const text = `${group} ${name} ${description} ${aliases}`.toLowerCase();
+    const text =
+      `${group} ${name} ${description} ${aliases} ${entry.command ? '/' + entry.command : ''}`.toLowerCase();
     return words.every((word) => text.includes(word));
+  });
+}
+
+function useContainerName() {
+  const editor = useCellValue(activeEditor$);
+  const host = editor?.getRootElement()?.closest('[data-lexical-decorator]');
+  if (!host) return;
+  const parent = getNearestEditorFromDOMNode(host);
+  return parent?.read(() => {
+    const node = $getNearestNodeFromDOMNode(host);
+    return $isDirectiveNode(node) ? node.getMdastNode().name : undefined;
   });
 }
 
@@ -120,7 +141,14 @@ export function findEntries(entries: InsertEntry[], query: string) {
 export function useInsertEntries(): {
   entries: InsertEntry[];
   forms: ReactNode;
+  tabRefusal?: string;
 } {
+  const container = useContainerName();
+  const tabRefusal =
+    container === 'tabContent' ? 'Choose a line outside the tab.' : undefined;
+  const inCallout = Object.values(AdmonitionTypeEnum).some(
+    (name) => name === container,
+  );
   const insertDirective = usePublisher(insertDirective$);
   const insertCodeBlock = usePublisher(insertCodeBlock$);
   const insertThematicBreak = usePublisher(insertThematicBreak$);
@@ -137,7 +165,9 @@ export function useInsertEntries(): {
   const insertTabs = useInsertTabs();
   const quotes = useInsertQuotes();
   const statements = useInsertStatements();
-  const [isYoutubeOpen, setIsYoutubeOpen] = useState(false);
+  const [youtube, setYoutube] = useState<{ makeRoom?: () => void } | null>(
+    null,
+  );
   const scenarioSel = useSelector(scenario);
   const teamScenarioSel = useSelector(teamScenario);
   const labs = useLessonLabs();
@@ -149,7 +179,7 @@ export function useInsertEntries(): {
       name: capitalizeFirstLetter(type),
       description: calloutDescriptions[type],
       aliases: 'admonitions',
-      icon: getAdmonitionIcon(type),
+      Icon: MessageSquareQuote,
       isSearchOnly: true,
       insert: () =>
         insertDirective({
@@ -166,11 +196,12 @@ export function useInsertEntries(): {
   const entries: InsertEntry[] = [
     {
       id: 'divider',
+      refusal: tabRefusal,
       group: 'Basic',
       name: 'Divider',
       description: 'Separate two parts of the slide.',
       aliases: 'thematic break horizontal line rule',
-      icon: <HorizontalRuleIcon />,
+      Icon: Minus,
       insert: () => insertThematicBreak(),
     },
     {
@@ -178,7 +209,7 @@ export function useInsertEntries(): {
       group: 'Callouts',
       name: 'Callouts',
       description: `Choose from ${callouts.length} styles, including tips and warnings.`,
-      icon: <CampaignIcon />,
+      Icon: Megaphone,
       search: 'callouts',
     },
     ...callouts,
@@ -188,7 +219,7 @@ export function useInsertEntries(): {
       name: 'Quiz',
       description: 'Combine six question types in one assessment.',
       aliases: 'graded',
-      icon: <QuizIcon />,
+      Icon: ListChecks,
       insert: () => insertActivity(RC5ActivityTypeEnum.quiz),
     },
     {
@@ -197,7 +228,7 @@ export function useInsertEntries(): {
       name: 'Lab',
       description: 'Choose a scenario for an individual, a class or a team.',
       aliases: 'rangeos exercise',
-      icon: <TerminalIcon />,
+      Icon: Terminal,
       // The kinds of scenario cannot be mixed, so either one blocks another.
       refusal:
         scenarioSel || teamScenarioSel || labs.individual || labs.team
@@ -211,7 +242,7 @@ export function useInsertEntries(): {
       name: 'Capture the flag',
       description: 'Check a short answer against a flag.',
       aliases: 'ctf',
-      icon: <FlagIcon />,
+      Icon: Flag,
       insert: () => insertActivity(RC5ActivityTypeEnum.ctf),
     },
     {
@@ -220,7 +251,7 @@ export function useInsertEntries(): {
       name: 'Code Runner',
       description: 'Prepare starter code and sample output.',
       aliases: 'coderunner',
-      icon: <CodeIcon />,
+      Icon: CodeXml,
       insert: () => insertActivity(RC5ActivityTypeEnum.codeRunner),
     },
     {
@@ -228,7 +259,7 @@ export function useInsertEntries(): {
       group: 'Layout',
       name: 'Table',
       description: 'Organize values in rows and columns.',
-      icon: <TableChartIcon />,
+      Icon: Table2,
       insert: insertTable,
     },
     {
@@ -236,24 +267,26 @@ export function useInsertEntries(): {
       group: 'Layout',
       name: 'Tabs',
       description: 'Switch between related topics.',
-      icon: <TabIcon />,
+      Icon: PanelsTopLeft,
       insert: insertTabs,
     },
     {
       id: 'accordion',
+      refusal: inCallout ? 'Choose a line outside the callout.' : tabRefusal,
       group: 'Layout',
       name: 'Accordion',
       description: 'Reveal answers or supporting details.',
-      icon: <ViewStreamIcon />,
+      Icon: Rows3,
       insert: insertAccordion,
     },
     {
       id: 'columns',
+      refusal: tabRefusal,
       group: 'Layout',
       name: 'Columns',
       description: 'Compare two or three ideas side by side.',
       aliases: 'layout grid',
-      icon: <GridViewIcon />,
+      Icon: Columns2,
       insert: insertGrid,
     },
     {
@@ -262,7 +295,7 @@ export function useInsertEntries(): {
       name: 'Guided steps',
       description: 'Walk through a process one step at a time.',
       aliases: 'stepper sequence',
-      icon: <InputIcon />,
+      Icon: ListOrdered,
       insert: insertSteps,
     },
     {
@@ -271,7 +304,8 @@ export function useInsertEntries(): {
       name: 'Statement',
       description: 'Highlight a key point for the learner.',
       aliases: 'statements',
-      icon: <SubjectIcon />,
+      Icon: TextAlignStart,
+      opens: 'dialog',
       insert: statements.selectLayout,
     },
     {
@@ -280,7 +314,8 @@ export function useInsertEntries(): {
       name: 'Attributed quote',
       description: 'Include a quotation and its source.',
       aliases: 'quotes',
-      icon: <FormatQuoteIcon />,
+      Icon: Quote,
+      opens: 'dialog',
       insert: quotes.selectLayout,
     },
     {
@@ -289,8 +324,9 @@ export function useInsertEntries(): {
       name: 'Image',
       description: 'Upload an image and describe it.',
       aliases: 'photo picture',
-      icon: <ImageIcon />,
-      insert: () => openImageDialog(),
+      Icon: Image,
+      opens: 'dialog',
+      insert: openImageDialog,
     },
     {
       id: 'code',
@@ -298,7 +334,7 @@ export function useInsertEntries(): {
       name: 'Code block',
       description: 'Show a syntax-highlighted code sample.',
       aliases: 'source',
-      icon: <IntegrationInstructionsIcon />,
+      Icon: SquareCode,
       insert: () => insertCodeBlock({}),
     },
     {
@@ -306,7 +342,7 @@ export function useInsertEntries(): {
       group: 'Media',
       name: 'Mermaid diagram',
       description: 'Draw a flowchart or another diagram from text.',
-      icon: <AccountTreeIcon />,
+      Icon: Network,
       insert: insertMermaid,
     },
     {
@@ -314,24 +350,27 @@ export function useInsertEntries(): {
       group: 'Media',
       name: 'Video',
       description: 'Play a clip on the slide.',
-      icon: <VideocamIcon />,
-      insert: () => openVideoDialog(),
+      Icon: Video,
+      opens: 'dialog',
+      insert: openVideoDialog,
     },
     {
       id: 'youtube',
       group: 'Media',
       name: 'YouTube',
       description: 'Play a video from YouTube.',
-      icon: <YouTubeIcon />,
-      insert: () => setIsYoutubeOpen(true),
+      Icon: SquarePlay,
+      opens: 'dialog',
+      insert: (makeRoom) => setYoutube({ makeRoom }),
     },
     {
       id: 'audio',
       group: 'Media',
       name: 'Audio',
       description: 'Listen to a clip and read its transcript.',
-      icon: <AudioFileIcon />,
-      insert: () => openAudioDialog(),
+      Icon: AudioLines,
+      opens: 'dialog',
+      insert: openAudioDialog,
     },
     {
       id: 'download',
@@ -339,7 +378,7 @@ export function useInsertEntries(): {
       name: 'Download file',
       description: 'Give learners a file to download.',
       aliases: 'attachment',
-      icon: <AttachFileIcon />,
+      Icon: Paperclip,
       insert: insertFile,
     },
   ];
@@ -349,11 +388,12 @@ export function useInsertEntries(): {
       {quotes.form}
       {statements.form}
       <YoutubeDialog
-        open={isYoutubeOpen}
-        onClose={() => setIsYoutubeOpen(false)}
+        open={youtube !== null}
+        makeRoom={youtube?.makeRoom}
+        onClose={() => setYoutube(null)}
       />
     </>
   );
 
-  return { entries, forms };
+  return { entries, forms, tabRefusal };
 }

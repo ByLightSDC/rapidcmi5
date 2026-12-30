@@ -10,13 +10,10 @@ import type { LexicalEditor } from 'lexical';
 
 import { useCellValue, useCellValues } from '@mdxeditor/gurx';
 
-import TabIcon from '@mui/icons-material/Tab';
-
 import type { BlockContent } from 'mdast';
 import { ContainerDirective } from 'mdast-util-directive';
 
 import { convertMarkdownToMdast, DEFAULT_TABS } from '@rapid-cmi5/ui';
-import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
 import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
 
 /** Gives the action that inserts tabs at the cursor. */
@@ -67,25 +64,4 @@ export const useInsertTabs = () => {
   };
 
   return insertAtSelection;
-};
-
-/**
- * A toolbar button component that inserts a tab structure into the editor.
- * @component
- * @returns A button with a tooltip labeled "Tabs" and a tab icon.
- */
-export const InsertTabs = () => {
-  const insertAtSelection = useInsertTabs();
-
-  return (
-    <MUIButtonWithTooltip
-      title="Insert Tabs"
-      aria-label="insert-tabs"
-      onClick={() => {
-        insertAtSelection();
-      }}
-    >
-      <TabIcon fontSize="small" />
-    </MUIButtonWithTooltip>
-  );
 };

@@ -27,11 +27,13 @@ import type {
   OpenProject,
 } from './hostOptions';
 import type { ProjectActions } from './ProjectMenu';
+import { WritingShortcuts } from './WritingShortcuts';
 import { Rail, type GitIndicator } from './Rail';
 import type { SaveView } from './SaveState';
 import {
   editingAreaMinWidth,
   sidePanelDefaultShare,
+  OutlineActionsContext,
   sidePanelMinWidth,
   ShowEditorContext,
   srOnly,
@@ -39,8 +41,14 @@ import {
   type ControlId,
   type RegisterControl,
 } from './shellLayout';
-import { ToolButton } from './ToolButton';
+import {
+  PanelTitle,
+  ToolButton,
+  controlSizes,
+  readingLayout,
+} from '@rapid-cmi5/ui';
 import { useElementWidth } from './useElementWidth';
+import { useWorkspaceLayout, WorkspacePanelsContext } from './WorkspacePanels';
 import { WorkspaceHeader } from './WorkspaceHeader';
 import {
   availableTools,
@@ -123,23 +131,29 @@ export function WorkspaceFrame({
 }: WorkspaceFrameProps) {
   const { terminal, ai, onProjectChange, onEditorActionsChange } = host;
   const developerTools = hasDeveloperTools(host);
-  const railHidden = useRailHidden();
   const opening = openingStep !== undefined;
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const openShortcuts = () => setShortcutsOpen(true);
 
   // The side panel stands beside the editing area while both fit. Where they do
   // not, it stays away until the author asks for it, and then lies on top.
   const { ref: bodyRef, width } = useElementWidth<HTMLDivElement>();
+  const layout = useWorkspaceLayout(width, activeTool === 'outline');
+  const railHidden = useRailHidden() || layout.focus.open;
   const fits =
     width === undefined || width >= sidePanelMinWidth + editingAreaMinWidth;
   const [raisedTool, setRaisedTool] = useState<PanelTool | null>(null);
   // Only a choice made without room raises the panel, so a later narrowing
   // of the window does not cover the editing area.
   if (fits && raisedTool) setRaisedTool(null);
-  const hasPanel = panel !== null;
+  const hasPanel = panel !== null && !layout.focus.open;
   const inline = hasPanel && panelOpen && fits;
   const raised = hasPanel && panelOpen && !fits && raisedTool === activeTool;
   const panelVisible = inline || raised;
 
+  const [outlineActions, setOutlineActions] = useState<HTMLDivElement | null>(
+    null,
+  );
   const headingRef = useRef<HTMLHeadingElement>(null);
   const controls = useRef(new Map<ControlId, HTMLElement>());
   const registerControl = useCallback<RegisterControl>((id, element) => {
@@ -353,7 +367,20 @@ export function WorkspaceFrame({
   const maxShare =
     fits && width !== undefined ? share(width - editingAreaMinWidth) : 100;
 
+  const resizedPanel = useRef(false);
+  useLayoutEffect(() => {
+    if (
+      !resizedPanel.current &&
+      inline &&
+      (activeTool === 'outline' || activeTool === 'files') &&
+      width
+    ) {
+      sidePanelRef.current?.resize((readingLayout.outlineWidth / width) * 100);
+    }
+  }, [activeTool, inline, width]);
+
   const bar = {
+    actionRef: layout.setHeaderActions,
     project,
     save,
     registerControl,
@@ -364,6 +391,7 @@ export function WorkspaceFrame({
       isPressed,
       onTool: pressTool,
       onSettings: () => host.settings.open(),
+      onShortcuts: openShortcuts,
       backupAction,
       disabled: opening,
       readOnly: save?.status.kind === 'read-only',
@@ -423,14 +451,27 @@ export function WorkspaceFrame({
       >
         Skip to editor
       </Box>
+      <WritingShortcuts
+        open={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
+      />
       <Box component="h1" sx={{ ...srOnly, margin: 0 }}>
         {project.name}
       </Box>
-      {host.chrome.headerVisible ? (
-        <WorkspaceHeader {...bar} appearance={host.appearance} />
-      ) : (
-        <CompactBar {...bar} />
-      )}
+      <Box
+        sx={{
+          flex: 'none',
+          maxHeight: `calc(100% - ${controlSizes.touch}px)`,
+          overflowY: 'auto',
+        }}
+      >
+        {host.chrome.headerVisible ? (
+          <WorkspaceHeader {...bar} appearance={host.appearance} />
+        ) : (
+          <CompactBar {...bar} />
+        )}
+        <Box ref={layout.setToolbar} />
+      </Box>
       <Box role="status" sx={{ flex: 'none' }}>
         {opening && (
           <>
@@ -461,6 +502,7 @@ export function WorkspaceFrame({
               isPressed={isPressed}
               onTool={pressTool}
               onSettings={() => host.settings.open()}
+              onShortcuts={openShortcuts}
               git={git}
               aiThinking={ai.thinking}
               aiHasEdit={ai.hasSuggestedEdit}
@@ -521,42 +563,36 @@ export function WorkspaceFrame({
                   }),
                 }}
               >
+                <PanelTitle
+                  variant={activeTool === 'files' ? 'files' : undefined}
+                  id="workspace-side-panel-title"
+                  ref={headingRef}
+                  title={toolLabel(activeTool)}
+                  actions={
+                    activeTool === 'outline' ? (
+                      <div ref={setOutlineActions} />
+                    ) : undefined
+                  }
+                  hideButton={
+                    <ToolButton
+                      compact={activeTool === 'outline'}
+                      label="Hide side panel"
+                      Icon={PanelLeftClose}
+                      onClick={hidePanel}
+                    />
+                  }
+                />
                 <Box
                   sx={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 'var(--rc-gap)',
-                    paddingInlineStart: 'var(--rc-row)',
-                    paddingBlock: 'calc(var(--rc-gap) / 2)',
+                    flex: 1,
+                    minHeight: 0,
+                    overflow: 'auto',
                   }}
                 >
-                  <Typography
-                    id="workspace-side-panel-title"
-                    ref={headingRef}
-                    tabIndex={-1}
-                    component="h2"
-                    variant="body1"
-                    sx={{
-                      flex: 1,
-                      color: 'var(--rc-heading)',
-                      fontWeight: 'var(--rc-heading-weight)',
-                      outlineOffset: 'var(--rc-focus-width)',
-                      '&:focus-visible': {
-                        outline: 'var(--rc-focus-width) solid var(--rc-focus)',
-                      },
-                    }}
-                  >
-                    {toolLabel(activeTool)}
-                  </Typography>
-                  <ToolButton
-                    label="Hide side panel"
-                    Icon={PanelLeftClose}
-                    onClick={hidePanel}
-                  />
-                </Box>
-                <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
                   <ShowEditorContext.Provider value={showEditor}>
-                    {panel}
+                    <OutlineActionsContext.Provider value={outlineActions}>
+                      {panel}
+                    </OutlineActionsContext.Provider>
                   </ShowEditorContext.Provider>
                 </Box>
               </Box>
@@ -565,6 +601,17 @@ export function WorkspaceFrame({
               <Box
                 component={PanelResizeHandle}
                 aria-label="Resize side panel"
+                onDragging={(dragging) => {
+                  if (dragging) resizedPanel.current = true;
+                }}
+                onKeyDown={(event) => {
+                  if (
+                    ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(
+                      event.key,
+                    )
+                  )
+                    resizedPanel.current = true;
+                }}
                 sx={{
                   width: '1px',
                   backgroundColor: 'var(--rc-divider)',
@@ -595,7 +642,9 @@ export function WorkspaceFrame({
                   },
                 }}
               >
-                {children}
+                <WorkspacePanelsContext.Provider value={layout}>
+                  {children}
+                </WorkspacePanelsContext.Provider>
               </Box>
             </Panel>
           </PanelGroup>

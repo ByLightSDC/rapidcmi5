@@ -21,7 +21,6 @@ import { ActivityEditor } from './ActivityEditor';
 
 const mockProps: Record<string, any> = {};
 const mockUpdateMdastNode = jest.fn();
-const mockRemoveNode = jest.fn();
 const mockSetBlockAppearanceOpen = jest.fn();
 let mockIsPlayback = false;
 let mockHasRealForm = false;
@@ -41,20 +40,28 @@ jest.mock('@mdxeditor/editor', () => ({
   // The block is outside a slide editor, so its forms have no field.
   useCellValue: (cell: unknown) =>
     cell === 'rootEditor' ? null : mockIsPlayback,
-  useLexicalNodeRemove: () => mockRemoveNode,
   // The real updater merges onto the node of the render that created it.
   useMdastNodeUpdater: () => mockUpdateMdastNode,
 }));
 jest.mock('@rapid-cmi5/ui', () => ({
   // The real field capture, so that the real form below shares its context.
   ...jest.requireActual('../../../../../../../ui/src/lib/forms/autoSave'),
+  ...jest.requireActual(
+    '../../../../../../../ui/src/lib/cmi5/mdx/components/BlockProperties',
+  ),
+  ...jest.requireActual(
+    '../../../../../../../ui/src/lib/cmi5/mdx/components/DeleteIconButton',
+  ),
+
+  ...jest.requireActual('../../../../../../../ui/src/lib/cmi5/LabPlayback'),
   AuCTF: mockStub('AuCTF'),
   AuQuiz: mockStub('AuQuiz'),
   BlockAppearanceForm: mockStub('BlockAppearanceForm'),
+  removeBlock: ({ parentEditor, lexicalNode }: any) =>
+    parentEditor.update(() => lexicalNode.remove()),
   BlockTools: ({ children }: { children: React.ReactNode }) => children,
   CodeRunner: mockStub('CodeRunner'),
   FormCrudType: { edit: 'edit', view: 'view', preview: 'preview' },
-  InsertLineReturnButton: () => null,
   debugLog: jest.fn(),
   debugLogError: jest.fn(),
   defaultCourseData: { blocks: [] },
@@ -75,18 +82,6 @@ jest.mock('../../../../features/scenarios/useLessonLabs', () => ({
 jest.mock('../../../../state/course/useAuContext', () => ({
   useAuContext: () => ({}),
 }));
-jest.mock('../components/DeleteIconButton', () => {
-  const { default: DeleteIconButton } = jest.requireActual(
-    '../components/DeleteIconButton',
-  );
-  return {
-    __esModule: true,
-    default: (props: { onDelete: () => void }) => {
-      mockProps['DeleteIconButton'] = props;
-      return <DeleteIconButton {...props} />;
-    },
-  };
-});
 jest.mock('../../../../features/codeRunner/components/CodeRunnerForm', () => ({
   CodeRunnerForm: mockStub('CodeRunnerForm'),
 }));
@@ -266,9 +261,6 @@ describe('ActivityEditor', () => {
 
     mockIsPlayback = false;
     rerender(element(activity));
-    mockRemoveNode.mockImplementationOnce(() =>
-      parentEditor.update(() => lexicalNode.remove()),
-    );
     fireEvent.click(screen.getByRole('button', { name: 'delete' }));
     expect(parentEditor.read(() => lexicalNode.isAttached())).toBe(false);
   });
@@ -278,15 +270,21 @@ describe('ActivityEditor', () => {
       const activity = directive('scenario', { name: 'Scenario' });
       mockIsPlayback = true;
       const { rerender } = render(element(activity));
-      expect(screen.queryByRole('button', { name: 'delete' })).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: 'More block actions' }),
+      ).toBeNull();
 
       mockIsPlayback = false;
       rerender(element(activity));
-      expect(screen.getByRole('button', { name: 'delete' })).toBeTruthy();
+      expect(
+        screen.getByRole('button', { name: 'More block actions' }),
+      ).toBeTruthy();
 
       mockIsPlayback = true;
       rerender(element(activity));
-      expect(screen.queryByRole('button', { name: 'delete' })).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: 'More block actions' }),
+      ).toBeNull();
     });
 
     it.each([
@@ -361,6 +359,23 @@ describe('ActivityEditor', () => {
     });
   });
 
+  it('previews an empty optional lab without a console and still allows setup', () => {
+    const lab = directive('scenario', {
+      name: '',
+      uuid: '',
+      moveOnCriteria: 'not-applicable',
+    });
+    mockIsPlayback = true;
+    const { rerender } = render(element(lab));
+    expect(screen.getByRole('status').textContent).toBe(
+      'No lab service is connected.',
+    );
+    expect(screen.queryByTestId('ScenarioMock')).toBeNull();
+    mockIsPlayback = false;
+    rerender(element(lab));
+    expect(screen.getByTestId('ScenarioActivityForm')).toBeTruthy();
+  });
+
   describe('saving a scenario', () => {
     const scenario = { rc5id: 'id-1', uuid: 'uuid-1', name: 'Scenario' };
     const reference = { uuid: 'uuid-1', name: 'Scenario' };
@@ -426,14 +441,11 @@ describe('ActivityEditor', () => {
     it.each([RC5ActivityTypeEnum.scenario, RC5ActivityTypeEnum.consoles])(
       'writes no %s after the author clicked Delete',
       (activity) => {
-        // The real removal is also queued instead of applied at once.
-        mockRemoveNode.mockImplementation(() =>
-          parentEditor.update(() => lexicalNode.remove()),
+        fireEvent.click(
+          screen.getByRole('button', { name: 'More block actions' }),
         );
-        act(() => {
-          mockProps['DeleteIconButton'].onDelete();
-        });
-        expect(mockRemoveNode).toHaveBeenCalledTimes(1);
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Delete block' }));
+        expect(parentEditor.read(() => lexicalNode.isAttached())).toBe(false);
 
         expectNothingSaved(activity);
         expect(store.getState().courseBuilder.scenario).toBeUndefined();

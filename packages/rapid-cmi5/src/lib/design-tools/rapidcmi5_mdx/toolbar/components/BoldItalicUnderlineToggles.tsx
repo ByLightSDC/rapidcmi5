@@ -3,52 +3,61 @@ import {
   IS_CODE,
   IS_ITALIC,
   IS_UNDERLINE,
+  IS_STRIKETHROUGH,
+  IS_SUBSCRIPT,
+  IS_SUPERSCRIPT,
+  applyFormat$,
+  currentFormat$,
+  useCellValue,
+  usePublisher,
   useTranslation,
 } from '@mdxeditor/editor';
+import {
+  Bold,
+  Code,
+  Italic,
+  Strikethrough,
+  Subscript,
+  Superscript,
+  Underline,
+} from 'lucide-react';
+import { ToolButton } from '@rapid-cmi5/ui';
 
-import { FormatButton } from './FormatButton';
-import { Stack } from '@mui/material';
+const primary = [
+  ['bold', IS_BOLD, Bold, 'Bold'],
+  ['italic', IS_ITALIC, Italic, 'Italic'],
+  ['underline', IS_UNDERLINE, Underline, 'Underline'],
+] as const;
+const extra = [
+  ['code', IS_CODE, Code, 'Inline Code Format'],
+  ['strikethrough', IS_STRIKETHROUGH, Strikethrough, 'Strikethrough'],
+  ['superscript', IS_SUPERSCRIPT, Superscript, 'Superscript'],
+  ['subscript', IS_SUBSCRIPT, Subscript, 'Subscript'],
+] as const;
 
-/**
- * A toolbar component that lets the user toggle bold, italic and underline formatting.
- * @group Toolbar Components
- */
-export const BoldItalicUnderlineToggles = () => {
+export const BoldItalicUnderlineToggles = ({
+  extended = false,
+  codeOnly = false,
+}: {
+  extended?: boolean;
+  codeOnly?: boolean;
+}) => {
   const t = useTranslation();
-
+  const format = useCellValue(currentFormat$);
+  const apply = usePublisher(applyFormat$);
   return (
-    <Stack direction="row" spacing={0.5}>
-      <FormatButton
-        format={IS_BOLD}
-        addTitle={t('toolbar.bold', 'Bold')}
-        removeTitle={t('toolbar.removeBold', 'Remove Bold')}
-        icon="format_bold"
-        formatName="bold"
-      />
-
-      <FormatButton
-        format={IS_ITALIC}
-        addTitle={t('toolbar.italic', 'Italic')}
-        removeTitle={t('toolbar.removeItalic', 'Remove Italic')}
-        icon="format_italic"
-        formatName="italic"
-      />
-
-      <FormatButton
-        format={IS_UNDERLINE}
-        addTitle={t('toolbar.underline', 'Underline')}
-        removeTitle={t('toolbar.removeUnderline', 'Remove Underline')}
-        icon="format_underlined"
-        formatName="underline"
-      />
-
-      <FormatButton
-        format={IS_CODE}
-        addTitle={t('toolbar.inlineCode', 'Inline Code Format')}
-        removeTitle={t('toolbar.removeInlineCode', 'Remove Code Format')}
-        icon="code"
-        formatName="code"
-      />
-    </Stack>
+    <>
+      {(codeOnly ? extra.slice(0, 1) : extended ? extra : primary).map(
+        ([name, mask, Icon, text]) => (
+          <ToolButton
+            key={name}
+            label={t(`toolbar.${name}`, text)}
+            Icon={Icon}
+            pressed={Boolean(format & mask)}
+            onClick={() => apply(name)}
+          />
+        ),
+      )}
+    </>
   );
 };

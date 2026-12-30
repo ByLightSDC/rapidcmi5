@@ -1,177 +1,105 @@
-import { useContext, useEffect, useState } from 'react';
-
-/* MUI */
+import { useContext, useMemo, useState } from 'react';
 import {
   Box,
   Checkbox,
-  IconButton,
+  FormControlLabel,
   Stack,
-  Tooltip,
   Typography,
 } from '@mui/material';
-
+import { Folder, ListFilter } from 'lucide-react';
+import { controlSizes, ToolButton } from '@rapid-cmi5/ui';
 import DirectoryTree from '../../course-builder/GitViewer/Components/SelectedRepo/DirectoryTree';
 import { GitContext } from '../../../state/session/GitContext';
-
 import { filterTreePath } from '../../course-builder/GitViewer/Components/SelectedRepo/treeHelpers';
-import { useCourseData } from '../../../state/course/useCourseData';
-import FilterListIcon from '@mui/icons-material/FilterList';
-import SectionLabel from '../../../shared/SectionLabel';
-import { ButtonTooltip } from '@rapid-cmi5/ui';
+import { useSelector } from 'react-redux';
+import { openSlide } from '../../../state/store/courseBuilderReducer';
+import { dirname } from 'path-browserify';
 
 export const FileDrawer = () => {
   const { currentCourse, currentRepo, directoryTree } = useContext(GitContext);
-
-  const { currentAuIndex, currentBlockIndex } = useCourseData();
-
-  const [selectedCourseFilter, setSelectectedCourseFilter] = useState<string>();
-  const [selectedLessonFilter, setSelectectedLessonFilter] = useState<string>();
+  const slide = useSelector(openSlide);
+  const [courseOnly, setCourseOnly] = useState(false);
+  const [lessonOnly, setLessonOnly] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
-  const [curDirectoryTree, setCurDirectoryTree] = useState(directoryTree);
-
-  useEffect(() => {
-    if (!currentRepo) return;
-    if (!selectedCourseFilter) {
-      setCurDirectoryTree(directoryTree);
-      return;
-    }
-
-    const filter = selectedLessonFilter || selectedCourseFilter;
-    setCurDirectoryTree(filterTreePath(filter, directoryTree));
-  }, [selectedCourseFilter, selectedLessonFilter, currentRepo, directoryTree]);
-
-  const filterCount =
-    (selectedLessonFilter ? 1 : 0) + (selectedCourseFilter ? 1 : 0);
+  const course = currentCourse?.basePath;
+  const lesson = slide?.filepath ? dirname(slide.filepath) : undefined;
+  const filter =
+    courseOnly && course ? (lessonOnly && lesson ? lesson : course) : undefined;
+  const visible = useMemo(
+    () => (filter ? filterTreePath(filter, directoryTree) : directoryTree),
+    [filter, directoryTree],
+  );
   return (
     <Stack
       data-testid="file-drawer"
-      spacing={0}
-      sx={{
-        backgroundColor: 'background.default',
-        height: '100%',
-        padding: 1,
-      }}
+      gap={1}
+      sx={{ height: '100%', minHeight: 0, px: 1.5, pb: 2 }}
     >
-      <Stack spacing={1}>
-        <Stack
-          direction="row"
-          justifyContent="flex-start"
-          alignItems="center"
-          spacing={2}
+      <Stack direction="row" alignItems="center" gap={1}>
+        <Folder size={controlSizes.smallIcon} />
+        <Typography
+          variant="subtitle2"
+          component="span"
+          noWrap
+          title={currentRepo ?? undefined}
+          sx={{ flex: 1 }}
         >
-          <Stack direction="row">
-            {filterCount > 0 && (
-              <ButtonTooltip
-                id="current-filters"
-                tooltipProps={{
-                  placement: 'bottom-end',
-                }}
-                title=""
-              >
-                <Typography
-                  align="center"
-                  variant="caption"
-                  sx={{
-                    borderColor: 'primary.main',
-                    borderRadius: '50%',
-                    backgroundColor: 'primary.main',
-                    color: 'primary.contrastText',
-                    display: 'inline-block',
-                    width: '18px',
-                    height: '18px',
-                    cursor: 'default',
-                  }}
-                >
-                  {filterCount}
-                </Typography>
-              </ButtonTooltip>
-            )}
-
-            <Tooltip title={`${showFilters ? 'Hide' : 'Show'} Filters`}>
-              <IconButton
-                onClick={() => setShowFilters((prev) => !prev)}
-                size="small"
-              >
-                <FilterListIcon />
-              </IconButton>
-            </Tooltip>
-          </Stack>
-        </Stack>
-        {showFilters && (
-          <Stack direction="column" spacing={1}>
-            <Stack direction="row" spacing={0} alignItems="center">
-              <Checkbox
-                sx={{ color: 'primary.main', padding: 0, margin: 0 }}
-                id="show-course-files-only"
-                aria-label="Show Files of This Course Only"
-                data-testid="show-course-files-only"
-                name="show-course-files-only"
-                checked={!!selectedCourseFilter}
-                onChange={(e) => {
-                  if (e.target.checked) {
-                    setSelectectedCourseFilter(currentCourse?.basePath);
-                  } else {
-                    setCurDirectoryTree(directoryTree);
-                    setSelectectedCourseFilter(undefined);
-                    setSelectectedLessonFilter(undefined);
-                  }
-                }}
-                required={false} //Force required to false to avoid native validation message on hover
-              />
-              <SectionLabel
-                label="Show Files of This Course Only"
-                variant="caption"
-                sxProps={{ fontWeight: 'bold', lineHeight: 1 }}
-              />
-            </Stack>
-            {selectedCourseFilter && (
-              <Stack direction="row" spacing={0} alignItems="center">
-                <Checkbox
-                  sx={{ color: 'primary.main', padding: 0, margin: 0 }}
-                  id="show-lesson-files-only"
-                  aria-label="Show Lesson Files Only"
-                  data-testid="show-lesson-files-only"
-                  name="show-lesson-files-only"
-                  checked={!!selectedLessonFilter}
-                  onChange={(e) => {
-                    if (e.target.checked) {
-                      const auPath =
-                        currentCourse?.courseData?.blocks[currentBlockIndex]
-                          ?.aus?.[currentAuIndex]?.dirPath;
-                      if (auPath) {
-                        setSelectectedLessonFilter(auPath);
-                      }
-                    } else {
-                      setSelectectedLessonFilter(undefined);
-                    }
-                  }}
-                  required={false} //Force required to false to avoid native validation message on hover
-                />
-                <SectionLabel
-                  label="Show Lesson Files Only"
-                  variant="caption"
-                  sxProps={{ fontWeight: 'bold', lineHeight: 1 }}
-                />
-              </Stack>
-            )}
-          </Stack>
-        )}
+          {currentRepo}
+        </Typography>
+        <ToolButton
+          label={showFilters ? 'Hide Filters' : 'Show Filters'}
+          Icon={ListFilter}
+          aria-expanded={showFilters}
+          pressed={showFilters}
+          badge={filter ? (lessonOnly && lesson ? 2 : 1) : undefined}
+          onClick={() => setShowFilters(!showFilters)}
+        />
       </Stack>
-
-      <Box
-        sx={{
-          width: '100%',
-          height: '100%',
-          overflowY: 'auto',
-        }}
-      >
+      {showFilters && (
+        <Stack>
+          <FormControlLabel
+            label="Show Files of This Course Only"
+            control={
+              <Checkbox
+                data-testid="show-course-files-only"
+                disabled={!course}
+                checked={!!course && courseOnly}
+                onChange={(_, checked) => {
+                  setCourseOnly(checked);
+                  if (!checked) setLessonOnly(false);
+                }}
+              />
+            }
+          />
+          {courseOnly && (
+            <FormControlLabel
+              label="Show Lesson Files Only"
+              control={
+                <Checkbox
+                  data-testid="show-lesson-files-only"
+                  disabled={!lesson}
+                  checked={!!lesson && lessonOnly}
+                  onChange={(_, checked) => setLessonOnly(checked)}
+                />
+              }
+            />
+          )}
+        </Stack>
+      )}
+      <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
         {currentRepo && (
           <DirectoryTree
+            key={filter ?? currentRepo}
             currentRepo={currentRepo}
-            directoryTree={curDirectoryTree}
+            directoryTree={visible}
+            initialFolder={lesson ?? course}
           />
         )}
       </Box>
+      <Typography variant="body2" color="text.secondary">
+        Open a file to view it. Drop media into a folder to add it to the
+        project.
+      </Typography>
     </Stack>
   );
 };

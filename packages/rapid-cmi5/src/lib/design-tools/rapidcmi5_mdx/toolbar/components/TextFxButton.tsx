@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   activeEditor$,
+  Cell,
   DirectiveNode,
   exportVisitors$,
   jsxComponentDescriptors$,
@@ -32,11 +33,10 @@ import { TextDirective } from 'mdast-util-directive';
 import { TextFxPopover } from './TextFxPopover';
 
 /** MUI  */
-import RttIcon from '@mui/icons-material/Rtt';
-import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 import { useSelector } from 'react-redux';
 import {
   FxDirectiveAttributes,
+  defaultFxColor,
   selFxNode$,
   showTextFx$,
   refreshDelay,
@@ -46,10 +46,10 @@ import {
   convertMarkdownToMdast,
   placeCaretInsideDirective,
   refreshTextFx$,
-  defaultFxColor,
 } from '@rapid-cmi5/ui';
 import { dirtyDisplay } from '../../../../state/store/courseBuilderReducer';
-import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
+import { ToolButton } from '@rapid-cmi5/ui';
+import { WandSparkles } from 'lucide-react';
 
 const DEFAULT_MARKDOWN_OPTIONS: ToMarkdownOptions = {
   emphasis: '*',
@@ -57,12 +57,35 @@ const DEFAULT_MARKDOWN_OPTIONS: ToMarkdownOptions = {
   strong: '*',
 };
 
+const lastFxColor$ = Cell<string>(defaultFxColor);
+
+/** Refresh effects when the slide changes, even when the menu is closed. */
+export function useTextFxRefresh() {
+  const publishShowFx = usePublisher(showTextFx$);
+  const realm = useRealm();
+  const dirtyDisplayCount = useSelector(dirtyDisplay);
+  const onRefreshFx = useCallback(() => {
+    publishShowFx(false);
+    setTimeout(() => publishShowFx(true), refreshDelay);
+  }, [publishShowFx]);
+
+  useEffect(() => {
+    realm.pub(refreshTextFx$, onRefreshFx);
+  }, [onRefreshFx, realm]);
+
+  useEffect(() => {
+    if (dirtyDisplayCount > 1) {
+      onRefreshFx();
+    }
+  }, [dirtyDisplayCount, onRefreshFx]);
+}
+
 /**
  * Pops open Text Fx options for wrapping content with Rough Notation special fx
  *
  * @constructor
  */
-export function TextFxButton() {
+export function TextFxButton({ onDismiss }: { onDismiss?: () => void }) {
   const editor = useCellValue(activeEditor$);
   const [
     exportVisitors,
@@ -76,9 +99,10 @@ export function TextFxButton() {
     syntaxExtensions$,
   );
   const selFxNode = useCellValue(selFxNode$);
-  const publishShowFx = usePublisher(showTextFx$);
-  const realm = useRealm();
-  const dirtyDisplayCount = useSelector(dirtyDisplay);
+  const lastColor = useCellValue(lastFxColor$);
+  const rememberColor = usePublisher(lastFxColor$);
+  const color = selFxNode?.attributes.color || lastColor;
+  const onRefreshFx = useCellValue(refreshTextFx$);
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const disabled = !editor;
   const openPicker = (e: React.MouseEvent<HTMLElement>) => {
@@ -86,15 +110,10 @@ export function TextFxButton() {
     setAnchorEl(storeTarget);
   };
 
-  const closePicker = () => setAnchorEl(null);
-
-  /**
-   * Force redraw of rough notation fx
-   */
-  const onRefreshFx = useCallback(() => {
-    publishShowFx(false);
-    setTimeout(() => publishShowFx(true), refreshDelay);
-  }, [publishShowFx]);
+  const closePicker = () => {
+    setAnchorEl(null);
+    onDismiss?.();
+  };
 
   /**
    * Apply shape styling to a selection of text
@@ -214,66 +233,27 @@ export function TextFxButton() {
       const insertedKey = dir.getKey();
       //console.log(' move caret', insertedKey);
       placeCaretInsideDirective(editor, insertedKey);
-      onRefreshFx();
+      onRefreshFx?.();
     });
   };
 
-  /**
-   * UE registers refresh fxn with the realm
-   */
-  useEffect(() => {
-    realm.pub(refreshTextFx$, onRefreshFx);
-  }, [onRefreshFx, realm]);
-
-  useEffect(() => {
-    if (dirtyDisplayCount > 1) {
-      onRefreshFx();
-    }
-  }, [dirtyDisplayCount, onRefreshFx]);
-
   return (
     <>
-      <MUIButtonWithTooltip
-        title={'Text Fx'}
+      <ToolButton
+        Icon={WandSparkles}
+        swatch={color}
+        hint={'Text Fx ' + color}
+        label="Text Fx"
         onClick={openPicker}
+        aria-haspopup="dialog"
         disabled={disabled}
-        aria-label="Text Fx"
-        sx={{
-          marginRight: '-6px',
-        }}
-      >
-        <RttIcon
-          fontSize="small"
-          style={{
-            color: selFxNode?.attributes.color || defaultFxColor,
-            stroke: 'grey', // resolves issue where some text isnt readable against background
-            strokeWidth: 1,
-          }}
-        />
-      </MUIButtonWithTooltip>
-
-      <MUIButtonWithTooltip
-        title="Select Text Fx Color"
-        onClick={openPicker}
-        disabled={disabled}
-        sx={{
-          width: '12px',
-          minWidth: 0,
-          padding: '8px',
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          lineHeight: 1,
-          height: '12px',
-          marginTop: '10px',
-        }}
-      >
-        <ArrowDropDownIcon fontSize="medium" />
-      </MUIButtonWithTooltip>
+      />
 
       <TextFxPopover
         anchorEl={anchorEl}
         onClose={closePicker}
+        color={color}
+        onApplyColor={rememberColor}
         onApplyNew={InsertTextFx}
       />
     </>

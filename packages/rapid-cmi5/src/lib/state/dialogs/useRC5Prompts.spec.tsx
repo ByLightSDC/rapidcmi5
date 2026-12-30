@@ -16,7 +16,7 @@ type Prompts = ReturnType<typeof useRC5Prompts>;
 const leave: [string, (prompts: Prompts) => void][] = [
   ['another course', (prompts) => prompts.promptChangeCourse('beta')],
   ['Create Course', (prompts) => prompts.promptCreateCourse()],
-  ['Publish Course', (prompts) => prompts.promptDownloadCourseCMI5Zip()],
+  ['Export course', (prompts) => prompts.promptDownloadCourseCMI5Zip()],
   ['the player', (prompts) => prompts.promptTestInPlayer()],
   ['Git', (prompts) => prompts.promptNavAway(ViewModeEnum.GitEditor)],
 ];
@@ -47,7 +47,7 @@ it.each([
   ['Create Course', true],
   ['Git', true],
   // These keep the slide open, so the field keeps its text.
-  ['Publish Course', false],
+  ['Export course', false],
   ['the player', false],
 ])(
   'with nothing to save, asks about an unsaved field before %s: %s',

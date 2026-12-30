@@ -106,6 +106,7 @@ export const repoManagerSlice = createSlice({
       );
 
       selected.basePath = cleanedCourseName;
+      selected.courseTitle = newName;
       if (selected.courseData?.courseTitle) {
         selected.courseData.courseTitle = newName;
       }
@@ -197,7 +198,11 @@ export const recalculateFileTree = createAsyncThunk.withTypes<{
       // If we have a selected file we want to ensure it matches whats actually in the file if we do
       // a git pull, git stash, or git pop
       if (selectedFile) {
-        const fileContent = await gitFs.getFileContent(r, selectedFile);
+        const fileContent = await gitFs.getFileContent(
+          r,
+          selectedFile,
+          'preview',
+        );
         const current = getState().repoManager;
         if (
           !isOpenProject(current, r) ||

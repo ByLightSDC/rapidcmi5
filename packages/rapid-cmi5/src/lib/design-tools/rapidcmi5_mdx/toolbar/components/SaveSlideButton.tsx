@@ -1,11 +1,8 @@
-import { CircularProgress, Tooltip, useTheme } from '@mui/material';
-
-import { useSelector } from 'react-redux';
-
-/** Icons */
-import SaveIcon from '@mui/icons-material/Save';
-
+import { CircularProgress, Tooltip } from '@mui/material';
+import { Save } from 'lucide-react';
 import { useContext } from 'react';
+import { useSelector } from 'react-redux';
+import { ToolbarButton, controlSizes } from '@rapid-cmi5/ui';
 import { GitContext } from '../../../../state/session/GitContext';
 import {
   isDisplayDirty,
@@ -15,15 +12,8 @@ import { useRC5Prompts } from '../../../../state/dialogs/useRC5Prompts';
 import { RC5Context } from '../../../../state/course/RC5Context';
 import { MessageType } from '../../../../state/dialogs/CourseBuilderTypes';
 import { useIsSlideEditPending } from '../../editors/useDebouncedDirtyFlag';
-import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
 
-/**
- * Save Button
- * saves changes to slide
- * blinks to communicate pending changes
- * @returns
- */
-export const SaveSlideButton = () => {
+export function useSaveSlide() {
   const { isGitLoaded } = useContext(GitContext);
   const isDirty = useSelector(isDisplayDirty);
   const needsFirstSave = useSelector(isFirstSaveNeeded);
@@ -31,35 +21,39 @@ export const SaveSlideButton = () => {
   const canSave = pending || isDirty || needsFirstSave;
   const { promptSaveCourseFile } = useRC5Prompts();
   const { saveSlide } = useContext(RC5Context);
-  const theme = useTheme();
+  const save = () => {
+    if (!isGitLoaded || !canSave || !saveSlide(true)) return;
+    promptSaveCourseFile(undefined, undefined, {
+      notify: MessageType.remountLesson,
+    });
+  };
+  return { isGitLoaded, canSave, save };
+}
+
+export const SaveSlideButton = ({
+  iconOnly = false,
+}: {
+  iconOnly?: boolean;
+}) => {
+  const { isGitLoaded, canSave, save } = useSaveSlide();
   return isGitLoaded ? (
-    <MUIButtonWithTooltip
-      className={isDirty ? 'blink-animation' : undefined}
+    <ToolbarButton
+      Icon={Save}
       disabled={!canSave}
-      sx={{
-        boxShadow: isDirty ? '0 0 0 3px rgba(234, 147, 16, .50)' : undefined,
-      }}
-      title="Save Files"
-      aria-label="save files"
-      onClick={() => {
-        if (!saveSlide(true)) return;
-        promptSaveCourseFile(undefined, undefined, {
-          notify: MessageType.remountLesson,
-        });
-      }}
+      emphasized={canSave}
+      variant="outlined"
+      iconOnly={iconOnly}
+      label="Save Files"
+      onClick={save}
     >
-      <SaveIcon
-        color="inherit"
-        style={{
-          fill: !canSave
-            ? theme.palette.action.disabled
-            : theme.palette.primary.main,
-        }}
-      />
-    </MUIButtonWithTooltip>
+      Save
+    </ToolbarButton>
   ) : (
-    <Tooltip title="Initializing Git repository - save functionality will be enabled soon.">
-      <CircularProgress size="1.5rem" />
+    <Tooltip title="Initializing Git repository">
+      <CircularProgress
+        aria-label="Preparing to save"
+        size={controlSizes.icon}
+      />
     </Tooltip>
   );
 };

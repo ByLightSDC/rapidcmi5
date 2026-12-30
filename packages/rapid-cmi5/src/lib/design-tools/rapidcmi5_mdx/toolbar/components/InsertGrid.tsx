@@ -10,15 +10,12 @@ import type { LexicalEditor } from 'lexical';
 
 import { useCellValue, useCellValues } from '@mdxeditor/gurx';
 
-import GridViewIcon from '@mui/icons-material/GridView';
-
 import { convertMarkdownToMdast } from '@rapid-cmi5/ui';
 
 import type { BlockContent } from 'mdast';
 import { ContainerDirective } from 'mdast-util-directive';
 import { DEFAULT_GRID } from '@rapid-cmi5/ui';
 
-import { MUIButtonWithTooltip } from './MUIButtonWithTooltip';
 import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
 
 /**
@@ -98,7 +95,7 @@ export const useInsertGrid = () => {
         type: 'containerDirective',
         name: 'gridContainer',
         attributes: {
-          style: 'margin: 4px;',
+          preset: 'cards',
         },
         children: (theChildMDast?.children as BlockContent[]) || [],
       };
@@ -112,25 +109,4 @@ export const useInsertGrid = () => {
   };
 
   return insertAtSelection;
-};
-
-/**
- * A toolbar button component that inserts a grid layout into the editor.
- * @component
- * @returns A button with a tooltip labeled "Insert Layout Grid" and a grid icon.
- */
-export const InsertGrid = () => {
-  const insertAtSelection = useInsertGrid();
-
-  return (
-    <MUIButtonWithTooltip
-      title="Insert Layout Grid"
-      aria-label="insert-layout-grid"
-      onClick={() => {
-        insertAtSelection();
-      }}
-    >
-      <GridViewIcon fontSize="small" />
-    </MUIButtonWithTooltip>
-  );
 };

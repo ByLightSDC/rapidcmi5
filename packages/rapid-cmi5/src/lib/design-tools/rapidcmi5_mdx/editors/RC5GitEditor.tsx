@@ -9,13 +9,15 @@ import {
 } from '../../../state/store/repoManagerReducer';
 
 /* MUI */
-import { Alert, Badge, Box, Button, Divider, Typography } from '@mui/material';
+import { Alert, Box, Button, Divider, Typography } from '@mui/material';
 import { Stack } from '@mui/system';
 
-/* Icons **/
-import AddIcon from '@mui/icons-material/Add';
-import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
-import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
+import {
+  ArrowDown,
+  ArrowUp,
+  GitCommitHorizontal,
+  GitMerge,
+} from 'lucide-react';
 
 import { GitContext } from '../../../state/session/GitContext';
 
@@ -24,7 +26,7 @@ import { gitViewCurrentTab } from '../../../state/store/courseBuilderReducer';
 import GitFileStatus from '../../course-builder/GitViewer/Components/GitActions/GitFileStatus';
 import { useRC5Prompts } from '../../../state/dialogs/useRC5Prompts';
 import FileSystemLoader from './components/FileSystemLoader';
-import { useToaster, ButtonMinorUi } from '@rapid-cmi5/ui';
+import { useToaster, ButtonMinorUi, ToolbarButton } from '@rapid-cmi5/ui';
 
 /**
  * Rapid CMI5 Git Editor
@@ -124,7 +126,6 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
   return (
     <Box
       sx={{
-        backgroundColor: 'background.default',
         width: '100%',
         height: '100%',
         padding: '12px',
@@ -143,7 +144,6 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
         <Box
           data-testid="git-editor"
           sx={{
-            marginTop: '12px',
             height: 'auto',
             pointerEvents: isFsLoaded ? 'auto' : 'none',
             opacity: isFsLoaded ? 1 : 0.5,
@@ -154,99 +154,54 @@ export default function RC5GitEditor({ top = '0px' }: { top?: string }) {
             }
           }}
         >
-          <Stack
-            direction="row"
-            spacing={2}
-            sx={{
-              width: '100%',
-              display: 'flex',
-              alignContent: 'center',
-              marginTop: '12px',
-            }}
-          >
-            <Stack direction="row" sx={{ position: 'relative' }}>
-              {isInMerge ? (
-                <ButtonMinorUi
-                  onClick={() =>
-                    handleResolveMerge().catch((error) =>
-                      showError(
-                        errorMessage(error, 'Could not finish the merge.'),
-                      ),
-                    )
-                  }
-                  disabled={isStatusStale || !isFsLoaded}
-                  startIcon={<AddIcon />}
-                >
-                  Merge Changes
-                </ButtonMinorUi>
-              ) : (
-                <ButtonMinorUi
-                  disabled={!canCommit || !isFsLoaded}
-                  onClick={() => promptCommit()}
-                  startIcon={<AddIcon />}
-                >
-                  Commit Changes
-                </ButtonMinorUi>
-              )}
-
-              <Badge
-                sx={{
-                  position: 'absolute',
-                  right: 0,
-                }}
-                badgeContent={numStaged}
-                slotProps={{
-                  badge: {
-                    sx: {
-                      color: 'success.contrastText',
-                      bgcolor: 'success.main',
-                      borderRadius: 1,
-                    },
-                  },
-                }}
-              />
-            </Stack>
-
-            <Stack direction="row" sx={{ position: 'relative' }}>
-              <ButtonMinorUi
-                startIcon={<ArrowUpwardIcon />}
-                disabled={!canPush || !isRepoConnectedToRemote || !isFsLoaded}
-                onClick={promptPush}
-              >
-                Push to Remote
-              </ButtonMinorUi>
-              <Badge
-                sx={{
-                  position: 'absolute',
-                  right: 0,
-                }}
-                badgeContent={
-                  noPushConfirmed
-                    ? 'No push confirmed yet'
-                    : (unpushedCommits ?? '?')
+          <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
+            {isInMerge ? (
+              <ToolbarButton
+                Icon={GitMerge}
+                label="Merge Changes"
+                variant="tinted"
+                onClick={() =>
+                  handleResolveMerge().catch((error) =>
+                    showError(
+                      errorMessage(error, 'Could not finish the merge.'),
+                    ),
+                  )
                 }
-                slotProps={{
-                  badge: {
-                    sx: {
-                      color: 'primary.contrastText',
-                      bgcolor: 'primary.main',
-                      // The text stays on one line, above its own button.
-                      ...(noPushConfirmed && {
-                        whiteSpace: 'nowrap',
-                        transform: 'translate(0, -50%)',
-                      }),
-                    },
-                  },
-                }}
+                disabled={isStatusStale || !isFsLoaded}
               />
-            </Stack>
-            <ButtonMinorUi
-              startIcon={<ArrowDownwardIcon />}
+            ) : (
+              <ToolbarButton
+                Icon={GitCommitHorizontal}
+                label="Commit Changes"
+                variant="tinted"
+                disabled={!canCommit || !isFsLoaded}
+                onClick={() => promptCommit()}
+              />
+            )}
+            {numStaged > 0 && (
+              <Typography variant="body2">{numStaged} staged</Typography>
+            )}
+            <ToolbarButton
+              Icon={ArrowUp}
+              label="Push to Remote"
+              variant="outlined"
+              disabled={!canPush || !isRepoConnectedToRemote || !isFsLoaded}
+              onClick={promptPush}
+            />
+            {isRepoConnectedToRemote && (
+              <Typography variant="body2">
+                {noPushConfirmed
+                  ? 'No push confirmed yet'
+                  : `${unpushedCommits ?? '?'} to push`}
+              </Typography>
+            )}
+            <ToolbarButton
+              Icon={ArrowDown}
+              label="Pull from Remote"
+              variant="outlined"
               disabled={!isRepoConnectedToRemote || !isFsLoaded}
               onClick={promptPull}
-            >
-              Pull from Remote
-            </ButtonMinorUi>
+            />
           </Stack>
 
           {hasOlderMerge && (

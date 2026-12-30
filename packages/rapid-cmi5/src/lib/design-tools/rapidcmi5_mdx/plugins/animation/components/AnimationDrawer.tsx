@@ -1,3 +1,21 @@
+import {
+  toolDrawer,
+  toolPaper,
+  EditorIcon,
+  ButtonMinorUi,
+  selectionInsideAnimDirective$,
+  drawerHeaderStyles,
+  drawerHeaderVariant,
+} from '@rapid-cmi5/ui';
+import {
+  ArrowDown,
+  ArrowUp,
+  CircleCheck,
+  Clapperboard,
+  Pin,
+  PinOff,
+  X,
+} from 'lucide-react';
 import React, { useEffect } from 'react';
 import {
   Box,
@@ -27,20 +45,11 @@ import { AnimationPreview } from './AnimationPreview';
 import { WrapWithAnimDirective } from './WrapWithAnimDirective';
 import { useLexicalSelection } from '../hooks/useLexicalSelection';
 import { highlightAnimatedElement } from '../utils/updateAnimationIndicators';
-import { ButtonMinorUi, selectionInsideAnimDirective$ } from '@rapid-cmi5/ui';
 
 /** Icons */
-import CloseIcon from '@mui/icons-material/Close';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
-import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
-import MotionPhotosAutoIcon from '@mui/icons-material/MotionPhotosAuto';
-import PushPinIcon from '@mui/icons-material/PushPin';
-import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
 
 import { useDrawerAutoHide } from '../../../toolbar/components/useDrawerAutoHide';
 import { animationShowSeq$ } from '../../../toolbar/components/drawers';
-import { drawerHeaderStyles, drawerHeaderVariant } from '@rapid-cmi5/ui';
 
 /**
  * Main animation drawer component
@@ -64,7 +73,6 @@ export function AnimationDrawer() {
     handleMouseEnter,
     handleMouseLeave,
     effectiveOpen,
-    getDrawerSx,
   } = useDrawerAutoHide('animation', isOpen, showSeq);
 
   // Hook into Lexical selection
@@ -122,16 +130,11 @@ export function AnimationDrawer() {
       open={effectiveOpen}
       variant="persistent" // Stay open while user clicks elsewhere
       onClose={handleClose}
-      sx={getDrawerSx({
-        position: 'absolute',
-        zIndex: 1400, // Higher than MUI modals (1300) and directive editors
-        pointerEvents: 'none', // Root div never captures clicks; Paper has its own pointer events
-        '& .MuiDrawer-paper': { pointerEvents: 'auto' },
-      })}
+      sx={toolDrawer(effectiveOpen)}
       PaperProps={{
         onMouseEnter: handleMouseEnter,
         onMouseLeave: handleMouseLeave,
-        sx: { width: 360, maxWidth: '90vw', zIndex: 1400 },
+        sx: toolPaper,
       }}
     >
       <Stack id="animation-library" direction="column" sx={{ height: '100%' }}>
@@ -146,7 +149,7 @@ export function AnimationDrawer() {
             borderColor: 'divider',
           }}
         >
-          <MotionPhotosAutoIcon color="primary" />
+          <EditorIcon as={Clapperboard} sx={{ color: 'primary.main' }} />
           <Typography variant={drawerHeaderVariant} sx={drawerHeaderStyles}>
             Animation Library
           </Typography>
@@ -164,9 +167,9 @@ export function AnimationDrawer() {
               sx={{ color: autoHide ? 'primary.main' : 'text.disabled' }}
             >
               {autoHide ? (
-                <PushPinOutlinedIcon fontSize="small" />
+                <EditorIcon as={PinOff} small />
               ) : (
-                <PushPinIcon fontSize="small" />
+                <EditorIcon as={Pin} small />
               )}
             </IconButton>
           </Tooltip>
@@ -174,7 +177,7 @@ export function AnimationDrawer() {
             onClick={handleClose}
             aria-label="Close Animation Library"
           >
-            <CloseIcon />
+            <EditorIcon as={X} />
           </IconButton>
         </Stack>
 
@@ -201,7 +204,7 @@ export function AnimationDrawer() {
             {selectedInfo && isAnimatable ? (
               <Alert
                 severity="success"
-                icon={<CheckCircleIcon />}
+                icon={<EditorIcon as={CircleCheck} />}
                 sx={{ mb: 1 }}
               >
                 <Typography variant="body2">
@@ -241,7 +244,7 @@ export function AnimationDrawer() {
         <Box sx={{ px: 2, py: 2 }}>
           <Stack direction="row" spacing={1}>
             <ButtonMinorUi
-              startIcon={<ArrowUpwardIcon />}
+              startIcon={<EditorIcon as={ArrowUp} />}
               onClick={handleMoveUp}
               fullWidth
               disabled={!canMoveUp}
@@ -249,7 +252,7 @@ export function AnimationDrawer() {
               Move Up
             </ButtonMinorUi>
             <ButtonMinorUi
-              startIcon={<ArrowDownwardIcon />}
+              startIcon={<EditorIcon as={ArrowDown} />}
               onClick={handleMoveDown}
               fullWidth
               disabled={!canMoveDown}

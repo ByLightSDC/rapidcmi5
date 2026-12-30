@@ -1,3 +1,4 @@
+import { controlSizes, editorBar } from '@rapid-cmi5/ui';
 import { $createQuoteNode, HeadingTagType } from '@lexical/rich-text';
 import { useCellValue, usePublisher } from '@mdxeditor/gurx';
 import {
@@ -22,7 +23,7 @@ import {
   $createTocHeadingNode,
   githubSlugger$,
 } from '@rapid-cmi5/ui';
-import { Tooltip } from '@mui/material';
+import { Box, Tooltip } from '@mui/material';
 import { tooltipStyle } from '../../styles/styles';
 
 type RC5BlockType = '' | 'paragraph' | 'quote' | HeadingTagType | 'footnote';
@@ -32,7 +33,7 @@ type RC5BlockType = '' | 'paragraph' | 'quote' | HeadingTagType | 'footnote';
  * Supports paragraphs, headings and block quotes.
  * @group Toolbar Components
  */
-export const BlockTypeSelect = () => {
+export const BlockTypeSelect = ({ minWidth }: { minWidth?: number }) => {
   const convertSelectionToNode = usePublisher(convertSelectionToNode$);
   const currentBlockType = useCellValue(currentBlockType$);
   const activePlugins = useCellValue(activePlugins$);
@@ -83,7 +84,24 @@ export const BlockTypeSelect = () => {
 
   return (
     <Tooltip title="Select Block Type" {...tooltipStyle}>
-      <span>
+      <Box
+        component="span"
+        sx={{
+          '& [role="combobox"]': {
+            fontSize: 'var(--rc-tool-text)',
+            '& svg': { strokeWidth: controlSizes.stroke },
+            minWidth,
+            minHeight: 'var(--rc-control-height)',
+            gap: 'var(--rc-gap)',
+            paddingInline: editorBar.controlInset + 'px',
+            borderRadius: 'var(--rc-control-radius)',
+            lineHeight: controlSizes.leading,
+            fontWeight: 500,
+            letterSpacing: controlSizes.tracking,
+            justifyContent: 'space-between',
+          },
+        }}
+      >
         <Select<RC5BlockType>
           value={currentBlockType}
           onChange={(blockType) => {
@@ -152,7 +170,7 @@ export const BlockTypeSelect = () => {
           placeholder={t('toolbar.blockTypeSelect.placeholder', 'Block type')}
           items={items}
         />
-      </span>
+      </Box>
     </Tooltip>
   );
 };
