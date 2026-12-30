@@ -4,20 +4,31 @@ import {
   Button,
   ButtonBase,
   Chip,
-  IconButton,
-  ListItemText,
-  Menu,
-  MenuItem,
+  styled,
   Typography,
 } from '@mui/material';
 import {
   Ellipsis,
+  BookOpen,
+  ChevronRight,
+  Download,
+  FolderSearch,
+  FolderMinus,
+  Trash2,
   Folder,
   Laptop,
   Pin,
+  Globe,
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react';
+import {
+  ActionMenu,
+  ToolButton,
+  projectsLayout as layout,
+  controlSizes,
+} from '@rapid-cmi5/ui';
+import { sampleCounts, sampleTitles } from '../../services/course/sandboxIntro';
 import type { CreatedParts, HostError } from './projectHost';
 import {
   accessText,
@@ -33,6 +44,19 @@ import {
   timeText,
 } from './projectLocation';
 import type { ProjectRow } from './useRecentProjects';
+
+const ProjectArt = styled('span')(layout.art);
+const ProjectLine = styled('div')({
+  display: 'grid',
+  alignItems: 'center',
+  ...layout.row,
+});
+const Summary = styled('div')({
+  display: 'flex',
+  alignItems: 'center',
+  gap: layout.artGap,
+  minWidth: 0,
+});
 
 /**
  * Whether choosing the row can open the project, possibly after a question. A
@@ -78,7 +102,7 @@ function LocationChip({
       size="small"
       variant="outlined"
       color={warns ? 'warning' : 'default'}
-      icon={<Icon size={14} aria-hidden="true" />}
+      icon={<Icon size={controlSizes.smallIcon} aria-hidden="true" />}
       label={chipText(entry)}
       title={destinationSentence(entry.destination, sitesExpire)}
       sx={{
@@ -117,7 +141,7 @@ function RowMessage({
       }}
     >
       <Box component="span" sx={{ display: 'flex', flexShrink: 0 }}>
-        <TriangleAlert size={16} aria-hidden="true" />
+        <TriangleAlert size={controlSizes.smallIcon} aria-hidden="true" />
       </Box>
       <span>{children}</span>
     </Box>
@@ -179,6 +203,7 @@ export function RecentProjectRow({
   const [menuOpen, setMenuOpen] = useState(false);
 
   const isNew = !ref;
+  const sample = entry.tutorial && isNew;
   const opens = canOpen(row);
   const isMissing = access === 'not-found';
   // Only the browser store holds space that the author cannot free elsewhere.
@@ -218,17 +243,37 @@ export function RecentProjectRow({
   const menuItems = [
     isShortcut &&
       canLocate &&
-      hasFolderProblem(row) && { label: 'Locate folder…', run: onLocate },
+      hasFolderProblem(row) && {
+        label: 'Locate folder…',
+        Icon: FolderSearch,
+        run: onLocate,
+      },
     onDownloadBackup &&
-      canBackUp(row) && { label: 'Download backup', run: onDownloadBackup },
-    isShortcut && { label: 'Remove from list', run: onForget },
+      canBackUp(row) && {
+        label: 'Download backup',
+        Icon: Download,
+        run: onDownloadBackup,
+      },
+    isShortcut && {
+      label: 'Remove from list',
+      Icon: FolderMinus,
+      danger: true,
+      run: onForget,
+    },
     !isShortcut &&
       onlyShortcut && {
         label: 'Remove from list',
+        Icon: FolderMinus,
+        danger: true,
         note: 'The project folder stays',
         run: onForget,
       },
-    removeLost && { label: 'Remove from this browser…', run: removeLost },
+    removeLost && {
+      label: 'Remove from this browser…',
+      Icon: Trash2,
+      danger: true,
+      run: removeLost,
+    },
   ].filter((item) => item !== false && item !== undefined);
 
   const chooseItem = (run: () => void) => {
@@ -240,126 +285,179 @@ export function RecentProjectRow({
 
   return (
     <>
-      <Box
+      <ProjectLine
         sx={{
-          display: 'grid',
           gridTemplateColumns: {
             xs: 'minmax(0, 1fr) auto',
-            md: 'minmax(0, 1fr) auto auto',
+            md: sample ? layout.sampleColumns : 'minmax(0, 1fr) auto auto',
           },
-          columnGap: 2,
-          rowGap: 1,
-          alignItems: 'center',
-          px: { xs: 1.5, sm: 'var(--rc-panel-pad)' },
-          py: 'var(--rc-row)',
+          rowGap: 'var(--rc-gap)',
         }}
       >
-        <Box
-          sx={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'flex-start',
-            gap: 0.75,
-            minWidth: 0,
-          }}
-        >
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 1,
-              maxWidth: '100%',
-            }}
-          >
-            {opens ? (
-              <ButtonBase
-                data-row-focus
-                aria-label={`Open ${name}`}
-                aria-describedby={`${id}-facts ${id}-times`}
-                // A disabled button would lose focus while its project opens.
-                aria-disabled={isBusy}
-                disableRipple
-                onClick={() => {
-                  if (!isBusy) onOpen();
-                }}
-                sx={{
-                  // The click area below covers the row, so it is placed against the row.
-                  position: 'static',
-                  typography: 'subtitle1',
-                  fontWeight: 'var(--rc-heading-weight)',
-                  color: 'var(--rc-heading)',
-                  textAlign: 'left',
-                  overflowWrap: 'anywhere',
-                  cursor: isBusy ? 'default' : 'pointer',
-                  '&::after': {
-                    content: '""',
-                    position: 'absolute',
-                    inset: 0,
-                    borderRadius: 'var(--rc-control-radius)',
-                  },
-                  '&.Mui-focusVisible': { outline: 'none' },
-                  '&.Mui-focusVisible::after': {
-                    outline: 'var(--rc-focus-width) solid var(--rc-focus)',
-                    outlineOffset: 'calc(-1 * var(--rc-focus-width))',
-                  },
-                }}
-              >
-                {name}
-              </ButtonBase>
+        <Summary>
+          <ProjectArt aria-hidden="true" data-sample={entry.tutorial || isNew}>
+            {entry.tutorial || isNew ? (
+              <BookOpen size={layout.artIcon} />
             ) : (
-              <Typography
-                component="span"
-                variant="subtitle1"
-                sx={{
-                  fontWeight: 'var(--rc-heading-weight)',
-                  color: 'var(--rc-heading)',
-                  overflowWrap: 'anywhere',
-                }}
-              >
-                {name}
-              </Typography>
+              <Folder size={layout.artIcon} />
             )}
-            {entry.pinned && (
-              <Box
-                component="span"
-                role="img"
-                aria-label="Pinned"
-                sx={{ display: 'flex', color: 'text.secondary' }}
-              >
-                <Pin size={16} aria-hidden="true" />
-              </Box>
-            )}
-          </Box>
+          </ProjectArt>
           <Box
-            id={`${id}-facts`}
             sx={{
               display: 'flex',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              columnGap: 1.5,
-              rowGap: 0.5,
-              maxWidth: '100%',
-              typography: 'body2',
-              color: 'text.secondary',
-              '& > *': { overflowWrap: 'anywhere', minWidth: 0 },
+              flexDirection: 'column',
+              alignItems: 'flex-start',
+              gap: 0.75,
+              minWidth: 0,
             }}
           >
-            {entry.tutorial && <span>Sample</span>}
-            <LocationChip entry={entry} sitesExpire={sitesExpire} />
-            {destination.kind === 'browser' && (
-              <span>{clearingText(sitesExpire)}</span>
-            )}
-            {backup && <span title={backup.full}>{backup.text}</span>}
-            {facts.map((fact) => (
-              <span key={fact}>{fact}</span>
-            ))}
+            <Box
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 1,
+                maxWidth: '100%',
+              }}
+            >
+              {opens ? (
+                <ButtonBase
+                  data-row-focus
+                  aria-label={`Open ${name}`}
+                  aria-describedby={`${id}-facts ${id}-times${sample ? ` ${id}-try` : ''}`}
+                  // A disabled button would lose focus while its project opens.
+                  aria-disabled={isBusy}
+                  disableRipple
+                  onClick={() => {
+                    if (!isBusy) onOpen();
+                  }}
+                  sx={{
+                    // The click area below covers the row, so it is placed against the row.
+                    position: 'static',
+                    typography: 'subtitle1',
+                    fontWeight: 'var(--rc-heading-weight)',
+                    ...layout.projectName,
+                    color: 'var(--rc-heading)',
+                    textAlign: 'left',
+                    overflowWrap: 'anywhere',
+                    cursor: isBusy ? 'default' : 'pointer',
+                    '&::after': {
+                      content: '""',
+                      position: 'absolute',
+                      inset: 0,
+                      borderRadius: 'var(--rc-control-radius)',
+                    },
+                    '&.Mui-focusVisible': { outline: 'none' },
+                    '&.Mui-focusVisible::after': {
+                      outline: 'var(--rc-focus-width) solid var(--rc-focus)',
+                      outlineOffset: 'calc(-1 * var(--rc-focus-width))',
+                    },
+                  }}
+                >
+                  {name}
+                </ButtonBase>
+              ) : (
+                <Typography
+                  component="span"
+                  variant="subtitle1"
+                  sx={{
+                    fontWeight: 'var(--rc-heading-weight)',
+                    ...layout.projectName,
+                    color: 'var(--rc-heading)',
+                    overflowWrap: 'anywhere',
+                  }}
+                >
+                  {name}
+                </Typography>
+              )}
+              {entry.pinned && (
+                <Box
+                  component="span"
+                  role="img"
+                  aria-label="Pinned"
+                  sx={{ display: 'flex', color: 'text.secondary' }}
+                >
+                  <Pin size={controlSizes.smallIcon} aria-hidden="true" />
+                </Box>
+              )}
+            </Box>
+            <Box
+              id={`${id}-facts`}
+              sx={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                columnGap: 1.5,
+                rowGap: 0.5,
+                maxWidth: '100%',
+                typography: 'body2',
+                ...layout.metadata,
+                color: 'text.secondary',
+                '& > *': { overflowWrap: 'anywhere', minWidth: 0 },
+              }}
+            >
+              {entry.tutorial && !isNew && <span>Sample</span>}
+              {entry.tutorial && isNew && (
+                <>
+                  <span>{sampleTitles}</span>
+                  <span>{sampleCounts}</span>
+                </>
+              )}
+              {sample && destination.kind === 'browser' ? (
+                <Box
+                  component="span"
+                  sx={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 0.5,
+                  }}
+                >
+                  <Globe size={controlSizes.smallIcon} aria-hidden="true" />
+                  {chipText(entry)}
+                </Box>
+              ) : (
+                <LocationChip entry={entry} sitesExpire={sitesExpire} />
+              )}
+              {destination.kind === 'browser' && (
+                <span>{clearingText(sitesExpire)}</span>
+              )}
+              {backup && <span title={backup.full}>{backup.text}</span>}
+              {facts.map((fact) => (
+                <span key={fact}>{fact}</span>
+              ))}
+            </Box>
           </Box>
-        </Box>
+        </Summary>
+        {sample && (
+          <Typography
+            id={`${id}-try`}
+            variant="body2"
+            sx={{
+              gridColumn: { xs: '1 / -1', md: 2 },
+              gridRow: { xs: 2, md: 1 },
+            }}
+          >
+            Preview a lab and a quiz
+          </Typography>
+        )}
+        {isNew && opens && !isOpening && (
+          <Typography
+            aria-hidden="true"
+            color="primary"
+            sx={layout.open}
+            variant="body2"
+            display="flex"
+            alignItems="center"
+            gap="var(--rc-gap)"
+          >
+            Open <ChevronRight size={controlSizes.smallIcon} />
+          </Typography>
+        )}
         <Box
           id={`${id}-times`}
           sx={{
             gridColumn: { xs: '1 / -1', md: 'auto' },
-            gridRow: { xs: 2, md: 'auto' },
+            gridRow: { xs: sample ? 3 : 2, md: 'auto' },
+            '&:empty': { display: 'none' },
             display: 'flex',
             flexDirection: { xs: 'row', md: 'column' },
             flexWrap: 'wrap',
@@ -390,48 +488,46 @@ export function RecentProjectRow({
               position: 'relative',
             }}
           >
-            <IconButton
+            <ToolButton
+              Icon={Ellipsis}
               ref={optionsButton}
               data-row-focus={opens ? undefined : true}
-              aria-label={`Project options for ${name}`}
+              label={`Project options for ${name}`}
               aria-describedby={`${id}-facts`}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
               aria-controls={menuOpen ? `${id}-menu` : undefined}
               disabled={isBusy}
               onClick={() => setMenuOpen(true)}
-            >
-              <Ellipsis size={20} aria-hidden="true" />
-            </IconButton>
-            <Menu
+            />
+            <ActionMenu
+              label={`Project options for ${name}`}
               id={`${id}-menu`}
-              anchorEl={optionsButton.current}
-              open={menuOpen}
+              anchorEl={menuOpen ? optionsButton.current : null}
               onClose={() => setMenuOpen(false)}
-              slotProps={{
-                transition: {
-                  onExited: () => {
-                    const run = afterMenu.current;
-                    afterMenu.current = undefined;
-                    run?.();
-                  },
-                },
+              onExited={() => {
+                const run = afterMenu.current;
+                afterMenu.current = undefined;
+                run?.();
               }}
-              MenuListProps={{ 'aria-label': `Project options for ${name}` }}
-            >
-              {menuItems.map(({ label, note, run }) => (
-                <MenuItem key={label} onClick={() => chooseItem(run)}>
-                  {note ? (
-                    <ListItemText primary={label} secondary={note} />
-                  ) : (
-                    label
-                  )}
-                </MenuItem>
-              ))}
-            </Menu>
+              groups={[
+                {
+                  items: menuItems.map(
+                    ({ label, note, run, Icon, danger }) => ({
+                      id: label,
+                      label,
+                      detail: note,
+                      Icon,
+                      danger,
+                      onSelect: () => chooseItem(run),
+                    }),
+                  ),
+                },
+              ]}
+            />
           </Box>
         )}
-      </Box>
+      </ProjectLine>
       {hasMessage && !isOpening && (
         <Box
           sx={{

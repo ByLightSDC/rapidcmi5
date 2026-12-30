@@ -40,6 +40,9 @@ jest.mock('mdast-util-gfm-table', () => ({
 // Settings takes only its logo, its words and the typed accounts from the editor.
 jest.mock('@rapid-cmi5/react-editor', () => ({
   ...jest.requireActual(
+    '../../../../../packages/rapid-cmi5/src/lib/app/useEditorPreferences',
+  ),
+  ...jest.requireActual(
     '../../../../../packages/rapid-cmi5/src/lib/app/projectLocationText',
   ),
   ...jest.requireActual(

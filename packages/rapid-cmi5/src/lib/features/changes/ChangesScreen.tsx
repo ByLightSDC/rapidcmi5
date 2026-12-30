@@ -9,9 +9,19 @@ import {
   Stack,
   Typography,
 } from '@mui/material';
-import { modal } from '@rapid-cmi5/ui';
+import { visuallyHidden } from '@mui/utils';
+import {
+  ToolbarButton,
+  controlSizes,
+  modal,
+  reviewLayout,
+} from '@rapid-cmi5/ui';
 import {
   ArrowUpDown,
+  ArrowDown,
+  ArrowUp,
+  GitCommitHorizontal,
+  RefreshCw,
   BookOpen,
   ChevronDown,
   ChevronRight,
@@ -64,8 +74,8 @@ const changeNames: Record<ChangeKind, string> = {
 
 const kindNames: Record<ChangeRow['kind'], string> = {
   course: 'Course',
-  block: 'Block',
-  lesson: 'Lesson',
+  block: 'Lesson group',
+  lesson: '',
   slide: '',
   file: '',
 };
@@ -75,26 +85,37 @@ const time = (at: number) =>
 const count = (number: number, name: string) =>
   `${number} ${name}${number === 1 ? '' : 's'}`;
 
-/** A button that keeps the focus while it is off, so the author keeps the place. */
+const actionIcons = {
+  'Check again': RefreshCw,
+  Commit: GitCommitHorizontal,
+  Pull: ArrowDown,
+  Push: ArrowUp,
+};
+
+/** Keeping the button focusable lets an author follow a refresh with the keyboard. */
 function Action({
   isOff,
   onClick,
-  children,
+  label,
 }: {
   isOff: boolean;
   onClick: () => void;
-  children: ReactNode;
+  label: keyof typeof actionIcons;
 }) {
   return (
-    <Button
-      variant="outlined"
-      size="small"
+    <ToolbarButton
+      label={label}
+      Icon={actionIcons[label]}
+      variant={
+        label === 'Commit'
+          ? 'contained'
+          : label === 'Check again'
+            ? 'text'
+            : 'outlined'
+      }
       aria-disabled={isOff}
       onClick={isOff ? undefined : onClick}
-      sx={isOff ? { opacity: 0.5, cursor: 'default' } : undefined}
-    >
-      {children}
-    </Button>
+    />
   );
 }
 
@@ -109,23 +130,27 @@ function RowIcon({ row }: { row: ChangeRow }) {
         : changes.includes('edited') || changes.includes('renamed')
           ? Pencil
           : ArrowUpDown;
-  return <Icon size={16} aria-hidden style={{ flexShrink: 0 }} />;
+  return (
+    <Icon size={controlSizes.smallIcon} aria-hidden style={{ flexShrink: 0 }} />
+  );
 }
 
 interface RowProps {
   row: ChangeRow;
+  courseTitle?: string;
   commit: string | null;
   /** Counts the reads, because a current picture can change under its name. */
   revision: number;
   onOpenSlide?: () => void;
 }
 
-function Row({ row, commit, revision, onOpenSlide }: RowProps) {
+function Row({ row, courseTitle, commit, revision, onOpenSlide }: RowProps) {
   const [isOpen, setIsOpen] = useState(false);
   const detailsId = useId();
   const { readVersion } = useContext(GitContext);
   const Chevron = isOpen ? ChevronDown : ChevronRight;
   const facts = [
+    row.kind === 'block' && `Lesson group “${row.title}”.`,
     row.oldTitle && `Its earlier name is “${row.oldTitle}”.`,
     row.from && `It comes from “${row.from}”.`,
     row.settings && `Changed settings: ${row.settings.join(', ')}.`,
@@ -144,9 +169,14 @@ function Row({ row, commit, revision, onOpenSlide }: RowProps) {
       <RowIcon row={row} />
       <Typography
         component="span"
-        sx={{ flex: 1, fontWeight: 600, overflowWrap: 'anywhere' }}
+        variant="body2"
+        sx={{ flex: 1, fontWeight: 500, overflowWrap: 'anywhere' }}
       >
-        {row.title}
+        {row.kind === 'lesson'
+          ? 'Lesson details'
+          : row.kind === 'block' && courseTitle
+            ? courseTitle
+            : row.title}
       </Typography>
       <Typography component="span" variant="body2" color="text.secondary">
         {[
@@ -160,9 +190,7 @@ function Row({ row, commit, revision, onOpenSlide }: RowProps) {
   );
   const rowSx = {
     width: '100%',
-    gap: 1.5,
-    paddingX: 1.5,
-    paddingY: 1,
+    ...reviewLayout.row,
     justifyContent: 'flex-start',
     textAlign: 'left',
     textTransform: 'none',
@@ -186,7 +214,11 @@ function Row({ row, commit, revision, onOpenSlide }: RowProps) {
           sx={rowSx}
         >
           {head}
-          <Chevron size={16} aria-hidden style={{ flexShrink: 0 }} />
+          <Chevron
+            size={controlSizes.smallIcon}
+            aria-hidden
+            style={{ flexShrink: 0 }}
+          />
         </Button>
       )}
       <Collapse in={isOpen} unmountOnExit>
@@ -223,7 +255,7 @@ function Row({ row, commit, revision, onOpenSlide }: RowProps) {
 
 function FactLine({ name, children }: { name: string; children: ReactNode }) {
   return (
-    <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
+    <Stack sx={reviewLayout.factLine}>
       <Typography component="dt" variant="body2" color="text.secondary">
         {name}
       </Typography>
@@ -249,7 +281,7 @@ function Facts({ facts }: { facts: ProjectFacts }) {
     unpushed.kind === 'unknown' && unpushed.code === 'noPushConfirmed';
   const hasNoRemote = remote.kind === 'known' && !remote.value;
   return (
-    <Stack component="dl" spacing={0.5} sx={{ margin: 0 }}>
+    <Stack component="dl" sx={reviewLayout.facts}>
       <FactLine name="Unsaved">
         {tell(unsaved, (value) =>
           value ? 'The editor has unsaved changes' : 'No unsaved changes',
@@ -294,7 +326,11 @@ function Facts({ facts }: { facts: ProjectFacts }) {
 }
 
 /** Shows what changed since the last commit, by course, lesson and slide. */
-export function ChangesScreen() {
+export function ChangesScreen({
+  openDeveloperSettings,
+}: {
+  openDeveloperSettings?: () => void;
+}) {
   const dispatch = useDispatch();
   const {
     canPush,
@@ -438,7 +474,11 @@ export function ChangesScreen() {
         : total
           ? count(total, 'change')
           : 'No new course changes';
-  const rows = (list: ChangeRow[], open?: (slide: SlideText) => void) => (
+  const rows = (
+    list: ChangeRow[],
+    courseTitle?: string,
+    open?: (slide: SlideText) => void,
+  ) => (
     <List disablePadding>
       {list.map((row) => {
         const { after } = row;
@@ -446,6 +486,7 @@ export function ChangesScreen() {
           <Row
             key={row.id}
             row={row}
+            courseTitle={courseTitle}
             commit={result?.commit ?? null}
             revision={revision}
             onOpenSlide={
@@ -463,26 +504,211 @@ export function ChangesScreen() {
     <Box
       component="section"
       aria-label="Changes"
-      sx={{ flex: 1, minWidth: 0, overflowY: 'auto', padding: 2 }}
+      sx={{
+        ...reviewLayout.disabledAction,
+        flex: 1,
+        minWidth: 0,
+        minHeight: 0,
+        height: '100%',
+        overflowY: 'auto',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
     >
-      <Stack spacing={2} sx={{ maxWidth: 1100, margin: '0 auto' }}>
+      <Stack
+        sx={{
+          width: '100%',
+          maxWidth: reviewLayout.width,
+          mx: 'auto',
+          flex: 1,
+          minHeight: 0,
+        }}
+      >
         <Stack
-          direction="row"
-          useFlexGap
-          spacing={1}
-          sx={{ flexWrap: 'wrap', alignItems: 'center' }}
+          spacing={2}
+          sx={{ flex: 1, overflowY: 'auto', p: { xs: 1.5, sm: 3 } }}
         >
           <Typography
-            component="h1"
-            variant="h5"
-            sx={{ flex: 1, minWidth: 'max-content' }}
+            variant="body2"
+            color="text.secondary"
+            sx={{ overflowWrap: 'anywhere' }}
           >
-            Changes
+            {currentRepo}
           </Typography>
-          <Action isOff={isReading || isLost} onClick={checkAgain}>
-            Check again
-          </Action>
+          <Stack
+            direction="row"
+            useFlexGap
+            spacing={1}
+            sx={{ flexWrap: 'wrap', alignItems: 'center' }}
+          >
+            <Typography
+              component="h1"
+              variant="h5"
+              sx={{ ...reviewLayout.heading, flex: 1, minWidth: 'max-content' }}
+            >
+              Changes
+            </Typography>
+            <Action
+              label="Check again"
+              isOff={isReading || isLost}
+              onClick={checkAgain}
+            />
+          </Stack>
+
+          <Stack
+            direction="row"
+            alignItems="center"
+            useFlexGap
+            flexWrap="wrap"
+            gap={1}
+          >
+            <Typography
+              variant="subtitle1"
+              component="span"
+              sx={reviewLayout.section}
+            >
+              Local changes
+            </Typography>
+            {result && !isReading && !isOpeningSlide && (
+              <Box component="span" aria-hidden="true" sx={reviewLayout.count}>
+                {total}
+              </Box>
+            )}
+            <Typography
+              role="status"
+              variant="body2"
+              color="text.secondary"
+              sx={
+                total && !isReading && !isOpeningSlide
+                  ? visuallyHidden
+                  : undefined
+              }
+            >
+              {status}
+            </Typography>
+          </Stack>
+          <PullReview isOff={isLost || !isFsLoaded} />
+          {facts && <Facts facts={facts} />}
+          {!isElectron && fileSystem === fsType.localFileSystem && (
+            <Typography variant="body2" color="text.secondary">
+              Commits made elsewhere show here as changes.
+            </Typography>
+          )}
+          {mergeMessage && (
+            <Alert
+              severity="warning"
+              action={
+                <Button
+                  size="small"
+                  color="inherit"
+                  onClick={() =>
+                    openDeveloperSettings
+                      ? openDeveloperSettings()
+                      : dispatch(changeViewMode(ViewModeEnum.GitEditor))
+                  }
+                >
+                  {openDeveloperSettings
+                    ? 'Developer tools settings'
+                    : 'Open Source Control'}
+                </Button>
+              }
+            >
+              {mergeMessage}
+            </Alert>
+          )}
+          {error && (
+            <Alert
+              severity="error"
+              action={
+                <Button size="small" color="inherit" onClick={checkAgain}>
+                  Try again
+                </Button>
+              }
+            >
+              Couldn't read the changes. {error}
+            </Alert>
+          )}
+          {isReading && !!compared && (
+            // A screen reader would read out every number inside the status.
+            <Typography variant="body2" color="text.secondary">
+              {compared} files compared
+            </Typography>
+          )}
+          {result && !total && (
+            <Typography variant="body2" color="text.secondary">
+              Edits to your slides and outline will appear here.
+            </Typography>
+          )}
+          {result?.hasAppData && (
+            <Typography variant="body2" color="text.secondary">
+              The app also updated its own course data.
+            </Typography>
+          )}
+          {result?.problems.map((problem) => (
+            <Alert key={problem} severity="info">
+              {problem}
+            </Alert>
+          ))}
+          {result?.courses.map((course) => (
+            <Box component="section" key={course.path}>
+              <Typography
+                component="h2"
+                variant="caption"
+                sx={reviewLayout.label}
+              >
+                {course.title}
+              </Typography>
+              {!!course.rows.length &&
+                rows(
+                  course.rows,
+                  course.multipleGroups ? undefined : course.title,
+                )}
+              {course.lessons.map((lesson) => (
+                <Box key={lesson.path} sx={{ marginTop: 1.5 }}>
+                  <Typography
+                    component="h3"
+                    variant="caption"
+                    sx={reviewLayout.label}
+                  >
+                    {lesson.title}
+                  </Typography>
+                  {rows(lesson.rows, course.title, ({ path, text }) =>
+                    promptChangeCourse(course.path, {
+                      lessonPath: lesson.path,
+                      slidePath: path,
+                      shownText: text,
+                    }),
+                  )}
+                </Box>
+              ))}
+            </Box>
+          ))}
+          {!!result?.files.length && (
+            <Box component="section">
+              <Typography
+                component="h2"
+                variant="caption"
+                sx={reviewLayout.label}
+              >
+                Other files
+              </Typography>
+              {rows(result.files)}
+            </Box>
+          )}
+        </Stack>
+        <Stack
+          component="footer"
+          role="group"
+          aria-label="Change actions"
+          direction="row"
+          justifyContent="flex-end"
+          useFlexGap
+          flexWrap="wrap"
+          gap={1}
+          sx={reviewLayout.footer}
+        >
           <Action
+            label="Commit"
             isOff={
               isBlocked ||
               isInReview ||
@@ -490,109 +716,14 @@ export function ChangesScreen() {
               !result?.reviewed.files.size
             }
             onClick={() => result && promptCommit(result.reviewed)}
-          >
-            Commit
-          </Action>
-          <Action isOff={isPullOff} onClick={promptPull}>
-            Pull
-          </Action>
+          />
+          <Action label="Pull" isOff={isPullOff} onClick={promptPull} />
           <Action
+            label="Push"
             isOff={isBlocked || !isRepoConnectedToRemote || !canPush}
             onClick={promptPush}
-          >
-            Push
-          </Action>
+          />
         </Stack>
-
-        <PullReview isOff={isLost || !isFsLoaded} />
-        {facts && <Facts facts={facts} />}
-        {!isElectron && fileSystem === fsType.localFileSystem && (
-          <Typography variant="body2" color="text.secondary">
-            Commits made elsewhere show here as changes.
-          </Typography>
-        )}
-        {mergeMessage && (
-          <Alert
-            severity="warning"
-            action={
-              <Button
-                size="small"
-                color="inherit"
-                onClick={() => dispatch(changeViewMode(ViewModeEnum.GitEditor))}
-              >
-                Open Source Control
-              </Button>
-            }
-          >
-            {mergeMessage}
-          </Alert>
-        )}
-        {error && (
-          <Alert
-            severity="error"
-            action={
-              <Button size="small" color="inherit" onClick={checkAgain}>
-                Try again
-              </Button>
-            }
-          >
-            Couldn't read the changes. {error}
-          </Alert>
-        )}
-        <Typography role="status" variant="subtitle2">
-          {status}
-        </Typography>
-        {isReading && !!compared && (
-          // A screen reader would read out every number inside the status.
-          <Typography variant="body2" color="text.secondary">
-            {compared} files compared
-          </Typography>
-        )}
-        {result && !total && (
-          <Typography variant="body2" color="text.secondary">
-            Edits to your slides and outline will appear here.
-          </Typography>
-        )}
-        {result?.hasAppData && (
-          <Typography variant="body2" color="text.secondary">
-            The app also updated its own course data.
-          </Typography>
-        )}
-        {result?.problems.map((problem) => (
-          <Alert key={problem} severity="info">
-            {problem}
-          </Alert>
-        ))}
-        {result?.courses.map((course) => (
-          <Box component="section" key={course.path}>
-            <Typography component="h2" variant="h6">
-              {course.title}
-            </Typography>
-            {!!course.rows.length && rows(course.rows)}
-            {course.lessons.map((lesson) => (
-              <Box key={lesson.path} sx={{ marginTop: 1.5 }}>
-                <Typography component="h3" variant="subtitle1">
-                  {lesson.title}
-                </Typography>
-                {rows(lesson.rows, ({ path, text }) =>
-                  promptChangeCourse(course.path, {
-                    lessonPath: lesson.path,
-                    slidePath: path,
-                    shownText: text,
-                  }),
-                )}
-              </Box>
-            ))}
-          </Box>
-        ))}
-        {!!result?.files.length && (
-          <Box component="section">
-            <Typography component="h2" variant="h6">
-              Other files
-            </Typography>
-            {rows(result.files)}
-          </Box>
-        )}
       </Stack>
     </Box>
   );

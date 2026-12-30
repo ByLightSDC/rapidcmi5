@@ -216,7 +216,7 @@ async function migrateLocalGitDirectory(
     throw new Error(
       interrupted
         ? 'Git migration is incomplete. Restore the original .git directory to retry the migration.'
-        : 'The selected directory does not contain a .rapid-git or .git directory. Please choose a valid Rapid CMI5 project.',
+        : 'The selected directory does not contain a .rapid-git or .git directory. Choose a RapidCMI5 project.',
     );
   }
   const head = await source.getFileHandle('HEAD');

@@ -21,6 +21,8 @@ export const getRepoPath = (r: RepoAccessObject) =>
 
 export interface Course {
   basePath: string;
+  /** The listing can show the title without keeping the whole course in memory. */
+  courseTitle?: string;
   /** The file of the course is there, but cannot be read. */
   isUnreadable?: boolean;
   courseData?: CourseData | null;

@@ -1,16 +1,13 @@
-/* eslint-disable react-hooks/exhaustive-deps */
 import TreeView, {
   INode,
   ITreeViewOnNodeSelectProps,
   ITreeViewOnExpandProps,
 } from 'react-accessible-treeview';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
-import { useContext, useEffect, useRef } from 'react';
+import { useContext, useEffect, useMemo, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
-  currentAuPath,
   expandedFileTreeNodes,
-  isFileTreeOpen,
   updateExpandedFileTreeNodes,
 } from '../../../../../state/store/courseBuilderReducer';
 
@@ -30,39 +27,47 @@ import { useFileStep } from '../../../../../app/leaveStep';
 import { ShowEditorContext } from '../../../../../app/shellLayout';
 import { GitContext } from '../../../../../state/session/GitContext';
 
-const textColor = 'text.hint';
-
 interface DirectoryTreeViewProps {
   currentRepo: string;
   directoryTree: INode<IFlatMetadata>[];
   isReadOnly?: boolean;
-  paddingBase?: number;
+  initialFolder?: string;
 }
 
 function DirectoryTree({
   isReadOnly = false,
-  paddingBase = 12,
+  initialFolder = '',
   currentRepo,
   directoryTree,
 }: DirectoryTreeViewProps) {
   const dispatch = useDispatch<AppDispatch>();
-  const isTreeOpen = useSelector(isFileTreeOpen);
-
-  const currentAuPathSel = useSelector(currentAuPath);
-
-  const expandedFileTreeNodesSel = useSelector(expandedFileTreeNodes) || {};
-  const currentExpandedFileTreeNodes = useRef<string[]>([]);
+  const expanded = useSelector(expandedFileTreeNodes)?.[currentRepo];
+  const opened = useMemo(() => {
+    const folders = directoryTree.filter(
+      (node) => node.isBranch || node.children.length,
+    );
+    const active = initialFolder.replace(/^\/+|\/+$/g, '');
+    return folders
+      .filter(({ id, parent }) => {
+        if (parent === null) return false;
+        const folder = String(id).replace(/^\/+|\/+$/g, '');
+        return expanded
+          ? expanded.includes(String(id))
+          : active === folder || active.startsWith(folder + '/');
+      })
+      .map((node) => String(node.id));
+  }, [directoryTree, expanded, initialFolder]);
   const displayToaster = useToaster();
   const ask = useFileStep();
   const showEditor = useContext(ShowEditorContext);
-  const pendingFile = useRef(0);
+  const pendingFile = useRef({ revision: 0 }).current;
   const { handleGetFileContents } = useContext(GitContext);
 
   useEffect(() => {
     return () => {
-      pendingFile.current++;
+      pendingFile.revision++;
     };
-  }, [currentRepo]);
+  }, [currentRepo, pendingFile]);
 
   const handleFileClick = async (
     element: INode<IFlatMetadata>,
@@ -79,19 +84,19 @@ function DirectoryTree({
     if (!(await ask('navigate'))) return;
     dispatch(setCurrentWorkingDir(parentPath));
 
-    const request = ++pendingFile.current;
+    const request = ++pendingFile.revision;
     dispatch(setFileContent({ content: null, type: null }));
     dispatch(setSelectedFile(filePath));
     dispatch(setLastSelectedPath(filePath));
 
     try {
       const fileContent = await handleGetFileContents(filePath);
-      if (request !== pendingFile.current) return;
+      if (request !== pendingFile.revision) return;
       if (!fileContent) throw new Error('File not found');
       dispatch(setFileContent(fileContent));
       showEditor();
     } catch {
-      if (request !== pendingFile.current) return;
+      if (request !== pendingFile.revision) return;
       dispatch(setSelectedFile(null));
       displayToaster({
         message: 'Could not open the file.',
@@ -102,86 +107,35 @@ function DirectoryTree({
 
   const handleNodeSelect = ({
     element,
-    isSelected,
     isBranch,
   }: ITreeViewOnNodeSelectProps) => {
     return handleFileClick(element, isBranch);
   };
 
-  /**
-   * Keeps track of which node(s) are currently expanded for the current repo
-   * @param {ITreeViewOnExpandProps} props props from OnExpand callback of TreeView
-   */
   const handleNodeExpand = ({
     element,
     isExpanded,
-    isSelected,
-    isHalfSelected,
-    isDisabled,
-    treeState,
   }: ITreeViewOnExpandProps) => {
-    let currentlyExpanded: string[] = [...currentExpandedFileTreeNodes.current];
-
-    const id = element.id as string;
-    if (isExpanded) {
-      if (!currentlyExpanded.includes(id)) {
-        currentlyExpanded.push(id);
-      }
-    } else {
-      currentlyExpanded = currentlyExpanded.filter(
-        (node: string) => !node.startsWith(element.id.toString()),
-      );
-    }
-    currentExpandedFileTreeNodes.current = currentlyExpanded;
-    dispatch(
-      updateExpandedFileTreeNodes({
-        repoName: currentRepo || '',
-        nodeList: currentlyExpanded,
-      }),
-    );
+    const id = String(element.id);
+    if (opened.includes(id) === isExpanded) return;
+    const nodeList = isExpanded
+      ? [...new Set([...opened, id])]
+      : opened.filter((path) => path !== id && !path.startsWith(id + '/'));
+    dispatch(updateExpandedFileTreeNodes({ repoName: currentRepo, nodeList }));
   };
-
-  /**
-   * UE to rerender when the top-level repo information line is toggled - open/closed
-   */
-  useEffect(() => {
-    // rerender when tree open is toggled
-  }, [isTreeOpen]);
-
-  /**
-   * UE to update currentExpanded nodes when repo is changed
-   */
-  useEffect(() => {
-    currentExpandedFileTreeNodes.current = currentRepo
-      ? expandedFileTreeNodesSel[currentRepo] || []
-      : [];
-  }, [expandedFileTreeNodesSel, currentRepo]);
-
-  useEffect(() => {
-    const validIds = new Set(directoryTree.map((node) => node.id));
-    currentExpandedFileTreeNodes.current =
-      currentExpandedFileTreeNodes.current.filter((id) => validIds.has(id));
-  }, []);
 
   return (
     <>
       {/* only show the tree when there is data to show to prevent errors while in process of switching repos - tree not yet filled in */}
       {directoryTree.length > 1 && (
-        <div
-          className="directory project-files"
-          style={{
-            color: textColor,
-            paddingLeft: `${paddingBase}px`,
-          }}
-        >
+        <div className="directory project-files">
           <TreeView
             data={directoryTree}
             aria-label="directory tree"
             onNodeSelect={handleNodeSelect}
             togglableSelect
             onExpand={handleNodeExpand}
-            // defaultExpandedIds={[]}
-            expandedIds={currentExpandedFileTreeNodes.current}
+            defaultExpandedIds={opened}
             nodeRenderer={({
               element,
               isBranch,
@@ -192,8 +146,7 @@ function DirectoryTree({
               <div
                 {...getNodeProps()}
                 style={{
-                  marginTop: '2px',
-                  paddingLeft: paddingBase * (level - 1),
+                  paddingLeft: 'calc(var(--rc-row) * ' + (level - 1) + ')',
                 }}
               >
                 {isBranch ? (
@@ -201,8 +154,6 @@ function DirectoryTree({
                     isOpen={isExpanded}
                     element={element}
                     isReadOnly={isReadOnly}
-                    currentRepo={currentRepo}
-                    currentLesson={currentAuPathSel}
                   />
                 ) : (
                   <TreeFileIcon element={element} />

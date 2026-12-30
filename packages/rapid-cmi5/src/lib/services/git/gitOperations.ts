@@ -860,6 +860,7 @@ export class GitOperations {
     r: RepoAccessObject,
     files: ModifiedFile[],
     texts: Record<string, string> = {},
+    developerTools = true,
   ): Promise<ModifiedFile[]> => {
     const browserStorage = this.savesTogether(r);
     const status = async () => {
@@ -881,12 +882,14 @@ export class GitOperations {
       );
     } catch (error) {
       if (isSlideChanged(error))
-        throw new SlideChangedError(errorMessage(error));
+        throw new SlideChangedError(
+          stagingFailureMessage(error, developerTools) ?? errorMessage(error),
+        );
       if (error instanceof SaveNotConfirmedError) {
         throw new StagingNotConfirmedError(true);
       }
       console.error('Could not stage files: ', error);
-      const reason = stagingFailureMessage(error);
+      const reason = stagingFailureMessage(error, developerTools);
       // A folder can report an error after replacing the index, or after
       // staging only some files. Check before saying nothing was staged.
       if (files.some((file) => stagedStatuses.includes(file.status))) {
@@ -1196,6 +1199,7 @@ export class GitOperations {
     committerName: string,
     from: CommitPlace | Reviewed = 'sourceControl',
     branch?: string,
+    developerTools = true,
   ): Promise<CommitOutcome> => {
     let outcome: CommitOutcome;
     try {
@@ -1220,7 +1224,7 @@ export class GitOperations {
       debugLog('Could not create commit');
       reportRefusal(error);
     }
-    const failure = commitFailure(outcome);
+    const failure = commitFailure(outcome, developerTools);
     if (!failure) return outcome;
     throw outcome.status === 'refused'
       ? new CommitRefusedError(failure)

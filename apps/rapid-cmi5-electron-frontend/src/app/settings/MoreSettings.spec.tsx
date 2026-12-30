@@ -55,6 +55,9 @@ let mockSetDraft: (text: string) => void;
 const mockUseState = useState;
 jest.mock('@rapid-cmi5/react-editor', () => ({
   ...jest.requireActual(
+    '../../../../../packages/rapid-cmi5/src/lib/app/useEditorPreferences',
+  ),
+  ...jest.requireActual(
     '../../../../../packages/rapid-cmi5/src/lib/services/git/typedAccounts',
   ),
   RapidCmi5: (props: RapidCmi5Opts & Partial<HostOptions>) => {
@@ -338,7 +341,7 @@ describe('the items', () => {
 
 describe('a dialog opened from More settings', () => {
   it.each([
-    { item: 'Edit cfg.json', text: 'CMI5 Player Config', leave: 'Cancel' },
+    { item: 'Edit cfg.json', text: 'cmi5 Player Config', leave: 'Cancel' },
     {
       item: 'TLS Certificates',
       text: 'No custom certificates installed.',
@@ -365,7 +368,7 @@ describe('a dialog opened from More settings', () => {
   );
 
   describe.each([
-    { item: 'Edit cfg.json', text: 'CMI5 Player Config' },
+    { item: 'Edit cfg.json', text: 'cmi5 Player Config' },
     { item: 'TLS Certificates', text: 'No custom certificates installed.' },
     { item: 'Clear Data', text: clearQuestion },
   ])('after text that was not applied: $item', ({ item, text }) => {
@@ -555,7 +558,7 @@ describe('cfg.json', () => {
     expect(within(pane).queryByText('Edit cfg.json')).toBeNull();
 
     await act(async () => answer(player(firstServer)));
-    expect(await dialogAfterSettings()).toHaveTextContent('CMI5 Player Config');
+    expect(await dialogAfterSettings()).toHaveTextContent('cmi5 Player Config');
   });
 
   it('stays in Settings and says so when the file cannot be read', async () => {
@@ -574,7 +577,7 @@ describe('cfg.json', () => {
 
     desktop.readPlayerConfig = read;
     await userEvent.click(button('Edit cfg.json'));
-    expect(await dialogAfterSettings()).toHaveTextContent('CMI5 Player Config');
+    expect(await dialogAfterSettings()).toHaveTextContent('cmi5 Player Config');
   });
 
   it.each([
@@ -594,7 +597,7 @@ describe('cfg.json', () => {
 
     await act(async () => answer({}));
 
-    expect(screen.queryByText('CMI5 Player Config')).not.toBeInTheDocument();
+    expect(screen.queryByText('cmi5 Player Config')).not.toBeInTheDocument();
   });
 });
 

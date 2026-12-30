@@ -1,14 +1,19 @@
-import { useDispatch, useSelector } from 'react-redux';
-import { modal, setModal, useRangeClient, useToaster } from '@rapid-cmi5/ui';
-
-/* Branded */
 import {
+  dialogField,
+  dialogFieldGroup,
+  modal,
+  setModal,
+  useRangeClient,
+  useToaster,
   defaultCommitData,
   defaultCreateCourseData,
   defaultCreateLessonData,
   defaultGitConfigData,
   ModalDialog,
 } from '@rapid-cmi5/ui';
+import { useDispatch, useSelector } from 'react-redux';
+
+/* Branded */
 import { useContext, useEffect, useState } from 'react';
 import { Box } from '@mui/system';
 import { TextField, Alert } from '@mui/material';
@@ -182,14 +187,10 @@ export function SelectGitDialogs() {
         }}
         maxWidth="sm"
       >
-        <Box sx={{ marginLeft: '24px', marginRight: '24px', width: '90%' }}>
+        <Box sx={dialogFieldGroup}>
           <TextField
             autoComplete="off"
-            sx={{
-              borderRadius: '4px',
-              width: '100%',
-              marginBottom: '8px',
-            }}
+            sx={dialogField}
             InputLabelProps={{ shrink: true }} // always put label above box even if empty
             InputProps={{
               sx: {
@@ -253,6 +254,7 @@ export function SelectGitDialogs() {
       )}
       {modalObj.type === downloadCmi5ZipModalId && (
         <DownloadCmi5ZipForm
+          courseTitle={courseData?.courseTitle}
           defaultData={{
             zipName: `${currentCourse?.basePath || 'cmi5 '}.zip`,
           }}

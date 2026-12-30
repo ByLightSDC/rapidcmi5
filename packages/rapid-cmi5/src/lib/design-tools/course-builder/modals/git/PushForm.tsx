@@ -88,7 +88,7 @@ export function PushForm({
 
     return (
       <>
-        <Grid size={6}>
+        <Grid size={12}>
           <FormControlTextField
             control={control}
             error={Boolean(errors?.repoUsername)}
@@ -100,7 +100,7 @@ export function PushForm({
             readOnly={false}
           />
         </Grid>
-        <Grid size={6}>
+        <Grid size={12}>
           <FormControlPassword
             control={control}
             error={Boolean(errors?.repoPassword)}
@@ -112,7 +112,7 @@ export function PushForm({
           />
         </Grid>
 
-        <Grid size={6}>
+        <Grid size={12}>
           <FormControlTextField
             control={control}
             error={Boolean(errors?.branch)}
@@ -153,21 +153,24 @@ export function PushForm({
       dialogProps={{
         open: modalObj.type === gitPushModalId,
       }}
-      maxWidth="sm"
+      compact
     >
       <FormControlUIProvider>
         <MiniForm
+          formWidth="100%"
+          formSxProps={{ margin: 0 }}
+          showPaper={false}
           dataCache={defaultData}
           doAction={(req: PushType) =>
             runWithDestination((destination) =>
               handlePushRepo({ ...req, destination }),
             )
           }
-          formTitle="Push Git Repo"
+          formTitle="Push to remote"
           getFormFields={pushFormFields}
           instructions={destinationNotice}
           submitButtonText="Push"
-          successToasterMessage="Pushed Successfully"
+          successToasterMessage="Changes pushed"
           onClose={onClose}
           onCancel={onCancel}
           onResponse={onResponse}

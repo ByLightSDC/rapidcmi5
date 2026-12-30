@@ -1,3 +1,13 @@
+import {
+  needsInputSx,
+  EditorIcon,
+  ButtonModalCancelUi,
+  ButtonModalMainUi,
+  ModalDialog,
+  TextFieldMainUi,
+  productTokens,
+} from '@rapid-cmi5/ui';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { FormEvent, useEffect, useId, useRef, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -12,15 +22,6 @@ import RadioGroup from '@mui/material/RadioGroup';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
-import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import {
-  ButtonModalCancelUi,
-  ButtonModalMainUi,
-  ModalDialog,
-  TextFieldMainUi,
-  productTokens,
-} from '@rapid-cmi5/ui';
 import {
   canRememberAuthor,
   canRememberSignIn,
@@ -151,17 +152,6 @@ interface Failure {
   /** True when nothing failed, and the author only has to enter something. */
   needsInput?: boolean;
 }
-
-/** Input that is missing or can be corrected is amber. Red is for what failed. */
-const needsInputSx = {
-  '& .MuiFormLabel-root.Mui-error, & .MuiFormLabel-asterisk.Mui-error': {
-    color: 'warning.main',
-  },
-  // The class of the root makes this rule stronger than the red one of MUI.
-  '& .MuiOutlinedInput-root.Mui-error .MuiOutlinedInput-notchedOutline': {
-    borderColor: 'warning.main',
-  },
-};
 
 /**
  * The focus ring of the brand kit. A dialog is outside the element that holds
@@ -602,11 +592,6 @@ function OpenCloneDialog({
           defaultValue={value}
           error={Boolean(problems[field])}
           sxProps={hasFailed ? undefined : needsInputSx}
-          FormHelperTextProps={{
-            sx: hasFailed
-              ? undefined
-              : { '&.Mui-error': { color: 'warning.main' } },
-          }}
           helperText={
             message && detail ? (
               <>
@@ -813,7 +798,11 @@ function OpenCloneDialog({
                 aria-expanded={advancedOpen}
                 aria-controls={advancedId}
                 startIcon={
-                  advancedOpen ? <ExpandMoreIcon /> : <ChevronRightIcon />
+                  advancedOpen ? (
+                    <EditorIcon as={ChevronDown} />
+                  ) : (
+                    <EditorIcon as={ChevronRight} />
+                  )
                 }
                 onClick={() => setAdvancedOpen(!advancedOpen)}
               >

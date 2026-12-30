@@ -699,12 +699,12 @@ export class GitFS {
     return readCourseForExport(folderStructure, coursePath, reportMissingSlide);
   };
 
-  /**
-   * Reads the course that readCourseForPackage reads. Slides that are missing
-   * are left to the export to report.
-   */
-  readCourseWithoutMedia = (r: RepoAccessObject, coursePath: string) =>
-    this.readCourseForPackage(r, coursePath, () => undefined);
+  /** Reads the saved text for checks or lab links without loading media. */
+  readCourseWithoutMedia = (
+    r: RepoAccessObject,
+    coursePath: string,
+    reportMissingSlide: (message: string) => void = () => undefined,
+  ) => this.readCourseForPackage(r, coursePath, reportMissingSlide);
 
   /**
    * Builds the CMI5 course zip and returns the raw Blob without saving to disk.
@@ -3414,6 +3414,7 @@ export class GitFS {
   getFileContent = async (
     r: RepoAccessObject,
     filePath: string,
+    mode?: 'preview',
   ): Promise<FileContent | null> => {
     try {
       const res = await this.readFileContent(r, filePath);
@@ -3422,40 +3423,37 @@ export class GitFS {
       }
       const content = res.content;
 
-      let fileType: string;
-      let fileContent: string | Uint8Array = '';
-
-      // Detect file type
-      if (filePath.endsWith('.json')) {
-        fileType = 'json';
-      } else if (/\.(png|jpg|jpeg|gif)$/i.test(filePath)) {
-        fileType = 'image';
-      } else {
-        fileType = 'plaintext';
+      if (
+        /\.(png|jpg|jpeg|gif)$/i.test(filePath) &&
+        typeof content !== 'string'
+      ) {
+        const blob = new Blob([new Uint8Array(content)], { type: 'image/png' });
+        return { type: 'image', content: URL.createObjectURL(blob) };
       }
 
-      if (fileType === 'image') {
-        if (content instanceof Uint8Array) {
-          const blob = new Blob([new Uint8Array(content)], {
-            type: 'image/png',
-          });
-          const imageUrl = URL.createObjectURL(blob);
-          fileContent = imageUrl;
-        }
-      } else {
-        // Ensure content is in the right format for text
-        if (typeof content === 'string') {
-          fileContent = content; // Already a string, no decoding needed
-        } else {
-          fileContent = new TextDecoder().decode(content);
-        }
+      // A lossy preview could overwrite the file when the author saves it.
+      const preview = mode === 'preview';
+      const binary = { type: 'binary', content: '' };
+      if (preview && /\.(mp3|mp4|pdf|zip|webp)$/i.test(filePath)) return binary;
+      let text: string;
+      try {
+        text =
+          typeof content === 'string'
+            ? content
+            : new TextDecoder('utf-8', { fatal: preview }).decode(content);
+      } catch (error) {
+        if (preview) return binary;
+        throw error;
       }
-      const file: FileContent = { content: fileContent, type: fileType };
-
-      return file;
+      if (preview && text.includes('\0')) return binary;
+      return {
+        type: filePath.endsWith('.json') ? 'json' : 'plaintext',
+        content: text,
+      };
     } catch (error) {
       rethrowStall(error);
       debugLog('Error reading file:', error);
+      if (mode === 'preview') return null;
       return { content: '', type: 'plaintext' };
     }
   };

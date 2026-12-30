@@ -1,31 +1,22 @@
 import { useFileStep } from '../../../../../app/leaveStep';
 import { DragEvent } from 'react';
-import { useToaster } from '@rapid-cmi5/ui';
+import { useToaster, ToolButton, controlSizes } from '@rapid-cmi5/ui';
 
 /** MUI */
-import { Box, IconButton, Tooltip, Typography } from '@mui/material';
-import FolderOpen from '@mui/icons-material/FolderOpen';
-import Folder from '@mui/icons-material/Folder';
+import { Box, Typography } from '@mui/material';
 import { useContextMenu } from '../../hooks/useContextMenu';
 import FileContextMenu from '../../modals/FileContextMenu';
 import { INode } from 'react-accessible-treeview/dist/TreeView/types';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
-import CreateNewFolder from '@mui/icons-material/CreateNewFolder';
-import NoteAdd from '@mui/icons-material/NoteAdd';
 import PopupInput from '../../modals/PopupInput';
 import { usePopup } from '../../hooks/usePopup';
-import { tooltipStyle } from '../../../../rapidcmi5_mdx/styles/styles';
 
-/**
- * Icons
- */
+import { Folder, FolderOpen, FolderPlus, FilePlus } from 'lucide-react';
 
 interface FolderIconProps {
   isOpen: boolean;
   isReadOnly?: boolean;
   element: INode<IFlatMetadata>;
-  currentRepo: string | null;
-  currentLesson?: string;
 }
 
 export const TreeFolderIcon: React.FC<FolderIconProps> = ({
@@ -90,12 +81,10 @@ export const TreeFolderIcon: React.FC<FolderIconProps> = ({
     <Box
       sx={{
         display: 'flex',
-        justifyContent: 'space-between', //makes action icons align far right
+        justifyContent: 'space-between',
+        alignItems: 'center',
         width: '100%',
-        height: '24px', //no other way to trim vertical padding on folder icons
-        // A touch screen gets the taller buttons of the theme, so the row grows with them.
-        '@media (pointer: coarse)': { height: '44px' },
-        color: 'text.hint',
+        minHeight: controlSizes.target,
       }}
       onContextMenu={(e) => {
         e.stopPropagation();
@@ -116,11 +105,19 @@ export const TreeFolderIcon: React.FC<FolderIconProps> = ({
           display: 'flex',
           alignItems: 'center',
           gap: 1,
-          padding: 0,
+          minWidth: 0,
         }}
       >
-        {isOpen ? <FolderOpen /> : <Folder />}
-        <Typography sx={{ fontSize: '13px', padding: '0px' }}>
+        {isOpen ? (
+          <FolderOpen size={controlSizes.smallIcon} />
+        ) : (
+          <Folder size={controlSizes.smallIcon} />
+        )}
+        <Typography
+          component="span"
+          variant="body2"
+          sx={{ overflowWrap: 'anywhere' }}
+        >
           {element.name}
         </Typography>
       </Box>
@@ -138,43 +135,28 @@ export const TreeFolderIcon: React.FC<FolderIconProps> = ({
       )}
 
       {!isReadOnly && (
-        <Box sx={{ display: 'flex', gap: 1 }}>
-          <IconButton
-            sx={{
-              '&:focus': { outline: 'none' },
-              minWidth: 32,
-              minHeight: 24,
+        <Box
+          sx={{ display: 'flex' }}
+          onKeyDown={(event) => event.stopPropagation()}
+        >
+          <ToolButton
+            compact
+            label="Create Folder"
+            Icon={FolderPlus}
+            onClick={(event) => {
+              event.stopPropagation();
+              handleOpenPopup(event, 'dir');
             }}
-            size="small"
-            onKeyDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleOpenPopup(e, 'dir');
+          />
+          <ToolButton
+            compact
+            label="Create File"
+            Icon={FilePlus}
+            onClick={(event) => {
+              event.stopPropagation();
+              handleOpenPopup(event, 'file');
             }}
-            color="primary"
-          >
-            <Tooltip arrow title="Create Folder" {...tooltipStyle}>
-              <CreateNewFolder />
-            </Tooltip>
-          </IconButton>
-          <IconButton
-            sx={{
-              '&:focus': { outline: 'none' },
-              minWidth: 32,
-              minHeight: 24,
-            }}
-            size="small"
-            onKeyDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleOpenPopup(e, 'file');
-            }}
-            color="secondary"
-          >
-            <Tooltip arrow title="Create File" {...tooltipStyle}>
-              <NoteAdd />
-            </Tooltip>
-          </IconButton>
+          />
         </Box>
       )}
 

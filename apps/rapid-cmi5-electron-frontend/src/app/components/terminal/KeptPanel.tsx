@@ -100,7 +100,7 @@ export function KeptPanel({
 
   const panel = useRef<ImperativePanelHandle>(null);
   const content = useRef<HTMLDivElement>(null);
-  const size = useRef(defaultSize);
+  const size = useRef<number>();
   const isShown = useRef(false);
   const [narrow, setNarrow] = useState(false);
   const sheet = open && narrow;
@@ -149,10 +149,11 @@ export function KeptPanel({
 
   useLayoutEffect(() => {
     if (open) {
+      if (isShown.current) return;
       opener.current = document.activeElement;
       if (previous.current?.opener !== opener.current)
         previous.current = undefined;
-      panel.current?.resize(size.current);
+      panel.current?.resize(size.current ?? defaultSize);
       isShown.current = true;
       return;
     }
@@ -168,7 +169,7 @@ export function KeptPanel({
     )
       return;
     if (!selection?.restore() && button instanceof HTMLElement) button.focus();
-  }, [open]);
+  }, [open, defaultSize]);
 
   return (
     <>

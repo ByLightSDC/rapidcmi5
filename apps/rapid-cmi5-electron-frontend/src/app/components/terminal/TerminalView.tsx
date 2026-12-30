@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import Button from '@mui/material/Button';
-import { Terminal } from '@xterm/xterm';
+import { Alert, Button } from '@mui/material';
+import { terminalLayout } from '@rapid-cmi5/ui';
+import { Terminal, type ITheme } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 
@@ -77,6 +78,7 @@ export function readStoredBool(key: string, fallback: boolean): boolean {
 
 interface TerminalViewProps {
   api: PtyApi;
+  colours?: ITheme;
   visible: boolean;
   onStatusChange: (status: SessionStatus) => void;
   missingBinaryName?: string;
@@ -100,6 +102,7 @@ function writeError(term: Terminal, message: string, hint?: string): void {
 
 export function TerminalView({
   api,
+  colours,
   visible,
   onStatusChange,
   missingBinaryName,
@@ -123,6 +126,7 @@ export function TerminalView({
     const term = new Terminal({
       convertEol: true,
       cursorBlink: true,
+      minimumContrastRatio: 4.5,
       linkHandler: {
         activate(_event, uri) {
           const question = `Do you want to navigate to ${uri}?\n\nWARNING: This link could potentially be dangerous`;
@@ -130,9 +134,12 @@ export function TerminalView({
             window.open(uri, '_blank', 'noreferrer');
         },
       },
-      fontFamily: 'Menlo, Monaco, "Courier New", monospace',
-      fontSize: 13,
-      theme: { background: '#1e1e1e', foreground: '#d4d4d4' },
+      fontFamily: terminalLayout.fontFamily,
+      fontSize: terminalLayout.fontSize,
+      theme: colours ?? {
+        background: terminalLayout.background,
+        foreground: terminalLayout.foreground,
+      },
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -235,6 +242,11 @@ export function TerminalView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Changing the theme must keep the running session and its scrollback.
+  useEffect(() => {
+    if (termRef.current && colours) termRef.current.options.theme = colours;
+  }, [colours]);
+
   // When this view becomes visible, refit so xterm picks up the real size.
   useEffect(() => {
     if (!visible) return;
@@ -262,67 +274,42 @@ export function TerminalView({
         height: '100%',
         display: 'flex',
         flexDirection: 'column',
+        overflowY: 'auto',
       }}
     >
       {problem && (
-        <div
-          role="alert"
-          style={{
-            flex: '0 0 auto',
-            padding: '6px 8px',
-            marginBottom: 4,
-            background: '#3a2d12',
-            color: '#f0d9a8',
-            fontSize: 12,
-            lineHeight: 1.5,
-          }}
+        <Alert
+          severity="warning"
+          sx={{ flexShrink: 0, overflowWrap: 'anywhere' }}
         >
           {onTryAgain && (
             <strong>The assistant cannot see your slides. </strong>
           )}
           {problem}
           {onTryAgain && (
-            <Button size="small" onClick={onTryAgain} sx={stripButtonStyle}>
+            <Button size="small" onClick={onTryAgain}>
               Try again
             </Button>
           )}
-        </div>
+        </Alert>
       )}
-      <div ref={containerRef} style={{ flex: '1 1 0', minHeight: 0 }} />
+      <div
+        ref={containerRef}
+        style={{
+          flex: '1 1 0',
+          minHeight: problem ? terminalLayout.minimumOutput : 0,
+        }}
+      />
     </div>
   );
 }
 
-/**
- * The Hide button of a panel. The strip it sits in is 30 pixels high and dark
- * in both modes, so the button takes neither the hover fill nor the control
- * height of the theme.
- */
-export const hideButtonStyle = {
-  color: '#cccccc',
-  height: 28,
-  minHeight: 28,
-  '@media (pointer: coarse)': { minHeight: 28 },
-  '&:hover': { color: '#ffffff', backgroundColor: '#3c3c3c' },
-};
-
-/** A button with text in the same strip. */
-export const stripButtonStyle = {
-  ...hideButtonStyle,
-  minWidth: 0,
-  px: 1,
-  py: 0,
-  fontSize: 12,
-  textTransform: 'none',
-  whiteSpace: 'nowrap',
-};
-
 const statusColors: Record<SessionStatus, string> = {
-  starting: '#888',
-  running: '#73c991',
-  exited: '#d7ba7d',
-  error: '#f48771',
-  missing: '#f48771',
+  starting: 'var(--rc-muted)',
+  running: 'var(--rc-success)',
+  exited: 'var(--rc-warning)',
+  error: 'var(--rc-critical)',
+  missing: 'var(--rc-critical)',
 };
 
 export function StatusDot({ status }: { status: SessionStatus }) {
@@ -330,54 +317,13 @@ export function StatusDot({ status }: { status: SessionStatus }) {
     <span
       aria-hidden
       style={{
+        display: 'inline-block',
         flex: 'none',
-        width: 6,
-        height: 6,
+        width: terminalLayout.statusSize,
+        height: terminalLayout.statusSize,
         borderRadius: '50%',
         background: statusColors[status],
-        marginLeft: 2,
       }}
     />
-  );
-}
-
-interface TabButtonProps {
-  active: boolean;
-  onClick: () => void;
-  icon?: React.ReactNode;
-  label: string;
-  status: SessionStatus;
-}
-
-export function TabButton({
-  active,
-  onClick,
-  icon,
-  label,
-  status,
-}: TabButtonProps) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 6,
-        padding: '4px 10px',
-        background: active ? '#1e1e1e' : 'transparent',
-        color: active ? '#ffffff' : '#cccccc',
-        border: 'none',
-        borderTop: active ? '1px solid #007acc' : '1px solid transparent',
-        cursor: 'pointer',
-        fontFamily: 'inherit',
-        fontSize: 12,
-        height: '100%',
-      }}
-    >
-      {icon}
-      <span>{label}</span>
-      <StatusDot status={status} />
-    </button>
   );
 }

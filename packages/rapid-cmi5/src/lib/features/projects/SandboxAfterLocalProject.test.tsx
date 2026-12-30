@@ -105,15 +105,28 @@ it.each(['sandbox', 'my-project'])(
       fileSystemType: fsType.inBrowser,
       repoName: 'sandbox',
     });
-    expect(fileState.selectedCourse?.basePath).toBe('sandbox');
+    expect(fileState.selectedCourse?.basePath).toBe('network-foundations');
+    const course = fileState.selectedCourse?.courseData;
+    expect(course?.courseTitle).toBe('Network foundations');
+    expect(
+      course?.blocks[0].aus.map(({ auName, slides }) => [
+        auName,
+        slides.length,
+      ]),
+    ).toEqual([
+      ['Packet delivery', 2],
+      ['Loading a page', 2],
+      ['Putting it together', 2],
+    ]);
     const meta = YAML.parse(
       volume.readFileSync(
         '/inBrowser/sandbox/sandbox/RC5.yaml',
         'utf8',
       ) as string,
     ) as CourseData;
+    expect(meta.courseTitle).toBe('Getting started');
     expect(meta.courseId).toMatch(
-      /^https:\/\/sandbox\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,
+      /^https:\/\/example\.com\/getting-started\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,
     );
     const sandbox = {
       fs: fs.getFs(),
@@ -122,18 +135,42 @@ it.each(['sandbox', 'my-project'])(
     };
     expect(await git.listBranches(sandbox)).toEqual([]);
     expect(await git.listFiles(sandbox)).toEqual([
+      'network-foundations/RC5.yaml',
+      'network-foundations/loading-a-page/looking-up-a-name.md',
+      'network-foundations/loading-a-page/requests-and-responses.md',
+      'network-foundations/packet-delivery/choosing-the-next-hop.md',
+      'network-foundations/packet-delivery/the-journey-of-a-packet.md',
+      'network-foundations/putting-it-together/check-your-understanding.md',
+      'network-foundations/putting-it-together/find-the-delay.md',
       'sandbox/RC5.yaml',
       'sandbox/intro/slide-1.md',
     ]);
   },
 );
 
+it('opens and saves the sample activities without rewriting any slide', async () => {
+  const { store, filesIn } = await openLocalProject('example');
+  await act(() => context.openSandbox());
+  const slides = () =>
+    Object.entries(filesIn('/inBrowser/sandbox/')).filter(([path]) =>
+      path.endsWith('.md'),
+    );
+  const before = slides();
+  expect(before).toHaveLength(7);
+  for (const path of ['network-foundations', 'sandbox']) {
+    await act(() => context.handleLoadCourse(path));
+    const course = store.getState().courseBuilder.courseData;
+    await act(() => context.syncCurrentCourseWithGit(course));
+  }
+  expect(slides()).toEqual(before);
+});
+
 it('keeps an edit in the new sandbox when it is opened again', async () => {
   const { store, filesIn } = await openLocalProject('sandbox');
   const localFiles = filesIn('/localFileSystem');
   await act(() => context.openSandbox());
   const editor = () => store.getState().courseBuilder;
-  await act(() => context.handleLoadCourse('sandbox'));
+  await act(() => context.handleLoadCourse('network-foundations'));
   await waitFor(() =>
     expect(editor().courseSource?.repoPath).toBe('/inBrowser/sandbox'),
   );
@@ -151,4 +188,30 @@ it('keeps an edit in the new sandbox when it is opened again', async () => {
     store.getState().repoManager.fileState.selectedCourse?.courseData;
   expect(selected?.blocks[0].aus[0].slides[0].content).toBe('own edit');
   expect(filesIn('/localFileSystem')).toEqual(localFiles);
+});
+
+it('leaves the tutorial of a returning author alone', async () => {
+  const { fs, filesIn } = await openLocalProject('existing');
+  const r = { fileSystemType: fsType.inBrowser, repoName: 'sandbox' };
+  await new GitOperations(fs).initGitRepo(r);
+  const own = '# My introduction';
+  await createNewCourseInFs({
+    r,
+    fsInstance: fs,
+    courseTitle: 'sandbox',
+    coursePath: 'sandbox',
+    courseAu: 'intro',
+    courseDescription: 'My tutorial',
+    courseId: 'https://example.com/old',
+    baseSlideTitle: 'Slide 1',
+    baseSlideContent: own,
+  });
+  const root = '/inBrowser/sandbox';
+  const before = filesIn(root + '/sandbox/');
+  await act(() => context.openSandbox());
+  expect(filesIn(root + '/sandbox/')).toEqual(before);
+  expect(filesIn(root + '/network-foundations/')).toEqual({});
+  expect(
+    await fs.fs.promises.readFile(root + '/sandbox/intro/slide-1.md', 'utf8'),
+  ).toBe(own);
 });

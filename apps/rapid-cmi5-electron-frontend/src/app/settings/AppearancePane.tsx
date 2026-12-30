@@ -1,13 +1,15 @@
 import { useId } from 'react';
+import { Circle, CircleCheck } from 'lucide-react';
 import Box from '@mui/material/Box';
 import FormControl from '@mui/material/FormControl';
 import FormLabel from '@mui/material/FormLabel';
 import Radio from '@mui/material/Radio';
 import RadioGroup from '@mui/material/RadioGroup';
 import Typography from '@mui/material/Typography';
-import { useTheme } from '@mui/material/styles';
 import {
+  controlSizes,
   cssVariables,
+  settingsLayout,
   productTokens,
   type ProductMode,
   type ProductPreference,
@@ -41,12 +43,18 @@ function Line({ width, color }: { width: string; color: string }) {
 }
 
 /** A small picture of the app in one mode, painted with the roles of that mode. */
-function ModePicture({ mode }: { mode: ProductMode }) {
+function ModePicture({ mode, split }: { mode: ProductMode; split: boolean }) {
   return (
     <Box
       sx={{
         ...cssVariables(productTokens, mode),
-        flex: 1,
+        position: 'absolute',
+        inset: 0,
+        clipPath: split
+          ? mode === 'light'
+            ? 'inset(0 50% 0 0)'
+            : 'inset(0 0 0 50%)'
+          : undefined,
         display: 'flex',
         flexDirection: 'column',
         backgroundColor: 'var(--rc-canvas)',
@@ -57,7 +65,7 @@ function ModePicture({ mode }: { mode: ProductMode }) {
           display: 'flex',
           justifyContent: 'space-between',
           padding: 'var(--rc-gap)',
-          backgroundColor: 'var(--rc-panel)',
+          backgroundColor: 'var(--rc-canvas)',
           borderBlockEnd: '1px solid var(--rc-seam)',
         }}
       >
@@ -68,11 +76,16 @@ function ModePicture({ mode }: { mode: ProductMode }) {
         <Box
           sx={{
             width: '30%',
+            display: 'grid',
+            alignContent: 'start',
+            gap: 'calc(var(--rc-gap) / 2)',
             padding: 'var(--rc-gap)',
             backgroundColor: 'var(--rc-outline)',
           }}
         >
           <Line width="100%" color="--rc-selected" />
+          <Line width="85%" color="--rc-divider" />
+          <Line width="65%" color="--rc-divider" />
         </Box>
         <Box
           sx={{
@@ -95,26 +108,25 @@ function ModePicture({ mode }: { mode: ProductMode }) {
 /** Follow device, Light or Dark. The whole app shows a choice as soon as it is made. */
 export function AppearancePane({
   preference,
-  shown,
   onPreview,
 }: {
   preference: ProductPreference;
-  /** Whether the app looks like the choice, which it does not after a failed save. */
-  shown: boolean;
   onPreview: (next: ProductPreference) => void;
 }) {
   const labelId = useId();
-  const { mode } = useTheme().palette;
+  const light = productTokens.accent.light.tint;
+  const dark = productTokens.accent.dark.selected;
   return (
     <FormControl fullWidth>
       <FormLabel
         id={labelId}
         component="div"
         sx={{
-          marginBlockEnd: 1,
+          marginBlockEnd: settingsLayout.labelGap,
+          lineHeight: 1.4,
           color: 'var(--rc-heading)',
           fontFamily: 'var(--rc-heading-font)',
-          fontWeight: 'var(--rc-heading-weight)',
+          fontWeight: 620,
           '&.Mui-focused': { color: 'var(--rc-heading)' },
         }}
       >
@@ -129,8 +141,8 @@ export function AppearancePane({
         }}
         sx={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(9rem, 1fr))',
-          gap: 'var(--rc-row)',
+          gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+          gap: settingsLayout.cardGap,
         }}
       >
         {choices.map((choice) => {
@@ -145,32 +157,56 @@ export function AppearancePane({
                 borderRadius: 'var(--rc-panel-radius)',
                 border: '1px solid',
                 borderColor: chosen ? 'primary.main' : 'divider',
-                backgroundColor: chosen ? 'action.hover' : 'transparent',
+                backgroundColor: chosen ? 'var(--rc-tint)' : 'transparent',
+                boxShadow: chosen ? settingsLayout.themeSelection : undefined,
               }}
             >
               <Box
                 aria-hidden="true"
-                sx={{ display: 'flex', height: '5.5rem' }}
+                sx={{
+                  ...settingsLayout.themePicture,
+                  background:
+                    choice.preference === 'system'
+                      ? `linear-gradient(to right, ${light} 50%, ${dark} 50%)`
+                      : choice.preference === 'light'
+                        ? light
+                        : dark,
+                }}
               >
-                {choice.modes.map((mode) => (
-                  <ModePicture key={mode} mode={mode} />
-                ))}
+                <Box sx={settingsLayout.themeFrame}>
+                  {choice.modes.map((mode) => (
+                    <ModePicture
+                      key={mode}
+                      mode={mode}
+                      split={choice.modes.length > 1}
+                    />
+                  ))}
+                </Box>
               </Box>
               <Box
                 sx={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 'var(--rc-gap)',
-                  // Leaves room for the focus ring of the radio inside the card.
-                  padding: 'calc(2 * var(--rc-focus-width))',
+                  flexDirection: { xs: 'column-reverse', sm: 'row-reverse' },
+                  gap: { xs: 0, sm: 'var(--rc-gap)' },
+                  ...settingsLayout.labelRow,
                 }}
               >
                 <Radio
                   value={choice.preference}
+                  slotProps={{ input: { 'aria-label': choice.label } }}
+                  icon={<Circle size={controlSizes.smallIcon} />}
+                  checkedIcon={
+                    <CircleCheck
+                      size={controlSizes.headerIcon}
+                      fill="var(--rc-link)"
+                      color="var(--rc-panel)"
+                    />
+                  }
                   disableRipple
                   disableFocusRipple
                 />
-                <Typography component="span" variant="body2">
+                <Typography component="span" variant="body2" align="center">
                   {choice.label}
                 </Typography>
               </Box>
@@ -178,15 +214,6 @@ export function AppearancePane({
           );
         })}
       </RadioGroup>
-      {/* It stays in place without text, because a screen reader speaks only a
-          change inside an element that it already knows. */}
-      <Typography
-        role="status"
-        variant="body2"
-        sx={{ marginBlockStart: 'var(--rc-row)', color: 'text.secondary' }}
-      >
-        {preference === 'system' && shown && `Your device is in ${mode} mode.`}
-      </Typography>
     </FormControl>
   );
 }

@@ -1,3 +1,4 @@
+import { storageNotice } from '@rapid-cmi5/ui';
 import { useEffect, useId, useRef } from 'react';
 import {
   Alert,
@@ -64,11 +65,16 @@ export default function StorageHeldPanel({
         ref={titleRef}
         tabIndex={-1}
         variant="h2"
-        sx={{ fontSize: '18px', fontWeight: 600, mb: 1, outline: 'none' }}
+        sx={{
+          fontSize: storageNotice.heading,
+          fontWeight: 600,
+          mb: 1,
+          outline: 'none',
+        }}
       >
         {title}
       </Typography>
-      <Typography variant="body1" sx={{ fontSize: '14px', mb: 2 }}>
+      <Typography variant="body1" sx={{ fontSize: storageNotice.body, mb: 2 }}>
         {message}
       </Typography>
       {problem && (

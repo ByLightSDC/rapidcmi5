@@ -112,7 +112,7 @@ async function fillIn() {
 }
 async function create() {
   await fillIn();
-  await press('Create');
+  await press('Create project');
 }
 
 /** The view and the slide that the author sees after an opening. */
@@ -201,7 +201,7 @@ describe('a new project in the browser', () => {
     await userEvent.click(
       dialog().getByRole('checkbox', { name: 'Remember as my Git account' }),
     );
-    await press('Create');
+    await press('Create project');
     await expectOpen();
     expect(keepAuthor).toHaveBeenCalledTimes(1);
     expect(keepAuthor).toHaveBeenCalledWith({
@@ -225,13 +225,15 @@ describe('a new project in the browser', () => {
     await show();
     await create();
     await waitFor(() =>
-      expect(dialog().getByRole('button', { name: 'Create' })).toBeEnabled(),
+      expect(
+        dialog().getByRole('button', { name: 'Create project' }),
+      ).toBeEnabled(),
     );
     expect(nameField()).toHaveValue('Harbor');
     expect(dialog().queryByRole('alert')).toBeNull();
     expect(parent.files()).toEqual(['other/notes.md']);
 
-    await press('Create');
+    await press('Create project');
     await expectOpen();
   });
 
@@ -293,7 +295,7 @@ describe('a new project in the browser', () => {
     await fillIn();
     const writing = parent.pause('close', slide);
     jest.useFakeTimers();
-    act(() => dialog().getByRole('button', { name: 'Create' }).click());
+    act(() => dialog().getByRole('button', { name: 'Create project' }).click());
     await act(async () => {
       await writing.started;
       await jest.advanceTimersByTimeAsync(61_000);
@@ -340,7 +342,7 @@ describe('a new project in the browser', () => {
       await answered;
     };
     jest.useFakeTimers();
-    act(() => dialog().getByRole('button', { name: 'Create' }).click());
+    act(() => dialog().getByRole('button', { name: 'Create project' }).click());
     await act(async () => {
       await reading;
       await jest.advanceTimersByTimeAsync(91_000);
@@ -378,7 +380,7 @@ describe('a new project on desktop', () => {
     expect(
       dialog().getByText('Saved in your RapidCMI5 folder as harbor.'),
     ).toBeVisible();
-    await press('Create');
+    await press('Create project');
     await expectOpen();
     const dir = `${desktopRoot}/harbor`;
     expect(await git.statusMatrix({ fs: desktop.disk, dir })).toEqual([

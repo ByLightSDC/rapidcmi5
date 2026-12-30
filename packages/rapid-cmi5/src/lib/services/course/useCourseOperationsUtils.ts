@@ -17,6 +17,7 @@ import {
   parseCourseDataYamlForEditor,
   stringifyCourseDataYaml,
 } from '@rapid-cmi5/cmi5-build-common';
+import { sampleCourses } from './sandboxIntro';
 import { ImportedCourse } from './courseImport';
 import { slugifyPath, staysInCourse } from './coursePaths';
 import {
@@ -460,7 +461,9 @@ export const findAllCourses = async (
   options: CourseListOptions,
 ): Promise<Course[]> =>
   (await readCourseFiles(options)).map(({ basePath, rc5Meta }) =>
-    rc5Meta ? { basePath } : { basePath, isUnreadable: true },
+    rc5Meta
+      ? { basePath, courseTitle: rc5Meta.courseTitle }
+      : { basePath, isUnreadable: true },
   );
 
 /** Reads every course file of a project. One that cannot be read has no data. */
@@ -1439,12 +1442,41 @@ export const createNewCourseFS = async (options: CreateNewCourseFSOptions) =>
     });
   });
 
+/** The sample project already holds the save lock for both courses. */
+export const writeSampleCourses = async (options: FsContextOptions) => {
+  const origin = await readCourseOrigin(options);
+  for (const sample of sampleCourses) {
+    const course: CourseData = {
+      courseTitle: sample.title,
+      courseDescription: sample.description,
+      courseId: newCourseId('https://example.com/' + slugifyPath(sample.title)),
+      courseTheme: defaultTheme,
+      blocks: [
+        {
+          blockName: sample.path,
+          blockDescription: '',
+          aus: sample.lessons.map(({ name, slides }) => ({
+            auName: name,
+            dirPath: '',
+            slides: slides.map(({ title, content }) => ({
+              slideTitle: title,
+              filepath: '',
+              content,
+            })),
+          })),
+        },
+      ],
+    };
+    await writeNewCourse({ ...options, course }, origin, sample.path);
+  }
+};
+
 const writeNewCourse = async (
   { course, r, fsInstance }: CreateNewCourseFSOptions,
   origin: CourseOrigin,
+  courseSlug = slugifyPath(course.courseTitle),
 ): Promise<string> => {
   const repoPath = getRepoPath(r);
-  const courseSlug = slugifyPath(course.courseTitle);
 
   for (const block of course.blocks) {
     for (const au of block.aus) {

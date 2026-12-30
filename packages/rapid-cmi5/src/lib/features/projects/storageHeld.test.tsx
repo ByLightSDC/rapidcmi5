@@ -207,7 +207,7 @@ it('does not send a refused form again, and asks to choose the project again', a
     await screen.findByRole('textbox', { name: /Project name/ }),
     { target: { value: 'New course' } },
   );
-  await click('Create');
+  await click('Create project');
   // The dialog says why, and keeps what was typed for the next try.
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'Another tab has a project folder open',

@@ -1,12 +1,18 @@
-import { Box, Tooltip } from '@mui/material';
+import {
+  File,
+  FileCode,
+  FileImage,
+  FileMusic,
+  FileText,
+  FileVideo,
+  RefreshCw,
+} from 'lucide-react';
+import { controlSizes } from '@rapid-cmi5/ui';
+import { Box, Tooltip, Typography } from '@mui/material';
 import { useContextMenu } from '../../hooks/useContextMenu';
 import FileContextMenu from '../../modals/FileContextMenu';
-import FormatListBulleted from '@mui/icons-material/FormatListBulleted';
-import Javascript from '@mui/icons-material/Javascript';
-import Css from '@mui/icons-material/Css';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 import { INode } from 'react-accessible-treeview';
-import SyncIcon from '@mui/icons-material/Sync';
 import { RepoState } from '../../../../../state/store/repoManagerReducer';
 import { RootState } from '../../../../../state/store/store';
 import { useSelector } from 'react-redux';
@@ -30,7 +36,12 @@ export const TreeFileIcon: React.FC<FileIconProps> = ({ element }) => {
   );
   return (
     <Box
-      sx={{ display: 'flex', alignItems: 'center', gap: 1 }}
+      sx={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 1,
+        minHeight: controlSizes.target,
+      }}
       onContextMenu={(e) => {
         e.stopPropagation();
         handleOpenMenu(e, element);
@@ -38,12 +49,18 @@ export const TreeFileIcon: React.FC<FileIconProps> = ({ element }) => {
     >
       {element.id === fileState.selectedCourse?.basePath && (
         <Tooltip title="Current Course" arrow>
-          <SyncIcon sx={{ color: 'green', fontSize: 15 }} />
+          <RefreshCw size={controlSizes.smallIcon} />
         </Tooltip>
       )}
 
-      <p>{element.name}</p>
       <FileType filename={element.name} />
+      <Typography
+        component="span"
+        variant="body2"
+        sx={{ flex: 1, overflowWrap: 'anywhere' }}
+      >
+        {element.name}
+      </Typography>
 
       {/* Reused Context Menu */}
       <FileContextMenu
@@ -60,16 +77,16 @@ export const TreeFileIcon: React.FC<FileIconProps> = ({ element }) => {
 };
 
 export const FileType = ({ filename }: { filename: string }) => {
-  const extension = filename.slice(filename.lastIndexOf('.') + 1);
-  switch (extension) {
-    case 'js':
-      return <Javascript />;
-    case 'css':
-      return <Css />;
-    case 'json':
-      return <FormatListBulleted />;
-
-    default:
-      return null;
-  }
+  const Icon = /\.md$/i.test(filename)
+    ? FileText
+    : /\.(png|jpe?g|webp|gif|svg)$/i.test(filename)
+      ? FileImage
+      : /\.(mp3|wav|ogg)$/i.test(filename)
+        ? FileMusic
+        : /\.(mp4|webm|mov)$/i.test(filename)
+          ? FileVideo
+          : /\.(json|ya?ml|ts|js|css|html)$/i.test(filename)
+            ? FileCode
+            : File;
+  return <Icon size={controlSizes.smallIcon} />;
 };

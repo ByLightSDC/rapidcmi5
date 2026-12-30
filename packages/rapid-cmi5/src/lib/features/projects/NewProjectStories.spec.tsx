@@ -79,7 +79,7 @@ describe('New project stories', () => {
       screen.getByLabelText(/Personal access token/, { selector: 'input' }),
       'dummy-marker',
     );
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     const preview = screen.getByTestId('request');
     expect(preview).toHaveTextContent('"name": "networks"');
     expect(preview).not.toHaveTextContent('dummy-marker');
@@ -95,7 +95,7 @@ describe('New project stories', () => {
     await fill(user, field(/Project name/), 'Networks');
     await user.click(button('Advanced'));
     await fill(user, field(/Remote URL/), url);
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(field(/Remote URL/)).toBeInvalid();
     expect(field(/Remote URL/)).toHaveFocus();
     expect(screen.getByTestId('request')).toBeEmptyDOMElement();

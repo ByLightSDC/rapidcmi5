@@ -1,3 +1,4 @@
+import { saveEditorPreferences } from '@rapid-cmi5/react-editor';
 import { combineReducers, configureStore } from '@reduxjs/toolkit';
 import { act, render } from '@testing-library/react';
 import { Provider } from 'react-redux';
@@ -40,6 +41,9 @@ jest.mock('mdast-util-gfm-table', () => ({
 let mockPassed: RapidCmi5Opts & Partial<HostOptions>;
 jest.mock('@rapid-cmi5/react-editor', () => ({
   ...jest.requireActual(
+    '../../../../packages/rapid-cmi5/src/lib/app/useEditorPreferences',
+  ),
+  ...jest.requireActual(
     '../../../../packages/rapid-cmi5/src/lib/services/git/typedAccounts',
   ),
   RapidCmi5: (props: RapidCmi5Opts & Partial<HostOptions>) => {
@@ -74,9 +78,9 @@ afterEach(() => {
   localStorage.clear();
 });
 
-it('shows Developer tools and offers no desktop panel on the web', () => {
+it('hides Developer tools by default and offers no desktop panel on the web', () => {
   setUp();
-  expect(mockPassed.developerTools).toBe(true);
+  expect(mockPassed.developerTools).toBe(false);
   expect(mockPassed.terminal?.available).toBe(false);
   expect(mockPassed.ai?.available).toBe(false);
   expect(mockPassed.onSuggestedEditChange).toBeUndefined();
@@ -94,11 +98,21 @@ it('opens and hides the panels of the desktop app', () => {
 
   expect(mockPassed.onSuggestedEditChange).toEqual(expect.any(Function));
 
+  act(() => {
+    saveEditorPreferences({ developerTools: true });
+  });
   act(() => mockPassed.terminal?.toggle());
   expect(mockPassed.terminal?.open).toBe(true);
   act(() => mockPassed.terminal?.hide());
   expect(mockPassed.terminal?.open).toBe(false);
 
+  act(() => {
+    mockPassed.terminal?.toggle();
+  });
+  act(() => {
+    saveEditorPreferences({ developerTools: false });
+  });
+  expect(mockPassed.terminal?.open).toBe(false);
   act(() => mockPassed.ai?.toggle());
   expect(mockPassed.ai?.open).toBe(true);
   act(() => mockPassed.ai?.hide());

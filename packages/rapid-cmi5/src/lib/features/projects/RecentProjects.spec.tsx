@@ -87,16 +87,18 @@ describe('the first look', () => {
     expect(document.activeElement).toBe(
       screen.getByRole('heading', { level: 1, name: 'Recent projects' }),
     );
-    expect(screen.getByText('Create your first project')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Start a blank project or open a sample to try the editor.',
+      ),
+    ).toBeTruthy();
     for (const name of ['New project', 'Open folder', 'Clone', 'Open backup']) {
       expect(isOff(name)).toBe(false);
     }
     expect(openNames()).toEqual(['Open RapidCMI5 tutorial']);
-    expect(
-      screen.getByText('A new project is empty. You create its course next.'),
-    ).toBeTruthy();
+    expect(screen.queryByText(/A new project is empty/)).toBeNull();
     expect(screen.queryByText(/^Opened/)).toBeNull();
-    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(search().value).toBe('');
   });
 
   it('keeps the actions usable while the lists load', () => {
@@ -124,7 +126,7 @@ describe('the first look', () => {
       listProblems: { recent: 'fails', browser: 'fails' },
     });
     expect(screen.getByText(/Couldn't read your recent projects/)).toBeTruthy();
-    expect(screen.queryByText('Create your first project')).toBeNull();
+    expect(screen.queryByText(/Start a blank project/)).toBeNull();
 
     host.recent = async () => [folderEntry('Networks')];
     host.browserProjects = async () => [];
@@ -232,6 +234,14 @@ describe('the keyboard', () => {
     await user.click(screen.getByText('Clear search'));
     expect(document.activeElement).toBe(search());
     expect(openNames()).toHaveLength(3);
+  });
+
+  it('shows the search shortcut and names the order control', async () => {
+    await renderScreen(two);
+    expect(screen.getByText('/')).toBeTruthy();
+    expect(
+      screen.getByRole('combobox', { name: 'Order projects' }),
+    ).toBeTruthy();
   });
 
   it('walks the row menu with the arrows and gives focus back on Escape', async () => {
@@ -857,6 +867,11 @@ describe('what a row offers', () => {
       .map((id) => document.getElementById(id)?.textContent)
       .join(' ');
     expect(described).toContain('Kept only in this browser');
+    expect(described).toContain('Preview a lab and a quiz');
+    expect(screen.getByText('What to try')).toBeTruthy();
+    expect(
+      screen.getByText('Kept only in this browser').closest('.MuiChip-root'),
+    ).toBeNull();
     expect(screen.getByText('Clearing site data deletes it.')).toBeTruthy();
     expect(described).toContain('Clearing site data deletes it.');
     // The app has no backup to download yet.

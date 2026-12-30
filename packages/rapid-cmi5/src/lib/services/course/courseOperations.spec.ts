@@ -859,7 +859,7 @@ describe('Course Operations', () => {
       });
       expect(
         await findAllCourses({ r: ctx.r, fsInstance: ctx.instance }),
-      ).toEqual([{ basePath: 'my-course' }]);
+      ).toEqual([{ basePath: 'my-course', courseTitle: 'My Course' }]);
     });
 
     it('should leave no folder when a slide of a desktop client cannot be written', async () => {
