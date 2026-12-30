@@ -1,5 +1,5 @@
-/* eslint-disable react/jsx-no-useless-fragment */
 import {
+  controlSizes,
   FileUpload,
   FormControlTextField,
   FormControlUIProvider,
@@ -9,7 +9,7 @@ import {
 } from '@rapid-cmi5/ui';
 import * as yup from 'yup';
 
-import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import { Info } from 'lucide-react';
 
 import { createCourseModalId } from '../../../../state/dialogs/constants';
 import { CommonAppModalState } from '@rapid-cmi5/ui';
@@ -114,16 +114,16 @@ export function CreateCourseForm({
           name="firstAuName"
           required
           label="Name of First Lesson"
-          infoText="The first lesson in this course will be created for you. After that, click the lesson ➕📖 icon."
+          infoText="The course starts with this lesson. To add another, choose New and then Lesson."
         />
       </Grid>
     );
 
     const zipUploadField = (
       <Grid size={12}>
-        <Tooltip title="Upload an existing CMI5 course zip file into the repo. Must have a valid RC5 version.">
-          <IconButton size="small">
-            <InfoOutlinedIcon fontSize="small" />
+        <Tooltip title="Import a cmi5 course from a .zip file made with a supported version of RapidCMI5.">
+          <IconButton size="small" aria-label="About importing a course">
+            <Info size={controlSizes.smallIcon} />
           </IconButton>
         </Tooltip>
         <FileUpload
@@ -132,7 +132,7 @@ export function CreateCourseForm({
           dataCache={[]}
           fileTypes=".zip"
           isUploading={false}
-          noFileSelectedMessage="Import from CMI5 zip"
+          noFileSelectedMessage="Import from a cmi5 .zip file"
           onFileSelected={(file: File, selected: boolean) => {
             if (selected && file instanceof File) {
               setValue('zipFile', file, { shouldValidate: true });
@@ -171,9 +171,13 @@ export function CreateCourseForm({
                 label="Course ID"
               />
             </Box>
-            <Tooltip title="This course id is used for tracking LRS statements made by a student to this specific course. It is also used to deploy scenarios associated with this course. Please ensure this course id is unique.">
-              <IconButton size="small" sx={{ mt: 1 }}>
-                <InfoOutlinedIcon fontSize="small" />
+            <Tooltip title="Use a unique course ID to track learner statements and deploy scenarios for this course.">
+              <IconButton
+                size="small"
+                aria-label="About the course ID"
+                sx={{ mt: 1 }}
+              >
+                <Info size={controlSizes.smallIcon} />
               </IconButton>
             </Tooltip>
           </Box>

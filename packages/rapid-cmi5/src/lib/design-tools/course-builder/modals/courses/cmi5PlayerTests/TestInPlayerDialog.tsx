@@ -11,13 +11,12 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import ExpandLessIcon from '@mui/icons-material/ExpandLess';
+import { ChevronDown, ChevronUp, Search } from 'lucide-react';
 import { useSelector, useDispatch } from 'react-redux';
 import { useContext, useState } from 'react';
-import SearchIcon from '@mui/icons-material/Search';
 import {
   ButtonMinorUi,
+  controlSizes,
   config,
   modal,
   readEnv,
@@ -175,9 +174,9 @@ export function TestInPlayerDialog() {
               Advanced
             </Typography>
             {showAdvanced ? (
-              <ExpandLessIcon fontSize="small" />
+              <ChevronUp size={controlSizes.smallIcon} />
             ) : (
-              <ExpandMoreIcon fontSize="small" />
+              <ChevronDown size={controlSizes.smallIcon} />
             )}
           </Box>
 
@@ -191,7 +190,7 @@ export function TestInPlayerDialog() {
               }}
             >
               <TextField
-                label="CMI5 Player URL"
+                label="cmi5 Player URL"
                 value={playerUrl}
                 onChange={(e) => setPlayerUrl(e.target.value)}
                 size="small"
@@ -328,7 +327,7 @@ export function TestInPlayerDialog() {
                   <ButtonMinorUi
                     onClick={() => setIsScenarioModalOpen(true)}
                     fullWidth
-                    startIcon={<SearchIcon />}
+                    startIcon={<Search size={controlSizes.smallIcon} />}
                     sx={{ height: 42, boxSizing: 'border-box' }}
                   >
                     Select Scenario
