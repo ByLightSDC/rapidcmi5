@@ -22,12 +22,15 @@ import {
 } from '@rapid-cmi5/cmi5-build-common';
 import { capitalizeFirstLetter } from '../../../utility/string';
 import { getAdmonitionIcon } from '../../markdown/components/AdmonitionStyles';
+import { calloutLayout as layout } from '../../../styles/theme/callouts';
 import { editorInPlayback$ } from '../state/vars';
+
+const buttonSize = 36;
 
 /**
  * Lets the author choose another type for a callout. The button lies over the
- * icon in the title row and draws it again, because a screen reader does not reach
- * a button inside that row, which is a button itself.
+ * icon in the title row, because a screen reader does not reach a button inside
+ * that row, which is a button itself.
  */
 export function AdmonitionTypeButton({
   lexicalNode,
@@ -101,16 +104,17 @@ export function AdmonitionTypeButton({
           onClick={(event) => setAnchor(event.currentTarget)}
           sx={{
             position: 'absolute',
-            // The icon is 24 pixels wide, so the button surrounds it by 6.
-            top: '11px',
-            left: '13px',
-            width: '36px',
-            height: '36px',
+            // The button is centred on the icon in the first line of the title.
+            top: `${layout.separation + layout.block + (layout.text * layout.leading - buttonSize) / 2}px`,
+            left: `${layout.edge + layout.inset + (layout.icon - buttonSize) / 2}px`,
+            width: buttonSize,
+            height: buttonSize,
             // The title row is at 100.
             zIndex: 101,
           }}
         >
-          {getAdmonitionIcon(mdastNode.name as AdmonitionTypeEnum)}
+          {/* The title row below draws the icon. */}
+          <span aria-hidden />
         </IconButton>
       </Tooltip>
       <Menu

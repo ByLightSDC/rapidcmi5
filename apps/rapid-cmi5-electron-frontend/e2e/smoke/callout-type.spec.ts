@@ -1,4 +1,4 @@
-import { expect, Page } from '@playwright/test';
+import { expect, Locator, Page } from '@playwright/test';
 import {
   append,
   button,
@@ -48,6 +48,21 @@ test('a new type changes only the type word in the saved file', async ({
   await openSlide(page, slideWith(callout('tip', attributes)));
   await choose(page, 'Tip', 'Danger');
   expect(await saved(page)).toBe(slideWith(callout('danger', attributes)));
+});
+
+test('the button lies over the one icon of the title', async ({ page }) => {
+  await openSlide(page, slideWith(callout('tip')));
+  const icon = editor(page).locator('.admonition-header svg').first();
+  await expect(typeButton(page, 'Tip').locator('svg')).toHaveCount(0);
+  const centre = async (part: Locator) => {
+    const box = await part.boundingBox();
+    if (!box) throw new Error('The callout is not on the screen.');
+    return [box.x + box.width / 2, box.y + box.height / 2];
+  };
+  const [x, y] = await centre(icon);
+  const [buttonX, buttonY] = await centre(typeButton(page, 'Tip'));
+  expect(Math.abs(buttonX - x)).toBeLessThan(1);
+  expect(Math.abs(buttonY - y)).toBeLessThan(1);
 });
 
 test('the same type and a closed list leave nothing to save', async ({
