@@ -7,7 +7,12 @@ import {
   waitForModalToClose,
   selectRecentRepo,
 } from '../e2e-utils.';
-import { createProject, pickFolder, toRecentProjects } from '../screens';
+import {
+  chooseMoreTool,
+  createProject,
+  pickFolder,
+  toRecentProjects,
+} from '../screens';
 
 async function markdownFiles(directory: string): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -124,15 +129,13 @@ test('create local project, save a slide, and reopen recent project after Chrome
     page.locator('.tree-node', { hasText: 'Local folder lesson' }),
   ).toBeVisible();
   await selectFirstTreeNodeInDesigner(page);
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
+  await chooseMoreTool(page, 'Edit Markdown');
   const source = page.locator('.cm-content').first();
   await expect(source).toBeVisible();
   const marker = 'Saved through Chrome File System Access';
   await source.fill(`# Local folder regression\n\n${marker}\n`);
   await page
-    .getByRole('button', { name: 'Edit Rich Text', exact: true })
+    .getByRole('button', { name: 'Back to editor', exact: true })
     .click();
   const save = page.getByRole('button', { name: /^Save Files$/i });
   await expect(save).toBeEnabled();

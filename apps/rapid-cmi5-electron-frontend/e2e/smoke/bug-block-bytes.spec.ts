@@ -1,3 +1,4 @@
+import { chooseMoreTool, slideNavigation } from '../screens';
 import { moveToEnd, openCourse, openSlide } from './support/slides';
 import { slideText } from './support/replaceText';
 import {
@@ -212,9 +213,9 @@ function refusal(page: Page) {
 
 /** Opens the source view and returns to rich text without a change. */
 async function visitSource(page: Page) {
-  await button(page, 'Edit Markdown').click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await expect(page.locator('.cm-content').first()).toBeVisible();
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
 }
 
 /** Puts the caret in the body of the block without a change. */
@@ -319,7 +320,7 @@ async function editSlides(page: Page) {
       .getByText(`Slide ${index + 1}`, { exact: true })
       .click();
     await expect(
-      page.getByText(`${index + 1} / ${entries.length}`, { exact: true }),
+      slideNavigation(page, index + 1, entries.length),
     ).toBeVisible();
     const target = paragraph(page, edit);
     if (settled) {
@@ -600,7 +601,7 @@ test('shows the words of a comment only in rich text', async ({ page }) => {
   await expect(toc.getByRole('link')).toHaveText(['Morning']);
   await expect(page.getByText(/Check the (times|heading)/)).toHaveCount(0);
   await expect(page.locator('#times')).toHaveCount(0);
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
   await expect(marker).toHaveCount(2);
   expect(await slideText(page)).toBe(text);
 });
@@ -628,7 +629,7 @@ test('keeps comments before tabs, columns and quizzes in Markdown and previews t
     page.getByText('Which lake is in Italy?', { exact: false }),
   ).toBeVisible();
   await expect(page.getByText(/Check the times/)).toHaveCount(0);
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
   await expect(warning).toBeVisible();
   await expect.poll(() => slideText(page)).toBe(text);
 });

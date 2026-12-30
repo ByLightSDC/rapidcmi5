@@ -158,6 +158,27 @@ test('a lab block without setup says so and starts nothing', async ({
   expect(labs.startRequests).toEqual([]);
 });
 
+test('a blank optional lab explains that it is disconnected and starts nothing', async ({
+  page,
+  labs,
+  openLesson,
+}) => {
+  await openLesson({
+    labs: [],
+    isSetUp: false,
+    text: [
+      ':::scenario',
+      '```json',
+      '{"name":"","uuid":"","moveOnCriteria":"not-applicable"}',
+      '```',
+      ':::',
+    ].join('\n'),
+  });
+  await expect(labBlock(page)).toContainText('No lab service is connected.');
+  await expect(labBlock(page).getByRole('alert')).toBeHidden();
+  expect(labs.startRequests).toEqual([]);
+});
+
 test('a class without a lab can be corrected', async ({
   page,
   labs,
@@ -441,4 +462,28 @@ test('every machine has an outlined console action with space after its icon', a
     );
     expect(gap).toBeGreaterThan(0);
   }
+});
+
+test('a single machine and container share a divided list without group titles', async ({
+  page,
+  labs,
+  openLesson,
+}) => {
+  labs.list[0].machines = [
+    machine('Workstation'),
+    machine('Database', { kind: 'container', protocol: 'SSH' }),
+  ];
+  await openLesson();
+  await expect(machineRow(page, 'Workstation')).toContainText(
+    'Virtual machine · RDP',
+  );
+  await expect(machineRow(page, 'Database')).toContainText('Container · SSH');
+  const containers = labBlock(page).getByRole('list', { name: 'Containers' });
+  await expect(containers.locator('..')).toHaveCSS('border-top-width', '1px');
+  await expect(
+    labBlock(page).getByText('Machines', { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    labBlock(page).getByText('Containers', { exact: true }),
+  ).toHaveCount(0);
 });

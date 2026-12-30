@@ -1,3 +1,4 @@
+import { slideNavigation } from '../../screens';
 import { expect, Locator, Page } from '@playwright/test';
 import {
   createFirstCourse,
@@ -81,9 +82,7 @@ export async function openSlide(page: Page, number: number, count = 3) {
     .getByTestId('course-tree')
     .getByText(`Slide ${number}`, { exact: true })
     .click();
-  await expect(
-    page.getByText(`${number} / ${count}`, { exact: true }),
-  ).toBeVisible();
+  await expect(slideNavigation(page, number, count)).toBeVisible();
 }
 
 export async function typeAfter(page: Page, text: string, typed: string) {

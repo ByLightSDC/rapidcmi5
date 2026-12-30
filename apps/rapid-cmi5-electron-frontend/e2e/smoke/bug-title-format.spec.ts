@@ -1,3 +1,4 @@
+import { chooseMoreTool } from '../screens';
 import { expect, Page, test } from './support/test';
 import {
   createFirstCourse,
@@ -27,7 +28,7 @@ function slide(title: string, author: string) {
 
 // The colour is the toolbar's default and the effect is the Box shape in black.
 const formatted =
-  '"<span style=&#x22;color: #FFFFFF;&#x22;>Red</span> ~~Gone~~ :fx[Fx]{type=&#x22;box&#x22; color=&#x22;#000000&#x22;}"';
+  '"<span style=&#x22;color: #ffffff;&#x22;>Red</span> ~~Gone~~ :fx[Fx]{type=&#x22;box&#x22; color=&#x22;#000000&#x22;}"';
 
 function button(page: Page, name: string) {
   return page.getByRole('button', { name, exact: true });
@@ -77,13 +78,12 @@ async function formatTitle(page: Page, index: number) {
   await page.keyboard.type('Red Gone Fx');
   await expect(field).toHaveText('Red Gone Fx');
   await selectCharacters(page, index, 0, 3);
-  await button(page, 'Apply Text Color').click();
+  await chooseMoreTool(page, 'Select Text Color');
+  await button(page, 'Pick #ffffff').click();
   await selectCharacters(page, index, 4, 4);
-  const more = button(page, 'More Text Tools...');
-  if (await more.isVisible()) await more.click();
-  await page.getByRole('radio', { name: 'Strikethrough' }).click();
+  await chooseMoreTool(page, 'Strikethrough');
   await selectCharacters(page, index, 9, 2);
-  await button(page, 'Text Fx').click();
+  await chooseMoreTool(page, 'Text Fx');
   await page
     .getByRole('group', { name: 'shape type' })
     .getByRole('button', { name: 'Box', exact: true })
@@ -128,11 +128,11 @@ test('formatting typed into empty titles is saved and reopened', async ({
 }) => {
   const source = slide('title=""', 'author=""');
   await createFirstCourse(page);
-  await button(page, 'Edit Markdown').click();
+  await chooseMoreTool(page, 'Edit Markdown');
   const code = page.locator('.cm-content').first();
   await code.fill(source);
   await expect(code.locator('.cm-line')).toHaveText(source.split('\n'));
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
   await expect(titleFields(page)).toHaveCount(2);
   await save(page);
   expect(await readProjectFile(page, slidePath)).toBe(slide('title', 'author'));

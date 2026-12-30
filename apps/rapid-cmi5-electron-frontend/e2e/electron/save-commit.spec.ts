@@ -11,7 +11,7 @@ import {
   openSaveModal,
   selectRecentRepo,
 } from '../e2e-utils.';
-import { showTool } from '../screens';
+import { chooseMoreTool, showTool } from '../screens';
 
 // Another program stages files in the project while the app is open. Git itself
 // then tells what the commit of a save holds, and what is still staged.
@@ -134,9 +134,7 @@ test('a save commits what was saved, and names what another program staged', asy
     await showTool(window, 'design');
     editor = window.getByRole('textbox', { name: 'editable markdown' });
     await expect(editor).toContainText('and new text');
-    await window
-      .getByRole('button', { name: 'Add Slide', exact: true })
-      .click();
+    await chooseMoreTool(window, 'Add Slide');
     await expect(editor).not.toContainText('Old text');
     const edited = await saveWithCommit();
 
@@ -149,9 +147,7 @@ test('a save commits what was saved, and names what another program staged', asy
     expect(git('show', ':part.md')).toBe('Theirs');
 
     // A new and a deleted slide are both in the commit, with the course file.
-    await window
-      .getByRole('button', { name: 'Add Slide', exact: true })
-      .click();
+    await chooseMoreTool(window, 'Add Slide');
     await window
       .getByRole('treeitem', { name: /^Start / })
       .getByRole('button')
@@ -159,7 +155,7 @@ test('a save commits what was saved, and names what another program staged', asy
       .click();
     await window
       .getByRole('menu')
-      .getByRole('button', { name: 'Delete Slide', exact: true })
+      .getByRole('menuitem', { name: 'Delete Slide', exact: true })
       .click();
     await expect(window.getByRole('treeitem', { name: /^Start / })).toHaveCount(
       0,

@@ -1,6 +1,11 @@
 import { expect, Page, test } from './support/test';
 import { randomBytes } from 'node:crypto';
-import { openTutorial, showTool } from '../screens';
+import {
+  expandFileFolder,
+  chooseMoreTool,
+  openTutorial,
+  showTool,
+} from '../screens';
 
 async function launchSandbox(page: Page) {
   await openTutorial(page);
@@ -84,9 +89,7 @@ async function fillStorage(space: 'full' | 'near') {
 }
 
 async function openSource(page: Page) {
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
+  await chooseMoreTool(page, 'Edit Markdown');
   const source = page.locator('.cm-content').first();
   await expect(source).toBeVisible();
   return source;
@@ -94,7 +97,7 @@ async function openSource(page: Page) {
 
 async function refuseSave(page: Page, space: 'near' | 'full') {
   const source = await openSource(page);
-  await expect(source).toContainText('Rapid CMI5');
+  await expect(source).toContainText('Getting started with RapidCMI5');
   const original = await source.innerText();
   const edit = '# Larger revision';
   await source.fill(`${edit}\n\n${randomBytes(175_000).toString('base64')}\n`);
@@ -155,7 +158,7 @@ async function openFiles(page: Page) {
   await showTool(page, 'files');
   const tree = page.getByRole('tree');
   const folder = tree.getByText('sandbox', { exact: true });
-  await folder.click();
+  await expandFileFolder(folder);
   await expect(tree.getByText('RC5.yaml')).toBeVisible();
   return { tree, folder };
 }
@@ -188,7 +191,7 @@ async function removeSpareFile(page: Page, space: 'near' | 'full') {
   await launchSandbox(page);
   await expect(
     page.getByRole('textbox', { name: 'editable markdown' }),
-  ).toContainText('Rapid CMI5');
+  ).toContainText('Getting started with RapidCMI5');
   const reopened = await openFiles(page);
   return reopened.tree.getByText('spare.txt', { exact: true }).count();
 }

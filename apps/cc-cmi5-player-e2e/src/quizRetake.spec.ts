@@ -46,6 +46,18 @@ function savedResult({ launch, states }: Lms) {
   return { passed: status?.passed, score: status?.score?.raw };
 }
 
+test('a required quiz replaces reading in the footer until it is passed', async ({
+  page,
+  openLesson,
+}) => {
+  await openLesson(lesson);
+  await expect(field(page)).toBeVisible();
+  const footer = page.getByText('1 of 3').locator('..');
+  await expect(footer).toContainText('Activity required');
+  await submit(page, 'Como');
+  await expect(footer).toContainText('Complete');
+});
+
 test('a quiz stays passed after a lower retake and a reload', async ({
   page,
   lms,

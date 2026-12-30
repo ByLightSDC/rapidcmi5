@@ -1,4 +1,4 @@
-import { Page } from '@playwright/test';
+import { type Locator, Page } from '@playwright/test';
 
 // The specs reach the controls around the editor through this file, so that a
 // new screen changes them in one place. The helpers only use the controls. Each
@@ -17,7 +17,48 @@ export const toolButton = (page: Page, tool: keyof typeof tools) =>
     .getByRole('toolbar', { name: 'Workspace tools' })
     .getByRole('button', { name: new RegExp('^' + tools[tool]) });
 
+/** Expands a folder only if the current course did not open it already. */
+export async function expandFileFolder(folder: Locator) {
+  const row = folder.locator('xpath=ancestor::*[@aria-expanded][1]');
+  if ((await row.getAttribute('aria-expanded')) === 'false')
+    await folder.click();
+}
+
+/** A course title can repeat, so choose by the folder on its second line. */
+export const courseInFolder = (page: Page, path: string) =>
+  page
+    .getByRole('option')
+    .filter({ has: page.getByText(path, { exact: true }) });
+
+export async function startNewCourse(page: Page) {
+  await page.getByRole('button', { name: 'New', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Course', exact: true }).click();
+}
+
+export async function publishFromOutline(page: Page) {
+  await page
+    .getByRole('button', { name: 'course options', exact: true })
+    .click();
+  await page.getByRole('menuitem', { name: 'Export', exact: true }).click();
+}
+
+/** Enables the device preference through the same controls on both hosts. */
+export async function enableDeveloperTools(page: Page) {
+  const settings = await openSettingsSection(page, 'Developer tools');
+  const toggle = settings.getByRole('switch', { name: 'Developer tools' });
+  if (await toggle.isChecked()) {
+    await settings.getByRole('button', { name: 'Done' }).click();
+  } else {
+    await toggle.click();
+    await settings.getByRole('button', { name: 'Apply settings' }).click();
+  }
+  await settings.waitFor({ state: 'hidden' });
+}
+
 export async function showTool(page: Page, tool: keyof typeof tools) {
+  if (tool === 'git' && !(await toolButton(page, tool).isVisible())) {
+    await enableDeveloperTools(page);
+  }
   const button = toolButton(page, tool);
   // A click on the tool that shows already would hide it.
   if ((await button.getAttribute('aria-pressed')) === 'true') return;
@@ -43,7 +84,14 @@ export async function chooseInProjectMenu(page: Page, item: string) {
 export async function openSettingsSection(page: Page, section: string) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const settings = page.getByTestId('settings-dialog');
-  await settings.getByRole('button', { name: section, exact: true }).click();
+  const select = settings.getByRole('combobox', { name: /Settings section/ });
+  await settings.waitFor();
+  if (await select.isVisible()) {
+    await select.click();
+    await page.getByRole('option', { name: section, exact: true }).click();
+  } else {
+    await settings.getByRole('button', { name: section, exact: true }).click();
+  }
   return settings;
 }
 
@@ -67,8 +115,25 @@ export async function openSettingsItem(
 export const tutorialButton = (page: Page) =>
   page.getByRole('button', { name: 'Open RapidCMI5 tutorial', exact: true });
 
-export async function openTutorial(page: Page) {
+export async function openSample(page: Page) {
   await tutorialButton(page).click();
+}
+
+export async function chooseGettingStarted(page: Page) {
+  const courses = page.getByRole('combobox', { name: 'Course Directory' });
+  if ((await page.getByTestId('course-folder').textContent()) !== 'sandbox') {
+    await courses.click();
+    await courseInFolder(page, 'sandbox').click();
+  }
+  await page
+    .getByTestId('course-tree')
+    .getByText('intro', { exact: true })
+    .waitFor();
+}
+
+export async function openTutorial(page: Page) {
+  await openSample(page);
+  await chooseGettingStarted(page);
 }
 
 export const recentProjects = (page: Page) =>
@@ -121,7 +186,7 @@ export const newProjectField = (page: Page, field: NewProjectField) =>
     name: new RegExp(`^${newProjectLabels[field]}`),
   });
 
-/** Shows every field of New project except its name, which always shows. */
+/** Shows the additional fields and keeps the two names visible. */
 export async function showAdvanced(page: Page) {
   const button = newProjectDialog(page).getByRole('button', {
     name: 'Advanced',
@@ -132,7 +197,7 @@ export async function showAdvanced(page: Page) {
 
 export async function pressCreate(page: Page) {
   await newProjectDialog(page)
-    .getByRole('button', { name: 'Create', exact: true })
+    .getByRole('button', { name: 'Create project', exact: true })
     .click();
 }
 
@@ -236,3 +301,29 @@ export const folderButton = (page: Page) =>
 export async function pickFolder(page: Page) {
   await folderButton(page).click();
 }
+
+/** Chooses a block or opens the library from the compact Insert list. */
+export async function chooseInsert(page: Page, name: string) {
+  await page.getByRole('button', { name: 'Insert', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Search blocks' })
+    .getByRole('option', { name, exact: true })
+    .click();
+}
+
+export async function openMoreTools(page: Page) {
+  await page
+    .getByRole('button', { name: 'More formatting and Markdown' })
+    .click();
+}
+
+export async function chooseMoreTool(page: Page, name: string) {
+  await openMoreTools(page);
+  await page.getByRole('button', { name, exact: true }).click();
+}
+
+export const slideNavigation = (page: Page, current: number, count: number) =>
+  page.getByRole('navigation', {
+    name: `Slide ${current} of ${count}`,
+    exact: true,
+  });

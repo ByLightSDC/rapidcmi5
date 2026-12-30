@@ -40,6 +40,12 @@ async function commit(page: Page, message: string, whileOpen?: () => unknown) {
 /** Stages every file in Source Control as it is on disk now. */
 async function stageAll(page: Page) {
   await showTool(page, 'git');
+  await expect(
+    page.getByRole('heading', { name: 'Source Control' }),
+  ).toBeVisible({ timeout: 3000 });
+  await expect(page.getByRole('group', { name: 'Current branch' })).toBeVisible(
+    { timeout: 3000 },
+  );
   const all = page.getByRole('checkbox').first();
   await all.click();
   await expect(all).toBeEnabled();
@@ -168,11 +174,11 @@ test('opens a changed slide of another course', async ({ page }) => {
   await openCourse(page, ['Robin', 'Wren', 'Swift'], 'Heron');
   await submitCourse(page, 'Second', 'second');
   await expect(page.getByRole('dialog')).toBeHidden();
-  await expect(courseDirectory(page)).toHaveValue('second');
+  await expect(courseDirectory(page)).toHaveAccessibleDescription('second');
   await openChanges(page);
   await button(page, /Slide 3.*Added/).click();
   await button(page, 'Open slide').click();
-  await expect(courseDirectory(page)).toHaveValue('first');
+  await expect(courseDirectory(page)).toHaveAccessibleDescription('first');
   await expect(richText(page)).toHaveText('Swift');
 });
 

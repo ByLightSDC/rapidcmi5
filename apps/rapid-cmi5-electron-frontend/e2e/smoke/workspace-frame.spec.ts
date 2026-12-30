@@ -1,9 +1,11 @@
+import { expandFileFolder, chooseMoreTool, chooseInsert } from '../screens';
 import { expect, Page, test } from './support/test';
 import {
   chooseInProjectMenu,
+  enableDeveloperTools,
   openProjectMenu,
   openSettingsItem,
-  openTutorial,
+  openSample,
   showTool,
   toolButton,
   toRecentProjects,
@@ -36,7 +38,7 @@ const panelTitle = (page: Page, name: string) =>
 
 async function launchSandbox(page: Page, address = '/') {
   await page.goto(address);
-  await openTutorial(page);
+  await openSample(page);
   // The save button replaces its spinner once Git has loaded the project.
   await expect(saveButton(page)).toBeVisible({ timeout: 30_000 });
 }
@@ -61,6 +63,8 @@ const exits = {
   },
   'Source Control in the project menu': {
     leave: async (page: Page) => {
+      if (!(await toolButton(page, 'git').isVisible()))
+        await enableDeveloperTools(page);
       await openProjectMenu(page);
       await page
         .getByRole('menuitemcheckbox', { name: 'Source Control' })
@@ -152,9 +156,7 @@ test('a slide with source that cannot be read keeps its tool', async ({
   page,
 }) => {
   await launchSandbox(page);
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
+  await chooseMoreTool(page, 'Edit Markdown');
   const source = page.locator('.cm-content').first();
   await source.fill('---\ntitle: one: two\n---\n\nUnsaved text');
   const warning = page.getByRole('dialog');
@@ -230,7 +232,7 @@ test('an address without navigation keeps the tools of an open project', async (
   await expect(
     page.getByRole('button', { name: 'Settings', exact: true }),
   ).toBeHidden();
-  await openTutorial(page);
+  await openSample(page);
   await expect(saveButton(page)).toBeVisible({ timeout: 30_000 });
   await expect(
     page.getByRole('button', { name: /^Use .* theme$/ }),
@@ -249,7 +251,7 @@ test('an open project menu keeps the project in its tab', async ({
   await openProjectMenu(page);
   const other = await context.newPage();
   await other.goto('/');
-  await openTutorial(other);
+  await openSample(other);
   await askOtherTab(other);
   await expect(waitingPanel(other).getByRole('alert')).toContainText(
     'an open dialog',
@@ -308,7 +310,7 @@ test('a notice leaves room for the frame in a low window', async ({
 
 test('the project menu opens above the Block Library', async ({ page }) => {
   await launchSandbox(page);
-  await page.getByRole('button', { name: 'Block Library' }).click();
+  await chooseInsert(page, 'Block Library');
   await expect(
     page.getByRole('heading', { name: 'Block Library' }),
   ).toBeInViewport();
@@ -362,8 +364,8 @@ test('a file chosen in the raised panel is not left under it', async ({
   const editor = page.getByRole('region', { name: 'Editor' });
 
   await showFiles();
-  await tree.getByText('first', { exact: true }).click();
-  await tree.getByText('introduction', { exact: true }).click();
+  await expandFileFolder(tree.getByText('first', { exact: true }));
+  await expandFileFolder(tree.getByText('introduction', { exact: true }));
   // A folder opens in the tree, so the panel stays.
   await expect(panelTitle(page, 'Project Files')).toBeVisible();
   await file.click();
@@ -403,7 +405,7 @@ test('the skip link passes the controls of the header', async ({ page }) => {
   await expect(page.locator('main :focus')).toHaveCount(1);
   expect(page.url()).toBe(address);
 
-  await openTutorial(page);
+  await openSample(page);
   await expect(saveButton(page)).toBeVisible({ timeout: 30_000 });
   await page
     .getByRole('button', { name: 'Recent projects', exact: true })
@@ -415,4 +417,109 @@ test('the skip link passes the controls of the header', async ({ page }) => {
   await page.keyboard.press('Tab');
   await expect(editor.locator(':focus')).toHaveCount(1);
   await expect(inHeader).toHaveCount(0);
+});
+
+test('the slide tools fit above the outline and keep overflow actions reachable beside a dock', async ({
+  page,
+}) => {
+  await launchSandbox(page);
+  const tools = page.getByRole('toolbar', { name: 'Slide tools' });
+  const header = page.locator('header').filter({ has: saveButton(page) });
+  const lists = tools.getByRole('button', { name: 'Bulleted List' });
+  // The desktop dock takes 30 percent by default and up to 55 percent of a 1280 wide window.
+  for (const width of [1440, 1024, 896, 576]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const region of [header, tools]) {
+      await expect
+        .poll(() =>
+          region.evaluate((node) => node.scrollWidth - node.clientWidth),
+        )
+        .toBe(0);
+    }
+    if (width >= 896) {
+      await expect(saveButton(page)).toHaveText('Save');
+      await expect(header.getByRole('button', { name: 'Preview' })).toHaveText(
+        'Preview',
+      );
+    }
+    if (width >= 1024) {
+      await expect(lists).toBeVisible();
+      const row = await tools.boundingBox();
+      const outline = await page
+        .getByRole('heading', { name: 'Course outline' })
+        .boundingBox();
+      expect(row?.x).toBe(0);
+      expect(row?.width).toBe(width);
+      expect((row?.y ?? 0) + (row?.height ?? 0)).toBeLessThanOrEqual(
+        outline?.y ?? 0,
+      );
+    }
+  }
+  await expect(lists).toBeHidden();
+  await tools
+    .getByRole('button', { name: 'More formatting and Markdown' })
+    .click();
+  const more = page.getByRole('dialog', { name: 'More slide tools' });
+  for (const name of [
+    'Bulleted List',
+    'Numbered List',
+    'Bold',
+    'Add Slide',
+    'Delete Slide',
+    'Edit Markdown',
+  ]) {
+    await expect(more.getByRole('button', { name, exact: true })).toBeVisible();
+  }
+  await page.keyboard.press('Escape');
+  await expect(
+    tools.getByRole('button', { name: 'More formatting and Markdown' }),
+  ).toBeFocused();
+});
+
+test('Settings groups the course controls and keeps all three theme cards together', async ({
+  page,
+}) => {
+  await launchSandbox(page);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+  await expect(
+    settings.getByText('Current course', { exact: true }),
+  ).toBeVisible();
+  await expect(settings).toHaveCSS('width', '884px');
+  await expect(settings).toHaveCSS('height', '642px');
+  await settings.getByRole('button', { name: 'Course details' }).click();
+  await expect(
+    settings.getByRole('button', { name: 'Rename course' }),
+  ).toBeVisible();
+  await settings.getByRole('button', { name: 'Lab connections' }).click();
+  await expect(
+    settings.getByRole('heading', { name: /Find the delay/ }),
+  ).toBeVisible();
+  await expect(
+    settings.getByRole('button', { name: 'Edit on slide' }),
+  ).toBeVisible();
+  await settings
+    .getByRole('button', { name: 'Appearance', exact: true })
+    .click();
+  await page.setViewportSize({ width: 390, height: 760 });
+  const cards = settings.getByRole('radiogroup').locator('label');
+  await expect(cards).toHaveCount(3);
+  expect(
+    await cards.evaluateAll(
+      (labels) =>
+        new Set(labels.map((label) => label.getBoundingClientRect().top)).size,
+    ),
+  ).toBe(1);
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await settings
+    .getByRole('button', { name: 'Player appearance', exact: true })
+    .first()
+    .click();
+  await settings
+    .getByRole('button', { name: 'Course Appearance', exact: true })
+    .click();
+  await expect(settings).toBeHidden();
+  await expect(
+    page.getByRole('button', { name: 'Close Course Appearance' }),
+  ).toBeVisible();
 });

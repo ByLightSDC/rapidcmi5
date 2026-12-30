@@ -153,10 +153,39 @@ export async function makeProject(window: Page, name: string) {
     await dialog
       .getByRole('textbox', { name: new RegExp(`^${label}`) })
       .fill(text);
-  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+  await dialog
+    .getByRole('button', { name: 'Create project', exact: true })
+    .click();
   // The first course is written before the window closes.
   await expect(dialog).toBeHidden({ timeout: 20_000 });
   await expect(
     window.getByRole('textbox', { name: 'editable markdown' }),
   ).toBeVisible();
+}
+
+export async function enableDeveloperTools(window: Page) {
+  await window.getByRole('button', { name: 'Settings', exact: true }).click();
+  const settings = window.getByTestId('settings-dialog');
+  await settings
+    .getByRole('button', { name: 'Developer tools', exact: true })
+    .click();
+  const toggle = settings.getByRole('switch', { name: 'Developer tools' });
+  await expect(toggle).not.toBeChecked();
+  await expect(
+    settings.getByText(/Turn on Developer tools to show Terminal/),
+  ).toBeVisible();
+  await toggle.check();
+  await settings.getByRole('button', { name: 'Apply settings' }).click();
+  await expect(settings).toBeHidden();
+}
+
+export async function openFileFolders(window: Page, ...names: string[]) {
+  const tree = window.getByRole('tree');
+  for (const name of names) {
+    const folder = tree.getByText(name, { exact: true });
+    const row = folder.locator('xpath=ancestor::*[@aria-expanded][1]');
+    if ((await row.getAttribute('aria-expanded')) === 'false')
+      await folder.click();
+  }
+  return tree;
 }

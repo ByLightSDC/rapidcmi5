@@ -35,7 +35,7 @@ async function handOver(page: Page, other: Page) {
   await expect(waitingPanel(other)).toBeHidden();
   await expect(endNotice(page)).toContainText('moved to another tab');
   await chooseProject(other);
-  await expect(courseDirectory(other)).toHaveValue('first');
+  await expect(courseDirectory(other)).toHaveAccessibleDescription('first');
   await expect(editor(other)).toBeVisible();
 }
 
@@ -65,7 +65,7 @@ for (const action of ['create', 'rename'] as const) {
   }) => {
     const { other, original } = await writeCourses(page, action, 'third');
 
-    await expect(courseDirectory(other)).toHaveValue('third');
+    await expect(courseDirectory(other)).toHaveAccessibleDescription('third');
     expect(await readProjectFile(other, 'third/RC5.yaml')).toContain(
       action === 'create'
         ? 'https://example.com/third/'

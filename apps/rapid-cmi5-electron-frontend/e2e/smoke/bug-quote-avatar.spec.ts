@@ -1,3 +1,4 @@
+import { chooseMoreTool } from '../screens';
 import { expect, Page, test } from './support/test';
 import type { LexicalEditor } from 'lexical';
 import { createFirstCourse, readProjectFile } from './support/project';
@@ -93,11 +94,11 @@ async function save(page: Page) {
 // Writes the slide in Edit Markdown, returns to rich text and saves it.
 async function openSlide(page: Page, source: string, authors: string[]) {
   await createFirstCourse(page);
-  await button(page, 'Edit Markdown').click();
+  await chooseMoreTool(page, 'Edit Markdown');
   const code = page.locator('.cm-content').first();
   await code.fill(source);
   await expect(code.locator('.cm-line')).toHaveText(source.split('\n'));
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
   await expect(page.getByRole('textbox', { name: 'Author Name' })).toHaveText(
     authors,
   );

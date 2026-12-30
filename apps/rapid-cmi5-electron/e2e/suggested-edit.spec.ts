@@ -3,7 +3,13 @@ import { type ElectronApplication, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { makeProject, recentProject, test, type Profile } from './app-profile';
+import {
+  openFileFolders,
+  makeProject,
+  recentProject,
+  test,
+  type Profile,
+} from './app-profile';
 
 // The author reviews an edit of the assistant in the real app. Only the
 // assistant is a stand-in: a program with the name of Codex, which calls the
@@ -69,7 +75,8 @@ async function start({ folder, projects, launch }: Profile, text?: string) {
   });
 
   await makeProject(window, 'first');
-  await window.getByRole('button', { name: 'create new course' }).click();
+  await buttonOf(window, 'New').click();
+  await window.getByRole('menuitem', { name: 'Course', exact: true }).click();
   await window.getByTestId('field-courseName').fill('Coast');
   await window.getByTestId('field-courseId').fill('https://example.com/coast');
   await window
@@ -123,6 +130,11 @@ const cardOf = (window: Page) =>
 
 const buttonOf = (window: Page, name: string) =>
   window.getByRole('button', { name, exact: true });
+async function chooseMoreTool(window: Page, name: string) {
+  await buttonOf(window, 'More formatting and Markdown').click();
+  await buttonOf(window, name).click();
+}
+
 const openSlide = (window: Page, name: string) =>
   window.getByTestId('course-tree').getByText(name, { exact: true }).click();
 
@@ -139,7 +151,7 @@ async function failRichText(window: Page) {
     });
   });
   try {
-    await buttonOf(window, 'Edit Rich Text').click();
+    await buttonOf(window, 'Back to editor').click();
     await expect(window.getByText(failed)).toBeVisible();
   } finally {
     await window.evaluate(() =>
@@ -156,10 +168,8 @@ async function writeFile(
   text: string,
 ) {
   await buttonOf(window, 'Project Files').click();
-  const tree = window.getByRole('tree');
-  for (const name of ['coast', 'introduction', 'slide-1.md']) {
-    await tree.getByText(name, { exact: true }).click();
-  }
+  const tree = await openFileFolders(window, 'coast', 'introduction');
+  await tree.getByText('slide-1.md', { exact: true }).click();
   const lines = window.locator('.monaco-editor .view-lines');
   await expect(lines).toContainText(shown);
   await lines.locator('.view-line').first().click();
@@ -270,7 +280,7 @@ test('the card shows what the slide gets, and Take back gives the bytes of the f
   });
 
   await test.step('Take back works after a visit to another slide', async () => {
-    await buttonOf(window, 'Add Slide').click();
+    await chooseMoreTool(window, 'Add Slide');
     await expect(card.getByRole('button', { name: 'Take back' })).toBeHidden();
     await openSlide(window, 'Slide 1');
     await card.getByRole('button', { name: 'Take back' }).click();
@@ -336,8 +346,8 @@ Outro`;
     expect(saved).toContain('High water');
     expect(saved).toContain('targetNodeKey');
     expect(saved).not.toContain('"42"');
-    await buttonOf(window, 'Edit Markdown').click();
-    await buttonOf(window, 'Edit Rich Text').click();
+    await chooseMoreTool(window, 'Edit Markdown');
+    await buttonOf(window, 'Back to editor').click();
     await expect(slideOf(window)).toContainText('High water');
     await expect(card).not.toContainText(warning);
   });
@@ -377,21 +387,21 @@ test('Take back in Edit Markdown gives the bytes of the file, also when another 
     await expect(slide).toHaveText('Lake');
     await save(window);
     expect(fs.readFileSync(slideFile, 'utf8')).toBe('Lake');
-    await buttonOf(window, 'Edit Markdown').click();
+    await chooseMoreTool(window, 'Edit Markdown');
     await expect(window.locator('.cm-content')).toHaveText('Lake');
     await card.getByRole('button', { name: 'Take back' }).click();
     await expect(card).toBeHidden();
     await expect(window.locator('.cm-content')).toContainText('__Port__');
   };
 
-  for (const view of ['Edit Rich Text', 'Preview']) {
+  for (const view of ['Back to editor', 'Preview']) {
     await test.step(`${view} before the save changes no byte`, async () => {
       await takeBackInSource();
       await buttonOf(window, view).click();
       await expect(slide).toHaveText('Portonetwo');
       await save(window);
       expect(fs.readFileSync(slideFile, 'utf8')).toBe(stored);
-      if (view === 'Preview') await buttonOf(window, 'Edit Rich Text').click();
+      if (view === 'Preview') await buttonOf(window, 'Back to editor').click();
     });
   }
 
@@ -400,7 +410,7 @@ test('Take back in Edit Markdown gives the bytes of the file, also when another 
     await window.locator('.cm-content').click();
     await window.keyboard.press('ControlOrMeta+Home');
     await window.keyboard.type('In the source. ');
-    await buttonOf(window, 'Edit Rich Text').click();
+    await buttonOf(window, 'Back to editor').click();
     await expect(slide).toContainText('In the source. Port');
     await slide.getByText('two', { exact: true }).click();
     await window.keyboard.press('End');
@@ -509,13 +519,13 @@ test('Apply is for the edit, the slide and the file that the author saw', async 
   });
 
   await test.step('a new slide in the place of a deleted one is another slide', async () => {
-    await buttonOf(window, 'Add Slide').click();
+    await chooseMoreTool(window, 'Add Slide');
     await expect(slide).toContainText('Slide');
     const { markdown, revision } = await read();
     await suggest('For the second slide', revision);
     await expect(apply).toBeEnabled();
-    await buttonOf(window, 'Delete Slide').click();
-    await buttonOf(window, 'Add Slide').click();
+    await chooseMoreTool(window, 'Delete Slide');
+    await chooseMoreTool(window, 'Add Slide');
     await expect.poll(async () => (await read()).markdown).toBe(markdown);
     await expect(card).toContainText('This slide changed after');
     await expect(apply).toBeHidden();
@@ -610,9 +620,7 @@ for (const change of ['rename', 'delete'] as const) {
     );
     const card = cardOf(window);
     await buttonOf(window, 'Project Files').click();
-    for (const name of ['coast', 'introduction']) {
-      await window.getByRole('tree').getByText(name, { exact: true }).click();
-    }
+    await openFileFolders(window, 'coast', 'introduction');
 
     // Both changes remove the file last.
     const removal = await holdRemoval(app);
@@ -693,7 +701,7 @@ test('the assistant reads a slide that the editor cannot show, and the author co
 }) => {
   const stored = 'A walk around the lake\n';
   const { window, read, suggest, slideFile } = await start(profile, stored);
-  await buttonOf(window, 'Edit Markdown').click();
+  await chooseMoreTool(window, 'Edit Markdown');
   await expect(sourceOf(window)).toContainText('A walk around the lake');
   await failRichText(window);
 
@@ -865,7 +873,7 @@ test('an edit that comes while the panel is hidden waits, and the author is told
   // A tooltip under the resting pointer would cover the next button.
   const pointAway = () => window.mouse.move(0, 0);
   await pointAway();
-  await buttonOf(window, 'Hide').click();
+  await buttonOf(window, 'Hide AI Tools').click();
   await expect(window.locator('.xterm')).toBeHidden();
 
   await suggest(`${markdown}\nA quiet bay.\n`, revision);

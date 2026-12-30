@@ -9,12 +9,19 @@ import {
   saveFiles,
   submitCourse,
 } from './support/project';
-import { openTutorial, toRecentProjects } from '../screens';
+import {
+  chooseMoreTool,
+  startNewCourse,
+  openSample,
+  toRecentProjects,
+} from '../screens';
 
 async function readSlide(page: Page) {
   const editor = page.getByRole('textbox', { name: 'editable markdown' });
   await expect(editor).toBeVisible();
-  const item = page.getByRole('treeitem', { name: /slide options/ });
+  const item = page
+    .getByRole('treeitem', { name: /slide options/ })
+    .locator('.outline-name');
   return {
     title: (await item.innerText()).trim(),
     text: (await editor.innerText()).trim(),
@@ -28,16 +35,14 @@ async function saveRevision(
   await createFirstCourse(page);
   const original = await readSlide(page);
   await page.getByRole('button', { name: 'slide options' }).click();
-  await page.getByRole('button', { name: 'Rename Slide' }).click();
-  const field = page.getByRole('menuitem').getByRole('textbox');
+  await page.getByRole('menuitem', { name: 'Rename Slide' }).click();
+  const field = page.getByRole('textbox', { name: 'Name', exact: true });
   await field.fill('Revised');
   await field.press('Enter');
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await page.locator('.cm-content').first().fill('# New text\n');
   await page
-    .getByRole('button', { name: 'Edit Rich Text', exact: true })
+    .getByRole('button', { name: 'Back to editor', exact: true })
     .click();
   await page.getByRole('button', { name: 'Save Files', exact: true }).click();
   const dialog = page.getByRole('dialog');
@@ -67,7 +72,7 @@ async function saveRevision(
   const other = await page.context().newPage();
   await page.close();
   await openProject(other);
-  await expect(courseDirectory(other)).toHaveValue('first');
+  await expect(courseDirectory(other)).toHaveAccessibleDescription('first');
   return { original, reopened: await readSlide(other) };
 }
 
@@ -92,7 +97,7 @@ for (const file of ['revised.md', 'RC5.yaml'] as const) {
 async function startRename(page: Page) {
   await createFirstCourse(page);
   await openProject(page);
-  await expect(courseDirectory(page)).toHaveValue('first');
+  await expect(courseDirectory(page)).toHaveAccessibleDescription('first');
   const gate = await pauseCreation(page, 'renamed', 'folder');
   await renameCourse(page, 'Renamed');
   await gate.wait();
@@ -108,7 +113,7 @@ async function createAfterRename(
   const gate = await startRename(page);
   if (!stall) {
     await gate.resume();
-    await expect(courseDirectory(page)).toHaveValue('renamed');
+    await expect(courseDirectory(page)).toHaveAccessibleDescription('renamed');
     // The rename ends with a read of the course, and the editor is locked until
     // then. A new course is refused during that read.
     await expect(page.locator('[inert]')).toHaveCount(0);
@@ -121,7 +126,7 @@ async function createAfterRename(
     await expect(await saveFiles(page)).toBeHidden();
   } else if (stall) {
     // Without that, the editor asks for it when the author adds a course.
-    await page.getByRole('button', { name: 'create new course' }).click();
+    await startNewCourse(page);
     const question = page
       .getByRole('dialog')
       .filter({ hasText: 'Save Changes First?' });
@@ -146,7 +151,7 @@ async function createAfterRename(
     .toBe(true);
   const result = (await refusal.isVisible())
     ? await refusal.innerText()
-    : await courseDirectory(page).inputValue();
+    : await page.getByTestId('course-folder').textContent();
   if (stall) await gate.resume();
   return result;
 }
@@ -173,14 +178,14 @@ async function switchProject(page: Page, late: boolean) {
   const gate = await startRename(page);
   if (!late) {
     await gate.resume();
-    await expect(courseDirectory(page)).toHaveValue('renamed');
+    await expect(courseDirectory(page)).toHaveAccessibleDescription('renamed');
   }
   await toRecentProjects(page);
-  await openTutorial(page);
-  await expect(courseDirectory(page)).toHaveValue('sandbox');
+  await openSample(page);
+  await expect(courseDirectory(page)).toHaveValue('Network foundations');
   await expect(
-    page.getByRole('textbox', { name: 'editable markdown' }),
-  ).toContainText('Rapid CMI5');
+    page.getByRole('textbox', { name: 'editable markdown' }).first(),
+  ).toContainText('The journey of a packet');
   await expect(
     page.getByRole('button', { name: 'Save Files', exact: true }),
   ).toBeVisible();
@@ -192,17 +197,21 @@ async function switchProject(page: Page, late: boolean) {
   await page.getByRole('button', { name: 'course options' }).click();
   const menu = page.getByRole('menu');
   await expect(menu).toBeVisible();
-  return menu.innerText();
+  return menu;
 }
 
 test('opening another project after a rename selects its course', async ({
   page,
 }) => {
-  expect(await switchProject(page, false)).toContain('sandbox');
+  await expect(await switchProject(page, false)).toContainText(
+    'Network foundations',
+  );
 });
 
 test('a late rename leaves the course in the newly opened project selected', async ({
   page,
 }) => {
-  expect(await switchProject(page, true)).toContain('sandbox');
+  await expect(await switchProject(page, true)).toContainText(
+    'Network foundations',
+  );
 });

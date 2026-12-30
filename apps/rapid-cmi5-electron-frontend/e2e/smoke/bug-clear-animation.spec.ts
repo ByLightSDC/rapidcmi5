@@ -1,3 +1,4 @@
+import { chooseMoreTool } from '../screens';
 import { expect } from '@playwright/test';
 import {
   address,
@@ -382,7 +383,7 @@ test('the closed animation library shows no notice', async ({ page }) => {
   // The message about the opened project is an alert too, and it goes by itself.
   await expect(page.getByRole('alert')).toHaveCount(0);
 
-  await button(page, 'Animation Library').click();
+  await chooseMoreTool(page, 'Animation Library');
   await expect(library.getByRole('alert')).toBeVisible();
 });
 

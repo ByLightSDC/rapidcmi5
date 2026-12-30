@@ -1,3 +1,6 @@
+import { chooseBlockWidth } from './support/properties';
+
+import { chooseMoreTool } from '../screens';
 import { openCourse, richText } from './support/slides';
 import { expect, test, type Locator, type Page } from './support/test';
 
@@ -36,12 +39,10 @@ const callout = ':::tip{title="Tides"}\nCheck the tide.\n:::';
 
 async function openSlide(page: Page, markdown = slide, shown = 'Right cell') {
   await openCourse(page, ['Ready']);
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await page.locator('.cm-content').first().fill(markdown);
   await page
-    .getByRole('button', { name: 'Edit Rich Text', exact: true })
+    .getByRole('button', { name: 'Back to editor', exact: true })
     .click();
   await expect(richText(page).getByText(shown).first()).toBeVisible();
 }
@@ -76,7 +77,7 @@ test('the buttons of a block leave its title, tabs and cells free', async ({
     await cell.evaluate((node) => {
       const box = node.closest('p')?.getBoundingClientRect();
       const buttons = [
-        ...document.querySelectorAll('button[aria-label="delete"]'),
+        ...document.querySelectorAll('button[data-rc-block-actions]'),
       ].map((button) => button.getBoundingClientRect());
       return buttons.some(
         (button) =>
@@ -93,19 +94,28 @@ test('the buttons of a block leave its title, tabs and cells free', async ({
 test('the Tab key reaches every button of a block', async ({ page }) => {
   await openSlide(page);
   const groups = await richText(page)
-    .getByRole('button', { name: 'delete', exact: true })
+    .locator('button[data-rc-block-actions]')
     .all();
   expect(groups).toHaveLength(4);
   for (const last of groups) {
     const count = await last.evaluate((node) => {
       let group = node.parentElement;
-      while (group && getComputedStyle(group).position !== 'absolute') {
+      while (
+        group &&
+        !group.hasAttribute('data-rc-block-header') &&
+        getComputedStyle(group).position !== 'absolute'
+      ) {
         group = group.parentElement;
       }
       group?.setAttribute('data-checked-group', '');
-      return group?.querySelectorAll('button').length ?? 0;
+      return Array.from(group?.querySelectorAll('button') ?? []).filter(
+        (control) => getComputedStyle(control).visibility !== 'hidden',
+      ).length;
     });
-    expect(count).toBeGreaterThan(3);
+    const header = await last.evaluate(
+      (node) => !!node.closest('[data-rc-block-header]'),
+    );
+    expect(count).toBeGreaterThanOrEqual(header ? 1 : 3);
     await last.focus();
     const reached = new Set<string>();
     for (let step = 0; step < count; step++) {
@@ -134,6 +144,22 @@ test('the Tab key reaches every button of a block', async ({ page }) => {
   }
 });
 
+test('alignment in the grid header edits only the focused column', async ({
+  page,
+}) => {
+  await openSlide(page, cells(['One', 'Two']), 'Two');
+  const text = richText(page);
+  await text.getByText('Two', { exact: true }).click();
+  await text.getByRole('button', { name: 'Align Right' }).click();
+  await chooseMoreTool(page, 'Edit Markdown');
+  const source = page.locator('.cm-content').first();
+  await expect(source.locator('.cm-line')).toHaveText(
+    cells(['One', 'Two'])
+      .replace(':::grid\nTwo', ':::grid{textAlign="right"}\nTwo')
+      .split('\n'),
+  );
+});
+
 test('a grid button works while the last of four cells has the cursor', async ({
   page,
 }) => {
@@ -142,14 +168,8 @@ test('a grid button works while the last of four cells has the cursor', async ({
   const text = richText(page);
   await text.getByText('Four').click();
   await expect(text.getByRole('button', { name: 'Align Right' })).toBeVisible();
-  await text.getByRole('button', { name: 'Block Appearance' }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(dialog).toBeHidden();
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
+  await chooseBlockWidth(page, text, 'Cancel');
+  await chooseMoreTool(page, 'Edit Markdown');
   await expect(page.locator('.cm-content').first()).toContainText('Four');
   await expect(page.locator('.cm-content').first()).not.toContainText(
     'textAlign',
@@ -194,13 +214,8 @@ const nested: [name: string, markdown: string, cursorIn: string][] = [
 for (const [name, markdown, cursorIn] of nested) {
   test(`no button covers another in ${name}`, async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 1000 });
-    // An accordion shows the text of a section only after a click on it.
-    const folded = markdown.includes('accordionContent');
-    await openSlide(page, markdown, folded ? 'Outer' : cursorIn);
+    await openSlide(page, markdown, cursorIn);
     const text = richText(page);
-    if (folded) {
-      await text.getByText('Outer').click();
-    }
     await text.getByText(cursorIn).first().click();
     await expect(
       text.getByRole('button', { name: 'Align Right' }).first(),
@@ -349,3 +364,36 @@ for (const [name, markdown] of placements) {
     }
   });
 }
+
+test('Callout settings offers insertion and deletion from the keyboard', async ({
+  page,
+}) => {
+  await openSlide(page, callout, 'Check the tide.');
+  const more = richText(page).getByRole('button', {
+    name: 'Callout settings',
+  });
+  await expect(more).toBeVisible();
+  await more.press('Enter');
+  const insert = page.getByRole('menuitem', { name: 'Insert paragraph after' });
+  await expect(
+    page.getByRole('menuitem', { name: 'Edit Settings' }),
+  ).toBeFocused();
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowUp');
+  await expect(insert).toBeFocused();
+  await expect(
+    page.getByRole('menuitem', { name: 'Delete block' }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
+  await more.press('Enter');
+  await insert.press('Enter');
+  await expect(insert).toBeHidden();
+  await expect(richText(page)).toBeFocused();
+  await page.keyboard.type('In the next paragraph');
+  await expect(richText(page)).toContainText('In the next paragraph');
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Delete block' }).click();
+  await expect(richText(page)).not.toContainText('Check the tide.');
+  await expect(richText(page)).toContainText('In the next paragraph');
+});

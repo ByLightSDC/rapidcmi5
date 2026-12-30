@@ -1,5 +1,5 @@
 import { workspaceRoot } from '@nx/devkit';
-import { expect, Page, test } from './support/test';
+import { expect, type Locator, Page, test } from './support/test';
 import { build, type Plugin } from 'esbuild';
 import { resolve } from 'node:path';
 
@@ -15,6 +15,11 @@ const sharedParts: Record<string, string[]> = {
   '@rapid-cmi5/ui': [
     'packages/ui/src/lib/cmi5/mdx/plugins/diff-source/changedLines.ts',
     'packages/ui/src/lib/modals/ModalDialog.tsx',
+    'packages/ui/src/lib/layout/PanelTitle.tsx',
+    'packages/ui/src/lib/inputs/buttons/ToolButton.tsx',
+    'packages/ui/src/lib/styles/theme/tokens.ts',
+    'packages/ui/src/lib/styles/theme/controls.ts',
+    'packages/ui/src/lib/styles/theme/workspace.ts',
   ],
   '@rapid-cmi5/react-editor': [
     'packages/rapid-cmi5/src/lib/app/BrandArtwork.tsx',
@@ -55,6 +60,9 @@ async function openPanel(
   } = {},
 ) {
   await page.goto(outsideEditor);
+  await page.addStyleTag({
+    path: 'apps/rapid-cmi5-electron-frontend/src/styles.css',
+  });
   const bundle = await build({
     stdin: {
       contents: `
@@ -172,6 +180,9 @@ for (const used of [null, 'claude', 'codex']) {
     page,
   }) => {
     await page.goto(outsideEditor);
+    await page.addStyleTag({
+      path: 'apps/rapid-cmi5-electron-frontend/src/styles.css',
+    });
     await page.evaluate((mode) => {
       if (mode) localStorage.setItem('codingAgents.mode', mode);
     }, used);
@@ -180,7 +191,9 @@ for (const used of [null, 'claude', 'codex']) {
 
     await expect.poll(() => startedPrograms(page)).toEqual(['codex']);
     await expect(page.getByRole('heading')).toHaveText(['AI Tools', 'Codex']);
-    await expect(page.getByRole('button')).toHaveText(['End', '']);
+    const buttons = page.getByRole('button');
+    await expect(buttons).toHaveText(['', 'End']);
+    await expect(buttons.first()).toHaveAccessibleName('Hide AI Tools');
     await expect(page.locator('.xterm')).toBeVisible();
     await expect(page.getByRole('alert')).toHaveCount(0);
   });
@@ -420,6 +433,8 @@ test('AI Tools says that Codex is missing, and tries again', async ({
     'Codex is running.',
   );
   await tell(page, 'exit', { sessionId: 'codex1', code: 127, isMissing: true });
+  await expect(page.getByText('npm install -g @openai/codex')).toBeHidden();
+  await page.getByText('Installation instructions').click();
   await expect(page.getByText('npm install -g @openai/codex')).toBeVisible();
   await expect(page.getByRole('status').first()).toHaveText(
     'Codex is not installed on this computer.',
@@ -436,6 +451,8 @@ test('AI Tools says that Codex is missing when its start is refused', async ({
   await openPanel(page, 'CodingAgentsPanel', 'light', {
     beforeStarted: "throw new Error('codex could not be found');",
   });
+  await expect(page.getByText('npm install -g @openai/codex')).toBeHidden();
+  await page.getByText('Installation instructions').click();
   await expect(page.getByText('npm install -g @openai/codex')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
 });
@@ -547,9 +564,9 @@ for (const mode of ['light', 'dark']) {
   });
 }
 
-/** Reads the contrast between the symbol of a button and the fill behind it. */
-async function symbolContrast(page: Page) {
-  return page.getByRole('button', { name: 'Hide' }).evaluate((button) => {
+/** Reads the contrast between the text or icon and the fill behind it. */
+async function contrast(element: Locator) {
+  return element.evaluate((button) => {
     const canvas = document.createElement('canvas').getContext('2d');
     if (!canvas) throw new Error('The browser gave no canvas.');
     const fills: string[] = [];
@@ -581,6 +598,24 @@ async function symbolContrast(page: Page) {
   });
 }
 
+test('bright terminal colours stay legible in light AI Tools', async ({
+  page,
+}) => {
+  await openPanel(page, 'CodingAgentsPanel', 'light');
+  await expect(page.locator('.xterm')).toBeVisible();
+  await tell(page, 'data', {
+    sessionId: 'codex1',
+    data: '\x1b[97mWhite\x1b[93mYellow\x1b[0m',
+  });
+  const output = page.locator('.xterm-rows');
+  await expect(output).toContainText('WhiteYellow');
+  for (const word of ['White', 'Yellow']) {
+    const ink = output.locator('span').filter({ hasText: word }).first();
+    await expect(ink).toBeVisible();
+    expect(await contrast(ink)).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
 for (const panel of ['TerminalPanel', 'CodingAgentsPanel']) {
   for (const mode of ['light', 'dark']) {
     test(`the Hide symbol of ${panel} stays readable under the pointer in ${mode}`, async ({
@@ -589,7 +624,7 @@ for (const panel of ['TerminalPanel', 'CodingAgentsPanel']) {
       await openPanel(page, panel, mode);
       const hide = page.getByRole('button', { name: 'Hide' });
       await expect(hide).toBeVisible();
-      expect(await symbolContrast(page)).toBeGreaterThan(4.5);
+      expect(await contrast(hide)).toBeGreaterThan(4.5);
 
       await hide.hover();
 
@@ -602,7 +637,7 @@ for (const panel of ['TerminalPanel', 'CodingAgentsPanel']) {
           ),
         )
         .toBe(true);
-      expect(await symbolContrast(page)).toBeGreaterThan(4.5);
+      expect(await contrast(hide)).toBeGreaterThan(4.5);
     });
   }
 
@@ -699,9 +734,6 @@ for (const mode of ['light', 'dark']) {
     await expect(
       page.getByRole('button', { name: 'End', exact: true }),
     ).toBeVisible();
-    await page.addStyleTag({
-      path: 'apps/rapid-cmi5-electron-frontend/src/styles.css',
-    });
     const panel = page.locator('#panel');
     const checkStrip = async () => {
       // The side panel starts at thirty percent and can shrink to eighteen percent.
@@ -748,3 +780,11 @@ for (const mode of ['light', 'dark']) {
     await checkStrip();
   });
 }
+
+test('the terminal has a heading and a named hide button', async ({ page }) => {
+  await openPanel(page, 'TerminalPanel', 'dark');
+  await expect(page.getByRole('heading', { name: 'Terminal' })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Hide terminal' }),
+  ).toBeVisible();
+});

@@ -1,3 +1,4 @@
+import { chooseMoreTool } from '../screens';
 import { expect, Page, test } from './support/test';
 import { readProjectFile } from './support/project';
 import {
@@ -35,10 +36,16 @@ const tools = (page: Page, title: string) =>
   page.getByRole('group', { name: `${title} section`, exact: true });
 const tool = (page: Page, title: string, name: string) =>
   tools(page, title).getByRole('button', { name, exact: true });
-const headers = (page: Page) => richText(page).locator('button[aria-expanded]');
+async function sectionCommand(page: Page, title: string, name: string) {
+  await tool(page, title, 'More section actions').click();
+  return page.getByRole('menuitem', { name, exact: true });
+}
+const headers = (page: Page) =>
+  richText(page).locator('button[aria-expanded]:not([aria-haspopup])');
 const openHeaders = (page: Page) =>
-  richText(page).locator('button[aria-expanded="true"]');
-const heading = (page: Page) => richText(page).getByRole('heading');
+  richText(page).locator('button[aria-expanded="true"]:not([aria-haspopup])');
+const heading = (page: Page) =>
+  richText(page).getByRole('heading', { level: 3 });
 const openStep = (page: Page) =>
   richText(page).locator('[aria-current="step"]');
 const undoRemoval = (page: Page) =>
@@ -50,9 +57,9 @@ const undoRemoval = (page: Page) =>
 /** Opens a course with one slide that an earlier session left. */
 async function open(page: Page, text: string) {
   await openCourse(page, ['Ready']);
-  await button(page, 'Edit Markdown').click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await page.locator('.cm-content').first().fill(text);
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
   await expect(richText(page)).toContainText('Outro');
 }
 
@@ -89,8 +96,8 @@ async function typeIn(page: Page, field: string, text: string) {
 test('the keyboard changes the sections of an accordion', async ({ page }) => {
   await open(page, slide(threeSections));
   await goToIntro(page);
-  // The header opens for Enter although the slide listens to it.
-  for (const title of ['Stay', 'Eat']) {
+  // Enter closes the first section and opens the next two.
+  for (const title of ['Visit', 'Stay', 'Eat']) {
     await button(page, title).focus();
     await page.keyboard.press('Enter');
   }
@@ -100,12 +107,16 @@ test('the keyboard changes the sections of an accordion', async ({ page }) => {
   await typeName(page, 'section', 'Rest');
   await expect(tool(page, 'Rest', 'Rename section')).toBeFocused();
 
-  await tool(page, 'Rest', 'Move section down').focus();
+  await (await sectionCommand(page, 'Rest', 'Move section down')).focus();
   await page.keyboard.press('Enter');
   await expect(headers(page)).toHaveText(['Visit', 'Eat', 'Rest']);
-  // The button is off at the end but keeps the focus and takes the key.
-  await expect(tool(page, 'Rest', 'Move section down')).toBeFocused();
+  // The menu stays reachable at the end of the list.
+  await expect(tool(page, 'Rest', 'More section actions')).toBeFocused();
   await page.keyboard.press('Enter');
+  await expect(
+    page.getByRole('menuitem', { name: 'Move section down', exact: true }),
+  ).toBeDisabled();
+  await page.keyboard.press('Escape');
   await expect(openHeaders(page)).toHaveText(['Eat', 'Rest']);
 
   await tool(page, 'Eat', 'Remove section').focus();
@@ -123,12 +134,12 @@ test('the keyboard changes the sections of an accordion', async ({ page }) => {
 
 test('a double click changes one section of an accordion', async ({ page }) => {
   await open(page, slide(threeSections));
-  for (const title of ['Visit', 'Stay', 'Eat']) {
+  for (const title of ['Stay', 'Eat']) {
     await button(page, title).click();
   }
   // The next section is under the pointer after the first click.
-  await tool(page, 'Visit', 'Move section down').dblclick();
-  await expect(tool(page, 'Visit', 'Move section down')).toBeFocused();
+  await (await sectionCommand(page, 'Visit', 'Move section down')).dblclick();
+  await expect(tool(page, 'Visit', 'More section actions')).toBeFocused();
   await expect(headers(page)).toHaveText(['Stay', 'Visit', 'Eat']);
   await tool(page, 'Stay', 'Remove section').dblclick();
   await expect(tools(page, 'Visit')).toBeFocused();
@@ -149,13 +160,13 @@ for (const [place, before, after] of [
     await button(page, 'Stay').click();
     await button(page, 'Eat').click();
     await typeIn(page, 'Stay content', ' top');
-    await tool(page, 'Stay', 'Move section up').click();
-    await expect(tool(page, 'Stay', 'Move section up')).toBeFocused();
+    await (await sectionCommand(page, 'Stay', 'Move section up')).click();
+    await expect(tool(page, 'Stay', 'More section actions')).toBeFocused();
     await tool(page, 'Eat', 'Remove section').click();
     await undoRemoval(page).click();
     await expect(tools(page, 'Eat')).toBeFocused();
     await typeIn(page, 'Eat content', ' roll');
-    await tool(page, 'Eat', 'Add section').click();
+    await (await sectionCommand(page, 'Eat', 'Add section after')).click();
     await typeName(page, 'section', 'Swim');
     await typeIn(page, 'Swim content', '!');
     expect(await saved(page)).toBe(
@@ -176,6 +187,7 @@ test('the keyboard changes steps, and their numbers follow', async ({
 }) => {
   await open(page, slide(threeSteps));
   await goToIntro(page);
+  await expect(page.getByText('Step 1 of 3', { exact: true })).toBeVisible();
   await button(page, 'Step 2').focus();
   await page.keyboard.press('Enter');
   await expect(heading(page)).toHaveText('Stay');
@@ -187,11 +199,14 @@ test('the keyboard changes steps, and their numbers follow', async ({
   await expect(heading(page)).toHaveText('Stay');
   await typeIn(page, 'Stay step content', ' top');
 
-  await button(page, 'Move step up').focus();
+  await button(page, 'Guided steps settings').click();
+  await page
+    .getByRole('menuitem', { name: 'Move step up', exact: true })
+    .focus();
   await page.keyboard.press('Enter');
   await expect(openStep(page)).toHaveText('1');
   await expect(heading(page)).toHaveText('Stay');
-  await expect(button(page, 'Move step up')).toBeFocused();
+  await expect(button(page, 'Rename step')).toBeFocused();
   await button(page, 'Step 2').click();
   await expect(heading(page)).toHaveText('Visit');
   await button(page, 'Remove step').focus();
@@ -221,7 +236,7 @@ test('Undo of the slide brings back a removed section and what was open', async 
     await page.keyboard.press('ControlOrMeta+z');
     await expect(headers(page)).toHaveCount(3, { timeout: 500 });
   }).toPass({ intervals: [100] });
-  await expect(openHeaders(page)).toHaveText(['Stay']);
+  await expect(openHeaders(page)).toHaveText(['Visit', 'Stay']);
   await expect(heading(page)).toHaveText('Eat');
   await expect(openStep(page)).toHaveText('3');
 });
@@ -230,15 +245,17 @@ test('the preview opens several sections and has no buttons', async ({
   page,
 }) => {
   await open(page, slide(`${threeSections}\n\n${threeSteps}`));
+  await expect(openHeaders(page)).toHaveText(['Visit']);
+  await expect(tool(page, 'Stay', 'Remove section')).toBeVisible();
   await button(page, 'Preview').click();
   await expect(button(page, 'Preview')).toBeDisabled();
+  await expect(button(page, 'Visit')).toHaveAttribute('aria-expanded', 'false');
   await button(page, 'Visit').click();
   await button(page, 'Eat').click();
   await expect(page.getByText('Bread', { exact: true }).first()).toBeVisible();
-  await expect(page.locator('button[aria-expanded="true"]')).toHaveText([
-    'Visit',
-    'Eat',
-  ]);
+  await expect(
+    page.locator('button[aria-expanded="true"]:not([aria-haspopup])'),
+  ).toHaveText(['Visit', 'Eat']);
   for (const name of ['Rename section', 'Rename step']) {
     await expect(button(page, name)).toHaveCount(0);
   }
@@ -247,22 +264,42 @@ test('the preview opens several sections and has no buttons', async ({
 test('the buttons stay in reach on a narrow screen', async ({ page }) => {
   await open(page, slide(`${threeSections}\n\n${threeSteps}`));
   await page.setViewportSize({ width: 390, height: 844 });
+  await button(page, 'Visit').click();
   await button(page, 'Stay').click();
-  await button(page, 'Step 2').click();
   // The alignment buttons appear beside them while the section has the focus.
   await page.getByRole('textbox', { name: 'Stay content' }).click();
   for (const noun of ['section', 'step']) {
+    if (noun === 'step') {
+      await button(page, 'Step 2').click();
+      await expect(openStep(page)).toHaveText('2');
+    }
     for (const name of [
       `Rename ${noun}`,
-      `Move ${noun} up`,
-      `Move ${noun} down`,
+      noun === 'section' ? 'More section actions' : 'Guided steps settings',
       `Add ${noun}`,
       `Remove ${noun}`,
     ]) {
-      await button(page, name).scrollIntoViewIfNeeded();
-      await expect(button(page, name)).toBeInViewport({ ratio: 1 });
+      const command =
+        name === 'Remove section'
+          ? tool(page, 'Stay', name)
+          : button(page, name);
+      await command.scrollIntoViewIfNeeded();
+      await expect(command).toBeInViewport({ ratio: 1 });
       // A trial click fails when something else covers the button.
-      await button(page, name).click({ trial: true });
+      await command.click({ trial: true });
     }
+    await button(
+      page,
+      noun === 'section' ? 'More section actions' : 'Guided steps settings',
+    ).click();
+    for (const direction of ['up', 'down']) {
+      const action = page.getByRole('menuitem', {
+        name: `Move ${noun} ${direction}`,
+        exact: true,
+      });
+      await expect(action).toBeInViewport({ ratio: 1 });
+      await action.click({ trial: true });
+    }
+    await page.keyboard.press('Escape');
   }
 });

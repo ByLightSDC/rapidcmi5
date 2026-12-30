@@ -1,3 +1,4 @@
+import { chooseMoreTool } from '../screens';
 import { expect, Page, test } from './support/test';
 import { createFirstCourse, readProjectFile } from './support/project';
 
@@ -21,13 +22,13 @@ async function save(page: Page) {
 async function openSlide(page: Page, text: string) {
   await page.clock.install();
   await createFirstCourse(page);
-  await button(page, 'Edit Markdown').click();
+  await chooseMoreTool(page, 'Edit Markdown');
   const source = page.locator('.cm-content').first();
   await source.fill(text);
   await expect(source.locator('.cm-line')).toHaveText(text.split('\n'));
   await page.clock.fastForward(1_500);
   await expect(button(page, 'Save Files')).toBeEnabled();
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
   await expect(editor(page)).toContainText('After');
 }
 
@@ -69,7 +70,8 @@ const added = 'Grid Content Goes Here';
 async function startThreeColumns(page: Page, after: string) {
   await openSlide(page, `Before\n\n${grid}\n\nMiddle\n\n${after}`);
   await page.getByRole('grid', { name: 'Grid layout container' }).hover();
-  await button(page, 'Edit Grid Layout').click();
+  await button(page, 'Columns settings').click();
+  await page.getByRole('menuitem', { name: 'Edit Grid Layout' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByText('Three Columns', { exact: true }).click();
   await pauseClock(page);

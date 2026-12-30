@@ -1,3 +1,4 @@
+import { chooseMoreTool } from '../screens';
 import { expect, Page, test } from './support/test';
 import { createFirstCourse } from './support/project';
 
@@ -28,14 +29,14 @@ function tabBody(page: Page) {
 
 async function narrowCourseWithWideBlock(page: Page) {
   await createFirstCourse(page);
-  await button(page, 'Edit Markdown').click();
+  await chooseMoreTool(page, 'Edit Markdown');
   const source = page.locator('.cm-content').first();
   await source.fill(slide);
   await expect(source).toContainText(sentence);
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
   await expect(tabBody(page).locator('p')).toHaveText(['Gutter', sentence]);
 
-  await button(page, 'Course Appearance').click();
+  await chooseMoreTool(page, 'Course Appearance');
   await page
     .getByText('Content Width', { exact: true })
     .locator('xpath=following-sibling::*[1]')

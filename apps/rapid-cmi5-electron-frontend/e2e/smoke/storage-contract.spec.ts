@@ -63,7 +63,14 @@ import {
   pickedMatrix,
   swapFileLeft,
 } from './storage-contract.marks';
-import { openTutorial, pickFolder, showTool } from '../screens';
+import {
+  chooseMoreTool,
+  expandFileFolder,
+  slideNavigation,
+  openSample,
+  pickFolder,
+  showTool,
+} from '../screens';
 
 // Each backend seeds the shared contract's fixture course, the editor
 // performs a scenario and saves it, the backend's own storage layer refuses
@@ -338,7 +345,7 @@ const browserStorage: Backend = {
 
   async open(page) {
     await page.goto('/');
-    await openTutorial(page);
+    await openSample(page);
     return settleOpening(page, expect);
   },
 
@@ -867,9 +874,7 @@ interface Driver {
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
 async function editOpenSlide(page: Page, markdown: Uint8Array) {
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await page.locator('.cm-content').first().fill(text(markdown));
 }
 
@@ -931,8 +936,8 @@ const drivers: Record<ScenarioId, Driver> = {
   'slide-edit': savedWith(editFirstSlide, false),
   'slide-rename': savedWith(async (page, scenario) => {
     await page.getByRole('button', { name: 'slide options' }).first().click();
-    await page.getByRole('button', { name: 'Rename Slide' }).click();
-    const field = page.getByRole('menuitem').getByRole('textbox');
+    await page.getByRole('menuitem', { name: 'Rename Slide' }).click();
+    const field = page.getByRole('textbox', { name: 'Name', exact: true });
     await field.fill('Revised');
     await field.press('Enter');
     await page.keyboard.press('Escape');
@@ -947,10 +952,8 @@ const drivers: Record<ScenarioId, Driver> = {
   }, false),
   'slide-delete': savedWith(async (page) => {
     await slideItem(page, 'Closing').click();
-    await expect(page.getByText('2 / 2')).toBeVisible();
-    await page
-      .getByRole('button', { name: 'Delete Slide', exact: true })
-      .click();
+    await expect(slideNavigation(page, 2, 2)).toBeVisible();
+    await chooseMoreTool(page, 'Delete Slide');
     await expect(slideItem(page, 'Closing')).toBeHidden();
   }, false),
   commit: savedWith(editFirstSlide, true),
@@ -996,7 +999,7 @@ const drivers: Record<ScenarioId, Driver> = {
       await showTool(page, 'files');
       const tree = page.getByRole('tree');
       for (const folder of fixturePaths.image.split('/').slice(0, -1))
-        await tree.getByText(folder, { exact: true }).click();
+        await expandFileFolder(tree.getByText(folder, { exact: true }));
       const name = fixturePaths.image.split('/').pop() ?? '';
       await tree.getByText(name, { exact: true }).click({ button: 'right' });
       await page

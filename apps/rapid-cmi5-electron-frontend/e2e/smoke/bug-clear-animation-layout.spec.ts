@@ -1,3 +1,4 @@
+import { slideNavigation, chooseMoreTool } from '../screens';
 import { expect, Page } from '@playwright/test';
 import {
   address,
@@ -34,7 +35,7 @@ async function chooseEffect(page: Page, name: string) {
     content: '#webpack-dev-server-client-overlay { display: none }',
   });
   await editor(page).getByLabel('Text effect content').click();
-  await button(page, 'Text Fx').click();
+  await chooseMoreTool(page, 'Text Fx');
   await button(page, name).click();
   await button(page, 'Apply').click();
 }
@@ -132,7 +133,7 @@ for (const { name, text, clear } of [
     await expect(next).toBeVisible();
     await clear(page);
     await next.click();
-    await expect(page.getByText('2 / 2', { exact: true })).toBeVisible();
+    await expect(slideNavigation(page, 2, 2)).toBeVisible();
     await expect(editor(page)).toHaveText('NextHarbour');
     // A removal that finished late would change the slide that is open now.
     await page.waitForTimeout(1000);
@@ -182,7 +183,8 @@ test('changing the columns of a grid keeps what cannot be read', async ({
   const cells = [cell(unreadable), cell('See [map][one]')];
   await openSlide(page, body(...cells));
   await page.getByRole('grid', { name: 'Grid layout container' }).hover();
-  await button(page, 'Edit Grid Layout').click();
+  await button(page, 'Columns settings').click();
+  await page.getByRole('menuitem', { name: 'Edit Grid Layout' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByText('Three Columns', { exact: true }).click();
   await dialog.getByRole('button', { name: 'Apply', exact: true }).click();

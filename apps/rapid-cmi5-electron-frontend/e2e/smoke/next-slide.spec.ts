@@ -1,3 +1,4 @@
+import { chooseMoreTool, slideNavigation } from '../screens';
 import { expect, Page, test } from './support/test';
 import { createFirstCourse, readProjectFile } from './support/project';
 import {
@@ -43,7 +44,7 @@ async function typeAtEnd(
     await typeAfter(page, line, typed);
     return;
   }
-  await page.getByRole('button', { name: 'Edit Markdown' }).click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await source(page).click();
   await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.type(typed);
@@ -83,7 +84,7 @@ test('a new text in source mode stays out of the next slide', async ({
 }) => {
   await openCourse(page, [first, unreadable, unreadable]);
   await openSlide(page, 2);
-  await page.getByRole('button', { name: 'Edit Markdown' }).click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await source(page).fill('Only on two');
   await openSlide(page, 3);
   await expectShown(page, 'source', unreadable);
@@ -117,11 +118,10 @@ for (const mode of ['rich text', 'source']) {
     page,
   }) => {
     await createFirstCourse(page);
-    const add = page.getByRole('button', { name: 'Add Slide', exact: true });
-    await add.click();
-    await expect(page.getByText('2 / 2', { exact: true })).toBeVisible();
-    await add.click();
-    await expect(page.getByText('3 / 3', { exact: true })).toBeVisible();
+    await chooseMoreTool(page, 'Add Slide');
+    await expect(slideNavigation(page, 2, 2)).toBeVisible();
+    await chooseMoreTool(page, 'Add Slide');
+    await expect(slideNavigation(page, 3, 3)).toBeVisible();
     await expect(richText(page)).toHaveText('Slide');
     await typeAtEnd(page, mode, 'Slide', ' three');
     await openSlide(page, 2);

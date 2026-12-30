@@ -1,6 +1,6 @@
 import { settleOpening } from '@rapid-cmi5/storage-contract';
 import { expect, test } from './support/test';
-import { openTutorial, pickFolder } from '../screens';
+import { openSample, pickFolder } from '../screens';
 
 test('a folder that is no project is read as a failed opening', async ({
   page,
@@ -29,7 +29,7 @@ test('a tutorial whose storage does not open is read as a failed opening', async
     };
   });
   await page.goto('/');
-  await openTutorial(page);
+  await openSample(page);
   expect(await settleOpening(page, expect)).toMatch(
     /^the editor showed the error "Couldn't open RapidCMI5 tutorial: .+"$/,
   );

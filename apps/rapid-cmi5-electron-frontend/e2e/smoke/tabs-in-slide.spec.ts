@@ -1,3 +1,4 @@
+import { chooseMoreTool } from '../screens';
 import { expect, Locator, Page, test } from './support/test';
 import { readProjectFile } from './support/project';
 import {
@@ -24,6 +25,13 @@ const threeTabs = slide(block(visit, stay, eat));
 
 const button = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true });
+const moveCommand = async (page: Page, direction: 'left' | 'right') => {
+  await button(page, 'Tabs settings').click();
+  return page.getByRole('menuitem', {
+    name: `Move tab ${direction}`,
+    exact: true,
+  });
+};
 const tabNamed = (page: Page, name: string) =>
   richText(page).getByRole('tab', { name, exact: true });
 const tabNames = (page: Page) => richText(page).getByRole('tab');
@@ -38,9 +46,9 @@ async function open(page: Page, text: string) {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(String(error)));
   await openCourse(page, ['Ready']);
-  await button(page, 'Edit Markdown').click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await page.locator('.cm-content').first().fill(text);
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
   await expect(tabNames(page).first()).toBeVisible();
   return errors;
 }
@@ -95,7 +103,10 @@ test('the keyboard adds, names, moves and removes tabs', async ({ page }) => {
   const errors = await open(page, threeTabs);
   await tabNamed(page, 'Visit').focus();
   await page.keyboard.press('Tab');
-  // The tab strip leads to its buttons before the text of the tab.
+  await expect(button(page, 'Add tab')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(button(page, 'Tabs settings')).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(button(page, 'Rename tab')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(nameField(page)).toBeFocused();
@@ -106,22 +117,21 @@ test('the keyboard adds, names, moves and removes tabs', async ({ page }) => {
   await expect(button(page, 'Rename tab')).toBeFocused();
   await expect(nameField(page)).toHaveCount(0);
 
-  await button(page, 'Move tab right').focus();
+  await (await moveCommand(page, 'right')).focus();
   await page.keyboard.press('Space');
   await expect(tabNames(page)).toHaveText(['Stay', 'Go', 'Eat']);
-  await expect(button(page, 'Move tab right')).toBeFocused();
+  await expect(button(page, 'Rename tab')).toBeFocused();
+  await (await moveCommand(page, 'right')).focus();
   await page.keyboard.press('Enter');
   await expect(tabNames(page)).toHaveText(['Stay', 'Eat', 'Go']);
-  // The button is off at the end but keeps the focus and takes the key.
-  await expect(button(page, 'Move tab right')).toBeFocused();
-  await expect(button(page, 'Move tab right')).toBeDisabled();
-  await page.keyboard.press('Enter');
+  await expect(button(page, 'Rename tab')).toBeFocused();
+  await expect(await moveCommand(page, 'right')).toBeDisabled();
+  await page.keyboard.press('Escape');
   await expect(bodyOf(page, 'Go')).toHaveText('Lake');
-
-  await button(page, 'Move tab left').focus();
+  await (await moveCommand(page, 'left')).focus();
   await page.keyboard.press('Enter');
   await expect(tabNames(page)).toHaveText(['Stay', 'Go', 'Eat']);
-  await expect(button(page, 'Move tab left')).toBeFocused();
+  await expect(button(page, 'Rename tab')).toBeFocused();
 
   await button(page, 'Add tab').focus();
   await page.keyboard.press('Enter');
@@ -175,7 +185,11 @@ for (const key of ['Enter', 'Space']) {
 
 /** Holds Enter on a button until the key has repeated several times. */
 async function holdEnter(page: Page, name: string) {
-  await button(page, name).focus();
+  const target =
+    name === 'Move tab right'
+      ? await moveCommand(page, 'right')
+      : button(page, name);
+  await target.focus();
   for (let press = 0; press < 5; press++) await page.keyboard.down('Enter');
   await page.keyboard.up('Enter');
 }
@@ -298,7 +312,7 @@ for (const [place, before, after] of [
     await open(page, inside(block(visit, stay, eat)));
     await tabNamed(page, 'Stay').click();
     await typeInTab(page, 'Stay', ' top');
-    await button(page, 'Move tab left').click();
+    await (await moveCommand(page, 'left')).click();
     await expect(tabNames(page)).toHaveText(['Stay', 'Visit', 'Eat']);
     await tabNamed(page, 'Eat').click();
     await button(page, 'Remove tab').click();
@@ -354,7 +368,8 @@ test('tabs change after a callout with unsaved text is deleted', async ({
   await goToEnd(page, title);
   await pasteSecondLine(title, 'Sail');
   await richText(page).getByText('Oar', { exact: true }).hover();
-  await button(page, 'delete').first().click();
+  await button(page, 'Callout settings').first().click();
+  await page.getByRole('menuitem', { name: 'Delete block' }).click();
   await expect(richText(page).getByText('Oar', { exact: true })).toHaveCount(0);
   await renameOpenTab(page, 'Go');
   await expect(tabNames(page)).toHaveText(['Go', 'Stay']);
@@ -368,21 +383,12 @@ test('tabs change after Undo took back a name and the text typed after it', asyn
   await renameOpenTab(page, 'Go');
   await expect(tabNames(page)).toHaveText(['Go', 'Stay', 'Eat']);
   await typeInTab(page, 'Go', ' shore');
-  // One press takes the text back. The others leave a change in the field that
-  // it cannot save any more once the slide replaces the tabs.
-  for (let press = 0; press < 5; press++) {
-    await page.keyboard.press('ControlOrMeta+z');
-  }
+  // Undo in the nested editor proceeds from its text to the tab name.
+  await page.keyboard.press('ControlOrMeta+z');
   await expect(bodyOf(page, 'Go')).toHaveText('Lake');
-  // From the text of the slide, Undo reaches the name as well.
-  await richText(page).getByText('Intro', { exact: true }).click();
-  await expect(async () => {
-    await page.keyboard.press('ControlOrMeta+z');
-    await expect(tabNames(page)).toHaveText(['Visit', 'Stay', 'Eat'], {
-      timeout: 500,
-    });
-  }).toPass({ intervals: [100] });
-  await button(page, 'Move tab right').click();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(tabNames(page)).toHaveText(['Visit', 'Stay', 'Eat']);
+  await (await moveCommand(page, 'right')).click();
   await expect(tabNames(page)).toHaveText(['Stay', 'Visit', 'Eat']);
 });
 
@@ -426,13 +432,12 @@ test('the buttons stay in reach on a narrow screen', async ({ page }) => {
   await open(page, threeTabs);
   await page.setViewportSize({ width: 390, height: 844 });
   await tabNamed(page, 'Stay').click();
-  for (const name of [
-    'Rename tab',
-    'Move tab left',
-    'Move tab right',
-    'Add tab',
-    'Remove tab',
-  ]) {
+  await expect(await moveCommand(page, 'left')).toBeInViewport({ ratio: 1 });
+  await expect(
+    page.getByRole('menuitem', { name: 'Move tab right' }),
+  ).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  for (const name of ['Rename tab', 'Tabs settings', 'Add tab', 'Remove tab']) {
     await expect(button(page, name)).toBeInViewport({ ratio: 1 });
     // A trial click fails when something else covers the button.
     await button(page, name).click({ trial: true });
@@ -440,4 +445,41 @@ test('the buttons stay in reach on a narrow screen', async ({ page }) => {
   await button(page, 'Remove tab').click();
   await putBack(page).click();
   await expect(tabNames(page)).toHaveText(['Visit', 'Stay', 'Eat']);
+});
+
+test('a short tab has a title line and one settings menu', async ({ page }) => {
+  await open(page, threeTabs);
+  const tabs = richText(page).getByTestId('directive-tabs');
+  const title = tabs.getByRole('button', { name: 'Rename tab' });
+  await expect(title).toHaveText('Visit');
+  const settings = tabs.getByRole('button', { name: 'Tabs settings' });
+  await expect(settings).toBeVisible();
+  await expect(
+    tabs.getByRole('button', { name: 'Move tab right' }),
+  ).toHaveCount(0);
+  await expect(
+    tabs.getByRole('button', { name: 'More block actions' }),
+  ).toHaveCount(0);
+  const gap = await tabs.evaluate((el) => {
+    const text = el.querySelector(
+      '[role=tabpanel]:not([style*="display: none"]) p',
+    );
+    if (!text) throw Error('Missing open tab body');
+    return (
+      el.getBoundingClientRect().bottom - text.getBoundingClientRect().bottom
+    );
+  });
+  expect(gap).toBeLessThan(46);
+  await settings.click();
+  for (const name of [
+    'Move tab right',
+    'Block properties',
+    'Insert paragraph after',
+    'Delete block',
+  ])
+    await expect(
+      page.getByRole('menuitem', { name, exact: true }),
+    ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeFocused();
 });

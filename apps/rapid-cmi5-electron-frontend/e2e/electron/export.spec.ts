@@ -1,3 +1,4 @@
+import { publishFromOutline } from '../screens';
 import { firstEditor } from '../../../rapid-cmi5-electron/e2e/first-editor';
 import {
   test as base,
@@ -90,10 +91,10 @@ async function exportCourse(
     shell.showItemInFolder = () => undefined;
   }, zipPath);
 
-  await window.getByRole('button', { name: 'publish course' }).click();
+  await publishFromOutline(window);
   const form = window.getByRole('dialog');
-  await form.getByRole('textbox', { name: 'Zip Name' }).fill('course');
-  await form.getByRole('button', { name: 'Download', exact: true }).click();
+  await form.getByRole('textbox', { name: 'File name' }).fill('course');
+  await form.getByRole('button', { name: 'Export', exact: true }).click();
   await expect(form).toBeHidden({ timeout: 30_000 });
 
   const archive = await JSZip.loadAsync(await readFile(zipPath));

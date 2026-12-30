@@ -9,7 +9,7 @@ import {
 import { waitingPanel } from './support/project';
 import JSZip from 'jszip';
 import { readFile } from 'node:fs/promises';
-import { openTutorial } from '../screens';
+import { publishFromOutline, openSample, openTutorial } from '../screens';
 
 declare global {
   interface FileSystemDirectoryHandle {
@@ -44,10 +44,10 @@ const lesson = 'compiled_course/blocks/sandbox/intro';
 const completeArchive = {
   ...player,
   'UCC_Schema.json': expect.stringMatching(
-    /"https:\/\/sandbox\/[\da-f-]{36}\/sandbox\/intro"/,
+    /"https:\/\/example\.com\/getting-started\/[\da-f-]{36}\/sandbox\/intro"/,
   ),
   'cmi5.xml': expect.stringMatching(
-    /<course id="https:\/\/sandbox\/[\da-f-]{36}">/,
+    /<course id="https:\/\/example\.com\/getting-started\/[\da-f-]{36}">/,
   ),
   'compiled_course/blocks/sandbox/RC5.yaml': expect.stringContaining(
     'filepath: sandbox/intro/slide-1.md',
@@ -59,7 +59,9 @@ const completeArchive = {
   [`${lesson}/favicon.ico`]: player['favicon.ico'],
   [`${lesson}/index.html`]:
     '<html><script src="../../../../main.js"></script></html>',
-  [`${lesson}/slide-1.md`]: expect.stringContaining('# 🚀 Rapid CMI5'),
+  [`${lesson}/slide-1.md`]: expect.stringContaining(
+    '# Getting started with RapidCMI5',
+  ),
 };
 
 /** Builds the small ZIP that stands in for the player download. */
@@ -109,10 +111,10 @@ async function startHeldExport(page: Page) {
     };
     return () => resume?.();
   });
-  await page.getByRole('button', { name: 'publish course' }).click();
+  await publishFromOutline(page);
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('textbox', { name: 'Zip Name' }).fill('course.zip');
-  await dialog.getByRole('button', { name: 'Download', exact: true }).click();
+  await dialog.getByRole('textbox', { name: 'File name' }).fill('course.zip');
+  await dialog.getByRole('button', { name: 'Export', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute(
     'data-held-export',
     'true',
@@ -160,10 +162,10 @@ async function archiveFiles(download: Download) {
 
 /** Fills in the export dialog and starts the download. */
 async function submitExport(page: Page, zipName: string) {
-  await page.getByRole('button', { name: 'publish course' }).click();
+  await publishFromOutline(page);
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('textbox', { name: 'Zip Name' }).fill(zipName);
-  await dialog.getByRole('button', { name: 'Download', exact: true }).click();
+  await dialog.getByRole('textbox', { name: 'File name' }).fill(zipName);
+  await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 }
 
 /** Exports the course without holding it and returns the files it saves. */
@@ -303,7 +305,7 @@ test('opening a second tab during an export keeps the archive complete', async (
   const release = await startHeldExport(page);
   const other = await context.newPage();
   await other.goto('/');
-  await openTutorial(other);
+  await openSample(other);
   await expect(waitingPanel(other)).toBeVisible();
   const { files, error } = await finishExport(page, release);
 

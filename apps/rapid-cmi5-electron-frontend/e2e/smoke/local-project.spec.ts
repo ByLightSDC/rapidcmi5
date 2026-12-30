@@ -1,5 +1,11 @@
 import { test, expect, Page } from './support/test';
-import { createProject, openRecent, showTool } from '../screens';
+import {
+  chooseMoreTool,
+  createProject,
+  enableDeveloperTools,
+  openRecent,
+  showTool,
+} from '../screens';
 import {
   clickModalButton,
   createCourse,
@@ -43,12 +49,10 @@ function slideOnDisk(page: Page) {
 }
 
 async function writeAndSave(page: Page, text: string) {
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await page.locator('.cm-content').first().fill(`# Local slide\n\n${text}\n`);
   await page
-    .getByRole('button', { name: 'Edit Rich Text', exact: true })
+    .getByRole('button', { name: 'Back to editor', exact: true })
     .click();
   await expect(saveButton(page)).toBeEnabled();
   await saveButton(page).click();
@@ -66,7 +70,7 @@ async function createFirstCourse(page: Page) {
 /** Selects the first slide of the first course and adds a slide to its lesson. */
 async function addSlide(page: Page) {
   await selectFirstTreeNodeInDesigner(page);
-  await page.getByRole('button', { name: 'Add Slide', exact: true }).click();
+  await chooseMoreTool(page, 'Add Slide');
 }
 
 test.beforeEach(async ({ page }) => {
@@ -112,6 +116,7 @@ test('opening Git right after an edit of the first course asks to save it', asyn
   await page.clock.install();
   await page.reload();
   await createFirstCourse(page);
+  await enableDeveloperTools(page);
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
   await expect(saveButton(page)).toBeDisabled();
   await slideEditor(page).click();

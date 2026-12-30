@@ -1,3 +1,6 @@
+import { chooseBlockSetting, chooseBlockWidth } from './support/properties';
+
+import { chooseMoreTool } from '../screens';
 import { expect, Page, test } from './support/test';
 import { createFirstCourse, readProjectFile } from './support/project';
 
@@ -47,16 +50,14 @@ async function save(page: Page) {
 async function openSlide(page: Page, text: string) {
   await page.clock.install();
   await createFirstCourse(page);
-  await button(page, 'Edit Markdown').click();
+  await chooseMoreTool(page, 'Edit Markdown');
   const source = page.locator('.cm-content').first();
   await source.fill(text);
   await expect(source.locator('.cm-line')).toHaveText(text.split('\n'));
   await page.clock.fastForward(1_500);
   await expect(button(page, 'Save Files')).toBeEnabled();
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
   await expect(editor(page)).toContainText('After');
-  // A section of an accordion has its buttons only while it is open.
-  if (text.includes('accordion')) await button(page, 'accordion title').click();
 }
 
 async function readSlide(page: Page) {
@@ -80,16 +81,16 @@ const topLevel = `Before\n\n${allBlocks}\n\nAfter`;
 const inGrid = `Before\n\n::::::gridContainer\n:::::grid\n${allBlocks}\n:::::\n::::::\n\nAfter`;
 
 function blockElement(page: Page, block: (typeof blocks)[number]) {
-  return (
-    page
-      .locator('[data-lexical-decorator="true"]')
-      .filter({
-        has: page.getByRole('button', { name: `Rename ${block.noun}` }),
-      })
-      // A section of an accordion is an element of its own inside the block.
-      .filter({ has: page.getByRole('button', { name: 'Block Appearance' }) })
-      .last()
-  );
+  // The accordion now renders the block actions inside its first section.
+  if (block.name === 'accordion')
+    return page.getByTestId('directive-accordion').locator('..');
+  return page
+    .locator('[data-lexical-decorator="true"]')
+    .filter({
+      has: page.getByRole('button', { name: `Rename ${block.noun}` }),
+    })
+    .filter({ has: page.locator('[data-rc-block-actions]') })
+    .last();
 }
 
 // Returns the attribute list written on the opening line of a block.
@@ -135,11 +136,7 @@ function expectBodies(saved: string) {
 async function chooseWidth(page: Page, block: (typeof blocks)[number]) {
   const element = blockElement(page, block);
   await element.hover();
-  await element.getByRole('button', { name: 'Block Appearance' }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: 'M', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await chooseBlockWidth(page, element, 'M');
   // The block shows the new width even when the slide never receives it.
   await expect(
     element.locator('[data-block-override="true"]').first(),
@@ -149,11 +146,18 @@ async function chooseWidth(page: Page, block: (typeof blocks)[number]) {
 async function chooseBackground(page: Page, block: (typeof blocks)[number]) {
   const element = blockElement(page, block);
   await element.hover();
-  await element.getByTestId('WidthFullIcon').click();
+  await chooseBlockSetting(page, element, 'Background Color');
   const swatch = page.getByRole('button', { name: 'Pick #0076BA' });
   await swatch.click();
   await expect(swatch).toBeHidden();
   await expect(element.locator('[data-bgcolor="true"]').first()).toBeVisible();
+  await element
+    .locator('[data-rc-block-actions][aria-label$=" settings"]')
+    .click();
+  await expect(
+    page.getByRole('menuitem', { name: 'Background Color' }),
+  ).toHaveAccessibleDescription(/#0076ba/i);
+  await page.keyboard.press('Escape');
 }
 
 async function renameSections(page: Page) {
@@ -303,4 +307,174 @@ test('clearing a layout after a paragraph keeps its paragraphs apart', async ({
 }) => {
   const paragraphs = await clearLayout(page, `Before\n\n${layout}\n\nAfter`);
   expect(paragraphs).toEqual(['Before', 'Inside one', 'Inside two', 'After']);
+});
+
+test('Properties applies the choice before resizing, closing or changing blocks', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await openSlide(page, topLevel);
+  const properties = page.getByRole('complementary', { name: 'Properties' });
+  const opener = button(page, 'Tabs settings');
+  await expect(opener).toBeAttached();
+  await chooseBlockSetting(
+    page,
+    blockElement(page, blocks[0]),
+    'Block properties',
+  );
+  await expect(properties).toHaveCSS('width', '230px');
+  await expect(opener).toBeInViewport({ ratio: 1 });
+  await properties.getByRole('button', { name: 'S', exact: true }).click();
+  await page.setViewportSize({ width: 1024, height: 800 });
+  const tray = page.getByRole('dialog', { name: 'Properties' });
+  await expect(tray).toHaveCSS('width', '334px');
+  await expect(
+    tray.getByRole('button', { name: 'S', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(tray).toBeHidden();
+  await expect(opener).toBeFocused();
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await chooseBlockSetting(
+    page,
+    blockElement(page, blocks[1]),
+    'Block properties',
+  );
+  await expect(
+    properties.getByRole('button', { name: 'Lesson', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await chooseBlockSetting(
+    page,
+    blockElement(page, blocks[0]),
+    'Block properties',
+  );
+  await expect(
+    properties.getByRole('button', { name: 'S', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(
+    properties.getByRole('button', { name: /^(Apply|Cancel)$/ }),
+  ).toHaveCount(0);
+  await properties.getByRole('button', { name: 'Slide properties' }).click();
+  await expect(
+    properties.getByRole('button', { name: 'Course appearance' }),
+  ).toBeVisible();
+  const saved = await typeAfterAndSave(page);
+  expect(opening(saved, 'tabs')).toContain('contentWidth');
+  expect(opening(saved, 'steps')).not.toContain('contentWidth');
+});
+
+test('Properties marks the current block and moves or deletes that block alone', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await openSlide(page, topLevel);
+  const panel = page.getByRole('complementary', { name: 'Properties' });
+  await chooseBlockSetting(
+    page,
+    blockElement(page, blocks[0]),
+    'Block properties',
+  );
+  const selected = editor(page).locator('[data-rc-selected-block]');
+  await expect(selected).toContainText('tabs body');
+  await panel.getByRole('button', { name: 'Move down' }).click();
+  await expect(editor(page)).toContainText(/steps body.*tabs body/s);
+  await expect(selected).toHaveCount(1);
+  await expect(selected).toContainText('tabs body');
+  await panel.getByRole('button', { name: 'Delete block' }).click();
+  await expect(editor(page)).not.toContainText('tabs body');
+  await expect(editor(page)).toContainText('steps body');
+  await expect(editor(page)).toContainText('accordion body');
+  // A step has its own history. Focus stays on the slide so one Undo
+  // restores the deleted block in the position it was moved to.
+  await expect(editor(page)).toBeFocused();
+  await expect(selected).toHaveCount(0);
+  await expect(
+    panel.getByRole('heading', { name: 'Slide properties' }),
+  ).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(editor(page)).toContainText(
+    /steps body.*tabs body.*accordion body/s,
+  );
+
+  await editor(page).getByText('steps body', { exact: true }).click();
+  await expect(selected).toHaveCount(1);
+  await expect(
+    selected
+      .getByRole('tabpanel')
+      .getByRole('textbox', { name: 'steps title step content' }),
+  ).toBeFocused();
+  await expect(
+    panel.getByRole('heading', { name: 'Guided steps' }),
+  ).toBeVisible();
+});
+
+for (const [name, markdown, body, heading] of [
+  ['tabs', blockMarkdown(blocks[0]), 'tabs body', 'Tabs'],
+  [
+    'gridContainer',
+    '::::gridContainer\n:::grid\nColumn body\n:::\n::::',
+    'Column body',
+    'Columns',
+  ],
+  ['steps', blockMarkdown(blocks[1]), 'steps body', 'Guided steps'],
+]) {
+  test(`Undo in Properties keeps the typed text in ${name} and removes the width`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await openSlide(page, `Before\n\n${markdown}\n\nAfter`);
+    await editor(page).getByText(body, { exact: true }).click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' typed');
+    await expect(editor(page)).toContainText(body + ' typed');
+    await chooseBlockSetting(page, editor(page), 'Block properties');
+    const pane = page.getByRole('complementary', { name: 'Properties' });
+    await expect(pane.getByRole('heading', { name: heading })).toBeVisible();
+    const medium = pane.getByRole('button', { name: 'M', exact: true });
+    await medium.click();
+    const override = editor(page).locator('[data-block-override="true"]');
+    await expect(override.first()).toBeVisible();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(override).toHaveCount(0);
+    await expect(editor(page)).toContainText(body + ' typed');
+    for (const redo of ['ControlOrMeta+y', 'ControlOrMeta+Shift+z']) {
+      await medium.focus();
+      await page.keyboard.press(redo);
+      await expect(override.first()).toBeVisible();
+      await medium.focus();
+      await page.keyboard.press('ControlOrMeta+z');
+      await expect(override).toHaveCount(0);
+    }
+    await page.clock.fastForward(1500);
+    await save(page);
+    const saved = await readSlide(page);
+    expect(saved).toContain(body + ' typed');
+    expect(opening(saved, name)).not.toContain('contentWidth');
+  });
+}
+
+test('Slide properties lists headings and named blocks without paragraph excerpts', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await openSlide(
+    page,
+    '## Heading here\n\nFollow a packet\n\n```mermaid\ngraph LR\nA-->B\n```\n\n' +
+      blockMarkdown(blocks[0]) +
+      '\n\nAfter',
+  );
+  await chooseBlockSetting(
+    page,
+    blockElement(page, blocks[0]),
+    'Block properties',
+  );
+  const pane = page.getByRole('complementary', { name: 'Properties' });
+  await pane.getByRole('button', { name: 'Slide properties' }).click();
+  await expect(
+    pane.getByRole('button', { name: 'Heading here' }),
+  ).toBeVisible();
+  await expect(pane.getByRole('button', { name: 'Tabs' })).toBeVisible();
+  await expect(pane).not.toContainText('Follow a packet');
+  await pane.getByRole('button', { name: 'Diagram' }).click();
+  await expect(pane.getByRole('heading', { name: 'Diagram' })).toBeVisible();
 });

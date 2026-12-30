@@ -1,3 +1,4 @@
+import { chooseMoreTool } from '../screens';
 import { firstEditor } from '../../../rapid-cmi5-electron/e2e/first-editor';
 import {
   test as base,
@@ -108,10 +109,10 @@ test('Test in Player loads the lesson with its course and opens the player once'
   writeFileSync(join(folder, 'Assets', 'logo.png'), 'logo');
 
   await selectFirstTreeNodeInDesigner(page);
-  await page.getByRole('button', { name: 'Launch CMI5 Player' }).click();
+  await chooseMoreTool(page, 'Test in Player');
   const dialog = page.getByRole('dialog');
   await dialog.getByText('Advanced').click();
-  await dialog.getByLabel('CMI5 Player URL').fill(playerPage);
+  await dialog.getByLabel('cmi5 Player URL').fill(playerPage);
   await dialog.getByRole('button', { name: 'Launch', exact: true }).click();
   await expect(dialog).toBeHidden();
 

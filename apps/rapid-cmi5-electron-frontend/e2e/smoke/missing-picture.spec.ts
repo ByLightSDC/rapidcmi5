@@ -65,7 +65,7 @@ async function editPicture(page: Page) {
 
 async function applyAndSave(page: Page) {
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: 'apply' }).click();
+  await dialog.getByRole('button', { name: 'Apply' }).click();
   await expect(dialog).toBeHidden();
   await saveFiles(page);
   await expect(saveButton(page)).toBeDisabled();

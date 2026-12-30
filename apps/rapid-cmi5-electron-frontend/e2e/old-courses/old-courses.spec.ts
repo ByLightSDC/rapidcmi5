@@ -1,10 +1,15 @@
+import {
+  courseInFolder,
+  slideNavigation,
+  publishFromOutline,
+} from '../screens';
 import { expect, Locator, Page, test } from '@playwright/test';
 import JSZip from 'jszip';
 import { isUtf8 } from 'node:buffer';
 import { readFileSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { version } from '../../../../packages/common/package.json';
+import { RC5_VERSION as version } from '@rapid-cmi5/cmi5-build-common';
 import {
   courseDirectory,
   launchEmptyProject,
@@ -272,11 +277,11 @@ async function openCourse(page: Page, course: string) {
   // the tree lists the lessons of the course that opens on its own.
   await expect(saveButton(page)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('treeitem', { level: 1 }).first()).toBeVisible();
-  if ((await courseDirectory(page).inputValue()) !== course) {
+  if ((await page.getByTestId('course-folder').textContent()) !== course) {
     await courseDirectory(page).click();
-    await page.getByRole('option', { name: course, exact: true }).click();
+    await courseInFolder(page, course).click();
   }
-  await expect(courseDirectory(page)).toHaveValue(course);
+  await expect(courseDirectory(page)).toHaveAccessibleDescription(course);
 }
 
 const saveButton = (page: Page) =>
@@ -288,19 +293,19 @@ async function exportCourse(page: Page, course: string) {
   // offers the name of the course that is loaded, so it tells when that is done.
   const dialog = page.getByRole('dialog');
   await expect(async () => {
-    await page.getByRole('button', { name: 'publish course' }).click();
+    await publishFromOutline(page);
     const name = await dialog
-      .getByRole('textbox', { name: 'Zip Name' })
+      .getByRole('textbox', { name: 'File name' })
       .inputValue();
-    if (name !== `${course}.zip`) {
+    if (name !== course) {
       await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
       await expect(dialog).toBeHidden();
     }
-    expect(name).toBe(`${course}.zip`);
+    expect(name).toBe(course);
   }).toPass({ timeout: 30_000 });
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    dialog.getByRole('button', { name: 'Download', exact: true }).click(),
+    dialog.getByRole('button', { name: 'Export', exact: true }).click(),
   ]);
   await expect(dialog).toBeHidden();
   const archive = await JSZip.loadAsync(await readFile(await download.path()));
@@ -389,7 +394,7 @@ async function openSlide(page: Page, lesson: Lesson, number: number) {
     .getByRole('treeitem', { name: new RegExp(`^Slide ${number} `) })
     .click();
   await expect(
-    page.getByText(`${number} / ${lesson.slides.length}`, { exact: true }),
+    slideNavigation(page, number, lesson.slides.length),
   ).toBeVisible();
 }
 

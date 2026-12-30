@@ -215,7 +215,8 @@ export const createCourse = async (
 
   await expect(createCourseButton).toBeVisible();
   await expect(createCourseButton).toBeEnabled();
-  await createCourseButton.click({ force: true });
+  await createCourseButton.click();
+  await window.getByRole('menuitem', { name: 'Course', exact: true }).click();
 
   // Fill out course form
   const modal = window.getByRole('dialog');
@@ -240,7 +241,7 @@ export const createCourse = async (
   await expect(
     window.getByRole('option', { name: courseName, exact: true }),
   ).toBeVisible();
-  await courseDirectory.press('Escape');
+  await window.keyboard.press('Escape');
   await expect(window.getByRole('listbox')).toBeHidden();
 };
 

@@ -1,5 +1,6 @@
+import { chooseBlockWidth } from './support/properties';
 import { expect, Page, test } from './support/test';
-import { toRecentProjects } from '../screens';
+import { chooseMoreTool, toRecentProjects } from '../screens';
 import {
   createFirstCourse,
   pasteImage,
@@ -198,9 +199,9 @@ test('a look at the body of a block and at the source is no edit', async ({
     .click();
   await page.keyboard.press('End');
   await line(page, 'Intro').click();
-  await button(page, 'Edit Markdown').click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await expect(page.locator('.cm-content').first()).toContainText(':::tip');
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
   await expect(line(page, 'Intro')).toBeVisible();
   await openSlide(page, 1, 'Start');
   await page.waitForTimeout(1_500);
@@ -211,7 +212,7 @@ test('a look at the body of a block and at the source is no edit', async ({
 
 /** Opens the animation library with the row of the only animation open. */
 async function openAnimation(page: Page) {
-  await button(page, 'Animation Library').click();
+  await chooseMoreTool(page, 'Animation Library');
   await page.getByText('1. Animation', { exact: true }).click();
   await expect(page.getByLabel('Duration (s)')).toBeVisible();
 }
@@ -223,7 +224,7 @@ const closeAnimations = (page: Page) =>
 /** Animates the first line of a slide that has no animation. */
 async function addAnimation(page: Page) {
   await line(page, 'Intro').click({ clickCount: 3 });
-  await button(page, 'Animation Library').click();
+  await chooseMoreTool(page, 'Animation Library');
   await button(page, 'Add Animation').click();
   await expect(page.getByText('1. Animation', { exact: true })).toBeVisible();
   await closeAnimations(page);
@@ -278,12 +279,12 @@ const edits: { slide: string; text: string; list: Edit[] }[] = [
       {
         name: 'an edit in source mode',
         edit: async (page) => {
-          await button(page, 'Edit Markdown').click();
+          await chooseMoreTool(page, 'Edit Markdown');
           await page
             .locator('.cm-content')
             .first()
             .fill('Intro\n\n- one\n- three\n\nOutro\n');
-          await button(page, 'Edit Rich Text').click();
+          await button(page, 'Back to editor').click();
           await expect(editor(page)).toContainText('three');
         },
         saved: 'three',
@@ -320,16 +321,10 @@ const edits: { slide: string; text: string; list: Edit[] }[] = [
         edit: async (page) => {
           const block = page
             .locator('[data-lexical-decorator="true"]')
-            .filter({ has: button(page, 'Block Appearance') })
+            .filter({ has: page.locator('[data-rc-block-actions]') })
             .last();
           await block.hover();
-          await block.getByRole('button', { name: 'Block Appearance' }).click();
-          const dialog = page.getByRole('dialog');
-          await dialog.getByRole('button', { name: 'M', exact: true }).click();
-          await dialog
-            .getByRole('button', { name: 'Apply', exact: true })
-            .click();
-          await expect(dialog).toBeHidden();
+          await chooseBlockWidth(page, block, 'M');
         },
         saved: /:::tip\{[^}]+\}\nInside/,
       },
@@ -342,12 +337,12 @@ const edits: { slide: string; text: string; list: Edit[] }[] = [
       {
         name: 'an edit of the settings above the text',
         edit: async (page) => {
-          await button(page, 'Edit Markdown').click();
+          await chooseMoreTool(page, 'Edit Markdown');
           await page
             .locator('.cm-content')
             .first()
             .fill(animated.replace('"Trip"', '"Voyage"'));
-          await button(page, 'Edit Rich Text').click();
+          await button(page, 'Back to editor').click();
           await expect(line(page, 'Morning visit')).toBeVisible();
         },
         saved: 'Voyage',
@@ -485,14 +480,14 @@ test('an animation deleted in source mode after a changed setting stays deleted'
   await openAnimation(page);
   await page.getByLabel('Duration (s)').fill('3');
   await closeAnimations(page);
-  await button(page, 'Edit Markdown').click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await page.locator('.cm-content').first().fill('Intro\n\nOutro\n');
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
   await expect(line(page, 'Intro')).toBeVisible();
   await save(page);
   expect(await readProjectFile(page, visited)).not.toContain('anim_a');
 
-  await button(page, 'Animation Library').click();
+  await chooseMoreTool(page, 'Animation Library');
   await expect.soft(page.getByText(/^No animations yet/)).toBeVisible();
   await closeAnimations(page);
   await addAnimation(page);

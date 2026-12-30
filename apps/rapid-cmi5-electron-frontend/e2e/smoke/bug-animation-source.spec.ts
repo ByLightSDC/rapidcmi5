@@ -1,3 +1,4 @@
+import { chooseMoreTool } from '../screens';
 import { expect, Page, test } from './support/test';
 import { load } from 'js-yaml';
 import {
@@ -76,7 +77,7 @@ async function append(page: Page, paragraph: string, suffix: string) {
 }
 
 async function writeSource(page: Page, text: string) {
-  await button(page, 'Edit Markdown').click();
+  await chooseMoreTool(page, 'Edit Markdown');
   const source = page.locator('.cm-content').first();
   await source.fill(text);
   await expect(source.locator('.cm-line')).toHaveText(text.split('\n'));
@@ -124,10 +125,10 @@ const secondPath = 'first/introduction/slide-2.md';
 // Slide 2 is made and saved once, and each case starts from the bytes it was saved with.
 async function addSecondSlide(page: Page) {
   await createFirstCourse(page);
-  await button(page, 'Add Slide').click();
+  await chooseMoreTool(page, 'Add Slide');
   await expect(treeSlide(page, 2)).toBeVisible();
   await writeSource(page, 'Afternoon');
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
   await expect(
     editor(page).getByText('Afternoon', { exact: true }),
   ).toBeVisible();
@@ -224,7 +225,7 @@ async function editLegacyInSource(page: Page, from: string, to: string) {
   expect(edited).not.toBe(legacy);
   await writeSource(page, edited);
   await save(page);
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
   await append(page, 'Evening', ' later');
   await save(page);
   const saved = await readProjectFile(page, slidePath);

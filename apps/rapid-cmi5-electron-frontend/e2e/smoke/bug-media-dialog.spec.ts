@@ -1,3 +1,4 @@
+import { chooseMoreTool, chooseInsert } from '../screens';
 import { expect, Page, test } from './support/test';
 import { crc32, deflateSync } from 'node:zlib';
 import { createFirstCourse, readProjectFile } from './support/project';
@@ -149,11 +150,11 @@ async function caretAfterHeading(page: Page) {
 async function addPicture(page: Page, file: ReturnType<typeof picture>) {
   await caretAfterHeading(page);
   await page.keyboard.press('Enter');
-  await button(page, 'Insert Image').click();
+  await chooseInsert(page, 'Image');
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('Insert Image');
+  await expect(dialog).toContainText('Insert image');
   await dialog.locator('input[type="file"]').setInputFiles(file);
-  await dialog.getByRole('button', { name: 'insert' }).click();
+  await dialog.getByRole('button', { name: 'Insert image' }).click();
   await expect(dialog).toBeHidden();
   await expect(imageBlock(page, file.name.replace('.png', ''))).toBeVisible();
 }
@@ -169,14 +170,14 @@ async function editPicture(page: Page, alt: string) {
   await imageBlock(page, alt).hover();
   await button(page, 'edit').click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('Edit Image');
+  await expect(dialog).toContainText('Image settings');
   await expect(dialog.locator('input[name="alt-text"]')).toHaveValue(alt);
   return dialog;
 }
 
 async function applyPicture(page: Page) {
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: 'apply' }).click();
+  await dialog.getByRole('button', { name: 'Apply' }).click();
   await expect(dialog).toBeHidden();
 }
 
@@ -316,12 +317,12 @@ test('choosing a taller uploaded picture keeps it in proportion', async ({
 });
 
 async function writeSource(page: Page, lines: string[]) {
-  await button(page, 'Edit Markdown').click();
+  await chooseMoreTool(page, 'Edit Markdown');
   const source = page.locator('.cm-content').first();
   await source.fill(lines.join('\n\n'));
   await expect(source.locator('.cm-line').first()).toHaveText(lines[0]);
   await page.clock.fastForward(1_500);
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
   await expect(editor(page)).toContainText(lines[lines.length - 1]);
 }
 
@@ -332,14 +333,14 @@ async function changeAudioCaption(page: Page) {
     .click({ position: { x: 3, y: 3 } });
   await button(page, 'Edit Audio Settings').click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('Edit Audio');
+  await expect(dialog).toContainText('Audio settings');
   await dialog.locator('input[accept=".vtt,.txt"]').setInputFiles({
     name: 'talk.vtt',
     mimeType: 'text/vtt',
     buffer: captions,
   });
   await expect(dialog).toContainText('talk.vtt');
-  await dialog.getByRole('button', { name: 'apply' }).click();
+  await dialog.getByRole('button', { name: 'Apply' }).click();
   await expect(dialog).toBeHidden();
 }
 
@@ -349,7 +350,7 @@ async function changeVideoCaption(page: Page) {
     .click({ position: { x: 20, y: 10 } });
   await button(page, 'Edit Video Settings').click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('Edit Video');
+  await expect(dialog).toContainText('Video settings');
   await dialog.getByTestId('view-expand').click();
   await dialog.locator('input[accept=".vtt"]').setInputFiles({
     name: 'tour.vtt',
@@ -359,7 +360,7 @@ async function changeVideoCaption(page: Page) {
   await expect(
     dialog.getByRole('combobox', { name: 'Captions File (.vtt)' }),
   ).toHaveValue('tour.vtt');
-  await dialog.getByRole('button', { name: 'apply' }).click();
+  await dialog.getByRole('button', { name: 'Apply' }).click();
   await expect(dialog).toBeHidden();
 }
 

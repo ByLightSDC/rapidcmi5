@@ -1,3 +1,4 @@
+import { enableDeveloperTools } from '../screens';
 import { firstEditor } from '../../../rapid-cmi5-electron/e2e/first-editor';
 import {
   expect,
@@ -598,6 +599,7 @@ test('a terminal link opens only after the author confirms its address', async (
     };
     return messages;
   });
+  await enableDeveloperTools(page);
   await page.getByRole('button', { name: 'Terminal' }).click();
   const screen = page.locator('.xterm-screen');
   await expect(screen).toContainText('Guide');

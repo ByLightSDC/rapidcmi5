@@ -1,5 +1,5 @@
 import { test, expect } from './support/test';
-import { openTutorial } from '../screens';
+import { chooseMoreTool, openTutorial } from '../screens';
 
 test('Backspace in an empty block title keeps the block and its neighbour', async ({
   page,
@@ -11,15 +11,13 @@ test('Backspace in an empty block title keeps the block and its neighbour', asyn
     page.getByRole('button', { name: 'Save Files', exact: true }),
   ).toBeVisible({ timeout: 60_000 });
 
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await page
     .locator('.cm-content')
     .first()
     .fill('Text before\n\n:::example{title="Hello"}\nBody text\n:::\n');
   await page
-    .getByRole('button', { name: 'Edit Rich Text', exact: true })
+    .getByRole('button', { name: 'Back to editor', exact: true })
     .click();
 
   const title = page.getByRole('textbox', { name: 'Admonition Title' });

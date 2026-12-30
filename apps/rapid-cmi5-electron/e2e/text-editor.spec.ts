@@ -2,7 +2,12 @@ import { firstEditor } from './first-editor';
 import { expect } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { makeProject, recentProject, test } from './app-profile';
+import {
+  openFileFolders,
+  makeProject,
+  recentProject,
+  test,
+} from './app-profile';
 
 test('the text editor works without a connection', async ({ profile }) => {
   const app = await profile.launch();
@@ -17,8 +22,7 @@ test('the text editor works without a connection', async ({ profile }) => {
     );
   await makeProject(page, 'workshop');
   await page.getByRole('button', { name: 'Project Files' }).click();
-  const tree = page.getByRole('tree');
-  await tree.getByText('maps', { exact: true }).click();
+  const tree = await openFileFolders(page, 'maps');
   await tree.getByText('RC5.yaml').click();
   const line = page.locator('.monaco-editor .view-line').first();
   await expect(line).toContainText(/course|blocks/i);
@@ -72,8 +76,7 @@ test('the text editor marks a mistake in a JSON file', async ({ profile }) => {
   });
 
   await page.getByRole('button', { name: 'Project Files' }).click();
-  const tree = page.getByRole('tree');
-  await tree.getByText('maps', { exact: true }).click();
+  const tree = await openFileFolders(page, 'maps');
   await tree.getByText('faulty.json').click();
   await expect(page.locator('.monaco-editor .squiggly-error')).toBeVisible();
   expect(await refused.jsonValue()).toEqual([]);

@@ -1,7 +1,7 @@
 import { expect, Page, test } from './support/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { openTutorial, projectMessage, tutorialButton } from '../screens';
+import { openSample, projectMessage, tutorialButton } from '../screens';
 
 // The editor converts a project that an older version stored when it first
 // opens the sandbox. These tests interrupt that conversion in the browser's own
@@ -54,7 +54,7 @@ async function interruptConversion(page: Page) {
       return request;
     };
   });
-  await openTutorial(page);
+  await openSample(page);
   // Record 1 holds the listing of the top folder, which the fixture stores as JSON.
   await expect(page.locator('html')).toHaveAttribute(
     'data-aborted-record',
@@ -71,12 +71,12 @@ test('an interrupted conversion can be retried and opens the older project', asy
 }) => {
   await interruptConversion(page);
 
-  await openTutorial(page);
+  await openSample(page);
   await expect(
     page.getByRole('button', { name: 'Save Files', exact: true }),
   ).toBeVisible({ timeout: 30_000 });
   await page.getByRole('combobox', { name: 'Course Directory' }).click();
-  await page.getByRole('option', { name: 'older-course' }).click();
+  await page.getByRole('option', { name: 'Older Course' }).click();
   const slide = page.getByRole('textbox', { name: 'editable markdown' });
   await expect(slide.getByRole('heading', { name: 'Élan' })).toBeVisible();
   await expect(slide).toContainText('Written by the older version ünï');

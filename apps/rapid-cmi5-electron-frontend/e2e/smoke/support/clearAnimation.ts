@@ -139,6 +139,34 @@ export async function openSlide(page: Page, text: string, nextText?: string) {
   await expect(editor(page).getByText('Outro', { exact: true })).toBeVisible();
 }
 
+/** Synthetic paste can run before the editor sees a selection change. */
+export async function focusParagraphEnd(page: Page, paragraph: Locator) {
+  await paragraph.click();
+  await expect(editor(page)).toBeFocused();
+  await expect
+    .poll(() =>
+      paragraph.evaluate((element) => {
+        const selection = window.getSelection();
+        return (
+          selection?.isCollapsed &&
+          element.contains(selection.anchorNode) &&
+          selection.anchorOffset === element.textContent?.length
+        );
+      }),
+    )
+    .toBe(true);
+}
+
+export async function startEmptyParagraph(page: Page, index: number) {
+  await focusParagraphEnd(page, editor(page).locator(':scope > p').nth(index));
+  await page.keyboard.press('Enter');
+  await expect(
+    editor(page)
+      .locator(':scope > p')
+      .nth(index + 1),
+  ).toBeEmpty();
+}
+
 export async function append(page: Page, paragraph: string, suffix: string) {
   await editor(page).getByText(paragraph, { exact: true }).click();
   await page.keyboard.press('End');

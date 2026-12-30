@@ -1,3 +1,4 @@
+import { chooseMoreTool, chooseInsert } from '../screens';
 import { expect, Locator, Page } from '@playwright/test';
 import {
   append,
@@ -156,9 +157,9 @@ for (const open of ['a click', 'Enter', 'Space']) {
     await expect(list(page)).toBeVisible();
     await page.keyboard.press('ArrowUp');
     await page.keyboard.press(open === 'Space' ? 'Space' : 'Enter');
-    await expect(typeButton(page, 'Success')).toBeFocused();
+    await expect(typeButton(page, 'Note')).toBeFocused();
     await expect(row).toHaveAttribute('aria-expanded', 'false');
-    expect(await saved(page)).toBe(slideWith(callout('success', settings)));
+    expect(await saved(page)).toBe(slideWith(callout('note', settings)));
   });
 }
 
@@ -202,7 +203,7 @@ test('keys on the button do not edit the slide at its last cursor', async ({
     await page.keyboard.press(`ControlOrMeta+${name}`);
     await page.keyboard.press('Escape');
   }
-  expect(await saved(page)).toBe(slideWith(callout('warning')));
+  expect(await saved(page)).toBe(slideWith(callout('quote')));
 });
 
 test('Tab goes from the button through the title row to the title', async ({
@@ -254,13 +255,23 @@ for (const [name, start, end] of [
   ['a layout box', '::::layout', '::::'],
   ['another callout', '::::note{title="Outer"}', '::::'],
 ]) {
+  const slide = (type: string, body?: string) =>
+    slideWith([start, callout(type, undefined, body), end].join('\n'));
+
+  const openTip = async (page: Page) => {
+    await openSlide(page, slide('tip'));
+    if (name === 'an accordion') {
+      await expect(button(page, 'Visit')).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      );
+    }
+  };
+
   test(`a new type and the text typed before it are saved in ${name}`, async ({
     page,
   }) => {
-    const slide = (type: string, body?: string) =>
-      slideWith([start, callout(type, undefined, body), end].join('\n'));
-    await openSlide(page, slide('tip'));
-    if (name === 'an accordion') await button(page, 'Visit').click();
+    await openTip(page);
     await editor(page).getByText('Deep', { exact: true }).click();
     await page.keyboard.press('End');
     await page.keyboard.type(' shore');
@@ -271,21 +282,17 @@ for (const [name, start, end] of [
   // In these two the slide has steps of its own, which Undo takes back first.
   if (name === 'a layout box' || name === 'another callout') continue;
 
-  // One press of the button does not reach the choice here, while Ctrl+Z does.
-  test(`text typed after the Undo button is saved with the new type in ${name}`, async ({
+  test(`Undo restores the original callout type and keeps later typing in ${name}`, async ({
     page,
   }) => {
-    const slide = (type: string, body?: string) =>
-      slideWith([start, callout(type, undefined, body), end].join('\n'));
-    await openSlide(page, slide('tip'));
-    if (name === 'an accordion') await button(page, 'Visit').click();
+    await openTip(page);
     await append(page, 'Outro', ' now');
     await choose(page, 'Tip', 'Danger');
     await button(page, 'Undo').click();
     await append(page, 'Deep', ' shore');
-    await expect(typeButton(page, 'Danger')).toBeVisible();
+    await expect(typeButton(page, 'Tip')).toBeVisible();
     expect(await saved(page)).toBe(
-      slide('danger', 'Deep shore').replace('Outro', 'Outro now'),
+      slide('tip', 'Deep shore').replace('Outro', 'Outro now'),
     );
   });
 }
@@ -314,7 +321,7 @@ test('a table goes below the paragraph of the cursor after a choice in a tab', a
     return { x: right - box.left - 1, y: box.height / 2 };
   });
   await last.click({ position: end });
-  await button(page, 'Insert Table').click();
+  await chooseInsert(page, 'Table');
   await expect(editor(page).getByRole('table')).toBeVisible();
   const [above, ...tables] = (await saved(page))?.split('<table') ?? [];
   expect(above).toBe(`${slide('danger', 'Outro now')}\n\n`);
@@ -324,9 +331,9 @@ test('a table goes below the paragraph of the cursor after a choice in a tab', a
 test('the source editor shows the new type and keeps it', async ({ page }) => {
   await openSlide(page, slideWith(callout('tip')));
   await choose(page, 'Tip', 'Danger');
-  await button(page, 'Edit Markdown').click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await expect(page.locator('.cm-content').first()).toContainText(':::danger');
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
   await expect(typeButton(page, 'Danger')).toBeVisible();
   expect(await saved(page)).toBe(slideWith(callout('danger')));
 });
@@ -338,14 +345,14 @@ test('the list fits a narrow window, and Preview has no button', async ({
   const size = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
   await typeButton(page, 'Tip').click();
-  const last = list(page).getByRole('menuitem', { name: 'Warning' });
+  const last = list(page).getByRole('menuitem', { name: 'Quote' });
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport({ ratio: 1 });
   await last.click();
-  await expect(typeButton(page, 'Warning')).toBeFocused();
+  await expect(typeButton(page, 'Quote')).toBeFocused();
   if (size) await page.setViewportSize(size);
   await button(page, 'Preview').click();
-  await expect(typeButton(page, 'Warning')).toHaveCount(0);
+  await expect(typeButton(page, 'Quote')).toHaveCount(0);
 });
 
 test('Edit Settings takes its click in a narrow grid cell', async ({
@@ -361,7 +368,9 @@ test('Edit Settings takes its click in a narrow grid cell', async ({
   await openSlide(page, slideWith(grid.join('\n')));
   const size = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
-  await button(page, 'Edit Settings').click({ timeout: 15_000 });
+  await expect(button(page, 'Callout settings')).toBeVisible({ timeout: 5000 });
+  await button(page, 'Callout settings').click();
+  await page.getByRole('menuitem', { name: 'Edit Settings' }).click();
   await expect(page.getByText('No Collapse').first()).toBeVisible();
   await expect(list(page)).toBeHidden();
   await page.keyboard.press('Escape');

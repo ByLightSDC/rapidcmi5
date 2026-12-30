@@ -1,6 +1,6 @@
 import { expect, Page, test } from './support/test';
 import { build } from 'esbuild';
-import { openTutorial, showTool } from '../screens';
+import { openSample, showTool } from '../screens';
 
 // Git is read with a fresh file system while the editor is not loaded, so
 // the two never share the browser store.
@@ -83,7 +83,7 @@ async function readIndex(page: Page) {
 
 async function launchSandbox(page: Page) {
   await page.goto('/');
-  await openTutorial(page);
+  await openSample(page);
   // The save button replaces its spinner once Git has loaded the project.
   await expect(
     page.getByRole('button', { name: 'Save Files', exact: true }),

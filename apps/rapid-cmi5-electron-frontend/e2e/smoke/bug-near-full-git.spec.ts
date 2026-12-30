@@ -1,7 +1,7 @@
 import { expect, Page, test } from './support/test';
 import { randomBytes } from 'node:crypto';
 import { build } from 'esbuild';
-import { openTutorial } from '../screens';
+import { chooseMoreTool, openTutorial } from '../screens';
 
 const slide = 'sandbox/intro/slide-1.md';
 
@@ -13,9 +13,7 @@ async function retryCommit(page: Page, target: 'blob' | 'index' = 'blob') {
 
   // The slide is the only large file in the project, even after compression.
   const text = randomBytes(20_000).toString('base64');
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await page.locator('.cm-content').first().fill(`# Revision\n\n${text}\n`);
   await save.click();
   const dialog = page.getByRole('dialog');

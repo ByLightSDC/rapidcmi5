@@ -1,3 +1,4 @@
+import { startNewCourse, publishFromOutline } from '../screens';
 import { expect, Page, test } from './support/test';
 import JSZip from 'jszip';
 import { readFile } from 'node:fs/promises';
@@ -27,7 +28,7 @@ async function renameLesson(page: Page, from: string, to: string) {
   await expect(tree.getByText(from, { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'lesson options' }).click();
   await page.getByText('Rename Lesson', { exact: true }).click();
-  const field = page.getByRole('menuitem').getByRole('textbox');
+  const field = page.getByRole('textbox', { name: 'Name', exact: true });
   await field.fill(to);
   await field.press('Enter');
   await expect(tree.getByText(to, { exact: true })).toBeVisible();
@@ -42,12 +43,12 @@ async function addLesson(page: Page, name: string) {
 
 /** Exports the open course, and gives the file with the lessons in it. */
 async function exportCourse(page: Page) {
-  await page.getByRole('button', { name: 'publish course' }).click();
+  await publishFromOutline(page);
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('textbox', { name: 'Zip Name' }).fill('course.zip');
+  await dialog.getByRole('textbox', { name: 'File name' }).fill('course.zip');
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    dialog.getByRole('button', { name: 'Download', exact: true }).click(),
+    dialog.getByRole('button', { name: 'Export', exact: true }).click(),
   ]);
   const content = await readFile(await download.path());
   const archive = await JSZip.loadAsync(content);
@@ -88,7 +89,7 @@ test('a renamed lesson keeps its id, and a new lesson with the old name gets ano
   await expect(await saveFiles(page)).toBeHidden();
   await page.reload();
   await chooseProject(page);
-  await expect(courseDirectory(page)).toHaveValue('first');
+  await expect(courseDirectory(page)).toHaveAccessibleDescription('first');
 
   const after = await exportCourse(page);
   expect(after.lessons).toEqual([
@@ -100,7 +101,7 @@ test('a renamed lesson keeps its id, and a new lesson with the old name gets ano
   ]);
 
   // A new course that is made from the package starts with ids of its own.
-  await page.getByRole('button', { name: 'create new course' }).click();
+  await startNewCourse(page);
   const dialog = page.getByRole('dialog');
   await page.getByTestId('field-courseName').fill('copy');
   await page.getByTestId('field-courseId').fill('https://example.com/copy');
@@ -111,7 +112,7 @@ test('a renamed lesson keeps its id, and a new lesson with the old name gets ano
   });
   await dialog.getByRole('button', { name: 'Create', exact: true }).click();
   await expect(dialog).toBeHidden({ timeout: 30_000 });
-  await expect(courseDirectory(page)).toHaveValue('copy');
+  await expect(courseDirectory(page)).toHaveAccessibleDescription('copy');
 
   expect(await readProjectFile(page, 'copy/RC5.yaml')).not.toContain('keptId');
   expect((await exportCourse(page)).lessons).toEqual([
