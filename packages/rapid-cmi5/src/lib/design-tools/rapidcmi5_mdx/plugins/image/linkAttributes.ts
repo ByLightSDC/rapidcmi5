@@ -1,3 +1,4 @@
+import { isSlideAddress } from '@rapid-cmi5/cmi5-build-common';
 import { $isLinkNode, LinkNode } from '@lexical/link';
 import type { LexicalExportVisitor } from '@mdxeditor/editor';
 import { isLinkInCell } from '@rapid-cmi5/ui';
@@ -84,16 +85,6 @@ export function $keepLinkAttributes(link: LinkNode, element: MediaElement) {
   );
 }
 
-/** Reads the address as a browser does, which ignores spaces before it. */
-const opensPage = (url: string) => {
-  try {
-    const { protocol } = new URL(url, 'https://example.com');
-    return ['http:', 'https:', 'mailto:', 'sms:', 'tel:'].includes(protocol);
-  } catch {
-    return false;
-  }
-};
-
 /**
  * Writes a link with further attributes as an element. Other links, and those
  * with an address that opens no page, are written as Markdown.
@@ -105,7 +96,7 @@ export const LexicalLinkElementVisitor: LexicalExportVisitor<
   testLexicalNode: (node: LexicalNode): node is LinkNode =>
     $isLinkNode(node) &&
     $getState(node, linkAttributes).length > 0 &&
-    opensPage(node.getURL()),
+    isSlideAddress(node.getURL()),
   visitLexicalNode({ lexicalNode, actions }) {
     const attributes = withAttribute(
       withAttribute(

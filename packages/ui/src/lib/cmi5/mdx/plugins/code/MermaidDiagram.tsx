@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Box, Typography, useTheme } from '@mui/material';
 
+import { diagramColours } from '../../../../styles/theme/tokens';
+
 type MermaidApi = (typeof import('mermaid'))['default'];
 type MermaidTheme = 'default' | 'dark';
 
@@ -33,9 +35,8 @@ const applyTheme = (mermaid: MermaidApi, theme: MermaidTheme) => {
     securityLevel: 'strict',
     // we render our own error state instead of mermaid's "bomb" svg
     suppressErrorRendering: true,
-    // default theme draws edges and message text in #333, which is
-    // unreadable on the dark slide background
-    theme,
+    theme: 'base',
+    themeVariables: diagramColours(theme === 'dark' ? 'dark' : 'light'),
   });
   activeTheme = theme;
 };
@@ -167,7 +168,7 @@ export function MermaidDiagram({
         data-testid="mermaid-diagram"
         data-mermaid-status="error"
         sx={{
-          border: '1px solid',
+          border: 1,
           borderColor: 'error.main',
           borderRadius: 1,
           p: 2,

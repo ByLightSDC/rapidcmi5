@@ -84,7 +84,9 @@ function Comment({ id, source }: { id: NodeKey; source: string }) {
         borderRadius: '0.3em',
         backgroundColor: 'var(--rc-tint)',
         color: 'var(--rc-muted)',
-        outline: selected ? '2px solid var(--rc-focus)' : undefined,
+        outline: selected
+          ? 'var(--rc-focus-width) solid var(--rc-focus)'
+          : undefined,
         cursor: 'default',
       }}
     >

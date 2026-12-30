@@ -24,6 +24,7 @@ import {
   importComment,
 } from './CommentNode';
 import { commentFromMarkdown, withCommentLines } from './comment';
+import { EditorHTMLNode, editorHtmlReplacement } from './EditorHTMLNode';
 import { LexicalIFrameVisitor } from './LexicalIFrameVisitor';
 import { MdastIFrameVisitor } from './MdastIFrameVisitor';
 import { LexicalGenericHtmlVisitor } from './LexicalGenericHtmlVisitor';
@@ -110,8 +111,8 @@ function writeElements() {
   return extension;
 }
 
-export const htmlPlugin = realmPlugin({
-  init(realm) {
+export const htmlPlugin = realmPlugin<{ editor?: boolean }>({
+  init(realm, params) {
     // In playback the editor's original handler consumes comments without
     // adding children to activities, tabs or other blocks.
     const readOnly = realm.getValue(readOnly$);
@@ -124,26 +125,30 @@ export const htmlPlugin = realmPlugin({
     }
     realm.pubIn({
       [addActivePlugin$]: 'html',
-      [addLexicalNode$]: [GenericHTMLNode, CommentNode],
+      [addLexicalNode$]: params?.editor
+        ? [EditorHTMLNode, editorHtmlReplacement, CommentNode]
+        : [GenericHTMLNode, CommentNode],
       [syntaxExtensions$]: withCommentLines(
         realm.getValue(syntaxExtensions$),
         readOnly,
       ),
-      // iframe visitors keep their higher priority so they win for <iframe>;
-      // the generic visitors (priority -100) handle every other raw HTML
-      // element — notably `<span lang="…">` for the Language of Parts feature —
-      // so it round-trips instead of throwing on export.
+      // In the editor our visitors run before the built-in HTML fallback
+      // so that generic elements keep their original block or inline type.
       [addImportVisitor$]: [
         importComment,
         MdastIFrameVisitor,
-        MdastGenericHtmlVisitor,
+        params?.editor
+          ? { ...MdastGenericHtmlVisitor, priority: -99 }
+          : MdastGenericHtmlVisitor,
         createRawHtmlVisitor(realm),
       ],
       [addExportVisitor$]: [
         exportComment,
         exportCommentSpace,
         LexicalIFrameVisitor,
-        LexicalGenericHtmlVisitor,
+        params?.editor
+          ? { ...LexicalGenericHtmlVisitor, priority: -99 }
+          : LexicalGenericHtmlVisitor,
       ],
       // Serialize mdxJsxTextElement/FlowElement nodes (our generic spans) WITH
       // their attributes. RC5 does not register MDXEditor's jsxPlugin, so this

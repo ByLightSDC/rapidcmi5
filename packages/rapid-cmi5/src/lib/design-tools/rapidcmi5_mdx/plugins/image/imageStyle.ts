@@ -79,7 +79,7 @@ function withFunction(value: string, name: string, content: string) {
     .join(' ');
 }
 
-/** Splits at the spaces that are outside a color such as rgb(0 0 0). */
+/** Splits at spaces while preserving spaces inside CSS color functions. */
 function splitWords(value: string) {
   const words = [''];
   let depth = 0;

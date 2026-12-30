@@ -1,3 +1,5 @@
+import { blockEditor } from '@rapid-cmi5/ui';
+import { isSlideAddress } from '@rapid-cmi5/cmi5-build-common';
 import React from 'react';
 import {
   $getNodeByKey,
@@ -192,15 +194,9 @@ function AudioComponent({
           position: 'relative',
           display: 'block',
           width: '100%',
-          padding: '8px',
           cursor: 'pointer',
-          border: isFocused
-            ? '2px solid rgb(60, 132, 244)'
-            : '2px solid transparent',
-          borderRadius: '4px',
-          backgroundColor: isFocused
-            ? 'rgba(60, 132, 244, 0.05)'
-            : 'transparent',
+          ...blockEditor.audio,
+          ...(isFocused && blockEditor.selectedAudio),
         }}
       >
         <audio
@@ -218,7 +214,7 @@ function AudioComponent({
             display: 'block',
             maxWidth: '100%',
             width: '100%',
-            height: '54px',
+            height: blockEditor.audioControlHeight,
             pointerEvents: 'auto',
           }}
         />
@@ -245,15 +241,18 @@ export interface AudioEditorProps {
 }
 
 export function AudioEditor({
-  src,
+  src: source,
   title,
   nodeKey,
   rest,
   id,
   autoplay,
-  captionSrc,
+  captionSrc: caption,
   captionText,
 }: AudioEditorProps): JSX.Element {
+  const src = isSlideAddress(source, 'media') ? source : '';
+  const captionSrc =
+    caption && isSlideAddress(caption, 'media') ? caption : undefined;
   const [audioFilePath] = useCellValues(audioFilePath$);
   const [Placeholder] = useCellValues(audioPlaceholder$);
   const [EditAudioToolbar] = useCellValues(editAudioToolbarComponent$);
@@ -325,12 +324,12 @@ export function AudioEditor({
         {shouldShowToolbar && (
           <EditAudioToolbar
             nodeKey={nodeKey}
-            audioSource={audioSource}
+            audioSource={source}
             initialAudioPath={initialAudioPath}
             title={title || ''}
             rest={rest}
             autoplay={autoplay}
-            captionSrc={captionSrc}
+            captionSrc={caption}
           />
         )}
       </div>

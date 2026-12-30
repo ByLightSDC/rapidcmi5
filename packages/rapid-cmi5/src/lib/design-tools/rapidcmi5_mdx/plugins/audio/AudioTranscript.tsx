@@ -1,6 +1,6 @@
+import { EditorIcon, useLiveAnnouncer, LiveStatusRegion } from '@rapid-cmi5/ui';
+import { Captions } from 'lucide-react';
 import React from 'react';
-import ClosedCaptionIcon from '@mui/icons-material/ClosedCaption';
-import { useLiveAnnouncer, LiveStatusRegion } from '@rapid-cmi5/ui';
 import { parseTranscript, VttCue } from './parseVtt';
 import styles from './styles/audio-plugin.module.css';
 
@@ -40,9 +40,10 @@ function formatTime(seconds: number): string {
 function ToggleLabel({ expanded }: { expanded: boolean }): JSX.Element {
   return (
     <>
-      <ClosedCaptionIcon
+      <EditorIcon
+        as={Captions}
         aria-hidden="true"
-        fontSize="small"
+        small
         className={styles.transcriptToggleIcon}
       />
       {expanded ? 'Hide transcript' : 'Show transcript'}

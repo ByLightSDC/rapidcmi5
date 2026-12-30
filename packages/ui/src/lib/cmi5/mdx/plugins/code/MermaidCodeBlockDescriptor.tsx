@@ -6,21 +6,17 @@ import {
   useCodeBlockEditorContext,
 } from '@mdxeditor/editor';
 import { useCellValues } from '@mdxeditor/gurx';
-import { Box, IconButton, Tooltip } from '@mui/material';
-import EditIcon from '@mui/icons-material/Edit';
-import CodeIcon from '@mui/icons-material/Code';
-import VerticalAlignBottomIcon from '@mui/icons-material/VerticalAlignBottom';
-import VerticalAlignCenterIcon from '@mui/icons-material/VerticalAlignCenter';
-import VerticalAlignTopIcon from '@mui/icons-material/VerticalAlignTop';
+import { Box } from '@mui/material';
+import { Pencil, Code } from 'lucide-react';
+import { BlockHeader } from '../../components/BlockHeader';
+import { ToolbarButton } from '../../../../inputs/buttons/ToolButton';
+import { alignmentOptions } from '../../components/AlignmentToolbarControls';
+import { useButtonKeys } from '../shared/useButtonKeys';
 import {
-  MermaidAlign,
   MermaidDiagram,
   getMermaidAlign,
   withMermaidAlign,
 } from './MermaidDiagram';
-import DeleteIconButton from '../../components/DeleteIconButton';
-import { BlockTools } from '../../components/BlockTools';
-import { AlignmentToolbarControls } from '../../components/AlignmentToolbarControls';
 import { editorInPlayback$ } from '../../state/vars';
 
 /**
@@ -34,23 +30,6 @@ export interface MermaidEditDialogProps {
   onClose: () => void;
 }
 
-/**
- * Diagram plus authoring controls (edit / convert to code block / delete).
- * Controls are hidden in the player and in read-only editors, so learners
- * only ever get the diagram. Edit only appears when a dialog was injected.
- */
-const ALIGN_ICON_SX = { transform: 'rotate(90deg)' };
-
-/** Same icons as AlignmentToolbarControls, for the toggle button. */
-const AlignIcon = ({ align }: { align: MermaidAlign }) =>
-  align === 'right' ? (
-    <VerticalAlignTopIcon fontSize="small" sx={ALIGN_ICON_SX} />
-  ) : align === 'center' ? (
-    <VerticalAlignCenterIcon fontSize="small" sx={ALIGN_ICON_SX} />
-  ) : (
-    <VerticalAlignBottomIcon fontSize="small" sx={ALIGN_ICON_SX} />
-  );
-
 function MermaidBlockEditor({
   code,
   meta,
@@ -62,7 +41,7 @@ function MermaidBlockEditor({
     useCodeBlockEditorContext();
   const [readOnly, isPlayback] = useCellValues(readOnly$, editorInPlayback$);
   const [isEditing, setIsEditing] = useState(false);
-  const [isAlignOpen, setIsAlignOpen] = useState(false);
+  const actions = useButtonKeys<HTMLDivElement>();
 
   const showControls = !isPlayback && !readOnly;
   const align = getMermaidAlign(meta);
@@ -85,72 +64,41 @@ function MermaidBlockEditor({
     });
   };
 
-  const onDelete = () => {
-    parentEditor.update(() => {
-      if (lexicalNode.getPreviousSibling()) {
-        lexicalNode.selectPrevious();
-      } else {
-        lexicalNode.selectNext();
-      }
-      lexicalNode.remove();
-    });
-  };
-
   return (
-    <Box
-      sx={{
-        position: 'relative',
-        // wide enough for the 4-button toolbar, so a right-aligned
-        // diagram is never covered by it
-        paddingRight: showControls ? '140px' : undefined,
-      }}
-    >
+    <Box sx={{ position: 'relative' }}>
       {showControls && (
-        <BlockTools sx={{ zIndex: 9 }}>
-          <Tooltip title="Alignment">
-            <IconButton
-              aria-label="Toggle diagram alignment"
-              aria-expanded={isAlignOpen}
-              size="small"
-              onClick={() => setIsAlignOpen((open) => !open)}
-              sx={{ opacity: isAlignOpen ? 1 : 0.6 }}
-            >
-              <AlignIcon align={align} />
-            </IconButton>
-          </Tooltip>
-          {EditDialog && (
-            <Tooltip title="Edit diagram">
-              <IconButton
-                aria-label="Edit diagram"
-                size="small"
-                onClick={() => setIsEditing(true)}
-              >
-                <EditIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
-          )}
-          <Tooltip title="Convert to code block">
-            <IconButton
-              aria-label="Convert to code block"
-              size="small"
-              onClick={onConvertToCode}
-            >
-              <CodeIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-          <DeleteIconButton onDelete={onDelete} />
-        </BlockTools>
-      )}
-      {/* second row, like the image toolbar's alignment controls */}
-      {showControls && isAlignOpen && (
-        <BlockTools sx={{ top: 34, zIndex: 9 }}>
-          <AlignmentToolbarControls
-            currentAlignment={align}
-            onAlignmentChange={(value) =>
-              setMeta(withMermaidAlign(meta, value))
+        <div ref={actions}>
+          <BlockHeader
+            title="Diagram"
+            after={{ parentEditor, lexicalNode }}
+            actions={
+              EditDialog && (
+                <ToolbarButton
+                  size="small"
+                  iconOnly
+                  Icon={Pencil}
+                  label="Edit diagram"
+                  onClick={() => setIsEditing(true)}
+                />
+              )
             }
+            commands={[
+              ...alignmentOptions.map(({ value, Icon, label }) => ({
+                id: value,
+                Icon,
+                label,
+                detail: value === align ? 'Current alignment' : undefined,
+                onSelect: () => setMeta(withMermaidAlign(meta, value)),
+              })),
+              {
+                id: 'convert',
+                Icon: Code,
+                label: 'Convert to code block',
+                onSelect: onConvertToCode,
+              },
+            ]}
           />
-        </BlockTools>
+        </div>
       )}
       <MermaidDiagram code={code} align={align} />
       {/* mounted only while open so each edit starts from the saved code */}

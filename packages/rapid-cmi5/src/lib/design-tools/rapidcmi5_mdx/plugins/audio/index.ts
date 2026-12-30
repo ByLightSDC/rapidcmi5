@@ -87,6 +87,8 @@ export interface InactiveAudioDialogState {
  */
 export interface NewAudioDialogState {
   type: 'new';
+  /** Runs right before the audio is put in. */
+  makeRoom?: () => void;
 }
 
 /**
@@ -196,6 +198,7 @@ export const audioDialogState$ = Cell<
             r.pub(audioDialogState$, { type: 'inactive' });
           });
         } else {
+          dialogState.makeRoom?.();
           r.pub(internalInsertAudio$, {
             ...values,
             src,
@@ -218,11 +221,11 @@ export const audioDialogState$ = Cell<
  * Opens the new audio dialog.
  * @group Audio
  */
-export const openNewAudioDialog$ = Action((r) => {
+export const openNewAudioDialog$ = Signal<(() => void) | undefined>((r) => {
   r.link(
     r.pipe(
       openNewAudioDialog$,
-      map(() => ({ type: 'new' as const })),
+      map((makeRoom) => ({ type: 'new' as const, makeRoom })),
     ),
     audioDialogState$,
   );

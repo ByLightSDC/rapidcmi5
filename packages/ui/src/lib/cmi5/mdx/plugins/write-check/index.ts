@@ -2,6 +2,7 @@ import { createEmptyHistoryState } from '@lexical/react/LexicalHistoryPlugin.js'
 import {
   addImportVisitor$,
   createRootEditorSubscription$,
+  historyState$ as slideHistory$,
   exportLexicalTreeToMdast,
   exportVisitors$,
   jsxComponentDescriptors$,
@@ -11,6 +12,7 @@ import {
   markdownProcessingError$,
   markdownSourceEditorValue$,
   MdastImportVisitor,
+  mdastExtensions$,
   muteChange$,
   realmPlugin,
   setMarkdown$,
@@ -25,6 +27,7 @@ import {
   HISTORIC_TAG,
   RootNode,
 } from 'lexical';
+import type { Realm } from '@mdxeditor/gurx';
 import * as Mdast from 'mdast';
 import { toMarkdown } from 'mdast-util-to-markdown';
 import { withLineFeeds } from '../../util/lineFeeds';
@@ -39,6 +42,17 @@ import { getUnreadableReason } from './unreadableElements';
 import { editError$, openedSlides$, slideTitle$ } from './vars';
 
 export type { ReplaceResult, SettleResult, TextCheck } from './textReplacement';
+
+/** Paste checks and slide writes must use the same Markdown extensions. */
+export function slideMarkdownOptions(realm: Realm) {
+  return {
+    mdastExtensions: realm.getValue(mdastExtensions$),
+    write: {
+      extensions: realm.getValue(toMarkdownExtensions$),
+      ...realm.getValue(toMarkdownOptions$),
+    },
+  };
+}
 
 /** The part of the open slide that the editor cannot write as Markdown. */
 export type UnwritablePart = 'slide' | 'edit' | null;
@@ -170,10 +184,7 @@ export const writeCheckPlugin = realmPlugin<{
         jsxComponentDescriptors: realm.getValue(jsxComponentDescriptors$),
         jsxIsAvailable: realm.getValue(jsxIsAvailable$),
       });
-      return toMarkdown(mdast, {
-        extensions: realm.getValue(toMarkdownExtensions$),
-        ...realm.getValue(toMarkdownOptions$),
-      });
+      return toMarkdown(mdast, slideMarkdownOptions(realm).write);
     };
 
     const $getWriteError = () => {
@@ -245,7 +256,17 @@ export const writeCheckPlugin = realmPlugin<{
             [markdownProcessingError$]: null,
             [openedSlides$]: realm.getValue(openedSlides$) + 1,
           });
-          forceLoad(text);
+          // A field on the previous slide can report its last state when
+          // it unmounts. Only the loaded slide belongs in the new history.
+          editor.update(() => forceLoad(text), {
+            tag: HISTORIC_TAG,
+            onUpdate: () => {
+              realm.getValue(slideHistory$).current = {
+                editor,
+                editorState: editor.getEditorState(),
+              };
+            },
+          });
         },
         settleFields: replacement.settleFields,
         replaceText: replacement.replaceText,

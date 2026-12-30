@@ -5,9 +5,10 @@ import { usePublisher, useCellValues } from '@mdxeditor/gurx';
 import { readOnly$ } from '@mdxeditor/editor';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { $getNodeByKey } from 'lexical';
-import { IconButton, Tooltip } from '@mui/material';
-import EditIcon from '@mui/icons-material/Edit';
-import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
+
+import { Paper, Stack } from '@mui/material';
+import { Settings2, Trash2 } from 'lucide-react';
+import { ToolButton } from '@rapid-cmi5/ui';
 
 export interface EditAudioToolbarProps {
   nodeKey: string;
@@ -33,58 +34,42 @@ export function EditAudioToolbar({
   const [readOnly] = useCellValues(readOnly$);
 
   return (
-    <div
-      style={{
-        position: 'absolute',
-        // Floats above the box, nudged down to overlap the border/padding a
-        // bit rather than sitting apart from it — but stays clear of the
-        // native audio controls, which start below the container's 8px
-        // top padding.
-        bottom: 'calc(100% - 16px)',
-        right: '8px',
-        display: 'flex',
-        gap: '4px',
-        backgroundColor: 'rgba(255, 255, 255, 0.9)',
-        borderRadius: '4px',
-        padding: '2px',
-        boxShadow: '0 2px 4px rgba(0,0,0,0.2)',
-      }}
+    <Stack
+      component={Paper}
+      variant="outlined"
+      direction="row"
+      sx={{ position: 'absolute', bottom: '100%', right: 0 }}
     >
-      <Tooltip title="Edit Audio Settings">
-        <IconButton
-          size="small"
-          disabled={readOnly}
-          onClick={() => {
-            openEditAudioDialog({
-              nodeKey,
-              initialValues: {
-                src: initialAudioPath || audioSource,
-                title,
-                rest,
-                autoplay,
-                captionSrc,
-              },
-            });
-          }}
-        >
-          <EditIcon fontSize="small" />
-        </IconButton>
-      </Tooltip>
-      <Tooltip title="Delete Audio">
-        <IconButton
-          size="small"
-          aria-label="delete"
-          disabled={readOnly}
-          onClick={(e) => {
-            e.preventDefault();
-            editor.update(() => {
-              $getNodeByKey(nodeKey)?.remove();
-            });
-          }}
-        >
-          <DeleteForeverIcon fontSize="small" />
-        </IconButton>
-      </Tooltip>
-    </div>
+      <ToolButton
+        compact
+        label="Edit Audio Settings"
+        Icon={Settings2}
+        disabled={readOnly}
+        onClick={() => {
+          openEditAudioDialog({
+            nodeKey,
+            initialValues: {
+              src: initialAudioPath || audioSource,
+              title,
+              rest,
+              autoplay,
+              captionSrc,
+            },
+          });
+        }}
+      />
+      <ToolButton
+        compact
+        label="Delete Audio"
+        Icon={Trash2}
+        disabled={readOnly}
+        onClick={(e) => {
+          e.preventDefault();
+          editor.update(() => {
+            $getNodeByKey(nodeKey)?.remove();
+          });
+        }}
+      />
+    </Stack>
   );
 }

@@ -1,3 +1,4 @@
+import { isSlideAddress } from '@rapid-cmi5/cmi5-build-common';
 import type {
   DOMConversionMap,
   DOMConversionOutput,
@@ -130,7 +131,8 @@ export class VideoNode extends DecoratorNode<JSX.Element> {
   /** @internal */
   override exportDOM(): DOMExportOutput {
     const element = document.createElement('video');
-    element.setAttribute('src', this.getSrc());
+    if (isSlideAddress(this.getSrc(), 'media'))
+      element.setAttribute('src', this.getSrc());
     element.setAttribute('controls', 'true');
     if (this.__title) {
       element.setAttribute('title', this.__title);

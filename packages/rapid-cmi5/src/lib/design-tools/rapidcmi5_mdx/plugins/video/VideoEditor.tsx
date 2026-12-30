@@ -24,7 +24,7 @@ import {
   disableVideoSettingsButton$,
 } from './index';
 import { $isVideoNode } from './VideoNode';
-import { isPercentage } from '@rapid-cmi5/cmi5-build-common';
+import { isSlideAddress, isPercentage } from '@rapid-cmi5/cmi5-build-common';
 import styles from './styles/video-plugin.module.css';
 import { useCellValues } from '@mdxeditor/gurx';
 import VideoResizer from './VideoResizer';
@@ -322,7 +322,7 @@ function useVideoPreview(source?: string) {
 }
 
 export function VideoEditor({
-  src,
+  src: source,
   title,
   nodeKey,
   width,
@@ -330,8 +330,11 @@ export function VideoEditor({
   rest,
   videoId,
   autoplay,
-  captionSrc,
+  captionSrc: caption,
 }: VideoEditorProps): JSX.Element {
+  const src = isSlideAddress(source, 'media') ? source : '';
+  const captionSrc =
+    caption && isSlideAddress(caption, 'media') ? caption : undefined;
   const [videoFilePath] = useCellValues(videoFilePath$);
   const [Placeholder] = useCellValues(videoPlaceholder$);
   const [disableResize] = useCellValues(disableVideoResize$);
@@ -367,14 +370,14 @@ export function VideoEditor({
         {isSelected && !disableSettingsButton && EditVideoToolbar && (
           <EditVideoToolbar
             nodeKey={nodeKey}
-            videoSource={videoSource}
+            videoSource={source}
             initialVideoPath={initialVideoPath}
             title={title || ''}
             rest={rest}
             width={width === 'inherit' ? undefined : width}
             height={height === 'inherit' ? undefined : height}
             autoplay={autoplay}
-            captionSrc={captionSrc}
+            captionSrc={caption}
           />
         )}
       </div>

@@ -19,41 +19,19 @@ import {
 import { useCellValues, usePublisher } from '@mdxeditor/gurx';
 
 // MUI
-import {
-  Box,
-  FormControlLabel,
-  Paper,
-  Stack,
-  Switch,
-  Typography,
-} from '@mui/material';
-import { alpha, styled, useTheme } from '@mui/material/styles';
+import { FormControlLabel, Stack, Switch } from '@mui/material';
 import Grid from '@mui/material/Grid2';
-import UploadFileIcon from '@mui/icons-material/UploadFile';
 
 import {
-  ButtonModalMainUi,
   ComboBoxSelectorUi,
   debugLogError,
   ModalDialog,
   TextFieldMainUi,
   ViewExpander,
+  MediaFileInput,
 } from '@rapid-cmi5/ui';
 import { useMediaUploadError } from '../../../../state/course/useUploadFile';
 import { useLessonAssets } from '../../../../state/course/LessonAssetsContext';
-
-// used for uploading files
-const VisuallyHiddenInput = styled('input')({
-  clip: 'rect(0 0 0 0)',
-  clipPath: 'inset(50%)',
-  height: 1,
-  overflow: 'hidden',
-  position: 'absolute',
-  bottom: 0,
-  left: 0,
-  whiteSpace: 'nowrap',
-  width: 1,
-});
 
 const VIDEO_DIR = './Assets/Videos/';
 
@@ -78,8 +56,6 @@ export const VideoDialog: React.FC = () => {
     useState<FileList | null>(null);
   const [captionFileOptions, setCaptionFileOptions] = useState<string[]>([]);
   const [dialogOpenCount, setDialogOpenCount] = useState(0);
-  const theme = useTheme();
-  const inputFill = theme.input?.fill ?? theme.palette.background.paper;
 
   // get the state from Gurx
   const [state, videoFilePath, pending] = useCellValues(
@@ -255,13 +231,17 @@ export const VideoDialog: React.FC = () => {
   // the dialog is open, so show the form
   return (
     <ModalDialog
-      title={state.type === 'editing' ? 'Edit Video' : 'Insert Video'}
+      compact
+      sxProps={{ px: { xs: 1, sm: 'var(--rc-page-pad)' } }}
+      title={state.type === 'editing' ? 'Video settings' : 'Insert video'}
+      onDismiss={pending === state ? undefined : handleCancel}
       disableSubmit={pending === state}
       isLoading={pending === state}
-      buttons={['Cancel', state.type === 'editing' ? 'apply' : 'insert']}
+      buttons={['Cancel', state.type === 'editing' ? 'Apply' : 'Insert video']}
       dialogProps={{
         open: true,
         fullWidth: true,
+        onClose: pending === state ? undefined : handleCancel,
       }}
       handleAction={(index: number) => {
         if (index === 0) {
@@ -273,83 +253,43 @@ export const VideoDialog: React.FC = () => {
     >
       <Grid container alignItems="center" sx={{ width: '100%' }}>
         <Grid size={12} sx={{ mb: 1 }}>
-          {/* Files upload section */}
-          <Paper
-            variant="outlined"
-            sx={{
-              p: 2,
-              mb: 1,
-              borderRadius: 2,
-              backgroundColor: alpha(inputFill, 1.0),
-            }}
-          >
-            <Stack direction="column">
-              <Stack direction="row" spacing={2} sx={{ mb: 2, width: '100%' }}>
-                <ButtonModalMainUi
-                  component="label"
-                  role={undefined}
-                  tabIndex={-1}
-                  startIcon={<UploadFileIcon />}
-                >
-                  Upload File
-                  <VisuallyHiddenInput
-                    type="file"
-                    accept="video/*" // restrict to video files only
-                    onChange={handleFileSelected}
-                  />
-                </ButtonModalMainUi>
-                <Box /* vertically center the text */
-                  sx={{
-                    display: 'flex',
-                    alignItems: 'center',
-                  }}
-                >
-                  <Typography variant="caption" align="center">
-                    {selectedFiles && selectedFiles.length > 0 ? (
-                      <Box component="span">
-                        {Array.from(selectedFiles).map(
-                          (file: File, index: number) => (
-                            <span key={file.name}>
-                              {file.name}
-                              {index < selectedFiles.length - 1 && ', '}
-                            </span>
-                          ),
-                        )}
-                      </Box>
-                    ) : (
-                      'No video file chosen'
-                    )}
-                  </Typography>
-                </Box>
-              </Stack>
-              {/* URL section */}
-              <ComboBoxSelectorUi
-                label="Video"
-                id="video"
-                options={fileOptions}
-                defaultValue={src.replace(VIDEO_DIR, '')}
-                showAllOptions={true}
-                autocompleteProps={{
-                  freeSolo: true,
-                }}
-                onSelect={(selectionValue: string) => {
-                  if (selectionValue.startsWith('http')) {
-                    // if this is not a file system video
-                    setSrc(selectionValue);
-                  } else {
-                    setSrc(`${VIDEO_DIR}${selectionValue}`);
-                    setTitle(selectionValue.replace(/\.[^/.]+$/, '')); // removes file extension
-                  }
-                }}
-                infoText={`Specify URL or choose from uploaded files. Videos that appear here can be found in Project Files. Expand the lesson folder and look for 'Assets/Videos'.`}
-              />
-            </Stack>
-          </Paper>
+          <Stack spacing={2}>
+            <MediaFileInput
+              label={
+                state.type === 'editing'
+                  ? 'Replace video'
+                  : 'Choose local video'
+              }
+              files={selectedFiles}
+              accept="video/*"
+              onChange={handleFileSelected}
+            />
+            {/* URL section */}
+            <ComboBoxSelectorUi
+              label="Video"
+              id="video"
+              options={fileOptions}
+              defaultValue={src.replace(VIDEO_DIR, '')}
+              showAllOptions={true}
+              autocompleteProps={{
+                freeSolo: true,
+              }}
+              onSelect={(selectionValue: string) => {
+                if (selectionValue.startsWith('http')) {
+                  // if this is not a file system video
+                  setSrc(selectionValue);
+                } else {
+                  setSrc(`${VIDEO_DIR}${selectionValue}`);
+                  setTitle(selectionValue.replace(/\.[^/.]+$/, '')); // removes file extension
+                }
+              }}
+              infoText={`Specify URL or choose from uploaded files. Videos that appear here can be found in Project Files. Expand the lesson folder and look for 'Assets/Videos'.`}
+            />
+          </Stack>
         </Grid>
 
-        <Grid size={0.2} />
         {/* Autoplay section */}
-        <Grid size={2.6}>
+        <Grid size={12}>
           <FormControlLabel
             control={
               <Switch
@@ -363,8 +303,10 @@ export const VideoDialog: React.FC = () => {
         </Grid>
         {/* Width/Height section */}
 
-        <Grid size={4.5}>
+        <Grid size={6}>
           <TextFieldMainUi
+            stacked
+            isClearable={false}
             margin="dense"
             label="Width (px)"
             name="video-width"
@@ -378,8 +320,10 @@ export const VideoDialog: React.FC = () => {
             infoText={'Optional video width in pixels'}
           />
         </Grid>
-        <Grid size={4.5}>
+        <Grid size={6}>
           <TextFieldMainUi
+            stacked
+            isClearable={false}
             margin="dense"
             label="Height (px)"
             name="video-height"
@@ -397,90 +341,73 @@ export const VideoDialog: React.FC = () => {
         {/* Captions section */}
         <Grid size={12} sx={{ mt: 2 }}>
           <ViewExpander
-            headerSxProps={{ p: '2px', mt: '2px' }}
-            title="Accessibility"
+            title="Captions and title"
             titleVariant="body1"
-            //titleSxProps={{ fontWeight: 600 }}
-            defaultIsExpanded={false}
+            defaultIsExpanded={Boolean(initial?.captionSrc)}
           >
-            <Paper
-              variant="outlined"
-              sx={{
-                p: 0,
-                borderRadius: 2,
-                backgroundColor: alpha(inputFill, 1.0),
-                // backgroundColor: alpha(theme.palette.background.paper, .8),
-                mb: 2,
-              }}
-            >
-              <Stack spacing={2} sx={{ p: 2 }}>
-                <Stack direction="row" spacing={2}>
-                  <ButtonModalMainUi
-                    component="label"
-                    role={undefined}
-                    tabIndex={-1}
-                    startIcon={<UploadFileIcon />}
-                  >
-                    Upload .vtt File
-                    <VisuallyHiddenInput
-                      type="file"
-                      accept=".vtt"
-                      onChange={(e: ChangeEvent<HTMLInputElement>) => {
-                        const fileList = e.target.files;
-                        if (fileList && fileList.length > 0) {
-                          setSelectedCaptionFiles(fileList);
-                          setCaptionSrc(`${VIDEO_DIR}${fileList[0].name}`);
-                        } else {
-                          setSelectedCaptionFiles(null);
-                        }
-                      }}
-                    />
-                  </ButtonModalMainUi>
-                </Stack>
-                <ComboBoxSelectorUi
-                  key={dialogOpenCount}
-                  label="Captions File (.vtt)"
-                  id="caption-src"
-                  options={captionFileOptions}
-                  defaultValue={captionSrc.replace(VIDEO_DIR, '')}
-                  showAllOptions={true}
-                  autocompleteProps={{
-                    freeSolo: true,
-                  }}
-                  onSelect={(selectionValue: string) => {
-                    if (!selectionValue) {
-                      setCaptionSrc('');
-                    } else if (
-                      selectionValue.startsWith('http') ||
-                      selectionValue.startsWith('./')
-                    ) {
-                      setCaptionSrc(selectionValue);
-                    } else {
-                      setCaptionSrc(`${VIDEO_DIR}${selectionValue}`);
-                    }
-                  }}
-                  infoText="Select or specify a WebVTT (.vtt) caption file for accessibility."
-                />
+            <Stack spacing={2}>
+              <MediaFileInput
+                label="Choose captions"
+                files={selectedCaptionFiles}
+                accept=".vtt"
+                onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                  const fileList = e.target.files;
+                  if (fileList && fileList.length > 0) {
+                    setSelectedCaptionFiles(fileList);
+                    setCaptionSrc(`${VIDEO_DIR}${fileList[0].name}`);
+                  } else {
+                    setSelectedCaptionFiles(null);
+                  }
+                }}
+              />
 
-                {/* Title section */}
-                <TextFieldMainUi
-                  autoFocus
-                  margin="dense"
-                  label="Video Tooltip Title"
-                  name="video-title"
-                  type="text"
-                  fullWidth
-                  value={title}
-                  onChange={(textValue: string) => setTitle(textValue)}
-                  //infoText={'Video Tooltip Text'}
-                />
-              </Stack>
-            </Paper>
+              <ComboBoxSelectorUi
+                key={dialogOpenCount}
+                label="Captions File (.vtt)"
+                id="caption-src"
+                options={captionFileOptions}
+                defaultValue={captionSrc.replace(VIDEO_DIR, '')}
+                showAllOptions={true}
+                autocompleteProps={{
+                  freeSolo: true,
+                }}
+                onSelect={(selectionValue: string) => {
+                  if (!selectionValue) {
+                    setCaptionSrc('');
+                  } else if (
+                    selectionValue.startsWith('http') ||
+                    selectionValue.startsWith('./')
+                  ) {
+                    setCaptionSrc(selectionValue);
+                  } else {
+                    setCaptionSrc(`${VIDEO_DIR}${selectionValue}`);
+                  }
+                }}
+                infoText="Select or specify a WebVTT (.vtt) caption file for accessibility."
+              />
+
+              {/* Title section */}
+              <TextFieldMainUi
+                stacked
+                isClearable={false}
+                autoFocus
+                margin="dense"
+                label="Tooltip text"
+                name="video-title"
+                type="text"
+                fullWidth
+                value={title}
+                onChange={(textValue: string) => setTitle(textValue)}
+                //infoText={'Video Tooltip Text'}
+              />
+            </Stack>
           </ViewExpander>
         </Grid>
         {/* Style section */}
         <Grid size={12} sx={{ mt: 2 }}>
           <TextFieldMainUi
+            stacked
+            isClearable={false}
             margin="dense"
             label="Styles"
             name="video-styles"

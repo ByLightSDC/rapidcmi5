@@ -1,37 +1,33 @@
 .cm-tooltip {
-  background-color: #ffffff !important;
-  color: #000000 !important;
-  border: 1px solid #ccc !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-  border-radius: 4px;
-  padding: 6px 10px;
+  box-shadow: var(--rc-code-shadow);
+  border-radius: var(--rc-code-radius);
+  padding: var(--rc-code-inset);
   font-size: 0.875rem;
-  max-width: 400px;
+  max-width: var(--rc-code-width);
   z-index: 0;
 }
 
-.cm-diagnostic {
-  color: #000000 !important; /* general diagnostic message text */
+/* The editor supplies separate background and border rules for each mode. */
+:root body .cm-editor .cm-tooltip {
+  background-color: var(--rc-code-tooltip);
+  color: var(--rc-code-ink);
+  border: var(--rc-code-border);
 }
 
-.cm-diagnostic-error {
-  color: #b00020 !important; /* red error text (you can darken if it's too harsh) */
+.cm-editor .cm-diagnostic {
+  color: var(--rc-code-ink);
 }
 
-.cm-diagnostic-warning {
-  color: #b88600 !important; /* warning yellow-brownish */
+.cm-editor .cm-diagnostic-error {
+  color: var(--rc-code-error);
 }
 
-/* from styles/ui.module.css in editor */
+.cm-editor .cm-diagnostic-warning {
+  color: var(--rc-code-warning);
+}
+
 .codeMirrorWrapper {
-  margin-bottom: var(--spacing-5);
-  border: 1px solid var(--baseLine);
-  border-radius: var(--radius-medium);
   overflow: hidden;
   padding: 0.8rem;
   position: relative;
-}
-
-.codeMirrorToolbar {
-  @mixin nested-editor-toolbar;
 }

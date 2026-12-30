@@ -1,3 +1,4 @@
+import { isSlideAddress } from '@rapid-cmi5/cmi5-build-common';
 import React, { useEffect, useRef } from 'react';
 import {
   activeEditor$,
@@ -7,9 +8,8 @@ import {
   usePublisher,
   viewMode$,
 } from '@mdxeditor/editor';
-import * as yup from 'yup';
 
-import { UseFormReturn } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import {
   cancelLinkEdit$,
   EditLinkDialog,
@@ -21,7 +21,7 @@ import {
 } from '../link-dialog/index';
 
 /* MUI */
-import Grid from '@mui/material/Grid2';
+import Stack from '@mui/material/Stack';
 import Popper from '@mui/material/Popper';
 
 import { $setSelection } from 'lexical';
@@ -31,11 +31,10 @@ import { useSelector } from 'react-redux';
 import {
   editorInPlayback$,
   debugLog,
-  FormStateType,
-  FormControlTextField,
+  ButtonModalCancelUi,
+  ButtonModalMainUi,
+  TextFieldMainUi,
   ModalDialog,
-  FormControlUIProvider,
-  MiniForm,
 } from '@rapid-cmi5/ui';
 import { currentSlideNum } from '../../../../state/store/courseBuilderReducer';
 
@@ -74,7 +73,9 @@ export const RC5LinkDialog: React.FC = () => {
 
   const theURL = linkDialogState?.type === 'preview' ? linkDialogState.url : '';
   const urlIsExternal =
-    linkDialogState?.type === 'preview' && theURL.startsWith('http');
+    linkDialogState?.type === 'preview' &&
+    /^https?:/i.test(theURL.trim()) &&
+    isSlideAddress(theURL);
 
   const onEditLink = () => {
     activeEditor?.update(() => {
@@ -176,7 +177,6 @@ export const RC5LinkDialog: React.FC = () => {
 
   //text selection rect for positioning popper
   const theRect = linkDialogState.rectangle;
-  const validationSchema = yup.object().shape({});
 
   /**
    * Virtual element for positioning MUI Popper
@@ -197,82 +197,15 @@ export const RC5LinkDialog: React.FC = () => {
     }),
   };
 
-  /**
-   * Form fields for editing link
-   * @param {UseFormReturn} formMethods React hook form methods
-   * @param {FormStateType} formState React hook form state fields (ex. errors, isValid)
-   * @return {JSX.Element} Render elements
-   */
-  const getFormFields = (
-    formMethods: UseFormReturn,
-    formState: FormStateType,
-  ): JSX.Element => {
-    const { control } = formMethods;
-    const { errors } = formState;
-    return (
-      <>
-        <Grid size={12}>
-          <FormControlTextField
-            control={control}
-            error={Boolean(errors?.url)}
-            helperText={errors?.url?.message}
-            name="url"
-            required
-            label="Link URL"
-            readOnly={false}
-          />
-        </Grid>
-        <Grid size={6}>
-          <FormControlTextField
-            control={control}
-            error={Boolean(errors?.text)}
-            helperText={errors?.text?.message}
-            name="text"
-            label="Display Text"
-            readOnly={false}
-          />
-        </Grid>
-        <Grid size={6}>
-          <FormControlTextField
-            control={control}
-            error={Boolean(errors?.title)}
-            helperText={errors?.title?.message}
-            name="title"
-            label="Tooltip Text"
-            readOnly={false}
-          />
-        </Grid>
-      </>
-    );
-  };
-
   return (
-    // eslint-disable-next-line react/jsx-no-useless-fragment
     <>
-      <ModalDialog
-        testId={'edit-link'}
-        buttons={[]}
-        dialogProps={{
-          open: linkDialogState.type === 'edit',
-        }}
-        maxWidth="sm"
-      >
-        <FormControlUIProvider>
-          <MiniForm
-            dataCache={linkDialogState}
-            doAction={(req: EditLinkDialog) => {
-              updateLink({ text: req.text, title: req.title, url: req.url });
-            }}
-            formTitle="Link"
-            getFormFields={getFormFields}
-            submitButtonText="Apply"
-            onCancel={() => {
-              cancelLinkEdit();
-            }}
-            validationSchema={validationSchema}
-          />
-        </FormControlUIProvider>
-      </ModalDialog>
+      {linkDialogState.type === 'edit' && (
+        <LinkForm
+          initial={linkDialogState}
+          onSave={updateLink}
+          onCancel={() => cancelLinkEdit()}
+        />
+      )}
       {/* preview link */}
       <RC5LinkEditor
         isOpen={linkDialogState.type === 'preview' && !isPlayback}
@@ -302,3 +235,79 @@ export const RC5LinkDialog: React.FC = () => {
     </>
   );
 };
+
+type LinkFields = Pick<EditLinkDialog, 'text' | 'url' | 'title'>;
+const linkFields: {
+  name: keyof LinkFields;
+  label: string;
+  placeholder: string;
+}[] = [
+  { name: 'text', label: 'Link text', placeholder: 'Optional' },
+  { name: 'url', label: 'Address', placeholder: 'https://…' },
+  { name: 'title', label: 'Tooltip text', placeholder: 'Optional' },
+];
+
+function LinkForm({
+  initial,
+  onSave,
+  onCancel,
+}: {
+  initial: EditLinkDialog;
+  onSave: (value: LinkFields) => void;
+  onCancel: () => void;
+}) {
+  const { control, handleSubmit } = useForm<LinkFields>({
+    defaultValues: {
+      text: initial.text,
+      url: initial.url,
+      title: initial.title,
+    },
+  });
+  return (
+    <ModalDialog
+      testId="edit-link"
+      compact
+      title={initial.linkNodeKey ? 'Edit link' : 'Insert link'}
+      onDismiss={onCancel}
+      buttons={[]}
+      dialogProps={{ open: true, onClose: onCancel }}
+    >
+      <Stack
+        component="form"
+        onSubmit={handleSubmit(onSave)}
+        sx={{ px: 'var(--rc-page-pad)', pb: 'var(--rc-page-pad)' }}
+        spacing={2}
+      >
+        {linkFields.map(({ name, label, placeholder }) => (
+          <Controller
+            key={name}
+            name={name}
+            control={control}
+            render={({ field }) => (
+              <TextFieldMainUi
+                id={`link-${name}`}
+                stacked
+                isClearable={false}
+                isFullWidth
+                required={name === 'url'}
+                label={label}
+                placeholder={placeholder}
+                defaultValue={field.value}
+                inputRef={field.ref}
+                onBlur={field.onBlur}
+                onChange={field.onChange}
+              />
+            )}
+          />
+        ))}
+
+        <Stack direction="row" justifyContent="space-between">
+          <ButtonModalCancelUi type="button" onClick={onCancel}>
+            Cancel
+          </ButtonModalCancelUi>
+          <ButtonModalMainUi type="submit">Apply link</ButtonModalMainUi>
+        </Stack>
+      </Stack>
+    </ModalDialog>
+  );
+}
