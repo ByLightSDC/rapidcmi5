@@ -92,7 +92,7 @@ export function LabHeader({
           userSelect: 'none',
         }),
         [smallBar]: { gap: 0, paddingInlineStart: drag ? 0 : 1 },
-        [lowWindow]: { minHeight: 42 },
+        [lowWindow]: { minHeight: learnerLayout.lab.lowHeaderHeight },
       }}
     >
       {drag && (

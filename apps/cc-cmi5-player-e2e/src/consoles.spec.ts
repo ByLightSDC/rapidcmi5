@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import type { Page } from '@playwright/test';
 import type { Consoles } from './support/consoles';
 import {
@@ -441,7 +442,24 @@ test('the console stays when the browser blocks the new tab', async ({
     .getByRole('alert')
     .filter({ hasText: 'Your browser blocked' });
   const close = notice.getByRole('button', { name: 'Close' });
+  await expect
+    .poll(() =>
+      notice.evaluate(
+        (node) => globalThis.innerWidth - node.getBoundingClientRect().right,
+      ),
+    )
+    .toBe(24);
+  const bounds = await notice.boundingBox();
+  const dock = await window.boundingBox();
+  const status = await window.getByTestId('console-connected').boundingBox();
+  assert(bounds);
+  assert(dock);
+  assert(status);
+  expect(bounds.x).toBeGreaterThan(dock.x);
+  expect(bounds.x + bounds.width).toBeLessThan(dock.x + dock.width);
+  expect(bounds.y + bounds.height).toBeLessThan(status.y);
   const ink = await notice.evaluate((node) => getComputedStyle(node).color);
+  await close.hover();
   await expect(close.locator('svg')).toHaveCSS('color', ink);
   await expect(notice).not.toHaveCSS('background-color', ink);
   await close.click();

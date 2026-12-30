@@ -3,21 +3,41 @@ import Snackbar, { SnackbarProps } from '@mui/material/Snackbar';
 import { NotificationsProvider } from '@toolpad/core';
 import { ReactNode } from 'react';
 import { styled } from '@mui/material/styles';
+import { controlSizes } from '../styles/theme/controls';
+import { learnerLayout } from '../styles/theme/learner';
 import { productTokens } from '../styles/theme/tokens';
 import { messageLayout as layout } from '../styles/theme/workspace';
 
 const Message = styled(Snackbar)(({ theme }) => {
   const mode = theme.palette.mode;
   const colors = productTokens.surface[mode];
+  const side = productTokens.space.page;
+  const available = `calc(100vw - ${2 * side}px)`;
+  const bottom = `var(--rc-message-bottom, ${side}px)`;
   return {
     '&&': {
-      bottom: layout.bottom,
-      left: '50%',
-      right: 'auto',
-      transform: 'translateX(-50%)',
+      bottom,
+      left: 'auto',
+      right: side,
       width: 'max-content',
-      maxWidth: layout.maxWidth,
+      maxWidth: available,
+      [`@media ${learnerLayout.phoneWindow}`]: { width: available },
     },
+    [`@media ${learnerLayout.lowWindow}`]: {
+      'body:has([data-full-page-lab]) &&': {
+        top:
+          learnerLayout.lab.lowHeaderHeight +
+          learnerLayout.lab.lowTabsHeight +
+          productTokens.space.small,
+        bottom: 'auto',
+      },
+    },
+    // A menu hides its parent dialog from screen readers while the dialog stays open.
+    'body:has([aria-modal="true"]:not(.MuiModal-hidden *)) &&': {
+      top: side,
+      bottom: 'auto',
+    },
+    '& .MuiBadge-root': { minWidth: 0 },
     '& .MuiBadge-badge': { visibility: 'hidden' },
     '& .MuiAlert-root, & .MuiSnackbarContent-root': {
       alignItems: 'center',
@@ -34,10 +54,27 @@ const Message = styled(Snackbar)(({ theme }) => {
     },
     '& .MuiAlert-message, & .MuiSnackbarContent-message': {
       paddingBlock: layout.padding,
+      maxHeight: `calc(100dvh - ${bottom} - ${side}px)`,
+      overflowY: 'auto',
     },
     '&& .MuiAlert-action .MuiIconButton-root, && .MuiSnackbarContent-action .MuiIconButton-root':
       {
-        color: colors.canvas,
+        minWidth: controlSizes.compact,
+        minHeight: controlSizes.compact,
+        width: controlSizes.compact,
+        height: controlSizes.compact,
+        padding: 0,
+        borderRadius: productTokens.radius.control,
+        color: `color-mix(in srgb, ${colors.canvas} 75%, transparent)`,
+        '& .MuiSvgIcon-root': { fontSize: controlSizes.smallIcon },
+        '&:hover, &:focus-visible': {
+          color: colors.canvas,
+          backgroundColor: `color-mix(in srgb, ${colors.canvas} 14%, transparent)`,
+        },
+        '@media (pointer: coarse)': {
+          minWidth: controlSizes.touch,
+          minHeight: controlSizes.touch,
+        },
       },
     '&& .MuiAlert-icon, && .MuiAlert-action': {
       color: 'inherit',
@@ -73,7 +110,7 @@ export function AppNotificationsProvider({
       slots={{ snackbar: BodySnackbar }}
       slotProps={{
         snackbar: {
-          anchorOrigin: { vertical: 'bottom', horizontal: 'center' },
+          anchorOrigin: { vertical: 'bottom', horizontal: 'right' },
         },
       }}
     >

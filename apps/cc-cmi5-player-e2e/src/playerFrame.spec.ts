@@ -128,9 +128,13 @@ test('a hidden console keeps its session over slides and window sizes', async ({
 
   await splitScreen(page).click();
   await expect(window).toHaveCount(0);
-  await page.setViewportSize(narrow);
-  await expect(splitScreen(page)).toHaveCount(0);
-  await page.setViewportSize(wide);
+  // It stays hidden in every window size until the learner shows it again.
+  for (const size of [narrow, wide]) {
+    await page.setViewportSize(size);
+    await expect(splitScreen(page)).toHaveAttribute('aria-pressed', 'false');
+    await expect(window).toHaveCount(0);
+  }
+  await splitScreen(page).click();
   await expectSameSession(window, consoles);
 });
 

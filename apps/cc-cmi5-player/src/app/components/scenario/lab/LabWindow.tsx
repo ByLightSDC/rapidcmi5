@@ -159,6 +159,7 @@ export const LabWindow = forwardRef<LabWindowHandle, LabWindowProps>(
     return createPortal(
       <LabFrame
         {...frame}
+        hidden={hidden}
         ref={labFrame}
         startedAt={active?.startedAt}
         onFullScreenChange={
