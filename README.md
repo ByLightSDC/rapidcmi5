@@ -8,25 +8,25 @@
   <img src="https://img.shields.io/badge/status-active-brightgreen" alt="Status: Active">
   <img src="https://img.shields.io/badge/license-AGPL%203-blue" alt="License: AGPL 3">
   <img src="https://img.shields.io/badge/platform-linux%20%7C%20windows-lightgrey" alt="Platforms">
-  <img src="https://img.shields.io/badge/spec-CMI5%20%7C%20xAPI-green" alt="CMI5 and xAPI">
+  <img src="https://img.shields.io/badge/spec-cmi5%20%7C%20xAPI-green" alt="cmi5 and xAPI">
   <img src="https://img.shields.io/badge/architecture-TLA-black" alt="TLA Aligned">
 </p>
 
-# Course Created · Course Codified
+# Build a cmi5 course. Keep the source.
 
-RapidCMI5 is an open source authoring tool built to accelerate the creation of modern courseware within the Total Learning Architecture (TLA). It provides a simple and intuitive interface for building CMI5 compliant content while automatically handling the xAPI, session, and packaging requirements defined by the standard. By combining a visual editor with a code centric workflow that supports change tracking and version control, RapidCMI5 enables teams to produce interoperable learning experiences that integrate cleanly with any TLA aligned LMS or LRS. As TLA adoption expands across DoD training programs, RapidCMI5 offers a fast and reliable path to standards compliant content from day one.
+RapidCMI5 is an open source authoring tool built to accelerate the creation of modern courseware within the Total Learning Architecture (TLA). It provides a simple and intuitive interface for building cmi5 compliant content while automatically handling the xAPI, session, and packaging requirements defined by the standard. By combining a visual editor with a code centric workflow that supports change tracking and version control, RapidCMI5 enables teams to produce interoperable learning experiences that integrate cleanly with any TLA aligned LMS or LRS. As TLA adoption expands across DoD training programs, RapidCMI5 offers a fast and reliable path to standards compliant content from day one.
 
-CMI5 is the modern specification for launching and tracking learning activities using xAPI. It defines how learning content communicates with an LMS, including enrollment, authentication, session management, and the standardized xAPI statements that represent a learner experience. Designed as the successor to SCORM, CMI5 removes the browser bound limitations of older standards and allows content to run anywhere while maintaining authoritative and interoperable learning records. Within the TLA, CMI5 acts as the core container format that ensures training content is portable, traceable, and compatible across systems.
+cmi5 is the modern specification for launching and tracking learning activities using xAPI. It defines how learning content communicates with an LMS, including enrollment, authentication, session management, and the standardized xAPI statements that represent a learner experience. Designed as the successor to SCORM, cmi5 removes the browser bound limitations of older standards and allows content to run anywhere while maintaining authoritative and interoperable learning records. Within the TLA, cmi5 acts as the core container format that ensures training content is portable, traceable, and compatible across systems.
 
 ## Backstory
 
-We built RapidCMI5 as open source because learning tools should never come with vendor lock in or proprietary barriers. CMI5 and xAPI are open standards, and we believe the tools that support them should be open as well. By making RapidCMI5 free for everyone, forever, we ensure that organizations can build, modify, and deploy modern training content without relying on closed ecosystems or restrictive licensing. Open source empowers educators, developers, and government programs to collaborate, innovate, and maintain full control over their content.
+We built RapidCMI5 as open source because learning tools should never come with vendor lock in or proprietary barriers. cmi5 and xAPI are open standards, and we believe the tools that support them should be open as well. By making RapidCMI5 free for everyone, forever, we ensure that organizations can build, modify, and deploy modern training content without relying on closed ecosystems or restrictive licensing. Open source empowers educators, developers, and government programs to collaborate, innovate, and maintain full control over their content.
 
-RapidCMI5 began as a simple CMI5 player designed to render markdown content sourced from an MkDocs project. While MkDocs is an excellent tool for documentation and static sites, it does not provide the learner tracking, session management, or interoperability required by xAPI and CMI5. As the player evolved, it grew to support richer training scenarios, including automated cyber range deployments, embedded assessments, and extensive media support. This foundation eventually expanded into a full authoring ecosystem, which became RapidCMI5.
+RapidCMI5 began as a simple cmi5 player designed to render markdown content sourced from an MkDocs project. While MkDocs is an excellent tool for documentation and static sites, it does not provide the learner tracking, session management, or interoperability required by xAPI and cmi5. As the player evolved, it grew to support richer training scenarios, including automated cyber range deployments, embedded assessments, and extensive media support. This foundation eventually expanded into a full authoring ecosystem, which became RapidCMI5.
 
 ## Getting Started
 
-RapidCMI5 provides prebuilt installers for Windows and Linux so you can start authoring CMI5 content immediately.
+RapidCMI5 provides prebuilt installers for Windows and Linux so you can start authoring cmi5 content immediately.
 
 If you used version 0.28.0 or earlier, read [Upgrading to v1](docs/upgrade-guide-v1.md) first.
 
@@ -75,7 +75,7 @@ If you used version 0.28.0 or earlier, read [Upgrading to v1](docs/upgrade-guide
 
 3. Launch RapidCMI5 from the Start menu on Windows or the applications menu on Ubuntu and Debian. For the AppImage, use the terminal command above.
 
-4. The app starts on Recent projects. Choose **New project** to create your first CMI5 course, or **Open folder** or **Clone** to work on an existing one.
+4. The app starts on Recent projects. Choose **New project** to create your first cmi5 course, or **Open folder** or **Clone** to work on an existing one.
 
 <p align="center">
     <img src="./documents/home.png" alt="The RapidCMI5 editor, with the course outline on the left and a slide about devices on a network open for editing" width="820">
@@ -87,15 +87,15 @@ If you encounter an issue or have a suggestion that could improve RapidCMI5, ple
 
 ## How to Assist With Development
 
-RapidCMI5 is organized as an Nx monorepo that contains all components of the CMI5 authoring ecosystem. If you would like to contribute, improve features, or debug issues, this section explains how the repository is structured and how to build the desktop app locally.
+RapidCMI5 is organized as an Nx monorepo that contains all components of the cmi5 authoring ecosystem. If you would like to contribute, improve features, or debug issues, this section explains how the repository is structured and how to build the desktop app locally.
 
 ### Monorepo Overview
 
 This repository includes the following primary projects:
 
-- Rapid CMI5 - The CMI5 authoring tool
-- CMI5 Player - This is the web application that renders the cmi5 content authored within rapid cmi5
-- CMI5 Builder - An option to allow for cmi5 content to be built in a container within a pipeline. Intended to help with DevOps work flows around content.
+- RapidCMI5: the cmi5 authoring tool.
+- cmi5 player: the web application that shows learners the courses made with RapidCMI5.
+- cmi5 builder: builds a course in a container, for example in a pipeline.
 
 Each project is maintained within the same monorepo to ensure consistency, shared libraries, and streamlined development workflows.
 
@@ -151,7 +151,7 @@ After the build completes, the packaged installers will appear under: `./dist/ex
 
 `npx nx run-many --target=test --all`
 
-This will run all unit tests in rapid cmi5
+This will run all unit tests in RapidCMI5
 
 ### E2E testing
 
