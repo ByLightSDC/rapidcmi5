@@ -1,6 +1,11 @@
 import {
   realmPlugin,
+  readOnly$,
   addActivePlugin$,
+  addComposerChild$,
+  addNestedEditorChild$,
+  addMdastExtension$,
+  syntaxExtensions$,
   addExportVisitor$,
   addLexicalNode$,
   GenericHTMLNode,
@@ -8,9 +13,17 @@ import {
   addToMarkdownExtension$,
 } from '@mdxeditor/editor';
 import { mdxJsxToMarkdown } from 'mdast-util-mdx-jsx';
-import type { Html, Nodes } from 'mdast';
+import type { Html, Nodes, Paragraph, PhrasingContent, Parents } from 'mdast';
 import { defaultHandlers } from 'mdast-util-to-markdown';
 
+import {
+  CommentNode,
+  CommentPaste,
+  exportComment,
+  exportCommentSpace,
+  importComment,
+} from './CommentNode';
+import { commentFromMarkdown, withCommentLines } from './comment';
 import { LexicalIFrameVisitor } from './LexicalIFrameVisitor';
 import { MdastIFrameVisitor } from './MdastIFrameVisitor';
 import { LexicalGenericHtmlVisitor } from './LexicalGenericHtmlVisitor';
@@ -18,16 +31,65 @@ import { MdastGenericHtmlVisitor } from './MdastGenericHtmlVisitor';
 import { createRawHtmlVisitor } from './MdastRawHtmlVisitor';
 import { escapeLineBreaks, escapeWhitespace } from './attributeWhitespace';
 
+const isComment = (node: PhrasingContent) =>
+  node.type === 'html' && node.value.startsWith('<!--');
+
+function hasWordsAfter(children: PhrasingContent[], index: number) {
+  for (let i = index + 1; i < children.length; i++) {
+    const next = children[i];
+    if (isComment(next)) continue;
+    if (next.type === 'break') return false;
+    if (next.type !== 'text') return true;
+    if (next.value.split(/\r?\n/, 1)[0].trim()) return true;
+    if (next.value.includes('\n')) return false;
+  }
+  return false;
+}
+
+// The writer changes a newline before HTML to a space. Separate the two
+// only when the comment line continues the paragraph. Otherwise a backslash
+// before the standalone comment would become visible to the learner.
+function commentBreaks(paragraph: Paragraph): Paragraph {
+  const { children } = paragraph;
+  if (!children.some(isComment)) return paragraph;
+  const result: PhrasingContent[] = [];
+  children.forEach((node, index) => {
+    const previous = result.at(-1);
+    if (
+      isComment(node) &&
+      (previous?.type === 'break' ||
+        (previous?.type === 'text' && previous.value.endsWith('\n')))
+    ) {
+      if (hasWordsAfter(children, index))
+        result.push({ type: 'text', value: '' });
+      else if (previous.type === 'break')
+        result[result.length - 1] = { type: 'text', value: ' ' };
+    }
+    result.push(node);
+  });
+  return { ...paragraph, children: result };
+}
+
 function writeElements() {
   const extension = mdxJsxToMarkdown();
   const handlers = extension.handlers;
   if (!handlers) return extension;
 
+  handlers.paragraph = (node: Paragraph, parent, state, info) =>
+    defaultHandlers.paragraph(commentBreaks(node), parent, state, info);
+
   // Pictures, tables and media without children arrive as complete HTML tags.
-  handlers.html = Object.assign(
-    (node: Html) => escapeLineBreaks(node.value),
-    defaultHandlers.html,
-  );
+  handlers.html = Object.assign((node: Html, parent: Parents | undefined) => {
+    if (!node.value.startsWith('<!--')) return escapeLineBreaks(node.value);
+    // An empty line ends the paragraph even inside a quote. Write the
+    // pasted comment on its own lines within the same quote.
+    if (parent?.type === 'paragraph' && /\n\s*\n/.test(node.value)) {
+      const before = parent.children[0] === node ? '' : '\n\n';
+      const after = parent.children.at(-1) === node ? '' : '\n\n';
+      return before + node.value + after;
+    }
+    return node.value;
+  }, defaultHandlers.html);
 
   for (const type of ['mdxJsxTextElement', 'mdxJsxFlowElement'] as const) {
     const write = handlers[type];
@@ -50,19 +112,39 @@ function writeElements() {
 
 export const htmlPlugin = realmPlugin({
   init(realm) {
+    // In playback the editor's original handler consumes comments without
+    // adding children to activities, tabs or other blocks.
+    const readOnly = realm.getValue(readOnly$);
+    if (!readOnly) {
+      realm.pubIn({
+        [addMdastExtension$]: commentFromMarkdown,
+        [addComposerChild$]: CommentPaste,
+        [addNestedEditorChild$]: CommentPaste,
+      });
+    }
     realm.pubIn({
       [addActivePlugin$]: 'html',
-      [addLexicalNode$]: [GenericHTMLNode],
+      [addLexicalNode$]: [GenericHTMLNode, CommentNode],
+      [syntaxExtensions$]: withCommentLines(
+        realm.getValue(syntaxExtensions$),
+        readOnly,
+      ),
       // iframe visitors keep their higher priority so they win for <iframe>;
       // the generic visitors (priority -100) handle every other raw HTML
       // element — notably `<span lang="…">` for the Language of Parts feature —
       // so it round-trips instead of throwing on export.
       [addImportVisitor$]: [
+        importComment,
         MdastIFrameVisitor,
         MdastGenericHtmlVisitor,
         createRawHtmlVisitor(realm),
       ],
-      [addExportVisitor$]: [LexicalIFrameVisitor, LexicalGenericHtmlVisitor],
+      [addExportVisitor$]: [
+        exportComment,
+        exportCommentSpace,
+        LexicalIFrameVisitor,
+        LexicalGenericHtmlVisitor,
+      ],
       // Serialize mdxJsxTextElement/FlowElement nodes (our generic spans) WITH
       // their attributes. RC5 does not register MDXEditor's jsxPlugin, so this
       // to-markdown extension is otherwise absent and the export drops all JSX

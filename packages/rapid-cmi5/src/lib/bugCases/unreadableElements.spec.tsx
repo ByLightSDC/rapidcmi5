@@ -1,4 +1,8 @@
-import { configureStore } from '@reduxjs/toolkit';
+import {
+  commentPositions,
+  fieldPositions,
+  note,
+} from './commentPositions.spec.helper';
 import {
   addBrowserGaps,
   loadEditor,
@@ -8,7 +12,6 @@ import type * as EditorModule from '@mdxeditor/editor';
 import type * as LexicalModule from 'lexical';
 import type * as React from 'react';
 import type * as ReactDom from 'react-dom/client';
-import type * as ReduxModule from 'react-redux';
 import type * as UiModule from '@rapid-cmi5/ui';
 
 type Editor = Pick<
@@ -21,14 +24,15 @@ type Editor = Pick<
   createRef: typeof React.createRef;
   createRoot: typeof ReactDom.createRoot;
   MDXEditor: typeof EditorModule.MDXEditor;
-  Provider: typeof ReduxModule.Provider;
+  withProviders: (slide: React.ReactElement) => React.ReactElement;
   writeCheckPlugin: typeof UiModule.writeCheckPlugin;
   slidePlugins: () => EditorModule.RealmPlugin[];
 };
 
 const entry = `
-import { directivesPlugin, linkPlugin, codeBlockPlugin } from '@mdxeditor/editor';
+import { directivesPlugin, linkPlugin, listsPlugin, quotePlugin, codeBlockPlugin, thematicBreakPlugin } from '@mdxeditor/editor';
 import * as ui from '@rapid-cmi5/ui';
+import { LayoutBoxDirectiveDescriptor } from '../design-tools/rapidcmi5_mdx/editors/directives/layout-box/LayoutBoxDirectiveDescriptor';
 import { audioPlugin } from '../design-tools/rapidcmi5_mdx/plugins/audio';
 import { imagePlugin } from '../design-tools/rapidcmi5_mdx/plugins/image';
 import { videoPlugin } from '../design-tools/rapidcmi5_mdx/plugins/video';
@@ -36,12 +40,36 @@ export { $getRoot, $isTextNode, getNearestEditorFromDOMNode, PASTE_COMMAND } fro
 export { act, createElement, createRef } from 'react';
 export { createRoot } from 'react-dom/client';
 export { MDXEditor, NESTED_EDITOR_UPDATED_COMMAND } from '@mdxeditor/editor';
-export { Provider } from 'react-redux';
+import { createElement } from 'react';
+import { NotificationsProvider } from '@toolpad/core';
+import { Provider } from 'react-redux';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ThemeProvider } from '@mui/material/styles';
+import { store } from '../state/store/store';
+export const withProviders = (slide) =>
+  createElement(Provider, {store},
+    createElement(QueryClientProvider, { client: new QueryClient() },
+      createElement(ThemeProvider, {theme: ui.lightTheme}, createElement(NotificationsProvider, null, slide))));
 export { writeCheckPlugin } from '@rapid-cmi5/ui';
 const preview = async (source: string) => source;
 export const slidePlugins = () => [
-  directivesPlugin({ directiveDescriptors: [
+  ui.mathPlugin({ mathEditorDescriptors: [ui.MathDescriptor] }),
+  ui.footnotePlugin({
+    footnoteDefinitionEditorDescriptors: [ui.FootnoteDefinitionDescriptor],
+    footnoteReferenceEditorDescriptors: [ui.FootnoteReferenceDescriptor],
+  }),
+  thematicBreakPlugin(),
+  directivesPlugin({ escapeUnknownTextDirectives: true, directiveDescriptors: [
+    LayoutBoxDirectiveDescriptor, ui.ImageTextDirectiveDescriptor, ui.ImageLabelDirectiveDescriptor,
+    ui.FxDirectiveDescriptor, ui.AnimDirectiveDescriptor, ui.InlineAnimDirectiveDescriptor,
     ui.AdmonitionDirectiveDescriptor, ui.YoutubeDirectiveDescriptor,
+    ui.TabsDirectiveDescriptor, ui.TabContentDirectiveDescriptor,
+    ui.StepsDirectiveDescriptor, ui.StepContentDirectiveDescriptor,
+    ui.GridContainerDirectiveDescriptor, ui.GridCellDirectiveDescriptor,
+    ui.StatementsContainerDirectiveDescriptor, ui.StatementDirectiveDescriptor,
+    ui.QuotesContainerDirectiveDescriptor, ui.QuotesContentDirectiveDescriptor,
+    ui.AccordionDirectiveDescriptor, ui.AccordionContentDirectiveDescriptor,
+    { name: 'activity', testNode: (node) => node.name === 'quiz', hasChildren: false, Editor: () => null },
   ] }),
   imagePlugin({ imagePreviewHandler: preview }),
   videoPlugin({ videoPreviewHandler: preview }),
@@ -49,7 +77,7 @@ export const slidePlugins = () => [
   codeBlockPlugin({ codeBlockEditorDescriptors: [
     { priority: 0, match: () => true, Editor: ({ code }) => code },
   ] }),
-  ui.htmlPlugin(), linkPlugin(), ui.rc5TablePlugin(), ui.diffSourcePlugin(),
+  ui.htmlPlugin(), listsPlugin(), quotePlugin(), ui.headingsPlugin(), linkPlugin(), ui.rc5TablePlugin(), ui.diffSourcePlugin(),
 ];
 `;
 
@@ -114,14 +142,14 @@ async function openSlide(text: string) {
       }),
     ],
   });
-  const store = configureStore({ reducer: () => ({}) });
-  await act(async () =>
-    root.render(createElement(editor.Provider, { store, children: slide })),
-  );
+  await act(async () => root.render(editor.withProviders(slide)));
   await act(async () => ref.current?.setMarkdown(text));
   await wait();
-  const lexical = () => {
-    const field = container.querySelector('[contenteditable=true]');
+  const lexical = (inside?: string) => {
+    const fields = container.querySelectorAll('[contenteditable=true]');
+    const field = inside
+      ? Array.from(fields).find((item) => item.textContent === inside)
+      : fields[0];
     const instance = field && editor.getNearestEditorFromDOMNode(field);
     if (!instance) throw new Error('The slide is not in the editor');
     return instance;
@@ -165,13 +193,34 @@ async function openSlide(text: string) {
       );
       await wait();
     },
-    /** Pastes at the end, or over the given letters of the first text. */
-    async paste(html: string, over?: [number, number]) {
-      await act(async () => {
+    async removeWord(word: string) {
+      await act(async () =>
         lexical().update(
+          () => {
+            editor
+              .$getRoot()
+              .getAllTextNodes()
+              .find((node) => node.getTextContent().trim() === word)
+              ?.remove();
+          },
+          { discrete: true },
+        ),
+      );
+    },
+    /** Pastes at the end, or over the given letters of the first text. */
+    async paste(
+      html: string,
+      over?: [number, number],
+      inside?: string,
+      lineBreak = false,
+    ) {
+      const field = lexical(inside);
+      await act(async () => {
+        field.update(
           () => {
             const text = editor.$getRoot().getFirstDescendant();
             if (over && editor.$isTextNode(text)) text.select(...over);
+            else if (lineBreak) editor.$getRoot().selectEnd().insertLineBreak();
             else editor.$getRoot().selectEnd();
           },
           { discrete: true },
@@ -182,7 +231,7 @@ async function openSlide(text: string) {
           items: [{ type: 'text/html' }],
           getData: (type: string) => (type === 'text/html' ? html : ''),
         };
-        lexical().dispatchCommand(
+        field.dispatchCommand(
           editor.PASTE_COMMAND,
           Object.assign(new ClipboardEvent('paste'), { clipboardData }),
         );
@@ -396,4 +445,277 @@ it.each([
   const slide = await openSlide(frame(block));
   expect(slide.notice()).toContain(expression('source', 'src'));
   expect(slide.saved()).toBe(frame(block));
+});
+
+it.each([
+  'Water <video src="water.mp4">before <!-- inside --> after</video> here',
+  '<table><tr><td>Lake</td></tr><!-- after --></table>',
+  '<table><tr><td>start <!-- two\nlines --> end</td></tr></table>',
+])(
+  'keeps the source of a comment outside editable content in %s',
+  async (block) => {
+    const text = frame(block);
+    const slide = await openSlide(text);
+    expect(slide.part()).toBe('slide');
+    expect(slide.saved()).toBe(text);
+  },
+);
+
+const comment = '<!-- c -->';
+const besideImage = `![a](x.png) ${comment}`;
+const afterTable =
+  '<table>\n<tbody>\n<tr>\n<td>x</td>\n</tr>\n</tbody>\n</table>';
+const section = (parent: string, child: string, body: string, before = '') =>
+  `::::${parent}\n${before}:::${child}\n${body}\n:::\n::::`;
+const savedImage = /<img [^>]*src="x\.png" \/> <!-- c -->/;
+const commentCases: [string, string, (string | RegExp)?][] = [
+  ['a comment alone', comment],
+  ['two comments', `${comment}\n\n${comment}`],
+  ['several lines', '<!-- c -->\n\n<!-- **Look**\n:::tip -->'],
+  ['an inline comment', `one ${comment} two`],
+  [
+    'a hard break in a tab',
+    section('tabs', 'tabContent{title="One"}', `one\\\ntwo\n\n${comment}`),
+  ],
+  ['a step', section('steps', 'stepContent{title="One"}', `one\n\n${comment}`)],
+  ['a column', section('gridContainer', 'grid', `one\n\n${comment}`)],
+  ['adjacent comments', `${comment}${comment}`],
+  [
+    'a quiz marker',
+    `${comment}\n\n<!-- rapid-cmi5:quiz id=lake -->\n\n<!-- rapid-cmi5:quiz:end -->`,
+  ],
+  ['a code example', `${comment}\n\n\`-->\``],
+  ['a paragraph', `${comment} one\ntwo`],
+  ['a list item', `* ${comment} one\n  two`],
+  ['a quote', `> ${comment} one\n> two`],
+  ['bold words', `${comment} **one\ntwo** x`],
+  ['a link', `${comment} [one\ntwo](/x)`],
+  ['underlined words', `${comment} <u>one\ntwo</u> x`],
+  ['a heading', `${comment} Title\n---`, `## ${comment} Title`],
+  [
+    'a tip after a comment',
+    `${comment} :::tip\none\n:::`,
+    `${comment}\n\n:::tip\none\n:::`,
+  ],
+  [
+    'a table after a comment',
+    `${comment} ${afterTable}`,
+    `${comment}\n\n<table class="rc5-table"><thead><tr><th>x</th></tr></thead></table>`,
+  ],
+  ['an image', besideImage, savedImage],
+  ['an image inside a tip', `:::tip\n${besideImage}\n:::`],
+  ['an image in a list', `* ${besideImage}`, savedImage],
+  [
+    'the first header',
+    `| ${comment} |\n| --- |\n| North |`,
+    /<th><!-- c --><\/th>/,
+  ],
+  ['an empty header', `| |\n| --- |\n| ${comment} |`, /<td><!-- c --><\/td>/],
+  ['a separate line in a list', `* one\n  ${comment}\n* two`],
+  [
+    'a colored span',
+    `**a ${comment} <span style="color: red">b</span>**`,
+    `**a** ${comment} <span style="color: red">b</span>`,
+  ],
+  ['a tip label', `:::tip[Look ${comment} here]\none\n:::`],
+  ['a hard break in a tip', `:::tip\none\\\ntwo\n\n${comment}\n:::`],
+];
+it.each(commentCases)(
+  'opens and writes a comment with %s twice',
+  async (...row) => {
+    const [, block, expected] = row;
+    const save = async (text: string) => {
+      const slide = await openSlide(text);
+      expect(slide.notice()).toBe('');
+      expect(slide.part()).toBeNull();
+      await slide.edit();
+      expect(slide.part()).toBeNull();
+      expect(errors).toEqual([]);
+      return slide.saved();
+    };
+    const first = await save(frame(block));
+    expect(first).toContain(comment);
+    await close();
+    expect(await save(first)).toBe(first + '!');
+    if (expected instanceof RegExp) expect(first).toMatch(expected);
+    else {
+      expect(first).toBe(frame(expected ?? block) + '!');
+    }
+  },
+);
+
+it.each([
+  ['tabs', 'tabContent{title="A"}'],
+  ['accordion', 'accordionContent{title="A"}'],
+  ['steps', 'stepContent{title="A"}'],
+  ['gridContainer', 'grid'],
+  ['quotes', 'quoteContent{author="A"}'],
+  ['statements', 'statement'],
+  ['quiz', ''],
+])('closes rich text for a comment directly in %s', async (...row) => {
+  const [parent, child] = row;
+  const content = child
+    ? section(parent, child, 'One', `${comment}\n\n`)
+    : ':::quiz\n<!-- c -->\n\n```json\n{}\n```\n:::';
+  const text = frame(content);
+  const slide = await openSlide(text);
+  expect(slide.notice()).toContain('cannot keep a comment');
+  expect(slide.part()).toBe('slide');
+  expect(slide.saved()).toBe(text);
+});
+
+it('closes rich text for adjacent comments before a tab', async () => {
+  const text = frame(
+    section('tabs', 'tabContent{title="A"}', 'One', `${comment}${comment}\n\n`),
+  );
+  const slide = await openSlide(text);
+  expect(slide.notice()).toContain('cannot keep a comment');
+  expect(slide.part()).toBe('slide');
+  expect(slide.saved()).toBe(text);
+});
+
+it.each([
+  ['tip', 'block', '<!-- one\n:::\ntwo -->'],
+  ['tab', 'block', '<!-- one\n  ::::  \ntwo -->'],
+  ['tip', 'inline', '<!-- one\n\ntwo -->'],
+  ['tab', 'inline', '<!-- one\n \ntwo -->'],
+])(
+  'keeps the surrounding paste in a %s when the %s comment would end it',
+  async (...row) => {
+    const [name, kind, source] = row;
+    const block =
+      name === 'tip'
+        ? ':::tip\nBay\n:::'
+        : section('tabs', 'tabContent{title="A"}', 'Bay');
+    const slide = await openSlide(frame(block));
+    const marker = document.createElement('span');
+    marker.setAttribute('data-rc5-comment', kind);
+    marker.textContent = source;
+    await slide.paste(
+      `<p>Before ${marker.outerHTML} after</p>`,
+      undefined,
+      'Bay',
+    );
+    await slide.edit();
+    const saved = slide.saved();
+    expect(saved).toContain('Before');
+    expect(saved).toContain('after');
+    expect(saved).not.toContain('one');
+    expect(slide.notice()).toContain(
+      'Rich text cannot paste this comment here.',
+    );
+    await close();
+    const again = await openSlide(saved ?? '');
+    expect(again.part()).toBeNull();
+    expect(again.saved()).toBe(saved);
+  },
+);
+
+it.each(commentPositions)('keeps the comment for %s, %s', async (...row) => {
+  const [name, place, block] = row;
+  const input = frame(block);
+  const slide = await openSlide(input);
+  const refused =
+    (place === 'after' &&
+      [
+        'tabs',
+        'gridContainer',
+        'steps',
+        'accordion',
+        'quotes',
+        'statements',
+        'quiz',
+        'block JSX',
+      ].includes(name)) ||
+    (name === 'definition' && place !== 'after') ||
+    (name === 'quiz' && place === 'inside');
+  if (refused) {
+    expect(slide.part()).toBe('slide');
+    expect(slide.saved()).toBe(input);
+    return;
+  }
+  expect(slide.part()).toBeNull();
+  await slide.edit();
+  const first = slide.saved();
+  expect(first).toContain(note);
+  // A comment after a closing fence makes that line part of the block.
+  // A comment before its opening fence must leave the final paragraph outside.
+  if (place === 'before') expect(first).toMatch(/Ending!$/);
+  if (
+    place === 'before' &&
+    [
+      'heading',
+      'math block',
+      'code fence',
+      'tip',
+      'second comment before tip',
+      'table',
+      'rule',
+    ].includes(name)
+  ) {
+    expect(first).toContain(note + '\n\n');
+  }
+  if (['hard break', 'bold', 'italic'].includes(name) && place === 'inside')
+    expect(first).toContain(block);
+  await close();
+  const again = await openSlide(first ?? '');
+  expect(again.part()).toBeNull();
+  await again.edit();
+  expect(again.saved()).toBe(first + '!');
+});
+
+it.each(fieldPositions)('keeps a comment in a %s field, %s', async (...row) => {
+  const [, , block, text] = row;
+  const slide = await openSlide(frame(block));
+  expect(slide.part()).toBeNull();
+  await slide.edit();
+  const first = slide.saved();
+  expect(first).toContain(text);
+  await close();
+  const again = await openSlide(first ?? '');
+  expect(again.part()).toBeNull();
+  await again.edit();
+  expect(again.saved()).toBe(first + '!');
+});
+
+it.each([
+  [note, ''],
+  [`${note} ${note}`, ''],
+  [note, '\ntwo'],
+])(
+  'drops a dangling hard break before %s when the words are deleted, %s',
+  async (comments, rest) => {
+    const slide = await openSlide(
+      frame(`zero\\\n${comments} one${rest && '\\' + rest}`),
+    );
+    await slide.removeWord('one');
+    await slide.edit();
+    expect(slide.saved()).toBe(frame(`zero ${comments}${rest}`) + '!');
+  },
+);
+
+it('leaves no backslash when a comment follows Shift+Enter', async () => {
+  const slide = await openSlide('zero');
+  await slide.paste(
+    '<span data-rc5-comment="inline">&lt;!-- c --&gt;</span>',
+    undefined,
+    undefined,
+    true,
+  );
+  expect(slide.saved()).toBe(`zero ${note}`);
+});
+
+it('keeps an empty line in a comment pasted into a quote', async () => {
+  const slide = await openSlide('> Bay');
+  await slide.paste(
+    '<span data-rc5-comment="inline">&lt;!-- one\n\ntwo --&gt;</span>',
+    [3, 3],
+  );
+  const saved = slide.saved();
+  expect(saved).toContain('<!-- one\n>\n> two -->');
+  expect(slide.notice()).toBe('');
+  await close();
+  const again = await openSlide(saved ?? '');
+  expect(again.part()).toBeNull();
+  expect(again.saved()).toBe(saved);
 });

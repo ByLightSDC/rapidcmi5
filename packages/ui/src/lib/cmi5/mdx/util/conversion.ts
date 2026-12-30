@@ -1,3 +1,4 @@
+import { commentFromMarkdown } from '../plugins/html/comment';
 import { mdxJsxFromMarkdown, mdxJsxToMarkdown } from 'mdast-util-mdx-jsx';
 import {
   highlightMarkFromMarkdown,
@@ -69,6 +70,7 @@ export const convertMarkdownToMdast = (
     // Ensure ~~strikethrough~~ tokens are parsed as GFM delete nodes.
     extensions: [...syntaxExtensions, gfmStrikethrough()],
     mdastExtensions: [
+      commentFromMarkdown,
       mdxJsxFromMarkdown(),
       directiveFromMarkdown(),
       gfmStrikethroughFromMarkdown(),

@@ -1385,3 +1385,15 @@ test('a new text stays unsaved after a failed save', async ({ page }) => {
   await expect(saveButton(page)).toBeEnabled();
   expect(await readProjectFile(page, slidePath(2))).toBe(blocks);
 });
+
+test('keeps a comment through a proposed edit and Undo', async ({ page }) => {
+  const original = 'Low\n\n<!-- Keep this. -->\n\nWater';
+  await open(page, original);
+  await expect(richText(page).getByRole('note')).toHaveCount(1);
+  const proposed = original.replace('Low', 'High');
+  expect(await replace(page, proposed)).toBe(proposed);
+  await undoButton(page).click();
+  await expect.poll(() => slideText(page)).toBe(original);
+  await redoButton(page).click();
+  await expect.poll(() => slideText(page)).toBe(proposed);
+});

@@ -75,3 +75,26 @@ test('a quiz stays passed after a lower retake and a reload', async ({
   await expect(field(page)).toHaveValue('Garda');
   await expect.poll(saved).toEqual({ passed: true, score: 0 });
 });
+
+test('comments do not occupy a tab, a column or a quiz', async ({
+  page,
+  openLesson,
+}) => {
+  const comment = '<!-- Read this later. -->';
+  const text = [
+    '##',
+    `::::tabs\n${comment}\n\n:::tabContent{title="Bay"}\nFirst tab\n:::\n::::`,
+    `::::gridContainer\n:::grid\nNorth\n:::\n\n${comment}\n\n:::grid\nSouth\n:::\n::::`,
+    lesson.text.replace(':::quiz', `:::quiz\n${comment}\n`),
+  ].join('\n\n');
+  await openLesson({ ...lesson, text });
+  await expect(page.getByText('First tab', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('directive-grid-cell')).toHaveCount(2);
+  await expect(page.getByText('North', { exact: true })).toBeVisible();
+  await expect(page.getByText('South', { exact: true })).toBeVisible();
+  await expect(field(page)).toBeVisible();
+  await expect(page.getByText(/Read this later/)).toHaveCount(0);
+  await expect(
+    page.locator('.mdxeditor h2:empty, .mdxeditor h2:has(> br:only-child)'),
+  ).toHaveCount(0);
+});

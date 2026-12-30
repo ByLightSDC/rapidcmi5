@@ -108,7 +108,11 @@ const hasMediaContent = (node: Mdast.Nodes): boolean =>
 const canKeepStored = (content: Mdast.RootContent[]) => {
   const keepsElements = content.some(hasMediaContent);
   const isPlain = (node: Mdast.Nodes): boolean => {
-    if (node.type === 'table' || node.type === 'html') return false;
+    if (
+      node.type === 'table' ||
+      (node.type === 'html' && !node.value.startsWith('<!--'))
+    )
+      return false;
     if (isElement(node) && (!keepsElements || node.name === 'table')) {
       return false;
     }

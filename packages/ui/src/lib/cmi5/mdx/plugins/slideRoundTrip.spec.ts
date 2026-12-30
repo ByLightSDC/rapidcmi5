@@ -17,6 +17,7 @@ type Bundle = typeof Editor &
   Pick<typeof ToHast, 'toHast'> & {
     cellToHastOptions: typeof import('./table/cellContents').cellToHastOptions;
     frontmatterCheckPlugin: typeof import('./frontmatter').frontmatterCheckPlugin;
+    CommentNode: typeof import('./html/CommentNode').CommentNode;
     htmlPlugin: typeof Editor.linkPlugin;
     mathPlugin: typeof import('./math').mathPlugin;
     rc5TablePlugin: typeof Editor.linkPlugin;
@@ -40,6 +41,7 @@ function loadEditor(): Bundle {
         export { cellToHastOptions } from './table/cellContents';
         export { frontmatterCheckPlugin } from './frontmatter';
         export { htmlPlugin } from './html';
+        export { CommentNode } from './html/CommentNode';
         export { mathPlugin } from './math';
         export { rc5TablePlugin } from './table';
       `,
@@ -636,4 +638,37 @@ describe('frontmatter that MDXEditor cannot show', () => {
     );
     expect(error).toContain('bad indentation of a mapping entry (line 3)');
   });
+});
+
+describe('comments in a slide', () => {
+  it.each([
+    '<!--  **Bold**\n  :::tip\n\n  :::  -->',
+    '<!-- rapid-cmi5:quiz id=lake -->\n\n<!-- rapid-cmi5:quiz:end -->',
+    'Before <!-- one --><!-- two --> after',
+    '<!-- one --><!-- two -->',
+    'Use `-->` here <!-- **note** --> and `<!-- code -->` there',
+    ':::tip\nHigh <!-- check --> water\n:::',
+    '* <!-- check -->',
+  ])('keeps %s through two edits', async (source) => {
+    const { first, second } = await saveTwice(source);
+    expect(first).toBe(source);
+    expect(second).toBe(source);
+  });
+});
+
+it.each([
+  '<!---->',
+  '<!-->',
+  '<!--->',
+  '<!-- one --><!-- two -->',
+  '<!-- open',
+])('rejects stored comment data %s that is not one comment', (source) => {
+  expect(() =>
+    editor.CommentNode.importJSON({
+      type: 'slide-comment',
+      version: 1,
+      source,
+      inline: false,
+    }),
+  ).toThrow('Expected a single Markdown comment.');
 });
