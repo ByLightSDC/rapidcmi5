@@ -93,7 +93,7 @@ export class Editor {
   }
 
   async showRich() {
-    await this.button('Edit Rich Text').click();
+    await this.button('Back to editor').click();
     await this.rich.waitFor();
     await this.page.waitForTimeout(300);
   }
