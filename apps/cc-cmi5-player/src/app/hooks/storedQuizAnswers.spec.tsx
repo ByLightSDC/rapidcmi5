@@ -755,7 +755,7 @@ describe('the stored answers of a quiz', () => {
   it('open again when only the question number of a new answer was stored', async () => {
     keep([[2]], undefined, 'choices');
     const isChosen = (text: string) =>
-      screen.getByText(text).className.includes('bg-blue-600');
+      screen.getByLabelText<HTMLInputElement>(text).checked;
     lms.refusesWrites = (id) => id === answersOf('choices');
     await show([choices]);
     fireEvent.click(screen.getByText('Como'));
@@ -838,18 +838,18 @@ describe('the stored answers of a quiz', () => {
   );
 
   it('are not needed to come back to the question where the learner was', async () => {
-    const place = () => screen.getByText(/^Q \d+ \/ \d+$/).textContent;
+    const place = () => screen.getByText(/^Question \d+ of \d+$/).textContent;
     await show([three]);
     await step('on');
     await step('on');
     await show(null);
     await show([three]);
-    expect(place()).toBe('Q 3 / 3');
+    expect(place()).toBe('Question 3 of 3');
 
     await show(null);
     forgetPage();
     await show([three]);
-    expect(place()).toBe('Q 3 / 3');
+    expect(place()).toBe('Question 3 of 3');
     expect(stored('three')).toEqual({ answers: [null, null, null] });
   });
 
@@ -952,8 +952,8 @@ describe('the stored answers of a quiz', () => {
 
       forgetPage();
       await show([choices]);
-      const chosen = ['Como', 'Garda'].filter((text) =>
-        screen.getByText(text).className.includes('bg-blue-600'),
+      const chosen = ['Como', 'Garda'].filter(
+        (text) => screen.getByLabelText<HTMLInputElement>(text).checked,
       );
       expect(chosen).toEqual(takenAway.length === 1 ? ['Como'] : []);
     },

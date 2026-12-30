@@ -1,9 +1,10 @@
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
+import { Circle, CircleCheck } from 'lucide-react';
+import { smallIconSize } from './lab/LabButton';
 import {
   Alert,
   Box,
   Collapse,
+  Chip,
   LinearProgress,
   List,
   ListItem,
@@ -113,23 +114,28 @@ export default function ScenarioProgress({
                 },
               })}
             >
-              {done ? (
-                <CheckCircleIcon
-                  color="success"
-                  sx={{
-                    animation: animate
-                      ? `${tickPop} 450ms cubic-bezier(0.2, 0.8, 0.2, 1)`
-                      : 'none',
-                    '@media (prefers-reduced-motion: reduce)': {
-                      animation: 'none',
-                    },
-                  }}
-                />
-              ) : (
-                <RadioButtonUncheckedIcon color="disabled" />
-              )}
-              <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                <Typography fontWeight={600}>
+              <Box
+                component="span"
+                color={done ? 'success.main' : 'text.secondary'}
+                sx={{
+                  display: 'inline-flex',
+                  mt: 0.25,
+                  animation: animate
+                    ? `${tickPop} 450ms cubic-bezier(0.2, 0.8, 0.2, 1)`
+                    : 'none',
+                  '@media (prefers-reduced-motion: reduce)': {
+                    animation: 'none',
+                  },
+                }}
+              >
+                {done ? (
+                  <CircleCheck aria-hidden size={smallIconSize} />
+                ) : (
+                  <Circle aria-hidden size={smallIconSize} />
+                )}
+              </Box>
+              <Box sx={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+                <Typography variant="body2" fontWeight={600}>
                   {task.name || `Task ${index + 1}`}
                 </Typography>
                 {task.question && (
@@ -137,13 +143,12 @@ export default function ScenarioProgress({
                     {task.question}
                   </Typography>
                 )}
-                <Typography
-                  variant="caption"
-                  color={done ? 'success.main' : 'text.secondary'}
-                >
-                  {done ? 'Completed' : 'Pending'}
-                </Typography>
               </Box>
+              <Chip
+                size="small"
+                color={done ? 'success' : 'default'}
+                label={done ? 'Completed' : 'Pending'}
+              />
             </ListItem>
           );
         })}

@@ -5,7 +5,15 @@ import AutograderButton from './AutograderButton';
 jest.mock('../../session/AuManager', () => ({
   AuManagerContext: jest.requireActual('react').createContext({}),
 }));
-jest.mock('@rapid-cmi5/ui', () => ({ config: { CMI5_SSO_ENABLED: false } }));
+jest.mock('@rapid-cmi5/ui', () => {
+  const lib = '../../../../../../packages/ui/src/lib';
+  return {
+    config: { CMI5_SSO_ENABLED: false },
+    ...jest.requireActual(`${lib}/layout/PanelTitle`),
+    ...jest.requireActual(`${lib}/inputs/buttons/ToolButton`),
+    ...jest.requireActual(`${lib}/styles/theme/learner`),
+  };
+});
 jest.mock('react-redux', () => ({ useSelector: () => null }));
 jest.mock('../../redux/auReducer', () => ({}));
 jest.mock('../team-consoles/TeamGraderPanel', () => ({ default: () => null }));
@@ -32,7 +40,7 @@ function lesson(activeTab: number, slides: { content: string }[]) {
         { activeTab, slides } as React.ContextType<typeof AuManagerContext>
       }
     >
-      <AutograderButton />
+      <AutograderButton onSelect={() => undefined} />
       <main>{slides[activeTab].content}</main>
     </AuManagerContext.Provider>
   );
@@ -62,4 +70,21 @@ it('opens from a different slide, preserves the current slide and remains availa
 it('omits the grader control for a lesson without scenario activities', () => {
   render(lesson(0, [{ content: 'Read the instructions' }]));
   expect(screen.queryByRole('button', { name: 'Autograders' })).toBeNull();
+});
+
+it('links to a repeated lab only from slides without that lab', () => {
+  const slides = [
+    { content: ':::scenario' },
+    { content: 'Read the instructions' },
+    { content: ':::scenario' },
+  ];
+  const view = render(lesson(0, slides));
+  fireEvent.click(screen.getByRole('button', { name: 'Autograders' }));
+  const link = () => screen.queryByRole('button', { name: /Go to slide/ });
+  expect(link()).toBeNull();
+  view.rerender(lesson(2, slides));
+  expect(link()).toBeNull();
+  view.rerender(lesson(1, slides));
+  expect(link()?.getAttribute('aria-label')).toBe('Go to slide 1');
+  expect(screen.getAllByText('Network lab')).toHaveLength(1);
 });

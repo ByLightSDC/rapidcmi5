@@ -4,7 +4,10 @@ import QuestionMultipleChoice from './QuestionTypes/MultipleChoice/QuestionMulti
 import TrueFalse from './QuestionTypes/TrueFalse/TrueFalse';
 import SelectAll from './QuestionTypes/SelectAll/QuestionSelectAll';
 import Matching from './QuestionTypes/Matching/QuestionMatching';
-import { Typography } from '@mui/material';
+import { Box, Stack, Typography } from '@mui/material';
+import { ResultBadge } from './ResultBadge';
+import { ActivityHeading } from '../ActivityCard';
+import { controlSizes, productTokens } from '../../styles/theme';
 import { MarkdownConvertorQuiz } from '../markdown/MarkdownConvertor';
 import {
   QuizQuestion,
@@ -12,27 +15,37 @@ import {
   QuestionResponse,
 } from '@rapid-cmi5/cmi5-build-common';
 
+const formats = {
+  multipleChoice: ['Multiple choice', 'Choose one answer.'],
+  selectAll: ['Select all that apply', 'Select all that apply.'],
+  trueFalse: ['True / false', 'Choose one answer.'],
+  matching: ['Matching', 'Choose a match for each term.'],
+  freeResponse: ['Free response', 'Type a short answer.'],
+  number: ['Number', 'Enter a number.'],
+};
+
 export default function AuQuizQuestion({
   question,
   currentQuestion,
-  numQuestions,
   currentAnswer,
   handlePickAnswer,
   correctAnswer,
   isCorrect,
   isGraded,
+  positionId,
   viewRef,
 }: {
   question: QuizQuestion;
   currentQuestion: number;
   currentAnswer: AnswerType;
-  numQuestions: number;
   handlePickAnswer: (answer: number | string | string[]) => void;
   correctAnswer: AnswerType;
-  isCorrect: boolean;
+  isCorrect?: boolean;
   isGraded: boolean;
+  positionId: string;
   viewRef?: RefObject<HTMLDivElement>;
 }) {
+  const [kind, hint] = formats[question.type] ?? [];
   const labelId = useId();
 
   return (
@@ -40,25 +53,42 @@ export default function AuQuizQuestion({
       ref={viewRef}
       className="mx-auto"
       role="group"
-      aria-labelledby={labelId}
+      aria-labelledby={`${positionId} ${labelId}`}
       tabIndex={-1}
     >
-      <div id={labelId}>
-        <Typography variant="h5" color="text.secondary">
-          Q {currentQuestion + 1} / {numQuestions}
-        </Typography>
-        <Typography color="text.primary">
-          {/* The text can change while the number stays, so the key needs both. */}
+      <Box mb={2}>
+        <Stack
+          direction="row"
+          alignItems="center"
+          justifyContent="space-between"
+          mb={1}
+        >
+          <Typography
+            component="div"
+            variant="caption"
+            color="text.secondary"
+            fontSize={productTokens.font.size.tip}
+          >
+            {kind}
+          </Typography>
+          {isGraded && <ResultBadge correct={isCorrect} />}
+        </Stack>
+        <ActivityHeading role="heading" aria-level={3} id={labelId}>
           <MarkdownConvertorQuiz
             key={`${currentQuestion} ${question.question}`}
             markdown={question.question}
           />
+        </ActivityHeading>
+        <Typography
+          component="div"
+          color="text.secondary"
+          fontSize={controlSizes.actionText}
+          mt={0.75}
+        >
+          {hint}
         </Typography>
-      </div>
-      <div
-        className="flex flex-col space-y-4 mt-2"
-        style={isGraded ? { marginLeft: '24px' } : {}} // to indent the check/X indicator
-      >
+      </Box>
+      <div>
         {(question.type === QuestionResponse.FreeResponse ||
           question.type === QuestionResponse.Number) && (
           <FreeResponse

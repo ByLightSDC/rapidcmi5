@@ -183,6 +183,7 @@ export const ActivityEditor: React.FC<
     blockAppearanceOpen,
     contentWidthDisplay,
     innerActivitySx,
+    activityTheme,
     outerSx,
     outerStyle,
     setBlockAppearanceOpen,
@@ -485,7 +486,7 @@ export const ActivityEditor: React.FC<
           width: '100%',
         }}
       >
-        <ActivityThemeWrapper isPlayback={isPlayback}>
+        <ThemeProvider theme={activityTheme ?? muiTheme}>
           {scenario && (
             <>
               {isPlayback && (
@@ -603,7 +604,7 @@ export const ActivityEditor: React.FC<
               )}
             </>
           )}
-        </ActivityThemeWrapper>
+        </ThemeProvider>
         {activity?.name === 'download' && (
           <DownloadFilesForm
             contextMenu={contextMenu}
@@ -629,23 +630,4 @@ export const ActivityEditor: React.FC<
       />
     </FieldCaptureContext.Provider>
   );
-};
-
-/**
- * update theme with overrides from cfg file
- */
-
-const ActivityThemeWrapper = ({
-  children,
-  isPlayback,
-}: {
-  children: React.ReactNode;
-  isPlayback: boolean;
-}) => {
-  const { currentTheme } = useCoursePresentation();
-
-  if (isPlayback && currentTheme?.palette?.info?.light) {
-    return <ThemeProvider theme={currentTheme}>{children}</ThemeProvider>;
-  }
-  return children;
 };

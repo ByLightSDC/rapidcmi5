@@ -93,6 +93,8 @@ export function MonacoEditor({
   return (
     <Box
       sx={{
+        height: height === '100%' ? height : undefined,
+        boxSizing: 'border-box',
         border: 1,
         borderColor: error ? 'error.main' : 'divider',
         borderRadius: 1,
@@ -111,6 +113,7 @@ export function MonacoEditor({
         options={{
           ariaLabel,
           readOnly: readOnly || disabled,
+          fixedOverflowWidgets: true,
           minimap: { enabled: false },
           scrollBeyondLastLine: false,
           wordWrap: 'on',

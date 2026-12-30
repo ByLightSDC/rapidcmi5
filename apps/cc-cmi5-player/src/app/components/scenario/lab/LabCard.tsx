@@ -13,7 +13,7 @@ import { Clock, ListChecks, Monitor, RefreshCw } from 'lucide-react';
 import { ButtonMinorUi } from '@rapid-cmi5/ui';
 import { activityActionColour } from '../../../styles/activityAction';
 import TimeClock from '../TimeClock';
-import { smallIconSize, type LabIcon } from './LabButton';
+import { iconSize, smallIconSize, type LabIcon } from './LabButton';
 import type { LabState } from './labStates';
 import { LabStateWord } from './LabStateWord';
 
@@ -36,7 +36,14 @@ export function LabCard({
   return (
     <Box
       data-testid={testId}
-      sx={{ ...sx, padding: 0, borderRadius: '16px', overflow: 'hidden' }}
+      sx={{
+        ...sx,
+        padding: 0,
+        borderRadius: 'var(--rc-panel-radius)',
+        overflow: 'hidden',
+        border: 'var(--rc-learner-rule)',
+        boxShadow: 'var(--rc-shadow)',
+      }}
     >
       <Box
         sx={{
@@ -44,11 +51,11 @@ export function LabCard({
           paddingBlock: { xs: 2, sm: 2.5 },
           borderBottom: 1,
           borderColor: 'divider',
-          backgroundColor: 'action.hover',
+          backgroundColor: 'var(--rc-tint)',
         }}
       >
         <Typography
-          color="text.secondary"
+          color="var(--rc-link)"
           variant="body2"
           sx={{
             display: 'flex',
@@ -106,7 +113,7 @@ export function LabHead({
           flexWrap: 'wrap',
           alignItems: 'center',
           columnGap: 1.5,
-          minHeight: 40,
+          minHeight: 'var(--rc-control-height)',
         }}
       >
         {state && <LabStateWord state={state} isRead dotTestId={dotTestId} />}
@@ -121,10 +128,13 @@ export function LabHead({
             onClick={() => setHasClock(!hasClock)}
             sx={{
               color: 'text.secondary',
-              '@media (pointer: coarse)': { minWidth: 44, minHeight: 44 },
+              '@media (pointer: coarse)': {
+                minWidth: 'var(--rc-touch-height)',
+                minHeight: 'var(--rc-touch-height)',
+              },
             }}
           >
-            <Clock size={20} />
+            <Clock size={iconSize} />
           </IconButton>
         </Tooltip>
         {hasClock && <TimeClock startDateStr={startedAt ?? ''} />}
@@ -138,7 +148,8 @@ export function LabName({ name }: { name: string }) {
   return (
     <Typography
       color="text.primary"
-      variant="h5"
+      variant="h3"
+      fontSize="var(--rc-prose-h2)"
       sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}
     >
       {name}
@@ -177,13 +188,12 @@ export function LabTabs({
       value={tab}
       onChange={(_event, next: number) => onChange(next)}
       variant="scrollable"
-      sx={{ marginBottom: 2, borderBottom: 1, borderColor: 'divider' }}
+      className="lab-tabs"
     >
       <Tab
         icon={<Monitor size={smallIconSize} />}
         iconPosition="start"
         label="Consoles"
-        sx={{ minHeight: 44 }}
       />
       <Tab
         icon={<ListChecks size={smallIconSize} />}
@@ -197,9 +207,9 @@ export function LabTabs({
                 sx={{
                   marginInlineStart: 0.5,
                   paddingInline: 0.75,
-                  border: 1,
-                  borderColor: isDone ? 'success.main' : 'divider',
-                  borderRadius: 4,
+                  backgroundColor: 'var(--rc-tint)',
+                  color: isDone ? 'success.main' : 'var(--rc-link)',
+                  borderRadius: 'var(--rc-control-radius)',
                   fontVariantNumeric: 'tabular-nums',
                 }}
               >
@@ -210,7 +220,6 @@ export function LabTabs({
             'AutoGraders'
           )
         }
-        sx={{ minHeight: 44 }}
       />
     </Tabs>
   );
@@ -229,7 +238,7 @@ export function LabLoading({
       role={isRead ? 'status' : undefined}
       sx={{ display: 'flex', alignItems: 'center', gap: 1.5, paddingBlock: 1 }}
     >
-      <CircularProgress size={16} thickness={5} />
+      <CircularProgress size={smallIconSize} thickness={5} />
       <Typography color="text.secondary" variant="body2">
         {children}
       </Typography>
@@ -258,7 +267,7 @@ export function LabFailure({
         startIcon={<RefreshCw size={smallIconSize} />}
         sxProps={{
           color: activityActionColour,
-          '@media (pointer: coarse)': { minHeight: 44 },
+          '@media (pointer: coarse)': { minHeight: 'var(--rc-touch-height)' },
         }}
         onClick={onRetry}
       >

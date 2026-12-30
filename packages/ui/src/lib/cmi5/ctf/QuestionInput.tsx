@@ -6,12 +6,9 @@ import {
 import { MutableRefObject, RefObject, useEffect } from 'react';
 import { TextField } from '@mui/material';
 
-/* Icons */
-import ArrowBackIosIcon from '@mui/icons-material/ArrowBackIos';
-import ArrowForwardIosIcon from '@mui/icons-material/ArrowForwardIos';
-
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Stack } from '@mui/material';
-import { ButtonIcon } from '../../utility/buttons';
+import { ToolButton } from '../../inputs/buttons/ToolButton';
 import { isInputMethodKey } from '../../utility/keyboard';
 
 /**
@@ -101,35 +98,30 @@ export function QuestionInput({
 
   return (
     <Stack
-      spacing={2}
       direction="row"
-      sx={{
-        display: 'flex',
-        justifyContent: 'center',
-        alignItems: 'center',
-      }}
+      alignItems="center"
+      gap={1}
+      flex={1}
+      minWidth="min(100%, 16em)"
     >
-      <ButtonIcon
-        id="previous-question"
-        name="previous-question"
-        tooltip="Previous Question"
-        props={{
-          disabled: questionIndex <= 0,
-          onClick: handlePreviousQuestion,
-        }}
-      >
-        <ArrowBackIosIcon color="primary" />
-      </ButtonIcon>
-
+      {numQuestions > 1 && (
+        <ToolButton
+          Icon={ChevronLeft}
+          label="Previous Question"
+          id="previous-question"
+          disabled={questionIndex <= 0}
+          onClick={handlePreviousQuestion}
+        />
+      )}
       <TextField
         inputRef={inputRef}
-        sx={{ position: 'relative', maxWidth: '480px', marginRight: '8px' }}
         fullWidth={true}
         name=""
         margin="dense"
         variant="outlined"
         label={label}
-        rows={2}
+        minRows={1}
+        maxRows={3}
         multiline={true}
         placeholder="Type Here"
         value={answer ?? ''}
@@ -199,17 +191,15 @@ export function QuestionInput({
           }
         }}
       />
-      <ButtonIcon
-        id="next-question"
-        name="next-question"
-        tooltip="Next Question"
-        props={{
-          disabled: questionIndex === numQuestions - 1,
-          onClick: handleNextQuestion,
-        }}
-      >
-        <ArrowForwardIosIcon color="primary" />
-      </ButtonIcon>
+      {numQuestions > 1 && (
+        <ToolButton
+          Icon={ChevronRight}
+          label="Next Question"
+          id="next-question"
+          disabled={questionIndex === numQuestions - 1}
+          onClick={handleNextQuestion}
+        />
+      )}
     </Stack>
   );
 }

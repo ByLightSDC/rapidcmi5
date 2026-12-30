@@ -2,12 +2,17 @@ import {
   Alert,
   AlertTitle,
   Box,
+  Button,
+  Stack,
   CircularProgress,
   SxProps,
   Typography,
 } from '@mui/material';
-import CheckIcon from '@mui/icons-material/Check';
-import { useContext, useEffect, useState } from 'react';
+import { Check, SquareTerminal } from 'lucide-react';
+import { ActivityBody, ActivityCard } from '../ActivityCard';
+import { activityLayout } from '../../styles/theme/activities';
+import { controlSizes, productTokens } from '../../styles/theme';
+import { useEffect, useState } from 'react';
 
 import { MonacoEditor, resolveMonacoLanguage } from '../../forms/MonacoEditor';
 
@@ -20,15 +25,6 @@ import {
   OuterStyle,
 } from '@rapid-cmi5/cmi5-build-common';
 
-import { ButtonMainUi } from '../../utility/buttons';
-import {
-  CoursePresentationContext,
-  useCoursePresentation,
-} from '../mdx/contexts/PresentationContext';
-import {
-  maxFormWidths,
-  useLessonThemeStyles,
-} from '../hooks/useLessonThemeStyles';
 import { useCodeRunnerApi } from '../../api/codeRunner/useCodeRunnerApi';
 
 type CodeRunnerProps = {
@@ -88,16 +84,12 @@ export function CodeRunner({
   outerStyle,
 }: CodeRunnerProps) {
   const { setProgress, submitScore, isAuthenticated, isTestMode } = auProps;
-  const { rc5Theme } = useCoursePresentation();
 
   const { isCodeRunnerEnabled, executeCode } = useCodeRunnerApi();
 
   const monacoLanguage = resolveMonacoLanguage(
     content.programmingLanguage ?? 'javascript',
   );
-
-  const { blockPadding, outerActivitySxWithConstrainedWidthForm } =
-    useLessonThemeStyles(rc5Theme, maxFormWidths.codeRunnerPlayback);
 
   const [submissionStr, setSubmissionStr] = useState('');
   const [successStr, setSuccessStr] = useState('');
@@ -106,6 +98,11 @@ export function CodeRunner({
   const [isNotRun, setIsNotRun] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
   const [isTextEditorShown, setIsTextEditorShown] = useState(false);
+  const starterLines = (content.student ?? '').split('\n').length;
+  const initialHeight = Math.min(
+    activityLayout.codeInitialLimit,
+    starterLines * activityLayout.codeLineHeight + activityLayout.codeInset,
+  );
   const editorName = `${content.title || 'Code'} editor`;
 
   useEffect(() => {
@@ -181,174 +178,177 @@ export function CodeRunner({
     );
   };
 
-  if (!isTestMode && (!isAuthenticated || !isCodeRunnerEnabled))
-    return (
-      <Box
-        sx={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 2,
-          p: 4,
-          ...outerSx,
-        }}
-        {...outerStyle}
-      >
-        <Box sx={{ ...innerSx }}>
-          <CircularProgress aria-label="CodeRunner is connecting" />
-          <Typography color="text.secondary">
-            CodeRunner is connecting...
-          </Typography>
-        </Box>
-      </Box>
-    );
-
+  const connecting = !isTestMode && (!isAuthenticated || !isCodeRunnerEnabled);
+  // The slide band clips even fixed suggestion menus at the bottom of the block.
   return (
     <Box
-      className="paper-activity"
-      sx={{
-        ...outerSx,
-      }}
+      sx={{ ...outerSx, clipPath: 'none', boxShadow: 'none' }}
       {...outerStyle}
     >
-      <Box sx={{ padding: 2, ...innerSx }}>
-        {isTestMode && !isCodeRunnerEnabled && (
-          <Alert severity="info" sx={{ mb: 1.5 }}>
-            Test mode active: no submission will be sent.
-          </Alert>
-        )}
-
-        {content.title && (
-          <Typography
-            color="text.primary"
-            align="center"
-            variant="h3"
-            sx={{ fontWeight: 800, pb: 1 }}
-          >
-            {content.title}
-          </Typography>
-        )}
-
-        {content.description && (
-          <Typography color="text.primary" sx={{ fontWeight: 800, p: 1 }}>
-            {content.description}
-          </Typography>
-        )}
-
-        {content.evaluator ? (
-          <Box sx={{ overflow: 'hidden', m: 1 }}>
-            <MonacoEditor
-              height={400}
-              language={monacoLanguage}
-              value={submissionStr}
-              onChange={(value) => setSubmissionStr(value ?? '')}
-              ariaLabel={
-                isTextEditorShown
-                  ? `${editorName}. ${leaveEditorHint}`
-                  : editorName
-              }
-              onMount={() => setIsTextEditorShown(true)}
-            />
-            {isTextEditorShown && (
-              <Typography variant="caption" color="text.secondary">
-                {leaveEditorHint}
-              </Typography>
-            )}
-          </Box>
-        ) : (
-          <Alert
-            severity="error"
-            sx={{
-              maxWidth: '480px',
-              m: 1.5,
-              mx: 'auto',
-            }}
-          >
-            CodeRunner is missing an evaluation script.
-          </Alert>
-        )}
-        {isTestMode && !executeCode && (
-          <Alert severity="info" sx={{ m: 1 }}>
-            Test mode active: no submission will be sent.
-          </Alert>
-        )}
-        {successStr && (
-          <Alert
-            sx={{ m: 1, whiteSpace: 'pre-wrap' }}
-            icon={<CheckIcon fontSize="inherit" />}
-            severity="success"
-          >
-            <AlertTitle>Success</AlertTitle>
-            {successStr}
-          </Alert>
-        )}
-
-        {compileStr && (
-          <Alert sx={{ m: 1, whiteSpace: 'pre-wrap' }} severity="warning">
-            <AlertTitle>Compilation Error</AlertTitle>
-            {compileStr}
-          </Alert>
-        )}
-
-        {errorStr && (
-          <Alert sx={{ m: 1, whiteSpace: 'pre-wrap' }} severity="error">
-            <AlertTitle>Execution Failed</AlertTitle>
-            {errorStr}
-          </Alert>
-        )}
-
-        {isNotRun && (
-          <Alert sx={{ m: 1 }} severity="warning">
-            <AlertTitle>Your code could not be run</AlertTitle>
-            The code runner has a problem. Nothing was submitted and your code
-            is still here, so you can try again.
-          </Alert>
-        )}
-        {content.evaluator && (
-          <Box
-            sx={{
-              width: '100%',
-              display: 'flex',
-              justifyContent: 'center',
-              m: 0.5,
-              mt: 1.5,
-            }}
-          >
-            {/* A disabled button would lose the focus, so the button only says
-                that it is off and the handler ignores a second press. */}
-            <ButtonMainUi
-              onClick={handleSubmit}
-              onKeyDown={(event) => {
-                // The button keeps the focus, so a held Enter key would start
-                // the next run as soon as this one ends.
-                if (event.key === 'Enter' && event.repeat) {
-                  event.preventDefault();
-                }
-              }}
-              aria-disabled={isRunning || undefined}
-              sxProps={{
-                // The repeated & outweighs the colors that the theme gives to
-                // each button without the disabled class, also under the pointer.
-                '&&&&&[aria-disabled="true"]': {
-                  borderStyle: 'none',
-                  boxShadow: 2,
-                  backgroundColor: 'action.disabledBackground',
-                  backgroundImage: 'none',
-                  color: 'text.secondary',
-                  cursor: 'default',
-                },
-              }}
+      <ActivityCard sx={{ ...innerSx, p: 0 }}>
+        <ActivityBody>
+          <Stack gap={1.5}>
+            <Stack
+              direction="row"
+              gap={1}
+              alignItems="center"
+              color="var(--rc-link)"
             >
-              {isRunning ? 'Running…' : 'Submit'}
-            </ButtonMainUi>
-            {/* The result is read out by the alert that shows it. */}
-            <span role="status" className="visually-hidden">
-              {isRunning && 'Your code is running.'}
-            </span>
-          </Box>
-        )}
-      </Box>
+              <SquareTerminal size={controlSizes.smallIcon} aria-hidden />
+              <Typography
+                component="span"
+                fontSize={controlSizes.actionText}
+                fontWeight="bold"
+              >
+                Code Runner · {content.programmingLanguage || monacoLanguage}
+              </Typography>
+            </Stack>
+            {connecting ? (
+              <Stack direction="row" alignItems="center" gap={1}>
+                <CircularProgress
+                  size={controlSizes.icon}
+                  aria-label="CodeRunner is connecting"
+                />
+                <Typography color="text.secondary">
+                  CodeRunner is connecting...
+                </Typography>
+              </Stack>
+            ) : (
+              <>
+                {isTestMode && !isCodeRunnerEnabled && (
+                  <Alert severity="info">
+                    Test mode active: no submission will be sent.
+                  </Alert>
+                )}
+
+                {content.title && (
+                  <Typography variant="h3" fontSize={productTokens.font.size.l}>
+                    {content.title}
+                  </Typography>
+                )}
+                {content.description && (
+                  <Typography color="text.primary">
+                    {content.description}
+                  </Typography>
+                )}
+                {content.evaluator ? (
+                  <Stack gap={1}>
+                    <Box
+                      data-testid="code-editor-frame"
+                      sx={{
+                        boxSizing: 'border-box',
+                        minHeight: activityLayout.codeMinHeight,
+                        height: initialHeight,
+                        resize: 'vertical',
+                        overflow: 'auto',
+                        border: 'var(--rc-learner-rule)',
+                        borderRadius: 'var(--rc-panel-radius)',
+                        bgcolor: 'var(--rc-outline)',
+                        py: 1,
+                      }}
+                    >
+                      <MonacoEditor
+                        height="100%"
+                        language={monacoLanguage}
+                        value={submissionStr}
+                        onChange={(value) => setSubmissionStr(value ?? '')}
+                        ariaLabel={
+                          isTextEditorShown
+                            ? `${editorName}. ${leaveEditorHint}`
+                            : editorName
+                        }
+                        onMount={() => setIsTextEditorShown(true)}
+                      />
+                    </Box>
+                    {isTextEditorShown && (
+                      <Typography variant="caption" color="text.secondary">
+                        {leaveEditorHint}
+                      </Typography>
+                    )}
+                  </Stack>
+                ) : (
+                  <Alert severity="error">
+                    CodeRunner is missing an evaluation script.
+                  </Alert>
+                )}
+                {isTestMode && !executeCode && (
+                  <Alert severity="info" sx={{ m: 1 }}>
+                    Test mode active: no submission will be sent.
+                  </Alert>
+                )}
+                {successStr && (
+                  <Alert
+                    sx={{ whiteSpace: 'pre-wrap' }}
+                    icon={<Check size={controlSizes.icon} />}
+                    severity="success"
+                  >
+                    <AlertTitle>Success</AlertTitle>
+                    {successStr}
+                  </Alert>
+                )}
+
+                {compileStr && (
+                  <Alert sx={{ whiteSpace: 'pre-wrap' }} severity="warning">
+                    <AlertTitle>Compilation Error</AlertTitle>
+                    {compileStr}
+                  </Alert>
+                )}
+
+                {errorStr && (
+                  <Alert sx={{ whiteSpace: 'pre-wrap' }} severity="error">
+                    <AlertTitle>Execution Failed</AlertTitle>
+                    {errorStr}
+                  </Alert>
+                )}
+
+                {isNotRun && (
+                  <Alert severity="warning">
+                    <AlertTitle>Your code could not be run</AlertTitle>
+                    The code runner has a problem. Nothing was submitted and
+                    your code is still here, so you can try again.
+                  </Alert>
+                )}
+                {content.evaluator && (
+                  <Stack direction="row" justifyContent="end">
+                    {/* A disabled button would lose the focus, so the button only says
+                that it is off and the handler ignores a second press. */}
+                    <Button
+                      variant="contained"
+                      onClick={handleSubmit}
+                      onKeyDown={(event) => {
+                        // The button keeps the focus, so a held Enter key would start
+                        // the next run as soon as this one ends.
+                        if (event.key === 'Enter' && event.repeat) {
+                          event.preventDefault();
+                        }
+                      }}
+                      aria-disabled={isRunning || undefined}
+                      sx={{
+                        // The repeated & outweighs the colors that the theme gives to
+                        // each button without the disabled class, also under the pointer.
+                        '&&&&&[aria-disabled="true"]': {
+                          borderStyle: 'none',
+                          boxShadow: 2,
+                          backgroundColor: 'action.disabledBackground',
+                          backgroundImage: 'none',
+                          color: 'text.secondary',
+                          cursor: 'default',
+                        },
+                      }}
+                    >
+                      {isRunning ? 'Running…' : 'Submit'}
+                    </Button>
+                    {/* The result is read out by the alert that shows it. */}
+                    <span role="status" className="visually-hidden">
+                      {isRunning && 'Your code is running.'}
+                    </span>
+                  </Stack>
+                )}
+              </>
+            )}
+          </Stack>
+        </ActivityBody>
+      </ActivityCard>
     </Box>
   );
 }

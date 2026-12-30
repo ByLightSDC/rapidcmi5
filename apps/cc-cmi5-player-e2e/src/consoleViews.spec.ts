@@ -174,6 +174,8 @@ test('the docked console stands beside the slide and below its toolbar', async (
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(wide.width);
 
+  const both = box.width + (await boxOf(slide)).width;
+  expect(Math.round((box.width / both) * 100)).toBe(42);
   const divider = page.getByRole('separator', {
     name: 'Resize Lab',
   });
@@ -185,7 +187,6 @@ test('the docked console stands beside the slide and below its toolbar', async (
   for (let step = 0; step < 6; step += 1) {
     await page.keyboard.press('ArrowLeft');
   }
-  const both = box.width / 0.45;
   await expect
     .poll(async () => Math.round(((await boxOf(window)).width / both) * 100))
     .toBe(60);
@@ -259,10 +260,10 @@ for (const width of [925, 1024, 1100, 1280, 1440]) {
 
     const window = await openConsole(page, 'Workstation');
     await expectRoom();
-    await page.getByRole('button', { name: 'Hide navigation' }).click();
+    await page.getByRole('button', { name: 'Course navigation' }).click();
     await expectRoom();
     await page.getByRole('button', { name: 'Split screen' }).click();
-    await page.getByRole('button', { name: 'Course navigation' }).click();
+    await page.getByRole('button', { name: 'Hide navigation' }).click();
     await expectRoom();
     await page.getByRole('button', { name: 'Split screen' }).click();
     await expectRoom();
@@ -733,4 +734,34 @@ test('consoles stay connected on the slides after the lab', async ({
   await expectInput(window, consoles);
   await press(window, 'Close console');
   await expect(page.locator('#main-content')).toBeFocused();
+});
+
+test('task progress follows the same console into full screen and a phone', async ({
+  page,
+  openLesson,
+  labs,
+  consoles,
+}) => {
+  await openLesson();
+  await expect(page.getByRole('button', { name: 'Split screen' })).toHaveCount(
+    0,
+  );
+  const viewer = await openConsole(page, 'Workstation');
+  const progress = (done: number) =>
+    viewer.getByRole('button', { name: `Autograders, ${done} of 2 done` });
+  await expect(progress(0)).toBeVisible();
+  await press(viewer, 'Console options');
+  await press(viewer, 'Full screen');
+  await expect
+    .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
+    .toBe(true);
+  await progress(0).click();
+  await labs.finishTask('Find the file');
+  await expect(viewer.getByText('1 of 2 complete')).toBeVisible();
+  await progress(1).click();
+  await page.evaluate(() => document.exitFullscreen());
+  await page.setViewportSize({ width: 320, height: 720 });
+  await progress(1).click();
+  await expect(viewer.getByText('1 of 2 complete')).toBeVisible();
+  expect(consoles.connections).toHaveLength(1);
 });

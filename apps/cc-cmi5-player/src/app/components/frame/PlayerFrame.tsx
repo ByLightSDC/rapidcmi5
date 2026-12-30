@@ -30,6 +30,7 @@ import {
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import ContentsList, { ContentsListProps } from './ContentsList';
 import { FramePlacesContext } from './FramePlaces';
+import { useDockOutline } from './useDockOutline';
 import SkipLink from '../Menu/SkipLink';
 import { TOOLTIP_ENTER_DELAY, TOOLTIP_ENTER_NEXT_DELAY } from '../Menu/shared';
 
@@ -73,7 +74,7 @@ const phoneWindow = '@media (max-width: 740px)';
 const railWidth = 'clamp(268px, 20.6vw, 316px)';
 const iconSize = 20;
 /** The part of the width in percent that a lab gets when it opens. */
-const defaultDockShare = 45;
+const defaultDockShare = 42;
 const gone = { display: 'none' };
 const logoImage = {
   '& img': { display: 'block', maxWidth: '100%', maxHeight: 32 },
@@ -191,7 +192,7 @@ export default function PlayerFrame({
   const isStill = useMediaQuery('(prefers-reduced-motion: reduce)', {
     noSsr: true,
   });
-  const [isRailShown, setIsRailShown] = useState(true);
+  const [isRailShown, setIsRailShown] = useDockOutline(Boolean(dock?.isOpen));
   const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [isCovered, setIsCovered] = useState(false);
   const [tools, setTools] = useState<HTMLElement | null>(null);

@@ -1,6 +1,6 @@
 import type { LabRect } from './labTypes';
 
-export type LabSpace = { width: number; height: number };
+export type LabSpace = { width: number; height: number; headerBottom?: number };
 
 const edge = 8;
 const minWidth = 372;
@@ -33,7 +33,7 @@ export function startRect(space: LabSpace): LabRect {
   return fitRect(
     {
       x: space.width - Math.max(minWidth, width) - 24,
-      y: 26,
+      y: space.headerBottom ? space.headerBottom + edge : 26,
       width,
       height: Math.round(space.height * 0.75),
     },

@@ -51,7 +51,7 @@ const expected = {
   dark: {
     organisation: ['#D00001', '#D00002', '#D00003'],
     coursePrimary: '#00D001',
-    activity: '#131B29',
+    activity: productTokens.surface.dark.panel,
   },
 };
 

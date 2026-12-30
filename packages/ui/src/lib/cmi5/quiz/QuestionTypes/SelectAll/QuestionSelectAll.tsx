@@ -1,9 +1,5 @@
-/* eslint-disable react/jsx-no-useless-fragment */
-
-import { Typography } from '@mui/material';
-
-import CloseIcon from '@mui/icons-material/Close';
-import DoneIcon from '@mui/icons-material/Done';
+import { Stack, Typography } from '@mui/material';
+import { QuizChoice } from '../../QuizChoice';
 import { useEffect, useState } from 'react';
 import { QuizOption, QuizQuestion } from '@rapid-cmi5/cmi5-build-common';
 
@@ -19,7 +15,7 @@ function SelectAll({
   handlePickAnswer: (answerIndex: number) => void;
   currentQuestion: number;
   currentAnswers: number[];
-  isCorrect: boolean;
+  isCorrect?: boolean;
   isGraded: boolean;
 }) {
   const [options, setOptions] = useState<QuizOption[]>([]);
@@ -92,93 +88,39 @@ function SelectAll({
   }
 
   return (
-    <div>
-      {options.map((option: QuizOption, index: number) => {
-        return (
-          <label key={index}>
-            {isGraded && (
-              <div style={{ position: 'sticky', width: '0px', height: '0px' }}>
-                <div style={{ position: 'absolute', right: 0 }}>
-                  {Array.isArray(currentAnswers) &&
-                    currentAnswers.includes(index) && (
-                      <>
-                        {option.correct === true ? (
-                          <DoneIcon color="success" />
-                        ) : (
-                          <CloseIcon color="error" />
-                        )}
-                      </>
-                    )}
-                </div>
-              </div>
+    <Stack spacing={1}>
+      {options.map((option, index) => (
+        <QuizChoice
+          key={index}
+          type="checkbox"
+          name={`question-${currentQuestion}`}
+          checked={displayAnswers.includes(index)}
+          disabled={isGraded}
+          correct={
+            isCorrect === undefined ? undefined : option.correct === true
+          }
+          text={option.text}
+          onChange={() => onAnswerClick(index)}
+        />
+      ))}
+      {isGraded &&
+        isCorrect !== undefined &&
+        (isCorrect ? (
+          <Typography variant="body2">Your Answer is Correct</Typography>
+        ) : (
+          <div>
+            <Typography variant="body2">The Correct Answers are:</Typography>
+            {options.map(
+              (option, i) =>
+                option.correct && (
+                  <Typography key={i} variant="body2">
+                    • {option.text}
+                  </Typography>
+                ),
             )}
-            <input
-              disabled={isGraded}
-              className="sr-only peer"
-              type="checkbox"
-              checked={displayAnswers.includes(index)}
-              onChange={() => onAnswerClick(index)}
-              name={`question-${currentQuestion}`}
-              value={option.text}
-            />
-
-            <div
-              className={`py-2 px-5 my-3 rounded-lg border hover:border-blue-600 transition-colors duration-150 
-          cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-blue-400
-          ${displayAnswers.includes(index) ? 'bg-blue-600 border-blue-600 text-white' : 'bg-[color-mix(in_srgb,currentColor_5%,transparent)] border-[color-mix(in_srgb,currentColor_18%,transparent)]'}
-          `}
-            >
-              {option.text}
-            </div>
-          </label>
-        );
-      })}
-      {isGraded && (
-        <Typography
-          align="center"
-          sx={{ width: '100%', paddingRight: '24px', textAlign: 'center' }} //24 for magnifying glass icon
-          variant="body2"
-          color="text.primary"
-        >
-          {isCorrect ? (
-            'Your Answer is Correct'
-          ) : (
-            <>
-              <Typography
-                align="left"
-                sx={{ width: '100%' }}
-                variant="body2"
-                color="palette.grey.50"
-              >
-                The Correct Answers are:
-              </Typography>
-              {options.map((option) => (
-                <>
-                  {option.correct === true ? (
-                    <Typography
-                      align="left"
-                      sx={{
-                        width: '100%',
-                        paddingLeft: '20px', // indent
-                        textIndent: '-20px', // first line - not indented
-                        marginTop: '2px !important',
-                        overflowWrap: 'break-word', // handles long words nicely
-                      }}
-                      variant="body2"
-                      color="palette.grey.50"
-                    >
-                      • {`${option.text}`}
-                    </Typography>
-                  ) : (
-                    <></>
-                  )}
-                </>
-              ))}
-            </>
-          )}
-        </Typography>
-      )}
-    </div>
+          </div>
+        ))}
+    </Stack>
   );
 }
 

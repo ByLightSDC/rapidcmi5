@@ -13,6 +13,11 @@ describe('the place of a floating lab window', () => {
     });
   });
 
+  it('opens below the lesson header', () => {
+    const space = { ...desktop, headerBottom: 65 };
+    expect(startRect(space).y).toBeGreaterThan(space.headerBottom);
+  });
+
   it('starts inside a browser window with little room', () => {
     expect(startRect({ width: 930, height: 300 })).toEqual({
       x: 469,

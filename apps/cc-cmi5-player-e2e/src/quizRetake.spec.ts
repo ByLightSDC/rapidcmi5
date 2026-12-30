@@ -31,7 +31,7 @@ const quizSlide = (page: Page) => page.getByTestId('player-slide-tab-0');
 async function submit(page: Page, answer: string) {
   await field(page).fill(answer);
   await button(page, 'Submit').click();
-  await expect(button(page, 'Try Again')).toBeVisible();
+  await expect(button(page, 'Retry quiz')).toBeVisible();
 }
 
 /** What the LMS holds for the quiz of the lesson. */
@@ -60,7 +60,7 @@ test('a quiz stays passed after a lower retake and a reload', async ({
   const earned = await progress.getAttribute('aria-valuenow');
   expect(Number(earned)).toBeGreaterThan(0);
 
-  await button(page, 'Try Again').click();
+  await button(page, 'Retry quiz').click();
   await submit(page, 'Garda');
   await expect.poll(saved).toEqual({ passed: true, score: 0 });
   await expect(page.getByText('Your earlier pass still counts')).toBeVisible();

@@ -1,6 +1,7 @@
 import { deepmerge } from '@mui/utils';
 import { lightTheme } from '../muiTheme';
 import { darkTheme } from '../muiThemeDark';
+import { learnerLayout } from './learner';
 import { ProductMode, productTokens } from './tokens';
 
 /*
@@ -12,10 +13,6 @@ import { ProductMode, productTokens } from './tokens';
  * that differ from them, and takes each value from a token role. An organisation
  * or course theme is merged on top of these by CoursePresentationProvider.
  */
-
-// Quiz, code and lab cards keep their own dark surface until those screens are
-// rebuilt. No token holds this colour.
-const darkActivitySurface = '#131B29';
 
 // The tokens hold no letter spacing, so the heading spacing of the brand kit stays
 // here. The player's rc5-styles.css and the editor's RC5VisualEditor.css set the same
@@ -36,7 +33,7 @@ function createCourseBase(mode: ProductMode) {
       action: { disabled: surface.muted },
     },
     activity: {
-      backgroundColor: mode === 'dark' ? darkActivitySurface : surface.panel,
+      backgroundColor: surface.panel,
     },
     // The slide list sits on the outline surface, apart from the page. The row
     // under the pointer and the progress track share the selected tint, and the
@@ -56,6 +53,42 @@ function createCourseBase(mode: ProductMode) {
       h6: heading,
     },
     components: {
+      MuiTabs: {
+        styleOverrides: {
+          root: {
+            '&.lab-tabs': {
+              containerType: 'inline-size',
+              [learnerLayout.phone.query]: {
+                '& .MuiTab-icon': { display: 'none' },
+                '& .MuiTab-root:last-child': { marginInlineEnd: 0 },
+              },
+              minHeight: productTokens.minHeight.control,
+              borderBottom: 'var(--rc-learner-rule)',
+              marginBottom: productTokens.space.row,
+              '& .MuiTabs-indicator': { backgroundColor: 'var(--rc-link)' },
+              '& .MuiTab-root': {
+                paddingInline: productTokens.space.small,
+                minWidth: 0,
+                marginInlineEnd: productTokens.space.row,
+                minHeight: productTokens.minHeight.control,
+                fontSize: productTokens.font.size.tip,
+                border: 0,
+                borderRadius: 0,
+                backgroundColor: 'transparent',
+                color: 'var(--rc-muted)',
+                '&:hover': { backgroundColor: 'var(--rc-tint)' },
+                '&.Mui-selected': {
+                  color: 'var(--rc-link)',
+                  backgroundColor: 'transparent',
+                },
+                '@media (pointer: coarse)': {
+                  minHeight: productTokens.minHeight.touch,
+                },
+              },
+            },
+          },
+        },
+      },
       // Buttons are flat, with the product corner.
       MuiButton: {
         styleOverrides: {

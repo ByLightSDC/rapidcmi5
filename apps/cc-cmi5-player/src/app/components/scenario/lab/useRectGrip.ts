@@ -25,12 +25,18 @@ export function useWindowSpace(
   useLayoutEffect(() => {
     const view = element.current?.ownerDocument.defaultView;
     if (!needed || !view) return undefined;
-    const measure = () =>
+    const measure = () => {
+      const headerBottom = view.document
+        .querySelector('header[data-lesson-part]')
+        ?.getBoundingClientRect().bottom;
       setSpace((before) =>
-        before.width === view.innerWidth && before.height === view.innerHeight
+        before.width === view.innerWidth &&
+        before.height === view.innerHeight &&
+        before.headerBottom === headerBottom
           ? before
-          : { width: view.innerWidth, height: view.innerHeight },
+          : { width: view.innerWidth, height: view.innerHeight, headerBottom },
       );
+    };
     measure();
     view.addEventListener('resize', measure);
     return () => view.removeEventListener('resize', measure);

@@ -16,12 +16,11 @@ import {
 import ConsoleButton from '../console/ConsoleButton';
 import { ConsoleContext } from '../console/ConsoleContext';
 import { getVmImageIcon } from '../icons/iconConstants';
+import { iconSize } from './LabButton';
 import { LabDetail, LabFailure, LabLoading } from './LabCard';
 import type { LabLoad, LabLoads } from './labLoads';
 import { containerState, machineState, type LabState } from './labStates';
 import { LabStateWord } from './LabStateWord';
-
-const iconSize = 21;
 
 type Console = Partial<DeployedRangeConsole>;
 
@@ -226,25 +225,31 @@ function LabMachineRow({
           display: 'grid',
           placeItems: 'center',
           flex: 'none',
-          width: 43,
-          height: 43,
-          border: 1,
-          borderColor: 'divider',
-          borderRadius: '10px',
+          width: 'var(--rc-touch-height)',
+          height: 'var(--rc-touch-height)',
+          bgcolor: 'var(--rc-subtle)',
+          borderRadius: 'var(--rc-panel-radius)',
           color: 'text.secondary',
         }}
       >
         {icon}
       </Box>
-      <Box sx={{ flex: '1 1 160px', minWidth: 0 }}>
+      <Box sx={{ flex: '1 1 9em', minWidth: 0 }}>
         <Typography
           color="text.primary"
-          variant="body1"
+          variant="body2"
           sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}
         >
           {name}
         </Typography>
-        <LabStateWord state={state} />
+        <Box display="flex" alignItems="center" flexWrap="wrap" columnGap={1}>
+          {consoles.length === 1 && consoles[0].protocol && (
+            <Typography variant="caption" color="text.secondary">
+              {consoles[0].protocol}
+            </Typography>
+          )}
+          <LabStateWord state={state} />
+        </Box>
         {state.detail && <LabDetail>{state.detail}</LabDetail>}
       </Box>
       {consoles.length > 0 && (

@@ -3,6 +3,7 @@ const rootMain = require('../../../.storybook/main');
 module.exports = {
   ...rootMain,
   stories: [
+    '../../../packages/ui/src/lib/**/*.stories.@(js|jsx|ts|tsx)',
     '../src/app/**/*.stories.@(js|jsx|ts|tsx)',
     '../../../packages/rapid-cmi5/src/lib/features/**/*.stories.@(js|jsx|ts|tsx)',
     '../../../packages/rapid-cmi5/src/lib/app/**/*.stories.@(js|jsx|ts|tsx)',

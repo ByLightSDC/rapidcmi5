@@ -18,10 +18,7 @@ import ScenarioAccessAlert from './ScenarioAccessAlert';
 /* MUI */
 import { Alert, AlertTitle, Box, SxProps } from '@mui/material';
 
-/* Icons*/
-import AssignmentIndIcon from '@mui/icons-material/AssignmentInd';
-import ReplayIcon from '@mui/icons-material/Replay';
-import { Cloud } from 'lucide-react';
+import { Server, RotateCcw, ContactRound } from 'lucide-react';
 
 import RangeResources from './list-views/RangeResources';
 import { numRetries } from '../../hooks/useCMI5Session';
@@ -48,6 +45,7 @@ import {
   OuterStyle,
   ScenarioContent,
 } from '@rapid-cmi5/cmi5-build-common';
+import { iconSize } from './lab/LabButton';
 import { ButtonMainUi, setModal } from '@rapid-cmi5/ui';
 
 /**
@@ -137,17 +135,9 @@ function ScenarioConsoles({
       : undefined;
 
   return (
-    <Box
-      id="scenario-activity"
-      className="paper-activity"
-      sx={{
-        //REF backgroundColor: 'background.default',
-        ...outerSx,
-      }}
-      {...outerStyle}
-    >
+    <Box id="scenario-activity" sx={outerSx} {...outerStyle}>
       <LabCard
-        Icon={Cloud}
+        Icon={Server}
         overline="Scenario"
         sx={innerSx}
         header={
@@ -191,7 +181,7 @@ function ScenarioConsoles({
           >
             <AlertTitle>{rangeDataError}</AlertTitle>
             <ButtonMainUi
-              startIcon={<ReplayIcon />}
+              startIcon={<RotateCcw size={iconSize} />}
               onClick={() => {
                 dispatch(setRangeDataAttempts(-1));
               }}
@@ -201,7 +191,7 @@ function ScenarioConsoles({
             <br />
             <br />
             <ButtonMainUi
-              startIcon={<AssignmentIndIcon />}
+              startIcon={<ContactRound size={iconSize} />}
               onClick={() => {
                 dispatch(
                   setModal({
@@ -279,7 +269,7 @@ function ScenarioConsoles({
                   backgroundColor: 'transparent',
                   borderStyle: 'none',
                   width: 'auto',
-                  height: '48px',
+                  minHeight: 'var(--rc-touch-height)',
                 }}
               >
                 No AutoGraders Found
