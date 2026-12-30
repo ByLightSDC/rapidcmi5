@@ -51,7 +51,7 @@
 
     background: var(--rc-subtle);
 
-    border: 0.125em solid var(--rc-divider);
+    border: 0.125em solid var(--rc-field-border);
     -moz-border-radius:    0.25em;
     -webkit-border-radius: 0.25em;
     -khtml-border-radius:  0.25em;

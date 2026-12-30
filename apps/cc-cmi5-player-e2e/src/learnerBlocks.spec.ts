@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 const slide = (text: string) => ({ labs: [], isSetUp: false, text });
@@ -81,21 +82,37 @@ test('an image can be enlarged by its named button and returns focus', async ({
   await page.keyboard.press('Escape');
   await expect(enlarge).toBeFocused();
 });
+// Only Chromium grants permission to read back the system clipboard.
+async function clipboardText(page: Page, browser: string) {
+  if (browser === 'chromium') {
+    await page
+      .context()
+      .grantPermissions(['clipboard-write', 'clipboard-read']);
+    return () => page.evaluate(() => navigator.clipboard.readText());
+  }
+  await page.evaluate(() => {
+    const clipboard = navigator.clipboard;
+    const write = clipboard.writeText.bind(clipboard);
+    clipboard.writeText = async (text) => {
+      await write(text);
+      document.body.dataset['copied'] = text;
+    };
+  });
+  return () => page.locator('body').getAttribute('data-copied');
+}
+
 test('the code header copies the unmodified source', async ({
   page,
   openLesson,
-  context,
+  browserName,
 }) => {
-  await context.grantPermissions(['clipboard-write', 'clipboard-read']);
   const source = 'const answer = 42;';
   await openLesson(slide('```js\n' + source + '\n```'));
   await expect(page.getByText('js', { exact: true })).toBeVisible();
+  const copied = await clipboardText(page, browserName);
   await page.getByRole('button', { name: 'Copy code' }).press('Enter');
-  await expect
-    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-    .toBe(source);
+  await expect.poll(copied).toBe(source);
 });
-
 test('tip text lines up with the heading and keeps the course accent', async ({
   page,
   openLesson,

@@ -59,6 +59,7 @@ function LazyImage({
 }) {
   const [url] = useState<string>(src);
   const picture = React.useRef<HTMLImageElement>(null);
+  const cached = imgCache.readImage(url);
 
   useEffect(() => {
     const image = picture.current;
@@ -81,7 +82,7 @@ function LazyImage({
       onScaleChange(
         standalone &&
           image.clientWidth > 0 &&
-          image.clientWidth < image.naturalWidth,
+          image.clientWidth < cached.naturalWidth,
       );
     };
     measure();
@@ -91,6 +92,9 @@ function LazyImage({
         ? undefined
         : new ResizeObserver(measure);
     observer?.observe(image);
+    // An image without a width stays at zero when its tab opens, but its frame grows.
+    const frame = image.closest('#image-styles');
+    if (frame) observer?.observe(frame);
     return () => {
       image.removeEventListener('load', measure);
       observer?.disconnect();
@@ -101,7 +105,7 @@ function LazyImage({
     onMissingWidth,
     style?.width,
     style?.height,
-    url,
+    cached,
   ]);
 
   return (
@@ -111,7 +115,7 @@ function LazyImage({
       className={className ?? undefined}
       alt={alt}
       aria-label={isLinked ? undefined : `${alt} Click to view full screen.`}
-      src={imgCache.read(url)}
+      src={cached.src}
       title={title}
       draggable="false"
       width={width}

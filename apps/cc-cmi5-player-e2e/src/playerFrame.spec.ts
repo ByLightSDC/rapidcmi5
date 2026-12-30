@@ -837,7 +837,7 @@ test('page headings use a drawer beside a docked console and a panel after it cl
   await expect(drawer).toHaveCount(0);
 });
 
-for (const [kind, content, trigger] of [
+for (const [kind, content, trigger, back = trigger] of [
   [
     'callout',
     ':::tip{title="Details" collapse="closed"}\n# Inside\n:::',
@@ -847,6 +847,7 @@ for (const [kind, content, trigger] of [
     'tab',
     '::::tabs\n:::tabContent{title="First"}\nWelcome\n:::\n:::tabContent{title="Second"}\n# Inside\n:::\n::::',
     'Second',
+    'First',
   ],
 ]) {
   test(`a hidden heading in a ${kind} leaves the slide title visible`, async ({
@@ -867,6 +868,9 @@ for (const [kind, content, trigger] of [
     await main.getByText(trigger, { exact: true }).first().click();
     await expect(inside).toBeVisible();
     await expect(outline).toBeHidden();
+    await main.getByText(back, { exact: true }).first().click();
+    await expect(inside).toBeHidden();
+    await expect(outline).toBeVisible();
   });
 }
 

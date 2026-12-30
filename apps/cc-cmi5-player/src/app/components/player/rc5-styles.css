@@ -39,15 +39,6 @@
   border-radius: 0.1875rem;
 }
 
-/* Inactive tabs and collapsed sections keep their headings mounted. */
-#main-content:has(
-    .mdxeditor-root-contenteditable
-      h1:not([hidden] *, [style*='display: none'] *, .MuiCollapse-hidden *)
-  )
-  > .slide-title {
-  display: none;
-}
-
 .mdxeditor .mdxeditor-root-contenteditable {
   font-family: var(--rc-ui);
   font-size: var(--rc-learner-body);
@@ -168,14 +159,6 @@ input:focus-visible {
   border-bottom: 0;
 }
 
-.rc5-table .rightAlignedCell {
-  text-align: right;
-}
-
-.rc5-table .centeredCell {
-  text-align: center;
-}
-
 .rc5-table[data-striped='true'] tbody tr:nth-child(odd) td {
   background-color: var(--stripe-odd, var(--rc-tint));
 }
@@ -256,4 +239,15 @@ input:focus-visible {
 .mdxeditor-root-contenteditable audio + div button[aria-expanded] {
   min-height: var(--rc-control-height);
   color: var(--rc-link);
+}
+
+/* Course blocks can supply their own compact button and input sizes. */
+@media (pointer: coarse) {
+  :root button.MuiButtonBase-root,
+  :root .mdxeditor-root-contenteditable button.MuiAccordionSummary-root,
+  :root a.MuiListItemButton-root,
+  :root .MuiFormControl-root .MuiInputBase-root {
+    min-height: var(--rc-touch-height);
+    min-width: var(--rc-touch-height);
+  }
 }

@@ -299,3 +299,33 @@ test('a custom course tab title takes precedence over the organisation title', a
   });
   await expect(page).toHaveTitle('Rivers');
 });
+
+test('at four times zoom the exit actions leave the focused summary link in view', async ({
+  page,
+  openLesson,
+}) => {
+  await page.setViewportSize({ width: 320, height: 240 });
+  await openLesson(reading);
+  await page.getByRole('button', { name: 'Course navigation' }).click();
+  await page.getByRole('button', { name: 'Course summary' }).click();
+  const summary = page.getByTestId('player-exit-slide');
+  await expect(page.getByRole('main')).toBeFocused();
+  const last = summary.getByRole('list').getByRole('button').last();
+  await summary
+    .getByRole('button', { name: 'Continue lesson' })
+    .press('Shift+Tab');
+  await expect(last).toBeFocused();
+  await expect
+    .poll(() =>
+      last.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        return element.contains(
+          document.elementFromPoint(
+            box.x + box.width / 2,
+            box.y + box.height / 2,
+          ),
+        );
+      }),
+    )
+    .toBe(true);
+});
