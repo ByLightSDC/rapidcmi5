@@ -3,9 +3,12 @@ import { loadEditor } from '../../bugCases/editorBundle.spec.helper';
 
 // The editor test setup replaces the Markdown parser that reads activities, so
 // the modules are bundled with the real one.
-const { findCourseProblems } = loadEditor<typeof import('./courseProblems')>(`
-  export { findCourseProblems } from '../features/courseProblems/courseProblems';
+const { inspectCourse } = loadEditor<typeof import('./courseProblems')>(`
+  export { inspectCourse } from '../features/courseProblems/courseProblems';
 `);
+
+const findCourseProblems = async (course: CourseData, signal?: AbortSignal) =>
+  (await inspectCourse(course, signal))?.problems ?? [];
 
 const block = (name: string, data: unknown) =>
   `:::${name}\n\`\`\`json\n${JSON.stringify(data)}\n\`\`\`\n:::`;
@@ -44,7 +47,20 @@ const courseOf = (contents: unknown[], rule: Partial<CourseAU> = {}) => {
 const mixed =
   'Lesson "Basics": Individual and team labs cannot run in the same lesson. Move one of them to another lesson.';
 
-describe('findCourseProblems', () => {
+describe('inspectCourse', () => {
+  it('counts each quiz question and each lesson containing labs once', async () => {
+    const quiz = block('quiz', {
+      questions: [
+        question('choice', options(true, false)),
+        question('choice', options(true, false)),
+      ],
+    });
+    const report = await inspectCourse(
+      courseOf([quiz, block('scenario', lab), block('scenario', lab), quiz]),
+    );
+    expect(report).toMatchObject({ questions: 4, labLessons: 1 });
+  });
+
   it('names the lesson, the slide and the question', async () => {
     const quiz = block('quiz', {
       questions: [
@@ -132,7 +148,7 @@ describe('findCourseProblems', () => {
     ]);
   });
 
-  it('says nothing about a slide that it cannot read', async () => {
+  it('names unreadable slides, activities and questions and continues checking', async () => {
     const slides = [
       undefined,
       { odd: true },
@@ -144,8 +160,37 @@ describe('findCourseProblems', () => {
       block('quiz', { questions: [question('selectAll', options(false))] }),
     ];
     expect(await findCourseProblems(courseOf(slides))).toEqual([
+      'Lesson "Basics", slide "Slide 1": The slide file is missing.',
+      'Lesson "Basics", slide "Slide 2": Could not read this slide.',
+      'Lesson "Basics", slide "Slide 3": Could not read the quiz.',
+      'Lesson "Basics", slide "Slide 4": Could not read question 1.',
+      'Lesson "Basics", slide "Slide 4": Could not read question 2.',
+      'Lesson "Basics", slide "Slide 4": Could not read question 3.',
+      'Lesson "Basics", slide "Slide 5": Could not read the quiz.',
+      'Lesson "Basics", slide "Slide 6": Could not read the lab.',
       'Lesson "Basics", slide "Slide 7", question 1: Mark at least one option as correct.',
     ]);
+  });
+
+  it('checks CTF answers even on a slide with no other activities', async () => {
+    const ctf = block('ctf', {
+      questions: [question('multipleChoice', options(false, false))],
+    });
+    expect(await findCourseProblems(courseOf([ctf]))).toEqual([
+      'Lesson "Basics", slide "Slide 1", CTF question 1: Mark at least one option as correct.',
+    ]);
+  });
+
+  it('counts both quiz and CTF questions', async () => {
+    const item = question('multipleChoice', options(true, false));
+    const course = courseOf([
+      block('ctf', { questions: [item, item] }),
+      block('quiz', { questions: [item] }),
+    ]);
+    expect(await inspectCourse(course)).toMatchObject({
+      questions: 3,
+      problems: [],
+    });
   });
 
   describe('in a course that takes long to read', () => {

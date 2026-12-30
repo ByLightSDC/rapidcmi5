@@ -15,72 +15,113 @@ import {
 /** The page answers the author again after this many milliseconds. */
 const MAX_BUSY_TIME = 12;
 
-const isStoredQuestion = (value: unknown): value is StoredQuestion =>
-  isRecord(value);
+const activityNames = {
+  quiz: 'quiz',
+  ctf: 'CTF',
+  scenario: 'lab',
+  consoles: 'team lab',
+  codeRunner: 'Code Runner',
+  download: 'file download',
+};
 
-const checkSlide = (
-  content: string,
-): { problems: string[]; labs: LabCount } => {
-  const activities = getStoredActivities(content);
-  const problems = activities.flatMap(({ name, data }) => {
-    if (!isRecord(data)) return [];
-    if (name === 'scenario') {
-      return isMissingClassId(data) ? [`lab: ${NO_CLASS_ID_ERROR}.`] : [];
+const isStoredQuestion = (value: unknown): value is StoredQuestion =>
+  isRecord(value) &&
+  typeof value.type === 'string' &&
+  isRecord(value.typeAttributes);
+
+const checkSlide = (content: string, place: string) => {
+  let questions = 0;
+  const problems: string[] = [];
+  const unreadable = (name: keyof typeof activityNames) => {
+    problems.push(`${place}: Could not read the ${activityNames[name]}.`);
+  };
+  const activities = getStoredActivities(content, unreadable);
+  for (const { name, data } of activities) {
+    if (!isRecord(data)) {
+      unreadable(name);
+      continue;
     }
-    if (name !== 'quiz' || !Array.isArray(data.questions)) return [];
-    return data.questions.flatMap((question: unknown, index) =>
-      isStoredQuestion(question)
-        ? getAnswerProblems(question).map(
-            (message) => `question ${index + 1}: ${message}.`,
-          )
-        : [],
-    );
-  });
-  return { problems, labs: countLabNames(activities.map(({ name }) => name)) };
+    if (name === 'scenario') {
+      if (
+        data.promptClass === true &&
+        typeof data.defaultClassId === 'object' &&
+        data.defaultClassId !== null
+      ) {
+        unreadable(name);
+      } else if (isMissingClassId(data))
+        problems.push(`${place}, lab: ${NO_CLASS_ID_ERROR}.`);
+    }
+    if (name !== 'quiz' && name !== 'ctf') continue;
+    if (!Array.isArray(data.questions)) {
+      unreadable(name);
+      continue;
+    }
+    questions += data.questions.length;
+    data.questions.forEach((question: unknown, index: number) => {
+      const label = `${name === 'ctf' ? 'CTF ' : ''}question ${index + 1}`;
+      if (!isStoredQuestion(question)) {
+        problems.push(`${place}: Could not read ${label}.`);
+        return;
+      }
+      for (const message of getAnswerProblems(question)) {
+        problems.push(`${place}, ${label}: ${message}.`);
+      }
+    });
+  }
+  return {
+    problems,
+    questions,
+    labs: countLabNames(activities.map(({ name }) => name)),
+  };
 };
 
 /**
- * Lists what an author should check in a course before an export. It only
- * reads, and says nothing about a slide that it cannot read. A long course is
- * read in parts, so that the page stays usable.
+ * Reports missing files, unreadable slides and activities, and problems with
+ * answers or labs before export. A long course is read in parts so that the
+ * page stays usable.
  */
-export async function findCourseProblems(
+export async function inspectCourse(
   { blocks }: CourseData,
   signal?: AbortSignal,
-): Promise<string[]> {
+  missingFiles: readonly string[] = [],
+) {
+  let questions = 0;
+  let labLessons = 0;
   // A lesson that cannot be completed must not be lost at the end of the list.
   const lessonProblems: string[] = [];
-  const problems: string[] = [];
+  const problems: string[] = [...missingFiles];
   let pause = performance.now() + MAX_BUSY_TIME;
   for (const lesson of blocks.flatMap(({ aus }) => aus)) {
     const labs: LabCount[] = [];
     for (const { slideTitle, content } of lesson.slides) {
-      // Most slides have no such activity, so their text is not parsed.
-      if (
-        typeof content !== 'string' ||
-        !/:::(?:quiz|scenario|consoles)/.test(content)
-      ) {
+      const place = `Lesson "${lesson.auName}", slide "${slideTitle}"`;
+      if (content === undefined) {
+        // The reader already names every missing file, including slides with fallback text.
+        if (!missingFiles.length)
+          problems.push(`${place}: The slide file is missing.`);
         continue;
       }
+      if (typeof content !== 'string') {
+        problems.push(`${place}: Could not read this slide.`);
+        continue;
+      }
+      if (!content.includes(':::')) continue;
       if (performance.now() > pause) {
         await new Promise((resolve) => setTimeout(resolve));
-        if (signal?.aborted) return [];
+        if (signal?.aborted) return;
         pause = performance.now() + MAX_BUSY_TIME;
       }
       try {
-        const slide = checkSlide(content);
+        const slide = checkSlide(content, place);
+        questions += slide.questions;
         labs.push(slide.labs);
-        problems.push(
-          ...slide.problems.map(
-            (problem) =>
-              `Lesson "${lesson.auName}", slide "${slideTitle}", ${problem}`,
-          ),
-        );
+        problems.push(...slide.problems);
       } catch {
-        // The export and the editor report a slide that cannot be read.
+        problems.push(`${place}: Could not read this slide.`);
       }
     }
     const counts = addLabs(labs);
+    if (counts.individual || counts.team) labLessons++;
     const blocking = isLessonRuleOn(lesson);
     let labProblem = getLabProblem(counts, blocking);
     // The player uses the individual settings first, even after the lab was removed.
@@ -102,5 +143,5 @@ export async function findCourseProblems(
     if (labProblem)
       lessonProblems.push(`Lesson "${lesson.auName}": ${labProblem}`);
   }
-  return [...lessonProblems, ...problems];
+  return { problems: [...lessonProblems, ...problems], questions, labLessons };
 }

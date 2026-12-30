@@ -42,10 +42,12 @@ import {
   SlideChangedError,
   StagingNotConfirmedError,
 } from '../../../../services/git/gitErrors';
+import { useRapidCmi5Opts } from '../../../../state/session/RapidCmi5OptsContext';
 import type { LeftOut } from '../../../../services/git/commitRules';
 import {
   leftOutMessage,
   stayOutMessage,
+  withSourceControlHelp,
 } from '../../../../services/git/pullMessages';
 import type { Destination } from '../../../../services/git/destinations';
 import { useDestination } from '../../../../services/git/savedAccounts';
@@ -88,6 +90,7 @@ export function SaveCourseForm({
     shouldStay?: boolean,
   ) => void;
 }) {
+  const { developerTools } = useRapidCmi5Opts();
   const {
     handleCommit,
     handlePushRepo,
@@ -175,8 +178,11 @@ export function SaveCourseForm({
     stayingOut === undefined
       ? 'Checking which staged files stay out of the commit...'
       : stayingOut
-        ? stayOutMessage(stayingOut, coursePath)
-        : "Couldn't check which staged files stay out of the commit. Source Control shows what is staged.";
+        ? stayOutMessage(stayingOut, coursePath, developerTools)
+        : withSourceControlHelp(
+            "Couldn't check which staged files stay out of the commit. Source Control shows what is staged.",
+            developerTools,
+          );
 
   const handleFormChanges = (data: SuperSaveFormType) => {
     setSuperData(data);
@@ -319,7 +325,7 @@ export function SaveCourseForm({
             'save',
             () => unreadAfter.add('commit'),
           );
-          leftOut = leftOutMessage(outcome, coursePath);
+          leftOut = leftOutMessage(outcome, coursePath, developerTools);
           hasCommit = !leftOut || outcome?.status !== 'nothingToCommit';
           successMessage = hasCommit
             ? 'Files Saved & Committed Locally'
@@ -439,28 +445,6 @@ export function SaveCourseForm({
     const shouldPush = watch('shouldAutoPush');
     return (
       <>
-        {/* {!isRepoConnectedToRemote && (
-          <>
-
-            <Grid size={12}>
-              <Alert severity="warning">
-                <Stack direction="column">
-                  It is highly recommended that you use Version Control to back
-                  up your work.
-                  <ButtonMinorUi
-                    sx={{ marginTop: 1, paddingRight: 1, maxWidth: '200px' }}
-                    color="warning"
-                    startIcon={<AddIcon />}
-                    onClick={handleAddRemoteBeforeSave}
-                  >
-                    Add Remote
-                  </ButtonMinorUi>
-                </Stack>
-              </Alert>
-            </Grid>
-          </>
-        )} */}
-
         <>
           {shouldCommit && (
             <Grid size={11.5}>

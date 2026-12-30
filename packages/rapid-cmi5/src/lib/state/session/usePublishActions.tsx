@@ -3,6 +3,8 @@ import { useSelector } from 'react-redux';
 import { useRangeApi } from '@rapid-cmi5/ui';
 import { debugLog } from '@rapid-cmi5/ui';
 import {
+  ConfirmLabLinks,
+  SavedExport,
   DownloadCmi5Outcome,
   DownloadCmi5Type,
 } from '../dialogs/CourseBuilderApiTypes';
@@ -21,6 +23,7 @@ import {
 interface PackageLinks {
   busy: boolean;
   source?: CourseData;
+  saved: SavedExport;
   zipName: string;
   warnings: string[];
   linked: string[];
@@ -71,6 +74,7 @@ export const usePublishActions = (
   const handleDownloadCmi5Zip = async (
     req: DownloadCmi5Type,
     reportMissingSlide?: (message: string) => void,
+    confirmLinks?: ConfirmLabLinks,
   ): Promise<DownloadCmi5Outcome> => {
     const r = getRepoAccess(repoAccessObject);
     if (!currentBranch || !currentCourse) {
@@ -79,12 +83,12 @@ export const usePublishActions = (
       );
     }
 
-    let outcome: DownloadCmi5Outcome = 'started';
     const previous = retry.current;
     if (previous?.busy) return 'canceled';
     const fresh = (): PackageLinks => ({
       busy: true,
       zipName: req.zipName,
+      saved: 'started',
       warnings: [],
       pending: [],
       linked: [],
@@ -123,7 +127,7 @@ export const usePublishActions = (
           if (!buildResult.success) {
             throw new Error('The package could not be built');
           }
-          outcome = { filePath: buildResult.filePath };
+          links.saved = { filePath: buildResult.filePath };
           courseData = buildResult.courseData;
           links.warnings.push(...buildResult.warnings);
         } else {
@@ -155,11 +159,25 @@ export const usePublishActions = (
               courseId: courseData.courseId,
               blockName: block.blockName,
             });
-            for (const au of block.aus) links.pending.push({ au, blockId });
+            for (const au of block.aus) {
+              if (au.rangeosScenarioName || au.rangeosScenarioUUID) {
+                links.pending.push({ au, blockId });
+              }
+            }
           }
         }
       }
       for (const warning of links.warnings) reportMissingSlide?.(warning);
+      if (links.pending.length && retry.current === links) {
+        const approved = await confirmLinks?.(
+          links.pending.map(({ au }) => au.auName),
+          previous === links ? 'previous' : links.saved,
+        );
+        if (!approved) {
+          links.pending = [];
+          return previous === links ? 'skipped' : links.saved;
+        }
+      }
       const failures: string[] = [];
       const pending = links.pending;
       links.pending = [];
@@ -186,7 +204,7 @@ export const usePublishActions = (
           [
             retry.current !== links
               ? 'The package was saved, but the lab links were not finished.'
-              : 'The package was saved. Choose Download again to retry the missing links.',
+              : 'The package was saved. Choose Export again to retry the missing links.',
             'Linked: ' + (links.linked.join(', ') || 'None'),
             'Not linked: ' + failures.join(', '),
           ].join('\n'),
@@ -207,15 +225,18 @@ export const usePublishActions = (
         retry.current = undefined;
     }
 
-    return previous === links ? 'linked' : outcome;
+    return previous === links ? 'linked' : links.saved;
   };
 
   /** Reads the saved course as an export does. */
-  const readSavedCourse = async (): Promise<CourseData | undefined> => {
+  const readSavedCourse = async (
+    reportMissingSlide?: (message: string) => void,
+  ): Promise<CourseData | undefined> => {
     if (!currentCourse) return undefined;
     const { courseData } = await fsInstance.readCourseWithoutMedia(
       getRepoAccess(repoAccessObject),
       currentCourse.basePath,
+      reportMissingSlide,
     );
     return courseData;
   };

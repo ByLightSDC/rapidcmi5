@@ -260,6 +260,7 @@ export function readCourseForExport(
       }
     }
     if (!slides.some(({ content }) => content != null && content !== '')) {
+      messages.forEach((message) => reportMissingSlide(message));
       throw new Error(
         `No slide file was found in the course folder "${nameOnDisk}", so the course cannot be exported. ` +
           `Check the slide paths in ${RC5_FILENAME}.`,

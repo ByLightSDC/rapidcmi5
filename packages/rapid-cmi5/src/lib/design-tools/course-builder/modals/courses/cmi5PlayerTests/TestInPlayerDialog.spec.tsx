@@ -152,7 +152,7 @@ describe('Test in player on desktop', () => {
       </Provider>,
     );
     // The player reads the config.json beside its page.
-    const page = screen.getByLabelText<HTMLInputElement>('CMI5 Player URL');
+    const page = screen.getByLabelText<HTMLInputElement>('cmi5 Player URL');
     const config = new URL('config.json', page.value).pathname;
     expect(JSON.parse(await ask(config))).toEqual(earlier);
 

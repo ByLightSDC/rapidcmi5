@@ -34,6 +34,7 @@ blocks:
   - blockName: Block
     aus:
       - auName: Unit
+        rangeosScenarioName: Lab
         slides: []
 `;
 const cmi5Build = jest.fn();
@@ -72,6 +73,7 @@ const exportCourse = (reportMissingSlide?: (message: string) => void) => {
   return result.current.handleDownloadCmi5Zip(
     { zipName: 'package' },
     reportMissingSlide,
+    async () => true,
   );
 };
 
@@ -80,6 +82,7 @@ describe('exporting a package from the desktop app', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockProcessAu.mockResolvedValue(true);
     window.ipc = { cmi5Build, testInPlayer: jest.fn() };
   });
 
@@ -323,4 +326,123 @@ it('reads the saved course in the browser without reading its media', async () =
   expect(read.mock.calls.map(([path]) => path)).toEqual([
     '/inBrowser/project/course/RC5.yaml',
   ]);
+});
+
+it('reports a missing slide file even when the project has fallback text', async () => {
+  const repo = { repoName: 'project', fileSystemType: fsType.inBrowser };
+  const volume = Volume.fromJSON({
+    '/inBrowser/project/course/RC5.yaml': courseYaml.replace(
+      'slides: []',
+      `slides:
+          - slideTitle: Lost
+            filepath: course/unit/lost.md
+            content: Old text`,
+    ),
+  });
+  const fs = new GitFS(false);
+  fs.fs = createFsFromVolume(volume);
+  const { result } = renderHook(() => usePublishActions(fs, repo));
+  const report = jest.fn();
+  await result.current.readSavedCourse(report);
+  expect(report).toHaveBeenCalledWith(
+    expect.stringContaining('The slide "Lost"'),
+  );
+});
+
+describe('confirming lab links for the saved package', () => {
+  const originalIpc = window.ipc;
+  const unlinkedYaml = courseYaml.replace('rangeosScenarioName: Lab', '');
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    window.ipc = { cmi5Build, testInPlayer: jest.fn() };
+    cmi5Build.mockResolvedValue(savedPackage());
+    mockProcessAu.mockResolvedValue(true);
+  });
+  afterEach(() => {
+    window.ipc = originalIpc;
+  });
+
+  it('skips a failed link on retry without reporting a second web download', async () => {
+    const fs = new GitFS(false);
+    fs.fs = createFsFromVolume(
+      Volume.fromJSON({ '/inBrowser/project/course/RC5.yaml': courseYaml }),
+    );
+    jest.spyOn(fs, 'downloadCmi5PlayerIfNeeded').mockResolvedValue(undefined);
+    const build = jest
+      .spyOn(fs, 'buildCmi5Course')
+      .mockResolvedValue(undefined);
+    mockProcessAu.mockRejectedValueOnce(new Error('Unavailable'));
+    const { result } = renderHook(() =>
+      usePublishActions(
+        fs,
+        { ...repo, fileSystemType: fsType.inBrowser },
+        jest.fn(),
+      ),
+    );
+    const request = { zipName: 'package' };
+    await expect(
+      result.current.handleDownloadCmi5Zip(
+        request,
+        undefined,
+        async () => true,
+      ),
+    ).rejects.toThrow('Export again');
+    const skip = jest.fn(async () => false);
+    await expect(
+      result.current.handleDownloadCmi5Zip(request, undefined, skip),
+    ).resolves.toBe('skipped');
+    expect(skip).toHaveBeenCalledWith(['Unit'], 'previous');
+    expect(build).toHaveBeenCalledTimes(1);
+    expect(mockProcessAu).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not attempt a lab link without approval', async () => {
+    const fs = new GitFS(true);
+    const { result } = renderHook(() => usePublishActions(fs, repo));
+    await expect(
+      result.current.handleDownloadCmi5Zip({ zipName: 'package' }),
+    ).resolves.toEqual({ filePath: '/downloads/package.zip' });
+    expect(mockProcessAu).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])(
+    'asks only after saving and respects the answer %s',
+    async (answer) => {
+      const fs = new GitFS(true);
+      const { result } = renderHook(() => usePublishActions(fs, repo));
+      const confirm = jest.fn(async () => {
+        expect(mockProcessAu).not.toHaveBeenCalled();
+        return answer;
+      });
+      await expect(
+        result.current.handleDownloadCmi5Zip(
+          { zipName: 'package' },
+          undefined,
+          confirm,
+        ),
+      ).resolves.toEqual({ filePath: '/downloads/package.zip' });
+      expect(confirm).toHaveBeenCalledWith(['Unit'], {
+        filePath: '/downloads/package.zip',
+      });
+      expect(cmi5Build.mock.invocationCallOrder[0]).toBeLessThan(
+        confirm.mock.invocationCallOrder[0],
+      );
+      expect(mockProcessAu).toHaveBeenCalledTimes(answer ? 1 : 0);
+    },
+  );
+
+  it('neither asks nor calls the service for a course without lab links', async () => {
+    cmi5Build.mockResolvedValue(savedPackage(unlinkedYaml));
+    const fs = new GitFS(true);
+    const { result } = renderHook(() => usePublishActions(fs, repo));
+    const confirm = jest.fn(async () => true);
+    await result.current.handleDownloadCmi5Zip(
+      { zipName: 'package' },
+      undefined,
+      confirm,
+    );
+    expect(confirm).not.toHaveBeenCalled();
+    expect(mockProcessAu).not.toHaveBeenCalled();
+  });
 });

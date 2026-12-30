@@ -2,8 +2,10 @@ import '@testing-library/jest-dom';
 import { ThemeProvider } from '@mui/material/styles';
 import { NotificationsProvider } from '@toolpad/core';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { UnreadSlideError } from '@rapid-cmi5/cmi5-build-common';
 import { lightTheme } from '@rapid-cmi5/ui';
 import {
+  ConfirmLabLinks,
   DownloadCmi5Outcome,
   DownloadCmi5Type,
 } from '../../../../state/dialogs/CourseBuilderApiTypes';
@@ -13,8 +15,15 @@ import { DownloadCmi5ZipForm } from './DownloadCmi5ZipForm';
 type ReportMissingSlide = (message: string) => void;
 const mockExport = jest.fn<
   Promise<DownloadCmi5Outcome>,
-  [DownloadCmi5Type, ReportMissingSlide]
+  [DownloadCmi5Type, ReportMissingSlide, ConfirmLabLinks]
 >();
+
+let mockLabAddress = 'https://labs.example.com/api';
+jest.mock('../../../../state/session/RapidCmi5OptsContext', () => ({
+  useRapidCmi5Opts: () => ({
+    apiUrls: { rangeUrl: mockLabAddress },
+  }),
+}));
 
 const mockClearExport = jest.fn();
 const mockReadCourse = jest.fn<Promise<object | undefined>, []>();
@@ -26,7 +35,8 @@ jest.mock('../../../../state/session/GitContext', () => ({
     handleDownloadCmi5Zip: (
       req: DownloadCmi5Type,
       reportMissingSlide: ReportMissingSlide,
-    ) => mockExport(req, reportMissingSlide),
+      confirm: ConfirmLabLinks,
+    ) => mockExport(req, reportMissingSlide, confirm),
     clearExport: () => mockClearExport(),
     readSavedCourse: () => mockReadCourse(),
   }),
@@ -34,8 +44,16 @@ jest.mock('../../../../state/session/GitContext', () => ({
 
 // The checks have a spec of their own, and need the real Markdown parser.
 jest.mock('../../../../features/courseProblems/courseProblems', () => ({
-  findCourseProblems: (course: object, signal: AbortSignal) =>
-    mockFindProblems(course, signal),
+  inspectCourse: async (course: object, signal: AbortSignal) => ({
+    problems: await mockFindProblems(course, signal),
+    questions: 5,
+    labLessons: 1,
+  }),
+}));
+
+const mockSettings = jest.fn();
+jest.mock('../../../../app/HostOptionsContext', () => ({
+  useHostOptions: () => ({ settings: { open: mockSettings } }),
 }));
 
 const onAnswer = jest.fn();
@@ -70,16 +88,19 @@ describe('the export form', () => {
     mockFindProblems.mockResolvedValue([]);
   });
 
-  it('lists at most five problems and still exports', async () => {
+  it('opens the full list of problems and still exports', async () => {
     mockFindProblems.mockResolvedValue(
       [1, 2, 3, 4, 5, 6, 7, 8].map((slide) => `Problem ${slide}`),
     );
     mockExport.mockResolvedValue('started');
     renderForm();
 
+    fireEvent.click(
+      await screen.findByRole('button', { name: /8 course problems/ }),
+    );
     const title = await screen.findByText('Check these before you export');
     expect(title.closest('[role=alert]')?.textContent).toBe(
-      'Check these before you exportProblem 1Problem 2Problem 3Problem 4Problem 5and 3 moreYou can still download the package.',
+      'Check these before you exportProblem 1Problem 2Problem 3Problem 4Problem 5Problem 6Problem 7Problem 8You can still download the package.',
     );
     await submit();
     expect(await screen.findAllByText('Download started')).toHaveLength(1);
@@ -98,6 +119,16 @@ describe('the export form', () => {
     expect(screen.queryByText('Check these before you export')).toBeNull();
   });
 
+  it('names the unreadable slide when reading the course stops there', async () => {
+    mockReadCourse.mockRejectedValue(new UnreadSlideError('unit/intro.md'));
+    renderForm();
+    fireEvent.click(
+      await screen.findByRole('button', { name: /1 course problem/ }),
+    );
+    expect(screen.getByText(/intro.md.*could not be read/)).toBeVisible();
+    expect(screen.queryByText(/You can still download/)).toBeNull();
+  });
+
   it('stops checking the course when it closes', async () => {
     mockFindProblems.mockReturnValue(new Promise(() => undefined));
     const { unmount } = renderForm();
@@ -109,6 +140,41 @@ describe('the export form', () => {
     unmount();
     expect(signal.aborted).toBe(true);
     expect(mockClearExport).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips a retry without announcing another download', async () => {
+    mockExport.mockImplementation(async (_req, _report, confirm) => {
+      await confirm(['Tides'], 'previous');
+      return 'skipped';
+    });
+    renderForm();
+    await submit();
+    const skip = await screen.findByRole('button', { name: 'Skip links' });
+    expect(screen.queryByText(/Download started/)).toBeNull();
+    fireEvent.click(skip);
+    expect(
+      await screen.findByText('Remaining lab links skipped'),
+    ).toBeVisible();
+    expect(screen.queryByText(/Download started/)).toBeNull();
+  });
+
+  it('explains why a configured lab address cannot be used without displaying it', async () => {
+    mockLabAddress = 'file:///invalid';
+    try {
+      mockExport.mockImplementation(async (_req, _report, confirm) => {
+        await confirm(['Tides'], 'started');
+        return 'started';
+      });
+      renderForm();
+      await submit();
+      expect(
+        await screen.findByText(/lab address.*HTTP or HTTPS/i),
+      ).toBeVisible();
+      expect(screen.queryByText(/invalid/)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Link labs' })).toBeNull();
+    } finally {
+      mockLabAddress = 'https://labs.example.com/api';
+    }
   });
 
   it('announces a successful retry without promising another package', async () => {
@@ -183,7 +249,7 @@ describe('the export form', () => {
     ).not.toBeInTheDocument();
     expect(onAnswer).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByDisplayValue('course.zip')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('course')).toBeInTheDocument();
 
     mockExport.mockResolvedValueOnce('started');
     await submit();
@@ -204,3 +270,101 @@ describe('the export form', () => {
     await waitFor(() => expect(submitButton()).toBeEnabled());
   });
 });
+
+it('lists the course and lessons with a single fixed zip suffix', async () => {
+  jest.clearAllMocks();
+  mockReadCourse.mockResolvedValue({
+    courseTitle: 'Waves',
+    blocks: [
+      {
+        aus: [
+          { auName: 'Tides', slides: [{}, {}] },
+          { auName: 'Swell', slides: [{}] },
+        ],
+      },
+    ],
+  });
+  mockFindProblems.mockResolvedValue([]);
+  mockExport.mockResolvedValue('started');
+  renderForm();
+  expect(await screen.findByText('Export course')).toBeVisible();
+  expect(await screen.findByText('Waves', { selector: 'span' })).toBeVisible();
+  expect(screen.getByText('Tides')).toBeVisible();
+  expect(screen.getByText('Swell')).toBeVisible();
+  expect(
+    await screen.findByText('2 lessons · 3 slides · 5 questions'),
+  ).toBeVisible();
+  expect(screen.getByText('2 slides')).toBeVisible();
+  expect(screen.getByText('1 slide')).toBeVisible();
+  fireEvent.click(
+    screen.getByRole('button', { name: /All course checks passed/ }),
+  );
+  expect(screen.getByText(/No problems found/)).toBeVisible();
+  fireEvent.click(
+    screen.getByRole('button', { name: /Lab connections.*1 lesson/ }),
+  );
+  expect(mockSettings).toHaveBeenCalledWith('lab-connections', {
+    changed: false,
+    close: onClose,
+  });
+  fireEvent.click(screen.getByRole('button', { name: /Player appearance/ }));
+  expect(mockSettings).toHaveBeenCalledWith('player-appearance', {
+    changed: false,
+    close: onClose,
+  });
+  const field = screen.getByRole('textbox', { name: /File name/ });
+  expect(field).toHaveValue('course');
+  expect(screen.getByText('.zip')).toBeVisible();
+  fireEvent.change(field, { target: { value: 'Tides.zip' } });
+  await submit();
+  await waitFor(() =>
+    expect(onAnswer).toHaveBeenCalledWith(downloadCmi5ZipModalId, 1, {
+      zipName: 'Tides.zip',
+    }),
+  );
+  expect(mockReadCourse).toHaveBeenCalledTimes(1);
+});
+
+it.each([true, false])(
+  'waits for a separate lab decision after the save and passes back %s',
+  async (agree) => {
+    jest.clearAllMocks();
+    mockReadCourse.mockResolvedValue({
+      courseTitle: 'Sailing',
+      blocks: [
+        {
+          aus: [
+            { auName: 'Tides', rangeosScenarioName: 'Lab A' },
+            { auName: 'Swell' },
+          ],
+        },
+      ],
+    });
+    mockFindProblems.mockResolvedValue([]);
+    const decided = jest.fn();
+    mockExport.mockImplementation(async (_req, _report, confirm) => {
+      const saved = { filePath: '/downloads/course.zip' };
+      decided(await confirm(['Tides'], saved));
+      return saved;
+    });
+    renderForm();
+    expect(
+      await screen.findByText('Sailing', { selector: 'span' }),
+    ).toBeVisible();
+    expect(screen.getByText(/labs.example.com/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Link labs' })).toBeNull();
+    await submit();
+    expect(
+      await screen.findByText(/saved to .downloads.course.zip/),
+    ).toBeVisible();
+    expect(screen.getByText('Tides')).toBeVisible();
+    expect(screen.queryByText('Swell')).toBeNull();
+    expect(decided).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    fireEvent.click(
+      screen.getByRole('button', { name: agree ? 'Link labs' : 'Skip links' }),
+    );
+    await waitFor(() => expect(decided).toHaveBeenCalledWith(agree));
+    expect(onAnswer).toHaveBeenCalledTimes(1);
+  },
+);

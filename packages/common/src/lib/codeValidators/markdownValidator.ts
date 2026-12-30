@@ -117,10 +117,12 @@ export function getValidDirectives<Name extends DirectiveName>(
 
 /**
  * Returns the JSON of every activity in a slide as it is stored, also when it
- * does not have the form that the player needs.
+ * does not have the form that the player needs. An activity without readable
+ * JSON is reported separately so that callers can distinguish it from no activity.
  */
 export function getStoredActivities(
   content: string,
+  onUnreadable?: (name: DirectiveName) => void,
 ): { name: DirectiveName; data: unknown }[] {
   const activities: { name: DirectiveName; data: unknown }[] = [];
   visit(parseMarkdown(content), (node) => {
@@ -132,6 +134,7 @@ export function getStoredActivities(
     }
     const json = getDirectiveJson(node);
     if (json.ok) activities.push({ name: node.name, data: json.value });
+    else onUnreadable?.(node.name);
   });
   return activities;
 }
