@@ -186,8 +186,9 @@ test('AI Tools wraps long output and keeps the width the author chooses', async 
   await window.mouse.move(x, y);
   await window.mouse.down();
   await window.mouse.move(x + 60, y, { steps: 5 });
-  await window.mouse.up();
+  // The panel follows the pointer a frame later, and letting go ends the drag.
   await expect.poll(width).toBeLessThan(400);
+  await window.mouse.up();
   const chosen = await width();
   await press(window, 'Hide AI Tools');
   await press(window, aiTools);

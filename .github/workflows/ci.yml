@@ -357,7 +357,7 @@ jobs:
       # Every shard runs to the end, so one red shard does not hide the other.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
     env:
       SHARD_OUTPUT: dist/.playwright/smoke/shard-${{ matrix.shard }}
     steps:
@@ -432,7 +432,7 @@ jobs:
       # Every shard runs to the end, so one red shard does not hide the others.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9]
     env:
       SHARD_OUTPUT: dist/.playwright/known-bugs/shard-${{ matrix.shard }}
     steps:
