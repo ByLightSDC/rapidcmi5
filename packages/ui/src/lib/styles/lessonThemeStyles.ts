@@ -203,6 +203,8 @@ export function generateLessonThemeStyleTag(
 
   const paragraphWidthRule = css.maxWidth
     ? `
+    .${scopedClass} .lesson-byline,
+    .${scopedClass} .slide-title,
     .${scopedClass} .mdxeditor-root-contenteditable > div > div > p:not(:has([data-block-expand])),
     .${scopedClass} .mdxeditor-root-contenteditable > div > div > [data-lexical-paragraph="true"],
     .${scopedClass} .mdxeditor-root-contenteditable > div > div > ul,
@@ -222,6 +224,8 @@ export function generateLessonThemeStyleTag(
 
   const alignmentRule = css.textAlign
     ? `
+    .${scopedClass} .lesson-byline,
+    .${scopedClass} .slide-title,
     .${scopedClass} .mdxeditor-root-contenteditable > div > div > p,
     .${scopedClass} .mdxeditor-root-contenteditable > div > div > [data-lexical-paragraph="true"],
     .${scopedClass} .mdxeditor-root-contenteditable > div > div > ul,

@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/dom';
+import { fireEvent, screen, waitFor } from '@testing-library/dom';
 import { execFileSync } from 'node:child_process';
 
 type Fixture = typeof import('./frameLessonFixture');
@@ -130,8 +130,12 @@ afterEach(() => {
 });
 
 const main = () => screen.getByRole('main');
-const outline = () =>
-  screen.findByRole('navigation', { name: 'Table of Contents' });
+const outline = async () => {
+  const button = await screen.findByRole('button', { name: 'On this page' });
+  expect(main().contains(button)).toBe(true);
+  fireEvent.click(button);
+  return screen.findByRole('navigation', { name: 'Table of Contents' });
+};
 const isFocused = (element: () => Element) =>
   waitFor(() => expect(document.activeElement).toBe(element()));
 /** The slide takes the focus 150 ms after it is mounted. */

@@ -90,10 +90,10 @@ export const TabContentEditor: React.FC<
       style={{
         display: contentIsVisible ? undefined : 'none',
         position: 'relative',
-        border: isFocused ? '1px dashed' : '1px dashed transparent',
+        border: isPlayback ? 'none' : '1px dashed',
         borderColor: isFocused ? muiTheme.palette.divider : 'transparent',
         borderRadius: 4,
-        padding: 4,
+        padding: isPlayback ? undefined : 4,
         // The alignment buttons have a row of their own above the content.
         paddingTop: isPlayback ? 4 : 36,
       }}
@@ -122,7 +122,7 @@ export const TabContentEditor: React.FC<
         }}
         contentEditableProps={{
           className: scopedClass,
-          style: { minHeight: TAB_CONTENT_MIN_HEIGHT },
+          style: isPlayback ? undefined : { minHeight: TAB_CONTENT_MIN_HEIGHT },
           'aria-label': mdastNode.attributes?.title
             ? `${mdastNode.attributes.title} tab content`
             : `Tab ${tabIndex + 1} content`,

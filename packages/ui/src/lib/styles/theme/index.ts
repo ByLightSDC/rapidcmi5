@@ -6,6 +6,7 @@ export {
   muiColourOptions,
   muiOptions,
   resolveMode,
+  surfaceMode,
 } from './adapters';
 export * from './ProductThemeProvider';
 export * from './controls';

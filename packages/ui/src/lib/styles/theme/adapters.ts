@@ -109,6 +109,19 @@ const lowestContrast = (text: string, colours: string[]) =>
     ? Math.min(...colours.map((colour) => getContrastRatio(text, colour)))
     : 0;
 
+export function surfaceMode(
+  surface: string,
+  fallback: ProductMode,
+): ProductMode {
+  const colours = fillColours(surface);
+  if (!colours.length) return fallback;
+  const { light, dark } = productTokens.surface;
+  return lowestContrast(dark.wordmark, colours) >
+    lowestContrast(light.wordmark, colours)
+    ? 'dark'
+    : 'light';
+}
+
 /** The first text colour that reads at least 4.5:1 on every colour, or else the best one. */
 const mostReadable = (texts: string[], colours: string[]) =>
   texts.find((text) => lowestContrast(text, colours) >= 4.5) ??
@@ -350,6 +363,9 @@ export function muiOptions(t: ProductTokens, mode: ProductMode) {
     shape: { borderRadius: t.radius.control },
     components: {
       ...colour.components,
+      // Portals open outside the element that carries the product variables.
+      MuiPopover: { styleOverrides: { root: cssVariables(t, mode) } },
+      MuiDialog: { styleOverrides: { root: cssVariables(t, mode) } },
       MuiButton: {
         styleOverrides: {
           ...colour.components.MuiButton.styleOverrides,

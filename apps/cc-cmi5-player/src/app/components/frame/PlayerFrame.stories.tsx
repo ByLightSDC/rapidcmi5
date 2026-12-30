@@ -191,7 +191,7 @@ function Lesson({
               </Typography>
               <Button size="small">Show Clock</Button>
               <Button size="small">Consoles</Button>
-              <Button size="small">AutoGraders</Button>
+              <Button size="small">Autograders</Button>
             </Paper>
           )}
           <Typography variant="h4" component="h1" gutterBottom>

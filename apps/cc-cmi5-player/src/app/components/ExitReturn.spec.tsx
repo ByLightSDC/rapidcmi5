@@ -4,6 +4,7 @@ import { cmi5Instance } from '../session/cmi5';
 import ExitSlide from './ExitSlide';
 
 jest.mock('@rapid-cmi5/ui', () => ({
+  ...jest.requireActual('./testSupport/controls').controls,
   ButtonMainUi: jest.requireActual(
     '../../../../../packages/ui/src/lib/utility/buttons',
   ).ButtonMainUi,

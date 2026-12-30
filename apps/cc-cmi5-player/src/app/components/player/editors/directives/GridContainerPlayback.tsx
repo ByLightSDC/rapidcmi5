@@ -1,7 +1,9 @@
 import { DirectiveEditorProps, NestedLexicalEditor } from '@mdxeditor/editor';
 import { ContainerDirective } from 'mdast-util-directive';
-import React, { useMemo, useRef } from 'react';
+import React, { useMemo } from 'react';
+import { Box } from '@mui/material';
 import {
+  learnerLayout,
   parseStyleString,
   plainStyle,
   resolveBlockMaxWidth,
@@ -11,9 +13,6 @@ import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 export const GridContainerPlayback: React.FC<
   DirectiveEditorProps<ContainerDirective>
 > = ({ mdastNode }) => {
-  const containerClass = useRef(
-    `grid-container-${Math.random().toString(36).slice(2, 9)}`,
-  ).current;
   const columnCount = Math.max(mdastNode.children?.length ?? 0, 1);
 
   const containerStyles = useMemo(() => {
@@ -55,22 +54,29 @@ export const GridContainerPlayback: React.FC<
   ]);
 
   return (
-    <div
+    <Box
       data-testid="directive-grid"
-      className={containerClass}
+      sx={{
+        '& > [data-lexical-editor]': {
+          display: 'grid',
+          gridTemplateColumns: `repeat(${columnCount}, minmax(0,1fr))`,
+          gap: 2,
+          [learnerLayout.narrow.query]: {
+            gridTemplateColumns: 'minmax(0,1fr)',
+          },
+        },
+        '& [role="cell"]': {
+          minWidth: 0,
+          p: 1.5,
+          borderRadius: 1,
+          ...(!mdastNode.attributes?.backgroundColor &&
+            !containerStyles.backgroundColor && { bgcolor: 'action.hover' }),
+        },
+      }}
       style={containerStyles}
       role="grid"
       aria-label="Grid layout container"
     >
-      <style>{`
-        .${containerClass} > [data-lexical-editor="true"],
-        .${containerClass} > div[class*="nestedEditor"] {
-          display: grid;
-          grid-template-columns: repeat(${columnCount}, 1fr);
-          gap: 16px;
-        }
-      `}</style>
-
       <NestedLexicalEditor<ContainerDirective>
         block={true}
         getContent={(node) => node.children}
@@ -80,6 +86,6 @@ export const GridContainerPlayback: React.FC<
         })}
         contentEditableProps={{ role: 'none' }}
       />
-    </div>
+    </Box>
   );
 };

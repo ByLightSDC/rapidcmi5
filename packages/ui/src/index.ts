@@ -44,6 +44,8 @@ export * from './lib/inputs/textfields/textfields';
 export * from './lib/inputs/file-download/FileDownloadLink';
 export * from './lib/inputs/file-upload/FileUpload';
 export * from './lib/layout/PanelTitle';
+export * from './lib/navigation/ActionMenu';
+export * from './lib/navigation/SearchPopover';
 export * from './lib/layout/SizingContext';
 export * from './lib/modals/ModalDialog';
 export * from './lib/modals/DynamicModal';

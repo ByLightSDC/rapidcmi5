@@ -7,6 +7,7 @@ import { imagePlaceholder$ as imagePlaceholderComponent$ } from './index';
 import styles from './styles/image-plugin.module.css';
 import type { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import {
+  ToolbarButton,
   getImageLayout,
   imagePreviewHandler$,
   imgCache,
@@ -14,6 +15,8 @@ import {
 } from '@rapid-cmi5/ui';
 
 import Tooltip from '@mui/material/Tooltip';
+import { Maximize2 } from 'lucide-react';
+import Box from '@mui/material/Box';
 export interface ImageViewerProps {
   nodeKey: string;
   src: string;
@@ -38,6 +41,8 @@ function LazyImage({
   id,
   isLinked,
   onFullscreenHintVisibilityChange,
+  onScaleChange,
+  onMissingWidth,
 }: {
   title: string;
   alt: string;
@@ -49,12 +54,60 @@ function LazyImage({
   style?: React.CSSProperties;
   id?: string;
   isLinked: boolean;
+  onScaleChange: (smaller: boolean) => void;
+  onMissingWidth: (fill: boolean) => void;
   onFullscreenHintVisibilityChange: (visible: boolean) => void;
 }) {
   const [url] = useState<string>(src);
+  const picture = React.useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    const image = picture.current;
+    if (!image) return;
+    const standalone =
+      !isLinked &&
+      !image.closest('td, th') &&
+      !image.closest('p')?.textContent?.trim();
+    const measure = () => {
+      // An SVG with only a viewBox can collapse inside a frame sized to its contents.
+      if (
+        !style?.width &&
+        !style?.height &&
+        image.naturalWidth &&
+        image.clientWidth === 0 &&
+        image.getClientRects().length
+      ) {
+        onMissingWidth(true);
+      }
+      onScaleChange(
+        standalone &&
+          image.clientWidth > 0 &&
+          image.clientWidth < image.naturalWidth,
+      );
+    };
+    measure();
+    image.addEventListener('load', measure);
+    const observer =
+      typeof ResizeObserver === 'undefined'
+        ? undefined
+        : new ResizeObserver(measure);
+    observer?.observe(image);
+    return () => {
+      image.removeEventListener('load', measure);
+      observer?.disconnect();
+    };
+  }, [
+    isLinked,
+    onScaleChange,
+    onMissingWidth,
+    style?.width,
+    style?.height,
+    url,
+  ]);
 
   return (
     <img
+      ref={picture}
       id={id}
       className={className ?? undefined}
       alt={alt}
@@ -106,6 +159,8 @@ export function ImageViewer({
     imagePreviewHandler$,
   );
   const [imageSource, setImageSource] = React.useState<string | null>(null);
+  const [scaledDown, setScaledDown] = useState(false);
+  const [fillColumn, setFillColumn] = useState(false);
   // Linked images already navigate/announce via the <a>, so no fullscreen
   // treatment needed. Uses a callback ref (not a mount effect) since this
   // div isn't rendered until imageSource resolves, which an effect could miss.
@@ -210,6 +265,10 @@ export function ImageViewer({
           id="image-wrapper"
           className={styles['imageWrapper']}
           {...layout.frame}
+          style={{
+            ...layout.frame.style,
+            ...(fillColumn && { width: '100%' }),
+          }}
         >
           {isLinked ? (
             <div
@@ -251,11 +310,28 @@ export function ImageViewer({
             title={title ?? ''}
             alt={alt || title || ''}
             isLinked={isLinked}
+            onScaleChange={setScaledDown}
+            onMissingWidth={setFillColumn}
             onFullscreenHintVisibilityChange={setShowFullscreenHint}
             rest={rest}
-            style={{ ...layout.picture, ...style }}
+            style={{
+              ...layout.picture,
+              ...(fillColumn && { width: '100%' }),
+              ...style,
+            }}
           />
         </div>
+        {!isLinked && scaledDown && (
+          <Box sx={{ display: 'flex', justifyContent: 'flex-start' }}>
+            <ToolbarButton
+              label="Enlarge image"
+              Icon={Maximize2}
+              onClick={() =>
+                document.getElementById(`image-labels-${id}`)?.click()
+              }
+            />
+          </Box>
+        )}
       </div>
     </React.Suspense>
   ) : null;

@@ -123,18 +123,20 @@ test('the outline and the pictures of a slide keep their place beside a docked c
   page,
   openLesson,
 }) => {
+  const roomForBoth = { ...wide, width: 1800 };
+  await page.setViewportSize(roomForBoth);
   const drawing =
     "<svg xmlns='http://www.w3.org/2000/svg' width='200' height='100'><rect width='200' height='100' fill='teal'/></svg>";
   await openLesson({
-    text: `![Map](data:image/svg+xml;base64,${btoa(drawing)})`,
+    text: `## Map of the lab\n\n![Map](data:image/svg+xml;base64,${btoa(drawing)})`,
   });
   const dock = await boxOf(await openConsole(page, 'Workstation'));
-  const outline = page
-    .getByRole('navigation', { name: 'Table of Contents' })
-    .getByRole('button')
-    .first();
+  const outline = page.getByRole('button', {
+    name: 'On this page',
+    exact: true,
+  });
   await outline.click();
-  const list = page.locator('nav[aria-label="Table of Contents"] > *').first();
+  const list = page.getByRole('navigation', { name: 'Table of Contents' });
   await expect.poll(async () => (await boxOf(list)).width).toBeGreaterThan(200);
   const { x, width } = await boxOf(list);
   expect(x + width).toBeLessThanOrEqual(dock.x);
@@ -145,7 +147,7 @@ test('the outline and the pictures of a slide keep their place beside a docked c
   await page.mouse.click(map.x + map.width / 2, map.y + map.height / 2);
   const enlarged = page.locator('[id="full screen"]');
   await expect(enlarged).toBeVisible();
-  expect(await boxOf(enlarged)).toEqual({ x: 0, y: 0, ...wide });
+  expect(await boxOf(enlarged)).toEqual({ x: 0, y: 0, ...roomForBoth });
   // Nothing of the dock lies over it.
   expect(
     await enlarged.evaluate(
@@ -174,7 +176,10 @@ test('the docked console stands beside the slide and below its toolbar', async (
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(wide.width);
 
-  const both = box.width + (await boxOf(slide)).width;
+  // The reading column is centered inside the pane that shares space with the console.
+  const pane = await boxOf(page.getByTestId('player-slide-content'));
+  expect(pane.x + pane.width).toBeLessThanOrEqual(box.x);
+  const both = box.width + pane.width;
   expect(Math.round((box.width / both) * 100)).toBe(42);
   const divider = page.getByRole('separator', {
     name: 'Resize Lab',
@@ -492,11 +497,12 @@ test('closing the shown console shows the next, and the last gives its place bac
     false,
   ]);
 
-  const { width } = await boxOf(page.locator('#main-content'));
+  const pane = page.getByTestId('player-slide-content');
+  const { width } = await boxOf(pane);
   await press(first, 'Close console');
   await expect(consoleButton(page, 'Workstation')).toBeFocused();
   await expect
-    .poll(async () => (await boxOf(page.locator('#main-content'))).width)
+    .poll(async () => (await boxOf(pane)).width)
     .toBeGreaterThan(width + 200);
   await expect.poll(() => consoles.connections[0].isOpen).toBe(false);
 });

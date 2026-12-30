@@ -33,7 +33,7 @@ import MenuLayout from './MenuLayout';
 jest.mock('@rapid-cmi5/ui', () => {
   const lib = '../../../../../../packages/ui/src/lib';
   return {
-    ...jest.requireActual(`${lib}/styles/theme`),
+    ...jest.requireActual('../testSupport/controls').controls,
     ...jest.requireActual(`${lib}/redux/commonAppReducer`),
     lightTheme: jest.requireActual(`${lib}/styles/muiTheme`).lightTheme,
     darkTheme: jest.requireActual(`${lib}/styles/muiThemeDark`).darkTheme,
@@ -232,7 +232,8 @@ describe('the player in its frame', () => {
     expect(
       within(screen.getByTestId('player-slide-nav')).getAllByRole('button'),
     ).toHaveLength(8);
-    expect(screen.getByText('1 of 8 · Viewed, not done')).toBeTruthy();
+    expect(screen.getByText('1 of 8')).toBeTruthy();
+    expect(screen.getByText('Reading')).toBeTruthy();
   });
 
   it('opens the slide of the list that was chosen and gives it the focus', async () => {
@@ -277,16 +278,16 @@ describe('the player in its frame', () => {
         }),
       ),
     );
-    expect(button('Slide 2, viewed, not done')).toBeTruthy();
+    expect(button('Slide 2, Reading left')).toBeTruthy();
     expect(button('Slide 3, completed')).toBeTruthy();
     expect(button('Slide 4')).toBeTruthy();
-    await click('Exit');
+    await click('Course summary');
     const summary = within(main()).getByRole('list', {
       name: 'Slide progress',
     });
     expect(summary.getAttribute('role')).toBe('list');
-    expect(within(summary).getAllByText('Viewed, not done')).toHaveLength(2);
-    expect(within(summary).getByText('Completed')).toBeTruthy();
+    expect(within(summary).getAllByText('Reading left')).toHaveLength(2);
+    expect(within(summary).getByText('Complete')).toBeTruthy();
     expect(within(summary).getAllByText('Not viewed').length).toBeGreaterThan(
       0,
     );
@@ -316,8 +317,8 @@ describe('the player in its frame', () => {
   });
 
   it('shows the exit page as the main landmark with the focus', async () => {
-    button('Exit').focus();
-    await click('Exit');
+    button('Course summary').focus();
+    await click('Course summary');
     await visit.wait(focusDelayMs);
     expect(main().id).toBe('main-content');
     expect(main().contains(screen.getByTestId('player-exit-slide'))).toBe(true);
@@ -328,16 +329,20 @@ describe('the player in its frame', () => {
   it('changes between the light and the dark theme', async () => {
     const isDark = () => themeColor(store.getState()) === 'dark';
     const before = isDark();
-    await visit.step(() => fireEvent.click(screen.getByRole('switch')));
+    await visit.step(() =>
+      fireEvent.click(button(isDark() ? 'Light theme' : 'Dark theme')),
+    );
     expect(isDark()).toBe(!before);
-    await visit.step(() => fireEvent.click(screen.getByRole('switch')));
+    await visit.step(() =>
+      fireEvent.click(button(isDark() ? 'Light theme' : 'Dark theme')),
+    );
     expect(isDark()).toBe(before);
   });
 
   it('keeps the frame when a lab arrives and mounts the lesson again', async () => {
     const parts = () => [
       screen.getByRole('banner'),
-      button('Slide 1, viewed, not done'),
+      button('Slide 1, Reading left'),
       region(),
       screen.getByTestId('player-slide-content'),
     ];
@@ -376,7 +381,7 @@ describe('the player in a narrow window', () => {
     isCompact = true;
     openPlayer();
     await openUnit();
-    for (const name of ['Slide 2', 'Exit']) {
+    for (const name of ['Slide 2', 'Course summary']) {
       await click('Course navigation');
       await click(name);
       await visit.wait(1000);

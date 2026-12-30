@@ -127,6 +127,7 @@ export const ToolButton = forwardRef<HTMLButtonElement, ToolButtonProps>(
     return (
       <Tooltip
         disableInteractive
+        describeChild
         arrow
         title={hint}
         placement={tooltipPlacement}
@@ -205,7 +206,7 @@ export const ToolbarButton = forwardRef<HTMLButtonElement, ToolbarButtonProps>(
       </Button>
     );
     return (
-      <Tooltip title={hint} arrow disableInteractive>
+      <Tooltip title={hint} arrow disableInteractive describeChild>
         {props.disabled ? (
           <Box component="span" sx={{ display: 'inline-flex', flex: 'none' }}>
             {button}

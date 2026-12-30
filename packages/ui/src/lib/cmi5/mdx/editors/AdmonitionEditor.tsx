@@ -1,6 +1,4 @@
 import {
-  activeEditor$,
-  currentSelection$,
   DirectiveEditorProps,
   editorInFocus$,
   syntaxExtensions$,
@@ -23,21 +21,18 @@ import {
   useTheme,
   alpha,
 } from '@mui/material';
-import PaletteIcon from '@mui/icons-material/Palette';
-import WidthFullIcon from '@mui/icons-material/WidthFull';
-import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
-import ExpandCircleDownIcon from '@mui/icons-material/ExpandCircleDown';
-import React, {
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { ChevronDown, Palette, Pencil } from 'lucide-react';
+import {
+  calloutColors,
+  calloutLayout as layout,
+} from '../../../styles/theme/callouts';
+import { surfaceMode } from '../../../styles/theme/adapters';
+import { controlSizes } from '../../../styles/theme/controls';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useInlineMarkdown } from '../plugins/shared/inlineToMarkdown';
 
 import {
+  calloutKinds,
   getAdmonitionColor,
   getAdmonitionIcon,
 } from '../../markdown/components/AdmonitionStyles';
@@ -52,7 +47,6 @@ import DeleteIconButton from '../components/DeleteIconButton';
 import InsertLineReturnButton from '../components/InsertLineReturnButton';
 import { AdmonitionTypeEnum } from '@rapid-cmi5/cmi5-build-common';
 import { SelectorMainUi } from '../../../inputs/selectors/selectors';
-import { debugLogError } from '../../../utility/logger';
 import { editorInPlayback$ } from '../state/vars';
 import { useCoursePresentation } from '../contexts/PresentationContext';
 import {
@@ -65,7 +59,6 @@ import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import { ColorSelectionPopover } from '../../../colors/ColorSelectionPopover';
 import { SHAPE_PRESET_COLORS } from '../constants/colors';
 import { useBackgroundColors } from '../../../hooks/useBackgroundColors';
-import EditIcon from '@mui/icons-material/Edit';
 import { BackgroundColorTrigger } from '../../../colors/BackgroundColorTrigger';
 import { RC5NestedLexicalEditor } from '../plugins/shared/RC5NestedLexicalEditor';
 
@@ -101,9 +94,9 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
   const [isPlaceholderAllowed, setIsPlaceholderAllowed] = useState(false); //editor focused
 
   const [isOpen, setIsOpen] = useState(true);
-  const [adType, setAdType] = useState<AdmonitionTypeEnum>(
-    AdmonitionTypeEnum.note,
-  );
+  const adType =
+    Object.values(AdmonitionTypeEnum).find((type) => type === mdastNode.name) ??
+    AdmonitionTypeEnum.note;
 
   const {
     backgroundColor,
@@ -129,37 +122,14 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
   );
 
   const [syntaxExtensions] = useCellValues(syntaxExtensions$);
-  const [adColor, setAdColor] = useState<
-    | 'info'
-    | 'disabled'
-    | 'action'
-    | 'inherit'
-    | 'success'
-    | 'warning'
-    | 'error'
-    | 'primary'
-    | 'secondary'
-  >('info');
-
-  //REF const themeSel = useSelector(themeColor);
-
-  // A callout of one of the four status kinds takes its accent from the theme's
-  // colour for that status, so it changes with the theme and with light or dark
-  // mode. The fill is the same colour at one tenth strength.
-  // The example has the violet of its icon, and the quote takes the softer text colour.
-  let calloutAccent =
-    mdastNode?.name === AdmonitionTypeEnum.example
-      ? '#9873FE'
-      : muiTheme.palette.text.secondary;
-  if (
-    adColor === 'info' ||
-    adColor === 'success' ||
-    adColor === 'warning' ||
-    adColor === 'error'
-  ) {
-    calloutAccent = muiTheme.palette[adColor].main;
-  }
-  const calloutFillColor = alpha(calloutAccent, 0.1);
+  const mode = muiTheme.palette.mode;
+  const severity = getAdmonitionColor(adType);
+  const custom =
+    severity === 'inherit'
+      ? adType === AdmonitionTypeEnum.quote &&
+        rc5Theme?.[mode]?.palette?.text?.secondary
+      : rc5Theme?.[mode]?.palette?.[severity]?.main;
+  const accent = typeof custom === 'string' && custom ? custom : undefined;
 
   let attCollapse: string | undefined | null = undefined;
   if (mdastNode?.attributes) {
@@ -174,6 +144,10 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
     editorInFocus$,
     editorInPlayback$,
   );
+  const toneMode = isPlayback
+    ? surfaceMode(muiTheme.palette.background.default, mode)
+    : mode;
+  const tone = calloutColors[toneMode][calloutKinds[adType].tint];
 
   /**
    * Stores expanded state in local state
@@ -273,22 +247,6 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
   }, [mdastNode?.attributes, title]);
 
   /**
-   * UE Sets color & icon info from name
-   */
-  useEffect(() => {
-    //console.log('UE admon name', mdastNode.name);
-    try {
-      const adType: AdmonitionTypeEnum =
-        AdmonitionTypeEnum[mdastNode.name as keyof typeof AdmonitionTypeEnum];
-      setAdType(adType);
-      const severityColor = getAdmonitionColor(adType);
-      setAdColor(severityColor);
-    } catch (e: any) {
-      debugLogError(e);
-    }
-  }, [mdastNode?.name]);
-
-  /**
    * UE sets a flag if this editor is focused
    * If focused, set a flag that allows UI to display placeholder text so user can find cursor input location
    */
@@ -325,12 +283,9 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
       }
     : {};
 
-  const expandIcon = useMemo(() => {
-    if (!isCollapsible) {
-      return undefined;
-    }
-    return <ExpandCircleDownIcon color={adColor} />;
-  }, [adColor, isCollapsible]);
+  const expandIcon = isCollapsible ? (
+    <ChevronDown size={layout.icon} color={accent ?? tone.ink} />
+  ) : undefined;
 
   const isConfigureOpen = Boolean(configureAnchor);
 
@@ -359,8 +314,7 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
           position: 'relative',
           width: '100%',
           // Space above and below, so two callouts in a row do not touch.
-          paddingTop: '6px',
-          paddingBottom: '6px',
+          paddingBlock: `${layout.separation}px`,
           ...(blockMaxWidth
             ? {
                 maxWidth: blockMaxWidth,
@@ -380,41 +334,56 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
           onChange={onAccordionChange}
           variant="outlined"
           sx={{
-            // One tinted block with a coloured bar down the left edge, instead of a
-            // bordered header box stacked on a bordered body box.
-            borderColor: 'transparent',
-            borderLeft: `3px solid ${calloutAccent}`,
+            border: 0,
+            borderInlineStart: `${layout.edge}px solid ${accent ?? tone.edge}`,
+            backgroundColor:
+              backgroundColor ||
+              (accent ? alpha(accent, 0.1) : tone.background),
+            backgroundImage: 'none',
             overflow: 'hidden',
             margin: 0,
-            '&.MuiPaper-rounded': { borderRadius: '3px 10px 10px 3px' },
+            '&.MuiPaper-rounded': { borderRadius: layout.radius },
+            '& [aria-label="Admonition Content"], & [aria-label="Admonition Title"]':
+              {
+                padding: 0,
+                '--basePageBg': 'transparent',
+              },
           }}
         >
           <AccordionSummary
             expandIcon={expandIcon}
             className="admonition-header"
             sx={{
-              fontSize: '16px',
-              fontWeight: 600,
-              backgroundColor: calloutFillColor,
-              minHeight: '44px',
-              '&.Mui-expanded': { minHeight: '44px' },
-              '& .MuiAccordionSummary-content': { margin: '10px 0' },
-              '& .MuiAccordionSummary-content.Mui-expanded': {
-                margin: '10px 0',
+              fontSize: layout.text,
+              fontWeight: 'var(--rc-heading-weight)',
+              lineHeight: layout.leading,
+              color:
+                toneMode === mode
+                  ? 'var(--rc-heading)'
+                  : muiTheme.palette.text.primary,
+              paddingInline: `${layout.inset}px`,
+              paddingTop: `${layout.block}px`,
+              paddingBottom: isCollapsible && !isOpen ? `${layout.block}px` : 0,
+              '&&, &&.Mui-expanded': {
+                minHeight: isCollapsible ? controlSizes.touch : 0,
               },
-              // The fold icon follows the title, because the buttons of the
-              // block lie at the end of this row.
-              ...(isPlayback
-                ? {}
-                : {
-                    justifyContent: 'flex-start',
-                    paddingRight: BLOCK_TOOLS_ROOM,
-                    '& .MuiAccordionSummary-content': { flexGrow: 0 },
-                  }),
+              '&& .MuiAccordionSummary-content, && .MuiAccordionSummary-content.Mui-expanded':
+                {
+                  margin: 0,
+                  gap: `${layout.gap}px`,
+                  alignItems: 'flex-start',
+                  '& > svg': { flex: 'none', height: `${layout.leading}em` },
+                  '& > div': { minWidth: 0 },
+                  ...(!isPlayback && { flexGrow: 0 }),
+                },
+              ...(!isPlayback && {
+                justifyContent: 'flex-start',
+                paddingRight: BLOCK_TOOLS_ROOM,
+              }),
               zIndex: 100,
             }}
           >
-            {getAdmonitionIcon(adType)}
+            {getAdmonitionIcon(adType, accent ?? tone.ink)}
             <div
               onKeyDownCapture={(event) => {
                 // The field would type a tab. Without it the browser goes back
@@ -422,10 +391,6 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
                 if (event.key === 'Tab' && event.shiftKey) {
                   event.stopPropagation();
                 }
-              }}
-              style={{
-                // @ts-expect-error CSS custom properties are not part of the React style types.
-                '--basePageBg': 'transparent',
               }}
             >
               <RC5NestedLexicalEditor<ContainerDirective>
@@ -469,11 +434,8 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
 
           <AccordionDetails
             sx={{
-              // Same tint as the title row, so the callout reads as one block.
-              backgroundColor: calloutFillColor,
-              paddingTop: 0,
-              // The text starts below the title, after the icon.
-              paddingLeft: '40px',
+              padding: `${layout.edge}px ${layout.inset}px ${layout.block}px`,
+              paddingInlineStart: `${layout.inset + layout.icon + layout.gap}px`,
             }}
           >
             <RC5NestedLexicalEditor<ContainerDirective>
@@ -512,7 +474,7 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
                 setConfigureAnchor(e.currentTarget);
               }}
             >
-              <EditIcon />
+              <Pencil size={controlSizes.icon} />
             </IconButton>
           </Tooltip>
           <Tooltip title="Block Appearance">
@@ -523,7 +485,7 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
               }}
               size="small"
             >
-              <PaletteIcon fontSize="small" />
+              <Palette size={controlSizes.smallIcon} />
             </IconButton>
           </Tooltip>
           <BackgroundColorTrigger

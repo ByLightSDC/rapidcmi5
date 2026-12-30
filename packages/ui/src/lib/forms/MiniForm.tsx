@@ -1,7 +1,7 @@
 /* eslint-disable react/jsx-no-useless-fragment */
 import { yupResolver } from '@hookform/resolvers/yup';
 import Grid from '@mui/material/Grid2';
-import { Alert, Box, Button, Stack, SxProps } from '@mui/material';
+import { Alert, Box, Stack, SxProps } from '@mui/material';
 import {
   FocusEvent,
   useCallback,
@@ -14,8 +14,6 @@ import {
 } from 'react';
 import { useForm, UseFormReturn, useWatch } from 'react-hook-form';
 
-/* Icons */
-import Check from '@mui/icons-material/Check';
 import { AxiosError } from 'axios';
 import { isEqual } from 'lodash';
 import { LoadingUi } from '../indicators/Loading';
@@ -34,7 +32,6 @@ import {
 } from './autoSave';
 import { FormCrudType } from '../redux/utils/types';
 import { useToaster } from '../utility/useToaster';
-import { ButtonLoadingUi } from '../utility/buttons';
 import { OuterStyle } from '@rapid-cmi5/cmi5-build-common';
 
 /**
@@ -594,6 +591,8 @@ export function MiniForm({
     onFieldEdit,
   ]);
 
+  const submitting =
+    isSubmitting || (shouldOverrideIsSubmitting && isOverrideSubmitting);
   return (
     // A form opened from inside this one, such as a dialog, belongs to no block.
     <FieldCaptureContext.Provider value={undefined}>
@@ -621,13 +620,12 @@ export function MiniForm({
             sxProps={{ ...formSxProps }}
             showBorder={showPaper}
             showPaper={showPaper}
-            // 8px below fixes top row getting clipped in Blueprint and VM Image forms
             formFields={
               <>
                 <Grid
                   container
                   spacing={2}
-                  sx={{ paddingTop: '8px', width: '100%' }}
+                  sx={{ paddingTop: 'var(--rc-gap)', width: '100%' }}
                 >
                   {children}
                   {showInternalError && submitError && (
@@ -664,23 +662,19 @@ export function MiniForm({
                     >
                       Cancel
                     </ButtonModalCancelUi>
-                    <ButtonLoadingUi
+                    <ButtonModalMainUi
                       data-testid="submit-button"
-                      startIcon={<Check />}
+                      type="submit"
                       disabled={
                         !isValid ||
-                        isSubmitting ||
-                        (shouldOverrideIsSubmitting && isOverrideSubmitting) ||
+                        submitting ||
                         (shouldCheckIsDirty && !isDirty)
                       }
-                      loading={
-                        isSubmitting ||
-                        (shouldOverrideIsSubmitting && isOverrideSubmitting)
-                      }
-                      loadingText={loadingButtonText}
+                      loading={submitting}
+                      loadingPosition="start"
                     >
-                      {submitButtonText}
-                    </ButtonLoadingUi>
+                      {submitting ? loadingButtonText : submitButtonText}
+                    </ButtonModalMainUi>
                   </Stack>
                 ) : (
                   <>

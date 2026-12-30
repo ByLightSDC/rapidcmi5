@@ -11,6 +11,11 @@ import { createPortal } from 'react-dom';
 import { FramePlacesContext, InFrame } from './FramePlaces';
 import PlayerFrame, { PlayerFrameProps } from './PlayerFrame';
 
+jest.mock(
+  '@rapid-cmi5/ui',
+  () => jest.requireActual('../testSupport/controls').controls,
+);
+
 const white = 'rgb(250, 250, 250)';
 const plain = 'rgb(90, 90, 90)';
 const paper = 'rgb(1, 2, 3)';
@@ -240,7 +245,9 @@ describe('the slide list', () => {
     expect(screen.getByTestId('player-slide-tab-1').textContent).toBe(
       'Questions',
     );
-    expect(screen.getByTestId('player-exit-tab').textContent).toBe('Exit');
+    expect(screen.getByTestId('player-exit-tab').textContent).toBe(
+      'Exit course',
+    );
   });
 
   it('shows the logo of the course in the dialog of a narrow window', () => {

@@ -15,7 +15,7 @@ jest.mock('@rapid-cmi5/ui', () => {
     startIcon?: ReactNode;
     sxProps?: object;
   }) => <button {...props} />;
-  return { ButtonMainUi: Button, ButtonMinorUi: Button };
+  return { ButtonMinorUi: Button };
 });
 jest.mock('@rapid-cmi5/range-api-client', () => ({
   DeployedRangeConsoleStatusEnum: { Ready: 'Ready' },
@@ -143,6 +143,9 @@ describe('the console button', () => {
     const press = (name: string) =>
       fireEvent.click(screen.getByRole('button', { name }));
     const { rerender } = render(<Lab consoles={consoles} />);
+    expect(
+      screen.getByRole('button', { name: 'Open console · Workstation' }),
+    ).toHaveClass('MuiButton-outlined');
     press('Open console · Workstation');
     expect(add).toHaveBeenCalledTimes(1);
     rerender(<Lab consoles={consoles} open={['one']} />);

@@ -6,6 +6,7 @@ import { setQuizProgress } from '../utils/Cmi5Helpers';
 import ExitSlide from './ExitSlide';
 
 jest.mock('@rapid-cmi5/ui', () => ({
+  ...jest.requireActual('./testSupport/controls').controls,
   ButtonMainUi: jest.requireActual(
     '../../../../../packages/ui/src/lib/utility/buttons',
   ).ButtonMainUi,

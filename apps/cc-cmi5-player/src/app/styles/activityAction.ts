@@ -53,6 +53,6 @@ export function activityActionColour(theme: Theme): string {
   try {
     return readableShade(theme);
   } catch {
-    return theme.breadcrumbs.underline ?? 'text.primary';
+    return theme.breadcrumbs?.underline ?? 'text.primary';
   }
 }

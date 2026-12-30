@@ -7,6 +7,7 @@ import ExitSlide from './ExitSlide';
 // The package entry loads every editor plugin, which Jest cannot parse. The exit
 // page needs only the button, and the store needs the reducers.
 jest.mock('@rapid-cmi5/ui', () => ({
+  ...jest.requireActual('./testSupport/controls').controls,
   ButtonMainUi: jest.requireActual(
     '../../../../../packages/ui/src/lib/utility/buttons',
   ).ButtonMainUi,
@@ -427,7 +428,7 @@ it('leaves the text of a test to the frame, and promises nothing', async () => {
   await visit.wait(longTimeMs);
 
   expect(shown).toEqual(['']);
-  expect(page().textContent).toBe('Ready to Leave?Exit Course');
+  expect(page().textContent).toBe('Lesson summaryExit Course');
   expect(visit.lms.log).toEqual([]);
 });
 
@@ -469,7 +470,7 @@ it('keeps the lesson ended on this page once its end was sent', async () => {
   comeBack();
   expect(screen.getByRole('status').textContent).toBe(ended);
   expect(screen.queryByRole('button')).toBeNull();
-  expect(screen.queryByText('Ready to Leave?')).toBeNull();
+  expect(screen.queryByText('Lesson summary')).toBeNull();
   expect(ends()).toHaveLength(2);
   close.mockRestore();
 });

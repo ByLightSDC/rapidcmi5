@@ -79,6 +79,10 @@ export const ActivityPlayback: React.FC<
       true,
     );
 
+  // The quiz title is a sibling of the card. Both need the same column.
+  const { maxWidth, marginLeft, marginRight } =
+    innerActivitySx as React.CSSProperties;
+
   /** Get Default Form Data from MDAST Node */
   React.useEffect(() => {
     if (fromJson === undefined) {
@@ -137,8 +141,11 @@ export const ActivityPlayback: React.FC<
           <AuQuiz
             auProps={auProps}
             content={fromJson as QuizContent}
-            innerSx={innerActivitySx}
-            outerSx={outerSx}
+            innerSx={{ ...innerActivitySx, boxSizing: 'border-box' }}
+            outerSx={{
+              ...outerSx,
+              '& > h2': { maxWidth, marginLeft, marginRight },
+            }}
             outerStyle={outerStyle}
           />
         )}

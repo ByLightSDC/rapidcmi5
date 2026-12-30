@@ -357,7 +357,7 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
         console.error('Could not initialize CMI5 session', {
           status: httpStatus(error),
         });
-        const errorMsg = 'Error initializing CMI5 with new session';
+        const errorMsg = 'Error initializing cmi5 with new session';
         setCMI5ErrorMessage(errorMsg);
         return;
       }

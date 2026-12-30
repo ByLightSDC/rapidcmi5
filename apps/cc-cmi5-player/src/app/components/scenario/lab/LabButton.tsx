@@ -42,10 +42,12 @@ export const LabTextButton = forwardRef<HTMLButtonElement, ButtonProps>(
             typography: 'body2',
             fontWeight: 600,
             color: 'text.primary',
-            '&:hover': {
-              color: 'primary.main',
-              backgroundColor: 'action.hover',
-            },
+            ...(props.variant !== 'outlined' && {
+              '&:hover': {
+                color: 'primary.main',
+                backgroundColor: 'action.hover',
+              },
+            }),
             // The bars cut off what lies outside them, so the ring is drawn inside.
             '&.Mui-focusVisible': { outlineOffset: -2 },
             '& svg': { flex: 'none' },

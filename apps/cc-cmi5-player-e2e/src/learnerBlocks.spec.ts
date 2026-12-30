@@ -1,0 +1,171 @@
+import { expect, test } from './support/test';
+
+const slide = (text: string) => ({ labs: [], isSetUp: false, text });
+
+test('short tabs shrink to fit and columns stack on phones', async ({
+  page,
+  openLesson,
+}) => {
+  await openLesson(
+    slide(`::::tabs
+:::tabContent{title="Day"}
+Hawks.
+:::
+
+:::tabContent{title="Night"}
+Owls.
+:::
+::::
+
+::::gridContainer
+:::grid
+Left column.
+:::
+
+:::grid
+Right column.
+:::
+::::`),
+  );
+  const tabs = page.getByRole('tabpanel');
+  await expect(tabs).toContainText('Hawks.');
+  const column = await page.getByRole('main').boundingBox();
+  expect((await tabs.getByText('Hawks.').boundingBox())?.x).toBeCloseTo(
+    column?.x ?? NaN,
+    0,
+  );
+  expect((await tabs.boundingBox())?.height).toBeLessThan(100);
+  await page.getByRole('tab', { name: 'Night' }).press('Enter');
+  await expect(tabs).toContainText('Owls.');
+  const cells = page.getByRole('cell');
+  const top = async (index: number) =>
+    (await cells.nth(index).boundingBox())?.y;
+  expect(await top(0)).toBe(await top(1));
+  await page.setViewportSize({ width: 390, height: 780 });
+  await expect.poll(() => top(1)).toBeGreaterThan((await top(0)) ?? 0);
+});
+test('steps show progress and keep direct jumps and replay', async ({
+  page,
+  openLesson,
+}) => {
+  await openLesson(
+    slide(
+      '::::steps\n:::stepContent{title="Look"}\nLook here.\n:::\n:::stepContent{title="Write"}\nWrite now.\n:::\n::::',
+    ),
+  );
+  const progress = page.getByRole('progressbar', { name: 'Step progress' });
+  await expect(progress).toHaveAttribute('aria-valuenow', '50');
+  await page.getByRole('button', { name: 'Next step' }).press('Enter');
+  await expect(page.getByText('Write now.')).toBeVisible();
+  await expect(progress).toHaveAttribute('aria-valuenow', '100');
+  await page.getByRole('button', { name: 'Start again' }).press('Enter');
+  await expect(page.getByText('Look here.')).toBeVisible();
+  await page
+    .getByRole('button', { name: 'Step 2', exact: true })
+    .press('Enter');
+  await expect(page.getByText('Write now.')).toBeVisible();
+});
+test('an image can be enlarged by its named button and returns focus', async ({
+  page,
+  openLesson,
+}) => {
+  const drawing =
+    "<svg xmlns='http://www.w3.org/2000/svg' width='1200' height='600'><rect width='1200' height='600' fill='teal'/></svg>";
+  await openLesson(slide(`![Map](data:image/svg+xml;base64,${btoa(drawing)})`));
+  const enlarge = page.getByRole('button', { name: 'Enlarge image' });
+  await expect(enlarge).toBeVisible();
+  await enlarge.press('Enter');
+  await expect(
+    page.getByRole('dialog', { name: /Full screen image/ }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(enlarge).toBeFocused();
+});
+test('the code header copies the unmodified source', async ({
+  page,
+  openLesson,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-write', 'clipboard-read']);
+  const source = 'const answer = 42;';
+  await openLesson(slide('```js\n' + source + '\n```'));
+  await expect(page.getByText('js', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Copy code' }).press('Enter');
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(source);
+});
+
+test('tip text lines up with the heading and keeps the course accent', async ({
+  page,
+  openLesson,
+}) => {
+  await openLesson({
+    ...slide(':::tip{title="Try this"}\nA shortcut.\n:::'),
+    courseTheme: { dark: { palette: { info: { main: '#5484ab' } } } },
+  });
+  const header = page.locator('.admonition-header');
+  const title = header.getByText('Try this');
+  const content = page.getByText('A shortcut.');
+  await expect(header.locator('.lucide-lightbulb')).toBeVisible();
+  await expect(title).toHaveCSS('font-size', '15px');
+  const left = async () => (await title.boundingBox())?.x;
+  expect((await content.boundingBox())?.x).toBeCloseTo(
+    (await left()) ?? NaN,
+    0,
+  );
+  const card = page.locator('.MuiAccordion-root').filter({ has: header });
+  await expect(card).toHaveCSS('background-color', 'rgb(233, 248, 246)');
+  await page.getByRole('button', { name: 'Dark theme' }).click();
+  await expect(card).toHaveCSS('border-left-color', 'rgb(84, 132, 171)');
+});
+
+test('only a scaled down standalone image offers the enlarge action', async ({
+  page,
+  openLesson,
+}) => {
+  const map = `data:image/svg+xml;base64,${btoa("<svg xmlns='http://www.w3.org/2000/svg' width='500' height='300'></svg>")}`;
+  await page.setViewportSize({ width: 1440, height: 850 });
+  await openLesson(
+    slide(`![Map](${map})
+
+A key <img alt="Key" src="${map}" width="24" /> in a sentence.
+
+| Symbol |
+| --- |
+| ![Table](${map}) |`),
+  );
+  const enlarge = page.getByRole('button', { name: 'Enlarge image' });
+  for (const alt of ['Map', 'Key', 'Table'])
+    await expect(page.locator(`img[alt="${alt}"]`)).toBeVisible();
+  await expect(enlarge).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 850 });
+  await expect(enlarge).toHaveCount(1);
+  await page.setViewportSize({ width: 1440, height: 850 });
+  await expect(enlarge).toHaveCount(0);
+});
+
+test('Escape closes the enlarged picture before the open heading list', async ({
+  page,
+  openLesson,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const drawing =
+    "<svg xmlns='http://www.w3.org/2000/svg' width='1400' height='600'></svg>";
+  await openLesson(
+    slide(`## Map\n\n![Map](data:image/svg+xml;base64,${btoa(drawing)})`),
+  );
+  await page.getByRole('button', { name: 'On this page' }).click();
+  const list = page.getByRole('navigation', { name: 'Table of Contents' });
+  await expect(list).toBeVisible();
+  const enlarge = page.getByRole('button', { name: 'Enlarge image' });
+  await enlarge.press('Enter');
+  const dialog = page.getByRole('dialog', { name: /Full screen image/ });
+  await expect(dialog).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(enlarge).toBeFocused();
+  await expect(list).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(list).toBeHidden();
+});

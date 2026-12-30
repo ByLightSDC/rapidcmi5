@@ -10,9 +10,7 @@ import {
 import {
   Box,
   Drawer,
-  IconButton,
   Stack,
-  Tooltip,
   Typography,
   useForkRef,
   useMediaQuery,
@@ -22,21 +20,35 @@ import {
   CircleCheck,
   Columns2,
   FlaskConical,
+  Maximize2,
   Menu,
+  Minimize2,
   PanelLeftClose,
+  PanelLeftOpen,
   TriangleAlert,
   X,
 } from 'lucide-react';
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
-import ContentsList, { ContentsListProps } from './ContentsList';
+import {
+  PanelTitle,
+  ToolButton,
+  controlSizes,
+  learnerLayout,
+  productTokens,
+  surfaceMode,
+} from '@rapid-cmi5/ui';
+import { visuallyHidden } from '@mui/utils';
+import ContentsList, { ContentsListProps, progressLabel } from './ContentsList';
 import { FramePlacesContext } from './FramePlaces';
 import { useDockOutline } from './useDockOutline';
 import SkipLink from '../Menu/SkipLink';
-import { TOOLTIP_ENTER_DELAY, TOOLTIP_ENTER_NEXT_DELAY } from '../Menu/shared';
-
 export interface PlayerFrameProps extends Omit<ContentsListProps, 'tools'> {
   /** The logo of the course. A phone shows it above the slide list. */
   logo?: ReactNode;
+  barColours?: { background: string; icon?: string };
+  courseTitle?: string;
+  readingTools?: ReactNode;
+  textSize?: keyof typeof learnerLayout.body;
   /**
    * Buttons that move below the slide list in a narrow window. They take their colour
    * from around them, because the list can be dark on a light page.
@@ -67,59 +79,11 @@ export interface PlayerFrameProps extends Omit<ContentsListProps, 'tools'> {
   children: ReactNode;
 }
 
-/** Below this window width the slide list opens over the slide. */
-const railMinWidth = 920;
-const compactWindow = `(max-width: ${railMinWidth - 0.05}px)`;
-const phoneWindow = '@media (max-width: 740px)';
-const railWidth = 'clamp(268px, 20.6vw, 316px)';
-const iconSize = 20;
+const { compactWindow, outlineWidth: railWidth } = learnerLayout;
+const phoneWindow = `@media ${learnerLayout.phoneWindow}`;
 /** The part of the width in percent that a lab gets when it opens. */
 const defaultDockShare = 42;
 const gone = { display: 'none' };
-const logoImage = {
-  '& img': { display: 'block', maxWidth: '100%', maxHeight: 32 },
-};
-
-function FrameButton({
-  label,
-  icon,
-  ...button
-}: {
-  label: string;
-  icon: ReactNode;
-  onClick: () => void;
-  'aria-expanded'?: boolean;
-  'aria-haspopup'?: 'dialog';
-  'aria-pressed'?: boolean;
-}) {
-  return (
-    <Tooltip
-      title={label}
-      enterDelay={TOOLTIP_ENTER_DELAY}
-      enterNextDelay={TOOLTIP_ENTER_NEXT_DELAY}
-    >
-      <IconButton
-        aria-label={label}
-        {...button}
-        sx={{
-          flex: 'none',
-          width: 40,
-          height: 40,
-          borderRadius: 1,
-          color: 'inherit',
-          '&[aria-pressed="true"]': {
-            color: 'primary.main',
-            backgroundColor: 'action.selected',
-          },
-          '@media (pointer: coarse)': { width: 44, height: 44 },
-        }}
-      >
-        {icon}
-      </IconButton>
-    </Tooltip>
-  );
-}
-
 /** A row below the header. Its text is never cut, so the row grows with it. */
 function NoticeRow(row: {
   role?: 'note';
@@ -133,14 +97,15 @@ function NoticeRow(row: {
       sx={{
         flex: 'none',
         alignItems: 'center',
-        gap: '8px',
-        padding: '8px 24px',
+        gap: 1,
+        py: 1,
+        px: 3,
         typography: 'body2',
-        fontSize: '13px',
-        lineHeight: '18px',
+        fontSize: productTokens.font.size.tip,
+
         overflowWrap: 'anywhere',
         backgroundColor: 'action.selected',
-        borderBottom: '1px solid',
+        borderBottom: 1,
         borderColor: 'divider',
         '& svg': { flex: 'none' },
       }}
@@ -164,13 +129,6 @@ function useIsOutOfView(element: HTMLElement | null) {
   return isOutOfView;
 }
 
-const resultText = {
-  viewed: 'Viewed, not done',
-  completed: 'Completed',
-  passed: 'Passed',
-  failed: 'Failed',
-};
-
 /**
  * The frame around a lesson: the header, the slide list, the slide with an optional
  * place for a lab beside it, and a bar with the slide controls. All data comes
@@ -178,6 +136,10 @@ const resultText = {
  */
 export default function PlayerFrame({
   logo,
+  barColours,
+  courseTitle,
+  readingTools,
+  textSize,
   infoTools,
   saveStatus,
   visitNotice,
@@ -187,11 +149,27 @@ export default function PlayerFrame({
   ...contents
 }: PlayerFrameProps) {
   const { lessonTitle, slides, activeIndex, onSelect } = contents;
-  const { nav, button } = useTheme();
+  const { nav, palette } = useTheme();
+  const barStyle = {
+    bgcolor: barColours?.background ?? 'background.paper',
+    ...(barColours?.icon && {
+      '--rc-text': barColours.icon,
+      '--rc-link': barColours.icon,
+      '--rc-focus': barColours.icon,
+      '--rc-tint':
+        productTokens.accent[surfaceMode(barColours.background, palette.mode)]
+          .tint,
+    }),
+  };
   const isCompact = useMediaQuery(compactWindow, { noSsr: true });
   const isStill = useMediaQuery('(prefers-reduced-motion: reduce)', {
     noSsr: true,
   });
+  const singlePanel = useMediaQuery(learnerLayout.singlePanelWindow, {
+    noSsr: true,
+  });
+  const [focused, setFocused] = useState(false);
+  const [headingsOpen, setHeadingsOpen] = useState(false);
   const [isRailShown, setIsRailShown] = useDockOutline(Boolean(dock?.isOpen));
   const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [isCovered, setIsCovered] = useState(false);
@@ -208,6 +186,7 @@ export default function PlayerFrame({
   // A panel that was open must not come back with a narrow window or an uncovered lesson.
   useEffect(() => {
     if (!isCompact || isCovered) setIsPanelOpen(false);
+    if (isCompact) setFocused(false);
   }, [isCompact, isCovered]);
 
   // The learner chose another slide, so that one may take the focus.
@@ -224,9 +203,50 @@ export default function PlayerFrame({
     setIsCovered(next);
   }, []);
 
+  const showPageLinks = useCallback((open: boolean) => {
+    if (open) setFocused(false);
+    setHeadingsOpen(open);
+  }, []);
+  const isDockShown = Boolean(dock?.isOpen);
+  const [narrowPane, setNarrowPane] = useState(false);
+  useEffect(() => {
+    // Measure the whole pane so opening the list cannot shrink its own measurement.
+    const pane = slide?.parentElement;
+    if (!pane || !isDockShown || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => {
+      setNarrowPane(entry.contentRect.width <= learnerLayout.compactWidth);
+    });
+    observer.observe(pane);
+    return () => observer.disconnect();
+  }, [slide, isDockShown]);
+  const headingsDrawer = isCompact || (isDockShown && narrowPane);
+  // A narrower pane must not open a modal and take focus from the divider.
+  const [wasDrawer, setWasDrawer] = useState(headingsDrawer);
+  if (wasDrawer !== headingsDrawer) {
+    setWasDrawer(headingsDrawer);
+    if (headingsDrawer) setHeadingsOpen(false);
+  }
   const places = useMemo(
-    () => ({ tools, slideControls, slide, setCovered, hadSlideFocus }),
-    [tools, slideControls, slide, setCovered],
+    () => ({
+      headingsOpen: headingsOpen && !focused,
+      headingsDrawer,
+      setHeadingsOpen: showPageLinks,
+      tools,
+      slideControls,
+      slide,
+      setCovered,
+      hadSlideFocus,
+    }),
+    [
+      showPageLinks,
+      focused,
+      headingsOpen,
+      headingsDrawer,
+      tools,
+      slideControls,
+      slide,
+      setCovered,
+    ],
   );
 
   // A console that covers the window hides these parts. The place of the lab is not
@@ -237,8 +257,23 @@ export default function PlayerFrame({
     ...(isCovered ? { inert: '' } : {}),
   };
 
-  const isRailVisible = !isCompact && isRailShown;
-  const isDockShown = Boolean(dock?.isOpen);
+  const isFocused = focused && !isCompact && Boolean(slides[activeIndex]);
+  const hideRail =
+    (singlePanel && headingsOpen && !headingsDrawer) || isFocused;
+  useEffect(() => {
+    if (!focused) return;
+    const leaveFocus = (event: KeyboardEvent) => {
+      if (
+        event.key === 'Escape' &&
+        !event.defaultPrevented &&
+        !document.querySelector('[role="dialog"]')
+      )
+        setFocused(false);
+    };
+    document.addEventListener('keydown', leaveFocus);
+    return () => document.removeEventListener('keydown', leaveFocus);
+  }, [focused]);
+  const isRailVisible = !isCompact && isRailShown && !hideRail;
   const current = slides[activeIndex];
 
   const statusIcon = saveStatus && (
@@ -251,9 +286,9 @@ export default function PlayerFrame({
       }}
     >
       {saveStatus.isWarning ? (
-        <TriangleAlert size={18} />
+        <TriangleAlert size={controlSizes.smallIcon} />
       ) : (
-        <CircleCheck size={18} />
+        <CircleCheck size={controlSizes.smallIcon} />
       )}
     </Box>
   );
@@ -266,27 +301,23 @@ export default function PlayerFrame({
             display: 'flex',
             flex: '0 1 auto',
             minWidth: 0,
-            ...logoImage,
             [phoneWindow]: gone,
           }}
         >
           {logo}
         </Box>
       )}
-      <FrameButton
+      <ToolButton
         label={isRailVisible ? 'Hide navigation' : 'Course navigation'}
-        icon={
-          isRailVisible ? (
-            <PanelLeftClose size={iconSize} />
-          ) : (
-            <Menu size={iconSize} />
-          )
-        }
-        aria-expanded={isCompact ? isPanelOpen : isRailShown}
+        Icon={isCompact ? Menu : isRailVisible ? PanelLeftClose : PanelLeftOpen}
+        aria-expanded={isCompact ? isPanelOpen : isRailVisible}
         aria-haspopup={isCompact ? 'dialog' : undefined}
-        onClick={() =>
-          isCompact ? setIsPanelOpen(true) : setIsRailShown(!isRailShown)
-        }
+        onClick={() => {
+          setFocused(false);
+          if (hideRail) setHeadingsOpen(false);
+          if (isCompact) setIsPanelOpen(true);
+          else setIsRailShown(!isRailVisible);
+        }}
       />
     </>
   );
@@ -302,6 +333,9 @@ export default function PlayerFrame({
         height: '100%',
         color: 'text.primary',
         backgroundColor: 'background.default',
+        ...(textSize && {
+          '--rc-learner-body': `${learnerLayout.body[textSize]}px`,
+        }),
       }}
     >
       <div {...lessonPart}>
@@ -315,9 +349,12 @@ export default function PlayerFrame({
           alignItems: 'center',
           flex: 'none',
           boxSizing: 'border-box',
-          height: isCompact ? 56 : 65,
-          paddingRight: isCompact ? '8px' : '24px',
-          borderBottom: '1px solid',
+          height: isCompact
+            ? learnerLayout.compactHeader
+            : learnerLayout.header,
+          ...barStyle,
+          pr: isCompact ? 1 : 3,
+          borderBottom: 1,
           borderColor: 'divider',
         }}
       >
@@ -328,18 +365,19 @@ export default function PlayerFrame({
             flex: 'none',
             boxSizing: 'border-box',
             height: '100%',
-            gap: '12px',
+            gap: 1.5,
             ...(isRailVisible
               ? {
                   width: railWidth,
                   justifyContent: 'space-between',
-                  padding: '0 12px 0 24px',
-                  borderRight: '1px solid',
+                  pl: 3,
+                  pr: 1.5,
+                  borderRight: 1,
                   borderColor: 'divider',
                 }
               : {
                   maxWidth: '50%',
-                  paddingLeft: isCompact ? '8px' : '24px',
+                  pl: isCompact ? 1 : 3,
                 }),
           }}
         >
@@ -347,34 +385,44 @@ export default function PlayerFrame({
         </Box>
         <Typography
           noWrap
-          title={lessonTitle}
+          title={courseTitle || lessonTitle}
           sx={{
             flex: 1,
             minWidth: 0,
-            marginInline: isRailVisible ? '26px 18px' : '8px',
-            fontSize: '15px',
+            ml: isRailVisible ? 3 : 1,
+            mr: isRailVisible ? 2 : 1,
+            fontSize: learnerLayout.body.small,
             fontWeight: 600,
-            letterSpacing: '-0.023em',
+            letterSpacing: 'var(--rc-learner-tracking)',
           }}
         >
-          {lessonTitle}
+          {courseTitle || lessonTitle}
         </Typography>
         <Stack
           role="group"
           aria-label="Lesson options"
           direction="row"
-          sx={{ alignItems: 'center', flex: 'none', gap: '4px' }}
+          sx={{ alignItems: 'center', flex: 'none', gap: 0.5 }}
         >
           <Box
             ref={setTools}
             sx={{ display: 'flex', alignItems: 'center', '&:empty': gone }}
           />
           {dock && !isCompact && (
-            <FrameButton
+            <ToolButton
               label="Split screen"
-              icon={<Columns2 size={iconSize} />}
-              aria-pressed={dock.isOpen}
+              Icon={Columns2}
+              pressed={dock.isOpen}
               onClick={() => dock.onOpenChange(!dock.isOpen)}
+            />
+          )}
+          {readingTools}
+          {!isCompact && current && (
+            <ToolButton
+              Icon={focused ? Minimize2 : Maximize2}
+              label={focused ? 'Leave focus mode' : 'Focus mode'}
+              pressed={focused}
+              onClick={() => setFocused(!focused)}
             />
           )}
           {!isCompact && (
@@ -382,8 +430,7 @@ export default function PlayerFrame({
               sx={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '4px',
-                color: button.iconColor,
+                gap: 0.5,
               }}
             >
               {infoTools}
@@ -393,7 +440,7 @@ export default function PlayerFrame({
       </Box>
       {visitNotice && (
         <NoticeRow role="note">
-          <FlaskConical size={16} aria-hidden="true" />
+          <FlaskConical size={controlSizes.smallIcon} aria-hidden="true" />
           {visitNotice}
         </NoticeRow>
       )}
@@ -414,7 +461,8 @@ export default function PlayerFrame({
               flex: 'none',
               boxSizing: 'border-box',
               width: railWidth,
-              borderRight: `1px solid ${nav.deselectedTabBorder}`,
+              borderRight: 1,
+              borderColor: nav.deselectedTabBorder,
             }}
           >
             <ContentsList {...contents} />
@@ -435,113 +483,129 @@ export default function PlayerFrame({
                 : 'minmax(0, 1fr)',
             }}
           >
-            <Panel id="player-slide" order={1} style={{ position: 'relative' }}>
-              {/* The outline of the slide is drawn into this element. It lies over the
-                  slide and lets the pointer through. */}
-              <Box
-                {...lessonPart}
-                id="toc-portal-target"
-                sx={{
-                  position: 'absolute',
-                  inset: 0,
-                  pointerEvents: 'none',
-                  '& > *': { pointerEvents: 'auto' },
-                }}
-              />
+            <Panel
+              id="player-slide"
+              order={1}
+              style={{ position: 'relative', display: 'flex' }}
+            >
               <Box
                 {...lessonPart}
                 ref={slideRef}
                 data-testid="player-slide-content"
-                sx={{ height: '100%', overflow: 'auto' }}
+                sx={{
+                  height: '100%',
+                  flex: 1,
+                  minWidth: 0,
+                  overflow: 'auto',
+                  '&:has(main[data-reading-column])': {
+                    scrollbarWidth: 'thin',
+                    scrollbarGutter: 'stable both-edges',
+                  },
+                }}
               >
                 <FramePlacesContext.Provider value={places}>
                   {children}
                 </FramePlacesContext.Provider>
               </Box>
+              <Box
+                {...lessonPart}
+                id="toc-portal-target"
+                sx={{
+                  width: learnerLayout.contentsWidth,
+                  maxWidth: '100%',
+                  borderLeft: 1,
+                  borderColor: 'divider',
+                  '&:empty': gone,
+                }}
+              />
             </Panel>
-            <Stack
+            <Box
               ref={setBar}
-              direction="row"
               sx={{
                 gridRow: 2,
                 gridColumn: '1 / -1',
+                display: 'grid',
+                gridTemplateColumns: 'minmax(0,1fr)',
                 alignItems: 'center',
                 boxSizing: 'border-box',
-                // A message is never cut, so the bar grows with it.
-                minHeight: 66,
-                gap: '8px 16px',
-                paddingBlock: '8px',
-                paddingInline: 'clamp(16px, 3vw, 44px)',
-                borderTop: '1px solid',
+                minHeight: current || saveStatus ? learnerLayout.footer : 0,
+                py: current || saveStatus ? 1 : 0,
+                paddingInline: learnerLayout.footerInset,
+                borderTop: 1,
                 borderColor: 'divider',
+                ...barStyle,
                 typography: 'body2',
-                fontSize: '13px',
-                ...(saveStatus && { [phoneWindow]: { flexWrap: 'wrap' } }),
+                fontSize: productTokens.font.size.tip,
               }}
             >
               <Box
-                sx={{
-                  flex: 'none',
-                  color: 'text.secondary',
-                  fontVariantNumeric: 'tabular-nums',
-                  // On a phone a message takes the room of the count, but a warning
-                  // gets a row of its own.
-                  ...(saveStatus &&
-                    !saveStatus.isWarning && { [phoneWindow]: gone }),
-                }}
-              >
-                {current
-                  ? `${activeIndex + 1} of ${slides.length}${
-                      current.result ? ` · ${resultText[current.result]}` : ''
-                    }`
-                  : 'Exit'}
-              </Box>
-              {/* The messages while the lesson is loaded are drawn into this element. */}
-              <Box
                 id="error-portal"
-                sx={{ minWidth: 0, overflow: 'hidden', '&:empty': gone }}
+                sx={{
+                  gridRow: 1,
+                  minWidth: 0,
+                  overflow: 'hidden',
+                  '&:empty': gone,
+                }}
               />
               <Stack
                 direction="row"
                 sx={{
-                  flex: 1,
-                  minWidth: 0,
+                  gridRow: 2,
                   alignItems: 'center',
-                  gap: '8px',
-                  ...(saveStatus && {
-                    [phoneWindow]: { flex: '1 1 auto', order: -1 },
-                  }),
+                  gap: 1,
+                  justifyContent: 'center',
+                  ...(saveStatus && { pb: 1 }),
                 }}
               >
                 {statusIcon}
                 {/* The region is on the page before its text, so a change is announced. */}
                 <Box
                   role="status"
-                  sx={{
-                    minWidth: 0,
-                    lineHeight: '17px',
-                    overflowWrap: 'anywhere',
-                  }}
+                  sx={{ minWidth: 0, overflowWrap: 'anywhere' }}
                 >
                   {saveStatus?.text}
                 </Box>
               </Stack>
+              {current && (
+                <Stack
+                  direction="row"
+                  sx={{
+                    gridArea: '3 / 1',
+                    justifySelf: 'center',
+                    alignItems: 'center',
+                    fontVariantNumeric: 'tabular-nums',
+                    pointerEvents: 'none',
+                    color: 'text.secondary',
+                  }}
+                >
+                  <Box component="span">{`${activeIndex + 1} of ${slides.length}`}</Box>
+                  <Stack
+                    component="span"
+                    direction="row"
+                    sx={{
+                      alignItems: 'center',
+                      gap: 0.5,
+                      pl: 1.5,
+                      ml: 1.5,
+                      borderLeft: 1,
+                      borderColor: 'divider',
+                      [`@media ${learnerLayout.smallWindow}`]: visuallyHidden,
+                    }}
+                  >
+                    {(current.result === 'passed' ||
+                      current.result === 'completed') && (
+                      <CircleCheck aria-hidden size={controlSizes.smallIcon} />
+                    )}
+                    {progressLabel(current, true)}
+                  </Stack>
+                </Stack>
+              )}
               <Box
                 {...lessonPart}
                 ref={setSlideControls}
-                sx={{
-                  flex: 'none',
-                  marginLeft: 'auto',
-                  '&:empty': gone,
-                  // The controls float over the slide on their own. Here they have a bar.
-                  '& > [role="toolbar"]': {
-                    position: 'static',
-                    transform: 'none',
-                    boxShadow: 'none',
-                  },
-                }}
+                sx={{ gridArea: '3 / 1', '&:empty': gone }}
               />
-            </Stack>
+            </Box>
             {dock && isDockShown && (
               <>
                 <Box
@@ -572,7 +636,12 @@ export default function PlayerFrame({
                     ref={dock.slotRef}
                     role="region"
                     aria-label={dock.label}
-                    sx={{ height: '100%', overflow: 'auto' }}
+                    sx={{
+                      height: '100%',
+                      flex: 1,
+                      minWidth: 0,
+                      overflow: 'auto',
+                    }}
                   />
                 </Panel>
               </>
@@ -590,7 +659,9 @@ export default function PlayerFrame({
             'aria-modal': true,
             'aria-label': 'Course navigation',
             sx: {
-              width: 'min(100%, 450px)',
+              width: learnerLayout.drawerWidth,
+              '--rc-heading': nav.deselectedTabText,
+              '--rc-text': nav.deselectedTabText,
               color: nav.deselectedTabText,
               backgroundColor: nav.tabPanel,
               backgroundImage: 'none',
@@ -598,33 +669,23 @@ export default function PlayerFrame({
           },
         }}
       >
-        <Stack
-          direction="row"
-          sx={{
-            flex: 'none',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '8px 8px 8px 24px',
-            borderBottom: '1px solid',
-            borderColor: 'divider',
-          }}
-        >
-          <Typography sx={{ fontSize: '15px', fontWeight: 600 }}>
-            Course navigation
-          </Typography>
-          <FrameButton
-            label="Close panel"
-            icon={<X size={iconSize} />}
-            onClick={() => setIsPanelOpen(false)}
-          />
-        </Stack>
+        <PanelTitle
+          title="Course navigation"
+          hideButton={
+            <ToolButton
+              label="Close panel"
+              Icon={X}
+              onClick={() => setIsPanelOpen(false)}
+            />
+          }
+        />
         {logo && (
           <Box
             sx={{
               display: 'none',
               flex: 'none',
-              padding: '16px 24px 0',
-              ...logoImage,
+              px: 3,
+              pt: 2,
               [phoneWindow]: { display: 'flex' },
             }}
           >
@@ -634,9 +695,9 @@ export default function PlayerFrame({
         <ContentsList
           {...contents}
           tools={infoTools}
-          onSelect={(index) => {
+          onSelect={(index, destination) => {
             setIsPanelOpen(false);
-            onSelect(index);
+            onSelect(index, destination);
           }}
         />
       </Drawer>

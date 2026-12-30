@@ -1,4 +1,4 @@
-import { ReactNode, useLayoutEffect, useRef } from 'react';
+import { ReactNode, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   Box,
   ButtonBase,
@@ -6,10 +6,25 @@ import {
   Typography,
   useTheme,
 } from '@mui/material';
-import { Check, Eye, Lock, LogOut, X } from 'lucide-react';
+import {
+  controlSizes,
+  learnerLayout,
+  productTokens,
+  readingLayout,
+} from '@rapid-cmi5/ui';
+import {
+  Check,
+  ClipboardCheck,
+  ChevronDown,
+  ChevronRight,
+  Lock,
+  LogOut,
+  X,
+} from 'lucide-react';
 
 export interface SlideEntry {
   title: string;
+  activityRequired?: boolean;
   /** The result of the slide. Leave it out while there is none. */
   result?: 'passed' | 'failed' | 'completed' | 'viewed';
   /** Why the slide cannot be opened yet. Leave it out for an open slide. */
@@ -23,24 +38,35 @@ export interface ContentsListProps {
   activeIndex: number;
   /** The progress of the lesson in percent. */
   progress: number;
-  onSelect: (index: number) => void;
+  canNavigate?: boolean;
+  onSelect: (index: number, destination?: 'exit') => void;
   /** Buttons that have no room in the header of a narrow window. */
   tools?: ReactNode;
 }
 
-const markSize = 22;
-const iconSize = 14;
+const { markSize } = learnerLayout;
+const iconSize = controlSizes.smallIcon;
+
+export function progressLabel(slide: SlideEntry, current = false) {
+  if (slide.result === 'failed')
+    return current ? 'Review score' : 'Below passing score';
+  if (slide.result === 'completed' || slide.result === 'passed')
+    return 'Complete';
+  if (slide.activityRequired) return 'Activity required';
+  if (current) return 'Reading';
+  return slide.result === 'viewed' ? 'Reading left' : 'Not viewed';
+}
 
 /** The name of a row for a screen reader. The marks in the row are only for the eye. */
-function rowName({ title, result, lockedReason }: SlideEntry) {
+function rowName(slide: SlideEntry) {
+  const { title, result, lockedReason } = slide;
   const name = result
-    ? `${title}, ${result === 'viewed' ? 'viewed, not done' : result}`
+    ? `${title}, ${result === 'viewed' ? progressLabel(slide) : result}`
     : title;
   return lockedReason ? `${name}, locked. ${lockedReason}` : name;
 }
 
 export const marks = {
-  viewed: <Eye size={iconSize} />,
   completed: <Check size={iconSize} strokeWidth={2.4} />,
   passed: <Check size={iconSize} strokeWidth={2.4} />,
   failed: <X size={iconSize} strokeWidth={2.4} />,
@@ -52,6 +78,7 @@ export default function ContentsList({
   slides,
   activeIndex,
   progress,
+  canNavigate = true,
   onSelect,
   tools,
 }: ContentsListProps) {
@@ -59,6 +86,11 @@ export default function ContentsList({
   const listRef = useRef<HTMLDivElement>(null);
   const currentRef = useRef<HTMLButtonElement>(null);
   const percent = Math.round(progress);
+  const group = useId();
+  const [foldedAt, setFoldedAt] = useState<number>();
+  const expanded = foldedAt !== activeIndex;
+  const Chevron = expanded ? ChevronDown : ChevronRight;
+  useLayoutEffect(() => setFoldedAt(undefined), [activeIndex]);
 
   // Only the list scrolls. The browser's own way would also move the panel around it.
   useLayoutEffect(() => {
@@ -72,20 +104,21 @@ export default function ContentsList({
     } else if (rowBox.bottom > listBox.bottom) {
       list.scrollTop += rowBox.bottom - listBox.bottom + markSize;
     }
-  }, [activeIndex]);
+  }, [activeIndex, expanded]);
 
   const row = (isCurrent: boolean) => ({
     width: '100%',
-    minHeight: 46,
+    minHeight: learnerLayout.rowHeight,
     justifyContent: 'flex-start',
-    gap: '11px',
-    padding: '10px 11px',
-    borderRadius: '9px',
+    gap: 1.5,
+    py: 1.25,
+    px: 1.5,
+    borderRadius: 1,
     textAlign: 'left',
     fontFamily: 'inherit',
-    fontSize: '13.5px',
+    fontSize: readingLayout.courseText,
     fontWeight: isCurrent ? 600 : 500,
-    lineHeight: 1.42,
+    lineHeight: learnerLayout.rowLeading,
     overflowWrap: 'anywhere',
     color: isCurrent ? nav.selectedTabText : nav.deselectedTabText,
     backgroundColor: isCurrent ? nav.selectedTab : 'transparent',
@@ -119,14 +152,15 @@ export default function ContentsList({
       width: markSize,
       height: markSize,
       borderRadius: '50%',
-      fontSize: '11.5px',
+      fontSize: readingLayout.caption,
       fontVariantNumeric: 'tabular-nums',
       ...(isCurrent
         ? { color: nav.selectedTab, backgroundColor: nav.selectedTabText }
         : {
             color: fill ? onFill : palette.text.secondary,
             backgroundColor: fill ?? palette.background.default,
-            border: `1px solid ${fill ?? nav.deselectedTabBorder}`,
+            border: 1,
+            borderColor: fill ?? nav.deselectedTabBorder,
           }),
     };
   };
@@ -151,15 +185,15 @@ export default function ContentsList({
       <Box
         data-testid="player-progress-bar"
         data-progress={String(percent)}
-        sx={{ flex: 'none', padding: '28px 24px 24px' }}
+        sx={{ flex: 'none', p: 3, pt: 3.5 }}
       >
         <Box
           aria-hidden="true"
           sx={{
             display: 'flex',
             justifyContent: 'space-between',
-            marginBottom: '11px',
-            fontSize: '13px',
+            mb: 1.5,
+            fontSize: productTokens.font.size.tip,
             fontWeight: 500,
           }}
         >
@@ -167,7 +201,10 @@ export default function ContentsList({
           <Box
             component="span"
             data-testid="player-progress-label"
-            sx={{ fontWeight: 600 }}
+            sx={{
+              fontWeight: productTokens.font.buttonWeight,
+              color: 'primary.main',
+            }}
           >{`${percent}%`}</Box>
         </Box>
         <LinearProgress
@@ -175,11 +212,11 @@ export default function ContentsList({
           aria-label="Slide progress"
           value={percent}
           sx={{
-            height: 5,
-            borderRadius: '10px',
+            height: learnerLayout.progressHeight,
+            borderRadius: 1,
             backgroundColor: nav.progressBar,
             '& .MuiLinearProgress-bar': {
-              borderRadius: '10px',
+              borderRadius: 1,
               backgroundColor: nav.progressBarFill,
             },
           }}
@@ -188,24 +225,47 @@ export default function ContentsList({
       {/* The list keeps room for two rows. In a very low window the whole panel scrolls. */}
       <Box
         ref={listRef}
-        sx={{ flex: 1, minHeight: 112, overflowY: 'auto', padding: '6px 12px' }}
+        sx={{
+          flex: 1,
+          minHeight: learnerLayout.rowHeight * 2,
+          overflowY: 'auto',
+          py: 0.75,
+          px: 1.5,
+        }}
       >
-        <Typography
-          component="h2"
-          sx={{
-            padding: '7px 11px',
-            fontFamily: 'inherit',
-            fontSize: '11px',
-            fontWeight: 600,
-            letterSpacing: '0.08em',
-            textTransform: 'uppercase',
-            overflowWrap: 'anywhere',
-          }}
-        >
-          {lessonTitle}
+        <Typography component="h2" color={nav.deselectedTabText}>
+          <ButtonBase
+            aria-controls={group}
+            aria-expanded={expanded}
+            disableRipple
+            onClick={() => setFoldedAt(expanded ? activeIndex : undefined)}
+            sx={{
+              width: '100%',
+              minHeight: learnerLayout.bylineHeight,
+              px: 1.5,
+              py: 0.75,
+              justifyContent: 'space-between',
+              gap: 1,
+              textAlign: 'left',
+              borderRadius: 1,
+              fontFamily: 'var(--rc-ui)',
+              fontSize: controlSizes.badgeText,
+              fontWeight: productTokens.font.buttonWeight,
+              letterSpacing: learnerLayout.groupTracking,
+              textTransform: 'uppercase',
+              overflowWrap: 'anywhere',
+              '&:hover': { backgroundColor: nav.tabHover },
+              '& svg': { flex: 'none' },
+            }}
+          >
+            {lessonTitle}
+            <Chevron size={iconSize} aria-hidden />
+          </ButtonBase>
         </Typography>
         <Box
           component="ul"
+          hidden={!expanded}
+          id={group}
           role="list"
           data-testid="player-slide-nav"
           sx={{ listStyle: 'none', margin: 0, padding: 0 }}
@@ -215,12 +275,13 @@ export default function ContentsList({
             const isCurrent = index === activeIndex;
             return (
               // The slides of a lesson keep their order, and titles can repeat.
-              <Box component="li" key={index} sx={{ marginBlock: '2px' }}>
+              <Box component="li" key={index} sx={{ my: 0.25 }}>
                 {/* A locked row stays in the focus order, so its reason can be read. */}
                 <ButtonBase
                   ref={isCurrent ? currentRef : undefined}
                   disableRipple
                   data-testid={`player-slide-tab-${index}`}
+                  disabled={!canNavigate}
                   aria-label={rowName(slide)}
                   aria-current={isCurrent ? 'page' : undefined}
                   aria-disabled={lockedReason ? true : undefined}
@@ -234,14 +295,17 @@ export default function ContentsList({
                     aria-hidden="true"
                     sx={mark(isCurrent, result)}
                   >
-                    {result ? marks[result] : index + 1}
+                    {result && result !== 'viewed' ? marks[result] : index + 1}
                   </Box>
                   <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
                     {title}
                     {lockedReason && (
                       <Box
                         component="span"
-                        sx={{ display: 'block', fontSize: '12px' }}
+                        sx={{
+                          display: 'block',
+                          fontSize: readingLayout.caption,
+                        }}
                       >
                         {lockedReason}
                       </Box>
@@ -257,30 +321,32 @@ export default function ContentsList({
       <Box
         sx={{
           flex: 'none',
-          padding: '12px',
-          borderTop: `1px solid ${nav.deselectedTabBorder}`,
+          p: 1.5,
+          borderTop: 1,
+          borderColor: nav.deselectedTabBorder,
         }}
       >
         {tools && (
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', marginBottom: '4px' }}>
-            {tools}
-          </Box>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', mb: 0.5 }}>{tools}</Box>
         )}
         <ButtonBase
           disableRipple
-          data-testid="player-exit-tab"
+          data-testid="player-summary-tab"
           aria-current={isExit ? 'page' : undefined}
           onClick={() => onSelect(slides.length)}
           sx={row(isExit)}
         >
-          <Box component="span" sx={{ display: 'grid', width: markSize }}>
-            <LogOut
-              size={17}
-              aria-hidden="true"
-              style={{ justifySelf: 'center' }}
-            />
-          </Box>
-          Exit
+          <ClipboardCheck size={iconSize} aria-hidden />
+          Course summary
+        </ButtonBase>
+        <ButtonBase
+          disableRipple
+          data-testid="player-exit-tab"
+          onClick={() => onSelect(slides.length, 'exit')}
+          sx={row(false)}
+        >
+          <LogOut size={iconSize} aria-hidden />
+          Exit course
         </ButtonBase>
       </Box>
     </Box>
