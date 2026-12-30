@@ -157,15 +157,18 @@ RC5 course it changes `courseName`, `courseBaseId`, `courseDescription` and `cou
 
 The packages publish less than before, and only their main entry can be imported. They have no source maps.
 
-**If you use `RapidCmi5` from the editor:** import from the package name, and give it the theme variables, for example with
-`ProductThemeProvider` from `@rapid-cmi5/ui`. The style sheets of the editor package read the `--rc-*` variables with no
-fallback.
+**If you use `RapidCmi5` from the editor:** import from the package name. The editor reads its `--rc-*` style variables
+from the theme and uses notifications to show the result of a save. If your app already provides either one, keep the
+existing provider.
 
 ```tsx
-import { ProductThemeProvider } from '@rapid-cmi5/ui';
+import { RapidCmi5 } from '@rapid-cmi5/react-editor';
+import { AppNotificationsProvider, ProductThemeProvider } from '@rapid-cmi5/ui';
 
 <ProductThemeProvider preference="system">
-  <RapidCmi5 {...options} />
+  <AppNotificationsProvider>
+    <RapidCmi5 {...options} />
+  </AppNotificationsProvider>
 </ProductThemeProvider>;
 ```
 
@@ -238,8 +241,13 @@ name alone. `checkLessonIds(courseData)` checks a whole course.
 
 ### Dependencies
 
+To avoid errors in third-party declarations, set `"skipLibCheck": true` in your host’s `tsconfig.json`, as Vite’s React
+template does.
+
 - The editor brings its own `@zenfs/core`. If your `package.json` forces another version with `overrides`, remove that entry.
 - The editor no longer lists `react-router-dom` as a peer dependency.
+- Install `@emotion/react@^11.14.0` and `@emotion/styled@^11.14.1` in the host application. Both React packages need these
+  peer dependencies for Material UI at runtime.
 - `ui` now declares the dependencies that it imports.
 - The packages state their license, AGPL-3.0-only, in `package.json`.
 
@@ -299,7 +307,7 @@ types and their schemas, and `generateAuId`, `generateBlockId` and `flattenFolde
   `UserSettingsApi`.
 - Icons: `useMDStyleIcons`.
 
-#### `@rapid-cmi5/ui` (216 names)
+#### `@rapid-cmi5/ui` (218 names)
 
 **Lists, bookmarks and app shell**
 
@@ -327,6 +335,7 @@ types and their schemas, and `generateAuId`, `generateBlockId` and `flattenFolde
 
 **Lesson content, files and environments**
 
+- Editor controls: `BackgroundColorTrigger`, `InsertLineReturnButton`.
 - Markdown and quiz: `AuMarkDownSlide`, `ReviewAnswers`, `PotentialAnswerType`.
 - CTF: `getCurrentCTFAnswer`, `getCurrentCTFAnswers`, `setSelectAllCTFAnswer` (also gone from `ctfSlice.actions`).
 - MDX plugins: `SlideAnimationData`, `defaultAutoGraderData`, `defaultAUData`, `defaultScenarioContent`,

@@ -15,6 +15,7 @@
         "package.json": "packages/rapid-cmi5/package.json",
         "updateBuildableProjectDepsInPackageJson": true,
         "assets": [
+          "packages/rapid-cmi5/README.md",
           { "input": ".", "glob": "LICENSE", "output": "." },
           {
             "input": "packages/rapid-cmi5/src/lib",

@@ -194,6 +194,7 @@
     "@testing-library/dom": "^10.4.0",
     "@testing-library/jest-dom": "6.9.1",
     "@testing-library/react": "16.1.0",
+    "@testing-library/user-event": "14.6.1",
     "@types/adm-zip": "^0.5.7",
     "@types/animejs": "^3.1.13",
     "@types/archiver": "^5.3.3",
@@ -261,6 +262,8 @@
     "ts-node": "^10.9.2",
     "typescript": "5.9.3",
     "vitest": "3.2.4",
+    "webpack": "5.106.2",
+    "webpack-dev-server": "5.2.7",
     "webpack-merge": "^6.0.1"
   },
   "msw": {

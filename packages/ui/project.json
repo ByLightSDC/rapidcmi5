@@ -15,6 +15,7 @@
         "package.json": "packages/ui/package.json",
         "updateBuildableProjectDepsInPackageJson": true,
         "assets": [
+          "packages/ui/README.md",
           { "input": ".", "glob": "LICENSE", "output": "." },
           {
             "input": "packages/ui/src",
