@@ -24,6 +24,44 @@ We built RapidCMI5 as open source because learning tools should never come with 
 
 RapidCMI5 began as a simple cmi5 player designed to render markdown content sourced from an MkDocs project. While MkDocs is an excellent tool for documentation and static sites, it does not provide the learner tracking, session management, or interoperability required by xAPI and cmi5. As the player evolved, it grew to support richer training scenarios, including automated cyber range deployments, embedded assessments, and extensive media support. This foundation eventually expanded into a full authoring ecosystem, which became RapidCMI5.
 
+## A Look at RapidCMI5
+
+The editor shows the lessons and slides of a course beside the slide that you are writing.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./documents/readme/editor-dark.png">
+    <img src="./documents/readme/editor-light.png" alt="The RapidCMI5 editor with the course outline on the left and a slide about the journey of a packet open for editing" width="820">
+  </picture>
+</p>
+
+Choose **Insert**, or type `/` on an empty line, to add a block such as a callout. You type its text on the slide.
+
+<p align="center">
+  <img src="./documents/readme/add-block.webp" alt="A clip of the editor: the author opens the block menu below the last paragraph, searches for tip, chooses Tip, and types one sentence into it" width="820">
+</p>
+
+A quiz is also edited on its slide. **Preview** shows the slide as a learner will see it.
+
+<p align="center">
+  <img src="./documents/readme/edit-quiz.webp" alt="A clip of the editor: the author adds an answer option to a quiz, types its text and chooses Preview, where the quiz shows all four options" width="820">
+</p>
+
+The learner takes the lesson in the cmi5 player, which your learning management system starts.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./documents/readme/player-dark.png">
+    <img src="./documents/readme/player-light.png" alt="A lesson in the cmi5 player with the slide list and progress on the left, open on a slide with a guided step" width="820">
+  </picture>
+</p>
+
+The learner answers a quiz in the lesson, and the player reports the result to that system.
+
+<p align="center">
+  <img src="./documents/readme/answer-question.webp" alt="A clip of the player: the learner picks an answer to a question, chooses Submit and sees a score of 100%" width="820">
+</p>
+
 ## Getting Started
 
 RapidCMI5 provides prebuilt installers for Windows and Linux so you can start authoring cmi5 content immediately.
@@ -76,10 +114,6 @@ If you used version 0.28.0 or earlier, read [Upgrading to v1](docs/upgrade-guide
 3. Launch RapidCMI5 from the Start menu on Windows or the applications menu on Ubuntu and Debian. For the AppImage, use the terminal command above.
 
 4. The app starts on Recent projects. Choose **New project** to create your first cmi5 course, or **Open folder** or **Clone** to work on an existing one.
-
-<p align="center">
-    <img src="./documents/home.png" alt="The RapidCMI5 editor, with the course outline on the left and a slide about devices on a network open for editing" width="820">
-</p>
 
 ## Feedback and Issues
 

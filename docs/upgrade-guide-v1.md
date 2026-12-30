@@ -43,12 +43,13 @@ A lesson that you rename now keeps its id, so its learners keep their credit. Th
   these blocks are gone. The last section cannot be removed.
 - The Block Library is one list with a search field.
 - Quiz settings sit in one section above the questions. A CTF shows one question at a time. There is no view of all
-  questions, no dragging and no **Delete All**: use **Move earlier** and **Move later**, and remove options one by one.
+  questions, no dragging and no **Delete All**: move a question with the arrows that move it earlier or later, and remove
+  options one by one.
 - Forms and the export dialog name what to correct, for example a graded question without a right option or a lab without a
   class ID.
 - A lesson takes one lab. A lesson that already has several shows a message at each.
 - A slide that the rich text view cannot hold, for example one with a table without rows, is not opened there. A notice
-  names the element, its line and the reason. Change it in the source view.
+  names the element, its line and the reason. Change it with **Edit Markdown**.
 - A single-line field, such as a callout title, takes one line.
 
 ### Saving and Git
