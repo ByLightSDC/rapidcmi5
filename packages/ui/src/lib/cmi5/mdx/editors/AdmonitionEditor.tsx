@@ -367,13 +367,24 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
               '&&, &&.Mui-expanded': {
                 minHeight: isCollapsible ? controlSizes.touch : 0,
               },
+              '& .MuiAccordionSummary-expandIconWrapper': {
+                marginInlineStart: `${layout.gap}px`,
+              },
               '&& .MuiAccordionSummary-content, && .MuiAccordionSummary-content.Mui-expanded':
                 {
                   margin: 0,
                   gap: `${layout.gap}px`,
                   alignItems: 'flex-start',
                   '& > svg': { flex: 'none', height: `${layout.leading}em` },
-                  '& > div': { minWidth: 0 },
+                  // An author needs room to click an empty title, and whole
+                  // words keep clear of the next column.
+                  '& > div': { minWidth: isPlayback ? 0 : 'min-content' },
+                  ...(!isPlayback && {
+                    '& [aria-label="Admonition Title"]': {
+                      minWidth: controlSizes.touch,
+                      minHeight: `${layout.leading}em`,
+                    },
+                  }),
                   ...(!isPlayback && { flexGrow: 0 }),
                 },
               ...(!isPlayback && {
