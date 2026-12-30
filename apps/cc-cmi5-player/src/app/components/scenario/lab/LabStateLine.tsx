@@ -1,6 +1,7 @@
 import { learnerLayout } from '@rapid-cmi5/ui';
 import { useEffect, useState } from 'react';
 import Box from '@mui/material/Box';
+import { consoleType } from './ConsoleLabel';
 import { lowWindow } from './LabButton';
 import { connectionText, type LabMachine } from './labTypes';
 
@@ -28,6 +29,26 @@ function SessionClock({ startedAt }: { startedAt: number }) {
     <Box component="span" role="timer" title="Time in this session">
       {elapsed(startedAt)}
     </Box>
+  );
+}
+
+export function ConnectionDot({ connected }: { connected: boolean }) {
+  return (
+    <Box
+      component="span"
+      aria-hidden="true"
+      data-testid={connected ? 'console-connected' : undefined}
+      sx={{
+        flex: 'none',
+        boxSizing: 'border-box',
+        width: learnerLayout.lab.dot,
+        height: learnerLayout.lab.dot,
+        borderRadius: '50%',
+        border: 2,
+        borderColor: connected ? 'success.main' : 'warning.main',
+        backgroundColor: connected ? 'success.main' : 'transparent',
+      }}
+    />
   );
 }
 
@@ -68,21 +89,10 @@ export function LabStateLine({ machine, clockFrom, grip }: LabStateLineProps) {
           color: 'text.primary',
         }}
       >
-        <Box
-          aria-hidden="true"
-          sx={{
-            boxSizing: 'border-box',
-            width: learnerLayout.lab.dot,
-            height: learnerLayout.lab.dot,
-            borderRadius: '50%',
-            border: 2,
-            borderColor: connected ? 'success.main' : 'warning.main',
-            backgroundColor: connected ? 'success.main' : 'transparent',
-          }}
-        />
+        <ConnectionDot connected={connected} />
         <span role="status">{connectionText(machine.connection)}</span>
       </Box>
-      {machine.protocol && <span>{machine.protocol}</span>}
+      {machine.protocol && <span>{consoleType(machine.protocol)}</span>}
       <Box
         sx={{
           display: 'flex',

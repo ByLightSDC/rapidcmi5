@@ -37,6 +37,7 @@ export interface LabConsoleHandle extends ConsoleCommands {
 
 interface LabConsoleProps {
   console: OpenConsole;
+  shown: boolean;
   /** The element that holds the picture in whatever window it is shown. */
   host: HTMLElement;
   /** The lab is stopped or being deleted. */
@@ -51,7 +52,10 @@ interface LabConsoleProps {
  * a change of the window never makes a new connection. Only a new session does.
  */
 export const LabConsole = forwardRef<LabConsoleHandle, LabConsoleProps>(
-  function LabConsole({ console: open, host, isOver, onState, onLeave }, ref) {
+  function LabConsole(
+    { console: open, shown, host, isOver, onState, onLeave },
+    ref,
+  ) {
     const { id, popup } = open;
     const [session, setSession] = useState(nextSession);
     const [state, setState] = useState<LabConnection>({ kind: 'connecting' });
@@ -126,8 +130,7 @@ export const LabConsole = forwardRef<LabConsoleHandle, LabConsoleProps>(
     useEffect(() => {
       const observer = new ResizeObserver(([{ contentRect }]) => {
         const { width, height } = contentRect;
-        // A window that is not shown has no size, and the picture keeps its own.
-        if (width && height) setSize({ width, height });
+        setSize({ width, height });
       });
       observer.observe(host);
       return () => observer.disconnect();
@@ -174,7 +177,11 @@ export const LabConsole = forwardRef<LabConsoleHandle, LabConsoleProps>(
         key={session}
         {...popup}
         windowNumber={session}
-        frame={{ ...size, onStatus, commands }}
+        frame={{
+          ...(shown ? size : { width: 0, height: 0 }),
+          onStatus,
+          commands,
+        }}
       />,
       host,
     );

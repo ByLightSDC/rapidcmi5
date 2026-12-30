@@ -18,6 +18,7 @@ const Message = styled(Snackbar)(({ theme }) => {
       width: 'max-content',
       maxWidth: layout.maxWidth,
     },
+    '& .MuiBadge-badge': { visibility: 'hidden' },
     '& .MuiAlert-root, & .MuiSnackbarContent-root': {
       alignItems: 'center',
       background: colors.heading,

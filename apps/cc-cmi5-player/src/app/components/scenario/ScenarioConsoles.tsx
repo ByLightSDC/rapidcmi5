@@ -16,13 +16,13 @@ import { ScenarioActivityIdContext } from './console/ConsoleContext';
 import ScenarioAccessAlert from './ScenarioAccessAlert';
 
 /* MUI */
-import { Alert, AlertTitle, Box, SxProps } from '@mui/material';
+import { Alert, Box, SxProps } from '@mui/material';
 
-import { Server, RotateCcw, ContactRound } from 'lucide-react';
+import { Server } from 'lucide-react';
 
 import RangeResources from './list-views/RangeResources';
 import { numRetries } from '../../hooks/useCMI5Session';
-import { classChangeModalId } from '../CourseModals';
+import { useChangeClass } from '../../hooks/useChangeClass';
 import ScenarioProgress from './ScenarioProgress';
 import { useIndividualGraders } from './IndividualGraders';
 import {
@@ -45,7 +45,6 @@ import {
   OuterStyle,
   ScenarioContent,
 } from '@rapid-cmi5/cmi5-build-common';
-import { ButtonMainUi, setModal, controlSizes } from '@rapid-cmi5/ui';
 
 /**
  * Slide that displays a Deployed Scenario status, VMs, Containers, and provides Consoles access
@@ -66,6 +65,7 @@ function ScenarioConsoles({
   outerStyle?: OuterStyle;
 }) {
   const dispatch = useDispatch();
+  const changeClass = useChangeClass();
   const rangeDataError = useSelector(rangeDataErrorSel);
   const rangeConsoleDataError = useSelector(rangeConsoleDataErrorSel);
   const isRangeDataRetryPending = useSelector(isRangeDataRetryPendingSel);
@@ -174,36 +174,13 @@ function ScenarioConsoles({
         )}
 
         {!accessIssue && rangeDataError && !isRangeDataRetryPending && (
-          <Alert
-            sx={{ backgroundColor: 'transparent', borderStyle: 'none' }}
-            severity="error"
+          <LabFailure
+            primary
+            onRetry={() => dispatch(setRangeDataAttempts(-1))}
+            onChangeClass={changeClass}
           >
-            <AlertTitle>{rangeDataError}</AlertTitle>
-            <ButtonMainUi
-              startIcon={<RotateCcw size={controlSizes.icon} />}
-              onClick={() => {
-                dispatch(setRangeDataAttempts(-1));
-              }}
-            >
-              Try Again
-            </ButtonMainUi>
-            <br />
-            <br />
-            <ButtonMainUi
-              startIcon={<ContactRound size={controlSizes.icon} />}
-              onClick={() => {
-                dispatch(
-                  setModal({
-                    type: classChangeModalId,
-                    id: '',
-                    name: '',
-                  }),
-                );
-              }}
-            >
-              Change ClassRoom
-            </ButtonMainUi>
-          </Alert>
+            {rangeDataError}
+          </LabFailure>
         )}
         {!accessIssue &&
           !rangeDataError &&

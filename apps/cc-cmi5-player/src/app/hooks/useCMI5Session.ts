@@ -30,7 +30,7 @@ import {
   InitScenarioResponse,
   ScenarioConsolesResponse,
 } from '../types/SlideState';
-import { config, useToaster } from '@rapid-cmi5/ui';
+import { config } from '@rapid-cmi5/ui';
 import { cmi5Instance } from '../session/cmi5';
 import { storeClassId } from '../session/classRegistration';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -60,7 +60,6 @@ const featureFlagSkipClassPromptIfCached = true;
 export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
   const dispatch = useDispatch();
   const classId = useSelector(classIdSel);
-  const displayToaster = useToaster();
   const rangeData = useSelector(rangeDataSel);
   const savedRangeDataAttempts = useSelector(rangeDataAttemptsSel);
   const savedRangeConsoleDataAttempts = useSelector(
@@ -508,10 +507,6 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
           storeClassId(assignedClassId);
           dispatch(setClassId(assignedClassId));
           dispatch(setRangeDataError(''));
-          displayToaster({
-            message: `Scenario Initialized! (classId: ${assignedClassId})`,
-            severity: 'success',
-          });
         }
 
         dispatch(setRangeData(data));
@@ -540,11 +535,16 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
         }
         let errorMessage = 'Error initializing scenarios';
         if (error instanceof AxiosError) {
-          console.warn('Error initializing scenarios', {
-            status: httpStatus(error),
-          });
-          if (error.response?.data?.message) {
-            errorMessage = error.response.data.message;
+          const status = httpStatus(error);
+          console.warn('Error initializing scenarios', { status });
+          const message = error.response?.data?.message;
+          if (typeof message === 'string' && message.trim()) {
+            errorMessage = message;
+          }
+          // Repeating the same invalid request cannot fix it.
+          if (status === 400) {
+            dispatch(setRangeDataError(errorMessage));
+            return;
           }
 
           if (rangeDataAttempts.current < numRetries) {
@@ -568,7 +568,7 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
         }
       }
     },
-    [cancelScenarios, classId, dispatch, displayToaster, ownsScenarios],
+    [cancelScenarios, classId, dispatch, ownsScenarios],
   );
 
   const acceptClassScenarios = (

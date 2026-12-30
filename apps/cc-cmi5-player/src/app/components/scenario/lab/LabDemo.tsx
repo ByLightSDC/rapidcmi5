@@ -170,9 +170,13 @@ export function LabDemo({
             setView(next);
           }}
           onBack={() => asked('back')}
-          onClose={() => {
+          onClose={(id) => {
             asked('close');
-            setMachines(machines.filter((one) => one !== shown));
+            if (id === shown?.id) {
+              const at = machines.findIndex((one) => one.id === id);
+              setActiveId((machines[at + 1] ?? machines[at - 1])?.id);
+            }
+            setMachines(machines.filter((one) => one.id !== id));
           }}
           fullScreen={fullScreen}
           onFullScreenChange={setFullScreen}

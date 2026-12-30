@@ -27,6 +27,7 @@ export type OpenConsole = {
 
 export interface ConsoleWindows {
   inSight: string[];
+  connected: string[];
   close?: (connectionId: string) => void;
 }
 
@@ -46,6 +47,7 @@ interface iConsoleContext {
   removeConsoleWindow: (connectionId: string) => void;
   /** The consoles that the learner can see now. The others are open all the same. */
   inSight: ReadonlySet<string>;
+  connected: ReadonlySet<string>;
   /** Closes a console as the button of its window does. */
   closeConsole: (connectionId: string) => void;
   /** For the windows, which know what is in sight and how to close it. */
@@ -87,6 +89,7 @@ export const ConsoleContext = createContext<iConsoleContext>({
   ) => {},
   removeConsoleWindow: (connectionId: string) => {},
   inSight: new Set(),
+  connected: new Set(),
   closeConsole: () => {},
   setWindows: () => {},
   consoles: [],
@@ -157,24 +160,32 @@ export function ConsoleProvider(props: tProviderProps) {
   const [shown, setShown] = useState({ id: '', count: 0 });
   // Also holds a console that is still opening, so a double click opens one.
   const openIds = useRef(new Set<string>());
-  const [inSight, setInSight] = useState<ReadonlySet<string>>(new Set());
-  const reported = useRef(inSight);
+  const [windows, setReported] = useState(() => ({
+    inSight: new Set<string>(),
+    connected: new Set<string>(),
+  }));
+  const reported = useRef(windows);
   const close = useRef<ConsoleWindows['close']>();
 
-  const setWindows = useCallback((windows: ConsoleWindows) => {
-    close.current = windows.close;
-    const next = new Set(windows.inSight);
-    // The windows report after each drawing. Setting the state again for the
-    // same consoles would draw them again without an end.
-    if (
-      next.size === reported.current.size &&
-      windows.inSight.every((id) => reported.current.has(id))
-    ) {
-      return;
-    }
-    reported.current = next;
-    setInSight(next);
-  }, []);
+  const setWindows = useCallback(
+    ({ inSight, connected, close: onClose }: ConsoleWindows) => {
+      close.current = onClose;
+      // The windows report after each drawing. Only a change needs another render.
+      const same = (ids: string[], previous: Set<string>) =>
+        ids.length === previous.size && ids.every((id) => previous.has(id));
+      if (
+        same(inSight, reported.current.inSight) &&
+        same(connected, reported.current.connected)
+      )
+        return;
+      reported.current = {
+        inSight: new Set(inSight),
+        connected: new Set(connected),
+      };
+      setReported(reported.current);
+    },
+    [],
+  );
 
   const closeConsole = (connectionId: string) => close.current?.(connectionId);
 
@@ -328,7 +339,7 @@ export function ConsoleProvider(props: tProviderProps) {
       value={{
         addConsoleWindow,
         removeConsoleWindow,
-        inSight,
+        ...windows,
         closeConsole,
         setWindows,
         currentZIndex,

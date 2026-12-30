@@ -250,6 +250,8 @@ export const {
 // The function below is called a selector and allows us to select a value from
 // the state. Selectors can also be defined inline where they're used instead of
 // in the slice file. For example: `useSelector((state: RootState) => state.counter.value)`
+export const canChangeClassSel = (state: RootState) =>
+  Boolean(state.au.auJson?.promptClassId || state.au.classId);
 export const classIdSel = (state: RootState) => state.au.classId;
 export const studentIdSel = (state: RootState) => state.au.studentId;
 export const auViewedSlidesSel = (state: RootState) => state.au.auViewedSlides;

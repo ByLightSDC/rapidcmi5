@@ -1060,6 +1060,29 @@ describe('activity score calculation by activity type', () => {
     expect(gradeCall().score).toMatchObject({ raw: 0 });
   });
 
+  it.each(['scenario', 'consoles'])(
+    'announces a ready %s lab without changing its full marks',
+    async (resolvedType) => {
+      const { dispatch } = await runActivityScoring({
+        resolvedType,
+        activityType: 'Scenario',
+        activityContent: { uuid: 'quiz-1', name: 'Practice' },
+        scoreData: {
+          completedTasks: 0,
+          totalTasks: 0,
+          allCompleted: true,
+          autoGraderResults: [],
+        },
+      });
+
+      expect(gradeCall().score).toMatchObject({ raw: 100, scaled: 1 });
+      expect(dispatch).toHaveBeenCalledWith({
+        type: 'progressNotification/queueProgressToast',
+        payload: expect.objectContaining({ message: 'Lab ready\nPractice' }),
+      });
+    },
+  );
+
   it('scores a scenario as the fraction of completed tasks', async () => {
     await runActivityScoring({
       resolvedType: 'scenario',

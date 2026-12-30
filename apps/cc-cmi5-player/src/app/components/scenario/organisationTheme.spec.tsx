@@ -58,6 +58,9 @@ jest.mock('./ScenarioUpdatesContext', () => ({
   }),
 }));
 jest.mock('./console/ConsoleContext', () => ({
+  ConsoleContext: jest
+    .requireActual('react')
+    .createContext({ connected: new Set() }),
   ScenarioActivityIdContext: jest.requireActual('react').createContext(''),
 }));
 jest.mock('./ScenarioAccessAlert', () => () => null);
@@ -108,7 +111,7 @@ const readyConsole: ComponentProps<typeof ConsoleButton>['rangeOSConsole'] = {
   protocol: 'SSH',
   url: 'console',
 };
-/** Opening a machine is the main action. The others are drawn like Try Again. */
+/** Opening a machine is the main action. The others are drawn like Try again. */
 const consoleAction = (
   kind: 'main' | 'minor',
   place: ComponentProps<typeof ConsoleButton>['place'] = 'closed',
@@ -127,7 +130,7 @@ const consoleAction = (
   />
 );
 
-/** Draws the console action of a scenario and both of its Try Again actions. */
+/** Draws the console action of a scenario and both of its Try again actions. */
 function showActions(
   mode: 'light' | 'dark',
   overrides: object,
@@ -159,11 +162,11 @@ function showActions(
     </CoursePresentationProvider>,
   );
   const minor = [
-    ...screen.getAllByRole('button', { name: 'Try Again' }),
-    screen.getByRole('button', { name: 'Open console · minor' }),
+    ...screen.getAllByRole('button', { name: 'Try again' }),
+    screen.getByRole('button', { name: 'Open console SSH, minor' }),
   ];
   expect(minor).toHaveLength(3);
-  const main = screen.getByRole('button', { name: 'Open console · main' });
+  const main = screen.getByRole('button', { name: 'Open console SSH, main' });
   return { minor, all: [...minor, main] };
 }
 
@@ -217,7 +220,7 @@ describe.each(bases)('a card colour set over the %s theme', (_, mode, base) => {
 
 describe.each(allBases)('a named shade over the %s theme', (_, _mode, base) => {
   it('draws a console action with a named primary shade', () => {
-    // The alert around Try Again cannot take such a shade, so it is left out.
+    // The alert around Try again cannot take such a shade, so it is left out.
     const theme = deepmerge(base, {
       ...card('#808080'),
       palette: { primary: { light: 'red' } },
@@ -256,16 +259,16 @@ describe.each([
     });
 
     it.each([
-      ['Open console · main', consoleAction('main')],
-      ['Open console · minor', consoleAction('minor')],
-      ['Show console · main', consoleAction('main', 'hidden')],
-      ['Close console · main', consoleAction('main', 'inSight')],
+      ['Open console SSH, main', consoleAction('main')],
+      ['Open console SSH, minor', consoleAction('minor')],
+      ['Show console SSH, main', consoleAction('main', 'hidden')],
+      ['Close console SSH, main', consoleAction('main', 'inSight')],
     ])('keeps %s readable', (name, action) => {
       show(<Box sx={card}>{action}</Box>);
       expectReadable(screen.getByRole('button', { name }));
     });
 
-    it('keeps both Try Again actions readable', () => {
+    it('keeps both Try again actions readable', () => {
       const store = configureStore({
         reducer: { au: auReducer },
         preloadedState: {
@@ -281,7 +284,7 @@ describe.each([
           />
         </Provider>,
       );
-      const actions = screen.getAllByRole('button', { name: 'Try Again' });
+      const actions = screen.getAllByRole('button', { name: 'Try again' });
       expect(actions).toHaveLength(2);
       actions.forEach(expectReadable);
     });

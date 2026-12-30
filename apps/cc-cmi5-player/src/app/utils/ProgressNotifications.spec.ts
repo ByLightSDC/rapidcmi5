@@ -37,6 +37,22 @@ describe('getActivityTitle', () => {
 });
 
 describe('buildActivityToast', () => {
+  it.each([80, 92])(
+    'states the score and threshold separately at %i percent',
+    (raw) => {
+      const toast = buildActivityToast({
+        activityTypeLabel: 'Quiz',
+        activityTitle: 'Practice',
+        result: { completed: true, passed: true, score: score(raw) },
+        metadata: gradedMeta,
+      });
+
+      expect(toast.message).toBe(
+        `Quiz passed\nPractice - you scored ${raw}%. You needed 80%.`,
+      );
+    },
+  );
+
   it('reports a pass with both scores when passing is required', () => {
     const toast = buildActivityToast({
       activityTypeLabel: 'Quiz',

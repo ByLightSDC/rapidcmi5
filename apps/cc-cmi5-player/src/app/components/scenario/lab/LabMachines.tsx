@@ -17,6 +17,7 @@ import {
 import ConsoleButton from '../console/ConsoleButton';
 import { ConsoleContext } from '../console/ConsoleContext';
 import { getVmImageIcon } from '../icons/iconConstants';
+import { consoleType } from './ConsoleLabel';
 import { LabDetail, LabFailure, LabLoading } from './LabCard';
 import type { LabLoad, LabLoads } from './labLoads';
 import { containerState, machineState, type LabState } from './labStates';
@@ -79,12 +80,22 @@ export function LabMachines({
           Could not load the consoles.
         </LabFailure>
       )}
+      {!vms.length &&
+        !services.length &&
+        loads[Topic.ResourceVM]?.state === 'loaded' &&
+        loads[Topic.ResourceContainer]?.state === 'loaded' && (
+          <Alert
+            severity="info"
+            sx={{ backgroundColor: 'transparent', borderColor: 'transparent' }}
+          >
+            There is nothing to open in this lab.
+          </Alert>
+        )}
       <LabList
         compact={compact}
         testId={queryKeyRangeResourceVMs}
         label="Machines"
         what="machines"
-        none="No VMs Found"
         load={loads[Topic.ResourceVM]}
       >
         {vms.map((machine) =>
@@ -104,7 +115,6 @@ export function LabMachines({
         testId={queryKeyRangeResourceContainers}
         label="Containers"
         what="containers"
-        none="No Containers Found"
         load={loads[Topic.ResourceContainer]}
       >
         {services.map((container) =>
@@ -127,7 +137,6 @@ function LabList({
   testId,
   label,
   what,
-  none,
   load,
   children,
 }: {
@@ -136,7 +145,6 @@ function LabList({
   label: string;
   /** The name of the list in the middle of a sentence. */
   what: string;
-  none: string;
   load?: LabLoad;
   children: ReactNode[];
 }) {
@@ -152,14 +160,6 @@ function LabList({
       )}
       {(!load || load.state === 'loading') && (
         <LabLoading>{`Loading ${what}...`}</LabLoading>
-      )}
-      {load?.state === 'loaded' && !hasRows && (
-        <Alert
-          severity="info"
-          sx={{ backgroundColor: 'transparent', borderColor: 'transparent' }}
-        >
-          {none}
-        </Alert>
       )}
       {hasRows && (
         <Box sx={{ '& + &': compact ? divider : { mt: 2 } }}>
@@ -216,15 +216,12 @@ function LabMachineRow({
     if (!connectionId || !isOpen) return 'closed';
     return inSight.has(connectionId) ? 'inSight' : 'hidden';
   };
-  const detail = [kind, consoles.length === 1 && consoles[0].protocol]
+  const detail = [
+    kind,
+    consoles.length === 1 && consoleType(consoles[0].protocol),
+  ]
     .filter(Boolean)
     .join(' · ');
-  // Two consoles of one machine can share the protocol, and then their names differ.
-  const protocols = new Set(consoles.map(({ protocol }) => protocol));
-  const labelOf = (one: Console) => {
-    if (consoles.length < 2) return undefined;
-    return protocols.size === consoles.length ? one.protocol : one.name;
-  };
   return (
     <Box
       role="listitem"
@@ -287,11 +284,11 @@ function LabMachineRow({
         <Box
           sx={{
             display: 'flex',
-            flexDirection: 'column',
+            flexWrap: 'wrap',
+            alignItems: 'flex-start',
             gap: 1,
             marginInlineStart: 'auto',
             [learnerLayout.phone.query]: { width: '100%', mt: 0.5 },
-            minWidth: `min(100%, ${learnerLayout.lab.buttonWidth}px)`,
             maxWidth: '100%',
           }}
         >
@@ -301,7 +298,7 @@ function LabMachineRow({
               addConsoleWindow={addConsoleWindow}
               closeConsole={closeConsole}
               isConsoleReady={isConsoleReady}
-              label={labelOf(one)}
+              multiple={consoles.length > 1}
               machine={name}
               overrideRangeId={rangeId}
               overrideScenarioId={scenarioId}

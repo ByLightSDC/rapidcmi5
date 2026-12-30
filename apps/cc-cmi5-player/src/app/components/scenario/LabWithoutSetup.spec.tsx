@@ -172,6 +172,34 @@ describe('a lab in a lesson without the setup for one', () => {
   });
 });
 
+it('names the failed lab one heading level below the slide title', () => {
+  renderSlide(
+    { rangeosScenarioUUID: 'own-lab' },
+    { state: { rangeDataError: 'Please check the lesson.' } },
+  );
+  expect(
+    screen.getByRole('heading', { name: 'Own lab', level: 2 }),
+  ).toBeTruthy();
+});
+
+it.each([
+  { promptClassId: false, classId: '', offersChange: false },
+  { promptClassId: true, classId: '', offersChange: true },
+  { promptClassId: false, classId: 'first', offersChange: true },
+])(
+  'offers a class change on start failure with prompt=$promptClassId and class=$classId',
+  ({ promptClassId, classId, offersChange }) => {
+    renderSlide(
+      { rangeosScenarioUUID: 'own-lab', promptClassId },
+      { state: { classId, rangeDataError: 'Please check the lesson.' } },
+    );
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(
+      Boolean(screen.queryByRole('button', { name: 'Change class' })),
+    ).toBe(offersChange);
+  },
+);
+
 describe.each<[string, LessonSetup]>([
   ['by id', { rangeosScenarioUUID: 'own-lab' }],
   ['by name', { rangeosScenarioName: 'Own lab' }],
@@ -245,10 +273,10 @@ describe.each<[string, LessonSetup]>([
       /You don't have access to this scenario "Own lab"/,
       { scenarioAccessIssue: { kind: 'forbidden' } },
     ],
-    ['a final error', /^No lab.*Try Again/, { rangeDataError: 'No lab' }],
+    ['a final error', /^No lab.*Try again/, { rangeDataError: 'No lab' }],
     [
       'an error of its consoles',
-      /^No accounts.*Try Again/,
+      /^No accounts.*Try again/,
       { rangeConsoleDataError: 'No accounts' },
     ],
   ])('keeps the message of %s', (_case, message, state) => {
@@ -297,7 +325,7 @@ describe('the record of a lab', () => {
     );
     expect(screen.queryByTestId('scenario-loading')).toBeNull();
     expect(screen.queryByText('Machines')).toBeNull();
-    screen.getByRole('button', { name: 'Try Again' }).click();
+    screen.getByRole('button', { name: 'Try again' }).click();
     expect(retry).toHaveBeenCalledTimes(1);
   });
 
@@ -371,7 +399,7 @@ describe('a lesson with a lab and a team exercise', () => {
     const error = await screen.findByTestId('team-scenario-error');
     expect(error.textContent).toContain('No made-up answer');
 
-    act(() => screen.getByRole('button', { name: 'Try Again' }).click());
+    act(() => screen.getByRole('button', { name: 'Try again' }).click());
     expect(screen.queryByTestId('team-scenario-error')).toBeNull();
     expect(await screen.findByTestId('team-scenario-ready')).toBeTruthy();
     expect(loadScenario).toHaveBeenCalledTimes(2);

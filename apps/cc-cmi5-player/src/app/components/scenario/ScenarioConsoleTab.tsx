@@ -185,7 +185,7 @@ export function ScenarioConsoleTab() {
             <AlertTitle>{failure}</AlertTitle>
           </Alert>
           <p>Try again to open the console.</p>
-          <ButtonMainUi onClick={retry}>Try Again</ButtonMainUi>
+          <ButtonMainUi onClick={retry}>Try again</ButtonMainUi>
         </>
       )}
       {hasConsole && (
@@ -201,7 +201,7 @@ export function ScenarioConsoleTab() {
           guacUserName={username}
           guacPassword={password}
           rangeId={rangeId || ''}
-          resizeMethod={consoleRef.current.parameters.resizeMethod}
+          resizeMethod={consoleRef.current.parameters?.resizeMethod}
           protocol={consoleRef.current.protocol}
           scenarioId={scenarioId || ''}
           token=""

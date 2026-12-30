@@ -18,13 +18,10 @@ import {
   type LabConsoleHandle,
   type LabConsoleState,
 } from './LabConsole';
-import { LabDockContext, LabTasksContext } from './LabDock';
+import { LabDockContext, LabTasksContext, mainWindow as main } from './LabDock';
 import { LabWindow, type LabPart, type LabWindowHandle } from './LabWindow';
 import type { LabMachine, LabRect, LabView } from './labTypes';
 import { useLab } from './useLab';
-
-/** The window that holds every console that does not float. */
-const main = 'main';
 
 const starting: LabConsoleState = {
   connection: { kind: 'connecting' },
@@ -88,7 +85,8 @@ export function LabWindows() {
 function OpenWindows() {
   const { consoles, shown, removeConsoleWindow, setWindows } =
     useContext(ConsoleContext);
-  const { slot, setWanted, setCovered } = useContext(LabDockContext);
+  const { slot, setWanted, setCovered, hidden, setHidden } =
+    useContext(LabDockContext);
   const labOf = useLab();
   const tasksOf = useContext(LabTasksContext);
   const displayToaster = useToaster();
@@ -103,7 +101,10 @@ function OpenWindows() {
   const [mainId, setMainId] = useState('');
   const [expanded, setExpanded] = useState<string | null>(null);
   const [fullScreen, setFullScreen] = useState<string | null>(null);
-  const [lessonAsked, setLessonAsked] = useState(false);
+  const show = (key: string) =>
+    setHidden((before) =>
+      before.includes(key) ? before.filter((one) => one !== key) : before,
+    );
   const focusNext = useRef<FocusNext | null>(null);
   const frames = useRef(new Map<string, LabWindowHandle>());
 
@@ -121,7 +122,6 @@ function OpenWindows() {
     parts.forEach(({ host }, id) => {
       if (!host.contains(document.activeElement)) return;
       setMainId(id);
-      setLessonAsked(false);
     });
   }, [fullScreen, isSmall, parts]);
   const partOf = (id: string) => {
@@ -136,8 +136,12 @@ function OpenWindows() {
     return part;
   };
 
+  // The drawer combines the visible windows without changing where they belong.
+  const home = (id: string) => (floating.includes(id) ? id : main);
   const floats = (id: string) => !narrow && floating.includes(id);
-  const inMain = consoles.filter(({ id }) => !floats(id));
+  const inMain = consoles.filter(({ id }) =>
+    narrow ? !hidden.includes(home(id)) : !floats(id),
+  );
   const mainShown = inMain.find(({ id }) => id === mainId) ?? inMain[0];
   const windowOf = (id: string) => (floats(id) ? id : main);
   const windows = [
@@ -162,24 +166,24 @@ function OpenWindows() {
   ];
 
   /** The window that covers the lesson, if one does. */
-  const filling =
-    fullScreen ?? (narrow ? (lessonAsked ? null : main) : expanded);
+  const filling = fullScreen ?? (narrow ? main : expanded);
   const covering = windows.some(({ key }) => key === filling) ? filling : null;
   const isHidden = (key: string) =>
-    covering === null ? narrow : covering !== key;
+    covering === null ? narrow || hidden.includes(key) : covering !== key;
   const wanted = !narrow && inMain.length > 0;
   /** The learner can hide the place beside the slide. Its consoles stay connected. */
   const isAway = (key: string) =>
     key === main && wanted && expanded !== main && slot === null;
   // Floating windows can lie over all the others, so only the one in front counts.
-  const front = Math.max(
-    ...windows.filter(({ key }) => !isAway(key)).map(({ stack }) => stack),
-  );
+  const visible = windows.filter(({ key }) => !isAway(key) && !isHidden(key));
+  const front = Math.max(...visible.map(({ stack }) => stack));
 
   useLayoutEffect(() => {
     setWanted(wanted);
     return () => setWanted(false);
   }, [wanted, setWanted]);
+
+  useLayoutEffect(() => () => setHidden([]), [setHidden]);
 
   // The end of this effect also runs when the windows fail or go away.
   const isCovered = covering !== null;
@@ -191,27 +195,43 @@ function OpenWindows() {
 
   // Only a new request shows a console. Later moves are the learner's own.
   const answered = useRef(0);
+  const requestedWindow = windowOf(shown.id);
   useLayoutEffect(() => {
     const { id, count } = shown;
     if (count === answered.current) return;
     answered.current = count;
-    setLessonAsked(false);
-    if (!floats(id)) {
-      setMainId(id);
-      // The learner may have hidden the place beside the slide.
-      setWanted(wanted);
-    }
-    raise(floating.includes(id) ? id : main);
-    setExpanded((key) => (key === id || key === windowOf(id) ? key : null));
+    const requestedHome = home(id);
+    show(requestedHome);
+    if (requestedWindow === main) setMainId(id);
+    raise(requestedHome);
+    setExpanded((key) => (key === id || key === requestedWindow ? key : null));
     focusNext.current = { on: 'console', id };
-  });
+  }, [floating, requestedWindow, setHidden, shown]);
 
+  // Split screen restores hidden windows without requesting a particular console.
+  const previousHidden = useRef(hidden);
   useLayoutEffect(() => {
+    const before = previousHidden.current;
+    previousHidden.current = hidden;
+    if (before.length && !hidden.length && !focusNext.current) {
+      const restored = narrow
+        ? mainShown
+        : windows.find(({ key }) => key === before[before.length - 1])?.active;
+      if (restored) focusNext.current = { on: 'console', id: restored.id };
+    }
     const next = focusNext.current;
     if (!next) return;
     if (next.on === 'lesson') {
-      focusNext.current = null;
-      focusLesson(next.id);
+      const restore = () => {
+        focusNext.current = null;
+        focusLesson(next.id);
+      };
+      // The browser keeps the lesson out of reach until the last full screen window leaves.
+      if (document.fullscreenElement) {
+        document.addEventListener('fullscreenchange', restore, { once: true });
+        return () => document.removeEventListener('fullscreenchange', restore);
+      }
+      restore();
       return;
     }
     // The window may still show another console. The next drawing shows this one.
@@ -232,8 +252,8 @@ function OpenWindows() {
     const button = frame.host.querySelector<HTMLElement>(
       `[aria-label="${next.label}"]`,
     );
-    if (button) button.focus();
-    else frame.focusHeader();
+    if (button) return button.focus();
+    return frame.focusHeader();
   });
 
   const onState = useCallback(
@@ -252,6 +272,7 @@ function OpenWindows() {
 
   /** Shows the next console of the main window before this one leaves it. */
   const leaveMain = (id: string) => {
+    if (id !== mainShown?.id) return;
     const at = inMain.findIndex((one) => one.id === id);
     if (at < 0) return;
     setMainId((inMain[at + 1] ?? inMain[at - 1])?.id ?? '');
@@ -262,9 +283,11 @@ function OpenWindows() {
     if (windowOf(id) !== main || inMain.length === 1) {
       focusNext.current = { on: 'lesson', id };
       setExpanded((key) => (key === windowOf(id) ? null : key));
+      setFullScreen((key) => (key === windowOf(id) ? null : key));
     }
     leaveMain(id);
     setFloating((before) => before.filter((one) => one !== id));
+    show(id);
     parts.delete(id);
     setStates(({ [id]: _closed, ...others }) => others);
     removeConsoleWindow(id);
@@ -272,13 +295,11 @@ function OpenWindows() {
 
   useLayoutEffect(() => {
     setWindows({
-      inSight: windows
-        .filter(
-          ({ key, stack }) =>
-            !isHidden(key) &&
-            !isAway(key) &&
-            (covering !== null || stack === front),
-        )
+      connected: consoles
+        .filter(({ id }) => states[id]?.connection.kind === 'connected')
+        .map(({ id }) => id),
+      inSight: visible
+        .filter(({ stack }) => covering !== null || stack === front)
         .map(({ active }) => active.id),
       close: (id) => {
         close(id);
@@ -287,7 +308,10 @@ function OpenWindows() {
       },
     });
   });
-  useLayoutEffect(() => () => setWindows({ inSight: [] }), [setWindows]);
+  useLayoutEffect(
+    () => () => setWindows({ inSight: [], connected: [] }),
+    [setWindows],
+  );
 
   const openTab = ({ id, popup }: OpenConsole) => {
     // This runs in the click itself, or the browser blocks the new tab.
@@ -320,8 +344,7 @@ function OpenWindows() {
     if (view === 'docked' && key !== main) {
       setFloating((before) => before.filter((other) => other !== id));
       setMainId(id);
-      // The learner may have hidden the place beside the slide.
-      setWanted(true);
+      show(main);
       focusNext.current = { on: 'button', id, label: 'Float console' };
     }
   };
@@ -358,7 +381,7 @@ function OpenWindows() {
               else frames.current.delete(key);
             }}
             place={floatsNow || narrow || fills ? document.body : slot}
-            hidden={isHidden(key)}
+            hidden={isHidden(key) || isAway(key)}
             title={labOf(active.scenarioId).name}
             tasks={tasksOf(active.scenarioId)}
             machines={holds.map(machineOf)}
@@ -369,10 +392,13 @@ function OpenWindows() {
             onViewChange={(view) => changeView(key, active, view)}
             narrow={narrow}
             onBack={() => {
-              setLessonAsked(true);
+              setExpanded(null);
+              if (narrow)
+                setHidden([...new Set(consoles.map(({ id }) => home(id)))]);
+              else setHidden((before) => [...before, key]);
               focusNext.current = { on: 'lesson', id: active.id };
             }}
-            onClose={() => close(active.id)}
+            onClose={close}
             fullScreen={fullScreen === key}
             onFullScreenChange={(on) =>
               setFullScreen((now) => (on ? key : now === key ? null : now))
@@ -395,6 +421,7 @@ function OpenWindows() {
             key={one.id}
             ref={part.handle}
             console={one}
+            shown={visible.some(({ active }) => active.id === one.id)}
             host={part.host}
             isOver={labOf(one.scenarioId).isOver}
             onState={onState}

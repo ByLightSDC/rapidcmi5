@@ -74,6 +74,22 @@ describe('the default logo of the player', () => {
     global.fetch = fetchBefore;
   });
 
+  it('loads the About wordmark beside the player scripts before configuration', () => {
+    const base = 'https://example.com/package/';
+    Object.defineProperty(globalThis, '__webpack_public_path__', {
+      configurable: true,
+      value: base,
+    });
+    try {
+      render(<CourseLogo />);
+      expect(
+        screen.getByRole('img', { name: 'RapidCMI5' }).getAttribute('src'),
+      ).toBe(base + 'assets/bylight/RapidCMI5_Wordmark_Light.svg');
+    } finally {
+      Reflect.deleteProperty(globalThis, '__webpack_public_path__');
+    }
+  });
+
   it.each(modes)('is the approved artwork in %s mode', async (mode, master) => {
     await showLogo(mode);
 

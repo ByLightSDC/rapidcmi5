@@ -1,15 +1,25 @@
-import { controlSizes, learnerLayout } from '@rapid-cmi5/ui';
+import { learnerLayout } from '@rapid-cmi5/ui';
 import { useContext, useId, type MouseEvent } from 'react';
 import Box from '@mui/material/Box';
-import { Columns2, PanelRightClose } from 'lucide-react';
+import {
+  ConsoleIcon,
+  ConsoleLabel,
+  consoleTitle,
+  consoleType,
+} from '../lab/ConsoleLabel';
 import {
   DeployedRangeConsole,
   DeployedRangeConsoleStatusEnum,
 } from '@rapid-cmi5/range-api-client';
 import { activityActionColour } from '../../../styles/activityAction';
 import { LabTextButton } from '../lab/LabButton';
+import { ConnectionDot } from '../lab/LabStateLine';
 import { LabDetail } from '../lab/LabCard';
-import { ScenarioActivityIdContext, type ConsoleKind } from './ConsoleContext';
+import {
+  ConsoleContext,
+  ScenarioActivityIdContext,
+  type ConsoleKind,
+} from './ConsoleContext';
 
 type tProps = {
   addConsoleWindow: (
@@ -29,8 +39,8 @@ type tProps = {
   rangeOSConsole: Partial<DeployedRangeConsole>;
   /** The machine or the container that the console belongs to. */
   machine: string;
-  /** Tells the consoles of one machine apart. */
-  label?: string;
+  /** True when the machine offers more than one console. */
+  multiple?: boolean;
   /** An open console can be hidden behind the lesson or behind another one. */
   place: 'closed' | 'hidden' | 'inSight';
   overrideRangeId?: string;
@@ -50,7 +60,7 @@ export function ConsoleButton({
   isConsoleReady,
   rangeOSConsole,
   machine,
-  label,
+  multiple,
   place,
   overrideRangeId,
   overrideScenarioId,
@@ -61,6 +71,7 @@ export function ConsoleButton({
   const isContainer = Boolean(rangeOSConsole.rangeContainer);
   const reasonId = useId();
   const activityId = useContext(ScenarioActivityIdContext);
+  const { connected } = useContext(ConsoleContext);
 
   // An open console works on, whatever the service says about new ones.
   const isDisabled =
@@ -97,20 +108,27 @@ export function ConsoleButton({
     );
   };
 
-  const text = label ? `${actions[place]} (${label})` : actions[place];
-  const Icon = place === 'inSight' ? PanelRightClose : Columns2;
+  const type = consoleType(protocol);
+  const subject = [consoleTitle(name, protocol), type, machine]
+    .filter(Boolean)
+    .join(', ');
+  const label = `${actions[place]} ${subject}`;
   return (
     <Box
       sx={{
         maxWidth: '100%',
-        minWidth: `min(100%, ${learnerLayout.lab.buttonWidth}px)`,
+        minWidth: multiple
+          ? 0
+          : `min(100%, ${learnerLayout.lab.buttonWidth}px)`,
+        [learnerLayout.phone.query]: { width: multiple ? 'auto' : '100%' },
       }}
     >
       <LabTextButton
         variant="outlined"
         data-testid="scenario-console-button"
         data-console-id={connectionId}
-        aria-label={`${text} · ${machine}`}
+        aria-label={label}
+        title={multiple ? label : undefined}
         aria-describedby={isDisabled ? reasonId : undefined}
         sx={{
           width: '100%',
@@ -118,19 +136,34 @@ export function ConsoleButton({
           borderColor: 'var(--rc-field-border)',
           whiteSpace: 'normal',
           color: activityActionColour,
+          ...(place === 'inSight' && {
+            color: 'text.primary',
+            bgcolor: 'action.selected',
+          }),
         }}
         disabled={isDisabled}
         onClick={onClick}
       >
-        <Icon size={controlSizes.smallIcon} />
-        {text}
+        {multiple && connectionId && connected.has(connectionId) && (
+          <ConnectionDot connected />
+        )}
+        {multiple && (name?.trim() || type) ? (
+          <ConsoleLabel name={name} protocol={protocol} />
+        ) : (
+          <>
+            <ConsoleIcon type={type} />
+            {actions[place]}
+          </>
+        )}
       </LabTextButton>
       {isDisabled && (
-        <LabDetail id={reasonId}>
-          {['The console is not available.', message?.trim()]
-            .filter(Boolean)
-            .join('\n')}
-        </LabDetail>
+        <Box sx={{ width: 0, minWidth: '100%' }}>
+          <LabDetail id={reasonId}>
+            {['The console is not available.', message?.trim()]
+              .filter(Boolean)
+              .join('\n')}
+          </LabDetail>
+        </Box>
       )}
     </Box>
   );

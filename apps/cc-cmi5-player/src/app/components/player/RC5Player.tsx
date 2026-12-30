@@ -56,6 +56,7 @@ import {
   generateLessonThemeStyleTag,
   StepsDirectiveDescriptor,
   StepContentDirectiveDescriptor,
+  placeholderAvatar,
   QuotesContainerDirectiveDescriptor,
   QuotesContentDirectiveDescriptor,
   StatementsContainerDirectiveDescriptor,
@@ -66,6 +67,7 @@ import {
 import { audioPlugin, videoPlugin } from '@rapid-cmi5/react-editor';
 import { RC5PlayerToolbar } from './RC5PlayerToolbar';
 import { ActivityDirectiveDescriptor } from './editors/directives/ActivityDirectiveDescriptor';
+import { playerBase } from '../../playerBase';
 import { AuManagerContext } from '../../session/AuManager';
 import { kebabToCamel } from '../../utils/StringUtils';
 import { LayoutBoxDirectiveDescriptor } from './editors/directives/LayoutBoxDirectiveDescriptor';
@@ -242,7 +244,12 @@ function RC5Player() {
       }),
       audioPlugin({ disableAudioSettingsButton: true }),
       mediaNoticePlugin(),
-      imagePlayerPlugin(),
+      imagePlayerPlugin({
+        imagePreviewHandler: async (source) =>
+          source === placeholderAvatar
+            ? new URL(source, playerBase()).href
+            : source,
+      }),
       animationPlayerPlugin(),
       ariaOverridePlugin(),
       listsPlugin(),

@@ -100,10 +100,17 @@ const mockParts = {
     return hasLab ? <div>{children}</div> : children;
   },
   Console() {
-    const { slot, setWanted } = useContext(LabDockContext);
+    const { slot, setWanted, setHidden } = useContext(LabDockContext);
     return (
       <>
-        <button onClick={() => setWanted(true)}>Open a console</button>
+        <button
+          onClick={() => {
+            setHidden([]);
+            setWanted(true);
+          }}
+        >
+          Open a console
+        </button>
         <button onClick={() => setWanted(false)}>Close the console</button>
         {slot && createPortal('The console', slot)}
       </>

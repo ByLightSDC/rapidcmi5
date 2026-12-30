@@ -76,6 +76,9 @@ describe('notifications raised while a dialog is open', () => {
   it('are exposed one after another when several are waiting', async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
     const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('First failure');
+    expect(screen.queryByText('Second failure')).not.toBeInTheDocument();
+    expect(screen.getByText('2')).not.toBeVisible();
     fireEvent.click(within(alert).getByRole('button', { name: 'Close' }));
 
     await waitFor(() =>

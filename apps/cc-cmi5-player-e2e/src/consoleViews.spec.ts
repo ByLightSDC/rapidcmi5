@@ -3,6 +3,7 @@ import type { Consoles } from './support/consoles';
 import {
   consoleButton,
   consoleWindow,
+  expectConnected,
   openConsole,
   picture,
   press,
@@ -57,10 +58,16 @@ async function expectInput(
   expect(Math.abs(top - connection.size.height / 4)).toBeLessThanOrEqual(3);
 }
 
-for (const { kind, canResize } of [
-  { kind: 'a fixed picture', canResize: false },
-  { kind: 'a picture that can resize', canResize: true },
-]) {
+for (const { kind, canResize, protocol } of [
+  { kind: 'a fixed picture', protocol: 'RDP', canResize: false },
+  { kind: 'a picture that can resize', protocol: 'RDP', canResize: true },
+  {
+    kind: 'a terminal without a resize setting',
+    protocol: 'SSH',
+    canResize: false,
+  },
+] as const) {
+  const fits = canResize || protocol === 'SSH';
   test(`every view keeps the connection of ${kind}`, async ({
     page,
     lms,
@@ -69,7 +76,7 @@ for (const { kind, canResize } of [
     openLesson,
   }) => {
     await page.clock.install();
-    labs.list[0].machines = [machine('Workstation', { canResize })];
+    labs.list[0].machines = [machine('Workstation', { protocol, canResize })];
     await openLesson();
     const window = await openConsole(page, 'Workstation');
     await expect.poll(() => lms.labEvents).toHaveLength(1);
@@ -80,7 +87,7 @@ for (const { kind, canResize } of [
     await picture(window).evaluate((display) => {
       display.dataset.first = 'yes';
     });
-    await expectInput(window, consoles, 0, canResize);
+    await expectInput(window, consoles, 0, fits);
 
     for (const change of [
       'Float console',
@@ -91,20 +98,20 @@ for (const { kind, canResize } of [
       'Restore console',
     ]) {
       await press(window, change);
-      await expectInput(window, consoles, 0, canResize);
+      await expectInput(window, consoles, 0, fits);
     }
     await press(window, 'Console options');
     await press(window, 'Full screen');
     await expect
       .poll(() => page.evaluate(() => document.fullscreenElement !== null))
       .toBe(true);
-    await expectInput(window, consoles, 0, canResize);
+    await expectInput(window, consoles, 0, fits);
     // The browser ends full screen by itself, as it does for Escape.
     await page.evaluate(() => document.exitFullscreen());
     await expect(
       window.getByRole('button', { name: 'Float console' }),
     ).toBeVisible();
-    await expectInput(window, consoles, 0, canResize);
+    await expectInput(window, consoles, 0, fits);
 
     await expect(picture(window)).toHaveAttribute('data-first', 'yes');
     expect(consoles.connections).toHaveLength(1);
@@ -112,7 +119,7 @@ for (const { kind, canResize } of [
 
     // Only the next opening reaches the LMS, also after the player's timers ran.
     await page.clock.runFor(10_000);
-    await press(window, 'Close console');
+    await press(window, 'Close Workstation');
     await openConsole(page, 'Workstation');
     await expect.poll(() => lms.labEvents).toHaveLength(2);
     expect(lms.requests.slice(before)).toEqual(['POST /lrs/statements ']);
@@ -272,7 +279,7 @@ for (const width of [925, 1024, 1100, 1280, 1440]) {
     await expectRoom();
     await page.getByRole('button', { name: 'Split screen' }).click();
     await expectRoom();
-    await press(window, 'Close console');
+    await press(window, 'Close Workstation');
     await expectRoom();
   });
 }
@@ -341,7 +348,7 @@ test('the slide has all the room again once no console is docked', async ({
   const { x, width: dock } = await boxOf(window);
   expect(x + dock).toBeGreaterThan(wide.width - 2);
   await expectInput(window, consoles);
-  await press(window, 'Close console');
+  await press(window, 'Close Workstation');
   await expect(split).toHaveCount(0);
   await expect.poll(async () => (await boxOf(slide)).width).toBe(width);
 });
@@ -386,7 +393,7 @@ test('a floating and a docked console both work, one at a time', async ({
   const [inFirst, inSecond] = consoles.connections.map(
     ({ keys }) => keys.length,
   );
-  await press(first, 'Workstation');
+  await first.getByRole('tab', { name: 'Workstation RDP' }).click();
   await page.keyboard.press('Tab');
   await page.keyboard.press('a');
   await expect
@@ -451,7 +458,7 @@ test('a floating console comes back from under another one', async ({
   await openLesson();
   const first = await openConsole(page, 'Workstation');
   const second = await openConsole(page, 'Database');
-  await press(second, 'Workstation');
+  await second.getByRole('tab', { name: 'Workstation RDP' }).click();
   // Their first place covers the buttons of a lesson without a docked console.
   for (const window of [first, second]) {
     await press(window, 'Float console');
@@ -499,7 +506,7 @@ test('closing the shown console shows the next, and the last gives its place bac
 
   const pane = page.getByTestId('player-slide-content');
   const { width } = await boxOf(pane);
-  await press(first, 'Close console');
+  await press(first, 'Close Workstation');
   await expect(consoleButton(page, 'Workstation')).toBeFocused();
   await expect
     .poll(async () => (await boxOf(pane)).width)
@@ -550,9 +557,9 @@ test('a narrow window shows the consoles or the lesson', async ({
   await expect
     .poll(() => consoles.connections[1].keys.slice(typed))
     .toEqual(pressedA);
-  await press(second, 'Workstation');
+  await second.getByRole('tab', { name: 'Workstation RDP' }).click();
   await expectInput(first, consoles, 0);
-  await press(first, 'Database');
+  await first.getByRole('tab', { name: 'Database SSH' }).click();
   await expectInput(second, consoles, 1);
   await press(second, 'Back to the lesson');
   await expect(second).toBeHidden();
@@ -560,8 +567,11 @@ test('a narrow window shows the consoles or the lesson', async ({
   await consoleButton(page, 'Workstation').click();
   await expectInput(first, consoles, 0);
 
+  await expect(first.getByRole('tab')).toHaveCount(1);
   await page.setViewportSize(wide);
   await expectInput(first, consoles, 0);
+  await expect(second).toBeHidden();
+  await consoleButton(page, 'Database').click();
   await expectInput(second, consoles, 1);
   await expect(
     second.getByRole('button', { name: 'Dock console' }),
@@ -580,6 +590,8 @@ test('a console in use stays in sight each time the window gets narrow', async (
   await press(window, 'Back to the lesson');
   await expect(window).toBeHidden();
   await page.setViewportSize(wide);
+  await expect(window).toBeHidden();
+  await page.getByRole('button', { name: 'Split screen' }).click();
   await expectInput(window, consoles);
   await page.setViewportSize(narrow);
   await expect(
@@ -603,7 +615,7 @@ test('the lesson stays in sight after the window was wide for a moment', async (
   await expect(window).toBeHidden();
   // Something in the lesson that fills the screen changes the width like this.
   await page.setViewportSize(wide);
-  await expect(window).toBeVisible();
+  await expect(window).toBeHidden();
   await page.setViewportSize(narrow);
   await expect(window).toBeHidden();
   await expect(consoleButton(page, 'Workstation')).toBeFocused();
@@ -646,7 +658,7 @@ test('a lesson that a console covers is out of reach until it shows again', asyn
   }
   await press(window, 'Expand console');
   await expect.poll(() => lessonTakesFocus(page)).toEqual([false, false]);
-  await press(window, 'Close console');
+  await press(window, 'Close Workstation');
   await expect.poll(() => lessonTakesFocus(page)).toEqual([true, true]);
 });
 
@@ -738,7 +750,7 @@ test('consoles stay connected on the slides after the lab', async ({
   // A new slide takes the focus a moment after it is shown.
   await expect(page.locator('#main-content')).toBeFocused();
   await expectInput(window, consoles);
-  await press(window, 'Close console');
+  await press(window, 'Close Workstation');
   await expect(page.locator('#main-content')).toBeFocused();
 });
 
@@ -770,4 +782,223 @@ test('task progress follows the same console into full screen and a phone', asyn
   await progress(1).click();
   await expect(viewer.getByText('1 of 2 complete')).toBeVisible();
   expect(consoles.connections).toHaveLength(1);
+});
+
+test('the header hides the lab and each tab closes only its own connection', async ({
+  page,
+  consoles,
+  openLesson,
+}) => {
+  await openLesson();
+  for (const name of ['Workstation', 'Server', 'Database'])
+    await openConsole(page, name);
+  await press(consoleWindow(page, 'Database'), 'Close lab panel');
+  await expect(page.getByRole('tablist', { name: 'Consoles' })).toBeHidden();
+  await expect(consoleButton(page, 'Database')).toBeFocused();
+  for (const name of ['Workstation', 'Server', 'Database']) {
+    await expect(consoleButton(page, name)).toHaveText('Show console');
+  }
+  const first = await openConsole(page, 'Workstation');
+  await expect(first.getByRole('tab')).toHaveCount(3);
+  expect(consoles.connections.map((c) => c.isOpen)).toEqual([true, true, true]);
+  await first.getByRole('tab', { name: 'Server SSH' }).press('Delete');
+  const last = page.getByRole('tab', { name: 'Database SSH' });
+  await expect(last).toBeFocused();
+  await expect(last).toHaveAttribute('aria-selected', 'false');
+  await expect(first).toBeVisible();
+  await expect
+    .poll(() => consoles.connections.map((c) => c.isOpen))
+    .toEqual([true, false, true]);
+  await last.press('Delete');
+  const survivor = first.getByRole('tab', { name: 'Workstation RDP' });
+  await expect(survivor).toBeFocused();
+  await survivor.press('Delete');
+  await expect(consoleButton(page, 'Workstation')).toBeFocused();
+  await expect
+    .poll(() => consoles.connections.map((c) => c.isOpen))
+    .toEqual([false, false, false]);
+});
+
+for (const { mode, enter, restoredControl } of [
+  {
+    mode: 'floating',
+    enter: (window: Locator) => press(window, 'Float console'),
+    restoredControl: 'Dock console',
+  },
+  {
+    mode: 'expanded',
+    enter: (window: Locator) => press(window, 'Expand console'),
+    restoredControl: 'Expand console',
+  },
+  {
+    mode: 'narrow',
+    enter: (window: Locator) => window.page().setViewportSize(narrow),
+    restoredControl: 'Back to the lesson',
+  },
+]) {
+  test(`the header keeps the connection when hiding the ${mode} window`, async ({
+    page,
+    consoles,
+    openLesson,
+  }) => {
+    await openLesson();
+    const window = await openConsole(page, 'Workstation');
+    await enter(window);
+    await press(window, 'Close lab panel');
+    await expect(window).toBeHidden();
+    const action = consoleButton(page, 'Workstation');
+    await expect(action).toBeFocused();
+    await expect(action).toHaveText('Show console');
+    await action.click();
+    await expectInput(window, consoles, 0);
+    expect(consoles.connections.map((c) => c.isOpen)).toEqual([true]);
+    await expect(
+      window.getByRole('button', { name: restoredControl }),
+    ).toBeVisible();
+  });
+}
+
+test('closing the last full screen tab gives the keyboard back to the lesson', async ({
+  page,
+  openLesson,
+  consoles,
+}) => {
+  await openLesson();
+  const window = await openConsole(page, 'Workstation');
+  await press(window, 'Console options');
+  await press(window, 'Full screen');
+  const isFull = () => page.evaluate(() => document.fullscreenElement !== null);
+  await expect.poll(isFull).toBe(true);
+  await press(window, 'Close Workstation');
+  await expect.poll(isFull).toBe(false);
+  await expect(consoleButton(page, 'Workstation')).toBeFocused();
+  await expect.poll(() => consoles.connections[0].isOpen).toBe(false);
+  await openConsole(page, 'Workstation');
+  expect(consoles.connections).toHaveLength(2);
+});
+
+test('a terminal in its own tab follows the space below the controls', async ({
+  page,
+  context,
+  openLesson,
+  consoles,
+}) => {
+  await openLesson();
+  const window = await openConsole(page, 'Server');
+  const opened = context.waitForEvent('page');
+  await press(window, 'Console options');
+  await press(window, 'Open in new tab');
+  const tab = await opened;
+  const body = tab.locator('body');
+  await expectConnected(body);
+  for (const size of [wide, narrow]) {
+    await tab.setViewportSize(size);
+    await expect
+      .poll(async () => {
+        const box = await boxOf(picture(body));
+        return Math.max(
+          Math.abs(box.width - consoles.connections[1].size.width),
+          Math.abs(box.height - consoles.connections[1].size.height),
+          Math.abs(box.width - size.width),
+          Math.abs(box.y + box.height - size.height),
+        );
+      })
+      .toBeLessThanOrEqual(2);
+  }
+});
+
+test('only the terminal on screen follows the divider', async ({
+  page,
+  openLesson,
+  consoles,
+}) => {
+  await openLesson();
+  const server = await openConsole(page, 'Server');
+  await expectInput(server, consoles, 0, true);
+  const before = consoles.connections[0].size;
+  const database = await openConsole(page, 'Database');
+  await page.getByRole('separator', { name: 'Resize Lab' }).press('Home');
+  await expectInput(database, consoles, 1, true);
+  expect(consoles.connections[1].size.width).toBeGreaterThan(before.width);
+  expect(consoles.connections[0].size).toEqual(before);
+  await database.getByRole('tab', { name: 'Server SSH' }).click();
+  await expectInput(server, consoles, 0, true);
+  expect(consoles.connections[0].size).toEqual(consoles.connections[1].size);
+});
+
+test('closing a background tab leaves typing with the active machine', async ({
+  page,
+  consoles,
+  openLesson,
+}) => {
+  await openLesson();
+  for (const name of ['Workstation', 'Server', 'Database'])
+    await openConsole(page, name);
+  const window = consoleWindow(page, 'Database');
+  const display = picture(window).locator('> div');
+  await display.click();
+  await press(window, 'Close Workstation');
+  await expect(display).toBeFocused();
+  await page.keyboard.press('a');
+  await expect.poll(() => consoles.connections[2].keys).toEqual(pressedA);
+  expect(consoles.connections[1].keys).toEqual([]);
+});
+
+for (const mode of ['floating', 'docked']) {
+  const enter = mode === 'floating' ? ['Float console'] : [];
+  const control = mode === 'floating' ? 'Dock console' : 'Float console';
+  test(`a hidden ${mode} console can be restored on another slide after resizing`, async ({
+    page,
+    consoles,
+    openLesson,
+  }) => {
+    await openLesson();
+    const window = await openConsole(page, 'Workstation');
+    for (const action of [...enter, 'Close lab panel'])
+      await press(window, action);
+    await page.getByRole('button', { name: 'Next Slide' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Second slide' }),
+    ).toBeVisible();
+    const split = page.getByRole('button', { name: 'Split screen' });
+    await expect(split).toBeVisible();
+    await page.setViewportSize(narrow);
+    await expect(window).toBeHidden();
+    await expect(split).toBeVisible();
+    await page.setViewportSize(wide);
+    await expect(window).toBeHidden();
+    await split.click();
+    await expect(picture(window).locator('> div')).toBeFocused();
+    await page.keyboard.press('a');
+    await expect.poll(() => consoles.connections[0].keys).toEqual(pressedA);
+    await expect(
+      window.getByRole('button', {
+        name: control,
+      }),
+    ).toBeVisible();
+    expect(consoles.connections).toHaveLength(1);
+    expect(consoles.connections[0].isOpen).toBe(true);
+  });
+}
+
+test('showing a console on a narrow screen leaves a hidden float alone', async ({
+  page,
+  openLesson,
+  consoles,
+}) => {
+  await openLesson();
+  const floating = await openConsole(page, 'Workstation');
+  await press(floating, 'Float console');
+  await press(floating, 'Close lab panel');
+  const docked = await openConsole(page, 'Database');
+  await press(docked, 'Close lab panel');
+  await page.setViewportSize(narrow);
+  await consoleButton(page, 'Database').click();
+  await expectConnected(docked);
+  await expect(docked.getByRole('tab')).toHaveCount(1);
+  await page.setViewportSize(wide);
+  await expect(floating).toBeHidden();
+  await expect(docked).toBeVisible();
+  await expect(consoleButton(page, 'Workstation')).toHaveText('Show console');
+  expect(consoles.connections.map((c) => c.isOpen)).toEqual([true, true]);
 });

@@ -63,7 +63,7 @@ describe('ScenarioConsoleTab', () => {
         <ScenarioConsoleTab />
       </Provider>,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     const { rangeDataAttempts, rangeConsoleDataAttempts } = store.getState().au;
     expect({ rangeDataAttempts, rangeConsoleDataAttempts }).toEqual({
       rangeDataAttempts: 0,
@@ -81,7 +81,7 @@ describe('ScenarioConsoleTab', () => {
         <ScenarioConsoleTab />
       </Provider>,
     );
-    expect(screen.queryByRole('button', { name: 'Try Again' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     expect(screen.getByText('Loading...')).toBeTruthy();
   });
 

@@ -405,3 +405,63 @@ describe('a console without a frame', () => {
     expect(display()).toHaveFocus();
   });
 });
+
+describe('the size of the console picture', () => {
+  const sizes = () =>
+    sockets[0].sent.filter((line) => line.startsWith('4.size,'));
+  const wait = (ms: number) =>
+    act(() => {
+      jest.advanceTimersByTime(ms);
+    });
+
+  it.each(['ssh', 'Telnet', 'KUBERNETES'])(
+    'requests the settled %s size once without a resize setting',
+    async (protocol) => {
+      const commands = createRef<ConsoleCommands>();
+      const view = (width: number) =>
+        withStore(
+          <ConsolePopup
+            {...popup}
+            protocol={protocol}
+            frame={{ width, height: 480.5, commands, onStatus: jest.fn() }}
+          />,
+        );
+      const { rerender } = render(view(640));
+      await login();
+      sockets[0].answer();
+      wait(70);
+      rerender(view(730));
+      wait(70);
+      rerender(view(0));
+      wait(200);
+      expect(sizes()).toEqual([]);
+      rerender(view(801.75));
+      wait(6000);
+      expect(sizes()).toEqual(['4.size,3.801,3.480;']);
+    },
+  );
+
+  it.each(['RDP', 'VNC', 'Hypervisor'])(
+    'keeps %s fixed without a resize setting',
+    async (protocol) => {
+      render(
+        withStore(
+          <ConsolePopup
+            {...popup}
+            protocol={protocol}
+            frame={{
+              width: 640,
+              height: 480,
+              commands: createRef(),
+              onStatus: jest.fn(),
+            }}
+          />,
+        ),
+      );
+      await login();
+      sockets[0].answer();
+      wait(1500);
+      expect(sizes()).toEqual([]);
+    },
+  );
+});

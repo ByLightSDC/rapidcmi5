@@ -33,6 +33,17 @@ async function expectRequests(labs: Labs, count: number) {
   await expect.poll(() => labs.startRequests.length).toBe(count);
 }
 
+test('a lab without tasks announces readiness by name without a score', async ({
+  page,
+  labs,
+  openLesson,
+}) => {
+  labs.list[0].tasks = [];
+  await openLesson();
+  await expect(labHeader(page).getByRole('status')).toHaveText('Ready');
+  await expect(page.getByRole('alert')).toHaveText('Lab ready Practice lab');
+});
+
 test('a lab becomes ready while the learner waits', async ({
   page,
   labs,
@@ -94,6 +105,34 @@ test('the player asks again for a lab that is only scheduled', async ({
   await expect(labHeader(page)).toContainText('Practice lab');
 });
 
+test('a rejected lab start waits for the learner to try again', async ({
+  page,
+  labs,
+  openLesson,
+}) => {
+  await page.clock.install();
+  labs.startAnswer = 400;
+  labs.startMessage = 'Please check the lesson.';
+  await openLesson();
+  const failure = labBlock(page).getByRole('alert');
+  await expect(failure).toContainText(labs.startMessage);
+  await expect(failure).not.toContainText('Maximum attempts reached.');
+  await page.getByRole('button', { name: 'Next Slide' }).click();
+  await page.clock.fastForward(retryDelay * 6);
+  await page.getByRole('button', { name: 'Previous Slide' }).click();
+  await expect(failure).toBeVisible();
+  await expectRequests(labs, 1);
+  const retry = failure.getByRole('button', { name: 'Try again' });
+  await retry.click();
+  await expectRequests(labs, 2);
+  await expect(failure).toContainText(labs.startMessage);
+  labs.startAnswer = 'ready';
+  await retry.click();
+  await expect(labHeader(page)).toContainText('Practice lab');
+  await expect(failure).toBeHidden();
+  await expectRequests(labs, 3);
+});
+
 test('a lab that does not start can be tried again', async ({
   page,
   labs,
@@ -111,15 +150,43 @@ test('a lab that does not start can be tried again', async ({
   await expect(
     labBlock(page).getByText('Maximum attempts reached.'),
   ).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: 'Change ClassRoom' }),
-  ).toBeVisible();
+  await expect(page.getByRole('button', { name: /Change class/i })).toHaveCount(
+    0,
+  );
   await expectRequests(labs, 6);
 
   labs.startAnswer = 'ready';
-  await page.getByRole('button', { name: 'Try Again' }).click();
+  await page.getByRole('button', { name: 'Try again', exact: true }).click();
   await expect(labHeader(page)).toContainText('Practice lab');
   await expectRequests(labs, 7);
+});
+
+test('the failure card can change an assigned class', async ({
+  page,
+  labs,
+  openLesson,
+}) => {
+  await page.clock.install();
+  await openLesson({ asksForClass: true });
+  const dialog = page.getByRole('dialog');
+  const classId = dialog.getByRole('textbox', { name: 'Class Id' });
+  await classId.fill('first');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(labHeader(page)).toContainText('Practice lab');
+
+  labs.startAnswer = 500;
+  await page.reload();
+  for (let retry = 1; retry <= 5; retry += 1) {
+    await expect(page.getByText(`${retry}/5`).first()).toBeAttached();
+    await page.clock.runFor(retryDelay);
+  }
+  await labBlock(page).getByRole('button', { name: 'Change class' }).click();
+  await expect(classId).toHaveValue('first');
+  labs.startAnswer = 'ready';
+  await classId.fill('second');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(labHeader(page)).toContainText('Practice lab');
+  expect(labs.startRequests.at(-1)?.classId).toBe('second');
 });
 
 test('a learner without access gets a warning and no new try', async ({
@@ -306,7 +373,7 @@ test('an open console stays when its lab stops', async ({
   await page.clock.runFor(60_000);
   await expect(window.getByRole('button', { name: 'Reconnect' })).toBeHidden();
   expect(consoles.connections).toHaveLength(1);
-  await press(window, 'Close console');
+  await press(window, 'Close Workstation');
   await expect(window).toBeHidden();
   await expect(consoleButton(page, 'Workstation')).toHaveText('Open console');
   await expect(consoleButton(page, 'Workstation')).toBeDisabled();
@@ -372,7 +439,7 @@ test.describe('on a touch screen', () => {
     const buttons = [
       labHeader(page).getByRole('button', { name: 'Show Clock' }),
       consoleButton(page, 'Database'),
-      labBlock(page).getByRole('button', { name: 'Try Again' }),
+      labBlock(page).getByRole('button', { name: 'Try again' }),
     ];
     for (const button of buttons) {
       // The player repeats a failed request a few times before it says so.
@@ -404,18 +471,20 @@ test('a lab and a list that fail to load can be tried again', async ({
 
   labs.failing.delete('scenario');
   await failure('Could not load the lab.')
-    .getByRole('button', { name: 'Try Again' })
+    .getByRole('button', { name: 'Try again' })
     .click();
   await expect(labHeader(page)).toContainText('Practice lab');
   await expect(failure('Could not load the machines.')).toBeVisible({
     timeout: 20_000,
   });
-  await expect(labBlock(page)).not.toContainText('No VMs Found');
+  await expect(labBlock(page)).not.toContainText(
+    'There is nothing to open in this lab.',
+  );
   await expect(consoleButton(page, 'Database')).toBeEnabled();
 
   labs.failing.delete('rangeVMs');
   await failure('Could not load the machines.')
-    .getByRole('button', { name: 'Try Again' })
+    .getByRole('button', { name: 'Try again' })
     .click();
   await expect(consoleButton(page, 'Workstation')).toBeEnabled();
   await expect(labBlock(page).getByRole('alert')).toHaveCount(0);
@@ -450,6 +519,11 @@ test('each task is saved once, when it is passed', async ({
   await expect(tab).toHaveText('Autograders 2/2');
   expect(saved()).toEqual({ autoGraders: ['Find the file', 'Close the port'] });
   expect(saves()).toHaveLength(2);
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Scenario passed' }),
+  ).toHaveText(
+    'Scenario passed Practice lab - you scored 100%. You needed 100%.',
+  );
 });
 
 for (const kind of ['individual', 'team'] as const) {
@@ -528,4 +602,52 @@ test('a single machine and container share a divided list without group titles',
   await expect(
     labBlock(page).getByText('Containers', { exact: true }),
   ).toHaveCount(0);
+});
+
+test('one machine offers each console by name and type and shows which is in front', async ({
+  page,
+  consoles,
+  labs,
+  openLesson,
+}) => {
+  labs.list[0].machines = [
+    machine('Workstation', {
+      consoles: [
+        { name: 'Desktop', protocol: 'HYPERVISOR' },
+        { name: 'Terminal', protocol: 'SSH' },
+        { name: 'Workstation', protocol: 'RDP' },
+      ],
+    }),
+  ];
+  await openLesson();
+  const actions = page.getByTestId('scenario-console-button');
+  await expect(actions).toHaveText([
+    'Desktop Hypervisor',
+    'Terminal SSH',
+    'Workstation RDP',
+  ]);
+  const desktop = actions.first();
+  const terminal = actions.nth(1);
+  await expect(desktop).toHaveAccessibleName(
+    'Open console Desktop, Hypervisor, Workstation',
+  );
+  expect(
+    await actions.evaluateAll(
+      (buttons) =>
+        new Set(buttons.map((b) => b.getBoundingClientRect().top)).size,
+    ),
+  ).toBe(1);
+  await terminal.click();
+  await expect(terminal.getByTestId('console-connected')).toBeVisible();
+  await expect(terminal).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await desktop.click();
+  await expect(terminal).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(terminal).toHaveAccessibleName(
+    'Show console Terminal, SSH, Workstation',
+  );
+  await expect(desktop).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(actions.getByTestId('console-connected')).toHaveCount(2);
+  await consoles.connections[0].end();
+  await expect(terminal.getByTestId('console-connected')).toHaveCount(0);
+  await expect(desktop.getByTestId('console-connected')).toBeVisible();
 });

@@ -1,5 +1,6 @@
 /*MUI */
 import { productTokens } from '../styles/theme/tokens';
+import { dialogLayout } from '../styles/theme/workspace';
 import { formLayout } from '../styles/theme/forms';
 import { alpha, styled, useTheme } from '@mui/material';
 
@@ -258,6 +259,12 @@ interface BrandedChipProps extends ChipProps {
   sxprops?: any;
 }
 
+const labeledButtonInsets = {
+  paddingInline: `${dialogLayout.buttonInset}px`,
+  '& .MuiButton-startIcon': { marginInlineStart: 0 },
+  '& .MuiButton-endIcon': { marginInlineEnd: 0 },
+};
+
 export function ButtonMainUi(props: BrandedButtonProps) {
   const { sxProps, ...buttonProps } = props;
 
@@ -273,10 +280,14 @@ export function ButtonMainUi(props: BrandedButtonProps) {
         borderColor: 'primary.light',
         backgroundColor: 'primary.dark',
         color: 'primary.contrastText',
-        //Recent fix to make button fit child text
         minWidth: 'auto',
-        paddingLeft: props.children && !props.startIcon ? 0.75 : 0,
-        paddingRight: props.children ? 0.75 : 0,
+        ...(props.children != null
+          ? labeledButtonInsets
+          : {
+              width: formLayout.controlHeight,
+              height: formLayout.controlHeight,
+              '& .MuiButton-startIcon, & .MuiButton-endIcon': { margin: 0 },
+            }),
         whiteSpace: 'nowrap',
         '&:hover': {
           backgroundColor: 'primary.main',
@@ -300,63 +311,41 @@ export function ButtonMainUi(props: BrandedButtonProps) {
 
 export function ButtonMinorUi(props: BrandedButtonProps) {
   const { sxProps, tooltip, variant = 'outlined', ...buttonProps } = props;
-  return (
-    //button method to retrieve injected option OR default requires empty react element to wrap
-    // eslint-disable-next-line react/jsx-no-useless-fragment
-    <>
-      {tooltip ? (
-        <ButtonTooltip title={tooltip}>
-          <span>
-            <StyledButton
-              data-testid={props?.id ?? 'minor-button'}
-              role="button"
-              type="button"
-              variant={variant}
-              sx={{
-                color: 'primary.main',
-                //Recent fix to make button fit child text
-                minWidth: 'auto',
-                whiteSpace: 'nowrap',
-                px: !props.children ? 1 : props.startIcon ? undefined : 1.5,
-                py: 0.75,
-                height: 'auto',
-                minHeight: formLayout.controlHeight,
-
-                '&:hover': { boxShadow: 3 },
-                '& .MuiButton-startIcon': {
-                  marginRight: props?.children ? 0.75 : 0,
-                  marginLeft: -0.25,
-                },
-                ...props?.sxProps,
-              }}
-              {...buttonProps}
-            >
-              {props.children}
-            </StyledButton>
-          </span>
-        </ButtonTooltip>
-      ) : (
-        <StyledButton
-          data-testid={props?.id ?? 'minor-button'}
-          role="button"
-          type="button"
-          variant="outlined"
-          sx={{
-            color: 'primary.main',
-            //Recent fix to make button fit child text
-            minWidth: 'auto',
-            whiteSpace: 'nowrap',
-            paddingLeft: props?.startIcon ? 0.5 : 0.75,
-            paddingRight: props.children ? 1 : 0.5,
-            '&:hover': { boxShadow: 3 },
-            ...props?.sxProps,
-          }}
-          {...buttonProps}
-        >
-          {props.children}
-        </StyledButton>
-      )}
-    </>
+  const button = (
+    <StyledButton
+      data-testid={props.id ?? 'minor-button'}
+      role="button"
+      type="button"
+      variant={tooltip ? variant : 'outlined'}
+      sx={{
+        color: 'primary.main',
+        minWidth: 'auto',
+        whiteSpace: 'nowrap',
+        ...(tooltip && {
+          py: 0.75,
+          height: 'auto',
+          minHeight: formLayout.controlHeight,
+        }),
+        ...(props.children != null
+          ? labeledButtonInsets
+          : {
+              px: tooltip ? 1 : 0.5,
+              '& .MuiButton-startIcon': { margin: 0 },
+            }),
+        '&:hover': { boxShadow: 3 },
+        ...sxProps,
+      }}
+      {...buttonProps}
+    >
+      {props.children}
+    </StyledButton>
+  );
+  return tooltip ? (
+    <ButtonTooltip title={tooltip}>
+      <span>{button}</span>
+    </ButtonTooltip>
+  ) : (
+    button
   );
 }
 
