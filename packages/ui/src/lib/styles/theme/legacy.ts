@@ -2,6 +2,9 @@
 // screens still read. Each key goes when the last screen that reads it is rebuilt
 // on the token roles. A spacing that is not a token value is written as a share
 // of the small space, so a change to the tokens still reaches it.
+import { createElement } from 'react';
+import { CircleAlert, CircleCheck, Info, TriangleAlert } from 'lucide-react';
+import { controlSizes } from './controls';
 import { createTheme } from '@mui/material/styles';
 import type { ThemeOptions, TypeText } from '@mui/material/styles';
 import { deepmerge } from '@mui/utils';
@@ -143,6 +146,14 @@ export function legacyOptions(t: ProductTokens, mode: ProductMode) {
     },
     components: {
       MuiAlert: {
+        defaultProps: {
+          iconMapping: {
+            info: createElement(Info, { size: controlSizes.icon }),
+            success: createElement(CircleCheck, { size: controlSizes.icon }),
+            warning: createElement(TriangleAlert, { size: controlSizes.icon }),
+            error: createElement(CircleAlert, { size: controlSizes.icon }),
+          },
+        },
         styleOverrides: {
           root: { border: '1px solid' },
           standardWarning: { borderColor: c.warning },

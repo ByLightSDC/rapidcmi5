@@ -3,6 +3,11 @@ import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import SlideControlBar from './SlideControlBar';
 
+jest.mock(
+  '@rapid-cmi5/ui',
+  () => jest.requireActual('../testSupport/controls').controls,
+);
+
 const theme = createTheme({ button: { iconColor: '#000000' } });
 const noop = () => undefined;
 const getElementById = document.getElementById;

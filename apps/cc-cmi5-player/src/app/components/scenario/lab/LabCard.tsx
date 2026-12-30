@@ -201,7 +201,7 @@ export function LabTabs({
         label={
           tasks && tasks.total > 0 ? (
             <span>
-              AutoGraders{' '}
+              Autograders{' '}
               <Box
                 component="span"
                 sx={{
@@ -217,7 +217,7 @@ export function LabTabs({
               </Box>
             </span>
           ) : (
-            'AutoGraders'
+            'Autograders'
           )
         }
       />

@@ -435,6 +435,15 @@ test('the console stays when the browser blocks the new tab', async ({
       'Your browser blocked the new tab. The console is still here.',
     ),
   ).toBeVisible();
+  const notice = page
+    .getByRole('alert')
+    .filter({ hasText: 'Your browser blocked' });
+  const close = notice.getByRole('button', { name: 'Close' });
+  const ink = await notice.evaluate((node) => getComputedStyle(node).color);
+  await expect(close.locator('svg')).toHaveCSS('color', ink);
+  await expect(notice).not.toHaveCSS('background-color', ink);
+  await close.click();
+  await expect(notice).toBeHidden();
   await pressKey(window, 'a');
   await expect.poll(() => consoles.connections[0].keys).toEqual(pressedA);
   expect(consoles.connections).toHaveLength(1);

@@ -11,6 +11,7 @@ export interface Lesson {
   asksForClass: boolean;
   /** Colours of an organisation, over those of the player. */
   theme?: object;
+  courseTheme?: object;
 }
 
 const usualLesson: Lesson = {
@@ -73,6 +74,7 @@ export async function serveLesson(
     route.fulfill({
       json: {
         courseTitle: 'Course',
+        courseTheme: lesson.courseTheme,
         courseId: 'https://example.com/course',
         courseDescription: '',
         blocks: [

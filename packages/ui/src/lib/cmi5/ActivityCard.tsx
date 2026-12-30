@@ -38,7 +38,7 @@ export const ActivityBand = styled(Box)(({ theme }) => ({
 export const ActivityHeading = styled('div')({
   fontFamily: 'var(--rc-heading-font)',
   fontWeight: 'var(--rc-heading-weight)',
-  fontSize: activityLayout.heading,
+  fontSize: productTokens.font.size.m,
   lineHeight: activityLayout.headingLeading,
   letterSpacing: 'var(--rc-prose-heading-tracking)',
   color: 'var(--rc-heading)',

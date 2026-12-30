@@ -192,7 +192,13 @@ describe('the letter spacing of headings', () => {
   // The style sheet of a slide wins over the theme, so it has to agree with it.
   it('is that of the brand kit on a slide', () => {
     // The page of the test cannot read the whole file, so it gets these rules only.
+    const variables = cssVariables(productTokens, 'light');
     const css = read('app/components/player/rc5-styles.css')
+      .replace(
+        /var\((--rc-[a-z-]+)\)/g,
+        (value, name: string) =>
+          Object.entries(variables).find(([key]) => key === name)?.[1] ?? value,
+      )
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .match(/[^{}]+\{[^{}]*letter-spacing:[^{}]*\}/g);
     const style = document.createElement('style');

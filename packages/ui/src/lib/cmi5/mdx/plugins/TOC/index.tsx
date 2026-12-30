@@ -6,6 +6,7 @@
 import {
   addActivePlugin$,
   addComposerChild$,
+  addEditorWrapper$,
   addExportVisitor$,
   addImportVisitor$,
   addLexicalNode$,
@@ -26,8 +27,11 @@ import {
 } from 'lexical';
 import GithubSlugger from 'github-slugger';
 import { $createTocHeadingNode, TOCHeadingNode } from './TocHeading';
-import { TableOfContentsPlugin } from './TocPlugin';
+import type { ComponentType, ReactNode } from 'react';
+import type { LexicalEditor } from 'lexical';
+import { TableOfContentsPlugin, type TableOfContentsEntry } from './TocPlugin';
 import { TOCComponent } from './CollapsibleToc';
+export type { TableOfContentsEntry } from './TocPlugin';
 
 const slugger = new GithubSlugger();
 
@@ -108,6 +112,12 @@ export const headingsPlugin = realmPlugin<{
    */
   allowedHeadingLevels?: readonly HEADING_LEVEL[];
   topOffset?: number;
+  /** An editor can lay out its text and heading list together. */
+  ContentsWrapper?: ComponentType<{
+    children: ReactNode;
+    entries: TableOfContentsEntry[];
+    editor: LexicalEditor;
+  }>;
 }>({
   init(realm, params) {
     realm.pubIn({
@@ -116,22 +126,35 @@ export const headingsPlugin = realmPlugin<{
       [addLexicalNode$]: [TOCHeadingNode],
 
       [addExportVisitor$]: LexicalHeadingVisitor,
-      [addComposerChild$]: () => (
-        <TableOfContentsPlugin>
-          {(tocEntries, editor) =>
-            tocEntries.length > 0 ? (
-              <TOCComponent
-                editor={editor}
-                tocEntries={tocEntries}
-                defaultTopOffset={params?.topOffset}
-              />
-            ) : (
-              <></>
-            )
-          }
-        </TableOfContentsPlugin>
-      ),
     });
+    const Wrapper = params?.ContentsWrapper;
+    if (Wrapper) {
+      realm.pub(addEditorWrapper$, ({ children }) => (
+        <TableOfContentsPlugin>
+          {(entries, editor) => (
+            <Wrapper entries={entries} editor={editor}>
+              {children}
+            </Wrapper>
+          )}
+        </TableOfContentsPlugin>
+      ));
+      return;
+    }
+    realm.pub(addComposerChild$, () => (
+      <TableOfContentsPlugin>
+        {(tocEntries, editor) =>
+          tocEntries.length > 0 ? (
+            <TOCComponent
+              editor={editor}
+              tocEntries={tocEntries}
+              defaultTopOffset={params?.topOffset}
+            />
+          ) : (
+            <></>
+          )
+        }
+      </TableOfContentsPlugin>
+    ));
   },
   update(realm, params) {
     realm.pub(

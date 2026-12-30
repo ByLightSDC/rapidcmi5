@@ -5,9 +5,8 @@ import {
   DeployedRangeConsole,
   DeployedRangeConsoleStatusEnum,
 } from '@rapid-cmi5/range-api-client';
-import { ButtonMainUi, ButtonMinorUi } from '@rapid-cmi5/ui';
 import { activityActionColour } from '../../../styles/activityAction';
-import { smallIconSize } from '../lab/LabButton';
+import { LabTextButton, smallIconSize } from '../lab/LabButton';
 import { LabDetail } from '../lab/LabCard';
 import { ScenarioActivityIdContext, type ConsoleKind } from './ConsoleContext';
 
@@ -98,32 +97,26 @@ export function ConsoleButton({
   };
 
   const text = label ? `${actions[place]} (${label})` : actions[place];
-  const isMain = place === 'closed' && !isContainer;
-  const Button = isMain ? ButtonMainUi : ButtonMinorUi;
   const Icon = place === 'inSight' ? PanelRightClose : Columns2;
   return (
     <Box sx={{ maxWidth: 260 }}>
-      <Button
+      <LabTextButton
+        variant="outlined"
         data-testid="scenario-console-button"
         data-console-id={connectionId}
         aria-label={`${text} · ${machine}`}
         aria-describedby={isDisabled ? reasonId : undefined}
-        startIcon={<Icon size={smallIconSize} />}
-        sxProps={{
+        sx={{
           width: '100%',
-          minWidth: 152,
-          minHeight: 36,
-          margin: 0,
-          paddingInline: 1.5,
           whiteSpace: 'normal',
-          '@media (pointer: coarse)': { minHeight: 44 },
-          ...(!isMain && { color: activityActionColour }),
+          color: activityActionColour,
         }}
         disabled={isDisabled}
         onClick={onClick}
       >
+        <Icon size={smallIconSize} />
         {text}
-      </Button>
+      </LabTextButton>
       {isDisabled && (
         <LabDetail id={reasonId}>
           {['The console is not available.', message?.trim()]

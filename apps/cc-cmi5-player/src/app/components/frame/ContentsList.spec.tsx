@@ -7,6 +7,11 @@ import {
 import { render, screen } from '@testing-library/react';
 import ContentsList from './ContentsList';
 
+jest.mock(
+  '@rapid-cmi5/ui',
+  () => jest.requireActual('../testSupport/controls').controls,
+);
+
 // The package entry loads every editor plugin, which Jest cannot parse. The course
 // themes are the real ones.
 const { courseDarkTheme, courseLightTheme } = jest.requireActual<
@@ -84,7 +89,7 @@ describe.each([
       </ThemeProvider>,
     );
 
-    const exit = screen.getByRole('button', { name: 'Exit' });
+    const exit = screen.getByRole('button', { name: 'Exit course' });
     expect(
       getContrastRatio(getComputedStyle(exit).color, fillBehind(exit)),
     ).toBeGreaterThanOrEqual(4.5);
@@ -115,7 +120,7 @@ it('draws every text in the colour of the list on a dark list of a light page', 
   for (const text of [
     screen.getByRole('heading', { name: 'Lakes' }),
     screen.getByRole('button', { name: /^Lake Como, locked/ }),
-    screen.getByRole('button', { name: 'Exit' }),
+    screen.getByRole('button', { name: 'Exit course' }),
   ]) {
     expect(getComputedStyle(text).color).toBe(listText);
   }

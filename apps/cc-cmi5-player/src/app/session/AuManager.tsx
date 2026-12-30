@@ -10,6 +10,8 @@ import { useDispatch, useSelector } from 'react-redux';
 import {
   auDisplayInitializedSel,
   auJsonSel,
+  courseDataSel,
+  orgThemeSel,
   auViewedSlidesSel,
   setIsConfigInitialized,
   setIsDisplayInitialized,
@@ -57,7 +59,6 @@ import { config } from '@rapid-cmi5/ui';
 import { useActivitySession } from '../hooks/useActivitySession';
 import { handleActivityScoring } from '../utils/LmsStatementManager';
 import { debugLog } from '@rapid-cmi5/ui';
-import ErrorIcon from '@mui/icons-material/Error';
 import { createPortal } from 'react-dom';
 
 /**
@@ -90,6 +91,8 @@ export const AuManagerContext = createContext<AuContextProps>({
 function AuManager() {
   const modalObj = useSelector(modal);
   const auJson = useSelector(auJsonSel);
+  const course = useSelector(courseDataSel);
+  const orgTitle = useSelector(orgThemeSel)?.playerTitle;
   const activeTab = useSelector(activeTabSel);
   const viewedSlides = useSelector(auViewedSlidesSel);
   const isDisplayInitialized = useSelector(auDisplayInitializedSel);
@@ -134,21 +137,20 @@ function AuManager() {
     useOverrideConfigs();
   const { isContentLoaded, contentErrorMessage, loadContent } = useAuContent();
 
-  /**
-   * 2.4.2 Page Titled (Level A): reflect the AU's own title in the tab title.
-   * Only runs once real content has loaded, so the "Loading..." placeholder
-   * (defaultCourseAuData) never leaks into the title. Falls back to auName
-   * since title is an optional field and may not be authored.
-   * A later org-configured theme.playerTitle (useOverrideConfig) intentionally
-   * overrides this — that's the customer's explicit branding choice.
-   */
+  // A stable lesson name distinguishes tabs when several lessons share a course.
   useEffect(() => {
     if (!isContentLoaded) return;
-    const displayTitle = auJson?.title || auJson?.auName;
-    if (displayTitle) {
-      document.title = `${displayTitle} | RapidCMI5`;
-    }
-  }, [isContentLoaded, auJson?.title, auJson?.auName]);
+    const courseName = course?.courseTitle || auJson?.title;
+    const lesson =
+      auJson?.auName && auJson.auName !== courseName
+        ? auJson.auName
+        : auJson?.slides?.[activeTab]?.slideTitle;
+    const title =
+      course?.courseTheme?.playerTitle ||
+      orgTitle ||
+      [lesson, courseName].filter(Boolean).join(', ');
+    if (title) document.title = title;
+  }, [isContentLoaded, course, orgTitle, auJson, activeTab]);
 
   //#region Session Methods
 

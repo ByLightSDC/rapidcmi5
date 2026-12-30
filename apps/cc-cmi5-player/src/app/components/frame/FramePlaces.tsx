@@ -9,6 +9,9 @@ import { createPortal } from 'react-dom';
 export interface FramePlaces {
   /** Buttons that stay in the header at every width, such as the autograders. */
   tools: HTMLElement | null;
+  headingsOpen: boolean;
+  headingsDrawer: boolean;
+  setHeadingsOpen: (open: boolean) => void;
   /** The previous and next buttons with the animation control. */
   slideControls: HTMLElement | null;
   /** The element that scrolls the slide. */

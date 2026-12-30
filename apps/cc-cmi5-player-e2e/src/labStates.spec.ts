@@ -370,8 +370,8 @@ test('each task is saved once, when it is passed', async ({
     );
   const saved = () => JSON.parse(lms.states.get(finishedTasks) ?? '{}');
   await openLesson();
-  const tab = page.getByRole('tab', { name: 'AutoGraders' });
-  await expect(tab).toHaveText('AutoGraders 0/2');
+  const tab = page.getByRole('tab', { name: 'Autograders' });
+  await expect(tab).toHaveText('Autograders 0/2');
   await tab.click();
   await expect(labBlock(page)).toContainText('0 of 2 complete');
 
@@ -384,7 +384,7 @@ test('each task is saved once, when it is passed', async ({
 
   await labs.finishTask('Close the port');
   await expect(labBlock(page)).toContainText('2 of 2 complete');
-  await expect(tab).toHaveText('AutoGraders 2/2');
+  await expect(tab).toHaveText('Autograders 2/2');
   expect(saved()).toEqual({ autoGraders: ['Find the file', 'Close the port'] });
   expect(saves()).toHaveLength(2);
 });
@@ -419,9 +419,26 @@ test('a narrow lab shows both tabs with the task count', async ({
 }) => {
   await page.setViewportSize({ width: 320, height: 900 });
   await openLesson();
-  const tasks = labBlock(page).getByRole('tab', { name: /AutoGraders/ });
+  const tasks = labBlock(page).getByRole('tab', { name: /Autograders/ });
   await expect(tasks).toContainText('0/2');
   await expect(tasks).toBeInViewport({ ratio: 0.99 });
   const machine = machineRow(page, 'Workstation');
   await expect(machine.locator('svg').first()).toHaveCSS('width', '20px');
+});
+
+test('every machine has an outlined console action with space after its icon', async ({
+  page,
+  openLesson,
+}) => {
+  await openLesson();
+  for (const name of ['Workstation', 'Server', 'Database']) {
+    const action = consoleButton(page, name);
+    await expect(action).toBeVisible();
+    await expect(action).toHaveClass(/MuiButton-outlined/);
+    await expect(action).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    const gap = await action.evaluate((button) =>
+      parseFloat(getComputedStyle(button).columnGap),
+    );
+    expect(gap).toBeGreaterThan(0);
+  }
 });

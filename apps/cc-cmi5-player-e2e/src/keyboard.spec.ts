@@ -106,6 +106,27 @@ test('a quiz is answered, submitted and reviewed from the keyboard', async ({
   await page.keyboard.press('Space');
   await expect(page.getByRole('radio', { name: 'True' })).toBeChecked();
 
+  await expect(page.getByText('4 left to answer')).toBeVisible();
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 940 });
+    const nextButton = button(page, 'Next Question');
+    const finder = button(page, 'find unanswered');
+    await expect(nextButton).toBeVisible();
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
+    const row = await finder.boundingBox();
+    const nextBox = await nextButton.boundingBox();
+    expect((nextBox?.y ?? 0) + (nextBox?.height ?? 0) / 2).toBeCloseTo(
+      (row?.y ?? 0) + (row?.height ?? 0) / 2,
+      0,
+    );
+    const parent = await nextButton.locator('..').boundingBox();
+    expect((nextBox?.x ?? 0) + (nextBox?.width ?? 0)).toBeCloseTo(
+      (parent?.x ?? 0) + (parent?.width ?? 0),
+      0,
+    );
+  }
   await next('Which are rivers?');
   for (const river of ['Rhine', 'Po']) {
     await tabTo(page, page.getByRole('checkbox', { name: river }));
@@ -140,6 +161,7 @@ test('a quiz is answered, submitted and reviewed from the keyboard', async ({
   ).toBeFocused();
   await page.keyboard.type('North');
 
+  await expect(button(page, 'Submit')).toHaveClass(/MuiButton-contained/);
   await tabTo(page, button(page, 'Submit'));
   await page.keyboard.press('Enter');
   await expect(page.getByRole('group', { name: 'Quiz result' })).toBeFocused();
@@ -346,14 +368,14 @@ test('the contents of a slide keep the keyboard where the learner is', async ({
   openLesson,
 }) => {
   await openLesson(slide('## Part one', 'One.', '## Part two', 'Two.'));
-  const contents = page.getByRole('button', { name: /Contents/ }).first();
+  const contents = button(page, 'On this page');
   await tabTo(page, contents);
   await page.keyboard.press('Enter');
   await tabTo(page, page.getByRole('link', { name: 'Part two' }));
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Part two' })).toBeFocused();
 
-  await tabTo(page, page.getByRole('button', { name: /^Close/ }), 'Shift+Tab');
+  await tabTo(page, button(page, 'Close On this page'), 'Shift+Tab');
   await page.keyboard.press('Enter');
   await expect(contents).toBeFocused();
   await expect(contents).toHaveAttribute('aria-expanded', 'false');
@@ -365,8 +387,12 @@ test('the student information opens from the keyboard', async ({
 }) => {
   await openLesson(slide('Text.'));
   const information = button(page, 'Student Information');
-  const details = page.getByRole('tooltip').filter({ hasText: 'User Name' });
+  const details = page
+    .getByRole('dialog', { name: 'Student Information' })
+    .filter({ hasText: 'User Name' });
   await tabTo(page, information);
+  await expect(details).toBeHidden();
+  await page.keyboard.press('Space');
   await expect(details).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(details).toBeHidden();
@@ -390,6 +416,8 @@ test('a step and the activities fit on a phone', async ({
   await expect(text).toBeVisible();
   expect((await text.boundingBox())?.width).toBeGreaterThan(200);
 
+  await button(page, 'find unanswered').click();
+  await button(page, 'Edit question 5, not answered').click();
   for (const name of ['Submit', 'Submit Score', 'Score Answer']) {
     const box = await button(page, name).boundingBox();
     expect(box?.x, name).toBeGreaterThanOrEqual(0);

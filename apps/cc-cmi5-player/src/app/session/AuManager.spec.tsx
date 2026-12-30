@@ -83,6 +83,7 @@ jest.mock('@rapid-cmi5/ui', () => {
   const displayToaster = jest.fn();
   const emptyModal = { type: '' };
   return {
+    ...jest.requireActual('../components/testSupport/controls').controls,
     ButtonMainUi: ({
       children,
       onClick,
@@ -629,7 +630,7 @@ describe('AuManager', () => {
     await viewSlide(2);
 
     expect(screen.getByRole('alert').textContent).toBe(
-      'Error initializing CMI5 with new session',
+      'Error initializing cmi5 with new session',
     );
     expect(createState).not.toHaveBeenCalled();
   });
@@ -894,7 +895,7 @@ describe('AuManager', () => {
       await failAtAge(2 * slowConnectionNoticeMs);
 
       expect(screen.getByRole('alert').textContent).toBe(
-        'Error initializing CMI5 with new session',
+        'Error initializing cmi5 with new session',
       );
       expect(screen.queryByText(slowConnection)).toBeNull();
       expect(connectionAttempts()).toEqual([]);

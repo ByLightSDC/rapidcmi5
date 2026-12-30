@@ -272,7 +272,7 @@ function ScenarioConsoles({
                   minHeight: 'var(--rc-touch-height)',
                 }}
               >
-                No AutoGraders Found
+                No Autograders found
               </Alert>
             )}
           </>

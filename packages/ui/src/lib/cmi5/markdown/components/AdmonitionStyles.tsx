@@ -1,25 +1,47 @@
-import ExpandCircleDownIcon from '@mui/icons-material/ExpandCircleDown';
-
-//https://squidfunk.github.io/mkdocs-material/reference/admonitions/#+type:info
-import ModeEditIcon from '@mui/icons-material/ModeEdit';
-import AssignmentIcon from '@mui/icons-material/Assignment';
-import InfoIcon from '@mui/icons-material/Info';
-import WhatshotIcon from '@mui/icons-material/Whatshot';
-import DoneIcon from '@mui/icons-material/Done';
-import QuestionMarkIcon from '@mui/icons-material/QuestionMark';
-import ReportProblemIcon from '@mui/icons-material/ReportProblem';
-import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
-import BoltIcon from '@mui/icons-material/Bolt';
-import BugReportIcon from '@mui/icons-material/BugReport';
-import NotesIcon from '@mui/icons-material/Notes';
-import FormatQuoteIcon from '@mui/icons-material/FormatQuote';
 import { AdmonitionTypeEnum } from '@rapid-cmi5/cmi5-build-common';
+import {
+  StickyNote,
+  Info,
+  ClipboardList,
+  Lightbulb,
+  CircleHelp,
+  CircleCheck,
+  TriangleAlert,
+  CircleX,
+  OctagonAlert,
+  Bug,
+  FlaskConical,
+  Quote,
+  type LucideIcon,
+} from 'lucide-react';
+import {
+  calloutLayout,
+  type calloutColors,
+} from '../../../styles/theme/callouts';
 
-/**
- * Admonition Color
- * @param admonitionType
- * @returns
- */
+export const calloutKinds = {
+  note: { Icon: StickyNote, tint: 'blue' },
+  info: { Icon: Info, tint: 'blue' },
+  abstract: { Icon: ClipboardList, tint: 'blue' },
+  tip: { Icon: Lightbulb, tint: 'teal' },
+  question: { Icon: CircleHelp, tint: 'teal' },
+  success: { Icon: CircleCheck, tint: 'green' },
+  warning: { Icon: TriangleAlert, tint: 'amber' },
+  failure: { Icon: CircleX, tint: 'red' },
+  danger: { Icon: OctagonAlert, tint: 'red' },
+  bug: { Icon: Bug, tint: 'red' },
+  example: { Icon: FlaskConical, tint: 'violet' },
+  quote: { Icon: Quote, tint: 'slate' },
+} satisfies Record<
+  AdmonitionTypeEnum,
+  { Icon: LucideIcon; tint: keyof typeof calloutColors.light }
+>;
+
+export function getAdmonitionIcon(type: AdmonitionTypeEnum, color?: string) {
+  const { Icon } = calloutKinds[type] ?? calloutKinds.note;
+  return <Icon size={calloutLayout.icon} color={color} aria-hidden />;
+}
+
 export const getAdmonitionColor = (admonitionType: AdmonitionTypeEnum) => {
   switch (admonitionType) {
     case AdmonitionTypeEnum.note:
@@ -109,47 +131,5 @@ export const getSeverityHexBorderColor = (
       return '#EF5350';
     default:
       return '';
-  }
-};
-
-/**
- * Admonition Icons
- * @param admonitionType
- * @returns
- */
-export const getAdmonitionIcon = (admonitionType: AdmonitionTypeEnum) => {
-  switch (admonitionType) {
-    case AdmonitionTypeEnum.note:
-      return <ModeEditIcon color="info" />;
-    case AdmonitionTypeEnum.abstract:
-      return <AssignmentIcon color="info" />;
-    case AdmonitionTypeEnum.info:
-      return <InfoIcon color="info" />;
-    case AdmonitionTypeEnum.tip:
-      return <WhatshotIcon color="info" />;
-    case AdmonitionTypeEnum.success:
-      return <DoneIcon color="success" />;
-    case AdmonitionTypeEnum.question:
-      return <QuestionMarkIcon color="info" />;
-    case AdmonitionTypeEnum.warning:
-      return <ReportProblemIcon color="warning" />;
-    case AdmonitionTypeEnum.failure:
-      return <ErrorOutlineIcon color="error" />;
-    case AdmonitionTypeEnum.danger:
-      return <BoltIcon color="error" />;
-    case AdmonitionTypeEnum.bug:
-      return <BugReportIcon color="error" />;
-    case AdmonitionTypeEnum.example:
-      return (
-        <div style={{ color: '#9873FE' }}>
-          <NotesIcon color="inherit" />
-        </div>
-      );
-    case AdmonitionTypeEnum.quote:
-      return (
-        <div style={{ color: 'grey' }}>
-          <FormatQuoteIcon color="inherit" />
-        </div>
-      );
   }
 };

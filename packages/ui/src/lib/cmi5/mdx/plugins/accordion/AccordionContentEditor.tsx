@@ -18,7 +18,8 @@ import {
   Typography,
 } from '@mui/material';
 
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import { ChevronDown } from 'lucide-react';
+import { controlSizes } from '../../../../styles/theme/controls';
 import { editorInPlayback$ } from '../../state/vars';
 import { AlignmentToolbarControls } from '../../components/AlignmentToolbarControls';
 import { BLOCK_TOOLS_ROOM, BlockTools } from '../../components/BlockTools';
@@ -113,6 +114,7 @@ export const AccordionContentEditor: React.FC<
 
   return (
     <Accordion
+      disableGutters={isPlayback}
       expanded={isOpen}
       onChange={() => accordion?.toggleSection(index)}
       slots={{ heading: 'div' }}
@@ -129,12 +131,12 @@ export const AccordionContentEditor: React.FC<
     >
       <AccordionSummary
         ref={headerRef}
-        expandIcon={<ExpandMoreIcon color="primary" />}
+        expandIcon={<ChevronDown size={controlSizes.icon} aria-hidden />}
         aria-controls={`${sectionId}-content`}
         id={`${sectionId}-header`}
         sx={{
           flexDirection: 'row-reverse',
-          gap: '12px',
+          gap: 1.5,
           paddingRight: isPlayback ? undefined : BLOCK_TOOLS_ROOM,
         }}
       >
@@ -146,7 +148,7 @@ export const AccordionContentEditor: React.FC<
         role="region"
         aria-labelledby={`${sectionId}-header`}
         // The text starts below the title, after the fold icon.
-        sx={{ padding: '0 16px 16px 44px' }}
+        sx={{ pr: 2, pb: 2, pl: 5.5 }}
       >
         {editable && (
           <SectionButtons block={editable} index={index} title={title} />
@@ -157,7 +159,7 @@ export const AccordionContentEditor: React.FC<
           sx={{
             position: 'relative',
             // The alignment buttons have a row of their own above the content.
-            paddingTop: isPlayback ? 0 : '36px',
+            paddingTop: isPlayback ? 0 : 4.5,
           }}
         >
           {alignmentStyles}

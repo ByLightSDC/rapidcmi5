@@ -76,7 +76,7 @@ test('a hidden console goes on with its session', async ({
   // The exit page and the way back leave the console as it is.
   await splitScreen(page).click();
   const list = page.getByRole('navigation', { name: 'Slides' });
-  await list.getByRole('button', { name: 'Exit' }).click();
+  await list.getByRole('button', { name: 'Course summary' }).click();
   await expect(page.getByTestId('player-exit-slide')).toBeVisible();
   await expect(splitScreen(page)).toHaveAttribute('aria-pressed', 'false');
   await list.getByRole('button', { name: /^Slide 1/ }).click();
@@ -139,6 +139,7 @@ async function serveSlides(
   context: BrowserContext,
   contents: string[],
   theme?: object,
+  title?: string,
 ) {
   await serveLesson(context, { theme });
   await context.route('**/au/config.json', (route) =>
@@ -152,7 +153,7 @@ async function serveSlides(
         rangeosScenarioName: 'Practice lab',
         rangeosScenarioUUID: 'Practice lab',
         slides: contents.map((content, index) => ({
-          slideTitle: `Slide ${index + 1}`,
+          slideTitle: title ?? `Slide ${index + 1}`,
           type: 'markdown',
           filepath: `course/lesson/${index + 1}.md`,
           content,
@@ -391,10 +392,20 @@ for (const { name, theme } of [
       await page.goto(testLaunch(lms.launch));
       const notice = page.getByRole('note').filter({ hasText: testNotice });
       for (const mode of ['light', 'dark']) {
-        // A narrow window has the switch in a dialog, so a wide one changes it.
+        // The shortcut for appearance is in the wide header.
         await page.setViewportSize({ width: 1280, height: 720 });
-        const isDark = page.getByRole('switch', { name: /^Switch to/ });
-        await isDark.setChecked(mode === 'dark');
+        await expect(
+          page.getByRole('button', { name: /^(Light|Dark) theme$/ }),
+        ).toBeVisible();
+        const toggle = page.getByRole('button', {
+          name: mode === 'dark' ? 'Dark theme' : 'Light theme',
+        });
+        if (await toggle.isVisible()) await toggle.click();
+        await expect(
+          page.getByRole('button', {
+            name: mode === 'dark' ? 'Light theme' : 'Dark theme',
+          }),
+        ).toBeVisible();
         await page.setViewportSize({ width, height: 720 });
 
         await expect(notice).toHaveCount(1);
@@ -458,7 +469,10 @@ test('the exit page of a test is whole on a phone on its side', async ({
   await serveSlides(context, ['# Text']);
   await page.goto(testLaunch(lms.launch));
   await page.getByRole('button', { name: 'Course navigation' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Exit' }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Course summary' })
+    .click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
   const exit = page.getByRole('button', { name: 'Exit Course' });
@@ -548,7 +562,7 @@ test('the focus goes to a slide chosen in the dialog of a phone', async ({
   for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.emulateMedia({ reducedMotion });
     await openLesson();
-    for (const name of ['Slide 2', 'Exit']) {
+    for (const name of ['Slide 2', 'Course summary']) {
       await page.getByRole('button', { name: 'Course navigation' }).click();
       await page.getByRole('dialog').getByRole('button', { name }).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -602,7 +616,15 @@ test('a tab that stays open after the exit says that the lesson has ended', asyn
     route.fulfill({ contentType: 'text/html', body: '<title>LMS</title>' }),
   );
   const ends: string[] = [];
+  const laterStatements: string[] = [];
   page.on('request', (request) => {
+    if (
+      ends.length &&
+      request.url().includes('/lrs/statements') &&
+      request.postData()
+    ) {
+      laterStatements.push(request.url());
+    }
     if (request.postData()?.includes('verbs/terminated')) {
       ends.push(request.url());
     }
@@ -610,7 +632,7 @@ test('a tab that stays open after the exit says that the lesson has ended', asyn
   await page.goto(`${playerOrigin}/lms-page`);
   await openLesson();
   const list = page.getByRole('navigation', { name: 'Slides' });
-  await list.getByRole('button', { name: 'Exit' }).click();
+  await list.getByRole('button', { name: 'Course summary' }).click();
   const exit = page.getByTestId('player-exit-slide');
   await exit.getByRole('button', { name: 'Exit Course' }).click();
 
@@ -620,13 +642,272 @@ test('a tab that stays open after the exit says that the lesson has ended', asyn
   await expect(exit.getByRole('button')).toHaveCount(0);
   expect(page.isClosed()).toBe(false);
 
-  // The lesson stays ended after the learner has read another slide.
-  await list.getByRole('button').first().click();
-  await expect(exit).toHaveCount(0);
-  await list.getByRole('button', { name: 'Exit' }).click();
+  // A tab that stays open cannot send any further slide statements.
+  const firstSlide = list.getByRole('button', { name: /^Slide 1/ });
+  await expect(firstSlide).toBeDisabled();
+  await firstSlide.evaluate((button: HTMLButtonElement) => button.click());
+  await expect(exit).toBeVisible();
+  await list.getByRole('button', { name: 'Course summary' }).click();
   await expect(exit.getByRole('status')).toHaveText(
     'This lesson has ended. You can close this tab.',
   );
   await expect(exit.getByRole('button')).toHaveCount(0);
   expect(ends).toHaveLength(1);
+  expect(laterStatements).toEqual([]);
+});
+
+test('a late confirmation of termination keeps the summary closed to navigation', async ({
+  page,
+  openLesson,
+}) => {
+  let accept: () => void = () => undefined;
+  const waiting = new Promise<void>((resolve) => {
+    accept = resolve;
+  });
+  await page.route('**/lrs/statements*', async (route) => {
+    if (route.request().postData()?.includes('verbs/terminated')) await waiting;
+    await route.fallback();
+  });
+  await openLesson({ labs: [], isSetUp: false });
+  await page.getByRole('button', { name: 'Course summary' }).click();
+  const exit = page.getByTestId('player-exit-slide');
+  const resume = exit.getByRole('button', { name: 'Continue lesson' });
+  const slide = exit.getByRole('button', { name: /^Slide 2/ });
+  await expect(resume).toBeVisible();
+  await expect(slide).toBeEnabled();
+  await exit.getByRole('button', { name: 'Exit Course' }).click();
+  try {
+    await expect(exit.getByRole('button', { name: 'Exit Anyway' })).toBeVisible(
+      { timeout: 12000 },
+    );
+  } finally {
+    accept();
+  }
+  await expect(exit.getByRole('button', { name: 'Exit Course' })).toBeEnabled();
+  await expect(resume).toBeHidden();
+  await expect(slide).toBeDisabled();
+  await expect(page.getByTestId('player-slide-tab-1')).toBeDisabled();
+});
+for (const [where, content] of [
+  ['callout', ':::tip\n# Inside\n:::'],
+  ['grid', '::::gridContainer\n:::grid\n# Inside\n:::\n::::'],
+  ['animation', ':::anim\n# Inside\n:::'],
+]) {
+  test(`a heading inside ${where} replaces the outline title`, async ({
+    page,
+    context,
+    lms,
+  }) => {
+    await serveSlides(context, [content, 'Another slide']);
+    await page.goto(`index.html?${lms.launch}`);
+    const main = page.getByRole('main');
+    await expect(
+      main.getByRole('heading', { level: 1, name: 'Inside' }),
+    ).toBeVisible();
+    await expect(main.getByRole('heading', { level: 1 })).toHaveCount(1);
+  });
+}
+
+test('the frame uses course colours over organisation colours and a contrasting wordmark', async ({
+  page,
+  openLesson,
+}) => {
+  await openLesson({
+    text: ':::tip{title="Try it"}\n# Check the address\n\nRead the next hop.\n:::',
+    theme: {
+      light: {
+        button: { iconColor: '#1c1c1c' },
+        palette: { background: { paper: '#263344', default: '#222d39' } },
+      },
+    },
+    courseTheme: {
+      light: {
+        button: { iconColor: '#ffffff' },
+        palette: {
+          text: { primary: '#ffffff', secondary: '#dedede' },
+          background: { default: '#172238' },
+        },
+      },
+    },
+  });
+  const header = page.getByRole('banner');
+  await expect(header).toHaveCSS('background-color', 'rgb(23, 34, 56)');
+  await expect(header.getByRole('img')).toHaveAttribute(
+    'src',
+    /Wordmark_Dark\.svg$/,
+  );
+  await expect(
+    header.getByRole('button', { name: 'Reading settings' }),
+  ).toHaveCSS('color', 'rgb(255, 255, 255)');
+  const tasks = header.getByRole('button', { name: 'Autograders' });
+  await expect(tasks).toBeVisible();
+  expect(await contrast(tasks)).toBeGreaterThanOrEqual(4.5);
+  await tasks.hover();
+  await expect(tasks).toHaveCSS('color', 'rgb(255, 255, 255)');
+  expect(await contrast(tasks)).toBeGreaterThanOrEqual(4.5);
+  const tip = page.getByText('Read the next hop.', { exact: true });
+  await expect(tip).toBeVisible();
+  expect(await contrast(tip)).toBeGreaterThanOrEqual(4.5);
+  expect(
+    await contrast(page.getByText('Try it', { exact: true })),
+  ).toBeGreaterThanOrEqual(4.5);
+  await page.getByRole('button', { name: 'Next Slide' }).click();
+  const previous = page.getByRole('button', { name: 'Previous Slide' });
+  await expect(previous).toBeEnabled();
+  await expect(previous).toHaveCSS('color', 'rgb(255, 255, 255)');
+  expect(await contrast(previous)).toBeGreaterThanOrEqual(4.5);
+});
+
+test('the title and byline share the width and alignment of the lesson text', async ({
+  page,
+  context,
+  lms,
+}) => {
+  await serveSlides(context, ['First paragraph.', 'More'], {
+    contentWidth: 'small',
+    defaultAlignment: 'center',
+  });
+  await page.goto(`index.html?${lms.launch}`);
+  const main = page.getByRole('main');
+  const title = main.getByRole('heading', { level: 1 });
+  await expect(title).toHaveAttribute('dir', 'auto');
+  const text = main.getByText('First paragraph.');
+  await expect(text).toHaveCSS('text-align', 'center');
+  const column = await text.locator('..').boundingBox();
+  expect(column?.width).toBeCloseTo(
+    ((await main.boundingBox())?.width ?? NaN) * 0.55,
+    0,
+  );
+  for (const row of [title, main.getByText('lesson', { exact: true })]) {
+    await expect(row).toHaveCSS('text-align', 'center');
+    const box = await row.boundingBox();
+    expect(box?.x).toBeCloseTo(column?.x ?? NaN, 0);
+    expect(box?.width).toBeCloseTo(column?.width ?? NaN, 0);
+  }
+});
+
+test('an unbroken title fits the reading column at 320 px', async ({
+  page,
+  context,
+  lms,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await serveSlides(
+    context,
+    ['First paragraph.', 'More'],
+    undefined,
+    'LongTitle'.repeat(12),
+  );
+  await page.goto(`index.html?${lms.launch}`);
+  const heading = page.getByRole('main').getByRole('heading', { level: 1 });
+  await expect(heading).toBeVisible();
+  expect(
+    await heading.evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
+});
+test('page headings use a drawer beside a docked console and a panel after it closes', async ({
+  page,
+  openLesson,
+  consoles,
+}) => {
+  await page.setViewportSize(wide);
+  await openLesson({ text: '## Instructions\n\nRead first.' });
+  const window = await openMarked(page);
+  const trigger = page.getByRole('button', {
+    name: 'On this page',
+    exact: true,
+  });
+  const pane = page.getByTestId('player-slide-content');
+  const before = await pane.boundingBox();
+  await trigger.click();
+  const drawer = page.getByRole('dialog', { name: 'On this page' });
+  await expect(drawer).toBeVisible();
+  expect((await pane.boundingBox())?.width).toBeCloseTo(
+    before?.width ?? NaN,
+    0,
+  );
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await expectSameSession(window, consoles);
+  await splitScreen(page).click();
+  await trigger.click();
+  await expect(
+    page.getByRole('navigation', { name: 'Table of Contents' }),
+  ).toBeVisible();
+  await expect(drawer).toHaveCount(0);
+});
+
+for (const [kind, content, trigger] of [
+  [
+    'callout',
+    ':::tip{title="Details" collapse="closed"}\n# Inside\n:::',
+    'Details',
+  ],
+  [
+    'tab',
+    '::::tabs\n:::tabContent{title="First"}\nWelcome\n:::\n:::tabContent{title="Second"}\n# Inside\n:::\n::::',
+    'Second',
+  ],
+]) {
+  test(`a hidden heading in a ${kind} leaves the slide title visible`, async ({
+    page,
+    context,
+    lms,
+  }) => {
+    await serveSlides(context, [content, 'Next']);
+    await page.goto(`index.html?${lms.launch}`);
+    const main = page.getByRole('main');
+    const outline = main.getByRole('heading', { name: 'Slide 1' });
+    const inside = main.getByRole('heading', { name: 'Inside' });
+    await expect(
+      main.locator('h1').filter({ hasText: 'Inside' }),
+    ).toBeAttached();
+    await expect(inside).toBeHidden();
+    await expect(outline).toBeVisible();
+    await main.getByText(trigger, { exact: true }).first().click();
+    await expect(inside).toBeVisible();
+    await expect(outline).toBeHidden();
+  });
+}
+
+test('narrowing the slide closes the heading panel without taking divider focus', async ({
+  page,
+  openLesson,
+}) => {
+  await page.setViewportSize({ width: 1800, height: 940 });
+  await openLesson({ text: '## Instructions\n\nRead first.' });
+  await openConsole(page, 'Workstation');
+  const trigger = page.getByRole('button', {
+    name: 'On this page',
+    exact: true,
+  });
+  await trigger.click();
+  const panel = page.getByRole('navigation', { name: 'Table of Contents' });
+  await expect(panel).toBeVisible();
+  const divider = page.getByRole('separator', { name: /Resize Lab/ });
+  await divider.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(panel).toBeHidden();
+  await expect(page.getByRole('dialog', { name: 'On this page' })).toHaveCount(
+    0,
+  );
+  await expect(divider).toBeFocused();
+});
+
+test('a course bar without an icon colour keeps readable labels', async ({
+  page,
+  openLesson,
+}) => {
+  await openLesson({
+    isSetUp: false,
+    labs: [],
+    courseTheme: { light: { palette: { background: { default: '#172238' } } } },
+  });
+  const settings = page.getByRole('button', { name: 'Reading settings' });
+  await expect(settings).toBeVisible();
+  expect(await contrast(settings)).toBeGreaterThanOrEqual(4.5);
+  await page.getByRole('button', { name: 'Next Slide' }).click();
+  const previous = page.getByRole('button', { name: 'Previous Slide' });
+  await expect(previous).toBeEnabled();
+  expect(await contrast(previous)).toBeGreaterThanOrEqual(4.5);
 });

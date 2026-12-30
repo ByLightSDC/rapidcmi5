@@ -76,10 +76,10 @@ export default function RangeResources({
               borderColor: 'transparent',
             }}
           >
-            No AutoGraders Found
+            No Autograders found
           </Alert>
         ) : (
-          <LoadingUi message="Loading AutoGraders" />
+          <LoadingUi message="Loading Autograders" />
         )}
       </Box>
     );

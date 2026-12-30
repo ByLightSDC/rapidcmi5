@@ -147,3 +147,26 @@ for (const [name, size, width, height] of [
       await expect(page.getByText('Lake view').first()).toBeVisible();
   });
 }
+
+test('a viewBox alone fills the column without overflowing it', async ({
+  page,
+  context,
+  openLesson,
+}) => {
+  await context.route('**/view.svg', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1"><rect width="2" height="1" fill="teal"/></svg>',
+    }),
+  );
+  await openLesson({ labs: [], isSetUp: false, text: '![Lake](./view.svg)' });
+  const image = page.locator('img[alt="Lake"]').first();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 920 });
+    await expect(image).toBeVisible();
+    const column = await image.evaluate((el) => el.closest('p')?.clientWidth);
+    const rect = await image.boundingBox();
+    expect(rect?.width).toBeCloseTo(column ?? NaN, 0);
+    expect(rect?.height).toBeCloseTo((column ?? NaN) / 2, 0);
+  }
+});

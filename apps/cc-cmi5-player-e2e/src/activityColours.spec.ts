@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { getContrastRatio } from '@mui/material/styles';
 import type { Locator } from '@playwright/test';
+import { openConsole } from './support/consoleWindow';
 import { expect, test } from './support/test';
 
 function activity(kind: string, data: object) {
@@ -87,15 +88,13 @@ for (const mode of ['light', 'dark'] as const) {
     page,
     openLesson,
   }) => {
+    await page.emulateMedia({ colorScheme: mode });
     await openLesson({ text, theme: organisation });
     const backgroundColor = await page.evaluate((fill) => {
       const panel = document.createElement('div');
       panel.style.backgroundColor = fill;
       return panel.style.backgroundColor;
     }, organisation[mode].activity.backgroundColor);
-    await page
-      .getByRole('switch', { name: /^Switch to/ })
-      .setChecked(mode === 'dark');
     const slide = page.locator('main');
     for (const label of [
       'Choose one answer.',
@@ -107,7 +106,7 @@ for (const mode of ['light', 'dark'] as const) {
     }
     await checkText(slide.getByText('Question 1 of 1'));
     await checkText(slide.getByRole('tab', { name: 'Consoles' }));
-    await checkText(slide.getByRole('tab', { name: /AutoGraders/ }));
+    await checkText(slide.getByRole('tab', { name: /Autograders/ }));
     await checkText(slide.getByText('0/2', { exact: true }));
     await checkText(slide.getByText('True', { exact: true }));
     const quiz = slide.getByTestId('activity-quiz');
@@ -125,4 +124,61 @@ for (const mode of ['light', 'dark'] as const) {
       quiz.getByRole('group').getByText('Correct', { exact: true }).first(),
     );
   });
+}
+
+for (const contentWidth of ['none', 'small', 'medium', 'large']) {
+  for (const alignment of ['left', 'center', 'right']) {
+    test(`activity titles stay within their cards at ${contentWidth} width aligned ${alignment}`, async ({
+      page,
+      openLesson,
+    }) => {
+      await page.setViewportSize({ width: 1440, height: 940 });
+      await openLesson({
+        text: [
+          text,
+          activity('consoles', { name: 'Team lab', uuid: 'Team lab' }),
+        ].join('\n\n'),
+        courseTheme: { contentWidth, defaultActivityAlignment: alignment },
+      });
+      const blocks = page.getByTestId('directive-activity');
+      await expect(blocks).toHaveCount(5);
+      const quiz = page.getByTestId('activity-quiz');
+      const title = quiz.getByRole('heading', { name: 'Lakes' });
+      await expect(title).toBeVisible();
+      const checkTitles = async () => {
+        for (const kind of [
+          'quiz',
+          'ctf',
+          'codeRunner',
+          'scenario',
+          'consoles',
+        ]) {
+          const block = page.locator(`[data-activity-type="${kind}"]`);
+          const heading = block.getByRole('heading').first();
+          await expect(heading).toBeVisible();
+          const card = block.locator(':scope > div > div').first();
+          await expect
+            .poll(
+              async () => {
+                const [label, panel] = await Promise.all([
+                  heading.boundingBox(),
+                  card.boundingBox(),
+                ]);
+                if (!label || !panel) return false;
+                return (
+                  label.x >= panel.x - 1 &&
+                  label.x + label.width <= panel.x + panel.width + 1 &&
+                  (kind !== 'quiz' || Math.abs(label.x - panel.x) < 1)
+                );
+              },
+              { message: kind },
+            )
+            .toBe(true);
+        }
+      };
+      await checkTitles();
+      await openConsole(page, 'Workstation');
+      await checkTitles();
+    });
+  }
 }

@@ -31,7 +31,7 @@ import {
   Typography,
 } from '@mui/material';
 import { ToolButton, ToolbarButton } from '../../inputs/buttons/ToolButton';
-import { controlSizes, productTokens } from '../../styles/theme';
+import { controlSizes, learnerLayout, productTokens } from '../../styles/theme';
 import { ActivityBody, ActivityCard, ActivityBand } from '../ActivityCard';
 import { debugLog } from '../../utility/logger';
 import QuestionNav from './QuestionNav';
@@ -429,6 +429,7 @@ export function AuQuiz({
                     flexWrap="wrap"
                     gap={1}
                     mt={2}
+                    sx={{ [learnerLayout.phone.query]: { gap: 0 } }}
                   >
                     <ToolButton
                       ref={navToggleRef}
@@ -461,29 +462,37 @@ export function AuQuiz({
                       gap={1}
                       ml="auto"
                       justifyContent="end"
+                      sx={{ [learnerLayout.phone.query]: { gap: 0 } }}
                     >
                       {content.questions.length > 1 && (
-                        <>
-                          <ToolButton
-                            data-testid="minor-button"
-                            label="Previous Question"
-                            Icon={ChevronLeft}
-                            onClick={handlePrevQuestion}
-                            disabled={!currentQuestion}
-                          />
-                          <Button
-                            data-testid="minor-button"
-                            variant="outlined"
-                            aria-label="Next Question"
-                            onClick={handleNextQuestion}
-                            disabled={!hasNext}
-                            endIcon={
-                              <ChevronRight size={controlSizes.smallIcon} />
-                            }
-                          >
-                            Next question
-                          </Button>
-                        </>
+                        <ToolButton
+                          data-testid="minor-button"
+                          label="Previous Question"
+                          Icon={ChevronLeft}
+                          onClick={handlePrevQuestion}
+                          disabled={!currentQuestion}
+                        />
+                      )}
+                      {hasNext && (
+                        <Button
+                          data-testid="minor-button"
+                          variant="outlined"
+                          aria-label="Next Question"
+                          onClick={handleNextQuestion}
+                          endIcon={
+                            <ChevronRight size={controlSizes.smallIcon} />
+                          }
+                          sx={{
+                            minHeight: controlSizes.target,
+                            [learnerLayout.phone.query]: {
+                              px: 0.5,
+                              fontSize: productTokens.font.size.tip,
+                              '& .MuiButton-endIcon': { display: 'none' },
+                            },
+                          }}
+                        >
+                          Next question
+                        </Button>
                       )}
                       {isSubmitted ? (
                         <ToolbarButton
@@ -494,9 +503,19 @@ export function AuQuiz({
                         />
                       ) : (
                         <Button
-                          variant="contained"
+                          variant={isSubmitEnabled ? 'contained' : 'outlined'}
                           disabled={!isSubmitEnabled}
                           onClick={submitQuiz}
+                          sx={{
+                            minHeight: controlSizes.target,
+                            ...(!isSubmitEnabled &&
+                              hasNext && {
+                                order: -1,
+                                [learnerLayout.phone.query]: {
+                                  display: 'none',
+                                },
+                              }),
+                          }}
                         >
                           Submit
                         </Button>

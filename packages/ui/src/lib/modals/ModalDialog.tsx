@@ -8,50 +8,116 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 
-/* ICONS */
-import AddIcon from '@mui/icons-material/Add';
-import CheckIcon from '@mui/icons-material/Check';
-import CloudDownloadIcon from '@mui/icons-material/CloudDownload';
-import DangerousIcon from '@mui/icons-material/Dangerous';
-import DeleteIcon from '@mui/icons-material/Delete';
-import DoneIcon from '@mui/icons-material/Done';
-import FileUploadIcon from '@mui/icons-material/FileUpload';
-import PauseIcon from '@mui/icons-material/Pause';
-import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
-import PlayArrowIcon from '@mui/icons-material/PlayArrow';
-import RepartitionIcon from '@mui/icons-material/Repartition';
-import ReplayIcon from '@mui/icons-material/Replay';
-import RocketLaunchIcon from '@mui/icons-material/RocketLaunch';
-import WarningAmberIcon from '@mui/icons-material/WarningAmber';
-
-import { ButtonModalCancelUi } from '../inputs/buttons/buttonsmodal';
-import React, { Fragment } from 'react';
-import { ButtonLoadingUi } from '../utility/buttons';
+import { styled, type SxProps, type Theme } from '@mui/material/styles';
+import {
+  Camera,
+  Check,
+  Download,
+  OctagonX,
+  Pause,
+  Play,
+  Plus,
+  Rocket,
+  RotateCcw,
+  Trash2,
+  TriangleAlert,
+  Undo2,
+  Upload,
+  X,
+} from 'lucide-react';
+import {
+  ButtonModalCancelUi,
+  ButtonModalMainUi,
+} from '../inputs/buttons/buttonsmodal';
+import { ToolButton } from '../inputs/buttons/ToolButton';
+import { controlSizes } from '../styles/theme/controls';
+import { productTokens } from '../styles/theme/tokens';
+import { dialogLayout as layout } from '../styles/theme/workspace';
+import { Fragment } from 'react';
 import { useOpenDialog } from './openDialogs';
 
-/**
- * @interface ModalDialogProps
- * @prop {DialogProps} dialogProps Basic MUI props associated with a dialog
- * @prop {string | JSX.Element} [alertMessage] Alert text or element to display in dialog
- * @prop {string} [alertTitle] Title for alert
- * @prop {AlertColor} [alertSeverity] Indication of type of alert to display
- * @prop {string[]} [buttons] Override button(s) to display at bottom of dialog (vs just OK)
- * @prop {JSX.Element} [children] Additional item(s) to render in dialog
- * @prop {boolean} [disableSubmit] Indication to disable the Submit button (should be last button in button array prop)
- * @prop {boolean} [disableButtons] Indication to disable ALL buttons in the dialog
- * @prop {string[]} [disabledButtons] The buttons, by their text, that cannot be used now
- * @prop {boolean} [isLoading] Indication that data is currently loading
- * @prop {any} [maxWidth] Override maximum width of dialog
- * @prop {string | JSX.Element} [message] Message to display at top of dialog
- * @prop {any} [shouldBlockInteraction = true] If true, events will not propogate to content underneath dialog
- * @prop {any} [sxProps] Additional styling props
- * @prop {string} [testId] Test id to assign the dialog
- * @prop {string} [title] Title for dialog
- * @prop {(index: number) => void} [handleAction] Method to call when a button is clicked
- */
+const icons = new Map([
+  ['delete', Trash2],
+  ['remove', Trash2],
+  ['apply', Check],
+  ['deploy', Rocket],
+  ['discard', Undo2],
+  ['download', Download],
+  ['export', Upload],
+  ['insert', Plus],
+  ['restore', RotateCcw],
+  ['pause', Pause],
+  ['resume', Check],
+  ['save', Check],
+  ['start', Play],
+  ['snapshot', Camera],
+  ['stop', OctagonX],
+]);
+
+const Frame = styled(Dialog)(({ theme }) => ({
+  '& .MuiBackdrop-root': { backgroundColor: layout.backdrop },
+  '& .MuiDialog-paper': {
+    minWidth: 0,
+    borderRadius: productTokens.radius.panel,
+    backgroundColor: theme.palette.background.paper,
+    backgroundImage: 'none',
+    border: 'solid',
+    borderWidth: layout.border,
+    borderColor: theme.palette.divider,
+    boxShadow: layout.shadow,
+    margin: productTokens.space.small,
+    maxHeight: `calc(100% - ${2 * productTokens.space.small}px)`,
+  },
+  '& .MuiDialog-paperWidthXs, &[data-compact=true] .MuiDialog-paper': {
+    width: '100%',
+    maxWidth: layout.compact,
+  },
+  '& .contentBox': { display: 'flex', flexDirection: 'column', minHeight: 0 },
+  '& .MuiDialogTitle-root': {
+    padding: 0,
+    flex: 1,
+    minWidth: 0,
+    overflowWrap: 'anywhere',
+    fontFamily: productTokens.font.heading,
+    fontWeight: productTokens.font.headingWeight,
+    fontSize: layout.title,
+    lineHeight: layout.leading,
+    letterSpacing: layout.tracking,
+  },
+  '& .MuiDialogContentText-root': {
+    paddingInline: productTokens.space.page,
+    whiteSpace: 'pre-wrap',
+  },
+  '& .MuiDialogActions-root': {
+    flexWrap: 'wrap',
+    gap: productTokens.space.small,
+    padding: productTokens.space.page,
+    paddingTop: productTokens.space.panel,
+  },
+}));
+
+const Content = styled(DialogContent)({
+  display: 'flex',
+  flexDirection: 'column',
+  overflowX: 'hidden',
+  overflowY: 'auto',
+  padding: 0,
+  margin: 0,
+});
+
+const TitleRow = styled('div')({
+  display: 'flex',
+  alignItems: 'center',
+  gap: productTokens.space.small,
+  padding: productTokens.space.page,
+  paddingBottom: productTokens.space.row,
+});
+
 interface ModalDialogProps {
   dialogProps: DialogProps;
-  dialogContentProps?: any;
+  dialogContentProps?: { sx?: SxProps<Theme> };
+  compact?: boolean;
+  onDismiss?: () => void;
   alertMessage?: string | JSX.Element;
   alertTitle?: string;
   alertSeverity?: AlertColor;
@@ -62,12 +128,12 @@ interface ModalDialogProps {
   disableButtons?: boolean;
   disabledButtons?: string[];
   isLoading?: boolean;
-  maxWidth?: any;
+  maxWidth?: DialogProps['maxWidth'];
   message?: string | JSX.Element;
   shouldBlockInteraction?: boolean;
   shouldClickAway?: boolean;
   specialCancelLayout?: string;
-  sxProps?: any;
+  sxProps?: SxProps<Theme>;
   testId?: string;
 
   title?: string | JSX.Element;
@@ -75,16 +141,13 @@ interface ModalDialogProps {
   handleAction?: (index: number) => void;
 }
 
-/**
- * Provides Dialog display
- * @param {ModalDialogProps} props dialog props
- * @returns {React.ReactElement}
- */
 export function ModalDialog(props: ModalDialogProps) {
   const {
     title = '',
     titleSeverity,
-    maxWidth = 'sm', // for larger dialogs pass 'md'
+    compact,
+    onDismiss,
+    maxWidth = 'sm',
     children,
     message,
     alertTitle = '',
@@ -113,69 +176,12 @@ export function ModalDialog(props: ModalDialogProps) {
     }
   };
 
-  const getIcon = (buttonText: string) => {
-    switch (buttonText) {
-      case 'delete':
-      case 'remove':
-        return <DeleteIcon />;
-      case 'apply':
-        return <DoneIcon />;
-      case 'deploy':
-        return <RocketLaunchIcon />;
-      case 'discard':
-        return <ReplayIcon />;
-      case 'download':
-        return <CloudDownloadIcon />;
-      case 'export':
-        return <FileUploadIcon />;
-      case 'insert':
-        return <AddIcon />;
-      case 'restore':
-        return <RepartitionIcon />;
-      case 'pause':
-        return <PauseIcon />;
-      case 'resume':
-      case 'save':
-        return <CheckIcon />;
-      case 'start':
-        return <PlayArrowIcon />;
-      case 'snapshot':
-        return <PhotoCameraIcon />;
-      case 'stop':
-        return <DangerousIcon color="error" />;
-      default:
-        break;
-    }
-    return null;
-  };
-
-  const getTitleIcon = (severityColor?: AlertColor) => {
-    switch (severityColor) {
-      case undefined:
-        return null;
-      case 'warning':
-        return (
-          <WarningAmberIcon color={severityColor} sx={{ marginRight: '4px' }} />
-        );
-    }
-    return null;
-  };
-
   return (
-    // don't allow propagation outside the dialog
-    <Dialog
+    <Frame
+      data-compact={compact}
       data-testid={testId}
       maxWidth={maxWidth}
       {...dialogProps}
-      slotProps={{
-        paper: {
-          sx: {
-            borderRadius: '12px',
-            backgroundColor: 'background.default',
-          },
-        },
-      }}
-      //handles click outside the dialog content - close dialog
       onClick={(event) => {
         event.stopPropagation();
         if (shouldClickAway) {
@@ -184,81 +190,71 @@ export function ModalDialog(props: ModalDialogProps) {
       }}
     >
       <Box
-        sx={{ backgroundColor: 'background.default' }}
-        className={'contentBox'}
-        //  solves issue where actions inside dialog content propogate to page behind dialog
-        onClick={(event: any) => {
+        className="contentBox"
+        onClick={(event) => {
           if (shouldBlockInteraction) {
             event.stopPropagation();
           }
         }}
-        onMouseDown={(event: any) => {
+        onMouseDown={(event) => {
           if (shouldBlockInteraction) {
             event.stopPropagation();
           }
         }}
-        onMouseUp={(event: any) => {
+        onMouseUp={(event) => {
           if (shouldBlockInteraction) {
             event.stopPropagation();
           }
         }}
         {...dialogContentProps}
       >
-        {title && (
-          <DialogTitle sx={{ padding: '24px 24px 12px', typography: 'h4' }}>
-            {getTitleIcon(titleSeverity)}
-            {title}
-          </DialogTitle>
+        {(title || onDismiss) && (
+          <TitleRow>
+            {titleSeverity === 'warning' && (
+              <TriangleAlert
+                color="var(--rc-warning)"
+                size={controlSizes.icon}
+                aria-hidden="true"
+              />
+            )}
+            <DialogTitle>{title}</DialogTitle>
+            {onDismiss && (
+              <ToolButton
+                Icon={X}
+                label="Close"
+                onClick={onDismiss}
+                disabled={disableButtons || isLoading}
+              />
+            )}
+          </TitleRow>
         )}
-        <DialogContent
-          sx={{
-            display: 'flex',
-            flexDirection: 'column',
-            // A form taller than the window scrolls between the title and the buttons.
-            overflowX: 'hidden',
-            overflowY: 'auto',
-            padding: '0px',
-            margin: '0px',
-            ...sxProps,
-          }}
-        >
-          <>
-            {message && (
-              <DialogContentText
-                sx={{
-                  padding: '0px 24px',
-                  whiteSpace: 'pre-wrap',
-                }}
-              >
-                {message}
-              </DialogContentText>
-            )}
-            {children}
-            {alertMessage && (
-              <Box sx={{ marginTop: '16px', padding: '0px 24px' }}>
-                <Alert severity={alertSeverity} sx={{}}>
-                  <AlertTitle>{alertTitle}</AlertTitle>
-                  {alertMessage}
-                </Alert>
-              </Box>
-            )}
-          </>
-        </DialogContent>
+        <Content sx={sxProps}>
+          {message && <DialogContentText>{message}</DialogContentText>}
+          {children}
+          {alertMessage && (
+            <Box sx={{ mt: 2, px: 'var(--rc-page-pad)' }}>
+              <Alert severity={alertSeverity}>
+                {alertTitle && <AlertTitle>{alertTitle}</AlertTitle>}
+                {alertMessage}
+              </Alert>
+            </Box>
+          )}
+        </Content>
         {buttons && buttons.length > 0 && (
-          <DialogActions
-            key="actions"
-            sx={{ margin: '0px', padding: '16px 24px' }}
-          >
+          <DialogActions disableSpacing>
             {buttons?.map((button: string, index: number) => {
-              const buttonIcon = getIcon(button.toLowerCase());
+              const Icon = icons.get(button.toLowerCase());
+              const buttonIcon = Icon && (
+                <Icon size={controlSizes.smallIcon} aria-hidden="true" />
+              );
 
               if (index === buttons.length - 1) {
                 return (
-                  <ButtonLoadingUi
+                  <ButtonModalMainUi
+                    data-testid="loading-button"
                     key={'button_' + index}
                     startIcon={buttonIcon}
                     onClick={(event) => {
-                      //  solves issue where click on modal button fires an action row click
                       event.stopPropagation();
                       handleClick(index);
                     }}
@@ -267,7 +263,7 @@ export function ModalDialog(props: ModalDialogProps) {
                     type="button"
                   >
                     {button}
-                  </ButtonLoadingUi>
+                  </ButtonModalMainUi>
                 );
               }
 
@@ -279,7 +275,6 @@ export function ModalDialog(props: ModalDialogProps) {
                       disableButtons || disabledButtons.includes(button)
                     }
                     onClick={(event) => {
-                      //  solves issue where click on modal button fires an action row click
                       event.stopPropagation();
                       handleClick(index);
                     }}
@@ -287,10 +282,7 @@ export function ModalDialog(props: ModalDialogProps) {
                     {button}
                   </ButtonModalCancelUi>
                   {specialCancelLayout && index === 0 && (
-                    <div
-                      key={'button-div-_' + index}
-                      style={{ width: specialCancelLayout }}
-                    ></div>
+                    <Box sx={{ width: specialCancelLayout }} />
                   )}
                 </Fragment>
               );
@@ -298,7 +290,7 @@ export function ModalDialog(props: ModalDialogProps) {
           </DialogActions>
         )}
       </Box>
-    </Dialog>
+    </Frame>
   );
 }
 

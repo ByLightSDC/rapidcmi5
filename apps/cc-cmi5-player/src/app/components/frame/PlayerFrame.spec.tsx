@@ -13,6 +13,11 @@ import { FramePlacesContext, InFrame } from './FramePlaces';
 import PlayerFrame, { PlayerFrameProps } from './PlayerFrame';
 import type { SlideEntry } from './ContentsList';
 
+jest.mock(
+  '@rapid-cmi5/ui',
+  () => jest.requireActual('../testSupport/controls').controls,
+);
+
 const theme = createTheme({
   button: { iconColor: 'rgb(1, 2, 3)' },
   nav: {
@@ -122,11 +127,13 @@ describe('the slide list', () => {
     render(<Subject />);
 
     const names = [
+      'Network foundations',
       'Welcome, passed',
       'Questions, failed',
       'Practice',
       'Summary, locked. Pass the questions first.',
-      'Exit',
+      'Course summary',
+      'Exit course',
     ];
     expect(names.map(row)).toEqual(rows());
     expect(row('Practice').getAttribute('aria-current')).toBe('page');
@@ -140,9 +147,9 @@ describe('the slide list', () => {
     expect(selected).toEqual([]);
 
     fireEvent.click(row('Welcome, passed'));
-    fireEvent.click(row('Exit'));
+    fireEvent.click(row('Course summary'));
     expect(selected).toEqual([0, 4]);
-    expect(row('Exit').getAttribute('aria-current')).toBe('page');
+    expect(row('Course summary').getAttribute('aria-current')).toBe('page');
   });
 
   it('tells that a locked slide is not available', () => {
@@ -172,7 +179,7 @@ describe('the frame in a wide window', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
 
     fireEvent.click(toggle);
-    expect(rows()).toHaveLength(5);
+    expect(rows()).toHaveLength(7);
   });
 
   it('keeps the slide in place when the lab opens beside it', () => {
@@ -265,10 +272,12 @@ describe('the frame in a wide window', () => {
 
   it('gives the position and the result of the slide', () => {
     render(<Subject activeIndex={0} visitNotice="This is a test." />);
-    expect(screen.getByText('1 of 4 · Passed')).toBeTruthy();
+    expect(screen.getByText('1 of 4')).toBeTruthy();
+    expect(screen.getByText('Complete')).toBeTruthy();
     fireEvent.click(row('Questions, failed'));
 
-    expect(screen.getByText('2 of 4 · Failed')).toBeTruthy();
+    expect(screen.getByText('2 of 4')).toBeTruthy();
+    expect(screen.getByText('Review score')).toBeTruthy();
     expect(screen.getByRole('note').textContent).toBe('This is a test.');
   });
 });

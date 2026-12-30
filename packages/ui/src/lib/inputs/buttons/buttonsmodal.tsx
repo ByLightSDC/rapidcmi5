@@ -4,142 +4,57 @@
  */
 import Button, { ButtonProps } from '@mui/material/Button';
 
-/* Material UI */
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import { styled } from '@mui/material';
+import { styled } from '@mui/material/styles';
+import { Check } from 'lucide-react';
+import { controlSizes } from '../../styles/theme/controls';
+import { dialogLayout } from '../../styles/theme/workspace';
+import { productTokens } from '../../styles/theme/tokens';
 
-const minButtonWidth = '0px';
-const minButtonHeight = '32px';
-
-const StyledButton = styled(Button)({
-  margin: 2,
-  padding: 0,
-  //paddingTop: 2, //text align fix
-  minHeight: minButtonHeight,
-  role: 'button',
-});
+const DialogButton = styled(Button)(({ theme }) => ({
+  minHeight: controlSizes.target,
+  minWidth: 0,
+  paddingInline: dialogLayout.buttonInset,
+  fontSize: controlSizes.actionText,
+  borderRadius: productTokens.radius.control,
+  '&.MuiButton-text': { color: theme.palette.text.primary },
+  '&.Mui-disabled:not(.MuiButton-loading)': {
+    color: theme.palette.text.secondary,
+    backgroundColor: theme.palette.action.disabledBackground,
+  },
+  '@media (pointer: coarse)': { minHeight: controlSizes.touch },
+}));
 
 export function ButtonModalMainUi(props: ButtonProps) {
-  // optional "type" prop to override - when multiple "main" buttons in form - e.g. upload file
-  const { sx, ...otherProps } = props;
-
-  const type = props.type ? props.type : 'submit';
   return (
-    <StyledButton
-      data-testid={props?.id ?? 'modal-main-button'}
-      role="button"
+    <DialogButton
+      data-testid={props.id ?? 'modal-main-button'}
       type="button"
       variant="contained"
-      sx={{
-        backgroundColor: 'primary.dark', //'primary.main' to 'primary.dark'
-        border: '1px solid',
-        borderColor: 'primary.light',
-
-        color: 'primary.contrastText',
-        minWidth: minButtonWidth,
-        //maxHeight: maxButtonHeight,
-        paddingLeft: props?.startIcon ? '0px' : '6px',
-        paddingRight: props?.children
-          ? props?.startIcon
-            ? '6px'
-            : '4px'
-          : '0px',
-
-        '&:hover': {
-          border: '2px solid',
-          borderColor: 'primary.light',
-          backgroundColor: 'primary.main',
-          cursor: 'pointer',
-        },
-        '&:disabled': {
-          backgroundColor: 'action.disabledBackground',
-          color: 'text.secondary',
-        },
-        ...sx,
-      }}
-      startIcon={<CheckCircleIcon />}
-      {...otherProps}
-    >
-      {props.children}
-    </StyledButton>
+      disableElevation
+      startIcon={<Check size={controlSizes.smallIcon} />}
+      {...props}
+    />
   );
 }
 
 export function ButtonModalMinorUi(props: ButtonProps) {
   return (
-    <StyledButton
-      data-testid={props?.id ?? 'modal-minor-button'}
-      role="button"
+    <DialogButton
+      data-testid={props.id ?? 'modal-minor-button'}
       type="button"
       variant="outlined"
-      sx={{
-        boxShadow: 1,
-        backgroundColor: 'primary.dark',
-        color: 'primary.contrastText',
-        minWidth: minButtonWidth,
-        // minHeight: minButtonHeight,
-        paddingLeft: props?.startIcon ? '4px' : '12px',
-        paddingRight: props?.children
-          ? props?.startIcon
-            ? '12px'
-            : '12px'
-          : '0px',
-        '&:hover': {
-          boxShadow: 2,
-          backgroundColor: 'primary.main',
-          //color: 'primary.light',
-          borderColor: 'primary.light',
-        },
-        '&:disabled': {
-          boxShadow: 2,
-          backgroundColor: 'action.disabledBackground',
-          color: 'text.secondary',
-        },
-      }}
       {...props}
-    >
-      {props.children}
-    </StyledButton>
+    />
   );
 }
 
 export function ButtonModalCancelUi(props: ButtonProps) {
   return (
-    <StyledButton
-      data-testid={props?.id ?? 'modal-minor-button'}
-      role="button"
+    <DialogButton
+      data-testid={props.id ?? 'modal-minor-button'}
       type="button"
-      variant="outlined"
-      sx={{
-        boxShadow: 1,
-        borderColor: 'primary.dark',
-        color: 'primary.main',
-        minWidth: minButtonWidth,
-        //minHeight: minButtonHeight,
-        paddingLeft: props?.children
-          ? props?.startIcon
-            ? '8px'
-            : '12px'
-          : '0px',
-        paddingRight: props?.children
-          ? props?.startIcon
-            ? '12px'
-            : '12px'
-          : '0px',
-        '&:hover': {
-          boxShadow: 2,
-          backgroundColor: 'primary.main',
-          color: 'primary.contrastText',
-          borderColor: 'primary.light',
-        },
-        '&:disabled': {
-          boxShadow: 2,
-          color: 'text.disabled',
-        },
-      }}
+      variant="text"
       {...props}
-    >
-      {props.children}
-    </StyledButton>
+    />
   );
 }

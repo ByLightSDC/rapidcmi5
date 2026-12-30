@@ -1,5 +1,5 @@
 import { AdmonitionTypes } from '@rapid-cmi5/cmi5-build-common';
-import { waitFor } from '@testing-library/dom';
+import { findByText, waitFor } from '@testing-library/dom';
 import { execFileSync } from 'node:child_process';
 import type { CourseAUProgress } from '../types/CourseAUProgress';
 
@@ -389,7 +389,11 @@ describe('Playing the animations of a slide', () => {
     // The test DOM cannot tell whether a learner asks for less motion.
     Object.defineProperty(window, 'matchMedia', {
       configurable: true,
-      value: () => ({ matches: false }),
+      value: () => ({
+        matches: false,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }),
     });
   });
   afterEach(() => {
@@ -638,7 +642,7 @@ describe('Reading a lesson', () => {
           .map((panel) => panel.textContent ?? '');
       expect(open()).toEqual([expect.stringContaining('Lake Como')]);
       container
-        .querySelector<HTMLButtonElement>('button[aria-label="next-step"]')
+        .querySelector<HTMLButtonElement>('button[aria-label="Next step"]')
         ?.click();
       await waitFor(() =>
         expect(open()).toEqual([
@@ -1252,6 +1256,9 @@ describe('Reading a lesson', () => {
         container.querySelector('main img[alt="Lake"]')?.getAttribute('src'),
       ).toContain('data:image/svg+xml'),
     );
+    expect(
+      container.querySelector('main [aria-label="Enlarge image"]'),
+    ).toBeNull();
     expect(message()).toBeUndefined();
     await moveOn();
   });
@@ -1463,6 +1470,6 @@ it('reads the quiz after adjacent comments without a blank paragraph', async () 
 
 it('omits the space between a leading comment and a paragraph', async () => {
   await openLesson(['<!-- note --> North']);
-  await waitFor(() => expect(main()).toContain('North'));
-  expect(container.querySelector('main p')?.textContent).toBe('North');
+  const text = await findByText(container, 'North');
+  expect(text.closest('main p')?.textContent).toBe('North');
 });

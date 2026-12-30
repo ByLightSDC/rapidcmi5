@@ -52,6 +52,15 @@ describe('notifications raised while a dialog is open', () => {
     );
   });
 
+  it('centres messages at the bottom and leaves the close action available', async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.closest('.MuiSnackbar-root')).toHaveClass(
+      'MuiSnackbar-anchorOriginBottomCenter',
+    );
+    expect(within(alert).getByRole('button', { name: 'Close' })).toBeEnabled();
+  });
+
   it('are exposed by their role while the page stays hidden', async () => {
     const apply = screen.getByRole('button', { name: 'Apply' });
     act(() => apply.focus());

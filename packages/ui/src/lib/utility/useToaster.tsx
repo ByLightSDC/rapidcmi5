@@ -1,4 +1,4 @@
-import Typography from '@mui/material/Typography';
+import Box from '@mui/material/Box';
 import { useNotifications } from '@toolpad/core';
 import { useCallback } from 'react';
 
@@ -20,7 +20,9 @@ export const useToaster = () => {
       preventDuplicate = true,
     }: ToasterProps) => {
       const formattedMessage = (
-        <Typography sx={{ whiteSpace: 'pre-line' }}>{message}</Typography>
+        <Box component="span" sx={{ whiteSpace: 'pre-line' }}>
+          {message}
+        </Box>
       );
 
       notifications.show(formattedMessage, {

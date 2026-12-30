@@ -1,6 +1,8 @@
 import { readingLayout } from './reading';
 import { productTokens } from './tokens';
 
+const compactWidth = 919.95;
+
 /** Size the reading column against the space left by navigation and the console. */
 export const learnerLayout = {
   proseWidth: 796,
@@ -21,8 +23,10 @@ export const learnerLayout = {
     columnInset: 26,
     topInset: productTokens.space.row,
     title: productTokens.font.size.xl,
+    heading: '1.28em',
   },
-  compactWindow: '(max-width: 919.95px)',
+  compactWidth,
+  compactWindow: `(max-width: ${compactWidth}px)`,
   phoneWindow: '(max-width: 740px)',
   smallWindow: '(max-width: 437px)',
   singlePanelWindow: '(max-width: 1309.95px)',
@@ -33,12 +37,20 @@ export const learnerLayout = {
   outlineWidth: 'clamp(268px, 20.6vw, 316px)',
   contentsWidth: 'clamp(288px, 23vw, 355px)',
   drawerWidth: 'min(100%, 450px)',
-  footer: 67,
+  logoHeight: 32,
+  // Together the header and the usual footer reserve the original scroll allowance.
+  footer: 66,
   footerInset: 'clamp(16px, 3vw, 44px)',
   actionWidth: 106,
   markSize: 22,
   rowHeight: 46,
+  rowLeading: 1.42,
+  groupTracking: '0.08em',
+  progressHeight: 5,
   summaryWidth: 650,
+  summaryMark: 66,
+  summaryIcon: readingLayout.rowHeight,
+  summaryRow: 57,
 };
 
 export const learnerVariables = {

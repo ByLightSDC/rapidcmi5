@@ -6,16 +6,20 @@ import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import {
   AppNotificationsProvider,
   CoursePresentationProvider,
+  learnerLayout,
   themeColor,
 } from '@rapid-cmi5/ui';
 import { useSelector } from 'react-redux';
 import { alpha, GlobalStyles, Theme } from '@mui/material';
 import { courseDataSel, orgThemeSel } from './redux/auReducer';
 
-const scrollbarStyles = (theme: Theme) => {
+const playerStyles = (theme: Theme) => {
   const thumb = alpha(theme.palette.text.secondary, 0.35);
   const thumbHover = alpha(theme.palette.text.secondary, 0.6);
   return {
+    '.MuiSnackbar-anchorOriginBottomCenter': {
+      marginBottom: learnerLayout.footer,
+    },
     '*::-webkit-scrollbar': { width: '10px', height: '10px' },
     '*::-webkit-scrollbar-track': { backgroundColor: 'transparent' },
     '*::-webkit-scrollbar-corner': { backgroundColor: 'transparent' },
@@ -49,7 +53,7 @@ export function App() {
       orgTheme={orgTheme}
       courseTheme={courseData?.courseTheme}
     >
-      <GlobalStyles styles={scrollbarStyles} />
+      <GlobalStyles styles={playerStyles} />
       <LocalizationProvider dateAdapter={AdapterDateFns}>
         <AppNotificationsProvider>
           <AppRoutes />

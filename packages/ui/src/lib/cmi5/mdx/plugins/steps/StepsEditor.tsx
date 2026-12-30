@@ -13,22 +13,17 @@ import {
   useState,
 } from 'react';
 
-import {
-  Box,
-  IconButton,
-  Stack,
-  SxProps,
-  Tooltip,
-  Typography,
-} from '@mui/material';
+import { Box, LinearProgress, Stack, SxProps, Typography } from '@mui/material';
 
 /** Icons */
-import ArrowBackIosIcon from '@mui/icons-material/ArrowBackIos';
-import ArrowForwardIosIcon from '@mui/icons-material/ArrowForwardIos';
+import { ChevronLeft, ChevronRight, Palette, RotateCcw } from 'lucide-react';
+import {
+  ToolButton,
+  ToolbarButton,
+} from '../../../../inputs/buttons/ToolButton';
+import { controlSizes } from '../../../../styles/theme/controls';
 import DeleteIconButton from '../../components/DeleteIconButton';
 import { BlockTools } from '../../components/BlockTools';
-import RefreshIcon from '@mui/icons-material/Refresh';
-import PaletteIcon from '@mui/icons-material/Palette';
 import InsertLineReturnButton from '../../components/InsertLineReturnButton';
 
 import { StepsContext } from './StepsContext';
@@ -227,6 +222,33 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
       }
     : {};
 
+  const previous = (
+    <div ref={previousRef}>
+      <ToolbarButton
+        data-testid="previous-step"
+        Icon={ChevronLeft}
+        iconOnly={!isPlayback}
+        label={isPlayback ? 'Previous step' : 'previous-step'}
+        hint="Previous step"
+        disabled={step <= 0}
+        onClick={handlePrevious}
+      />
+    </div>
+  );
+  const next = (
+    <div ref={nextRef}>
+      <ToolbarButton
+        data-testid="next-step"
+        Icon={ChevronRight}
+        iconOnly={!isPlayback}
+        label={isPlayback ? 'Next step' : 'next-step'}
+        hint="Next step"
+        disabled={step >= steps.length - 1}
+        onClick={handleNext}
+      />
+    </div>
+  );
+
   /**
    * Render Steps and Nested Content
    */
@@ -274,32 +296,7 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
             alignItems: 'center',
           }}
         >
-          <div ref={previousRef}>
-            <ButtonIcon
-              id="previous-step"
-              name="previous-step"
-              tooltip="Previous Step"
-              props={{
-                disabled: step <= 0,
-                onClick: handlePrevious,
-              }}
-              sxProps={{
-                width: '48px',
-                height: '48px',
-              }}
-            >
-              <div style={{ position: 'relative' }}>
-                <ArrowBackIosIcon
-                  fontSize="large"
-                  sx={{
-                    position: 'absolute',
-                    left: '-12px',
-                    top: '-18px',
-                  }}
-                />
-              </div>
-            </ButtonIcon>
-          </div>
+          {!isPlayback && previous}
 
           <Stack
             direction="column"
@@ -318,14 +315,12 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
                       right: menuRight,
                     }}
                   >
-                    <Tooltip title="Block Appearance">
-                      <IconButton
-                        onClick={() => setBlockAppearanceOpen(true)}
-                        size="small"
-                      >
-                        <PaletteIcon fontSize="small" />
-                      </IconButton>
-                    </Tooltip>
+                    <ToolButton
+                      label="Block Appearance"
+                      Icon={Palette}
+                      compact
+                      onClick={() => setBlockAppearanceOpen(true)}
+                    />
                     <BackgroundColorTrigger
                       currentColor={
                         backgroundColor ? { color: pendingColor } : undefined
@@ -356,30 +351,40 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
                 direction="column"
                 sx={{
                   padding: 2,
-                  boxShadow: 2,
-                  borderColor: (theme: any) => `${theme.palette.divider}`,
-                  borderStyle: 'solid',
-                  borderWidth: '1px',
+                  boxShadow: isPlayback ? 0 : 2,
+                  border: 1,
+                  borderColor: 'divider',
                   borderRadius: 1.5,
-                  backgroundColor: (theme: any) =>
-                    theme.palette.background.paper,
+                  bgcolor: 'background.paper',
                   '& [data-lexical-editor="true"]': {
                     backgroundColor: 'transparent',
                   },
                   paddingRight: isPlayback ? 2 : '100px',
                 }}
               >
+                {isPlayback && steps.length > 0 && (
+                  <Stack gap={1}>
+                    <Typography variant="body2" color="text.secondary">
+                      Step {step + 1} of {steps.length}
+                    </Typography>
+                    <LinearProgress
+                      aria-label="Step progress"
+                      variant="determinate"
+                      value={(100 * (step + 1)) / steps.length}
+                    />
+                  </Stack>
+                )}
                 <Box ref={buttonsRef}>
                   <Box
                     sx={{
                       display: 'flex',
-                      justifyContent: 'center',
+                      justifyContent: isPlayback ? 'flex-start' : 'center',
                     }}
                   >
                     <Typography
                       ref={headingRef}
                       tabIndex={-1}
-                      sx={{ padding: 2 }}
+                      sx={isPlayback ? { mt: 2, mb: 1 } : { padding: 2 }}
                       variant="h2"
                     >
                       {title || (isPlayback ? '' : 'Untitled')}
@@ -423,6 +428,8 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
                 <Stack
                   ref={numbersRef}
                   direction="row"
+                  useFlexGap
+                  flexWrap="wrap"
                   spacing={1}
                   sx={{
                     display: 'flex',
@@ -434,6 +441,7 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
                 >
                   {steps.map((_, index) => (
                     <ButtonIcon
+                      key={index}
                       id={`step-${index}`}
                       name="reset-step"
                       tooltip={`Step ${index + 1}`}
@@ -445,7 +453,7 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
                         'aria-current': index === step ? 'step' : undefined,
                       }}
                       sxProps={{
-                        minWidth: '32px',
+                        minWidth: controlSizes.compact,
                         ...(index === step
                           ? {
                               color: 'primary.main',
@@ -464,48 +472,32 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
                       </Typography>
                     </ButtonIcon>
                   ))}
-                  <ButtonIcon
-                    id="reset-step"
-                    name="reset-step"
-                    tooltip="Start Again"
-                    props={{
-                      disabled: step === 0,
-                      onClick: handleReset,
-                    }}
-                  >
-                    <RefreshIcon fontSize="medium" />
-                  </ButtonIcon>
+                  <ToolButton
+                    data-testid="reset-step"
+                    label={isPlayback ? 'Start again' : 'reset-step'}
+                    hint="Start again"
+                    Icon={RotateCcw}
+                    disabled={step === 0}
+                    onClick={handleReset}
+                  />
                 </Stack>
+                {isPlayback && (
+                  <Stack
+                    direction="row"
+                    justifyContent="space-between"
+                    flexWrap="wrap"
+                    useFlexGap
+                    gap={1}
+                    mt={1}
+                  >
+                    {previous}
+                    {next}
+                  </Stack>
+                )}
               </Stack>
             </StepsContext.Provider>
           </Stack>
-
-          <div ref={nextRef}>
-            <ButtonIcon
-              id="next-step"
-              name="next-step"
-              tooltip="Next Step"
-              props={{
-                disabled: step >= steps.length - 1,
-                onClick: handleNext,
-              }}
-              sxProps={{
-                width: '48px',
-                height: '48px',
-              }}
-            >
-              <div style={{ position: 'relative' }}>
-                <ArrowForwardIosIcon
-                  fontSize="large"
-                  sx={{
-                    position: 'absolute',
-                    left: '-12px',
-                    top: '-18px',
-                  }}
-                />
-              </div>
-            </ButtonIcon>
-          </div>
+          {!isPlayback && next}
         </Stack>
       </Box>
 

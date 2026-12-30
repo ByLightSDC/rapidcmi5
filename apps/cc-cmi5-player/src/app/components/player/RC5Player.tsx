@@ -22,6 +22,7 @@ import { useContext, useEffect, useMemo, useState, useRef } from 'react';
 
 import { Box, Typography } from '@mui/material';
 import {
+  learnerLayout as layout,
   AdmonitionDirectiveDescriptor,
   codeMirrorPlugin,
   YoutubeDirectiveDescriptor,
@@ -35,7 +36,6 @@ import {
   MermaidCodeBlockDescriptor,
   languageList,
   htmlPlugin,
-  CodeMirrorEditor,
   FxDirectiveDescriptor,
   AnimDirectiveDescriptor,
   InlineAnimDirectiveDescriptor,
@@ -77,6 +77,8 @@ import {
 } from '../../redux/auReducer';
 import { FramePlacesContext, InFrame } from '../frame/FramePlaces';
 import { useSlideFocus } from '../frame/useSlideFocus';
+import { CodeSample } from './CodeSample';
+import { PageContents } from './PageContents';
 import SlideControlBar from './SlideControlBar';
 import { prepareSlideLink } from './slideLinks';
 import { useSlideNavigation } from './useSlideNavigation';
@@ -96,7 +98,9 @@ function RC5Player() {
   const frame = useContext(FramePlacesContext);
   // Wait for the manager to switch the text and activity callbacks together.
   // Importing the previous slide here could leave its notice on the new one.
-  const current = useSelector(auJsonSel)?.slides[activeTab]?.content;
+  const lesson = useSelector(auJsonSel);
+  const page = lesson?.slides[activeTab];
+  const current = page?.content;
   const markdown = slideData === current ? slideData : '';
   const unchecked = useSelector((state: RootState) => {
     const unit = courseAUProgressSel(state);
@@ -117,6 +121,24 @@ function RC5Player() {
   const slideWidthSel = useSelector(slideWidth);
 
   const { rc5Theme } = useCoursePresentation();
+
+  const authoredWidth =
+    rc5Theme?.contentWidth && rc5Theme.contentWidth !== 'none';
+  const columnSize = ({
+    columnInset,
+    topInset,
+    title,
+  }: {
+    columnInset: number;
+    topInset: number;
+    title: number | string;
+  }) => ({
+    width: authoredWidth
+      ? 'calc(100% - 2 * var(--rc-page-pad))'
+      : `calc(100% - ${columnInset}px)`,
+    paddingTop: `${topInset}px`,
+    '--rc-learner-title': typeof title === 'number' ? `${title}px` : title,
+  });
 
   const themeClass = useRef(
     `lesson-theme-${Math.random().toString(36).slice(2, 9)}`,
@@ -142,9 +164,11 @@ function RC5Player() {
           MathCodeBlockDescriptor,
           MermaidCodeBlockDescriptor,
           {
-            priority: -10,
-            match: (_) => true,
-            Editor: CodeMirrorEditor,
+            priority: 2,
+            match: (language, meta) =>
+              !MathCodeBlockDescriptor.match(language, meta) &&
+              !MermaidCodeBlockDescriptor.match(language, meta),
+            Editor: CodeSample,
           },
         ],
       }),
@@ -181,7 +205,7 @@ function RC5Player() {
         footnoteDefinitionEditorDescriptors: [FootnoteDefinitionDescriptor],
         footnoteReferenceEditorDescriptors: [FootnoteReferenceDescriptor],
       }),
-      headingsPlugin(),
+      headingsPlugin({ ContentsWrapper: PageContents }),
       htmlPlugin(),
       videoPlugin({
         disableVideoResize: true,
@@ -286,27 +310,6 @@ function RC5Player() {
   }, [themeClass, rc5Theme, slideWidthSel]);
 
   /**
-   * Set up an event listener for the ESC key.
-   * Clean up the event listener properly on unmount.
-   */
-  useEffect(() => {
-    // handle a press of the ESC key
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setFullScreenImage('');
-      }
-    };
-
-    // listen for a keydown event
-    window.addEventListener('keydown', handleKeyDown);
-
-    // return a function to clean up the event listener
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, []);
-
-  /**
    * Move focus into the full screen dialog when it opens, and restore focus
    * to whatever triggered it (usually the image) when it closes. Without
    * this, focus silently stays on the (now hidden) slide image the whole
@@ -398,11 +401,8 @@ function RC5Player() {
       <Box
         className={themeClass}
         sx={{
-          height: '100%',
-          // The slide controls are position:fixed, so they no longer occupy
-          // space in the flow. Reserve room at the bottom so the end of a long
-          // slide can still be scrolled clear of the bar.
-          pb: '72px',
+          containerType: 'inline-size',
+          pb: frame ? 0 : 'var(--rc-learner-heading-inset)',
         }}
         // Links are read first, because a button or an animation of a question
         // keeps a click to itself.
@@ -423,7 +423,52 @@ function RC5Player() {
               Tab instead of being buried behind the slide's content.
             */}
             {/* Add main landmark for ease of nav and skip link to use */}
-            <main id="main-content" tabIndex={-1} ref={mainRef}>
+            <Box
+              component="main"
+              id="main-content"
+              data-reading-column={authoredWidth ? undefined : true}
+              tabIndex={-1}
+              ref={mainRef}
+              sx={{
+                mx: 'auto',
+                // Authored widths are relative to the full pane.
+                maxWidth: authoredWidth ? 'none' : layout.proseWidth,
+                ...columnSize(layout),
+                [layout.narrow.query]: columnSize(layout.narrow),
+                [layout.phone.query]: {
+                  ...columnSize(layout.phone),
+                  '--rc-learner-heading': layout.phone.heading,
+                },
+              }}
+            >
+              <Box
+                className="lesson-byline"
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  minHeight: layout.bylineHeight,
+                  justifyContent: 'space-between',
+                  gap: 1,
+                }}
+              >
+                <Typography
+                  variant="body2"
+                  noWrap
+                  color="text.secondary"
+                  sx={{ flex: 1 }}
+                >
+                  {lesson?.auName}
+                </Typography>
+                <Box
+                  id="page-contents-trigger"
+                  sx={{ '&:empty': { display: 'none' } }}
+                />
+              </Box>
+              {page?.slideTitle && (
+                <h1 className="slide-title" dir="auto">
+                  {page.slideTitle}
+                </h1>
+              )}
               <PlaybackBoundary key={activeTab} reason="slide">
                 <SlideContent
                   {...slide}
@@ -431,17 +476,20 @@ function RC5Player() {
                   plugins={thePlugins}
                 />
               </PlaybackBoundary>
+              {/* The end must clear the space that the frame reserves for the controls. */}
+              <Box aria-hidden sx={{ height: layout.header + layout.footer }} />
               <div
                 ref={slideEndRef}
                 aria-hidden="true"
                 data-testid="slide-end-sentinel"
                 style={{ height: 1 }}
               />
-            </main>
+            </Box>
             <InFrame place="slideControls">
               <SlideControlBar
                 canGoPrevious={canGoPrevious}
                 canGoNext={canGoNext}
+                isLastSlide={activeTab + 1 === lesson?.slides.length}
                 onPrevious={goToPrevious}
                 onNext={goToNext}
                 hasAnimations={hasAnimations}
@@ -455,7 +503,7 @@ function RC5Player() {
         )}
       </Box>
       {fullScreenImage && (
-        <div
+        <Box
           role="dialog"
           aria-modal="true"
           aria-label="Full screen image. Press Escape to exit."
@@ -466,6 +514,12 @@ function RC5Player() {
             setFullScreenImage('');
           }}
           onKeyDown={(e: React.KeyboardEvent<HTMLDivElement>) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              setFullScreenImage('');
+              return;
+            }
             // there's nothing else to tab to in here, so keep focus in the
             // dialog rather than letting it wander into the hidden slide behind it
             if (e.key === 'Tab') {
@@ -474,10 +528,10 @@ function RC5Player() {
             }
           }}
           id="full screen"
-          style={{
-            backgroundColor: '#000000',
+          sx={{
+            bgcolor: 'common.black',
             position: 'fixed',
-            zIndex: 9999,
+            zIndex: (theme) => theme.zIndex.modal,
             width: '100vw',
             height: '100vh',
             left: 0,
@@ -505,11 +559,11 @@ function RC5Player() {
           <Typography
             variant="caption"
             color="common.white"
-            sx={{ padding: '6px', position: 'absolute', left: 0, bottom: 0 }}
+            sx={{ p: 1, position: 'absolute', left: 0, bottom: 0 }}
           >
-            Click Anywhere or Press Escape to Close
+            Click anywhere or press Escape to close
           </Typography>
-        </div>
+        </Box>
       )}
     </>
   );
