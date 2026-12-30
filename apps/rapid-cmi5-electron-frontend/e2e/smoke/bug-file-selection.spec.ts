@@ -15,6 +15,7 @@ import {
 import {
   askOtherTab,
   createFirstCourse,
+  holdSave,
   openProject,
   saveFiles,
   waitingPanel,
@@ -1089,4 +1090,38 @@ test('Delete project lines the confirmation up with the title and warning', asyn
     exact: true,
   });
   expect(await prompt.textContent()).toBe('Confirm project name below...');
+  const gap = await prompt.evaluate((instruction) => {
+    const name = instruction.previousElementSibling;
+    if (!name)
+      throw new Error('The project name must precede the instruction.');
+    return (
+      instruction.getBoundingClientRect().top -
+      name.getBoundingClientRect().bottom
+    );
+  });
+  expect(gap).toBeGreaterThan(0);
+});
+
+test('Ctrl+S saves the open project file and reports a clean file', async ({
+  page,
+}) => {
+  const { save, line } = await editFile(page);
+  await leave(page, 'Source Control');
+  await expect(question(page)).toBeVisible();
+  await holdSave(page);
+  await question(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(question(page)).toBeHidden();
+  expect(await slideOnDisk(page)).toBe('# Slide');
+  await line.click();
+  await page.keyboard.press('ControlOrMeta+f');
+  const find = page.locator('.monaco-editor .find-widget');
+  await expect(find).toHaveAttribute('aria-hidden', 'false');
+  await page.keyboard.press('Escape');
+  await expect(find).toHaveAttribute('aria-hidden', 'true');
+  await holdSave(page);
+  await expect(save).toBeDisabled();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  expect(await slideOnDisk(page)).toBe(draft);
+  await holdSave(page);
+  await expect(page.getByText('No changes to save')).toBeVisible();
 });

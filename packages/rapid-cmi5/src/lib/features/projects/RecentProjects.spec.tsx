@@ -27,8 +27,8 @@ const browser = {
 async function renderScreen(
   options: FixtureOptions,
   props: Partial<RecentProjectsProps> = {},
+  user = userEvent.setup(),
 ) {
-  const user = userEvent.setup();
   const host = createFixtureHost(options);
   const onOpened = jest.fn();
   const onNewProject = jest.fn();
@@ -1118,6 +1118,14 @@ describe('what the app leaves out', () => {
 });
 
 describe('when an open cannot be stopped', () => {
+  // These interactions happen before the delayed loading dialog takes focus.
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   const stillOpening =
     'Another project is still being opened. Try again when that has ended.';
   /** The sentence on the screen, and not the copy for screen readers. */
@@ -1131,6 +1139,7 @@ describe('when an open cannot be stopped', () => {
     const view = await renderScreen(
       { recent, onOpen },
       { whileOpening: 'refuse', ...props },
+      userEvent.setup({ advanceTimers: jest.advanceTimersByTime }),
     );
     const { open } = view.host;
     const answer = hold();
@@ -1161,8 +1170,15 @@ describe('when an open cannot be stopped', () => {
     );
     expect(host.calls).toEqual(['open folder:Networks']);
     expect(notice()).toBeNull();
-    await user.click(button('Open Security'));
-    await waitFor(() => expect(host.calls).toContain('open folder:Security'));
+    await act(async () => {
+      await user.click(button('Open Security'));
+    });
+    await waitFor(() =>
+      expect(onOpened).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Security' }),
+      ),
+    );
+    expect(host.calls).toContain('open folder:Security');
   });
 
   describe('and fails while a search hides its row', () => {
@@ -1250,7 +1266,7 @@ describe('when an open cannot be stopped', () => {
       folderEntry('Security', { access: 'denied' }),
     ]);
     await choose(user);
-    expect(notice()).toBeTruthy();
+    await waitFor(() => expect(notice()).toBeTruthy());
     await waitFor(() =>
       expect(screen.getByRole('status').textContent).toBe(stillOpening),
     );

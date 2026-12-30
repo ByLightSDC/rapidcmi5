@@ -186,7 +186,11 @@ export default function MenuLayout() {
 
   useEffect(() => {
     dispatch(setIconColor(currentTheme.button.iconColor));
-    dispatch(setDividerColor(currentTheme.input.outlineColor || 'grey'));
+    dispatch(
+      setDividerColor(
+        currentTheme.input.outlineColor || currentTheme.palette.divider,
+      ),
+    );
   }, [currentTheme, dispatch]);
 
   useLayoutEffect(() => {

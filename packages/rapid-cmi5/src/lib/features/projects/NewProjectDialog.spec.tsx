@@ -447,7 +447,20 @@ describe('New project dialog, while it creates', () => {
     const status = screen.getByText('Creating…', { selector: 'p' });
     expect(status).toHaveFocus();
     held.step('course');
-    expect(status).toHaveTextContent('Creating… Writing the course.');
+    jest.useFakeTimers();
+    try {
+      for (const elapsed of [300, 7700]) {
+        act(() => {
+          jest.advanceTimersByTime(elapsed);
+        });
+        const step = screen.getByRole('status');
+        expect(step).toBeVisible();
+        expect(step).toHaveTextContent('Creating… Writing the course.');
+        expect(step.closest('[aria-busy="true"]')).toBeNull();
+      }
+    } finally {
+      jest.useRealTimers();
+    }
     expect(nameField()).toBeDisabled();
     await user.keyboard('{Escape}');
     expect(props.onClose).not.toHaveBeenCalled();

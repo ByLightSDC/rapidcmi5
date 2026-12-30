@@ -1,38 +1,46 @@
-import { createTheme, ThemeProvider } from '@mui/material';
-import { render, screen } from '@testing-library/react';
-import { LoadingState } from '../../state/store/repoManagerReducer';
-import { CloneLoadingOverlay } from './LoadingOverlay';
+import { act, render, screen } from '@testing-library/react';
+import { ProjectLoadingOverlay } from './LoadingOverlay';
 
-const theme = createTheme();
-
-function renderOverlay(overlay: JSX.Element) {
-  const view = render(<ThemeProvider theme={theme}>{overlay}</ThemeProvider>);
-  return {
-    rerender: (next: JSX.Element) =>
-      view.rerender(<ThemeProvider theme={theme}>{next}</ThemeProvider>),
-  };
-}
-
-it('renders the overlay with the theme while loading and hides it once loaded', () => {
-  const { rerender } = renderOverlay(
-    <CloneLoadingOverlay loadingVariant={LoadingState.loaded} />,
-  );
-  expect(screen.queryByText('Cloning repository...')).toBeNull();
-
-  rerender(<CloneLoadingOverlay loadingVariant={LoadingState.cloningRepo} />);
-  expect(screen.getByText('Cloning repository...')).toBeTruthy();
-
-  rerender(<CloneLoadingOverlay loadingVariant={LoadingState.loaded} />);
-  expect(screen.queryByText('Cloning repository...')).toBeNull();
+beforeEach(() => {
+  jest.useFakeTimers();
+});
+afterEach(() => {
+  jest.useRealTimers();
 });
 
-it('shows the overlay when forced even though loading has ended', () => {
-  renderOverlay(
-    <CloneLoadingOverlay
-      loadingVariant={LoadingState.loaded}
-      forceShow
-      overrideMessage="Preparing course..."
-    />,
+const tick = (ms: number) =>
+  act(() => {
+    jest.advanceTimersByTime(ms);
+  });
+
+it.each([
+  ['Bay', 'Opening Bay…'],
+  [undefined, 'Opening the project…'],
+] as const)('names the project when opening %s', (projectName, message) => {
+  render(<ProjectLoadingOverlay projectName={projectName} />);
+  tick(300);
+  expect(screen.getByRole('dialog', { name: message })).toBe(
+    document.activeElement,
   );
-  expect(screen.getByText('Preparing course...')).toBeTruthy();
+  expect(screen.getByText(message)).toBeTruthy();
+});
+
+it('skips short waits and gives a slow connection hint only after eight seconds', () => {
+  const hint = 'Still working. A slow connection can take longer.';
+  const waiting = <ProjectLoadingOverlay />;
+  const { rerender } = render(waiting);
+  tick(299);
+  expect(screen.queryByText(/Opening/)).toBeNull();
+  rerender(<></>);
+  tick(8100);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  rerender(waiting);
+  tick(300);
+  expect(screen.getByText('Opening the project…')).toBeTruthy();
+  tick(7699);
+  expect(screen.queryByText(hint)).toBeNull();
+  tick(1);
+  expect(screen.getByText(hint)).toBeTruthy();
+  rerender(<></>);
+  expect(screen.queryByText(hint)).toBeNull();
 });

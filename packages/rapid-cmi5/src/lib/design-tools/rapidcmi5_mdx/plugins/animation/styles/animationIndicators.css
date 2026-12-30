@@ -15,7 +15,7 @@
   padding: 0 calc(var(--rc-gap) / 2);
   background: var(--rc-order-bg);
   color: var(--rc-order-text);
-  border: var(--rc-focus-width) solid white;
+  border: var(--rc-focus-width) solid var(--rc-canvas);
   border-radius: var(--rc-focus-width);
   display: flex;
   align-items: center;
@@ -41,7 +41,7 @@
     .anim-directive-inline
   )[data-animation-selected='true']::before {
   background: var(--rc-order-selected);
-  color: black;
+  color: var(--rc-order-selected-text);
   opacity: 1;
   box-shadow: var(--rc-order-selected-shadow);
   transform: scale(1.05);

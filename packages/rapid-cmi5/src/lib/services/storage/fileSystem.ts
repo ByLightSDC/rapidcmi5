@@ -928,9 +928,10 @@ export class GitFS {
     id?: string,
     onCompatibilityWarning?: RepositoryCompatibilityWarning,
     onOpen?: OpenPickedProject,
+    onPicking?: (active: boolean) => void,
   ): Promise<OpenedRepo> {
     return this.withPickedFolders(() =>
-      this.openRepoFolder(id, onCompatibilityWarning, onOpen),
+      this.openRepoFolder(id, onCompatibilityWarning, onOpen, onPicking),
     );
   }
 
@@ -938,9 +939,12 @@ export class GitFS {
     id?: string,
     onCompatibilityWarning?: RepositoryCompatibilityWarning,
     onOpen?: OpenPickedProject,
+    onPicking?: (active: boolean) => void,
   ): Promise<OpenedRepo> {
     if (this.isElectron) {
-      const dirName = id || (await window.fsApi.chooseProject());
+      const dirName =
+        id ||
+        (await chooseFolder(() => window.fsApi.chooseProject(), onPicking));
       if (!dirName) throw new DOMException('No project selected', 'AbortError');
       // The desktop app says first whether it opens this project. Everything
       // below follows links, and could offer to convert a folder elsewhere.
@@ -969,7 +973,7 @@ export class GitFS {
       return { fileSystemType: fsType.localFileSystem, repoName: dirName };
     } else {
       const saved = id ? await this.reconnect(id) : undefined;
-      const folder = saved ?? (await pickFolder());
+      const folder = saved ?? (await chooseFolder(pickFolder, onPicking));
       return this.openPickedFolder(folder, { onCompatibilityWarning, onOpen });
     }
   }
@@ -985,10 +989,11 @@ export class GitFS {
     confirm: (r: RepoAccessObject) => Promise<boolean>,
     onCompatibilityWarning?: RepositoryCompatibilityWarning,
     onOpen?: OpenPickedProject,
+    onPicking?: (active: boolean) => void,
   ): Promise<OpenedRepo> {
     return this.withPickedFolders(async () => {
       const saved = await this.readRecentProject(id);
-      const folder = await pickFolder();
+      const folder = await chooseFolder(pickFolder, onPicking);
       // A folder that cannot be compared may be another one, so it is asked about.
       const isSame =
         saved?.dirHandle &&
@@ -3458,6 +3463,20 @@ export class GitFS {
     }
   };
 }
+
+// Time spent in a native picker is independent of the work to open the project.
+async function chooseFolder<T>(
+  pick: () => Promise<T>,
+  onPicking?: (active: boolean) => void,
+) {
+  onPicking?.(true);
+  try {
+    return await pick();
+  } finally {
+    onPicking?.(false);
+  }
+}
+
 const pickFolder = () =>
   window.showDirectoryPicker({ mode: 'readwrite', startIn: 'documents' });
 

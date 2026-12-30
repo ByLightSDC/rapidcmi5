@@ -653,7 +653,6 @@ function OpenNewProjectDialog({
           ref={formRef}
           noValidate
           onSubmit={submit}
-          aria-busy={Boolean(work)}
           sx={{ pb: 3, overflowWrap: 'anywhere' }}
         >
           <Stack spacing={2}>

@@ -70,7 +70,6 @@ const Frame = styled(Dialog)(({ theme }) => ({
     margin: productTokens.space.small,
     maxHeight: `calc(100% - ${2 * productTokens.space.small}px)`,
   },
-  '& .MuiDialog-paperFullWidth': { width: '100%' },
   '& .MuiDialog-paperWidthXs, &[data-compact=true] .MuiDialog-paper': {
     width: '100%',
     maxWidth: layout.compact,
@@ -95,6 +94,7 @@ const Frame = styled(Dialog)(({ theme }) => ({
   },
   '& .MuiDialogContentText-root': {
     whiteSpace: 'pre-wrap',
+    '& > div:last-child': { marginBlockStart: fieldLayout.labelGap },
   },
   '& .MuiDialogActions-root': {
     flexWrap: 'wrap',

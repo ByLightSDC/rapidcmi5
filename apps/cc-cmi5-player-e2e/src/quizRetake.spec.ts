@@ -200,3 +200,29 @@ test('pagehide during Exit sends the end once while a quiz save is still open', 
     release();
   }
 });
+
+test('reloading a failed diagram restores a saved draft on the unfinished slide', async ({
+  page,
+  openLesson,
+  lms,
+}) => {
+  const diagram = '```mermaid\ngraph TD\nA-->B\n```';
+  await page.route('**/*mermaid*.js', (route) =>
+    route.abort('internetdisconnected'),
+  );
+  await openLesson({ ...lesson, text: diagram + '\n\n' + lesson.text });
+  const problem = page.locator('[data-mermaid-status="error"]');
+  await expect(problem).toHaveText(
+    'This diagram could not be loaded. Reload the page to try again.',
+  );
+  await page.unroute('**/*mermaid*.js');
+  await field(page).fill('Como');
+  await expect
+    .poll(() =>
+      [...lms.states.values()].some((value) => value.includes('Como')),
+    )
+    .toBe(true);
+  await page.reload();
+  await expect(page.locator('[data-mermaid-status="rendered"]')).toBeVisible();
+  await expect(field(page)).toHaveValue('Como');
+});

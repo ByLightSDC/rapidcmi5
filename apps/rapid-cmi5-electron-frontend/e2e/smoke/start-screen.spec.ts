@@ -1,5 +1,7 @@
 import { expect, Page, test } from './support/test';
 import {
+  cloneProject,
+  createProject,
   folderButton,
   newProjectButton,
   newProjectField,
@@ -67,16 +69,18 @@ test('a second project waits while the first one opens', async ({ page }) => {
   await expect(recentProject(page, project)).toBeVisible();
   const release = await holdFolder(page);
   await recentProject(page, project).click();
-  await expect(recentProject(page, project)).toBeDisabled();
-
-  // The keyboard reaches the list also while the loading picture covers it.
-  await tutorialButton(page).focus();
-  await page.keyboard.press('Enter');
-  await expect(
-    projectMessage(page, /^Another project is still being opened/),
-  ).toBeVisible();
+  const wait = page.getByRole('dialog', { name: 'Opening local-project…' });
+  await expect(wait).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(wait).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(wait).toBeFocused();
+  await expect(tutorialButton(page)).toHaveCount(0);
   await release();
   await expect(courseDirectory(page)).toHaveAccessibleDescription('first');
+  await expect(
+    page.getByRole('textbox', { name: 'editable markdown' }).first(),
+  ).toBeFocused();
 });
 
 test('removing a project from the list leaves its folder', async ({ page }) => {
@@ -276,3 +280,73 @@ test('every button of the start screen fits a narrow window', async ({
   for (const button of await recentProjects(page).getByRole('button').all())
     await expect(button).toBeInViewport({ ratio: 1 });
 });
+
+test('a failed diagram download leaves the tutorial open and explains how to recover', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(tutorialButton(page)).toBeVisible();
+  await page.route('**/*mermaid*.js', (route) =>
+    route.abort('internetdisconnected'),
+  );
+  await openSample(page);
+  await expect(courseDirectory(page)).toHaveValue('Network foundations');
+  await expect(page.getByRole('dialog', { name: /Opening/ })).toHaveCount(0);
+  const recovery =
+    'This diagram could not be loaded. Save your changes, then reload the page.';
+  await expect(
+    page.locator('[data-mermaid-status="error"]').first(),
+  ).toHaveText(recovery);
+  await page.getByRole('button', { name: 'Edit diagram' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Edit diagram' });
+  await expect(dialog.getByRole('alert')).toHaveText(recovery);
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.unroute('**/*mermaid*.js');
+  await page.reload();
+  await openSample(page);
+  await expect(
+    page.locator('[data-mermaid-status="rendered"]').first(),
+  ).toBeVisible();
+});
+
+for (const action of ['Creating', 'Cloning']) {
+  test(`${action} keeps the progress dialog visible until the picker is cancelled`, async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.clock.install();
+    const cancel = await page.evaluateHandle(() => {
+      let close: () => void = () => undefined;
+      window.showDirectoryPicker = () =>
+        new Promise((_, reject) => {
+          close = () => reject(new DOMException('Cancelled', 'AbortError'));
+        });
+      return () => close();
+    });
+    const name = 'harbor';
+    if (action === 'Creating')
+      await createProject(page, { name, course: 'Harbor Safety' });
+    else
+      await cloneProject(page, {
+        url: 'https://git.example.org/team/harbor.git',
+        name,
+      });
+    const status = page
+      .getByRole('dialog')
+      .getByRole('status')
+      .filter({ hasText: action });
+    for (const elapsed of [300, 7700]) {
+      await page.clock.fastForward(elapsed);
+      await expect(status).toBeVisible();
+      await expect(status).toBeFocused();
+      await expect(page.getByText(/Still working/)).toHaveCount(0);
+    }
+    await cancel.evaluate((close) => close());
+    await expect(status).toHaveCount(0);
+    await expect(
+      page
+        .getByRole('dialog')
+        .getByRole('button', { name: 'Cancel', exact: true }),
+    ).toBeEnabled();
+  });
+}

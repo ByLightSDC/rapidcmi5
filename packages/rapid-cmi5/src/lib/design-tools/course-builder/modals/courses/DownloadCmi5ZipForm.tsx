@@ -261,7 +261,7 @@ export function DownloadCmi5ZipForm({
       <Grid size={12} sx={{ display: stage === 'ready' ? 'block' : 'none' }}>
         <Stack spacing={2}>
           <Box sx={settings ? dialogLayout.exportColumns : undefined}>
-            <Stack gap={2} sx={{ height: '100%' }}>
+            <Stack gap={2}>
               <Box>
                 <Typography sx={dialogLayout.exportSection}>
                   Student cmi5 package
@@ -314,7 +314,7 @@ export function DownloadCmi5ZipForm({
                   )}
                 />
               </Stack>
-              <Stack spacing={1} sx={{ mt: 'auto' }}>
+              <Stack spacing={1}>
                 <CourseProblems checks={checks} failed={failed} />
                 {settings && (
                   <Button

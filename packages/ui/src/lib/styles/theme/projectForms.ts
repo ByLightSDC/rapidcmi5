@@ -1,4 +1,3 @@
-import { alpha } from '@mui/material/styles';
 import type { Theme } from '@mui/material/styles';
 
 export const dialogFieldGroup = { width: '100%' };
@@ -9,24 +8,12 @@ export const dialogField = {
 };
 
 export const projectFiles = {
-  popup: { border: 1, borderColor: '#333' },
+  popup: { border: 1, borderColor: 'divider' },
   nameWidth: 180,
   stageWidth: 60,
   pathWidth: 400,
-  logRow: { borderBottom: 1, borderColor: alpha('#000', 0.12) },
-  loader: {
-    backgroundColor: alpha('#000', 0.7),
-    backdropFilter: (theme: Theme) => `blur(${theme.spacing(0.5)})`,
-  },
-};
-
-export const projectOverlay = {
-  shade: {
-    background: alpha('#0a0e27', 0.95),
-    backdropFilter: (theme: Theme) => `blur(${theme.spacing(1)})`,
-  },
-  message: { minWidth: 320, maxWidth: 480 },
-  glow: (color: string) => `0 8px 32px ${alpha(color, 0.2)}`,
+  logRow: { borderBottom: 1, borderColor: 'divider' },
+  loader: { backgroundColor: 'background.default', color: 'text.primary' },
 };
 
 export const storageNotice = {

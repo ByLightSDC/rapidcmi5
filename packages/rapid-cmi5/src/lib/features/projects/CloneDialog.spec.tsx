@@ -939,12 +939,25 @@ describe('Clone dialog, while it clones', () => {
     expect(screen.getByText('120')).toBeVisible();
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
     held.report({ step: 'receiving', done: 120, total: 480 });
-    expect(screen.getByText('120 of 480')).toBeVisible();
+    jest.useFakeTimers();
+    try {
+      for (const elapsed of [300, 7700]) {
+        act(() => {
+          jest.advanceTimersByTime(elapsed);
+        });
+        const step = screen.getByRole('status');
+        expect(step).toBeVisible();
+        expect(step).toHaveTextContent('Receiving files.');
+        expect(step.closest('[aria-busy="true"]')).toBeNull();
+        expect(screen.getByText('120 of 480')).toBeVisible();
+        expect(
+          screen.getByRole('progressbar', { name: 'Files received' }),
+        ).toHaveAttribute('aria-valuenow', '25');
+      }
+    } finally {
+      jest.useRealTimers();
+    }
     expect(status).not.toHaveTextContent('480');
-    expect(screen.getByRole('progressbar')).toHaveAttribute(
-      'aria-valuenow',
-      '25',
-    );
     held.report({ step: 'opening' });
     expect(status).toHaveTextContent('Opening the project.');
     expect(urlField()).toBeDisabled();

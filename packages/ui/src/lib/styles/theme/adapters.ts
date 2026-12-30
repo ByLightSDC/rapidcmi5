@@ -382,7 +382,7 @@ export function muiColourOptions(t: ProductTokens, mode: ProductMode) {
           body1: {
             // Plain paragraphs use the dialog text size. Explicit sizes on other content take precedence.
             '&:where(.MuiDialogContent-root[data-inset=true] p)': {
-              fontSize: fieldLayout.text,
+              fontSize: `${fieldLayout.text}px`,
             },
           },
         },

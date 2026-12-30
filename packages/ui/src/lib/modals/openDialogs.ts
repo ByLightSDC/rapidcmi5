@@ -5,6 +5,9 @@ import {
   useLayoutEffect,
 } from 'react';
 
+// A menu can hide its parent dialog from screen readers while it stays open.
+export const openModalSelector = '[aria-modal="true"]:not(.MuiModal-hidden *)';
+
 /** Counts the open dialogs of what is inside the provider. */
 export const OpenDialogsContext =
   createContext<MutableRefObject<number> | null>(null);

@@ -122,7 +122,9 @@ export const dialogLayout = {
     margin: 0,
     padding: 0,
     '& .form-fields-container': {
-      paddingInline: { xs: 'var(--rc-row)', sm: '28px' },
+      padding: `${productTokens.space.page}px 28px`,
+      '@media (max-width: 805px)': { padding: '18px' },
+      '@media (max-width: 680px)': { padding: '15px' },
       '& > .MuiGrid2-root': { paddingTop: 0 },
     },
     '& .button-container-right:not(:empty)': {
@@ -207,7 +209,7 @@ export const dialogLayout = {
   playerAction: {
     padding: '13px 17px',
     borderRadius: 0,
-    flex: 1,
+    flex: { xs: 1, sm: 'none' },
     minWidth: 0,
     color: 'var(--rc-heading)',
     fontSize: panelTitleLayout.text,
@@ -226,14 +228,17 @@ export const dialogLayout = {
   preview: {
     display: 'flex',
     width: { xs: '30%', sm: '100%' },
-    flexShrink: 0,
+    flex: { xs: 'none', sm: 1 },
+    minHeight: { sm: 163 },
+    justifyContent: 'center',
     alignItems: 'center',
     background: 'linear-gradient(135deg, var(--rc-outline), var(--rc-divider))',
-    padding: { xs: 'var(--rc-gap)', sm: '11% 8%' },
-    aspectRatio: '1.55',
+    padding: { xs: 'var(--rc-gap)', sm: '18px 22px' },
+    aspectRatio: { xs: '1.55', sm: 'auto' },
   },
   player: {
-    width: '100%',
+    width: { xs: '100%', sm: '97%' },
+    maxWidth: 290,
     zoom: { xs: 0.33, sm: 1 },
     aspectRatio: '2',
     borderRadius: 'var(--rc-control-radius)',

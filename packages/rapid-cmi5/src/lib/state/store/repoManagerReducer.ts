@@ -22,6 +22,7 @@ export enum LoadingState {
   loaded = 'Loaded',
   loadingRepo = 'Loading Repo',
   cloningRepo = 'Cloning Repo',
+  choosingFolder = 'Choosing Folder',
   openingRepo = 'Opening Repo',
   creatingRepo = 'Creating Repo',
 }

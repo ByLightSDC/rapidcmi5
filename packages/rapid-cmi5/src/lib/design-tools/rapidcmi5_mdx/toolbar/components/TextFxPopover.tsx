@@ -46,7 +46,7 @@ function Swatch({ color, size = 18 }: { color: string; size?: number }) {
         width: size,
         height: size,
         borderRadius: 3,
-        border: '1px solid rgba(0,0,0,0.2)',
+        border: '1px solid var(--rc-divider)',
         background: color,
         boxSizing: 'border-box',
       }}
@@ -172,10 +172,9 @@ export function TextFxPopover({
             sx={{
               p: 0,
               borderRadius: 1,
-              border:
-                c === borderColor.toLowerCase()
-                  ? '2px solid #1976d2'
-                  : '1px solid rgba(0,0,0,0.2)',
+              border: c === borderColor.toLowerCase() ? 2 : 1,
+              borderColor:
+                c === borderColor.toLowerCase() ? 'primary.main' : 'divider',
             }}
             aria-label={`Pick border ${c}`}
           >
@@ -352,23 +351,6 @@ export function TextFxPopover({
             sx={{ display: 'flex', gap: 1, justifyContent: 'space-between' }}
           >
             <div />
-            {/* TODO <Tooltip arrow title="Remove shape">
-            <IconButton
-              size="small"
-              onClick={() => {
-                onClear();
-                onClose();
-              }}
-              sx={{
-                p: 0.5,
-                borderRadius: 1,
-                border: '1px solid rgba(0,0,0,0.2)',
-              }}
-              aria-label="Remove shape"
-            >
-              <NoneSwatch />
-            </IconButton>
-          </Tooltip> */}
             <Box sx={{ display: 'flex', gap: 1 }}>
               <ButtonModalCancelUi onClick={onClose}>
                 Cancel

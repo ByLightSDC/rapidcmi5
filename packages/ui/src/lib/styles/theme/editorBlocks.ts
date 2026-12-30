@@ -58,6 +58,7 @@ export const blockVariables = {
   '--rc-order-shadow': '0 1px 3px rgba(0, 0, 0, 0.2)',
   '--rc-order-hover-shadow': '0 2px 5px rgba(0, 0, 0, 0.25)',
   '--rc-order-selected': '#f4b183',
+  '--rc-order-selected-text': productTokens.surface.light.text,
   '--rc-order-selected-shadow': '0 2px 6px rgba(0, 0, 0, 0.3)',
   '--rc-order-playing': playing,
   '--rc-order-glow': alpha(playing, 0.4),

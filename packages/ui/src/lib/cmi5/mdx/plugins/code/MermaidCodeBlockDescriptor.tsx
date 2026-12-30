@@ -100,7 +100,7 @@ function MermaidBlockEditor({
           />
         </div>
       )}
-      <MermaidDiagram code={code} align={align} />
+      <MermaidDiagram code={code} align={align} inEditor={!!EditDialog} />
       {/* mounted only while open so each edit starts from the saved code */}
       {showControls && EditDialog && isEditing && (
         <EditDialog

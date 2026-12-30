@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { render } from '@testing-library/react';
 import { cssVariables, productTokens } from '@rapid-cmi5/ui';
-import { BrandMark, BrandWordmark, SparkleIcon } from './BrandArtwork';
+import { BrandMark } from '../shared/BrandMark';
+import { BrandWordmark, SparkleIcon } from './BrandArtwork';
 
 const brandFolder = resolve(__dirname, '../../../../../assets/brand');
 

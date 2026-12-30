@@ -9,7 +9,6 @@ import {
   selectionList,
   selectionRow,
 } from '../styles/theme/selection';
-import { useForm, Controller } from 'react-hook-form';
 import { useEffect, useCallback, useRef, useState, ReactNode } from 'react';
 /* MUI */
 import {
@@ -19,7 +18,6 @@ import {
   Radio,
   RadioGroup,
   FormControlLabel,
-  FormControl,
   Typography,
   Stack,
   Box,
@@ -74,6 +72,7 @@ export interface DynamicModalProps<T> {
   getItemId: (item: T) => string;
   /**
    * Renders the content inside a selectable card.
+   * @param onRemoved - call after an item was deleted to remove it from the selection.
    * @param isExpanded - whether the item is currently expanded
    * @param onToggleExpand - call with the MouseEvent to toggle expand (stops propagation internally)
    */
@@ -82,6 +81,7 @@ export interface DynamicModalProps<T> {
     isSelected: boolean,
     isExpanded: boolean,
     onToggleExpand: (e: React.MouseEvent) => void,
+    onRemoved: () => void,
   ) => ReactNode;
   // --- Text / labels ---
   /** Dialog title (default: "Select Item") */
@@ -99,10 +99,6 @@ export interface DynamicModalProps<T> {
   // --- Multi-select ---
   /** Enable checkbox-style multi-selection */
   multiSelect?: boolean;
-}
-
-interface SelectionFormData {
-  selectedId: string;
 }
 
 export function DynamicModal<T>({
@@ -155,16 +151,6 @@ export function DynamicModal<T>({
     setCurrentPage(1);
   }, [debouncedSearch]);
 
-  // Single-select form
-  const {
-    control,
-    handleSubmit,
-    reset,
-    watch,
-    formState: { errors },
-  } = useForm<SelectionFormData>({ defaultValues: { selectedId: '' } });
-  const selectedId = watch('selectedId');
-
   const colors = {
     background: theme.palette.background.default,
     surfaceHover: theme.palette.action.hover,
@@ -176,13 +162,12 @@ export function DynamicModal<T>({
   // Reset local UI state on close (query data stays cached for next open)
   useEffect(() => {
     if (!open) {
-      reset({ selectedId: '' });
       setSearchQuery('');
       setCurrentPage(1);
       setSelectedItems(new Map());
       setExpandedIds(new Set());
     }
-  }, [open, reset]);
+  }, [open]);
 
   // Scroll to top on page change
   useEffect(() => {
@@ -190,24 +175,25 @@ export function DynamicModal<T>({
   }, [currentPage]);
 
   // --- Handlers ---
-  const onSubmit = (formData: SelectionFormData) => {
-    const found = items.find((item) => getItemId(item) === formData.selectedId);
-    if (!found) return;
-    onSelect([found]);
-    onClose();
-  };
-
-  const onMultiSubmit = () => {
-    if (!multiSelect) return;
-    onSelect(Array.from(selectedItems.values()));
-    onClose();
-  };
-
-  const handleMultiToggle = (id: string, item: T) => {
-    setSelectedItems((prev) => {
-      const next = new Map(prev);
+  // Retain the items themselves because another page may be showing at submit time.
+  const selectItem = (id: string, item: T) => {
+    if (!multiSelect) {
+      setSelectedItems(new Map([[id, item]]));
+      return;
+    }
+    setSelectedItems((previous) => {
+      const next = new Map(previous);
       if (next.has(id)) next.delete(id);
       else next.set(id, item);
+      return next;
+    });
+  };
+
+  const removeSelection = (id: string) => {
+    setSelectedItems((previous) => {
+      if (!previous.has(id)) return previous;
+      const next = new Map(previous);
+      next.delete(id);
       return next;
     });
   };
@@ -226,6 +212,41 @@ export function DynamicModal<T>({
     if (newPage >= 1 && newPage <= totalPages) setCurrentPage(newPage);
   };
 
+  const renderRows = () =>
+    items.map((item) => {
+      const id = getItemId(item);
+      const selected = selectedItems.has(id);
+      const label = renderItem(
+        item,
+        selected,
+        expandedIds.has(id),
+        (event) => handleToggleExpand(id, event),
+        () => removeSelection(id),
+      );
+      return (
+        <Box
+          key={id}
+          sx={selectionRow(selected)}
+          onClick={() => selectItem(id, item)}
+        >
+          {multiSelect ? (
+            label
+          ) : (
+            <FormControlLabel
+              value={id}
+              control={<Radio />}
+              sx={{
+                m: 0,
+                width: '100%',
+                '& .MuiFormControlLabel-label': { flex: 1, minWidth: 0 },
+              }}
+              label={label}
+            />
+          )}
+        </Box>
+      );
+    });
+
   const startItem = (currentPage - 1) * itemsPerPage + 1;
   const endItem = Math.min(currentPage * itemsPerPage, totalCount);
 
@@ -238,13 +259,11 @@ export function DynamicModal<T>({
           ? `Add ${selectedItems.size} ${itemLabel}${selectedItems.size === 1 ? '' : 's'}`
           : confirmLabel,
       ]}
-      disableSubmit={
-        isLoading || (multiSelect ? selectedItems.size === 0 : !selectedId)
-      }
+      disableSubmit={isLoading || selectedItems.size === 0}
       handleAction={(index) => {
         if (index === 0) return onClose();
-        if (multiSelect) return onMultiSubmit();
-        return handleSubmit(onSubmit)();
+        onSelect(Array.from(selectedItems.values()));
+        onClose();
       }}
       onDismiss={onClose}
       maxWidth={false}
@@ -387,84 +406,11 @@ export function DynamicModal<T>({
               </Typography>
             </Stack>
           ) : multiSelect ? (
-            /* ── Multi-select list ── */
-            <Box>
-              <Stack>
-                {items.map((item) => {
-                  const id = getItemId(item);
-                  const isSelected = selectedItems.has(id);
-                  const isExpanded = expandedIds.has(id);
-                  return (
-                    <Box
-                      key={id}
-                      sx={selectionRow(isSelected)}
-                      onClick={() => handleMultiToggle(id, item)}
-                    >
-                      {renderItem(item, isSelected, isExpanded, (e) =>
-                        handleToggleExpand(id, e),
-                      )}
-                    </Box>
-                  );
-                })}
-              </Stack>
-            </Box>
+            <Stack>{renderRows()}</Stack>
           ) : (
-            /* ── Single-select list ── */
-            <Box>
-              <FormControl error={!!errors.selectedId} fullWidth>
-                <Controller
-                  name="selectedId"
-                  control={control}
-                  rules={{ required: 'Please select an item' }}
-                  render={({ field }) => (
-                    <RadioGroup {...field}>
-                      <Stack>
-                        {items.map((item) => {
-                          const id = getItemId(item);
-                          const isSelected = selectedId === id;
-                          const isExpanded = expandedIds.has(id);
-                          return (
-                            <Box
-                              key={id}
-                              sx={selectionRow(isSelected)}
-                              onClick={() => field.onChange(id)}
-                            >
-                              <FormControlLabel
-                                value={id}
-                                control={<Radio />}
-                                sx={{
-                                  m: 0,
-                                  width: '100%',
-                                  '& .MuiFormControlLabel-label': {
-                                    flex: 1,
-                                    minWidth: 0,
-                                  },
-                                }}
-                                label={renderItem(
-                                  item,
-                                  isSelected,
-                                  isExpanded,
-                                  (e) => handleToggleExpand(id, e),
-                                )}
-                              />
-                            </Box>
-                          );
-                        })}
-                      </Stack>
-                    </RadioGroup>
-                  )}
-                />
-                {!!errors.selectedId?.message && (
-                  <Typography
-                    variant="caption"
-                    color="error"
-                    sx={{ mt: 2, display: 'block' }}
-                  >
-                    {errors.selectedId.message}
-                  </Typography>
-                )}
-              </FormControl>
-            </Box>
+            <RadioGroup value={selectedItems.keys().next().value ?? ''}>
+              {renderRows()}
+            </RadioGroup>
           )}
         </Box>
       </>

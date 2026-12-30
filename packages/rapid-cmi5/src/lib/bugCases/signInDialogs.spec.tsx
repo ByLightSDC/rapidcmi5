@@ -22,6 +22,7 @@ import { Provider } from 'react-redux';
 import SelectGitDialogs from '../design-tools/course-builder/modals/git/SelectGitDialogs';
 import { QuizBankSearchForm } from '../features/quizBank/components/SearchQuizBankModal';
 import { ScenarioSelectionModal } from '../features/scenarios/components/modals/ScenarioSelectionModal';
+import { RapidCmi5OptsProvider } from '../state/session/RapidCmi5OptsContext';
 import { testInPlayerModalId } from '../state/dialogs/constants';
 import courseBuilder from '../state/store/courseBuilderReducer';
 import repoManager from '../state/store/repoManagerReducer';
@@ -60,7 +61,11 @@ const changes: [string, SignIn][] = [
 type Request = {
   search: string | null;
   offset: string | null;
-  answer: (names: string[], totalPages?: number) => Promise<void>;
+  answer: (
+    names: string[],
+    totalPages?: number,
+    status?: number,
+  ) => Promise<void>;
 };
 let requests: Request[];
 
@@ -73,22 +78,29 @@ beforeEach(() => {
   Element.prototype.scrollTo = () => undefined;
   const answerRequest = async (address: string) => {
     const { searchParams } = new URL(address);
+    let status = 200;
     const body = await new Promise<object>((resolve) => {
       requests.push({
         search: searchParams.get('search'),
         offset: searchParams.get('offset'),
-        answer: (names, totalPages = 1) =>
-          act(async () =>
+        answer: (names, totalPages = 1, response = 200) =>
+          act(async () => {
+            status = response;
             resolve({
-              data: names.map((name) => ({ uuid: name, name, question: name })),
+              data: names.map((name) => ({
+                uuid: name,
+                name,
+                question: name,
+                author: 'Ada',
+              })),
               totalCount: names.length,
               totalPages,
-            }),
-          ),
+            });
+          }),
       });
     });
     return {
-      status: 200,
+      status,
       headers: { get: () => 'application/json' },
       json: async () => body,
     };
@@ -254,3 +266,72 @@ describe('the open Test In Player form', () => {
     expect(screen.getByText('Scenario of Ada')).toBeInTheDocument();
   });
 });
+
+test('a selected question stays after a failed delete and leaves the selection after a successful delete', async () => {
+  const added: string[][] = [];
+  mount(
+    <RapidCmi5OptsProvider
+      opts={{
+        userAuth: {
+          apiUser: 'Ada',
+          userName: 'Ada',
+          userEmail: 'ada@example.com',
+        },
+      }}
+    >
+      <QuizBankSearchForm
+        closeModal={() => undefined}
+        submitForm={(questions) => added.push(questions.map((q) => q.uuid))}
+        activityType={RC5ActivityTypeEnum.quiz}
+      />
+    </RapidCmi5OptsProvider>,
+  );
+  await (await request(1)).answer(['Remove this', 'Keep this']);
+  fireEvent.click(await screen.findByText('Remove this'));
+  fireEvent.click(screen.getByText('Keep this'));
+  fireEvent.click(
+    screen.getAllByRole('button', { name: 'Delete from bank' })[0],
+  );
+  fireEvent.change(screen.getByPlaceholderText('Type "delete" to confirm'), {
+    target: { value: 'delete' },
+  });
+  const remove = () =>
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  remove();
+  await (await request(2)).answer([], 1, 500);
+  await screen.findByText(/Failed to delete question/);
+  expect(screen.getByText('2 selected')).toBeInTheDocument();
+  remove();
+  await (await request(3)).answer([], 1, 204);
+  await (await request(4)).answer(['Keep this']);
+  await waitFor(() => expect(screen.queryByText('Remove this')).toBeNull());
+  fireEvent.click(screen.getByRole('button', { name: /^Add .*question/ }));
+  expect(added).toEqual([['Keep this']]);
+});
+
+test.each(['page', 'search'])(
+  'Select Scenario keeps the chosen result across a change of %s',
+  async (change) => {
+    const selected: string[] = [];
+    mount(
+      <ScenarioSelectionModal
+        open
+        onClose={() => undefined}
+        onSelect={(scenario) => selected.push(scenario.uuid)}
+      />,
+    );
+    await (await request(1)).answer(['First'], 2);
+    fireEvent.click(await screen.findByText('First'));
+    if (change === 'page') {
+      fireEvent.click(screen.getByLabelText('Show Next Page'));
+    } else {
+      fireEvent.change(screen.getByPlaceholderText(/^Search /), {
+        target: { value: 'Second' },
+      });
+    }
+    await (await request(2)).answer(['Second'], 2);
+    await screen.findByText('Second');
+    fireEvent.click(screen.getByRole('button', { name: 'Select Scenario' }));
+    await waitFor(() => expect(selected).toEqual(['First']));
+  },
+);

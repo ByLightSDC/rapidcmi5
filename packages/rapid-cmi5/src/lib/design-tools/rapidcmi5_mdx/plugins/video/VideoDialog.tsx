@@ -251,7 +251,12 @@ export const VideoDialog: React.FC = () => {
         }
       }}
     >
-      <Grid container alignItems="center" sx={{ width: '100%' }}>
+      <Grid
+        container
+        columnSpacing={1}
+        alignItems="center"
+        sx={{ width: '100%' }}
+      >
         <Grid size={12} sx={{ mb: 1 }}>
           <Stack spacing={2}>
             <MediaFileInput

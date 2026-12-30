@@ -1186,12 +1186,25 @@ export const GitContextProvider = (props: tProviderProps) => {
     await resolveCurrentRepo(repo);
   };
 
+  const pickingFolder = (active: boolean) => {
+    dispatch(
+      setLoadingState(
+        active ? LoadingState.choosingFolder : LoadingState.openingRepo,
+      ),
+    );
+  };
+
   const openLocalRepo = (
     id?: string,
     onCompatibilityWarning?: RepositoryCompatibilityWarning,
   ) =>
-    openFolder(() =>
-      gitFs.openLocalRepo(id, onCompatibilityWarning, openProject),
+    openFolder(!id, () =>
+      gitFs.openLocalRepo(
+        id,
+        onCompatibilityWarning,
+        openProject,
+        pickingFolder,
+      ),
     );
 
   const locateLocalRepo = (
@@ -1199,7 +1212,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     confirm: (folder: ChosenFolder) => Promise<boolean>,
     onCompatibilityWarning?: RepositoryCompatibilityWarning,
   ) =>
-    openFolder(() =>
+    openFolder(true, () =>
       gitFs.locateLocalRepo(
         id,
         async (r) => {
@@ -1211,6 +1224,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         },
         onCompatibilityWarning,
         openProject,
+        pickingFolder,
       ),
     );
 
@@ -1233,8 +1247,12 @@ export const GitContextProvider = (props: tProviderProps) => {
       );
   };
 
-  const openFolder = async (open: () => Promise<OpenedRepo>) => {
-    dispatch(setLoadingState(LoadingState.openingRepo));
+  const openFolder = async (
+    needsPicker: boolean,
+    open: () => Promise<OpenedRepo>,
+  ) => {
+    // Taking the storage lock can take time before the picker itself opens.
+    pickingFolder(needsPicker);
     try {
       const r = await open();
 

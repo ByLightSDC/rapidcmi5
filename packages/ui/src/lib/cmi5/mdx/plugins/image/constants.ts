@@ -1,11 +1,15 @@
 import { MdxJsxAttributeValueExpression } from 'mdast-util-mdx-jsx';
+import { productTokens } from '../../../../styles/theme/tokens';
+
+// The standalone SVG cannot inherit page variables.
+const missingImage = productTokens.surface.light.critical;
 
 export const BROKEN_IMG_URI =
   'data:image/svg+xml;charset=utf-8,' +
   encodeURIComponent(/* xml */ `
     <svg id="imgLoadError" xmlns="http://www.w3.org/2000/svg" width="100" height="100">
-      <rect x="0" y="0" width="100" height="100" fill="none" stroke="red" stroke-width="4" stroke-dasharray="4" />
-      <text x="50" y="55" text-anchor="middle" font-size="20" fill="red">⚠️</text>
+      <rect x="0" y="0" width="100" height="100" fill="none" stroke="${missingImage}" stroke-width="4" stroke-dasharray="4" />
+      <text x="50" y="55" text-anchor="middle" font-size="20" fill="${missingImage}">⚠️</text>
     </svg>
 `);
 

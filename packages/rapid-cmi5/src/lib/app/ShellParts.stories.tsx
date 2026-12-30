@@ -1,6 +1,7 @@
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
-import { BrandMark, BrandWordmark, SparkleIcon } from './BrandArtwork';
+import { BrandMark } from '../shared/BrandMark';
+import { BrandWordmark, SparkleIcon } from './BrandArtwork';
 import { SaveStateButton, type SaveStatus } from './SaveState';
 import { iconSize, markSize, wordmarkHeight } from './shellLayout';
 

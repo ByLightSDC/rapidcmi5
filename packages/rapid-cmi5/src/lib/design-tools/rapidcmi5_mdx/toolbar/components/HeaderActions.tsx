@@ -1,3 +1,4 @@
+import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { Play, Upload } from 'lucide-react';
 import { ToolbarButton } from '@rapid-cmi5/ui';
 import { usePublishCourse } from '../../../../state/course/usePublishCourse';
@@ -12,10 +13,11 @@ export function HeaderActions({
   playing: boolean;
   preview: () => void;
 }) {
+  const [editor] = useLexicalComposerContext();
   const { canPublish, publishCourse } = usePublishCourse();
   return (
     <>
-      <SaveSlideButton iconOnly={compact} />
+      <SaveSlideButton editor={editor} iconOnly={compact} />
       <ToolbarButton
         variant="outlined"
         Icon={Play}

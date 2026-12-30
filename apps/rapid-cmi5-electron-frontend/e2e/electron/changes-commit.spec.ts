@@ -72,6 +72,8 @@ test('Changes commits what it has shown, and nothing that came later', async () 
   await expect(refused).toContainText(/note-1\.md.*Nothing was committed/);
   expect(git('rev-parse', 'HEAD')).toBe(first);
   await refused.getByRole('button', { name: 'Cancel' }).click();
+  await button('Drop changes').click();
+  await expect(refused).toBeHidden();
   await expect(window.getByText('1 change', { exact: true })).toBeVisible();
 
   await expect(

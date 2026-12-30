@@ -2,7 +2,8 @@ import { useState, type ComponentType } from 'react';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
 import { Folder, Globe, Laptop, Moon, Sun } from 'lucide-react';
-import { BrandMark, BrandWordmark } from './BrandArtwork';
+import { BrandMark } from '../shared/BrandMark';
+import { BrandWordmark } from './BrandArtwork';
 import type {
   HostAppearance,
   OpenProject,

@@ -179,8 +179,7 @@ export function KeptPanel({
           display: open ? undefined : 'none',
           visibility: sheet ? 'hidden' : undefined,
           [direction === 'horizontal' ? 'width' : 'height']: 1,
-          backgroundColor: 'grey',
-          opacity: 0.4,
+          backgroundColor: 'var(--rc-divider)',
           cursor: direction === 'horizontal' ? 'col-resize' : 'row-resize',
         }}
       />

@@ -1,4 +1,4 @@
-import { expect, Page, test } from './support/test';
+import { expect, Locator, Page, test } from './support/test';
 import { openTutorial, showTool } from '../screens';
 import {
   courseDirectory,
@@ -37,6 +37,12 @@ async function commit(page: Page, message: string, whileOpen?: () => unknown) {
   return dialog;
 }
 
+async function dropCommitMessage(page: Page, dialog: Locator) {
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await button(page, 'Drop changes').click();
+  await expect(dialog).toBeHidden();
+}
+
 /** Stages every file in Source Control as it is on disk now. */
 async function stageAll(page: Page) {
   await showTool(page, 'git');
@@ -61,7 +67,7 @@ test('shows the changes since a commit and opens a changed slide', async ({
   // The app staged the new course before the slides were written past it.
   const refused = await commit(page, 'Birds');
   await expect(refused).toContainText('Tick');
-  await refused.getByRole('button', { name: 'Cancel' }).click();
+  await dropCommitMessage(page, refused);
   await stageAll(page);
   await openChanges(page);
   await expect(await commit(page, 'Birds')).toBeHidden();
@@ -115,7 +121,7 @@ test('commits only what the author was shown', async ({ page }) => {
     writeFiles(page, { 'late.txt': 'Late', 'notes.txt': 'Other' }),
   );
   await expect(dialog).toContainText(/notes\.txt.*Nothing was committed/);
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await dropCommitMessage(page, dialog);
   await expect(
     page.getByRole('listitem').filter({ hasText: 'late.txt' }),
   ).toContainText('Added');

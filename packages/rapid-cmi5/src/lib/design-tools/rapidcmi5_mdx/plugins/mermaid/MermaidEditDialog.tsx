@@ -1,5 +1,6 @@
 import {
   diagramPane,
+  DiagramLoadNotice,
   EditorIcon,
   MermaidDiagram,
   MermaidEditDialogProps,
@@ -119,9 +120,7 @@ export function MermaidEditDialog({
           <FieldLabel>Mermaid source</FieldLabel>
           <MermaidSourceEditor initialCode={code} onChange={setDraft} />
           {check.status === 'unavailable' ? (
-            <Alert severity="warning">
-              Could not load Mermaid to validate or preview this diagram.
-            </Alert>
+            <DiagramLoadNotice inEditor />
           ) : isInvalid ? (
             <Alert severity="error" role="alert">
               <Typography
@@ -178,7 +177,7 @@ export function MermaidEditDialog({
             >
               {lastValid !== null ? (
                 <Box sx={{ width: '100%' }}>
-                  <MermaidDiagram code={lastValid} />
+                  <MermaidDiagram code={lastValid} inEditor />
                 </Box>
               ) : (
                 isInvalid && (

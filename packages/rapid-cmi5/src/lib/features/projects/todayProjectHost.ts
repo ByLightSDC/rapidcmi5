@@ -1,4 +1,5 @@
 import type { ContextType } from 'react';
+import { appLoadProblem } from '@rapid-cmi5/ui';
 import type { DirMeta } from '@rapid-cmi5/cmi5-build-common';
 import { errorMessage, hasErrorName } from '../../services/git/gitErrors';
 import { StorageStoppedError } from '../../services/storage/browserStore';
@@ -45,6 +46,8 @@ const missingFolder = 'Could not find dir';
 
 /** Says what the author can do about an error of today's calls. */
 function hostError(error: unknown, isDesktop: boolean): HostError {
+  const loadProblem = appLoadProblem(error);
+  if (loadProblem) return { reason: 'other', detail: loadProblem };
   if (error instanceof FolderPermissionError) {
     return { reason: 'denied', folderName: error.folderName };
   }

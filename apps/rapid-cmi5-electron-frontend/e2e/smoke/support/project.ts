@@ -66,8 +66,15 @@ export async function askOtherTab(page: Page) {
 
 export async function saveFiles(page: Page) {
   await page.getByRole('button', { name: 'Save Files', exact: true }).click();
+  return confirmSaveFiles(page);
+}
+
+export async function confirmSaveFiles(page: Page) {
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox').uncheck();
+  const commit = dialog.getByRole('checkbox');
+  // The message field is absent after a save without a commit.
+  await expect(dialog.getByRole('textbox').or(commit).first()).toBeFocused();
+  await commit.uncheck();
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   return dialog;
 }
@@ -215,4 +222,29 @@ export async function pauseCreation(
       await release.dispose();
     },
   };
+}
+
+/** Holds the Save shortcut and checks that neither press reaches the browser. */
+export async function holdSave(page: Page) {
+  const keys = await page.evaluateHandle(() => {
+    const events: KeyboardEvent[] = [];
+    window.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key === 's') events.push(event);
+      },
+      true,
+    );
+    return events;
+  });
+  await page.keyboard.down('Control');
+  await page.keyboard.down('s');
+  await page.keyboard.down('s');
+  await page.keyboard.up('s');
+  await page.keyboard.up('Control');
+  expect(
+    await keys.evaluate((events) =>
+      events.map((event) => event.defaultPrevented),
+    ),
+  ).toEqual([true, true]);
 }

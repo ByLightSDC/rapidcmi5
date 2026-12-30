@@ -106,3 +106,56 @@ it('says nothing when the author answers a question with Cancel', async () => {
   expect(screen.queryByText(/Couldn't open/)).toBeNull();
   expect(folder.files()).toEqual(['.git/HEAD']);
 });
+
+it('starts the wait and the slow hint only after a folder is chosen', async () => {
+  let choose: (folder: FileSystemDirectoryHandle) => void = () => undefined;
+  window.showDirectoryPicker = jest.fn(
+    () =>
+      new Promise<FileSystemDirectoryHandle>((resolve) => {
+        choose = resolve;
+      }),
+  );
+  let release: () => void = () => undefined;
+  const reading = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  folder.before = () => reading;
+  const open = screen.getByRole('button', { name: 'Open folder' });
+  jest.useFakeTimers();
+  const tick = (ms: number) =>
+    act(async () => {
+      await jest.advanceTimersByTimeAsync(ms);
+    });
+  const wait = () =>
+    screen.queryByRole('dialog', { name: 'Opening the project…' });
+  const hint = () => screen.queryByText(/Still working/);
+  try {
+    await act(async () => open.click());
+    await tick(0);
+    expect(window.showDirectoryPicker).toHaveBeenCalled();
+    await tick(9000);
+    expect(wait()).toBeNull();
+    expect(hint()).toBeNull();
+    await act(async () => choose(folder.handle()));
+    choose = () => undefined;
+    await tick(299);
+    expect(wait()).toBeNull();
+    await tick(1);
+    expect(wait()).toBe(document.activeElement);
+    await tick(7699);
+    expect(hint()).toBeNull();
+    await tick(1);
+    expect(hint()).toBeTruthy();
+  } finally {
+    jest.useRealTimers();
+    await act(async () => {
+      release();
+      choose(folder.handle());
+    });
+    const question = await screen.findByTestId(
+      'repository-compatibility-dialog',
+    );
+    await userEvent.click(within(question).getByText('Cancel'));
+    await settle();
+  }
+});

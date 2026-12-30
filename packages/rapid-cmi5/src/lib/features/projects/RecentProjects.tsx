@@ -51,6 +51,7 @@ import type {
   ProjectInfo,
   RecentEntry,
 } from './projectHost';
+import { ProjectLoadingOverlay } from './LoadingOverlay';
 import { HelpTopic, ProjectHelpDialog } from './ProjectHelpDialog';
 import {
   actionErrorText,
@@ -152,6 +153,8 @@ export interface RecentProjectsProps {
    * be stopped refuses it.
    */
   whileOpening?: 'replace' | 'refuse';
+  /** The system folder window owns the interaction until a folder is chosen. */
+  choosingFolder?: boolean;
 }
 
 const stillOpening =
@@ -421,6 +424,7 @@ function RecentProjectsScreen({
   offerTutorial = true,
   newProjectNeedsFolder = false,
   whileOpening = 'replace',
+  choosingFolder = false,
 }: RecentProjectsProps) {
   const projects = useRecentProjects({
     host,
@@ -597,7 +601,8 @@ function RecentProjectsScreen({
     isLocked || (entry.destination.kind === 'browser' && !storageAvailable);
 
   const openRow = (row: ProjectRow) => {
-    announce(`Opening ${row.entry.name}`);
+    // A blocking wait announces its name when it takes focus.
+    if (whileOpening === 'replace') announce(`Opening ${row.entry.name}`);
     projects.open(row);
   };
 
@@ -1046,6 +1051,13 @@ function RecentProjectsScreen({
         )}
       </ProjectWrap>
 
+      {isOpening && !choosingFolder && !projects.prompt && (
+        <ProjectLoadingOverlay
+          projectName={
+            rows.find((row) => row.key === projects.openingKey)?.entry.name
+          }
+        />
+      )}
       {projects.prompt && (
         <ProjectPromptDialog
           prompt={projects.prompt}
