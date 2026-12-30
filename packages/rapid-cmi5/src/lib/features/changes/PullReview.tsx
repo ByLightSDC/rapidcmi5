@@ -5,6 +5,7 @@ import {
   FormControl,
   FormControlLabel,
   FormLabel,
+  LinearProgress,
   List,
   ListItem,
   Paper,
@@ -22,6 +23,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { reviewLayout } from '@rapid-cmi5/ui';
 import { errorMessage } from '../../services/git/gitErrors';
 import { outdatedReviewMessage } from '../../services/git/pullMessages';
 import {
@@ -129,12 +131,14 @@ function storeDecisions(commits: Commits, decisions: Decision[] | null) {
 /** Two versions side by side, or below each other on a narrow screen. */
 function Versions({
   files,
+  renderChoice,
   sides,
   commits,
   readFile,
 }: {
   files: Partial<Record<Side, Shown | null>>;
   sides: [Side, Side];
+  renderChoice?: (side: Side) => ReactNode;
   commits: Commits;
   readFile: ReadFile;
 }) {
@@ -149,7 +153,7 @@ function Versions({
     };
     // The title is in the course file, so the slide itself does not show it.
     const label = sideNames[side] + (isRetitled ? `: ${file?.title}` : '');
-    return { label, file, slide };
+    return { label, file, slide, action: renderChoice?.(side) };
   });
   if (
     [left, right].every(
@@ -158,20 +162,20 @@ function Versions({
   )
     return <SlideComparison left={left} right={right} readFile={readFile} />;
   return (
-    <Box
-      sx={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 22rem), 1fr))',
-        gap: 2,
-      }}
-    >
-      {[left, right].map(({ label, file, slide }) => (
+    <Box sx={reviewLayout.choices}>
+      {[left, right].map(({ label, file, slide, action }) => (
         <Paper
           key={label}
           component="section"
           aria-label={label}
           variant="outlined"
-          sx={{ minWidth: 0, padding: 2, overflowWrap: 'anywhere' }}
+          sx={{
+            minWidth: 0,
+            padding: 2,
+            overflowWrap: 'anywhere',
+            display: 'flex',
+            flexDirection: 'column',
+          }}
         >
           <Typography variant="subtitle2" color="text.secondary">
             {label}
@@ -200,6 +204,7 @@ function Versions({
               <span>{count(file.size, 'byte')}</span>
             </Stack>
           )}
+          {action}
         </Paper>
       ))}
     </Box>
@@ -290,15 +295,69 @@ function Question({
   const isShown =
     !covered.length || !item.mine || item.mine.text !== item.theirs?.text;
   const shared = { files: item, commits, readFile: readVersion };
+  const inlineChoice = isShown && !!(item.mine || item.theirs);
+  const optionControl = (option: Choice) => {
+    if (!item.options.includes(option)) return null;
+    const losses = lossesOf(item, option);
+    return (
+      <FormControlLabel
+        key={option}
+        value={option}
+        control={<Radio />}
+        sx={{
+          mx: 0,
+          mt: 'auto',
+          ...(choice === option && reviewLayout.selected),
+        }}
+        label={
+          <>
+            {choiceName(item, option)}
+            {losses && (
+              <Typography variant="body2" color="text.secondary">
+                {losses}
+              </Typography>
+            )}
+          </>
+        }
+      />
+    );
+  };
+  const choose = (
+    <FormControl disabled={isOff} fullWidth>
+      <FormLabel id={labelId}>Which version do you want?</FormLabel>
+      <RadioGroup
+        aria-labelledby={labelId}
+        value={choice ?? ''}
+        sx={{ gap: 1, mt: 1 }}
+        onChange={(_, value) => {
+          const chosen = item.options.find((option) => option === value);
+          if (chosen) onChoose(chosen);
+        }}
+      >
+        {inlineChoice ? (
+          <>
+            <Versions
+              {...shared}
+              sides={['mine', 'theirs']}
+              renderChoice={(side) =>
+                side === 'base' ? null : optionControl(side)
+              }
+            />
+            {optionControl('both')}
+          </>
+        ) : (
+          item.options.map(optionControl)
+        )}
+      </RadioGroup>
+    </FormControl>
+  );
   return (
     <Stack spacing={2}>
       <Typography variant="body2" color="text.secondary">
         {placeOf(item)}
       </Typography>
       {item.warning && <Alert severity="warning">{item.warning}</Alert>}
-      {isShown && (item.mine || item.theirs) && (
-        <Versions {...shared} sides={['mine', 'theirs']} />
-      )}
+      {inlineChoice && choose}
       {isShown && item.base && (
         <Box>
           <Button
@@ -328,38 +387,7 @@ function Question({
           </List>
         </Box>
       )}
-      <FormControl disabled={isOff}>
-        <FormLabel id={labelId}>Which version do you want?</FormLabel>
-        <RadioGroup
-          aria-labelledby={labelId}
-          value={choice ?? ''}
-          onChange={(_event, value) => {
-            const chosen = item.options.find((option) => option === value);
-            if (chosen) onChoose(chosen);
-          }}
-        >
-          {item.options.map((option) => {
-            const losses = lossesOf(item, option);
-            return (
-              <FormControlLabel
-                key={option}
-                value={option}
-                control={<Radio />}
-                label={
-                  <>
-                    {choiceName(item, option)}
-                    {losses && (
-                      <Typography variant="body2" color="text.secondary">
-                        {losses}
-                      </Typography>
-                    )}
-                  </>
-                }
-              />
-            );
-          })}
-        </RadioGroup>
-      </FormControl>
+      {!inlineChoice && choose}
     </Stack>
   );
 }
@@ -578,7 +606,8 @@ function Review({
       {message}
     </Alert>
   ));
-  const progress = `${items.filter(choiceOf).length} of ${items.length} decided`;
+  const decided = items.filter(choiceOf).length;
+  const progress = `${decided} of ${items.length} decided`;
   if (step === null)
     return (
       <Stack spacing={1}>
@@ -607,7 +636,7 @@ function Review({
   const item = items.at(at);
 
   return (
-    <Paper variant="outlined" sx={{ padding: 2 }}>
+    <Paper variant="outlined" sx={{ padding: 2, maxWidth: reviewLayout.width }}>
       <Stack spacing={2}>
         <Typography
           ref={heading}
@@ -623,6 +652,14 @@ function Review({
         <Typography role="status" variant="body2">
           {progress}
         </Typography>
+        {items.length > 0 && (
+          <LinearProgress
+            aria-label="Decisions made"
+            variant="determinate"
+            value={(100 * decided) / items.length}
+            aria-valuetext={progress}
+          />
+        )}
         {item ? (
           <Question
             key={item.id}

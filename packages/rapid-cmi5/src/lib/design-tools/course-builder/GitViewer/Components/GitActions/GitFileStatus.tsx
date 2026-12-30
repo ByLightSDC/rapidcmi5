@@ -1,3 +1,5 @@
+import { projectFiles, EditorIcon, useToaster } from '@rapid-cmi5/ui';
+import { RotateCcw, Trash2 } from 'lucide-react';
 import {
   Alert,
   Table,
@@ -26,10 +28,7 @@ import {
 } from '../../../../../services/git/StatusMatrix';
 import { AuthorError } from '../../../../../services/course/authorError';
 import path from 'path-browserify';
-import RestoreIcon from '@mui/icons-material/Restore';
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 
-import { useToaster } from '@rapid-cmi5/ui';
 import type { ModifiedFile } from '../../../../../services/git/types';
 
 const NoMaxWidthTooltip = styled(({ className, ...props }: TooltipProps) => (
@@ -82,7 +81,7 @@ const statusMap: Record<
 
 const getStatusChip = (status: FileStatus) => (
   <Chip
-    sx={{ fontSize: '0.75rem', height: 'auto', padding: '2px 4px' }}
+    sx={{ fontSize: '0.75rem', height: 'auto', py: 0.25, px: 0.5 }}
     label={statusLabels[status]}
     color={statusMap[status].color}
   />
@@ -148,7 +147,7 @@ export default function GitFileStatus({
         maxHeight: '80vh',
         minHeight: 250,
         borderRadius: 2,
-        border: '1px solid',
+        border: 1,
         borderColor: 'divider',
         mt: 3,
         overflowY: 'auto',
@@ -163,7 +162,7 @@ export default function GitFileStatus({
             py: 1.5,
             px: 2.5,
             backgroundColor: 'primary.lighter',
-            borderBottom: '1px solid',
+            borderBottom: 1,
             borderColor: 'divider',
           }}
         >
@@ -178,7 +177,7 @@ export default function GitFileStatus({
         <Alert
           severity="warning"
           square
-          sx={{ borderBottom: '1px solid', borderColor: 'divider' }}
+          sx={{ borderBottom: 1, borderColor: 'divider' }}
           action={
             handleReadStatus && (
               <Button
@@ -209,7 +208,7 @@ export default function GitFileStatus({
           alignItems: 'center',
           px: 2.5,
           py: 2,
-          borderBottom: '1px solid',
+          borderBottom: 1,
           borderColor: 'divider',
         }}
       >
@@ -241,7 +240,7 @@ export default function GitFileStatus({
       <Table stickyHeader sx={{ width: '100%' }}>
         <TableHead
           sx={{
-            '& .MuiTableCell-root': {
+            '& th': {
               backgroundColor: 'background.paper',
             },
           }}
@@ -249,7 +248,12 @@ export default function GitFileStatus({
           {' '}
           <TableRow>
             {handeleStageFile && handeleUnStageFile && (
-              <TableCell sx={{ ...gitTableCellHeaderStyle, width: '60px' }}>
+              <TableCell
+                sx={{
+                  ...gitTableCellHeaderStyle,
+                  width: projectFiles.stageWidth,
+                }}
+              >
                 Stage
               </TableCell>
             )}
@@ -352,7 +356,7 @@ export default function GitFileStatus({
                           whiteSpace: 'nowrap',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
-                          maxWidth: '400px',
+                          maxWidth: projectFiles.pathWidth,
                           textDecoration: deleted ? 'line-through' : 'none',
                         }}
                       >
@@ -396,9 +400,9 @@ export default function GitFileStatus({
                           }}
                           startIcon={
                             isUntracked ? (
-                              <DeleteOutlineIcon />
+                              <EditorIcon as={Trash2} />
                             ) : (
-                              <RestoreIcon />
+                              <EditorIcon as={RotateCcw} />
                             )
                           }
                           onClick={() =>

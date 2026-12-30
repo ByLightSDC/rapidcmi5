@@ -2,6 +2,13 @@ import type { CommitOutcome, LeftOut } from './commitRules';
 import type { ApplyOutcome } from './pullReview';
 import type { MergeOutcome, PullOutcome } from './pullRules';
 
+export const sourceControlHelp =
+  'Turn on Developer tools in Settings to see Source Control.';
+
+export function withSourceControlHelp(message: string, developerTools = true) {
+  return developerTools ? message : `${message} ${sourceControlHelp}`;
+}
+
 export const signInRefusedMessages = {
   401: 'The credentials provided are invalid; authentication has failed.',
   403: 'The credentials provided do not have proper access; authorization has failed. Please give the personal access token proper repository access.',
@@ -25,8 +32,8 @@ export const olderMergeMessage =
 const otherBranchMessage =
   'The project is on another branch now, so nothing was changed. Open the project again, then try again.';
 
-const otherCommitMessage =
-  'Another program made a commit in this project meanwhile, so the pull was stopped. That commit is kept. Look at the changes in Source Control, then pull again.';
+const changesView = (developerTools: boolean) =>
+  developerTools ? 'Source Control' : 'Changes';
 
 /** Names files, but not so many that the reason for them is lost. */
 function nameFiles(files: string[], limit = 10) {
@@ -40,6 +47,7 @@ function nameFiles(files: string[], limit = 10) {
 export function pullFailure(
   outcome: PullOutcome,
   isElectron: boolean,
+  developerTools = true,
 ): string | null {
   switch (outcome.status) {
     case 'pulled':
@@ -47,12 +55,15 @@ export function pullFailure(
     case 'review':
       return null;
     case 'conflicts':
-      return [
-        `These files have changes on both sides: ${nameFiles(outcome.files)}.`,
-        'The merge conflicts will be displayed in the file status tab.',
-        'Please manually fix the files by clicking the red merge conflict button.',
-        'Once complete, click the "Merge Changes" button to finalize the merge.',
-      ].join('\n');
+      return withSourceControlHelp(
+        [
+          `These files have changes on both sides: ${nameFiles(outcome.files)}.`,
+          'The merge conflicts will be displayed in the file status tab.',
+          'Please manually fix the files by clicking the red merge conflict button.',
+          'Once complete, click the "Merge Changes" button to finalize the merge.',
+        ].join('\n'),
+        developerTools,
+      );
     case 'signInRefused':
       return signInRefusedMessages[outcome.code];
     case 'notFound':
@@ -60,7 +71,10 @@ export function pullFailure(
     case 'refused':
       switch (outcome.reason) {
         case 'deletedAdditions':
-          return `These new files were deleted after staging: ${nameFiles(outcome.files)}. Nothing was pulled. Git still has the staged copies. Restore any files you want to keep, or tick their rows in Source Control to clear them from staging. Then pull again.`;
+          return withSourceControlHelp(
+            `These new files were deleted after staging: ${nameFiles(outcome.files)}. Nothing was pulled. Git still has the staged copies. Restore any files you want to keep, or tick their rows in Source Control to clear them from staging. Then pull again.`,
+            developerTools,
+          );
         case 'changedFiles':
           return `These files have changes that are not committed: ${nameFiles(outcome.files)}. Nothing was pulled. Commit the changes or undo them, then pull again.`;
         case 'filesInTheWay':
@@ -68,22 +82,28 @@ export function pullFailure(
         case 'folderRefuses':
           return `The folder "${outcome.folder}" does not allow new files, and the pull needs to create one there. Nothing was pulled. Allow this for your account and pull again.`;
         case 'openMerge':
-          return openMergeMessage;
+          return withSourceControlHelp(openMergeMessage, developerTools);
         case 'openReview':
           return openReviewMessage;
         case 'cannotReview':
-          return `The app cannot compare your version and the remote version of this project, so nothing was pulled. You can still merge them by hand: pull again with "${inSourceControlLabel}" checked.`;
+          return withSourceControlHelp(
+            `The app cannot compare your version and the remote version of this project, so nothing was pulled. You can still merge them by hand: pull again with "${inSourceControlLabel}" checked.`,
+            developerTools,
+          );
         case 'check':
-          return [
-            ...outcome.messages.map((message) =>
-              // No pull is open yet that the author could end.
-              message.replace(
-                ' End the pull to keep everything as it was.',
-                '',
+          return withSourceControlHelp(
+            [
+              ...outcome.messages.map((message) =>
+                // No pull is open yet that the author could end.
+                message.replace(
+                  ' End the pull to keep everything as it was.',
+                  '',
+                ),
               ),
-            ),
-            `To do that, pull again with "${inSourceControlLabel}" checked.`,
-          ].join('\n');
+              `To do that, pull again with "${inSourceControlLabel}" checked.`,
+            ].join('\n'),
+            developerTools,
+          );
         case 'cannotMerge':
           return isElectron
             ? 'The app cannot combine these changes. Nothing was pulled. Open the project folder in another Git program and pull there.'
@@ -91,7 +111,7 @@ export function pullFailure(
         case 'otherBranch':
           return otherBranchMessage;
         case 'otherCommit':
-          return otherCommitMessage;
+          return `Another program made a commit in this project meanwhile, so the pull was stopped. That commit is kept. Look at the changes in ${changesView(developerTools)}, then pull again.`;
       }
   }
 }
@@ -100,6 +120,7 @@ export function pullFailure(
 export function applyFailure(
   outcome: ApplyOutcome,
   isElectron: boolean,
+  developerTools = true,
 ): string | null {
   if (outcome.status === 'applied') return null;
   if (outcome.status === 'halfway') {
@@ -114,17 +135,20 @@ export function applyFailure(
     // The files are written, so this must not say that nothing was changed.
     if (commit.status === 'refused' && commit.reason === 'otherBranch')
       return `${start} The project is on another branch now, so nothing was committed.`;
-    return `${start} ${commitFailure(commit) ?? commitWarning(commit) ?? ''}`.trim();
+    return `${start} ${commitFailure(commit, developerTools) ?? commitWarning(commit, developerTools) ?? ''}`.trim();
   }
   switch (outcome.reason) {
     case 'changedFiles':
-      return `These files have changed since the pull: ${nameFiles(outcome.files)}. Nothing was applied. Undo their changes in Source Control, then apply again. To keep them, end the pull, commit them and pull again.`;
+      return withSourceControlHelp(
+        `These files have changed since the pull: ${nameFiles(outcome.files)}. Nothing was applied. Undo their changes in Source Control, then apply again. To keep them, end the pull, commit them and pull again.`,
+        developerTools,
+      );
     case 'filesInTheWay':
       return `Your decisions would write over these files, which are not in Git: ${nameFiles(outcome.files)}. Nothing was applied. Move them, then apply again.`;
     case 'check':
-      return outcome.messages.join('\n');
+      return withSourceControlHelp(outcome.messages.join('\n'), developerTools);
     case 'openMerge':
-      return openMergeMessage;
+      return withSourceControlHelp(openMergeMessage, developerTools);
     case 'undecided':
       return 'A decision is still missing, so nothing was applied.';
     case 'outdated':
@@ -139,12 +163,15 @@ export function applyFailure(
 }
 
 /** Says that an index which another program changed was left as it is. */
-export const notStagedMessage = (files: string[]) =>
-  `Your decisions are committed. Another program changed the list of staged files meanwhile, so the app left it alone. Stage these files in Source Control, then choose "Apply again" in Changes. Until then, a commit would take them back: ${files.join(', ')}.`;
+export const notStagedMessage = (files: string[], developerTools = true) =>
+  withSourceControlHelp(
+    `Your decisions are committed. Another program changed the list of staged files meanwhile, so the app left it alone. Stage these files in Source Control, then choose "Apply again" in Changes. Until then, a commit would take them back: ${files.join(', ')}.`,
+    developerTools,
+  );
 
 /** Names the files that the way back to the own version did not touch. */
-export const notPutBackMessage = (files: string[]) =>
-  `These files hold another text than the app can explain and stay as they are: ${files.join(', ')}. Check them in Source Control.`;
+export const notPutBackMessage = (files: string[], developerTools = true) =>
+  `These files hold another text than the app can explain and stay as they are: ${files.join(', ')}. Check them in ${changesView(developerTools)}.`;
 
 /** Why a merge was not finished, or null when it was. */
 export function mergeRefusal(outcome: MergeOutcome): string | null {
@@ -162,17 +189,23 @@ export function mergeRefusal(outcome: MergeOutcome): string | null {
 }
 
 /** Why a commit was not made, or null when nothing is left to do. */
-export function commitFailure(outcome: CommitOutcome): string | null {
+export function commitFailure(
+  outcome: CommitOutcome,
+  developerTools = true,
+): string | null {
   switch (outcome.status) {
     case 'committed':
     case 'nothingToCommit':
       return null;
     case 'notConfirmed':
-      return 'Could not confirm the commit. Open the project again and check its history before you commit again.';
+      return withSourceControlHelp(
+        'Could not confirm the commit. Open the project again and check its history before you commit again.',
+        developerTools,
+      );
     case 'refused':
       switch (outcome.reason) {
         case 'openMerge':
-          return openMergeMessage;
+          return withSourceControlHelp(openMergeMessage, developerTools);
         case 'openReview':
           return openReviewMessage;
         case 'noBranch':
@@ -182,15 +215,27 @@ export function commitFailure(outcome: CommitOutcome): string | null {
         case 'otherCommit':
           return 'Another program changed the branch, so nothing was committed. Check the list of changes, then commit again.';
         case 'unresolved':
-          return `Fix and stage these files first: ${nameFiles(outcome.files)}.`;
+          return withSourceControlHelp(
+            `Fix and stage these files first: ${nameFiles(outcome.files)}.`,
+            developerTools,
+          );
         case 'stagedDiffers':
-          return outcome.files.length === 1
-            ? `The staged content of ${outcome.files[0]} differs from the file on disk. Tick its row in Source Control to stage it before committing.`
-            : `The staged content of ${nameFiles(outcome.files)} differs from the files on disk. Tick their rows in Source Control to stage them before committing.`;
+          return withSourceControlHelp(
+            outcome.files.length === 1
+              ? `The staged content of ${outcome.files[0]} differs from the file on disk. Tick its row in Source Control to stage it before committing.`
+              : `The staged content of ${nameFiles(outcome.files)} differs from the files on disk. Tick their rows in Source Control to stage them before committing.`,
+            developerTools,
+          );
         case 'stagedAsDeleted':
-          return `Staged as deleted, but still in the project: ${nameFiles(outcome.files)}. Nothing was committed. To keep these files, untick their rows in Source Control. To delete them, leave the rows ticked. Then commit there.`;
+          return withSourceControlHelp(
+            `Staged as deleted, but still in the project: ${nameFiles(outcome.files)}. Nothing was committed. To keep these files, untick their rows in Source Control. To delete them, leave the rows ticked. Then commit there.`,
+            developerTools,
+          );
         case 'stagedAgain':
-          return `Another program has staged another version of these files since they were saved: ${nameFiles(outcome.files)}. Nothing was committed. Untick and tick their rows in Source Control to use the files as they are on disk, then commit there.`;
+          return withSourceControlHelp(
+            `Another program has staged another version of these files since they were saved: ${nameFiles(outcome.files)}. Nothing was committed. Untick and tick their rows in Source Control to use the files as they are on disk, then commit there.`,
+            developerTools,
+          );
         case 'changed':
           return `Changed since you were shown the list: ${nameFiles(outcome.files)}. Nothing was committed. Check the list of changes, then commit again.`;
       }
@@ -198,21 +243,29 @@ export function commitFailure(outcome: CommitOutcome): string | null {
 }
 
 /** What the author still has to do after a commit, or null when that is nothing. */
-export const commitWarning = (outcome: CommitOutcome): string | null =>
+export const commitWarning = (
+  outcome: CommitOutcome,
+  developerTools = true,
+): string | null =>
   outcome.status === 'committed' && outcome.isIndexBehind
-    ? 'The commit is made, but Git could not update its list of staged files, so Source Control still shows the files of this commit. Click the checkbox of each of them there once before you commit again.'
+    ? withSourceControlHelp(
+        'The commit is made, but Git could not update its list of staged files, so Source Control still shows the files of this commit. Click the checkbox of each of them there once before you commit again.',
+        developerTools,
+      )
     : null;
 
 /** Which staged files a save did not commit, or null when there are none. */
 export function leftOutMessage(
   outcome: CommitOutcome | undefined,
   course?: string,
+  developerTools = true,
 ): string | null {
   if (outcome?.status !== 'committed' && outcome?.status !== 'nothingToCommit')
     return null;
   return describeLeftOut(
     outcome,
     'These staged files are not in the commit, because they were not staged in the editor',
+    developerTools,
     (files) => nameByCourse(files, course),
   );
 }
@@ -221,16 +274,22 @@ export function leftOutMessage(
  * Which staged files a save is about to leave out of its commit, or null when
  * there are none. The author decides by this list, so it names all of them.
  */
-export const stayOutMessage = (leftOut: LeftOut, course?: string) =>
+export const stayOutMessage = (
+  leftOut: LeftOut,
+  course?: string,
+  developerTools = true,
+) =>
   describeLeftOut(
     leftOut,
     'These staged files stay out of the commit unless this save changes them, because they were not staged in the editor',
+    developerTools,
     (files) => nameByCourse(files, course, Infinity),
   );
 
 function describeLeftOut(
   { leftOut, gone }: LeftOut,
   reason: string,
+  developerTools: boolean,
   name: (files: string[]) => string,
 ): string | null {
   const parts = [
@@ -239,7 +298,9 @@ function describeLeftOut(
     gone?.length &&
       `These new files were deleted after staging and are in no commit: ${name(gone)}. Git still has the staged copies. Restore any files you want to keep, or tick their rows in Source Control to clear them from staging.`,
   ].filter(Boolean);
-  return parts.length ? parts.join(' ') : null;
+  return parts.length
+    ? withSourceControlHelp(parts.join(' '), developerTools)
+    : null;
 }
 
 const commitThereAdvice =

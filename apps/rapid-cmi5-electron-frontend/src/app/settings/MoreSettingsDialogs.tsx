@@ -101,7 +101,7 @@ function PlayerConfigDialog({
       <JsonFileEditorModal
         modalId={configureCmi5CFGModalId}
         modalObj={modalObj}
-        title="CMI5 Player Config"
+        title="cmi5 Player Config"
         filename="cfg.json"
         initialJson={playerConfig}
         handleCloseModal={onClose}

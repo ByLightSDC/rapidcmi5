@@ -1,24 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
-import Button from '@mui/material/Button';
-import IconButton from '@mui/material/IconButton';
-import Tooltip from '@mui/material/Tooltip';
-import Fade from '@mui/material/Fade';
-import { TerminalSquare, PanelBottomClose } from 'lucide-react';
+import { Box, Button, Fade, Paper } from '@mui/material';
+import { TerminalSquare, X } from 'lucide-react';
 import {
-  TabButton,
-  TerminalView,
-  hideButtonStyle,
-  readStoredBool,
-  stripButtonStyle,
-} from './TerminalView';
+  PanelTitle,
+  ToolbarButton,
+  ToolButton,
+  terminalLayout,
+} from '@rapid-cmi5/ui';
+import { StatusDot, TerminalView, readStoredBool } from './TerminalView';
 import { isAlive, useKeptSession } from './useKeptSession';
 
 const STORAGE_KEY_OPEN = 'terminalPanel.open';
-const thinIconProps = {
-  strokeWidth: 1.5,
-  absoluteStrokeWidth: true,
-};
-
 interface TerminalPanelProps {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -67,106 +59,71 @@ function TerminalPanelInner({
   return (
     <>
       <Fade in={showFloatingButton && !open} timeout={180} unmountOnExit>
-        <div
-          style={{
+        <Box
+          sx={{
             position: 'fixed',
-            bottom: 60,
-            right: 12,
-            zIndex: 1299,
-            display: 'flex',
-            gap: 8,
+            bottom: terminalLayout.floatingOffset,
+            right: 2,
+            zIndex: 'drawer',
           }}
         >
-          <Button
+          <ToolbarButton
+            Icon={TerminalSquare}
+            label="Open Terminal"
             variant="contained"
-            size="small"
-            color="primary"
             onClick={handleOpen}
-            startIcon={<TerminalSquare {...thinIconProps} size={18} />}
-            sx={{
-              textTransform: 'none',
-              fontSize: 12,
-              paddingX: 1.5,
-              paddingY: 0.5,
-              minHeight: 0,
-            }}
-          >
-            Open Terminal
-          </Button>
-        </div>
+          />
+        </Box>
       </Fade>
-
-      <div
+      <Paper
+        square
+        elevation={0}
         aria-hidden={!open}
-        style={{
+        sx={{
           position: isControlled ? 'relative' : 'fixed',
           left: isControlled ? undefined : 0,
           right: isControlled ? undefined : 0,
           bottom: isControlled ? undefined : 0,
           width: '100%',
-          height: isControlled ? '100%' : 320,
+          height: isControlled ? '100%' : terminalLayout.floatingHeight,
           minWidth: 0,
           minHeight: 0,
-          background: '#1e1e1e',
-          borderTop: '1px solid #333',
-          boxShadow:
-            !isControlled && open ? '0 -8px 24px rgba(0,0,0,0.45)' : 'none',
           transform:
             isControlled || open ? 'translateY(0)' : 'translateY(100%)',
           display: 'flex',
           flexDirection: 'column',
-          zIndex: isControlled ? undefined : 1300,
+          zIndex: isControlled ? undefined : 'modal',
         }}
       >
-        <div
-          style={{
-            background: '#252526',
-            color: '#cccccc',
-            fontFamily: 'Menlo, monospace',
-            borderBottom: '1px solid #333',
-            display: 'flex',
-            alignItems: 'stretch',
-            justifyContent: 'space-between',
-            flex: '0 0 auto',
-            height: 30,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'stretch' }}>
-            <TabButton
-              active
-              onClick={() => undefined}
-              icon={<TerminalSquare {...thinIconProps} size={18} />}
-              label="Terminal"
-              status={session?.status ?? 'starting'}
+        <PanelTitle
+          compact
+          title="Terminal"
+          actions={
+            <>
+              <StatusDot status={session?.status ?? 'starting'} />
+              {session && !isAlive(session) && (
+                <Button size="small" onClick={restart}>
+                  Start again
+                </Button>
+              )}
+            </>
+          }
+          hideButton={
+            <ToolButton
+              Icon={X}
+              label="Hide terminal"
+              onClick={() => setPanelOpen(false)}
             />
-          </div>
-          <div
-            style={{ display: 'flex', alignItems: 'center', paddingRight: 6 }}
-          >
-            {session && !isAlive(session) && (
-              <Button size="small" onClick={restart} sx={stripButtonStyle}>
-                Start again
-              </Button>
-            )}
-            <Tooltip title="Hide" placement="top">
-              <IconButton
-                size="small"
-                onClick={() => setPanelOpen(false)}
-                sx={hideButtonStyle}
-              >
-                <PanelBottomClose {...thinIconProps} size={18} />
-              </IconButton>
-            </Tooltip>
-          </div>
-        </div>
-
+          }
+        />
         <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
           {session && (
             <div
               style={{
                 position: 'absolute',
                 inset: 0,
-                padding: 4,
+                background: terminalLayout.background,
+                padding: terminalLayout.outputInset,
               }}
             >
               <TerminalView
@@ -178,7 +135,7 @@ function TerminalPanelInner({
             </div>
           )}
         </div>
-      </div>
+      </Paper>
     </>
   );
 }

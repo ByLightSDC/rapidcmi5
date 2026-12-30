@@ -12,7 +12,11 @@ import { StorageNotOwnedError } from '../../../../../services/storage/writerLock
 import GitFileStatus from './GitFileStatus';
 
 const mockToaster = jest.fn();
-jest.mock('@rapid-cmi5/ui', () => ({ useToaster: () => mockToaster }));
+jest.mock('@rapid-cmi5/ui', () => ({
+  projectFiles: {},
+  EditorIcon: () => null,
+  useToaster: () => mockToaster,
+}));
 
 it.each(['modified', 'staged'] as const)(
   'keeps the reported status when a bulk operation fails for a %s file',

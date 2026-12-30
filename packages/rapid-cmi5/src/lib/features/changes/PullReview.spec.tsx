@@ -21,7 +21,15 @@ import type { SlideComparisonProps } from './SlideComparison';
 // The comparison has a spec of its own, and its parser does not load here.
 const mockComparison = jest.fn<null, [SlideComparisonProps]>(() => null);
 jest.mock('./SlideComparison', () => ({
-  SlideComparison: (props: SlideComparisonProps) => mockComparison(props),
+  SlideComparison: (props: SlideComparisonProps) => {
+    mockComparison(props);
+    return (
+      <>
+        {props.left.action}
+        {props.right.action}
+      </>
+    );
+  },
 }));
 
 type Git = ContextType<typeof GitContext>;
@@ -187,6 +195,9 @@ it('asks one question at a time and chooses nothing itself', async () => {
 
   const heading = screen.getByRole('heading', { name: /^Decision 1 of 3/ });
   expect(heading).toHaveFocus();
+  expect(
+    screen.getByRole('progressbar', { name: 'Decisions made' }),
+  ).toHaveAttribute('aria-valuenow', '0');
   expect(screen.getByText('Birds · Night')).toBeInTheDocument();
   const group = screen.getByRole('radiogroup', {
     name: 'Which version do you want?',

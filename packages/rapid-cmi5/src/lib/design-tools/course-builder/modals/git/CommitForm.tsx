@@ -88,7 +88,7 @@ export function CommitForm({
     const { errors } = formState;
     return (
       <>
-        <Grid size={11.5}>
+        <Grid size={12}>
           <FormControlTextField
             control={control}
             error={Boolean(errors?.commitMessage)}
@@ -100,7 +100,7 @@ export function CommitForm({
           />
         </Grid>
 
-        <Grid size={9}>
+        <Grid size={12}>
           <FormControlTextField
             control={control}
             error={Boolean(errors?.authorEmail)}
@@ -110,7 +110,7 @@ export function CommitForm({
             readOnly={false}
           />
         </Grid>
-        <Grid size={6}>
+        <Grid size={12}>
           <FormControlTextField
             control={control}
             error={Boolean(errors?.authorName)}
@@ -120,7 +120,7 @@ export function CommitForm({
             readOnly={false}
           />
         </Grid>
-        <Grid size={6}>
+        <Grid size={12}>
           <FormControlTextField
             control={control}
             error={Boolean(errors?.branch)}
@@ -141,23 +141,26 @@ export function CommitForm({
       dialogProps={{
         open: modalObj.type === commitChangesModalId,
       }}
-      maxWidth="sm"
+      compact
     >
       <FormControlUIProvider>
         <MiniForm
           // The commit can be there, so this dialog can then only be closed.
           crudType={isUnconfirmed ? FormCrudType.view : FormCrudType.edit}
+          formWidth="100%"
+          formSxProps={{ margin: 0 }}
+          showPaper={false}
           dataCache={defaultData}
           doAction={commit}
           formTitle={reviewed ? 'Commit All Changes' : 'Commit Staged Changes'}
           getFormFields={getFormFields}
           instructions={
             reviewed
-              ? 'Everything listed in Changes goes into this commit, also what was left unstaged in Source Control.'
+              ? 'This commit includes every file listed in Changes, even files left unstaged in Source Control.'
               : ''
           }
           submitButtonText="Commit"
-          successToasterMessage="Changes Committed Successfully"
+          successToasterMessage="Changes committed"
           onClose={onClose}
           onCancel={onCancel}
           onResponse={onResponse}

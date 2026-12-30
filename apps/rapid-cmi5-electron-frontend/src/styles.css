@@ -239,17 +239,6 @@ Moved to theme
   text-transform: capitalize;
 }
 
-/* Content style to allow a scrolled area within it */
-
-.contentBox {
-  /* top: 8px - others 12px */
-  padding: 8px 12px 12px;
-  height: 100%;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-
 .footer-nav {
   margin: 8px 0px 0px;
   display: flex;

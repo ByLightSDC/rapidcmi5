@@ -4,7 +4,7 @@ import Button from '@mui/material/Button';
 import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
 import type { SuggestedEdit } from '@rapid-cmi5/react-editor';
-import { getChangedLines } from '@rapid-cmi5/ui';
+import { aiPanelLayout, getChangedLines } from '@rapid-cmi5/ui';
 
 const introduction =
   'The assistant suggests edits here. Commands that you always allow in Codex can still change files.';
@@ -66,10 +66,8 @@ function Lines({ label, lines }: { label: string; lines: string[] }) {
           component="pre"
           sx={{
             m: 0,
-            p: 1,
-            bgcolor: 'action.hover',
-            borderRadius: 1,
-            fontSize: 12,
+            ...aiPanelLayout.sample,
+            fontSize: aiPanelLayout.lineSize,
             whiteSpace: 'pre-wrap',
             overflowWrap: 'anywhere',
           }}
@@ -133,8 +131,7 @@ export function SuggestedEditCard({ edit }: { edit: SuggestedEdit | null }) {
         overflowWrap: 'anywhere',
         display: 'flex',
         flexDirection: 'column',
-        px: 1.5,
-        py: 1,
+        ...aiPanelLayout.card,
       }}
     >
       {edit && (
@@ -149,7 +146,7 @@ export function SuggestedEditCard({ edit }: { edit: SuggestedEdit | null }) {
         tabIndex={-1}
         variant="body2"
         component="div"
-        sx={{ outline: 'none' }}
+        sx={{ outline: 'none', ...(!edit && aiPanelLayout.sample) }}
       >
         {edit ? <Status edit={edit} /> : introduction}
       </Typography>
@@ -163,7 +160,7 @@ export function SuggestedEditCard({ edit }: { edit: SuggestedEdit | null }) {
               aria-label="Changed lines"
               sx={{
                 flex: '1 1 auto',
-                minHeight: 36,
+                minHeight: aiPanelLayout.minimumChanges,
                 overflow: 'auto',
                 my: 0.5,
               }}

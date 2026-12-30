@@ -1,5 +1,6 @@
 import { Box, Paper, Typography } from '@mui/material';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
+import { reviewLayout } from '@rapid-cmi5/ui';
 import Markdown from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
 import remarkDirective from 'remark-directive';
@@ -17,6 +18,7 @@ export interface SlideVersion {
 
 export interface ComparisonSide {
   readonly label: string;
+  readonly action?: ReactNode;
   readonly slide: SlideVersion | null;
 }
 
@@ -33,7 +35,7 @@ export interface SlideComparisonProps {
   ) => Promise<Uint8Array | null>;
 }
 
-function Slide({
+export function SlidePreview({
   slide: { version, path, text },
   readFile,
 }: {
@@ -102,6 +104,7 @@ function SlideText({ side, source, summary, differs, runs }: SlideTextProps) {
 
 function Side({
   label,
+  action,
   slide,
   readFile,
   textKey,
@@ -117,6 +120,8 @@ function Side({
       variant="outlined"
       sx={{
         minWidth: 0,
+        display: 'flex',
+        flexDirection: 'column',
         overflow: 'auto',
         overflowWrap: 'anywhere',
         p: 2,
@@ -142,11 +147,12 @@ function Side({
       ) : empty ? (
         'Empty slide'
       ) : (
-        <Slide slide={slide} readFile={readFile} />
+        <SlidePreview slide={slide} readFile={readFile} />
       )}
       {slide && (!empty || text.differs) && (
         <SlideText key={textKey} source={slide.text} {...text} />
       )}
+      {action}
     </Paper>
   );
 }
@@ -185,13 +191,7 @@ export function SlideComparison({
     };
   }, [leftText, rightText]);
   return (
-    <Box
-      sx={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 22rem), 1fr))',
-        gap: 2,
-      }}
-    >
+    <Box sx={reviewLayout.choices}>
       <Side side="left" {...left} {...text} readFile={readFile} />
       <Side side="right" {...right} {...text} readFile={readFile} />
     </Box>

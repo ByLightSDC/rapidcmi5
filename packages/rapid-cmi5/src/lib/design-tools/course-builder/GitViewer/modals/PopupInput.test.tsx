@@ -3,6 +3,7 @@ import PopupInput from './PopupInput';
 
 const mockToaster = jest.fn();
 jest.mock('@rapid-cmi5/ui', () => ({
+  projectFiles: {},
   useToaster: () => mockToaster,
   ButtonModalMainUi: 'button',
   ButtonModalCancelUi: 'button',

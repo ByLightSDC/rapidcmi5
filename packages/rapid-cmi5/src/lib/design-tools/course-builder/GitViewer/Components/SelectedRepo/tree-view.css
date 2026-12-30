@@ -1,9 +1,8 @@
 .directory {
   font-family: var(--rc-ui);
-  font-size: 13px;
+  font-size: var(--rc-outline-text);
 
   user-select: none;
-  /* padding: 20px; */
   border-radius: 0.4em;
 }
 
@@ -17,7 +16,6 @@
 
 .directory .tree-branch-wrapper,
 .directory .tree-node__leaf {
-  outline: none;
   outline: none;
 }
 
@@ -42,15 +40,10 @@
 /* The focus sits on the list item of a folder and on the row of a file. */
 .directory.project-files .tree-branch-wrapper:focus-visible > .tree-node,
 .directory.project-files .tree-node__leaf:focus-visible {
-  outline: 2px solid var(--rc-focus);
-  outline-offset: -2px;
+  outline: var(--rc-focus-width) solid var(--rc-focus);
+  outline-offset: calc(-1 * var(--rc-focus-width));
 }
 
 .directory .tree-node__branch {
   display: block;
-}
-
-.directory .icon {
-  vertical-align: middle;
-  padding-right: 5px;
 }

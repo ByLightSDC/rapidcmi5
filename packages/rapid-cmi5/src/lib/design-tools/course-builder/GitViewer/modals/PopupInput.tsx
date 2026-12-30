@@ -1,15 +1,14 @@
-import { useFileStep } from '../../../../app/leaveStep';
-import { Popover, TextField, Box, Typography, Stack } from '@mui/material';
 import {
+  projectFiles,
   ButtonInfoField,
   ButtonInfoFormHeaderLayout,
   useToaster,
-} from '@rapid-cmi5/ui';
-import {
   ButtonModalCancelUi,
   ButtonModalMainUi,
   FileUpload,
 } from '@rapid-cmi5/ui';
+import { useFileStep } from '../../../../app/leaveStep';
+import { Popover, TextField, Box, Typography, Stack } from '@mui/material';
 import { dirname } from 'path-browserify';
 import { useState } from 'react';
 
@@ -109,9 +108,7 @@ const PopupInput: React.FC<PopupInputProps> = ({
           display: 'flex',
           flexDirection: 'column',
           gap: 1,
-          borderColor: '#333',
-          borderStyle: 'solid',
-          borderWidth: '1px',
+          ...projectFiles.popup,
         }}
         onClick={(e) => e.stopPropagation()} // Prevent click events from affecting the parent
         onKeyDown={(e) => e.stopPropagation()} // Prevent keydown events from affecting the parent
@@ -128,7 +125,7 @@ const PopupInput: React.FC<PopupInputProps> = ({
                   direction="column"
                   sx={{
                     display: 'flex',
-                    marginLeft: '8px',
+                    ml: 1,
                   }}
                 >
                   <Typography variant="caption" sx={{ whiteSpace: 'pre' }}>
@@ -170,7 +167,7 @@ const PopupInput: React.FC<PopupInputProps> = ({
               void handleSubmit();
             }
           }}
-          sx={{ width: '180px' }}
+          sx={{ width: projectFiles.nameWidth }}
         />
         <FileUpload
           buttonEmphasis={false}

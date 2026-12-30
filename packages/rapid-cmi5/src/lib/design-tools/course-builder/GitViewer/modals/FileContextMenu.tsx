@@ -1,3 +1,5 @@
+import { EditorIcon, ignoreUntilReleased } from '@rapid-cmi5/ui';
+import { Check, ClipboardPaste, Copy, Pencil, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import {
   Menu,
@@ -7,16 +9,8 @@ import {
   Box,
   Typography,
 } from '@mui/material';
-import Check from '@mui/icons-material/Check';
-import Close from '@mui/icons-material/Close';
-import Delete from '@mui/icons-material/Delete';
-import Edit from '@mui/icons-material/Edit';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 import { INode } from 'react-accessible-treeview';
-import { ignoreUntilReleased } from '@rapid-cmi5/ui';
-
-import ContentPasteIcon from '@mui/icons-material/ContentPaste';
-import ContentPasteGoIcon from '@mui/icons-material/ContentPasteGo';
 
 interface FileContextMenuProps {
   anchorEl: HTMLElement | null;
@@ -114,7 +108,11 @@ const FileContextMenu: React.FC<FileContextMenuProps> = ({
             isRenaming ? handleRenameSubmit() : setIsRenaming(true);
           }}
         >
-          {isRenaming ? <Check fontSize="small" /> : <Edit fontSize="small" />}
+          {isRenaming ? (
+            <EditorIcon as={Check} small data-testid="CheckIcon" />
+          ) : (
+            <EditorIcon as={Pencil} small data-testid="EditIcon" />
+          )}
         </IconButton>
       </MenuItem>
       {/* Copy Option */}
@@ -126,7 +124,7 @@ const FileContextMenu: React.FC<FileContextMenuProps> = ({
       >
         Copy
         <IconButton sx={{ '&:focus': { outline: 'none' } }} size="small">
-          <ContentPasteIcon fontSize="small" />
+          <EditorIcon as={Copy} small />
         </IconButton>
       </MenuItem>
       {/* Paste Option (only in folder)*/}
@@ -139,7 +137,7 @@ const FileContextMenu: React.FC<FileContextMenuProps> = ({
         >
           Paste
           <IconButton sx={{ '&:focus': { outline: 'none' } }} size="small">
-            <ContentPasteGoIcon fontSize="small" />
+            <EditorIcon as={ClipboardPaste} small />
           </IconButton>
         </MenuItem>
       )}
@@ -159,7 +157,7 @@ const FileContextMenu: React.FC<FileContextMenuProps> = ({
               }}
               color="error"
             >
-              <Check fontSize="small" />
+              <EditorIcon as={Check} small data-testid="CheckIcon" />
             </IconButton>
             <IconButton
               sx={{ '&:focus': { outline: 'none' } }}
@@ -169,7 +167,7 @@ const FileContextMenu: React.FC<FileContextMenuProps> = ({
                 setIsDeleting(false);
               }}
             >
-              <Close fontSize="small" />
+              <EditorIcon as={X} small />
             </IconButton>
           </Box>
         ) : (
@@ -182,7 +180,7 @@ const FileContextMenu: React.FC<FileContextMenuProps> = ({
                 setIsDeleting(true);
               }}
             >
-              <Delete fontSize="small" />
+              <EditorIcon as={Trash2} small data-testid="DeleteIcon" />
             </IconButton>
           </>
         )}

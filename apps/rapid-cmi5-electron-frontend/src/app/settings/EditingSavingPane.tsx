@@ -55,7 +55,7 @@ export function EditingSavingPane({
           maxWidth: '100%',
           padding: 'calc(var(--rc-gap) / 2) var(--rc-gap)',
           borderRadius: 'var(--rc-control-radius)',
-          border: '1px solid',
+          border: 1,
           borderColor: inBrowser ? 'warning.main' : 'divider',
           color: inBrowser ? 'warning.main' : 'text.secondary',
           '& svg': { flex: 'none' },

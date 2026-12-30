@@ -62,9 +62,9 @@ export interface NewProjectValues {
 /** The fields that can carry a message, in the order they are shown. */
 export const newProjectFields = [
   'name',
+  'courseName',
   'place',
   'packageFile',
-  'courseName',
   'lessonName',
   'description',
   'courseId',
@@ -80,7 +80,7 @@ export type NewProjectField = (typeof newProjectFields)[number];
 export type NewProjectProblems = Partial<Record<NewProjectField, string>>;
 
 export function isAdvancedField(field: NewProjectField): boolean {
-  return field !== 'name' && field !== 'place';
+  return field !== 'name' && field !== 'courseName' && field !== 'place';
 }
 
 /** Checks an optional line of text against the name rules used across the app. */

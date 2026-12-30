@@ -1,3 +1,4 @@
+import { withSourceControlHelp } from './pullMessages';
 import { GitRefusedError, isRefusedCall, refusalMessage } from './gitIndex';
 import { AuthorError } from '../course/authorError';
 import { destinationText, type Destination } from './destinations';
@@ -26,9 +27,16 @@ const stagingFailure =
   /^Error invoking remote method 'fs:git(?:Add|Remove|Stage)': Error: (.+)$/s;
 
 /** What the app says about files that it could not stage, or null for any other error. */
-export function stagingFailureMessage(error: unknown): string | null {
-  if (isRefusedCall(error)) return refusalMessage(error);
-  if (error instanceof GitRefusedError) return error.message;
+export function stagingFailureMessage(
+  error: unknown,
+  developerTools = true,
+): string | null {
+  if (isRefusedCall(error) || error instanceof GitRefusedError) {
+    const message = refusalMessage(error);
+    return error.reason === 'slideChanged' || error.reason === 'noteKept'
+      ? withSourceControlHelp(message, developerTools)
+      : message;
+  }
   return stagingFailure.exec(errorMessage(error, ''))?.[1] ?? null;
 }
 

@@ -148,15 +148,27 @@ const fileInput = () =>
   document.createElement('input');
 
 describe('New project dialog, what it asks', () => {
-  it('shows and requires only the name and the place on the web', () => {
+  it('shows both names and requires only the project name and place on the web', () => {
     setup();
-    expect(screen.getAllByRole('textbox')).toEqual([nameField()]);
+    const course = field(/First course name/);
+    expect(screen.getAllByRole('textbox')).toEqual([nameField(), course]);
+    expect(course).not.toBeRequired();
+    expect(course).toHaveAttribute('placeholder', 'Same as project name');
+    expect(button('Create project')).toBeVisible();
     expect(nameField()).toBeRequired();
     expect(nameField()).toHaveFocus();
     expect(
       screen.getByRole('radio', { name: /In a folder on this computer/ }),
     ).toBeChecked();
     expect(advanced()).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('closes from the title without submitting a project', async () => {
+    const { props, user } = setup();
+    await fill(user, nameField(), 'Networks');
+    await user.click(button('Close'));
+    expect(props.onCreate).not.toHaveBeenCalled();
+    expect(props.onClose).toHaveBeenCalledTimes(1);
   });
 
   it('creates with the name alone and closes', async () => {
@@ -197,7 +209,7 @@ describe('New project dialog, what it asks', () => {
     expect(
       screen.getByText('Saved in your RapidCMI5 folder as my-course.'),
     ).toBeVisible();
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(jest.mocked(props.onCreate).mock.calls[0][0].place).toBe('desktop');
   });
 
@@ -221,7 +233,7 @@ describe('New project dialog, what it asks', () => {
 describe('New project dialog, errors', () => {
   it('names the problem of the name and focuses it', async () => {
     const { props, user } = setup();
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(nameField()).toHaveFocus();
     expect(nameField()).toBeInvalid();
     expect(nameField()).toHaveAccessibleDescription('Enter a project name.');
@@ -241,7 +253,7 @@ describe('New project dialog, errors', () => {
     await user.clear(field(/Branch/));
     await user.click(advanced());
     expect(advanced()).toHaveAttribute('aria-expanded', 'false');
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(advanced()).toHaveAttribute('aria-expanded', 'true');
     expect(field(/Branch/)).toHaveFocus();
     expect(field(/Branch/)).toHaveAccessibleDescription('Enter a branch name.');
@@ -357,7 +369,7 @@ describe('New project dialog, errors', () => {
     await user.click(field(/Description/));
     await user.paste('x'.repeat(2049));
     await user.click(advanced());
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(field(/Description/)).toHaveFocus();
     expect(field(/Description/)).toBeInvalid();
   });
@@ -453,7 +465,7 @@ describe('New project dialog, while it creates', () => {
     await held.answer({ kind: 'cancelled' });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(nameField()).toHaveValue('My Course');
-    expect(button('Create')).toHaveFocus();
+    expect(button('Create project')).toHaveFocus();
     expect(props.onClose).not.toHaveBeenCalled();
   });
 
@@ -614,7 +626,7 @@ describe('New project dialog, a course package', () => {
     expect(
       screen.queryByRole('textbox', { name: /First lesson/ }),
     ).not.toBeInTheDocument();
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(jest.mocked(props.onCreate).mock.calls[0][0].start).toEqual({
       kind: 'package',
       file: zip,
@@ -624,7 +636,7 @@ describe('New project dialog, a course package', () => {
 
   it('does not create while the package is checked or after a refusal', async () => {
     const { props, user, update } = await choosePackage();
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(button('Choose another file')).toHaveFocus();
     update({
       packageResult: {
@@ -634,7 +646,7 @@ describe('New project dialog, a course package', () => {
       },
     });
     expect(screen.getByText('This ZIP has no RC5.yaml.')).toBeVisible();
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(props.onCreate).not.toHaveBeenCalled();
   });
 
@@ -666,7 +678,7 @@ describe('New project dialog, a course package', () => {
     expect(
       screen.getByText('Course ID in the package: https://second/2'),
     ).toBeVisible();
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(jest.mocked(props.onCreate).mock.calls[0][0].start).toEqual({
       kind: 'package',
       file: second,
@@ -681,7 +693,7 @@ describe('New project dialog, a course package', () => {
     await user.click(screen.getByRole('radio', { name: /package/ }));
     const group = screen.getByRole('group', { name: 'Course package' });
     expect(group).not.toHaveAccessibleDescription();
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(group).toHaveAccessibleDescription('Choose a course package.');
     expect(button('Choose a file')).toHaveFocus();
   });
@@ -702,7 +714,7 @@ describe('New project dialog, a course package', () => {
         existingCourse: 'Networks',
       },
     });
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     const question = () =>
       screen.getByRole('dialog', { name: 'This course ID is already used' });
     expect(question()).toHaveTextContent('Networks');
@@ -713,7 +725,7 @@ describe('New project dialog, a course package', () => {
     expect(props.onCreate).not.toHaveBeenCalled();
     expect(nameField()).toHaveValue('My Course');
 
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     await user.click(
       within(question()).getByRole('button', { name: 'Use a new course ID' }),
     );
@@ -740,7 +752,7 @@ describe('New project dialog, author and remote', () => {
     await user.click(button('Open Git account settings'));
     expect(props.onOpenGitAccount).toHaveBeenCalledTimes(1);
     expect(nameField()).toHaveValue('My Course');
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(jest.mocked(props.onCreate).mock.calls[0][0].author).toEqual({
       name: 'Ann',
       email: 'ann@example.com',
@@ -802,7 +814,7 @@ describe('New project dialog, author and remote', () => {
     await fill(user, url, 'https://two.example/a.git');
     await user.type(access, 'y');
     expect(remember('Remember for this server')).not.toBeChecked();
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(jest.mocked(props.onCreate).mock.calls[0][0].remote?.signIn).toEqual(
       {
         origin: 'https://two.example',
@@ -825,7 +837,7 @@ describe('New project dialog, author and remote', () => {
     await fill(user, email, 'other@example.com');
     expect(remember('Remember as my Git account')).not.toBeChecked();
     await user.clear(email);
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(jest.mocked(props.onCreate).mock.calls[0][0].author).toEqual({
       name: 'Ann',
       email: '',
@@ -846,7 +858,7 @@ describe('New project dialog, author and remote', () => {
         await fill(dialog.user, field(name), text);
       };
       const sent = async () => {
-        await dialog.user.click(button('Create'));
+        await dialog.user.click(button('Create project'));
         return jest.mocked(dialog.props.onCreate).mock.calls[0][0].author;
       };
       return { ...dialog, type, sent };
@@ -862,7 +874,7 @@ describe('New project dialog, author and remote', () => {
     it('asks for an author after the sign-in ended', async () => {
       const { update, user, props } = await show();
       update({ gitAccount: nobody });
-      await user.click(button('Create'));
+      await user.click(button('Create project'));
       expect(field(/Author name/)).toHaveAccessibleDescription(
         'Enter your name.',
       );
@@ -998,7 +1010,7 @@ describe('New project dialog, what a host can leave out', () => {
   const browserChoice = () =>
     screen.queryByRole('radio', { name: /In this browser only/ });
   const folderSentence =
-    'You choose the folder after you press Create. The browser asks for permission again in a new session.';
+    'You choose the folder after you press Create project. The browser asks for permission again in a new session.';
 
   it('offers browser storage when the host says what it means', () => {
     setup();
@@ -1011,7 +1023,7 @@ describe('New project dialog, what a host can leave out', () => {
     expect(browserChoice()).toBeNull();
     expect(screen.getByText(folderSentence)).toBeVisible();
     await fill(user, nameField(), 'My Course');
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(jest.mocked(props.onCreate).mock.calls[0][0].place).toBe('folder');
   });
 
@@ -1022,7 +1034,7 @@ describe('New project dialog, what a host can leave out', () => {
     expect(
       screen.getByText(/This browser cannot save to a folder/),
     ).toBeVisible();
-    expect(button('Create')).toBeDisabled();
+    expect(button('Create project')).toBeDisabled();
     await fill(user, nameField(), 'My Course');
     await user.keyboard('{Enter}');
     expect(props.onCreate).not.toHaveBeenCalled();
@@ -1038,7 +1050,7 @@ describe('New project dialog, what a host can leave out', () => {
       })),
     });
     await fill(user, nameField(), 'My Course');
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(await failureAlert()).toHaveTextContent(
       'The folder could not be written.',
     );
@@ -1058,7 +1070,7 @@ describe('New project dialog, what a host can leave out', () => {
     expect(screen.queryByRole('radiogroup', { name: 'Start from' })).toBeNull();
     expect(screen.queryByRole('group', { name: 'Course package' })).toBeNull();
     await fill(user, nameField(), 'My Course');
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(jest.mocked(props.onCreate).mock.calls[0][0].start.kind).toBe(
       'blank',
     );
@@ -1073,7 +1085,7 @@ describe('New project dialog, what a host can leave out', () => {
       const held = heldCall();
       const { user } = setup({ onStop, onCreate: held.call });
       await fill(user, nameField(), 'My Course');
-      await user.click(button('Create'));
+      await user.click(button('Create project'));
       expect(screen.queryAllByRole('button', { name: 'Cancel' })).toHaveLength(
         shown,
       );
@@ -1114,7 +1126,7 @@ describe('New project dialog, what a host can leave out', () => {
     ).toBeNull();
     await fill(user, nameField(), 'My Course');
     await fill(user, field(/Remote URL/), 'https://example.com/course.git');
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(jest.mocked(props.onCreate).mock.calls[0][0].remote).toEqual({
       url: 'https://example.com/course.git',
       signIn: undefined,
@@ -1131,7 +1143,7 @@ describe('New project dialog, what a host can leave out', () => {
       })),
     });
     await fill(user, nameField(), 'My Course');
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(await failureAlert()).toHaveTextContent(
       'The sign-in could not be kept.',
     );
@@ -1140,7 +1152,7 @@ describe('New project dialog, what a host can leave out', () => {
   it('requires a commit author while the host asks for one', async () => {
     const { props, user } = setup({ requireCommitAuthor: true });
     await fill(user, nameField(), 'My Course');
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(advanced()).toHaveAttribute('aria-expanded', 'true');
     expect(field(/Author name/)).toBeRequired();
     expect(field(/Author name/)).toHaveAccessibleDescription(
@@ -1155,13 +1167,13 @@ describe('New project dialog, what a host can leave out', () => {
     ).toBeVisible();
     await fill(user, field(/Author name/), 'Ann');
     await fill(user, field(/Author email/), 'ann');
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(field(/Author email/)).toHaveAccessibleDescription(
       'Enter an email address such as name@example.com.',
     );
     expect(props.onCreate).not.toHaveBeenCalled();
     await fill(user, field(/Author email/), '@example.com');
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(jest.mocked(props.onCreate).mock.calls[0][0].author).toEqual({
       name: 'Ann',
       email: 'ann@example.com',
@@ -1175,7 +1187,7 @@ describe('New project dialog, what a host can leave out', () => {
     expect(field(/Author name/)).not.toBeRequired();
     expect(field(/Author email/)).not.toBeRequired();
     await fill(user, nameField(), 'My Course');
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(jest.mocked(props.onCreate).mock.calls[0][0].author).toBeUndefined();
   });
 });
@@ -1210,7 +1222,7 @@ describe('New project dialog, what a host takes away while it is open', () => {
     await fill(user, accessField(), 'zz-marker');
     await user.click(remember('Remember for this server'));
     update({ offerRememberSignIn: undefined });
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(jest.mocked(props.onCreate).mock.calls[0][0].remote).toEqual({
       url: remoteUrl,
       signIn: undefined,
@@ -1222,7 +1234,7 @@ describe('New project dialog, what a host takes away while it is open', () => {
     await enterRemote(user);
     await fill(user, field(/User name/), 'ann');
     update({ offerRememberSignIn: undefined });
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(props.onCreate).toHaveBeenCalledTimes(1);
   });
 
@@ -1248,12 +1260,12 @@ describe('New project dialog, what a host takes away while it is open', () => {
     await choosePackage(view);
     update({ onChoosePackage: undefined });
     // The blank fields show again, so they are checked again.
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(field(/First lesson/)).toHaveAccessibleDescription(
       'Enter a lesson name.',
     );
     await fill(user, field(/First lesson/), 'Start');
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(jest.mocked(props.onCreate).mock.calls[0][0].start).toEqual({
       kind: 'blank',
       courseId: 'https://course/0b5c1f8e-4a9e-4a57-9a7e-2f1d3c4b5a69',
@@ -1268,7 +1280,7 @@ describe('New project dialog, what a host takes away while it is open', () => {
     await user.click(advanced());
     await choosePackage(view);
     update({ packageResult: ready });
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(question()).toBeInTheDocument();
     update({ packageResult: ready, onChoosePackage: undefined });
     expect(question()).not.toBeInTheDocument();
@@ -1278,7 +1290,7 @@ describe('New project dialog, what a host takes away while it is open', () => {
     await user.click(screen.getByRole('radio', { name: /package/ }));
     expect(button('Choose a file')).toBeInTheDocument();
     expect(screen.queryByText(/Course ID in the package/)).toBeNull();
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(props.onCreate).not.toHaveBeenCalled();
   });
 
@@ -1297,7 +1309,7 @@ describe('New project dialog, what a host takes away while it is open', () => {
     await fill(user, nameField(), 'My Course');
     await user.click(inBrowser());
     update({ host: { kind: 'web', canPickFolder: true } });
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(jest.mocked(props.onCreate).mock.calls[0][0].place).toBe('folder');
   });
 
@@ -1315,13 +1327,13 @@ describe('New project dialog, what a host takes away while it is open', () => {
     const { props, user, update } = setup({ host: onlyBrowser });
     await fill(user, nameField(), 'My Course');
     update({ host: { kind: 'web', canPickFolder: false } });
-    expect(button('Create')).toBeDisabled();
+    expect(button('Create project')).toBeDisabled();
     // A form can be submitted without its button.
     fireEvent.submit(nameField());
     expect(props.onCreate).not.toHaveBeenCalled();
     update({ host: onlyBrowser });
     expect(inBrowser()).toBeChecked();
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     expect(jest.mocked(props.onCreate).mock.calls[0][0].place).toBe('browser');
   });
 
@@ -1332,7 +1344,7 @@ describe('New project dialog, what a host takes away while it is open', () => {
     await user.click(advanced());
     await choosePackage(view);
     update({ packageResult: ready });
-    await user.click(button('Create'));
+    await user.click(button('Create project'));
     const answer = button('Use a new course ID');
     update({
       packageResult: ready,

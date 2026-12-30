@@ -1,7 +1,12 @@
+import {
+  projectOverlay,
+  EditorIcon,
+  controlSizes,
+  productTokens,
+} from '@rapid-cmi5/ui';
+import { CloudDownload, Hourglass } from 'lucide-react';
 import { Box, CircularProgress, Typography } from '@mui/material';
-import CloudDownload from '@mui/icons-material/CloudDownload';
-import { alpha, keyframes, useTheme } from '@mui/system';
-import HourglassBottomIcon from '@mui/icons-material/HourglassBottom';
+import { keyframes, useTheme } from '@mui/system';
 import { LoadingState } from '../../state/store/repoManagerReducer';
 interface CloneLoadingOverlayProps {
   loadingVariant: LoadingState;
@@ -23,7 +28,7 @@ const pulseAnimation = keyframes`
 const slideInAnimation = keyframes`
   from {
     opacity: 0;
-    transform: translateY(20px);
+    transform: translateY(${productTokens.space.panel}px);
   }
   to {
     opacity: 1;
@@ -77,8 +82,7 @@ export function CloneLoadingOverlay({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: 'rgba(10, 14, 39, 0.95)',
-        backdropFilter: 'blur(8px)',
+        ...projectOverlay.shade,
         animation: `${slideInAnimation} 0.3s ease-out`,
       }}
     >
@@ -89,8 +93,7 @@ export function CloneLoadingOverlay({
           alignItems: 'center',
           gap: 3,
           p: 4,
-          minWidth: '320px',
-          maxWidth: '480px',
+          ...projectOverlay.message,
         }}
       >
         {/* Icon with pulse animation */}
@@ -124,18 +127,26 @@ export function CloneLoadingOverlay({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              boxShadow: `0 8px 32px ${alpha(palette.primary.main, 0.2)}`,
+              boxShadow: projectOverlay.glow(palette.primary.main),
               position: 'relative',
               zIndex: 1,
             }}
           >
             {showHourglass ? (
-              <HourglassBottomIcon
-                sx={{ fontSize: 40, color: 'primary.contrastText' }}
+              <EditorIcon
+                as={Hourglass}
+                sx={{
+                  fontSize: controlSizes.target,
+                  color: 'primary.contrastText',
+                }}
               />
             ) : (
-              <CloudDownload
-                sx={{ fontSize: 40, color: 'primary.contrastText' }}
+              <EditorIcon
+                as={CloudDownload}
+                sx={{
+                  fontSize: controlSizes.target,
+                  color: 'primary.contrastText',
+                }}
               />
             )}
           </Box>

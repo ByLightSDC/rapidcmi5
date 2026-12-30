@@ -6,6 +6,11 @@ import {
   type Problems,
   type SSOConfig,
 } from '@rapid-cmi5/cmi5-build-common';
+import {
+  saveEditorPreferences,
+  useEditorPreferences,
+  type EditorPreferences,
+} from '@rapid-cmi5/react-editor';
 import type { ProductPreference } from '@rapid-cmi5/ui';
 import { UserConfigContext } from '../contexts/UserConfigContext';
 import { useAppearance } from '../styles/ShellThemeProvider';
@@ -54,6 +59,10 @@ export function usePreferences(open: boolean) {
   const appearance = previewed ?? attempted ?? preference;
 
   // Only what the author changed, so that a value read later still shows.
+  const editor = useEditorPreferences();
+  const [editorDraft, setEditorDraft] = useState<Partial<EditorPreferences>>(
+    {},
+  );
   const [authorDraft, setAuthorDraft] = useState<Partial<GitUserConfig>>({});
   const [signInDraft, setSignInDraft] = useState<Partial<SSOConfig>>({});
   const author = { ...gitUser, ...authorDraft };
@@ -76,6 +85,7 @@ export function usePreferences(open: boolean) {
   );
 
   const themeChanged = appearance !== preference;
+  const editorChanged = differs(editorDraft, editor);
   const authorChanged = differs(authorDraft, gitUser);
   const signInChanged = differs(signInDraft, ssoConfig);
 
@@ -122,6 +132,18 @@ export function usePreferences(open: boolean) {
         });
       }
     }
+    if (editorChanged) {
+      if (saveEditorPreferences(editorDraft)) {
+        setEditorDraft({});
+        result.saved.push('Editor preferences');
+      } else {
+        result.failed.push({
+          item: 'Editor preferences',
+          reason:
+            'Could not save these choices on this device. Check that local storage is available and try again.',
+        });
+      }
+    }
     if (authorChanged) {
       await attempt(authorItem, async () => {
         const checked = checkGitAuthor(author);
@@ -150,6 +172,11 @@ export function usePreferences(open: boolean) {
   };
 
   return {
+    editor: { ...editor, ...editorDraft },
+    changeEditor: (change: Partial<EditorPreferences>) => {
+      setEditorDraft((before) => ({ ...before, ...change }));
+      setOutcome(undefined);
+    },
     appearance,
     previewAppearance: (next: ProductPreference) => {
       setAttempted(undefined);
@@ -179,7 +206,8 @@ export function usePreferences(open: boolean) {
     onFieldFocused: () => setFieldToFocus(undefined),
     // While a choice is written it is still open whether it will be kept, so Apply
     // stays where it is and keeps the focus.
-    changed: saving || themeChanged || authorChanged || signInChanged,
+    changed:
+      saving || themeChanged || editorChanged || authorChanged || signInChanged,
     /** Whether text that the author entered is not saved yet. */
     textChanged: authorChanged || signInChanged,
     /** Whether the theme on screen is not the chosen one, after a failed save. */

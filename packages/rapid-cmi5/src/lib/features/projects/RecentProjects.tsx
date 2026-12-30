@@ -16,12 +16,12 @@ import {
   Alert,
   Box,
   Button,
-  IconButton,
+  InputAdornment,
   Menu,
   MenuItem,
   Paper,
   Skeleton,
-  TextField,
+  styled,
   Typography,
 } from '@mui/material';
 import {
@@ -30,9 +30,17 @@ import {
   GitBranch,
   PackageOpen,
   Plus,
+  ChevronDown,
+  ListOrdered,
+  SearchX,
 } from 'lucide-react';
 import {
   DeleteDialog,
+  EmptyState,
+  SearchField,
+  ToolButton,
+  projectsLayout as layout,
+  searchLayout,
   LiveStatusRegion,
   SearchBar,
   useLiveAnnouncer,
@@ -63,6 +71,37 @@ import {
   ProjectSource,
   useRecentProjects,
 } from './useRecentProjects';
+
+const ProjectPage = styled('div')(({ theme }) => ({
+  display: 'flex',
+  flexDirection: 'column',
+  width: '100%',
+  height: '100%',
+  overflow: 'auto',
+  backgroundColor:
+    theme.palette.mode === 'light' ? 'var(--rc-outline)' : 'var(--rc-canvas)',
+  backgroundImage: layout.background,
+  ...layout.placeholder,
+  color: theme.palette.text.primary,
+}));
+
+const ProjectWrap = styled('section')({ ...layout.wrap, gap: layout.groupGap });
+const ProjectActionsGrid = styled('div')({
+  '& .MuiButton-root:not(.MuiButton-sizeSmall)': layout.actions,
+  display: 'grid',
+  gridAutoFlow: 'column',
+  gap: searchLayout.gap,
+  alignItems: 'start',
+  ...layout.actionBreakpoints,
+});
+const ProjectGroupPanel = styled(Paper)(({ theme }) => ({
+  borderRadius: layout.cardRadius,
+  overflow: 'hidden',
+  boxShadow: layout.shadow[theme.palette.mode],
+  '& > h2': layout.heading,
+}));
+const Title = styled(Typography)(layout.title);
+const Subtitle = styled(Typography)(layout.subtitle);
 
 /** What the program that runs the screen can do. */
 export type ProjectsEnvironment =
@@ -191,30 +230,19 @@ function ProjectActions({
   const isOff = isLocked || !canSave;
   const problemId = useId();
   const helpButton = (topic: HelpTopic, label: string) => (
-    <IconButton aria-label={`About ${label}`} onClick={() => onHelp(topic)}>
-      <CircleHelp size={20} aria-hidden="true" />
-    </IconButton>
+    <ToolButton
+      Icon={CircleHelp}
+      label={`About ${label}`}
+      onClick={() => onHelp(topic)}
+    />
   );
   return (
-    <Box
-      sx={{
-        display: 'grid',
-        gridTemplateColumns: {
-          xs: '1fr',
-          sm: '1fr 1fr',
-          md: 'repeat(4, auto)',
-        },
-        gap: 'var(--rc-gap)',
-        alignItems: 'start',
-        width: { xs: '100%', md: 'auto' },
-        '& .MuiButton-root': { flex: 1, whiteSpace: 'nowrap' },
-      }}
-    >
+    <ProjectActionsGrid>
       <Button
         ref={newProjectRef}
         variant="contained"
         disableElevation
-        startIcon={<Plus size={20} aria-hidden="true" />}
+        startIcon={<Plus size={layout.actionIcon} aria-hidden="true" />}
         disabled={isOff || !canStart}
         onClick={onNewProject}
       >
@@ -225,7 +253,9 @@ function ProjectActions({
           <Button
             ref={pickButtonRef}
             variant="outlined"
-            startIcon={<FolderOpen size={20} aria-hidden="true" />}
+            startIcon={
+              <FolderOpen size={layout.actionIcon} aria-hidden="true" />
+            }
             aria-disabled={isPicking}
             aria-describedby={pickProblem ? problemId : undefined}
             disabled={isLocked || !canPickFolder}
@@ -300,7 +330,7 @@ function ProjectActions({
       <Box sx={{ display: 'flex' }}>
         <Button
           variant="outlined"
-          startIcon={<GitBranch size={20} aria-hidden="true" />}
+          startIcon={<GitBranch size={layout.actionIcon} aria-hidden="true" />}
           disabled={isOff || !canStart}
           onClick={onClone}
         >
@@ -311,14 +341,16 @@ function ProjectActions({
       {onOpenBackup && (
         <Button
           variant="outlined"
-          startIcon={<PackageOpen size={20} aria-hidden="true" />}
+          startIcon={
+            <PackageOpen size={layout.actionIcon} aria-hidden="true" />
+          }
           disabled={isOff || isOpening}
           onClick={onOpenBackup}
         >
           Open backup
         </Button>
       )}
-    </Box>
+    </ProjectActionsGrid>
   );
 }
 
@@ -425,8 +457,12 @@ function RecentProjectsScreen({
     whileOpening === 'refuse' && projects.openingKey !== undefined;
 
   const hasProjects = rows.some(({ ref }) => ref);
-  // Without a project there is no search field, so nothing is filtered either.
-  const query = hasProjects ? typed : '';
+  // Removing the last project brings the tutorial back into view.
+  useEffect(() => {
+    if (!hasProjects) setTyped('');
+  }, [hasProjects]);
+  const canSearch = rows.length > 0 && canSave;
+  const query = canSearch ? typed : '';
   const groups = useMemo(
     () => arrangeProjects(rows, query, order),
     [order, query, rows],
@@ -493,8 +529,8 @@ function RecentProjectsScreen({
 
   const firstVisitText = canCreate
     ? canTryTutorial
-      ? 'Start a new project or try the tutorial'
-      : 'Start a new project'
+      ? 'Start a blank project or open a sample to try the editor.'
+      : 'Start a new project with a course, a lesson and a blank slide.'
     : canTryTutorial
       ? 'Try the tutorial'
       : 'No projects yet';
@@ -657,48 +693,29 @@ function RecentProjectsScreen({
   const deleteError = rowToDelete && projects.removeErrors[rowToDelete.key];
 
   return (
-    <Box
-      sx={{
-        display: 'flex',
-        flexDirection: 'column',
-        width: '100%',
-        height: '100%',
-        overflow: 'auto',
-        bgcolor: 'background.default',
-        color: 'text.primary',
-      }}
-    >
-      <Box
-        component="section"
+    <ProjectPage>
+      <ProjectWrap
         aria-labelledby={`${id}-title`}
         sx={{
           display: 'flex',
           flexDirection: 'column',
-          gap: 'var(--rc-panel-pad)',
           boxSizing: 'border-box',
-          width: '100%',
-          maxWidth: 'lg',
           mx: 'auto',
-          px: { xs: 2, sm: 'var(--rc-page-pad)' },
-          py: { xs: 3, sm: 5 },
         }}
       >
         <LiveStatusRegion announceRef={announceRef} />
         <Box
           sx={{
             display: 'flex',
-            flexDirection: { xs: 'column', md: isEmpty ? 'column' : 'row' },
-            alignItems: {
-              xs: 'stretch',
-              // A message below a button leaves the title and the buttons in place.
-              md: isEmpty ? 'flex-start' : 'baseline',
-            },
+            flexDirection: { xs: 'column', md: 'row' },
+            alignItems: { xs: 'stretch', md: 'center' },
             justifyContent: 'space-between',
-            gap: 2,
+            gap: 'var(--rc-page-pad)',
+            mb: 'var(--rc-gap)',
           }}
         >
           <Box>
-            <Typography
+            <Title
               ref={title}
               id={`${id}-title`}
               variant="h1"
@@ -706,23 +723,17 @@ function RecentProjectsScreen({
               sx={{ outline: 'none' }}
             >
               Recent projects
-            </Typography>
+            </Title>
             {canSave && (
-              <Typography component="div" color="text.secondary">
-                {isEmpty ? firstVisitText : 'Pick up where you left off'}
-              </Typography>
+              <Subtitle color="text.secondary">
+                {isEmpty
+                  ? firstVisitText
+                  : canCreate
+                    ? 'Pick up where you left off or start a new project.'
+                    : 'Pick up where you left off.'}
+              </Subtitle>
             )}
           </Box>
-          {isEmpty && canCreate && (
-            <Box>
-              <Typography variant="h2" sx={{ typography: 'h4' }}>
-                Create your first project
-              </Typography>
-              <Typography component="div" color="text.secondary">
-                A new project is empty. You create its course next.
-              </Typography>
-            </Box>
-          )}
           <ProjectActions
             key="actions"
             canSave={canSave}
@@ -820,7 +831,7 @@ function RecentProjectsScreen({
           </Box>
         )}
 
-        {hasProjects && (
+        {canSearch && (
           <Box
             role="search"
             onKeyDown={onSearchKey}
@@ -839,18 +850,47 @@ function RecentProjectsScreen({
               fullWidth
               searchQuery={query}
               isDisabled={false}
-              placeholder="Search projects"
+              shortcut="/"
+              inputLabel="Search projects"
+              placeholder="Search projects, folders or remotes"
               inputRef={search}
               handleSearchChange={(
                 event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
               ) => changeQuery(event.target.value)}
               handleClearSearch={clearSearch}
             />
-            <TextField
+            <SearchField
               select
               size="small"
               id={`${id}-order`}
-              label="Order"
+              slotProps={{
+                select: {
+                  IconComponent: ChevronDown,
+                  inputProps: { 'aria-label': 'Order projects' },
+                },
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <ListOrdered
+                        size={searchLayout.icon}
+                        aria-hidden="true"
+                      />
+                    </InputAdornment>
+                  ),
+                },
+              }}
+              sx={{
+                width: searchLayout.orderWidth,
+                '& .MuiSelect-icon': {
+                  width: searchLayout.icon,
+                  height: searchLayout.icon,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  '&.MuiSelect-iconOpen': {
+                    transform: 'translateY(-50%) rotate(180deg)',
+                  },
+                },
+              }}
               value={order}
               onChange={({ target }) =>
                 setOrder(target.value === 'name' ? 'name' : 'recent')
@@ -858,7 +898,7 @@ function RecentProjectsScreen({
             >
               <MenuItem value="recent">Recent</MenuItem>
               <MenuItem value="name">Name A–Z</MenuItem>
-            </TextField>
+            </SearchField>
           </Box>
         )}
 
@@ -877,36 +917,41 @@ function RecentProjectsScreen({
           </Alert>
         )}
 
-        {hasProjects && shown.length === 0 && (
-          <Box sx={{ textAlign: 'center', py: 4 }}>
-            <Typography variant="h2" sx={{ typography: 'h4' }}>
-              No matching projects
-            </Typography>
-            <Button onClick={clearSearch}>Clear search</Button>
-          </Box>
+        {canSearch && shown.length === 0 && (
+          <ProjectGroupPanel variant="outlined">
+            <EmptyState
+              Icon={SearchX}
+              title="No matching projects"
+              hint="Try a different project name, folder or remote."
+              action={<Button onClick={clearSearch}>Clear search</Button>}
+            />
+          </ProjectGroupPanel>
         )}
 
         {canSave &&
           groups.map((group) => (
-            <Box key={group.id} component="section">
+            <ProjectGroupPanel key={group.id} variant="outlined">
               <Typography
                 id={`${id}-${group.id}`}
                 variant="h2"
-                sx={{ typography: 'subtitle2', color: 'text.secondary', mb: 1 }}
+                color="text.secondary"
+                sx={group.id === 'sample' ? layout.sampleHeading : undefined}
               >
-                {group.title}
+                <span>{group.title}</span>
+                {group.id === 'sample' && (
+                  <Box
+                    component="span"
+                    aria-hidden="true"
+                    sx={{ display: { xs: 'none', md: 'block' } }}
+                  >
+                    What to try
+                  </Box>
+                )}
               </Typography>
-              <Paper
+              <Box
                 component="ul"
-                variant="outlined"
                 aria-labelledby={`${id}-${group.id}`}
-                sx={{
-                  listStyle: 'none',
-                  m: 0,
-                  p: 0,
-                  borderRadius: 'var(--rc-panel-radius)',
-                  overflow: 'hidden',
-                }}
+                sx={{ listStyle: 'none', m: 0, p: 0 }}
               >
                 {group.rows.map((row) => {
                   const listed = listedEntry(row);
@@ -921,7 +966,8 @@ function RecentProjectsScreen({
                       }}
                       sx={{
                         position: 'relative',
-                        '& + &': { borderTop: 1, borderColor: 'divider' },
+                        borderTop: 1,
+                        borderColor: 'divider',
                         '&:hover': { bgcolor: 'action.hover' },
                         '&:focus': { outline: 'none' },
                         '&:focus-visible': {
@@ -973,8 +1019,8 @@ function RecentProjectsScreen({
                     </Box>
                   );
                 })}
-              </Paper>
-            </Box>
+              </Box>
+            </ProjectGroupPanel>
           ))}
 
         {canSave &&
@@ -998,7 +1044,7 @@ function RecentProjectsScreen({
             )}
           </Typography>
         )}
-      </Box>
+      </ProjectWrap>
 
       {projects.prompt && (
         <ProjectPromptDialog
@@ -1031,7 +1077,7 @@ function RecentProjectsScreen({
           }}
         />
       )}
-    </Box>
+    </ProjectPage>
   );
 }
 

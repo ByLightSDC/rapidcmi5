@@ -12,10 +12,11 @@ import RadioGroup from '@mui/material/RadioGroup';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
-import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import {
   ButtonModalCancelUi,
+  projectsLayout as layout,
+  controlSizes,
   ButtonModalMainUi,
   FileUpload,
   ModalDialog,
@@ -200,7 +201,7 @@ export const dialogSx = {
 };
 
 /**
- * Asks for a new project. Only the name is asked, and on the web the place.
+ * The project name is required. The first course can share its name.
  * Each opening starts with a fresh form, and closing drops every late answer.
  */
 export function NewProjectDialog({ open, ...props }: NewProjectDialogProps) {
@@ -234,7 +235,7 @@ function OpenNewProjectDialog({
   const hasNoPlace =
     host.kind === 'web' && !canPickFolder && browserSentence === undefined;
   const folderText = canPickFolder
-    ? 'You choose the folder after you press Create. The browser asks for permission again in a new session.'
+    ? 'You choose the folder after you press Create project. The browser asks for permission again in a new session.'
     : 'This browser cannot save to a folder. Use Chrome, Edge or the desktop app for that.';
 
   const [values, setValues] = useState<NewProjectValues>({
@@ -580,6 +581,8 @@ function OpenNewProjectDialog({
           {...fieldProps}
           id={`${idPrefix}${field}`}
           label={label}
+          stacked
+          optional={field === 'courseName'}
           defaultValue={values[field]}
           disabled={locked}
           error={Boolean(problems[field])}
@@ -622,14 +625,21 @@ function OpenNewProjectDialog({
         testId="new-project-dialog"
         title="New project"
         buttons={[]}
-        maxWidth="sm"
-        // The shared dialog hides what does not fit, so the form scrolls.
-        sxProps={{ overflowY: 'auto' }}
+        compact
+        onDismiss={work || partial ? undefined : onClose}
         dialogProps={{
           open: true,
           fullWidth: true,
-          sx: dialogSx,
+          sx: [dialogSx, layout.placeholder],
           transitionDuration: reducedMotion ? 0 : undefined,
+          slotProps: {
+            transition: {
+              onEntered: (container) => {
+                // The focus trap may have claimed the container after autofocus.
+                if (document.activeElement === container) moveFocus('name');
+              },
+            },
+          },
           onClose: (_event: object, reason: string) => {
             // A click beside the dialog is easily made by mistake and would
             // drop what was typed, so only Escape cancels.
@@ -646,25 +656,34 @@ function OpenNewProjectDialog({
           sx={{ px: { xs: 1, sm: 3 }, pb: 3, overflowWrap: 'anywhere' }}
         >
           <Stack spacing={2}>
-            <Typography>
-              A new project starts with a course, a lesson and a blank slide.
+            <Typography
+              variant="body2"
+              color="text.secondary"
+              sx={layout.introduction}
+            >
+              Start with one lesson and a blank slide. Type or paste right into
+              the slide.
             </Typography>
             {textField('name', 'Project name', {
               required: true,
               autoFocus: true,
+              placeholder: 'e.g. Network essentials',
               // The folder stays in view beside an error, because it is what
               // the name is compared by.
               detail: folderName && `Folder: ${folderName}`,
             })}
 
-            {host.kind === 'desktop' ? (
-              <Typography color="text.secondary">
-                {folderName
-                  ? `Saved in your RapidCMI5 folder as ${folderName}.`
-                  : 'Saved in your RapidCMI5 folder.'}
-              </Typography>
-            ) : browserSentence === undefined ? (
-              <Typography color="text.secondary">{folderText}</Typography>
+            {textField('courseName', 'First course name', {
+              placeholder: 'Same as project name',
+            })}
+            {host.kind === 'desktop' || browserSentence === undefined ? (
+              <Alert severity="info" role="note" sx={layout.note}>
+                {host.kind !== 'desktop'
+                  ? folderText
+                  : folderName
+                    ? `Saved in your RapidCMI5 folder as ${folderName}.`
+                    : 'Saved in your RapidCMI5 folder.'}
+              </Alert>
             ) : (
               <FormControl
                 required
@@ -710,7 +729,11 @@ function OpenNewProjectDialog({
                 aria-expanded={advancedOpen}
                 aria-controls={advancedId}
                 startIcon={
-                  advancedOpen ? <ExpandMoreIcon /> : <ChevronRightIcon />
+                  advancedOpen ? (
+                    <ChevronDown size={controlSizes.icon} />
+                  ) : (
+                    <ChevronRight size={controlSizes.icon} />
+                  )
                 }
                 onClick={() => setAdvancedOpen(!advancedOpen)}
               >
@@ -789,9 +812,6 @@ function OpenNewProjectDialog({
                     </Box>
                   </>
                 )}
-                {textField('courseName', 'First course name', {
-                  hint: 'Leave it empty to use the project name.',
-                })}
                 {values.start === 'blank' &&
                   textField('lessonName', 'First lesson name', {
                     required: true,
@@ -925,6 +945,7 @@ function OpenNewProjectDialog({
             >
               {(!work || onStop) && (
                 <ButtonModalCancelUi
+                  sx={layout.cancel}
                   disabled={work?.stopping}
                   onClick={work ? stop : onClose}
                 >
@@ -956,7 +977,7 @@ function OpenNewProjectDialog({
                     ? 'Finish'
                     : failure
                       ? 'Try again'
-                      : 'Create'}
+                      : 'Create project'}
               </ButtonModalMainUi>
             </Stack>
           </Stack>

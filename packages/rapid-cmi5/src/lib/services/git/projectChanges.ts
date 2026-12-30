@@ -54,6 +54,8 @@ export interface LessonChanges {
 }
 
 export interface CourseChanges {
+  /** A group name distinguishes changes even when the other group has no edits. */
+  multipleGroups?: boolean;
   title: string;
   /** The folder of the course. */
   path: string;
@@ -340,6 +342,9 @@ function describeCourse(
   const root = current.get('0:' + path) ?? before.get('0:' + path);
   const course: CourseChanges = {
     title: root?.where.title || path,
+    multipleGroups: [before, current].some(
+      (outline) => order(outline, '0:' + path).length > 1,
+    ),
     path: folderOf(path).slice(0, -1),
     rows: [],
     lessons: [],

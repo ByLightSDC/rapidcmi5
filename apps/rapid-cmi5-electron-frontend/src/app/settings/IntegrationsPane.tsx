@@ -335,7 +335,8 @@ function GitAccounts({ isDesktop }: { isDesktop: boolean }) {
                 alignItems: 'center',
                 gap: 'var(--rc-gap)',
                 paddingBlock: 'var(--rc-gap)',
-                borderBlockEnd: '1px solid var(--rc-seam)',
+                borderBlockEnd:
+                  'calc(var(--rc-focus-width) / 2) solid var(--rc-seam)',
               }}
             >
               <Box sx={{ flex: '1 1 14rem', minWidth: 0 }}>

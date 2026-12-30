@@ -18,7 +18,12 @@ import { UseFormReturn } from 'react-hook-form';
 import { useContext, useRef } from 'react';
 import { gitPullModalId } from '../../../../state/dialogs/constants';
 import { PullType } from '../../../../state/dialogs/CourseBuilderApiTypes';
-import { inSourceControlLabel } from '../../../../services/git/pullMessages';
+import { useRapidCmi5Opts } from '../../../../state/session/RapidCmi5OptsContext';
+import FormHelperText from '@mui/material/FormHelperText';
+import {
+  inSourceControlLabel,
+  sourceControlHelp,
+} from '../../../../services/git/pullMessages';
 import { GitContext } from '../../../../state/session/GitContext';
 import type { Destination } from '../../../../services/git/destinations';
 import { useDestination } from '../../../../services/git/savedAccounts';
@@ -41,6 +46,7 @@ export function PullForm({
     data?: PullType,
   ) => void;
 }) {
+  const { developerTools } = useRapidCmi5Opts();
   const { handlePull } = useContext(GitContext);
   const form = useRef<UseFormReturn>();
   const { destinationNotice, runWithDestination } = useDestination(
@@ -114,7 +120,11 @@ export function PullForm({
             error={errors?.allowConflicts}
             label={inSourceControlLabel}
             name="allowConflicts"
+            boxSxProps={{ height: 'auto' }}
           />
+          {developerTools === false && (
+            <FormHelperText>{sourceControlHelp}</FormHelperText>
+          )}
         </Grid>
         <Grid size={6}>
           <FormControlTextField

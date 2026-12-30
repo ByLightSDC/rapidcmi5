@@ -85,7 +85,7 @@ it('says why the tutorial was not made, and makes it on the next try', async () 
   await open('Try again to open RapidCMI5 tutorial');
   expect(await git.checkSandBox()).toBe(true);
   expect(store.getState().repoManager.fileState.selectedCourse?.basePath).toBe(
-    'sandbox',
+    'network-foundations',
   );
   expect(screen.queryByText(/^Couldn't open/)).toBeNull();
   const writes = write.mock.calls.length;

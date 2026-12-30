@@ -1,4 +1,4 @@
-import { failureReason } from './gitErrors';
+import { failureReason, stagingFailureMessage } from './gitErrors';
 import { gitRefusals } from './gitIndex';
 
 it.each([
@@ -31,5 +31,16 @@ it.each([
 it('advises no change of the Git folder when Git refuses a call', () => {
   expect(Object.values(gitRefusals).join(' ')).not.toMatch(
     /delet|remov|reset|\.git/i,
+  );
+});
+
+it('points to Developer tools for a refused staging step only when needed', () => {
+  const error = { status: 'refused', reason: 'noteKept' };
+  expect(stagingFailureMessage(error, false)).toContain(
+    'Turn on Developer tools in Settings to see Source Control.',
+  );
+  expect(stagingFailureMessage(error, true)).toBe(gitRefusals.noteKept);
+  expect(stagingFailureMessage({ ...error, reason: 'indexBusy' }, false)).toBe(
+    gitRefusals.indexBusy,
   );
 });

@@ -52,6 +52,9 @@ jest.mock('mdast-util-gfm-table', () => ({
 let mockRenders: (RapidCmi5Opts & Partial<HostOptions>)[];
 jest.mock('@rapid-cmi5/react-editor', () => ({
   ...jest.requireActual(
+    '../../../../../packages/rapid-cmi5/src/lib/app/useEditorPreferences',
+  ),
+  ...jest.requireActual(
     '../../../../../packages/rapid-cmi5/src/lib/services/git/typedAccounts',
   ),
   RapidCmi5: (props: RapidCmi5Opts & Partial<HostOptions>) => {

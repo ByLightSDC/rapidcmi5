@@ -1752,7 +1752,7 @@ describe('files that a save is still writing', () => {
       folder.put('course/safety/RC5.yaml', YAML.stringify(defaultCourseData));
       folder.put('course/safety/RC5.yaml.crswap', 'part');
       expect(await findAllCourses({ r, fsInstance: instance })).toEqual([
-        { basePath: 'safety' },
+        { basePath: 'safety', courseTitle: defaultCourseData.courseTitle },
       ]);
     });
 

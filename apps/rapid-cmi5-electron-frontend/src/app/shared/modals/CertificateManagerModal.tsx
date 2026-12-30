@@ -1,3 +1,4 @@
+import { ShieldCheck, Trash2, Upload } from 'lucide-react';
 import {
   Fragment,
   useContext,
@@ -8,6 +9,8 @@ import {
 } from 'react';
 import {
   ButtonMinorUi,
+  controlSizes,
+  productTokens,
   CommonAppModalState,
   ModalDialog,
 } from '@rapid-cmi5/ui';
@@ -22,13 +25,15 @@ import {
   Typography,
   Alert,
 } from '@mui/material';
-import DeleteIcon from '@mui/icons-material/Delete';
-import UploadFileIcon from '@mui/icons-material/UploadFile';
-import SecurityIcon from '@mui/icons-material/Security';
 import type { CertIdentity } from '@rapid-cmi5/cmi5-build-common';
 import { UserConfigContext } from '../../contexts/UserConfigContext';
 import { ReadState } from '../../settings/ReadState';
 import { reasonOf } from '../../settings/settingsChecks';
+
+const iconInset = {
+  padding: (controlSizes.icon - controlSizes.smallIcon) / 2,
+  boxSizing: 'border-box',
+} as const;
 
 export const configureCertsModalId = 'configureCertsModalId';
 
@@ -153,12 +158,19 @@ export default function CertificateManagerModal({
                     disabled={loading}
                     onClick={() => run(() => removeCert(cert.id))}
                   >
-                    <DeleteIcon />
+                    <Trash2
+                      size={productTokens.font.size.l}
+                      style={iconInset}
+                    />
                   </IconButton>
                 }
               >
                 <ListItemIcon>
-                  <SecurityIcon color="primary" />
+                  <ShieldCheck
+                    size={productTokens.font.size.l}
+                    style={iconInset}
+                    color="var(--rc-link)"
+                  />
                 </ListItemIcon>
                 <ListItemText
                   primary={
@@ -205,7 +217,7 @@ export default function CertificateManagerModal({
           <Button
             ref={uploadRef}
             variant="outlined"
-            startIcon={<UploadFileIcon />}
+            startIcon={<Upload size={controlSizes.icon} style={iconInset} />}
             onClick={() => fileInputRef.current?.click()}
             disabled={loading}
           >

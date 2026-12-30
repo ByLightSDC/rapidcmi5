@@ -1,3 +1,5 @@
+import { projectFiles, EditorIcon } from '@rapid-cmi5/ui';
+import { RotateCcw } from 'lucide-react';
 import {
   Table,
   TableBody,
@@ -14,7 +16,6 @@ import {
   Typography,
   Button,
 } from '@mui/material';
-import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import { ReadCommitResult } from 'isomorphic-git';
 import { gitTableCellHeaderStyle } from './GitFileStatus';
 
@@ -52,7 +53,7 @@ const GitLogs = ({
     >
       <Table sx={{ width: '100%' }}>
         <TableHead>
-          <TableRow sx={{ borderBottom: '1px solid rgba(0, 0, 0, 0.12)' }}>
+          <TableRow sx={projectFiles.logRow}>
             <TableCell sx={gitTableCellHeaderStyle}>
               <Typography fontWeight="bold" fontSize="0.875rem">
                 Author
@@ -118,7 +119,7 @@ const GitLogs = ({
                         variant="outlined"
                         size="small"
                         color="warning"
-                        startIcon={<RestartAltIcon />}
+                        startIcon={<EditorIcon as={RotateCcw} />}
                         sx={{
                           textTransform: 'none',
                           fontSize: '0.75rem',

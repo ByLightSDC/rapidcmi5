@@ -2,6 +2,7 @@ import { BrowserRouter as RouterWrapper } from 'react-router';
 
 /* Branded */
 import {
+  aiPanelLayout,
   AppNotificationsProvider,
   SizingContextProvider,
   TimePickerProvider,
@@ -148,9 +149,12 @@ function AppWorkspace() {
                 <KeptPanel
                   open={aiOpen}
                   direction="horizontal"
-                  defaultSize={30}
-                  minSize={18}
-                  maxSize={55}
+                  defaultSize={Math.min(
+                    aiPanelLayout.defaultShare,
+                    (aiPanelLayout.width / window.innerWidth) * 100,
+                  )}
+                  minSize={aiPanelLayout.minShare}
+                  maxSize={aiPanelLayout.maxShare}
                 >
                   <CodingAgentsPanel
                     open={aiOpen}

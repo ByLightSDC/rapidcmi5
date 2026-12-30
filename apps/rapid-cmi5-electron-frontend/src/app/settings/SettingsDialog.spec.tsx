@@ -53,6 +53,9 @@ let mockHost: RapidCmi5Opts & Partial<HostOptions>;
 const mockUseTheme = useTheme;
 jest.mock('@rapid-cmi5/react-editor', () => ({
   ...jest.requireActual(
+    '../../../../../packages/rapid-cmi5/src/lib/app/useEditorPreferences',
+  ),
+  ...jest.requireActual(
     '../../../../../packages/rapid-cmi5/src/lib/services/git/typedAccounts',
   ),
   ...jest.requireActual(
@@ -205,7 +208,7 @@ async function launch(url = '/') {
     /** Keeps the next write waiting until the function that it returns is called. */
     holdWrite: () => {
       const flush = persistor.flush;
-      let release = () => {};
+      let release!: () => void;
       const held = new Promise<void>((resolve) => {
         release = resolve;
       });
@@ -423,6 +426,10 @@ describe('Appearance', () => {
     expect(shell.shown()).toBe('light');
     const status = screen.getByRole('status');
     expect(status).toHaveTextContent('Your device is in light mode.');
+    expect(button('Done').parentElement).toContainElement(status);
+    expect(button('Done').parentElement).toContainElement(
+      screen.getByText('This device'),
+    );
 
     device.dark = true;
     act(() => deviceListeners.forEach((run) => run()));
@@ -684,8 +691,8 @@ describe('the sections', () => {
     expect(select).toHaveTextContent('Appearance');
     await userEvent.click(select);
     expect(
-      screen.queryByRole('option', { name: 'Editing & saving' }),
-    ).toBeNull();
+      screen.getByRole('option', { name: 'Editing & saving' }),
+    ).toBeInTheDocument();
     await userEvent.click(
       await screen.findByRole('option', { name: 'Integrations' }),
     );
@@ -707,10 +714,38 @@ describe('the sections', () => {
     await userEvent.click(button('Done'));
     await settingsGone();
 
-    act(() => mockHost.settings?.open('developer-tools'));
+    act(() => mockHost.settings?.open('this-device'));
     expect(
       await screen.findByRole('heading', { name: 'Appearance' }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('Developer tools', () => {
+  it('keeps developer tools off until applied and explains the browser limit', async () => {
+    await launch();
+    expect(mockHost.developerTools).toBe(false);
+    const openTools = async () => {
+      act(() => mockHost.settings?.open('developer-tools'));
+      return screen.findByRole('switch', { name: 'Developer tools' });
+    };
+    const toggle = await openTools();
+    expect(toggle).not.toBeChecked();
+    expect(
+      screen.getByText(/Source Control lets you stage files/),
+    ).toHaveTextContent(
+      /review commit history, discard changes to one file, go back to an earlier commit, restore a stash and finish a merge with Merge Changes/,
+    );
+    expect(screen.getByText(/Terminal requires the desktop app/)).toBeVisible();
+    await userEvent.click(toggle);
+    await userEvent.click(button('Cancel'));
+    await settingsGone();
+    expect(mockHost.developerTools).toBe(false);
+    await userEvent.click(await openTools());
+    await userEvent.click(button('Apply settings'));
+    await settingsGone();
+    expect(mockHost.developerTools).toBe(true);
+    expect(await openTools()).toBeChecked();
   });
 });
 
@@ -719,6 +754,26 @@ describe('Editing & saving', () => {
     act(() => mockHost.settings?.open('editing-saving'));
     return screen.findByRole('region', { name: 'Editing & saving' });
   };
+
+  it('saves formatting on selection only when applied, even without a project', async () => {
+    await launch();
+    const toggle = () =>
+      screen.getByRole('switch', { name: 'Show formatting on selection' });
+    await openSettings();
+    await userEvent.click(button('Editing & saving'));
+    expect(toggle()).toBeChecked();
+    await userEvent.click(toggle());
+    await userEvent.click(button('Cancel'));
+    await settingsGone();
+    await openSaving();
+    expect(toggle()).toBeChecked();
+    await userEvent.click(toggle());
+    await userEvent.click(button('Appearance'));
+    await userEvent.click(button('Apply settings'));
+    await settingsGone();
+    await openSaving();
+    expect(toggle()).not.toBeChecked();
+  });
 
   it('asks for a project while none is open, and again after it is closed', async () => {
     await launch();

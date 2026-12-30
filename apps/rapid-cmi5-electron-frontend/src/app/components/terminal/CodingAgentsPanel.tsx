@@ -1,32 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import Button from '@mui/material/Button';
-import IconButton from '@mui/material/IconButton';
-import Tooltip from '@mui/material/Tooltip';
-import { PanelRightCloseIcon, PackageXIcon } from 'lucide-react';
+import { Box, Button, Paper, Typography, useTheme } from '@mui/material';
+import { X } from 'lucide-react';
 import { SparkleIcon, type SuggestedEdit } from '@rapid-cmi5/react-editor';
-import { ModalDialog } from '@rapid-cmi5/ui';
-import { SuggestedEditCard } from './SuggestedEditCard';
 import {
-  StatusDot,
-  TabButton,
-  TerminalView,
-  hideButtonStyle,
-  stripButtonStyle,
-  type SessionStatus,
-} from './TerminalView';
+  ModalDialog,
+  aiPanelLayout,
+  controlSizes,
+  ToolButton,
+} from '@rapid-cmi5/ui';
+import { SuggestedEditCard } from './SuggestedEditCard';
+import { StatusDot, TerminalView, type SessionStatus } from './TerminalView';
 import { isAlive, useKeptSession } from './useKeptSession';
-
-const titleStyle = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 4,
-  margin: 0,
-  fontSize: 11,
-  fontWeight: 600,
-  letterSpacing: '0.06em',
-  textTransform: 'uppercase',
-  whiteSpace: 'nowrap',
-} as const;
 
 interface NotInstalledOverlayProps {
   name: string;
@@ -38,50 +22,31 @@ function NotInstalledOverlay({
   installCommand,
 }: NotInstalledOverlayProps) {
   return (
-    <div
-      style={{
+    <Paper
+      square
+      elevation={0}
+      role="alert"
+      sx={{
         position: 'absolute',
         inset: 0,
-        background: '#1e1e1e',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 14,
-        padding: 32,
-        zIndex: 10,
+        overflow: 'auto',
+        p: 2,
+        overflowWrap: 'anywhere',
       }}
     >
-      <PackageXIcon size={36} color="#f48771" strokeWidth={1.5} />
-      <div style={{ color: '#e0e0e0', fontSize: 14, fontWeight: 600 }}>
-        {name} is not installed on this computer
-      </div>
-      <div
-        style={{
-          color: '#888',
-          fontSize: 12,
-          textAlign: 'center',
-          maxWidth: 340,
-          lineHeight: 1.6,
-        }}
-      >
-        Run this in a terminal, then press Try again:
-      </div>
-      <div
-        style={{
-          background: '#252526',
-          border: '1px solid #3c3c3c',
-          borderRadius: 4,
-          padding: '7px 14px',
-          fontFamily: 'Menlo, Monaco, "Courier New", monospace',
-          fontSize: 12,
-          color: '#9cdcfe',
-          userSelect: 'all',
-        }}
-      >
-        {installCommand}
-      </div>
-    </div>
+      <Typography variant="subtitle2">
+        {name} is not installed on this computer.
+      </Typography>
+      <details>
+        <summary>Installation instructions</summary>
+        <Typography variant="body2">
+          Run this command in a terminal, then choose Try again.
+        </Typography>
+        <Box component="code" sx={{ userSelect: 'all' }}>
+          {installCommand}
+        </Box>
+      </details>
+    </Paper>
   );
 }
 
@@ -156,6 +121,7 @@ function CodingAgentsPanelInner({
   assistants = offeredAssistants,
   suggestedEdit = null,
 }: CodingAgentsPanelProps) {
+  const theme = useTheme();
   const [mode, setMode] = useState<AgentMode>(() => readStoredMode(assistants));
   const sessions = {
     claude: useKeptSession(open && mode === 'claude'),
@@ -192,114 +158,77 @@ function CodingAgentsPanelInner({
   }, [mode]);
 
   return (
-    <div
-      style={{
+    <Paper
+      square
+      elevation={0}
+      sx={{
         width: '100%',
         height: '100%',
         minWidth: 0,
         minHeight: 0,
-        background: '#1e1e1e',
-        borderLeft: '1px solid #333',
         display: 'flex',
         flexDirection: 'column',
+        overflow: 'auto',
+        ...aiPanelLayout.panel,
       }}
     >
-      <div
-        style={{
-          background: '#252526',
-          color: '#cccccc',
-          borderBottom: '1px solid #333',
-          display: 'flex',
-          alignItems: 'stretch',
-          justifyContent: 'space-between',
-          flex: '0 0 auto',
-          minHeight: 30,
-          flexWrap: 'wrap',
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '0 6px',
-            paddingLeft: 8,
-            minWidth: 0,
-          }}
-        >
-          <h2 style={titleStyle}>
-            <SparkleIcon size={14} />
+      <Box sx={aiPanelLayout.top}>
+        <Box sx={aiPanelLayout.header}>
+          <Typography component="h2" sx={aiPanelLayout.caption}>
+            <SparkleIcon size={controlSizes.headerIcon} />
             AI Tools
-          </h2>
+          </Typography>
+          <ToolButton
+            compact
+            Icon={X}
+            label="Hide AI Tools"
+            onClick={onClose}
+          />
+        </Box>
+        <Box sx={aiPanelLayout.actions}>
           {assistants.length > 1 ? (
             assistants.map((assistant) => (
-              <TabButton
+              <Button
                 key={assistant}
-                active={mode === assistant}
+                size="small"
+                aria-pressed={mode === assistant}
                 onClick={() => setMode(assistant)}
-                label={labels[assistant]}
-                status={sessions[assistant].session?.status ?? 'starting'}
-              />
+                endIcon={
+                  <StatusDot
+                    status={sessions[assistant].session?.status ?? 'starting'}
+                  />
+                }
+              >
+                {labels[assistant]}
+              </Button>
             ))
           ) : (
-            <h3
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                margin: 0,
-                fontSize: 12,
-                fontWeight: 600,
-              }}
-            >
+            <Typography component="h3" sx={aiPanelLayout.heading}>
               {labels[mode]}
               <StatusDot status={session?.status ?? 'starting'} />
-            </h3>
+            </Typography>
           )}
           <span role="status" className="visually-hidden">
             {session && `${labels[mode]} ${statusTexts[session.status]}.`}
           </span>
-        </div>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            justifyContent: 'flex-end',
-            marginLeft: 'auto',
-            minWidth: 0,
-            paddingRight: 6,
-          }}
-        >
           {isAlive(session) && (
             <Button
+              sx={{ ml: 'auto' }}
               size="small"
               onClick={() => setQuestion('end')}
-              sx={stripButtonStyle}
             >
               End
             </Button>
           )}
           {session && !isAlive(session) && (
-            <Button size="small" onClick={restart} sx={stripButtonStyle}>
+            <Button sx={{ ml: 'auto' }} size="small" onClick={restart}>
               {session.status === 'exited' ? 'Start again' : 'Try again'}
             </Button>
           )}
-          <Tooltip title="Hide" placement="top">
-            <IconButton size="small" onClick={onClose} sx={hideButtonStyle}>
-              <PanelRightCloseIcon
-                size={20}
-                strokeWidth={1.75}
-                absoluteStrokeWidth={true}
-              />
-            </IconButton>
-          </Tooltip>
-        </div>
-      </div>
-
+        </Box>
+      </Box>
       <SuggestedEditCard edit={suggestedEdit} />
-
-      <div style={{ flex: '1 0 120px', minHeight: 120, position: 'relative' }}>
+      <Box sx={aiPanelLayout.output}>
         {assistants.map((assistant) => {
           const { session, restart, report } = sessions[assistant];
           return (
@@ -309,12 +238,14 @@ function CodingAgentsPanelInner({
                 style={{
                   position: 'absolute',
                   inset: 0,
-                  padding: 4,
+                  paddingInline: 'var(--rc-row)',
+                  paddingBlock: aiPanelLayout.outputInset,
                   display: mode === assistant ? 'block' : 'none',
                 }}
               >
                 <TerminalView
                   key={session.run}
+                  colours={aiPanelLayout.colours[theme.palette.mode]}
                   api={
                     assistant === 'claude' ? window.claudeApi : window.codexApi
                   }
@@ -336,9 +267,10 @@ function CodingAgentsPanelInner({
             installCommand={installCommands[mode]}
           />
         )}
-      </div>
+      </Box>
 
       <ModalDialog
+        compact
         title={`End the ${labels[mode]} session?`}
         message="Your slides stay as they are."
         buttons={['Cancel', 'End session']}
@@ -355,6 +287,6 @@ function CodingAgentsPanelInner({
           },
         }}
       />
-    </div>
+    </Paper>
   );
 }

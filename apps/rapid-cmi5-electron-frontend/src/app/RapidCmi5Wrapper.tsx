@@ -1,10 +1,13 @@
 import type { Credentials, GitUserConfig } from '@rapid-cmi5/cmi5-build-common';
 import {
   backupText,
+  useEditorPreferences,
   RapidCmi5,
   type EditorActions,
   type OpenProject,
+  type OpenExportForm,
   type SettingsSection,
+  type ShowCoursePanel,
 } from '@rapid-cmi5/react-editor';
 import {
   appHeaderVisible,
@@ -12,7 +15,7 @@ import {
   themeColor,
   useToaster,
 } from '@rapid-cmi5/ui';
-import { useContext, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { UserConfigContext } from './contexts/UserConfigContext';
 import { AuthContext } from './contexts/AuthContext';
@@ -23,6 +26,7 @@ import { reasonOf } from './settings/settingsChecks';
 import { useAppearance } from './styles/ShellThemeProvider';
 
 export function RapidCmi5Wrapper() {
+  const { developerTools } = useEditorPreferences();
   const isElectron = detectIsElectron();
 
   const { token, parsedUserToken } = useContext(AuthContext);
@@ -47,10 +51,20 @@ export function RapidCmi5Wrapper() {
   const breadcrumbsVisible = useSelector(breadCrumbVisible);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [fromExport, setFromExport] = useState<OpenExportForm>();
   const [section, setSection] = useState<SettingsSection>('appearance');
+  const [showCoursePanel, setShowCoursePanel] = useState<ShowCoursePanel>();
   const settings = useMemo(
     () => ({
-      open: (next: SettingsSection = 'appearance') => {
+      registerCoursePanel: (show: ShowCoursePanel) => {
+        setShowCoursePanel(() => show);
+        return () =>
+          setShowCoursePanel((previous: ShowCoursePanel | undefined) =>
+            previous === show ? undefined : previous,
+          );
+      },
+      open: (next: SettingsSection = 'appearance', origin?: OpenExportForm) => {
+        setFromExport(origin);
         setSection(next);
         setSettingsOpen(true);
       },
@@ -59,6 +73,11 @@ export function RapidCmi5Wrapper() {
   );
 
   const [project, setProject] = useState<OpenProject | null>(null);
+  // Recent projects has no workspace frame to hide a running terminal.
+  useEffect(() => {
+    if (!project && !developerTools && terminalOpen) setTerminalOpen(false);
+  }, [project, developerTools, terminalOpen, setTerminalOpen]);
+
   const [editorActions, setEditorActions] = useState<EditorActions | null>(
     null,
   );
@@ -128,7 +147,7 @@ export function RapidCmi5Wrapper() {
         }}
         onAiClick={isElectron ? openAiPanel : undefined}
         aiThinking={isElectron ? aiThinking : false}
-        developerTools
+        developerTools={developerTools}
         chrome={{ headerVisible, breadcrumbsVisible }}
         appearance={{ preference, resolvedMode, setPreference: choose }}
         settings={settings}
@@ -153,8 +172,13 @@ export function RapidCmi5Wrapper() {
       />
       <SettingsDialog
         open={settingsOpen}
+        showCoursePanel={showCoursePanel}
         initialSection={section}
-        onClose={() => setSettingsOpen(false)}
+        fromExport={fromExport}
+        onClose={() => {
+          setSettingsOpen(false);
+          setFromExport(undefined);
+        }}
         isDesktop={isElectron}
         project={project}
         lastCopy={project ? backupText(project) : undefined}

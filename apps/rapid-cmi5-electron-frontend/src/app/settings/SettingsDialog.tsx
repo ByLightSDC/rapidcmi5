@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useId,
   useRef,
   useState,
@@ -11,22 +12,42 @@ import {
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import IconButton from '@mui/material/IconButton';
+import FormControlLabel from '@mui/material/FormControlLabel';
+import Switch from '@mui/material/Switch';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
 import {
-  Cable,
+  BookOpen,
+  FlaskConical,
+  Link2,
   CircleAlert,
+  ChevronRight,
+  Play,
   Ellipsis,
   Info,
   Laptop,
   Palette,
   Pencil,
+  Settings,
+  SquareTerminal,
   X,
 } from 'lucide-react';
-import type { EditorActions, SettingsSection } from '@rapid-cmi5/react-editor';
-import { ModalDialog, SelectorMainUi } from '@rapid-cmi5/ui';
+import type {
+  CourseSection,
+  OpenExportForm,
+  ShowCoursePanel,
+  EditorActions,
+  SettingsSection,
+} from '@rapid-cmi5/react-editor';
+import {
+  ModalDialog,
+  SelectorMainUi,
+  ToolButton,
+  settingsLayout as layout,
+  productTokens,
+  controlSizes,
+} from '@rapid-cmi5/ui';
 import { AboutPane } from './AboutPane';
 import { AddressReview } from './AddressReview';
 import { AppearancePane } from './AppearancePane';
@@ -81,29 +102,49 @@ const groups: SectionGroup[] = [
         id: 'integrations',
         title: 'Integrations',
         description: 'Your Git accounts and your sign-in.',
-        Icon: Cable,
+        Icon: Link2,
       },
-    ],
-  },
-  {
-    sections: [
+      {
+        id: 'developer-tools',
+        title: 'Developer tools',
+        description:
+          'Choose which tools appear in this workspace on this device.',
+        Icon: SquareTerminal,
+      },
       { id: 'more', title: 'More settings', Icon: Ellipsis },
       { id: 'about', title: 'About', Icon: Info },
     ],
   },
+  {
+    caption: 'Current course',
+    sections: [
+      {
+        id: 'course-details',
+        title: 'Course details',
+        Icon: BookOpen,
+        description: 'View the course ID and change its name.',
+      },
+      {
+        id: 'player-appearance',
+        title: 'Player appearance',
+        Icon: Play,
+        description:
+          'Set the reading width, spacing and alignment for learners.',
+      },
+      {
+        id: 'lab-connections',
+        title: 'Lab connections',
+        Icon: FlaskConical,
+        description: 'Edit each lab on the slide that contains it.',
+      },
+    ],
+  },
 ];
-
-/** Editing & saving is listed only when the host opened Settings there. */
-const groupsFor = (initialSection: SettingsSection) =>
-  groups.map((group) => ({
-    ...group,
-    sections: group.sections.filter(
-      ({ id }) => id !== 'editing-saving' || id === initialSection,
-    ),
-  }));
 
 export interface SettingsDialogProps extends EditingSavingPaneProps {
   open: boolean;
+  showCoursePanel?: ShowCoursePanel;
+  fromExport?: OpenExportForm;
   /** The section that shows first each time the dialog opens. */
   initialSection: SettingsSection;
   onClose: () => void;
@@ -170,6 +211,8 @@ function SettingsWindow({
   onClose,
   isDesktop,
   onOpenDialog,
+  showCoursePanel,
+  fromExport,
   ...editingSaving
 }: Omit<SettingsDialogProps, 'closeRisk'> &
   Pick<MoreSettingsPaneProps, 'onOpenDialog'>) {
@@ -192,14 +235,64 @@ function SettingsWindow({
   const closeWhenSaved = async (result: Promise<boolean>) => {
     if (await result) onClose();
   };
+  const [pendingEdit, setPendingEdit] = useState<() => void>();
+  const enterEditor = (action: () => void) => {
+    onClose();
+    fromExport?.close();
+    action();
+  };
+  const coursePage = (page: CourseSection) => (
+    <CoursePage
+      section={page}
+      close={onClose}
+      edit={(action) => {
+        if (fromExport?.changed) setPendingEdit(() => action);
+        else enterEditor(action);
+      }}
+      pending={preferences.changed}
+      show={open ? showCoursePanel : undefined}
+    />
+  );
+  const inCourse =
+    section === 'course-details' ||
+    section === 'lab-connections' ||
+    section === 'player-appearance';
   const buttons = preferences.changed ? ['Cancel', 'Apply settings'] : ['Done'];
 
   return (
     <ModalDialog
       testId="settings-dialog"
-      title="Settings"
+      title={narrow ? 'Settings' : undefined}
       maxWidth="md"
       buttons={buttons}
+      actionStart={
+        <Typography
+          variant="body2"
+          sx={{
+            ...layout.themeLabel,
+            flex: '1 1 auto',
+            flexWrap: 'wrap',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 'var(--rc-gap)',
+            color: 'text.secondary',
+          }}
+        >
+          {inCourse ? (
+            <BookOpen size={controlSizes.smallIcon} aria-hidden="true" />
+          ) : (
+            <Laptop size={controlSizes.smallIcon} aria-hidden="true" />
+          )}
+          <span>{inCourse ? 'This course' : 'This device'}</span>
+          {section === 'appearance' && (
+            <span role="status">
+              {preferences.appearance === 'system' &&
+                !preferences.themeFailed &&
+                `Your device is in ${theme.palette.mode} mode.`}
+            </span>
+          )}
+        </Typography>
+      }
       handleAction={(index) =>
         index === buttons.length - 1
           ? closeWhenSaved(preferences.apply())
@@ -208,6 +301,7 @@ function SettingsWindow({
       dialogProps={{
         open,
         fullWidth: true,
+        slotProps: { paper: { 'aria-label': 'Settings' } },
         // A press beside the dialog is too easily an accident to drop a choice.
         onClose: (_event, reason) => {
           if (reason === 'escapeKeyDown') onClose();
@@ -226,8 +320,20 @@ function SettingsWindow({
           // change its width with the section.
           '& .MuiDialog-paper': {
             width: '100%',
+            maxWidth: layout.width,
+            height: layout.height,
             margin: narrow ? 'var(--rc-gap)' : 'var(--rc-page-pad)',
             maxHeight: `calc(100% - 2 * ${narrow ? 'var(--rc-gap)' : 'var(--rc-page-pad)'})`,
+          },
+          '& .MuiDialogActions-root': {
+            borderBlockStart: layout.seam,
+            px: narrow ? 2 : 3,
+            py: 2,
+            ...(narrow ? {} : { ml: layout.navigation }),
+          },
+          '& .MuiDialogActions-root button': {
+            minWidth: layout.actionWidth,
+            minHeight: controlSizes.target,
           },
           // A window this low, such as a zoomed one, has no room for a part that
           // scrolls between the title and the buttons, so the whole dialog scrolls.
@@ -243,38 +349,126 @@ function SettingsWindow({
       }}
       sxProps={{
         flexDirection: narrow ? 'column' : 'row',
-        height: '28rem',
+        ml: narrow ? 0 : layout.navigation,
+        flex: 1,
+        minHeight: 0,
         overflowY: 'hidden',
       }}
     >
       <>
-        <IconButton
-          aria-label="Close settings"
-          onClick={onClose}
+        <Box
           sx={{
             position: 'absolute',
-            insetBlockStart: 'var(--rc-row)',
-            insetInlineEnd: 'var(--rc-row)',
-            color: 'text.primary',
+            top: layout.closeInset,
+            right: layout.closeInset,
+            zIndex: 1,
           }}
         >
-          <X size={20} />
-        </IconButton>
+          <ToolButton label="Close settings" Icon={X} onClick={onClose} />
+        </Box>
         <Sections
-          groups={groupsFor(initialSection)}
+          groups={groups}
           section={section}
           onSelect={setSection}
           narrow={narrow}
           outcome={preferences.outcome}
           panes={{
+            'course-details': coursePage('course-details'),
+            'player-appearance': coursePage('player-appearance'),
+            'lab-connections': coursePage('lab-connections'),
             appearance: (
-              <AppearancePane
-                preference={preferences.appearance}
-                shown={!preferences.themeFailed}
-                onPreview={preferences.previewAppearance}
-              />
+              <>
+                <AppearancePane
+                  preference={preferences.appearance}
+                  onPreview={preferences.previewAppearance}
+                />
+                {showCoursePanel && (
+                  <Button
+                    onClick={() => setSection('player-appearance')}
+                    fullWidth
+                    aria-label="Change player appearance"
+                    color="inherit"
+                    sx={{
+                      textAlign: 'start',
+                      mt: 'var(--rc-panel-pad)',
+                      pt: 'var(--rc-row)',
+                      borderBlockStart: layout.seam,
+                      borderRadius: 0,
+                    }}
+                    startIcon={
+                      <Play
+                        size={controlSizes.smallIcon}
+                        color="var(--rc-link)"
+                      />
+                    }
+                    endIcon={<ChevronRight size={controlSizes.smallIcon} />}
+                  >
+                    <Box component="span" sx={{ flex: 1 }}>
+                      Player appearance
+                      <Typography
+                        component="span"
+                        display="block"
+                        variant="body2"
+                        color="text.secondary"
+                      >
+                        Change what learners see in this course.
+                      </Typography>
+                    </Box>
+                  </Button>
+                )}
+              </>
             ),
-            'editing-saving': <EditingSavingPane {...editingSaving} />,
+            'editing-saving': (
+              <>
+                <FormControlLabel
+                  label="Show formatting on selection"
+                  control={
+                    <Switch
+                      slotProps={{ input: { role: 'switch' } }}
+                      checked={preferences.editor.formattingOnSelection}
+                      disabled={preferences.saving}
+                      onChange={(_, checked) =>
+                        preferences.changeEditor({
+                          formattingOnSelection: checked,
+                        })
+                      }
+                    />
+                  }
+                />
+                <EditingSavingPane {...editingSaving} />
+              </>
+            ),
+            'developer-tools': (
+              <>
+                <FormControlLabel
+                  label="Developer tools"
+                  control={
+                    <Switch
+                      slotProps={{ input: { role: 'switch' } }}
+                      checked={preferences.editor.developerTools}
+                      disabled={preferences.saving}
+                      onChange={(_, checked) =>
+                        preferences.changeEditor({ developerTools: checked })
+                      }
+                    />
+                  }
+                />
+                <Typography component="h3" variant="h6" sx={{ mt: 2 }}>
+                  In the editor
+                </Typography>
+                <Typography variant="body2">
+                  Source Control lets you stage files, review commit history,
+                  discard changes to one file, go back to an earlier commit,
+                  restore a stash and finish a merge with Merge Changes. Changes
+                  is always available for committing, pulling and pushing.
+                </Typography>
+                <Typography variant="body2" sx={{ mt: 1 }}>
+                  {isDesktop
+                    ? 'Turn on Developer tools to show Terminal at the top of Recent projects and in the project menu. Terminal opens a shell on your computer. Turning Developer tools off hides Terminal and keeps its session running.'
+                    : 'Terminal requires the desktop app because a browser cannot open a shell on your computer.'}
+                </Typography>
+              </>
+            ),
             integrations: (
               <IntegrationsPane
                 isDesktop={isDesktop}
@@ -309,6 +503,19 @@ function SettingsWindow({
             onConfirm={() => closeWhenSaved(preferences.confirmReview())}
           />
         )}
+        {pendingEdit && (
+          <DropQuestion
+            message="Opening the editor closes Export. Your new file name will be lost."
+            onCancel={() => {
+              setPendingEdit(undefined);
+              onClose();
+            }}
+            onConfirm={() => {
+              setPendingEdit(undefined);
+              enterEditor(pendingEdit);
+            }}
+          />
+        )}
         {waiting && (
           <DropQuestion
             onCancel={() => setWaiting(undefined)}
@@ -325,9 +532,11 @@ function SettingsWindow({
 
 /** Asks before Settings closes for another dialog and drops what was entered. */
 function DropQuestion({
+  message = 'Settings closes to open this. What you changed in Integrations is not saved yet.',
   onCancel,
   onConfirm,
 }: {
+  message?: string;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -336,7 +545,7 @@ function DropQuestion({
     <ModalDialog
       testId="settings-drop-question"
       title={<span id={titleId}>Drop your changes?</span>}
-      message="Settings closes to open this. What you changed in Integrations is not saved yet."
+      message={message}
       buttons={['Keep editing', 'Drop changes']}
       handleAction={(index) => (index === 1 ? onConfirm() : onCancel())}
       dialogProps={{
@@ -420,23 +629,33 @@ function SectionList({
       aria-label="Settings sections"
       sx={{
         flex: 'none',
-        width: '14rem',
+        position: 'absolute',
+        insetBlock: 0,
+        left: 0,
+        width: layout.navigation,
+        ...layout.navigationStyle,
         overflowY: 'auto',
         display: 'flex',
         flexDirection: 'column',
-        gap: 'var(--rc-row)',
-        padding: 'var(--rc-row)',
-        borderInlineEnd: '1px solid var(--rc-seam)',
+        gap: layout.sectionGap,
+        padding: layout.navInset,
       }}
     >
+      <Typography
+        component="h2"
+        variant="h6"
+        sx={{ ...layout.heading, ...layout.navigationTitle }}
+      >
+        <Settings size={controlSizes.icon} color="var(--rc-link)" />
+        Settings
+      </Typography>
       {groups.map(({ caption, sections: listed }) => (
-        <Box key={caption ?? 'end'}>
+        <Box
+          key={caption ?? 'end'}
+          sx={{ display: 'grid', gap: layout.navGap }}
+        >
           {caption && (
-            <Typography
-              variant="caption"
-              component="p"
-              sx={{ color: 'text.secondary', paddingInline: 'var(--rc-gap)' }}
-            >
+            <Typography variant="caption" component="p" sx={layout.groupLabel}>
               {caption}
             </Typography>
           )}
@@ -452,15 +671,12 @@ function SectionList({
                 gap: 'var(--rc-gap)',
                 textAlign: 'start',
                 paddingInline: 'var(--rc-gap)',
-                color: 'text.primary',
-                '&:hover': { backgroundColor: 'action.hover' },
-                '&[aria-current]': {
-                  color: 'primary.main',
-                  backgroundColor: 'action.selected',
-                },
+                ...layout.item,
+                minHeight: layout.row,
+                fontSize: controlSizes.actionText,
               }}
             >
-              <Icon size={20} />
+              <Icon size={layout.icon} />
               {title}
             </Button>
           ))}
@@ -502,16 +718,23 @@ function SectionBody({
           flex: 1,
           minHeight: 0,
           overflowY: 'auto',
-          padding: 'var(--rc-row) var(--rc-panel-pad)',
+          px: { xs: 1.5, sm: layout.inset },
+          pt: { xs: 1, sm: layout.top },
+          pb: 2,
         }}
       >
         <Typography
           id={titleId}
           ref={titleRef}
           tabIndex={-1}
-          component="h3"
+          component="h2"
           variant="h5"
           sx={{
+            ...layout.heading,
+            fontSize: productTokens.font.size.l,
+            lineHeight: 1.4,
+            fontWeight: 620,
+            maxWidth: 'calc(100% - var(--rc-control-height))',
             width: 'fit-content',
             marginBlockEnd: 'var(--rc-gap)',
             outlineOffset: 'var(--rc-focus-width)',
@@ -533,7 +756,7 @@ function SectionBody({
       {outcome && (
         <Alert
           severity="error"
-          icon={<CircleAlert size={20} />}
+          icon={<CircleAlert size={controlSizes.icon} />}
           sx={{
             flex: 'none',
             maxHeight: '40%',
@@ -552,20 +775,34 @@ function SectionBody({
           ))}
         </Alert>
       )}
-      <Typography
-        variant="body2"
-        sx={{
-          flex: 'none',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 'var(--rc-gap)',
-          padding: 'var(--rc-gap) var(--rc-panel-pad)',
-          color: 'text.secondary',
-        }}
-      >
-        <Laptop size={16} aria-hidden="true" />
-        This device
-      </Typography>
     </Box>
+  );
+}
+
+function CoursePage({
+  section,
+  close,
+  edit,
+  pending,
+  show,
+}: {
+  section: CourseSection;
+  close: () => void;
+  edit: (action: () => void) => void;
+  pending: boolean;
+  show?: ShowCoursePanel;
+}) {
+  const target = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!target.current || !show) return;
+    show({ section, target: target.current, close, edit, pending });
+    return () => show(null);
+  }, [section, show, close, edit, pending]);
+  return show ? (
+    <div ref={target} />
+  ) : (
+    <Typography variant="body2">
+      Open a slide in the visual editor to change course settings.
+    </Typography>
   );
 }

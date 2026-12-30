@@ -1,5 +1,7 @@
 import {
   applyFailure,
+  commitFailure,
+  stayOutMessage,
   notPutBackMessage,
   notStagedMessage,
   pullFailure,
@@ -74,4 +76,43 @@ it('says to stage the files that the index does not have yet', () => {
   expect(notStagedMessage(['new.md'])).toMatch(
     /Stage these files in Source Control.*new\.md/,
   );
+});
+
+const help = 'Turn on Developer tools in Settings to see Source Control.';
+
+it('directs file inspection to Changes when Source Control is hidden', () => {
+  const outcome = { status: 'refused', reason: 'otherCommit' } as const;
+  expect(pullFailure(outcome, false, false)).toContain('in Changes');
+  expect(pullFailure(outcome, false, true)).toContain('in Source Control');
+  expect(notPutBackMessage(['one.md'], false)).toContain('in Changes');
+  expect(notPutBackMessage(['one.md'], true)).toContain('in Source Control');
+});
+
+it('explains how to find manual merges, discards and staging once per message', () => {
+  for (const message of [
+    pullFailure({ status: 'refused', reason: 'cannotReview' }, false, false),
+    applyFailure(
+      {
+        status: 'refused',
+        reason: 'check',
+        messages: ['Merge in Source Control.', 'Merge in Source Control.'],
+      },
+      true,
+      false,
+    ),
+    applyFailure(
+      { status: 'refused', reason: 'changedFiles', files: ['one.md'] },
+      true,
+      false,
+    ),
+    commitFailure(
+      { status: 'refused', reason: 'stagedDiffers', files: ['one.md'] },
+      false,
+    ),
+    notStagedMessage(['one.md'], false),
+    stayOutMessage({ leftOut: ['one.md'], gone: ['two.md'] }, undefined, false),
+  ])
+    expect(message?.split(help)).toHaveLength(2);
+  expect(notStagedMessage(['one.md'], true)).not.toContain(help);
+  expect(stayOutMessage({}, undefined, false)).toBeNull();
 });

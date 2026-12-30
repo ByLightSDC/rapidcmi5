@@ -220,6 +220,43 @@ beforeEach(async () => {
 });
 afterEach(() => jest.restoreAllMocks());
 
+it('names the lesson group after its course and keeps the group name in details', async () => {
+  await openProject({
+    'course/RC5.yaml': courseText().replace('Part', 'birds-on-the-move'),
+  });
+  const group = await screen.findByRole('button', {
+    name: /Birds Lesson group/,
+  });
+  expect(group.textContent).not.toContain('birds-on-the-move');
+  fireEvent.click(group);
+  expect(await screen.findByText(/birds-on-the-move/)).toBeInTheDocument();
+});
+
+it('shows both group names when one group is renamed and another is added', async () => {
+  const course = YAML.parse(courseText());
+  course.blocks[0].blockName = 'Residents';
+  course.blocks.push({ blockName: 'Migration', aus: [] });
+  await openProject({ 'course/RC5.yaml': YAML.stringify(course) });
+  expect(
+    await screen.findByRole('button', { name: /Residents Lesson group/ }),
+  ).toBeVisible();
+  expect(
+    screen.getByRole('button', { name: /Migration Lesson group/ }),
+  ).toBeVisible();
+});
+
+it('names a changed lesson group even when the other group has no edits', async () => {
+  const course = YAML.parse(courseText());
+  course.blocks.push({ blockName: 'Migration', aus: [] });
+  await openProject({ 'course/RC5.yaml': YAML.stringify(course) });
+  expect(
+    await screen.findByRole('button', { name: /Migration Lesson group/ }),
+  ).toBeVisible();
+  expect(
+    screen.queryByRole('button', { name: /Birds Lesson group/ }),
+  ).toBeNull();
+});
+
 it('shows the changes under their course and lesson and opens one to compare', async () => {
   await openProject({
     'course/owls/one.md': 'one edited',
@@ -227,6 +264,15 @@ it('shows the changes under their course and lesson and opens one to compare', a
     'notes.txt': 'more notes',
   });
   await status('3 changes');
+  expect(screen.getByText('Local changes')).toBeInTheDocument();
+  expect(screen.getByText('3')).toHaveAttribute('aria-hidden', 'true');
+  expect(screen.getAllByText('Hawks')).toHaveLength(1);
+  const actions = screen.getByRole('group', { name: 'Change actions' });
+  expect(
+    within(actions)
+      .getAllByRole('button')
+      .map((button) => button.textContent),
+  ).toEqual(['Commit', 'Pull', 'Push']);
   expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual([
     'Changes',
     'Birds',
@@ -249,7 +295,7 @@ it('shows the changes under their course and lesson and opens one to compare', a
     label: 'Current',
     slide: { version: 'current', text: 'one edited' },
   });
-  fireEvent.click(button(/^Hawks/));
+  fireEvent.click(button(/^Lesson details/));
   expect(screen.getByText('Its earlier name is “Owls”.')).toBeInTheDocument();
   // Another function would make the comparison read its pictures again.
   mockComparison.mockClear();
@@ -786,7 +832,7 @@ it('writes no file and nothing to Git', async () => {
   ].map((name) => jest.spyOn(disk, name));
   fireEvent.click(button('Check again'));
   await status('3 changes');
-  for (const row of [/^Hawks/, /^One/]) fireEvent.click(button(row));
+  for (const row of [/^Lesson details/, /^One/]) fireEvent.click(button(row));
   await mockComparison.mock.lastCall?.[0].readFile('current', 'notes.txt');
   fireEvent.click(button('Open slide'));
   await waitFor(() =>
