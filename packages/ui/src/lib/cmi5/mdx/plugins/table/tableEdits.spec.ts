@@ -196,9 +196,10 @@ describe.each(places)('a table %s', (_, place) => {
   it('is removed with its button', async () => {
     await open(async (page) => {
       await click(
-        page.container
-          .querySelector('[aria-label="Edit Table Styles"]')
-          ?.parentElement?.querySelector('[aria-label="delete"]'),
+        page.container.querySelector('[aria-label="Table settings"]'),
+      );
+      await click(
+        document.querySelector('[role="menuitem"][aria-label="Delete block"]'),
       );
       expect(page.getMarkdown()).not.toContain('<table');
       expect(page.getMarkdown()).toContain('Intro');

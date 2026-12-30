@@ -1,3 +1,4 @@
+import { markdownTable } from '../../styles/theme/tables';
 /*
         table,tr style sets vert lines
         
@@ -12,9 +13,8 @@ export const markDownSlideStyle = (
   <style>
     {`
       table,tr {
-        border: 1px solid;
-        border-radius:6px;
-        border-color:#374151;
+        border: ${markdownTable.border};
+        border-radius: ${markdownTable.radius};
 
       }
    `}

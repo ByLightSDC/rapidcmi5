@@ -3,12 +3,25 @@ import { LexicalErrorBoundary } from '@lexical/react/LexicalErrorBoundary';
 import { LexicalNestedComposer } from '@lexical/react/LexicalNestedComposer';
 import { RichTextPlugin } from '@lexical/react/LexicalRichTextPlugin';
 import * as RadixPopover from '@radix-ui/react-popover';
-import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
-import PaletteIcon from '@mui/icons-material/Palette';
-import { Divider, IconButton, Tooltip } from '@mui/material';
+import {
+  GripVertical,
+  GripHorizontal,
+  Palette,
+  Plus,
+  Columns2,
+  Rows2,
+} from 'lucide-react';
+import { controlSizes } from '../../../../styles/theme/controls';
+import { tableHeaderLayout } from '../../../../styles/theme/tables';
+import { Box, Divider, Stack } from '@mui/material';
+import { createPortal } from 'react-dom';
+import { BlockHeader } from '../../components/BlockHeader';
+import { BlockPropertiesContext } from '../../components/BlockProperties';
+import { ToolbarButton } from '../../../../inputs/buttons/ToolButton';
+import { useButtonKeys } from '../shared/useButtonKeys';
+
 import { CommentNode } from '../html/CommentNode';
 import { useToaster } from '../../../../utility/useToaster';
-import { useGutterRight } from '../shared/useGutterRight';
 import { useFocusWithin } from '../shared/useFocusWithin';
 import {
   lockUnreadEditor,
@@ -16,7 +29,12 @@ import {
   watchContentLoad,
 } from '../shared/unreadContent';
 import { isFollowing } from '../shared/followUndo';
-import { editorsAround, PASS_ON_TAG, passToSlide } from '../shared/passToSlide';
+import {
+  editorsAround,
+  PASS_ON_TAG,
+  passToSlide,
+  afterDrawing,
+} from '../shared/passToSlide';
 import {
   holdsMdast,
   isSection,
@@ -28,8 +46,7 @@ import {
 } from '../shared/useScopedAlignmentStyles';
 import { AlignmentToolbarControls } from '../../components/AlignmentToolbarControls';
 import { BlockTools } from '../../components/BlockTools';
-import DeleteIconButton from '../../components/DeleteIconButton';
-import InsertLineReturnButton from '../../components/InsertLineReturnButton';
+import { removeBlock } from '../../components/removeBlock';
 import {
   $createParagraphNode,
   $getNodeByKey,
@@ -77,6 +94,7 @@ import {
   createHistory$,
   historyState$ as fieldHistoryState$,
 } from '../history/vars';
+import { tellSteps } from '../history/steps';
 import { TableNode } from './TableNode';
 
 import {
@@ -86,14 +104,11 @@ import {
 import { mergeRegister } from '@lexical/utils';
 import * as RadixToolbar from '@radix-ui/react-toolbar';
 import classNames from 'classnames';
-//import styles from '../../styles/ui.module.css';
-//replace above with
 import styles from './styles/table.module.css';
 import { v4 as uuidv4 } from 'uuid';
 
 import {
   NESTED_EDITOR_UPDATED_COMMAND,
-  Separator,
   activeEditor$,
   historyState$,
   codeBlockEditorDescriptors$,
@@ -264,7 +279,8 @@ function undosOfTable(steps: HistoryState['undoStack'], table: TableNode) {
   });
   const step = latest[index];
   const before = step && contentIn(step.editorState);
-  return before && before !== contentIn(step.editor.getEditorState())
+  // When the table has just been inserted, it has no previous content.
+  return step && before !== contentIn(step.editor.getEditorState())
     ? index + 1
     : 0;
 }
@@ -284,11 +300,7 @@ export const TableEditor: React.FC<TableEditorProps> = ({
     null,
   );
 
-  const [iconComponentFor, readOnly, isPlayback] = useCellValues(
-    iconComponentFor$,
-    readOnly$,
-    editorInPlayback$,
-  );
+  const [readOnly, isPlayback] = useCellValues(readOnly$, editorInPlayback$);
   const { rc5Theme } = useCoursePresentation();
 
   const resolvedThemeCSS = resolveLessonThemeCSS(rc5Theme);
@@ -304,10 +316,6 @@ export const TableEditor: React.FC<TableEditorProps> = ({
       | undefined,
   );
   const blockMaxWidth = resolveBlockMaxWidth(contentWidth);
-  const { gutterRef, gutterRight } = useGutterRight(
-    resolvedThemeCSS,
-    blockMaxWidth,
-  );
 
   useEffect(() => {
     setContentWidth(
@@ -591,6 +599,7 @@ export const TableEditor: React.FC<TableEditorProps> = ({
   return (
     <>
       <div
+        className={isReadOnly ? undefined : styles['editingTable']}
         {...(contentWidth !== undefined
           ? { 'data-block-override': 'true' }
           : {})}
@@ -614,69 +623,39 @@ export const TableEditor: React.FC<TableEditorProps> = ({
             })}
       >
         {!isReadOnly && (
-          <BlockTools
-            ref={gutterRef as any}
-            sx={{ right: gutterRight, zIndex: 10 }}
-          >
-            <TableSettingsButton
-              parentEditor={parentEditor}
-              lexicalTable={lexicalTable}
-              contentWidth={contentWidth}
-              onContentWidthSave={(newContentWidth) => {
-                setContentWidth(newContentWidth);
-                updateTable(parentEditor, () => {
-                  lexicalTable.setContentWidth(newContentWidth);
-                });
-              }}
-            />
-            <InsertLineReturnButton
-              parentEditor={parentEditor}
-              lexicalNode={lexicalTable}
-            />
-            <DeleteIconButton
-              onDelete={() => {
-                const remove = () => {
-                  lexicalTable.selectNext();
-                  lexicalTable.remove();
-                };
-                // Undo brings the table back here only while the slide still has it.
-                if (isSection(parentEditor)) {
-                  parentEditor.update(remove);
-                  return;
-                }
-                updateTable(parentEditor, () => {
-                  remove();
-                  // A cursor kept in the block takes the focus when Undo returns
-                  // to it. The next click on Undo then leaves the block, which
-                  // writes it as a new step, and the table never comes back.
-                  if (parentEditor._parentEditor) $setSelection(null);
-                });
-              }}
-            />
-          </BlockTools>
+          <TableHeader
+            parentEditor={parentEditor}
+            lexicalTable={lexicalTable}
+            contentWidth={contentWidth}
+            onContentWidthSave={(newContentWidth) => {
+              setContentWidth(newContentWidth);
+              updateTable(parentEditor, () => {
+                lexicalTable.setContentWidth(newContentWidth);
+              });
+            }}
+            addRow={addRowToBottom}
+            addColumn={addColumnToRight}
+            onDelete={() => {
+              // Undo brings the table back here only while the slide still has it.
+              if (isSection(parentEditor) || !parentEditor._parentEditor) {
+                removeBlock({ parentEditor, lexicalNode: lexicalTable });
+                return;
+              }
+              updateTable(parentEditor, () => {
+                lexicalTable.remove();
+                // A cursor kept in the block takes the focus when Undo returns
+                // to it. The next click on Undo then leaves the block, which
+                // writes it as a new step, and the table never comes back.
+                $setSelection(null);
+              });
+            }}
+          />
         )}
         <div
           style={
-            isReadOnly
-              ? blockMaxWidth
-                ? {
-                    maxWidth: blockMaxWidth,
-                    marginLeft: 'auto',
-                    marginRight: 'auto',
-                  }
-                : undefined
-              : {
-                  border: '1px dashed var(--baseBgActive, #ccc)',
-                  borderRadius: '4px',
-                  padding: '2px',
-                  ...(blockMaxWidth
-                    ? {
-                        maxWidth: blockMaxWidth,
-                        marginLeft: 'auto',
-                        marginRight: 'auto',
-                      }
-                    : {}),
-                }
+            blockMaxWidth
+              ? { maxWidth: blockMaxWidth, marginInline: 'auto' }
+              : undefined
           }
         >
           <div style={{ position: 'relative' }}>
@@ -699,6 +678,7 @@ export const TableEditor: React.FC<TableEditorProps> = ({
 
             <table
               ref={tableRef}
+              data-editing={!isReadOnly || undefined}
               className={styles['tableEditor']}
               style={{ ...tableElementStyle, position: 'relative', zIndex: 1 }}
               onMouseOver={onTableMouseOver}
@@ -758,14 +738,10 @@ export const TableEditor: React.FC<TableEditorProps> = ({
                           <button
                             type="button"
                             className={styles['addColumnButton']}
-                            style={
-                              gutterRight === '0px'
-                                ? { marginTop: '21px' }
-                                : undefined
-                            }
+                            aria-label="Add column to right"
                             onClick={addColumnToRight}
                           >
-                            {iconComponentFor('add_column')}
+                            <Plus size={controlSizes.smallIcon} />
                           </button>
                         </th>
                       </tr>
@@ -785,6 +761,7 @@ export const TableEditor: React.FC<TableEditorProps> = ({
                           {isReadOnly || (
                             <CellElement
                               className={styles['toolCell']}
+                              data-tool-cell
                               data-row-trigger={rowIndex}
                             >
                               <RowEditor
@@ -902,9 +879,10 @@ export const TableEditor: React.FC<TableEditorProps> = ({
                           <button
                             type="button"
                             className={styles['addRowButton']}
+                            aria-label="Add row to bottom"
                             onClick={addRowToBottom}
                           >
-                            {iconComponentFor('add_row')}
+                            <Plus size={controlSizes.smallIcon} />
                           </button>
                         </th>
                         <th></th>
@@ -1068,7 +1046,10 @@ const Cell: React.FC<Omit<CellProps, 'focus' | 'onSave'>> = ({
       data-active={isActive}
       style={{
         position: 'relative',
-        backgroundColor: currentColor,
+        backgroundColor:
+          CellElement === 'th' && currentColor === 'transparent'
+            ? undefined
+            : currentColor,
         ...linkOnFill(currentColor),
         ...props.perimeterStyle,
       }}
@@ -1244,9 +1225,12 @@ const CellEditor: React.FC<CellProps> = ({
         if (isNew) keepForUndo(parentEditor);
         parentEditor.update(
           () => {
-            trackCell(lexicalTable.getLatest().getMdastNode(), mdast.children);
+            // Undo can remove the table before the field finishes losing focus.
+            const table = $getNodeByKey<TableNode>(lexicalTable.getKey());
+            if (!table) return;
+            trackCell(table.getMdastNode(), mdast.children);
             if (isNew) {
-              lexicalTable.updateCellContents(colIndex, rowIndex, saved);
+              table.updateCellContents(colIndex, rowIndex, saved);
             }
           },
           { discrete: true },
@@ -1274,6 +1258,18 @@ const CellEditor: React.FC<CellProps> = ({
   );
 
   React.useEffect(() => {
+    // The history of a cell holds only its text. Without a step in it, Undo takes
+    // back a change of the table, but no other, because that can be out of view.
+    // Text that Redo can bring back keeps the cursor, because only the cell has it.
+    const undosAroundCell = () => {
+      // A step of another editor leads to the slide before a new text.
+      const steps = [...history.undoStack, ...history.redoStack];
+      if (steps.some((step) => step.editor === editor)) return 0;
+      const { undoStack } = realm.getValue(
+        isSection(parentEditor) ? fieldHistoryState$ : historyState$,
+      );
+      return undosOfTable(undoStack, lexicalTable);
+    };
     return mergeRegister(
       editor.registerCommand(
         SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
@@ -1317,6 +1313,10 @@ const CellEditor: React.FC<CellProps> = ({
         FOCUS_COMMAND,
         () => {
           setActiveCell([colIndex, rowIndex]);
+          tellSteps(editor, history);
+          if (undosAroundCell()) {
+            editor.dispatchCommand(CAN_UNDO_COMMAND, true);
+          }
           return false;
         },
         COMMAND_PRIORITY_LOW,
@@ -1335,19 +1335,10 @@ const CellEditor: React.FC<CellProps> = ({
         COMMAND_PRIORITY_CRITICAL,
       ),
 
-      // The history of a cell holds only its text. Without a step in it, Undo takes
-      // back a change of the table, but no other, because that can be out of view.
-      // Text that Redo can bring back keeps the cursor, because only the cell has it.
       editor.registerCommand(
         UNDO_COMMAND,
         () => {
-          const { undoStack } = realm.getValue(
-            isSection(parentEditor) ? fieldHistoryState$ : historyState$,
-          );
-          // A step of another editor leads to the slide before a new text.
-          const steps = [...history.undoStack, ...history.redoStack];
-          if (steps.some((step) => step.editor === editor)) return false;
-          const undos = undosOfTable(undoStack, lexicalTable);
+          const undos = undosAroundCell();
           if (!undos) return false;
           // Each step settles before the next one. A key press between them would
           // make Redo skip the last of them.
@@ -1384,7 +1375,7 @@ const CellEditor: React.FC<CellProps> = ({
           ) {
             return false;
           }
-          saveAndFocus(null);
+          afterDrawing(parentEditor, () => saveAndFocus(null));
           return true;
         },
         COMMAND_PRIORITY_EDITOR,
@@ -1496,7 +1487,10 @@ const ColumnEditor: React.FC<ColumnEditorProps> = ({
         data-visible={highlightedCoordinates[0] === colIndex || undefined}
         title={t('table.columnMenu', 'Column menu')}
       >
-        <DragIndicatorIcon sx={{ fontSize: 16, transform: 'rotate(90deg)' }} />
+        <GripHorizontal
+          size={controlSizes.smallIcon}
+          strokeWidth={controlSizes.stroke}
+        />
       </RadixPopover.PopoverTrigger>
       <RadixPopover.Portal container={editorRootElementRef?.current}>
         <RadixPopover.PopoverContent
@@ -1619,7 +1613,10 @@ const RowEditor: React.FC<RowEditorProps> = ({
         data-visible={highlightedCoordinates[1] === rowIndex || undefined}
         title={t('table.rowMenu', 'Row menu')}
       >
-        <DragIndicatorIcon sx={{ fontSize: 16 }} />
+        <GripVertical
+          size={controlSizes.smallIcon}
+          strokeWidth={controlSizes.stroke}
+        />
       </RadixPopover.PopoverTrigger>
       <RadixPopover.Portal container={editorRootElementRef?.current}>
         <RadixPopover.PopoverContent
@@ -1658,13 +1655,26 @@ const RowEditor: React.FC<RowEditorProps> = ({
   );
 };
 
-// TableSettingsButton
-const TableSettingsButton: React.FC<{
+const TableHeader: React.FC<{
+  onDelete: () => void;
+  addColumn: (event: React.MouseEvent) => void;
+  addRow: (event: React.MouseEvent) => void;
   parentEditor: LexicalEditor;
   lexicalTable: TableNode;
   contentWidth: ContentWidthEnum | undefined;
   onContentWidthSave: (contentWidth: ContentWidthEnum | undefined) => void;
-}> = ({ parentEditor, lexicalTable, contentWidth, onContentWidthSave }) => {
+}> = ({
+  parentEditor,
+  lexicalTable,
+  contentWidth,
+  onContentWidthSave,
+  onDelete,
+  addColumn,
+  addRow,
+}) => {
+  const headerRef = useButtonKeys<HTMLDivElement>();
+  const pane = React.useContext(BlockPropertiesContext);
+  const target = pane?.selected === lexicalTable.getKey() ? pane.target : null;
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [currentStyle, setCurrentStyle] = useState('');
   const [currentHProperties, setCurrentHProperties] = useState<
@@ -1697,14 +1707,50 @@ const TableSettingsButton: React.FC<{
     });
   };
 
+  const styleButton = (
+    <ToolbarButton
+      size="small"
+      label="Edit Table Styles"
+      Icon={Palette}
+      onClick={openDialog}
+    >
+      Table style
+    </ToolbarButton>
+  );
   return (
     <>
-      <Tooltip title="Edit Table Styles">
-        <IconButton size="small" onClick={openDialog}>
-          <PaletteIcon />
-        </IconButton>
-      </Tooltip>
-
+      <Box
+        ref={headerRef}
+        className={styles['tableHeader']}
+        sx={tableHeaderLayout}
+      >
+        <BlockHeader
+          title="Table"
+          after={{ parentEditor, lexicalNode: lexicalTable }}
+          onDelete={onDelete}
+          onOpen={openDialog}
+          actions={!target && styleButton}
+        />
+      </Box>
+      {target &&
+        createPortal(
+          <Stack alignItems="flex-start">
+            {styleButton}
+            <ToolbarButton
+              size="small"
+              label="Add row"
+              Icon={Rows2}
+              onClick={addRow}
+            />
+            <ToolbarButton
+              size="small"
+              label="Add column"
+              Icon={Columns2}
+              onClick={addColumn}
+            />
+          </Stack>,
+          target,
+        )}
       {isDialogOpen && (
         <TableStyleDialog
           isOpen={isDialogOpen}

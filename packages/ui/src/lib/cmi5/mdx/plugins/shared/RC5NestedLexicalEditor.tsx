@@ -1,8 +1,12 @@
 import {
+  $addUpdateTag,
   $getNodeByKey,
   $getRoot,
   $onUpdate,
   HISTORIC_TAG,
+  HISTORY_PUSH_TAG,
+  CAN_UNDO_COMMAND,
+  UNDO_COMMAND,
   SKIP_DOM_SELECTION_TAG,
   BLUR_COMMAND,
   FOCUS_COMMAND,
@@ -37,7 +41,6 @@ import {
   nestedEditorChildren$,
   rootEditor$,
   useLexicalNodeRemove,
-  useMdastNodeUpdater,
   useNestedEditorContext,
   usedLexicalNodes$,
 } from '@mdxeditor/editor';
@@ -50,8 +53,16 @@ import { mergeRegister } from '@lexical/utils';
 import { useCellValues, usePublisher, useRealm } from '@mdxeditor/gurx';
 import { exportLexicalTreeToMdast } from '../../util/exportMarkdownFromLexical';
 import { importMdastTreeToLexical } from '../../util/importMarkdownToLexical';
+import { historyState$ as fieldHistory$ } from '../history/vars';
 import { RC5SharedHistoryPlugin } from '../history/RC5SharedHistoryPlugin';
 import { SlideHistoryPlugin } from '../history/SlideHistoryPlugin';
+import {
+  isBeingLeft,
+  passOnAsOneStep,
+  passOnWithoutStep,
+  takeOverSteps,
+  whileLeaving,
+} from '../history/steps';
 import {
   useCallback,
   useEffect,
@@ -59,7 +70,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import { historyState$ as fieldHistory$ } from '../history/vars';
 import {
   $changeSections,
   contentOf,
@@ -69,9 +79,16 @@ import {
   sectionChange,
   wouldLoseDraft,
 } from './followUndo';
-import { PASS_ON_TAG, passToSlide } from './passToSlide';
+import {
+  PASS_ON_TAG,
+  afterDrawing,
+  editorAtWork,
+  editorsAround,
+  passToSlide,
+} from './passToSlide';
 import {
   holdsMdast,
+  isSection,
   markSection,
   useNestedFieldCapture,
 } from './useNestedFieldCapture';
@@ -196,7 +213,6 @@ export const RC5NestedLexicalEditor = function <
   } = props;
   const { mdastNode, lexicalNode, focusEmitter, parentEditor } =
     useNestedEditorContext<T>();
-  const updateMdastNode = useMdastNodeUpdater<T>();
   const removeNode = useLexicalNodeRemove();
   const content = getContent(mdastNode);
   const realm = useRealm();
@@ -256,7 +272,7 @@ export const RC5NestedLexicalEditor = function <
     });
   }, [editor, focusEmitter]);
 
-  // The content of the block as it was loaded, until the field shows another.
+  // The content of the block as it was loaded, for as often as the field shows it.
   // The export of the field drops some of it, such as line breaks.
   const loaded = useRef<{ content: Mdast.RootContent[]; state: EditorState }>();
 
@@ -265,8 +281,7 @@ export const RC5NestedLexicalEditor = function <
   const states = useRef(new Map<string, EditorState>());
   const held = useRef<string>();
   const keepLoaded = useCallback(
-    (content: Mdast.RootContent[]) => {
-      const state = editor.getEditorState();
+    (content: Mdast.RootContent[], state = editor.getEditorState()) => {
       held.current = contentOf(content);
       states.current.set(held.current, state);
       loaded.current = canKeepStored(content) ? { content, state } : undefined;
@@ -309,19 +324,49 @@ export const RC5NestedLexicalEditor = function <
     latest.current = { getContent, $load, $add };
   });
 
-  useEffect(() => {
-    const { redoStack } = realm.getValue(
-      ownsBlock ? slideHistory$ : fieldHistory$,
+  // Only leave a field for Undo when the next step removes its whole block.
+  // On an existing block even an empty history must leave the cursor in place.
+  const undoRemovesBlock = useCallback(() => {
+    const previous = realm.getValue(slideHistory$).undoStack.at(-1);
+    const field = editor.getRootElement();
+    if (!rootEditor || previous?.editor !== rootEditor || !field) return false;
+    return rootEditor.getEditorState().read(() =>
+      $getRoot()
+        .getChildrenKeys()
+        .some(
+          (key) =>
+            !previous.editorState._nodeMap.has(key) &&
+            rootEditor.getElementByKey(key)?.contains(field),
+        ),
     );
-    // Undo can bring the block back, and Redo has to stay possible then. Steps of
-    // a slide that is no longer open do not count.
-    const canRedo = redoStack.some((step) => step.editor.getRootElement());
+  }, [editor, realm, rootEditor]);
+
+  useEffect(() => {
+    if (ownsBlock && name !== undefined) {
+      const place = `${lexicalNode.getKey()} ${name}`;
+      takeOverSteps(editor, place, realm.getValue(slideHistory$));
+    }
+  }, [editor, lexicalNode, name, ownsBlock, realm]);
+
+  useEffect(() => {
+    // Loading a field restores the slide as it is. Recording each field would
+    // put unchanged content on the shared Undo stack and clear Redo.
     editor.update(
       () => {
         $load(content);
-        $onUpdate(() => keepLoaded(content));
+        $onUpdate(() => {
+          keepLoaded(content);
+          // A form can change a section before the field ever gets the cursor.
+          const history = realm.getValue(fieldHistory$);
+          if (
+            !ownsBlock &&
+            !history.current?.editor.getRootElement()?.isConnected
+          ) {
+            history.current = { editor, editorState: editor.getEditorState() };
+          }
+        });
       },
-      { tag: canRedo ? HISTORIC_TAG : undefined },
+      { tag: [HISTORIC_TAG, PASS_ON_TAG] },
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor, block, importVisitors]);
@@ -390,7 +435,8 @@ export const RC5NestedLexicalEditor = function <
           });
         }
       });
-      keepLoaded(next);
+      // Undo from inside the field shows the state only after the key press.
+      keepLoaded(next, change ? undefined : state);
     });
   }, [
     draft,
@@ -452,13 +498,13 @@ export const RC5NestedLexicalEditor = function <
       return state.read(() => JSON.stringify($exportRoot()));
     }
 
-    function forgetLoadedIfChanged(state: EditorState) {
-      if (
-        loaded.current &&
-        describe(loaded.current.state) !== describe(state)
-      ) {
-        loaded.current = undefined;
-      }
+    /** Returns the loaded content while the field shows it, also after Undo. */
+    function readStored() {
+      if (!loaded.current) return undefined;
+      const { content, state } = loaded.current;
+      return describe(state) === describe(editor.getEditorState())
+        ? structuredClone(content)
+        : undefined;
     }
 
     /**
@@ -485,24 +531,92 @@ export const RC5NestedLexicalEditor = function <
       return false; // dont trap this event
     };
 
-    function updateParentNode() {
+    /** Says whether a section with its own history is around the block. */
+    const isInSection = () => editorsAround(parentEditor).some(isSection);
+
+    let leavingForUndo = false;
+    /**
+     * Writes the text of the field into its block. A change that the field has a
+     * step of its own for needs no other one while the author stays.
+     */
+    function updateParentNode(
+      leaving = isBeingLeft(editor),
+      when = (pass: () => void) => pass(),
+    ) {
       const shown = readContent();
-      // The focus can leave during an update, before its listener runs.
-      forgetLoadedIfChanged(editor.getEditorState());
-      const stored = loaded.current && structuredClone(loaded.current.content);
-      held.current = contentOf(stored ?? shown);
-      states.current.set(held.current, editor.getEditorState());
-      updateMdastNode(track(structuredClone(mdastNode), shown, stored));
+      const stored = readStored();
+      const content = contentOf(stored ?? shown);
+      const isChanged = content !== held.current;
+      held.current = content;
+      states.current.set(content, editor.getEditorState());
+      // Undo can move the block, which takes the focus from the field. The slide
+      // would get the old text as a new step, and Redo would have nothing left.
+      if (leaving && !isChanged && editorAtWork(parentEditor)) return;
+      const slideHistory = realm.getValue(slideHistory$);
+      const write = () => {
+        const next = track(structuredClone(mdastNode), shown, stored);
+        parentEditor.update(
+          () => {
+            $addUpdateTag(HISTORY_PUSH_TAG);
+            // The slide would put its own cursor back and take the focus from
+            // the menu or dialog that the author has just opened.
+            $addUpdateTag(SKIP_DOM_SELECTION_TAG);
+            if ($getNodeByKey(lexicalNode.getKey())) {
+              lexicalNode.setMdastNode({ ...mdastNode, ...next });
+            }
+          },
+          { discrete: true },
+        );
+        parentEditor.dispatchCommand(NESTED_EDITOR_UPDATED_COMMAND, undefined);
+      };
+      if (!leaving && ownsBlock && name !== undefined && !isInSection()) {
+        passOnWithoutStep(editor, slideHistory, write);
+        return;
+      }
+      passOnAsOneStep(
+        editor,
+        rootEditor ?? parentEditor,
+        {
+          slide: slideHistory,
+          sections: realm.getValue(fieldHistory$),
+        },
+        isChanged,
+        ownsBlock,
+        leaving ? () => whileLeaving(parentEditor, write) : write,
+        when,
+      );
     }
 
+    // A fresh section has no edits of its own. The change that put it on the
+    // slide belongs to the surrounding editor.
+    const undoIsOfSlide = () =>
+      !ownsBlock &&
+      undoRemovesBlock() &&
+      !realm
+        .getValue(fieldHistory$)
+        .undoStack.some((step) => step.editor === editor);
+
     return mergeRegister(
-      editor.registerUpdateListener(
-        ({ editorState, dirtyElements, dirtyLeaves }) => {
-          // A moved cursor changes nothing.
-          if (dirtyElements.size === 0 && dirtyLeaves.size === 0) return;
-          forgetLoadedIfChanged(editorState);
-        },
-      ),
+      editor.registerUpdateListener(({ dirtyElements, dirtyLeaves, tags }) => {
+        // A moved cursor changes nothing.
+        if (dirtyElements.size === 0 && dirtyLeaves.size === 0) return;
+        // Undo and Redo go through steps that the slide can already hold, also
+        // after the author has left the field. In a section the text waits for
+        // the author to leave, because writing it there ends the visit.
+        if (
+          ownsBlock &&
+          name !== undefined &&
+          tags.has(HISTORIC_TAG) &&
+          held.current !== undefined &&
+          !isFollowing(editor) &&
+          !(
+            isInSection() && editor.getRootElement() === document.activeElement
+          ) &&
+          contentOf(readStored() ?? readContent()) !== held.current
+        ) {
+          updateParentNode();
+        }
+      }),
       editor.registerCommand(
         FOCUS_COMMAND,
         () => {
@@ -515,6 +629,17 @@ export const RC5NestedLexicalEditor = function <
         },
         COMMAND_PRIORITY_LOW,
       ),
+      // The history of the sections has turned Undo off before this.
+      editor.registerCommand(
+        FOCUS_COMMAND,
+        (_, source) => {
+          if (source === editor && undoIsOfSlide()) {
+            editor.dispatchCommand(CAN_UNDO_COMMAND, true);
+          }
+          return false;
+        },
+        COMMAND_PRIORITY_EDITOR,
+      ),
       editor.registerCommand(
         BLUR_COMMAND,
         (payload) => {
@@ -524,11 +649,27 @@ export const RC5NestedLexicalEditor = function <
           ) {
             return false;
           }
-          updateParentNode();
+          if (!leavingForUndo) {
+            updateParentNode(true, (pass) => afterDrawing(parentEditor, pass));
+          }
           setEditorInFocus(null);
           return true;
         },
         COMMAND_PRIORITY_EDITOR,
+      ),
+      editor.registerCommand(
+        UNDO_COMMAND,
+        (_, source) => {
+          if (source !== editor || !rootEditor || !undoIsOfSlide())
+            return false;
+          // A field removed while focused writes to its parent during removal.
+          // Leave the unchanged field before the slide restores its old nodes.
+          leavingForUndo = true;
+          editor.blur();
+          leavingForUndo = false;
+          return rootEditor.dispatchCommand(UNDO_COMMAND, undefined);
+        },
+        COMMAND_PRIORITY_LOW,
       ),
       // triggered by codemirror
       editor.registerCommand(
@@ -578,8 +719,12 @@ export const RC5NestedLexicalEditor = function <
     block,
     editor,
     exportVisitors,
+    parentEditor,
+    name,
     ownsBlock,
     track,
+    realm,
+    undoRemovesBlock,
     jsxComponentDescriptors,
     jsxIsAvailable,
     lexicalNode,
@@ -587,7 +732,6 @@ export const RC5NestedLexicalEditor = function <
     removeNode,
     setEditorInFocus,
     singleLine,
-    updateMdastNode,
     rootEditor,
   ]);
 

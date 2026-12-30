@@ -1,5 +1,6 @@
 import { IconButton } from '@mui/material';
-import EditIcon from '@mui/icons-material/Edit';
+import { Pencil } from 'lucide-react';
+import { controlSizes } from '../../../styles/theme/controls';
 
 /**
  * Editor Settings
@@ -13,7 +14,7 @@ function SettingsIconButton({
 }) {
   return (
     <IconButton aria-label="configure" onClick={onConfigure}>
-      <EditIcon />
+      <Pencil aria-hidden size={controlSizes.icon} />
     </IconButton>
   );
 }

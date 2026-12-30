@@ -28,6 +28,7 @@ import {
 import * as Mdast from 'mdast';
 import { useCallback } from 'react';
 import { useToaster } from '../../../../utility/useToaster';
+import { whileLeaving } from '../history/steps';
 import { importMdastTreeToLexical } from '../../util/importMarkdownToLexical';
 
 const unreadableMessage =
@@ -109,17 +110,19 @@ function replaceNode(
     // one passes on what the author typed, which Undo then brings back as well.
     const passToSlide = () =>
       parentEditor.dispatchCommand(NESTED_EDITOR_UPDATED_COMMAND, undefined);
-    passToSlide();
+    whileLeaving(parentEditor, passToSlide);
     // The slide records the step, so the editor of the outer block does not.
-    parentEditor.update(
-      () => {
-        $replace();
-        // This editor is about to be replaced by one with the new content.
-        $setSelection(null);
-      },
-      { discrete: true, tag: HISTORIC_TAG },
-    );
-    passToSlide();
+    whileLeaving(parentEditor, () => {
+      parentEditor.update(
+        () => {
+          $replace();
+          // This editor is about to be replaced by one with the new content.
+          $setSelection(null);
+        },
+        { discrete: true, tag: HISTORIC_TAG },
+      );
+      passToSlide();
+    });
     const element = parentEditor.getRootElement();
     rootEditor.update(
       () => {
@@ -133,9 +136,13 @@ function replaceNode(
     );
   }
 
-  // The editor that had the focus may be gone, so Undo now goes to the slide.
+  returnUndoTo(realm, rootEditor);
+}
+
+/** Replacing a block can remove the field that the Undo button listens to. */
+export function returnUndoTo(realm: Realm, editor: LexicalEditor) {
   realm.getValue(activeEditor$)?.dispatchCommand(CAN_UNDO_COMMAND, true);
-  realm.pub(activeEditor$, rootEditor);
+  realm.pub(activeEditor$, editor);
 }
 
 /**

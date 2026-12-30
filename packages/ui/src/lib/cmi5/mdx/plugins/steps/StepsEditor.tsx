@@ -1,3 +1,11 @@
+import { activityLayout } from '../../../../styles/theme/activities';
+import {
+  BlockHeader,
+  type BlockHeaderProps,
+} from '../../components/BlockHeader';
+import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
+import { blockLayout } from '../../../../styles/theme/blocks';
+import { controlSizes } from '../../../../styles/theme/controls';
 import {
   DirectiveEditorProps,
   readOnly$,
@@ -13,18 +21,11 @@ import {
   useState,
 } from 'react';
 
-import { Box, LinearProgress, Stack, SxProps, Typography } from '@mui/material';
-
-/** Icons */
-import { ChevronLeft, ChevronRight, Palette, RotateCcw } from 'lucide-react';
 import {
-  ToolButton,
   ToolbarButton,
+  ToolButton,
 } from '../../../../inputs/buttons/ToolButton';
-import { controlSizes } from '../../../../styles/theme/controls';
-import DeleteIconButton from '../../components/DeleteIconButton';
-import { BlockTools } from '../../components/BlockTools';
-import InsertLineReturnButton from '../../components/InsertLineReturnButton';
+import { Box, LinearProgress, Stack, SxProps, Typography } from '@mui/material';
 
 import { StepsContext } from './StepsContext';
 import { StepDirectiveNode } from './types';
@@ -41,12 +42,10 @@ import {
 import { ColorSelectionPopover } from '../../../../colors/ColorSelectionPopover';
 import { SHAPE_PRESET_COLORS } from '../../constants/colors';
 import { BlockAppearanceForm } from '../shared/BlockAppearanceForm';
-import { useGutterRight } from '../shared/useGutterRight';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
-import { BackgroundColorTrigger } from '../../../../colors/BackgroundColorTrigger';
 import { useBackgroundColors } from '../../../../hooks/useBackgroundColors';
 import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
-import { SectionBar } from '../shared/SectionBar';
+import { SectionBar, SectionHeading } from '../shared/SectionBar';
 import { useButtonKeys } from '../shared/useButtonKeys';
 import { isSection, useOpenSection } from '../shared/useSections';
 
@@ -70,8 +69,6 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
   const step = Math.min(openStep, Math.max(steps.length - 1, 0));
   const buttonsRef = useButtonKeys<HTMLDivElement>();
   const numbersRef = useButtonKeys<HTMLDivElement>();
-  const previousRef = useButtonKeys<HTMLDivElement>();
-  const nextRef = useButtonKeys<HTMLDivElement>();
   const idPrefix = useId();
   const [sxProps, setSxProps] = useState<SxProps>({});
 
@@ -88,15 +85,14 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
   >(mdastNode.attributes.contentWidth);
   const [blockAppearanceOpen, setBlockAppearanceOpen] = useState(false);
   const blockMaxWidth = resolveBlockMaxWidth(contentWidth);
-  const { containerRef, menuRight } = useGutterRight(
-    resolvedThemeCSS,
-    blockMaxWidth,
+  const [alignmentSlot, setAlignmentSlot] = useState<HTMLDivElement | null>(
+    null,
   );
 
   const {
     backgroundColor,
     colorPickerAnchor,
-    openPicker,
+    openPickerAt,
     pendingColor,
     pendingColorRef,
     setBackgroundColor,
@@ -106,7 +102,7 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
   } = useBackgroundColors(mdastNode?.attributes?.['backgroundColor'] ?? '');
 
   const skipNextCloseRebuildRef = useRef(false);
-  const headingRef = useRef<HTMLElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const isFirstStepRenderRef = useRef(true);
 
   /**
@@ -222,40 +218,46 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
       }
     : {};
 
-  const previous = (
-    <div ref={previousRef}>
-      <ToolbarButton
-        data-testid="previous-step"
-        Icon={ChevronLeft}
-        iconOnly={!isPlayback}
-        label={isPlayback ? 'Previous step' : 'previous-step'}
-        hint="Previous step"
-        disabled={step <= 0}
-        onClick={handlePrevious}
+  const progress = steps.length > 0 && (
+    <Stack
+      direction="row"
+      alignItems="center"
+      sx={{
+        minHeight: controlSizes.target,
+        gap: blockLayout.stepGap,
+        mb: isPlayback || readOnly ? blockLayout.stepGap : 0,
+      }}
+    >
+      <Typography
+        component="span"
+        color="primary"
+        sx={{
+          fontSize: controlSizes.text,
+          fontWeight: 600,
+          whiteSpace: 'nowrap',
+        }}
+      >
+        Step {step + 1} of {steps.length}
+      </Typography>
+      <LinearProgress
+        aria-label="Step progress"
+        variant="determinate"
+        value={((step + 1) / steps.length) * 100}
+        sx={{ flex: 1, height: blockLayout.stepTrack, borderRadius: 1 }}
       />
-    </div>
+    </Stack>
   );
-  const next = (
-    <div ref={nextRef}>
-      <ToolbarButton
-        data-testid="next-step"
-        Icon={ChevronRight}
-        iconOnly={!isPlayback}
-        label={isPlayback ? 'Next step' : 'next-step'}
-        hint="Next step"
-        disabled={step >= steps.length - 1}
-        onClick={handleNext}
-      />
-    </div>
-  );
-
-  /**
-   * Render Steps and Nested Content
-   */
+  const header: BlockHeaderProps = {
+    title: 'Guided steps',
+    after: { parentEditor, lexicalNode },
+    backgroundColor,
+    onBackground: openPickerAt,
+    onOpen: () => setBlockAppearanceOpen(true),
+  };
   return (
     <>
       <Box
-        ref={containerRef}
+        data-rc-fill-row=""
         {...(backgroundColor ? { 'data-bgcolor': 'true' } : {})}
         {...(contentWidth !== undefined
           ? { 'data-block-override': 'true' }
@@ -283,225 +285,173 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
           marginBottom: 0,
         }}
       >
-        <Stack
-          direction="row"
-          spacing={1}
-          useFlexGap
-          sx={{
-            display: 'flex',
-            // On a phone the two arrows go below the step, which gets the whole width.
-            flexWrap: { xs: 'wrap', sm: 'nowrap' },
-            justifyContent: { xs: 'space-between', sm: 'center' },
-            alignContent: 'center',
-            alignItems: 'center',
-          }}
-        >
-          {!isPlayback && previous}
-
+        <StepsContext.Provider value={{ step, idPrefix, alignmentSlot }}>
           <Stack
             direction="column"
             sx={{
-              flexGrow: 1,
-              flexBasis: { xs: '100%', sm: 'auto' },
-              order: { xs: -1, sm: 0 },
+              '&:not(:focus-within) [data-rc-step-alignment]': {
+                visibility: 'hidden',
+              },
+              padding: blockLayout.stepInset,
+              container: 'steps / inline-size',
+              boxShadow: 2,
+              border: 1,
+              borderColor: 'divider',
+              borderRadius: 1.5,
+              backgroundColor: (theme: any) => theme.palette.background.paper,
+              '& [data-lexical-editor="true"]': {
+                backgroundColor: 'transparent',
+              },
             }}
           >
-            <StepsContext.Provider value={{ step, idPrefix }}>
-              <div>
-                {!isPlayback && (
-                  <BlockTools
-                    sx={{
-                      top: backgroundColor ? blockPadding : 0,
-                      right: menuRight,
-                    }}
-                  >
-                    <ToolButton
-                      label="Block Appearance"
-                      Icon={Palette}
-                      compact
-                      onClick={() => setBlockAppearanceOpen(true)}
+            <Box
+              ref={buttonsRef}
+              sx={{
+                '& h3': {
+                  minHeight: controlSizes.target,
+                  display: 'flex',
+                  alignItems: 'center',
+                },
+              }}
+            >
+              {!isPlayback && !readOnly && hasOnlySteps ? (
+                <SectionBar
+                  lexicalNode={lexicalNode}
+                  parentEditor={parentEditor}
+                  noun="step"
+                  index={step}
+                  count={steps.length}
+                  name={title}
+                  newSection={DEFAULT_STEP}
+                  focusSection={focusHeading}
+                  isVertical
+                  header={header}
+                  headingRef={headingRef}
+                  titleActions={
+                    <Box
+                      ref={setAlignmentSlot}
+                      data-rc-step-alignment=""
+                      sx={{ display: 'flex', flexWrap: 'wrap' }}
                     />
-                    <BackgroundColorTrigger
-                      currentColor={
-                        backgroundColor ? { color: pendingColor } : undefined
-                      }
-                      onTrigger={openPicker}
-                    />
-                    <InsertLineReturnButton
-                      parentEditor={parentEditor}
-                      lexicalNode={lexicalNode}
-                    />
-                    <DeleteIconButton
-                      onDelete={() => {
-                        parentEditor.update(() => {
-                          if (lexicalNode.getPreviousSibling()) {
-                            lexicalNode.selectPrevious();
-                          } else {
-                            lexicalNode.selectNext();
-                          }
-                          lexicalNode.remove();
-                        });
-                      }}
-                    />
-                  </BlockTools>
-                )}
-              </div>
-              {/* title  */}
-              <Stack
-                direction="column"
-                sx={{
-                  padding: 2,
-                  boxShadow: isPlayback ? 0 : 2,
-                  border: 1,
-                  borderColor: 'divider',
-                  borderRadius: 1.5,
-                  bgcolor: 'background.paper',
-                  '& [data-lexical-editor="true"]': {
-                    backgroundColor: 'transparent',
-                  },
-                  paddingRight: isPlayback ? 2 : '100px',
-                }}
-              >
-                {isPlayback && steps.length > 0 && (
-                  <Stack gap={1}>
-                    <Typography variant="body2" color="text.secondary">
-                      Step {step + 1} of {steps.length}
-                    </Typography>
-                    <LinearProgress
-                      aria-label="Step progress"
-                      variant="determinate"
-                      value={(100 * (step + 1)) / steps.length}
-                    />
-                  </Stack>
-                )}
-                <Box ref={buttonsRef}>
-                  <Box
-                    sx={{
-                      display: 'flex',
-                      justifyContent: isPlayback ? 'flex-start' : 'center',
-                    }}
-                  >
-                    <Typography
-                      ref={headingRef}
-                      tabIndex={-1}
-                      sx={isPlayback ? { mt: 2, mb: 1 } : { padding: 2 }}
-                      variant="h2"
-                    >
-                      {title || (isPlayback ? '' : 'Untitled')}
-                    </Typography>
-                  </Box>
-                  {!isPlayback && !readOnly && hasOnlySteps && (
-                    <SectionBar
-                      lexicalNode={lexicalNode}
-                      parentEditor={parentEditor}
-                      noun="step"
-                      index={step}
-                      count={steps.length}
-                      name={title}
-                      newSection={DEFAULT_STEP}
-                      focusSection={focusHeading}
-                      isVertical
-                    />
-                  )}
-                </Box>
-
-                <RC5NestedLexicalEditor<ContainerDirective>
-                  ownsBlock
-                  // Text outside the steps has no other field to save it.
-                  name={
-                    hasOnlySteps && steps.length > 0 ? undefined : 'content'
                   }
-                  block={true}
-                  getContent={(node) => {
-                    return node.children;
-                  }}
-                  getUpdatedMdastNode={(node, children: any) => ({
-                    ...node,
-                    children,
-                  })}
-                  contentEditableProps={{
-                    'aria-label': title
-                      ? `${title} step content`
-                      : 'Step content',
-                  }}
-                />
-                <Stack
-                  ref={numbersRef}
-                  direction="row"
-                  useFlexGap
-                  flexWrap="wrap"
-                  spacing={1}
-                  sx={{
-                    display: 'flex',
-                    justifyContent: 'center',
-                    alignContent: 'center',
-                    alignItems: 'center',
-                    paddingTop: 2,
-                  }}
                 >
-                  {steps.map((_, index) => (
-                    <ButtonIcon
-                      key={index}
-                      id={`step-${index}`}
-                      name="reset-step"
-                      tooltip={`Step ${index + 1}`}
-                      props={{
-                        id: `${idPrefix}-step-${index}`,
-                        'aria-controls': `${idPrefix}-tabpanel-${index}`,
-                        'aria-label': `Step ${index + 1}`,
-                        onClick: () => handleStepChange(index),
-                        'aria-current': index === step ? 'step' : undefined,
-                      }}
-                      sxProps={{
-                        minWidth: controlSizes.compact,
-                        ...(index === step
-                          ? {
-                              color: 'primary.main',
-                              backgroundColor: 'action.selected',
-                            }
-                          : {}),
-                      }}
-                    >
-                      <Typography
-                        sx={{
-                          textDecoration:
-                            index === step ? 'underline' : undefined,
-                        }}
-                      >
-                        {index + 1}
-                      </Typography>
-                    </ButtonIcon>
-                  ))}
-                  <ToolButton
-                    data-testid="reset-step"
-                    label={isPlayback ? 'Start again' : 'reset-step'}
-                    hint="Start again"
-                    Icon={RotateCcw}
-                    disabled={step === 0}
-                    onClick={handleReset}
-                  />
-                </Stack>
-                {isPlayback && (
-                  <Stack
-                    direction="row"
-                    justifyContent="space-between"
-                    flexWrap="wrap"
-                    useFlexGap
-                    gap={1}
-                    mt={1}
+                  {progress}
+                </SectionBar>
+              ) : (
+                <>
+                  {!isPlayback && !readOnly && <BlockHeader {...header} />}
+                  {progress}
+                  <SectionHeading
+                    data-section="step"
+                    ref={headingRef}
+                    tabIndex={-1}
                   >
-                    {previous}
-                    {next}
-                  </Stack>
-                )}
+                    {title || (isPlayback ? '' : 'Untitled')}
+                  </SectionHeading>
+                </>
+              )}
+            </Box>
+
+            <RC5NestedLexicalEditor<ContainerDirective>
+              ownsBlock
+              // Text outside the steps has no other field to save it.
+              name={hasOnlySteps && steps.length > 0 ? undefined : 'content'}
+              block={true}
+              getContent={(node) => {
+                return node.children;
+              }}
+              getUpdatedMdastNode={(node, children: any) => ({
+                ...node,
+                children,
+              })}
+              contentEditableProps={{
+                style: { paddingLeft: 0, paddingRight: 0 },
+                'aria-label': title ? `${title} step content` : 'Step content',
+              }}
+            />
+            <Stack
+              ref={numbersRef}
+              useFlexGap
+              flexWrap="wrap"
+              direction="row"
+              spacing={1}
+              sx={{
+                display: 'flex',
+                ...blockLayout.stepFooter,
+                justifyContent: 'space-between',
+                alignContent: 'center',
+                alignItems: 'center',
+                paddingTop: 2,
+              }}
+            >
+              <ToolbarButton
+                label={isPlayback ? 'Previous step' : 'Previous'}
+                data-testid="previous-step"
+                Icon={ChevronLeft}
+                disabled={step === 0}
+                onClick={handlePrevious}
+              >
+                <span>{isPlayback ? 'Previous step' : 'Previous'}</span>
+              </ToolbarButton>
+              <Stack
+                direction="row"
+                flexWrap="wrap"
+                alignItems="center"
+                justifyContent="center"
+              >
+                {steps.map((_, index) => (
+                  <ButtonIcon
+                    key={index}
+                    id={`step-${index}`}
+                    name="reset-step"
+                    tooltip={`Step ${index + 1}`}
+                    props={{
+                      id: `${idPrefix}-step-${index}`,
+                      'aria-controls': `${idPrefix}-tabpanel-${index}`,
+                      'aria-label': `Step ${index + 1}`,
+                      onClick: () => handleStepChange(index),
+                      'aria-current': index === step ? 'step' : undefined,
+                    }}
+                    sxProps={{
+                      ...activityLayout.target,
+                      ...(index === step
+                        ? {
+                            color: 'primary.main',
+                            backgroundColor: 'action.selected',
+                          }
+                        : {}),
+                    }}
+                  >
+                    <Typography>{index + 1}</Typography>
+                  </ButtonIcon>
+                ))}
+                <ToolButton
+                  data-testid="reset-step"
+                  label={isPlayback ? 'Start again' : 'reset-step'}
+                  hint="Start again"
+                  Icon={RotateCcw}
+                  disabled={step === 0}
+                  onClick={handleReset}
+                />
               </Stack>
-            </StepsContext.Provider>
+              <ToolbarButton
+                label="Next step"
+                data-testid="next-step"
+                Icon={ChevronRight}
+                variant="tinted"
+                disabled={step >= steps.length - 1}
+                onClick={handleNext}
+                iconEnd
+              >
+                <span>Next step</span>
+              </ToolbarButton>
+            </Stack>
           </Stack>
-          {!isPlayback && next}
-        </Stack>
+        </StepsContext.Provider>
       </Box>
 
       <BlockAppearanceForm
+        blockKey={lexicalNode.getKey()}
         open={blockAppearanceOpen}
         currentContentWidth={contentWidth}
         onClose={() => setBlockAppearanceOpen(false)}

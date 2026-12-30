@@ -1,3 +1,4 @@
+import Box from '@mui/material/Box';
 import React, {
   ReactElement,
   ReactNode,
@@ -14,7 +15,8 @@ import {
   Typography,
 } from '@mui/material';
 
-import ExpandCircleDownIcon from '@mui/icons-material/ExpandCircleDown';
+import { ChevronDown } from 'lucide-react';
+import { controlSizes } from '../../styles/theme/controls';
 import {
   getAdmonitionColor,
   getAdmonitionHexColor,
@@ -154,7 +156,7 @@ export default function CollapsibleThing({
         borderColor: adHexColor || adColor,
         borderStyle: 'solid',
         borderRadius: 2,
-        borderWidth: '1px',
+        borderWidth: 1,
         ...linkOnFill(theme.palette.background.paper),
       })}
     >
@@ -162,17 +164,20 @@ export default function CollapsibleThing({
         id={`${id}-title`}
         aria-controls={`${id}-content`}
         expandIcon={
-          adHexColor ? (
-            <div style={{ color: adHexColor }}>
-              <ExpandCircleDownIcon color={adColor} />
-            </div>
-          ) : (
-            <ExpandCircleDownIcon color={adColor} />
-          )
+          <Box
+            component={ChevronDown}
+            aria-hidden
+            size={controlSizes.icon}
+            sx={{
+              color:
+                adHexColor ||
+                (adColor === 'inherit' ? adColor : `${adColor}.main`),
+            }}
+          />
         }
       >
         {getAdmonitionIcon(adType)}
-        <Typography sx={{ marginLeft: '12px' }}>{title}</Typography>
+        <Typography sx={{ marginLeft: 1.5 }}>{title}</Typography>
       </AccordionSummary>
       <Divider />
       <AccordionDetails>{content}</AccordionDetails>

@@ -221,3 +221,22 @@ describe('a block that the author painted in a quiz question', () => {
     expect(rehypePlugins?.at(-1)).toBe(authorAttributesPlugin);
   });
 });
+
+it('uses embedded files only for media in quiz text', () => {
+  render(
+    <ThemeProvider theme={lightTheme}>
+      <MarkdownConvertorQuiz markdown="Lake" />
+    </ThemeProvider>,
+  );
+  const transform = jest.mocked(Markdown).mock.lastCall?.[0]?.urlTransform;
+  const address = 'data:image/png;base64,AA==';
+  const source = (tagName: string) =>
+    transform?.(address, 'src', {
+      type: 'element',
+      tagName,
+      properties: {},
+      children: [],
+    });
+  expect(source('img')).toBe(address);
+  expect(source('iframe')).toBeUndefined();
+});

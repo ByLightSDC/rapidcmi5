@@ -1,5 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { resolveLessonThemeCSS } from '../../../../styles/lessonThemeStyles';
+import { readingLayout } from '../../../../styles/theme/reading';
 import { toolbarRect$ } from '../toolbar/vars';
 import { useSignalEffect } from '@preact/signals-react';
 
@@ -29,26 +36,29 @@ export const useGutterRight = (
   useEffect(() => {
     if (gutterRef.current) {
       const w = gutterRef.current.offsetWidth;
-      setGutterRight(`-${w + 30}px`);
+      setGutterRight(`-${w + readingLayout.blockToolsInset}px`);
     }
   }, []);
 
   const calculateMenuRight = useCallback(() => {
-    const appRight = toolbarRect$.value?.right;
-    if (appRight == null || !containerRef.current) {
-      return;
-    }
+    const block = containerRef.current;
+    if (!block) return;
+    // The toolbar spans the docked contents list as well as the slide.
+    const edge =
+      block.closest('.slide-body')?.getBoundingClientRect().right ??
+      toolbarRect$.value?.right;
+    if (edge == null) return;
     // A block inside another block keeps its buttons at its own right edge.
     if (
-      containerRef.current.parentElement?.closest(
+      block.parentElement?.closest(
         '[data-lexical-editor] [data-lexical-editor]',
       )
     ) {
       setMenuRight('0px');
       return;
     }
-    const containerRight = containerRef.current.getBoundingClientRect().right;
-    setMenuRight(`${containerRight - appRight + 30}px`);
+    const containerRight = block.getBoundingClientRect().right;
+    setMenuRight(`${containerRight - edge + readingLayout.blockToolsInset}px`);
   }, []);
 
   useSignalEffect(() => {
@@ -57,13 +67,17 @@ export const useGutterRight = (
     }
   });
 
-  useEffect(() => {
-    const timeout = setTimeout(() => {
-      calculateMenuRight();
-    }, 100); // adjust delay as needed
-
-    return () => clearTimeout(timeout);
-  }, [blockMaxWidth || resolvedThemeCSS?.maxWidth]);
+  useLayoutEffect(() => {
+    const block = containerRef.current;
+    if (!block) return;
+    calculateMenuRight();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(calculateMenuRight);
+    observer.observe(block);
+    const body = block.closest('.slide-body');
+    if (body) observer.observe(body);
+    return () => observer.disconnect();
+  }, [calculateMenuRight, blockMaxWidth, resolvedThemeCSS?.maxWidth]);
 
   // When a block-level override is active, the inner box is centered within the
   // outer (full-lesson-width) box — buttons at right:0 of the outer box already

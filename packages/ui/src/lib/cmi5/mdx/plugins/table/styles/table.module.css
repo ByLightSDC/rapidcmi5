@@ -3,7 +3,12 @@
   width: 100%;
   height: 100%;
   border-spacing: 0;
-  border-collapse: separate;
+  border-collapse: collapse;
+
+  /* Editing adds a gutter for the row and column controls. */
+  &:has([data-tool-cell]) {
+    border-collapse: separate;
+  }
 
   & thead > tr > th {
     text-align: right;
@@ -11,8 +16,7 @@
 
   & > tbody > tr > td:not(.toolCell),
   & > tbody > tr > th:not(.toolCell):not([data-tool-cell='true']) {
-    border: 1px solid var(--baseBgActive);
-    padding: var(--spacing-1) var(--spacing-2);
+    border: var(--rc-line-width) solid var(--baseBgActive);
     white-space: normal;
 
     & > div {
@@ -24,26 +28,17 @@
     }
 
     &[data-active='true'] {
-      outline: solid 1px var(--baseSolid);
+      outline: solid var(--rc-line-width) var(--baseSolid);
     }
   }
 
-  .addRowButton,
-  .addColumnButton,
-  .iconButton {
-    opacity: 0.15;
-  }
-
-  @media (hover: hover) {
-    &:hover {
-      .addRowButton,
-      .addColumnButton,
-      .iconButton {
-        opacity: 0.3;
-
-        &:hover {
-          opacity: 1;
-        }
+  &[data-editing] > tbody > tr {
+    & > td:not(.toolCell),
+    & > th:not(.toolCell) {
+      border-width: 0 0 thin;
+      border-color: var(--rc-divider);
+      &[data-active='true'] {
+        outline: var(--rc-focus-width) solid var(--rc-focus);
       }
     }
   }
@@ -55,13 +50,13 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  border-radius: 4px;
-  padding: 2px;
+  border-radius: var(--rc-table-trigger-radius);
+  padding: var(--rc-table-cell-inset);
   color: inherit;
   opacity: 0;
   transition: opacity 0.15s;
   &:focus-visible {
-    outline: 2px solid currentColor;
+    outline: var(--rc-focus-width) solid currentColor;
   }
   &[data-visible='true'] {
     opacity: 0.5;
@@ -71,16 +66,13 @@
   }
   &[data-state='open'] {
     opacity: 1;
-    outline: 2px solid currentColor;
-    border-radius: 4px;
+    outline: var(--rc-focus-width) solid currentColor;
+    border-radius: var(--rc-table-trigger-radius);
   }
 }
 
 .tableColumnEditorToolbar {
   display: flex;
-  & > button {
-    @mixin icon-button;
-  }
 
   & [role='separator'] {
     margin-left: var(--spacing-1);
@@ -88,48 +80,99 @@
   }
 }
 
-.tableToolsColumn {
-  width: 2rem;
-
-  & button {
-    margin: auto;
-    display: block;
-  }
-}
-
 .tableColumnEditorPopoverContent {
-  background-color: var(--basePageBg, #fff);
-  border: 1px solid var(--baseBgActive, #ddd);
-  border-radius: var(--radius-medium, 6px);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
-  padding: 4px;
+  background-color: var(--basePageBg, var(--rc-table-paper));
+  border: var(--rc-line-width) solid var(--baseBgActive, var(--rc-table-edge));
+  border-radius: var(--radius-medium, var(--rc-table-popover-radius));
+  box-shadow: var(--rc-table-popover-shadow);
+  padding: var(--rc-table-popover-inset);
   z-index: 100;
   will-change: transform, opacity;
 }
 
 .popoverArrow {
-  fill: var(--basePageBg, #fff);
-  stroke: var(--baseBgActive, #ddd);
-  stroke-width: 1px;
+  fill: var(--basePageBg, var(--rc-table-paper));
+  stroke: var(--baseBgActive, var(--rc-table-edge));
+  stroke-width: var(--rc-line-width);
 }
 
-.toolCell {
-  width: 2rem;
-  padding: 2px;
-  text-align: center;
-}
+/* Keep the toolbar and insertion targets in place while the cursor enters a cell. */
+.editingTable {
+  container: editing-table / inline-size;
 
-.addRowButton,
-.addColumnButton {
-  @mixin icon-button;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
+  & .tableEditor col:nth-child(2):nth-last-child(n + 3) {
+    width: var(--rc-learner-label-width);
+  }
 
-.iconButton {
-  @mixin icon-button;
+  & .tableEditor > :is(thead, tfoot) th,
+  & .tableEditor .toolCell {
+    border: none;
+    padding: 0;
+    background: transparent;
+    text-align: center;
+  }
+
+  & col:is(:first-child, :last-child),
+  & .tableToolsColumn,
+  & .toolCell {
+    width: var(--rc-line-width);
+  }
+
+  & .toolCell,
+  & .tableToolsColumn {
+    position: relative;
+  }
+
+  & .toolCell > button,
+  & .addColumnButton {
+    position: absolute;
+    inset-block-start: 50%;
+    transform: translateY(-50%);
+    inset-inline-end: 0;
+  }
+
+  & .tableColumnEditorTrigger,
+  & .addRowButton,
+  & .addColumnButton {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 1;
+    margin-inline: auto;
+    color: var(--rc-muted);
+    background-color: var(--rc-canvas);
+    border: none;
+    min-height: var(--rc-table-tool-size);
+    min-width: var(--rc-table-tool-size);
+  }
+
+  & .addRowButton {
+    min-height: var(--rc-control-height);
+  }
+
+  @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+    &:not(:hover, :focus-within, :has([aria-expanded='true'])) {
+      & .tableHeader,
+      & .tableEditor > :is(thead, tfoot),
+      & .toolCell {
+        opacity: 0;
+      }
+    }
+  }
+
+  @media (any-pointer: coarse) {
+    & .tableColumnEditorTrigger,
+    & .addColumnButton,
+    & .addRowButton {
+      min-width: var(--rc-touch-height);
+      min-height: var(--rc-touch-height);
+    }
+
+    & col:first-child,
+    & .toolCell {
+      width: var(--rc-touch-height);
+    }
+  }
 }
 
 .leftAlignedCell {

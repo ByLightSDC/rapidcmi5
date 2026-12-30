@@ -1,3 +1,5 @@
+import { blockTools } from '../../../styles/theme/blocks';
+import { productTokens } from '../../../styles/theme/tokens';
 import { styled } from '@mui/material/styles';
 
 /**
@@ -13,14 +15,14 @@ export const BlockTools = styled('div')(({ theme }) => ({
   zIndex: 1,
   display: 'flex',
   alignItems: 'center',
-  padding: '1px',
-  border: `1px solid ${theme.palette.divider}`,
+  padding: 1,
+  border: 'solid',
+  borderWidth: 1,
+  borderColor: theme.palette.divider,
   borderRadius: theme.shape.borderRadius,
   backgroundColor: theme.palette.background.paper,
   '& .MuiIconButton-root': {
-    width: '28px',
-    height: '28px',
-    padding: 0,
+    ...blockTools,
     borderRadius: theme.shape.borderRadius,
     '&:hover': { backgroundColor: theme.palette.action.hover },
   },
@@ -34,22 +36,6 @@ export const BlockTools = styled('div')(({ theme }) => ({
   // The colour of the button also reaches an icon that brings its own.
   '& .MuiIconButton-root .MuiSvgIcon-root': {
     color: 'inherit',
-    fontSize: '18px',
+    fontSize: productTokens.font.size.s,
   },
 }));
-
-/**
- * An empty row for BlockTools above a block that has something else to click at
- * the start of its first row. It has no height unless the block is below 360px
- * wide. The percentage of a padding is that of the width.
- */
-export const NarrowBlockToolsRow = styled('div')({
-  paddingTop: 'clamp(0px, (360px - 100%) * 999, 40px)',
-});
-
-/**
- * The right padding that keeps the first row of a block clear of its
- * BlockTools. In a narrow block those are in NarrowBlockToolsRow, so the row
- * needs no room. It is measured inside the frame, a few pixels narrower.
- */
-export const BLOCK_TOOLS_ROOM = 'clamp(16px, (100% - 350px) * 999, 170px)';

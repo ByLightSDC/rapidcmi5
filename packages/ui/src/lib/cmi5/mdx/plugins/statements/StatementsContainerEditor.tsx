@@ -1,5 +1,6 @@
 import {
   DirectiveEditorProps,
+  readOnly$,
   useCellValues,
   useMdastNodeUpdater,
 } from '@mdxeditor/editor';
@@ -10,52 +11,53 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { editorInPlayback$ } from '../../state/vars';
 import { parseStyleString } from '../../../markdown/MarkDownParser';
 
-import { Box, IconButton, SxProps, Tooltip } from '@mui/material';
+import { Box, SxProps } from '@mui/material';
 
-import DeleteIconButton from '../../components/DeleteIconButton';
-import { BlockTools } from '../../components/BlockTools';
-import EditIcon from '@mui/icons-material/Edit';
-import InsertLineReturnButton from '../../components/InsertLineReturnButton';
+import { blockLayout } from '../../../../styles/theme/blocks';
+import { MessageSquareText } from 'lucide-react';
+import { BlockHeader } from '../../components/BlockHeader';
+import { ToolbarButton } from '../../../../inputs/buttons/ToolButton';
+import { useButtonKeys } from '../shared/useButtonKeys';
 
 import { StatementPreset, StatementsContainerDirectiveNode } from './types';
 import { STATEMENT_PRESETS } from './constants';
 
 import { useCoursePresentation } from '../../contexts/PresentationContext';
-import { resolveLessonThemeCSS } from '../../../../styles/lessonThemeStyles';
-import { useGutterRight } from '../shared/useGutterRight';
+import {
+  resolveLessonThemeCSS,
+  resolveBlockPadding,
+} from '../../../../styles/lessonThemeStyles';
+
 import { ColorSelectionPopover } from '../../../../colors/ColorSelectionPopover';
 import { SHAPE_PRESET_COLORS } from '../../constants/colors';
 import { findMatchingStatementPreset } from './methods';
 
 import { StatementsContextProvider } from './StatementsContext';
 import StatementsSettings from './StatementsSettings';
-import { BackgroundColorTrigger } from '../../../../colors/BackgroundColorTrigger';
 import { useBackgroundColors } from '../../../../hooks/useBackgroundColors';
 import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 
 /**
  * Statements Container Editor for the statements layout directive.
  * Renders a statements container with settings modal for layout preset selection.
- * Supports backgroundColor band (box-shadow/clip-path) and gutter context buttons.
+ * The background extends across the page.
  */
 export const StatementsContainerEditor: React.FC<
   DirectiveEditorProps<StatementsContainerDirectiveNode>
 > = ({ lexicalNode, mdastNode, parentEditor }) => {
   const updateMdastNode = useMdastNodeUpdater();
   const [isConfiguring, setIsConfiguring] = useState(false);
-  const [isPlayback] = useCellValues(editorInPlayback$);
+  const [isPlayback, readOnly] = useCellValues(editorInPlayback$, readOnly$);
+  const headerRef = useButtonKeys<HTMLDivElement>();
 
   //#region lesson style
   const { rc5Theme } = useCoursePresentation();
   const resolvedThemeCSS = resolveLessonThemeCSS(rc5Theme);
-  const blockPadding = resolvedThemeCSS
-    ? (resolvedThemeCSS.blockPadding ?? '0px')
-    : '32px';
-  const { menuRight } = useGutterRight(resolvedThemeCSS);
+  const blockPadding = resolveBlockPadding(resolvedThemeCSS);
   const {
     backgroundColor,
     colorPickerAnchor,
-    openPicker,
+    openPickerAt,
     pendingColor,
     pendingColorRef,
     setBackgroundColor,
@@ -185,6 +187,7 @@ export const StatementsContainerEditor: React.FC<
         {...(backgroundColor ? { 'data-bgcolor': 'true' } : {})}
         sx={{
           position: 'relative',
+          container: 'card / inline-size',
           padding: 0,
           ...outerSx,
           ...sxProps,
@@ -193,10 +196,33 @@ export const StatementsContainerEditor: React.FC<
         role="statements"
         aria-label="Statements layout container"
       >
+        {!isPlayback && !readOnly && (
+          <div ref={headerRef}>
+            <BlockHeader
+              corner
+              title="Statement"
+              after={{ parentEditor, lexicalNode }}
+              backgroundColor={backgroundColor}
+              onBackground={openPickerAt}
+              actions={
+                <ToolbarButton
+                  size="small"
+                  iconOnly
+                  Icon={MessageSquareText}
+                  label="Edit Statement Layout"
+                  onClick={handleConfigure}
+                >
+                  Edit layout
+                </ToolbarButton>
+              }
+            />
+          </div>
+        )}
         {/* Inner content box */}
         <Box
           sx={{
             width: '100%',
+            boxSizing: 'border-box',
             border: selectedPreset.id === '3' ? 1 : 0,
             '& [data-lexical-editor="true"]': {
               backgroundColor: 'transparent',
@@ -208,6 +234,14 @@ export const StatementsContainerEditor: React.FC<
               `${selectedPreset.id === '3' ? theme.palette.background.paper : 'transparent'}`,
             paddingTop: blockPadding,
             paddingBottom: blockPadding,
+            ...(selectedPreset.id === '5' && {
+              backgroundColor: 'var(--rc-tint)',
+              border: 1,
+              borderColor: blockLayout.statement.border,
+              padding: blockLayout.quote.padding,
+              '& > [data-lexical-editor]': { padding: 0 },
+            }),
+            ...(!isPlayback && !readOnly && blockLayout.cornerSpace),
           }}
         >
           <StatementsContextProvider
@@ -228,41 +262,6 @@ export const StatementsContainerEditor: React.FC<
             />
           </StatementsContextProvider>
         </Box>
-
-        {/* Gutter buttons */}
-        {!isPlayback && (
-          <BlockTools
-            sx={{ top: backgroundColor ? blockPadding : 0, right: menuRight }}
-          >
-            <Tooltip title="Edit Statement Layout">
-              <IconButton onClick={handleConfigure}>
-                <EditIcon />
-              </IconButton>
-            </Tooltip>
-            <BackgroundColorTrigger
-              currentColor={
-                backgroundColor ? { color: pendingColor } : undefined
-              }
-              onTrigger={openPicker}
-            />
-            <InsertLineReturnButton
-              parentEditor={parentEditor}
-              lexicalNode={lexicalNode}
-            />
-            <DeleteIconButton
-              onDelete={() => {
-                parentEditor.update(() => {
-                  if (lexicalNode.getPreviousSibling()) {
-                    lexicalNode.selectPrevious();
-                  } else {
-                    lexicalNode.selectNext();
-                  }
-                  lexicalNode.remove();
-                });
-              }}
-            />
-          </BlockTools>
-        )}
       </Box>
 
       {/* Background Color Popover */}

@@ -13,6 +13,7 @@ export interface iStepsContext {
    * This prefix links each step of this block to its panel.
    */
   idPrefix: string;
+  alignmentSlot?: HTMLElement | null;
 }
 
 /**

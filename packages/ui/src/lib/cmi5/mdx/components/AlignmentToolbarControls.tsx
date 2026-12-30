@@ -1,7 +1,5 @@
-import { IconButton, Tooltip } from '@mui/material';
-import VerticalAlignCenterIcon from '@mui/icons-material/VerticalAlignCenter';
-import VerticalAlignBottomIcon from '@mui/icons-material/VerticalAlignBottom';
-import VerticalAlignTopIcon from '@mui/icons-material/VerticalAlignTop';
+import { AlignLeft, AlignCenter, AlignRight } from 'lucide-react';
+import { ToolButton } from '../../../inputs/buttons/ToolButton';
 
 export interface AlignmentToolbarControlsProps {
   currentAlignment: string;
@@ -9,62 +7,29 @@ export interface AlignmentToolbarControlsProps {
   disabled?: boolean;
 }
 
-const ALIGNMENT_OPTIONS = [
-  {
-    value: 'left' as const,
-    label: 'Align Left',
-    icon: (
-      <VerticalAlignBottomIcon
-        fontSize="small"
-        sx={{ transform: 'rotate(90deg)' }}
-      />
-    ),
-  },
-  {
-    value: 'center' as const,
-    label: 'Align Center',
-    icon: (
-      <VerticalAlignCenterIcon
-        fontSize="small"
-        sx={{ transform: 'rotate(90deg)' }}
-      />
-    ),
-  },
-  {
-    value: 'right' as const,
-    label: 'Align Right',
-    icon: (
-      <VerticalAlignTopIcon
-        fontSize="small"
-        sx={{ transform: 'rotate(90deg)' }}
-      />
-    ),
-  },
-];
+export const alignmentOptions = [
+  { value: 'left', label: 'Align Left', Icon: AlignLeft },
+  { value: 'center', label: 'Align Center', Icon: AlignCenter },
+  { value: 'right', label: 'Align Right', Icon: AlignRight },
+] as const;
 
-/**
- * Reusable alignment toolbar controls (left / center / right).
- * Designed for use inside directive editors that wrap a NestedLexicalEditor.
- */
 export function AlignmentToolbarControls({
   currentAlignment,
   onAlignmentChange,
-  disabled = false,
+  disabled,
 }: AlignmentToolbarControlsProps) {
   return (
     <>
-      {ALIGNMENT_OPTIONS.map((opt) => (
-        <Tooltip key={opt.value} arrow title={opt.label}>
-          <IconButton
-            aria-label={opt.label}
-            disabled={disabled}
-            color={currentAlignment === opt.value ? 'primary' : 'default'}
-            onClick={() => onAlignmentChange(opt.value)}
-            size="small"
-          >
-            {opt.icon}
-          </IconButton>
-        </Tooltip>
+      {alignmentOptions.map(({ value, label, Icon }) => (
+        <ToolButton
+          compact
+          key={value}
+          label={label}
+          Icon={Icon}
+          pressed={currentAlignment === value}
+          disabled={disabled}
+          onClick={() => onAlignmentChange(value)}
+        />
       ))}
     </>
   );

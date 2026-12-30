@@ -34,6 +34,7 @@ export interface GridContainerDirectiveNode extends ContainerDirective {
     style?: string;
     backgroundColor?: string;
     contentWidth?: ContentWidthEnum;
+    preset?: string;
   };
 
   children: GridCellDirectiveNode[];

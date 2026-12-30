@@ -1,3 +1,5 @@
+import { Quote } from 'lucide-react';
+import { blockLayout } from '../../../../styles/theme/blocks';
 import {
   DirectiveEditorProps,
   syntaxExtensions$,
@@ -9,12 +11,11 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
-  useRef,
   useState,
 } from 'react';
 import { ContainerDirective } from 'mdast-util-directive';
 import { QuoteContentDirectiveNode } from './types';
-import { Alert, Box, Stack, Typography } from '@mui/material';
+import { Alert, Box, Stack } from '@mui/material';
 import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 import { QuotesContext } from './QuotesContext';
 import { useInlineMarkdown } from '../shared/inlineToMarkdown';
@@ -70,44 +71,14 @@ export const QuoteContentEditor: React.FC<
   const { rc5Theme } = useCoursePresentation();
   const { blockPadding } = useLessonThemeStyles(rc5Theme);
 
-  const scopedClass = useRef(
-    `quote-block-${Math.random().toString(36).slice(2, 9)}`,
-  ).current;
-
-  const scopedAuthorClass = useRef(
-    `quote-author-${Math.random().toString(36).slice(2, 9)}`,
-  ).current;
-
-  const fontStyles = useMemo(() => {
-    const config = fontPresets[preset as keyof typeof fontPresets];
-    return (
-      <style>{`
-            .${scopedClass} {
-               background-color: transparent;
-               font-size: ${config.fontSize};
-               font-weight: ${config.fontWeight};
-               line-height:${config.fontLineHeight};
-   
-            }
-            .${scopedClass} p {
-               text-align: ${config.textAlign};
-            }
-            .${scopedAuthorClass} {
-               background-color: transparent;
-               font-size: ${config.authorFontSize};
-               font-weight: ${config.authorFontWeight};
-            }
-          `}</style>
-    );
-  }, [preset]);
-
-  //#endregion
+  const compact = preset === '4';
+  const config = fontPresets[preset as keyof typeof fontPresets];
 
   const avatarImage = useMemo(() => {
-    let imageDim = '72px';
+    let imageDim: number = blockLayout.avatar.normal;
     let borderRadius = '50%';
     if (preset === '3') {
-      imageDim = '160px';
+      imageDim = blockLayout.avatar.large;
       borderRadius = '';
     }
     return (
@@ -137,7 +108,7 @@ export const QuoteContentEditor: React.FC<
         children,
       })}
       contentEditableProps={{
-        className: scopedClass,
+        className: 'quote-text',
         'aria-label': `Quote ${cellIndex + 1}, content`,
       }}
     />
@@ -158,7 +129,7 @@ export const QuoteContentEditor: React.FC<
         return { ...node, attributes: { ...node.attributes, author } };
       }}
       contentEditableProps={{
-        className: scopedAuthorClass,
+        className: 'quote-author',
         'aria-label': 'Author Name',
       }}
     />
@@ -183,15 +154,35 @@ export const QuoteContentEditor: React.FC<
     <Box
       sx={{
         position: 'relative',
-        minHeight: '60px',
-        marginLeft: blockPadding,
-        marginRight: blockPadding,
+        minHeight: blockLayout.minHeight,
+        marginInline: compact ? 0 : { xs: 0, sm: blockPadding },
+        // A table measures the space it gets from its column. A centred field
+        // that sizes itself from the table would leave it with no width.
+        '& .quote-text:has(table)': { alignSelf: 'stretch', minWidth: 0 },
+        '& .quote-text, & .quote-text > p': {
+          fontFamily: 'var(--rc-heading-font)',
+          fontSize: compact ? blockLayout.quote.size : config.fontSize,
+          fontWeight: compact ? 'var(--rc-heading-weight)' : config.fontWeight,
+          lineHeight: compact
+            ? blockLayout.quote.leading
+            : (config.fontLineHeight ?? 'inherit'),
+          letterSpacing: compact ? blockLayout.quote.tracking : 'inherit',
+          textAlign: config.textAlign,
+          color: 'var(--rc-heading)',
+        },
+        '& .quote-author, & .quote-author > p': {
+          fontFamily: 'var(--rc-ui)',
+          fontSize: compact ? 'var(--rc-prose-body)' : config.authorFontSize,
+          fontWeight: config.authorFontWeight,
+          color: 'var(--rc-text)',
+        },
+        ...(compact && {
+          '& :is(.quote-text, .quote-author) > p': { margin: 0 },
+        }),
       }}
       role="quote"
       aria-label={`Quote ${cellIndex + 1}`}
     >
-      {fontStyles}
-
       {preset === '1' && (
         <Stack
           direction="column"
@@ -242,29 +233,32 @@ export const QuoteContentEditor: React.FC<
           }}
         >
           {avatarImage}
-          <Stack direction="column">
+          <Stack
+            direction="column"
+            sx={{ minWidth: 0, '&:has(table)': { flex: 1 } }}
+          >
             {quoteBlock}
             {authorEl}
           </Stack>
         </Stack>
       )}
-      {preset === '4' && (
+      {compact && (
         <Stack
           direction="row"
-          spacing={2}
           sx={{
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-            padding: 2,
-            paddingBottom: 0, //controlled by parent, lesson setting
-            paddingTop: 0,
+            gap: blockLayout.quote.gap,
+            '& > svg': { flex: 'none', color: 'var(--rc-link)' },
           }}
         >
-          {avatarImage}
-          <Stack direction="column">
+          <Quote size={blockLayout.quote.icon} aria-hidden />
+          <Stack
+            sx={{ flex: 1, minWidth: 0, gap: blockLayout.quote.authorGap }}
+          >
             {quoteBlock}
-            {authorEl}
+            <Stack direction="row" alignItems="center" gap={1}>
+              {avatarImage}
+              <Box sx={{ minWidth: 0, flex: 1 }}>{authorEl}</Box>
+            </Stack>
           </Stack>
         </Stack>
       )}

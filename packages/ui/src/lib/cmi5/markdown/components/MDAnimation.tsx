@@ -1,3 +1,4 @@
+import { effectVisibilityMargin } from '../../../styles/theme/effects';
 import React, { useEffect, useRef, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { SlideTrigger } from '../constants/SlideTriggers';
@@ -74,7 +75,7 @@ export default function MDAnimation(props: any) {
   const isVisible = useItemVisibleInBounds(
     animationItemRef,
     null,
-    '2px',
+    effectVisibilityMargin,
     (isVisible: boolean) => {
       // console.log('visibility changed', id, isVisible);
       if (trigger === SlideTrigger.InView) {

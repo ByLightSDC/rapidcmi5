@@ -1,3 +1,4 @@
+import { tableDefaults, tablePreview } from '../../../../styles/theme/tables';
 import React, { useEffect, useState } from 'react';
 import parse from 'inline-style-parser';
 
@@ -89,19 +90,23 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
   // --- Border State ---
   const [borderStyle, setBorderStyle] = useState<string>('solid');
   const [borderWidth, setBorderWidth] = useState<number>(0);
-  const [borderColor, setBorderColor] = useState<string>('#000000');
+  const [borderColor, setBorderColor] = useState<string>(tableDefaults.border);
   const [borderRadius, setBorderRadius] = useState<number>(0);
 
   // --- Drop Shadow State ---
   const [shadowX, setShadowX] = useState<number>(0);
   const [shadowY, setShadowY] = useState<number>(0);
   const [shadowBlur, setShadowBlur] = useState<number>(0);
-  const [shadowColor, setShadowColor] = useState<string>('#000000');
+  const [shadowColor, setShadowColor] = useState<string>(tableDefaults.border);
 
   // --- Striped Rows State ---
   const [stripedEnabled, setStripedEnabled] = useState<boolean>(false);
-  const [stripeOddColor, setStripeOddColor] = useState<string>('#d6e4f7');
-  const [stripeEvenColor, setStripeEvenColor] = useState<string>('#ffffff');
+  const [stripeOddColor, setStripeOddColor] = useState<string>(
+    tableDefaults.odd,
+  );
+  const [stripeEvenColor, setStripeEvenColor] = useState<string>(
+    tableDefaults.even,
+  );
 
   // --- Content Width State ---
   const [blockWidthValue, setBlockWidthValue] = useState<BlockWidthValue>(
@@ -117,18 +122,18 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
     // Reset defaults
     setBorderWidth(1);
     setBorderStyle('solid');
-    setBorderColor('#000000');
+    setBorderColor(tableDefaults.border);
     setBorderRadius(0);
     setShadowX(0);
     setShadowY(0);
     setShadowBlur(0);
-    setShadowColor('#000000');
+    setShadowColor(tableDefaults.border);
 
     // Parse striped rows from hProperties
     const hp = tableHProperties || {};
     setStripedEnabled(hp['data-striped'] === 'true');
-    setStripeOddColor(hp['data-stripe-odd'] || '#d6e4f7');
-    setStripeEvenColor(hp['data-stripe-even'] || '#ffffff');
+    setStripeOddColor(hp['data-stripe-odd'] || tableDefaults.odd);
+    setStripeEvenColor(hp['data-stripe-even'] || tableDefaults.even);
 
     if (!style) return;
 
@@ -153,7 +158,7 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
           const numberValue = parseFloat(removeUnit(s.value));
           setBorderRadius(numberValue);
         } else if (s.property === 'border') {
-          // Handle shorthand 'border: 1px solid #000'
+          // The shorthand combines the width, style and colour.
           const parts = s.value.split(/\s+/);
           parts.forEach((part: string) => {
             if (part.endsWith('px'))
@@ -245,7 +250,7 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
 
   // Generate dynamic styles for the preview table
   const previewTableStyle: React.CSSProperties = {
-    width: '200px',
+    width: tablePreview.width,
     backgroundColor: 'white',
     // Apply Border
     borderWidth: `${borderWidth}px`,
@@ -275,7 +280,7 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
         else handleStyleSubmit();
       }}
     >
-      <div style={{ margin: 0, width: '100%', padding: '10px' }}>
+      <div style={{ margin: 0, width: '100%', padding: tablePreview.inset }}>
         <Grid container spacing={2}>
           {/* --- ROW 1 LEFT: ALTERNATING ROW COLORS --- */}
           <Grid size={6}>
@@ -341,9 +346,9 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
                     display: 'flex',
                     justifyContent: 'center',
                     alignItems: 'center',
-                    minHeight: '150px',
+                    minHeight: tablePreview.minHeight,
                     borderRadius: 1,
-                    border: '1px solid',
+                    border: 1,
                     borderColor: 'divider',
                   }}
                 >
@@ -352,17 +357,17 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
                       <tr>
                         <th
                           style={{
-                            padding: '8px',
-                            borderBottom: '1px solid #ddd',
-                            borderRight: '1px solid #ddd',
+                            padding: tablePreview.cell,
+                            borderBottom: tablePreview.divider,
+                            borderRight: tablePreview.divider,
                           }}
                         >
                           Header A
                         </th>
                         <th
                           style={{
-                            padding: '8px',
-                            borderBottom: '1px solid #ddd',
+                            padding: tablePreview.cell,
+                            borderBottom: tablePreview.divider,
                           }}
                         >
                           Header B
@@ -376,8 +381,8 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
                             backgroundColor: stripedEnabled
                               ? stripeOddColor
                               : undefined,
-                            padding: '8px',
-                            borderRight: '1px solid #ddd',
+                            padding: tablePreview.cell,
+                            borderRight: tablePreview.divider,
                           }}
                         >
                           Row 1
@@ -387,7 +392,7 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
                             backgroundColor: stripedEnabled
                               ? stripeOddColor
                               : undefined,
-                            padding: '8px',
+                            padding: tablePreview.cell,
                           }}
                         >
                           Row 1
@@ -399,8 +404,8 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
                             backgroundColor: stripedEnabled
                               ? stripeEvenColor
                               : undefined,
-                            padding: '8px',
-                            borderRight: '1px solid #ddd',
+                            padding: tablePreview.cell,
+                            borderRight: tablePreview.divider,
                           }}
                         >
                           Row 2
@@ -410,7 +415,7 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
                             backgroundColor: stripedEnabled
                               ? stripeEvenColor
                               : undefined,
-                            padding: '8px',
+                            padding: tablePreview.cell,
                           }}
                         >
                           Row 2
@@ -422,8 +427,8 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
                             backgroundColor: stripedEnabled
                               ? stripeOddColor
                               : undefined,
-                            padding: '8px',
-                            borderRight: '1px solid #ddd',
+                            padding: tablePreview.cell,
+                            borderRight: tablePreview.divider,
                           }}
                         >
                           Row 3
@@ -433,7 +438,7 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
                             backgroundColor: stripedEnabled
                               ? stripeOddColor
                               : undefined,
-                            padding: '8px',
+                            padding: tablePreview.cell,
                           }}
                         >
                           Row 3

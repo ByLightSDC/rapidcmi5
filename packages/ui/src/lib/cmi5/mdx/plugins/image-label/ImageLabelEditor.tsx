@@ -27,9 +27,8 @@ import {
 import Fade from '@mui/material/Fade';
 
 /** Icons */
-import AddCircleIcon from '@mui/icons-material/AddCircle';
-import RemoveCircleIcon from '@mui/icons-material/RemoveCircle';
-import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
+import { CircleMinus, CirclePlus, Trash2 } from 'lucide-react';
+import { controlSizes } from '../../../../styles/theme/controls';
 
 import { ImageLabelDirectiveNode } from './types';
 import { imageLabelKeys$, imagePopper$ } from './vars';
@@ -314,9 +313,17 @@ export const ImageLabelEditor: React.FC<
             }}
           >
             {isOpen ? (
-              <RemoveCircleIcon color="warning" />
+              <CircleMinus
+                aria-hidden
+                size={controlSizes.icon}
+                color="var(--rc-warning)"
+              />
             ) : (
-              <AddCircleIcon color="warning" />
+              <CirclePlus
+                aria-hidden
+                size={controlSizes.icon}
+                color="var(--rc-warning)"
+              />
             )}
           </ButtonIcon>
           {!readOnly && !isPlayback && isHovered && (
@@ -329,7 +336,7 @@ export const ImageLabelEditor: React.FC<
                 });
               }}
             >
-              <DeleteForeverIcon />
+              <Trash2 aria-hidden size={controlSizes.icon} />
             </IconButton>
           )}
           {!isOpen && titleAlert}
@@ -357,7 +364,7 @@ export const ImageLabelEditor: React.FC<
                   borderRadius: 2,
                   borderColor: themedDividerColor,
                   borderStyle: 'solid',
-                  borderWidth: '1px',
+                  borderWidth: 1,
                 }}
               >
                 {/* title editor */}

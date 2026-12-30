@@ -74,8 +74,6 @@ const unescapeHex = (input: string) => {
 /**
  * Supports syntax to defining attributes on an Img Tag
  * Inspired by https://python-markdown.github.io/extensions/attr_list/
- * Working Example ![](https://picsum.photos/200){: style="height:300px;"}
- * TODO Needs hardeninging and performance tuning!
  * @param attributesStr
  * @returns
  */
@@ -93,7 +91,6 @@ export const parseAttributeList = (attributesStr: string) => {
     for (const match of matches) {
       if (Object.prototype.hasOwnProperty.call(match, 1)) {
         let propStr: string = match[1];
-        //Ex 'style="color:blue;font-size:46px;"id="something"';
         propStr = propStr.replace(' ', '');
 
         try {

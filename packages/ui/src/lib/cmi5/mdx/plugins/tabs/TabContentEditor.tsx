@@ -1,17 +1,18 @@
+import { learnerLayout } from '../../../../styles/theme/learner';
 import {
   DirectiveEditorProps,
   readOnly$,
   useCellValues,
   useMdastNodeUpdater,
 } from '@mdxeditor/editor';
-import { useContext, useEffect, useMemo, useState } from 'react';
+import { useContext, useMemo, useState } from 'react';
 import { TabsContext } from './TabsContext';
 import { ContainerDirective } from 'mdast-util-directive';
 import { TabContentDirectiveNode } from './types';
 import { useTheme } from '@mui/material';
 import { editorInPlayback$ } from '../../state/vars';
 import { AlignmentToolbarControls } from '../../components/AlignmentToolbarControls';
-import { BlockTools } from '../../components/BlockTools';
+import { createPortal } from 'react-dom';
 import {
   TextAlign,
   useScopedAlignmentStyles,
@@ -28,7 +29,7 @@ import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 export const TabContentEditor: React.FC<
   DirectiveEditorProps<TabContentDirectiveNode>
 > = ({ lexicalNode, mdastNode, parentEditor }) => {
-  const { tab, idPrefix } = useContext(TabsContext);
+  const { tab, idPrefix, alignmentSlot } = useContext(TabsContext);
   const muiTheme = useTheme();
   const updateMdastNode = useMdastNodeUpdater();
   const [isPlayback, readOnly] = useCellValues(editorInPlayback$, readOnly$);
@@ -67,10 +68,6 @@ export const TabContentEditor: React.FC<
     });
   }, [lexicalNode, parentEditor, tab]);
 
-  useEffect(() => {
-    //REF console.log('visible');
-  }, [contentIsVisible]);
-
   const handleAlignmentChange = (value: 'left' | 'center' | 'right') => {
     updateMdastNode({
       ...mdastNode,
@@ -90,12 +87,10 @@ export const TabContentEditor: React.FC<
       style={{
         display: contentIsVisible ? undefined : 'none',
         position: 'relative',
-        border: isPlayback ? 'none' : '1px dashed',
-        borderColor: isFocused ? muiTheme.palette.divider : 'transparent',
+        outline: 'var(--rc-line-width) dashed',
+        outlineColor: isFocused ? muiTheme.palette.divider : 'transparent',
         borderRadius: 4,
-        padding: isPlayback ? undefined : 4,
-        // The alignment buttons have a row of their own above the content.
-        paddingTop: isPlayback ? 4 : 36,
+        paddingTop: isPlayback ? learnerLayout.tabInset : 0,
       }}
       role="tabpanel"
       id={`${idPrefix}-tabpanel-${tabIndex}`}
@@ -104,15 +99,26 @@ export const TabContentEditor: React.FC<
     >
       {alignmentStyles}
 
-      {isFocused && !isPlayback && (
-        <BlockTools sx={{ top: 2, right: 4 }}>
-          <AlignmentToolbarControls
-            currentAlignment={textAlign}
-            onAlignmentChange={handleAlignmentChange}
-            disabled={readOnly}
-          />
-        </BlockTools>
-      )}
+      {contentIsVisible &&
+        !isPlayback &&
+        !readOnly &&
+        (alignmentSlot
+          ? createPortal(
+              <AlignmentToolbarControls
+                currentAlignment={textAlign}
+                onAlignmentChange={handleAlignmentChange}
+              />,
+              alignmentSlot,
+            )
+          : isFocused && (
+              <div>
+                <AlignmentToolbarControls
+                  currentAlignment={textAlign}
+                  onAlignmentChange={handleAlignmentChange}
+                  disabled={readOnly}
+                />
+              </div>
+            ))}
 
       <RC5NestedLexicalEditor<ContainerDirective>
         block={true}
@@ -122,7 +128,10 @@ export const TabContentEditor: React.FC<
         }}
         contentEditableProps={{
           className: scopedClass,
-          style: isPlayback ? undefined : { minHeight: TAB_CONTENT_MIN_HEIGHT },
+          style: {
+            paddingInline: 0,
+            minHeight: TAB_CONTENT_MIN_HEIGHT,
+          },
           'aria-label': mdastNode.attributes?.title
             ? `${mdastNode.attributes.title} tab content`
             : `Tab ${tabIndex + 1} content`,

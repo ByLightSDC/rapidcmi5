@@ -6,8 +6,8 @@ export * from './animation/parseAnimation';
 
 export * from './components/AlignmentToolbarControls';
 export * from './components/DeleteIconButton';
-export * from './components/InsertLineReturnButton';
-export * from './components/RightMenuContainer';
+export * from './components/insertParagraphAfter';
+export * from './components/removeBlock';
 export * from './components/SettingsIconButton';
 
 export * from './constants/colors';
@@ -51,6 +51,8 @@ export * from './plugins/frontmatter';
 export * from './plugins/grid/constants';
 export * from './plugins/grid/GridCellDirectiveDescriptor';
 export * from './plugins/grid/GridContainerDirectiveDescriptor';
+export { slideHistoryPlugin } from './plugins/history/SlideHistoryPlugin';
+export { slideHistory$ } from './plugins/history/vars';
 export * from './plugins/html';
 export * from './plugins/image/constants';
 export * from './plugins/image/imageLayout';
@@ -83,6 +85,7 @@ export * from './plugins/statements/types';
 export * from './plugins/steps/constants';
 export * from './plugins/steps/StepContentDirectiveDescriptor';
 export * from './plugins/steps/StepsDirectiveDescriptor';
+export * from './plugins/listFormatting';
 export * from './plugins/table';
 export { isLinkInCell } from './plugins/table/cellContents';
 export * from './plugins/table/methods';

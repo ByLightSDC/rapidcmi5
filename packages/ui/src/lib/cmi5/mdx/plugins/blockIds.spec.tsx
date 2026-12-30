@@ -65,9 +65,6 @@ jest.mock('./shared/RC5NestedLexicalEditor', () => {
     },
   };
 });
-jest.mock('../../../colors/BackgroundColorTrigger', () => ({
-  BackgroundColorTrigger: () => null,
-}));
 jest.mock('../../../hooks/useBackgroundColors', () => ({
   useBackgroundColors: () => ({
     backgroundColor: '',
@@ -88,7 +85,9 @@ jest.mock('../../markdown/MarkDownParser', () => ({
 }));
 
 // The buttons of an open section need the document of the slide.
-jest.mock('./shared/SectionBar', () => ({ SectionBar: () => null }));
+jest.mock('./shared/SectionBar', () => ({
+  SectionBar: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
 
 Object.assign(mockEditors, {
   accordionContent: AccordionContentEditor,

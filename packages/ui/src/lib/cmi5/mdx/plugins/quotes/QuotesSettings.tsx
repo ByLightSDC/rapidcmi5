@@ -1,10 +1,9 @@
-import { Box, Paper, Stack, styled, Typography } from '@mui/material';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import Grid from '@mui/material/Grid2';
-import UploadFileIcon from '@mui/icons-material/UploadFile';
+import { Stack, Typography } from '@mui/material';
+import { useEffect, useRef, useState } from 'react';
+import { MediaFileInput } from '../../../../inputs/MediaFileInput';
+import { LayoutChooser, LayoutThumbnail } from '../shared/LayoutChooser';
 import { useImageDialog } from '../image/useImageDialog';
 import { useCellValue } from '@mdxeditor/editor';
-import { ButtonModalMainUi } from '../../../../inputs/buttons/buttonsmodal';
 import { ModalDialog } from '../../../../modals/ModalDialog';
 import { QUOTE_PRESETS } from './constants';
 import { QuotePreset } from './types';
@@ -35,7 +34,9 @@ export const QuotesSettings = ({
   handleSubmit: (preset: QuotePreset, src: string) => void | Promise<void>;
 }) => {
   const [selectedPreset, setSelectedPreset] = useState<QuotePreset>(
-    currentPreset || QUOTE_PRESETS[0],
+    currentPreset ??
+      QUOTE_PRESETS.find(({ id }) => id === '4') ??
+      QUOTE_PRESETS[0],
   );
 
   // Avatar File Selection
@@ -87,25 +88,16 @@ export const QuotesSettings = ({
     }
   };
 
-  // Upload Image Input
-  const VisuallyHiddenInput = useMemo(() => {
-    return styled('input')({
-      clip: 'rect(0 0 0 0)',
-      clipPath: 'inset(50%)',
-      height: 1,
-      overflow: 'hidden',
-      position: 'absolute',
-      bottom: 0,
-      left: 0,
-      whiteSpace: 'nowrap',
-      width: 1,
-    });
-  }, []);
+  const cancel = () => {
+    pending.current = null;
+    handleCancel();
+  };
 
   return (
     <ModalDialog
-      maxWidth="sm"
-      title="Quotes"
+      compact
+      onDismiss={phase === 'saving' ? undefined : cancel}
+      title="Attributed quote"
       buttons={[
         'Cancel',
         phase === 'uploading'
@@ -121,114 +113,38 @@ export const QuotesSettings = ({
       }}
       handleAction={(index: number) => {
         if (index === 0) {
-          pending.current = null;
-          handleCancel();
+          cancel();
           return;
         }
         return handleApply();
       }}
     >
-      <Paper variant="outlined" sx={{ p: 2 }}>
-        <Stack spacing={2}>
-          <Typography variant="subtitle1" gutterBottom>
-            Select Layout
+      <Stack gap={2}>
+        <LayoutChooser
+          presets={QUOTE_PRESETS}
+          selected={selectedPreset}
+          onSelect={setSelectedPreset}
+          preview={(preset) => (
+            <LayoutThumbnail
+              width={220}
+              height={74}
+              src={`./assets/images/quotes_preset_${preset.id}.png`}
+              alt=""
+            />
+          )}
+        />
+        <MediaFileInput
+          label="Choose author photo"
+          accept="image/*"
+          files={selectedFiles}
+          onChange={handleFileSelected}
+        />
+        {!selectedFiles?.length && (
+          <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+            {currentAvatar || 'No photo chosen'}
           </Typography>
-          <Grid container spacing={2}>
-            {QUOTE_PRESETS.map((preset) => (
-              <Grid size={6} key={preset.id}>
-                <Paper
-                  variant={
-                    selectedPreset.id === preset.id ? 'elevation' : 'outlined'
-                  }
-                  elevation={selectedPreset.id === preset.id ? 4 : 0}
-                  sx={{
-                    p: 1.5,
-                    cursor: 'pointer',
-                    border:
-                      selectedPreset.id === preset.id
-                        ? '2px solid'
-                        : '1px solid',
-                    borderColor:
-                      selectedPreset.id === preset.id
-                        ? 'primary.main'
-                        : 'divider',
-                    '&:hover': {
-                      borderColor: 'primary.main',
-                    },
-                  }}
-                  onClick={() => {
-                    setSelectedPreset(preset);
-                  }}
-                >
-                  <Typography
-                    variant="caption"
-                    align="center"
-                    display="block"
-                    sx={{ mb: 1, fontWeight: 'medium' }}
-                  >
-                    {preset.name}
-                  </Typography>
-                  {/* Visual preview: render equal-width mini grid boxes */}
-                  <Box
-                    sx={{ display: 'flex', justifyContent: 'center', gap: 0.5 }}
-                  >
-                    <img
-                      width={220}
-                      height={74}
-                      src={`./assets/images/quotes_preset_${preset.id}.png`}
-                      alt={`${preset.name} image`}
-                    />
-                  </Box>
-                </Paper>
-              </Grid>
-            ))}
-          </Grid>
-          <Typography variant="subtitle1" gutterBottom>
-            Select Avatar
-          </Typography>
-          <Stack spacing={2}>
-            {/* Files upload section */}
-            <Stack direction="row" spacing={2}>
-              <ButtonModalMainUi
-                component="label"
-                role={undefined}
-                tabIndex={-1}
-                startIcon={<UploadFileIcon />}
-              >
-                Upload File
-                <VisuallyHiddenInput
-                  type="file"
-                  accept="image/*"
-                  onChange={handleFileSelected}
-                />
-              </ButtonModalMainUi>
-              <Box
-                sx={{
-                  display: 'flex',
-                  alignItems: 'center',
-                }}
-              >
-                <Typography variant="caption" align="center">
-                  {selectedFiles && selectedFiles.length > 0 ? (
-                    <Box component="span">
-                      {Array.from(selectedFiles).map(
-                        (file: File, index: number) => (
-                          <span key={file.name}>
-                            {file.name}
-                            {index < selectedFiles.length - 1 && ', '}
-                          </span>
-                        ),
-                      )}
-                    </Box>
-                  ) : (
-                    currentAvatar || 'No image file chosen'
-                  )}
-                </Typography>
-              </Box>
-            </Stack>
-          </Stack>
-        </Stack>
-      </Paper>
+        )}
+      </Stack>
     </ModalDialog>
   );
 };

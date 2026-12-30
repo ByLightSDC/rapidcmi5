@@ -1,3 +1,4 @@
+import { presetLayout } from '../../../../styles/theme/blocks';
 import { QuotePreset } from './types';
 
 /**
@@ -39,35 +40,35 @@ export const DEFAULT_QUOTES = `
  */
 export const fontPresets = {
   '1': {
-    fontSize: '32px',
+    fontSize: presetLayout.text.display,
     fontWeight: 200,
-    authorFontSize: '16px',
+    authorFontSize: presetLayout.text.body,
     authorFontWeight: 250,
     fontLineHeight: 1.3,
     textAlign: 'center',
   },
   '2': {
-    fontSize: '14px',
+    fontSize: presetLayout.text.compact,
     fontWeight: 400,
-    authorFontSize: '14px',
+    authorFontSize: presetLayout.text.compact,
     authorFontWeight: 400,
     fontLineHeight: undefined,
     textAlign: 'center',
   },
   '3': {
-    fontSize: '16px',
+    fontSize: presetLayout.text.body,
     fontWeight: 300,
-    authorFontSize: '16px',
+    authorFontSize: presetLayout.text.body,
     authorFontWeight: 400,
     fontLineHeight: undefined,
     textAlign: 'left',
   },
   '4': {
-    fontSize: '14px',
+    fontSize: presetLayout.text.compact,
     fontWeight: 400,
-    authorFontSize: '14px',
+    authorFontSize: presetLayout.text.compact,
     authorFontWeight: 400,
     fontLineHeight: undefined,
     textAlign: 'left',
   },
-};
+} as const;

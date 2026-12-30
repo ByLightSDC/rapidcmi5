@@ -73,9 +73,6 @@ jest.mock('@mdxeditor/editor', () => {
 jest.mock('../shared/RC5NestedLexicalEditor', () => ({
   RC5NestedLexicalEditor: () => null,
 }));
-jest.mock('../../../../colors/BackgroundColorTrigger', () => ({
-  BackgroundColorTrigger: () => null,
-}));
 jest.mock('../../../../hooks/useBackgroundColors', () => ({
   useBackgroundColors: () => ({
     backgroundColor: '',
@@ -248,10 +245,16 @@ const eat = tab('Eat', 'Bread');
 const button = (name: string) => screen.getByRole('button', { name });
 const names = () => screen.getAllByRole('tab').map((item) => item.textContent);
 /** The change waits for the fields of the slide, so it ends a moment later. */
-const press = (name: string, detail = 1) =>
-  act(async () => {
-    fireEvent.click(button(name), { detail });
+const press = async (name: string, detail = 1) => {
+  const move = name.startsWith('Move tab');
+  if (move) fireEvent.click(button('Tabs settings'));
+  await act(async () => {
+    fireEvent.click(
+      move ? screen.getByRole('menuitem', { name }) : button(name),
+      { detail },
+    );
   });
+};
 const choose = (name: string) =>
   fireEvent.click(screen.getByRole('tab', { name }));
 
@@ -562,4 +565,19 @@ it.each([
 ])('leaves out the buttons for %s', (_name, markdown) => {
   open(markdown);
   expect(screen.queryByRole('button', { name: 'Add tab' })).toBeNull();
+});
+
+it('keeps Add tab after the list and before Remove tab', () => {
+  open(block(tab('Visit', 'Start'), stay));
+  const add = screen.getByRole('button', { name: 'Add tab' });
+  const list = screen.getByRole('tablist');
+  const remove = screen.getByRole('button', { name: 'Remove tab' });
+  expect(add.textContent).toBe('Add tab');
+  expect(remove.textContent).toBe('Remove tab');
+  expect(
+    list.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    add.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
 });

@@ -13,6 +13,7 @@ export interface iTabsContext {
    * This prefix links each tab of this block to its panel.
    */
   idPrefix: string;
+  alignmentSlot?: HTMLElement | null;
 }
 
 /**

@@ -32,13 +32,14 @@ it('keeps the current avatar on upload failure and lets the author retry', async
   render(
     <ThemeProvider theme={lightTheme}>
       <QuotesSettings
+        currentPreset={QUOTE_PRESETS[0]}
         currentAvatar="./Assets/Images/avatar.png"
         handleSubmit={handleSubmit}
         handleCancel={handleCancel}
       />
     </ThemeProvider>,
   );
-  fireEvent.change(screen.getByLabelText('Upload File'), {
+  fireEvent.change(screen.getByLabelText('Choose author photo'), {
     target: { files: [file] },
   });
   const apply = () => {
@@ -65,7 +66,7 @@ function openQuotes(handleSubmit = jest.fn()) {
       />
     </ThemeProvider>,
   );
-  fireEvent.change(screen.getByLabelText('Upload File'), {
+  fireEvent.change(screen.getByLabelText('Choose author photo'), {
     target: { files: [new File(['image'], 'new.png')] },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
@@ -134,4 +135,20 @@ it('reports a rejected submit and restores Apply', async () => {
       }),
     ],
   ]);
+});
+
+it('starts a new quote in the compact horizontal layout', async () => {
+  const handleSubmit = jest.fn();
+  render(
+    <ThemeProvider theme={lightTheme}>
+      <QuotesSettings handleCancel={jest.fn()} handleSubmit={handleSubmit} />
+    </ThemeProvider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+  await waitFor(() =>
+    expect(handleSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ id: '4' }),
+      expect.any(String),
+    ),
+  );
 });

@@ -1,32 +1,7 @@
-import { Tooltip } from '@mui/material';
+import type { ComponentProps } from 'react';
 
-/* Icons */
-import EditIcon from '@mui/icons-material/Edit';
-//<EditIcon />
-
-/**
- * Replace paragraphs with spans
- */
+/** Inline math must not introduce a paragraph inside its parent text. */
 export const inlineMathParser = () => {
-  const filter = {
-    p: (props: any) => {
-      return <span {...props}>{props.children}</span>;
-    },
-    span: (props: any) => {
-      const { node, className, children } = props;
-      //FUTURE editor root of math span tags
-      if (className === 'katex') {
-        return <span {...props}>{props.children}</span>;
-
-        // return (
-        //   <Tooltip title="Edit">
-        //     <span {...props}>{props.children}</span>
-        //   </Tooltip>
-        // );
-      }
-      return <span {...props}>{props.children}</span>;
-    },
-  };
-
-  return filter;
+  const inline = (props: ComponentProps<'span'>) => <span {...props} />;
+  return { p: inline, span: inline };
 };

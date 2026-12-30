@@ -120,6 +120,20 @@ it('lists the 12 types and marks the current one', async () => {
     await openList('Tip');
     const items = screen.getAllByRole('menuitem');
     expect(items).toHaveLength(12);
+    expect(items.map((item) => item.getAttribute('aria-label'))).toEqual([
+      'Note',
+      'Info',
+      'Abstract',
+      'Tip',
+      'Question',
+      'Success',
+      'Warning',
+      'Failure',
+      'Danger',
+      'Bug',
+      'Example',
+      'Quote',
+    ]);
     expect(
       items.filter((item) => item.classList.contains('Mui-selected')),
     ).toEqual([screen.getByRole('menuitem', { name: 'Tip' })]);

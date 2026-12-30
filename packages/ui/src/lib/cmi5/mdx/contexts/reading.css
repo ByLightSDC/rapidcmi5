@@ -1,0 +1,267 @@
+.mdxeditor .mdxeditor-root-contenteditable {
+  --font-body: var(--rc-ui);
+  --baseTextContrast: var(--rc-text);
+  --baseText: var(--rc-text);
+  font-family: var(--rc-ui);
+  font-size: var(--rc-learner-body);
+  line-height: var(--rc-prose-leading);
+  letter-spacing: var(--rc-learner-tracking);
+  color: var(--rc-text);
+  overflow-wrap: anywhere;
+  -webkit-font-smoothing: antialiased;
+}
+
+.slide-title,
+.mdxeditor-root-contenteditable > :is(h1, h2, h3, h4, h5, h6),
+.mdxeditor-root-contenteditable
+  > div
+  > [data-lexical-editor]
+  > :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--rc-heading-font);
+  font-weight: var(--rc-heading-weight);
+  line-height: var(--rc-learner-heading-leading);
+  letter-spacing: var(--rc-prose-heading-tracking);
+  margin-block: var(--rc-learner-heading-gap) var(--rc-prose-after-heading);
+  scroll-margin-top: var(--rc-learner-heading-inset);
+}
+
+.slide-title,
+.mdxeditor-root-contenteditable
+  > div
+  > [data-lexical-editor]
+  > :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--rc-heading);
+}
+
+.mdxeditor-root-contenteditable > h1 {
+  letter-spacing: var(--rc-prose-title-tracking);
+}
+
+.slide-title,
+.mdxeditor-root-contenteditable > div > [data-lexical-editor] > h1 {
+  overflow-wrap: anywhere;
+  font-size: var(--rc-learner-title);
+  line-height: var(--rc-learner-title-leading);
+  letter-spacing: var(--rc-learner-title-tracking);
+  margin-block: var(--rc-gap) var(--rc-learner-title-gap);
+}
+
+.mdxeditor-root-contenteditable > div > [data-lexical-editor] > h2 {
+  font-size: var(--rc-learner-heading);
+}
+
+.mdxeditor-root-contenteditable > div > [data-lexical-editor] > h3 {
+  font-size: var(--rc-learner-subheading);
+}
+
+.mdxeditor-root-contenteditable > div > [data-lexical-editor] {
+  padding: 0;
+  color: var(--rc-text);
+}
+
+.mdxeditor-root-contenteditable
+  > div
+  > [data-lexical-editor]
+  > :is(p, ul, ol, blockquote) {
+  margin-block: 0 var(--rc-prose-gap);
+}
+
+/* Only the opening paragraph after a slide title serves as the introduction. */
+.mdxeditor-root-contenteditable
+  > div
+  > [data-lexical-editor]
+  > h1:first-child
+  + p:not(:has(img, video, audio, [data-lexical-decorator])) {
+  color: var(--rc-lead-ink);
+  font-size: var(--rc-lead-size);
+  line-height: var(--rc-lead-leading);
+  letter-spacing: var(--rc-lead-tracking);
+  margin-block-end: var(--rc-lead-gap);
+
+  /* Lexical keeps a line break in an empty paragraph for the caret. */
+  .slide-body[data-editing] &:has([data-lexical-text]) {
+    padding-bottom: var(--rc-studio-lead-inset);
+    border-bottom: var(--rc-learner-rule);
+  }
+}
+
+.mdxeditor-root-contenteditable blockquote {
+  margin-inline: 0;
+  border-inline-start: var(--rc-focus-width) solid var(--rc-muted);
+  padding-inline-start: var(--rc-prose-gap);
+  font-style: italic;
+}
+
+.mdxeditor-root-contenteditable hr {
+  border: none;
+  border-top: var(--rc-learner-rule);
+  margin-block: var(--rc-page-pad);
+}
+
+.mdxeditor-root-contenteditable li::marker {
+  color: var(--rc-link);
+}
+
+.mdxeditor-root-contenteditable a {
+  color: var(--rc-link);
+  text-decoration: underline;
+  text-underline-offset: var(--rc-focus-width);
+}
+
+/* Both table renderers mark data cells. Exclude the controls in the editor gutters. */
+.mdxeditor
+  .mdxeditor-root-contenteditable
+  table
+  > tbody
+  > tr
+  > [data-active]:not([data-tool-cell]) {
+  padding: var(--rc-learner-table-inset);
+  font-size: var(--rc-table-copy-size);
+  line-height: var(--rc-table-leading);
+  vertical-align: top;
+
+  &:is(th) {
+    font-size: var(--rc-table-header-size);
+    font-weight: var(--rc-heading-weight);
+  }
+}
+
+/* The first data column carries the labels. Editing adds a handle before it. */
+.mdxeditor-root-contenteditable
+  table
+  > tbody
+  > tr
+  > td[data-active]:first-of-type:not([data-tool-cell]),
+.mdxeditor-root-contenteditable
+  table
+  > tbody
+  > tr
+  > [data-tool-cell]
+  + td[data-active] {
+  font-weight: 500;
+  color: var(--rc-heading);
+}
+
+main[data-reading-column] .mdxeditor-root-contenteditable {
+  & > div > [data-lexical-editor] > div:has(> table) {
+    margin-block: var(--rc-learner-table-gap);
+  }
+
+  & table:has([data-active]):not([style*='border']) {
+    border: none;
+    border-radius: var(--rc-control-radius);
+
+    & > tbody > tr {
+      border: none;
+    }
+
+    & > tbody > tr > [data-active]:not([style*='border']) {
+      border: none;
+      &:is(td) {
+        border-bottom: var(--rc-learner-rule);
+      }
+    }
+  }
+
+  & table > tbody > tr > [data-active] {
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+  }
+}
+
+.mdxeditor-root-contenteditable
+  table
+  > tbody
+  > tr
+  > th[data-active]:first-child {
+  width: var(--rc-learner-label-width);
+}
+
+/* Let an authored table keep its own cell colours and borders. */
+.mdxeditor-root-contenteditable table :is(td, th):not([style*='border']) {
+  border-color: var(--rc-divider);
+}
+
+.mdxeditor-root-contenteditable table th:not([style*='background']) {
+  background-color: var(--rc-subtle);
+  color: var(--rc-text);
+}
+
+main[data-reading-column] .mdxeditor-root-contenteditable {
+  & [aria-label='Tabs content'] [role='tabpanel'] > [data-lexical-editor] {
+    font-size: var(--rc-learner-tab-content);
+    padding-bottom: 0;
+  }
+
+  & [id='image-wrapper'] img:not([style*='border-radius']) {
+    border-radius: var(--rc-learner-image-radius);
+  }
+
+  & > div > [data-lexical-editor] > h1:first-child + p:has(img) {
+    margin-top: var(--rc-prose-gap);
+  }
+}
+
+/* The editable tab fields reserve space for tools along both sides. */
+.mdxeditor-root-contenteditable [aria-label='Tabs content'],
+.mdxeditor-root-contenteditable [role='tabpanel'] > [data-lexical-editor] {
+  padding-inline: 0;
+}
+
+.mdxeditor-root-contenteditable .MuiAccordion-heading {
+  margin-block: 0;
+  font: inherit;
+}
+
+.mdxeditor-root-contenteditable .MuiAccordionSummary-root {
+  min-height: var(--rc-touch-height);
+}
+
+.mdxeditor-root-contenteditable .MuiAccordionSummary-content {
+  margin-block: var(--rc-gap);
+}
+
+/* Keep the avatar, author and statement together even in a narrow column. */
+.mdxeditor-root-contenteditable :is([role='quote'], [role='statement']) {
+  overflow-wrap: anywhere;
+}
+
+.mdxeditor-root-contenteditable
+  :is([role='quote'], [role='statement'])
+  > .MuiStack-root {
+  max-width: 100%;
+  box-sizing: border-box;
+  flex-wrap: wrap;
+}
+
+.mdxeditor-root-contenteditable
+  :is([role='quote'], [role='statement'])
+  [data-lexical-editor] {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.mdxeditor-root-contenteditable :is(audio, video) {
+  max-width: 100%;
+  box-sizing: border-box;
+  border-radius: var(--rc-control-radius);
+  margin-block: var(--rc-gap);
+}
+
+.mdxeditor-root-contenteditable audio {
+  display: block;
+  width: 100%;
+  padding: var(--rc-gap) var(--rc-row);
+  background: var(--rc-outline);
+}
+
+.mdxeditor-root-contenteditable audio + div:has(button[aria-expanded]) {
+  border: var(--rc-learner-rule);
+  border-radius: var(--rc-control-radius);
+  padding: var(--rc-gap) var(--rc-prose-gap);
+}
+
+.mdxeditor-root-contenteditable audio + div button[aria-expanded] {
+  min-height: var(--rc-control-height);
+  color: var(--rc-link);
+}

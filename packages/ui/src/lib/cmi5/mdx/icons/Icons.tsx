@@ -1,6 +1,12 @@
-import DeleteForever from '@mui/icons-material/DeleteForever';
-import LocalActivity from '@mui/icons-material/LocalActivity';
-import SettingsIcon from '@mui/icons-material/Settings';
+import {
+  FileCode,
+  Flag,
+  ListChecks,
+  Server,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react';
+import { controlSizes } from '../../../styles/theme/controls';
 
 export enum RapidIconKey {
   activity,
@@ -13,13 +19,15 @@ export enum RapidIconKey {
 }
 
 const icons = {
-  [RapidIconKey.activity]: <LocalActivity color="primary" />,
-  [RapidIconKey.ctf]: <LocalActivity color="primary" />,
-  [RapidIconKey.codeRunner]: <LocalActivity color="primary" />,
-  [RapidIconKey.quiz]: <LocalActivity color="primary" />,
-  [RapidIconKey.scenario]: <LocalActivity color="primary" />,
-  [RapidIconKey.delete]: <DeleteForever color="primary" />,
-  [RapidIconKey.configure]: <SettingsIcon color="primary" />,
+  [RapidIconKey.activity]: <ListChecks aria-hidden size={controlSizes.icon} />,
+  [RapidIconKey.ctf]: <Flag aria-hidden size={controlSizes.icon} />,
+  [RapidIconKey.codeRunner]: <FileCode aria-hidden size={controlSizes.icon} />,
+  [RapidIconKey.quiz]: <ListChecks aria-hidden size={controlSizes.icon} />,
+  [RapidIconKey.scenario]: <Server aria-hidden size={controlSizes.icon} />,
+  [RapidIconKey.delete]: <Trash2 aria-hidden size={controlSizes.icon} />,
+  [RapidIconKey.configure]: (
+    <SlidersHorizontal aria-hidden size={controlSizes.icon} />
+  ),
 };
 
 export const rapidIconFor = (iconKey: RapidIconKey) => {

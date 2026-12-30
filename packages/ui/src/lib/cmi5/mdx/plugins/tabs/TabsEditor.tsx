@@ -1,7 +1,7 @@
+import { blockLayout } from '../../../../styles/theme/blocks';
 import {
   DirectiveEditorProps,
   readOnly$,
-  syntaxExtensions$,
   useCellValues,
 } from '@mdxeditor/editor';
 import { ContainerDirective } from 'mdast-util-directive';
@@ -14,22 +14,12 @@ import {
   useState,
 } from 'react';
 
+import { Box, SxProps, Tab, Tabs, useTheme } from '@mui/material';
+
 import {
-  Box,
-  IconButton,
-  SxProps,
-  Tab,
-  Tabs,
-  Tooltip,
-  useTheme,
-} from '@mui/material';
-
-/** Icons */
-import DeleteIconButton from '../../components/DeleteIconButton';
-import { BlockTools } from '../../components/BlockTools';
-import PaletteIcon from '@mui/icons-material/Palette';
-import InsertLineReturnButton from '../../components/InsertLineReturnButton';
-
+  BlockHeader,
+  type BlockHeaderProps,
+} from '../../components/BlockHeader';
 import { TabsContext } from './TabsContext';
 import { TabDirectiveNode } from './types';
 
@@ -41,13 +31,11 @@ import {
   resolveLessonThemeCSS,
   resolveBlockMaxWidth,
 } from '../../../../styles/lessonThemeStyles';
-import { useGutterRight } from '../shared/useGutterRight';
 import { BlockAppearanceForm } from '../shared/BlockAppearanceForm';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import { ColorSelectionPopover } from '../../../../colors/ColorSelectionPopover';
 import { SHAPE_PRESET_COLORS } from '../../constants/colors';
 import { DIRECTIVE_INNER_BOX_SHADOW } from '../../constants/directiveLayout';
-import { BackgroundColorTrigger } from '../../../../colors/BackgroundColorTrigger';
 import { useBackgroundColors } from '../../../../hooks/useBackgroundColors';
 import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 import { SectionBar } from '../shared/SectionBar';
@@ -79,6 +67,9 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
   // The open tab can also be deleted as a part of the text around it.
   const tab = Math.min(openTab, Math.max(tabCount - 1, 0));
   const idPrefix = useId();
+  const [alignmentSlot, setAlignmentSlot] = useState<HTMLDivElement | null>(
+    null,
+  );
   const tabsRef = useButtonKeys<HTMLDivElement>();
 
   const [sxProps, setSxProps] = useState<SxProps>({});
@@ -86,7 +77,7 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
   const {
     backgroundColor,
     colorPickerAnchor,
-    openPicker,
+    openPickerAt,
     pendingColor,
     pendingColorRef,
     setBackgroundColor,
@@ -101,17 +92,9 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
   // Ref so onClose always sees the latest pendingColor regardless of closure staleness.
   // const pendingColorRef = useRef(pendingColor);
   const blockMaxWidth = resolveBlockMaxWidth(contentWidth);
-  const { containerRef, gutterRef, menuRight } = useGutterRight(
-    resolvedThemeCSS,
-    blockMaxWidth,
-  );
   // Set to true when handleClearColor already rebuilt, so onClose skips its rebuild.
   const skipNextCloseRebuildRef = useRef(false);
-  const [isPlayback, readOnly, syntaxExtensions] = useCellValues(
-    editorInPlayback$,
-    readOnly$,
-    syntaxExtensions$,
-  );
+  const [isPlayback, readOnly] = useCellValues(editorInPlayback$, readOnly$);
 
   /**
    * Accessibility params
@@ -202,14 +185,70 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
       }
     : widthOverrideSx;
 
-  /**
-   * Render Tabs and Nested Content
-   */
+  const header: BlockHeaderProps = {
+    title: 'Tabs',
+    after: { parentEditor, lexicalNode },
+    backgroundColor,
+    onBackground: openPickerAt,
+    onOpen: () => setBlockAppearanceOpen(true),
+  };
+  const strip = (
+    <Tabs
+      sx={{
+        width: '100%',
+        minHeight: 0,
+        ...(isPlayback || readOnly
+          ? { borderBottom: 'var(--rc-learner-rule)' }
+          : {}),
+        // Tabs that do not fit go to a next row. The open tab draws its
+        // own line, because the moving one stays below the last row. That
+        // one keeps its place in the layout, or the slide stops
+        // answering when a tab is added to tabs in another block.
+        '& .MuiTabs-flexContainer': {
+          flexWrap: 'wrap',
+          gap: blockLayout.tabGap,
+        },
+        '& .MuiTabs-indicator': {
+          backgroundColor: 'transparent',
+          pointerEvents: 'none',
+        },
+      }}
+      value={tab}
+      onChange={handleTabChange}
+      aria-label="Content Tabs"
+    >
+      {mdastNode.children.map((item, index) =>
+        isTab(item) ? (
+          <Tab
+            sx={{
+              // A long title wraps in a narrow block.
+              ...blockLayout.tabLabel,
+              ...(isPlayback && { letterSpacing: 'inherit' }),
+              maxWidth: blockLayout.tabWidth,
+              padding: blockLayout.tabInset,
+              border: 0,
+              borderBottom: blockLayout.tabUnderline,
+              borderRadius: blockLayout.tabRadius,
+              color: 'text.secondary',
+              backgroundColor: 'transparent',
+              '&.Mui-selected': {
+                color: 'primary.main',
+                backgroundColor: 'action.hover',
+                borderBottomColor: 'primary.main',
+              },
+            }}
+            label={item.attributes?.title || (isPlayback ? '' : 'Untitled')}
+            {...a11yProps(index)}
+            key={index}
+          />
+        ) : null,
+      )}
+    </Tabs>
+  );
   return (
     <>
       <Box
         data-testid="directive-tabs"
-        ref={containerRef}
         {...(backgroundColor ? { 'data-bgcolor': 'true' } : {})}
         {...(contentWidth !== undefined
           ? { 'data-block-override': 'true' }
@@ -229,83 +268,48 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
           margin: 0,
         }}
       >
-        {/* Inner content box — at L/None width, paddingRight reserves space for the inside-positioned buttons */}
-        <Box sx={{ width: '100%', ...innerSx }}>
+        <Box
+          sx={{
+            width: '100%',
+            ...innerSx,
+            '&:not(:focus-within) [data-rc-tab-alignment]': {
+              visibility: 'hidden',
+            },
+          }}
+        >
           <Box ref={tabsRef}>
-            <Tabs
-              sx={{
-                width: '100%',
-                minHeight: 0,
-                borderBottom: 1,
-                borderColor: 'divider',
-                // The buttons of the block lie at the end of this row, or above
-                // it when the block is below 300px wide.
-                paddingRight: isPlayback
-                  ? 0
-                  : 'clamp(0px, (100% - 300px) * 999, 136px)',
-                paddingTop: isPlayback
-                  ? 0
-                  : 'clamp(0px, (300px - 100%) * 999, 34px)',
-                // Tabs that do not fit go to a next row. The open tab draws its
-                // own line, because the moving one stays below the last row. That
-                // one keeps its place in the layout, or the slide stops
-                // answering when a tab is added to tabs in another block.
-                '& .MuiTabs-flexContainer': { flexWrap: 'wrap', gap: '6px' },
-                '& .MuiTabs-indicator': {
-                  backgroundColor: 'transparent',
-                  pointerEvents: 'none',
-                },
-              }}
-              value={tab}
-              onChange={handleTabChange}
-              aria-label="Content Tabs"
-            >
-              {mdastNode.children.map((item, index) =>
-                isTab(item) ? (
-                  <Tab
-                    sx={{
-                      minWidth: 0,
-                      // A long title wraps in a narrow block.
-                      maxWidth: 'min(360px, 100%)',
-                      padding: '8px 13px',
-                      border: 0,
-                      borderBottom: '2px solid transparent',
-                      borderRadius: '8px 8px 0 0',
-                      color: 'text.secondary',
-                      backgroundColor: 'transparent',
-                      '&.Mui-selected': {
-                        color: 'primary.main',
-                        backgroundColor: 'action.hover',
-                        borderBottomColor: 'primary.main',
-                      },
-                    }}
-                    label={
-                      item.attributes?.title || (isPlayback ? '' : 'Untitled')
-                    }
-                    {...a11yProps(index)}
-                    key={index}
+            {isPlayback || readOnly ? (
+              strip
+            ) : tabCount > 0 && mdastNode.children.every(isTab) ? (
+              <SectionBar
+                header={header}
+                titleActions={
+                  <Box
+                    data-rc-tab-alignment=""
+                    ref={setAlignmentSlot}
+                    sx={{ display: 'flex', flexWrap: 'wrap' }}
                   />
-                ) : null,
-              )}
-            </Tabs>
-            {!isPlayback &&
-              !readOnly &&
-              tabCount > 0 &&
-              mdastNode.children.every(isTab) && (
-                <SectionBar
-                  lexicalNode={lexicalNode}
-                  parentEditor={parentEditor}
-                  noun="tab"
-                  index={tab}
-                  count={tabCount}
-                  name={mdastNode.children[tab].attributes?.title ?? ''}
-                  newSection={DEFAULT_TAB}
-                  focusSection={focusOpenTab}
-                />
-              )}
+                }
+                lexicalNode={lexicalNode}
+                parentEditor={parentEditor}
+                noun="tab"
+                index={tab}
+                count={tabCount}
+                name={mdastNode.children[tab].attributes?.title ?? ''}
+                newSection={DEFAULT_TAB}
+                focusSection={focusOpenTab}
+              >
+                {strip}
+              </SectionBar>
+            ) : (
+              <>
+                <BlockHeader {...header} />
+                {strip}
+              </>
+            )}
           </Box>
 
-          <TabsContext.Provider value={{ tab, idPrefix }}>
+          <TabsContext.Provider value={{ tab, idPrefix, alignmentSlot }}>
             <RC5NestedLexicalEditor<ContainerDirective>
               ownsBlock
               block={true}
@@ -318,49 +322,11 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
               })}
               contentEditableProps={{
                 'aria-label': 'Tabs content',
+                style: isPlayback ? undefined : { paddingInline: 0 },
               }}
             />
           </TabsContext.Provider>
         </Box>
-
-        {/* Gutter buttons — absolutely positioned to the right of the decorator */}
-        {!isPlayback && (
-          <BlockTools
-            ref={gutterRef}
-            sx={{ top: backgroundColor ? blockPadding : 0, right: menuRight }}
-          >
-            <Tooltip title="Block Appearance">
-              <IconButton
-                onClick={() => setBlockAppearanceOpen(true)}
-                size="small"
-              >
-                <PaletteIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
-            <BackgroundColorTrigger
-              currentColor={
-                backgroundColor ? { color: pendingColor } : undefined
-              }
-              onTrigger={openPicker}
-            />
-            <InsertLineReturnButton
-              parentEditor={parentEditor}
-              lexicalNode={lexicalNode}
-            />
-            <DeleteIconButton
-              onDelete={() => {
-                parentEditor.update(() => {
-                  if (lexicalNode.getPreviousSibling()) {
-                    lexicalNode.selectPrevious();
-                  } else {
-                    lexicalNode.selectNext();
-                  }
-                  lexicalNode.remove();
-                });
-              }}
-            />
-          </BlockTools>
-        )}
       </Box>
 
       {/* Background Color Popover */}
@@ -403,6 +369,7 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
       />
 
       <BlockAppearanceForm
+        blockKey={lexicalNode.getKey()}
         open={blockAppearanceOpen}
         currentContentWidth={contentWidth}
         onClose={() => setBlockAppearanceOpen(false)}

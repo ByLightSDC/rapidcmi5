@@ -14,7 +14,7 @@ jest.mock('../mdx/plugins/shared/useGutterRight', () => ({
   useGutterRight: () => ({ gutterRef: { current: null }, gutterRight: '0px' }),
 }));
 
-const getCard = (isPlayback: boolean) =>
+const getStyles = (isPlayback: boolean) =>
   renderHook(
     () =>
       useLessonStyles(
@@ -30,7 +30,18 @@ const getCard = (isPlayback: boolean) =>
         <ThemeProvider theme={createTheme()}>{children}</ThemeProvider>
       ),
     },
-  ).result.current.innerActivitySx;
+  ).result.current;
+
+const getCard = (isPlayback: boolean) => getStyles(isPlayback).innerActivitySx;
+
+it.each([true, false])(
+  'does not draw a band outside an activity during playback %s',
+  (playback) => {
+    const { outerSx } = getStyles(playback);
+    expect(outerSx).not.toHaveProperty('boxShadow');
+    expect(outerSx).not.toHaveProperty('backgroundColor');
+  },
+);
 
 describe('the card of an activity', () => {
   it.each([

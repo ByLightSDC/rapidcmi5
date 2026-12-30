@@ -1,13 +1,29 @@
-import AddIcon from '@mui/icons-material/Add';
-import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
-import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
-import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
-import EditIcon from '@mui/icons-material/Edit';
-import { Alert, Button, IconButton, Stack, Tooltip } from '@mui/material';
+import { createPortal } from 'react-dom';
+import { ActionMenu } from '../../../../navigation/ActionMenu';
+import { blockLayout } from '../../../../styles/theme/blocks';
+import { styled } from '@mui/material/styles';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Pencil,
+  Plus,
+  Trash2,
+  Ellipsis,
+} from 'lucide-react';
+import { Alert, Button, Stack } from '@mui/material';
+import {
+  BlockHeader,
+  type BlockHeaderProps,
+} from '../../components/BlockHeader';
+import type { ReactNode } from 'react';
+import {
+  ToolButton,
+  ToolbarButton,
+} from '../../../../inputs/buttons/ToolButton';
 import type { ContainerDirective } from 'mdast-util-directive';
-import { MouseEvent, ReactElement, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FieldCaptureError } from '../../../../forms/autoSave';
 import { SectionName } from './SectionName';
 import {
@@ -17,6 +33,33 @@ import {
   takeSectionFocus,
   useSections,
 } from './useSections';
+
+export const SectionHeading = styled('h3')({
+  flex: '1 1 auto',
+  '&&': {
+    margin: 0,
+    fontFamily: 'var(--rc-heading-font)',
+    fontWeight: 'var(--rc-heading-weight)',
+    fontSize: blockLayout.sectionTitle,
+    letterSpacing: blockLayout.sectionTracking,
+    lineHeight: blockLayout.sectionLeading,
+    '&[data-section="tab"]': blockLayout.tabTitle,
+    textAlign: 'start',
+    overflowWrap: 'anywhere',
+  },
+  minWidth: 0,
+});
+const SectionTitle = styled(Button)({
+  width: '100%',
+  minWidth: 0,
+  justifyContent: 'flex-start',
+  textAlign: 'start',
+  overflowWrap: 'anywhere',
+  padding: 0,
+  font: 'inherit',
+  letterSpacing: 'inherit',
+  color: 'var(--rc-heading)',
+});
 
 interface SectionBarProps extends Block {
   /** What the author calls a section, such as "tab". */
@@ -33,14 +76,12 @@ interface SectionBarProps extends Block {
   isVertical?: boolean;
   /** Whether the buttons are inside the section, so that they move with it. */
   isInSection?: boolean;
-}
-
-interface BarButtonProps {
-  label: string;
-  icon: ReactElement;
-  isOff?: boolean;
-  onClick: (event: MouseEvent<HTMLButtonElement>) => void;
-  buttonRef?: React.Ref<HTMLButtonElement>;
+  collapsed?: boolean;
+  addSlot?: HTMLElement | null;
+  header?: BlockHeaderProps;
+  titleActions?: ReactNode;
+  headingRef?: React.Ref<HTMLHeadingElement>;
+  children?: ReactNode;
 }
 
 /** Tells the second press of a double click, which must not change another section. */
@@ -68,34 +109,6 @@ function skipSecondClick() {
   }
 }
 
-/**
- * A button that can be off keeps the focus, which would otherwise fall into the
- * slide when a section reaches the end.
- */
-function BarButton({ label, icon, isOff, onClick, buttonRef }: BarButtonProps) {
-  return (
-    // On a narrow screen the label can lie over the offer to undo a removal.
-    <Tooltip title={label} disableInteractive>
-      <IconButton
-        ref={buttonRef}
-        size="small"
-        aria-label={label}
-        aria-disabled={isOff}
-        sx={{ opacity: isOff ? 0.4 : 1 }}
-        onMouseDown={(event) => {
-          // The first press has moved the focus to where the author goes on.
-          if (isSecondClick(event)) event.preventDefault();
-        }}
-        onClick={(event) => {
-          if (!isOff) onClick(event);
-        }}
-      >
-        {icon}
-      </IconButton>
-    </Tooltip>
-  );
-}
-
 /** The buttons that rename, move, add and remove a section of a block. */
 export function SectionBar({
   lexicalNode,
@@ -108,6 +121,12 @@ export function SectionBar({
   focusSection,
   isVertical,
   isInSection,
+  collapsed,
+  header,
+  addSlot,
+  titleActions,
+  headingRef,
+  children,
 }: SectionBarProps) {
   const { changeSections, putBack } = useSections(
     { lexicalNode, parentEditor },
@@ -115,18 +134,17 @@ export function SectionBar({
   );
   const [error, setError] = useState<string>();
   const [nameAnchor, setNameAnchor] = useState<HTMLButtonElement | null>(null);
-  const backRef = useRef<HTMLButtonElement>(null);
-  const forwardRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLButtonElement>(null);
+  const [menu, setMenu] = useState<HTMLButtonElement | null>(null);
   const renameRef = useRef<HTMLButtonElement>(null);
 
   // A change replaces the block, so the button that was pressed is gone.
   useEffect(() => {
-    switch (takeSectionFocus({ lexicalNode, parentEditor }, index)) {
+    const target = takeSectionFocus({ lexicalNode, parentEditor }, index);
+    switch (target) {
       case 'back':
-        backRef.current?.focus();
-        break;
       case 'forward':
-        forwardRef.current?.focus();
+        (header ? renameRef : menuRef).current?.focus();
         break;
       case 'rename':
         renameRef.current?.focus();
@@ -139,7 +157,7 @@ export function SectionBar({
         focusSection();
         break;
     }
-  }, [focusSection, index, lexicalNode, parentEditor]);
+  }, [focusSection, index, lexicalNode, parentEditor, header]);
 
   const report = async (result: Promise<Error | undefined>) => {
     const failure = await result;
@@ -185,95 +203,176 @@ export function SectionBar({
       return { sections, open: index, focus: 'rename' };
     });
 
+  const moves = [
+    {
+      id: 'previous',
+      label: `Move ${noun} ${isVertical ? 'up' : 'left'}`,
+      Icon: isVertical ? ArrowUp : ArrowLeft,
+      disabledReason: index === 0 ? 'Already first' : undefined,
+      onSelect: () => moveOnClick(index - 1),
+    },
+    {
+      id: 'next',
+      label: `Move ${noun} ${isVertical ? 'down' : 'right'}`,
+      Icon: isVertical ? ArrowDown : ArrowRight,
+      disabledReason: index >= count - 1 ? 'Already last' : undefined,
+      onSelect: () => moveOnClick(index + 1),
+    },
+  ];
+  const addButton = (
+    <ToolbarButton
+      size="small"
+      emphasized
+      Icon={Plus}
+      label={`Add ${noun}`}
+      onClick={(event) => {
+        if (!isSecondClick(event)) add();
+      }}
+    />
+  );
   return (
-    <Stack>
-      <Stack direction="row" sx={{ flexWrap: 'wrap' }}>
-        <BarButton
-          buttonRef={renameRef}
-          label={`Rename ${noun}`}
-          icon={<EditIcon fontSize="small" />}
-          isOff={count === 0}
-          onClick={(event) => setNameAnchor(event.currentTarget)}
-        />
-        <BarButton
-          buttonRef={backRef}
-          label={`Move ${noun} ${isVertical ? 'up' : 'left'}`}
-          icon={
-            isVertical ? (
-              <ArrowUpwardIcon fontSize="small" />
-            ) : (
-              <ArrowBackIcon fontSize="small" />
-            )
+    <>
+      {addSlot && createPortal(addButton, addSlot)}
+      {header ? (
+        <Stack
+          direction="row"
+          alignItems="center"
+          gap={1}
+          flexWrap="wrap"
+          sx={
+            noun === 'tab'
+              ? {
+                  borderBottom: 'var(--rc-learner-rule)',
+                  mb: blockLayout.tabPanelGap,
+                }
+              : { mb: blockLayout.stepGap }
           }
-          isOff={index === 0}
-          onClick={() => moveOnClick(index - 1)}
-        />
-        <BarButton
-          buttonRef={forwardRef}
-          label={`Move ${noun} ${isVertical ? 'down' : 'right'}`}
-          icon={
-            isVertical ? (
-              <ArrowDownwardIcon fontSize="small" />
-            ) : (
-              <ArrowForwardIcon fontSize="small" />
-            )
-          }
-          isOff={index >= count - 1}
-          onClick={() => moveOnClick(index + 1)}
-        />
-        <BarButton
-          label={`Add ${noun}`}
-          icon={<AddIcon fontSize="small" />}
-          onClick={(event) => {
-            if (!isSecondClick(event)) add();
+        >
+          <Stack
+            sx={{ flex: '1 1 min-content', minWidth: 0, maxWidth: '100%' }}
+          >
+            {children}
+          </Stack>
+          <BlockHeader
+            {...header}
+            actions={addButton}
+            commands={[...moves, ...(header.commands ?? [])]}
+          />
+        </Stack>
+      ) : (
+        children
+      )}
+      <Stack>
+        <Stack
+          direction="row"
+          sx={{
+            ...blockLayout.actions,
+            flexWrap: 'wrap',
+            alignItems: 'center',
           }}
-        />
-        {count > 1 && (
-          <BarButton
-            label={`Remove ${noun}`}
-            icon={<DeleteOutlineIcon fontSize="small" />}
-            onClick={() => {
-              skipSecondClick();
-              remove();
+        >
+          {header ? (
+            <SectionHeading data-section={noun} ref={headingRef} tabIndex={-1}>
+              <SectionTitle
+                disabled={!count}
+                ref={renameRef}
+                aria-label={`Rename ${noun}`}
+                onClick={(event) => setNameAnchor(event.currentTarget)}
+              >
+                {name || 'Untitled'}
+              </SectionTitle>
+            </SectionHeading>
+          ) : (
+            !collapsed && (
+              <>
+                <ToolButton
+                  ref={renameRef}
+                  compact
+                  label={`Rename ${noun}`}
+                  Icon={Pencil}
+                  disabled={!count}
+                  onClick={(event) => setNameAnchor(event.currentTarget)}
+                />
+                <ToolButton
+                  ref={menuRef}
+                  compact
+                  label={`More ${noun} actions`}
+                  Icon={Ellipsis}
+                  aria-haspopup="menu"
+                  aria-expanded={!!menu}
+                  onClick={(event) => setMenu(event.currentTarget)}
+                />
+                <ActionMenu
+                  label="Section actions"
+                  anchorEl={menu}
+                  onClose={() => setMenu(null)}
+                  groups={[
+                    {
+                      items: [
+                        ...moves,
+                        {
+                          id: 'add',
+                          label: 'Add section after',
+                          Icon: Plus,
+                          onSelect: add,
+                        },
+                      ],
+                    },
+                  ]}
+                />
+              </>
+            )
+          )}
+          {titleActions}
+          {count > 1 && (
+            <ToolbarButton
+              size="small"
+              iconOnly={isInSection}
+              label={`Remove ${noun}`}
+              Icon={Trash2}
+              onClick={() => {
+                skipSecondClick();
+                remove();
+              }}
+            />
+          )}
+        </Stack>
+        {putBack && (
+          <Alert
+            severity="info"
+            role="status"
+            action={
+              <Button
+                size="small"
+                onClick={() => {
+                  skipSecondClick();
+                  report(putBack());
+                }}
+              >
+                Undo
+              </Button>
+            }
+          >
+            Section removed
+          </Alert>
+        )}
+        {error && (
+          <Alert severity="error" onClose={() => setError(undefined)}>
+            {error}
+          </Alert>
+        )}
+        {nameAnchor && (
+          <SectionName
+            anchor={nameAnchor}
+            label={`Name of the ${noun}`}
+            value={name}
+            onClose={(title) => {
+              setNameAnchor(null);
+              if (title !== undefined && title !== name) rename(title);
             }}
           />
         )}
       </Stack>
-      {putBack && (
-        <Alert
-          severity="info"
-          role="status"
-          action={
-            <Button
-              size="small"
-              onClick={() => {
-                skipSecondClick();
-                report(putBack());
-              }}
-            >
-              Undo
-            </Button>
-          }
-        >
-          Section removed
-        </Alert>
-      )}
-      {error && (
-        <Alert severity="error" onClose={() => setError(undefined)}>
-          {error}
-        </Alert>
-      )}
-      {nameAnchor && (
-        <SectionName
-          anchor={nameAnchor}
-          label={`Name of the ${noun}`}
-          value={name}
-          onClose={(title) => {
-            setNameAnchor(null);
-            if (title !== undefined && title !== name) rename(title);
-          }}
-        />
-      )}
-    </Stack>
+    </>
   );
 }

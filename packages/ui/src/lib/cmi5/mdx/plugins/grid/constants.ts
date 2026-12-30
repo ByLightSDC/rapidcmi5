@@ -27,12 +27,15 @@ export const GRID_PRESETS: GridPreset[] = [
   },
 ];
 
-/**
- * Default markdown for initial grid insertion (single column).
- * The first line return is REQUIRED!
- */
 export const DEFAULT_GRID = `
 :::grid
+### First point
+
+Grid Content Goes Here
+:::
+
+:::grid
+### Second point
 
 Grid Content Goes Here
 :::`;

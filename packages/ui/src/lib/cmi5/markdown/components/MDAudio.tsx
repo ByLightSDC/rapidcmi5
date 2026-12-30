@@ -1,6 +1,8 @@
+import { transcriptCue } from '../../../styles/theme/blocks';
 import React from 'react';
-import ClosedCaptionIcon from '@mui/icons-material/ClosedCaption';
-import { AuContextProps } from '@rapid-cmi5/cmi5-build-common';
+import { Captions } from 'lucide-react';
+import { controlSizes } from '../../../styles/theme/controls';
+import { isSlideAddress, AuContextProps } from '@rapid-cmi5/cmi5-build-common';
 import { useLiveAnnouncer } from '../../../hooks/useLiveAnnouncer';
 import { LiveStatusRegion } from '../../../accessibility/LiveStatusRegion';
 
@@ -144,20 +146,26 @@ function prop(
  * so existing playback + LRS tracking (MediaEventManager) keep working.
  */
 export default function MDAudio(
-  props: { node: any; auProps?: AuContextProps } & Record<string, unknown>,
+  props: {
+    node: { properties?: Record<string, unknown> } | undefined;
+    auProps?: AuContextProps;
+  } & Record<string, unknown>,
 ): JSX.Element {
   const { node, auProps } = props;
 
-  const rawSrc = prop(node, 'src');
+  const source = prop(node, 'src');
+  const rawSrc = source && isSlideAddress(source, 'media') ? source : undefined;
   const title = prop(node, 'title');
   const audioId = prop(node, 'dataAudioId', 'data-audio-id');
-  const rawCaptionSrc = prop(node, 'dataCaptionSrc', 'data-caption-src');
+  const caption = prop(node, 'dataCaptionSrc', 'data-caption-src');
+  const rawCaptionSrc =
+    caption && isSlideAddress(caption, 'media') ? caption : undefined;
   // Back-compat: legacy inline transcript text (content authored before the
   // file-only model). Rendered read-only when no caption file is present.
   const legacyText = prop(node, 'dataCaptionText', 'data-caption-text') ?? '';
   const autoplay =
-    node?.properties?.autoplay !== undefined &&
-    node?.properties?.autoplay !== false;
+    node?.properties?.['autoplay'] !== undefined &&
+    node?.properties?.['autoplay'] !== false;
 
   const audioRef = React.useRef<HTMLAudioElement>(null);
   // Announces cue-driven seeks to assistive tech. The native <audio> scrubber
@@ -288,10 +296,7 @@ export default function MDAudio(
             {/* Decorative CC glyph — hidden from assistive tech so the button's
                 accessible name stays "Show/Hide transcript" and NVDA announces
                 it as a button, not "CC Show transcript". */}
-            <ClosedCaptionIcon
-              aria-hidden="true"
-              style={{ fontSize: '1.1em' }}
-            />
+            <Captions aria-hidden size={controlSizes.icon} />
             {expanded ? 'Hide transcript' : 'Show transcript'}
           </button>
           {expanded && (
@@ -319,10 +324,10 @@ export default function MDAudio(
                           gap: 8,
                           background:
                             index === activeIndex
-                              ? 'rgba(60, 132, 244, 0.15)'
+                              ? transcriptCue.active
                               : 'none',
                           border: 'none',
-                          padding: '2px 4px',
+                          padding: transcriptCue.padding,
                           cursor: 'pointer',
                           textAlign: 'left',
                           font: 'inherit',

@@ -17,7 +17,8 @@ import { useEffect, useState } from 'react';
 
 import { CHANGE_TEXT_FX, selFxNode$, showTextFx$ } from '../plugins/fx/vars';
 import { FxDirectiveAttributes, FxDirectiveNode } from '../plugins/fx/types';
-import { useUnwrapBlock } from '../plugins/shared/useUnwrapBlock';
+import { useRealm } from '@mdxeditor/gurx';
+import { returnUndoTo, useUnwrapBlock } from '../plugins/shared/useUnwrapBlock';
 import { RC5NestedLexicalEditor } from '../plugins/shared/RC5NestedLexicalEditor';
 
 /**
@@ -38,6 +39,7 @@ export const FxDirectiveDescriptor: DirectiveDescriptor<FxDirectiveNode> = {
   hasChildren: true,
   Editor: ({ mdastNode, lexicalNode, descriptor, parentEditor }) => {
     const [editor] = useLexicalComposerContext();
+    const realm = useRealm();
     const [shouldAnimate, setShouldAnimate] = useState(false); //editor focused
     const publishCurrentSelection = usePublisher(selFxNode$);
     const updateMdastNode = useMdastNodeUpdater();
@@ -84,6 +86,7 @@ export const FxDirectiveDescriptor: DirectiveDescriptor<FxDirectiveNode> = {
       );
       // An effect inside another block reaches the slide with this command.
       parentEditor.dispatchCommand(NESTED_EDITOR_UPDATED_COMMAND, undefined);
+      returnUndoTo(realm, parentEditor);
     };
 
     const onApplyShape = (shape: FxDirectiveAttributes) => {
