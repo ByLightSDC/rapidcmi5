@@ -12,9 +12,8 @@ import { $createQuoteNode } from '@lexical/rich-text';
 import {
   $createParagraphNode,
   $getNodeByKey,
-  $getSelection,
+  $createRangeSelectionFromDom,
   $isParagraphNode,
-  $isRangeSelection,
   COMMAND_PRIORITY_HIGH,
   getNearestEditorFromDOMNode,
   KEY_DOWN_COMMAND,
@@ -61,9 +60,11 @@ type Anchor =
   | { button: HTMLElement }
   | { button: HTMLElement; editor: LexicalEditor; paragraph: string };
 
-function $emptyParagraph() {
-  const selection = $getSelection();
-  if (!$isRangeSelection(selection) || !selection.isCollapsed()) return null;
+function $emptyParagraph(editor: LexicalEditor) {
+  const page = editor.getRootElement()?.ownerDocument.getSelection();
+  if (!page?.isCollapsed || !page.rangeCount) return null;
+  const selection = $createRangeSelectionFromDom(page, editor);
+  if (!selection) return null;
   const node = selection.anchor.getNode();
   const paragraph = $isParagraphNode(node) ? node : node.getParent();
   return $isParagraphNode(paragraph) && paragraph.isEmpty() ? paragraph : null;
@@ -299,35 +300,40 @@ export function InsertBlockMenu({ compact = false }: { compact?: boolean }) {
   }));
 
   useEffect(() => {
-    if (!editor) return;
-    return editor.registerCommand(
+    // A nested editor can receive a slash before the toolbar has rendered
+    // for it. Its key reaches the slide with the originating editor.
+    return slide?.registerCommand(
       KEY_DOWN_COMMAND,
-      (event) => {
+      (event, source) => {
         if (
           event.key !== '/' ||
           event.isComposing ||
           event.ctrlKey ||
           event.altKey ||
           event.metaKey ||
-          !editor.isEditable()
+          event.target !== source.getRootElement() ||
+          !source.isEditable()
         )
           return false;
-        const paragraph = $emptyParagraph();
+        const paragraph = source
+          .getEditorState()
+          .read(() => $emptyParagraph(source), { editor: source });
         if (!paragraph) return false;
-        const button = editor.getElementByKey(paragraph.getKey());
+        const button = source.getElementByKey(paragraph.getKey());
         if (!button || button.closest('td, th')) return false;
         typed.current = '';
         event.preventDefault();
+        setActiveEditor(source);
         setAnchor({
           button,
-          editor,
+          editor: source,
           paragraph: paragraph.getKey(),
         });
         return true;
       },
       COMMAND_PRIORITY_HIGH,
     );
-  }, [editor]);
+  }, [slide, setActiveEditor]);
 
   const dismiss = () => {
     // An open list takes the focus back, so it closes before the focus moves.

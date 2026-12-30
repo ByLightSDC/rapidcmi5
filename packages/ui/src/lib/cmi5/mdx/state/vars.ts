@@ -1,3 +1,4 @@
+import type { ComponentType } from 'react';
 import { Cell, type RealmPlugin } from '@mdxeditor/editor';
 import {
   ActivityScore,
@@ -12,6 +13,10 @@ import {
  * Whether editor will display what CMI5 participants see
  */
 export const editorInPlayback$ = Cell<boolean>(true);
+
+// Cells need the selection handler without the automatic link plugin.
+// Its text transform creates drafts even when the table has only been opened.
+export const tableCellSelection$ = Cell<ComponentType | null>(null);
 
 /** A separate read-only view owns the slide and its table of contents while active. */
 export const commentPreview$ = Cell<RealmPlugin[] | null>(null);

@@ -91,18 +91,28 @@ test('dragging, composing and inline code leave text unobscured and the preferen
   await expect(tools(page)).toBeHidden();
   await editor(page).getByText('Last words').dblclick();
   await expect(tools(page)).toBeVisible();
-  await page.evaluate(() => {
-    localStorage.setItem(
-      'rapidCmi5.editorPreferences',
-      JSON.stringify({ formattingOnSelection: false }),
-    );
-    window.dispatchEvent(new Event('rapidCmi5.editorPreferencesChanged'));
-  });
-  await editor(page).getByText('Last words').click();
-  await page.keyboard.press('End');
-  await page.keyboard.press('Shift+ArrowLeft');
-  expect(await page.evaluate(() => getSelection()?.toString())).toBe('s');
-  await expect(tools(page)).toBeHidden();
+  // This worker reuses the same page and storage for the next slide.
+  const setPreferences = (value: string | null) =>
+    page.evaluate((value) => {
+      const key = 'rapidCmi5.editorPreferences';
+      const previous = localStorage.getItem(key);
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+      window.dispatchEvent(new Event('rapidCmi5.editorPreferencesChanged'));
+      return previous;
+    }, value);
+  const previous = await setPreferences(
+    JSON.stringify({ formattingOnSelection: false }),
+  );
+  try {
+    await editor(page).getByText('Last words').click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Shift+ArrowLeft');
+    expect(await page.evaluate(() => getSelection()?.toString())).toBe('s');
+    await expect(tools(page)).toBeHidden();
+  } finally {
+    await setPreferences(previous);
+  }
 });
 
 test('formatting at the start of a line keeps the tools at the live range', async ({

@@ -1,4 +1,7 @@
 import {
+  edit,
+  editor,
+  getLexicalEditor,
   setUpEditor,
   withSlide,
 } from '../../../../bugCases/editorHarness.spec.helper';
@@ -27,6 +30,27 @@ const getLinkCells = (attributes: string, cells: string[]) =>
 const link = '<a href="https://example.org/">Como</a>';
 
 describe('links in a table', () => {
+  it('leave a plain address as text until the author links it', async () => {
+    const url = 'https://example.com/';
+    await withSlide(
+      `| Header |\n| --- |\n| ${url} |`,
+      async ({ container }) => {
+        const field = container.querySelector('td [contenteditable=true]');
+        expect(field?.textContent).toBe(url);
+        expect(field?.querySelector('a')).toBeNull();
+        await edit(field, () => {
+          editor.$getRoot().getAllTextNodes()[0].select(0, url.length);
+          getLexicalEditor(field).dispatchCommand(
+            editor.TOGGLE_LINK_COMMAND,
+            url,
+          );
+        });
+        expect(field?.querySelector('a')?.textContent).toBe(url);
+        expect(field?.querySelector('a')?.getAttribute('href')).toBe(url);
+      },
+    );
+  });
+
   it('take a colour for the fill of a striped row', async () => {
     expect(
       await getLinkCells(' data-striped="true"', [

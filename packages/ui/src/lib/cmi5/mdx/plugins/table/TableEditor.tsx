@@ -1,5 +1,7 @@
+import { LinkNode } from '@lexical/link';
 import { ContentEditable } from '@lexical/react/LexicalContentEditable';
 import { LexicalErrorBoundary } from '@lexical/react/LexicalErrorBoundary';
+import { LinkPlugin } from '@lexical/react/LexicalLinkPlugin';
 import { LexicalNestedComposer } from '@lexical/react/LexicalNestedComposer';
 import { RichTextPlugin } from '@lexical/react/LexicalRichTextPlugin';
 import * as RadixPopover from '@radix-ui/react-popover';
@@ -137,7 +139,7 @@ import {
   cellContentsFromBlocks,
   readStoredMedia,
 } from './cellContents';
-import { editorInPlayback$ } from '../../state/vars';
+import { editorInPlayback$, tableCellSelection$ } from '../../state/vars';
 import { takeFieldDrafts } from '../../../../forms/autoSave';
 
 // helper to extract background color
@@ -1114,6 +1116,7 @@ const CellEditor: React.FC<CellProps> = ({
     jsxIsAvailable,
     rootEditor,
     createHistory,
+    CellSelection,
   ] = useCellValues(
     importVisitors$,
     exportVisitors$,
@@ -1124,6 +1127,7 @@ const CellEditor: React.FC<CellProps> = ({
     jsxIsAvailable$,
     rootEditor$,
     createHistory$,
+    tableCellSelection$,
   );
 
   const displayToaster = useToaster();
@@ -1421,6 +1425,8 @@ const CellEditor: React.FC<CellProps> = ({
         placeholder={<div></div>}
         ErrorBoundary={LexicalErrorBoundary}
       />
+      {editor.hasNodes([LinkNode]) && <LinkPlugin />}
+      {CellSelection && <CellSelection />}
       <HistoryPlugin externalHistoryState={history} />
       {isUnread && <UnreadContentMessage />}
     </LexicalNestedComposer>

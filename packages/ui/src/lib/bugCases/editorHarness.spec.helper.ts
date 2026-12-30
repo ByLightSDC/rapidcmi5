@@ -1,5 +1,6 @@
 import { setImmediate } from 'timers';
 import { execFileSync } from 'child_process';
+import type * as Link from '@lexical/link';
 import type * as Selection from '@lexical/selection';
 import type * as Editor from '@mdxeditor/editor';
 import type * as Lexical from 'lexical';
@@ -25,6 +26,7 @@ type Bundle = Pick<
   | 'REDO_COMMAND'
   | 'UNDO_COMMAND'
 > &
+  Pick<typeof Link, 'TOGGLE_LINK_COMMAND'> &
   Pick<typeof Selection, '$patchStyleText'> &
   Pick<typeof React, 'act' | 'createRef'> &
   Pick<typeof ReactDom, 'createRoot'> & {
@@ -59,6 +61,7 @@ const entry = `
     $getRoot, $isElementNode, $setSelection, FORMAT_TEXT_COMMAND, getNearestEditorFromDOMNode,
     REDO_COMMAND, UNDO_COMMAND,
   } from 'lexical';
+  export { TOGGLE_LINK_COMMAND } from '@lexical/link';
   export { $patchStyleText } from '@lexical/selection';
   export { act, createRef } from 'react';
   export { CHANGE_TEXT_FX } from '../cmi5/mdx/plugins/fx/vars';

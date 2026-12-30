@@ -215,7 +215,10 @@ export const RC5LinkDialog: React.FC = () => {
         ref={ref}
         url={linkDialogState.url}
         urlIsExternal={urlIsExternal}
-        virtualElement={virtualElement}
+        virtualElement={
+          activeEditor?.getElementByKey(linkDialogState.linkNodeKey) ??
+          virtualElement
+        }
       />
       {/* playback link */}
       <Popper
@@ -263,6 +266,12 @@ function LinkForm({
       title: initial.title,
     },
   });
+  // A nested field must keep its selection while its link dialog has focus.
+  const dialogProps = {
+    open: true,
+    onClose: onCancel,
+    'data-editor-dialog': true,
+  };
   return (
     <ModalDialog
       testId="edit-link"
@@ -270,7 +279,7 @@ function LinkForm({
       title={initial.linkNodeKey ? 'Edit link' : 'Insert link'}
       onDismiss={onCancel}
       buttons={[]}
-      dialogProps={{ open: true, onClose: onCancel }}
+      dialogProps={dialogProps}
     >
       <Stack
         component="form"
