@@ -1,13 +1,4 @@
-/** Addresses that would put something other than a page in the place of the lesson. */
-const refused = [
-  'javascript:',
-  'vbscript:',
-  'data:',
-  'blob:',
-  'about:',
-  'ws:',
-  'wss:',
-];
+import { isSlideAddress } from '@rapid-cmi5/cmi5-build-common';
 
 /** A link of a diagram can have its address in the older attribute of SVG. */
 const getAddress = (link: Element) =>
@@ -47,7 +38,7 @@ export function prepareSlideLink(
   if (!link || !url) return;
 
   const isDownload = link.hasAttribute('download');
-  if (refused.includes(url.protocol)) {
+  if (!isSlideAddress(getAddress(link) ?? '')) {
     const isFile = ['data:', 'blob:'].includes(url.protocol) && isDownload;
     if (!isFile) event.preventDefault();
     return;

@@ -1,3 +1,4 @@
+import { learnerLayout } from '@rapid-cmi5/ui';
 import { useEffect, useState } from 'react';
 import Box from '@mui/material/Box';
 import { lowWindow } from './LabButton';
@@ -70,8 +71,9 @@ export function LabStateLine({ machine, clockFrom, grip }: LabStateLineProps) {
         <Box
           aria-hidden="true"
           sx={{
-            width: 8,
-            height: 8,
+            boxSizing: 'border-box',
+            width: learnerLayout.lab.dot,
+            height: learnerLayout.lab.dot,
             borderRadius: '50%',
             border: 2,
             borderColor: connected ? 'success.main' : 'warning.main',

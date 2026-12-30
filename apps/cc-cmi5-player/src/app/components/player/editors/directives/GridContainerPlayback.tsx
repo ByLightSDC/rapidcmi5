@@ -3,6 +3,8 @@ import { ContainerDirective } from 'mdast-util-directive';
 import React, { useMemo } from 'react';
 import { Box } from '@mui/material';
 import {
+  blockLayout,
+  columnCard,
   learnerLayout,
   parseStyleString,
   plainStyle,
@@ -13,6 +15,7 @@ import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 export const GridContainerPlayback: React.FC<
   DirectiveEditorProps<ContainerDirective>
 > = ({ mdastNode }) => {
+  const cards = mdastNode.attributes?.preset === 'cards';
   const columnCount = Math.max(mdastNode.children?.length ?? 0, 1);
 
   const containerStyles = useMemo(() => {
@@ -60,18 +63,30 @@ export const GridContainerPlayback: React.FC<
         '& > [data-lexical-editor]': {
           display: 'grid',
           gridTemplateColumns: `repeat(${columnCount}, minmax(0,1fr))`,
-          gap: 2,
+          gap: cards ? blockLayout.cards.gap : 2,
+          ...(cards && { padding: 0 }),
           [learnerLayout.narrow.query]: {
             gridTemplateColumns: 'minmax(0,1fr)',
           },
         },
-        '& [role="cell"]': {
-          minWidth: 0,
-          p: 1.5,
-          borderRadius: 1,
-          ...(!mdastNode.attributes?.backgroundColor &&
-            !containerStyles.backgroundColor && { bgcolor: 'action.hover' }),
-        },
+        '& [role="cell"]': cards
+          ? {
+              ...columnCard,
+              minWidth: 0,
+              overflowWrap: 'anywhere',
+              boxSizing: 'border-box',
+              border: 1,
+              borderColor: 'divider',
+            }
+          : {
+              minWidth: 0,
+              p: 1.5,
+              borderRadius: 1,
+              ...(!mdastNode.attributes?.backgroundColor &&
+                !containerStyles.backgroundColor && {
+                  bgcolor: 'action.hover',
+                }),
+            },
       }}
       style={containerStyles}
       role="grid"

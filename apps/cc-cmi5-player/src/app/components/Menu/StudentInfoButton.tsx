@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Contact, UserRound } from 'lucide-react';
+import { Contact, CircleUserRound } from 'lucide-react';
 import { Stack, Typography } from '@mui/material';
 import { useDispatch, useSelector } from 'react-redux';
 import { classIdSel, studentIdSel } from '../../redux/auReducer';
@@ -50,7 +50,7 @@ export default function StudentInfoButton() {
   );
 
   return (
-    <InformationDialog title="Student Information" Icon={UserRound}>
+    <InformationDialog title="Student Information" Icon={CircleUserRound}>
       <Stack spacing={2}>
         {infoRows}
         {featureFlagChangeClassRoom && (

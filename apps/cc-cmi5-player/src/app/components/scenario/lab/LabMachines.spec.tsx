@@ -104,6 +104,38 @@ beforeEach(() => {
 });
 
 describe('the lists of a lab', () => {
+  it('labels single resources inline and keeps the names of their lists', () => {
+    const { rerender } = render(
+      <Lab
+        containers={[{ uuid: 'b', name: 'Service' }]}
+        consolesOf={(owner) => [
+          display({ protocol: owner === 'a' ? 'RDP' : 'SSH' }),
+        ]}
+      />,
+    );
+    expect(screen.queryByText('Machines')).toBeNull();
+    expect(screen.queryByText('Containers')).toBeNull();
+    expect(screen.getByRole('list', { name: 'Machines' })).toHaveTextContent(
+      'Virtual machine · RDP',
+    );
+    expect(screen.getByRole('list', { name: 'Containers' })).toHaveTextContent(
+      'Container · SSH',
+    );
+    rerender(
+      <Lab
+        consoles={[display()]}
+        containers={[
+          { uuid: 'b', name: 'Service' },
+          { uuid: 'c', name: 'Logs' },
+        ]}
+      />,
+    );
+    expect(screen.getByText('Machines')).toBeVisible();
+    expect(screen.getByText('Containers')).toBeVisible();
+    expect(screen.getByText('RDP')).toBeVisible();
+    expect(screen.queryByText('Virtual machine · RDP')).toBeNull();
+  });
+
   it('do not say that they are empty before the answer is here', () => {
     const { rerender } = render(<Lab machines={[]} loads={{}} />);
     expect(screen.getByText('Loading machines...')).toBeVisible();

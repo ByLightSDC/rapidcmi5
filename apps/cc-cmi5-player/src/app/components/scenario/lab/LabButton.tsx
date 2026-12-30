@@ -31,12 +31,15 @@ export const LabTextButton = forwardRef<HTMLButtonElement, ButtonProps>(
         sx={[
           {
             flex: 'none',
-            minWidth: 36,
-            minHeight: 36,
+            minWidth: controlSizes.target,
+            minHeight: controlSizes.target,
             gap: 1,
             paddingInline: 1,
             paddingBlock: 0.5,
             typography: 'body2',
+            fontSize: controlSizes.actionText,
+            lineHeight: controlSizes.leading,
+            letterSpacing: controlSizes.tracking,
             fontWeight: 600,
             color: 'text.primary',
             ...(props.variant !== 'outlined' && {
@@ -47,7 +50,7 @@ export const LabTextButton = forwardRef<HTMLButtonElement, ButtonProps>(
             }),
             // The bars cut off what lies outside them, so the ring is drawn inside.
             '&.Mui-focusVisible': { outlineOffset: -2 },
-            '& svg': { flex: 'none' },
+            '& svg': { flex: 'none', strokeWidth: controlSizes.stroke },
             '@media (pointer: coarse)': {
               minWidth: controlSizes.touch,
               minHeight: controlSizes.touch,
@@ -76,7 +79,7 @@ export const LabIconButton = forwardRef<HTMLButtonElement, LabIconButtonProps>(
         slotProps={{ popper: { disablePortal: true } }}
       >
         <LabTextButton ref={ref} aria-label={label} {...props}>
-          <Icon size={controlSizes.icon} />
+          <Icon size={controlSizes.headerIcon} />
         </LabTextButton>
       </Tooltip>
     );

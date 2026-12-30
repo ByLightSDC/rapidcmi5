@@ -17,6 +17,7 @@ import {
   SlideActivityType,
 } from '@rapid-cmi5/cmi5-build-common';
 import {
+  LabPlayback,
   setProgress$,
   submitScore$,
   getActivityCache$,
@@ -72,8 +73,7 @@ export const ActivityPlayback: React.FC<
       rc5Theme,
       mdastNode?.attributes?.contentWidth,
       maxFormWidths.downloadsEditor,
-      // The band behind the card takes the page colour, so only the card shows.
-      muiTheme.palette.background.default,
+      undefined,
       muiTheme.activity.backgroundColor,
       true,
       true,
@@ -124,17 +124,19 @@ export const ActivityPlayback: React.FC<
     >
       <ThemeProvider theme={activityTheme}>
         {name === SlideActivityType.SCENARIO && fromJson && (
-          <ScenarioConsoles
-            auProps={auProps}
-            content={{
-              name: (fromJson as ScenarioContent).name ?? '',
-              uuid: (fromJson as ScenarioContent).uuid,
-              promptClassId: (fromJson as ScenarioContent).promptClass,
-            }}
-            innerSx={innerActivitySx}
-            outerSx={outerSx}
-            outerStyle={outerStyle}
-          />
+          <LabPlayback lab={fromJson}>
+            <ScenarioConsoles
+              auProps={auProps}
+              content={{
+                name: (fromJson as ScenarioContent).name ?? '',
+                uuid: (fromJson as ScenarioContent).uuid,
+                promptClassId: (fromJson as ScenarioContent).promptClass,
+              }}
+              innerSx={innerActivitySx}
+              outerSx={outerSx}
+              outerStyle={outerStyle}
+            />
+          </LabPlayback>
         )}
 
         {name === SlideActivityType.QUIZ && fromJson && (

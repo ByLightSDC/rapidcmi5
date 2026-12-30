@@ -1,3 +1,4 @@
+import { isSlideAddress } from '@rapid-cmi5/cmi5-build-common';
 import React, { useEffect, useState } from 'react';
 import { useCellValues } from '@mdxeditor/gurx';
 import classNames from 'classnames';
@@ -228,6 +229,10 @@ export function ImageViewer({
   });
 
   useEffect(() => {
+    if (!isSlideAddress(src, 'media')) {
+      setImageSource(null);
+      return;
+    }
     if (imagePreviewHandler) {
       const callPreviewHandler = async () => {
         const updatedSrc = await imagePreviewHandler(src);

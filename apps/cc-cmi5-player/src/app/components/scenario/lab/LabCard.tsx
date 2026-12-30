@@ -10,7 +10,7 @@ import Tabs from '@mui/material/Tabs';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { Clock, ListChecks, Monitor, RefreshCw } from 'lucide-react';
-import { ButtonMinorUi, controlSizes } from '@rapid-cmi5/ui';
+import { ButtonMinorUi, controlSizes, learnerLayout } from '@rapid-cmi5/ui';
 import { activityActionColour } from '../../../styles/activityAction';
 import TimeClock from '../TimeClock';
 import { type LabIcon } from './LabButton';
@@ -38,8 +38,9 @@ export function LabCard({
       data-testid={testId}
       sx={{
         ...sx,
+        '--rc-task-icon': `${controlSizes.headerIcon}px`,
         padding: 0,
-        borderRadius: 'var(--rc-panel-radius)',
+        borderRadius: `${learnerLayout.labRadius}px`,
         overflow: 'hidden',
         border: 'var(--rc-learner-rule)',
         boxShadow: 'var(--rc-shadow)',
@@ -47,8 +48,8 @@ export function LabCard({
     >
       <Box
         sx={{
-          paddingInline: { xs: 2, sm: 3 },
-          paddingBlock: { xs: 2, sm: 2.5 },
+          paddingInline: { xs: 2, sm: `${learnerLayout.labInset}px` },
+          paddingBlock: { xs: 2, sm: 2.875 },
           borderBottom: 1,
           borderColor: 'divider',
           backgroundColor: 'var(--rc-tint)',
@@ -61,19 +62,21 @@ export function LabCard({
             display: 'flex',
             alignItems: 'center',
             gap: 1,
-            marginBottom: 0.5,
+            marginBottom: 1.875,
+            fontSize: controlSizes.text,
+            lineHeight: 'var(--rc-prose-leading)',
             fontWeight: 600,
           }}
         >
-          <Icon size={controlSizes.smallIcon} />
+          <Icon size={controlSizes.headerIcon} />
           {overline}
         </Typography>
         {header}
       </Box>
       <Box
         sx={{
-          paddingInline: { xs: 2, sm: 3 },
-          paddingBlock: { xs: 1.5, sm: 2 },
+          paddingInline: { xs: 2, sm: `${learnerLayout.labInset}px` },
+          paddingBlock: { xs: 2, sm: 2.75 },
         }}
       >
         {children}
@@ -128,13 +131,15 @@ export function LabHead({
             onClick={() => setHasClock(!hasClock)}
             sx={{
               color: 'text.secondary',
+              minWidth: controlSizes.target,
+              minHeight: controlSizes.target,
               '@media (pointer: coarse)': {
                 minWidth: 'var(--rc-touch-height)',
                 minHeight: 'var(--rc-touch-height)',
               },
             }}
           >
-            <Clock size={controlSizes.icon} />
+            <Clock size={controlSizes.icon} strokeWidth={controlSizes.stroke} />
           </IconButton>
         </Tooltip>
         {hasClock && <TimeClock startDateStr={startedAt ?? ''} />}
@@ -149,8 +154,9 @@ export function LabName({ name }: { name: string }) {
     <Typography
       color="text.primary"
       variant="h3"
-      fontSize="var(--rc-prose-h2)"
-      sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}
+      fontSize={learnerLayout.lab.nameText}
+      lineHeight={learnerLayout.lab.nameLeading}
+      sx={{ fontWeight: 600, overflowWrap: 'anywhere', mb: 1.125 }}
     >
       {name}
     </Typography>
@@ -209,7 +215,10 @@ export function LabTabs({
                   paddingInline: 0.75,
                   backgroundColor: 'var(--rc-tint)',
                   color: isDone ? 'success.main' : 'var(--rc-link)',
-                  borderRadius: 'var(--rc-control-radius)',
+                  borderRadius: `${learnerLayout.lab.badgeRadius}px`,
+                  fontSize: controlSizes.smallText,
+                  lineHeight: `${learnerLayout.lab.badgeHeight}px`,
+                  display: 'inline-block',
                   fontVariantNumeric: 'tabular-nums',
                 }}
               >

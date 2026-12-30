@@ -1,4 +1,4 @@
-import { controlSizes } from '@rapid-cmi5/ui';
+import { controlSizes, learnerLayout } from '@rapid-cmi5/ui';
 import { useContext, useId, type MouseEvent } from 'react';
 import Box from '@mui/material/Box';
 import { Columns2, PanelRightClose } from 'lucide-react';
@@ -100,7 +100,12 @@ export function ConsoleButton({
   const text = label ? `${actions[place]} (${label})` : actions[place];
   const Icon = place === 'inSight' ? PanelRightClose : Columns2;
   return (
-    <Box sx={{ maxWidth: 260 }}>
+    <Box
+      sx={{
+        maxWidth: '100%',
+        minWidth: `min(100%, ${learnerLayout.lab.buttonWidth}px)`,
+      }}
+    >
       <LabTextButton
         variant="outlined"
         data-testid="scenario-console-button"
@@ -109,6 +114,8 @@ export function ConsoleButton({
         aria-describedby={isDisabled ? reasonId : undefined}
         sx={{
           width: '100%',
+          paddingInline: 2,
+          borderColor: 'var(--rc-field-border)',
           whiteSpace: 'normal',
           color: activityActionColour,
         }}

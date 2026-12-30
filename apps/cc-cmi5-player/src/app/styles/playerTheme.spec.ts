@@ -17,6 +17,8 @@ const { courseDarkTheme, courseLightTheme } = jest.requireActual<
 const modes: ProductMode[] = ['light', 'dark'];
 const themes = { light: courseLightTheme, dark: courseDarkTheme };
 const source = join(__dirname, '../..');
+const readingSheet =
+  '../../../packages/ui/src/lib/cmi5/mdx/contexts/reading.css';
 const read = (file: string) => readFileSync(join(source, file), 'utf8');
 
 function channels(hex: string) {
@@ -193,7 +195,7 @@ describe('the letter spacing of headings', () => {
   it('is that of the brand kit on a slide', () => {
     // The page of the test cannot read the whole file, so it gets these rules only.
     const variables = cssVariables(productTokens, 'light');
-    const css = read('app/components/player/rc5-styles.css')
+    const css = read(readingSheet)
       .replace(
         /var\((--rc-[a-z-]+)\)/g,
         (value, name: string) =>
@@ -226,6 +228,7 @@ describe('the player style sheets', () => {
   it.each([
     'styles.css',
     'app/components/player/rc5-styles.css',
+    readingSheet,
     'app/components/scenario/console/virtual-keyboard/osk.css',
   ])('read only product variables that exist in %s', (file) => {
     const known = Object.keys(cssVariables(productTokens, 'light'));

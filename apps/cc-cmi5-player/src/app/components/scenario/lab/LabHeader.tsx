@@ -1,4 +1,4 @@
-import { controlSizes } from '@rapid-cmi5/ui';
+import { controlSizes, learnerLayout } from '@rapid-cmi5/ui';
 import type { HTMLAttributes, KeyboardEventHandler, RefObject } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
@@ -10,11 +10,15 @@ import {
   Maximize2,
   Minimize2,
   PanelRight,
-  PictureInPicture2,
+  createLucideIcon,
   X,
 } from 'lucide-react';
 import { LabIconButton, LabTextButton, lowWindow, smallBar } from './LabButton';
 import type { LabTasks, LabView } from './labTypes';
+
+const FloatConsole = createLucideIcon('FloatConsole', [
+  ['path', { d: 'M3 16V4h16v4 M8 10h13v11H8z M11 13h7', key: 'windows' }],
+]);
 
 interface LabHeaderProps {
   title: string;
@@ -86,8 +90,8 @@ export function LabHeader({
         alignItems: 'center',
         gap: 0.5,
         minHeight: 54,
-        paddingInlineStart: drag ? 0.5 : 2,
-        paddingInlineEnd: 1,
+        paddingInlineStart: drag ? 0.5 : 2.25,
+        paddingInlineEnd: 1.5,
         backgroundColor: 'background.paper',
         ...(drag && {
           cursor: 'move',
@@ -136,7 +140,8 @@ export function LabHeader({
         sx={{
           flex: 1,
           minWidth: 0,
-          fontSize: '1rem',
+          fontSize: controlSizes.smallIcon,
+          lineHeight: learnerLayout.lab.windowLeading,
           overflow: 'hidden',
           textOverflow: 'ellipsis',
           whiteSpace: 'nowrap',
@@ -152,13 +157,15 @@ export function LabHeader({
           onClick={onTasksToggle}
           sx={{ color: 'primary.main', whiteSpace: 'nowrap' }}
         >
-          <ListChecks size={controlSizes.smallIcon} />
+          <ListChecks size={controlSizes.headerIcon} />
           <Box
             component="span"
             sx={{
               bgcolor: 'var(--rc-tint)',
               px: 0.75,
-              borderRadius: 'var(--rc-control-radius)',
+              borderRadius: `${learnerLayout.lab.badgeRadius}px`,
+              fontSize: controlSizes.smallText,
+              lineHeight: `${learnerLayout.lab.badgeHeight}px`,
               fontVariantNumeric: 'tabular-nums',
             }}
           >
@@ -176,7 +183,7 @@ export function LabHeader({
         <LabIconButton
           key="float"
           label={floating ? 'Dock console' : 'Float console'}
-          Icon={floating ? PanelRight : PictureInPicture2}
+          Icon={floating ? PanelRight : FloatConsole}
           onClick={() => onViewChange(floating ? 'docked' : 'floating')}
         />
       )}
