@@ -97,7 +97,6 @@ export function ProjectMenu({
   ): ReactNode => (
     <MenuItem
       key={key}
-      disableRipple
       disabled={options.disabled || pending === key}
       role={options.checked === undefined ? undefined : 'menuitemcheckbox'}
       aria-checked={options.checked}

@@ -39,6 +39,8 @@ export default function UnitResultDialog() {
   return (
     <ModalDialog
       testId="unit-result-dialog"
+      inset
+      onEscape={() => dispatch(clearUnitResult())}
       title={
         <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
           <Box
@@ -55,7 +57,7 @@ export default function UnitResultDialog() {
     >
       <Stack
         direction="column"
-        sx={{ px: 3, gap: 2.25 }}
+        sx={{ gap: 2.25, overflowWrap: 'anywhere' }}
         data-testid="unit-result-body"
       >
         <Typography variant="body1" color="text.primary">

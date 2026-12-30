@@ -16,7 +16,7 @@ export default function RepositoryCompatibilityDialog({
       testId="repository-compatibility-dialog"
       title={
         environment === 'browser'
-          ? 'Opening an legacy Git project in the browser'
+          ? 'Opening a legacy Git project in the browser'
           : 'Opening a browser project on desktop'
       }
       titleSeverity="warning"
@@ -34,7 +34,7 @@ export default function RepositoryCompatibilityDialog({
         onClose(environment === 'browser' && index === 1)
       }
     >
-      <Box sx={{ px: 3, pb: 2 }}>
+      <Box sx={{ pb: 2 }}>
         {environment === 'browser' ? (
           <>
             <Typography paragraph>

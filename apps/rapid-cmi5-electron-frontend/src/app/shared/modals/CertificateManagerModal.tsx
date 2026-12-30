@@ -119,11 +119,11 @@ export default function CertificateManagerModal({
 
   return (
     <ModalDialog
+      inset
       testId={configureCertsModalId}
       buttons={['Close']}
-      dialogProps={{
-        open: modalObj.type === configureCertsModalId,
-      }}
+      onEscape={handleCloseModal}
+      dialogProps={{ open: modalObj.type === configureCertsModalId }}
       handleAction={handleCloseModal}
       title="TLS Certificates"
       maxWidth="sm"

@@ -179,6 +179,48 @@ test('a blank optional lab explains that it is disconnected and starts nothing',
   expect(labs.startRequests).toEqual([]);
 });
 
+for (const action of ['Close', 'Cancel']) {
+  test(`${action} reaches the class warning even when blur would reveal a validation error`, async ({
+    page,
+    openLesson,
+  }) => {
+    await openLesson({ asksForClass: true });
+    const dialog = page.getByRole('dialog');
+    const classId = dialog.getByRole('textbox', { name: 'Class Id' });
+    await expect(classId).toBeFocused();
+    const close = dialog.getByRole('button', { name: 'Close', exact: true });
+    const trigger = dialog.getByRole('button', { name: action, exact: true });
+    await trigger.click({ position: { x: 12, y: 5 } });
+    await expect(dialog).toHaveAccessibleName('Class Required');
+    await close.click();
+    await expect(classId).toBeFocused();
+  });
+}
+
+test('Escape on a required class returns through the warning', async ({
+  page,
+  labs,
+  openLesson,
+}) => {
+  await openLesson({ asksForClass: true });
+  const dialog = page.getByRole('dialog');
+  const classId = dialog.getByRole('textbox', { name: 'Class Id' });
+  await expect(dialog).toHaveAccessibleName('Enter Class');
+  await expect(classId).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveAccessibleName('Class Required');
+  await page.keyboard.press('Escape');
+  await expect(classId).toBeFocused();
+  labs.startAnswer = 'none';
+  await classId.fill('wrong-class');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toContainText('No deployed scenarios found');
+  labs.startAnswer = 'ready';
+  await classId.fill('right-class');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(labHeader(page)).toContainText('Practice lab');
+});
+
 test('a class without a lab can be corrected', async ({
   page,
   labs,

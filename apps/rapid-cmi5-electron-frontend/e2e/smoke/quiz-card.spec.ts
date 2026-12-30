@@ -303,6 +303,15 @@ for (const entry of ['question', 'option']) {
     const isPrompt = entry === 'question';
     await openBlock(page, quiz(choice, question('B')));
     await button(page, `Add ${entry}`).click();
+    if (!isPrompt) {
+      const option = card(page).getByPlaceholder('Enter option').last();
+      await expect(option).toBeFocused();
+      const row = option.locator(
+        'xpath=ancestor::*[.//input[@type="checkbox"]][1]',
+      );
+      await expect(row).toHaveCSS('height', '48px');
+      await expect(row).toHaveCSS('outline-style', 'solid');
+    }
     const target = button(
       page,
       isPrompt ? 'Previous question' : 'Next question',

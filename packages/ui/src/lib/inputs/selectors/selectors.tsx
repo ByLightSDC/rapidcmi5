@@ -189,7 +189,7 @@ export function SelectorMainUi(props: BrandedSelectorProps) {
           //disableUnderline: true,
           InputProps={{ ...sxInputProps }}
           sx={{
-            margin: 0.5,
+            marginBlock: 0.5,
             backgroundColor: props.disabled
               ? 'background.default'
               : 'background.paper',
@@ -274,7 +274,7 @@ export function SelectorMainUi(props: BrandedSelectorProps) {
           })}
         </TextField>
       )}
-      {infoText && <ButtonInfoField message={infoText} />}
+      {infoText && <ButtonInfoField fieldLabel={label} message={infoText} />}
     </div>
   );
 }
@@ -519,7 +519,7 @@ export function ComboBoxSelectorUi(props: BrandedComboSelectorProps) {
           variant="standard"
         />
       )}
-      {infoText && <ButtonInfoField message={infoText} />}
+      {infoText && <ButtonInfoField fieldLabel={label} message={infoText} />}
     </div>
   );
 }

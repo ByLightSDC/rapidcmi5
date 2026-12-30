@@ -2,7 +2,7 @@
 import { Grid } from '@mui/system';
 import { Button, Stack, Typography } from '@mui/material';
 import * as yup from 'yup';
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { UseFormReturn } from 'react-hook-form';
 
 import {
@@ -78,14 +78,15 @@ export function JsonFileEditorModal({
       typeof initialJson === 'string' ? initialJson : toPrettyJson(initialJson),
   };
 
+  const savedText = useRef(defaultData.jsonText);
   const onCancel = () => handleCloseModal();
   const onClose = () => handleCloseModal();
 
   const saveJson = async ({ jsonText }: JsonEditorFormData) => {
     try {
-      if (await handleSaveJson(jsonText)) {
-        displayToaster({ message: 'JSON saved', severity: 'success' });
-      }
+      if (!(await handleSaveJson(jsonText))) return;
+      savedText.current = jsonText;
+      displayToaster({ message: 'JSON saved', severity: 'success' });
     } catch (error) {
       throw new Error(`Not saved. Your text is still here. ${reasonOf(error)}`);
     }
@@ -153,6 +154,8 @@ export function JsonFileEditorModal({
 
   return (
     <ModalDialog
+      inset
+      title={title}
       testId={modalId}
       buttons={[]}
       dialogProps={{
@@ -163,8 +166,12 @@ export function JsonFileEditorModal({
       <FormControlUIProvider>
         <MiniForm
           dataCache={defaultData}
+          discardMessage={({ jsonText }) =>
+            jsonText === savedText.current
+              ? undefined
+              : 'Your edits to the player configuration will be lost.'
+          }
           doAction={saveJson}
-          formTitle={title}
           instructions="Edit the JSON file contents. Save checks them first."
           submitButtonText="Save"
           onClose={onClose}

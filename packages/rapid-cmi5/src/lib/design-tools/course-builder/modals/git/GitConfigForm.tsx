@@ -153,6 +153,8 @@ export function GitConfigForm({
 
   return (
     <ModalDialog
+      inset
+      title="Project Settings"
       testId={setGitConfigModalId}
       buttons={[]}
       dialogProps={{
@@ -164,7 +166,6 @@ export function GitConfigForm({
         <MiniForm
           dataCache={defaultData}
           doAction={handleGitSetConfig}
-          formTitle="Project Settings"
           getFormFields={getFormFields}
           instructions=""
           successToasterMessage="Set Git Config Successfully"

@@ -14,10 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
-  Card,
   CardActionArea,
-  CardContent,
-  Checkbox,
   Typography,
   Chip,
   IconButton,
@@ -353,161 +350,142 @@ export default function QuestionCard({
         />
       )}
 
-      <Card
-        key={q.uuid}
-        variant="outlined"
-        sx={{
-          position: 'relative',
-          borderColor: isSelected ? 'primary.main' : 'divider',
-          transition: 'all 0.2s ease',
-          overflow: 'hidden',
-        }}
-      >
-        <CardActionArea onClick={() => handleSelect(q)} sx={{ p: 0 }}>
-          <CardContent
-            sx={{ py: 1.25, px: 2, pl: 2.5, '&:last-child': { pb: 1.25 } }}
-          >
+      <Stack direction="row" gap={1} alignItems="center">
+        <IconButton
+          size="small"
+          aria-label={isExpanded ? 'Collapse question' : 'Expand question'}
+          aria-expanded={isExpanded}
+          onClick={(e) => toggleExpand(q.uuid, e)}
+          sx={{ p: 0, mt: 0, flexShrink: 0 }}
+        >
+          {isExpanded ? (
+            <EditorIcon as={ChevronUp} />
+          ) : (
+            <EditorIcon as={ChevronDown} />
+          )}
+        </IconButton>
+
+        <CardActionArea
+          aria-pressed={isSelected}
+          onClick={() => handleSelect(q)}
+          sx={{
+            display: 'flex',
+            gap: 1,
+            flex: 1,
+            minWidth: 0,
+            p: 1,
+            textAlign: 'start',
+          }}
+        >
+          {multiSelect && (
+            <EditorIcon as={isSelected ? CircleCheck : Circle} small />
+          )}
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            {/* Question text */}
+            <Typography
+              variant="body2"
+              fontWeight={600}
+              sx={{
+                ...(isExpanded
+                  ? {}
+                  : {
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      display: '-webkit-box',
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical',
+                    }),
+                lineHeight: 1.5,
+                color: 'text.primary',
+                mb: 0.75,
+              }}
+            >
+              {q.question}
+            </Typography>
+
+            {/* Meta row */}
             <Box
               sx={{
                 display: 'flex',
-                alignItems: 'flex-start',
-                gap: 1,
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: 0.75,
               }}
             >
-              {/* Checkbox */}
-              {multiSelect && (
-                <Checkbox
-                  checked={isSelected}
-                  size="small"
-                  icon={<EditorIcon as={Circle} small />}
-                  checkedIcon={<EditorIcon as={CircleCheck} small />}
-                  sx={{ p: 0, m: 0 }}
-                  tabIndex={-1}
-                />
-              )}
-
-              <IconButton
-                size="small"
-                onClick={(e) => toggleExpand(q.uuid, e)}
-                sx={{ p: 0, mt: 0, flexShrink: 0 }}
-              >
-                {isExpanded ? (
-                  <EditorIcon as={ChevronUp} />
-                ) : (
-                  <EditorIcon as={ChevronDown} />
-                )}
-              </IconButton>
-
-              {/* Content */}
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                {/* Question text */}
-                <Typography
-                  variant="body2"
-                  fontWeight={600}
-                  sx={{
-                    ...(isExpanded
-                      ? {}
-                      : {
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          display: '-webkit-box',
-                          WebkitLineClamp: 2,
-                          WebkitBoxOrient: 'vertical',
-                        }),
-                    lineHeight: 1.5,
-                    color: 'text.primary',
-                    mb: 0.75,
-                  }}
-                >
-                  {q.question}
-                </Typography>
-
-                {/* Meta row */}
+              {q.author && <AuthorChip author={q.author} />}
+              {q.author && q.questionType && (
                 <Box
                   sx={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    alignItems: 'center',
-                    gap: 0.75,
+                    width: activity.ruleWidth,
+                    height: 12,
+                    bgcolor: 'divider',
                   }}
-                >
-                  {q.author && <AuthorChip author={q.author} />}
-                  {q.author && q.questionType && (
-                    <Box
-                      sx={{
-                        width: activity.ruleWidth,
-                        height: 12,
-                        bgcolor: 'divider',
-                      }}
-                    />
-                  )}
-                  {q.questionType && <QuestionTypeChip type={q.questionType} />}
-                  {!q.publicQuestion && <PrivateBadge />}
-                  {q.tags?.map((tag) => (
-                    <Chip
-                      key={tag}
-                      label={tag}
-                      size="small"
-                      variant="filled"
-                      sx={{
-                        fontSize: '0.65rem',
-                        height: 18,
-                        bgcolor: 'action.hover',
-                        borderRadius: activity.badgeRadius,
-                      }}
-                    />
-                  ))}
-                </Box>
-              </Box>
-
-              {/* Delete button — only for the question's author */}
-              {onDelete && q.author === currentUser && (
-                <Tooltip title="Delete from bank">
-                  <IconButton
-                    size="small"
-                    onClick={openConfirm}
-                    sx={{
-                      p: 0.25,
-                      mt: 0.15,
-                      flexShrink: 0,
-                    }}
-                  >
-                    <EditorIcon as={Trash2} />
-                  </IconButton>
-                </Tooltip>
+                />
               )}
+              {q.questionType && <QuestionTypeChip type={q.questionType} />}
+              {!q.publicQuestion && <PrivateBadge />}
+              {q.tags?.map((tag) => (
+                <Chip
+                  key={tag}
+                  label={tag}
+                  size="small"
+                  variant="filled"
+                  sx={{
+                    fontSize: '0.65rem',
+                    height: 18,
+                    bgcolor: 'action.hover',
+                    borderRadius: activity.badgeRadius,
+                  }}
+                />
+              ))}
             </Box>
-          </CardContent>
+          </Box>
         </CardActionArea>
-
-        {/* Expanded details */}
-        <Collapse in={isExpanded} unmountOnExit>
-          <Divider />
-          <Box sx={{ px: 2, pl: 2.5, py: 1.25, bgcolor: 'action.hover' }}>
-            <Box
+        {/* Delete button — only for the question's author */}
+        {onDelete && q.author === currentUser && (
+          <Tooltip title="Delete from bank">
+            <IconButton
+              size="small"
+              onClick={openConfirm}
               sx={{
-                display: 'flex',
-                gap: 2,
-                mb: 1,
-                flexWrap: 'wrap',
+                p: 0.25,
+                mt: 0.15,
+                flexShrink: 0,
               }}
             >
-              {q.dateCreated && (
-                <Typography variant="caption" color="text.secondary">
-                  Created: {new Date(q.dateCreated).toLocaleDateString()}
-                </Typography>
-              )}
-              {q.dateEdited && (
-                <Typography variant="caption" color="text.secondary">
-                  Edited: {new Date(q.dateEdited).toLocaleDateString()}
-                </Typography>
-              )}
-            </Box>
+              <EditorIcon as={Trash2} />
+            </IconButton>
+          </Tooltip>
+        )}
+      </Stack>
 
-            <FormatQuestionOptions q={convertFromApi(q)} />
+      {/* Expanded details */}
+      <Collapse in={isExpanded} unmountOnExit>
+        <Divider />
+        <Box sx={{ px: 2, pl: 2.5, py: 1.25, bgcolor: 'action.hover' }}>
+          <Box
+            sx={{
+              display: 'flex',
+              gap: 2,
+              mb: 1,
+              flexWrap: 'wrap',
+            }}
+          >
+            {q.dateCreated && (
+              <Typography variant="caption" color="text.secondary">
+                Created: {new Date(q.dateCreated).toLocaleDateString()}
+              </Typography>
+            )}
+            {q.dateEdited && (
+              <Typography variant="caption" color="text.secondary">
+                Edited: {new Date(q.dateEdited).toLocaleDateString()}
+              </Typography>
+            )}
           </Box>
-        </Collapse>
-      </Card>
+
+          <FormatQuestionOptions q={convertFromApi(q)} />
+        </Box>
+      </Collapse>
     </>
   );
 }

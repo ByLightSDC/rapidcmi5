@@ -255,7 +255,6 @@ export default function ContentsList({
           <ButtonBase
             aria-controls={group}
             aria-expanded={expanded}
-            disableRipple
             onClick={() => setFoldedAt(expanded ? activeIndex : undefined)}
             sx={{
               width: '100%',
@@ -311,7 +310,6 @@ export default function ContentsList({
                 {/* A locked row stays in the focus order, so its reason can be read. */}
                 <ButtonBase
                   ref={isCurrent ? currentRef : undefined}
-                  disableRipple
                   data-testid={`player-slide-tab-${index}`}
                   disabled={!canNavigate}
                   aria-label={rowName(slide)}
@@ -363,7 +361,6 @@ export default function ContentsList({
           <Box sx={{ display: 'flex', flexWrap: 'wrap', mb: 0.5 }}>{tools}</Box>
         )}
         <ButtonBase
-          disableRipple
           data-testid="player-summary-tab"
           aria-current={isExit ? 'page' : undefined}
           onClick={() => onSelect(slides.length)}
@@ -377,7 +374,6 @@ export default function ContentsList({
           Course summary
         </ButtonBase>
         <ButtonBase
-          disableRipple
           data-testid="player-exit-tab"
           onClick={() => onSelect(slides.length, 'exit')}
           sx={endRow(false)}

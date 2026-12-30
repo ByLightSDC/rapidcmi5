@@ -82,8 +82,9 @@ export function MoveOnCriteriaForm({
   const getFormFields = (): JSX.Element => {
     return (
       <>
-        <Grid size={11.5}>
+        <Grid size={12}>
           <SelectorMainUi
+            label="Move On Criteria"
             defaultValue={moveOnCriteria}
             options={moveOnCriteriaOptions}
             onSelect={setMoveOnCriteria}
@@ -95,7 +96,7 @@ export function MoveOnCriteriaForm({
             {moveOnOptionDescriptions.get(moveOnCriteria)}
           </Typography>
         </Grid>
-        <Grid size={11.5}>
+        <Grid size={12}>
           <TextField
             label="Slide dwell time (seconds)"
             type="number"
@@ -118,6 +119,8 @@ export function MoveOnCriteriaForm({
 
   return (
     <ModalDialog
+      inset
+      title="Set Move On Criteria"
       testId={commitChangesModalId}
       buttons={[]}
       dialogProps={{
@@ -129,7 +132,6 @@ export function MoveOnCriteriaForm({
         <MiniForm
           dataCache={{}}
           // doAction={handleCommit}
-          formTitle="Set Move On Criteria"
           getFormFields={getFormFields}
           instructions=""
           submitButtonText="Save"

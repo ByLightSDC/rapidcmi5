@@ -21,6 +21,7 @@ const TitleRow = styled('div')({
     marginInline: layout.gap,
     '& h2': { flexBasis: 'auto' },
   },
+  '&[data-surface="form"]': { margin: 0 },
   '&[data-surface="reading"]': {
     marginBlock: learnerLayout.contentsTitle.inset,
     marginInlineStart: learnerLayout.contentsTitle.start,
@@ -53,7 +54,7 @@ const Heading = styled('h2')({
 
 export interface PanelTitleProps {
   compact?: boolean;
-  variant?: 'reading' | 'files' | 'properties';
+  variant?: 'reading' | 'files' | 'properties' | 'form';
   id?: string;
   title: string;
   actions?: ReactNode;
@@ -68,7 +69,12 @@ export const PanelTitle = forwardRef<HTMLHeadingElement, PanelTitleProps>(
   ) {
     return (
       <TitleRow data-compact={compact || undefined} data-surface={variant}>
-        <Heading ref={ref} id={id} tabIndex={-1}>
+        <Heading
+          as={variant === 'form' ? 'h3' : 'h2'}
+          ref={ref}
+          id={id}
+          tabIndex={-1}
+        >
           {title}
         </Heading>
         {actions}

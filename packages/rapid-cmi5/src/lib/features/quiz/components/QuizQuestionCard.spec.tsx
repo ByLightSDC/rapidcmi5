@@ -591,6 +591,16 @@ describe('the options of a question', () => {
     expect(await marks()).toEqual([true, true, true]);
   });
 
+  it('only describes a new option with an error after blur', async () => {
+    await openQuestions(several);
+    await press('Add option');
+    const option = field('questions[0].typeAttributes.options[3].text');
+    expect(option.hasAttribute('aria-describedby')).toBe(false);
+    await act(async () => option.blur());
+    expect(option.getAttribute('aria-invalid')).toBe('true');
+    expect(option.getAttribute('aria-describedby')).toBeTruthy();
+  });
+
   it('moves the focus to the entry that took the place of a removed one', async () => {
     await openQuestions(several);
     const text = (index: number) =>

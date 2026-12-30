@@ -104,6 +104,8 @@ export function CreateLessonForm({
 
   return (
     <ModalDialog
+      inset
+      title="Create Lesson AU"
       testId={createNewLessonModalId}
       buttons={[]}
       dialogProps={{
@@ -115,7 +117,6 @@ export function CreateLessonForm({
         <MiniForm
           dataCache={defaultData}
           doAction={onCreateLesson}
-          formTitle="Create Lesson AU"
           getFormFields={getFormFields}
           instructions={createLessonInstructions}
           submitButtonText="Create"

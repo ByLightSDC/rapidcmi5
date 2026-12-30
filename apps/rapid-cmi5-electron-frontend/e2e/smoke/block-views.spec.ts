@@ -1,5 +1,12 @@
 import { expect } from '@playwright/test';
-import { editor, openSlide, test, undoUntil } from './support/clearAnimation';
+import {
+  editor,
+  openSlide,
+  test,
+  undoUntil,
+  layoutBoxes,
+  saved,
+} from './support/clearAnimation';
 
 test('code display switches keep the typed code, history and clipboard text', async ({
   page,
@@ -262,7 +269,42 @@ test('a table has a tinted header and a single menu for the whole block', async 
   await pane
     .getByRole('button', { name: 'Edit Table Styles' })
     .click({ timeout: 4000 });
-  await expect(page.getByRole('dialog')).toBeVisible();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(
+    dialog.getByRole('spinbutton', { name: 'Border width' }),
+  ).toBeVisible();
+  const heading = dialog.getByRole('heading', { name: 'Border', exact: true });
+  const edges = await heading.evaluate((title) => {
+    const panel = title.closest('.MuiPaper-root')!;
+    const bounds = (selector: string) =>
+      panel.querySelector(selector)!.getBoundingClientRect();
+    return {
+      heading: title.getBoundingClientRect().left,
+      slider: bounds('.MuiSlider-root').left,
+      fields: Array.from(
+        panel.querySelectorAll('.MuiInputBase-root'),
+        (field) => {
+          const { left, right } = field.getBoundingClientRect();
+          return { left, right };
+        },
+      ),
+    };
+  });
+  const [width, color, style, radius] = edges.fields;
+  expect(edges.slider).toBeCloseTo(edges.heading, 0);
+  expect(color.left).toBeCloseTo(edges.heading, 0);
+  expect(style.left).toBeCloseTo(edges.heading, 0);
+  for (const field of [width, style, radius])
+    expect(field.right).toBeCloseTo(color.right, 0);
+  await expect(
+    dialog.getByRole('heading', { name: 'Border', exact: true, level: 3 }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(
+    pane.getByRole('button', { name: 'Edit Table Styles' }),
+  ).toBeFocused();
 });
 
 test('Undo from the slide restores the original column count', async ({
@@ -400,3 +442,34 @@ for (const [kind, first, second, block] of [
     });
   }
 }
+
+test('a layout box keeps its dimensions and text after Apply', async ({
+  page,
+}) => {
+  await openSlide(
+    page,
+    'Intro\n\n:::layout{width="75%" height="120px"}\nMap\n:::\n\nOutro',
+  );
+  await layoutBoxes(page).getByText('Map').click();
+  const configure = editor(page).getByRole('button', { name: 'Configure' });
+  await configure.click();
+  const dialog = page.getByRole('dialog', { name: 'Edit Layout Box' });
+  const width = dialog.getByRole('textbox', { name: 'Width' });
+  await expect(width).toBeFocused();
+  await expect(width).toHaveValue('75%');
+  await width.fill('50%');
+  await page.keyboard.press('Escape');
+  await expect(configure).toBeFocused();
+  await configure.click();
+  await expect(width).toHaveValue('75%');
+  await dialog.getByRole('textbox', { name: 'Height' }).fill('160');
+  await page.setViewportSize({ width: 420, height: 700 });
+  await expect(width).toBeInViewport({ ratio: 1 });
+  await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const { body } = await saved(page);
+  expect(body).toContain('width="75%"');
+  expect(body).toContain('height="160px"');
+  expect(body).toContain('Map');
+});

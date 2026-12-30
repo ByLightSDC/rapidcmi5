@@ -7,7 +7,6 @@ const playing = '#4caf50';
 const halfRadius = radius.control / 2;
 
 export const blockEditor = {
-  previewWidth: 1024,
   layoutFocus: '1px dashed gray',
   placeholder: {
     backgroundColor: '#f0f0f0',

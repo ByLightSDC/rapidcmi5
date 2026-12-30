@@ -26,7 +26,6 @@ export const LabTextButton = forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         type="button"
         variant="text"
-        disableRipple
         {...props}
         sx={[
           {

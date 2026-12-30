@@ -5,19 +5,16 @@
 */
 
 import {
-  selectionAction,
   selectionDialog,
+  selectionList,
   selectionRow,
 } from '../styles/theme/selection';
 import { useForm, Controller } from 'react-hook-form';
 import { useEffect, useCallback, useRef, useState, ReactNode } from 'react';
 /* MUI */
 import {
-  Button,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
+  Alert,
+  AlertTitle,
   IconButton,
   Radio,
   RadioGroup,
@@ -27,9 +24,6 @@ import {
   Stack,
   Box,
   Chip,
-  Fade,
-  Grow,
-  alpha,
   useTheme,
 } from '@mui/material';
 import {
@@ -37,13 +31,11 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
-  CircleAlert,
   CircleCheck,
-  FolderOpen,
-  X,
 } from 'lucide-react';
 import { controlSizes } from '../styles/theme/controls';
 
+import ModalDialog from './ModalDialog';
 import { SearchBar } from '../inputs/SearchBar';
 
 import { getErrorMessage } from '../utility/errors';
@@ -65,7 +57,7 @@ export interface DynamicModalProps<T> {
   open: boolean;
   /** Called when the dialog should close (cancel, backdrop click, or after submit). */
   onClose: () => void;
-  /** Called with the selected item (single-select mode) */
+  /** Called with the selected items in the order they were chosen. */
   onSelect: (items: T[]) => void;
   /**
    * Called by the modal each render with the current search/pagination state.
@@ -151,9 +143,7 @@ export function DynamicModal<T>({
   const totalPages = body?.totalPages ?? 0;
 
   // --- Selection ---
-  const [multiSelectedIds, setMultiSelectedIds] = useState<Set<string>>(
-    new Set(),
-  );
+  const [selectedItems, setSelectedItems] = useState<Map<string, T>>(new Map());
 
   // --- Expand ---
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
@@ -177,10 +167,7 @@ export function DynamicModal<T>({
 
   const colors = {
     background: theme.palette.background.default,
-    surface: theme.palette.background.paper,
     surfaceHover: theme.palette.action.hover,
-    surfaceSelected: theme.palette.action.selected,
-    border: theme.palette.divider,
     textPrimary: theme.palette.text.primary,
     textSecondary: theme.palette.text.secondary,
     textDisabled: theme.palette.text.disabled,
@@ -192,7 +179,7 @@ export function DynamicModal<T>({
       reset({ selectedId: '' });
       setSearchQuery('');
       setCurrentPage(1);
-      setMultiSelectedIds(new Set());
+      setSelectedItems(new Map());
       setExpandedIds(new Set());
     }
   }, [open, reset]);
@@ -212,18 +199,15 @@ export function DynamicModal<T>({
 
   const onMultiSubmit = () => {
     if (!multiSelect) return;
-    const chosen = items.filter((item) =>
-      multiSelectedIds.has(getItemId(item)),
-    );
-    onSelect(chosen);
+    onSelect(Array.from(selectedItems.values()));
     onClose();
   };
 
-  const handleMultiToggle = (id: string) => {
-    setMultiSelectedIds((prev) => {
-      const next = new Set(prev);
+  const handleMultiToggle = (id: string, item: T) => {
+    setSelectedItems((prev) => {
+      const next = new Map(prev);
       if (next.has(id)) next.delete(id);
-      else next.add(id);
+      else next.set(id, item);
       return next;
     });
   };
@@ -244,299 +228,43 @@ export function DynamicModal<T>({
 
   const startItem = (currentPage - 1) * itemsPerPage + 1;
   const endItem = Math.min(currentPage * itemsPerPage, totalCount);
-  const pluralLabel = `${itemLabel}${totalCount !== 1 ? 's' : ''}`;
-  const selectionCount = multiSelect
-    ? multiSelectedIds.size
-    : selectedId
-      ? 1
-      : 0;
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      fullWidth
+    <ModalDialog
+      title={title}
+      buttons={[
+        'Cancel',
+        multiSelect
+          ? `Add ${selectedItems.size} ${itemLabel}${selectedItems.size === 1 ? '' : 's'}`
+          : confirmLabel,
+      ]}
+      disableSubmit={
+        isLoading || (multiSelect ? selectedItems.size === 0 : !selectedId)
+      }
+      handleAction={(index) => {
+        if (index === 0) return onClose();
+        if (multiSelect) return onMultiSubmit();
+        return handleSubmit(onSubmit)();
+      }}
+      onDismiss={onClose}
       maxWidth={false}
-      TransitionComponent={Fade}
-      transitionDuration={200}
-      PaperProps={{ sx: selectionDialog }}
-    >
-      {/* Header */}
-      <DialogTitle
-        sx={{
-          p: 0,
-          borderBottom: 1,
-          borderColor: colors.border,
-          bgcolor: colors.surface,
-          flexShrink: 0,
-        }}
-      >
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            px: 3,
-            py: 2,
-          }}
-        >
-          <Box sx={{ width: 40 }} />
-          <Typography
-            variant="subtitle1"
-            fontWeight={600}
-            letterSpacing="-0.01em"
-            sx={{ color: colors.textPrimary }}
-          >
-            {title}
-          </Typography>
-          <IconButton
-            aria-label="Close"
-            onClick={onClose}
-            sx={{
-              color: colors.textSecondary,
-              '&:hover': { bgcolor: colors.surfaceHover },
-            }}
-          >
-            <X aria-hidden size={controlSizes.icon} />
-          </IconButton>
-        </Box>
-
-        {/* Search Bar */}
-        <Box sx={{ px: 3, pb: 2 }}>
-          <SearchBar
-            searchQuery={searchQuery}
-            isDisabled={isLoading}
-            isLoading={isLoading}
-            fullWidth
-            placeholder={searchPlaceholder}
-            handleSearchChange={(e) => setSearchQuery(e.target.value)}
-            handleClearSearch={() => setSearchQuery('')}
-          />
-        </Box>
-      </DialogTitle>
-
-      {/* Content */}
-      <DialogContent
-        ref={contentRef}
-        sx={{
-          p: 0,
-          bgcolor: colors.background,
-          flex: 1,
-          overflow: 'auto',
-        }}
-      >
-        {/* Results Summary */}
-        {totalCount > 0 && (
+      dialogProps={{
+        open,
+        onClose,
+        fullWidth: true,
+        sx: { '& .MuiDialog-paper': selectionDialog },
+      }}
+      actionStart={
+        totalPages > 1 && (
           <Box
             sx={{
+              mr: 'auto',
               display: 'flex',
-              justifyContent: 'space-between',
+              flexWrap: 'wrap',
               alignItems: 'center',
-              px: 3,
-              py: 1.5,
-              borderBottom: 1,
-              borderColor: colors.border,
-              bgcolor: colors.surface,
-              flexShrink: 0,
+              gap: 1,
             }}
           >
-            {selectionCount > 0 && (
-              <Chip
-                icon={<CircleCheck aria-hidden size={controlSizes.smallIcon} />}
-                label={`${selectionCount} selected`}
-                size="small"
-                sx={{
-                  height: 24,
-                  fontSize: '0.75rem',
-                  fontWeight: 500,
-                  bgcolor: colors.surfaceSelected,
-                  color: theme.palette.primary.main,
-                  border: 'none',
-                  '& .MuiChip-icon': { color: 'inherit' },
-                }}
-              />
-            )}
-          </Box>
-        )}
-
-        {error ? (
-          <Box
-            sx={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              py: 12,
-              px: 4,
-            }}
-          >
-            <Box
-              sx={{
-                width: 80,
-                height: 80,
-                borderRadius: '50%',
-                bgcolor: alpha(theme.palette.error.main, 0.1),
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                mb: 3,
-              }}
-            >
-              <CircleAlert
-                aria-hidden
-                size={controlSizes.icon}
-                color={theme.palette.error.main}
-              />
-            </Box>
-            <Typography
-              variant="h6"
-              fontWeight={600}
-              sx={{ color: colors.textPrimary, mb: 1 }}
-            >
-              Something went wrong
-            </Typography>
-            <Typography
-              variant="body2"
-              sx={{ color: colors.textSecondary, textAlign: 'center' }}
-            >
-              {getErrorMessage(error)}
-            </Typography>
-          </Box>
-        ) : items.length === 0 ? (
-          <Box
-            sx={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              py: 12,
-              px: 4,
-            }}
-          >
-            <Box
-              sx={{
-                width: 80,
-                height: 80,
-                borderRadius: '50%',
-                bgcolor: colors.surfaceHover,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                mb: 3,
-              }}
-            >
-              <FolderOpen
-                aria-hidden
-                size={controlSizes.icon}
-                color={colors.textDisabled}
-              />
-            </Box>
-            <Typography
-              variant="h6"
-              fontWeight={600}
-              sx={{ color: colors.textPrimary, mb: 1 }}
-            >
-              {searchQuery ? 'No results found' : emptyTitle}
-            </Typography>
-            <Typography
-              variant="body2"
-              sx={{ color: colors.textSecondary, textAlign: 'center' }}
-            >
-              {emptyDescription}
-            </Typography>
-          </Box>
-        ) : multiSelect ? (
-          /* ── Multi-select list ── */
-          <Box sx={{ p: 3 }}>
-            <Stack spacing={1.5}>
-              {items.map((item, index) => {
-                const id = getItemId(item);
-                const isSelected = multiSelectedIds.has(id);
-                const isExpanded = expandedIds.has(id);
-                return (
-                  <Grow key={id} in timeout={150 + index * 30}>
-                    <Box
-                      sx={selectionRow(isSelected)}
-                      onClick={() => handleMultiToggle(id)}
-                    >
-                      {renderItem(item, isSelected, isExpanded, (e) =>
-                        handleToggleExpand(id, e),
-                      )}
-                    </Box>
-                  </Grow>
-                );
-              })}
-            </Stack>
-          </Box>
-        ) : (
-          /* ── Single-select list ── */
-          <Box sx={{ p: 3 }}>
-            <FormControl error={!!errors.selectedId} fullWidth>
-              <Controller
-                name="selectedId"
-                control={control}
-                rules={{ required: 'Please select an item' }}
-                render={({ field }) => (
-                  <RadioGroup {...field}>
-                    <Stack spacing={1.5}>
-                      {items.map((item, index) => {
-                        const id = getItemId(item);
-                        const isSelected = selectedId === id;
-                        const isExpanded = expandedIds.has(id);
-                        return (
-                          <Grow key={id} in timeout={150 + index * 30}>
-                            <Box
-                              sx={selectionRow(isSelected)}
-                              onClick={() => field.onChange(id)}
-                            >
-                              <FormControlLabel
-                                value={id}
-                                control={<Radio sx={{ display: 'none' }} />}
-                                sx={{ m: 0, width: '100%' }}
-                                label={renderItem(
-                                  item,
-                                  isSelected,
-                                  isExpanded,
-                                  (e) => handleToggleExpand(id, e),
-                                )}
-                              />
-                            </Box>
-                          </Grow>
-                        );
-                      })}
-                    </Stack>
-                  </RadioGroup>
-                )}
-              />
-              {!!errors.selectedId?.message && (
-                <Typography
-                  variant="caption"
-                  color="error"
-                  sx={{ mt: 2, display: 'block' }}
-                >
-                  {errors.selectedId.message}
-                </Typography>
-              )}
-            </FormControl>
-          </Box>
-        )}
-      </DialogContent>
-
-      {/* Footer */}
-      <DialogActions
-        sx={{
-          px: 3,
-          py: 2,
-          borderTop: 1,
-          borderColor: colors.border,
-          bgcolor: colors.surface,
-          justifyContent: 'space-between',
-          flexShrink: 0,
-        }}
-      >
-        {/* Pagination — only shown in single-select / paginated mode */}
-        {totalPages > 1 ? (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Typography
               variant="caption"
               sx={{ color: colors.textSecondary, mr: 1 }}
@@ -575,7 +303,7 @@ export function DynamicModal<T>({
                 py: 0.5,
                 borderRadius: 1,
                 bgcolor: colors.background,
-                minWidth: 60,
+
                 textAlign: 'center',
               }}
             >
@@ -614,48 +342,132 @@ export function DynamicModal<T>({
               <ChevronsRight aria-hidden size={controlSizes.icon} />
             </IconButton>
           </Box>
-        ) : (
-          <Box />
-        )}
+        )
+      }
+    >
+      <>
+        <Box data-dialog-focus>
+          <SearchBar
+            searchQuery={searchQuery}
+            isDisabled={isLoading}
+            isLoading={isLoading}
+            fullWidth
+            placeholder={searchPlaceholder}
+            handleSearchChange={(e) => setSearchQuery(e.target.value)}
+            handleClearSearch={() => setSearchQuery('')}
+          />
+        </Box>
 
-        <Stack direction="row" spacing={1.5}>
-          <Button
-            onClick={onClose}
-            sx={{
-              borderRadius: 2,
-              textTransform: 'none',
-              fontWeight: 500,
-              px: 2.5,
-              color: colors.textSecondary,
-              '&:hover': { bgcolor: colors.surfaceHover },
-            }}
-          >
-            Cancel
-          </Button>
-
-          {multiSelect ? (
-            <Button
-              variant="contained"
-              onClick={onMultiSubmit}
-              disabled={isLoading || multiSelectedIds.size === 0}
-              startIcon={<CircleCheck aria-hidden size={controlSizes.icon} />}
-              sx={selectionAction}
-            >
-              Add {multiSelectedIds.size} {itemLabel}
-              {multiSelectedIds.size !== 1 ? 's' : ''}
-            </Button>
-          ) : (
-            <Button
-              variant="contained"
-              onClick={handleSubmit(onSubmit)}
-              disabled={isLoading || !selectedId}
-              sx={selectionAction}
-            >
-              {confirmLabel}
-            </Button>
+        {/* Content */}
+        <Box ref={contentRef} sx={selectionList}>
+          {multiSelect && selectedItems.size > 0 && (
+            <Box>
+              <Chip
+                icon={<CircleCheck aria-hidden size={controlSizes.smallIcon} />}
+                label={`${selectedItems.size} selected`}
+                size="small"
+              />
+            </Box>
           )}
-        </Stack>
-      </DialogActions>
-    </Dialog>
+          {error ? (
+            <Alert severity="error">
+              <AlertTitle>Something went wrong</AlertTitle>
+              {getErrorMessage(error)}
+            </Alert>
+          ) : items.length === 0 ? (
+            <Stack
+              spacing={1}
+              sx={{ p: 'var(--rc-page-pad)', textAlign: 'center' }}
+            >
+              <Typography variant="subtitle1">
+                {searchQuery ? 'No results found' : emptyTitle}
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                {emptyDescription}
+              </Typography>
+            </Stack>
+          ) : multiSelect ? (
+            /* ── Multi-select list ── */
+            <Box>
+              <Stack>
+                {items.map((item) => {
+                  const id = getItemId(item);
+                  const isSelected = selectedItems.has(id);
+                  const isExpanded = expandedIds.has(id);
+                  return (
+                    <Box
+                      key={id}
+                      sx={selectionRow(isSelected)}
+                      onClick={() => handleMultiToggle(id, item)}
+                    >
+                      {renderItem(item, isSelected, isExpanded, (e) =>
+                        handleToggleExpand(id, e),
+                      )}
+                    </Box>
+                  );
+                })}
+              </Stack>
+            </Box>
+          ) : (
+            /* ── Single-select list ── */
+            <Box>
+              <FormControl error={!!errors.selectedId} fullWidth>
+                <Controller
+                  name="selectedId"
+                  control={control}
+                  rules={{ required: 'Please select an item' }}
+                  render={({ field }) => (
+                    <RadioGroup {...field}>
+                      <Stack>
+                        {items.map((item) => {
+                          const id = getItemId(item);
+                          const isSelected = selectedId === id;
+                          const isExpanded = expandedIds.has(id);
+                          return (
+                            <Box
+                              key={id}
+                              sx={selectionRow(isSelected)}
+                              onClick={() => field.onChange(id)}
+                            >
+                              <FormControlLabel
+                                value={id}
+                                control={<Radio />}
+                                sx={{
+                                  m: 0,
+                                  width: '100%',
+                                  '& .MuiFormControlLabel-label': {
+                                    flex: 1,
+                                    minWidth: 0,
+                                  },
+                                }}
+                                label={renderItem(
+                                  item,
+                                  isSelected,
+                                  isExpanded,
+                                  (e) => handleToggleExpand(id, e),
+                                )}
+                              />
+                            </Box>
+                          );
+                        })}
+                      </Stack>
+                    </RadioGroup>
+                  )}
+                />
+                {!!errors.selectedId?.message && (
+                  <Typography
+                    variant="caption"
+                    color="error"
+                    sx={{ mt: 2, display: 'block' }}
+                  >
+                    {errors.selectedId.message}
+                  </Typography>
+                )}
+              </FormControl>
+            </Box>
+          )}
+        </Box>
+      </>
+    </ModalDialog>
   );
 }

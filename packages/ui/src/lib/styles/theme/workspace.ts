@@ -301,7 +301,6 @@ export const searchLayout = {
 };
 
 export const fieldLayout = {
-  inset: 4,
   minimum: 180,
   labelGap: 5,
   height: 45,

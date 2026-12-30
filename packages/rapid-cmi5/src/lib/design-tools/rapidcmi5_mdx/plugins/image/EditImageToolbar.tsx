@@ -41,6 +41,8 @@ import { StyleDialog } from './StyleDialog';
 import { getTextAttribute, withAttribute } from '../mediaContent';
 
 export interface EditImageToolbarProps {
+  isStyleDialogOpen: boolean;
+  setIsStyleDialogOpen: React.Dispatch<React.SetStateAction<boolean>>;
   nodeKey: string;
   imageSource: string;
   initialImagePath: string | null;
@@ -55,6 +57,8 @@ export interface EditImageToolbarProps {
 }
 
 export function EditImageToolbar({
+  isStyleDialogOpen,
+  setIsStyleDialogOpen,
   nodeKey,
   imageSource,
   initialImagePath,
@@ -75,8 +79,6 @@ export function EditImageToolbar({
   const [isTextDropping, setIsTextDropping] = useState(false);
   const [position, setPosition] = useState({ x: 0, y: 0 });
 
-  // For letting style dialogue work outside of image dialog.
-  const [isStyleDialogOpen, setIsStyleDialogOpen] = useState(false);
   const [isAlignOpen, setIsAlignOpen] = useState(false);
 
   /**

@@ -196,7 +196,6 @@ export const dialogSx = {
   '& .MuiDialog-paper': { minWidth: 0 },
   '@media (prefers-reduced-motion: reduce)': {
     '& *': { transition: 'none !important', animation: 'none !important' },
-    '& .MuiTouchRipple-root': { display: 'none' },
   },
 };
 
@@ -622,9 +621,11 @@ function OpenNewProjectDialog({
   return (
     <>
       <ModalDialog
+        inset
         testId="new-project-dialog"
         title="New project"
         buttons={[]}
+        hideCloseButton={!!work}
         compact
         onDismiss={work || partial ? undefined : onClose}
         dialogProps={{
@@ -653,7 +654,7 @@ function OpenNewProjectDialog({
           noValidate
           onSubmit={submit}
           aria-busy={Boolean(work)}
-          sx={{ px: { xs: 1, sm: 3 }, pb: 3, overflowWrap: 'anywhere' }}
+          sx={{ pb: 3, overflowWrap: 'anywhere' }}
         >
           <Stack spacing={2}>
             <Typography
@@ -1044,6 +1045,7 @@ function CourseIdQuestion({
 }) {
   return (
     <ModalDialog
+      inset
       testId="course-id-question"
       title="This course ID is already used"
       buttons={[]}
@@ -1058,10 +1060,7 @@ function CourseIdQuestion({
         },
       }}
     >
-      <Stack
-        spacing={2}
-        sx={{ px: { xs: 1, sm: 3 }, pb: 3, overflowWrap: 'anywhere' }}
-      >
+      <Stack spacing={2} sx={{ pb: 3, overflowWrap: 'anywhere' }}>
         <Typography>
           The course “{existingCourse}” in this project has the ID{' '}
           {archivedCourseId}. Nothing has been written yet, and the existing

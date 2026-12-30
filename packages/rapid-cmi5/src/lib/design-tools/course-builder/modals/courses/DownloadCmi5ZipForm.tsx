@@ -485,6 +485,8 @@ export function DownloadCmi5ZipForm({
   );
   return (
     <ModalDialog
+      inset={false}
+      hideCloseButton={stage === 'building' || stage === 'linking'}
       testId={downloadCmi5ZipModalId}
       buttons={[]}
       title={

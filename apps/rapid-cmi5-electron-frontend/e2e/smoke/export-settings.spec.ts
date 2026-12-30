@@ -79,3 +79,19 @@ test('renaming in Settings updates the Export title, preview and suggested name'
     page.getByRole('dialog').getByText('Tides', { exact: true }),
   ).toHaveCount(2, { timeout: 3000 });
 });
+
+test('Export distinguishes section titles from check details', async ({
+  page,
+}) => {
+  await createFirstCourse(page);
+  await publishFromOutline(page);
+  const dialog = page.getByRole('dialog');
+  const size = (text: string) =>
+    dialog
+      .getByText(text, { exact: true })
+      .evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
+  const details = await size('Change what learners see.');
+  for (const title of ['Student cmi5 package', 'Lessons in this file']) {
+    expect(await size(title)).toBeGreaterThan(details);
+  }
+});

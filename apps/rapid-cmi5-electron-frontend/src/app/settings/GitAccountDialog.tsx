@@ -122,6 +122,7 @@ export function GitAccountDialog({
 
   return (
     <ModalDialog
+      inset
       testId="git-account-dialog"
       title={<span id={`${id}-title`}>{titles[task.kind]}</span>}
       maxWidth="xs"
@@ -149,7 +150,7 @@ export function GitAccountDialog({
         sx={{
           display: 'grid',
           gap: 'var(--rc-row)',
-          padding: 'var(--rc-row) var(--rc-panel-pad)',
+          py: 'var(--rc-row)',
         }}
       >
         <TextField

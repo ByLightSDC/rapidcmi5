@@ -270,7 +270,7 @@ export const ImageDialog: React.FC = () => {
   return (
     <ModalDialog
       compact
-      sxProps={{ px: { xs: 1, sm: 'var(--rc-page-pad)' } }}
+      inset
       title={state.type === 'editing' ? 'Image settings' : 'Insert image'}
       onDismiss={pending === state ? undefined : handleCancel}
       disableSubmit={pending === state}
@@ -291,6 +291,7 @@ export const ImageDialog: React.FC = () => {
     >
       <Stack spacing={2}>
         <MediaFileInput
+          autoFocus
           label={
             state.type === 'editing' ? 'Replace image' : 'Choose local image'
           }
@@ -340,7 +341,6 @@ export const ImageDialog: React.FC = () => {
         <TextFieldMainUi
           stacked
           isClearable={false}
-          autoFocus
           margin="dense"
           label="Title"
           name="image-title"

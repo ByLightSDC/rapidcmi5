@@ -326,7 +326,6 @@ export function RecentProjectRow({
                   aria-describedby={`${id}-facts ${id}-times${sample ? ` ${id}-try` : ''}`}
                   // A disabled button would lose focus while its project opens.
                   aria-disabled={isBusy}
-                  disableRipple
                   onClick={() => {
                     if (!isBusy) onOpen();
                   }}

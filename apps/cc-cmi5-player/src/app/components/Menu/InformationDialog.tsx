@@ -27,11 +27,12 @@ export function InformationDialog({
       />
       <ModalDialog
         title={title}
+        inset
         compact
         buttons={[]}
         onDismiss={close}
         dialogProps={{ open, onClose: close, 'aria-label': title }}
-        sxProps={{ px: 3, pb: 3, overflowWrap: 'anywhere' }}
+        sxProps={{ pb: 3, overflowWrap: 'anywhere' }}
       >
         {children}
       </ModalDialog>

@@ -19,6 +19,7 @@ export function AddressReview({
   const titleId = useId();
   return (
     <ModalDialog
+      inset
       testId="settings-address-review"
       title={<span id={titleId}>Use these addresses?</span>}
       buttons={['Cancel', 'Use addresses']}
@@ -36,7 +37,7 @@ export function AddressReview({
         sx={{
           display: 'grid',
           gap: 'var(--rc-row)',
-          padding: 'var(--rc-row) var(--rc-panel-pad)',
+          py: 'var(--rc-row)',
           overflowWrap: 'anywhere',
         }}
       >

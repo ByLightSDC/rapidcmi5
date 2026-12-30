@@ -52,7 +52,7 @@ export function Form({
     color: 'text.secondary',
     width: formWidth,
     height: formHeight || 'auto',
-    minHeight: formLayout.minHeight,
+    minHeight: `var(--rc-form-min-height, ${formLayout.minHeight}px)`,
     margin: 1.5,
     ...sxProps,
   };
@@ -102,7 +102,7 @@ export function Form({
                   <Grid size={4.7}></Grid>
                 </Grid>
               )}
-              {!subTitle && (
+              {!subTitle && (title || titleStartIcon || titleEndChildren) && (
                 <Grid
                   container
                   sx={{
@@ -130,10 +130,7 @@ export function Form({
             </Grid>
             <Grid size={12}>
               {instructions && (
-                <Typography
-                  sx={{ padding: 0.5, color: 'text.hint' }}
-                  variant="body2"
-                >
+                <Typography color="text.secondary" variant="body2">
                   {instructions}
                 </Typography>
               )}
@@ -164,9 +161,11 @@ export function Form({
                 {submitError}
               </Alert>
             )}
-            <Grid padding={1} size={12} />
             <Grid size={12} sx={{ padding: 0, margin: 0, width: '100%' }}>
-              <Box className="button-container-right">
+              <Box
+                className="button-container-right"
+                sx={{ '&:not(:empty)': { pt: 2 } }}
+              >
                 {formButtons ? <>{formButtons}</> : null}
               </Box>
             </Grid>

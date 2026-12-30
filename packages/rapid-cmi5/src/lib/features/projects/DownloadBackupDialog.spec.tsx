@@ -100,6 +100,7 @@ describe('the download', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Packing…');
     expect(screen.getByRole('status')).toHaveFocus();
 
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
     fireEvent.keyDown(screen.getByRole('status'), { key: 'Escape' });
     expect(onClose).not.toHaveBeenCalled();
     await press('Cancel');

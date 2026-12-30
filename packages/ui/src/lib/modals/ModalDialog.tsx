@@ -30,10 +30,12 @@ import {
   ButtonModalMainUi,
 } from '../inputs/buttons/buttonsmodal';
 import { ToolButton } from '../inputs/buttons/ToolButton';
+import { stackedField, stackedHelpRow } from '../styles/theme/forms';
+import { fieldLayout } from '../styles/theme/workspace';
 import { controlSizes } from '../styles/theme/controls';
 import { productTokens } from '../styles/theme/tokens';
 import { dialogLayout as layout } from '../styles/theme/workspace';
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useLayoutEffect, useState, type ReactNode } from 'react';
 import { useOpenDialog } from './openDialogs';
 
 const icons = new Map([
@@ -68,6 +70,7 @@ const Frame = styled(Dialog)(({ theme }) => ({
     margin: productTokens.space.small,
     maxHeight: `calc(100% - ${2 * productTokens.space.small}px)`,
   },
+  '& .MuiDialog-paperFullWidth': { width: '100%' },
   '& .MuiDialog-paperWidthXs, &[data-compact=true] .MuiDialog-paper': {
     width: '100%',
     maxWidth: layout.compact,
@@ -91,7 +94,6 @@ const Frame = styled(Dialog)(({ theme }) => ({
     letterSpacing: layout.tracking,
   },
   '& .MuiDialogContentText-root': {
-    paddingInline: productTokens.space.page,
     whiteSpace: 'pre-wrap',
   },
   '& .MuiDialogActions-root': {
@@ -102,14 +104,39 @@ const Frame = styled(Dialog)(({ theme }) => ({
   },
 }));
 
-const Content = styled(DialogContent)({
+const Content = styled(DialogContent)(({ theme }) => ({
+  '& .MuiTextField-root:has(> .MuiInputLabel-root)': stackedField(theme),
+  '& .content-row:has([data-field-help]):has(.MuiInputLabel-root)':
+    stackedHelpRow,
+  '& > .MuiDialogContentText-root, & .MuiFormControlLabel-label': {
+    fontSize: fieldLayout.text,
+  },
   display: 'flex',
   flexDirection: 'column',
   overflowX: 'hidden',
   overflowY: 'auto',
   padding: 0,
+  '&[data-inset=true]': {
+    paddingInline: 'var(--rc-page-pad)',
+    paddingTop: 2 * productTokens.focusWidth,
+  },
+  '&[data-inset=false] .MuiDialogContentText-root': {
+    paddingInline: productTokens.space.page,
+  },
+  '&[data-inset=true] .no-paper-form': {
+    margin: 0,
+    padding: 0,
+    '& .button-container-right:not(:empty)': {
+      paddingBottom: 'var(--rc-page-pad)',
+    },
+    minWidth: 0,
+    '--rc-form-min-height': '0',
+    '& .form-fields-container': { overflow: 'visible' },
+    '& .form': { overflow: 'visible' },
+    overflow: 'visible',
+  },
   margin: 0,
-});
+}));
 
 const TitleRow = styled('div')({
   display: 'flex',
@@ -123,7 +150,10 @@ interface ModalDialogProps {
   dialogProps: DialogProps;
   dialogContentProps?: { sx?: SxProps<Theme> };
   compact?: boolean;
+  inset?: boolean;
+  hideCloseButton?: boolean;
   onDismiss?: () => void;
+  onEscape?: () => void;
   alertMessage?: string | JSX.Element;
   alertTitle?: string;
   alertSeverity?: AlertColor;
@@ -148,12 +178,69 @@ interface ModalDialogProps {
   handleAction?: (index: number) => void;
 }
 
+function chain<Args extends unknown[]>(
+  ...callbacks: (((...args: Args) => void) | undefined)[]
+) {
+  if (!callbacks.some(Boolean)) return undefined;
+  return (...args: Args) => {
+    for (const callback of callbacks) callback?.(...args);
+  };
+}
+
+function focusField(container: HTMLElement) {
+  if (document.activeElement !== container) return;
+  const requested = container.querySelector<HTMLElement>(
+    '[data-dialog-focus=true]:is(button,input,textarea):enabled, [data-dialog-focus=true] :is(input,textarea):enabled',
+  );
+  const field =
+    requested ??
+    container.querySelector<HTMLElement>(
+      [
+        '[data-inset=true] .no-paper-form [role=combobox]:not([aria-disabled=true])',
+        '[data-inset=true] .no-paper-form input:enabled:not([type=hidden]):not([type=file]):not([tabindex="-1"])',
+        '[data-inset=true] .no-paper-form textarea:enabled',
+      ].join(','),
+    );
+  field?.focus();
+}
+
+// An embedded form can replace Cancel with Close or disable it as it submits.
+function useFormDismissal() {
+  const [content, setContent] = useState<HTMLDivElement | null>(null);
+  const [target, setTarget] = useState<HTMLButtonElement | null>(null);
+  const [disabled, setDisabled] = useState(false);
+
+  useLayoutEffect(() => {
+    if (!content) return;
+    const update = () => {
+      const button = content.querySelector<HTMLButtonElement>(
+        'button[data-dialog-cancel]',
+      );
+      setTarget(button);
+      setDisabled(Boolean(button?.disabled));
+    };
+    update();
+    const observer = new MutationObserver(update);
+    observer.observe(content, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ['disabled', 'data-dialog-cancel'],
+    });
+    return () => observer.disconnect();
+  }, [content]);
+
+  return { setContent, target: content ? target : null, disabled };
+}
+
 export function ModalDialog(props: ModalDialogProps) {
   const {
     title = '',
     titleSeverity,
     compact,
+    inset = true,
+    hideCloseButton = false,
     onDismiss,
+    onEscape = onDismiss,
     maxWidth = 'sm',
     children,
     message,
@@ -176,6 +263,8 @@ export function ModalDialog(props: ModalDialogProps) {
     handleAction,
   } = props;
 
+  const form = useFormDismissal();
+  const usesForm = !buttons.length && !onEscape && !dialogProps.onClose;
   useOpenDialog(dialogProps.open);
 
   const handleClick = (index = -1) => {
@@ -184,13 +273,60 @@ export function ModalDialog(props: ModalDialogProps) {
     }
   };
 
+  const cancelIndex = buttons.indexOf('Cancel');
+  const cancelDisabled =
+    cancelIndex === buttons.length - 1 && cancelIndex >= 0
+      ? disableSubmit
+      : disabledButtons.includes('Cancel');
+  const cancel =
+    onEscape ??
+    (usesForm && form.target
+      ? () => form.target?.click()
+      : cancelIndex >= 0 && handleAction
+        ? () => handleAction(cancelIndex)
+        : undefined);
+  const closeDisabled =
+    disableButtons || isLoading || (usesForm ? form.disabled : cancelDisabled);
+  const close =
+    onDismiss ??
+    (dialogProps.onClose
+      ? (event: React.MouseEvent) =>
+          dialogProps.onClose?.(event, 'escapeKeyDown')
+      : cancel);
+
   return (
     <Frame
       data-compact={compact}
       data-testid={testId}
       maxWidth={maxWidth}
+      onClose={(_, reason) => {
+        if (reason === 'escapeKeyDown' && !closeDisabled) cancel?.();
+      }}
       {...dialogProps}
+      slotProps={{
+        ...dialogProps.slotProps,
+        transition: (ownerState) => {
+          const legacy = dialogProps.TransitionProps;
+          const transition = dialogProps.slotProps?.transition;
+          const slot: DialogProps['TransitionProps'] =
+            typeof transition === 'function'
+              ? transition(ownerState)
+              : transition;
+          return {
+            ...legacy,
+            ...slot,
+            onEnter: chain(legacy?.onEnter, slot?.onEnter),
+            onEntering: chain(legacy?.onEntering, slot?.onEntering),
+            onEntered: chain(legacy?.onEntered, slot?.onEntered, focusField),
+            onExit: chain(legacy?.onExit, slot?.onExit),
+            onExiting: chain(legacy?.onExiting, slot?.onExiting),
+            onExited: chain(legacy?.onExited, slot?.onExited),
+            addEndListener: chain(legacy?.addEndListener, slot?.addEndListener),
+          };
+        },
+      }}
       onClick={(event) => {
+        dialogProps.onClick?.(event);
         event.stopPropagation();
         if (shouldClickAway) {
           handleClick();
@@ -216,7 +352,7 @@ export function ModalDialog(props: ModalDialogProps) {
         }}
         {...dialogContentProps}
       >
-        {(title || onDismiss) && (
+        {(title || (close && !hideCloseButton)) && (
           <TitleRow>
             {titleSeverity === 'warning' && (
               <TriangleAlert
@@ -226,21 +362,37 @@ export function ModalDialog(props: ModalDialogProps) {
               />
             )}
             <DialogTitle>{title}</DialogTitle>
-            {onDismiss && (
+            {close && !hideCloseButton && (
               <ToolButton
                 Icon={X}
-                label="Close"
-                onClick={onDismiss}
-                disabled={disableButtons || isLoading}
+                label={
+                  buttons.includes('Close') ||
+                  (usesForm &&
+                    form.target?.getAttribute('data-dialog-cancel') ===
+                      'close') ||
+                  (!buttons.length && dialogProps.onClose && !onDismiss)
+                    ? 'Close dialog'
+                    : 'Close'
+                }
+                // Blur validation can move the button before the pointer is released.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={close}
+                disabled={closeDisabled}
               />
             )}
           </TitleRow>
         )}
-        <Content sx={sxProps}>
-          {message && <DialogContentText>{message}</DialogContentText>}
-          {children}
+        <Content
+          ref={usesForm ? form.setContent : undefined}
+          data-inset={inset}
+          sx={sxProps}
+        >
+          {message && (
+            <DialogContentText component="div">{message}</DialogContentText>
+          )}
+          {children ?? dialogProps.children}
           {alertMessage && (
-            <Box sx={{ mt: 2, px: 'var(--rc-page-pad)' }}>
+            <Box sx={{ mt: 2, px: inset ? 0 : 'var(--rc-page-pad)' }}>
               <Alert severity={alertSeverity}>
                 {alertTitle && <AlertTitle>{alertTitle}</AlertTitle>}
                 {alertMessage}

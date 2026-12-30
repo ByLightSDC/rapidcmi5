@@ -153,6 +153,9 @@ async function addPicture(page: Page, file: ReturnType<typeof picture>) {
   await chooseInsert(page, 'Image');
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('Insert image');
+  await expect(
+    dialog.getByRole('button', { name: 'Choose local image' }),
+  ).toBeFocused();
   await dialog.locator('input[type="file"]').setInputFiles(file);
   await dialog.getByRole('button', { name: 'Insert image' }).click();
   await expect(dialog).toBeHidden();
@@ -450,7 +453,9 @@ async function setStyle(
   await expect(dialog).toContainText('Edit Image Style');
   const slider = dialog.getByRole('slider', { name: 'Opacity' });
   await expect(slider).toHaveValue(current);
-  await dialog.getByRole('spinbutton').first().fill(opacity);
+  const field = dialog.getByRole('spinbutton', { name: 'Opacity' });
+  await expect(field).toBeFocused();
+  await field.fill(opacity);
   await expect(slider).toHaveValue(opacity);
   if (width) {
     await dialog.getByRole('button', { name: width, exact: true }).click();
@@ -506,4 +511,113 @@ test('clearing the style from the image toolbar removes it', async ({
     'data-content-width': 'medium',
     src: './Assets/Images/wide.png',
   });
+});
+
+test('image styles stay open when the pointer leaves the image at narrow widths', async ({
+  page,
+}) => {
+  await startWithPicture(page);
+  await caretAfterHeading(page);
+  const edit = button(page, 'edit styles');
+  await expect(edit).toBeHidden();
+  await imageBlock(page, 'wide').hover();
+  await edit.click();
+  const dialog = page.getByRole('dialog', { name: 'Edit Image Style' });
+  const opacity = dialog.getByRole('spinbutton', { name: 'Opacity' });
+  await expect(opacity).toBeFocused();
+  await opacity.fill('0.7');
+  await page.setViewportSize({ width: 420, height: 700 });
+  await page.mouse.move(-1, -1);
+  await opacity.blur();
+  await expect(opacity).toHaveValue('0.7');
+  await opacity.focus();
+  await page.keyboard.press('Tab');
+  await expect(
+    dialog.getByRole('checkbox', { name: 'Flip horizontal' }),
+  ).toBeFocused();
+  await expect(opacity).toHaveValue('0.7');
+  await opacity.focus();
+  // Moving to another browsing context blurs the window even in headless Chromium.
+  const blurred = await dialog.evaluate((root) => {
+    const frame = document.createElement('iframe');
+    frame.tabIndex = -1;
+    root.append(frame);
+    let lostFocus = false;
+    window.addEventListener(
+      'blur',
+      () => {
+        lostFocus = true;
+      },
+      { once: true },
+    );
+    frame.contentWindow!.focus();
+    return lostFocus;
+  });
+  expect(blurred).toBe(true);
+  await expect(opacity).toHaveValue('0.7');
+  await opacity.focus();
+  await expect(opacity).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(edit).toBeFocused();
+});
+
+test('the image chooser leaves room for keyboard focus and lines help up with each input', async ({
+  page,
+}) => {
+  await start(page);
+  await caretAfterHeading(page);
+  await page.keyboard.press('Enter');
+  await chooseInsert(page, 'Image');
+  const dialog = page.getByRole('dialog');
+  const chooser = dialog.getByRole('button', { name: 'Choose local image' });
+  await expect(chooser).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(chooser).toBeFocused();
+  const room = await chooser.evaluate((button) => {
+    const style = getComputedStyle(button);
+    const top =
+      button.getBoundingClientRect().top -
+      parseFloat(style.outlineOffset) -
+      parseFloat(style.outlineWidth);
+    for (
+      let parent = button.parentElement;
+      parent;
+      parent = parent.parentElement
+    ) {
+      if (getComputedStyle(parent).overflowY !== 'visible') {
+        return top - parent.getBoundingClientRect().top;
+      }
+    }
+    return top;
+  });
+  expect(room).toBeGreaterThanOrEqual(0);
+  for (const label of [
+    'Image',
+    'Alt Text',
+    'Title',
+    'Link URL',
+    'Width (px)',
+    'Height (px)',
+  ]) {
+    const help = dialog.getByRole('button', {
+      name: 'About ' + label,
+      exact: true,
+    });
+    const role =
+      label === 'Image'
+        ? 'combobox'
+        : label.endsWith('(px)')
+          ? 'spinbutton'
+          : 'textbox';
+    const input = dialog.getByRole(role, { name: label, exact: true });
+    const middle = (node: Element) => {
+      const { top, height } = node.getBoundingClientRect();
+      return top + height / 2;
+    };
+    expect(
+      Math.abs((await help.evaluate(middle)) - (await input.evaluate(middle))),
+    ).toBeLessThan(2);
+  }
 });

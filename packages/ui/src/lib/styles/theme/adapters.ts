@@ -1,5 +1,5 @@
 import { deepmerge } from '@mui/utils';
-import { menuLayout, messageLayout } from './workspace';
+import { fieldLayout, menuLayout, messageLayout } from './workspace';
 import { learnerVariables } from './learner';
 import { namedColours } from './namedColours';
 import { blockVariables } from './editorBlocks';
@@ -339,6 +339,9 @@ export function muiColourOptions(t: ProductTokens, mode: ProductMode) {
     outline: `${t.focusWidth}px solid ${c.interactive}`,
     outlineOffset: t.focusWidth,
   };
+  const insetFocus = {
+    '&.Mui-focusVisible': { ...focus, outlineOffset: -t.focusWidth },
+  };
   return {
     palette: {
       mode,
@@ -369,8 +372,41 @@ export function muiColourOptions(t: ProductTokens, mode: ProductMode) {
       button: { textTransform: 'none', fontWeight: t.font.buttonWeight },
     },
     components: {
+      // The brand has no ripple. The focus ring and the hover colour are the feedback.
       MuiButtonBase: {
+        defaultProps: { disableRipple: true },
         styleOverrides: { root: { '&.Mui-focusVisible': focus } },
+      },
+      MuiTypography: {
+        styleOverrides: {
+          body1: {
+            // Plain paragraphs use the dialog text size. Explicit sizes on other content take precedence.
+            '&:where(.MuiDialogContent-root[data-inset=true] p)': {
+              fontSize: fieldLayout.text,
+            },
+          },
+        },
+      },
+      MuiCardActionArea: {
+        styleOverrides: {
+          root: { ...insetFocus, borderRadius: t.radius.control },
+        },
+      },
+      MuiRadio: { styleOverrides: { root: insetFocus } },
+      MuiTab: { styleOverrides: { root: insetFocus } },
+      MuiSlider: {
+        styleOverrides: {
+          thumb: { '&.Mui-focusVisible': { ...focus, boxShadow: 'none' } },
+        },
+      },
+      // Checkbox supplies its own ripple default before ButtonBase sees it.
+      MuiCheckbox: { defaultProps: { disableRipple: true } },
+      MuiSwitch: {
+        styleOverrides: {
+          switchBase: {
+            '&.Mui-focusVisible': { outlineOffset: -t.focusWidth },
+          },
+        },
       },
       MuiButton: {
         styleOverrides: {
@@ -444,6 +480,7 @@ export function muiOptions(t: ProductTokens, mode: ProductMode) {
       MuiTab: {
         styleOverrides: {
           root: {
+            ...colour.components.MuiTab.styleOverrides.root,
             height: t.minHeight.control,
             minHeight: t.minHeight.control,
             borderRadius: t.radius.control,

@@ -203,8 +203,6 @@ export function AppearancePane({
                       color="var(--rc-panel)"
                     />
                   }
-                  disableRipple
-                  disableFocusRipple
                 />
                 <Typography component="span" variant="body2" align="center">
                   {choice.label}

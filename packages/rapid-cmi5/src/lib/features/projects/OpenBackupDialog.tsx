@@ -448,9 +448,7 @@ export function OpenBackupDialog({
       disabledButtons={work?.isStopping ? ['Cancel'] : []}
       disableSubmit={!canSubmit || Boolean(work)}
       onButton={handleButton}
-      onEscape={() => {
-        if (!work) onClose();
-      }}
+      onEscape={work ? undefined : onClose}
     >
       <Box
         ref={contentRef}

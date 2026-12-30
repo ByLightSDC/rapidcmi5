@@ -1,50 +1,23 @@
-import { alpha, type Theme } from '@mui/material/styles';
 import { productTokens } from './tokens';
 
 export const selectionDialog = {
-  width: { xs: '95vw', sm: '80vw', md: 700, lg: 800 },
-  maxHeight: 900,
-  height: '85vh',
-  borderRadius: 3,
-  bgcolor: 'background.default',
-  backgroundImage: 'none',
-  overflow: 'hidden',
-  display: 'flex',
-  flexDirection: 'column',
+  width: 'min(620px, calc(100vw - 26px))',
+  maxWidth: 620,
 };
 
-const liftedShadow = (theme: Theme, opacity: number) =>
-  `0 4px 12px ${alpha(theme.palette.primary.main, opacity)}`;
+export const selectionList = {
+  mt: 1,
+  maxHeight: 'min(42dvh, 360px)',
+  overflowY: 'auto',
+};
 
-export const selectionRow = (selected: boolean) => (theme: Theme) => ({
-  position: 'relative',
-  border: 1,
-  borderColor: selected ? 'primary.main' : 'divider',
-  borderRadius: 2,
-  bgcolor: selected ? 'action.selected' : 'background.paper',
+export const selectionRow = (selected: boolean) => ({
   cursor: 'pointer',
-  transition: 'all 0.15s ease',
-  overflow: 'hidden',
-  '&:hover': {
-    borderColor: selected ? 'primary.main' : 'text.disabled',
-    bgcolor: selected ? 'action.selected' : 'action.hover',
-    transform: 'translateY(-1px)',
-    boxShadow: selected ? liftedShadow(theme, 0.15) : 1,
-  },
-  '&:active': { transform: 'translateY(0)' },
-});
-
-export const selectionAction = (theme: Theme) => ({
-  borderRadius: 2,
-  textTransform: 'none',
-  fontWeight: 600,
-  px: 3,
-  boxShadow: 'none',
-  '&:hover': { boxShadow: liftedShadow(theme, 0.3) },
-  '&:disabled': {
-    bgcolor: 'action.disabledBackground',
-    color: 'text.secondary',
-  },
+  borderRadius: `${productTokens.radius.control}px`,
+  padding: '14px 3px',
+  bgcolor: selected ? 'action.selected' : 'transparent',
+  '&:not(:first-child)': { borderTop: 1, borderColor: 'divider' },
+  '&:hover': { bgcolor: selected ? 'action.selected' : 'action.hover' },
 });
 
 export const swatch = {

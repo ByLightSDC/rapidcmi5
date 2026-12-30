@@ -231,6 +231,8 @@ test('on phones both ways to dismiss the heading list return focus to its button
 }) => {
   await page.setViewportSize({ width: 390, height: 760 });
   await openLesson(reading);
+  // A slide takes the focus once when it opens, which would end the key press below.
+  await expect(page.getByRole('main')).toBeFocused();
   const button = page.getByRole('button', {
     name: 'On this page',
     exact: true,

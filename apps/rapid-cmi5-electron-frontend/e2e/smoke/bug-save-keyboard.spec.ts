@@ -190,7 +190,9 @@ async function saveByKeyboard(
   await change(page, dialog);
   const route = [
     ...passed.map((option) => dialog.locator(`input[name="${option}"]`)),
-    dialog.getByRole('button', { name: 'button-info' }).last(),
+    dialog.getByRole('button', {
+      name: withRemote ? 'About Push to Remote' : 'About Commit Changes',
+    }),
     dialog.getByRole('button', { name: 'Discard', exact: true }),
     dialog.getByRole('button', { name: 'Cancel', exact: true }),
     dialog.getByRole('button', { name: 'Save', exact: true }),
@@ -290,4 +292,20 @@ test.describe('Commit message typed before leaving by keyboard', () => {
     const committed = await commitMessage(page, 0);
     expect(committed).toBe(`${subject}\n`);
   });
+});
+
+test('Save keeps the actions next to the last save option', async ({
+  page,
+}) => {
+  const dialog = await openSaveDialog(page, false);
+  await page.clock.runFor(500);
+  const option = await dialog
+    .getByRole('checkbox', { name: 'Commit Changes' })
+    .boundingBox();
+  const cancel = await dialog
+    .getByRole('button', { name: 'Cancel' })
+    .boundingBox();
+  if (!option || !cancel)
+    throw new Error('The save options and actions must be visible.');
+  expect(cancel.y - option.y - option.height).toBeLessThan(cancel.height);
 });

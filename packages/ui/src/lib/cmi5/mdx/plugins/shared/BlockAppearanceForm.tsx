@@ -3,17 +3,12 @@ import { createPortal } from 'react-dom';
 import { BlockPropertiesContext } from '../../components/BlockProperties';
 import {
   Box,
-  Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   ToggleButton,
   ToggleButtonGroup,
   Typography,
 } from '@mui/material';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
-import { useOpenDialog } from '../../../../modals/openDialogs';
+import ModalDialog from '../../../../modals/ModalDialog';
 import { propertiesLayout } from '../../../../styles/theme/workspace';
 
 /**
@@ -31,6 +26,38 @@ const descriptions: Record<BlockWidthValue, string> = {
   [ContentWidthEnum.Medium]: 'Standard content area (75% of available width)',
   [ContentWidthEnum.Large]: 'Full width content area',
 };
+
+export function BlockWidthControl({
+  value,
+  onChange,
+}: {
+  value: BlockWidthValue;
+  onChange: (value: BlockWidthValue) => void;
+}) {
+  return (
+    <Box>
+      <ToggleButtonGroup
+        value={value}
+        exclusive
+        aria-label="Content width"
+        onChange={(_, next: BlockWidthValue | null) => {
+          if (next !== null) onChange(next);
+        }}
+        size="small"
+        fullWidth
+      >
+        <ToggleButton value={BLOCK_WIDTH_INHERIT}>Lesson</ToggleButton>
+        <ToggleButton value={ContentWidthEnum.None}>None</ToggleButton>
+        <ToggleButton value={ContentWidthEnum.Small}>S</ToggleButton>
+        <ToggleButton value={ContentWidthEnum.Medium}>M</ToggleButton>
+        <ToggleButton value={ContentWidthEnum.Large}>L</ToggleButton>
+      </ToggleButtonGroup>
+      <Typography variant="body2" sx={{ mt: 0.5 }}>
+        {descriptions[value]}
+      </Typography>
+    </Box>
+  );
+}
 
 interface BlockAppearanceFormProps {
   blockKey?: string;
@@ -57,7 +84,7 @@ export const BlockAppearanceForm: React.FC<BlockAppearanceFormProps> = ({
 }) => {
   const pane = useContext(BlockPropertiesContext);
   const target = pane?.selected === blockKey ? pane?.target : null;
-  useOpenDialog(open);
+
   const [draft, setValue] = useState<BlockWidthValue>(
     currentContentWidth ?? BLOCK_WIDTH_INHERIT,
   );
@@ -85,51 +112,32 @@ export const BlockAppearanceForm: React.FC<BlockAppearanceFormProps> = ({
       >
         {open ? 'Content Width' : 'Content width'}
       </Typography>
-      <ToggleButtonGroup
+      <BlockWidthControl
         value={value}
-        exclusive
-        onChange={(_, val: BlockWidthValue | null) => {
-          if (val === null) return;
-          if (open) setValue(val);
-          else onSave(val === BLOCK_WIDTH_INHERIT ? undefined : val);
+        onChange={(next) => {
+          if (open) setValue(next);
+          else onSave(next === BLOCK_WIDTH_INHERIT ? undefined : next);
         }}
-        size="small"
-        fullWidth
-      >
-        <ToggleButton value={BLOCK_WIDTH_INHERIT}>Lesson</ToggleButton>
-        <ToggleButton value={ContentWidthEnum.None}>None</ToggleButton>
-        <ToggleButton value={ContentWidthEnum.Small}>S</ToggleButton>
-        <ToggleButton value={ContentWidthEnum.Medium}>M</ToggleButton>
-        <ToggleButton value={ContentWidthEnum.Large}>L</ToggleButton>
-      </ToggleButtonGroup>
-      <Typography variant="body2" sx={{ mt: 0.5 }}>
-        {descriptions[value]}
-      </Typography>
+      />
     </Box>
   );
-  const actions = (
-    <>
-      <Button
-        onClick={() => {
-          setValue(currentContentWidth ?? BLOCK_WIDTH_INHERIT);
-          onClose();
-        }}
-        size="small"
-      >
-        Cancel
-      </Button>
-      <Button onClick={handleSave} variant="contained" size="small">
-        Apply
-      </Button>
-    </>
-  );
-
   if (target && !open) return createPortal(controls, target);
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
-      <DialogTitle>Block Appearance</DialogTitle>
-      <DialogContent>{controls}</DialogContent>
-      <DialogActions>{actions}</DialogActions>
-    </Dialog>
+    <ModalDialog
+      inset
+      title="Block Appearance"
+      maxWidth="xs"
+      dialogProps={{ open, onClose, fullWidth: true }}
+      buttons={['Cancel', 'Apply']}
+      handleAction={(index) => {
+        if (index === 1) handleSave();
+        else {
+          setValue(currentContentWidth ?? BLOCK_WIDTH_INHERIT);
+          onClose();
+        }
+      }}
+    >
+      {controls}
+    </ModalDialog>
   );
 };

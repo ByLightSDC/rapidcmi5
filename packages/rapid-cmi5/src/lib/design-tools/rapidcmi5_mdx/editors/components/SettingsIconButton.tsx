@@ -16,7 +16,7 @@ function SettingsIconButton({
   onConfigure: () => void;
 }) {
   return (
-    <IconButton aria-label="configure" onClick={onConfigure}>
+    <IconButton aria-label="Configure" onClick={onConfigure}>
       <Tooltip arrow title={tooltipText} {...tooltipStyle}>
         <EditorIcon as={Pencil} />
       </Tooltip>

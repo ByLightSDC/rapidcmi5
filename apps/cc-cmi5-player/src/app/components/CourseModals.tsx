@@ -61,7 +61,7 @@ export default function CourseModals({
         name: null,
         meta: {
           title: 'Class Required',
-          message: 'Enter a class id and click SAVE.',
+          message: 'Enter a class ID and select Save.',
         },
       }),
     );
@@ -115,54 +115,44 @@ export default function CourseModals({
   const isClassForm =
     modalObj.type === classPromptModalId ||
     modalObj.type === classChangeModalId;
-  if (!isClassForm && modalObj.type !== classPromptWarningModalId) return null;
-
-  return (
-    <>
-      {/* warning */}
+  // Cancel aborts the form's requests. Returning from the warning needs a fresh form.
+  if (modalObj.type === classPromptWarningModalId) {
+    return (
       <ModalDialog
+        key={classPromptWarningModalId}
         testId={classPromptWarningModalId}
-        buttons={['Okay']}
-        dialogProps={{
-          open: modalObj.type === classPromptWarningModalId,
-        }}
-        dialogContentProps={{
-          sx: {
-            padding: 0,
-          },
-        }}
+        buttons={['Ok']}
+        onEscape={handleCloseWarning}
+        dialogProps={{ open: true }}
         message={modalObj.meta?.message || ''}
         title={modalObj.meta?.title || 'Warning'}
         handleAction={handleCloseWarning}
       />
-      {/* class entry form */}
-      <ModalDialog
-        buttons={[]}
-        dialogProps={{
-          open: isClassForm,
-        }}
-        dialogContentProps={{
-          sx: {
-            padding: 1,
-            margin: 1,
-          },
-        }}
-      >
-        <FormControlUIProvider>
-          <StyledForm
-            crudType={FormCrudType.create}
-            defaultCache={{
-              ...defaultClassEntryData,
-              classId: localClassId,
-            }}
-            isModal={true}
-            uuid={undefined}
-            onCancel={handleCancel}
-            onClose={handleCancel}
-            onResponse={handleSubmitResponse}
-          />
-        </FormControlUIProvider>
-      </ModalDialog>
-    </>
+    );
+  }
+  if (!isClassForm) return null;
+  return (
+    <ModalDialog
+      title="Enter Class"
+      inset
+      compact
+      buttons={[]}
+      dialogProps={{ open: true }}
+    >
+      <FormControlUIProvider>
+        <StyledForm
+          crudType={FormCrudType.create}
+          defaultCache={{
+            ...defaultClassEntryData,
+            classId: localClassId,
+          }}
+          isModal={true}
+          uuid={undefined}
+          onCancel={handleCancel}
+          onClose={handleCancel}
+          onResponse={handleSubmitResponse}
+        />
+      </FormControlUIProvider>
+    </ModalDialog>
   );
 }

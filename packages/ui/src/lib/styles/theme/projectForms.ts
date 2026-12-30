@@ -1,7 +1,7 @@
 import { alpha } from '@mui/material/styles';
 import type { Theme } from '@mui/material/styles';
 
-export const dialogFieldGroup = { mx: 3, width: '90%' };
+export const dialogFieldGroup = { width: '100%' };
 export const dialogField = {
   borderRadius: 0.5,
   width: '100%',

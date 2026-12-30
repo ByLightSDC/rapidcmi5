@@ -381,6 +381,7 @@ export const GridContainerEditor: React.FC<
           onDismiss={handleCancel}
           disableButtons={busy}
           title="Grid Layout Settings"
+          inset
           buttons={['Cancel', 'Apply']}
           dialogProps={{
             open: true,

@@ -1,15 +1,13 @@
 import { EditorIcon, controlSizes, formatDate } from '@rapid-cmi5/ui';
-import { CircleCheck, Clock, User } from 'lucide-react';
+import { Clock, User } from 'lucide-react';
 import { Typography } from '@mui/material';
 import { alpha, Box, Stack, useTheme } from '@mui/system';
 import { ScenarioApi } from '@rapid-cmi5/cmi5-build-common';
 
 export default function ScenarioOptionCard({
   scenario,
-  isSelected,
 }: {
   scenario: ScenarioApi;
-  isSelected: boolean;
 }) {
   const theme = useTheme();
   const textPrimary = theme.palette.text.primary;
@@ -17,42 +15,17 @@ export default function ScenarioOptionCard({
   const textTertiary = alpha(theme.palette.text.secondary, 0.7);
 
   return (
-    <Box sx={{ p: 2, pl: isSelected ? 2.5 : 2 }}>
+    <Box>
       <Stack spacing={1.25}>
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'flex-start',
-            justifyContent: 'space-between',
-            gap: 2,
-          }}
-        >
-          <Typography
-            variant="body1"
-            fontWeight={600}
-            sx={{
-              color: textPrimary,
-              lineHeight: 1.4,
-              letterSpacing: '-0.01em',
-            }}
-          >
-            {scenario.name}
-          </Typography>
-          {isSelected && (
-            <EditorIcon
-              as={CircleCheck}
-              sx={{
-                fontSize: controlSizes.icon,
-                color: theme.palette.primary.main,
-                flexShrink: 0,
-              }}
-            />
-          )}
-        </Box>
-
+        <Typography variant="body2" fontWeight="medium" color={textPrimary}>
+          {scenario.name}
+        </Typography>
         <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap', gap: 1 }}>
           <Stack direction="row" spacing={0.5} alignItems="center">
-            <EditorIcon as={User} sx={{ fontSize: 15, color: textTertiary }} />
+            <EditorIcon
+              as={User}
+              sx={{ fontSize: controlSizes.smallIcon, color: textTertiary }}
+            />
             <Typography
               variant="caption"
               sx={{ color: textSecondary, fontWeight: 500 }}
@@ -64,7 +37,7 @@ export default function ScenarioOptionCard({
             <Stack direction="row" spacing={0.5} alignItems="center">
               <EditorIcon
                 as={Clock}
-                sx={{ fontSize: 15, color: textTertiary }}
+                sx={{ fontSize: controlSizes.smallIcon, color: textTertiary }}
               />
               <Typography
                 variant="caption"

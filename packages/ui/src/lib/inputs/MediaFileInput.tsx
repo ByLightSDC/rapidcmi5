@@ -9,6 +9,7 @@ interface MediaFileInputProps {
   accept: string;
   files: FileList | null;
   multiple?: boolean;
+  autoFocus?: boolean;
   onChange: ChangeEventHandler<HTMLInputElement>;
 }
 
@@ -18,12 +19,15 @@ export function MediaFileInput({
   accept,
   files,
   multiple,
+  autoFocus,
   onChange,
 }: MediaFileInputProps) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <Stack spacing={1} alignItems="flex-start">
       <ButtonModalMinorUi
+        data-dialog-focus={autoFocus}
+        autoFocus={autoFocus}
         type="button"
         onClick={() => input.current?.click()}
         startIcon={<Upload size={controlSizes.icon} />}

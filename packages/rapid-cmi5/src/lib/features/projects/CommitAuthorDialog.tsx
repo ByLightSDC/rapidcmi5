@@ -90,12 +90,7 @@ function OpenCommitAuthorDialog({
         },
       }}
     >
-      <Box
-        component="form"
-        noValidate
-        onSubmit={submit}
-        sx={{ px: { xs: 1, sm: 3 }, pb: 3 }}
-      >
+      <Box component="form" noValidate onSubmit={submit} sx={{ pb: 3 }}>
         <Stack spacing={2}>
           <Typography>
             Git keeps a name and an email with every commit. Your answer is kept

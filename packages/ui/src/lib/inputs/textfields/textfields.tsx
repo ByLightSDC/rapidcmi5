@@ -1,3 +1,4 @@
+import { stackedField } from '../../styles/theme/forms';
 import { useEffect, useState } from 'react';
 
 /* MUI */
@@ -9,38 +10,14 @@ import { ButtonInfoField } from '../../utility/buttons';
 import { fieldLayout } from '../../styles/theme/workspace';
 import { productTokens } from '../../styles/theme/tokens';
 
+export const FieldLabel = styled('span')(({ theme }) => ({
+  fontSize: productTokens.font.size.tip,
+  fontWeight: productTokens.font.headingWeight,
+  color: theme.palette.text.primary,
+}));
+
 const Field = styled(TextField)(({ theme }) => ({
-  '&[data-stacked=true]': {
-    margin: 0,
-    '& .MuiInputLabel-root': {
-      position: 'static',
-      transform: 'none',
-      maxWidth: '100%',
-      whiteSpace: 'normal',
-      marginBottom: fieldLayout.labelGap,
-      color: theme.palette.text.primary,
-      fontSize: productTokens.font.size.tip,
-      fontWeight: productTokens.font.headingWeight,
-      '&.Mui-error': { color: theme.palette.error.main },
-      '& span[data-optional]': {
-        marginInlineStart: productTokens.space.small,
-        fontWeight: fieldLayout.hintWeight,
-        color: theme.palette.text.secondary,
-      },
-    },
-    '& .MuiOutlinedInput-root': {
-      fontSize: fieldLayout.text,
-      minHeight: fieldLayout.height,
-      color: productTokens.surface[theme.palette.mode].heading,
-      borderRadius: productTokens.radius.control,
-    },
-    '& input': { paddingInline: fieldLayout.insetInline },
-    '& input::-webkit-input-placeholder, & input::-moz-placeholder': {
-      color: theme.palette.text.secondary,
-      opacity: 1,
-    },
-    '& .MuiFormHelperText-root': { marginInline: 0 },
-  },
+  '&[data-stacked=true]': { ...stackedField(theme), margin: 0 },
 }));
 
 const leadingZeroRegex = /^([0][0-9]+)$|^([-][0][0-9]+)$/; // don't allow -0n or 0n at beginning
@@ -127,14 +104,10 @@ export function TextFieldMainUi(props: BrandedTextfieldProps) {
     <div className="content-row">
       <Field
         data-stacked={stacked}
+        data-dialog-focus={textFieldProps.autoFocus}
         autoComplete="off"
         inputRef={inputRef}
-        sx={{
-          ...(!stacked && {
-            paddingInline: fieldLayout.inset / productTokens.space.small,
-          }),
-          ...sxProps,
-        }}
+        sx={sxProps}
         InputLabelProps={{ shrink: true }}
         InputProps={{
           endAdornment: textValue ? clearButton : null,
@@ -213,7 +186,7 @@ export function TextFieldMainUi(props: BrandedTextfieldProps) {
           }
         }}
       />
-      {infoText && <ButtonInfoField message={infoText} />}
+      {infoText && <ButtonInfoField fieldLabel={label} message={infoText} />}
     </div>
   );
 }

@@ -54,6 +54,8 @@ export function ButtonModalCancelUi(props: ButtonProps) {
       data-testid={props.id ?? 'modal-minor-button'}
       type="button"
       variant="text"
+      // Blur validation can move Cancel before the pointer is released.
+      onMouseDown={(event) => event.preventDefault()}
       {...props}
     />
   );
