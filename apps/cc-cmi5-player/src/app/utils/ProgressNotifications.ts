@@ -56,6 +56,7 @@ export interface ActivityNotificationParams {
   /** The learner has a pass for the activity, from this or an earlier attempt. */
   isPassKept?: boolean;
   metadata?: SlideActivityMetadata;
+  labTaskCount?: number;
 }
 
 /**
@@ -72,6 +73,14 @@ export function buildActivityToast(
 ): ToasterProps {
   const { activityTypeLabel, activityTitle, result, isPassKept, metadata } =
     params;
+
+  if (params.labTaskCount === 0 && result.passed) {
+    return {
+      severity: 'success',
+      preventDuplicate: false,
+      message: `Lab ready\n${activityTitle}`,
+    };
+  }
 
   const percent = toPercent(result.score);
   const passingScore = metadata?.passingScore;
@@ -94,7 +103,7 @@ export function buildActivityToast(
       preventDuplicate: false,
       message:
         scored && passingScore !== undefined
-          ? `${activityTypeLabel} passed\n${activityTitle} - you scored ${percent}%, above the ${passingScore}% needed.`
+          ? `${activityTypeLabel} passed\n${activityTitle} - you scored ${percent}%. You needed ${passingScore}%.`
           : `${activityTypeLabel} passed\n${activityTitle} - you met what this activity required.`,
     };
   }

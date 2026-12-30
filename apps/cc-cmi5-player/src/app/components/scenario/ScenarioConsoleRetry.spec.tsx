@@ -66,7 +66,7 @@ it.each(['missing', 'failed'])(
         </Provider>,
       );
       expect(await screen.findByRole('alert')).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
       expect(await screen.findByText('Loading...')).toBeTruthy();
       expect(screen.queryByRole('button')).toBeNull();
       await act(async () => {

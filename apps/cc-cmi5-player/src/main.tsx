@@ -1,4 +1,5 @@
 import * as ReactDOM from 'react-dom/client';
+import { playerBase } from './app/playerBase';
 import AppWrapper from './app/AppWrapper';
 import { worker } from './mocks/browser';
 import { http } from 'msw';
@@ -24,7 +25,11 @@ async function enableMocking() {
   if (config.MSW_MOCK === true) {
     debugLog('[main]  MOCK ', true);
     window.msw = { worker, http };
-    return worker.start();
+    return worker.start({
+      serviceWorker: {
+        url: new URL('mockServiceWorker.js', playerBase()).href,
+      },
+    });
   }
 
   return Promise.resolve();

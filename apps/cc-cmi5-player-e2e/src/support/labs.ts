@@ -12,6 +12,7 @@ interface Machine {
   name: string;
   kind: 'machine' | 'container';
   protocol: 'RDP' | 'SSH';
+  consoles?: { name: string; protocol: string }[];
   /** The word for the machine itself. */
   state: string;
   message: string;
@@ -90,6 +91,7 @@ export class Labs {
   ];
   /** The answer to a request to start the lab. A number is an HTTP status. */
   startAnswer: 'ready' | 'scheduled' | 'none' | number = 'ready';
+  startMessage?: string;
   /** The HTTP status of the answer when the player reads the lab. */
   accessStatus = 200;
   readonly startRequests: { classId?: string }[] = [];
@@ -270,7 +272,10 @@ export class Labs {
   private start(route: Route) {
     this.startRequests.push(route.request().postDataJSON());
     if (typeof this.startAnswer === 'number') {
-      return route.fulfill({ status: this.startAnswer, json: {} });
+      return route.fulfill({
+        status: this.startAnswer,
+        json: { message: this.startMessage },
+      });
     }
     const names = this.list.map(({ name }) => name);
     return route.fulfill({
@@ -294,7 +299,16 @@ export class Labs {
         .filter((entry) => entry.kind === kind)
         .map(this.machineFields);
     if (field === 'rangeConsoles') {
-      const rangeConsoles = lab.machines.map(this.consoleFields);
+      const rangeConsoles = lab.machines.flatMap(
+        (machine) =>
+          machine.consoles?.map(({ name, protocol }) => ({
+            ...this.consoleFields(machine),
+            uuid: name,
+            name,
+            protocol,
+            details: { connectionId: name, connectionType: 'c' },
+          })) ?? [this.consoleFields(machine)],
+      );
       return route.fulfill({ json: { data: { rangeConsoles } } });
     }
     if (field === 'rangeVMs') {

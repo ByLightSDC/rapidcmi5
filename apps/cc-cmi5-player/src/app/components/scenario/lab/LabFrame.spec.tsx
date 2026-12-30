@@ -10,7 +10,7 @@ import {
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { LabFrame, type LabFrameHandle } from './LabFrame';
-import { LabDemo } from './LabDemo';
+import { LabDemo, machine, service } from './LabDemo';
 import type { LabConnection, LabMachine } from './labTypes';
 
 jest.mock(
@@ -58,6 +58,7 @@ function demo(props: ComponentProps<typeof LabDemo> = {}) {
 }
 
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
+const tab = (name: string | RegExp) => screen.getByRole('tab', { name });
 const display = () => screen.getByRole('application');
 const region = () => screen.getByRole('region', { name: / console$/ });
 
@@ -69,12 +70,19 @@ const headerButtons = () =>
     .getAllByRole('button')
     .map((one) => one.getAttribute('aria-label') ?? one.textContent);
 
+const { ResizeObserver } = window;
 beforeEach(() => {
+  window.ResizeObserver = class {
+    observe = jest.fn();
+    unobserve = jest.fn();
+    disconnect = jest.fn();
+  };
   // The test setup replaces getElementById, which names an element by its heading.
   document.getElementById = Document.prototype.getElementById;
 });
 
 afterEach(() => {
+  window.ResizeObserver = ResizeObserver;
   jest.useRealTimers();
 });
 
@@ -86,13 +94,7 @@ describe('the header', () => {
     [
       'docked',
       {},
-      [
-        tasks,
-        'Float console',
-        'Expand console',
-        options,
-        'Close Workstation 01',
-      ],
+      [tasks, 'Float console', 'Expand console', options, 'Close lab panel'],
     ],
     [
       'floating',
@@ -103,13 +105,13 @@ describe('the header', () => {
         'Dock console',
         'Expand console',
         options,
-        'Close Workstation 01',
+        'Close lab panel',
       ],
     ],
     [
       'full',
       { view: 'full' },
-      [tasks, 'Restore console', options, 'Close Workstation 01'],
+      [tasks, 'Restore console', options, 'Close lab panel'],
     ],
     ['in its own tab', { view: 'tab' }, [tasks, 'Dock', options]],
     [
@@ -120,7 +122,7 @@ describe('the header', () => {
     [
       'narrow',
       { view: 'floating', narrow: true },
-      ['Back to the lesson', tasks, options, 'Close Workstation 01'],
+      ['Back to the lesson', tasks, options, 'Close lab panel'],
     ],
     ['in full screen', { fullScreen: true }, always],
   ])('offers what fits a window that is %s', (_name, props, names) => {
@@ -153,21 +155,61 @@ describe('the header', () => {
     const { user, asked } = demo();
     await user.click(button('Close Workstation 01'));
     // The second click lands on the button that has taken the place of the first.
-    fireEvent.click(button('Close console'), { detail: 2 });
+    fireEvent.click(button('Close Web service'), { detail: 2 });
     expect(asked).toEqual(['close']);
     expect(region()).toHaveAccessibleName('Web service console');
     // A click of its own still closes the next one.
-    await user.click(button('Close console'));
+    await user.click(button('Close Web service'));
     expect(asked).toEqual(['close', 'close']);
   });
 
-  it('leads the focus from Close to Options once the machine is gone', async () => {
+  it('leaves typing in the selected machine when another is closed by pointer', async () => {
+    const { user } = demo({
+      machines: [connected, service, machine('other', 'Router')],
+    });
+    await user.click(display());
+    await user.click(button('Close Web service'));
+    expect(display()).toHaveFocus();
+    expect(region()).toHaveAccessibleName('Workstation 01 console');
+  });
+
+  it('moves keyboard focus without selecting the neighbour of a background tab', async () => {
+    const { user } = demo({
+      machines: [connected, service, machine('other', 'Router')],
+    });
+    act(() => tab('Web service SSH').focus());
+    await user.keyboard('{Delete}');
+    expect(tab('Router RDP')).toHaveFocus();
+    expect(tab('Router RDP')).toHaveAttribute('aria-selected', 'false');
+    expect(tab('Workstation 01 RDP')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('moves focus to the surviving tab and leaves Enter safe', async () => {
     const { user, asked } = demo();
-    act(() => button('Close Workstation 01').focus());
-    await user.keyboard('{Enter}');
-    expect(button('Console options')).toHaveFocus();
+    await user.click(button('Close Workstation 01'));
+    expect(tab('Web service SSH')).toHaveFocus();
     await user.keyboard('{Enter}');
     expect(asked).toEqual(['close']);
+  });
+
+  it('keeps one tab stop and announces Delete to close the selected console', async () => {
+    const { user } = demo();
+    const first = tab('Workstation 01 RDP');
+    const second = tab('Web service SSH');
+    expect(first).toHaveAccessibleDescription(/Delete/);
+    expect(first.tabIndex).toBe(0);
+    expect(second.tabIndex).toBe(-1);
+    expect(button('Close Web service').tabIndex).toBe(-1);
+    await user.click(first);
+    await user.keyboard('{ArrowLeft}');
+    expect(second).toHaveFocus();
+    expect(second).toHaveAttribute('aria-selected', 'true');
+    await user.keyboard('{ArrowRight}');
+    expect(first).toHaveFocus();
+    await user.keyboard('{End}{Delete}');
+    expect(second).not.toBeInTheDocument();
+    expect(first).toHaveFocus();
+    expect(first).toHaveAttribute('aria-selected', 'true');
   });
 
   it('shows the task count only once it is known, and opens the list', async () => {
@@ -232,7 +274,7 @@ describe('the options', () => {
     act(() => button('Show on-screen keyboard').focus());
     await user.tab();
     expect(list()).toBeNull();
-    expect(button('Workstation 01')).toHaveFocus();
+    expect(tab('Workstation 01 RDP')).toHaveFocus();
     await user.click(button('Console options'));
     await user.click(button('Console options'));
     expect(list()).toBeNull();
@@ -303,12 +345,12 @@ describe('the options', () => {
 describe('the machines', () => {
   it('switch in the bar and name the region, the state and Close', async () => {
     const { user } = demo();
-    expect(button('Workstation 01')).toHaveAttribute('aria-pressed', 'true');
-    await user.click(button('Web service'));
-    expect(button('Web service')).toHaveAttribute('aria-pressed', 'true');
-    expect(button('Workstation 01')).toHaveAttribute('aria-pressed', 'false');
+    expect(tab('Workstation 01 RDP')).toHaveAttribute('aria-selected', 'true');
+    await user.click(tab('Web service SSH'));
+    expect(tab('Web service SSH')).toHaveAttribute('aria-selected', 'true');
+    expect(tab('Workstation 01 RDP')).toHaveAttribute('aria-selected', 'false');
     expect(region()).toHaveAccessibleName('Web service console');
-    expect(screen.getByText('SSH')).toBeVisible();
+    expect(screen.getAllByText('SSH')).toHaveLength(2);
     expect(button('Close Web service')).toBeVisible();
   });
 
@@ -319,7 +361,7 @@ describe('the machines', () => {
       name: 'Second',
     };
     render(frame({ machines: [connected, second] }));
-    expect(button(/^Second/)).toHaveTextContent('Disconnected');
+    expect(tab(/^Second/)).toHaveTextContent('Disconnected');
     expect(screen.getByRole('status')).toHaveTextContent(/^Connected$/);
   });
 
@@ -526,8 +568,8 @@ it('the demo stops every try to reconnect when it goes away', () => {
   jest.useFakeTimers();
   const { unmount } = render(<LabDemo />);
   const before = jest.getTimerCount();
-  for (const name of ['Workstation 01', 'Web service']) {
-    fireEvent.click(button(name));
+  for (const name of ['Workstation 01 RDP', 'Web service SSH']) {
+    fireEvent.click(tab(name));
     fireEvent.click(button('Lose the connection'));
     fireEvent.click(button('Reconnect'));
   }

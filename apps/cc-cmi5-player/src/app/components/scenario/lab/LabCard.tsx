@@ -9,8 +9,19 @@ import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
-import { Clock, ListChecks, Monitor, RefreshCw } from 'lucide-react';
-import { ButtonMinorUi, controlSizes, learnerLayout } from '@rapid-cmi5/ui';
+import {
+  Clock,
+  ContactRound,
+  ListChecks,
+  Monitor,
+  RefreshCw,
+} from 'lucide-react';
+import {
+  ButtonMainUi,
+  ButtonMinorUi,
+  controlSizes,
+  learnerLayout,
+} from '@rapid-cmi5/ui';
 import { activityActionColour } from '../../../styles/activityAction';
 import TimeClock from '../TimeClock';
 import { type LabIcon } from './LabButton';
@@ -154,6 +165,7 @@ export function LabName({ name }: { name: string }) {
     <Typography
       color="text.primary"
       variant="h3"
+      component="h2"
       fontSize={learnerLayout.lab.nameText}
       lineHeight={learnerLayout.lab.nameLeading}
       sx={{ fontWeight: 600, overflowWrap: 'anywhere', mb: 1.125 }}
@@ -259,29 +271,55 @@ export function LabLoading({
 export function LabFailure({
   children,
   onRetry,
+  primary = false,
+  onChangeClass,
   testId,
 }: {
   children: string;
   onRetry: () => void;
+  primary?: boolean;
+  onChangeClass?: () => void;
   testId?: string;
 }) {
+  const Retry = primary ? ButtonMainUi : ButtonMinorUi;
+  const action = {
+    minHeight: controlSizes.target,
+    '@media (pointer: coarse)': { minHeight: controlSizes.touch },
+  };
   return (
     <Alert
       data-testid={testId}
       severity="error"
-      sx={{ backgroundColor: 'transparent', borderStyle: 'none' }}
+      sx={{
+        backgroundColor: 'transparent',
+        borderStyle: 'none',
+        overflowWrap: 'anywhere',
+      }}
     >
       <AlertTitle>{children}</AlertTitle>
-      <ButtonMinorUi
-        startIcon={<RefreshCw size={controlSizes.smallIcon} />}
-        sxProps={{
-          color: activityActionColour,
-          '@media (pointer: coarse)': { minHeight: 'var(--rc-touch-height)' },
-        }}
-        onClick={onRetry}
-      >
-        Try Again
-      </ButtonMinorUi>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
+        <Retry
+          startIcon={<RefreshCw aria-hidden size={controlSizes.smallIcon} />}
+          sxProps={{
+            ...action,
+            ...(!primary && { color: activityActionColour }),
+          }}
+          onClick={onRetry}
+        >
+          Try again
+        </Retry>
+        {onChangeClass && (
+          <ButtonMinorUi
+            startIcon={
+              <ContactRound aria-hidden size={controlSizes.smallIcon} />
+            }
+            sxProps={{ ...action, color: activityActionColour }}
+            onClick={onChangeClass}
+          >
+            Change class
+          </ButtonMinorUi>
+        )}
+      </Box>
     </Alert>
   );
 }

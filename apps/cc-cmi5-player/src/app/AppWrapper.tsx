@@ -9,11 +9,10 @@ import {
   TextEditorContext,
   type TextEditorProps,
 } from '@rapid-cmi5/ui';
-
-declare const __webpack_public_path__: string;
+import { playerBase } from './playerBase';
 
 function PlayerTextEditor(props: TextEditorProps) {
-  return <AppTextEditor {...props} playerBase={__webpack_public_path__} />;
+  return <AppTextEditor {...props} playerBase={playerBase()} />;
 }
 
 export default function AppWrapper() {

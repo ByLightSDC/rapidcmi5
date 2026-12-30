@@ -2,7 +2,6 @@ import { hasSlideActivities } from '../../utils/CourseAUProgressHelpers';
 import {
   ReactNode,
   RefObject,
-  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -39,7 +38,11 @@ import { useSlideFocus } from '../frame/useSlideFocus';
 import RC5Player from '../player/RC5Player';
 import { IndividualGraderProvider } from '../scenario/IndividualGraders';
 import ScenarioWrapper from '../scenario/ScenarioWrapper';
-import { LabDockContext } from '../scenario/lab/LabDock';
+import {
+  LabDockContext,
+  mainWindow,
+  type LabDock,
+} from '../scenario/lab/LabDock';
 import { LabWindows } from '../scenario/lab/LabWindows';
 import { TeamScenarioContextProvider } from '../team-consoles/TeamScenarioContext';
 import AutograderButton from './AutograderButton';
@@ -54,17 +57,17 @@ const ignoreCovered = () => undefined;
 function LessonDock({
   slot,
   setWanted,
+  hidden,
+  setHidden,
   children,
-}: {
-  slot: HTMLElement | null;
-  setWanted: (wanted: boolean) => void;
+}: Omit<LabDock, 'setCovered'> & {
   children: ReactNode;
 }) {
   const setCovered =
     useContext(FramePlacesContext)?.setCovered ?? ignoreCovered;
   const dock = useMemo(
-    () => ({ slot, setWanted, setCovered }),
-    [slot, setWanted, setCovered],
+    () => ({ slot, setWanted, setCovered, hidden, setHidden }),
+    [slot, setWanted, setCovered, hidden, setHidden],
   );
   return (
     <LabDockContext.Provider value={dock}>{children}</LabDockContext.Provider>
@@ -175,12 +178,7 @@ export default function MenuLayout() {
   const slideRef = useRef<HTMLDivElement>(null);
   const [dockSlot, setDockSlot] = useState<HTMLElement | null>(null);
   const [isDockWanted, setIsDockWanted] = useState(false);
-  const [isDockHidden, setIsDockHidden] = useState(false);
-  const setWanted = useCallback((wanted: boolean) => {
-    setIsDockWanted(wanted);
-    // A console that the learner asks for is shown, also when the place was hidden.
-    setIsDockHidden(false);
-  }, []);
+  const [hiddenWindows, setHiddenWindows] = useState<string[]>([]);
 
   useCMI5Session();
 
@@ -268,17 +266,24 @@ export default function MenuLayout() {
         }
         contentRef={slideRef}
         dock={
-          isDockWanted
+          isDockWanted || hiddenWindows.length > 0
             ? {
                 label: 'Lab',
-                isOpen: !isDockHidden,
-                onOpenChange: (isOpen) => setIsDockHidden(!isOpen),
+                isOpen: isDockWanted && !hiddenWindows.includes(mainWindow),
+                hasHidden: hiddenWindows.length > 0,
+                onOpenChange: (open) =>
+                  setHiddenWindows(open ? [] : [mainWindow]),
                 slotRef: setDockSlot,
               }
             : undefined
         }
       >
-        <LessonDock slot={dockSlot} setWanted={setWanted}>
+        <LessonDock
+          slot={dockSlot}
+          setWanted={setIsDockWanted}
+          hidden={hiddenWindows}
+          setHidden={setHiddenWindows}
+        >
           {config.CMI5_SSO_ENABLED ? (
             <TeamScenarioContextProvider isEnabled={true}>
               {lesson}

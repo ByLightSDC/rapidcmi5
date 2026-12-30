@@ -1,6 +1,7 @@
 import {
   forwardRef,
   useImperativeHandle,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -57,10 +58,10 @@ export interface LabFrameProps {
   restoresTo?: 'docked' | 'floating';
   /** The lesson has no room beside the console, so the console fills the page. */
   narrow?: boolean;
-  /** Shows the lesson again in a narrow window. The session goes on. */
+  /** Shows the lesson again while keeping the consoles connected. */
   onBack: () => void;
-  /** Ends the console of the shown machine. */
-  onClose: () => void;
+  /** Ends just the chosen console. */
+  onClose: (id: string) => void;
   fullScreen?: boolean;
   /** Leave it out where the browser has no full screen. */
   onFullScreenChange?: (on: boolean) => void;
@@ -160,6 +161,7 @@ export const LabFrame = forwardRef<LabFrameHandle, LabFrameProps>(
     const connection = active?.connection;
     const connected = connection?.kind === 'connected';
 
+    const panelId = useId();
     const inTab = view === 'tab';
     const fillsPage = fullScreen || (narrow && !inTab);
     const shownView = fillsPage ? 'full' : view;
@@ -358,11 +360,6 @@ export const LabFrame = forwardRef<LabFrameHandle, LabFrameProps>(
             restoresTo={restoresTo}
             onViewChange={changeView}
             onBack={onBack}
-            closes={active.id}
-            closeLabel={
-              machines.length > 1 ? `Close ${active.name}` : 'Close console'
-            }
-            onClose={onClose}
             tasks={tasks}
             tasksOpen={tasksOpen}
             onTasksToggle={() => setTasksOpen(!tasksOpen)}
@@ -387,6 +384,8 @@ export const LabFrame = forwardRef<LabFrameHandle, LabFrameProps>(
             machines={machines}
             activeId={active.id}
             onShowMachine={onShowMachine}
+            panelId={panelId}
+            onClose={inTab ? undefined : onClose}
           />
         </Box>
         {floating && (
@@ -446,6 +445,9 @@ export const LabFrame = forwardRef<LabFrameHandle, LabFrameProps>(
             </Box>
           )}
           <Box
+            id={panelId}
+            role="tabpanel"
+            aria-labelledby={`${panelId}-tab-${machines.indexOf(active)}`}
             sx={{
               position: 'relative',
               flex: 1,

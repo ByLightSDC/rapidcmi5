@@ -29,10 +29,6 @@ interface LabHeaderProps {
   restoresTo: 'docked' | 'floating';
   onViewChange: (view: LabView) => void;
   onBack: () => void;
-  /** The machine that Close ends. */
-  closes: string;
-  closeLabel: string;
-  onClose: () => void;
   tasks?: LabTasks;
   tasksOpen: boolean;
   onTasksToggle: () => void;
@@ -58,9 +54,6 @@ export function LabHeader({
   restoresTo,
   onViewChange,
   onBack,
-  closes,
-  closeLabel,
-  onClose,
   tasks,
   tasksOpen,
   onTasksToggle,
@@ -204,17 +197,7 @@ export function LabHeader({
         onKeyDown={onOptionsKeyDown}
       />
       {!inTab && !fullScreen && (
-        <LabIconButton
-          // Another machine gets another button, so the focus does not stay on
-          // Close and the next key press does not end that machine too.
-          key={closes}
-          label={closeLabel}
-          Icon={X}
-          onClick={(event) => {
-            // The rest of a double click would end the machine that comes next.
-            if (event.detail <= 1) onClose();
-          }}
-        />
+        <LabIconButton label="Close lab panel" Icon={X} onClick={onBack} />
       )}
     </Box>
   );

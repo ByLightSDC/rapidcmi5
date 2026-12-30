@@ -39,6 +39,7 @@ import './virtual-keyboard/osk.css';
 import { ConsoleWindowManager } from './ConsoleWindowManager';
 import ConnectionAttemptDisplay from './ConnectionAttemptDisplay';
 import { getTunnelErrorMessage } from './constants';
+import { isTextConsole } from '../lab/ConsoleLabel';
 import { ConsoleContext } from './ConsoleContext';
 import { authIdToken, isSSOEnabled } from '@rapid-cmi5/keycloak';
 import {
@@ -48,6 +49,22 @@ import {
   debugLogError,
   debugLog,
 } from '@rapid-cmi5/ui';
+
+const pictureFocus = {
+  '& > [tabindex]:focus-visible': {
+    // The canvas paints over an outline on its parent.
+    outline: 'none',
+    '&::after': {
+      content: '""',
+      position: 'absolute',
+      inset: 0,
+      zIndex: 1,
+      pointerEvents: 'none',
+      outline: 'var(--rc-focus-width) solid var(--rc-focus)',
+      outlineOffset: 'calc(-1 * var(--rc-focus-width))',
+    },
+  },
+};
 
 // guacamole connection settings
 const guacProtocol = 'wss';
@@ -184,9 +201,10 @@ export function ConsolePopup(props: ConsolePopupProps) {
     sendScenarioEvent,
   } = useContext(ConsoleContext);
 
-  // is the aspect ratio locked?
+  const terminal = isTextConsole(protocol);
+  const terminalTab = terminal && isTab;
   const isAspectRatioLocked =
-    resizeMethod === null || resizeMethod === undefined;
+    !terminal && (resizeMethod === null || resizeMethod === undefined);
 
   //if username and password supplied, use that instead of kk
   const credentialsStr =
@@ -297,7 +315,7 @@ export function ConsolePopup(props: ConsolePopupProps) {
   };
 
   const initialWindowPositionRef = useRef(
-    frame ? { x: 0, y: 0 } : getInitialPosition(),
+    frame || terminalTab ? { x: 0, y: 0 } : getInitialPosition(),
   );
 
   const [windowPosition, setWindowPosition] = useState(
@@ -673,6 +691,16 @@ export function ConsolePopup(props: ConsolePopupProps) {
 
   // handle resizing the browser window when the console popup is maximized
   useEffect(() => {
+    // A terminal in its own tab shares the sizing of a lab frame.
+    if (terminalTab && nodeRef.current) {
+      const observer = new ResizeObserver(([{ contentRect }]) => {
+        const { width, height } = contentRect;
+        const bar = width >= MIN_WIDTH_APP_BAR_VISIBLE ? APP_BAR_HEIGHT : 0;
+        setResizeContainerSize({ width, height: Math.max(0, height - bar) });
+      });
+      observer.observe(nodeRef.current);
+      return () => observer.disconnect();
+    }
     const handleWindowResize = () => {
       if (isMaximizedRef.current) {
         let width = window.innerWidth;
@@ -1332,7 +1360,7 @@ export function ConsolePopup(props: ConsolePopupProps) {
         const gualEl = guacClient.getDisplay();
         if (gualEl) {
           // @ts-ignore
-          if (!frameRef.current)
+          if (!frameRef.current && !terminalTab)
             updateDisplaySize(guacClientRef.current.getDisplay().getElement());
 
           // IMPORTANT: fix Guacamole's stupid -1 z-index for it's canvas
@@ -1435,10 +1463,10 @@ export function ConsolePopup(props: ConsolePopupProps) {
     };
   }, []);
 
+  const space = frame ?? (terminalTab ? resizeContainerSize : undefined);
   /** Fits the picture into the frame. The page centres it. */
   const fitToFrame = () => {
     const display = guacClientRef.current?.getDisplay();
-    const space = frameRef.current;
     if (!display || !space?.width || !space.height) return;
     const width = display.getWidth();
     const height = display.getHeight();
@@ -1453,33 +1481,32 @@ export function ConsolePopup(props: ConsolePopupProps) {
   };
 
   useLayoutEffect(() => {
-    if (!frame || !isConnected) return;
+    if (!space || !isConnected) return;
     guacClientRef.current.getDisplay().onresize = fitToFrame;
     fitToFrame();
-  }, [frame?.width, frame?.height, isConnected]);
+  }, [space?.width, space?.height, isConnected]);
 
-  // A picture that can resize is asked for in the size of the frame. A server
-  // ignores this for about two seconds after it connected, so it is repeated.
+  const width = Math.floor(space?.width ?? 0);
+  const height = Math.floor(space?.height ?? 0);
   useEffect(() => {
-    if (!frame?.width || !frame.height) return undefined;
-    if (isAspectRatioLocked || !isConnected) return undefined;
-    const width = Math.floor(frame.width);
-    const height = Math.floor(frame.height);
-    let triesLeft = 5;
+    if (width <= 0 || height <= 0 || isAspectRatioLocked || !isConnected)
+      return undefined;
+    // RDP may ignore requests for the first few seconds after connection.
+    let triesLeft = terminal ? 1 : 5;
     const ask = () => {
       const client = guacClientRef.current;
       const display = client.getDisplay();
       const fits =
         Math.abs(display.getWidth() - width) <= 1 &&
         Math.abs(display.getHeight() - height) <= 1;
-      if (fits || triesLeft === 0) return;
+      if (fits) return;
       triesLeft -= 1;
       client.sendSize(width, height);
-      timer = setTimeout(ask, 1000);
+      if (triesLeft > 0) timer = setTimeout(ask, 1000);
     };
     let timer = setTimeout(ask, 100);
     return () => clearTimeout(timer);
-  }, [frame?.width, frame?.height, isConnected]);
+  }, [width, height, isConnected, isAspectRatioLocked, terminal]);
 
   // In a frame the connection lives exactly as long as this popup.
   useEffect(() => {
@@ -1537,7 +1564,8 @@ export function ConsolePopup(props: ConsolePopupProps) {
         data-connected={isConnected ? 'true' : 'false'}
         style={{ position: 'relative', width: '100%', height: '100%' }}
       >
-        <div
+        <Box
+          sx={pictureFocus}
           id={'display-' + windowNumber}
           style={{
             display: 'grid',
@@ -1552,7 +1580,7 @@ export function ConsolePopup(props: ConsolePopupProps) {
           }}
           // Keys that are still down would stay down on the machine.
           onBlur={() => keyboardRef.current?.reset()}
-        ></div>
+        />
         <div
           id={'keyboard-' + windowNumber}
           style={{
@@ -1610,6 +1638,7 @@ export function ConsolePopup(props: ConsolePopupProps) {
           id="window-container"
           ref={nodeRef}
           style={{
+            inset: terminalTab ? 0 : undefined,
             border: 'var(--rc-learner-rule)',
             pointerEvents: 'all',
             zIndex: zIndex,
@@ -1834,9 +1863,12 @@ export function ConsolePopup(props: ConsolePopupProps) {
                     );
                   }}
                 />
-                <div
+                <Box
+                  sx={pictureFocus}
                   id={'display-' + windowNumber}
                   style={{
+                    display: terminalTab ? 'grid' : undefined,
+                    placeContent: 'center',
                     width: resizeContainerSize.width + 'px',
                     height: resizeContainerSize.height + 'px',
                     overflow: 'hidden',
@@ -1844,7 +1876,7 @@ export function ConsolePopup(props: ConsolePopupProps) {
                   onClick={() => {
                     guacClientRef.current?.getDisplay().getElement().focus();
                   }}
-                ></div>
+                />
               </div>
             </Resizable>
           </div>

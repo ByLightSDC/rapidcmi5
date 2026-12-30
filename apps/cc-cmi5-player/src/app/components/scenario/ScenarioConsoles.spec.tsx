@@ -518,7 +518,7 @@ describe('Scenario request ownership', () => {
       await click('Start');
       const expectPending = (retry: number) => {
         expect(screen.queryByRole('alert')).toBeNull();
-        expect(screen.queryByRole('button', { name: 'Try Again' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
         expect(screen.getByRole('status').textContent).toContain(
           `Retrying... ${retry}/${numRetries}`,
         );
@@ -540,7 +540,7 @@ describe('Scenario request ownership', () => {
       expect(screen.getByRole('alert').textContent).toContain(
         'Maximum attempts reached.',
       );
-      await click('Try Again');
+      await click('Try again');
       expectPending(1);
       get.mockResolvedValueOnce({
         data: [{ username: 'user', password: 'pass' }],
@@ -733,11 +733,11 @@ describe('ScenarioConsoles scenario failure', () => {
     );
     expect(screen.queryByText(loadingText)).toBeNull();
 
-    await click('Try Again');
+    await click('Try again');
     expect(post).toHaveBeenCalledTimes(2);
     expect(screen.getByRole('alert')).toBeTruthy();
 
-    await click('Try Again');
+    await click('Try again');
     expect(post).toHaveBeenCalledTimes(3);
     expect(screen.getByRole('alert')).toBeTruthy();
   });
@@ -747,7 +747,7 @@ describe('ScenarioConsoles scenario failure', () => {
     await click('Start');
 
     post.mockReturnValueOnce(new Promise(() => undefined));
-    await click('Try Again');
+    await click('Try again');
 
     expect(screen.getByText(loadingText)).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
@@ -789,7 +789,7 @@ describe('ScenarioConsoles scenario failure', () => {
       jest.advanceTimersByTimeAsync((numRetries - 1) * retryDelay),
     );
     expect(screen.getByRole('status').textContent).toContain('Retrying... 5/5');
-    expect(screen.queryByRole('button', { name: 'Try Again' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
   it('keeps loading while a retry is pending and shows the error after the last one', async () => {
@@ -804,7 +804,7 @@ describe('ScenarioConsoles scenario failure', () => {
           ? 'Error initializing scenarios Retrying... 5/5'
           : loadingText,
       );
-      expect(screen.queryByRole('button', { name: 'Try Again' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
       expect(screen.queryByRole('alert')).toBeNull();
       await act(() => jest.advanceTimersByTimeAsync(retryDelay));
     }

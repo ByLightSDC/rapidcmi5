@@ -10,6 +10,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import {
   auDisplayInitializedSel,
   auJsonSel,
+  canChangeClassSel,
   courseDataSel,
   orgThemeSel,
   auViewedSlidesSel,
@@ -91,6 +92,7 @@ export const AuManagerContext = createContext<AuContextProps>({
 function AuManager() {
   const modalObj = useSelector(modal);
   const auJson = useSelector(auJsonSel);
+  const canChangeClass = useSelector(canChangeClassSel);
   const course = useSelector(courseDataSel);
   const orgTitle = useSelector(orgThemeSel)?.playerTitle;
   const activeTab = useSelector(activeTabSel);
@@ -535,14 +537,13 @@ function AuManager() {
   useEffect(() => {
     if (auJson) {
       if (
-        !shouldRequireClassId &&
-        (modalObj.type === classPromptModalId ||
-          modalObj.type === classChangeModalId)
+        (!shouldRequireClassId && modalObj.type === classPromptModalId) ||
+        (!canChangeClass && modalObj.type === classChangeModalId)
       ) {
         dispatch(setModal({ type: '', id: '', name: '' }));
       }
     }
-  }, [modalObj.type, auJson, shouldRequireClassId, dispatch]);
+  }, [modalObj.type, auJson, shouldRequireClassId, canChangeClass, dispatch]);
 
   const hasFailed = auManagerState === AuManagerState.error;
 

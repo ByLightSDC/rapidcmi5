@@ -82,6 +82,7 @@ function Lab({
           popup: {} as (typeof usual.consoles)[number]['popup'],
         })),
         inSight: new Set(inSight),
+        connected: new Set(open),
       }}
     >
       <LabMachines
@@ -143,8 +144,34 @@ describe('the lists of a lab', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     rerender(<Lab machines={[]} />);
     expect(screen.queryByText('Loading machines...')).toBeNull();
-    expect(screen.getByText('No VMs Found')).toBeVisible();
-    expect(screen.getByText('No Containers Found')).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'There is nothing to open in this lab.',
+    );
+    expect(screen.queryByText('No Containers Found')).toBeNull();
+  });
+
+  it('omits an empty group and waits for both lists before announcing an empty lab', () => {
+    const { rerender } = render(<Lab />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('Containers')).toBeNull();
+    rerender(
+      <Lab
+        machines={[]}
+        loads={{ ...loaded, [Topic.ResourceContainer]: at('loading') }}
+      />,
+    );
+    expect(screen.getByText('Loading containers...')).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
+    rerender(
+      <Lab
+        machines={[]}
+        loads={{ ...loaded, [Topic.ResourceContainer]: at('failed') }}
+      />,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Could not load the containers.',
+    );
+    expect(screen.queryByText(/nothing to open/)).toBeNull();
   });
 
   it('say when they fail, can be asked for again and keep a live row', () => {
@@ -160,7 +187,7 @@ describe('the lists of a lab', () => {
       'Workstation',
     );
     screen
-      .getAllByRole('button', { name: 'Try Again' })
+      .getAllByRole('button', { name: 'Try again' })
       .forEach((button) => fireEvent.click(button));
     expect(retry).toHaveBeenCalledTimes(2);
   });
@@ -168,7 +195,9 @@ describe('the lists of a lab', () => {
   it('leave out what is being deleted', () => {
     render(<Lab machines={[{ uuid: 'a', name: 'Old', status: 'Deleting' }]} />);
     expect(screen.queryByText('Old')).toBeNull();
-    expect(screen.getByText('No VMs Found')).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'There is nothing to open in this lab.',
+    );
   });
 });
 
@@ -179,18 +208,110 @@ describe('the console button', () => {
       fireEvent.click(screen.getByRole('button', { name }));
     const { rerender } = render(<Lab consoles={consoles} />);
     expect(
-      screen.getByRole('button', { name: 'Open console · Workstation' }),
+      screen.getByRole('button', {
+        name: 'Open console Display, RDP, Workstation',
+      }),
     ).toHaveClass('MuiButton-outlined');
-    press('Open console · Workstation');
+    press('Open console Display, RDP, Workstation');
     expect(add).toHaveBeenCalledTimes(1);
     rerender(<Lab consoles={consoles} open={['one']} />);
-    press('Show console · Workstation');
+    press('Show console Display, RDP, Workstation');
     expect(add).toHaveBeenCalledTimes(2);
     expect(close).not.toHaveBeenCalled();
     rerender(<Lab consoles={consoles} open={['one']} inSight={['one']} />);
-    press('Close console · Workstation');
+    press('Close console Display, RDP, Workstation');
     expect(add).toHaveBeenCalledTimes(2);
     expect(close.mock.calls).toEqual([['one']]);
+  });
+
+  it('shows the name and friendly type of each console and marks the one in front', () => {
+    render(
+      <Lab
+        consoles={[
+          display({ name: 'Desktop', protocol: 'hypervisor' }),
+          display({
+            uuid: 'two',
+            name: 'Terminal',
+            protocol: 'ssh',
+            details: { connectionId: 'two', connectionType: 'c' },
+          }),
+          display({
+            uuid: 'three',
+            name: '',
+            protocol: 'vnc',
+            details: { connectionId: 'three', connectionType: 'c' },
+          }),
+        ]}
+        open={['one', 'two']}
+        inSight={['two']}
+      />,
+    );
+    const buttons = screen.getAllByRole('button');
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      'Desktop Hypervisor',
+      'Terminal SSH',
+      'VNC',
+    ]);
+    expect(buttons[0]).toHaveAccessibleName(
+      'Show console Desktop, Hypervisor, Workstation',
+    );
+    expect(buttons[0]).not.toHaveAttribute('aria-pressed');
+    expect(buttons[1]).toHaveAccessibleName(
+      'Close console Terminal, SSH, Workstation',
+    );
+    expect(buttons[1]).not.toHaveAttribute('aria-pressed');
+    expect(
+      buttons.map(
+        (button) => !!within(button).queryByTestId('console-connected'),
+      ),
+    ).toEqual([true, true, false]);
+    expect(buttons[2]).toHaveAccessibleName('Open console VNC, Workstation');
+  });
+
+  it.each([
+    [' SSH ', 'ssh', 'SSH'],
+    [' hypervisor ', 'HYPERVISOR', 'Hypervisor'],
+    [' telnet ', 'Telnet', 'Telnet'],
+    [' sErIaL ', 'Serial', 'Serial'],
+  ])(
+    'uses the type once when the console is named %s',
+    (name, protocol, type) => {
+      render(
+        <Lab
+          consoles={[
+            display({ name, protocol }),
+            display({ uuid: 'second', name: 'Other' }),
+          ]}
+        />,
+      );
+      const first = screen.getAllByRole('button')[0];
+      expect(first.textContent).toBe(type);
+      expect(first).toHaveAccessibleName(`Open console ${type}, Workstation`);
+    },
+  );
+
+  it('keeps a reason with its own unavailable console', () => {
+    render(
+      <Lab
+        consoles={[
+          display({ status: 'Error', message: 'Display busy' }),
+          display({
+            uuid: 'two',
+            name: 'Shell',
+            protocol: 'ssh',
+            status: 'Error',
+            message: 'Shell offline',
+          }),
+        ]}
+      />,
+    );
+    const buttons = screen.getAllByRole('button');
+    expect(buttons[0]).toHaveAccessibleDescription(
+      'The console is not available.\nDisplay busy',
+    );
+    expect(buttons[1]).toHaveAccessibleDescription(
+      'The console is not available.\nShell offline',
+    );
   });
 
   it('ignores the second click of a double click', () => {
@@ -239,15 +360,15 @@ describe('the console button', () => {
   });
 
   it.each<[string, Partial<Console>, string[]]>([
-    ['their protocol', { protocol: 'SSH' }, ['(RDP)', '(SSH)']],
-    ['their name', { name: 'Second' }, ['(Display)', '(Second)']],
+    ['their protocol', { protocol: 'SSH' }, ['Display RDP', 'Display SSH']],
+    ['their name', { name: 'Second' }, ['Display RDP', 'Second RDP']],
   ])('tells two consoles apart by %s', (_case, changes, labels) => {
     render(
       <Lab consoles={[display(), display({ uuid: 'other', ...changes })]} />,
     );
     const row = within(screen.getByRole('listitem'));
     expect(row.getAllByRole('button').map((one) => one.textContent)).toEqual(
-      labels.map((label) => `Open console ${label}`),
+      labels,
     );
   });
 });

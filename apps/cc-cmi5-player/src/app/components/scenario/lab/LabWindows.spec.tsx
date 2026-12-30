@@ -2,6 +2,7 @@ import '@testing-library/jest-dom';
 import {
   StrictMode,
   useContext,
+  useState,
   type ComponentProps,
   type ContextType,
 } from 'react';
@@ -10,7 +11,7 @@ import { ConsoleContext, ConsoleProvider } from '../console/ConsoleContext';
 import type { ConsoleStatus } from '../console/ConsolePopup';
 import { ScenarioUpdatesContext } from '../ScenarioUpdatesContext';
 import { TeamScenarioContext } from '../../team-consoles/TeamScenarioContext';
-import { LabDockContext } from './LabDock';
+import { LabDockContext, mainWindow } from './LabDock';
 import { LabWindows } from './LabWindows';
 
 const mockToast = jest.fn();
@@ -125,13 +126,22 @@ function Lesson({
   hasWindows?: boolean;
   onScenarioEvent?: ComponentProps<typeof ConsoleProvider>['onScenarioEvent'];
 }) {
+  const [hidden, setHidden] = useState<string[]>([]);
   const own = useContext(ScenarioUpdatesContext);
   const updates: Updates = { ...own, getUpdates: () => labs };
   const team = {
     getUpdates: (id: string) => ({ [id]: labs[id] }),
   } as Partial<TeamUpdates> as TeamUpdates;
   return (
-    <LabDockContext.Provider value={{ slot, setWanted, setCovered }}>
+    <LabDockContext.Provider
+      value={{
+        slot: hidden.includes(mainWindow) ? null : slot,
+        setWanted,
+        setCovered,
+        hidden,
+        setHidden,
+      }}
+    >
       <ScenarioUpdatesContext.Provider value={updates}>
         <TeamScenarioContext.Provider value={isTeam ? team : null}>
           <ConsoleProvider onScenarioEvent={onScenarioEvent}>
@@ -359,24 +369,22 @@ describe('the lesson', () => {
   });
 
   it('does not see a docked console whose place is hidden', async () => {
-    const { rerender } = render(<Lesson />);
+    render(<Lesson />);
     await open('Workstation');
     await open('Router');
     fireEvent.click(button('Float console'));
     fireEvent.click(button('Open Workstation'));
     expect(seen()).toBe('Workstation');
-    const place = slot;
-    slot = null;
-    rerender(<Lesson />);
+    fireEvent.click(
+      within(
+        screen.getByRole('region', { name: 'Workstation console' }),
+      ).getByRole('button', { name: 'Close lab panel' }),
+    );
     // The floating console is behind it by its order, but nothing covers it now.
     expect(seen()).toBe('Router');
 
     // A lesson that asks for the hidden console asks for its place as well.
-    const asked = wanted.length;
     fireEvent.click(button('Open Workstation'));
-    expect(wanted.slice(asked)).toEqual([true]);
-    slot = place;
-    rerender(<Lesson />);
     expect(seen()).toBe('Workstation');
     expect(screen.getByLabelText('Workstation')).toHaveFocus();
     expect(mockPopups['Workstation'].opened).toBe(1);
@@ -384,25 +392,23 @@ describe('the lesson', () => {
   });
 
   it('shows the hidden place again for a floating console that is docked', async () => {
-    const { rerender } = render(<Lesson />);
+    render(<Lesson />);
     await open('Workstation');
     await open('Router');
     fireEvent.click(button('Float console'));
-    const place = slot;
-    slot = null;
-    rerender(<Lesson />);
+    fireEvent.click(
+      within(
+        screen.getByRole('region', { name: 'Workstation console' }),
+      ).getByRole('button', { name: 'Close lab panel' }),
+    );
     expect(seen()).toBe('Router');
 
-    const asked = wanted.length;
     fireEvent.click(button('Dock console'));
-    expect(wanted.slice(asked)).toEqual([true]);
-    slot = place;
-    rerender(<Lesson />);
     expect(seen()).toBe('Router');
     expect(region()).toHaveAccessibleName('Router console');
     expect(button('Float console')).toHaveFocus();
-    const machines = within(screen.getByRole('group', { name: 'Machines' }));
-    expect(machines.getAllByRole('button')).toHaveLength(2);
+    expect(screen.getByRole('tablist', { name: 'Consoles' })).toBeVisible();
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
     expect(mockPopups['Workstation'].opened).toBe(1);
     expect(mockPopups['Router'].opened).toBe(1);
   });
@@ -497,8 +503,8 @@ describe('the windows', () => {
     expect(mockPopups['Workstation']?.opened).toBe(1);
     expect(mockPopups['Router']?.opened).toBe(1);
     await act(async () => finish.forEach((done) => done()));
-    const machines = within(screen.getByRole('group', { name: 'Machines' }));
-    expect(machines.getAllByRole('button')).toHaveLength(2);
+    expect(screen.getByRole('tablist', { name: 'Consoles' })).toBeVisible();
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
     expect(mockPopups['Workstation'].opened).toBe(1);
     expect(mockPopups['Router'].opened).toBe(1);
     expect(statements).toEqual([

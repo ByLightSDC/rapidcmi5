@@ -1,17 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Contact, CircleUserRound } from 'lucide-react';
+import { CircleUserRound } from 'lucide-react';
 import { Stack, Typography } from '@mui/material';
-import { useDispatch, useSelector } from 'react-redux';
+import { useSelector } from 'react-redux';
 import { classIdSel, studentIdSel } from '../../redux/auReducer';
 import { cmi5Instance } from '../../session/cmi5';
-import { classChangeModalId } from '../CourseModals';
-import { ToolbarButton, setModal } from '@rapid-cmi5/ui';
 import { InformationDialog } from './InformationDialog';
 
-const featureFlagChangeClassRoom = false;
-
 export default function StudentInfoButton() {
-  const dispatch = useDispatch();
   const classId = useSelector(classIdSel);
   const studentId = useSelector(studentIdSel);
 
@@ -51,18 +46,7 @@ export default function StudentInfoButton() {
 
   return (
     <InformationDialog title="Student Information" Icon={CircleUserRound}>
-      <Stack spacing={2}>
-        {infoRows}
-        {featureFlagChangeClassRoom && (
-          <ToolbarButton
-            Icon={Contact}
-            label="Change ClassRoom"
-            onClick={() =>
-              dispatch(setModal({ type: classChangeModalId, id: '', name: '' }))
-            }
-          />
-        )}
-      </Stack>
+      {infoRows}
     </InformationDialog>
   );
 }

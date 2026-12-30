@@ -58,14 +58,11 @@ export interface PlayerFrameProps extends Omit<ContentsListProps, 'tools'> {
   saveStatus?: { text: string; isWarning?: boolean };
   /** A notice for the whole visit, such as that this is a test. */
   visitNotice?: string;
-  /**
-   * A place beside the slide for a lab. Leave it out while no console is docked,
-   * because the button would only open an empty place. The lab gives the place up in
-   * a narrow window, once its console has left it with the focus.
-   */
+  /** The button also restores hidden windows that need no place beside the slide. */
   dock?: {
     label: string;
     isOpen: boolean;
+    hasHidden?: boolean;
     onOpenChange: (isOpen: boolean) => void;
     /** Receives the element of the place, and null when the place goes away. */
     slotRef: Ref<HTMLDivElement>;
@@ -422,13 +419,15 @@ export default function PlayerFrame({
             ref={setTools}
             sx={{ display: 'flex', alignItems: 'center', '&:empty': gone }}
           />
-          {dock && !isCompact && (
+          {dock && (!isCompact || dock.hasHidden) && (
             <ToolButton
               variant="header"
               label="Split screen"
               Icon={Columns2}
-              pressed={dock.isOpen}
-              onClick={() => dock.onOpenChange(!dock.isOpen)}
+              pressed={dock.isOpen && !dock.hasHidden}
+              onClick={() =>
+                dock.onOpenChange(!dock.isOpen || !!dock.hasHidden)
+              }
             />
           )}
           {readingTools}

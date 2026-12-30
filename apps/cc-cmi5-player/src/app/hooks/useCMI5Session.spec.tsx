@@ -127,7 +127,58 @@ describe('useCMI5Session initializeScenarios', () => {
     expect(jest.getTimerCount()).toBe(1);
   });
 
-  it('shows the server message only after the last HTTP failure', async () => {
+  it.each([
+    ['Please check the lesson.', 'Please check the lesson.'],
+    [undefined, 'Error initializing scenarios'],
+  ])(
+    'shows a bad request immediately with message %s',
+    async (message, expected) => {
+      post.mockRejectedValue(
+        Object.assign(new AxiosError('Bad request'), {
+          response: { status: 400, data: { message } },
+        }),
+      );
+      const { result } = renderHook(() =>
+        useCMI5Session({ ownsScenarios: true }),
+      );
+      await act(() => result.current.initializeScenarios());
+      expect(mockDispatch).toHaveBeenCalledWith(setRangeDataError(expected));
+      expect(jest.getTimerCount()).toBe(0);
+      expect(post).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([404, 409, 429, 500, undefined])(
+    'keeps the retry schedule for status %s or no response',
+    async (status) => {
+      post.mockRejectedValue(
+        Object.assign(new AxiosError('Unavailable'), {
+          response: status ? { status, data: {} } : undefined,
+        }),
+      );
+      const { result } = renderHook(() =>
+        useCMI5Session({ ownsScenarios: true }),
+      );
+      await act(() => result.current.initializeScenarios());
+      await act(() => jest.advanceTimersByTimeAsync(numRetries * retryDelay));
+      expect(post).toHaveBeenCalledTimes(numRetries + 1);
+      expect(jest.getTimerCount()).toBe(0);
+    },
+  );
+
+  it('keeps the timeout message without a delayed request', async () => {
+    post.mockRejectedValue(new AxiosError('Timeout', AxiosError.ETIMEDOUT));
+    const { result } = renderHook(() =>
+      useCMI5Session({ ownsScenarios: true }),
+    );
+    await act(() => result.current.initializeScenarios());
+    expect(mockDispatch).toHaveBeenCalledWith(
+      setRangeDataError('The lab took too long to respond. Try again.'),
+    );
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('shows the server message after the last conflict', async () => {
     post.mockRejectedValue(
       new AxiosError('Unavailable', undefined, undefined, undefined, {
         status: 409,
@@ -220,7 +271,7 @@ describe('useCMI5Session initializeScenarios', () => {
     expect(mockDispatch).toHaveBeenCalledWith(
       setRangeData({ ...data, scheduledScenarios: [] }),
     );
-    expect(mockDisplayToaster).toHaveBeenCalledTimes(1);
+    expect(mockDisplayToaster).not.toHaveBeenCalled();
     expect(jest.getTimerCount()).toBe(0);
   });
 });

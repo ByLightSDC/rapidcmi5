@@ -1,3 +1,4 @@
+import { playerBase } from '../../playerBase';
 import { Box, useMediaQuery, useTheme } from '@mui/material';
 import { learnerLayout, surfaceMode } from '@rapid-cmi5/ui';
 
@@ -19,7 +20,13 @@ export default function CourseLogo({
     <Box
       component="img"
       alt={path ? 'Course or Logo' : 'RapidCMI5'}
-      src={path || `./assets/bylight/RapidCMI5_Wordmark_${variant}.svg`}
+      src={
+        path ||
+        new URL(
+          `assets/bylight/RapidCMI5_Wordmark_${variant}.svg`,
+          playerBase(),
+        ).href
+      }
       sx={{
         display: 'block',
         height: learnerLayout.logoHeight,

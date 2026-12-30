@@ -116,6 +116,29 @@ for (const [name, block] of [
   });
 }
 
+test('the default quote photo loads beside the player scripts', async ({
+  page,
+  openLesson,
+}) => {
+  await openLesson(
+    slide(
+      '::::quotes{preset="3"}\n:::quoteContent{author="Sam" avatar="./assets/images/quoteAuthorPlaceholder.png"}\nHello\n:::\n::::',
+    ),
+  );
+  const script = await page
+    .locator('script[src*="main."]')
+    .first()
+    .evaluate((node: HTMLScriptElement) => node.src);
+  const headshot = page.getByRole('img', { name: 'Author Headshot' });
+  await expect(headshot).toHaveAttribute(
+    'src',
+    new URL('./assets/images/quoteAuthorPlaceholder.png', script).href,
+  );
+  await expect
+    .poll(() => headshot.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+});
+
 test('short layout 3 quotes stay centred with and without a photo', async ({
   page,
   openLesson,

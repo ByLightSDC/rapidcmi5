@@ -1394,6 +1394,10 @@ export async function handleActivityScoring(
               activityData.activityContent,
               activityData.activityType,
             ),
+            labTaskCount:
+              activityData.scoreData && 'totalTasks' in activityData.scoreData
+                ? activityData.scoreData.totalTasks
+                : undefined,
             result: gradeResult,
             isPassKept: status?.passed,
             metadata:

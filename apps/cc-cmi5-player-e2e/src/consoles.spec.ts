@@ -147,7 +147,9 @@ test('the button of a console closes it and keeps the focus', async ({
   const window = await openConsole(page, 'Workstation');
   const second = await openConsole(page, 'Database');
   const button = consoleButton(page, 'Database');
-  await expect(button).toHaveAccessibleName('Close console · Database');
+  await expect(button).toHaveAccessibleName(
+    'Close console Database, SSH, Database',
+  );
   await button.click();
   await expect(second).toBeHidden();
   await expect(button).toHaveText('Open console');
@@ -171,7 +173,7 @@ test('closing a console ends its connection, and each opening is reported', asyn
   await openLesson();
   const window = await openConsole(page, 'Workstation');
   await expectOpenings(lms, 1);
-  await press(window, 'Close console');
+  await press(window, 'Close Workstation');
   await expect(window).toBeHidden();
   await expect.poll(() => consoles.connections[0].isOpen).toBe(false);
 
