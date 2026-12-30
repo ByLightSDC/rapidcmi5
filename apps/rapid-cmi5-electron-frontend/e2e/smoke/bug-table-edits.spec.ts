@@ -1,3 +1,4 @@
+import { chooseMoreTool, chooseInsert } from '../screens';
 import { expect, Locator, Page } from '@playwright/test';
 import {
   append,
@@ -141,8 +142,9 @@ async function choose(
     part === 'Row'
       ? cell(page, text).locator('xpath=..').locator('[data-row-trigger]')
       : editor(page).first().locator(`th[data-col-trigger="${index}"]`).last();
-  await trigger.hover();
-  await trigger.getByTitle(`${part} menu`).click();
+  const menu = trigger.getByTitle(`${part} menu`);
+  await menu.hover();
+  await menu.click();
   await page.getByTitle(item, { exact: true }).click();
 }
 const deleteDepth = (page: Page) =>
@@ -150,14 +152,14 @@ const deleteDepth = (page: Page) =>
 const deleteLastRow = (page: Page) =>
   choose(page, 'Iseo', 'Row', 'Delete this row');
 
-const removeTable = (page: Page) =>
-  editor(page)
+const removeTable = async (page: Page) => {
+  await editor(page)
     .first()
-    .getByLabel('Edit Table Styles')
+    .getByRole('button', { name: 'Table settings', exact: true })
     .last()
-    .locator('xpath=..')
-    .getByLabel('delete')
     .click();
+  await page.getByRole('menuitem', { name: 'Delete block' }).click();
+};
 
 /** The rows of the table that the editor shows. */
 const shown = (page: Page) =>
@@ -187,8 +189,11 @@ async function openLakes(
   const errors: Error[] = [];
   page.on('pageerror', (error) => errors.push(error));
   await openSlide(page, write(table(lakes)));
-  // An accordion starts with its section closed.
-  if (place === 'in an accordion') await button(page, 'Visit').click();
+  if (place === 'in an accordion')
+    await expect(button(page, 'Visit')).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
   await expectShown(page, lakes);
   // The mark for an edit follows after a second. Opening is not an edit.
   await page.waitForTimeout(1_500);
@@ -276,6 +281,8 @@ for (const outer of kinds) {
     const view = editor(page).first();
     await unfold(view);
     await expectRows(view, kinds.map(rowsOf));
+    // Size containment on a table must not collapse its centred quote.
+    await expect(cell(page, 'quotes two')).toBeVisible();
     // The mark for an edit follows after a second. Opening is not an edit.
     await page.waitForTimeout(1_500);
     await expect(button(page, 'Save Files')).toBeDisabled();
@@ -505,13 +512,66 @@ test('a new table in a tip is saved at once', async ({ page }) => {
   await openSlide(page, plain(':::tip\nInside\n:::'));
   await editor(page).getByText('Inside', { exact: true }).click();
   await page.keyboard.press('End');
-  await button(page, 'Insert Table').click();
+  await chooseInsert(page, 'Table');
   const empty = Array(3).fill(['', '', '']);
   await expectShown(page, empty);
   await save(page);
   // An empty line comes with the table, so that the author can go on below it.
   expect(await stored(page)).toBe(places['in a tip'](`${table(empty)}\n\n`));
 });
+
+for (const [name, write, source] of [
+  ['HTML in a tip in tabs', nestedPlaces['in a tip in tabs'], table(lakes)],
+  [
+    'pipes in a tip in tabs',
+    nestedPlaces['in a tip in tabs'],
+    [
+      '| Lake | Depth |',
+      '| --- | --- |',
+      '| Como | one |',
+      '| Garda | two |',
+      '| Iseo | three |',
+    ].join('\n'),
+  ],
+  [
+    'a tip in columns',
+    (text: string) => plain(inGrid(tip(text), '::::')),
+    table(lakes),
+  ],
+  [
+    'a tip in an accordion',
+    (text: string) => plain(inSection('accordion', tip(text), '::::')),
+    table(lakes),
+  ],
+  ['columns in tabs', nestedPlaces['in a grid in tabs'], table(lakes)],
+  [
+    'a layout box in steps',
+    nestedPlaces['in a layout box in steps'],
+    table(lakes),
+  ],
+] as const) {
+  test(`a table survives a change in Edit Markdown with ${name}`, async ({
+    page,
+  }) => {
+    await openSlide(page, write(source));
+    await expectShown(page, lakes);
+    await chooseMoreTool(page, 'Edit Markdown');
+    const markdown = page.locator('.cm-content').first();
+    await expect(markdown).toContainText('Garda');
+    await markdown.focus();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.insertText('!');
+    await button(page, 'Back to editor').click();
+    await expect(
+      editor(page).getByText('Outro!', { exact: true }),
+    ).toBeVisible();
+    await expectShown(page, lakes);
+    await save(page);
+    expect(await stored(page)).toBe(
+      write(table(lakes)).replace('Outro', 'Outro!'),
+    );
+  });
+}
 
 test('the source shows a column that was just deleted in a tip', async ({
   page,
@@ -520,11 +580,11 @@ test('the source shows a column that was just deleted in a tip', async ({
   await openSlide(page, write(table(lakes)));
   await deleteDepth(page);
   await expectShown(page, namesOf(lakes));
-  await button(page, 'Edit Markdown').click();
+  await chooseMoreTool(page, 'Edit Markdown');
   const source = page.locator('.cm-content').first();
   await expect(source).toContainText('Garda');
   await expect(source).not.toContainText('two');
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
   await expectShown(page, namesOf(lakes));
   await append(page, 'Outro', ' end');
   await save(page);

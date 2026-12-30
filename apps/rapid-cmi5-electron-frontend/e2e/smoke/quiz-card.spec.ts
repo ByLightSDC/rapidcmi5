@@ -1,3 +1,4 @@
+import { chooseMoreTool } from '../screens';
 import { expect, Locator, Page, test } from './support/test';
 import { readProjectFile } from './support/project';
 import { block, field, openBlock, openSettings, stored } from './support/quiz';
@@ -66,34 +67,40 @@ test('the whole card with the keyboard', async ({ page }) => {
   await page.getByRole('button', { name: 'Quiz settings' }).focus();
   // The next stop is behind the closed settings.
   await page.keyboard.press('Tab');
-  expect(await focused(page)).toBe('question-number');
+  expect(await focused(page)).toBe('Question type');
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Enter');
-  await expect(field(page, 'title')).toBeVisible();
+  await expect(field(page, 'cmi5QuizId')).toBeVisible();
 
-  const names = [];
-  for (let index = 0; index < 15; index++) {
+  await field(page, 'title').focus();
+  const names = [await focused(page)];
+  for (let index = 0; index < 16; index++) {
     await page.keyboard.press('Tab');
     names.push(await focused(page));
   }
   expect(names).toEqual([
+    'title',
+    'question-number',
+    'add-question',
+    'more-question-actions',
+    'activity-settings',
+    'Block properties',
+    'More block actions',
     'cmi5QuizId',
     'passingScore',
     'Move On Criteria',
-    'title',
     'Toggle LRS details',
-    'question-number',
-    'next-question',
-    'move-later',
-    'remove-question',
-    'add-question',
-    'more-question-actions',
-    'Question Type',
     'Response Type',
+    'Question type',
+    'remove-question',
     'questions[0].question',
     'questions[0].typeAttributes.correctAnswer',
+    'move-later',
   ]);
-  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  expect(await focused(page)).toBe('next-question');
+  for (let index = 0; index < 3; index++)
+    await page.keyboard.press('Shift+Tab');
   expect(await focused(page)).toBe('questions[0].question');
 
   // Enter in the text makes a new line, and on a button it presses it.
@@ -108,12 +115,12 @@ test('the whole card with the keyboard', async ({ page }) => {
 
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Shift+Tab');
-  expect(await focused(page)).toBe('Question Type');
+  expect(await focused(page)).toBe('Question type');
   await page.keyboard.press('Space');
-  await page.keyboard.press('m');
+  await page.keyboard.press('Home');
   await page.keyboard.press('Enter');
   await expect(button(page, 'Add option')).toBeVisible();
-  await expect.poll(() => focused(page)).toBe('Question Type');
+  await expect.poll(() => focused(page)).toBe('Question type');
   await button(page, 'Add option').focus();
   await page.keyboard.press('Space');
   await page.keyboard.type('x');
@@ -147,7 +154,7 @@ test('the whole card with the keyboard', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(page.getByRole('menu')).toBeHidden();
   expect(await focused(page)).toBe('questions[2].question');
-  await button(page, 'Remove question 3').focus();
+  await button(page, 'Delete question 3').focus();
   await page.keyboard.press('Space');
   await expect(position(page)).toHaveText('Question 2 of 2');
   expect(await focused(page)).toBe('questions[1].question');
@@ -158,8 +165,48 @@ test('the whole card with the keyboard', async ({ page }) => {
   );
 });
 
+test('a single flag keeps the keyboard through Undo and Redo', async ({
+  page,
+}) => {
+  await openBlock(page, ctf(question('A')));
+  const settings = button(page, 'CTF settings');
+  await settings.focus();
+  await page.keyboard.press('Tab');
+  await expect(field(page, 'title')).toBeFocused();
+  await page.keyboard.press('End');
+  await page.keyboard.type('1');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Tab');
+  await expect(button(page, 'Add question')).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(position(page)).toHaveText('Question 2 of 2');
+  const prompt = field(page, 'questions[1].question');
+  await expect(prompt).toBeFocused();
+  for (let i = 0; i < 10 && (await focused(page)) !== 'activity-settings'; i++)
+    await page.keyboard.press('Shift+Tab');
+  await expect(settings).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(settings).toHaveAttribute('aria-expanded', 'false');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
+  await expect(prompt).toBeFocused();
+  const added = await stored(page);
+  expect(added.title).toBe('Lakes1');
+  expect(added.questions).toHaveLength(2);
+  await undo(page);
+  await expect(position(page)).toHaveText('Question 1 of 1');
+  await expect(settings).toBeFocused();
+  await expect(field(page, 'title')).toHaveValue('Lakes1');
+  await redo(page);
+  await expect(position(page)).toHaveText('Question 2 of 2');
+  await expect.poll(() => stored(page)).toEqual(added);
+});
+
 test('a CTF with the keyboard, back and forth with Undo', async ({ page }) => {
   await openBlock(page, ctf(question('A'), question('B')));
+  await expect(
+    card(page).getByRole('textbox', { name: 'Accepted flag' }),
+  ).toHaveValue('yes', { timeout: 3000 });
   const slideText = await richText(page).locator('> p').allTextContents();
   await richText(page).getByText('Intro', { exact: true }).click();
   await button(page, 'Add question').focus();
@@ -168,7 +215,7 @@ test('a CTF with the keyboard, back and forth with Undo', async ({ page }) => {
   await button(page, 'Move question 3 earlier').focus();
   await page.keyboard.press('Space');
   await expect.poll(() => brief(page)).toBe('A  B');
-  await button(page, 'Remove question 2').focus();
+  await button(page, 'Delete question 2').focus();
   await page.keyboard.press('Enter');
   const states = ['A B', 'A B ', 'A  B', 'A B'];
   await expect.poll(() => brief(page)).toBe('A B');
@@ -199,14 +246,14 @@ test('keys on the controls of the card do not change the slide', async ({
   await expect(position(page)).toHaveText('Question 2 of 2');
 
   await richText(page).getByText('Intro', { exact: true }).click();
-  await card(page).getByRole('combobox', { name: 'Question Type' }).focus();
+  await card(page).getByRole('combobox', { name: 'Question type' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('listbox')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('listbox')).toBeHidden();
 
   await richText(page).getByText('Intro', { exact: true }).click();
-  await button(page, 'Remove question 2').focus();
+  await button(page, 'Delete question 2').focus();
   await page.keyboard.press('ControlOrMeta+Backspace');
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.press('Backspace');
@@ -249,6 +296,37 @@ test('an arrow key does not change a true or false answer', async ({
 });
 
 const choice = question('A', 'multipleChoice', { options });
+for (const entry of ['question', 'option']) {
+  test(`the first mouse click below a fresh ${entry} reaches the button`, async ({
+    page,
+  }) => {
+    const isPrompt = entry === 'question';
+    await openBlock(page, quiz(choice, question('B')));
+    await button(page, `Add ${entry}`).click();
+    const target = button(
+      page,
+      isPrompt ? 'Previous question' : 'Next question',
+    );
+    await target.scrollIntoViewIfNeeded();
+    const before = await target.boundingBox();
+    if (!before) throw new Error('Missing question control');
+    const error = card(page).getByText('Field is required', { exact: true });
+    await expect(error).toBeHidden();
+    await page.mouse.move(
+      before.x + before.width / 2,
+      before.y + before.height / 2,
+    );
+    await page.mouse.down();
+    await expect(error).toBeVisible();
+    const after = await target.boundingBox();
+    await page.mouse.up();
+    await expect(position(page)).toHaveText(
+      isPrompt ? 'Question 2 of 3' : 'Question 2 of 2',
+    );
+    expect(after).toEqual(before);
+  });
+}
+
 const start = 'A:multipleChoice[x*,y,z] B C';
 const markOption = (page: Page, number: number) =>
   card(page)
@@ -262,7 +340,7 @@ const steps: [string, (page: Page) => Promise<void>, string[]][] = [
   ],
   [
     'a removed question',
-    (page) => button(page, 'Remove question 1').click(),
+    (page) => button(page, 'Delete question 1').click(),
     ['B C'],
   ],
   [
@@ -304,8 +382,8 @@ const steps: [string, (page: Page) => Promise<void>, string[]][] = [
   [
     'a new type',
     async (page) => {
-      await card(page).getByRole('combobox', { name: 'Question Type' }).click();
-      await page.getByRole('option', { name: 'Select All' }).click();
+      await card(page).getByRole('combobox', { name: 'Question type' }).click();
+      await page.getByRole('option', { name: 'Select all that apply' }).click();
     },
     ['A:selectAll[x*,y,z] B C'],
   ],
@@ -346,11 +424,11 @@ test('looking at the quiz in every view leaves nothing to save', async ({
   await view('Preview');
   await expect(page.getByTestId('activity-quiz')).toBeVisible();
   await expect(card(page)).toHaveCount(0);
-  await view('Edit Rich Text');
+  await view('Back to editor');
   await expect(position(page)).toHaveText('Question 1 of 3');
-  await view('Edit Markdown');
+  await chooseMoreTool(page, 'Edit Markdown');
   await expect(page.locator('.cm-content').first()).toBeVisible();
-  await view('Edit Rich Text');
+  await view('Back to editor');
   await expect(position(page)).toHaveText('Question 1 of 3');
   // The form would save by itself in this time.
   await page.waitForTimeout(1_000);
@@ -402,7 +480,7 @@ test('the card fits a screen of 390 pixels', async ({ page }) => {
     .getByRole('button', { name: 'Quiz settings' })
     .getAttribute('aria-controls');
   expect(await outside(page.locator(`[id="${id}"]`))).toEqual([]);
-  // The text of an option stands below its circle and has room for words.
+  // The text of an option has room for words beside its mark.
   await expect
     .poll(async () => {
       const text = field(page, 'questions[0].typeAttributes.options[0].text');
@@ -417,4 +495,34 @@ test('the card fits a screen of 390 pixels', async ({ page }) => {
     await button(page, /^Question \d of 3$/).click();
     await page.getByRole('menuitem', { name: '3. C' }).click();
   }
+});
+
+test('a narrow CTF keeps the question controls inside the card', async ({
+  page,
+}) => {
+  await openBlock(page, ctf(question('A'), question('B')));
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    const kind = card(page).getByText('Capture the flag', { exact: true });
+    await expect(kind).toBeVisible();
+    const order = await button(page, 'Question 1 of 2').boundingBox();
+    const heading = await kind.boundingBox();
+    const remove = await button(page, 'Delete question 1').boundingBox();
+    const title = await field(page, 'title').boundingBox();
+    if (!order || !heading || !remove || !title)
+      throw new Error('Missing flag controls');
+    expect(heading.y).toBeLessThan(order.y + order.height);
+    expect(remove.x + remove.width).toBeCloseTo(title.x + title.width, 0);
+  }
+  const questions = card(page);
+  await expect(questions).toBeVisible();
+  await expect
+    .poll(
+      () =>
+        questions.evaluate((panel) => panel.scrollWidth - panel.clientWidth),
+      { timeout: 2500 },
+    )
+    .toBeLessThanOrEqual(1);
+  await button(page, 'Next question').click();
+  await expect(position(page)).toHaveText('Question 2 of 2');
 });

@@ -8,6 +8,7 @@ import {
   saveFiles,
 } from './support/project';
 import {
+  chooseMoreTool,
   projectMessage,
   recentProject,
   showTool,
@@ -23,12 +24,10 @@ const isRefused = `"${slide}": the browser refused access to it.`;
 const troubleNotice = (page: Page) => page.getByTestId('folder-trouble-notice');
 
 async function typeText(page: Page, text: string) {
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await page.locator('.cm-content').first().fill(`${text}\n`);
   await page
-    .getByRole('button', { name: 'Edit Rich Text', exact: true })
+    .getByRole('button', { name: 'Back to editor', exact: true })
     .click();
 }
 
@@ -226,7 +225,7 @@ test('a project whose folder does not answer opens from the folder that the auth
   await choose();
   await question.getByRole('button', { name: 'Use this folder' }).click();
   await page.getByRole('button', { name: 'Copy and Open' }).click();
-  await expect(courseDirectory(page)).toHaveValue('first');
+  await expect(courseDirectory(page)).toHaveAccessibleDescription('first');
   expect(await readMoved('.rapid-git')).toBe(true);
 });
 
@@ -237,7 +236,7 @@ test('a project still saves when Recent cannot be updated', async ({
   await page.reload();
   await refuseRecords(page, ['courses/']);
   await chooseProject(page);
-  await expect(courseDirectory(page)).toHaveValue('first');
+  await expect(courseDirectory(page)).toHaveAccessibleDescription('first');
   await expect(
     page.getByText('The project is open, but Recent could not be updated.'),
   ).toBeVisible();
@@ -260,7 +259,7 @@ test('a project with an unfinished rename opens when the browser stores no recor
   });
   await page.reload();
   await chooseProject(page);
-  await expect(courseDirectory(page)).toHaveValue('first');
+  await expect(courseDirectory(page)).toHaveAccessibleDescription('first');
   await page.evaluate(() => {
     const remove = FileSystemDirectoryHandle.prototype.removeEntry;
     FileSystemDirectoryHandle.prototype.removeEntry = function (name, options) {
@@ -295,7 +294,7 @@ test('a project with an unfinished rename opens when the browser stores no recor
     'Both notes.md and .notes.md.renaming are kept.',
   );
   await warning.getByRole('button', { name: 'Ok' }).click();
-  await expect(courseDirectory(page)).toHaveValue('first');
+  await expect(courseDirectory(page)).toHaveAccessibleDescription('first');
   const checkFiles = async () => {
     for (const name of ['notes.md', '.notes.md.renaming'])
       expect(await readProjectFile(page, name)).toBe('Keep this text');
@@ -304,7 +303,7 @@ test('a project with an unfinished rename opens when the browser stores no recor
 
   await page.reload();
   await chooseProject(page);
-  await expect(courseDirectory(page)).toHaveValue('first');
+  await expect(courseDirectory(page)).toHaveAccessibleDescription('first');
   await checkFiles();
 });
 
@@ -361,7 +360,7 @@ test('a project with an unfinished rename leaves the list after the reload that 
 
   await page.reload();
   await chooseProject(page);
-  await expect(courseDirectory(page)).toHaveValue('first');
+  await expect(courseDirectory(page)).toHaveAccessibleDescription('first');
   await toRecentProjects(page);
   await remove();
   await expect(recentProject(page, 'local-project')).toBeHidden();

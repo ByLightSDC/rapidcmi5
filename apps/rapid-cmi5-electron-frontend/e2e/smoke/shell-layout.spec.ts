@@ -1,7 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { expect, Locator, Page, test } from './support/test';
 import {
+  chooseMoreTool,
   openProjectMenu,
   openTutorial,
   showTool,
@@ -21,7 +20,11 @@ async function launchSandbox(page: Page) {
 async function openFiles(page: Page) {
   await showTool(page, 'files');
   const tree = page.getByRole('tree');
-  await tree.getByText('sandbox', { exact: true }).click();
+  const project = tree.getByText('sandbox', { exact: true });
+  const row = tree.getByRole('treeitem', { name: /^sandbox/ });
+  await project.click();
+  if ((await row.getAttribute('aria-expanded')) === 'false')
+    await row.press('ArrowRight');
   await expect(tree.getByText('intro', { exact: true })).toBeVisible();
   return tree;
 }
@@ -72,62 +75,65 @@ for (const touch of [false, true]) {
         await page.evaluate(() => matchMedia('(pointer: coarse)').matches),
       ).toBe(touch);
       const actions = [
-        'create new course',
+        'New',
+        'Hide side panel',
         'create new lesson',
-        'publish course',
         'course options',
+        'add slide',
+        'lesson options',
       ].map((name) => page.getByRole('button', { name, exact: true }));
-      const drawer = actions[0].locator(
-        'xpath=ancestor::*[contains(@class, "MuiGrid2-container")]',
-      );
-
-      // The side panel takes a share of what the tools leave of the window, and
-      // the tools are wider for touch. The second width is the usual window.
+      const drawer = page.getByRole('region', { name: 'Course outline' });
+      const course = drawer.getByRole('combobox', { name: 'Course Directory' });
+      // The resizable panels round their shares to three significant digits.
+      // At 1420 the mouse rail leaves 1362 pixels and the outline takes 18.9%.
       for (const [width, room] of [
-        [1420, touch ? 341 : 342],
-        [1440, touch ? 346 : 347],
+        [1024, 258],
+        [1420, touch ? 258 : 257],
+        [1440, 258],
       ]) {
         await page.setViewportSize({ width, height: 1000 });
         await expect
-          .poll(async () => Math.floor((await bounds(drawer)).width))
+          .poll(async () => Math.round((await bounds(drawer)).width))
           .toBe(room);
-        expect(await overlaps(actions)).toEqual([]);
+        expect(await overlaps([...actions, course])).toEqual([]);
+        const row = await bounds(drawer);
         for (const action of actions) {
-          const { x, width, height } = await bounds(action);
-          const row = await bounds(drawer);
-          expect(x + width).toBeLessThanOrEqual(row.x + row.width + 0.5);
-          if (touch) {
-            expect(width).toBeGreaterThanOrEqual(44);
-            expect(height).toBeGreaterThanOrEqual(44);
-          }
+          const button = await bounds(action);
+          expect(button.x).toBeGreaterThanOrEqual(row.x);
+          expect(button.x + button.width).toBeLessThanOrEqual(
+            row.x + row.width + 0.5,
+          );
+          // Only Hide side panel uses the compact button beside New.
+          const size = touch ? 44 : action === actions[1] ? 28 : 40;
+          expect(button.width).toBeGreaterThanOrEqual(size);
+          expect(button.height).toBeGreaterThanOrEqual(size);
         }
+        const [create, hide, options, selector] = await Promise.all(
+          [actions[0], actions[1], actions[3], course].map(bounds),
+        );
+        expect(hide.y).toBeLessThan(create.y + create.height);
+        expect(
+          options.x - (selector.x + selector.width),
+        ).toBeGreaterThanOrEqual(6);
+        expect(hide.x - (create.x + create.width)).toBeGreaterThanOrEqual(6);
       }
-
-      // The usual window keeps the actions on one line for a mouse.
-      const [first, second] = await Promise.all(
-        actions.slice(0, 2).map(bounds),
-      );
-      if (!touch) expect(second.y).toBeLessThan(first.y + first.height);
-
-      // The round button stands clear of the list and of the next button.
-      const list = await bounds(
-        drawer.locator('.MuiOutlinedInput-root').first(),
-      );
-      expect(first.x - (list.x + list.width)).toBeGreaterThanOrEqual(6);
-      if (!touch) {
-        expect(second.x - (first.x + first.width)).toBeGreaterThanOrEqual(6);
-      }
-      expect(first.width).toBeGreaterThanOrEqual(24);
-      expect(first.height).toBeGreaterThanOrEqual(24);
+      await actions[0].click();
+      await expect(
+        page.getByRole('menuitem', { name: 'Course', exact: true }),
+      ).toBeEnabled();
+      await page.keyboard.press('Escape');
+      await actions[3].click();
+      await expect(
+        page.getByRole('menuitem', { name: 'Export' }),
+      ).toBeEnabled();
     });
 
     test('the folder buttons stay inside their own rows', async ({ page }) => {
       await launchSandbox(page);
       const tree = await openFiles(page);
       const rows = tree.locator('.tree-node__branch');
-      await expect(rows).toHaveCount(2);
-      // The two folders are not neighbours here, so each row is checked for
-      // itself: a button inside its row cannot reach a button of the next.
+      // The two sample courses and the expanded tutorial's lesson each have their own actions.
+      await expect(rows).toHaveCount(3);
       for (const row of await rows.all()) {
         const outer = await bounds(row);
         const buttons = await row.getByRole('button').all();
@@ -142,7 +148,7 @@ for (const touch of [false, true]) {
           expect(inner.width).toBeGreaterThanOrEqual(touch ? 44 : 24);
           expect(inner.height).toBeGreaterThanOrEqual(touch ? 44 : 24);
         }
-        if (!touch) expect(outer.height).toBe(24);
+        if (!touch) expect(outer.height).toBe(40);
       }
     });
   });
@@ -157,9 +163,13 @@ for (const mode of ['light', 'dark'] as const) {
     }) => {
       await launchSandbox(page);
       const tree = await openFiles(page);
-      const project = tree.locator('.tree-node__branch').first();
+      const project = tree
+        .locator('.tree-node__branch')
+        .filter({ hasText: /^sandbox$/ });
       const file = tree.locator('.tree-node__leaf').first();
-      const lesson = tree.locator('.tree-node__branch').last();
+      const lesson = tree
+        .locator('.tree-node__branch')
+        .filter({ hasText: /^intro$/ });
 
       await lesson.hover();
       await expect(lesson).toHaveCSS(
@@ -193,12 +203,10 @@ for (const mode of ['light', 'dark'] as const) {
     }) => {
       await launchSandbox(page);
       // An edit that is saved and not committed gives the table its rows.
-      await page
-        .getByRole('button', { name: 'Edit Markdown', exact: true })
-        .click();
+      await chooseMoreTool(page, 'Edit Markdown');
       await page.locator('.cm-content').first().fill('# Changed slide');
       await page
-        .getByRole('button', { name: 'Edit Rich Text', exact: true })
+        .getByRole('button', { name: 'Back to editor', exact: true })
         .click();
       await page
         .getByRole('button', { name: 'Save Files', exact: true })

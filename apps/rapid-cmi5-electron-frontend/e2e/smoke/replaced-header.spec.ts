@@ -1,3 +1,4 @@
+import { chooseMoreTool } from '../screens';
 import { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 import { readProjectFile, saveFiles } from './support/project';
@@ -45,7 +46,7 @@ async function open(page: Page, text: string) {
 }
 
 async function openSource(page: Page) {
-  await press(page, 'Edit Markdown');
+  await chooseMoreTool(page, 'Edit Markdown');
   await expect(source(page)).toBeVisible();
 }
 
@@ -118,7 +119,7 @@ test('a note in the header of a new text of the source view is saved', async ({
   await open(page, 'Before');
   await openSource(page);
   await replaceText(page, named);
-  await press(page, 'Edit Rich Text');
+  await press(page, 'Back to editor');
   await expect(richText(page)).toContainText('Morning visit');
   await typeAfter(page, 'Outro', ' revised');
   await save(page);

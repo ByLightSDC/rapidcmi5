@@ -4,7 +4,7 @@ import {
   openProject,
   readProjectFile,
 } from './support/project';
-import { recentProjects, toRecentProjects } from '../screens';
+import { chooseMoreTool, recentProjects, toRecentProjects } from '../screens';
 
 // Each case edits a field inside a block on the first slide of a new course
 // in a picked folder, so the saved slide can be read back from that folder.
@@ -44,19 +44,19 @@ async function clickAtEnd(text: Locator) {
 
 async function writeSlide(page: Page, markdown: string) {
   await createFirstCourse(page);
-  await button(page, 'Edit Markdown').click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await page.locator('.cm-content').first().fill(markdown);
   await expect(sourceLines(page).first()).toHaveText('Intro');
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
   await expect(slideEditor(page).getByText('Intro')).toBeVisible();
 }
 
 /** Reads the slide as the source view shows it, then returns to rich text. */
 async function readSource(page: Page) {
-  await button(page, 'Edit Markdown').click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await expect(sourceLines(page).first()).toHaveText(/^Intro/);
   const lines = await sourceLines(page).allTextContents();
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
   await expect(slideEditor(page).getByText('Intro')).toBeVisible();
   return lines.join('\n');
 }
@@ -143,7 +143,8 @@ test.describe('undo, redo and saving around a tabs block', () => {
     await clickAtEnd(tabBody(page).getByText('Lake'));
     await page.keyboard.type(' shore');
     await expect(tabBody(page)).toHaveText('Lake shore');
-    await button(page, 'delete').click();
+    await button(page, 'Tabs settings').click();
+    await page.getByRole('menuitem', { name: 'Delete block' }).click();
     await expect(tabBody(page)).toHaveCount(0);
     await slideEditor(page).getByText('Intro', { exact: true }).click();
     await page.keyboard.press('ControlOrMeta+z');

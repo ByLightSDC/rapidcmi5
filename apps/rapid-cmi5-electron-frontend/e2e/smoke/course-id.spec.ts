@@ -1,7 +1,12 @@
 import { expect, Page, test } from './support/test';
 import JSZip from 'jszip';
 import { readFile } from 'node:fs/promises';
-import { openTutorial, showTool } from '../screens';
+import {
+  courseInFolder,
+  publishFromOutline,
+  openTutorial,
+  showTool,
+} from '../screens';
 import {
   courseDirectory,
   createFirstCourse,
@@ -51,12 +56,12 @@ async function writeFiles(page: Page, files: Record<string, string>) {
 
 /** Exports the open course and returns every id in its two id files. */
 async function exportIds(page: Page) {
-  await page.getByRole('button', { name: 'publish course' }).click();
+  await publishFromOutline(page);
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('textbox', { name: 'Zip Name' }).fill('course.zip');
+  await dialog.getByRole('textbox', { name: 'File name' }).fill('course.zip');
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    dialog.getByRole('button', { name: 'Download', exact: true }).click(),
+    dialog.getByRole('button', { name: 'Export', exact: true }).click(),
   ]);
   await expect(dialog).toBeHidden();
   const archive = await JSZip.loadAsync(await readFile(await download.path()));
@@ -136,7 +141,9 @@ test('the tutorial keeps the id with a UUID that it started with', async ({
   await openTutorial(page);
   await expect(editor(page)).toBeVisible({ timeout: 30_000 });
   const before = await exportIds(page);
-  expect(before.schema[0]).toMatch(/^https:\/\/sandbox\/[\da-f-]{36}$/);
+  expect(before.schema[0]).toMatch(
+    /^https:\/\/example\.com\/getting-started\/[\da-f-]{36}$/,
+  );
 
   await typeAndSave(page, 'new text');
 
@@ -155,10 +162,10 @@ test('a course without an id is exported after its first save', async ({
   await expect(editor(page)).toContainText('Start');
   const before = await readProjectFile(page, 'field/RC5.yaml');
 
-  await page.getByRole('button', { name: 'publish course' }).click();
+  await publishFromOutline(page);
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('textbox', { name: 'Zip Name' }).fill('course.zip');
-  await dialog.getByRole('button', { name: 'Download', exact: true }).click();
+  await dialog.getByRole('textbox', { name: 'File name' }).fill('course.zip');
+  await dialog.getByRole('button', { name: 'Export', exact: true }).click();
   await expect(
     dialog.getByText(
       'Save the course first. It has no id yet, and the first save gives it one.',
@@ -194,8 +201,8 @@ async function pasteFolder(page: Page, name: string, folder: string) {
 async function openCourse(page: Page, folder: string) {
   await showTool(page, 'design');
   await courseDirectory(page).click();
-  await page.getByRole('option', { name: folder, exact: true }).click();
-  await expect(courseDirectory(page)).toHaveValue(folder);
+  await courseInFolder(page, folder).click();
+  await expect(courseDirectory(page)).toHaveAccessibleDescription(folder);
 }
 
 test('a pasted course is listed at once, and is saved with an id of its own', async ({
@@ -247,7 +254,7 @@ test('a course pasted in browser storage is listed at once, and is saved with an
   await openTutorial(page);
   await expect(editor(page)).toBeVisible({ timeout: 30_000 });
   await submitCourse(page, 'Second', 'second');
-  await expect(courseDirectory(page)).toHaveValue('second');
+  await expect(courseDirectory(page)).toHaveAccessibleDescription('second');
   const original = await exportIds(page);
 
   await pasteFolder(page, 'second', 'sandbox');

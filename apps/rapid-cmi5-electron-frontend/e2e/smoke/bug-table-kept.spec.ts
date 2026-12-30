@@ -1,3 +1,4 @@
+import { chooseMoreTool } from '../screens';
 import { expect, Page } from '@playwright/test';
 import {
   append,
@@ -94,11 +95,11 @@ for (const [place, write] of places) {
   test(`the source of a table ${place} shows its caption`, async ({ page }) => {
     await openSlide(page, write(table));
     await append(page, 'Outro', ' end');
-    await button(page, 'Edit Markdown').click();
+    await chooseMoreTool(page, 'Edit Markdown');
     await expect(page.locator('.cm-content').first()).toContainText(
       '<caption style="caption-side: bottom"><strong>Deep</strong> lakes',
     );
-    await button(page, 'Edit Rich Text').click();
+    await button(page, 'Back to editor').click();
     await append(page, 'Outro end', ' now');
     await save(page);
     expect(await stored(page)).toBe(write(table, 'Outro end now'));

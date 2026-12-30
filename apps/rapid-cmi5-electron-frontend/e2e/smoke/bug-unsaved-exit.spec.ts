@@ -1,5 +1,5 @@
 import { test, expect, Dialog, Page } from './support/test';
-import { openTutorial } from '../screens';
+import { chooseMoreTool, openTutorial } from '../screens';
 import {
   moveToEnd,
   pasteSecondLine,
@@ -179,9 +179,7 @@ test('reload and close without unsaved text do not ask', async ({ page }) => {
 test('reload asks while invalid source prevents a save', async ({ page }) => {
   await launchWithPausedClock(page);
   await page.clock.resume();
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
+  await chooseMoreTool(page, 'Edit Markdown');
   const source = page.locator('.cm-content').first();
   await source.fill('---\ntitle: one: two\n---\n\nUnsaved text');
   await expect(saveButton(page)).toBeEnabled();
@@ -200,15 +198,13 @@ test('reload asks about a title only while the author can still see it', async (
   page,
 }) => {
   await openCourse(page, ['Lake', 'Bridge', 'Tower']);
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await page
     .locator('.cm-content')
     .first()
     .fill(':::tip{title="Note"}\nLake\n:::\n');
   await page
-    .getByRole('button', { name: 'Edit Rich Text', exact: true })
+    .getByRole('button', { name: 'Back to editor', exact: true })
     .click();
   await save(page);
   await expect(saveButton(page)).toBeDisabled();

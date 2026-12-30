@@ -30,7 +30,7 @@ import {
   electronTestEnv,
   CLONE_TIMEOUT_MS,
 } from '../e2e-utils.';
-import { toRecentProjects } from '../screens';
+import { chooseMoreTool, toRecentProjects } from '../screens';
 
 // ============================================================================
 // Test Fixtures and Setup
@@ -119,13 +119,6 @@ async function getElectronWindow(): Promise<Page> {
   await expect(window.locator('body')).toBeVisible();
 
   return window;
-}
-
-// The slide menu's button has no test id, because its wrapper does not pass
-// one on, so it is found by its tooltip name. The lesson tree's own button is
-// named "add slide" in lower case, which the exact match leaves out.
-function addSlideButton(window: Page) {
-  return window.getByRole('button', { name: 'Add Slide', exact: true });
 }
 
 /**
@@ -222,7 +215,7 @@ test.describe('Electron App', () => {
       await createCourse(window, 'test-course', 'https://test-course', 'test');
 
       await selectFirstTreeNodeInDesigner(window);
-      await addSlideButton(window).click();
+      await chooseMoreTool(window, 'Add Slide');
 
       // Test cancel functionality
       await openSaveModal(window);
@@ -251,7 +244,7 @@ test.describe('Electron App', () => {
         'test@gmai.com',
       );
       await selectFirstTreeNodeInDesigner(window);
-      await addSlideButton(window).click();
+      await chooseMoreTool(window, 'Add Slide');
 
       // First attempt - cancel
       await navigateToCodeEditor(window);

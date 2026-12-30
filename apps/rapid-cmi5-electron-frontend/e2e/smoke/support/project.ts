@@ -1,5 +1,5 @@
 import { expect, Page } from '@playwright/test';
-import { createProject, openRecent } from '../../screens';
+import { startNewCourse, createProject, openRecent } from '../../screens';
 
 const project = 'local-project';
 
@@ -77,7 +77,7 @@ export function courseDirectory(page: Page) {
 }
 
 export async function submitCourse(page: Page, name: string, id: string) {
-  await page.getByRole('button', { name: 'create new course' }).click();
+  await startNewCourse(page);
   await page.getByTestId('field-courseName').fill(name);
   await page.getByTestId('field-courseId').fill('https://example.com/' + id);
   await page
@@ -90,9 +90,9 @@ export async function renameCourse(page: Page, name: string) {
   await page.getByRole('button', { name: 'course options' }).click();
   await page
     .getByRole('menu')
-    .getByRole('button', { name: 'Rename Course' })
+    .getByRole('menuitem', { name: 'Rename Course' })
     .click();
-  const field = page.getByRole('menuitem').getByRole('textbox');
+  const field = page.getByRole('textbox', { name: 'Name', exact: true });
   await field.fill(name);
   await field.press('Enter');
 }

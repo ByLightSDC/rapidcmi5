@@ -1,6 +1,10 @@
+import { readFile as readDownload } from 'node:fs/promises';
+import { expandFileFolder, chooseInsert } from '../screens';
 import { expect, Page, test } from './support/test';
 import { load } from 'js-yaml';
 import {
+  courseInFolder,
+  startNewCourse,
   chooseInProjectMenu,
   createProject as submitProject,
   newProjectButton,
@@ -8,7 +12,13 @@ import {
   showTool,
   toolButton,
 } from '../screens';
-import { askOtherTab, saveFiles, waitingPanel } from './support/project';
+import {
+  askOtherTab,
+  createFirstCourse,
+  openProject,
+  saveFiles,
+  waitingPanel,
+} from './support/project';
 
 /** Makes the project with this course, which is then open. */
 async function createProject(page: Page, course: string) {
@@ -28,7 +38,7 @@ async function createProject(page: Page, course: string) {
 const draft = 'Unfinished';
 
 async function createCourse(page: Page, name: string) {
-  await page.getByRole('button', { name: 'create new course' }).click();
+  await startNewCourse(page);
   await page.getByTestId('field-courseName').fill(name);
   await page
     .getByTestId('field-courseId')
@@ -42,7 +52,7 @@ async function createCourse(page: Page, name: string) {
   ).toBeVisible();
   await expect(
     page.getByRole('combobox', { name: 'Course Directory' }),
-  ).toHaveValue(name.toLowerCase());
+  ).toHaveValue(name);
 }
 
 async function openFile(page: Page, withSecondCourse = false) {
@@ -59,8 +69,8 @@ async function openFile(page: Page, withSecondCourse = false) {
   }
   await showTool(page, 'files');
   const tree = page.getByRole('tree');
-  await tree.getByText('maps', { exact: true }).click();
-  await tree.getByText('introduction', { exact: true }).click();
+  await expandFileFolder(tree.getByText('maps', { exact: true }));
+  await expandFileFolder(tree.getByText('introduction', { exact: true }));
   const slide = tree.getByText('slide-1.md', { exact: true });
   await slide.click();
   return { slide, tree };
@@ -371,7 +381,7 @@ test('Files loads the editor on a later opening after failed loads', async ({
 test('plain text keeps an edit when the stalled editor arrives late', async ({
   page,
 }) => {
-  let release = () => {};
+  let release!: () => void;
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
@@ -418,15 +428,15 @@ test.describe('the text editor of a code runner', () => {
     await slide.click();
     await slide.press('ControlOrMeta+End');
     const library = page.locator('#block-library');
-    if (!(await library.isVisible()))
-      await page.getByRole('button', { name: 'Block Library' }).click();
+    if (!(await library.isVisible())) await chooseInsert(page, 'Block Library');
     await library.getByTestId('insert-activity-codeRunner').click();
     await page.getByRole('button', { name: 'Close Block Library' }).click();
     const editor = page.locator('.monaco-editor').filter({
-      has: page.getByRole('textbox', { name: 'Student Code' }),
+      has: page.getByRole('textbox', { name: 'Starter code' }),
     });
-    await expect(editor.locator('.line-numbers').first()).toHaveText('1');
     const line = editor.locator('.view-line').first();
+    await expect(line).toBeVisible();
+    await expect(line).toHaveText('');
     await line.click();
     await page.keyboard.type('return 42');
     await expect(line).toHaveText('return 42');
@@ -470,9 +480,7 @@ test('closing the tab asks before dropping a file edit', async ({ page }) => {
 });
 
 const button = (page: Page, name: string) =>
-  name === 'Close'
-    ? page.getByText('Close', { exact: true })
-    : page.getByRole('button', { name, exact: true });
+  page.getByRole('button', { name, exact: true });
 const question = (page: Page) =>
   page.getByRole('dialog').filter({ hasText: 'Save Changes First?' });
 const slidePath = 'maps/introduction/slide-1.md';
@@ -551,7 +559,7 @@ async function leave(page: Page, exit: (typeof exits)[number]) {
     const file = exit === 'create file';
     await folder
       .locator('../..')
-      .getByTestId(file ? 'NoteAddIcon' : 'CreateNewFolderIcon')
+      .getByRole('button', { name: file ? 'Create File' : 'Create Folder' })
       .click();
     const input = page.getByPlaceholder(
       file ? 'Enter file name' : 'Enter dir name',
@@ -737,8 +745,8 @@ test('the course picker opens another course when the current one cannot be read
   const picker = page.getByRole('combobox', { name: 'Course Directory' });
   await expect(picker).toBeVisible();
   await picker.click();
-  await page.getByRole('option', { name: 'coast', exact: true }).click();
-  await expect(picker).toHaveValue('coast');
+  await courseInFolder(page, 'coast').click();
+  await expect(picker).toHaveAccessibleDescription('coast');
   await expect(
     page.getByRole('textbox', { name: 'editable markdown' }),
   ).toContainText('Slide');
@@ -911,7 +919,7 @@ for (const level of ['slides', 'blocks'] as const) {
       await expect(visualEditor(page)).toBeHidden();
       await expect(
         page.getByRole('combobox', { name: 'Course Directory' }),
-      ).toHaveValue('maps');
+      ).toHaveAccessibleDescription('maps');
       expect(await slideOnDisk(page)).toBe('# Slide');
       expect(errors).toEqual([]);
     });
@@ -964,11 +972,11 @@ test('the lesson and course pickers leave a lesson without slides', async ({
   const picker = page.getByRole('combobox', { name: 'Course Directory' });
   const pick = async (name: string) => {
     await picker.click();
-    await page.getByRole('option', { name, exact: true }).click();
-    await expect(picker).toHaveValue(name);
+    await courseInFolder(page, name).click();
+    await expect(picker).toHaveAccessibleDescription(name);
   };
   await expect(picker).toBeVisible();
-  if ((await picker.inputValue()) !== 'maps') await pick('maps');
+  if ((await picker.inputValue()) !== 'Maps') await pick('maps');
   await expect(noSlide(page)).toBeVisible();
   await pick('coast');
   await expect(noSlide(page)).toBeHidden();
@@ -976,8 +984,90 @@ test('the lesson and course pickers leave a lesson without slides', async ({
   await pick('maps');
   await expect(noSlide(page)).toBeVisible();
   const second = page.getByRole('treeitem', { name: /^Second/ });
-  await second.getByText('Second', { exact: true }).click();
+  await expect(second).toHaveAttribute('aria-expanded', 'true');
   await second.getByText('Slide 1', { exact: true }).click();
   await expect(noSlide(page)).toBeHidden();
   await expect(visualEditor(page)).toContainText('Slide');
+});
+
+test('Project Files opens the current lesson and protects Markdown on Back to slide', async ({
+  page,
+}) => {
+  await createProject(page, 'Maps');
+  await showTool(page, 'files');
+  await expect(
+    page.getByRole('article', { name: 'Current slide' }),
+  ).toBeVisible();
+  const tree = page.getByRole('tree', { name: 'directory tree' });
+  await tree.getByText('slide-1.md', { exact: true }).click();
+  const source = page.locator('.monaco-editor .view-lines .view-line').first();
+  await expect(source).toContainText('Slide');
+  await source.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type(draft);
+  await expect(page.getByText('Line 1, Column 11')).toBeVisible();
+  const back = page.getByRole('button', { name: 'Back to slide' });
+  await back.click();
+  const dialog = page.getByRole('dialog', { name: 'Save Changes First?' });
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(source).toHaveText(draft);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download Markdown' }).click();
+  expect((await download).suggestedFilename()).toBe('slide-1.md');
+  expect(await readDownload(await (await download).path(), 'utf8')).toBe(draft);
+  await back.click();
+  await dialog.getByRole('button', { name: 'Discard' }).click();
+  await expect(
+    page.getByRole('textbox', { name: 'editable markdown' }),
+  ).toBeVisible();
+});
+
+test('Project Files downloads the stored bytes and protects binary files from editing', async ({
+  page,
+}) => {
+  await createFirstCourse(page);
+  const files = {
+    'sound.mp3': [0x49, 0x44, 0x33, 0xff, 0xfb, 0x90, 0x64],
+    'movie.mp4': [0, 0, 0, 24, 102, 116, 121, 112],
+    'paper.pdf': [37, 80, 68, 70, 45, 49, 46, 55],
+    'archive.zip': [80, 75, 3, 4, 20, 0, 0, 0],
+    'photo.webp': [82, 73, 70, 70, 255, 0, 0, 0, 87, 69, 66, 80],
+    'unknown.bin': [255, 254, 253],
+    'notes.txt': [0xef, 0xbb, 0xbf, 65, 66, 67],
+  };
+  await page.evaluate(async (files) => {
+    const root = await (
+      await navigator.storage.getDirectory()
+    ).getDirectoryHandle('local-project');
+    for (const [name, bytes] of Object.entries(files)) {
+      const file = await root.getFileHandle(name, { create: true });
+      const writer = await file.createWritable();
+      await writer.write(new Uint8Array(bytes));
+      await writer.close();
+    }
+  }, files);
+  await openProject(page);
+  await expect(
+    page.getByRole('textbox', { name: 'editable markdown' }),
+  ).toBeVisible();
+  await showTool(page, 'files');
+  const tree = page.getByRole('tree', { name: 'directory tree' });
+  for (const [name, bytes] of Object.entries(files)) {
+    await tree.getByText(name, { exact: true }).click();
+    await expect(
+      page.getByTitle(name, { exact: true }).filter({ hasText: name }),
+    ).toBeVisible();
+    const download = page.waitForEvent('download');
+    await page
+      .getByRole('button', { name: 'Download file', exact: true })
+      .click();
+    const file = await download;
+    expect(file.suggestedFilename()).toBe(name);
+    expect([...(await readDownload(await file.path()))]).toEqual(bytes);
+    const editable = name === 'notes.txt';
+    await expect(page.locator('.monaco-editor')).toHaveCount(editable ? 1 : 0);
+    await expect(
+      page.getByRole('button', { name: 'Save', exact: true }),
+    ).toHaveCount(editable ? 1 : 0);
+  }
 });

@@ -1,5 +1,10 @@
 import { expect, Page, test } from './support/test';
-import { createProject as submitProject, openRecent } from '../screens';
+import {
+  chooseMoreTool,
+  startNewCourse,
+  createProject as submitProject,
+  openRecent,
+} from '../screens';
 
 /** Makes the project with this course, which is then open. */
 async function createProject(page: Page, course: string) {
@@ -25,7 +30,7 @@ function editor(page: Page) {
 }
 
 async function addCourse(page: Page, name: string) {
-  await page.getByRole('button', { name: 'create new course' }).click();
+  await startNewCourse(page);
   await page.getByTestId('field-courseName').fill(name);
   await page.getByTestId('field-courseId').fill('https://example.com/' + name);
   await page
@@ -43,12 +48,10 @@ async function createFirstCourse(page: Page) {
 
 async function saveFirstCourse(page: Page) {
   await createFirstCourse(page);
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await page.locator('.cm-content').first().fill('# Map reading\n');
   await page
-    .getByRole('button', { name: 'Edit Rich Text', exact: true })
+    .getByRole('button', { name: 'Back to editor', exact: true })
     .click();
   await page.getByRole('button', { name: 'Save Files', exact: true }).click();
   const dialog = page.getByRole('dialog');
@@ -85,7 +88,7 @@ test('deleting a course names the course that opens in its place', async ({
   await page.getByRole('button', { name: 'course options' }).click();
   await page
     .getByRole('menu')
-    .getByRole('button', { name: 'Delete Course' })
+    .getByRole('menuitem', { name: 'Delete Course' })
     .click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('routes');
@@ -93,4 +96,25 @@ test('deleting a course names the course that opens in its place', async ({
   await expect(dialog).toBeHidden();
   await expect(editor(page)).toContainText('Map reading');
   await expect(directory(page)).toHaveValue('maps');
+});
+
+test('the course field shows the title and describes the folder', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await createProject(page, 'Network foundations');
+  const field = directory(page);
+  await expect(field).toHaveValue('Network foundations');
+  await expect(field).toHaveAccessibleDescription('network-foundations');
+  await page.evaluate(() => document.fonts.ready);
+  expect(await field.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await field.hover();
+  await expect(page.getByRole('tooltip')).toHaveText(
+    /Network foundations\s*network-foundations/,
+  );
+  await field.press('Enter');
+  const option = page.getByRole('option', { name: 'Network foundations' });
+  await expect(option).toHaveAccessibleDescription('network-foundations');
 });

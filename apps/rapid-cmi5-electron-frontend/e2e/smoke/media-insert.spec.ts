@@ -1,3 +1,4 @@
+import { chooseInsert } from '../screens';
 import { expect, Locator, Page } from '@playwright/test';
 import {
   append,
@@ -77,11 +78,15 @@ async function select(field: Locator, { tag }: Media) {
 }
 
 async function insert(page: Page, { title, file }: Media) {
-  await button(page, title).click();
+  await chooseInsert(page, title.replace(/^Insert /, ''));
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText(title);
+  const kind = title.replace(/^Insert /, '').toLowerCase();
+  await expect(dialog).toContainText(`Insert ${kind}`);
+  await expect(
+    dialog.getByRole('button', { name: `Choose local ${kind}` }),
+  ).toBeVisible();
   await dialog.locator('input[type="file"]').first().setInputFiles(file);
-  await dialog.getByRole('button', { name: 'insert' }).click();
+  await dialog.getByRole('button', { name: `Insert ${kind}` }).click();
   await expect(dialog).toBeHidden();
 }
 
@@ -222,7 +227,10 @@ for (const { name, before } of inlineFields) {
       await append(page, 'Outro', ' again');
       await save(page);
       const undone = (await readSlide(page))?.replace('Outro again', 'Outro');
-      expect([before, saved]).toContain(undone);
+      // The slide writer separates the footnote group from the body with blank lines.
+      const compact = (text?: string | null) =>
+        text?.replace(/\n{2,}(?=\[\^1\]:)/, '\n\n');
+      expect([before, compact(saved)]).toContain(compact(undone));
 
       await openSlide(page, saved ?? '');
       await expect(field.locator('img')).toHaveCount(second === image ? 2 : 1);

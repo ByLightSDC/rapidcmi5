@@ -25,7 +25,7 @@ import {
   selectRecentRepo,
   uncheckAutoCommit,
 } from '../e2e-utils.';
-import { showTool } from '../screens';
+import { courseInFolder, showTool } from '../screens';
 
 const project = 'e2e-copy';
 
@@ -228,10 +228,8 @@ test('the copy of a course is listed at once and saved in its own folder', async
   await showTool(window, 'design');
   const directory = window.getByRole('combobox', { name: 'Course Directory' });
   await directory.click();
-  await window
-    .getByRole('option', { name: 'target/field', exact: true })
-    .click();
-  await expect(directory).toHaveValue('target/field');
+  await courseInFolder(window, 'target/field').click();
+  await expect(directory).toHaveAccessibleDescription('target/field');
   const read = (path: string) => readFileSync(join(folder, path), 'utf8');
   const pasted = read('target/field/RC5.yaml');
   expect(pasted.replace(/\/[\da-f-]{36}$/m, '')).toBe(course('target/field'));
@@ -273,8 +271,6 @@ test('the course list stays when a folder cannot be read after a paste', async (
   });
   const closed = join(folder, 'closed');
   const directory = window.getByRole('combobox', { name: 'Course Directory' });
-  const option = (name: string) =>
-    window.getByRole('option', { name, exact: true });
 
   chmodSync(closed, 0o000);
   try {
@@ -288,8 +284,8 @@ test('the course list stays when a folder cannot be read after a paste', async (
     expect(existsSync(join(folder, 'target', 'field', 'RC5.yaml'))).toBe(true);
     await showTool(window, 'design');
     await directory.click();
-    await expect(option('closed')).toBeVisible();
-    await expect(option('field')).toBeVisible();
+    await expect(courseInFolder(window, 'closed')).toBeVisible();
+    await expect(courseInFolder(window, 'field')).toBeVisible();
   } finally {
     chmodSync(closed, 0o755);
   }

@@ -367,7 +367,7 @@ test('an open form follows the sign-in until an author is typed', async ({
   const author = await openAuthorFields(page);
   const project = newProjectField(page, 'name');
   await project.fill('local-project');
-  const create = button(page, 'Create');
+  const create = button(page, 'Create project');
 
   state.person = 'Ann Married';
   await endSignIn(page, state);
@@ -422,7 +422,7 @@ test('an open form keeps a typed author that the sign-in proposes later', async 
 
   await author.name.fill('Pen Name');
   await rememberAuthor(page);
-  await button(page, 'Create').click();
+  await button(page, 'Create project').click();
   await expect(page.getByRole('dialog')).toBeHidden({ timeout: 30_000 });
   await expect
     .poll(() => storedAuthor(page))

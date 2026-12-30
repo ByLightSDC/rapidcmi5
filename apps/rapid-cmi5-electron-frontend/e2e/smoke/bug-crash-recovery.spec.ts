@@ -1,5 +1,6 @@
 import { expect, Page, test } from './support/test';
 import {
+  chooseMoreTool,
   createProject as submitProject,
   openRecent,
   showTool,
@@ -35,7 +36,7 @@ async function save(page: Page) {
 }
 
 async function writeSource(page: Page, text: string) {
-  await button(page, 'Edit Markdown').click();
+  await chooseMoreTool(page, 'Edit Markdown');
   const source = page.locator('.cm-content').first();
   // A source that has just opened can miss the selection of the whole text once.
   await expect(async () => {
@@ -106,9 +107,9 @@ function readOrReplaceSlideFile(
 async function twoSlides(page: Page) {
   await createProject(page);
   await writeSource(page, first);
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
   await expect(editor(page)).toContainText(first);
-  await button(page, 'Add Slide').click();
+  await chooseMoreTool(page, 'Add Slide');
   await expect(slide(page, 2)).toBeVisible();
   await writeSource(page, saved);
   await save(page);
@@ -136,7 +137,7 @@ async function closeNotices(page: Page) {
 }
 
 async function failMount(page: Page) {
-  const rich = button(page, 'Edit Rich Text');
+  const rich = button(page, 'Back to editor');
   await expect(rich).toBeVisible();
   await closeNotices(page);
   await failRichText(page);
@@ -269,7 +270,7 @@ async function visitFirst(page: Page) {
 
 test('the neighbouring slide accepts edits in Designer', async ({ page }) => {
   await twoSlides(page);
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
   await expect(editor(page)).toContainText(saved);
   expect(await visitFirst(page)).toContain(first + edit);
 });
@@ -343,7 +344,7 @@ function refusal(page: Page) {
 async function roundTrip(page: Page, blocks: string[]) {
   await createProject(page);
   await writeSource(page, [first, ...blocks, 'Evening'].join('\n\n'));
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
   await expect(editor(page).getByText(first).or(refusal(page))).toBeVisible();
   if (await refusal(page).isVisible()) return refusal(page).innerText();
   await expect(editor(page)).toContainText('Evening');
@@ -388,7 +389,7 @@ for (const [block, reason] of [
     await reopen(page);
     await expect(refusal(page)).toContainText(reason);
     expect(await readOrReplaceSlideFile(page, 1)).toBe(text);
-    await button(page, 'Edit Markdown').click();
+    await chooseMoreTool(page, 'Edit Markdown');
     const source = page.locator('.cm-content').first();
     await expect(source.locator('.cm-line')).toHaveText(text.split('\n'));
   });

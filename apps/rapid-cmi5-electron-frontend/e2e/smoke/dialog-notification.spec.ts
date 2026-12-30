@@ -1,3 +1,4 @@
+import { chooseMoreTool, chooseInsert } from '../screens';
 import { expect, Locator, Page, test } from './support/test';
 import { createFirstCourse } from './support/project';
 
@@ -40,15 +41,15 @@ async function expectUploadError(page: Page, dialog: Locator, submit: string) {
 test('an upload error is announced over the image dialog', async ({ page }) => {
   await createFirstCourse(page);
   await refuseImage(page);
-  await page.getByRole('button', { name: 'Insert Image' }).click();
-  await expectUploadError(page, page.getByRole('dialog'), 'insert');
+  await chooseInsert(page, 'Image');
+  await expectUploadError(page, page.getByRole('dialog'), 'Insert image');
 });
 
 test('an upload error is announced over the quotes dialog', async ({
   page,
 }) => {
   await createFirstCourse(page);
-  await page.getByRole('button', { name: 'Edit Markdown' }).click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await page
     .locator('.cm-content')
     .first()
@@ -61,7 +62,7 @@ test('an upload error is announced over the quotes dialog', async ({
         '::::',
       ].join('\n'),
     );
-  await page.getByRole('button', { name: 'Edit Rich Text' }).click();
+  await page.getByRole('button', { name: 'Back to editor' }).click();
   await refuseImage(page);
   await page.getByRole('button', { name: 'Edit Quotes Layout' }).click();
   await expectUploadError(page, page.getByRole('dialog'), 'Apply');

@@ -13,6 +13,8 @@ import {
 } from '../e2e-utils.';
 import {
   createProject,
+  enableDeveloperTools,
+  openSettingsSection,
   newProjectButton,
   openSettingsItem,
   recentProject,
@@ -75,10 +77,20 @@ test('one terminal session lasts while the author moves through the project', as
     return sessions;
   });
   const output = page.locator('.xterm-screen');
+  await enableDeveloperTools(page);
   await page.getByRole('button', { name: 'Terminal' }).click();
   await expect(output).toContainText('Still running');
   // A development build starts a second session at once and ends the first.
   const started = await starts.jsonValue();
+  const settings = await openSettingsSection(page, 'Developer tools');
+  await settings.getByRole('switch', { name: 'Developer tools' }).click();
+  await expect(settings).toContainText('keeps its session running');
+  await settings.getByRole('button', { name: 'Apply settings' }).click();
+  await expect(output).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Terminal' })).toBeHidden();
+  await enableDeveloperTools(page);
+  await page.getByRole('button', { name: 'Terminal' }).click();
+  await expect(output).toContainText('Still running');
 
   await newProject(page);
   await expect(output).toContainText('Still running');
@@ -169,7 +181,7 @@ test('a project stays editable after returning to Recent Projects with AI Tools 
 }) => {
   await stubPrograms(app);
   await newProject(page);
-  await page.getByRole('button', { name: 'AI Tools' }).click();
+  await page.getByRole('button', { name: 'AI Tools', exact: true }).click();
   await expect(page.locator('.xterm textarea')).toBeFocused();
   await toRecentProjects(page);
   await expect(recentProject(page, 'desk-project')).toBeVisible();
@@ -203,7 +215,7 @@ test('the outline fits long names with and without AI Tools', async ({
   const add = page.getByTestId('create-course-button');
   for (const tools of [false, true]) {
     if (tools) {
-      await page.getByRole('button', { name: 'AI Tools' }).click();
+      await page.getByRole('button', { name: 'AI Tools', exact: true }).click();
       await expect(page.locator('.xterm textarea')).toBeFocused();
     }
     for (const width of tools ? [1280, 1024] : [1024, 1280]) {
@@ -272,11 +284,10 @@ test('the course outline stays when AI Tools opens in the default window', async
   await page.keyboard.press('End');
   await page.keyboard.type(' harbor');
   await page.keyboard.press('Control+Shift+ArrowLeft');
-  await page.getByRole('button', { name: 'AI Tools' }).click();
-  await expect(page.getByRole('button', { name: 'AI Tools' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await page.getByRole('button', { name: 'AI Tools', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'AI Tools', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
   // The side panel stands beside the editor only while its handle is there.
   await expect(
     page.getByRole('separator', { name: 'Resize side panel' }),
@@ -293,13 +304,17 @@ test('the course outline stays when AI Tools opens in the default window', async
   const sheet = page.getByRole('dialog', { name: 'AI Tools' });
   await zoom(2);
   await expect(sheet).toBeVisible();
-  await expect(sheet.getByRole('button', { name: 'Hide' })).toBeInViewport();
+  await expect(
+    sheet.getByRole('button', { name: 'Hide AI Tools', exact: true }),
+  ).toBeInViewport();
   await page.keyboard.press('Escape');
   await expect(sheet).toBeVisible();
   await zoom(1);
   await expect(sheet).toBeHidden();
   await expect(terminal).toBeFocused();
-  await page.getByRole('button', { name: 'Hide', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'Hide AI Tools', exact: true })
+    .click();
   await expect(slide).toBeFocused();
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(
     'harbor',

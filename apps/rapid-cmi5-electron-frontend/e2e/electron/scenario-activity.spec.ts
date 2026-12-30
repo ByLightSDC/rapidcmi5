@@ -1,4 +1,4 @@
-import { firstEditor } from '../../../rapid-cmi5-electron/e2e/first-editor';
+import { chooseMoreTool, chooseInsert, newProjectButton } from '../screens';
 import {
   test,
   expect,
@@ -47,8 +47,8 @@ async function getElectronWindow(): Promise<Page> {
     await session.defaultSession.clearStorageData();
   });
 
-  const window = await firstEditor(electronApp);
-  await expect(window.locator('body')).toBeVisible();
+  const window = await electronApp.firstWindow();
+  await expect(newProjectButton(window)).toBeVisible({ timeout: 30000 });
   return window;
 }
 
@@ -74,7 +74,7 @@ async function openSlideInEditor(window: Page): Promise<void> {
 async function getInsertScenarioButton(window: Page): Promise<Locator> {
   const drawer = window.locator('#block-library');
   if (!(await drawer.isVisible())) {
-    await window.getByRole('button', { name: 'Block Library' }).click();
+    await chooseInsert(window, 'Block Library');
   }
   await expect(drawer).toBeVisible();
 
@@ -86,15 +86,23 @@ async function getInsertScenarioButton(window: Page): Promise<Locator> {
 /** The scenario activity form on the current slide */
 function getScenarioForm(window: Page): Locator {
   return window
-    .locator('.paper-activity')
+    .getByTestId('form')
     .filter({ has: window.getByTestId('scenario-type-individual') });
+}
+
+async function showSettings(window: Page) {
+  const settings = getScenarioForm(window).getByRole('button', {
+    name: 'Lab settings',
+  });
+  if ((await settings.getAttribute('aria-expanded')) === 'false')
+    await settings.click();
 }
 
 async function selectScenarioType(
   window: Page,
   type: 'individual' | 'class' | 'team',
 ): Promise<void> {
-  await window.getByTestId(`scenario-type-${type}-select`).click();
+  await window.getByTestId(`scenario-type-${type}`).click();
   await expect(window.getByTestId(`scenario-type-${type}`)).toHaveAttribute(
     'data-selected',
     'true',
@@ -117,11 +125,11 @@ async function closeBlockLibrary(window: Page): Promise<void> {
 /** Switch to markdown source, read it, and switch back to the visual editor */
 async function readSlideMarkdown(window: Page): Promise<string> {
   await closeBlockLibrary(window);
-  await window.getByRole('button', { name: 'Edit Markdown' }).click();
+  await chooseMoreTool(window, 'Edit Markdown');
   const source = window.locator('.cm-content').first();
   await expect(source).toBeVisible();
   const markdown = await source.innerText();
-  await window.getByRole('button', { name: 'Edit Rich Text' }).click();
+  await window.getByRole('button', { name: 'Back to editor' }).click();
   await expect(source).toBeHidden();
   return markdown;
 }
@@ -165,6 +173,7 @@ test.describe('Scenario activity form', () => {
 
       // 2. Team Exercise -> :::consoles
       await selectScenarioType(window, 'team');
+      await showSettings(window);
       await expect(
         window.getByRole('heading', { name: 'Team Exercise Settings' }),
       ).toBeVisible();
@@ -181,6 +190,7 @@ test.describe('Scenario activity form', () => {
 
       // 3. Class Deployment -> :::scenario with promptClass true + Class Id
       await selectScenarioType(window, 'class');
+      await showSettings(window);
       await expect(
         window.getByRole('heading', { name: 'Class Deployment Settings' }),
       ).toBeVisible();
@@ -198,6 +208,7 @@ test.describe('Scenario activity form', () => {
 
       // 4. Individual Training -> :::scenario with promptClass false
       await selectScenarioType(window, 'individual');
+      await showSettings(window);
       await expect(
         window.getByRole('heading', { name: 'Individual Training Settings' }),
       ).toBeVisible();
@@ -240,9 +251,11 @@ test.describe('Scenario activity form', () => {
 
       // deleting the activity frees the slot
       await closeBlockLibrary(window);
+      await showSettings(window);
       await getScenarioForm(window)
-        .getByRole('button', { name: 'delete' })
+        .getByRole('button', { name: 'More block actions' })
         .click();
+      await window.getByRole('menuitem', { name: 'Delete block' }).click();
       await expect(window.getByTestId('scenario-type-team')).toHaveCount(0);
       await expect(await getInsertScenarioButton(window)).toBeEnabled();
     } finally {

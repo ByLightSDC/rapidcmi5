@@ -128,10 +128,11 @@ test('every block with parts keeps a part the editor cannot show', async ({
 }) => {
   const text = ['Intro', ...blocks].join('\n\n');
   await openSlide(page, text);
-  await editor(page)
-    .getByRole('textbox', { name: 'Accordion sections', exact: true })
-    .getByRole('button', { name: 'Visit', exact: true })
-    .click();
+  await expect(
+    editor(page)
+      .getByRole('textbox', { name: 'Accordion sections', exact: true })
+      .getByRole('button', { name: 'Visit', exact: true }),
+  ).toHaveAttribute('aria-expanded', 'true');
   for (const name of [
     'Visit step content',
     'Visit tab content',

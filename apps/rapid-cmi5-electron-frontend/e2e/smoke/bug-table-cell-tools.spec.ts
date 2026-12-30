@@ -305,12 +305,8 @@ test('Redo outside a tip brings back an alignment that Undo took back in the cel
   }
   expect(await look(page, 'Garda')).toEqual(plain);
   await editor(page).getByText('Outro', { exact: true }).click();
-  // In a block, the first press leaves the slide as it is.
-  for (let press = 0; press < 2; press += 1) {
-    await button(page, 'Redo').click();
-    await page.waitForTimeout(1_200);
-  }
-  expect(await look(page, 'Garda')).toEqual(centered);
+  await button(page, 'Redo').click();
+  await expect.poll(() => look(page, 'Garda')).toEqual(centered);
   await save(page);
   await expectStored(page, write(table(CENTER)));
 });

@@ -1,6 +1,12 @@
 import { expect, type Page, test } from './support/test';
 import { createGitRemote } from '../git-remote';
-import { cloneProject, openRecent, openTutorial, showTool } from '../screens';
+import {
+  chooseMoreTool,
+  cloneProject,
+  openRecent,
+  openTutorial,
+  showTool,
+} from '../screens';
 import { readProjectFile } from './support/project';
 
 const remoteUrl = 'https://git.example.org/course.git';
@@ -318,9 +324,7 @@ for (const [name, expected] of Object.entries(outOfApply))
 
 /** Adds a line to the open slide, and saves and commits it. */
 async function addLine(page: Page, line: string) {
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await page.locator('.cm-content').first().fill(`# Slide\n\n${line}\n`);
   await page.getByRole('button', { name: 'Save Files', exact: true }).click();
   const dialog = page.getByRole('dialog');

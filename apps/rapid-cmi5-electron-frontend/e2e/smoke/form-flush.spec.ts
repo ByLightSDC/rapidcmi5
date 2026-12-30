@@ -1,5 +1,5 @@
 import { expect, Page, test } from './support/test';
-import { showTool } from '../screens';
+import { chooseMoreTool, showTool } from '../screens';
 import {
   createFirstCourse,
   openProject,
@@ -43,8 +43,8 @@ const download = {
   ],
 };
 
-const markdown = (page: Page) =>
-  page.getByRole('button', { name: 'Edit Markdown' });
+const slideTools = (page: Page) =>
+  page.getByRole('toolbar', { name: 'Slide tools' });
 const source = (page: Page) => page.locator('.cm-content');
 
 const block = (name: 'quiz' | 'download') =>
@@ -67,9 +67,9 @@ async function openWithStoppedClock(
 ) {
   await page.clock.install();
   await createFirstCourse(page, 'work');
-  await markdown(page).click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await source(page).fill('Intro\n\n' + place(block(name)));
-  await page.getByRole('button', { name: 'Edit Rich Text' }).click();
+  await page.getByRole('button', { name: 'Back to editor' }).click();
   const row = page.locator(
     name === 'quiz'
       ? '[name="questions[0].typeAttributes.options[1].text"]'
@@ -153,7 +153,7 @@ test('typing in Markdown after removing a download keeps both edits', async ({
   page,
 }) => {
   await removeRow(page, 'download');
-  await markdown(page).click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await source(page).press('Control+Home');
   await page.keyboard.type('New note. ');
   await expect(source(page)).toContainText('New note.');
@@ -172,7 +172,7 @@ test('one Undo after Save Files restores the removed option in Markdown', async 
   const text = await save(page);
   expect(text).not.toContain('Blue');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await markdown(page).click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await expect(source(page)).toContainText('Blue');
 });
 
@@ -191,9 +191,9 @@ const inLayoutBox = (content: string) => `::::layout\n${content}\n::::`;
 
 // These are the Undo steps after the form has saved by itself. A save right
 // after the removal must not add to them.
-for (const [name, place, steps] of [
-  ['a tab', inTab, 2],
-  ['a layout box', inLayoutBox, 3],
+for (const [name, place] of [
+  ['a tab', inTab],
+  ['a layout box', inLayoutBox],
 ] as const) {
   for (const isWaiting of [true, false]) {
     const when = isWaiting ? 'right after' : 'well after';
@@ -211,11 +211,11 @@ for (const [name, place, steps] of [
         await page.getByRole('button', { name: 'Undo', exact: true }).click();
         undone += 1;
       }
-      expect(undone).toBe(steps);
+      expect(undone).toBe(1);
       await expect(page.locator('[name="files[1].name"]')).toHaveValue(
         'Answers',
       );
-      await markdown(page).click();
+      await chooseMoreTool(page, 'Edit Markdown');
       await expect(source(page)).toContainText('Answers');
     });
   }
@@ -262,7 +262,7 @@ test('Save on the way to Project Files stays while a field has text its block re
     page.getByRole('alert').filter({ hasText: 'Files Saved' }),
   ).toContainText(unsavedField);
   await expect(authorName(page)).toContainText('Second line');
-  await expect(markdown(page)).toBeVisible();
+  await expect(slideTools(page)).toBeVisible();
   const text = await readProjectFile(page, slidePath(1));
   expect(text).not.toContain('Answers');
   expect(text).not.toContain('Second line');
@@ -275,7 +275,7 @@ test('Save on the way to Project Files stays while a field has text its block re
   await expect(authorName(page)).toContainText('Second line');
   await showTool(page, 'files');
   await dialog.getByRole('button', { name: 'Leave without saving' }).click();
-  await expect(markdown(page)).toBeHidden();
+  await expect(slideTools(page)).toBeHidden();
 });
 
 for (const end of ['corrected', 'discarded'] as const) {
@@ -313,15 +313,13 @@ for (const end of ['corrected', 'discarded'] as const) {
     } else {
       // A step that keeps the course open offers to drop only the text.
       dialog = await expectQuestion(page, 'Changes Not Saved', () =>
-        page
-          .getByRole('button', { name: 'Edit Markdown', exact: true })
-          .click(),
+        chooseMoreTool(page, 'Edit Markdown'),
       );
       await dialog.getByRole('button', { name: 'Discard this text' }).click();
       await expect(authorName(page)).toHaveText('Alex');
     }
     await showTool(page, 'files');
-    await expect(markdown(page)).toBeHidden();
+    await expect(slideTools(page)).toBeHidden();
     await expect(page.getByRole('dialog')).toBeHidden();
   });
 }
@@ -338,5 +336,5 @@ test('Project Files asks about text a field refuses when nothing else was change
   const dialog = await expectQuestion(page);
   await dialog.getByRole('button', { name: 'Stay' }).click();
   await expect(authorName(page)).toContainText('Second line');
-  await expect(markdown(page)).toBeVisible();
+  await expect(slideTools(page)).toBeVisible();
 });

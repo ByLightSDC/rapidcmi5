@@ -17,8 +17,9 @@ test('the lesson introduces the centered slide and its heading occurs once', asy
   await expect(slide.getByText('lesson', { exact: true })).toBeVisible();
   await expect(slide.getByText('First paragraph.')).toHaveCSS(
     'font-size',
-    '17px',
+    '18.445px',
   );
+  await expect(slide.getByText('Read on.')).toHaveCSS('font-size', '17px');
   await expect(title).toHaveCSS('font-size', '40px');
   const box = await title.boundingBox();
   const pane = await page.getByTestId('player-slide-content').boundingBox();
@@ -45,6 +46,9 @@ test('the slide controls keep the status between the actions and show the last d
   await openLesson({ ...reading, text: 'Read on.\n\n'.repeat(100) });
   const bar = page.getByRole('toolbar', { name: 'Slide controls' });
   await expect(bar.getByText('Next', { exact: true })).toBeVisible();
+  const previous = bar.getByRole('button', { name: 'Previous slide' });
+  await expect(previous).toBeDisabled();
+  await expect.soft(previous).toHaveCSS('opacity', '0.46');
   const next = bar.getByRole('button', { name: 'Next Slide' });
   await next.press('Shift+Tab');
   await page.keyboard.press('Tab');
@@ -53,6 +57,8 @@ test('the slide controls keep the status between the actions and show the last d
   await expect(page.getByText('1 of 3')).toBeVisible();
   await expect(page.getByText('Reading', { exact: true })).toBeVisible();
   await page.getByTestId('player-slide-tab-2').click();
+  await expect(previous).toBeEnabled();
+  await expect(previous).toHaveCSS('opacity', '1');
   await expect(bar.getByText('Summary', { exact: true })).toBeVisible();
   await bar.getByText('Summary', { exact: true }).click();
   await expect(page.getByTestId('player-exit-slide')).toBeVisible();
@@ -162,10 +168,7 @@ test('reading choices stay on this device', async ({ page, openLesson }) => {
   await dialog.getByRole('button', { name: 'Light' }).press('Enter');
   await page.keyboard.press('Escape');
   await expect(options).toBeFocused();
-  await expect(page.getByText('First paragraph.')).toHaveCSS(
-    'font-size',
-    '20px',
-  );
+  await expect(page.getByText('Read on.')).toHaveCSS('font-size', '20px');
   // A saved visit may resume on the next unfinished slide.
   await page.reload();
   const resumed = page
@@ -276,12 +279,13 @@ for (const problem of ['blocked', 'malformed']) {
       );
     await dialog.getByRole('button', { name: 'Large' }).click();
     await page.keyboard.press('Escape');
-    await expect(page.getByText('First paragraph.')).toHaveCSS(
-      'font-size',
-      '20px',
-    );
+    await expect(page.getByText('Read on.')).toHaveCSS('font-size', '20px');
     await page.reload();
-    await expect(page.getByText('First paragraph.')).toHaveCSS(
+    // The lesson can resume on an unfinished slide without the first paragraph.
+    const resumed = page
+      .getByRole('main')
+      .locator('.mdxeditor-root-contenteditable');
+    await expect(resumed).toHaveCSS(
       'font-size',
       problem === 'blocked' ? '17px' : '20px',
     );

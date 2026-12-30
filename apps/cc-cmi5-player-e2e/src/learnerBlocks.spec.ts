@@ -45,6 +45,115 @@ Right column.
   await page.setViewportSize({ width: 390, height: 780 });
   await expect.poll(() => top(1)).toBeGreaterThan((await top(0)) ?? 0);
 });
+test('the cards preset uses warm bordered columns and compact text', async ({
+  page,
+  openLesson,
+}) => {
+  await openLesson(
+    slide(`::::gridContainer{preset="cards"}
+:::grid
+### Broad
+
+Understand the task.
+:::
+
+:::grid
+### Specific
+
+Write a note.
+:::
+::::`),
+  );
+  const card = page.getByRole('cell').first();
+  await expect(card).toBeVisible();
+  await expect(card).toHaveCSS('border-top-width', '1px');
+  await expect(card.locator('p')).toHaveCSS('font-size', '14.5px');
+  await expect(
+    page
+      .getByTestId('directive-grid')
+      .locator(':scope > [data-lexical-editor]'),
+  ).toHaveCSS('column-gap', '12px');
+  await expect(card).toHaveCSS('background-color', 'rgb(248, 246, 243)');
+});
+
+for (const [name, block] of [
+  [
+    'statements',
+    '::::statements{preset="5"}\n:::statement\n### Next step\n\nWrite a note.\n:::\n::::',
+  ],
+  [
+    'quotes',
+    '::::quotes{preset="4"}\n:::quoteContent{author="Sam"}\nWrite a note.\n:::\n::::',
+  ],
+]) {
+  test(`the new ${name} card stays inside the reading column`, async ({
+    page,
+    openLesson,
+  }) => {
+    await openLesson(slide(block));
+    const card = page
+      .getByTestId(`directive-${name}`)
+      .locator(':scope > div')
+      .first();
+    await expect(card).toContainText('Write a note.');
+    for (const width of [1440, 768, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect
+        .poll(async () => {
+          const bounds = await page
+            .getByRole('main')
+            .evaluate((node) => node.getBoundingClientRect().toJSON());
+          const box = await card.evaluate((node) =>
+            node.getBoundingClientRect().toJSON(),
+          );
+          return Math.max(
+            Math.abs(box.x - bounds.x),
+            Math.abs(box.width - bounds.width),
+          );
+        })
+        .toBeCloseTo(0, 0);
+    }
+  });
+}
+
+test('short layout 3 quotes stay centred with and without a photo', async ({
+  page,
+  openLesson,
+}) => {
+  const avatar =
+    'data:image/svg+xml;base64,' +
+    btoa(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"></svg>',
+    );
+  const quote = (photo: string) =>
+    '::::quotes{preset="3"}\n:::quoteContent{author="Sam"' +
+    photo +
+    '}\nHello\n:::\n::::';
+  await openLesson(
+    slide(quote('') + '\n\n' + quote(' avatar="' + avatar + '"')),
+  );
+  await expect(
+    page.getByRole('img', { name: 'Author Headshot' }),
+  ).toBeVisible();
+  const quotes = page.locator('.quote-text');
+  await expect(quotes).toHaveText(['Hello', 'Hello']);
+  for (const text of await quotes.all()) {
+    const gaps = await text.evaluate((element) => {
+      const frame = element.closest('[role="quote"]');
+      if (!frame) throw new Error('Missing quote.');
+      const box = frame.getBoundingClientRect();
+      const start = frame.querySelector('img') ?? element;
+      return {
+        left: start.getBoundingClientRect().left - box.left,
+        right: box.right - element.getBoundingClientRect().right,
+        width: box.width,
+      };
+    });
+    expect(gaps.left).toBeGreaterThan(gaps.width * 0.25);
+    expect(gaps.left).toBeCloseTo(gaps.right, 0);
+  }
+});
+
 test('steps show progress and keep direct jumps and replay', async ({
   page,
   openLesson,

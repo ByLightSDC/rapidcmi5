@@ -21,7 +21,7 @@ import {
   waitForModalToClose,
 } from '../e2e-utils.';
 import { createGitRemote, serveGitRemote, type GitRemote } from '../git-remote';
-import { openRecent, showTool } from '../screens';
+import { expandFileFolder, openRecent, showTool } from '../screens';
 
 // The whole way of a conflict on desktop, from the pull to Merge Changes. The
 // calls cross the real bridge between the window and the main process, because
@@ -176,8 +176,12 @@ test('A save after a pull keeps what the remote changed in the open course', asy
   // The slide is also open in Project Files, which shows the pulled text.
   await navigateToCodeEditor(window);
   const tree = window.getByRole('tree');
-  await tree.getByText('introduction', { exact: true }).first().click();
-  await tree.getByText('introduction', { exact: true }).last().click();
+  await expandFileFolder(
+    tree.getByText('introduction', { exact: true }).first(),
+  );
+  await expandFileFolder(
+    tree.getByText('introduction', { exact: true }).last(),
+  );
   await tree.getByText('slide-1.md', { exact: true }).click();
   const lines = window.locator('.monaco-editor .view-lines');
   await expect(lines).toContainText('Slide');

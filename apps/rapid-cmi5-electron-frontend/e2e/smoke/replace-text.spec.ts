@@ -1,3 +1,4 @@
+import { chooseMoreTool } from '../screens';
 import { expect, Page } from '@playwright/test';
 import { endNotice, readProjectFile, saveFiles } from './support/project';
 import {
@@ -88,7 +89,7 @@ async function open(page: Page, text: string) {
 }
 
 async function openSource(page: Page) {
-  await page.getByRole('button', { name: 'Edit Markdown' }).click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await expect(source(page)).toBeVisible();
 }
 
@@ -96,12 +97,6 @@ async function openSource(page: Page) {
 async function saveAgain(page: Page) {
   await expect(await saveFiles(page)).toBeHidden();
   await expect(saveButton(page)).toBeDisabled();
-}
-
-/** The content of an accordion only shows after a click on its title. */
-async function openAccordion(page: Page) {
-  const title = richText(page).locator('.MuiAccordionSummary-root');
-  if ((await title.count()) > 0) await title.first().click();
 }
 
 /** Replaces the text and checks that the answer is what the slide holds. */
@@ -144,6 +139,8 @@ const fields: Record<string, string> = {
   'a list': '* one\n* Inside',
   'a quotation': '> Inside',
   'a callout': ':::tip{title="Tides"}\nInside\n:::',
+  'a second list paragraph in a callout':
+    ':::tip{title="Tides"}\n* Low water\n\n  Inside\n:::',
   'the title of a callout': ':::tip{title="Inside"}\nLow water\n:::',
   'a table': '| Bay | Depth |\n| --- | --- |\n| Inside | 4 |',
   'a tab': '::::tabs\n:::tabContent{title="Bay"}\nInside\n:::\n::::',
@@ -205,6 +202,11 @@ for (const [name, block] of Object.entries(fields)) {
   const newText = text.replace('Intro', 'New intro');
   // Some blocks show their controls over the start of the text.
   const clickInside = async (page: Page) => {
+    if (name === 'an accordion') {
+      await expect(
+        richText(page).getByRole('button', { name: 'Bay', exact: true }),
+      ).toHaveAttribute('aria-expanded', 'true');
+    }
     const inside = richText(page).getByText('Inside').last();
     const { width, height } = (await inside.boundingBox()) ?? {
       width: 1,
@@ -217,12 +219,10 @@ for (const [name, block] of Object.entries(fields)) {
     page,
   }) => {
     await open(page, text);
-    await openAccordion(page);
     // The cursor is in the field while the slide is replaced as well.
     await clickInside(page);
     await replace(page, newText);
     await expect(richText(page)).toContainText('New intro');
-    await openAccordion(page);
     await clickInside(page);
     await page.keyboard.press('Control+z');
 
@@ -253,7 +253,6 @@ for (const [name, block] of Object.entries(fields)) {
     await open(page, text);
     for (const isRead of [false, true]) {
       const replaced = await replace(page, newText);
-      await openAccordion(page);
       await clickInside(page);
       await page.keyboard.press('End');
       await page.keyboard.insertText(' typed');
@@ -878,10 +877,13 @@ const dialogs: Record<
     },
   },
   'the appearance of a callout': {
-    block: ':::tip{title="Tides"}\nLow water\n:::',
-    open: 'Block Appearance',
-    enter: (page) =>
-      page.getByRole('button', { name: 'M', exact: true }).click(),
+    block:
+      ':::::gridContainer\n::::grid\n:::tip{title="Tides"}\nLow water\n:::\n::::\n:::::',
+    open: 'Callout settings',
+    enter: async (page) => {
+      await page.getByRole('menuitem', { name: 'Block properties' }).click();
+      await page.getByRole('button', { name: 'M', exact: true }).click();
+    },
   },
 };
 for (const [name, { block, open: openName, enter }] of Object.entries(
@@ -1003,7 +1005,7 @@ test('Undo in rich text takes back a new text of the source view', async ({
   await open(page, text);
   await openSource(page);
   await replace(page, newText);
-  await page.getByRole('button', { name: 'Edit Rich Text' }).click();
+  await page.getByRole('button', { name: 'Back to editor' }).click();
   await richText(page).getByText('Outro', { exact: true }).click();
   await page.keyboard.press('Control+z');
   await expect.poll(() => slideText(page)).toBe(text);
@@ -1026,7 +1028,7 @@ test('Undo in rich text returns the stored bytes after typing in the source view
   // A second new text in the same visit leaves the slide behind it as well.
   await replace(page, 'New text');
   await replace(page, 'Second text');
-  await page.getByRole('button', { name: 'Edit Rich Text' }).click();
+  await page.getByRole('button', { name: 'Back to editor' }).click();
   await expect(richText(page)).toHaveText('Second text');
   await richText(page).click();
   await page.keyboard.press('Control+z');
@@ -1059,7 +1061,7 @@ test('Take back in the source view keeps the typing before it and the stored byt
   await replace(page, 'New text');
   expect((await takeBack(page, typed)).status).toBe('replaced');
   expect(await slideText(page)).toBe(typed);
-  await page.getByRole('button', { name: 'Edit Rich Text' }).click();
+  await page.getByRole('button', { name: 'Back to editor' }).click();
   await expect(richText(page)).toContainText('typed');
   await page.waitForTimeout(300);
   expect(await slideText(page)).toBe(typed);
@@ -1139,7 +1141,7 @@ for (const [name, newText] of [
       await saveAgain(page);
       expect(await readProjectFile(page, slidePath(2))).toBe(text);
     }
-    await page.getByRole('button', { name: 'Edit Rich Text' }).click();
+    await page.getByRole('button', { name: 'Back to editor' }).click();
     await expect(richText(page)).toContainText('two');
     expect(await slideText(page)).toBe(typed);
   });
@@ -1258,9 +1260,7 @@ test('the animations of the slide follow a new text and its Undo', async ({
   const text = await slideText(page);
   await replaceText(page, animated(['a', 'b']));
   expect(await slideText(page)).toContain('directiveId: anim_b');
-  await page
-    .getByRole('button', { name: 'Animation Library', exact: true })
-    .click();
+  await chooseMoreTool(page, 'Animation Library');
   await expect(rows).toHaveCount(2);
   await undoButton(page).click();
   await expect(rows).toHaveCount(1);

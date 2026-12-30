@@ -1,3 +1,6 @@
+import { openBlock } from './support/quiz';
+import { save } from './support/slides';
+import { chooseMoreTool } from '../screens';
 import {
   Browser,
   expect,
@@ -30,11 +33,11 @@ async function createSlide(page: Page) {
 // The author writes the slide in Edit Markdown and returns to rich text.
 async function writeSource(page: Page, body: string) {
   const text = `Intro\n\n${body}\n\nOutro`;
-  await button(page, 'Edit Markdown').click();
+  await chooseMoreTool(page, 'Edit Markdown');
   const source = page.locator('.cm-content').first();
   await source.fill(text);
   await expect(source.locator('.cm-line')).toHaveText(text.split('\n'));
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
   await expect(editor(page).getByText('Outro', { exact: true })).toBeVisible();
 }
 
@@ -395,12 +398,12 @@ async function changeImageLink(page: Page, linkAttributes: string) {
   await editor(page).locator('[data-editor-block-type="image"]').hover();
   await editor(page).getByRole('button', { name: 'edit', exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('Edit Image');
+  await expect(dialog).toContainText('Image settings');
   const field = dialog.locator('[aria-label="Link URL"] input');
   const shown = await field.inputValue();
   await field.fill('./atlas.html');
   await expect(field).toHaveValue('./atlas.html');
-  await dialog.getByRole('button', { name: 'apply', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(dialog).toBeHidden();
   const saved = await editAndSave(page, ' one', 'Intro one');
   expect(saved).toContain('title="Map picture"');
@@ -440,3 +443,83 @@ test.describe('a titled link around an image', () => {
     expect(links).toEqual([{ href: './atlas.html', title: 'Map page' }]);
   });
 });
+
+test('insert link keeps the address and tooltip with the selected text', async ({
+  page,
+}) => {
+  await createSlide(page);
+  await writeSource(page, 'Atlas');
+  await editor(page).getByText('Atlas', { exact: true }).dblclick();
+  await button(page, 'Insert Hyperlink').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Insert link');
+  const fields = dialog.getByRole('textbox');
+  await expect(fields.nth(0)).toHaveValue('Atlas');
+  await expect(fields.nth(1)).toHaveAttribute('placeholder', 'https://…');
+  await fields.nth(1).fill('./atlas.html');
+  await fields.nth(2).fill('Open map');
+  await button(page, 'Apply link').click();
+  await expect(dialog).toBeHidden();
+  const saved = await editAndSave(page, ' one', 'Intro one');
+  expect(saved).toContain('[Atlas](./atlas.html "Open map")');
+});
+
+for (const change of [true, false]) {
+  test(`linking a formatted selection ${change ? 'uses the edited link text' : 'preserves the unchanged formatting'}`, async ({
+    page,
+  }) => {
+    await createSlide(page);
+    await writeSource(page, 'See **Atlas** here');
+    await editor(page).getByText('Atlas', { exact: true }).dblclick();
+    await page.keyboard.press('ControlOrMeta+k');
+    const dialog = page.getByRole('dialog');
+    const fields = dialog.getByRole('textbox');
+    await expect(fields.first()).toHaveValue('Atlas');
+    if (change) await fields.first().fill('Map');
+    await fields.nth(1).fill('./atlas.html');
+    await button(page, 'Apply link').click();
+    await expect(dialog).toBeHidden();
+    const link = editor(page).locator('a[href="./atlas.html"]');
+    await expect(link).toHaveText(change ? 'Map' : 'Atlas');
+    const saved = await editAndSave(page, ' one', 'Intro one');
+    expect(saved.replaceAll('**', '')).toContain(
+      change
+        ? 'See [Map](./atlas.html) here'
+        : 'See [Atlas](./atlas.html) here',
+    );
+    if (!change) expect(saved.match(/\*\*/g)).toHaveLength(2);
+  });
+}
+
+for (const way of ['Ctrl+K', 'link panel']) {
+  for (const [kind, original] of [
+    ['plain', 'See [the docs](https://example.com/) here'],
+    ['bold', 'See [**the docs**](https://example.com/) here'],
+    ['standalone', '[the docs](https://example.com/)'],
+  ]) {
+    test(`editing an existing ${kind} link through ${way} saves the new text and undoes once`, async ({
+      page,
+    }) => {
+      await openBlock(page, original);
+      const link = editor(page).locator('a[href="https://example.com/"]');
+      await link.click();
+      if (way === 'Ctrl+K') await page.keyboard.press('ControlOrMeta+k');
+      else await button(page, 'Edit Link').click();
+      const text = page.getByRole('dialog').getByRole('textbox').first();
+      await expect(text).toHaveValue('the docs');
+      await text.fill('the guide');
+      await button(page, 'Apply link').click();
+      await save(page);
+      const expected = original
+        .replaceAll('**', '')
+        .replace('the docs', 'the guide');
+      expect(await readProjectFile(page, slidePath)).toBe(
+        `Intro\n\n${expected}\n\nOutro`,
+      );
+      await button(page, 'Undo').click();
+      await expect(link).toHaveText('the docs');
+      if (kind === 'bold')
+        await expect(link.locator('strong')).toHaveText('the docs');
+    });
+  }
+}

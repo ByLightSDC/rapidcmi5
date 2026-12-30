@@ -1,5 +1,14 @@
 import { test, expect, Page } from './support/test';
-import { openTutorial, showTool } from '../screens';
+import {
+  chooseMoreTool,
+  startNewCourse,
+  openSample,
+  openTutorial,
+  showTool,
+  slideNavigation,
+  openMoreTools,
+  courseInFolder,
+} from '../screens';
 import { failedEditorError, failRichText } from './support/failedEditor';
 
 // Every test gets a fresh browser context, so each one starts from an empty
@@ -29,8 +38,8 @@ function slideEditor(page: Page) {
   return page.getByRole('textbox', { name: 'editable markdown' });
 }
 
-async function launchSandbox(page: Page) {
-  await openTutorial(page);
+async function launchSandbox(page: Page, open = openTutorial) {
+  await open(page);
   await expect(page.getByRole('tree', { name: 'directory tree' })).toBeVisible({
     timeout: 60_000,
   });
@@ -39,7 +48,7 @@ async function launchSandbox(page: Page) {
 }
 
 async function createCourse(page: Page) {
-  await page.getByRole('button', { name: 'create new course' }).click();
+  await startNewCourse(page);
   const dialog = page.getByRole('dialog');
   await expect(
     dialog.getByRole('heading', { name: 'Create Course' }),
@@ -50,16 +59,14 @@ async function createCourse(page: Page) {
     .fill('https://example.com/smoke');
   await dialog.getByRole('button', { name: 'Create', exact: true }).click();
   await expect(dialog).toBeHidden({ timeout: 30_000 });
-  await expect(courseDirectory(page)).toHaveValue(courseDir);
+  await expect(courseDirectory(page)).toHaveValue(courseTitle);
 }
 
 async function replaceSlideMarkdown(page: Page, markdown: string) {
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await page.locator('.cm-content').first().fill(markdown);
   await page
-    .getByRole('button', { name: 'Edit Rich Text', exact: true })
+    .getByRole('button', { name: 'Back to editor', exact: true })
     .click();
 }
 
@@ -82,7 +89,7 @@ async function saveWithoutCommit(page: Page, expectedChange: RegExp) {
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await launchSandbox(page);
-  await expect(courseDirectory(page)).toHaveValue('sandbox');
+  await expect(courseDirectory(page)).toHaveAccessibleDescription('sandbox');
 });
 
 test('author edits a slide, sees it in Git, renames the course and reloads', async ({
@@ -107,9 +114,7 @@ test('author edits a slide, sees it in Git, renames the course and reloads', asy
   });
 
   await test.step('discard an edit with invalid YAML and see the saved text', async () => {
-    await page
-      .getByRole('button', { name: 'Edit Markdown', exact: true })
-      .click();
+    await chooseMoreTool(page, 'Edit Markdown');
     const source = page.locator('.cm-content').first();
     await source.fill('---\ntitle: one: two\n---\n\nUnsaved text');
     await expect(saveButton(page)).toBeEnabled();
@@ -135,27 +140,31 @@ test('author edits a slide, sees it in Git, renames the course and reloads', asy
       }),
     ).toBeVisible();
     await showTool(page, 'design');
-    await expect(courseDirectory(page)).toHaveValue(courseDir);
+    await expect(courseDirectory(page)).toHaveValue(courseTitle);
   });
 
   await test.step('rename the course', async () => {
     await page.getByRole('button', { name: 'course options' }).click();
     await page
       .getByRole('menu')
-      .getByRole('button', { name: 'Rename Course' })
+      .getByRole('menuitem', { name: 'Rename Course' })
       .click();
-    const nameField = page.getByRole('menuitem').getByRole('textbox');
+    const nameField = page.getByRole('textbox', { name: 'Name', exact: true });
     await expect(nameField).toHaveValue(courseTitle);
     await nameField.fill(renamedTitle);
     await nameField.press('Enter');
-    await expect(courseDirectory(page)).toHaveValue(renamedDir);
+    await expect(courseDirectory(page)).toHaveValue(renamedTitle);
     await expect(saveButton(page)).toBeDisabled();
   });
 
   await test.step('reload and find the work still there', async () => {
     await page.reload();
-    await launchSandbox(page);
-    await expect(courseDirectory(page)).toHaveValue(renamedDir);
+    await launchSandbox(page, openSample);
+    // Network foundations now comes first when the project opens.
+    await courseDirectory(page).click();
+    await courseInFolder(page, renamedDir).click();
+    await expect(courseDirectory(page)).toHaveAccessibleDescription(renamedDir);
+    await expect(courseDirectory(page)).toHaveValue(renamedTitle);
     await expect(saveButton(page)).toBeDisabled();
     await expect(slideEditor(page)).toContainText(marker);
 
@@ -167,7 +176,7 @@ test('author edits a slide, sees it in Git, renames the course and reloads', asy
 test('author adds a slide, edits and saves it, and finds it after a reload', async ({
   page,
 }) => {
-  await page.getByRole('button', { name: 'Add Slide', exact: true }).click();
+  await chooseMoreTool(page, 'Add Slide');
   await expect(slideItem(page, 'Slide 2')).toBeVisible();
   await replaceSlideMarkdown(page, `# Smoke slide\n\n${marker}\n`);
   await expect(slideEditor(page)).toContainText(marker);
@@ -196,9 +205,7 @@ test('a slide whose frontmatter cannot be read is kept and can be repaired', asy
   await page.reload();
   await launchSandbox(page);
   await expect(warning).toBeVisible();
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
+  await chooseMoreTool(page, 'Edit Markdown');
   const source = page.locator('.cm-content').first();
   await expect(source).toContainText(marker);
 
@@ -227,9 +234,7 @@ test.describe(() => {
 
     // The edit has to count as unsaved first, so that leaving the slide offers to
     // save it.
-    await page
-      .getByRole('button', { name: 'Edit Markdown', exact: true })
-      .click();
+    await chooseMoreTool(page, 'Edit Markdown');
     await page.locator('.cm-content').first().fill('A new text\n');
     await expect(saveButton(page)).toBeEnabled();
     // Nothing opens a notice while the editor fails.
@@ -252,9 +257,7 @@ test.describe(() => {
     await expect(slideEditor(page)).toContainText(marker);
 
     // The same crash loses nothing once the text is saved, so nothing is asked.
-    await page
-      .getByRole('button', { name: 'Edit Markdown', exact: true })
-      .click();
+    await chooseMoreTool(page, 'Edit Markdown');
     await page.locator('.cm-content').first().fill('A new text\n');
     await expect(saveButton(page)).toBeEnabled();
     await saveButton(page).click();
@@ -283,7 +286,7 @@ async function reloadWithPausedClock(page: Page) {
 
 test('saving right after an edit leaves nothing unsaved', async ({ page }) => {
   await reloadWithPausedClock(page);
-  await page.getByRole('button', { name: 'Add Slide', exact: true }).click();
+  await chooseMoreTool(page, 'Add Slide');
   await replaceSlideMarkdown(page, `# Smoke slide\n\n${marker}\n`);
 
   await expect(saveButton(page)).toBeEnabled();
@@ -304,13 +307,13 @@ test('changing the course right after an edit asks to save it', async ({
 }) => {
   await createCourse(page);
   await reloadWithPausedClock(page);
-  await expect(courseDirectory(page)).toHaveValue('sandbox');
+  await expect(courseDirectory(page)).toHaveAccessibleDescription('sandbox');
   await expect(saveButton(page)).toBeDisabled();
   await replaceSlideMarkdown(page, `# Smoke slide\n\n${marker}\n`);
   await expect(saveButton(page)).toBeEnabled();
 
   await courseDirectory(page).click();
-  await page.getByRole('option', { name: courseDir, exact: true }).click();
+  await page.getByRole('option', { name: courseTitle, exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(
     dialog.getByRole('heading', { name: 'Save Changes First?' }),
@@ -321,11 +324,12 @@ test('launching the player saves the slide first and stops on invalid YAML', asy
   page,
 }) => {
   const launch = page.getByRole('button', {
-    name: 'Launch CMI5 Player',
+    name: 'Test in Player',
     exact: true,
   });
   const dialog = page.getByRole('dialog');
   await replaceSlideMarkdown(page, `${marker}\n`);
+  await openMoreTools(page);
   // Only a development build has the button. The server of this suite is one, so
   // there the button must exist. A server named by BASE_URL can be another build.
   test.skip(
@@ -347,11 +351,10 @@ test('launching the player saves the slide first and stops on invalid YAML', asy
   await launchSandbox(page);
   await expect(slideEditor(page)).toContainText(marker);
 
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
+  await chooseMoreTool(page, 'Edit Markdown');
   const source = page.locator('.cm-content').first();
   await source.fill('---\ntitle: one: two\n---\n\nUnsaved text');
+  await openMoreTools(page);
   await launch.click();
   await expect(dialog).toContainText('Invalid YAML Frontmatter');
   await expect(dialog).not.toContainText('Test In Player');
@@ -363,19 +366,19 @@ test('text typed in a deleted slide does not reach the next slide', async ({
 }) => {
   await createCourse(page);
   await replaceSlideMarkdown(page, `${marker}\n`);
-  await page.getByRole('button', { name: 'Add Slide', exact: true }).click();
+  await chooseMoreTool(page, 'Add Slide');
   await replaceSlideMarkdown(page, `${marker}\n`);
   await saveWithoutCommit(page, /slide-2\.md, Operation: Add/);
 
   // Both slides have the same text and the next one takes the same place, so
   // only the typed text tells them apart.
   await slideItem(page, 'Slide 1').click();
-  await expect(page.getByText('1 / 2')).toBeVisible();
+  await expect(slideNavigation(page, 1, 2)).toBeVisible();
   await slideEditor(page).click();
   await page.keyboard.type('Deleted text');
   await expect(slideEditor(page)).toContainText('Deleted text');
-  await page.getByRole('button', { name: 'Delete Slide', exact: true }).click();
-  await expect(page.getByText('1 / 1')).toBeVisible();
+  await chooseMoreTool(page, 'Delete Slide');
+  await expect(slideNavigation(page, 1, 1)).toBeVisible();
 
   await expect(slideEditor(page)).toHaveText(marker);
 
@@ -387,17 +390,19 @@ test('text typed in a deleted slide does not reach the next slide', async ({
   await page.reload();
   await launchSandbox(page);
   await courseDirectory(page).click();
-  await page.getByRole('option', { name: courseDir, exact: true }).click();
-  await expect(courseDirectory(page)).toHaveValue(courseDir);
+  await page.getByRole('option', { name: courseTitle, exact: true }).click();
+  await expect(courseDirectory(page)).toHaveValue(courseTitle);
   await expect(slideEditor(page)).toHaveText(marker);
 });
 
 /** Deletes a slide through its menu in the lesson tree. */
 async function deleteFromTree(page: Page, name: string) {
-  await slideItem(page, name).getByRole('button').last().click();
+  await slideItem(page, name)
+    .getByRole('button', { name: 'slide options' })
+    .click();
   await page
     .getByRole('menu')
-    .getByRole('button', { name: 'Delete Slide', exact: true })
+    .getByRole('menuitem', { name: 'Delete Slide', exact: true })
     .click();
 }
 
@@ -406,20 +411,18 @@ test('deleting the open slide keeps Undo and the view as they were', async ({
 }) => {
   const undo = page.getByRole('button', { name: 'Undo', exact: true });
   for (const text of ['Second slide', 'Third slide', 'Fourth slide']) {
-    await page.getByRole('button', { name: 'Add Slide', exact: true }).click();
+    await chooseMoreTool(page, 'Add Slide');
     await replaceSlideMarkdown(page, `${text}\n`);
   }
   await saveWithoutCommit(page, /slide-4\.md, Operation: Add/);
   await page.reload();
   await launchSandbox(page);
   await slideItem(page, 'Slide 4').click();
-  await expect(page.getByText('4 / 4')).toBeVisible();
+  await expect(slideNavigation(page, 4, 4)).toBeVisible();
 
   await test.step('Undo offers only the edits of the next slide', async () => {
-    await page
-      .getByRole('button', { name: 'Delete Slide', exact: true })
-      .click();
-    await expect(page.getByText('3 / 3')).toBeVisible();
+    await chooseMoreTool(page, 'Delete Slide');
+    await expect(slideNavigation(page, 3, 3)).toBeVisible();
     await expect(slideEditor(page)).toHaveText('Third slide');
     await expect(undo).toBeDisabled();
     await slideEditor(page).click();
@@ -432,13 +435,9 @@ test('deleting the open slide keeps Undo and the view as they were', async ({
   });
 
   await test.step('the source stays open', async () => {
-    await page
-      .getByRole('button', { name: 'Edit Markdown', exact: true })
-      .click();
-    await page
-      .getByRole('button', { name: 'Delete Slide', exact: true })
-      .click();
-    await expect(page.getByText('2 / 2')).toBeVisible();
+    await chooseMoreTool(page, 'Edit Markdown');
+    await chooseMoreTool(page, 'Delete Slide');
+    await expect(slideNavigation(page, 2, 2)).toBeVisible();
     await expect(page.locator('.cm-content').first()).toHaveText(
       'Second slide',
     );
@@ -449,7 +448,7 @@ test('deleting the open slide keeps Undo and the view as they were', async ({
     await preview.click();
     await expect(preview).toBeDisabled();
     await deleteFromTree(page, 'Slide 2');
-    await expect(page.getByText('1 / 1')).toBeVisible();
+    await expect(slideNavigation(page, 1, 1)).toBeVisible();
     await expect(preview).toBeDisabled();
   });
 });

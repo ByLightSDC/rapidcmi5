@@ -1,3 +1,4 @@
+import { chooseMoreTool } from '../screens';
 import { load } from 'js-yaml';
 import { expect, Page } from './support/test';
 import {
@@ -104,11 +105,11 @@ const blocksByKey = (page: Page) =>
   });
 
 async function writeSource(page: Page, text: string) {
-  await button(page, 'Edit Markdown').click();
+  await chooseMoreTool(page, 'Edit Markdown');
   const source = page.locator('.cm-content').first();
   await source.fill(text);
   await expect(source.locator('.cm-line')).toHaveText(text.split('\n'));
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
 }
 
 /** Drags a block with the handle that the editor shows beside it. */
@@ -126,7 +127,7 @@ async function drag(page: Page, from: string, to: string) {
 
 const addAnimation = async (page: Page) => {
   await paragraph(page, 'Outro').click({ clickCount: 3 });
-  await button(page, 'Animation Library').click();
+  await chooseMoreTool(page, 'Animation Library');
   await button(page, 'Add Animation').click();
   await expect(animations(page)).toHaveCount(4);
 };

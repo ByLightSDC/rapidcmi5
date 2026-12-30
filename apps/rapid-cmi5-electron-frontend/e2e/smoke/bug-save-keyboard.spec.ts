@@ -1,7 +1,7 @@
 import { expect, Locator, Page, test } from './support/test';
 import { inflateSync } from 'node:zlib';
 import { readProjectFile } from './support/project';
-import { createProject } from '../screens';
+import { chooseMoreTool, createProject } from '../screens';
 
 type SaveOption = 'shouldAutoCommit' | 'shouldAutoPush';
 
@@ -99,9 +99,7 @@ async function openSaveDialog(page: Page, withRemote: boolean) {
     ...(withRemote ? { remoteUrl } : {}),
   });
   await expect(dialog).toBeHidden({ timeout: 30_000 });
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await page.locator('.cm-content').first().fill('# Revised\n');
   await page.getByRole('button', { name: 'Save Files', exact: true }).click();
   await expect(dialog.getByRole('checkbox').first()).toBeChecked();

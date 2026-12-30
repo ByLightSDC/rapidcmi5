@@ -2,7 +2,7 @@ import { Browser, BrowserContext, expect, Page, test } from './support/test';
 import { build } from 'esbuild';
 import { join } from 'node:path';
 import { submitCourse } from './support/project';
-import { chooseInProjectMenu, openTutorial } from '../screens';
+import { chooseMoreTool, chooseInProjectMenu, openTutorial } from '../screens';
 
 // These tests end the page, or open a second one, around a save of a project
 // in the browser's own storage, and then check which files were stored.
@@ -19,9 +19,7 @@ async function launchSandbox(page: Page) {
 }
 
 async function openSource(page: Page) {
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
+  await chooseMoreTool(page, 'Edit Markdown');
   return page.locator('.cm-content').first();
 }
 

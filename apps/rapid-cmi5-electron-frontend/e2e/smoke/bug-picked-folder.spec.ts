@@ -12,7 +12,7 @@ test('a refused folder creation leaves the same name available for a retry', asy
 }) => {
   await createFirstCourse(page);
   await openProject(page);
-  await expect(courseDirectory(page)).toHaveValue('first');
+  await expect(courseDirectory(page)).toHaveAccessibleDescription('first');
   await page.evaluate(() => {
     const prototype = FileSystemDirectoryHandle.prototype;
     const getDirectory = prototype.getDirectoryHandle;
@@ -28,10 +28,10 @@ test('a refused folder creation leaves the same name available for a retry', asy
   await renameCourse(page, 'Renamed');
   await expect(page.locator('html')).toHaveAttribute('data-refused', 'renamed');
   await expect(page.getByText(/The course could not be renamed/)).toBeVisible();
-  await expect(courseDirectory(page)).toHaveValue('first');
+  await expect(courseDirectory(page)).toHaveAccessibleDescription('first');
   expect(await readProjectFile(page, 'renamed/RC5.yaml')).toBeNull();
   await renameCourse(page, 'Renamed');
-  await expect(courseDirectory(page)).toHaveValue('renamed');
+  await expect(courseDirectory(page)).toHaveAccessibleDescription('renamed');
   expect(await readProjectFile(page, 'renamed/RC5.yaml')).toContain(
     'renamed/introduction/slide-1.md',
   );

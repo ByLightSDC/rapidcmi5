@@ -2,7 +2,9 @@ import { expect, Page, test } from './support/test';
 import {
   folderButton,
   newProjectButton,
-  openTutorial,
+  newProjectField,
+  startNewProject,
+  openSample,
   projectMessage,
   recentProject,
   recentProjects,
@@ -46,6 +48,19 @@ const listedProjects = (page: Page) =>
     return keys.result.map(String).filter((key) => key.startsWith('courses/'));
   });
 
+test('New project focuses the name and offers the course name next', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await startNewProject(page);
+  const name = newProjectField(page, 'name');
+  await expect(name).toBeFocused();
+  await name.press('Tab');
+  await expect(newProjectField(page, 'course')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(newProjectButton(page)).toBeFocused();
+});
+
 test('a second project waits while the first one opens', async ({ page }) => {
   await createFirstCourse(page);
   await page.goto('/');
@@ -61,7 +76,7 @@ test('a second project waits while the first one opens', async ({ page }) => {
     projectMessage(page, /^Another project is still being opened/),
   ).toBeVisible();
   await release();
-  await expect(courseDirectory(page)).toHaveValue('first');
+  await expect(courseDirectory(page)).toHaveAccessibleDescription('first');
 });
 
 test('removing a project from the list leaves its folder', async ({ page }) => {
@@ -90,8 +105,14 @@ test('a browser that cannot choose a folder still opens the tutorial', async ({
   ).toBeVisible();
   await expect(folderButton(page)).toBeDisabled();
   await expect(newProjectButton(page)).toBeDisabled();
-  await openTutorial(page);
-  await expect(courseDirectory(page)).toHaveValue('sandbox');
+  await expect(recentProjects(page)).toContainText(
+    'Network foundations and Getting started',
+  );
+  await expect(recentProjects(page)).toContainText(
+    '2 courses · 4 lessons · 7 slides',
+  );
+  await openSample(page);
+  await expect(courseDirectory(page)).toHaveValue('Network foundations');
 });
 
 test('the tutorial says in plain sight what deletes it', async ({ page }) => {

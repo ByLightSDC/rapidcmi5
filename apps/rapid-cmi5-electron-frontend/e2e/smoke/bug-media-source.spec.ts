@@ -1,3 +1,4 @@
+import { chooseMoreTool } from '../screens';
 import { expect, Page, test } from './support/test';
 import {
   createFirstCourse,
@@ -38,12 +39,12 @@ async function editAndSave(page: Page, word: string, added: string) {
 async function saveThroughRichText(page: Page, blocks: string[]) {
   await page.clock.install();
   await createFirstCourse(page);
-  await button(page, 'Edit Markdown').click();
+  await chooseMoreTool(page, 'Edit Markdown');
   const source = page.locator('.cm-content').first();
   await source.fill(['Before', ...blocks, 'After'].join('\n\n'));
   await expect(source.locator('.cm-line').last()).toHaveText('After');
   await page.clock.fastForward(1_500);
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
   await expect(editor(page)).toContainText('After');
   const first = await editAndSave(page, 'Before', ' now');
   expect(first).toMatch(/^Before now\n\n/);

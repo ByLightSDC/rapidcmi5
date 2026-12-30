@@ -1,7 +1,9 @@
 import { expect, Page, test } from './support/test';
 import {
+  chooseMoreTool,
   newProjectField,
   openTutorial,
+  openSettingsSection,
   pressCreate,
   showAdvanced,
   showTool,
@@ -47,7 +49,8 @@ async function typeDuringImport(page: Page, refresh: 'before' | 'during') {
     page.getByRole('button', { name: 'Save Files', exact: true }),
   ).toBeVisible({ timeout: 30_000 });
   await showTool(page, 'files');
-  const folder = page.getByRole('tree').getByText('sandbox', { exact: true });
+  const tree = page.getByRole('tree');
+  const folder = tree.getByText('sandbox', { exact: true });
   // Files are imported in order. Reading the next file means the first tree refresh has finished.
   const release = await folder.evaluateHandle((element) => {
     const transfer = new DataTransfer();
@@ -98,11 +101,15 @@ async function typeDuringImport(page: Page, refresh: 'before' | 'during') {
   const value = await name.inputValue();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await showTool(page, 'files');
+  // The current course folder is already open while the second file waits.
+  const notes = tree.getByText('notes.txt', { exact: true });
+  const index = tree.getByText('index.txt', { exact: true });
+  await expect(notes).toBeVisible();
+  await expect(index).toHaveCount(0);
   await release.evaluate((resume) => resume(true));
   await release.dispose();
-  await folder.click();
-  await expect(page.getByRole('tree').getByText('index.txt')).toBeVisible();
-  await expect(page.getByRole('tree').getByText('notes.txt')).toBeVisible();
+  await expect(index).toBeVisible();
+  await expect(notes).toBeVisible();
   return value;
 }
 
@@ -121,9 +128,7 @@ async function openScenario(page: Page) {
   await expect(
     page.getByRole('button', { name: 'Save Files', exact: true }),
   ).toBeVisible({ timeout: 30_000 });
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await page
     .locator('.cm-content')
     .first()
@@ -131,7 +136,7 @@ async function openScenario(page: Page) {
       'Intro\n\n:::scenario\n```json\n{"uuid":"123e4567-e89b-42d3-a456-426614174000","name":"Range","moveOnCriteria":"completed","promptClass":true,"defaultClassId":"class-a","rc5id":"lab"}\n```\n:::\n',
     );
   await page
-    .getByRole('button', { name: 'Edit Rich Text', exact: true })
+    .getByRole('button', { name: 'Back to editor', exact: true })
     .click();
   await expect(page.getByTestId('field-defaultClassId')).toHaveValue('class-a');
 }
@@ -145,9 +150,7 @@ async function openClassScenario(page: Page) {
 
 /** Reads the scenario from the Markdown of the slide. */
 async function readScenario(page: Page) {
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
+  await chooseMoreTool(page, 'Edit Markdown');
   const source = page.locator('.cm-content').first().locator('.cm-line');
   await expect(source.first()).toHaveText('Intro');
   const lines = await source.allTextContents();
@@ -256,4 +259,22 @@ test('every letter typed right after a save is kept', async ({ page }) => {
   // Leaving the form for the Markdown saves the last letter.
   await expect(page.getByTestId('field-name')).toHaveValue(`Range${letters}`);
   expect((await readScenario(page)).name).toBe(`Range${letters}`);
+});
+
+test('Lab connections opens the slide with its unsaved class setting intact', async ({
+  page,
+}) => {
+  await openScenario(page);
+  const field = page.getByTestId('field-defaultClassId');
+  await field.fill('class-b');
+  await expect(
+    page
+      .getByRole('group', { name: 'Deployment type' })
+      .getByRole('button', { name: 'Class Deployment' }),
+  ).toHaveAttribute('aria-pressed', 'true', { timeout: 3000 });
+  const settings = await openSettingsSection(page, 'Lab connections');
+  await expect(settings.getByText('Range', { exact: true })).toBeVisible();
+  await settings.getByRole('button', { name: 'Edit on slide' }).click();
+  await expect(settings).toBeHidden();
+  await expect(field).toHaveValue('class-b');
 });

@@ -1,7 +1,13 @@
 import { expect, Locator, Page, test } from './support/test';
 import { join } from 'node:path';
 import { createGitRemote } from '../git-remote';
-import { cloneProject, showTool } from '../screens';
+import {
+  expandFileFolder,
+  courseInFolder,
+  chooseMoreTool,
+  cloneProject,
+  showTool,
+} from '../screens';
 import {
   courseDirectory,
   createFirstCourse,
@@ -44,13 +50,15 @@ async function saveCourse(page: Page) {
 
 async function choose(page: Page, course: string) {
   await courseDirectory(page).click();
-  await page.getByRole('option', { name: course, exact: true }).click();
+  await courseInFolder(page, course).click();
 }
 
 async function addCourse(page: Page, name: string) {
   await submitCourse(page, name, name.toLowerCase());
   await expect(page.getByRole('dialog')).toBeHidden();
-  await expect(courseDirectory(page)).toHaveValue(name.toLowerCase());
+  await expect(courseDirectory(page)).toHaveAccessibleDescription(
+    name.toLowerCase(),
+  );
 }
 
 /** Makes these courses, each with its own text, and leaves the first one open. */
@@ -65,7 +73,7 @@ async function createCourses(page: Page, ...others: string[]) {
   }
   if (!others.length) return;
   await choose(page, 'first');
-  await expect(courseDirectory(page)).toHaveValue('first');
+  await expect(courseDirectory(page)).toHaveAccessibleDescription('first');
   await expect(editor(page)).toContainText(welcome('first'));
 }
 
@@ -124,7 +132,7 @@ async function typeInLocked(page: Page, target: Locator) {
 }
 
 async function expectOpened(page: Page, course: string) {
-  await expect(courseDirectory(page)).toHaveValue(course);
+  await expect(courseDirectory(page)).toHaveAccessibleDescription(course);
   await expect(editor(page)).toContainText(welcome(course));
   await expect(editor(page)).not.toContainText(typed.trim());
 }
@@ -149,12 +157,10 @@ test('a slide takes no text while another course opens', async ({ page }) => {
 
 /** Replaces the text of the open slide in the Markdown view, and saves it. */
 async function writeSlide(page: Page, markdown: string) {
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await page.locator('.cm-content').first().fill(markdown);
   await page
-    .getByRole('button', { name: 'Edit Rich Text', exact: true })
+    .getByRole('button', { name: 'Back to editor', exact: true })
     .click();
   await saveCourse(page);
 }
@@ -189,7 +195,7 @@ for (const [field, markdown] of [
     const dialog = page.getByRole('dialog');
     await expect(dialog).toContainText('Save Changes First?');
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(courseDirectory(page)).toHaveValue('second');
+    await expect(courseDirectory(page)).toHaveAccessibleDescription('second');
     expect(await readProjectFile(page, slideOf('first'))).toContain(
       'Lake shore',
     );
@@ -218,12 +224,12 @@ test('text a field refuses is named when the author leaves, and goes with the co
     'The field "Author Name" has a change that is not saved.',
   );
   await dialog.getByRole('button', { name: 'Leave without saving' }).click();
-  await expect(courseDirectory(page)).toHaveValue('second');
+  await expect(courseDirectory(page)).toHaveAccessibleDescription('second');
   await expect(editor(page)).toContainText(welcome('second'));
 
   // The text that was left does not stop the next course.
   await choose(page, 'first');
-  await expect(courseDirectory(page)).toHaveValue('first');
+  await expect(courseDirectory(page)).toHaveAccessibleDescription('first');
   await expect(author).toHaveText('Alex');
 });
 
@@ -232,8 +238,6 @@ test('the last of two slow choices opens, and the slide takes no text until then
 }) => {
   await createCourses(page, 'Second', 'Third');
   const second = await chooseSlow(page, 'second');
-  // The list shows only the courses that match the text of its field.
-  await courseDirectory(page).fill('');
   const third = await chooseSlow(page, 'third');
   await second.release();
   await typeInLocked(page, slide(page));
@@ -280,7 +284,10 @@ test('no course is created while another one opens', async ({ page }) => {
 
   await expectOpened(page, 'second');
   await courseDirectory(page).click();
-  await expect(page.getByRole('option')).toHaveText(['first', 'second']);
+  const courses = page.getByRole('option');
+  await expect(courses).toHaveCount(2);
+  await expect(courses.first()).toHaveAccessibleDescription('first');
+  await expect(courses.last()).toHaveAccessibleDescription('second');
 });
 
 test('a slide takes no text while its course is renamed, and keeps the text around it', async ({
@@ -301,7 +308,7 @@ test('a slide takes no text while its course is renamed, and keeps the text arou
   const renamed = await holdRead(page, text);
   await removal.resume();
   await renamed.wait();
-  await expect(courseDirectory(page)).toHaveValue('voyage');
+  await expect(courseDirectory(page)).toHaveAccessibleDescription('voyage');
   await typeInLocked(page, slide(page));
   await renamed.release();
 
@@ -360,7 +367,7 @@ async function expectOnly(
   course: string,
   { now, old }: { now: string; old: string },
 ) {
-  await expect(courseDirectory(page)).toHaveValue(course);
+  await expect(courseDirectory(page)).toHaveAccessibleDescription(course);
   await expect(editor(page)).toContainText(now);
   const texts = await shown.jsonValue();
   expect(texts.some((text) => text.includes(now))).toBe(true);
@@ -378,9 +385,12 @@ async function expectSaved(page: Page, course: string, now: string) {
 async function saveInFiles(page: Page, course: string, text: string) {
   await showTool(page, 'files');
   const tree = page.getByRole('tree');
-  await tree.getByText(course, { exact: true }).click();
-  await tree.getByText('introduction', { exact: true }).click();
-  await tree.getByText('slide-1.md', { exact: true }).click();
+  const folder = tree.getByRole('treeitem', {
+    name: new RegExp('^' + course + ' '),
+  });
+  await expandFileFolder(folder.getByText(course, { exact: true }));
+  await expandFileFolder(folder.getByText('introduction', { exact: true }));
+  await folder.getByText('slide-1.md', { exact: true }).click();
   const lines = page.locator('.monaco-editor .view-lines');
   await expect(lines).toContainText('Welcome');
   await lines.click();

@@ -1,3 +1,4 @@
+import { chooseMoreTool } from '../screens';
 import { expect, Page, test } from './support/test';
 import { createFirstCourse, readProjectFile } from './support/project';
 
@@ -39,12 +40,12 @@ async function dragOverlay(page: Page, source: string, id: string) {
     `:::imageText{imageId="${id}" x="40" y="60"}\nCaption\n:::`,
     'After',
   ].join('\n\n');
-  await button(page, 'Edit Markdown').click();
+  await chooseMoreTool(page, 'Edit Markdown');
   const markdown = page.locator('.cm-content').first();
   await markdown.fill(text);
   await expect(markdown.locator('.cm-line')).toHaveText(text.split('\n'));
   await page.clock.fastForward(1_500);
-  await button(page, 'Edit Rich Text').click();
+  await button(page, 'Back to editor').click();
   const element = page.getByTestId('directive-image-text');
   await expect(element).toContainText('Caption');
   await save(page);

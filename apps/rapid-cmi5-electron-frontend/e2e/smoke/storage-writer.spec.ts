@@ -16,7 +16,9 @@ import {
   waitingPanel,
 } from './support/project';
 import {
-  openTutorial,
+  startNewCourse,
+  openSample,
+  chooseGettingStarted,
   projectMessage,
   toRecentProjects,
   tutorialButton,
@@ -32,12 +34,13 @@ async function sandboxIsReady(page: Page) {
   await expect(
     page.getByRole('button', { name: 'Save Files', exact: true }),
   ).toBeVisible({ timeout: 30_000 });
+  await chooseGettingStarted(page);
   await expect(editor(page)).toBeVisible();
 }
 
 async function launchSandbox(page: Page) {
   await page.goto('/');
-  await openTutorial(page);
+  await openSample(page);
   await sandboxIsReady(page);
 }
 
@@ -69,7 +72,7 @@ test('a waiting tab opens what the other tab saved once that has closed', async 
   await other.evaluate(() => {
     document.documentElement.dataset.loaded = 'once';
   });
-  await openTutorial(other);
+  await openSample(other);
   await expect(waitingPanel(other)).toContainText(
     'The list of these projects is in the other tab.',
   );
@@ -118,7 +121,9 @@ test('a handover waits for the write that is running', async ({
   await expect(waitingPanel(other)).toBeHidden();
   await expect(endNotice(page)).toContainText('moved to another tab');
   await chooseProject(other);
-  await expect(courseDirectory(other)).toHaveValue(/first|second/);
+  await expect(courseDirectory(other)).toHaveAccessibleDescription(
+    /first|second/,
+  );
   expect(await readProjectFile(other, 'second/RC5.yaml')).toContain(
     'https://example.com/second/',
   );
@@ -158,11 +163,11 @@ test('a dialog that is being filled in keeps the project in its tab', async ({
   context,
 }) => {
   await launchSandbox(page);
-  await page.getByRole('button', { name: 'create new course' }).click();
+  await startNewCourse(page);
   await page.getByTestId('field-courseName').fill('Half a name');
   const other = await context.newPage();
   await other.goto('/');
-  await openTutorial(other);
+  await openSample(other);
   await askOtherTab(other);
 
   await expect(waitingPanel(other).getByRole('alert')).toContainText(
@@ -274,7 +279,7 @@ for (const [loss, cause] of Object.entries(losses)) {
     await other.close();
     // The other page can hold the lock for a moment after it has closed.
     await expect.poll(() => heldLocks(page)).not.toContain(lockName);
-    await openTutorial(page);
+    await openSample(page);
     await sandboxIsReady(page);
     await expect(endNotice(page)).toBeHidden();
     // The project was opened again from storage, where nothing was written.
@@ -312,7 +317,7 @@ test('a stalled opening keeps the lock, and a retry opens the sandbox', async ({
   );
 
   await page.goto('/');
-  await openTutorial(page);
+  await openSample(page);
   await expect(
     projectMessage(
       page,
@@ -322,7 +327,7 @@ test('a stalled opening keeps the lock, and a retry opens the sandbox', async ({
   expect(await heldLocks(page)).toContain(lockName);
 
   await release.evaluate((close) => close());
-  await openTutorial(page);
+  await openSample(page);
   await sandboxIsReady(page);
 });
 

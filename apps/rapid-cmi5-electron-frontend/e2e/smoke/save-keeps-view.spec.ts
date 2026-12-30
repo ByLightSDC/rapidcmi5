@@ -1,3 +1,4 @@
+import { chooseMoreTool, chooseInsert } from '../screens';
 import { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 import { readProjectFile } from './support/project';
@@ -107,7 +108,7 @@ test('a note in the header is saved after a save that wrote out its names', asyn
   await typeAfter(page, 'Outro', ' revised');
   await save(page);
 
-  await press(page, 'Edit Markdown');
+  await chooseMoreTool(page, 'Edit Markdown');
   await sourceLines(page)
     .filter({ hasText: /^title:/ })
     .click();
@@ -133,7 +134,7 @@ test('the source shows the file after a save that left out an empty list', async
   await save(page);
   expect(await readProjectFile(page, slidePath(2))).not.toContain('animations');
 
-  await press(page, 'Edit Markdown');
+  await chooseMoreTool(page, 'Edit Markdown');
   await expectSourceOfFile(page);
 });
 
@@ -152,15 +153,15 @@ for (const [what, text] of [
     const lab = page
       .locator('#block-library')
       .getByRole('option', { name: 'Lab' });
-    await press(page, 'Block Library');
+    await chooseInsert(page, 'Block Library');
     await expect(lab).toBeDisabled();
     await press(page, 'Close Block Library');
 
-    await press(page, 'Edit Markdown');
+    await chooseMoreTool(page, 'Edit Markdown');
     await page.locator('.cm-content').fill(text.trimEnd());
-    await press(page, 'Edit Rich Text');
+    await press(page, 'Back to editor');
     await save(page);
-    await press(page, 'Block Library');
+    await chooseInsert(page, 'Block Library');
     await expect(lab).toBeEnabled();
   });
 }

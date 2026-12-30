@@ -2,11 +2,18 @@ import { firstEditor } from './first-editor';
 import { expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { makeProject, test, type Profile } from './app-profile';
+import {
+  enableDeveloperTools,
+  makeProject,
+  test,
+  type Profile,
+} from './app-profile';
 
 // A program with the name of Codex counts the seconds, as a slow task would.
 // Each start of it and of the shell in the Terminal notes its process, so that
 // the case asks the system, and not the app, what still runs.
+
+const longLine = '0123456789'.repeat(8);
 
 /** Puts both programs in place and starts the app. */
 async function start({ folder, launch }: Profile) {
@@ -15,7 +22,7 @@ async function start({ folder, launch }: Profile) {
   fs.mkdirSync(programs);
   fs.writeFileSync(
     path.join(programs, 'codex'),
-    `#!/bin/bash\necho $$ >> "${listOf('codex')}"\nfor ((n = 1; ; n++)); do echo "second $n."; sleep 1; done\n`,
+    `#!/bin/bash\necho $$ >> "${listOf('codex')}"\necho ${longLine}\nfor ((n = 1; ; n++)); do echo "second $n."; sleep 1; done\n`,
     { mode: 0o755 },
   );
   fs.writeFileSync(path.join(folder, '.profile'), `PATH="${programs}:$PATH"\n`);
@@ -82,14 +89,15 @@ test('a slow task goes on while its panel is hidden, in another view and behind 
   await openCodex(window, running);
   const codex = now('codex');
 
-  await press(window, 'Hide');
+  await press(window, 'Hide AI Tools');
   await expect(window.locator('.xterm:visible')).toHaveCount(0);
   await makeProject(window, 'first');
   // A new project gets its first course, which takes a while on a busy computer.
   await expect(
-    window.getByRole('button', { name: 'create new course' }),
+    window.getByRole('button', { name: 'New', exact: true }),
   ).toBeVisible({ timeout: 20_000 });
 
+  await enableDeveloperTools(window);
   await press(window, 'Terminal');
   const terminal = window.locator('.xterm:visible textarea');
   await expect(terminal).toBeFocused();
@@ -137,4 +145,70 @@ test('End, a reload and closing the app each leave no process', async ({
   await openCodex(window, running);
   await app.close();
   await expect.poll(() => running('codex')).toEqual([]);
+});
+
+test('AI Tools wraps long output and keeps the width the author chooses', async ({
+  profile,
+}) => {
+  const { app, window, running } = await start(profile);
+  const resize = async (width: number) => {
+    await app.evaluate(
+      ({ BrowserWindow }, next) =>
+        BrowserWindow.getAllWindows()[0].setSize(next, 900),
+      width,
+    );
+    await expect.poll(() => window.evaluate(() => innerWidth)).toBe(width);
+  };
+  await resize(1440);
+  await makeProject(window, 'network');
+  await openCodex(window, running);
+  const heading = window.getByRole('heading', {
+    name: 'AI Tools',
+    exact: true,
+  });
+  const panel = window.locator('[data-panel]').filter({ has: heading }).last();
+  const width = () => panel.evaluate((node) => node.clientWidth);
+  await expect.poll(width).toBe(432);
+  const rows = panel.locator('.xterm-rows > div');
+  await expect
+    .poll(async () => (await rows.allTextContents()).join(''))
+    .toContain(longLine);
+  const lines = (await rows.allTextContents()).filter((line) =>
+    line.includes('0123456789'),
+  );
+  expect(lines).toHaveLength(2);
+  expect(lines.join('')).toBe(longLine);
+
+  const { x, y } = await panel.evaluate((node) => {
+    const rect = node.getBoundingClientRect();
+    return { x: rect.left - 1, y: rect.top + rect.height / 2 };
+  });
+  await window.mouse.move(x, y);
+  await window.mouse.down();
+  await window.mouse.move(x + 60, y, { steps: 5 });
+  await window.mouse.up();
+  await expect.poll(width).toBeLessThan(400);
+  const chosen = await width();
+  await press(window, 'Hide AI Tools');
+  await press(window, aiTools);
+  await expect.poll(width).toBe(chosen);
+  await press(window, 'Hide AI Tools');
+  await resize(1024);
+  await press(window, aiTools);
+  const slide = window.getByRole('textbox', { name: 'editable markdown' });
+  await slide.click();
+  await window.keyboard.type('A short route');
+  await expect(slide).toContainText('A short route');
+  await press(window, 'Save Files');
+  const dialog = window.getByRole('dialog');
+  await dialog.getByRole('checkbox').uncheck();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  const file = path.join(
+    profile.projects,
+    'network/maps/introduction/slide-1.md',
+  );
+  await expect
+    .poll(() => fs.readFileSync(file, 'utf8'))
+    .toContain('A short route');
 });

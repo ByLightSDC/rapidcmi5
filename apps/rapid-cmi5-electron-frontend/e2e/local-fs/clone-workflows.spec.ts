@@ -7,6 +7,7 @@ import * as git from 'isomorphic-git';
 import { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import {
+  chooseMoreTool,
   cloneDialog,
   cloneField,
   fillClone,
@@ -252,17 +253,15 @@ test(`authenticated clone: commit a slide, delete it in the main editor, commit 
   const originalSlideCount = await page
     .locator('[role="treeitem"][aria-level="2"]')
     .count();
-  await page.getByRole('button', { name: 'Add Slide', exact: true }).click();
+  await chooseMoreTool(page, 'Add Slide');
   await expect(page.locator('[role="treeitem"][aria-level="2"]')).toHaveCount(
     originalSlideCount + 1,
   );
   const marker = `E2E slide lifecycle ${randomUUID()}`;
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
+  await chooseMoreTool(page, 'Edit Markdown');
   await page.locator('.cm-content').first().fill(`# E2E slide\n\n${marker}\n`);
   await page
-    .getByRole('button', { name: 'Edit Rich Text', exact: true })
+    .getByRole('button', { name: 'Back to editor', exact: true })
     .click();
   await expect(page.locator('[contenteditable="true"]').first()).toContainText(
     marker,
@@ -314,7 +313,7 @@ test(`authenticated clone: commit a slide, delete it in the main editor, commit 
   await expect(page.locator('[contenteditable="true"]').first()).toContainText(
     marker,
   );
-  await page.getByRole('button', { name: 'Delete Slide', exact: true }).click();
+  await chooseMoreTool(page, 'Delete Slide');
   await expect(page.locator('[role="treeitem"][aria-level="2"]')).toHaveCount(
     originalSlideCount,
   );

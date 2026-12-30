@@ -26,7 +26,7 @@ export async function failRichText(page: Page) {
   }, failedEditorError);
   try {
     await page
-      .getByRole('button', { name: 'Edit Rich Text', exact: true })
+      .getByRole('button', { name: 'Back to editor', exact: true })
       .click();
     await expect(page.getByText('Editor failed to load')).toBeVisible();
   } finally {

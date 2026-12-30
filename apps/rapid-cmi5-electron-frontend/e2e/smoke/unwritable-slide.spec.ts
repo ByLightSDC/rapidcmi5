@@ -1,3 +1,4 @@
+import { chooseMoreTool, slideNavigation } from '../screens';
 import { expect, Page, test } from './support/test';
 import { openProject, readProjectFile } from './support/project';
 import {
@@ -50,12 +51,12 @@ async function leaveRefusedEdit(page: Page) {
   await expect(warning).toContainText('Changes Not Saved');
   await warning.getByRole('button', { name: 'Ok' }).click();
   await expect(warning).toBeHidden();
-  await expect(page.getByText('2 / 3', { exact: true })).toBeVisible();
+  await expect(slideNavigation(page, 2, 3)).toBeVisible();
 }
 
 /** Opens source mode, which shows a text, and replaces all of it. */
 async function editSource(page: Page, shown: string, text: string) {
-  await page.getByRole('button', { name: 'Edit Markdown' }).click();
+  await chooseMoreTool(page, 'Edit Markdown');
   const source = page.locator('.cm-content');
   await expect(source).toContainText(shown);
   await source.fill(text);
@@ -137,8 +138,8 @@ test('a save on a slide that cannot be written names it, and source mode edits i
 
   // A new title changes the course, but not the text of the slide.
   await page.getByRole('button', { name: 'slide options' }).nth(1).click();
-  await page.getByRole('button', { name: 'Rename Slide' }).click();
-  const field = page.getByRole('menuitem').getByRole('textbox');
+  await page.getByRole('menuitem', { name: 'Rename Slide' }).click();
+  const field = page.getByRole('textbox', { name: 'Name', exact: true });
   await field.fill('Renamed');
   await field.press('Enter');
   await expect(
@@ -154,7 +155,7 @@ test('a save on a slide that cannot be written names it, and source mode edits i
   expect(await readProjectFile(page, renamedPath)).toBe(table('Depth'));
 
   await editSource(page, '| Depth |', 'Only text');
-  await page.getByRole('button', { name: 'Edit Rich Text' }).click();
+  await page.getByRole('button', { name: 'Back to editor' }).click();
   await expect(notice(page)).toBeHidden();
   await expect(richText(page)).toHaveText('Only text');
 

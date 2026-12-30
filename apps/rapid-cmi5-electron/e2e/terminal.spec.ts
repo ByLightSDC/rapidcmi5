@@ -2,7 +2,7 @@ import { firstEditor } from './first-editor';
 import { expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { runInTerminal, test } from './app-profile';
+import { enableDeveloperTools, runInTerminal, test } from './app-profile';
 
 test.skip(process.platform === 'win32', 'The commands are those of a shell.');
 
@@ -30,6 +30,7 @@ test('the Terminal runs what the author types and follows the size of the window
     return Number(fs.readFileSync(file, 'utf8').split(' ')[1]);
   };
 
+  await enableDeveloperTools(window);
   await window.getByRole('button', { name: 'Terminal', exact: true }).click();
   await typed('basename "$PWD" | tr a-z A-Z');
   await expect(terminal).toContainText('LOCALFILESYSTEM');
@@ -42,7 +43,9 @@ test('the Terminal runs what the author types and follows the size of the window
   });
   await expect.poll(columns).toBeLessThan(before);
 
-  await window.getByRole('button', { name: 'Hide' }).click();
+  await window
+    .getByRole('button', { name: 'Hide terminal', exact: true })
+    .click();
   await window.getByRole('button', { name: 'Terminal', exact: true }).click();
   await typed('exit 3');
   await expect(terminal).toContainText('[process exited: 3]');
@@ -110,10 +113,13 @@ test('the app starts and says so in the panel when its terminal module does not 
   const app = await profile.launch({ ...env, HOME: profile.folder }, script);
   const window = await firstEditor(app);
   const message = 'This computer cannot run the part of the app';
+  await enableDeveloperTools(window);
 
   await window.getByRole('button', { name: 'Terminal', exact: true }).click();
   await expect(window.locator('.xterm-screen')).toContainText(message);
-  await window.getByRole('button', { name: 'Hide' }).click();
+  await window
+    .getByRole('button', { name: 'Hide terminal', exact: true })
+    .click();
 
   await window.getByRole('button', { name: 'AI Tools', exact: true }).click();
   await expect(window.getByText('Codex did not start.')).toBeAttached();

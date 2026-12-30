@@ -1,5 +1,10 @@
 import { expect, Page, test } from './support/test';
-import { openTutorial, recentProjects, tutorialButton } from '../screens';
+import {
+  chooseMoreTool,
+  openTutorial,
+  recentProjects,
+  tutorialButton,
+} from '../screens';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -16,10 +21,8 @@ async function launchSandbox(page: Page) {
 
 test('a saved sandbox slide reopens in a new tab', async ({ page }) => {
   await launchSandbox(page);
-  await page.getByRole('button', { name: 'Add Slide', exact: true }).click();
-  await page
-    .getByRole('button', { name: 'Edit Markdown', exact: true })
-    .click();
+  await chooseMoreTool(page, 'Add Slide');
+  await chooseMoreTool(page, 'Edit Markdown');
   await page.locator('.cm-content').first().fill('# Saved itinerary\n');
   await page.getByRole('button', { name: 'Save Files', exact: true }).click();
   const dialog = page.getByRole('dialog');
