@@ -22,6 +22,7 @@ export function HeaderActions({
         label="Preview"
         iconOnly={compact}
         disabled={playing}
+        onMouseDown={(event) => event.preventDefault()}
         onClick={preview}
       />
       <ToolbarButton

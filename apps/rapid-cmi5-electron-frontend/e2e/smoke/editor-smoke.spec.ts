@@ -215,6 +215,9 @@ test('a slide whose frontmatter cannot be read is kept and can be repaired', asy
   await expect(warning).toContainText('bad indentation');
   await expect(slideEditor(page)).toBeHidden();
 
+  await page
+    .getByRole('button', { name: 'Back to editor', exact: true })
+    .click();
   await replaceSlideMarkdown(page, `---\ntitle: fixed\n---\n\n${marker}\n`);
   await expect(slideEditor(page)).toContainText(marker);
   await expect(warning).toBeHidden();

@@ -123,8 +123,12 @@ async function selectAfterPreviewDoubleClickOn(
   await checkPlace(page, box.x + box.width, word === 'Gutter');
   await checkPlace(page, box.x, word === 'Gutter');
   await page.mouse.dblclick(point.x, point.y);
-  await focusReachesSlide(page);
-  return page.evaluate(() => window.getSelection()?.toString());
+  return slideEditor(page).evaluate((root) => {
+    const selection = window.getSelection();
+    return selection && root.contains(selection.anchorNode)
+      ? selection.toString()
+      : '';
+  });
 }
 
 test('typing after a click inside the column goes into the wide block', async ({
@@ -155,7 +159,5 @@ test('a double click beside the column selects a word in Preview', async ({
   page,
 }) => {
   const selected = await selectAfterPreviewDoubleClickOn(page, 'Gutter');
-  // A word in a wide block beside the column cannot be selected in Preview.
-  test.fail(true, 'The double click beside the column selects nothing.');
   expect(selected).toBe('Gutter');
 });

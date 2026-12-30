@@ -48,6 +48,7 @@ const mockUsePublisher = (cell: string) => {
 const mockRealm = { pub: mockPublish };
 const mockCommands = new Map<unknown, (payload: boolean) => boolean>();
 const mockEditor = {
+  getRootElement: () => null,
   dispatchCommand: jest.fn(),
   registerUpdateListener: () => () => undefined,
   registerCommand: (
@@ -271,7 +272,7 @@ describe('RapidCmi5Toolbar', () => {
     fireEvent.click(button('Preview'));
     expect(button('Preview').disabled).toBe(true);
     expect(buttonNames().sort()).toEqual(
-      [...inRichText, 'Back to editor'].sort(),
+      ['Save Files', 'Preview', 'Export', 'Back to editor'].sort(),
     );
     fireEvent.click(button('Back to editor'));
     expect(buttonNames().sort()).toEqual(inRichText);

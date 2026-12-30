@@ -5,6 +5,7 @@ import { useCellValues } from '@mdxeditor/gurx';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import { languages } from '@codemirror/language-data';
+import { closeCompletion } from '@codemirror/autocomplete';
 import { EditorView, lineNumbers } from '@codemirror/view';
 import { githubLight, githubDark } from '@uiw/codemirror-theme-github';
 import { minimalSetup } from 'codemirror';
@@ -113,7 +114,10 @@ export const CodeMirrorEditor = ({
   // Reconfigure the existing view so Preview preserves the undo history.
   useEffect(() => {
     locked.current = readOnly || isPlayback;
-    editorViewRef.current?.dispatch({
+    const view = editorViewRef.current;
+    // A pending completion needs its state until the timer is cancelled.
+    if (view && locked.current) closeCompletion(view);
+    view?.dispatch({
       effects: access.reconfigure(codeAccess(locked.current, tools)),
     });
   }, [readOnly, isPlayback, tools]);
