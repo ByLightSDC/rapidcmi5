@@ -351,7 +351,9 @@ it.each([true, false])(
     expect(
       await screen.findByText('Sailing', { selector: 'span' }),
     ).toBeVisible();
-    expect(screen.getByText(/labs.example.com/)).toBeVisible();
+    expect(
+      screen.getByText('labs.example.com', { exact: false }),
+    ).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Link labs' })).toBeNull();
     await submit();
     expect(
