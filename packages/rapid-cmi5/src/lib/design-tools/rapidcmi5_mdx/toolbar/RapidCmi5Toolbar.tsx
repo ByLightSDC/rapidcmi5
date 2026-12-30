@@ -2,10 +2,11 @@ import React, {
   useCallback,
   useContext,
   useImperativeHandle,
+  useRef,
   useEffect,
   useState,
 } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import {
   readOnly$,
   activeEditor$,
@@ -16,7 +17,14 @@ import {
   useRealm,
   useCellValues,
 } from '@mdxeditor/editor';
-import { CLEAR_HISTORY_COMMAND } from 'lexical';
+import {
+  $createRangeSelectionFromDom,
+  $getNodeByKey,
+  $setSelection,
+  CLEAR_HISTORY_COMMAND,
+  SKIP_SCROLL_INTO_VIEW_TAG,
+  getNearestEditorFromDOMNode,
+} from 'lexical';
 import { Box, Divider, Popover, Stack, Typography } from '@mui/material';
 import {
   ArrowLeft,
@@ -71,7 +79,10 @@ import {
   useCoursePresentation,
 } from '@rapid-cmi5/ui';
 
-import { displayData } from '../../../state/store/courseBuilderReducer';
+import {
+  displayData,
+  openSlideMark,
+} from '../../../state/store/courseBuilderReducer';
 import { SlideMenu } from '../menu/SlideMenu';
 /** What the page asks of the fields of the open slide before leaving it. */
 export type SlideFields = {
@@ -81,6 +92,91 @@ export type SlideFields = {
   getUnsavedNames: () => (string | undefined)[];
 };
 
+/** The slide editors stay mounted, but a learner activity replaces its form. */
+function rememberCursor(root: HTMLElement | null) {
+  const field = document.activeElement;
+  if (
+    root?.contains(field) &&
+    (field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement)
+  ) {
+    const block = field.closest('[data-lexical-decorator]');
+    const { name, selectionStart, selectionEnd } = field;
+    if (!block || !name || selectionStart === null || selectionEnd === null)
+      return;
+    return () => {
+      if (!block.isConnected) return;
+      // A form can mount its title before the question that held the cursor.
+      const restore = () => {
+        const input = Array.from(
+          block.querySelectorAll('input, textarea'),
+        ).find((element) => element.getAttribute('name') === name);
+        if (
+          !(
+            input instanceof HTMLTextAreaElement ||
+            input instanceof HTMLInputElement
+          ) ||
+          input.selectionStart === null
+        )
+          return false;
+        input.focus({ preventScroll: true });
+        input.setSelectionRange(selectionStart, selectionEnd);
+        return true;
+      };
+      if (restore()) return;
+      const observer = new MutationObserver(() => {
+        if (document.activeElement !== document.body || restore())
+          observer.disconnect();
+      });
+      observer.observe(block, { childList: true, subtree: true });
+      return () => observer.disconnect();
+    };
+  }
+  const selection = document.getSelection();
+  const anchor = selection?.anchorNode;
+  if (
+    !selection ||
+    !anchor ||
+    !root?.contains(anchor) ||
+    !root.contains(selection.focusNode)
+  )
+    return;
+  const target = (
+    anchor instanceof Element ? anchor : anchor.parentElement
+  )?.closest<HTMLElement>('[contenteditable=true]');
+  if (!target) return;
+  const editor = getNearestEditorFromDOMNode(target);
+  if (editor?.getRootElement() === target) {
+    const cursor = editor.read(() =>
+      $createRangeSelectionFromDom(selection, editor),
+    );
+    return () => {
+      if (cursor && anchor.isConnected && editor.isEditable()) {
+        // Reloading the slide can replace its nodes under the same editor root.
+        editor.update(
+          () => {
+            if (
+              !$getNodeByKey(cursor.anchor.key) ||
+              !$getNodeByKey(cursor.focus.key)
+            )
+              return;
+            target.focus({ preventScroll: true });
+            $setSelection(cursor.clone());
+          },
+          { discrete: true, tag: SKIP_SCROLL_INTO_VIEW_TAG },
+        );
+      }
+    };
+  }
+  // CodeMirror keeps its own cursor and enables input after the mode change.
+  return () => {
+    const frame = requestAnimationFrame(() => {
+      if (target.isConnected && document.activeElement === document.body)
+        target.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  };
+}
+
 /**
  * A toolbar component that includes all toolbar components.
  * Notice that some of the buttons will work only if you have the corresponding plugin enabled, so you should use it only for testing purposes.
@@ -89,7 +185,9 @@ export type SlideFields = {
  */
 export const RapidCmi5Toolbar = ({
   slideFieldsRef,
+  onPlaybackChange,
 }: {
+  onPlaybackChange?: (playing: boolean) => void;
   slideFieldsRef?: React.Ref<SlideFields>;
 }) => {
   const changeViewMode = usePublisher(viewMode$);
@@ -98,6 +196,7 @@ export const RapidCmi5Toolbar = ({
   const { rc5Theme } = useCoursePresentation();
   const realm = useRealm();
   const content = useSelector(displayData);
+  const slideMark = useSelector(openSlideMark);
   const [editor] = useLexicalComposerContext();
   useAskBeforeUnload(useHasFieldDrafts(editor));
   const isPlayback = useCellValue(editorInPlayback$);
@@ -122,10 +221,19 @@ export const RapidCmi5Toolbar = ({
     [editor, flushFields],
   );
 
+  const setPlayback = useCallback(
+    (playing: boolean) => {
+      onPlaybackChange?.(playing);
+      realm.pub(readOnly$, playing);
+      realm.pub(editorInPlayback$, playing);
+    },
+    [onPlaybackChange, realm],
+  );
+
   useEffect(() => {
-    realm.pub(editorInPlayback$, false);
+    setPlayback(false);
     changeViewMode('rich-text');
-  }, [changeViewMode, realm]);
+  }, [changeViewMode, setPlayback]);
 
   // A field that the slide text does not hold yet would be lost as well.
   useEffect(
@@ -176,16 +284,47 @@ export const RapidCmi5Toolbar = ({
   const editing = writing && !hasImportError;
   useMarkdownPaste(editing);
   const playing = viewMode === 'rich-text' && isPlayback;
+  const restoreCursor = useRef<ReturnType<typeof rememberCursor>>();
+  useEffect(() => {
+    restoreCursor.current = undefined;
+  }, [slideMark]);
+  useEffect(() => {
+    if (isPlayback || readOnly || !restoreCursor.current) return;
+    const restore = restoreCursor.current;
+    restoreCursor.current = undefined;
+    return restore();
+  }, [isPlayback, readOnly, slideMark]);
+
   const preview = () => {
     flushFields();
     if (askAboutUnsavedField()) return;
+    const root = editor.getRootElement();
+    if (editing) restoreCursor.current = rememberCursor(root);
     changeViewMode('rich-text');
-    realm.pub(editorInPlayback$, true);
+    const wrapper = root?.parentElement;
+    if (
+      wrapper &&
+      !wrapper.hasAttribute('contenteditable') &&
+      root.querySelector('table')
+    ) {
+      // Chromium lays out each nested field as it loses its last editable
+      // ancestor. Keep one until the fields are locked, before the view changes.
+      wrapper.contentEditable = 'true';
+      try {
+        flushSync(() => editor.setEditable(false));
+      } finally {
+        wrapper.removeAttribute('contenteditable');
+      }
+    }
+    setPlayback(true);
   };
   const richText = () => {
     flushFields();
+    // Enable the fields together before the table adds its editing controls.
+    if (isPlayback && editor.getRootElement()?.querySelector('table'))
+      flushSync(() => editor.setEditable(true));
     changeViewMode('rich-text');
-    realm.pub(editorInPlayback$, false);
+    setPlayback(false);
   };
   const source = () => {
     flushFields();
@@ -311,7 +450,7 @@ export const RapidCmi5Toolbar = ({
           Back to editor
         </ToolbarButton>
       )}
-      <Box sx={{ display: hasImportError ? 'none' : 'contents' }}>
+      <Box sx={{ display: hasImportError || playing ? 'none' : 'contents' }}>
         <UndoRedo />
       </Box>
       {editing && (
@@ -340,14 +479,16 @@ export const RapidCmi5Toolbar = ({
           )}
         </>
       )}
-      <ToolButton
-        Icon={Ellipsis}
-        label="More formatting and Markdown"
-        aria-haspopup="dialog"
-        aria-expanded={Boolean(more)}
-        onClick={(event) => setMore(event.currentTarget)}
-      />
-      {more && (
+      {!playing && (
+        <ToolButton
+          Icon={Ellipsis}
+          label="More formatting and Markdown"
+          aria-haspopup="dialog"
+          aria-expanded={Boolean(more)}
+          onClick={(event) => setMore(event.currentTarget)}
+        />
+      )}
+      {!playing && more && (
         <Popover
           open
           anchorEl={more}
@@ -419,7 +560,7 @@ export const RapidCmi5Toolbar = ({
         </Popover>
       )}
       <Box sx={{ flex: 1 }} />
-      {!small && right}
+      {(!small || playing) && right}
     </Stack>
   );
   return (

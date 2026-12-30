@@ -85,7 +85,7 @@ export function GutterClickHandler() {
   useEffect(() => {
     const handleMouseDown = (e: MouseEvent) => {
       const editorRoot = editor.getRootElement();
-      if (!editorRoot) return;
+      if (!editorRoot || !editor.isEditable()) return;
       const css = resolveLessonThemeCSS(rc5Theme);
       const maxWidthCss = css?.maxWidth ?? null;
       const { left: contentLeft, right: contentRight } = getContentColumnBounds(

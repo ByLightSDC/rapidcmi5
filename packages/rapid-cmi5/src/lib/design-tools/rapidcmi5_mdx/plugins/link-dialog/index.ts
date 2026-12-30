@@ -20,15 +20,16 @@ import {
   $isRangeSelection,
   COMMAND_PRIORITY_HIGH,
   COMMAND_PRIORITY_LOW,
+  getNearestEditorFromDOMNode,
   KEY_ESCAPE_COMMAND,
   KEY_MODIFIER_COMMAND,
   RangeSelection,
 } from 'lexical';
-import { $findMatchingParent } from '@lexical/utils';
 import {
   activeEditor$,
   addComposerChild$,
   createActiveEditorSubscription$,
+  createRootEditorSubscription$,
   currentSelection$,
   readOnly$,
   viewMode$,
@@ -408,28 +409,20 @@ export const onClickLinkCallback$ = Cell<ClickLinkCallback | null>(null);
 /** @internal */
 export const onReadOnlyClickLinkCallback$ =
   Cell<ReadOnlyClickLinkCallback | null>(null, (r) => {
-    r.pub(createActiveEditorSubscription$, (editor) => {
+    r.pub(createRootEditorSubscription$, (editor) => {
       function onClick(event: MouseEvent) {
         const [readOnly, callback] = r.getValues([
           readOnly$,
           onReadOnlyClickLinkCallback$,
         ]);
-        if (!readOnly || callback === null) {
+        if (!readOnly || !callback || !(event.target instanceof Element))
           return;
-        }
-        editor.update(() => {
-          const nearestNode = $getNearestNodeFromDOMNode(
-            event.target as Element,
-          );
-          if (nearestNode !== null) {
-            const targetNode = $findMatchingParent(
-              nearestNode,
-              (node) => node instanceof LinkNode,
-            ) as LinkNode | null;
-            if (targetNode !== null) {
-              callback(event, targetNode, targetNode.getURL());
-            }
-          }
+        // A link can belong to a different block than the last editing position.
+        const anchor = event.target.closest('a');
+        if (!anchor) return;
+        getNearestEditorFromDOMNode(anchor)?.read(() => {
+          const node = $getNearestNodeFromDOMNode(anchor);
+          if ($isLinkNode(node)) callback(event, node, node.getURL());
         });
       }
       return editor.registerRootListener((rootElement, prevRoot) => {

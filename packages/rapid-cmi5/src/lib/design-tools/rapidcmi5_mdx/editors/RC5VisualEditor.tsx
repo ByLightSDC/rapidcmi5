@@ -209,7 +209,12 @@ function SlideEditor() {
   const needsFocusRef = useRef(false);
 
   const editorContainerRef = React.useRef<HTMLDivElement>(null);
-  const isEditing = true;
+  // MDXEditor republishes its prop on unrelated renders. Switching modes only
+  // needs to update the mounted editor and remember the prop for its next render.
+  const preview = useRef(false);
+  const setPreview = useCallback((playing: boolean) => {
+    preview.current = playing;
+  }, []);
 
   const currentCourseTheme = useMemo(() => {
     return courseData?.courseTheme;
@@ -628,7 +633,6 @@ function SlideEditor() {
           );
         },
         onReadOnlyClickLinkCallback(e, _node, url) {
-          //there is no read only editor, playback mode is a simulation of read only
           e.preventDefault();
           debugLog(
             `clicked ${url} in the read-only editor mode`,
@@ -652,49 +656,41 @@ function SlideEditor() {
       blockTabPlugin(),
     ];
 
-    if (!isEditing) {
-      return initialList.concat(
-        headingsPlugin(),
-        toolbarPlugin({
-          toolbarClassName: 'mdxeditor-preview-toolbar',
-          toolbarContents: () => <div />,
-        }),
-      );
-    } else {
-      return initialList.concat(
-        draggableBlockPlugin(),
-        propertiesPlugin(),
-        writeCheckPlugin({
-          slideTitle,
-          checkRef: writeCheckRef,
-          onEditRefused: () => {
-            hasWarnedOfEditRef.current = false;
-            scheduleDirtyFlag();
-          },
-          hasOpenDialog: () => openDialogsRef.current > 0,
-          onReplace: noteAuthorAction,
-          onReplaced: () => onReplacedRef.current(),
-          onUndoFailed: (message) =>
-            displayToaster({ message, severity: 'warning' }),
-        }),
-        diffSourcePlugin({
-          previewPlugins: [...initialList, headingsPlugin()],
-          readOnlyDiff: true,
-          viewMode: 'rich-text',
-          codeMirrorExtensions: [autocompletion(), history(), directiveLinter],
-        }),
-        headingsPlugin({ ContentsWrapper: SlidePage }),
-        sourceFooterPlugin(),
-        toolbarPlugin({
-          toolbarClassName: 'mdxeditor-editor-toolbar',
-          toolbarContents: () => (
-            <RapidCmi5Toolbar slideFieldsRef={slideFieldsRef} />
-          ),
-        }),
-      );
-    }
+    return initialList.concat(
+      draggableBlockPlugin(),
+      propertiesPlugin(),
+      writeCheckPlugin({
+        slideTitle,
+        checkRef: writeCheckRef,
+        onEditRefused: () => {
+          hasWarnedOfEditRef.current = false;
+          scheduleDirtyFlag();
+        },
+        hasOpenDialog: () => openDialogsRef.current > 0,
+        onReplace: noteAuthorAction,
+        onReplaced: () => onReplacedRef.current(),
+        onUndoFailed: (message) =>
+          displayToaster({ message, severity: 'warning' }),
+      }),
+      diffSourcePlugin({
+        previewPlugins: [...initialList, headingsPlugin()],
+        readOnlyDiff: true,
+        viewMode: 'rich-text',
+        codeMirrorExtensions: [autocompletion(), history(), directiveLinter],
+      }),
+      headingsPlugin({ ContentsWrapper: SlidePage }),
+      sourceFooterPlugin(),
+      toolbarPlugin({
+        toolbarClassName: 'mdxeditor-editor-toolbar',
+        toolbarContents: () => (
+          <RapidCmi5Toolbar
+            slideFieldsRef={slideFieldsRef}
+            onPlaybackChange={setPreview}
+          />
+        ),
+      }),
+    );
   }, [
-    isEditing,
     imageUploadHandler,
     imagePreviewHandler,
     videoUploadHandler,
@@ -709,6 +705,7 @@ function SlideEditor() {
     slideTitle,
     scheduleDirtyFlag,
     noteAuthorAction,
+    setPreview,
     displayToaster,
   ]);
 
@@ -1139,7 +1136,7 @@ function SlideEditor() {
                     ref={ref}
                     markdown={''}
                     plugins={thePlugins}
-                    readOnly={!isEditing}
+                    readOnly={preview.current}
                     onError={onErrorHelper}
                   />
                 </FieldEditContext.Provider>
