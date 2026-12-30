@@ -182,3 +182,68 @@ for (const contentWidth of ['none', 'small', 'medium', 'large']) {
     });
   }
 }
+
+for (const mode of ['light', 'dark'] as const) {
+  for (const [paper, heading] of [
+    ['rgb(23, 34, 56)', 'rgb(246, 245, 247)'],
+    ['rgb(247, 243, 237)', 'rgb(36, 14, 41)'],
+  ]) {
+    test(`reading on course paper ${paper} in ${mode} mode`, async ({
+      page,
+      openLesson,
+    }) => {
+      await page.emulateMedia({ colorScheme: mode });
+      await openLesson({
+        labs: [],
+        isSetUp: false,
+        text:
+          'Read the route.\n\n## Next hop\n\n[Route details](https://example.com)\n\n' +
+          text,
+        courseTheme: { [mode]: { palette: { background: { paper } } } },
+      });
+      const slide = page.getByRole('main');
+      await expect(slide.getByRole('heading', { name: 'Labs' })).toHaveCSS(
+        'color',
+        heading,
+      );
+      for (const element of [
+        slide.getByRole('heading', { name: 'Labs' }),
+        slide.getByRole('heading', { name: 'Next hop' }),
+        slide.getByRole('heading', { name: 'Lakes' }),
+        slide.getByText('Read the route.', { exact: true }),
+        slide.getByRole('link', { name: 'Route details' }),
+        slide.locator('.lesson-byline').getByText('lesson', { exact: true }),
+      ])
+        await checkText(element, paper);
+      await checkText(slide.getByText('Choose one answer.', { exact: true }));
+    });
+  }
+}
+
+test('course text colours win on the custom reading surface', async ({
+  page,
+  openLesson,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openLesson({
+    labs: [],
+    isSetUp: false,
+    text: 'Follow the packet.',
+    courseTheme: {
+      light: {
+        palette: {
+          background: { default: '#172238', paper: '#263344' },
+          text: { primary: '#ffffff', secondary: '#ddddea' },
+        },
+      },
+    },
+  });
+  const slide = page.getByRole('main');
+  await expect(
+    slide.getByText('Follow the packet.', { exact: true }),
+  ).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(
+    slide.locator('.lesson-byline').getByText('lesson', { exact: true }),
+  ).toHaveCSS('color', 'rgb(221, 221, 234)');
+  await checkText(slide.getByRole('heading', { name: 'Labs' }));
+});

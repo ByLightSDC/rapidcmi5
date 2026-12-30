@@ -1,5 +1,6 @@
 import { deepmerge } from '@mui/utils';
 import { learnerVariables } from './learner';
+import { namedColours } from './namedColours';
 import { readingVariables } from './reading';
 // Pure mappings from the product tokens. They accept resolved modes only and hold
 // no React state, storage, course data or DOM writes.
@@ -122,12 +123,39 @@ export function surfaceMode(
     : 'light';
 }
 
+const monochrome = ['#FFFFFF', '#000000'];
+
 /** The first text colour that reads at least 4.5:1 on every colour, or else the best one. */
 const mostReadable = (texts: string[], colours: string[]) =>
   texts.find((text) => lowestContrast(text, colours) >= 4.5) ??
   texts.reduce((best, text) =>
     lowestContrast(text, colours) > lowestContrast(best, colours) ? text : best,
   );
+
+/** Scope these variables to the reading page so the surrounding controls keep their own mode. */
+export function readingColours(
+  mode: ProductMode,
+  paper?: string,
+  text?: { primary?: string; secondary?: string },
+) {
+  if (typeof paper !== 'string') return undefined;
+  const fill = namedColours.get(paper.toLowerCase()) ?? paper;
+  if (!isSolidColour(fill)) return undefined;
+  const c = roles(productTokens, surfaceMode(fill, mode));
+  const readable = (ink: string) => mostReadable([ink, ...monochrome], [fill]);
+  const link = readable(c.interactive);
+  return {
+    '--rc-heading': asText(text?.primary) ?? readable(c.heading),
+    '--rc-text': asText(text?.primary) ?? readable(c.text),
+    '--rc-muted': asText(text?.secondary) ?? readable(c.muted),
+    '--rc-divider': c.divider,
+    '--rc-learner-rule': learnerVariables['--rc-learner-rule'],
+    '--rc-subtle': c.subtle,
+    '--rc-tint': c.tint,
+    '--rc-link': link,
+    '--rc-focus': link,
+  };
+}
 
 /**
  * An activity can be dark on a light slide or light on a dark slide. Scope the
@@ -137,8 +165,14 @@ const mostReadable = (texts: string[], colours: string[]) =>
 export function activityPresentation(theme: Theme, fill?: string) {
   const t = productTokens;
   const panel = t.surface[theme.palette.mode].panel;
-  if (!fill || fill === panel || !isSolidColour(fill)) {
-    return { theme, variables: {} };
+  if (!fill || !isSolidColour(fill)) return { theme, variables: {} };
+  if (fill === panel) {
+    // A normal activity card may sit on a page that uses the opposite reading colours.
+    const { background, mode } = theme.palette;
+    const customPage =
+      background.default !== t.surface[mode].canvas ||
+      background.paper !== panel;
+    return { theme, variables: customPage ? readingColours(mode, panel) : {} };
   }
 
   const { black, white } = theme.palette.common;
@@ -205,7 +239,7 @@ export function activityPresentation(theme: Theme, fill?: string) {
 export function linkOnColours(colours: string[]) {
   const { light, dark } = productTokens.accent;
   return mostReadable(
-    [light.interactive, dark.interactive, '#FFFFFF', '#000000'],
+    [light.interactive, dark.interactive, ...monochrome],
     colours,
   );
 }
@@ -255,7 +289,7 @@ function filledButton(
 
   const colours = fillColours(fill);
   const label = colours.length
-    ? mostReadable([primary.contrastText, '#FFFFFF', '#000000'], colours)
+    ? mostReadable([primary.contrastText, ...monochrome], colours)
     : c.onFill;
   const hover =
     ownPrimary &&

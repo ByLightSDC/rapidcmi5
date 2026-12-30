@@ -20,9 +20,10 @@ import {
 import '@mdxeditor/editor/style.css';
 import { useContext, useEffect, useMemo, useState, useRef } from 'react';
 
-import { Box, Typography } from '@mui/material';
+import { Box, type PaletteOptions, Typography } from '@mui/material';
 import {
   learnerLayout as layout,
+  readingColours,
   AdmonitionDirectiveDescriptor,
   codeMirrorPlugin,
   YoutubeDirectiveDescriptor,
@@ -121,6 +122,10 @@ function RC5Player() {
   const slideWidthSel = useSelector(slideWidth);
 
   const { rc5Theme } = useCoursePresentation();
+  const palette: PaletteOptions | undefined = rc5Theme?.[themeSel]?.palette;
+  // The slide normally sits on the frame canvas. Some courses supply only paper.
+  const paper = palette?.background?.default ?? palette?.background?.paper;
+  const reading = readingColours(themeSel, paper, palette?.text);
 
   const authoredWidth =
     rc5Theme?.contentWidth && rc5Theme.contentWidth !== 'none';
@@ -402,6 +407,7 @@ function RC5Player() {
         className={themeClass}
         sx={{
           containerType: 'inline-size',
+          ...(reading && { backgroundColor: paper, minHeight: '100%' }),
           pb: frame ? 0 : 'var(--rc-learner-heading-inset)',
         }}
         // Links are read first, because a button or an animation of a question
@@ -430,6 +436,7 @@ function RC5Player() {
               tabIndex={-1}
               ref={mainRef}
               sx={{
+                ...reading,
                 mx: 'auto',
                 // Authored widths are relative to the full pane.
                 maxWidth: authoredWidth ? 'none' : layout.proseWidth,
@@ -454,7 +461,7 @@ function RC5Player() {
                 <Typography
                   variant="body2"
                   noWrap
-                  color="text.secondary"
+                  color={reading ? 'var(--rc-muted)' : 'text.secondary'}
                   sx={{ flex: 1 }}
                 >
                   {lesson?.auName}

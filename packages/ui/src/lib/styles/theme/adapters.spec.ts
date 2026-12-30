@@ -1,6 +1,12 @@
 import { createTheme } from '@mui/material/styles';
 import { deepmerge } from '@mui/utils';
-import { cssVariables, linkOnFill, muiOptions, resolveMode } from './adapters';
+import {
+  cssVariables,
+  linkOnFill,
+  muiOptions,
+  readingColours,
+  resolveMode,
+} from './adapters';
 import { ProductMode, productTokens } from './tokens';
 
 const modes: ProductMode[] = ['light', 'dark'];
@@ -160,5 +166,59 @@ describe.each(modes)('product roles in %s mode', (mode) => {
     expect(containedPrimary({ theme: deepmerge(theme, overrides) })).toEqual(
       containedPrimary({ theme }),
     );
+  });
+});
+
+describe.each(modes)('reading colours in %s mode', (mode) => {
+  it.each([
+    ['#172238', 'dark'],
+    ['#f7f3ed', 'light'],
+  ] as const)('follows the paper %s', (paper, expected) => {
+    const surface = productTokens.surface[expected];
+    expect(readingColours(mode, paper)).toMatchObject({
+      '--rc-divider': surface.divider,
+      '--rc-subtle': surface.subtle,
+      '--rc-heading': surface.heading,
+      '--rc-text': surface.text,
+      '--rc-muted': surface.muted,
+      '--rc-link': productTokens.accent[expected].interactive,
+    });
+  });
+
+  it.each(['#172238', '#f7f3ed', '#777777'])(
+    'keeps all reading text legible on %s',
+    (paper) => {
+      const reading = readingColours(mode, paper);
+      for (const role of [
+        '--rc-heading',
+        '--rc-text',
+        '--rc-muted',
+        '--rc-link',
+      ] as const) {
+        expect(contrast(reading?.[role] ?? '', paper)).toBeGreaterThanOrEqual(
+          4.5,
+        );
+      }
+    },
+  );
+
+  it('recognises CSS colour names on course paper', () => {
+    expect(readingColours(mode, 'Navy')).toEqual(
+      readingColours(mode, '#000080'),
+    );
+  });
+
+  it('keeps explicit course ink even if the automatic choice would differ', () => {
+    const text = { primary: '#baddee', secondary: '#decade' };
+    expect(readingColours(mode, '#f7f3ed', text)).toMatchObject({
+      '--rc-heading': text.primary,
+      '--rc-text': text.primary,
+      '--rc-muted': text.secondary,
+    });
+  });
+
+  it('leaves the usual reading surface alone without an opaque course background', () => {
+    expect(readingColours(mode)).toBeUndefined();
+    expect(readingColours(mode, 'transparent')).toBeUndefined();
   });
 });
