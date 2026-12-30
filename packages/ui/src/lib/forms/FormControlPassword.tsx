@@ -3,6 +3,7 @@
  *   All rights reserved.
  */
 /* eslint-disable react/jsx-no-useless-fragment */
+import { formLayout } from '../styles/theme/forms';
 import { useState } from 'react';
 import { Control, Controller } from 'react-hook-form';
 
@@ -12,8 +13,9 @@ import TextField, { TextFieldProps } from '@mui/material/TextField';
 import InputAdornment from '@mui/material/InputAdornment';
 
 /*Icons */
-import VisibilityIcon from '@mui/icons-material/Visibility';
-import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
+import { Eye, EyeOff } from 'lucide-react';
+import { controlSizes } from '../styles/theme/controls';
+
 import { fieldMarginTop } from '../styles/muiTheme';
 import { ButtonIcon, ButtonInfoField } from '../utility/buttons';
 
@@ -73,8 +75,8 @@ export function FormControlPassword({
         tooltip={isPassword ? 'Show ' + label : 'Hide ' + label}
       >
         <>
-          {isPassword && <VisibilityIcon fontSize="medium" />}
-          {!isPassword && <VisibilityOffIcon fontSize="medium" />}
+          {isPassword && <Eye aria-hidden size={controlSizes.icon} />}
+          {!isPassword && <EyeOff aria-hidden size={controlSizes.icon} />}
         </>
       </ButtonIcon>
     </InputAdornment>
@@ -83,7 +85,7 @@ export function FormControlPassword({
   return (
     <FormControl
       error={error}
-      style={{ width: hidden ? '0px' : '100%', height: '100%' }}
+      style={{ width: hidden ? 0 : '100%', height: '100%' }}
     >
       <Controller
         key={name} // this makes controller re-render if now pointing to different form field (name changed)
@@ -113,7 +115,7 @@ export function FormControlPassword({
                   placeholder={placeholder}
                   sx={{
                     width: '100%',
-                    borderRadius: '4px',
+                    borderRadius: formLayout.fieldRadius,
                     marginTop: fieldMarginTop,
                   }}
                   InputProps={{

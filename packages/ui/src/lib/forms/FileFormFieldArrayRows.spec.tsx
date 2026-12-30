@@ -15,9 +15,11 @@ const store = configureStore({
   reducer: { commonApp: commonAppSlice.reducer },
 });
 
-function Files({ name }: { name: string }) {
+function Files({ name, empty = false }: { name: string; empty?: boolean }) {
   const formMethods = useForm<FieldValues>({
-    defaultValues: { [name]: [{ name: 'first.pdf', path: 'first.pdf' }] },
+    defaultValues: {
+      [name]: empty ? [] : [{ name: 'first.pdf', path: 'first.pdf' }],
+    },
   });
   return (
     <Provider store={store}>
@@ -54,7 +56,7 @@ it.each(['files', 'attachments'])(
     await upload('third.pdf');
     expect(shownNames()).toEqual(['first.pdf', 'second.pdf', 'third.pdf']);
 
-    const buttons = screen.getAllByRole('button', { name: 'Download File' });
+    const buttons = screen.getAllByRole('button', { name: 'Download' });
     await act(async () => {
       fireEvent.click(buttons[2]);
     });
@@ -63,3 +65,18 @@ it.each(['files', 'attachments'])(
     );
   },
 );
+
+it('names the action and explains what the learner can download', async () => {
+  render(<Files name="files" empty />);
+  expect(screen.getByRole('button', { name: 'Choose file' })).toBeTruthy();
+  expect(
+    screen.getByText('Choose a file for learners to download.'),
+  ).toBeTruthy();
+  await upload('guide.pdf');
+  expect(
+    screen.queryByText('Choose a file for learners to download.'),
+  ).toBeNull();
+  expect(screen.getByRole('button', { name: 'Download' }).textContent).toBe(
+    'Download',
+  );
+});

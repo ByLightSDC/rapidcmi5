@@ -2,6 +2,7 @@
  *   Copyright (c) 2023 - 2024 By Light Professional IT Services LLC
  *   All rights reserved.
  */
+import { formLayout } from '../styles/theme/forms';
 import { Control, Controller } from 'react-hook-form';
 import ReadOnlyTextField from './ReadOnlyTextField';
 
@@ -111,7 +112,7 @@ export function FormControlIntegerField(props: tFieldProps) {
                     <TextField
                       autoComplete="off"
                       sx={{
-                        borderRadius: '4px',
+                        borderRadius: formLayout.fieldRadius,
                         ...sxProps,
                       }}
                       InputLabelProps={{ shrink: true }} // always put label above box even if empty

@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useState } from 'react';
+import { controlSizes } from '../../../../styles/theme/controls';
 import Grid from '@mui/material/Grid2';
 import Typography from '@mui/material/Typography';
 
@@ -65,7 +66,12 @@ function Matching({
 
   return (
     <>
-      <Grid container spacing={2} sx={{ width: '100%' }}>
+      <Grid
+        container
+        columnSpacing={1}
+        rowSpacing={1.25}
+        sx={{ width: '100%', alignItems: 'center' }}
+      >
         {pairs.map((p, index) => (
           <React.Fragment key={index}>
             <Grid size={6} key={p.option}>
@@ -86,6 +92,17 @@ function Matching({
                 label="Select Correct Match"
                 // The option and the chosen match name the field together.
                 SelectProps={{
+                  sx: {
+                    minHeight: controlSizes.target,
+                    '@media (pointer: coarse)': {
+                      minHeight: controlSizes.touch,
+                    },
+                    '& [role="combobox"]': {
+                      '@media (pointer: coarse)': {
+                        paddingBlock: 1.375,
+                      },
+                    },
+                  },
                   SelectDisplayProps: {
                     id: `${idPrefix}-match-${index}`,
                     'aria-labelledby': `${idPrefix}-option-${index} ${idPrefix}-match-${index}`,

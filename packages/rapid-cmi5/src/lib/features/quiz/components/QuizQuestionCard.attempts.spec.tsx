@@ -145,7 +145,7 @@ async function resume(content: QuizContent, answers: AnswerType[]) {
 // The results are those of the version before the card for the same edits.
 it.each([
   ['added question', [lake, other], 'Add question', '3 left to answer'],
-  ['removed question', [lake, other], 'Remove question 1', '1 left to answer'],
+  ['removed question', [lake, other], 'Delete question 1', '1 left to answer'],
   ['moved question', [lake, other], 'Move question 1 later', 'score: 0%'],
   ['added option', [choice, other], 'Add option', 'score: 100%'],
   ['removed first option', [choice, other], 'Remove option 1', 'score: 50%'],
@@ -233,8 +233,8 @@ describe('a stored CTF attempt', () => {
   it.each([
     ['Add question', 2, 'Attempted:2/4Flags:1Score:25%', 'C', '', false],
     ['Add question', 0, 'Attempted:2/4Flags:1Score:25%', 'A', 'a', true],
-    ['Remove question 1', 2, 'Attempted:0/2Flags:0Score:0%', 'B', '', false],
-    ['Remove question 1', 0, 'Attempted:2/2Flags:1Score:50%', 'B', 'a', true],
+    ['Delete question 1', 2, 'Attempted:0/2Flags:0Score:0%', 'B', '', false],
+    ['Delete question 1', 0, 'Attempted:2/2Flags:1Score:50%', 'B', 'a', true],
     [
       'Move question 1 later',
       0,

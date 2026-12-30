@@ -38,15 +38,24 @@ function FreeResponse({
       <Stack direction="row">
         <TextField
           slotProps={{
+            input: {
+              sx: {
+                minHeight: 'var(--rc-touch-height)',
+                fontSize: 'var(--rc-learner-action-text)',
+                lineHeight: 1.5,
+                px: 1.5,
+              },
+            },
             inputLabel: { shrink: true }, // always put label above box even if empty
             htmlInput: { 'aria-label': 'Your answer' },
           }}
           autoComplete="off"
           type="text"
           fullWidth={true}
-          margin="dense"
+          margin="none"
           variant="outlined"
-          rows={2}
+          minRows={1}
+          maxRows={2}
           multiline={true}
           name={`question-${currentQuestion}`}
           placeholder="Your Answer..."

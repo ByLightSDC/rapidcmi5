@@ -1,9 +1,9 @@
 /*
   Reusable fields that are used for both the indvidual and team scenario forms
 */
-import SearchIcon from '@mui/icons-material/Search';
-import { Box } from '@mui/material';
-import { ButtonMinorUi, debugLogError, useRangeClient } from '@rapid-cmi5/ui';
+import { Search } from 'lucide-react';
+import { Box, Stack, Typography } from '@mui/material';
+import { ToolbarButton, debugLogError, useRangeClient } from '@rapid-cmi5/ui';
 import { useState } from 'react';
 import { Control, FieldErrors, UseFormReturn } from 'react-hook-form';
 
@@ -14,6 +14,7 @@ import { ScenarioStatusCard } from './ScenarioStatusCard';
 
 interface ScenarioSelectorFieldProps {
   control: Control;
+  readOnly: boolean;
   errors: FieldErrors;
   setValue: UseFormReturn['setValue'];
   trigger: UseFormReturn['trigger'];
@@ -23,6 +24,7 @@ interface ScenarioSelectorFieldProps {
 
 export const ScenarioSelectorField = ({
   control,
+  readOnly,
   errors,
   setValue,
   trigger,
@@ -41,19 +43,29 @@ export const ScenarioSelectorField = ({
   };
 
   if (!isRangeClientEnabled) {
-    return <ManualScenarioForm errors={errors} control={control} />;
+    return (
+      <Stack gap={1}>
+        <Typography variant="body2" color="text.secondary">
+          Enter the scenario name and UUID from RangeOS.
+        </Typography>
+        <ManualScenarioForm
+          readOnly={readOnly}
+          errors={errors}
+          control={control}
+        />
+      </Stack>
+    );
   }
 
   return (
     <Box sx={{ width: '100%', minWidth: 0 }}>
-      <ButtonMinorUi
+      <ToolbarButton
+        disabled={readOnly}
+        variant="outlined"
+        label="Select Scenario"
         onClick={() => setIsScenarioModalOpen(true)}
-        fullWidth
-        startIcon={<SearchIcon />}
-        sx={{ height: 42 }}
-      >
-        Select Scenario
-      </ButtonMinorUi>
+        Icon={Search}
+      />
       <ScenarioSelectionModal
         onSelect={onApplyScenario}
         onClose={() => setIsScenarioModalOpen(false)}

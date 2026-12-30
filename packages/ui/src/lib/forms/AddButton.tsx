@@ -5,7 +5,8 @@
 import { ButtonModalMinorUi } from '../inputs/buttons/buttonsmodal';
 import { UseFormReturn } from 'react-hook-form';
 
-import PlusOneIcon from '@mui/icons-material/PlusOne';
+import { Plus } from 'lucide-react';
+import { controlSizes } from '../styles/theme/controls';
 import { useDispatch, useSelector } from 'react-redux';
 
 import { useEffect } from 'react';
@@ -55,7 +56,7 @@ export type SingleSelectButtonProps = {
  * @returns
  */
 export function AddButton({
-  buttonIcon = <PlusOneIcon />,
+  buttonIcon = <Plus aria-hidden size={controlSizes.icon} />,
   isKeyValue = false,
   fieldName,
   formMethods,

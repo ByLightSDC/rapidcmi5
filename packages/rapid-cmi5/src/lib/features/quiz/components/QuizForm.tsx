@@ -2,7 +2,7 @@ import { Box, SxProps } from '@mui/material';
 import { UseFormReturn } from 'react-hook-form';
 
 /* MUI */
-import Grid from '@mui/material/Grid2';
+import { featureFlagShouldShowKSATs } from '../../../featureFlags';
 
 import * as yup from 'yup';
 
@@ -89,7 +89,7 @@ export const QuizForm = ({
   ) => void;
 }) => {
   const isCtf = activityType === RC5ActivityTypeEnum.ctf;
-  const formTitle = isCtf ? 'CTF' : 'Quiz';
+
   const [isSearchBankOpen, setIsSearchBankOpen] = useState(false);
   const [bankQuestion, setBankQuestion] = useState<QuizQuestion | null>(null);
   const { isQuizBankEnabled } = useQuizBankApi();
@@ -179,7 +179,11 @@ export const QuizForm = ({
       event.stopPropagation();
       if (key !== 'Enter') return;
       // Enter in a line of text would submit the form.
-      if (target instanceof HTMLInputElement) event.preventDefault();
+      if (
+        target instanceof HTMLInputElement ||
+        (target instanceof HTMLTextAreaElement && target.name === 'title')
+      )
+        event.preventDefault();
       if (isSelect) {
         // Space opens a select as Enter does, and the slide ignores it.
         event.preventDefault();
@@ -294,16 +298,6 @@ export const QuizForm = ({
     };
     return (
       <>
-        <Grid size={12}>
-          <QuizSettings
-            crudType={crudType}
-            errors={errors}
-            formMethods={formMethods}
-            passingScoreError={passingScoreError}
-            title={`${formTitle} settings`}
-          />
-        </Grid>
-
         {bankQuestion && isQuizBankEnabled && (
           <AddToQuizBankForm
             closeModal={() => setBankQuestion(null)}
@@ -317,19 +311,38 @@ export const QuizForm = ({
             activityType={activityType}
           />
         )}
-        <Grid size={{ xs: 12, sm: 11 }}>
-          <QuizQuestionCard
-            formMethods={formMethods}
-            isCtf={isCtf}
-            readOnly={crudType === FormCrudType.view}
-            saveAtOnce={saveAtOnce}
-            newQuestionId={newQuestionId}
-            onAddToBank={isQuizBankEnabled ? setBankQuestion : undefined}
-            onSearchBank={
-              isQuizBankEnabled ? () => setIsSearchBankOpen(true) : undefined
-            }
-          />
-        </Grid>
+        <QuizQuestionCard
+          tools={
+            contextMenu || deleteButton ? (
+              <>
+                {contextMenu}
+                {deleteButton}
+              </>
+            ) : undefined
+          }
+          settingsError={Boolean(
+            passingScoreError ||
+              errors?.moveOnCriteria ||
+              (featureFlagShouldShowKSATs && errors?.ksats),
+          )}
+          settings={
+            <QuizSettings
+              crudType={crudType}
+              errors={errors}
+              formMethods={formMethods}
+              passingScoreError={passingScoreError}
+            />
+          }
+          formMethods={formMethods}
+          isCtf={isCtf}
+          readOnly={crudType === FormCrudType.view}
+          saveAtOnce={saveAtOnce}
+          newQuestionId={newQuestionId}
+          onAddToBank={isQuizBankEnabled ? setBankQuestion : undefined}
+          onSearchBank={
+            isQuizBankEnabled ? () => setIsSearchBankOpen(true) : undefined
+          }
+        />
       </>
     );
   };
@@ -338,16 +351,12 @@ export const QuizForm = ({
     <FormControlUIProvider>
       <Box ref={form} sx={{ display: 'contents' }}>
         <MiniForm
-          className="paper-activity"
-          contextMenu={contextMenu}
+          activity
           outerSx={outerSx}
           outerStyle={outerStyle}
           dataCache={initial.content}
-          titleEndChildren={deleteButton}
           doAction={onSaveAction}
-          formTitle={formTitle}
-          formWidth={null}
-          formSxProps={{ width: '100%', flexGrow: 1, ...innerSx, margin: 0 }}
+          formSxProps={innerSx ?? {}}
           getFormFields={getFormFields}
           loadingButtonText="Saving"
           shouldAutoSave={true}

@@ -31,6 +31,7 @@ import {
   Typography,
 } from '@mui/material';
 import { ToolButton, ToolbarButton } from '../../inputs/buttons/ToolButton';
+import { activityLayout } from '../../styles/theme/activities';
 import { controlSizes, learnerLayout, productTokens } from '../../styles/theme';
 import { ActivityBody, ActivityCard, ActivityBand } from '../ActivityCard';
 import { debugLog } from '../../utility/logger';
@@ -359,8 +360,15 @@ export function AuQuiz({
         <Typography
           variant="h2"
           color="var(--rc-heading)"
-          fontSize={productTokens.font.size.l}
-          mb={2}
+          fontSize={{
+            xs: activityLayout.compactTitle,
+            sm: productTokens.font.size.l,
+          }}
+          lineHeight={activityLayout.titleLeading}
+          sx={{
+            mt: `${activityLayout.titleGap}px`,
+            mb: `${activityLayout.titleInset}px`,
+          }}
         >
           {content.title}
         </Typography>
@@ -368,7 +376,7 @@ export function AuQuiz({
       <ActivityCard sx={{ ...innerSx, p: 0 }}>
         {!isLoading && activeQuestion && (
           <ActivityBand>
-            <BadgeCheck size={controlSizes.smallIcon} aria-hidden />
+            <BadgeCheck size={controlSizes.headerIcon} aria-hidden />
             <span id={positionId}>
               {showScore
                 ? 'Quiz result'
@@ -428,7 +436,7 @@ export function AuQuiz({
                     alignItems="center"
                     flexWrap="wrap"
                     gap={1}
-                    mt={2}
+                    mt={2.5}
                     sx={{ [learnerLayout.phone.query]: { gap: 0 } }}
                   >
                     <ToolButton
@@ -483,7 +491,15 @@ export function AuQuiz({
                             <ChevronRight size={controlSizes.smallIcon} />
                           }
                           sx={{
-                            minHeight: controlSizes.target,
+                            ...activityLayout.target,
+                            fontSize: controlSizes.text,
+                            lineHeight: controlSizes.leading,
+                            letterSpacing: 'var(--rc-learner-tracking)',
+                            px: 1.25,
+                            color: 'var(--rc-heading)',
+                            fontWeight: 500,
+                            gap: 0.5,
+                            borderColor: 'divider',
                             [learnerLayout.phone.query]: {
                               px: 0.5,
                               fontSize: productTokens.font.size.tip,
@@ -507,7 +523,11 @@ export function AuQuiz({
                           disabled={!isSubmitEnabled}
                           onClick={submitQuiz}
                           sx={{
-                            minHeight: controlSizes.target,
+                            ...activityLayout.target,
+                            fontSize: controlSizes.text,
+                            lineHeight: controlSizes.leading,
+                            letterSpacing: 'var(--rc-learner-tracking)',
+                            px: 1.25,
                             ...(!isSubmitEnabled &&
                               hasNext && {
                                 order: -1,

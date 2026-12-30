@@ -24,7 +24,7 @@ jest.mock('../../../featureFlags', () => ({
 
 const ksat = (element_identifier: string) => ({
   element_identifier,
-  element_type: 'knowledge',
+  element_type: 'knowledge' as const,
   title: 'Title',
   text: 'Text',
   doc_identifier: 'doc',

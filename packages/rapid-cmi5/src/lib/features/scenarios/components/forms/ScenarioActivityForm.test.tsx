@@ -103,3 +103,45 @@ describe('the scenario activity form', () => {
     }
   });
 });
+
+it('shows the selected lab mode and keeps completion in settings', async () => {
+  const saved: [RC5ActivityTypeEnum, ScenarioContent][] = [];
+  renderForm({
+    onSave: (activity, data) => saved.push([activity, data]),
+    defaultFormData: {
+      promptClass: false,
+      name: 'Dispatch desk',
+      uuid: '123e4567-e89b-42d3-a456-426614174000',
+    },
+  });
+  const toggle = await screen.findByRole('button', { name: 'Lab settings' });
+  expect(screen.getByText('Lab · Individual')).toBeVisible();
+  expect(
+    screen.queryByRole('combobox', { name: /Move On Criteria/ }),
+  ).toBeNull();
+  fireEvent.click(toggle);
+  expect(
+    screen.getByRole('combobox', { name: /Move On Criteria/ }),
+  ).toBeVisible();
+  expect(
+    screen.getByRole('button', { name: 'Toggle LRS details' }),
+  ).toBeVisible();
+  fireEvent.click(toggle);
+  expect(screen.getByRole('textbox', { name: /Scenario Name/ })).toHaveValue(
+    'Dispatch desk',
+  );
+  expect(saved).toHaveLength(0);
+  fireEvent.click(screen.getByRole('button', { name: 'Select Team Exercise' }));
+  expect(screen.getByText('Lab · Team')).toBeVisible();
+  await waitFor(() => expect(saved.length).toBeGreaterThan(0), {
+    timeout: 5000,
+  });
+  expect(saved[saved.length - 1]).toEqual([
+    RC5ActivityTypeEnum.consoles,
+    expect.objectContaining({
+      name: 'Dispatch desk',
+      uuid: '123e4567-e89b-42d3-a456-426614174000',
+    }),
+  ]);
+  expect(saved[saved.length - 1]?.[1]).not.toHaveProperty('promptClass');
+});

@@ -1,4 +1,7 @@
-import { UseFormReturn } from 'react-hook-form';
+import { useContext } from 'react';
+import { createPortal } from 'react-dom';
+import { SquareCode } from 'lucide-react';
+import { Controller, UseFormReturn } from 'react-hook-form';
 import { toTitleCase } from '../../../shared/forms/formUtils';
 import Grid from '@mui/material/Grid2';
 import MenuItem from '@mui/material/MenuItem';
@@ -12,6 +15,14 @@ import {
   RC5ActivityTypeEnum,
 } from '@rapid-cmi5/cmi5-build-common';
 import {
+  ActivityCard,
+  controlSizes,
+  ActivityHeader,
+  ActivityBody,
+  ActivityTitle,
+  ActivityFields,
+  ActivityText,
+  BlockPropertiesContext,
   FormCrudType,
   REQUIRED_ENTRY,
   FormStateType,
@@ -27,6 +38,7 @@ import { featureFlagShouldShowKSATs } from '../../../featureFlags';
 import { KSATsFieldGroup } from '../../ksats/components/KSATsFieldGroup';
 
 export const CodeRunnerForm = ({
+  blockKey,
   contextMenu,
   crudType,
   defaultFormData,
@@ -36,6 +48,7 @@ export const CodeRunnerForm = ({
   outerStyle,
   onSave,
 }: {
+  blockKey?: string;
   contextMenu?: JSX.Element;
   crudType: FormCrudType;
   defaultFormData: CodeRunnerContent;
@@ -46,6 +59,8 @@ export const CodeRunnerForm = ({
   outerStyle?: OuterStyle;
   onSave: (activity: RC5ActivityTypeEnum, data: CodeRunnerContent) => void;
 }) => {
+  const pane = useContext(BlockPropertiesContext);
+  const target = blockKey && pane?.selected === blockKey ? pane.target : null;
   const { getLanguages } = useCodeRunnerApi();
 
   const { error, data: runTimes } = getLanguages();
@@ -78,19 +93,9 @@ export const CodeRunnerForm = ({
       setValue('languageVersion', '', { shouldDirty: true });
     };
 
-    return (
-      <>
-        <Grid size={6}>
-          <FormControlTextField
-            control={control}
-            name={'title'}
-            label="Title"
-            readOnly={crudType === FormCrudType.view}
-            sxProps={{ height: '30%' }}
-          />
-        </Grid>
-
-        <Grid size={5.5}>
+    const runtime = (
+      <Grid container spacing={2} sx={{ paddingTop: 1 }}>
+        <Grid size={12}>
           <FormControlSelectField
             control={control}
             name={'moveOnCriteria'}
@@ -108,15 +113,9 @@ export const CodeRunnerForm = ({
           </FormControlSelectField>
         </Grid>
 
-        {error && (
-          <Grid size={11.5}>
-            <Alert severity="error">{getErrorMessage(error)}</Alert>
-          </Grid>
-        )}
-
         {runTimes ? (
           <>
-            <Grid size={5.5}>
+            <Grid size={12}>
               <FormControlSelectField
                 control={control}
                 name={'programmingLanguage'}
@@ -134,7 +133,7 @@ export const CodeRunnerForm = ({
               </FormControlSelectField>
             </Grid>
 
-            <Grid size={5.5}>
+            <Grid size={12}>
               <FormControlSelectField
                 control={control}
                 name={'languageVersion'}
@@ -154,7 +153,7 @@ export const CodeRunnerForm = ({
           </>
         ) : (
           <>
-            <Grid size={5.5}>
+            <Grid size={12}>
               <FormControlTextField
                 control={control}
                 name={'programmingLanguage'}
@@ -165,7 +164,7 @@ export const CodeRunnerForm = ({
               />
             </Grid>
 
-            <Grid size={5.5}>
+            <Grid size={12}>
               <FormControlTextField
                 control={control}
                 name={'languageVersion'}
@@ -177,64 +176,91 @@ export const CodeRunnerForm = ({
             </Grid>
           </>
         )}
-
-        <Grid size={11.5}>
-          <FormControlTextField
+      </Grid>
+    );
+    const readOnly = crudType === FormCrudType.view;
+    return (
+      <ActivityCard>
+        <ActivityHeader
+          label="Code Runner settings"
+          kind={
+            selectedLanguage
+              ? `Code Runner · ${selectedLanguage}`
+              : 'Code Runner'
+          }
+          Icon={SquareCode}
+          tools={
+            contextMenu || deleteButton ? (
+              <>
+                {contextMenu}
+                {deleteButton}
+              </>
+            ) : undefined
+          }
+          hasError={Boolean(
+            errors?.moveOnCriteria ||
+              errors?.programmingLanguage ||
+              errors?.languageVersion ||
+              (featureFlagShouldShowKSATs && errors?.ksats),
+          )}
+        >
+          {target
+            ? createPortal(<ActivityFields>{runtime}</ActivityFields>, target)
+            : runtime}
+          {featureFlagShouldShowKSATs && (
+            <KSATsFieldGroup formMethods={formMethods} crudType={crudType} />
+          )}
+        </ActivityHeader>
+        <ActivityBody sx={{ pt: 1 }}>
+          <ActivityTitle control={control} readOnly={readOnly} />
+          <Controller
             control={control}
-            name={`description`}
-            minRows={4}
-            maxRows={12}
-            label="Description"
-            readOnly={crudType === FormCrudType.view}
-            multiline={true}
-            sxProps={{ height: '30%' }}
+            name="description"
+            render={({ field }) => (
+              <ActivityText
+                label="Instructions"
+                name={field.name}
+                variant="instructions"
+                disabled={readOnly}
+                value={field.value ?? ''}
+                inputRef={field.ref}
+                onBlur={field.onBlur}
+                onChange={field.onChange}
+                maxRows={12}
+              />
+            )}
           />
-        </Grid>
-
-        <Grid size={11.5}>
+          {error && <Alert severity="error">{getErrorMessage(error)}</Alert>}
           <FormControlMonacoField
             control={control}
-            name={`student`}
-            label="Student Code"
+            name="student"
+            label="Starter code"
             language={selectedLanguage ?? 'javascript'}
-            height={300}
-            readOnly={crudType === FormCrudType.view}
+            height={4 * controlSizes.codeLine}
+            readOnly={readOnly}
           />
-        </Grid>
-
-        <Grid size={11.5}>
           <FormControlMonacoField
             control={control}
-            name={`evaluator`}
+            name="evaluator"
             label="Evaluator"
             language={selectedLanguage ?? 'javascript'}
-            height={300}
-            readOnly={crudType === FormCrudType.view}
+            height={3 * controlSizes.codeLine}
+            readOnly={readOnly}
           />
-        </Grid>
-
-        {featureFlagShouldShowKSATs && (
-          <Grid size={11.5}>
-            <KSATsFieldGroup formMethods={formMethods} crudType={crudType} />
-          </Grid>
-        )}
-      </>
+        </ActivityBody>
+      </ActivityCard>
     );
   };
 
   return (
     <FormControlUIProvider>
       <MiniForm
-        className="paper-activity"
-        contextMenu={contextMenu}
+        activity
         outerSx={outerSx}
         outerStyle={outerStyle}
         dataCache={defaultFormData}
-        titleEndChildren={deleteButton}
         doAction={onSaveAction}
-        formTitle="Code Runner"
-        formWidth={null}
-        formSxProps={{ width: '100%', flexGrow: 1, ...innerSx, margin: 0 }}
+        formSxProps={innerSx ?? {}}
         getFormFields={getFormFields}
         loadingButtonText="Saving"
         shouldAutoSave={true}

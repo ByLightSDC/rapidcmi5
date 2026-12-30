@@ -1,4 +1,5 @@
 import {
+  EditorIcon,
   FormControlCheckboxField,
   FormControlUIProvider,
   FormStateType,
@@ -7,6 +8,7 @@ import {
   ModalDialog,
   useQuizBankApi,
 } from '@rapid-cmi5/ui';
+import { Tag } from 'lucide-react';
 import * as yup from 'yup';
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
@@ -16,7 +18,6 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { Stack } from '@mui/system';
 import Grid from '@mui/material/Grid2';
-import LabelIcon from '@mui/icons-material/Label';
 import { useState } from 'react';
 import {
   Control,
@@ -86,7 +87,7 @@ function TagInput({
         InputProps={{
           startAdornment: (
             <InputAdornment position="start">
-              <LabelIcon fontSize="small" />
+              <EditorIcon as={Tag} small />
             </InputAdornment>
           ),
         }}
@@ -151,7 +152,7 @@ export function AddToQuizBankForm({
         <Grid size={12}>
           <Box
             sx={{
-              border: '1px solid',
+              border: 1,
               borderColor: 'divider',
               borderRadius: 2,
               p: 1.5,

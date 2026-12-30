@@ -37,7 +37,7 @@ export function FormControlMonacoField({
     <FormControl
       error={error}
       style={{
-        width: hidden ? '0px' : '100%',
+        width: hidden ? 0 : '100%',
         display: hidden ? 'none' : undefined,
       }}
     >
@@ -62,6 +62,7 @@ export function FormControlMonacoField({
               </InputLabel>
             )}
             <MonacoEditor
+              activity
               value={field.value ?? ''}
               language={language}
               readOnly={readOnly}

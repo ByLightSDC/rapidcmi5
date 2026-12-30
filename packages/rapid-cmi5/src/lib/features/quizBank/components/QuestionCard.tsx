@@ -1,4 +1,19 @@
 import {
+  activity,
+  quizFeedback,
+  EditorIcon,
+  DeleteDialog,
+} from '@rapid-cmi5/ui';
+import {
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
+  Circle,
+  CircleCheck,
+  Lock,
+  Trash2,
+} from 'lucide-react';
+import {
   Card,
   CardActionArea,
   CardContent,
@@ -10,22 +25,14 @@ import {
   Divider,
   Tooltip,
 } from '@mui/material';
-import DeleteIcon from '@mui/icons-material/Delete';
 import { Box, Stack } from '@mui/system';
 import { useState } from 'react';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import ExpandLessIcon from '@mui/icons-material/ExpandLess';
-import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
-import LockIcon from '@mui/icons-material/Lock';
 import {
   convertFromApi,
   QuestionBankApi,
   QuestionResponse,
   QuizQuestion,
 } from '@rapid-cmi5/cmi5-build-common';
-import { DeleteDialog } from '@rapid-cmi5/ui';
 
 const TYPE_CONFIG: Record<
   string,
@@ -57,7 +64,7 @@ export function QuestionTypeChip({ type }: { type: string }) {
         fontWeight: 600,
         height: 22,
         letterSpacing: '0.02em',
-        borderRadius: '6px',
+        borderRadius: activity.badgeRadius,
       }}
     />
   );
@@ -84,7 +91,12 @@ function AuthorChip({ author }: { author: string }) {
 function PrivateBadge() {
   return (
     <Chip
-      icon={<LockIcon sx={{ fontSize: '0.75rem !important' }} />}
+      icon={
+        <EditorIcon
+          as={Lock}
+          sx={{ '&&': { fontSize: '0.75rem', color: 'text.disabled' } }}
+        />
+      }
       label="Private"
       size="small"
       variant="outlined"
@@ -92,10 +104,9 @@ function PrivateBadge() {
         fontSize: '0.65rem',
         fontWeight: 500,
         height: 20,
-        borderRadius: '6px',
+        borderRadius: activity.badgeRadius,
         color: 'text.secondary',
         borderColor: 'action.disabled',
-        '& .MuiChip-icon': { color: 'text.disabled' },
       }}
     />
   );
@@ -113,7 +124,7 @@ export function FormatQuestionOptions({ q }: { q: QuizQuestion }) {
         alignItems: 'center',
         justifyContent: 'center',
         bgcolor: selected ? 'success.main' : 'action.selected',
-        color: selected ? '#fff' : 'text.secondary',
+        color: selected ? 'common.white' : 'text.secondary',
         fontSize: '0.65rem',
         fontWeight: 700,
         flexShrink: 0,
@@ -141,11 +152,13 @@ export function FormatQuestionOptions({ q }: { q: QuizQuestion }) {
                 gap: 1,
                 px: 1,
                 py: 0.5,
-                borderRadius: '8px',
-                bgcolor: isCorrect ? 'rgba(34, 197, 94, 0.08)' : 'transparent',
-                border: '1px solid',
+                borderRadius: activity.optionRadius,
+                bgcolor: isCorrect
+                  ? quizFeedback.correctBackground
+                  : 'transparent',
+                border: 1,
                 borderColor: isCorrect
-                  ? 'rgba(34, 197, 94, 0.2)'
+                  ? quizFeedback.correctBorder
                   : 'transparent',
                 transition: 'all 0.15s ease',
               }}
@@ -187,14 +200,17 @@ export function FormatQuestionOptions({ q }: { q: QuizQuestion }) {
               variant={isCorrect ? 'filled' : 'outlined'}
               icon={
                 isCorrect ? (
-                  <CheckCircleIcon sx={{ fontSize: '0.85rem !important' }} />
+                  <EditorIcon
+                    as={CircleCheck}
+                    sx={{ '&&': { fontSize: '0.85rem' } }}
+                  />
                 ) : undefined
               }
               sx={{
                 fontSize: '0.7rem',
                 fontWeight: isCorrect ? 600 : 400,
                 height: 24,
-                borderRadius: '6px',
+                borderRadius: activity.badgeRadius,
               }}
             />
           );
@@ -215,16 +231,16 @@ export function FormatQuestionOptions({ q }: { q: QuizQuestion }) {
               gap: 1,
               px: 1,
               py: 0.5,
-              borderRadius: '8px',
-              bgcolor: 'rgba(245, 158, 11, 0.06)',
-              border: '1px solid rgba(245, 158, 11, 0.12)',
+              borderRadius: activity.optionRadius,
+              ...quizFeedback.partial,
             }}
           >
             <Typography variant="caption" fontWeight={500} color="text.primary">
               {pair.option}
             </Typography>
 
-            <ArrowForwardIcon
+            <EditorIcon
+              as={ArrowRight}
               sx={{
                 fontSize: '0.7rem',
                 color: 'text.disabled',
@@ -248,9 +264,8 @@ export function FormatQuestionOptions({ q }: { q: QuizQuestion }) {
           display: 'inline-flex',
           px: 1,
           py: 0.5,
-          borderRadius: '8px',
-          bgcolor: 'rgba(239, 68, 68, 0.06)',
-          border: '1px solid rgba(239, 68, 68, 0.12)',
+          borderRadius: activity.optionRadius,
+          ...quizFeedback.incorrect,
         }}
       >
         <Typography variant="caption" color="error.main" fontWeight={600}>
@@ -364,8 +379,8 @@ export default function QuestionCard({
                 <Checkbox
                   checked={isSelected}
                   size="small"
-                  icon={<RadioButtonUncheckedIcon fontSize="small" />}
-                  checkedIcon={<CheckCircleIcon fontSize="small" />}
+                  icon={<EditorIcon as={Circle} small />}
+                  checkedIcon={<EditorIcon as={CircleCheck} small />}
                   sx={{ p: 0, m: 0 }}
                   tabIndex={-1}
                 />
@@ -376,7 +391,11 @@ export default function QuestionCard({
                 onClick={(e) => toggleExpand(q.uuid, e)}
                 sx={{ p: 0, mt: 0, flexShrink: 0 }}
               >
-                {isExpanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+                {isExpanded ? (
+                  <EditorIcon as={ChevronUp} />
+                ) : (
+                  <EditorIcon as={ChevronDown} />
+                )}
               </IconButton>
 
               {/* Content */}
@@ -416,7 +435,7 @@ export default function QuestionCard({
                   {q.author && q.questionType && (
                     <Box
                       sx={{
-                        width: '1px',
+                        width: activity.ruleWidth,
                         height: 12,
                         bgcolor: 'divider',
                       }}
@@ -434,7 +453,7 @@ export default function QuestionCard({
                         fontSize: '0.65rem',
                         height: 18,
                         bgcolor: 'action.hover',
-                        borderRadius: '6px',
+                        borderRadius: activity.badgeRadius,
                       }}
                     />
                   ))}
@@ -453,7 +472,7 @@ export default function QuestionCard({
                       flexShrink: 0,
                     }}
                   >
-                    <DeleteIcon />
+                    <EditorIcon as={Trash2} />
                   </IconButton>
                 </Tooltip>
               )}

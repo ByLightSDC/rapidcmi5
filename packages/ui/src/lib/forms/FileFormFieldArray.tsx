@@ -4,7 +4,7 @@ import { Stack } from '@mui/material';
 
 import { useEffect, useState } from 'react';
 import { UseFormReturn } from 'react-hook-form';
-import DownloadIcon from '@mui/icons-material/Download';
+import { Download } from 'lucide-react';
 
 import download from 'js-file-download';
 
@@ -13,7 +13,7 @@ import FormControlTextField from './FormControlTextField';
 import FormFieldArray, { tFormFieldRendererProps } from './FormFieldArray';
 import FileUpload from '../inputs/file-upload/FileUpload';
 import { FormCrudType } from '../redux/utils/types';
-import { ButtonIcon } from '../utility/buttons';
+import { ToolbarButton } from '../inputs/buttons/ToolButton';
 import { useToaster } from '../utility/useToaster';
 
 type tFormFieldArrayProps = {
@@ -81,6 +81,8 @@ export function FileFormFieldArray({
       {crudType !== FormCrudType.preview && (
         <Grid size={12}>
           <FileUpload
+            buttonTitle="Choose file"
+            noFileSelectedMessage=""
             fileTypes={'*'}
             onFileSelected={async (file) => {
               let path = file.name;
@@ -115,38 +117,38 @@ export function FileFormFieldArray({
       <Grid size={12}>
         <FormFieldArray
           allowAdd={false}
+          noneFoundMessage={
+            crudType === FormCrudType.edit
+              ? 'Choose a file for learners to download.'
+              : 'No files to download.'
+          }
           arrayFieldName={arrayFieldName}
           arrayRenderItem={(props: tFormFieldRendererProps) => {
             return (
               <Stack
-                direction="row"
+                direction={{ xs: 'column', sm: 'row' }}
+                gap={{ xs: 1, sm: 0 }}
                 sx={{
                   width: '100%',
-                  display: 'flex',
-                  alignItems: 'center',
+                  alignItems: { xs: 'flex-start', sm: 'center' },
                 }}
               >
                 <FormControlTextField
                   control={control}
                   name={`${props.indexedArrayField}.name`}
-                  label="File Name"
+                  label="File name"
                   readOnly={crudType === FormCrudType.view}
                 />
-                <ButtonIcon
-                  id="download-button"
-                  tooltip="Download"
-                  props={{
-                    'aria-label': 'Download File',
-                    name: 'download button ' + props.rowIndex,
-
-                    onClick: (event) => {
-                      event.stopPropagation();
-                      triggerDownload(props.indexedArrayField);
-                    },
+                <ToolbarButton
+                  label="Download"
+                  Icon={Download}
+                  size="small"
+                  name={'download button ' + props.rowIndex}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    triggerDownload(props.indexedArrayField);
                   }}
-                >
-                  <DownloadIcon fontSize="medium" />
-                </ButtonIcon>
+                />
               </Stack>
             );
           }}

@@ -3,12 +3,14 @@
  *   All rights reserved.
  */
 /* eslint-disable react/jsx-no-useless-fragment */
+import { formLayout } from '../styles/theme/forms';
 import { Control, Controller } from 'react-hook-form';
 
 /* MUI */
 import FormControl from '@mui/material/FormControl';
 import TextField from '@mui/material/TextField';
-import CloseIcon from '@mui/icons-material/Close';
+import { X } from 'lucide-react';
+import { controlSizes } from '../styles/theme/controls';
 import InputAdornment from '@mui/material/InputAdornment';
 import { fieldMarginTop } from '../styles/muiTheme';
 import ReadOnlyTextField from './ReadOnlyTextField';
@@ -73,9 +75,9 @@ export function FormControlTextField({
           },
         }}
         tooltip="Clear"
-        sxProps={{ marginLeft: '0px', marginRight: '0px' }}
+        sxProps={{ marginLeft: 0, marginRight: 0 }}
       >
-        <CloseIcon color="primary" fontSize="small" />
+        <X aria-hidden size={controlSizes.icon} color="var(--rc-link)" />
       </ButtonIcon>
     </InputAdornment>
   ) : null;
@@ -83,7 +85,7 @@ export function FormControlTextField({
   return (
     <FormControl
       error={error}
-      style={{ width: hidden ? '0px' : '100%', height: '100%' }}
+      style={{ width: hidden ? 0 : '100%', height: '100%' }}
     >
       <Controller
         key={name} // this makes controller re-render if now pointing to different form field (name changed)
@@ -97,7 +99,7 @@ export function FormControlTextField({
                   <TextField
                     autoComplete={autoComplete}
                     sx={{
-                      borderRadius: '4px',
+                      borderRadius: formLayout.fieldRadius,
                       ...sxProps,
                     }}
                     InputLabelProps={{ shrink: true }} // always put label above box even if empty

@@ -1,10 +1,8 @@
+import { EditorIcon, controlSizes, formatDate } from '@rapid-cmi5/ui';
+import { CircleCheck, Clock, User } from 'lucide-react';
 import { Typography } from '@mui/material';
 import { alpha, Box, Stack, useTheme } from '@mui/system';
 import { ScenarioApi } from '@rapid-cmi5/cmi5-build-common';
-import { formatDate } from '@rapid-cmi5/ui';
-import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
-import AccessTimeIcon from '@mui/icons-material/AccessTime';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 
 export default function ScenarioOptionCard({
   scenario,
@@ -41,9 +39,10 @@ export default function ScenarioOptionCard({
             {scenario.name}
           </Typography>
           {isSelected && (
-            <CheckCircleIcon
+            <EditorIcon
+              as={CircleCheck}
               sx={{
-                fontSize: 20,
+                fontSize: controlSizes.icon,
                 color: theme.palette.primary.main,
                 flexShrink: 0,
               }}
@@ -53,7 +52,7 @@ export default function ScenarioOptionCard({
 
         <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap', gap: 1 }}>
           <Stack direction="row" spacing={0.5} alignItems="center">
-            <PersonOutlineIcon sx={{ fontSize: 15, color: textTertiary }} />
+            <EditorIcon as={User} sx={{ fontSize: 15, color: textTertiary }} />
             <Typography
               variant="caption"
               sx={{ color: textSecondary, fontWeight: 500 }}
@@ -63,7 +62,10 @@ export default function ScenarioOptionCard({
           </Stack>
           {scenario?.dateEdited && (
             <Stack direction="row" spacing={0.5} alignItems="center">
-              <AccessTimeIcon sx={{ fontSize: 15, color: textTertiary }} />
+              <EditorIcon
+                as={Clock}
+                sx={{ fontSize: 15, color: textTertiary }}
+              />
               <Typography
                 variant="caption"
                 sx={{ color: textSecondary, fontWeight: 500 }}

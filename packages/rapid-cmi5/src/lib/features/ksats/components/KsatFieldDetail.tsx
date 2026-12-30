@@ -1,6 +1,9 @@
+import {
+  activity,
+  tFormFieldRendererProps,
+  ReadOnlyTextField,
+} from '@rapid-cmi5/ui';
 /* Branded */
-
-import { tFormFieldRendererProps, ReadOnlyTextField } from '@rapid-cmi5/ui';
 
 // TODO
 // pass in the form through the UI
@@ -88,9 +91,9 @@ export default function KsatFieldDetail(props: tProps) {
               disabled: formProps.readOnly,
             }}
             sxProps={{
-              paddingLeft: '8px',
-              minWidth: '350px',
-              '& .MuiInputBase-input': {
+              pl: 1,
+              minWidth: activity.ksatLabelWidth,
+              '& input, & textarea': {
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
               },
@@ -104,7 +107,7 @@ export default function KsatFieldDetail(props: tProps) {
               fullWidth: true,
               disabled: formProps.readOnly,
             }}
-            sxProps={{ paddingLeft: '8px', minWidth: '125px' }}
+            sxProps={{ pl: 1, minWidth: activity.ksatCodeWidth }}
           /> */}
         </>
       ) : null}

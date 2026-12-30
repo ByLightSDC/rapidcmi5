@@ -1,6 +1,7 @@
 /* eslint-disable react/jsx-no-useless-fragment */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* MUI */
+import { formLayout } from '../styles/theme/forms';
 import Alert from '@mui/material/Alert';
 import AlertTitle from '@mui/material/AlertTitle';
 import Box from '@mui/material/Box';
@@ -51,8 +52,8 @@ export function Form({
     color: 'text.secondary',
     width: formWidth,
     height: formHeight || 'auto',
-    minHeight: '120px',
-    margin: '12px',
+    minHeight: formLayout.minHeight,
+    margin: 1.5,
     ...sxProps,
   };
 
@@ -73,7 +74,7 @@ export function Form({
           >
             <Grid size={12}>
               {subTitle && (
-                <Grid container sx={{ marginBottom: '12px', width: '100%' }}>
+                <Grid container sx={{ marginBottom: 1.5, width: '100%' }}>
                   <Grid size={4.7}>
                     <div className="content-row-icons">
                       {titleStartIcon}
@@ -105,11 +106,11 @@ export function Form({
                 <Grid
                   container
                   sx={{
-                    marginBottom: '12px',
+                    marginBottom: 1.5,
                     width: '100%',
                   }}
                 >
-                  <Grid size={12} sx={{ marginBottom: '12px' }}>
+                  <Grid size={12} sx={{ marginBottom: 1.5 }}>
                     <div className="content-row-icons">
                       {titleStartIcon}
                       {title && (
@@ -130,7 +131,7 @@ export function Form({
             <Grid size={12}>
               {instructions && (
                 <Typography
-                  sx={{ padding: '4px', color: 'text.hint' }}
+                  sx={{ padding: 0.5, color: 'text.hint' }}
                   variant="body2"
                 >
                   {instructions}
@@ -164,10 +165,7 @@ export function Form({
               </Alert>
             )}
             <Grid padding={1} size={12} />
-            <Grid
-              size={12}
-              sx={{ padding: '0px', margin: '0px', width: '100%' }}
-            >
+            <Grid size={12} sx={{ padding: 0, margin: 0, width: '100%' }}>
               <Box className="button-container-right">
                 {formButtons ? <>{formButtons}</> : null}
               </Box>

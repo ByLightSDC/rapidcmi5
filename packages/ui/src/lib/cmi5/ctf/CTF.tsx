@@ -1,3 +1,4 @@
+import { activityLayout } from '../../styles/theme/activities';
 import {
   ActivityScore,
   AnswerType,
@@ -372,6 +373,7 @@ function CTFActivity({
 
   const infoTag = (
     <ButtonInfoField
+      buttonSxProps={activityLayout.target}
       infoIcon={<Info data-testid="InfoIcon" size={controlSizes.smallIcon} />}
       alertProps={{
         icon: <Info size={controlSizes.smallIcon} />,
@@ -381,6 +383,7 @@ function CTFActivity({
       props={{
         'aria-label': 'Required score',
         sx: {
+          ...activityLayout.target,
           margin: 0,
         },
       }}
@@ -402,12 +405,17 @@ function CTFActivity({
           alignItems: 'start',
           justifyContent: 'start',
           textAlign: 'left',
-          minWidth: 0,
           borderRadius: 'var(--rc-control-radius)',
           color: 'text.primary',
           ...(single
-            ? { width: '100%' }
+            ? {
+                width: '100%',
+                ...activityLayout.target,
+                font: 'inherit',
+                letterSpacing: 'inherit',
+              }
             : {
+                minWidth: 0,
                 border: 1,
                 borderColor: selected && isFocused ? 'primary.main' : 'divider',
                 p: 1.5,
@@ -434,6 +442,9 @@ function CTFActivity({
             component="span"
             color="text.primary"
             variant={single ? 'body1' : 'body2'}
+            sx={
+              single ? { font: 'inherit', color: 'var(--rc-text)' } : undefined
+            }
           >
             {option.question}
           </Typography>
@@ -445,6 +456,7 @@ function CTFActivity({
             alignItems="center"
             gap={0.5}
             ml="auto"
+            flexShrink={0}
             color={grade ? 'success.main' : 'error.main'}
           >
             <FlagEffect isSuccess={grade === 1} decorative={single} />
@@ -470,29 +482,44 @@ function CTFActivity({
         sx={{
           ...innerSx,
           p: 0,
+          mt: `${activityLayout.cardGap}px`,
           border: 'var(--rc-learner-rule)',
           boxShadow: 'var(--rc-shadow)',
         }}
       >
-        <ActivityBody>
+        <ActivityBody
+          py={activityLayout.panelPadding}
+          px={activityLayout.panelPadding}
+        >
           <Stack gap={1.5}>
             <Stack
               direction="row"
-              gap={1}
+              gap={1.5}
               alignItems="center"
               color="var(--rc-link)"
             >
-              <ShieldCheck size={controlSizes.smallIcon} />
+              <ShieldCheck
+                size={controlSizes.headerIcon}
+                strokeWidth={controlSizes.stroke}
+              />
               <Typography
                 component="span"
-                fontSize={controlSizes.actionText}
-                fontWeight="bold"
+                fontSize={controlSizes.text}
+                lineHeight="var(--rc-prose-leading)"
+                fontWeight="var(--rc-heading-weight)"
               >
                 Capture the flag
               </Typography>
             </Stack>
             {ctfContent.title && ctfContent.title !== 'Capture the flag' && (
-              <Typography variant="h3" fontSize={productTokens.font.size.l}>
+              <Typography
+                variant="h3"
+                fontSize={{
+                  xs: activityLayout.compactTitle,
+                  sm: productTokens.font.size.l,
+                }}
+                lineHeight={activityLayout.titleLeading}
+              >
                 {ctfContent.title}
               </Typography>
             )}
@@ -561,6 +588,7 @@ function CTFActivity({
 
                   <Button
                     variant="contained"
+                    sx={activityLayout.target}
                     id="ctf-submit-answer"
                     disabled={currentGrades[currentQuestionIndex] === 1}
                     onClick={() => handleSubmitAnswer(currentAnswer)}

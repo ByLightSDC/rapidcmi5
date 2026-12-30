@@ -32,8 +32,8 @@ export default function SectionLabel({
       sx={{
         textAlign: 'v-mid',
         color: 'text.primary',
-        margin: '0px',
-        padding: '0px',
+        margin: 0,
+        padding: 0,
         cursor: 'default', // cursor does not change to text edit mode when hovering breadcrumb
         ...sxProps,
       }}

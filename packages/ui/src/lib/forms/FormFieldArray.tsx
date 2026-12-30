@@ -2,6 +2,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable react-hooks/exhaustive-deps */
 
+import { productTokens } from '../styles/theme/tokens';
+import { formLayout } from '../styles/theme/forms';
 import React, {
   useContext,
   useEffect,
@@ -28,16 +30,18 @@ import Typography from '@mui/material/Typography';
 import { Variant } from '@mui/material/styles/createTypography';
 
 /* Icons */
-import ArrowBackIosIcon from '@mui/icons-material/ArrowBackIos';
-import ArrowForwardIosIcon from '@mui/icons-material/ArrowForwardIos';
-import DeleteIcon from '@mui/icons-material/Delete';
-import DeleteSweepIcon from '@mui/icons-material/DeleteSweep';
-import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
-import ExpandLessIcon from '@mui/icons-material/ExpandLess';
-import FeaturedPlayListIcon from '@mui/icons-material/FeaturedPlayList';
-import ListIcon from '@mui/icons-material/List';
-import LowPriorityIcon from '@mui/icons-material/LowPriority';
-import PlusOneIcon from '@mui/icons-material/PlusOne';
+import {
+  ArrowDownUp,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  FileText,
+  GripVertical,
+  List as ListIcon,
+  Plus,
+  Trash2,
+} from 'lucide-react';
+import { controlSizes } from '../styles/theme/controls';
 
 import { StepperContext } from '../navigation/stepper/StepperContext';
 import ModalDialog from '../modals/ModalDialog';
@@ -61,14 +65,14 @@ export enum DelimStyle {
 /* Style used for Box delimeter style */
 const itemBoxStyle = {
   borderStyle: 'solid',
-  borderWidth: '1px',
+  borderWidth: 1,
   display: 'flex',
   alignContent: 'center',
   borderColor: 'text.disabled',
-  borderRadius: '8px',
-  padding: '2px',
-  paddingLeft: '12px',
-  paddingTop: '12px',
+  borderRadius: formLayout.panelRadius,
+  padding: 0.25,
+  paddingLeft: 1.5,
+  paddingTop: 1.5,
 };
 
 /* these positions are used to "align self" in the row */
@@ -232,7 +236,7 @@ export function FormFieldArray({
   allowSingleItemView = false,
   arrayFieldName,
   altArrayFieldName,
-  buttonIcon = <PlusOneIcon />,
+  buttonIcon = <Plus aria-hidden size={controlSizes.icon} />,
   buttonIconSxProps = {},
   errors,
   expandId,
@@ -688,14 +692,16 @@ export function FormFieldArray({
           <div className="content-row-icons">
             {isExpandable && (
               <ListItemIcon data-testid={expandTestId} onClick={toggleExpanded}>
-                <ExpandLessIcon
-                  color="primary"
-                  sx={{ transform: iconTransform }}
+                <ChevronUp
+                  aria-hidden
+                  size={controlSizes.icon}
+                  color="var(--rc-link)"
+                  style={{ transform: iconTransform }}
                 />
               </ListItemIcon>
             )}
             {title && (
-              <Typography variant={titleVariant} sx={{ paddingRight: '4px' }}>
+              <Typography variant={titleVariant} sx={{ paddingRight: 0.5 }}>
                 {title + '  '}({titleCounter})
               </Typography>
             )}
@@ -707,7 +713,7 @@ export function FormFieldArray({
             )}
             <div
               style={{
-                paddingLeft: '12px',
+                paddingLeft: 1.5,
                 display: 'flex',
                 flexDirection: 'row',
               }}
@@ -735,11 +741,11 @@ export function FormFieldArray({
               {allowSingleItemView && fields.length > 1 && (
                 <Box
                   sx={{
-                    height: '32px',
-                    marginTop: '2px',
-                    marginLeft: '4px',
-                    marginRight: '2px',
-                    borderRadius: '4px',
+                    height: formLayout.controlHeight,
+                    marginTop: 0.25,
+                    marginLeft: 0.5,
+                    marginRight: 0.25,
+                    borderRadius: formLayout.fieldRadius,
                     display: 'flex',
                     flexDirection: 'row',
                     alignContent: 'center',
@@ -758,13 +764,13 @@ export function FormFieldArray({
                         color="inherit"
                         disabled={isListView}
                         size="small"
-                        sx={{ height: '32px' }}
+                        sx={{ height: formLayout.controlHeight }}
                         onClick={() => {
                           setCurrentItemNumber(0);
                           setIsListView(true);
                         }}
                       >
-                        <ListIcon />
+                        <ListIcon aria-hidden size={controlSizes.icon} />
                       </IconButton>
                     </span>
                   </Tooltip>
@@ -774,10 +780,11 @@ export function FormFieldArray({
                     flexItem
                     sx={{
                       backgroundColor: 'primary.light',
-                      borderRadius: '2px',
+                      borderRadius: formLayout.dividerRadius,
                       // top/bottom  left/right
-                      margin: '4px 0px',
-                      width: '2px',
+                      my: 0.5,
+                      mx: 0,
+                      width: productTokens.focusWidth,
                     }}
                   />
                   <Tooltip
@@ -793,12 +800,12 @@ export function FormFieldArray({
                         color="inherit"
                         disabled={!isListView}
                         size="small"
-                        sx={{ height: '32px' }}
+                        sx={{ height: formLayout.controlHeight }}
                         onClick={() => {
                           setIsListView(false);
                         }}
                       >
-                        <FeaturedPlayListIcon />
+                        <FileText aria-hidden size={controlSizes.icon} />
                       </IconButton>
                     </span>
                   </Tooltip>
@@ -819,18 +826,12 @@ export function FormFieldArray({
                       disabled={isDeleteAllDisabled}
                       size="large"
                       sx={{
-                        minWidth: '32px',
-                        padding: '0px',
-                        marginLeft: '4px',
+                        minWidth: formLayout.controlHeight,
+                        padding: 0,
+                        marginLeft: 0.5,
                       }}
                       startIcon={
-                        <LowPriorityIcon
-                          fontSize="large"
-                          sx={{
-                            padding: '0px',
-                            margin: '0px',
-                          }}
-                        />
+                        <ArrowDownUp aria-hidden size={controlSizes.icon} />
                       }
                       onClick={(event) => {
                         event.stopPropagation();
@@ -859,11 +860,13 @@ export function FormFieldArray({
                       disabled={isDeleteAllDisabled}
                       size="small"
                       sx={{
-                        minWidth: '32px',
-                        padding: '0px',
-                        marginLeft: '4px',
+                        minWidth: formLayout.controlHeight,
+                        padding: 0,
+                        marginLeft: 0.5,
                       }}
-                      startIcon={<DeleteSweepIcon fontSize="large" />}
+                      startIcon={
+                        <Trash2 aria-hidden size={controlSizes.icon} />
+                      }
                       onClick={(event) => {
                         event.stopPropagation();
                         setIsPromptDelete(true);
@@ -890,11 +893,11 @@ export function FormFieldArray({
               variant="outlined"
               sx={{
                 backgroundColor: 'transparent',
-                borderWidth: '0px',
-                margin: '0px',
-                padding: '0px',
-                paddingLeft: '12px',
-                maxWidth: '480px',
+                borderWidth: 0,
+                margin: 0,
+                padding: 0,
+                paddingLeft: 1.5,
+                maxWidth: formLayout.helpWidth,
               }}
             >
               {noneFoundMessage}
@@ -941,7 +944,9 @@ export function FormFieldArray({
                           alignItems: 'center',
                           display: 'flex',
                           flexDirection: 'row',
-                          padding: '8px 0px 4px',
+                          pt: 1,
+                          px: 0,
+                          pb: 0.5,
                           backgroundColor: (theme) =>
                             `${
                               dragOverRow === index
@@ -973,7 +978,11 @@ export function FormFieldArray({
                             alignItems: 'center',
                           }}
                         >
-                          <DragIndicatorIcon color="primary" />
+                          <GripVertical
+                            aria-hidden
+                            size={controlSizes.icon}
+                            color="var(--rc-link)"
+                          />
                         </Box>
                         <ItemDisplay
                           delimStyle={delimStyle}
@@ -1012,7 +1021,9 @@ export function FormFieldArray({
                               alignItems: 'center',
                               display: 'flex',
                               flexDirection: 'row',
-                              padding: '8px 0px 4px',
+                              pt: 1,
+                              px: 0,
+                              pb: 0.5,
                             }}
                           >
                             {/* List view shows item number */}
@@ -1023,18 +1034,17 @@ export function FormFieldArray({
                                   height: 'auto',
                                   borderStyle: 'solid',
                                   borderColor: 'text.disabled',
-                                  borderWidth: '1px',
-                                  borderRadius: '6px',
+                                  borderWidth: 1,
+                                  borderRadius: formLayout.groupRadius,
                                   alignSelf: itemNumberPosition,
                                   marginRight: 1,
-                                  // REF marginLeft: '2px !important',
                                 }}
                               >
                                 <Typography
                                   variant="h6"
                                   color="primary"
                                   sx={{
-                                    padding: '2px',
+                                    padding: 0.25,
                                   }}
                                 >
                                   {index + 1}
@@ -1054,7 +1064,10 @@ export function FormFieldArray({
                                   },
                                 }}
                               >
-                                <ArrowBackIosIcon fontSize="medium" />
+                                <ChevronLeft
+                                  aria-hidden
+                                  size={controlSizes.icon}
+                                />
                               </ButtonIcon>
                             )}
                             <ItemDisplay
@@ -1075,7 +1088,10 @@ export function FormFieldArray({
                                   },
                                 }}
                               >
-                                <ArrowForwardIosIcon fontSize="medium" />
+                                <ChevronRight
+                                  aria-hidden
+                                  size={controlSizes.icon}
+                                />
                               </ButtonIcon>
                             )}
                             <ItemDeleteButton
@@ -1215,7 +1231,7 @@ function ItemDeleteButton(props: tDeleteButtonProps) {
           }}
           sxProps={buttonIconSxProps}
         >
-          <DeleteIcon fontSize="medium" />
+          <Trash2 aria-hidden size={controlSizes.icon} />
         </ButtonIcon>
       </div>
     );

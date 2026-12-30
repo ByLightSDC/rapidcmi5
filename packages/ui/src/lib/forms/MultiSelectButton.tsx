@@ -7,7 +7,8 @@ import { useDispatch, useSelector } from 'react-redux';
 import { UseFormReturn } from 'react-hook-form';
 
 /* Icons */
-import TouchAppIcon from '@mui/icons-material/TouchApp';
+import { MousePointerClick } from 'lucide-react';
+import { controlSizes } from '../styles/theme/controls';
 import { ButtonModalMinorUi } from '../inputs/buttons/buttonsmodal';
 import { tMultiSelectionMeta } from './SharedFormWithProvider';
 import { message, setMessage, setModal } from '../redux/commonAppReducer';
@@ -221,7 +222,7 @@ export function MultiSelectButton({
           data-testid={id ?? 'select-multiple'}
           size="small"
           disabled={isDisabled}
-          startIcon={<TouchAppIcon />}
+          startIcon={<MousePointerClick aria-hidden size={controlSizes.icon} />}
           onClick={(event) => {
             event.stopPropagation();
             openMultiSelection();
@@ -236,7 +237,7 @@ export function MultiSelectButton({
           id={id}
           data-testid={id ?? 'select-multiple'}
           disabled={isDisabled}
-          startIcon={<TouchAppIcon />}
+          startIcon={<MousePointerClick aria-hidden size={controlSizes.icon} />}
           onClick={(event) => {
             event.stopPropagation();
             openMultiSelection();

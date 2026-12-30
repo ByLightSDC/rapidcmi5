@@ -1,11 +1,12 @@
-import { UseFormReturn } from 'react-hook-form';
-import { useEffect } from 'react';
 import {
+  activity,
   FormCrudType,
   FormFieldArray,
   tFormFieldRendererProps,
   DynamicSelectorFieldGroup,
 } from '@rapid-cmi5/ui';
+import { UseFormReturn } from 'react-hook-form';
+import { useEffect } from 'react';
 import KsatFieldDetail, {
   type Element as KsatElement,
 } from './KsatFieldDetail';
@@ -183,7 +184,7 @@ export function KSATsFieldGroup(props: tFieldGroupProps) {
               // editRoute: TopicRoutes.IP,
               shouldFetch: false, //override turned off in design mode
               shouldResolve: false,
-              sxInputProps: { minWidth: '125px' },
+              sxInputProps: { minWidth: activity.ksatCodeWidth },
             }}
             onApplySelection={(fieldName, value) => {
               handleApplyKsatSelection(props.indexedArrayField, value);
