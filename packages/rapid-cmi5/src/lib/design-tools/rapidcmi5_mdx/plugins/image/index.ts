@@ -115,6 +115,8 @@ export interface InactiveImageDialogState {
  */
 export interface NewImageDialogState {
   type: 'new';
+  /** Runs right before the image is put in. */
+  makeRoom?: () => void;
 }
 
 /**
@@ -221,6 +223,7 @@ export const imageDialogState$ = Cell<
             r.pub(imageDialogState$, { type: 'inactive' });
           });
         } else {
+          dialogState.makeRoom?.();
           r.pub(internalInsertImage$, { ...values, src });
           r.pub(imageDialogState$, { type: 'inactive' });
         }
@@ -324,11 +327,11 @@ export const imageDialogState$ = Cell<
  * Opens the new image dialog.
  * @group Image
  */
-export const openNewImageDialog$ = Action((r) => {
+export const openNewImageDialog$ = Signal<(() => void) | undefined>((r) => {
   r.link(
     r.pipe(
       openNewImageDialog$,
-      map(() => ({ type: 'new' as const })),
+      map((makeRoom) => ({ type: 'new' as const, makeRoom })),
     ),
     imageDialogState$,
   );

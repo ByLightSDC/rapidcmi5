@@ -1,3 +1,4 @@
+import { blockEditor, productTokens } from '@rapid-cmi5/ui';
 import React from 'react';
 
 /**
@@ -12,16 +13,17 @@ export function VideoPlaceholder() {
         alignItems: 'center',
         justifyContent: 'center',
         width: '100%',
-        height: '200px',
-        backgroundColor: '#f0f0f0',
-        border: '2px dashed #ccc',
-        borderRadius: '4px',
+        height: blockEditor.videoPlaceholderHeight,
+        ...blockEditor.placeholder,
       }}
     >
-      <div style={{ textAlign: 'center', color: '#666' }}>
+      <div>
         <div
           aria-hidden="true"
-          style={{ fontSize: '48px', marginBottom: '8px' }}
+          style={{
+            fontSize: blockEditor.placeholderIcon,
+            marginBottom: productTokens.space.small,
+          }}
         >
           🎬
         </div>

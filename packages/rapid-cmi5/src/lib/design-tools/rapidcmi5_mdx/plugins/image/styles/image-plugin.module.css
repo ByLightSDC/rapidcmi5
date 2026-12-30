@@ -1,7 +1,7 @@
 .imagePlaceholder {
-  border: 2px dashed;
-  padding: 48px;
-  margin: 12px;
+  border: var(--rc-focus-width) dashed;
+  padding: calc(2 * var(--rc-page-pad));
+  margin: var(--rc-row);
   width: fit-content;
   height: fit-content;
 }
@@ -12,7 +12,7 @@
 }
 
 .focusedImage {
-  outline: highlight solid 2px;
+  outline: highlight solid var(--rc-focus-width);
 }
 
 .imageControlWrapperResizing {
@@ -21,58 +21,58 @@
 
 .imageResizer {
   display: block;
-  width: 7px;
-  height: 7px;
+  width: var(--rc-image-grip);
+  height: var(--rc-image-grip);
   position: absolute;
   background-color: var(--accentText);
-  border: 1px solid var(--baseBg);
+  border: var(--rc-block-rule) solid var(--baseBg);
 }
 
 .imageResizer.imageResizerN {
-  top: -6px;
+  top: calc(-1 * var(--rc-block-inset));
   left: 48%;
   cursor: n-resize;
 }
 
 .imageResizer.imageResizerNe {
-  top: -6px;
-  right: -6px;
+  top: calc(-1 * var(--rc-block-inset));
+  right: calc(-1 * var(--rc-block-inset));
   cursor: ne-resize;
 }
 
 .imageResizer.imageResizerE {
   bottom: 48%;
-  right: -6px;
+  right: calc(-1 * var(--rc-block-inset));
   cursor: e-resize;
 }
 
 .imageResizer.imageResizerSe {
-  bottom: -2px;
-  right: -6px;
+  bottom: calc(-1 * var(--rc-focus-width));
+  right: calc(-1 * var(--rc-block-inset));
   cursor: nwse-resize;
 }
 
 .imageResizer.imageResizerS {
-  bottom: -2px;
+  bottom: calc(-1 * var(--rc-focus-width));
   left: 48%;
   cursor: s-resize;
 }
 
 .imageResizer.imageResizerSw {
-  bottom: -2px;
-  left: -6px;
+  bottom: calc(-1 * var(--rc-focus-width));
+  left: calc(-1 * var(--rc-block-inset));
   cursor: sw-resize;
 }
 
 .imageResizer.imageResizerW {
   bottom: 48%;
-  left: -6px;
+  left: calc(-1 * var(--rc-block-inset));
   cursor: w-resize;
 }
 
 .imageResizer.imageResizerNw {
-  top: -6px;
-  left: -6px;
+  top: calc(-1 * var(--rc-block-inset));
+  left: calc(-1 * var(--rc-block-inset));
   cursor: nw-resize;
 }
 

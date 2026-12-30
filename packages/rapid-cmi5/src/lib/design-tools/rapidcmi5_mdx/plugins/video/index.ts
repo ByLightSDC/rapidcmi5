@@ -120,6 +120,8 @@ export interface InactiveVideoDialogState {
  */
 export interface NewVideoDialogState {
   type: 'new';
+  /** Runs right before the video is put in. */
+  makeRoom?: () => void;
 }
 
 /**
@@ -283,6 +285,7 @@ export const videoDialogState$ = Cell<
             r.getValue(onVideoSaved$)?.();
           });
         } else {
+          dialogState.makeRoom?.();
           r.pub(internalInsertVideo$, { ...values, src, captionSrc });
           r.pub(videoDialogState$, { type: 'inactive' });
           r.getValue(onVideoSaved$)?.();
@@ -377,11 +380,11 @@ export const videoDialogState$ = Cell<
  * Opens the new video dialog.
  * @group Video
  */
-export const openNewVideoDialog$ = Action((r) => {
+export const openNewVideoDialog$ = Signal<(() => void) | undefined>((r) => {
   r.link(
     r.pipe(
       openNewVideoDialog$,
-      map(() => ({ type: 'new' as const })),
+      map((makeRoom) => ({ type: 'new' as const, makeRoom })),
     ),
     videoDialogState$,
   );

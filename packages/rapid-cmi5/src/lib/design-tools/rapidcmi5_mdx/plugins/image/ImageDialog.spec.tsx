@@ -61,8 +61,15 @@ jest.mock('../../../../state/course/LessonAssetsContext', () => ({
   }),
 }));
 jest.mock('@rapid-cmi5/ui', () => ({
-  ButtonModalMainUi: ({ children }: { children: ReactNode }) => (
-    <label>{children}</label>
+  ...jest.requireActual(
+    '../../../../../../../ui/src/lib/inputs/MediaFileInput',
+  ),
+  ButtonModalMinorUi: ({ children }: { children: ReactNode }) => (
+    <button>{children}</button>
+  ),
+  controlSizes: { icon: 16 },
+  ToolButton: ({ label, onClick }: { label: string; onClick: () => void }) => (
+    <button onClick={onClick}>{label}</button>
   ),
   debugLog: jest.fn(),
   ComboBoxSelectorUi: ({
@@ -250,7 +257,7 @@ describe('after the image is replaced', () => {
   }
 
   const upload = () =>
-    fireEvent.change(screen.getByLabelText('Upload File'), {
+    fireEvent.change(screen.getByLabelText('Replace image'), {
       target: { files: [new File(['image'], 'square.png')] },
     });
 
@@ -326,7 +333,7 @@ describe('after the image is replaced', () => {
 
   it('locks the size to the ratio of an uploaded file', async () => {
     const replacement = await open();
-    fireEvent.change(screen.getByLabelText('Upload File'), {
+    fireEvent.change(screen.getByLabelText('Replace image'), {
       target: { files: [new File(['image'], 'square.png')] },
     });
     expect(replacement.src).toBe('blob:file');
@@ -416,7 +423,7 @@ it('submits no file when the picker is untouched or cleared', async () => {
     render(<ImageDialog />);
   });
   expect(submit().file).toBeUndefined();
-  fireEvent.change(screen.getByLabelText('Upload File'), {
+  fireEvent.change(screen.getByLabelText('Replace image'), {
     target: { files: [] },
   });
   expect(submit().file).toBeUndefined();
@@ -427,7 +434,7 @@ it('includes the selected upload in the submission', async () => {
     render(<ImageDialog />);
   });
   const file = new File(['image'], 'replacement.png', { type: 'image/png' });
-  fireEvent.change(screen.getByLabelText('Upload File'), {
+  fireEvent.change(screen.getByLabelText('Replace image'), {
     target: { files: [file] },
   });
   expect(submit().file?.[0]).toBe(file);

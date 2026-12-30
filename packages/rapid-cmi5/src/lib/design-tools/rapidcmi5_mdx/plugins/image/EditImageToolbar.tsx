@@ -3,26 +3,22 @@ import { useCellValues, usePublisher } from '@mdxeditor/gurx';
 import { readOnly$ } from '@mdxeditor/editor';
 import { $getNodeByKey } from 'lexical';
 
-// MUI
-import Stack from '@mui/material/Stack';
-import IconButton from '@mui/material/IconButton';
-import Tooltip from '@mui/material/Tooltip';
-import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
-import EditIcon from '@mui/icons-material/Edit';
-import VerticalAlignBottomIcon from '@mui/icons-material/VerticalAlignBottom';
-import VerticalAlignCenterIcon from '@mui/icons-material/VerticalAlignCenter';
-import VerticalAlignTopIcon from '@mui/icons-material/VerticalAlignTop';
-
-/** Icons */
-import AddCircleIcon from '@mui/icons-material/AddCircle';
-import RoomIcon from '@mui/icons-material/Room';
-import PaletteIcon from '@mui/icons-material/Palette';
-import TextFieldsIcon from '@mui/icons-material/TextFields';
+import { Paper, Stack } from '@mui/material';
+import {
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  MapPin,
+  Palette,
+  Settings2,
+  Trash2,
+  Type,
+  CirclePlus,
+} from 'lucide-react';
 
 import { $getLinkAround } from './pictureLink';
 import { openEditImageDialog$ } from './index';
 import { useEffect, useState } from 'react';
-import { useTheme } from '@mui/system';
 
 import { useSignalEffect } from '@preact/signals-react';
 import {
@@ -31,6 +27,8 @@ import {
   isLabelDropping$,
   isTextDropping$,
   AlignmentToolbarControls,
+  ToolButton,
+  controlSizes,
 } from '@rapid-cmi5/ui';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import type {
@@ -56,16 +54,6 @@ export interface EditImageToolbarProps {
   textAlign?: 'left' | 'center' | 'right';
 }
 
-/**
- * This little toolbar appears in the top-right corner of an image in the editor.
- * @param nodeKey
- * @param imageSource
- * @param initialImagePath
- * @param title
- * @param alt
- * @param rest
- * @constructor
- */
 export function EditImageToolbar({
   nodeKey,
   imageSource,
@@ -84,7 +72,6 @@ export function EditImageToolbar({
   const openEditImageDialog = usePublisher(openEditImageDialog$);
 
   const [isMarking, setIsMarking] = useState(false);
-  const muiTheme = useTheme();
   const [isTextDropping, setIsTextDropping] = useState(false);
   const [position, setPosition] = useState({ x: 0, y: 0 });
 
@@ -155,157 +142,88 @@ export function EditImageToolbar({
   });
 
   return (
-    // Wrap this in a fragment so StyleDialog can live OUTSIDE of imageDialogue without us having to rewire it completely.
     <>
-      <Stack
-        direction="row"
-        spacing={0}
-        sx={{
-          backgroundColor:
-            muiTheme.palette.mode === 'dark' ? '#282b30e6' : '#EEEEEEe6',
-          position: 'absolute',
-          right: 0,
-          top: 0,
-          display: 'flex',
-          zIndex: 1,
-        }}
+      <Paper
+        variant="outlined"
+        sx={{ position: 'absolute', right: 0, top: 0, zIndex: 1 }}
       >
-        <IconButton
-          aria-label="edit"
-          disabled={readOnly}
-          onClick={(e) => {
-            openEditImageDialog({
-              nodeKey: nodeKey,
-              initialValues: {
-                src: initialImagePath ?? '',
-                resolvedSrc: imageSource, // blob/resolved URL for natural dimension loading
-                title,
-                altText: alt,
-                rest: rest,
-                width, // undefined if 'inherit'
-                height, // undefined if 'inherit'
-                href:
-                  href ??
-                  editor.read(() =>
-                    $getLinkAround($getNodeByKey(nodeKey))?.getURL(),
-                  ),
-              },
-            });
-          }}
-        >
-          <EditIcon />
-        </IconButton>
-
-        <Tooltip title="Edit Image Styles">
-          <IconButton
-            aria-label="edit styles"
+        <Stack direction="row">
+          <ToolButton
+            compact
+            Icon={Settings2}
+            label="edit"
+            hint="Image settings"
             disabled={readOnly}
             onClick={() => {
-              setIsStyleDialogOpen(true);
+              openEditImageDialog({
+                nodeKey: nodeKey,
+                initialValues: {
+                  src: initialImagePath ?? '',
+                  resolvedSrc: imageSource, // blob/resolved URL for natural dimension loading
+                  title,
+                  altText: alt,
+                  rest: rest,
+                  width, // undefined if 'inherit'
+                  height, // undefined if 'inherit'
+                  href:
+                    href ??
+                    editor.read(() =>
+                      $getLinkAround($getNodeByKey(nodeKey))?.getURL(),
+                    ),
+                },
+              });
             }}
-          >
-            <PaletteIcon />
-          </IconButton>
-        </Tooltip>
-
-        <Tooltip title="Alignment">
-          <IconButton
-            aria-label="toggle alignment"
+          />
+          <ToolButton
+            compact
+            Icon={Palette}
+            label="edit styles"
+            hint="Image styles"
             disabled={readOnly}
-            onClick={() => setIsAlignOpen((v) => !v)}
-            sx={{ opacity: isAlignOpen ? 1 : 0.5 }}
-          >
-            {textAlign === 'right' ? (
-              <VerticalAlignTopIcon sx={{ transform: 'rotate(90deg)' }} />
-            ) : textAlign === 'center' ? (
-              <VerticalAlignCenterIcon sx={{ transform: 'rotate(90deg)' }} />
-            ) : (
-              <VerticalAlignBottomIcon sx={{ transform: 'rotate(90deg)' }} />
-            )}
-          </IconButton>
-        </Tooltip>
-
-        <Tooltip title="Add Label">
-          <IconButton
-            aria-label="Add Label"
+            onClick={() => setIsStyleDialogOpen(true)}
+          />
+          <ToolButton
+            compact
+            Icon={
+              textAlign === 'right'
+                ? AlignRight
+                : textAlign === 'center'
+                  ? AlignCenter
+                  : AlignLeft
+            }
+            label="toggle alignment"
+            pressed={isAlignOpen}
             disabled={readOnly}
-            onClick={(e) => {
-              handleDragLabelStart(e);
-            }}
-          >
-            <RoomIcon />
-          </IconButton>
-        </Tooltip>
-        <Tooltip title="Add Text">
-          <IconButton
-            aria-label="Add Text"
+            onClick={() => setIsAlignOpen((current) => !current)}
+          />
+          <ToolButton
+            compact
+            Icon={MapPin}
+            label="Add Label"
             disabled={readOnly}
-            onClick={(e) => {
-              handlePlaceTextStart(e);
-            }}
-          >
-            <TextFieldsIcon />
-          </IconButton>
-        </Tooltip>
-        {isTextDropping && (
-          <div
-            style={{
-              position: 'fixed',
-              top: position.y,
-              left: position.x,
-              transform: 'translate(-50%, -50%)',
-              pointerEvents: 'none',
-            }}
-          >
-            <TextFieldsIcon color="warning" />
-          </div>
-        )}
-
-        {isMarking && (
-          <div
-            style={{
-              position: 'fixed',
-              top: position.y,
-              left: position.x,
-              transform: 'translate(-50%, -50%)',
-              pointerEvents: 'none',
-              zIndex: 1,
-            }}
-          >
-            <AddCircleIcon color="warning" />
-          </div>
-        )}
-        <Tooltip title="Delete Image">
-          <IconButton
-            aria-label="delete"
+            onClick={handleDragLabelStart}
+          />
+          <ToolButton
+            compact
+            Icon={Type}
+            label="Add Text"
             disabled={readOnly}
-            onClick={(e) => {
-              e.preventDefault();
+            onClick={handlePlaceTextStart}
+          />
+          <ToolButton
+            compact
+            Icon={Trash2}
+            label="Delete image"
+            disabled={readOnly}
+            onClick={(event) => {
+              event.preventDefault();
               editor.update(() => {
                 $getNodeByKey(nodeKey)?.remove();
               });
             }}
-          >
-            <DeleteForeverIcon />
-          </IconButton>
-        </Tooltip>
-      </Stack>
-
-      {/* Second-row alignment toolbar — revealed by toggle button */}
-      {isAlignOpen && (
-        <Stack
-          direction="row"
-          spacing={0}
-          sx={{
-            backgroundColor:
-              muiTheme.palette.mode === 'dark' ? '#282b30e6' : '#EEEEEEe6',
-            position: 'absolute',
-            right: 0,
-            top: 36,
-            display: 'flex',
-            zIndex: 1,
-          }}
-        >
+          />
+        </Stack>
+        {isAlignOpen && (
           <AlignmentToolbarControls
             currentAlignment={textAlign ?? 'left'}
             onAlignmentChange={(value) => {
@@ -322,10 +240,36 @@ export function EditImageToolbar({
             }}
             disabled={readOnly}
           />
-        </Stack>
+        )}
+      </Paper>
+      {isTextDropping && (
+        <div
+          style={{
+            position: 'fixed',
+            top: position.y,
+            left: position.x,
+            transform: 'translate(-50%, -50%)',
+            pointerEvents: 'none',
+          }}
+        >
+          <Type size={controlSizes.icon} />
+        </div>
       )}
 
-      {/* Style Dialog — includes Content Width (block appearance) */}
+      {isMarking && (
+        <div
+          style={{
+            position: 'fixed',
+            top: position.y,
+            left: position.x,
+            transform: 'translate(-50%, -50%)',
+            pointerEvents: 'none',
+            zIndex: 1,
+          }}
+        >
+          <CirclePlus size={controlSizes.icon} />
+        </div>
+      )}
       <StyleDialog
         isOpen={isStyleDialogOpen}
         style={getTextAttribute(rest, 'style')}

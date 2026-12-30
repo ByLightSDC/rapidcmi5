@@ -18,7 +18,6 @@ import {
   $getSelection,
   $insertNodes,
   $isRangeSelection,
-  $isTextNode,
   COMMAND_PRIORITY_HIGH,
   COMMAND_PRIORITY_LOW,
   KEY_ESCAPE_COMMAND,
@@ -202,7 +201,8 @@ export const linkDialogState$ = Cell<
       const text = payload.text?.trim() ?? '';
 
       if (url !== '') {
-        if (selection?.isCollapsed()) {
+        const changedText = state.type === 'edit' && text !== state.text.trim();
+        if (selection && (selection.isCollapsed() || changedText)) {
           const linkContent = text || url;
           editor?.update(
             () => {
@@ -216,14 +216,10 @@ export const linkDialogState$ = Cell<
                 linkNode.setURL(url);
                 linkNode.setTitle(title);
 
-                // Update the visible text content
-                const linkContent = text || url;
-                const firstChild = linkNode.getFirstChild();
-                if (firstChild && $isTextNode(firstChild)) {
-                  firstChild.setTextContent(linkContent);
-                } else {
-                  linkNode.clear();
+                if (changedText) {
+                  const previous = linkNode.getChildren();
                   linkNode.append($createTextNode(linkContent));
+                  for (const child of previous) child.remove();
                 }
               }
             },
@@ -283,6 +279,7 @@ export const linkDialogState$ = Cell<
     r.pipe(
       r.combine(currentSelection$, onWindowChange$),
       withLatestFrom(activeEditor$, linkDialogState$, readOnly$),
+      filter(([, , state]) => state.type !== 'edit'),
       map(([[selection], activeEditor, _, readOnly]) => {
         if ($isRangeSelection(selection) && activeEditor && !readOnly) {
           const node = getLinkNodeInSelection(selection);
@@ -381,7 +378,7 @@ export const openLinkEditDialog$ = Action((r) => {
                 initialUrl: '',
                 initialTitle: '',
                 title: '',
-                text: '',
+                text: selection?.getTextContent() ?? '',
                 url: '',
                 linkNodeKey: '',
                 rectangle,

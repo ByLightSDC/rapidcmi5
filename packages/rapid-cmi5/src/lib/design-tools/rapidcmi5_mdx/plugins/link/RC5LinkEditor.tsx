@@ -1,13 +1,10 @@
+import { ButtonTooltip, useToaster, EditorIcon } from '@rapid-cmi5/ui';
+import { Copy, ExternalLink, Pencil, Unlink } from 'lucide-react';
+import { isSlideAddress } from '@rapid-cmi5/cmi5-build-common';
 import { IconButton, Stack } from '@mui/material';
-import FileCopyIcon from '@mui/icons-material/FileCopy';
-import LinkOffIcon from '@mui/icons-material/LinkOff';
 
 import Popper from '@mui/material/Popper';
 import { useTheme } from '@mui/system';
-
-import LaunchIcon from '@mui/icons-material/Launch';
-import EditIcon from '@mui/icons-material/Edit';
-import { ButtonTooltip, useToaster } from '@rapid-cmi5/ui';
 
 export default function RC5LinkEditor({
   isOpen,
@@ -31,6 +28,7 @@ export default function RC5LinkEditor({
   const theme = useTheme();
   const displayToaster = useToaster();
   // A mail link that opened in this window would ask the author to leave it.
+  const canOpen = isSlideAddress(url);
   const opensOutside = urlIsExternal || /^mailto:/i.test(url);
 
   return (
@@ -50,39 +48,40 @@ export default function RC5LinkEditor({
           //TODO
           // @ts-expect-error The base theme type does not declare the input section.
           borderColor: theme.input.outlineColor,
-          borderWidth: '1px',
-          padding: '8px',
+          borderWidth: 1,
+          padding: theme.spacing(1),
           display: 'flex',
           justifyContent: 'flex-start',
           alignContent: 'flex-start',
           alignItems: 'flex-start',
           flexDirection: 'row',
-          marginTop: '20px',
+          marginTop: theme.spacing(2.5),
         }}
       >
         <a
-          href={url}
+          href={canOpen ? url : undefined}
           {...(opensOutside ? { target: '_blank', rel: 'noreferrer' } : {})}
           title=""
         >
           <span>{url}</span>
-          {urlIsExternal && (
+          {canOpen && urlIsExternal && (
             <IconButton>
               <ButtonTooltip title="Open Link">
-                <LaunchIcon />
+                <EditorIcon as={ExternalLink} />
               </ButtonTooltip>
             </IconButton>
           )}
         </a>
         {onEditLink && (
-          <Stack direction="row" sx={{ marginLeft: '48px' }}>
+          <Stack direction="row" sx={{ ml: 6 }}>
             <IconButton
+              aria-label="Edit Link"
               onMouseUp={(e) => {
                 onEditLink();
               }}
             >
               <ButtonTooltip title="Edit Link">
-                <EditIcon />
+                <EditorIcon as={Pencil} />
               </ButtonTooltip>
             </IconButton>
             <IconButton
@@ -98,7 +97,7 @@ export default function RC5LinkEditor({
               }}
             >
               <ButtonTooltip title="Copy Link">
-                <FileCopyIcon />
+                <EditorIcon as={Copy} />
               </ButtonTooltip>
             </IconButton>
             {onRemoveLink && (
@@ -108,7 +107,7 @@ export default function RC5LinkEditor({
                 }}
               >
                 <ButtonTooltip title="Remove Link">
-                  <LinkOffIcon />
+                  <EditorIcon as={Unlink} />
                 </ButtonTooltip>
               </IconButton>
             )}

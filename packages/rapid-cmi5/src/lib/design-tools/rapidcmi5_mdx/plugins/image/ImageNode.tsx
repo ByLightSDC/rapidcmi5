@@ -1,3 +1,4 @@
+import { isSlideAddress } from '@rapid-cmi5/cmi5-build-common';
 import type {
   DOMConversionMap,
   DOMConversionOutput,
@@ -119,7 +120,8 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
   /** @internal */
   override exportDOM(): DOMExportOutput {
     const element = document.createElement('img');
-    element.setAttribute('src', this.__src);
+    if (isSlideAddress(this.__src, 'media'))
+      element.setAttribute('src', this.__src);
     element.setAttribute('alt', this.__altText);
     if (this.__title) {
       element.setAttribute('title', this.__title);

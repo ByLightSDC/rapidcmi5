@@ -1,3 +1,10 @@
+import {
+  blockEditor,
+  BlockWidthValue,
+  BLOCK_WIDTH_INHERIT,
+  ModalDialog,
+  SelectorMainUi,
+} from '@rapid-cmi5/ui';
 import React, { ChangeEvent, useEffect, useState } from 'react';
 import ImagePreviewPNG from './icons/image-preview.png';
 
@@ -16,12 +23,6 @@ import {
 import Grid from '@mui/material/Grid2';
 import { MuiColorInput } from 'mui-color-input';
 
-import {
-  BlockWidthValue,
-  BLOCK_WIDTH_INHERIT,
-  ModalDialog,
-  SelectorMainUi,
-} from '@rapid-cmi5/ui';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import {
   getShadow,
@@ -246,7 +247,7 @@ export const StyleDialog: React.FC<StyleProps> = ({
     >
       <div
         className="scrollingDiv"
-        style={{ margin: 0, height: '100%', width: '1024px' }}
+        style={{ margin: 0, height: '100%', width: blockEditor.previewWidth }}
       >
         <Box
           sx={{

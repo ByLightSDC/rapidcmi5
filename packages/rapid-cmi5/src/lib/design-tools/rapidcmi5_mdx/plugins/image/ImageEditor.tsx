@@ -59,7 +59,10 @@ import {
   imagePreviewHandler$,
   getImageLayout,
 } from '@rapid-cmi5/ui';
-import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
+import {
+  isSlideAddress,
+  ContentWidthEnum,
+} from '@rapid-cmi5/cmi5-build-common';
 
 export interface ImageEditorProps {
   nodeKey: string;
@@ -203,7 +206,7 @@ export function ImageEditor({
   // an inline-block style
   let styleAttribute: MdxJsxAttribute | undefined;
   let style: React.CSSProperties = {};
-  const wrapperStyle: React.CSSProperties = {};
+  const wrapperStyle: React.CSSProperties = { position: 'relative' };
   if (rest) {
     styleAttribute = rest.find(
       (item): item is MdxJsxAttribute =>
@@ -269,7 +272,8 @@ export function ImageEditor({
 
         if (linkUrl) {
           if (isPlayback) {
-            window.open(linkUrl, '_blank', 'noreferrer');
+            if (isSlideAddress(linkUrl))
+              window.open(linkUrl, '_blank', 'noreferrer');
           } else {
             urlRef.current = linkUrl;
             setIsUrlShowing(true);
@@ -419,6 +423,10 @@ export function ImageEditor({
   );
 
   useEffect(() => {
+    if (!isSlideAddress(src, 'media')) {
+      setImageSource(BROKEN_IMG_URI);
+      return;
+    }
     if (!src || !imagePreviewHandler) {
       setImageSource(src || BROKEN_IMG_URI);
       return;
@@ -591,8 +599,8 @@ export function ImageEditor({
     >
       <div
         style={wrapperStyle}
-        onMouseOver={() => setIsHovered(true)}
-        onMouseOut={() => setIsHovered(false)}
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
       >
         <div className={styles['imageWrapper']} {...layout.frame}>
           <div
@@ -616,22 +624,22 @@ export function ImageEditor({
               onResizeEnd={onResizeEnd}
             />
           )}
-          {!readOnly && !isPlayback && (isFocused || isHovered) && (
-            <EditImageToolbar
-              nodeKey={nodeKey}
-              imageSource={imageSource}
-              initialImagePath={src}
-              title={title ?? ''}
-              alt={alt ?? ''}
-              rest={rest ?? []}
-              width={width === 'inherit' ? undefined : width}
-              height={height === 'inherit' ? undefined : height}
-              href={href}
-              contentWidth={contentWidth}
-              textAlign={imageTextAlign}
-            />
-          )}
         </div>
+        {!readOnly && !isPlayback && (isFocused || isHovered) && (
+          <EditImageToolbar
+            nodeKey={nodeKey}
+            imageSource={imageSource}
+            initialImagePath={src}
+            title={title ?? ''}
+            alt={alt ?? ''}
+            rest={rest ?? []}
+            width={width === 'inherit' ? undefined : width}
+            height={height === 'inherit' ? undefined : height}
+            href={href}
+            contentWidth={contentWidth}
+            textAlign={imageTextAlign}
+          />
+        )}
       </div>
       {isUrlShowing && urlRef.current && (
         <RC5LinkEditor

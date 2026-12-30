@@ -1,5 +1,6 @@
+import { EditorIcon } from '@rapid-cmi5/ui';
+import { Image } from 'lucide-react';
 import React from 'react';
-import ImageIcon from '@mui/icons-material/Image';
 import styles from './styles/image-plugin.module.css';
 
 /**
@@ -10,7 +11,7 @@ import styles from './styles/image-plugin.module.css';
 export const ImagePlaceholder: React.FC = () => {
   return (
     <div className={styles['imagePlaceholder']}>
-      <ImageIcon />
+      <EditorIcon as={Image} />
     </div>
   );
 };

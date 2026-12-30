@@ -1,14 +1,16 @@
+import { historyState$ as fieldHistory$ } from '../history/vars';
+import { isSection } from '../shared/useNestedFieldCapture';
+import { codeHistory, codeTools, restoreCode } from './codeHistory';
 import { useCellValues } from '@mdxeditor/gurx';
-import React, { useEffect, useMemo } from 'react';
-import { Compartment } from '@codemirror/state';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import { languages } from '@codemirror/language-data';
-import { EditorState } from '@codemirror/state';
-import { EditorView, lineNumbers, keymap } from '@codemirror/view';
-import { indentWithTab } from '@codemirror/commands';
+import { EditorView, lineNumbers } from '@codemirror/view';
 import { githubLight, githubDark } from '@uiw/codemirror-theme-github';
-import { basicSetup, minimalSetup } from 'codemirror';
+import { minimalSetup } from 'codemirror';
 import {
   CodeBlockEditorProps,
+  historyState$,
   useCodeBlockEditorContext,
   codeMirrorAutoLoadLanguageSupport$,
   readOnly$,
@@ -17,11 +19,34 @@ import { useCodeMirrorRef } from './useCodeMirrorRef';
 import { SelectorMainUi } from '../../../../inputs/selectors/selectors';
 import { languageOptions } from './vars';
 import DeleteIconButton from '../../components/DeleteIconButton';
-import RightMenuContainer from '../../components/RightMenuContainer';
+import { ListOrdered, WrapText } from 'lucide-react';
+import { ToolButton } from '../../../../inputs/buttons/ToolButton';
+import { useToaster } from '../../../../utility/useToaster';
 import { editorInPlayback$ } from '../../state/vars';
-import { Box, useTheme } from '@mui/material';
+import { Box, Stack, useTheme } from '@mui/material';
+import { CodeBlockFrame } from './CodeBlockFrame';
+import { blockLayout } from '../../../../styles/theme/blocks';
 import { codeMirrorExtensions$ } from '.';
 const themeCompartment = new Compartment();
+const wrapCompartment = new Compartment();
+
+const access = new Compartment();
+
+// A read only state alone still presents an editable textbox to screen readers.
+function codeAccess(locked: boolean, tools: Extension) {
+  return locked
+    ? [
+        // The player and Preview omit folding and completion controls.
+        minimalSetup,
+        EditorState.readOnly.of(true),
+        EditorView.editable.of(false),
+        EditorView.contentAttributes.of({
+          tabindex: '-1',
+          'aria-roledescription': 'code block',
+        }),
+      ]
+    : tools;
+}
 
 const EMPTY_VALUE = '__EMPTY_VALUE__';
 
@@ -47,17 +72,51 @@ export const CodeMirrorEditor = ({
     language,
     focusEmitter,
   );
-  const { setCode } = useCodeBlockEditorContext();
+  const [history] = useCellValues(
+    isSection(parentEditor) ? fieldHistory$ : historyState$,
+  );
   const editorViewRef = React.useRef<EditorView | null>(null);
   const elRef = React.useRef<HTMLDivElement | null>(null);
 
-  const setCodeRef = React.useRef(setCode);
-  setCodeRef.current = setCode;
+  const latestCode = React.useRef(code);
+  React.useLayoutEffect(() => {
+    latestCode.current = code;
+    const view = editorViewRef.current;
+    if (view) restoreCode(view, lexicalNode);
+  }, [code, lexicalNode]);
+
   codeMirrorRef.current = {
-    getCodemirror: () => editorViewRef.current!,
+    getCodemirror: () => editorViewRef.current,
   };
 
   const muiTheme = useTheme();
+  const displayToaster = useToaster();
+  const [numbered, setNumbered] = useState(true);
+  const [wrapped, setWrapped] = useState(true);
+  const wrap = React.useRef(true);
+
+  const toggleWrap = () => {
+    wrap.current = !wrap.current;
+    setWrapped(wrap.current);
+    editorViewRef.current?.dispatch({
+      effects: wrapCompartment.reconfigure(
+        wrap.current ? EditorView.lineWrapping : [],
+      ),
+    });
+  };
+
+  const tools = useMemo(
+    () => [codeTools, codeHistory(parentEditor, nodeKey, history)],
+    [parentEditor, nodeKey, history],
+  );
+  const locked = React.useRef(readOnly || isPlayback);
+  // Reconfigure the existing view so Preview preserves the undo history.
+  useEffect(() => {
+    locked.current = readOnly || isPlayback;
+    editorViewRef.current?.dispatch({
+      effects: access.reconfigure(codeAccess(locked.current, tools)),
+    });
+  }, [readOnly, isPlayback, tools]);
 
   /**
    * delete mdast node
@@ -70,53 +129,19 @@ export const CodeMirrorEditor = ({
   };
 
   /**
-   * Cache bg color based on theme
-   */
-  const bgColor = useMemo(() => {
-    return muiTheme.palette.mode === 'dark' ? '#0D1118' : '#FFFFFF';
-  }, [muiTheme.palette.mode]);
-
-  /**
    * Create Editor with extensions passed to editor
    */
   useEffect(() => {
-    const el = elRef.current!;
+    const el = elRef.current;
+    if (!el) return;
     const cmTheme = muiTheme.palette.mode === 'dark' ? githubDark : githubLight;
-    void (async () => {
+    let disposed = false;
+    const createEditor = async () => {
       const extensions = [
         ...codeMirrorExtensions,
-        // basicSetup pulls in autocompletion(), which has no place in a
-        // read-only block and is what causes NVDA to announce "has auto
-        // complete" on a field the user can't type into.
-        readOnly ? minimalSetup : basicSetup,
-        themeCompartment.of(cmTheme), // Initialize with a theme
+        themeCompartment.of(cmTheme),
         lineNumbers(),
-        keymap.of([indentWithTab]),
-        EditorView.lineWrapping,
-        EditorView.updateListener.of(({ state }) => {
-          setCodeRef.current(state.doc.toString());
-        }),
       ];
-      if (readOnly) {
-        extensions.push(
-          EditorState.readOnly.of(true),
-          // EditorState.readOnly only blocks transactions; it leaves
-          // contenteditable="true" in place, so NVDA still announces "edit".
-          // EditorView.editable is the facet that actually drives that DOM
-          // attribute. tabindex keeps the block reachable via Tab since
-          // contenteditable="false" elements aren't natively focusable.
-          EditorView.editable.of(false),
-          EditorView.contentAttributes.of({
-            // We don't want the tab to find this in order, it is technically content not an interactable item
-            tabindex: '-1',
-            // CodeMirror hardcodes role="textbox", which is what makes NVDA
-            // say "edit". aria-roledescription overrides the spoken role
-            // without touching the underlying role, turning the announcement
-            // into "code block, read only, multi line".
-            'aria-roledescription': 'code block',
-          }),
-        );
-      }
       if (language !== '' && autoLoadLanguageSupport) {
         const languageData = languages.find((l) => {
           return (
@@ -134,21 +159,37 @@ export const CodeMirrorEditor = ({
           }
         }
       }
+      if (disposed) return;
+      extensions.push(
+        access.of(codeAccess(locked.current, tools)),
+        wrapCompartment.of(wrap.current ? EditorView.lineWrapping : []),
+      );
       el.innerHTML = '';
       editorViewRef.current = new EditorView({
         parent: el,
-        state: EditorState.create({ doc: code, extensions }),
+        state: EditorState.create({ doc: latestCode.current, extensions }),
       });
 
       el.addEventListener('keydown', stopPropagationHandler);
-    })();
+    };
+    createEditor().catch((error: unknown) => {
+      if (!disposed) {
+        console.error('Could not open code block.', error);
+        displayToaster({
+          severity: 'error',
+          message:
+            'Could not open the code block. You can still edit the Markdown.',
+        });
+      }
+    });
     return () => {
+      disposed = true;
       editorViewRef.current?.destroy();
       editorViewRef.current = null;
       el.removeEventListener('keydown', stopPropagationHandler);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [readOnly, language]);
+  }, [language, tools]);
 
   /**
    * Switch Themes
@@ -163,48 +204,83 @@ export const CodeMirrorEditor = ({
   }, [muiTheme.palette.mode]);
 
   return (
-    <Box
-      className="codeMirrorWrapper"
-      sx={{
-        position: 'relative',
-        //backgroundColor: 'background.default',
-        backgroundColor: bgColor,
-      }}
-    >
-      {!isPlayback && !readOnly && (
-        <RightMenuContainer sxProps={{ zIndex: 9 }}>
-          <SelectorMainUi
-            key="select-language"
-            name="select-language"
-            data-testid="select-language"
-            defaultValue={language}
-            optionsAlt={languageOptions}
-            sxProps={{ width: '140px', height: '30px' }}
-            isFormStyle={false}
-            listItemProps={{
-              fontWeight: '400 !important',
-              textTransform: 'none',
-            }}
-            onSelect={(language) => {
-              parentEditor.update(() => {
-                lexicalNode.setLanguage(
-                  language === EMPTY_VALUE ? '' : language,
-                );
-                setTimeout(() => {
+    <CodeBlockFrame
+      code={code}
+      language={language}
+      tools={
+        !isPlayback &&
+        !readOnly && (
+          <Stack
+            direction="row"
+            alignItems="center"
+            flexWrap="wrap"
+            gap={1}
+            sx={{ ...blockLayout.codeTools, flex: '1 1 auto', minWidth: 0 }}
+          >
+            <Box sx={{ minWidth: 0, flex: '1 1 auto' }}>
+              <SelectorMainUi
+                key="select-language"
+                name="select-language"
+                data-testid="select-language"
+                defaultValue={language}
+                optionsAlt={languageOptions}
+                isFormStyle={false}
+                isFullWidth={false}
+                sxProps={blockLayout.language}
+                onSelect={(language) => {
                   parentEditor.update(() => {
-                    lexicalNode.getLatest().select();
+                    lexicalNode.setLanguage(
+                      language === EMPTY_VALUE ? '' : language,
+                    );
+                    setTimeout(() => {
+                      parentEditor.update(() => {
+                        lexicalNode.getLatest().select();
+                      });
+                    });
                   });
-                });
-              });
-            }}
-          />
-          <DeleteIconButton onDelete={onDelete} />
-        </RightMenuContainer>
-      )}
-      {/* </div> */}
-
-      <div ref={elRef} />
-    </Box>
+                }}
+              />
+            </Box>
+            <ToolButton
+              compact
+              Icon={ListOrdered}
+              label="Line numbers"
+              pressed={numbered}
+              onClick={() => setNumbered(!numbered)}
+            />
+            <ToolButton
+              compact
+              Icon={WrapText}
+              label="Wrap lines"
+              pressed={wrapped}
+              onClick={toggleWrap}
+            />
+            <DeleteIconButton blockKey={nodeKey} onDelete={onDelete} />
+          </Stack>
+        )
+      }
+    >
+      <Box
+        className="codeMirrorWrapper"
+        sx={{
+          bgcolor: 'var(--rc-outline)',
+          padding: 'var(--rc-learner-code-inset)',
+          '& .cm-editor, & .cm-gutters, & .cm-activeLineGutter, & .cm-activeLine':
+            {
+              backgroundColor: 'transparent',
+            },
+          '& .cm-scroller': {
+            fontSize: 'var(--rc-learner-code-text)',
+            lineHeight: 'var(--rc-learner-code-line)',
+            letterSpacing: 'normal',
+          },
+          '& .cm-lineNumbers':
+            numbered || isPlayback ? {} : { width: 0, visibility: 'hidden' },
+        }}
+      >
+        <div ref={elRef} />
+      </Box>
+    </CodeBlockFrame>
   );
 };
 function stopPropagationHandler(this: HTMLDivElement, ev: KeyboardEvent) {

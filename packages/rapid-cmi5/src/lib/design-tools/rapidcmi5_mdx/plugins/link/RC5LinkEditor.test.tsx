@@ -7,10 +7,11 @@ import RC5LinkEditor from './RC5LinkEditor';
 
 jest.mock('@rapid-cmi5/ui', () => ({
   ButtonTooltip: ({ children }: { children: unknown }) => children,
+  EditorIcon: () => null,
   useToaster: () => jest.fn(),
 }));
 
-const theme = createTheme({ input: { outlineColor: 'black' } });
+const theme = { ...createTheme(), input: { outlineColor: 'black' } };
 
 it.each([
   ['mailto:author@example.com', false, '_blank'],
@@ -22,6 +23,7 @@ it.each([
     <ThemeProvider theme={theme}>
       <RC5LinkEditor
         isOpen
+        onEditLink={jest.fn()}
         linkNodeKey="link"
         url={url}
         urlIsExternal={isExternal}
@@ -29,5 +31,6 @@ it.each([
       />
     </ThemeProvider>,
   );
+  expect(screen.getByRole('button', { name: 'Edit Link' })).toBeTruthy();
   expect(screen.getByRole('link')).toHaveProperty('target', target);
 });

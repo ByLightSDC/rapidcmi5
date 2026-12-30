@@ -1,3 +1,4 @@
+import { isSlideAddress } from '@rapid-cmi5/cmi5-build-common';
 import React, { ChangeEvent, useEffect, useRef, useState } from 'react';
 
 import {
@@ -18,42 +19,21 @@ import {
 import { useCellValues, usePublisher } from '@mdxeditor/gurx';
 
 // MUI
-import {
-  Box,
-  IconButton,
-  Paper,
-  Stack,
-  Tooltip,
-  Typography,
-} from '@mui/material';
-import { styled } from '@mui/material/styles';
-import UploadFileIcon from '@mui/icons-material/UploadFile';
-import LockIcon from '@mui/icons-material/Lock';
-import LockOpenIcon from '@mui/icons-material/LockOpen';
+import { Box, Stack } from '@mui/material';
 
 import {
-  ButtonModalMainUi,
   ComboBoxSelectorUi,
   ModalDialog,
   TextFieldMainUi,
   debugLog,
+  ToolButton,
+  MediaFileInput,
 } from '@rapid-cmi5/ui';
 
 import { useMediaUploadError } from '../../../../state/course/useUploadFile';
 import { useLessonAssets } from '../../../../state/course/LessonAssetsContext';
 
-// used for uploading files
-const VisuallyHiddenInput = styled('input')({
-  clip: 'rect(0 0 0 0)',
-  clipPath: 'inset(50%)',
-  height: 1,
-  overflow: 'hidden',
-  position: 'absolute',
-  bottom: 0,
-  left: 0,
-  whiteSpace: 'nowrap',
-  width: 1,
-});
+import { Lock, LockOpen } from 'lucide-react';
 
 const IMAGE_DIR = './Assets/Images/';
 
@@ -191,6 +171,8 @@ export const ImageDialog: React.FC = () => {
     if (replacement) {
       fileUrl = URL.createObjectURL(replacement);
       img.src = fileUrl;
+    } else if (!isSlideAddress(src, 'media')) {
+      return;
     } else if (isOriginal) {
       img.src = state.initialValues.resolvedSrc ?? src;
     } else if (src.startsWith('http')) {
@@ -287,13 +269,17 @@ export const ImageDialog: React.FC = () => {
   // the dialog is open, so show the form
   return (
     <ModalDialog
-      title={state.type === 'editing' ? 'Edit Image' : 'Insert Image'}
+      compact
+      sxProps={{ px: { xs: 1, sm: 'var(--rc-page-pad)' } }}
+      title={state.type === 'editing' ? 'Image settings' : 'Insert image'}
+      onDismiss={pending === state ? undefined : handleCancel}
       disableSubmit={pending === state}
       isLoading={pending === state}
-      buttons={['Cancel', state.type === 'editing' ? 'apply' : 'insert']}
+      buttons={['Cancel', state.type === 'editing' ? 'Apply' : 'Insert image']}
       dialogProps={{
         open: true,
         fullWidth: true,
+        onClose: pending === state ? undefined : handleCancel,
       }}
       handleAction={(index: number) => {
         if (index === 0) {
@@ -303,57 +289,16 @@ export const ImageDialog: React.FC = () => {
         }
       }}
     >
-      {/*<DialogContent sx={{ paddingTop: '20px' }}>*/}
       <Stack spacing={2}>
-        <Paper
-          variant="outlined"
-          sx={{
-            p: 2,
-          }}
-        >
-          <Stack spacing={2}>
-            {/* Files upload section */}
-            <Stack direction="row" spacing={2}>
-              <ButtonModalMainUi
-                component="label"
-                role={undefined}
-                tabIndex={-1}
-                startIcon={<UploadFileIcon />}
-              >
-                Upload File
-                <VisuallyHiddenInput
-                  type="file"
-                  accept="image/*" // restrict to image files only
-                  onChange={handleFileSelected}
-                  multiple
-                />
-              </ButtonModalMainUi>
-              <Box /* vertically center the text */
-                sx={{
-                  display: 'flex',
-                  alignItems: 'center',
-                }}
-              >
-                <Typography variant="caption" align="center">
-                  {selectedFiles && selectedFiles.length > 0 ? (
-                    <Box component="span">
-                      {Array.from(selectedFiles).map(
-                        (file: File, index: number) => (
-                          <span key={file.name}>
-                            {file.name}
-                            {index < selectedFiles.length - 1 && ', '}
-                          </span>
-                        ),
-                      )}
-                    </Box>
-                  ) : (
-                    'No image file chosen'
-                  )}
-                </Typography>
-              </Box>
-            </Stack>
-          </Stack>
-        </Paper>
+        <MediaFileInput
+          label={
+            state.type === 'editing' ? 'Replace image' : 'Choose local image'
+          }
+          files={selectedFiles}
+          accept="image/*"
+          onChange={handleFileSelected}
+          multiple
+        />
 
         {/* URL section */}
         <ComboBoxSelectorUi
@@ -379,6 +324,8 @@ export const ImageDialog: React.FC = () => {
 
         {/* Alt section */}
         <TextFieldMainUi
+          stacked
+          isClearable={false}
           margin="dense"
           label="Alt Text"
           name="alt-text"
@@ -391,6 +338,8 @@ export const ImageDialog: React.FC = () => {
 
         {/* Title section */}
         <TextFieldMainUi
+          stacked
+          isClearable={false}
           autoFocus
           margin="dense"
           label="Title"
@@ -404,6 +353,8 @@ export const ImageDialog: React.FC = () => {
 
         {/* Link URL section */}
         <TextFieldMainUi
+          stacked
+          isClearable={false}
           margin="dense"
           label="Link URL"
           type="url"
@@ -418,6 +369,8 @@ export const ImageDialog: React.FC = () => {
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
           <Box sx={{ flex: '1 1 0', minWidth: 0 }}>
             <TextFieldMainUi
+              stacked
+              isClearable={false}
               margin="dense"
               label="Width (px)"
               name="image-width"
@@ -444,27 +397,15 @@ export const ImageDialog: React.FC = () => {
               infoText={'Optional image width in pixels'}
             />
           </Box>
-          <Tooltip
-            title={aspectLocked ? 'Unlock aspect ratio' : 'Lock aspect ratio'}
-          >
-            <IconButton
-              size="small"
-              onClick={() => setAspectLocked((prev) => !prev)}
-              color={aspectLocked ? 'primary' : 'default'}
-              aria-label={
-                aspectLocked ? 'Unlock aspect ratio' : 'Lock aspect ratio'
-              }
-              sx={{ mt: '4px', flexShrink: 0 }}
-            >
-              {aspectLocked ? (
-                <LockIcon fontSize="small" />
-              ) : (
-                <LockOpenIcon fontSize="small" />
-              )}
-            </IconButton>
-          </Tooltip>
+          <ToolButton
+            label={aspectLocked ? 'Unlock aspect ratio' : 'Lock aspect ratio'}
+            Icon={aspectLocked ? Lock : LockOpen}
+            onClick={() => setAspectLocked((prev) => !prev)}
+          />
           <Box sx={{ flex: '1 1 0', minWidth: 0 }}>
             <TextFieldMainUi
+              stacked
+              isClearable={false}
               margin="dense"
               label="Height (px)"
               name="image-height"

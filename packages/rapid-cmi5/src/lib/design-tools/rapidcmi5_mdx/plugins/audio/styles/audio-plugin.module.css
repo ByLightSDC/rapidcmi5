@@ -2,37 +2,32 @@
   cursor: pointer;
   display: block;
   max-width: 100%;
-  margin: 8px 0;
-}
-
-.focusedAudio {
-  outline: 2px solid rgb(60, 132, 244);
-  border-radius: 4px;
+  margin: var(--rc-gap) 0;
 }
 
 .audioPlaceholder {
-  background-color: #f0f0f0;
-  border: 2px dashed #ccc;
-  border-radius: 4px;
-  padding: 20px;
+  background-color: var(--rc-placeholder-bg);
+  border: var(--rc-placeholder-border);
+  border-radius: var(--rc-block-radius);
+  padding: var(--rc-panel-pad);
   text-align: center;
-  color: #666;
+  color: var(--rc-placeholder-text);
 }
 
 .transcriptContainer {
-  margin-top: 4px;
+  margin-top: calc(var(--rc-gap) / 2);
 }
 
 .transcriptToggle {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: calc(var(--rc-gap) / 2);
   background: none;
   border: none;
-  padding: 4px 0;
+  padding: calc(var(--rc-gap) / 2) 0;
   font-size: 0.85rem;
   font-weight: 600;
-  color: rgb(60, 132, 244);
+  color: var(--rc-audio-accent);
   cursor: pointer;
 }
 
@@ -47,12 +42,12 @@
 
 .transcriptList {
   list-style: none;
-  margin: 4px 0 0;
-  padding: 8px;
-  max-height: 240px;
+  margin: calc(var(--rc-gap) / 2) 0 0;
+  padding: var(--rc-gap);
+  max-height: var(--rc-transcript-height);
   overflow-y: auto;
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  border-radius: 4px;
+  border: var(--rc-block-rule) solid var(--rc-transcript-line);
+  border-radius: var(--rc-block-radius);
 }
 
 .transcriptCue {
@@ -61,32 +56,32 @@
 
 .transcriptCueButton {
   display: flex;
-  gap: 8px;
+  gap: var(--rc-gap);
   align-items: baseline;
   width: 100%;
   text-align: left;
   background: none;
   border: none;
-  padding: 4px 6px;
-  border-radius: 4px;
+  padding: calc(var(--rc-gap) / 2) var(--rc-block-inset);
+  border-radius: var(--rc-block-radius);
   cursor: pointer;
   font: inherit;
   color: inherit;
 }
 
 .transcriptCueButton:hover {
-  background-color: rgba(60, 132, 244, 0.08);
+  background-color: var(--rc-transcript-hover);
 }
 
 .transcriptCueActive .transcriptCueButton {
-  background-color: rgba(60, 132, 244, 0.16);
+  background-color: var(--rc-transcript-active);
   font-weight: 600;
 }
 
 .transcriptTime {
   flex: 0 0 auto;
   font-variant-numeric: tabular-nums;
-  color: rgba(0, 0, 0, 0.55);
+  color: var(--rc-transcript-time);
   font-size: 0.8rem;
 }
 
