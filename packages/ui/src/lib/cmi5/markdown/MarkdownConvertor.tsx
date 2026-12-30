@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react';
-import { useTheme } from '@mui/material/styles';
-import Markdown, { defaultUrlTransform } from 'react-markdown';
+import { styled, useTheme } from '@mui/material/styles';
+import Markdown, { type Components, defaultUrlTransform } from 'react-markdown';
 import rehypeKatex from 'rehype-katex';
 import rehypeRaw from 'rehype-raw';
 import remarkDirective from 'remark-directive';
@@ -17,6 +17,25 @@ import type { LookupState } from './CollapsibleThing';
 import { isSlideAddress, AuContextProps } from '@rapid-cmi5/cmi5-build-common';
 import { remarkKeyboardPlugin } from './KeyboardPlugin';
 import { markDownSlideStyle } from './styles';
+import { activityLayout } from '../../styles/theme/activities';
+import { QuizMark } from '../quiz/QuizMark';
+
+const QuestionText = styled('div')(({ theme }) => ({
+  '& :where(input, select)': {
+    colorScheme: theme.palette.mode,
+    accentColor: 'var(--rc-link)',
+  },
+  '& :where(select, input:not([type]), input[type=text], input[type=number], input[type=date])':
+    activityLayout.questionField,
+  '& select': { cursor: 'pointer' },
+}));
+
+const QuestionInput: Components['input'] = ({ node: _node, ...props }) =>
+  !props.style && (props.type === 'checkbox' || props.type === 'radio') ? (
+    <QuizMark {...props} />
+  ) : (
+    <input {...props} />
+  );
 
 export function MarkdownConvertorQuiz({
   markdown,
@@ -31,12 +50,15 @@ export function MarkdownConvertorQuiz({
   const lookupState = useRef<LookupState['current']>({ accordions: 0 });
   // New components on each render would close and reopen the blocks of the text.
   const components = useMemo(
-    () => customMarkdownParser(auProps, lookupState),
+    () => ({
+      ...customMarkdownParser(auProps, lookupState),
+      input: QuestionInput,
+    }),
     [auProps],
   );
 
   return (
-    <div className={`w-full max-w-none text-left ${className}`}>
+    <QuestionText className={`w-full max-w-none text-left ${className}`}>
       {markDownSlideStyle}
       <Markdown
         urlTransform={(url, key, node) => {
@@ -79,6 +101,6 @@ export function MarkdownConvertorQuiz({
       >
         {markdown}
       </Markdown>
-    </div>
+    </QuestionText>
   );
 }

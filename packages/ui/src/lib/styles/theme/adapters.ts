@@ -197,7 +197,11 @@ export function activityPresentation(theme: Theme, fill?: string) {
       ? 'dark'
       : 'light';
   const c = roles(t, mode);
-  const readable = (ink: string) => mostReadable([ink, white, black], [fill]);
+  const fallback = mode === 'light' ? black : white;
+  // MUI rounds both luminances to three decimals. Leave room for that rounding
+  // so the unrounded contrast still reaches 4.5 on the activity background.
+  const readable = (ink: string) =>
+    getContrastRatio(ink, fill) >= 4.56 ? ink : fallback;
   const text = readable(c.text);
   const muted = readable(c.muted);
   const heading = readable(c.heading);

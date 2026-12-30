@@ -514,7 +514,6 @@ export default function PlayerFrame({
                   minWidth: 0,
                   overflow: 'auto',
                   '&:has(main[data-reading-column])': {
-                    scrollbarWidth: 'thin',
                     scrollbarGutter: 'stable both-edges',
                   },
                 }}

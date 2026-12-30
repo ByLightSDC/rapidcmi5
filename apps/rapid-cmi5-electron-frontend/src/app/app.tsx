@@ -4,12 +4,14 @@ import { BrowserRouter as RouterWrapper } from 'react-router';
 import {
   aiPanelLayout,
   AppNotificationsProvider,
+  scrollbarStyles,
   SizingContextProvider,
   TimePickerProvider,
 } from '@rapid-cmi5/ui';
 
 /* Material */
 import CssBaseline from '@mui/material/CssBaseline';
+import GlobalStyles from '@mui/material/GlobalStyles';
 import Paper from '@mui/material/Paper';
 import Box from '@mui/material/Box';
 import { Panel, PanelGroup } from 'react-resizable-panels';
@@ -34,6 +36,7 @@ export default function App() {
   return (
     <ShellThemeProvider readStored={storedThemePreference}>
       <CssBaseline enableColorScheme>
+        <GlobalStyles styles={scrollbarStyles} />
         <LocalizationProvider dateAdapter={AdapterDateFns}>
           <AppNotificationsProvider>
             <RouterWrapper>

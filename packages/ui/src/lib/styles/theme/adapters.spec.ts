@@ -1,6 +1,8 @@
 import { createTheme } from '@mui/material/styles';
 import { deepmerge } from '@mui/utils';
+import { activityLayout } from './activities';
 import {
+  activityPresentation,
   cssVariables,
   linkOnFill,
   muiOptions,
@@ -12,6 +14,7 @@ import { ProductMode, productTokens } from './tokens';
 const modes: ProductMode[] = ['light', 'dark'];
 
 function luminance(hex: string) {
+  if (hex.length === 4) hex = hex.replace(/[0-9a-f]/gi, '$&$&');
   expect(hex).toMatch(/^#[0-9a-f]{6}$/i);
   const [r, g, b] = [1, 3, 5].map((start) => {
     const v = Number.parseInt(hex.slice(start, start + 2), 16) / 255;
@@ -36,16 +39,17 @@ describe('resolveMode', () => {
   });
 });
 
+const steps = ['00', '33', '66', '99', 'cc', 'ff'];
+const colourGrid = steps.flatMap((red) =>
+  steps.flatMap((green) => steps.map((blue) => `#${red}${green}${blue}`)),
+);
+
 describe('linkOnFill', () => {
   const stripes = ['#D6E4F7', '#FFFFFF'];
   const card = productTokens.surface.dark.panel;
 
   it('keeps a link readable on every fill', () => {
-    const steps = ['00', '33', '66', '99', 'cc', 'ff'];
-    const fills = steps.flatMap((red) =>
-      steps.flatMap((green) => steps.map((blue) => `#${red}${green}${blue}`)),
-    );
-    const tooLow = [...fills, ...stripes, card].filter((fill) => {
+    const tooLow = [...colourGrid, ...stripes, card].filter((fill) => {
       const link = linkOnFill(fill)['--rc-link-on-fill'] ?? '';
       return contrast(link, fill) < 4.5;
     });
@@ -75,6 +79,34 @@ describe('linkOnFill', () => {
 describe.each(modes)('product roles in %s mode', (mode) => {
   const variables = cssVariables(productTokens, mode);
   const options = muiOptions(productTokens, mode);
+
+  it('keeps every quiz answer state readable on activity colours', () => {
+    const theme = createTheme(options);
+    const failures: string[] = [];
+    for (const fill of [...colourGrid, '#0078d4', '#00875a', '#767676']) {
+      const card = activityPresentation(theme, fill);
+      const colours = { ...variables, ...card.variables };
+      const rows = [
+        ['rest', colours['--rc-heading'], fill],
+        ['hover or chosen', colours['--rc-link'], colours['--rc-tint']],
+        [
+          'correct or missed',
+          colours['--rc-success'],
+          colours['--rc-success-fill'],
+        ],
+        [
+          'wrong',
+          colours['--rc-critical'],
+          activityLayout.wrongFill[card.theme.palette.mode],
+        ],
+      ];
+      for (const [state, ink, background] of rows) {
+        if (contrast(ink, background) < 4.5)
+          failures.push(`${fill} ${state}: ${ink} on ${background}`);
+      }
+    }
+    expect(failures).toEqual([]);
+  });
 
   it('give the CSS variables and the MUI options the same values', () => {
     expect(options.palette.mode).toBe(mode);
