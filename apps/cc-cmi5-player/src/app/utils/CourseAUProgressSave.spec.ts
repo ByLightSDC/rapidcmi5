@@ -589,11 +589,11 @@ describe('when the first read succeeds', () => {
   );
 
   it.each([
-    ['stays open', [ONE], TWO],
-    ['is left for an earlier slide', [], ONE],
+    ['finished', [ONE]],
+    ['unfinished', []],
   ])(
-    'credits the open slide when only its view is not stored and it %s',
-    async (_name, finished, resumed) => {
+    'credits the open slide when only its view is not stored and an earlier one is %s',
+    async (_name, finished) => {
       // An earlier version could save the dwell time without the view.
       const stored = storedRecord(player, { slides: finished });
       stored.progress.slideStatus['two.md'].dwellCompleted = true;
@@ -606,7 +606,7 @@ describe('when the first read succeeds', () => {
       await resuming;
       await settle();
 
-      expect(player.activeTab()).toBe(resumed);
+      expect(player.activeTab()).toBe(TWO);
       expect(lastSaved().progress.slideStatus['two.md']).toMatchObject({
         viewed: true,
         completed: true,
@@ -1961,6 +1961,57 @@ describe('slide navigation after a failed first read', () => {
 
     expect(player.progress().progress.slideStatus['one.md'].viewed).toBe(false);
     expect(saved()).toEqual([]);
+  });
+});
+
+describe('when the stored progress is answered late', () => {
+  /** Holds the stored record while the learner can already use the lesson. */
+  function resumeSlowly() {
+    const record = pendingRead();
+    scriptReads(record.read);
+    const initialized = { current: false };
+    const resumed = player.resume(initialized);
+    return { record, initialized, resumed };
+  }
+
+  it('opens the first unfinished slide when the learner did nothing', async () => {
+    const { record, resumed } = resumeSlowly();
+
+    record.answer(storedRecord(player, { slides: [ONE] }));
+    await resumed;
+
+    expect(player.activeTab()).toBe(TWO);
+  });
+
+  it.each([
+    ['a later slide', QUIZ_B],
+    ['a finished slide', ONE],
+    ['the exit page', auJson.slides.length],
+  ])('stays on %s that the learner opened', async (_name, chosen) => {
+    const { record, initialized, resumed } = resumeSlowly();
+    player.openSlide(QUIZ_A, initialized);
+    player.openSlide(chosen, initialized);
+
+    record.answer(storedRecord(player, { slides: [ONE] }));
+    await resumed;
+    await settle();
+
+    expect(player.activeTab()).toBe(chosen);
+  });
+
+  it('records the view of the slide that the learner opened', async () => {
+    const { record, initialized, resumed } = resumeSlowly();
+    player.openSlide(QUIZ_B, initialized);
+
+    record.answer(storedRecord(player, { slides: [ONE] }));
+    await resumed;
+    await settle();
+
+    expect(lastSaved().progress.slideStatus).toMatchObject({
+      'one.md': { viewed: true, passed: true },
+      'two.md': { viewed: false },
+      'quiz-b.md': { viewed: true },
+    });
   });
 });
 

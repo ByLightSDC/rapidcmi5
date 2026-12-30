@@ -23,7 +23,7 @@ import v0280Early from '../delivery/testSupport/releasedRecords/v0280-early.json
 import v0280Passed from '../delivery/testSupport/releasedRecords/v0280-passed.json';
 import v0280Withheld from '../delivery/testSupport/releasedRecords/v0280-withheld.json';
 import { setCourseAUProgress } from '../redux/auReducer';
-import { setActiveTab } from '../redux/navigationReducer';
+import { setActiveTab, startNavigation } from '../redux/navigationReducer';
 import { store } from '../redux/store';
 import { cmi5Instance } from '../session/cmi5';
 import { acceptedResult, rememberResult } from './AcceptedResult';
@@ -192,6 +192,7 @@ function startLearner(
       lesson = next;
       moveOn = nextMoveOn;
       store.dispatch(setActiveTab(0));
+      store.dispatch(startNavigation());
       beginLesson(lesson, moveOn);
       await resumeAU(store.dispatch, { current: false }, auJson(next, moveOn));
       await clock.settle();

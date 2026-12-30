@@ -17,7 +17,7 @@ import {
   createStoreClient,
 } from '../delivery/testSupport/fakeStore';
 import { setCourseAUProgress } from '../redux/auReducer';
-import { setActiveTab } from '../redux/navigationReducer';
+import { setActiveTab, startNavigation } from '../redux/navigationReducer';
 import { store } from '../redux/store';
 import { cmi5Instance } from '../session/cmi5';
 import { getActivityStatusKey } from './ActivityStatusKey';
@@ -228,6 +228,7 @@ function startLearner() {
       lesson = next;
       unreadableSlides = unreadable;
       store.dispatch(setActiveTab(0));
+      store.dispatch(startNavigation());
       beginLesson(lesson, unreadable);
       if (own) store.dispatch(setCourseAUProgress(own));
       const resumed = resumeAU(

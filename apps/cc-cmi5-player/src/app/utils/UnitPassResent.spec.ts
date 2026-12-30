@@ -18,7 +18,7 @@ import {
   createStoreClient,
 } from '../delivery/testSupport/fakeStore';
 import { setCourseAUProgress } from '../redux/auReducer';
-import { setActiveTab } from '../redux/navigationReducer';
+import { setActiveTab, startNavigation } from '../redux/navigationReducer';
 import { store } from '../redux/store';
 import { cmi5Instance } from '../session/cmi5';
 import { PlayerCmi5 } from '../session/PlayerCmi5';
@@ -320,6 +320,7 @@ function startLearner({
     /** Opens the unit without letting time pass. */
     open: async () => {
       store.dispatch(setActiveTab(0));
+      store.dispatch(startNavigation());
       const unit = readUnit();
       const blank = beginCourseAUProgress({ auJson: unit });
       quizzes.forEach((name, slideIndex) => {
