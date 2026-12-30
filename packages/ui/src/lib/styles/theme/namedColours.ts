@@ -1,3 +1,5 @@
+export const colourExtremes = ['#000000', '#FFFFFF'] as const;
+
 /** The colours that CSS knows by name. The colour tools of the theme read only values. */
 export const namedColours = new Map([
   ['aliceblue', '#F0F8FF'],
@@ -7,7 +9,7 @@ export const namedColours = new Map([
   ['azure', '#F0FFFF'],
   ['beige', '#F5F5DC'],
   ['bisque', '#FFE4C4'],
-  ['black', '#000000'],
+  ['black', colourExtremes[0]],
   ['blanchedalmond', '#FFEBCD'],
   ['blue', '#0000FF'],
   ['blueviolet', '#8A2BE2'],
@@ -144,7 +146,7 @@ export const namedColours = new Map([
   ['turquoise', '#40E0D0'],
   ['violet', '#EE82EE'],
   ['wheat', '#F5DEB3'],
-  ['white', '#FFFFFF'],
+  ['white', colourExtremes[1]],
   ['whitesmoke', '#F5F5F5'],
   ['yellow', '#FFFF00'],
   ['yellowgreen', '#9ACD32'],

@@ -1,3 +1,4 @@
+import { smokeColour } from '../../styles/theme/effects';
 import { useEffect, useRef } from 'react';
 
 export function useSmokeBurst(trigger: boolean) {
@@ -36,8 +37,8 @@ export function useSmokeBurst(trigger: boolean) {
       puffs = puffs.filter((p) => p.alpha > 0.01);
       for (const p of puffs) {
         const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.radius);
-        grad.addColorStop(0, `rgba(${p.gray},${p.gray},${p.gray},${p.alpha})`);
-        grad.addColorStop(1, `rgba(${p.gray},${p.gray},${p.gray},0)`);
+        grad.addColorStop(0, smokeColour(p.gray, p.alpha));
+        grad.addColorStop(1, smokeColour(p.gray, 0));
         ctx.fillStyle = grad;
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);

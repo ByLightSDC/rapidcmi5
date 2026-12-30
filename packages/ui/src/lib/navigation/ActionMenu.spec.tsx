@@ -23,6 +23,7 @@ function Example() {
               {
                 id: 'rename',
                 label: 'Rename',
+                detail: 'The file name stays the same',
                 shortcut: 'F2',
                 onSelect: () => setResult('Renamed'),
               },
@@ -59,6 +60,9 @@ test('arrow navigation skips unavailable actions and returns focus after selecti
   expect(screen.getByRole('menu', { name: 'Slide options' })).toBeVisible();
   expect(screen.getByRole('menuitem', { name: 'Rename' })).toHaveFocus();
   expect(screen.getByText('F2')).toBeVisible();
+  expect(
+    screen.getByRole('menuitem', { name: 'Rename' }),
+  ).toHaveAccessibleDescription('The file name stays the same');
   expect(
     screen.getByRole('menuitem', { name: 'Move up' }),
   ).toHaveAccessibleDescription('Already first');

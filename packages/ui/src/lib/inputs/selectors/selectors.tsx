@@ -1,3 +1,4 @@
+import { fieldFrame, formLayout } from '../../styles/theme/forms';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 /* MUI */
@@ -188,15 +189,12 @@ export function SelectorMainUi(props: BrandedSelectorProps) {
           //disableUnderline: true,
           InputProps={{ ...sxInputProps }}
           sx={{
-            margin: '4px',
+            margin: 0.5,
             backgroundColor: props.disabled
               ? 'background.default'
               : 'background.paper',
             ...sxProps,
-            '& .MuiOutlinedInput-root': {
-              width: 'inherit',
-              height: 'inherit',
-            },
+            ...fieldFrame,
           }}
           ref={selectRef}
           SelectProps={{
@@ -211,7 +209,7 @@ export function SelectorMainUi(props: BrandedSelectorProps) {
             <MenuItem
               key={''}
               value={''}
-              style={{ minHeight: '24px' }}
+              style={{ minHeight: formLayout.menuRow }}
             ></MenuItem>
           )}
           {header}
@@ -247,17 +245,17 @@ export function SelectorMainUi(props: BrandedSelectorProps) {
                 {multiple && (
                   <Checkbox
                     size="small"
-                    sx={{ paddingTop: '0px', paddingBottom: '0px' }}
+                    sx={{ paddingTop: 0, paddingBottom: 0 }}
                     checked={selected}
                   />
                 )}
                 {option.icon && (
                   <ListItemIcon //marginRight between icon and option text
                     sx={{
-                      padding: '0px',
-                      margin: '0px',
-                      marginRight: '2px',
-                      minWidth: '0px',
+                      padding: 0,
+                      margin: 0,
+                      marginRight: 0.25,
+                      minWidth: 0,
                     }}
                   >
                     {option.icon}
@@ -266,7 +264,7 @@ export function SelectorMainUi(props: BrandedSelectorProps) {
                 {isFormStyle && label}
                 {!isFormStyle && (
                   <ListItemText
-                    sx={{ padding: '0px', margin: '0px' }}
+                    sx={{ padding: 0, margin: 0 }}
                     primary={label}
                     primaryTypographyProps={listItemProps}
                   />
@@ -421,8 +419,8 @@ export function ComboBoxSelectorUi(props: BrandedComboSelectorProps) {
           sx={{
             display: 'flex',
             flexGrow: 1,
-            marginTop: '-4px',
-            fontSize: '14px',
+            marginTop: -0.5,
+            fontSize: formLayout.labelSize,
             ...sxProps,
           }}
           getOptionDisabled={(option) => {
@@ -475,8 +473,8 @@ export function ComboBoxSelectorUi(props: BrandedComboSelectorProps) {
               autoComplete="off"
               {...params}
               sx={{
-                fontSize: '14px',
-                borderRadius: '4px',
+                fontSize: formLayout.labelSize,
+                borderRadius: formLayout.fieldRadius,
                 backgroundColor: 'background.paper', //combo box interior color
               }}
               InputLabelProps={{ shrink: true }} // always put label above box even if empty

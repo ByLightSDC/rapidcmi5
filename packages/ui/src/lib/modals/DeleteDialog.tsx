@@ -77,7 +77,7 @@ export function DeleteDialog({
               py: 1,
               borderRadius: 1,
               bgcolor: 'action.hover',
-              border: '1px solid',
+              border: 1,
               borderColor: 'divider',
             }}
           >

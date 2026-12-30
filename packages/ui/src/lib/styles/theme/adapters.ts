@@ -1,10 +1,11 @@
 import { deepmerge } from '@mui/utils';
 import { learnerVariables } from './learner';
 import { namedColours } from './namedColours';
+import { blockVariables } from './editorBlocks';
 import { readingVariables } from './reading';
 // Pure mappings from the product tokens. They accept resolved modes only and hold
 // no React state, storage, course data or DOM writes.
-import type { Theme, ThemeOptions } from '@mui/material';
+import type { PaletteOptions, Theme, ThemeOptions } from '@mui/material';
 import { decomposeColor, getContrastRatio } from '@mui/system/colorManipulator';
 import {
   productTokens,
@@ -28,6 +29,7 @@ export function cssVariables(t: ProductTokens, mode: ProductMode) {
   const c = roles(t, mode);
   return {
     ...readingVariables,
+    ...blockVariables,
     ...learnerVariables,
     '--rc-canvas': c.canvas,
     '--rc-panel': c.panel,
@@ -52,9 +54,11 @@ export function cssVariables(t: ProductTokens, mode: ProductMode) {
     '--rc-action-hover': c.hover,
     '--rc-action-pressed': c.pressed,
     '--rc-success': c.success,
+    '--rc-success-fill': c.successFill,
     '--rc-critical': c.critical,
     '--rc-warning': c.warning,
     '--rc-ui': t.font.ui,
+    '--rc-tool-text': `${t.font.size.tip}px`,
     '--rc-heading-font': t.font.heading,
     '--rc-mono': t.font.mono,
     '--rc-heading-weight': String(t.font.headingWeight),
@@ -131,6 +135,13 @@ const mostReadable = (texts: string[], colours: string[]) =>
   texts.reduce((best, text) =>
     lowestContrast(text, colours) > lowestContrast(best, colours) ? text : best,
   );
+
+/** A course may supply either the frame background or just the paper. */
+export function courseReading(mode: ProductMode, palette?: PaletteOptions) {
+  const paper = palette?.background?.default ?? palette?.background?.paper;
+  const reading = readingColours(mode, paper, palette?.text);
+  return { reading, paper: reading && paper };
+}
 
 /** Scope these variables to the reading page so the surrounding controls keep their own mode. */
 export function readingColours(
@@ -354,6 +365,8 @@ export function muiColourOptions(t: ProductTokens, mode: ProductMode) {
       },
       MuiButton: {
         styleOverrides: {
+          startIcon: { marginRight: t.space.small },
+          endIcon: { marginLeft: t.space.small },
           // A theme that sets the root styles is merged over them, which would
           // replace a function there, so this one has a key of its own.
           containedPrimary: ({ theme }: { theme: Theme }) => ({
@@ -400,6 +413,7 @@ export function muiOptions(t: ProductTokens, mode: ProductMode) {
       // Portals open outside the element that carries the product variables.
       MuiPopover: { styleOverrides: { root: cssVariables(t, mode) } },
       MuiDialog: { styleOverrides: { root: cssVariables(t, mode) } },
+      MuiDrawer: { styleOverrides: { root: cssVariables(t, mode) } },
       MuiButton: {
         styleOverrides: {
           ...colour.components.MuiButton.styleOverrides,

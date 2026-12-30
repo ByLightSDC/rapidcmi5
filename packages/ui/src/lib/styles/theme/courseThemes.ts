@@ -1,6 +1,7 @@
 import { deepmerge } from '@mui/utils';
 import { lightTheme } from '../muiTheme';
 import { darkTheme } from '../muiThemeDark';
+import { controlSizes } from './controls';
 import { learnerLayout } from './learner';
 import { ProductMode, productTokens } from './tokens';
 
@@ -59,18 +60,25 @@ function createCourseBase(mode: ProductMode) {
             '&.lab-tabs': {
               containerType: 'inline-size',
               [learnerLayout.phone.query]: {
+                '& .MuiTab-root': {
+                  marginInlineEnd: learnerLayout.actionText,
+                  fontSize: controlSizes.smallText,
+                },
                 '& .MuiTab-icon': { display: 'none' },
                 '& .MuiTab-root:last-child': { marginInlineEnd: 0 },
               },
               minHeight: productTokens.minHeight.control,
               borderBottom: 'var(--rc-learner-rule)',
-              marginBottom: productTokens.space.row,
+              marginBottom: controlSizes.headerIcon,
               '& .MuiTabs-indicator': { backgroundColor: 'var(--rc-link)' },
               '& .MuiTab-root': {
-                paddingInline: productTokens.space.small,
+                paddingInline: 1,
+                lineHeight: controlSizes.leading,
+                letterSpacing: controlSizes.tracking,
+                '& svg': { strokeWidth: controlSizes.stroke },
                 minWidth: 0,
-                marginInlineEnd: productTokens.space.row,
-                minHeight: productTokens.minHeight.control,
+                marginInlineEnd: learnerLayout.labTabGap,
+                minHeight: controlSizes.touch,
                 fontSize: productTokens.font.size.tip,
                 border: 0,
                 borderRadius: 0,
@@ -80,9 +88,6 @@ function createCourseBase(mode: ProductMode) {
                 '&.Mui-selected': {
                   color: 'var(--rc-link)',
                   backgroundColor: 'transparent',
-                },
-                '@media (pointer: coarse)': {
-                  minHeight: productTokens.minHeight.touch,
                 },
               },
             },

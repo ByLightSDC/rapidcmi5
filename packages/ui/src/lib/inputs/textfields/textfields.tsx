@@ -2,9 +2,46 @@ import { useEffect, useState } from 'react';
 
 /* MUI */
 import TextField, { StandardTextFieldProps } from '@mui/material/TextField';
-import { InputAdornment } from '@mui/material';
-import CloseIcon from '@mui/icons-material/Close';
-import { ButtonIcon, ButtonInfoField } from '../../utility/buttons';
+import { InputAdornment, styled } from '@mui/material';
+import { X } from 'lucide-react';
+import { ToolButton } from '../buttons/ToolButton';
+import { ButtonInfoField } from '../../utility/buttons';
+import { fieldLayout } from '../../styles/theme/workspace';
+import { productTokens } from '../../styles/theme/tokens';
+
+const Field = styled(TextField)(({ theme }) => ({
+  '&[data-stacked=true]': {
+    margin: 0,
+    '& .MuiInputLabel-root': {
+      position: 'static',
+      transform: 'none',
+      maxWidth: '100%',
+      whiteSpace: 'normal',
+      marginBottom: fieldLayout.labelGap,
+      color: theme.palette.text.primary,
+      fontSize: productTokens.font.size.tip,
+      fontWeight: productTokens.font.headingWeight,
+      '&.Mui-error': { color: theme.palette.error.main },
+      '& span[data-optional]': {
+        marginInlineStart: productTokens.space.small,
+        fontWeight: fieldLayout.hintWeight,
+        color: theme.palette.text.secondary,
+      },
+    },
+    '& .MuiOutlinedInput-root': {
+      fontSize: fieldLayout.text,
+      minHeight: fieldLayout.height,
+      color: productTokens.surface[theme.palette.mode].heading,
+      borderRadius: productTokens.radius.control,
+    },
+    '& input': { paddingInline: fieldLayout.insetInline },
+    '& input::-webkit-input-placeholder, & input::-moz-placeholder': {
+      color: theme.palette.text.secondary,
+      opacity: 1,
+    },
+    '& .MuiFormHelperText-root': { marginInline: 0 },
+  },
+}));
 
 const leadingZeroRegex = /^([0][0-9]+)$|^([-][0][0-9]+)$/; // don't allow -0n or 0n at beginning
 
@@ -29,6 +66,8 @@ interface BrandedTextfieldProps extends StandardTextFieldProps {
   infoText?: string | null;
   isClearable?: boolean;
   isFullWidth?: boolean;
+  stacked?: boolean;
+  optional?: boolean;
   label?: string;
   placeholder?: string;
   allowNumberExponent?: boolean;
@@ -46,6 +85,8 @@ export function TextFieldMainUi(props: BrandedTextfieldProps) {
     inputRef,
     isClearable = true,
     isFullWidth = false,
+    stacked = false,
+    optional = false,
     infoText = null,
     label,
     placeholder,
@@ -66,47 +107,41 @@ export function TextFieldMainUi(props: BrandedTextfieldProps) {
 
   const clearButton = isClearable ? (
     <InputAdornment position="end">
-      <ButtonIcon
+      <ToolButton
+        Icon={X}
+        label="Clear"
         name="Clear"
-        props={{
-          name: 'Clear',
-          onClick: (event) => {
-            event.stopPropagation();
-            setTextValue('');
-            if (onChange) {
-              onChange('');
-            }
-          },
+        disabled={
+          textFieldProps.disabled || textFieldProps.InputProps?.readOnly
+        }
+        onClick={(event) => {
+          event.stopPropagation();
+          setTextValue('');
+          onChange?.('');
         }}
-        tooltip="Clear"
-        sxProps={{
-          //backgroundColor: 'pink',
-          marginLeft: '0px',
-          marginRight: '0px',
-        }}
-      >
-        <CloseIcon color="primary" fontSize="small" />
-      </ButtonIcon>
+      />
     </InputAdornment>
   ) : null;
 
   return (
     <div className="content-row">
-      <TextField
+      <Field
+        data-stacked={stacked}
         autoComplete="off"
         inputRef={inputRef}
         sx={{
-          borderRadius: '4px',
-          paddingLeft: '4px',
-          paddingRight: '4px',
+          ...(!stacked && {
+            paddingInline: fieldLayout.inset / productTokens.space.small,
+          }),
           ...sxProps,
         }}
         InputLabelProps={{ shrink: true }}
         InputProps={{
           endAdornment: textValue ? clearButton : null,
+          ...(stacked && { notched: false }),
           sx: {
             backgroundColor: 'background.paper',
-            minWidth: '180px',
+            minWidth: stacked ? 0 : fieldLayout.minimum,
             ...sxInputProps,
           },
           inputProps: {
@@ -117,7 +152,18 @@ export function TextFieldMainUi(props: BrandedTextfieldProps) {
         id={id}
         data-testid={id ?? 'field'}
         aria-label={label}
-        label={label}
+        label={
+          optional ? (
+            <>
+              {label}
+              <span data-optional="" aria-hidden="true">
+                Optional
+              </span>
+            </>
+          ) : (
+            label
+          )
+        }
         placeholder={placeholder}
         value={textValue}
         margin="dense"

@@ -1,5 +1,6 @@
 //TODO upgrading from MUI 5 to 6 broke List with component property
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { listLayout } from '../styles/theme/forms';
 import React, { useEffect, useRef } from 'react';
 /* MUI */
 import Divider, { DividerProps } from '@mui/material/Divider';
@@ -37,8 +38,7 @@ export interface ListViewProps {
   isPerformant?: boolean;
 }
 
-//const listRowHeight = '24px'; //condensed
-const listRowHeight = '38px';
+const listRowHeight = listLayout.row;
 
 //CSS and Typescript issue responsible for as const statement
 // described here https://github.com/cssinjs/jss/issues/1344
@@ -51,8 +51,8 @@ const verticalRowStyle = {
   overflow: 'hidden',
   //Do not set vertical padding and margins!!!
   //DO not set maxHeight, this row expands vertical to fit child list
-  margin: '0px',
-  padding: '0px',
+  margin: 0,
+  padding: 0,
 };
 
 const rowStyle = {
@@ -64,20 +64,20 @@ const rowStyle = {
   //Do not set vertical padding and margins!!!
   //Do not set maxHeight!!! we may need to wrap names
   minHeight: listRowHeight,
-  margin: '0px',
-  padding: '0px',
+  margin: 0,
+  padding: 0,
   alignItems: 'center',
 };
 
 const shortRowStyle = {
   ...rowStyle,
-  minHeight: '18px',
-  height: '18px',
+  minHeight: listLayout.shortRow,
+  height: listLayout.shortRow,
 };
 
 const childRow = {
-  marginLeft: '16px',
-  width: 'calc(100% - 16px)', //was 98% but this caused horizontal scroll to show in some situations
+  marginLeft: listLayout.indent,
+  width: `calc(100% - ${listLayout.indent})`, //was 98% but this caused horizontal scroll to show in some situations
 };
 
 const columnNameStyle = {
@@ -85,29 +85,29 @@ const columnNameStyle = {
   flexDirection: 'row' as const,
   alignItems: 'center',
   width: '100%',
-  minWidth: '28px', // reduced from 128px so it will handle narrow window dimensions
+  minWidth: listLayout.column,
   maxHeight: listRowHeight,
-  marginLeft: '8px',
+  marginLeft: listLayout.gap,
 };
 
 const mdColumnOverrides = {
   width: '80%',
-  minWidth: '28px',
+  minWidth: listLayout.column,
 };
 
 const smColumnOverrides = {
   width: '60%',
-  minWidth: '28px',
+  minWidth: listLayout.column,
 };
 
 const xsColumnOverrides = {
   width: '45%', //width must be atleast 45 for date to show day, month, year
-  minWidth: '28px',
+  minWidth: listLayout.column,
 };
 
 const xxsColumnOverrides = {
   width: '10%',
-  minWidth: '28px',
+  minWidth: listLayout.column,
 };
 
 //no width makes it stretch to fit
@@ -115,7 +115,7 @@ const fitColumnStyle = {
   display: 'flex',
   alignItems: 'center',
   maxHeight: listRowHeight,
-  marginLeft: '16px',
+  marginLeft: listLayout.indent,
 };
 
 // full height so clicking anywhere in the column will be the link
@@ -127,7 +127,7 @@ export const actionColumnStyle = {
   display: 'flex',
   alignItems: 'center',
   maxHeight: listRowHeight,
-  marginLeft: '24px',
+  marginLeft: listLayout.actionInset,
   justifyContent: 'flex-end',
 };
 

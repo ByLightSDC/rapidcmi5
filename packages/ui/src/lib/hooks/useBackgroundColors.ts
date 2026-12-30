@@ -14,8 +14,12 @@ export const useBackgroundColors = (overrideBackgroundColor?: string) => {
 
   const openPicker = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
+    openPickerAt(e.currentTarget);
+  };
+
+  const openPickerAt = (anchor: HTMLButtonElement) => {
     setPendingColorAndRef(backgroundColor);
-    setColorPickerAnchor(e.currentTarget);
+    setColorPickerAnchor(anchor);
   };
 
   const setPendingColorAndRef = useCallback((newColor: string) => {
@@ -33,6 +37,7 @@ export const useBackgroundColors = (overrideBackgroundColor?: string) => {
     backgroundColor,
     colorPickerAnchor,
     openPicker,
+    openPickerAt,
     pendingColor,
     pendingColorRef,
     setColorPickerAnchor,

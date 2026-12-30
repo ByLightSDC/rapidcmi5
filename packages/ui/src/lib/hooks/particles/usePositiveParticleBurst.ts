@@ -1,3 +1,4 @@
+import { celebrationColours } from '../../styles/theme/effects';
 import { useEffect, useRef } from 'react';
 
 export function usePositiveParticleBurst(trigger: boolean) {
@@ -11,14 +12,6 @@ export function usePositiveParticleBurst(trigger: boolean) {
     canvas.width = SIZE;
     canvas.height = SIZE;
 
-    const COLORS = [
-      '#1D9E75',
-      '#639922',
-      '#378ADD',
-      '#7F77DD',
-      '#FAC775',
-      '#F0997B',
-    ];
     let particles = Array.from({ length: 32 }, (_, i) => {
       const angle = (Math.PI * 2 * i) / 32 + (Math.random() - 0.5) * 0.4;
       const speed = 2.5 + Math.random() * 3;
@@ -29,7 +22,10 @@ export function usePositiveParticleBurst(trigger: boolean) {
         vy: Math.sin(angle) * speed,
         alpha: 1,
         size: 3 + Math.random() * 4,
-        color: COLORS[Math.floor(Math.random() * COLORS.length)],
+        color:
+          celebrationColours[
+            Math.floor(Math.random() * celebrationColours.length)
+          ],
         decay: 0.018 + Math.random() * 0.012,
         shape: Math.random() > 0.5 ? 'circle' : 'rect',
         rotation: Math.random() * Math.PI * 2,

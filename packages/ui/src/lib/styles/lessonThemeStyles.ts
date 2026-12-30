@@ -1,3 +1,4 @@
+import { blockLayout } from './theme/blocks';
 import {
   BlockPaddingEnum,
   ContentWidthEnum,
@@ -14,9 +15,9 @@ export const CONTENT_WIDTH_MAP: Record<ContentWidthEnum, string | null> = {
 
 export const BLOCK_PADDING_MAP: Record<string, string | null> = {
   [BlockPaddingEnum.None]: null,
-  [BlockPaddingEnum.Small]: '8px',
-  [BlockPaddingEnum.Medium]: '32px',
-  [BlockPaddingEnum.Large]: '64px',
+  [BlockPaddingEnum.Small]: blockLayout.padding.small,
+  [BlockPaddingEnum.Medium]: blockLayout.padding.medium,
+  [BlockPaddingEnum.Large]: blockLayout.padding.large,
 };
 
 export const ALIGNMENT_MAP: Record<
@@ -155,7 +156,11 @@ export function generateLessonThemeStyleTag(
   `;
 
   // Always emit --content-margin so directive calc() expressions resolve even when no theme is set.
-  if (!css) return `.${scopedClass} { --content-margin: 0px; }` + imageBaseRule;
+  if (!css)
+    return (
+      `.${scopedClass} { --content-margin: ${blockLayout.padding.none}; }` +
+      imageBaseRule
+    );
 
   const widthRule = css.maxWidth
     ? `
@@ -194,11 +199,11 @@ export function generateLessonThemeStyleTag(
     margin-right: unset;
   }
   .${scopedClass} .mdxeditor-root-contenteditable > div > div > [data-lexical-decorator] [data-lexical-editor="true"] {
-      --content-margin: 0px;
+      --content-margin: ${blockLayout.padding.none};
   }`
     : `
   .${scopedClass} {
-      --content-margin: 0px;
+      --content-margin: ${blockLayout.padding.none};
   }`;
 
   const paragraphWidthRule = css.maxWidth
@@ -272,4 +277,13 @@ export function generateLessonThemeStyleTag(
     blockPaddingRule +
     blockBaseRule
   );
+}
+
+/** A lesson without a theme uses medium padding. A theme may explicitly remove it. */
+export function resolveBlockPadding(
+  css: ReturnType<typeof resolveLessonThemeCSS>,
+) {
+  return css
+    ? (css.blockPadding ?? blockLayout.padding.none)
+    : blockLayout.padding.medium;
 }

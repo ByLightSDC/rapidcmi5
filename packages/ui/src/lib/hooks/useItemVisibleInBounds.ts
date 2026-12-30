@@ -5,15 +5,8 @@ import { useEffect, useState } from 'react';
  * another. The most likely use is to determine if an item in a list is
  * visible on screen.
  *
- * Note 1: for rootMargin, using a positive value like '100px' will expand the
- * bounds, while a negative number like '-100px' will contract.
- *
- * Note 2: for lists, it is highly recommended to use the list as the
- * rootElementRef. If you do not, the rootMargin usage is wasted.
- *
- * Note 3: for lists, using a bit of rootMargin gives a nice buffer.
- * Example: '100px' allows a list item to be a bit over or under the
- * list's top or bottom before being set as not visible.
+ * A positive root margin renders a buffer of rows around the list viewport.
+ * A negative margin contracts the visible area.
  *
  * @param itemElementRef A reference to the html element in question
  * @param rootElementRef An optional reference to the root element. If null then the viewport is used.
@@ -23,7 +16,7 @@ import { useEffect, useState } from 'react';
 export const useItemVisibleInBounds = (
   itemElementRef: React.MutableRefObject<null>,
   rootElementRef: React.MutableRefObject<null> | null = null,
-  rootMargin = '0px',
+  rootMargin?: string,
   onVisibilityChange?: (visible: boolean) => void,
 ) => {
   const [isVisible, setIsVisible] = useState(false);

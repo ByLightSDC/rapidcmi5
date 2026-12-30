@@ -4,6 +4,11 @@
   No API methods should be included in this, it is purely a UI component.
 */
 
+import {
+  selectionAction,
+  selectionDialog,
+  selectionRow,
+} from '../styles/theme/selection';
 import { useForm, Controller } from 'react-hook-form';
 import { useEffect, useCallback, useRef, useState, ReactNode } from 'react';
 /* MUI */
@@ -27,15 +32,20 @@ import {
   alpha,
   useTheme,
 } from '@mui/material';
-import CloseIcon from '@mui/icons-material/Close';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
+import {
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  CircleAlert,
+  CircleCheck,
+  FolderOpen,
+  X,
+} from 'lucide-react';
+import { controlSizes } from '../styles/theme/controls';
+
 import { SearchBar } from '../inputs/SearchBar';
-import FolderOpenIcon from '@mui/icons-material/FolderOpen';
-import KeyboardArrowLeftIcon from '@mui/icons-material/KeyboardArrowLeft';
-import KeyboardArrowRightIcon from '@mui/icons-material/KeyboardArrowRight';
-import FirstPageIcon from '@mui/icons-material/FirstPage';
-import LastPageIcon from '@mui/icons-material/LastPage';
+
 import { getErrorMessage } from '../utility/errors';
 import { useDebounce } from '../utility/debounce';
 
@@ -172,7 +182,6 @@ export function DynamicModal<T>({
     surfaceSelected: theme.palette.action.selected,
     border: theme.palette.divider,
     borderHover: theme.palette.text.disabled,
-    borderSelected: theme.palette.primary.main,
     textPrimary: theme.palette.text.primary,
     textSecondary: theme.palette.text.secondary,
     textDisabled: theme.palette.text.disabled,
@@ -251,25 +260,14 @@ export function DynamicModal<T>({
       maxWidth={false}
       TransitionComponent={Fade}
       transitionDuration={200}
-      PaperProps={{
-        sx: {
-          width: { xs: '95vw', sm: '80vw', md: '700px', lg: '800px' },
-          height: '85vh',
-          maxHeight: '900px',
-          borderRadius: 3,
-          bgcolor: colors.background,
-          backgroundImage: 'none',
-          overflow: 'hidden',
-          display: 'flex',
-          flexDirection: 'column',
-        },
-      }}
+      PaperProps={{ sx: selectionDialog }}
     >
       {/* Header */}
       <DialogTitle
         sx={{
           p: 0,
-          borderBottom: `1px solid ${colors.border}`,
+          borderBottom: 1,
+          borderColor: colors.border,
           bgcolor: colors.surface,
           flexShrink: 0,
         }}
@@ -300,7 +298,7 @@ export function DynamicModal<T>({
               '&:hover': { bgcolor: colors.surfaceHover },
             }}
           >
-            <CloseIcon fontSize="small" />
+            <X aria-hidden size={controlSizes.icon} />
           </IconButton>
         </Box>
 
@@ -344,14 +342,15 @@ export function DynamicModal<T>({
               alignItems: 'center',
               px: 3,
               py: 1.5,
-              borderBottom: `1px solid ${colors.border}`,
+              borderBottom: 1,
+              borderColor: colors.border,
               bgcolor: colors.surface,
               flexShrink: 0,
             }}
           >
             {selectionCount > 0 && (
               <Chip
-                icon={<CheckCircleIcon sx={{ fontSize: 14 }} />}
+                icon={<CircleCheck aria-hidden size={controlSizes.smallIcon} />}
                 label={`${selectionCount} selected`}
                 size="small"
                 sx={{
@@ -391,8 +390,10 @@ export function DynamicModal<T>({
                 mb: 3,
               }}
             >
-              <ErrorOutlineIcon
-                sx={{ fontSize: 36, color: theme.palette.error.main }}
+              <CircleAlert
+                aria-hidden
+                size={controlSizes.icon}
+                color={theme.palette.error.main}
               />
             </Box>
             <Typography
@@ -432,8 +433,10 @@ export function DynamicModal<T>({
                 mb: 3,
               }}
             >
-              <FolderOpenIcon
-                sx={{ fontSize: 36, color: colors.textDisabled }}
+              <FolderOpen
+                aria-hidden
+                size={controlSizes.icon}
+                color={colors.textDisabled}
               />
             </Box>
             <Typography
@@ -461,33 +464,7 @@ export function DynamicModal<T>({
                 return (
                   <Grow key={id} in timeout={150 + index * 30}>
                     <Box
-                      sx={{
-                        position: 'relative',
-                        border: '1px solid',
-                        borderColor: isSelected
-                          ? colors.borderSelected
-                          : colors.border,
-                        borderRadius: 2,
-                        bgcolor: isSelected
-                          ? colors.surfaceSelected
-                          : colors.surface,
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease',
-                        overflow: 'hidden',
-                        '&:hover': {
-                          borderColor: isSelected
-                            ? colors.borderSelected
-                            : colors.borderHover,
-                          bgcolor: isSelected
-                            ? colors.surfaceSelected
-                            : colors.surfaceHover,
-                          transform: 'translateY(-1px)',
-                          boxShadow: isSelected
-                            ? `0 4px 12px ${alpha(theme.palette.primary.main, 0.15)}`
-                            : 1,
-                        },
-                        '&:active': { transform: 'translateY(0)' },
-                      }}
+                      sx={selectionRow(isSelected)}
                       onClick={() => handleMultiToggle(id)}
                     >
                       {renderItem(item, isSelected, isExpanded, (e) =>
@@ -517,33 +494,7 @@ export function DynamicModal<T>({
                         return (
                           <Grow key={id} in timeout={150 + index * 30}>
                             <Box
-                              sx={{
-                                position: 'relative',
-                                border: '1px solid',
-                                borderColor: isSelected
-                                  ? colors.borderSelected
-                                  : colors.border,
-                                borderRadius: 2,
-                                bgcolor: isSelected
-                                  ? colors.surfaceSelected
-                                  : colors.surface,
-                                cursor: 'pointer',
-                                transition: 'all 0.15s ease',
-                                overflow: 'hidden',
-                                '&:hover': {
-                                  borderColor: isSelected
-                                    ? colors.borderSelected
-                                    : colors.borderHover,
-                                  bgcolor: isSelected
-                                    ? colors.surfaceSelected
-                                    : colors.surfaceHover,
-                                  transform: 'translateY(-1px)',
-                                  boxShadow: isSelected
-                                    ? `0 4px 12px ${alpha(theme.palette.primary.main, 0.15)}`
-                                    : 1,
-                                },
-                                '&:active': { transform: 'translateY(0)' },
-                              }}
+                              sx={selectionRow(isSelected)}
                               onClick={() => field.onChange(id)}
                             >
                               <FormControlLabel
@@ -584,7 +535,8 @@ export function DynamicModal<T>({
         sx={{
           px: 3,
           py: 2,
-          borderTop: `1px solid ${colors.border}`,
+          borderTop: 1,
+          borderColor: colors.border,
           bgcolor: colors.surface,
           justifyContent: 'space-between',
           flexShrink: 0,
@@ -610,7 +562,7 @@ export function DynamicModal<T>({
                 '&.Mui-disabled': { color: colors.textDisabled },
               }}
             >
-              <FirstPageIcon fontSize="small" />
+              <ChevronsLeft aria-hidden size={controlSizes.icon} />
             </IconButton>
             <IconButton
               aria-label="Show Previous Page"
@@ -623,7 +575,7 @@ export function DynamicModal<T>({
                 '&.Mui-disabled': { color: colors.textDisabled },
               }}
             >
-              <KeyboardArrowLeftIcon fontSize="small" />
+              <ChevronLeft aria-hidden size={controlSizes.icon} />
             </IconButton>
             <Box
               sx={{
@@ -654,7 +606,7 @@ export function DynamicModal<T>({
                 '&.Mui-disabled': { color: colors.textDisabled },
               }}
             >
-              <KeyboardArrowRightIcon fontSize="small" />
+              <ChevronRight aria-hidden size={controlSizes.icon} />
             </IconButton>
             <IconButton
               aria-label="Show Last Page"
@@ -667,7 +619,7 @@ export function DynamicModal<T>({
                 '&.Mui-disabled': { color: colors.textDisabled },
               }}
             >
-              <LastPageIcon fontSize="small" />
+              <ChevronsRight aria-hidden size={controlSizes.icon} />
             </IconButton>
           </Box>
         ) : (
@@ -694,21 +646,8 @@ export function DynamicModal<T>({
               variant="contained"
               onClick={onMultiSubmit}
               disabled={isLoading || multiSelectedIds.size === 0}
-              startIcon={<CheckCircleIcon />}
-              sx={{
-                borderRadius: 2,
-                textTransform: 'none',
-                fontWeight: 600,
-                px: 3,
-                boxShadow: 'none',
-                '&:hover': {
-                  boxShadow: `0 4px 12px ${alpha(theme.palette.primary.main, 0.3)}`,
-                },
-                '&:disabled': {
-                  bgcolor: 'action.disabledBackground',
-                  color: colors.textSecondary,
-                },
-              }}
+              startIcon={<CircleCheck aria-hidden size={controlSizes.icon} />}
+              sx={selectionAction}
             >
               Add {multiSelectedIds.size} {itemLabel}
               {multiSelectedIds.size !== 1 ? 's' : ''}
@@ -718,20 +657,7 @@ export function DynamicModal<T>({
               variant="contained"
               onClick={handleSubmit(onSubmit)}
               disabled={isLoading || !selectedId}
-              sx={{
-                borderRadius: 2,
-                textTransform: 'none',
-                fontWeight: 600,
-                px: 3,
-                boxShadow: 'none',
-                '&:hover': {
-                  boxShadow: `0 4px 12px ${alpha(theme.palette.primary.main, 0.3)}`,
-                },
-                '&:disabled': {
-                  bgcolor: 'action.disabledBackground',
-                  color: colors.textSecondary,
-                },
-              }}
+              sx={selectionAction}
             >
               {confirmLabel}
             </Button>

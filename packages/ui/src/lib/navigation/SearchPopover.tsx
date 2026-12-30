@@ -19,9 +19,19 @@ import {
 } from './MenuContent';
 import type { ActionMenuProps } from './ActionMenu';
 
+export type SearchAction =
+  | MenuAction
+  | (Omit<MenuAction, 'onSelect'> & { search: string });
+export type SearchGroup = ActionGroup<SearchAction>;
+
 export interface SearchPopoverProps extends Omit<ActionMenuProps, 'groups'> {
   /** Supply a function to keep the feature's own aliases, filtering and order. */
-  groups: readonly ActionGroup[] | ((query: string) => readonly ActionGroup[]);
+  groups: readonly SearchGroup[] | ((query: string) => readonly SearchGroup[]);
+  /** Handle dismissal and return focus to the editor instead of the trigger. */
+  onDismiss?: () => void;
+  onQueryChange?: (value: string) => void;
+  /** Reserve the space above the trigger for the workspace header. */
+  belowAnchor?: boolean;
   selectedId?: string;
   emptyText?: string;
 }
@@ -75,6 +85,8 @@ function SearchList({
   groups,
   selectedId,
   emptyText = 'No results',
+  onDismiss,
+  onQueryChange,
   onClose,
 }: SearchPopoverProps) {
   const listId = useId();
@@ -86,8 +98,10 @@ function SearchList({
       ? groups(query)
       : groups.map((group) => ({
           ...group,
-          items: group.items.filter((item) =>
-            item.label.toLowerCase().includes(filter),
+          items: group.items.filter(
+            (item) =>
+              item.label.toLowerCase().includes(filter) ||
+              item.detail?.toLowerCase().includes(filter),
           ),
         }));
   const enabled = visible
@@ -97,7 +111,7 @@ function SearchList({
     enabled.find((item) => item.id === marked) ??
     enabled.find((item) => item.label.toLowerCase() === filter) ??
     enabled[0];
-  const rowId = (item: MenuAction) =>
+  const rowId = (item: SearchAction) =>
     `${listId}-${encodeURIComponent(item.id)}`;
   const markedRow = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -108,8 +122,12 @@ function SearchList({
     setQuery(value);
     setMarked(undefined);
   }
-  function choose(item: MenuAction) {
+  function choose(item: SearchAction) {
     if (item.disabledReason) return;
+    if ('search' in item) {
+      search(item.search);
+      return;
+    }
     onClose();
     item.onSelect();
   }
@@ -120,9 +138,10 @@ function SearchList({
       return;
     }
     const key = event.key;
-    if (key === 'Escape' && query) search('');
+    if (key === 'Escape' && query && !onDismiss) search('');
     else if (key === 'Enter') {
       if (active) choose(active);
+      else if (!visible.some((group) => group.items.length)) onDismiss?.();
     } else if ((key === 'ArrowDown' || key === 'ArrowUp') && active) {
       const offset = key === 'ArrowDown' ? 1 : -1;
       const next =
@@ -149,7 +168,10 @@ function SearchList({
           aria-controls={listId}
           aria-activedescendant={active && rowId(active)}
           value={query}
-          onChange={(event) => search(event.target.value)}
+          onChange={(event) => {
+            onQueryChange?.(event.target.value);
+            search(event.target.value);
+          }}
           onKeyDown={navigate}
         />
       </Field>
@@ -175,7 +197,9 @@ function SearchList({
                       aria-selected={item.id === selectedId}
                       aria-disabled={Boolean(item.disabledReason)}
                       aria-describedby={
-                        item.disabledReason ? id + '-reason' : undefined
+                        item.disabledReason || item.detail
+                          ? id + '-reason'
+                          : undefined
                       }
                       data-active={item === active}
                       data-danger={item.danger}
@@ -198,15 +222,34 @@ function SearchList({
 }
 
 export function SearchPopover(props: SearchPopoverProps) {
-  const { id, anchorEl, onClose, label } = props;
+  const { id, anchorEl, onClose, onDismiss, label, belowAnchor } = props;
+  const [top, setTop] = useState(0);
+  useLayoutEffect(() => {
+    if (!belowAnchor || !anchorEl) return;
+    const fit = () =>
+      setTop(Math.ceil(anchorEl.getBoundingClientRect().bottom));
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [belowAnchor, anchorEl]);
   return (
     <Surface
       id={id}
       anchorEl={anchorEl}
       open={Boolean(anchorEl)}
-      onClose={onClose}
+      onClose={onDismiss ?? onClose}
+      disableRestoreFocus={Boolean(onDismiss)}
       anchorOrigin={{ horizontal: 'left', vertical: 'bottom' }}
-      slotProps={{ paper: { role: 'dialog', 'aria-label': label } }}
+      marginThreshold={belowAnchor ? layout.rowInset : undefined}
+      slotProps={{
+        paper: {
+          role: 'dialog',
+          'aria-label': label,
+          style: belowAnchor
+            ? { maxHeight: `calc(100dvh - ${top + layout.rowInset}px)` }
+            : undefined,
+        },
+      }}
     >
       {anchorEl && <SearchList {...props} />}
     </Surface>

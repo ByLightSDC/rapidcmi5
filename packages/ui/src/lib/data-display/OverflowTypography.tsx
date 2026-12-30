@@ -158,7 +158,7 @@ export function OverflowTypography(props: OverflowTypographyProps) {
         color={color}
         className="clipped-text"
         sx={{
-          paddingRight: '4px', // to prevent running into next column
+          paddingRight: 0.5, // to prevent running into next column
           ...sxProps,
         }}
         {...typographyProps}

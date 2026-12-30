@@ -7,14 +7,15 @@ export interface MenuAction {
   label: string;
   Icon?: ComponentType<{ size?: number | string }>;
   shortcut?: string;
+  detail?: string;
   disabledReason?: string;
   danger?: boolean;
   onSelect: () => void;
 }
 
-export interface ActionGroup {
+export interface ActionGroup<Item = MenuAction> {
   label?: string;
-  items: readonly MenuAction[];
+  items: readonly Item[];
 }
 
 export const menuPaper = {
@@ -74,16 +75,18 @@ export function MenuContent({
   item,
   reasonId,
 }: {
-  item: MenuAction;
+  item: Omit<MenuAction, 'onSelect'>;
   reasonId: string;
 }) {
-  const { Icon, label, disabledReason, shortcut } = item;
+  const { Icon, label, disabledReason, detail, shortcut } = item;
   return (
     <>
       {Icon && <Icon size={layout.icon} aria-hidden="true" />}
       <span>
         {label}
-        {disabledReason && <Detail id={reasonId}>{disabledReason}</Detail>}
+        {(disabledReason || detail) && (
+          <Detail id={reasonId}>{disabledReason ?? detail}</Detail>
+        )}
       </span>
       {shortcut && <Detail aria-hidden="true">{shortcut}</Detail>}
     </>

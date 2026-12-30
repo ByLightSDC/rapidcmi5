@@ -1,3 +1,4 @@
+import { swatch } from '../styles/theme/selection';
 import { useEffect, useMemo, useState } from 'react';
 import { Popover, Box, IconButton, Tooltip, Divider } from '@mui/material';
 import { MuiColorInput } from 'mui-color-input';
@@ -8,7 +9,13 @@ import { MuiColorInput } from 'mui-color-input';
  * @param size
  * @constructor
  */
-function Swatch({ color, size = 18 }: { color: string; size?: number }) {
+function Swatch({
+  color,
+  size = swatch.size,
+}: {
+  color: string;
+  size?: number;
+}) {
   return (
     <span
       aria-hidden
@@ -16,8 +23,8 @@ function Swatch({ color, size = 18 }: { color: string; size?: number }) {
         display: 'inline-block',
         width: size,
         height: size,
-        borderRadius: 3,
-        border: '1px solid rgba(0,0,0,0.2)',
+        borderRadius: swatch.radius,
+        border: swatch.border,
         background: color,
         boxSizing: 'border-box',
       }}
@@ -30,7 +37,7 @@ function Swatch({ color, size = 18 }: { color: string; size?: number }) {
  * @param size
  * @constructor
  */
-function NoneSwatch({ size = 18 }: { size?: number }) {
+function NoneSwatch({ size = swatch.size }: { size?: number }) {
   return (
     <span
       aria-hidden
@@ -39,9 +46,9 @@ function NoneSwatch({ size = 18 }: { size?: number }) {
         display: 'inline-block',
         width: size,
         height: size,
-        borderRadius: 3,
-        border: '1px solid rgba(0,0,0,0.2)',
-        background: '#ffffff',
+        borderRadius: swatch.radius,
+        border: swatch.border,
+        background: swatch.empty,
         boxSizing: 'border-box',
         overflow: 'hidden',
       }}
@@ -50,8 +57,7 @@ function NoneSwatch({ size = 18 }: { size?: number }) {
         style={{
           position: 'absolute',
           inset: 0,
-          background:
-            'linear-gradient(135deg, transparent 45%, rgba(220,0,0,0.9) 45%, rgba(220,0,0,0.9) 55%, transparent 55%)',
+          background: swatch.slash,
         }}
       />
     </span>
@@ -119,7 +125,7 @@ export function ColorSelectionPopover({
     <Box
       sx={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(9, 20px)',
+        gridTemplateColumns: swatch.columns,
         gap: 1,
       }}
     >
@@ -152,9 +158,7 @@ export function ColorSelectionPopover({
               p: 0,
               borderRadius: 1,
               border:
-                c === lastColor.toLowerCase()
-                  ? '2px solid #1976d2'
-                  : '1px solid rgba(0,0,0,0.2)',
+                c === lastColor.toLowerCase() ? swatch.selected : swatch.border,
             }}
             aria-label={`Pick ${c}`}
           >
@@ -177,7 +181,7 @@ export function ColorSelectionPopover({
         <Box
           sx={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(9, 20px)',
+            gridTemplateColumns: swatch.columns,
             gap: 1,
             mb: 1,
           }}
@@ -192,7 +196,7 @@ export function ColorSelectionPopover({
               sx={{
                 p: 0,
                 borderRadius: 1,
-                border: '1px solid rgba(0,0,0,0.2)',
+                border: swatch.border,
               }}
               aria-label={`${noneLabel} (clear)`}
             >

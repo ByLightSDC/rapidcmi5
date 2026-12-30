@@ -1,13 +1,54 @@
-import Search from '@mui/icons-material/Search';
-import Clear from '@mui/icons-material/Clear';
+import { Search, X } from 'lucide-react';
 import {
-  alpha,
   CircularProgress,
-  IconButton,
   InputAdornment,
   TextField,
-  useTheme,
+  styled,
 } from '@mui/material';
+import { controlSizes } from '../styles/theme/controls';
+import { productTokens } from '../styles/theme/tokens';
+import { searchLayout as size } from '../styles/theme/workspace';
+import { ToolButton } from './buttons/ToolButton';
+
+/** A search input and its order selector share the same height and surface. */
+export const SearchField = styled(TextField)(({ theme }) => ({
+  '& .MuiOutlinedInput-root': {
+    fontSize: size.text,
+    backgroundColor: theme.palette.background.paper,
+    borderRadius: size.radius,
+    boxShadow: size.shadow,
+    minHeight: size.height,
+    paddingInline: size.inset,
+    '& fieldset': { borderColor: theme.palette.divider },
+    '&:hover fieldset': { borderColor: theme.palette.text.secondary },
+    '&.Mui-focused fieldset': {
+      borderWidth: productTokens.focusWidth,
+      borderColor: theme.palette.primary.main,
+    },
+    '& input::-webkit-input-placeholder, & input::-moz-placeholder': {
+      color: theme.palette.text.secondary,
+      opacity: 1,
+    },
+    '& .MuiInputAdornment-positionStart': { marginRight: size.gap },
+    '& .MuiSelect-select.MuiSelect-outlined': {
+      paddingLeft: 0,
+      paddingRight: controlSizes.icon,
+    },
+    '& kbd': {
+      minWidth: size.hint,
+      textAlign: 'center',
+      backgroundColor: productTokens.surface[theme.palette.mode].outline,
+      border: 'solid',
+      borderWidth: size.border,
+      borderColor: theme.palette.divider,
+      borderRadius: productTokens.radius.control / 2,
+    },
+    '&:focus-within kbd': { display: 'none' },
+    [theme.breakpoints.down('sm')]: {
+      '& kbd': { display: 'none' },
+    },
+  },
+}));
 
 export function SearchBar({
   searchQuery,
@@ -18,6 +59,7 @@ export function SearchBar({
   inputLabel = placeholder,
   clearLabel = 'Clear search',
   inputRef,
+  shortcut,
   inputProps,
   handleSearchChange,
   handleClearSearch,
@@ -29,6 +71,7 @@ export function SearchBar({
   placeholder?: string;
   inputLabel?: string;
   clearLabel?: string;
+  shortcut?: string;
   inputRef?: React.Ref<HTMLInputElement>;
   inputProps?: React.InputHTMLAttributes<HTMLInputElement>;
   handleSearchChange: React.ChangeEventHandler<
@@ -36,29 +79,28 @@ export function SearchBar({
   >;
   handleClearSearch: () => void;
 }) {
-  const theme = useTheme();
-
   const endAdornment = isLoading ? (
     <InputAdornment position="end">
-      <CircularProgress size={16} />
+      <CircularProgress size={controlSizes.smallIcon} />
     </InputAdornment>
   ) : searchQuery ? (
     <InputAdornment position="end">
-      <IconButton
-        size="small"
-        aria-label={clearLabel}
+      <ToolButton
+        Icon={X}
+        label={clearLabel}
         onClick={handleClearSearch}
         edge="end"
         disabled={isDisabled}
-        sx={{ width: 24, height: 24, '&:hover': { color: 'primary.main' } }}
-      >
-        <Clear sx={{ fontSize: 16 }} />
-      </IconButton>
+      />
+    </InputAdornment>
+  ) : shortcut ? (
+    <InputAdornment position="end">
+      <kbd aria-hidden="true">{shortcut}</kbd>
     </InputAdornment>
   ) : null;
 
   return (
-    <TextField
+    <SearchField
       size="small"
       fullWidth={fullWidth}
       inputRef={inputRef}
@@ -66,30 +108,17 @@ export function SearchBar({
       value={searchQuery}
       onChange={handleSearchChange}
       disabled={isDisabled}
-      sx={{
-        mb: 2,
-        flexShrink: 0,
-        '& .MuiOutlinedInput-root': {
-          fontSize: '0.875rem',
-          backgroundColor: alpha(theme.palette['background']['paper'], 0.5),
-          backdropFilter: 'blur(10px)',
-          transition: 'all 0.2s ease',
-          '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
-          '&:hover': {
-            backgroundColor: alpha(theme.palette['background']['paper'], 0.7),
-          },
-          '&.Mui-focused': {
-            backgroundColor: alpha(theme.palette['background']['paper'], 0.8),
-            boxShadow: `0 0 0 2px ${alpha(theme.palette['primary']['main'], 0.2)}`,
-          },
-        },
-      }}
+      sx={{ mb: shortcut ? 0 : 2, flexShrink: 0 }}
       slotProps={{
-        htmlInput: { 'aria-label': inputLabel, ...inputProps },
+        htmlInput: {
+          'aria-label': inputLabel,
+          'aria-keyshortcuts': shortcut,
+          ...inputProps,
+        },
         input: {
           startAdornment: (
             <InputAdornment position="start">
-              <Search sx={{ fontSize: 18, color: 'text.secondary' }} />
+              <Search size={size.icon} aria-hidden="true" />
             </InputAdornment>
           ),
           endAdornment,
