@@ -275,7 +275,7 @@ export const htmlPlugin = realmPlugin<{ editor?: boolean }>({
         [addComposerChild$]: CommentPaste,
         [addNestedEditorChild$]: CommentPaste,
       });
-    } else if (!params?.editor) {
+    } else {
       realm.pubIn({
         [addComposerChild$]: TableReadingColours,
         [addNestedEditorChild$]: TableReadingColours,

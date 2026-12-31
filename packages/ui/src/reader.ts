@@ -22,14 +22,3 @@ export {
 export { useSlideEngagement as useReadingProgress } from './lib/cmi5/reader/components/player/useSlideEngagement';
 export { LessonResultDialog } from './lib/cmi5/reader/results/LessonResultDialog';
 export { ResultMessages } from './lib/cmi5/reader/results/ResultMessages';
-export {
-  buildActivityToast,
-  buildUnitResult,
-  getActivityTitle,
-} from './lib/cmi5/reader/results/notifications';
-export {
-  default as progressNotificationReducer,
-  dismissResult,
-  queueProgressToast,
-  setUnitResult,
-} from './lib/cmi5/reader/results/resultReducer';

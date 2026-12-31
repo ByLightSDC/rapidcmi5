@@ -239,8 +239,14 @@ export const ImageLabelEditor: React.FC<
     const handleEscape = (event: KeyboardEvent) => {
       // A label behind Preview stays open for the author.
       if (event.key !== 'Escape' || portalTarget?.closest('[inert]')) return;
+      // A dialog above the slide closes before the label.
+      const dialog =
+        event.target instanceof Element &&
+        event.target.closest('[role="dialog"]');
+      if (dialog && !dialog.contains(portalTarget)) return;
       // One press closes the label and leaves what is around it open.
       event.preventDefault();
+      event.stopPropagation();
       closeLabel();
     };
     window.addEventListener('keydown', handleEscape, true);

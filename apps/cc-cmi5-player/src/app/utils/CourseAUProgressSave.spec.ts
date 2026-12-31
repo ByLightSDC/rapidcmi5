@@ -90,7 +90,7 @@ jest.mock('../redux/store', () => {
   const au = jest.requireActual('../redux/auReducer').default;
   const navigation = jest.requireActual('../redux/navigationReducer').default;
   const { progressNotificationReducer: progressNotification } =
-    jest.requireActual('@rapid-cmi5/ui/reader');
+    jest.requireActual('@rapid-cmi5/ui/results');
   return {
     store: configureStore({
       reducer: { au, navigation, progressNotification },

@@ -62,8 +62,13 @@ export function prepareSlideLink(
   openFile?: (address: string, save: boolean) => void,
 ) {
   const link = event.target instanceof Element && findLink(event.target);
-  const url = link && readAddress(getAddress(link) ?? '');
-  if (!link || !url) return;
+  if (!link) return;
+  const url = readAddress(getAddress(link) ?? '');
+  if (!url) {
+    // The browser would leave the lesson for an empty page.
+    event.preventDefault();
+    return;
+  }
 
   const isDownload = link.hasAttribute('download');
   if (!isSlideAddress(getAddress(link) ?? '')) {

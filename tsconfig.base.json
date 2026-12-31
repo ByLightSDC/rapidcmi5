@@ -37,6 +37,7 @@
       "@rapid-cmi5/storage-contract": ["libs/storage-contract/src/index.ts"],
       "@rapid-cmi5/ui": ["packages/ui/src/index.ts"],
       "@rapid-cmi5/ui/reader": ["packages/ui/src/reader.ts"],
+      "@rapid-cmi5/ui/results": ["packages/ui/src/results.ts"],
       "@rapid-cmi5/ui/tokens": ["packages/ui/src/lib/styles/theme/tokens.ts"]
     }
   },

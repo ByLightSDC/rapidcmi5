@@ -137,6 +137,33 @@ test('Links of a lesson act inside Preview and never open the editor', async ({
   expect(context.pages()).toHaveLength(1);
 });
 
+test('A link without a readable address keeps Preview and the typed text', async ({
+  page,
+  context,
+}) => {
+  const text =
+    'Lakes\n\n[Unfinished](https://) and [Query](?x=1) and [Port](https://example.com:99999/)';
+  await openCourse(page, ['Start', text]);
+  await page
+    .getByTestId('course-tree')
+    .getByText('Slide 2', { exact: true })
+    .click();
+  await typeAfter(page, 'Lakes', ' in Italy');
+  const address = page.url();
+  await previewButton(page).click();
+  const main = lessonPreview(page).getByRole('main');
+  for (const name of ['Unfinished', 'Query', 'Port']) {
+    await main.getByText(name, { exact: true }).click();
+    // Another page would have come by now.
+    await page.waitForTimeout(500);
+    expect(page.url()).toBe(address);
+    await expect(main).toContainText('Lakes in Italy');
+  }
+  expect(context.pages()).toHaveLength(1);
+  await backToEditor(page).click();
+  await expect(richText(page)).toContainText('Lakes in Italy');
+});
+
 test('the author keeps the text when Preview cannot be loaded', async ({
   page,
 }) => {
@@ -196,8 +223,18 @@ test('Preview shows the labels and the text of a picture that is open in the edi
   const label = main.getByRole('button', { name: 'Show label content' });
   await expect(label).toHaveCount(1);
   await label.click();
-  await expect(main.getByText('Boats', { exact: true })).toBeVisible();
+  const boats = main.getByText('Boats', { exact: true });
+  await expect(boats).toBeVisible();
+  // One press closes only the label, also from a control of the slide.
+  await lessonPreview(page)
+    .getByRole('button', { name: 'Previous Slide' })
+    .focus();
+  await page.keyboard.press('Escape');
+  await expect(boats).toBeHidden();
+  await expect(main).toBeVisible();
 
+  await label.click();
+  await expect(boats).toBeVisible();
   await backToEditor(page).click();
   await expect(editor.getByText('Lake view')).toBeVisible();
   await expect(editor.getByText('Boats', { exact: true })).toBeHidden();

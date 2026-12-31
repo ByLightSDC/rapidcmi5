@@ -24,7 +24,8 @@ import {
 import { activeTabSel } from '../../redux/navigationReducer';
 import { store } from '../../redux/store';
 import { cmi5Instance } from '../../session/cmi5';
-import { setUnitResult, useSlideFocus } from '@rapid-cmi5/ui/reader';
+import { useSlideFocus } from '@rapid-cmi5/ui/reader';
+import { setUnitResult } from '@rapid-cmi5/ui/results';
 import { LabDockContext } from '../scenario/lab/LabDock';
 import MenuLayout from './MenuLayout';
 import UnitResultDialog from '../UnitResultDialog';

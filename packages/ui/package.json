@@ -29,6 +29,10 @@
       "types": "./src/reader.d.ts",
       "default": "./src/reader.js"
     },
+    "./results": {
+      "types": "./src/results.d.ts",
+      "default": "./src/results.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

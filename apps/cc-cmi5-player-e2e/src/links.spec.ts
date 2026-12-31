@@ -218,6 +218,8 @@ for (const [name, text, find] of [
   ['a quiz question', quiz(`See [Guide](${script})`), guide],
   ['a diagram', diagram(script.replace(/'/g, '`')), guide],
   ['a page in the address', 'See <a href="data:text/html,x">Guide</a>', guide],
+  ['an unfinished address', '[Guide](https://)', guide],
+  ['an unknown port', '[Guide](https://example.com:99999/)', guide],
 ] as const) {
   test(`${name} without a page does nothing`, async ({
     page,

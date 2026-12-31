@@ -8,14 +8,12 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Box, useTheme } from '@mui/material';
+import { Box } from '@mui/material';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   ApiProviders,
   config,
   maxSlideWidth$,
-  setDividerColor,
-  setIconColor,
   useCoursePresentation,
 } from '@rapid-cmi5/ui';
 import { statusText, useDeliveryStatus } from '../../delivery/deliveryStatus';
@@ -118,7 +116,6 @@ function ExitPage({
 }
 
 export default function MenuLayout() {
-  const currentTheme = useTheme();
   const reading = useReadingSettings();
   const dispatch = useDispatch();
   const { logoPath, rc5Theme } = useCoursePresentation();
@@ -142,15 +139,6 @@ export default function MenuLayout() {
   const [hiddenWindows, setHiddenWindows] = useState<string[]>([]);
 
   useCMI5Session();
-
-  useEffect(() => {
-    dispatch(setIconColor(currentTheme.button.iconColor));
-    dispatch(
-      setDividerColor(
-        currentTheme.input.outlineColor || currentTheme.palette.divider,
-      ),
-    );
-  }, [currentTheme, dispatch]);
 
   useLayoutEffect(() => {
     const slide = slideRef.current;
