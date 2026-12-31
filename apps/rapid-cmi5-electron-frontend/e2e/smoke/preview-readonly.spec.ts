@@ -40,6 +40,8 @@ test('Preview lets readers select and copy without editing the slide', async ({
   const before = await slideText(page);
   const slide = reading(page);
   await preview(page);
+  // A lesson with one slide and no activity is passed as soon as it is read.
+  await page.getByRole('button', { name: 'Keep reviewing' }).click();
   for (const word of ['Intro', 'Lake', 'Shore', 'Shallow', 'Sample']) {
     const text = slide.getByText(word, { exact: true }).first();
     await text.dblclick();

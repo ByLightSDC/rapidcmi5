@@ -203,6 +203,27 @@ for (const by of ['mouse', 'keyboard'])
     );
   });
 
+for (const [name, upper, lower] of [
+  ['notes', ':::note\nUpper\n:::', ':::note\nLower\n:::'],
+  ['tables', '| Upper |\n| --- |\n| A |', '| Lower |\n| --- |\n| B |'],
+])
+  test(`typing goes on after deleting an animation between two ${name}`, async ({
+    page,
+  }) => {
+    await openSlide(page, trip([boat], [upper, group, lower, 'Outro']));
+    await groupAction(page, 'Delete block');
+    await expect(animations(page)).toHaveCount(0);
+    await page.keyboard.type('Next');
+    await save(page);
+    const typed = (await readProjectFile(page, slidePath)) ?? '';
+    expect(typed.indexOf('Next')).toBeGreaterThan(typed.indexOf('Upper'));
+    expect(typed.indexOf('Next')).toBeLessThan(typed.indexOf('Lower'));
+    await undoUntil(
+      () => expect(animations(page)).toHaveCount(1, { timeout: 500 }),
+      page,
+    );
+  });
+
 test('the animation badge names the block Animation', async ({ page }) => {
   await openSlide(page, trip([boat], ['Intro', blocks[1], 'Outro']));
   await editor(page)
