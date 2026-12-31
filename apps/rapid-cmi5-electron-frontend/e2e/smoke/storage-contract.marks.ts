@@ -26,6 +26,12 @@ const emptyTemporaryLeft =
   'An empty temporary copy of the image is left beside it, because the rename stopped after creating it.';
 const committedStillNoted =
   'The commit is made and whole, but the note of what was staged still names its files, because renewing the note was refused. The note counts for a file only while the last commit holds what it held at staging.';
+const emptyIndexCopyLeft =
+  'An empty copy of the index is left beside it, because the commit stopped after creating it. No commit was made, Git does not read the copy, and the next commit from Changes replaces and removes it.';
+const indexCopyLeft =
+  'The copy of the index is left beside it, because the commit stopped before removing it. Git does not read the copy, and the next commit from Changes replaces and removes it.';
+const indexNotReplaced =
+  'The commit stopped before the index was replaced, so the copy of the index is left beside it. The save had staged this slide already, so the index holds what the commit holds all the same.';
 
 export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
   'slide-edit': {
@@ -99,8 +105,8 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'killing after write .rapid-git/index #1': {},
     'refusing write .rapid-git/config #1': {},
     'killing after write .rapid-git/config #1': {},
-    'refusing listing .rapid-git/objects #1': {},
-    'killing after listing .rapid-git/objects #1': {},
+    'refusing listing .rapid-git #1': {},
+    'killing after listing .rapid-git #1': {},
   },
 };
 
@@ -762,22 +768,53 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
       {},
     'killing after commit .rapid-git/objects/36/ebd48f06d163408ae745dc0b0cdf521fbd71c8 #1':
       {},
-    'refusing listing .rapid-git/objects/d1 #1': {},
-    'killing after listing .rapid-git/objects/d1 #1': {},
-    'refusing listing .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7 #1':
+    'refusing listing .rapid-git/objects/b1 #1': {},
+    'killing after listing .rapid-git/objects/b1 #1': {},
+    'refusing listing .rapid-git/objects/b1/d0ad2ea7b624091ef2dc8553e5aac330228069 #1':
       {},
-    'killing after listing .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7 #1':
+    'killing after listing .rapid-git/objects/b1/d0ad2ea7b624091ef2dc8553e5aac330228069 #1':
       {},
-    'refusing write .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7 #1':
+    'refusing write .rapid-git/objects/b1/d0ad2ea7b624091ef2dc8553e5aac330228069 #1':
       {},
-    'refusing commit .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7 #1':
+    'refusing commit .rapid-git/objects/b1/d0ad2ea7b624091ef2dc8553e5aac330228069 #1':
       {},
-    'killing after commit .rapid-git/objects/d1/aa5e3f7210aeb0207102f97ea7a68f737ec3e7 #1':
+    'killing after commit .rapid-git/objects/b1/d0ad2ea7b624091ef2dc8553e5aac330228069 #1':
       {},
+    'refusing listing .rapid-git/index.next #1': {},
+    'killing after listing .rapid-git/index.next #1': {
+      untouched: { '.rapid-git/index.next is empty': emptyIndexCopyLeft },
+    },
+    'refusing write .rapid-git/index.next #1': {},
+    'refusing commit .rapid-git/index.next #1': {},
+    'killing after commit .rapid-git/index.next #1': {
+      untouched: {
+        '.rapid-git/index.next holds the index of the save': indexCopyLeft,
+      },
+    },
     'refusing open .rapid-git/refs/heads/main #1': {},
     'refusing commit .rapid-git/refs/heads/main #1': {},
-    'killing after commit .rapid-git/refs/heads/main #1': {},
+    'killing after commit .rapid-git/refs/heads/main #1': {
+      untouched: {
+        '.rapid-git/index.next holds the index of the save': indexNotReplaced,
+      },
+    },
     'refusing write .rapid-git/refs/heads/main #1': {},
+    'refusing write .rapid-git/index #2': {},
+    'refusing commit .rapid-git/index #2': {},
+    'killing after commit .rapid-git/index #2': {
+      untouched: {
+        '.rapid-git/index.next holds the index of the save': indexCopyLeft,
+      },
+    },
+    'refusing delete .rapid-git/index.next #1': {
+      untouched: {
+        '.rapid-git/index.next holds the index of the save': indexCopyLeft,
+      },
+      receipt: {
+        '.rapid-git/index.next holds the index of the save': indexCopyLeft,
+      },
+    },
+    'killing after delete .rapid-git/index.next #1': {},
     'refusing commit .rapid-git/rapid-staged.json #2': {
       receipt: {
         '.rapid-git/rapid-staged.json is at ce4feb6': committedStillNoted,

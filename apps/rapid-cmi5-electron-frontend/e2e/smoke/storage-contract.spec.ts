@@ -5,6 +5,7 @@ import {
   chromium,
   expect as playwrightExpect,
   failOnPageError,
+  Locator,
   Page,
   test,
   TestInfo,
@@ -67,11 +68,13 @@ import {
   chooseMoreTool,
   confirmSlideDeletion,
   expandFileFolder,
+  folderButton,
   slideNavigation,
   openSample,
   pickFolder,
   submitVersion,
   showTool,
+  tutorialButton,
 } from '../screens';
 
 // Each backend seeds the shared contract's fixture course, the editor
@@ -160,6 +163,38 @@ function decodeFiles(files: EncodedFiles): ProjectFiles {
     ]),
   );
 }
+
+/**
+ * Waits for the button that opens a project. A dialog that is there before any
+ * project is open is part of what the author sees, so it is named, and closed
+ * as the author would close it.
+ */
+async function reachStartScreen(page: Page, button: Locator) {
+  const seen: string[] = [];
+  const dialog = page.getByRole('dialog');
+  await expect
+    .poll(
+      async () => {
+        if (await dialog.count()) {
+          const title = await dialog.getByRole('heading').first().innerText();
+          seen.push(`the start screen showed the dialog "${title}"`);
+          await dialog
+            .getByRole('button', { name: 'Close', exact: true })
+            .last()
+            .click();
+          await expect(dialog).toHaveCount(0);
+        }
+        return button.isVisible();
+      },
+      { message: 'the start screen is ready' },
+    )
+    .toBe(true);
+  return seen;
+}
+
+/** Adds what the start screen showed to what the opening itself came to. */
+const openingAfter = (seen: string[], opening: string | null) =>
+  [...seen, ...(opening ? [opening] : [])].join(' and ') || null;
 
 /** What a backend needs to name its steps: for the database, whose record each key is. */
 type StepNames = Record<
@@ -347,8 +382,9 @@ const browserStorage: Backend = {
 
   async open(page) {
     await page.goto('/');
+    const seen = await reachStartScreen(page, tutorialButton(page));
     await openSample(page);
-    return settleOpening(page, expect);
+    return openingAfter(seen, await settleOpening(page, expect));
   },
 
   async instrument(page, injection, names) {
@@ -685,8 +721,9 @@ const pickedFolder: Backend = {
       });
     }, pickedProject);
     await page.goto('/');
+    const seen = await reachStartScreen(page, folderButton(page));
     await pickFolder(page);
-    return settleOpening(page, expect);
+    return openingAfter(seen, await settleOpening(page, expect));
   },
 
   async instrument(page, injection) {
