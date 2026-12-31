@@ -402,7 +402,7 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
                         : { color: 'text.primary' }),
                     }}
                   >
-                    <Typography>{index + 1}</Typography>
+                    <Typography component="span">{index + 1}</Typography>
                   </ButtonIcon>
                 ))}
                 <ToolButton

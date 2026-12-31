@@ -63,21 +63,15 @@ export const LayoutBoxPlayback: React.FC<
           box-sizing: border-box;
         }
 
-        /* Full-row text blocks */
-        .${ceClass} p,
-        .${ceClass} [data-lexical-paragraph="true"],
-        .${ceClass} ul,
-        .${ceClass} ol,
-        .${ceClass} blockquote,
-        .${ceClass} h1,
-        .${ceClass} h2,
-        .${ceClass} h3,
-        .${ceClass} h4,
-        .${ceClass} h5,
-        .${ceClass} h6 {
+        /* The text of a block in the box follows the box as well. */
+        .${ceClass} :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) {
+          text-align: ${textAlign};
+        }
+
+        /* A text of the box itself takes a row, the parts of a block do not. */
+        .${ceClass} > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) {
           flex: 0 0 100%;
           min-width: 100%;
-          text-align: ${textAlign};
         }
 
         /* Nested LayoutBoxes (decorator nodes) tile side-by-side */

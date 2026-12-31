@@ -212,7 +212,7 @@ test('layout boxes give a row to steps and callouts and still tile nested boxes'
       ':::layout{width="120px"}\nFirst tile\n:::',
       ':::layout{width="120px"}\nSecond tile\n:::',
       callout,
-      '::::steps\n:::stepContent{title="Read"}\nOpen the file.\n:::\n::::',
+      '::::steps\n:::stepContent{title="Read"}\nOpen the file.\n:::\n\n:::stepContent{title="Try"}\nRun it.\n:::\n::::',
       '::::::',
     ].join('\n\n'),
   );
@@ -232,6 +232,15 @@ test('layout boxes give a row to steps and callouts and still tile nested boxes'
   ).toEqual([width, width]);
   await text.getByText('Save a copy.', { exact: true }).click();
   await text.getByText('Open the file.', { exact: true }).click();
+  // The box places its own texts, not the parts of a block.
+  const button = text.getByRole('button', { name: 'Step 2', exact: true });
+  const circle = await button.boundingBox();
+  const number = await button.getByText('2', { exact: true }).boundingBox();
+  if (!circle || !number) throw new Error('The step number is missing.');
+  expect(number.x + number.width / 2).toBeCloseTo(
+    circle.x + circle.width / 2,
+    0,
+  );
 });
 
 test('the tab label and editable title use the compact text styles', async ({
