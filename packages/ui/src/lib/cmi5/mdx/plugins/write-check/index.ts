@@ -31,6 +31,8 @@ import type { Realm } from '@mdxeditor/gurx';
 import * as Mdast from 'mdast';
 import { toMarkdown } from 'mdast-util-to-markdown';
 import { withLineFeeds } from '../../util/lineFeeds';
+import { showHeader } from '../diff-source/savedHeader';
+import { sourceView$ } from '../diff-source/vars';
 import { historyState$ } from '../history/vars';
 import {
   createTextReplacement,
@@ -97,6 +99,13 @@ export interface WriteCheck {
    * Undo or a new text brought back.
    */
   getStoredText: () => string | undefined;
+  /** Whether the author sees the source view and not the slide. */
+  isSourceOpen: () => boolean;
+  /**
+   * Changes the header in the open source view to the one of the given text,
+   * which has the same body. The author can go on typing meanwhile.
+   */
+  showHeader: (text: string) => void;
   /** Makes the editor hold a text that it failed to load. */
   keepText: (text: string, error: unknown) => void;
 }
@@ -272,6 +281,11 @@ export const writeCheckPlugin = realmPlugin<{
         replaceText: replacement.replaceText,
         checkText: replacement.checkText,
         getStoredText: replacement.getStoredText,
+        isSourceOpen: () => realm.getValue(sourceView$) !== null,
+        showHeader: (text) => {
+          const view = realm.getValue(sourceView$);
+          if (view) showHeader(view, text);
+        },
         keepText: (text, error) => {
           keepText(text, reasonOf(error));
           // The failed load did not get to its end.

@@ -42,7 +42,7 @@ import {
 import type { RootState } from '../state/store/store';
 
 const incomplete =
-  'The last save stopped part way. Do not reload the page or discard changes until a save succeeds.';
+  'The last save did not finish. Do not reload the page or discard changes until a save succeeds.';
 const refused =
   'Your changes may only be in this tab. Do not reload the page until a save succeeds.';
 const titles = {
@@ -175,6 +175,13 @@ export function CourseSave() {
     // Text typed during a write belongs to the next save. Only a field that
     // still refuses its text after the flush needs the author to intervene.
     const field = () => getUnsavedFieldMessage(true);
+    // An edit may still be waiting for its delayed dirty mark.
+    const hasNewerEdits = () =>
+      hasUnsavedEdits() || isDisplayDirty(store.getState());
+    const leftUnsaved = () =>
+      [part, field(), hasNewerEdits() && 'Newer changes are still unsaved.']
+        .filter(Boolean)
+        .join(' ');
     if (!write && !stage) {
       const warning = [part, field()].filter(Boolean).join(' ');
       if (warning) setProblem(warning, titles.changesLeft);
@@ -204,22 +211,16 @@ export function CourseSave() {
       if (!current()) return;
       dispatch(setFilesLeftToStage({ files: [] }));
       dispatch(setLastSaveFailed(false));
-      const unsaved = [part, field()].filter(Boolean).join(' ');
-      const warning = [
-        skipped?.length && slidesLeftOutMessage(skipped),
-        unsaved,
-      ]
-        .filter(Boolean)
-        .join(' ');
-      if (warning) {
+      const leftOut = skipped?.length && slidesLeftOutMessage(skipped);
+      if (leftOut || part || field()) {
+        const unsaved = leftUnsaved();
         setProblem(
-          `Your files are saved. ${warning}`,
+          ['Your files are saved.', leftOut, unsaved].filter(Boolean).join(' '),
           unsaved ? titles.changesLeft : titles.stepLeft,
         );
         return;
       }
-      // An edit may still be waiting for its delayed dirty mark.
-      if (hasUnsavedEdits() || isDisplayDirty(store.getState())) {
+      if (hasNewerEdits()) {
         if (meta?.notify && meta.notify !== MessageType.remountLesson) {
           setProblem(
             'Newer changes are still unsaved. Save again to continue.',
@@ -281,7 +282,7 @@ export function CourseSave() {
                 'Could not update the change list for a file',
               )
           : reason;
-      const unsaved = [part, field()].filter(Boolean).join(' ');
+      const unsaved = leftUnsaved();
       setProblem(
         [detail, advice, unsaved].filter(Boolean).join(' '),
         unsaved ? titles.changesLeft : titles.stepLeft,

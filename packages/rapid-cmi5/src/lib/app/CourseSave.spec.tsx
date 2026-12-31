@@ -11,7 +11,9 @@ import {
 import { configureStore } from '@reduxjs/toolkit';
 import { commonAppReducer, lightTheme, setModal } from '@rapid-cmi5/ui';
 import { SavedCourseHiddenError } from '../services/course/authorError';
+import { PartialSaveError } from '../services/course/partialSaveError';
 import { createNewFsInstance } from '../services/storage/gitFsInstance';
+import { registerUnsavedText } from '../services/storage/unsavedText';
 import { RC5Context } from '../state/course/RC5Context';
 import { MessageType, ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
 import {
@@ -48,6 +50,7 @@ function open({
   type = saveCourseFileModalId,
   notify,
   course,
+  stage,
   desktop = false,
   picked = false,
   partial = false,
@@ -56,6 +59,7 @@ function open({
   type?: string;
   notify?: MessageType;
   course?: Partial<ContextType<typeof RC5Context>>;
+  stage?: ContextType<typeof GitContext>['handleStageAll'];
   desktop?: boolean;
   picked?: boolean;
   partial?: boolean;
@@ -105,7 +109,11 @@ function open({
     return desktop ? (
       <GitContextProvider>{save}</GitContextProvider>
     ) : (
-      <GitContext.Provider value={git}>{save}</GitContext.Provider>
+      <GitContext.Provider
+        value={{ ...git, handleStageAll: stage ?? git.handleStageAll }}
+      >
+        {save}
+      </GitContext.Provider>
     );
   }
   render(
@@ -152,7 +160,7 @@ it.each([true, false])(
     open({ type: discardCourseModalId, partial, refused: !partial });
     expect(button('Discard')).toHaveProperty('disabled', partial);
     expect(
-      screen.getByText(partial ? /stopped part way/ : /only be in this tab/),
+      screen.getByText(partial ? /did not finish/ : /only be in this tab/),
     ).toBeTruthy();
   },
 );
@@ -223,6 +231,68 @@ it('says that newer changes are not saved before the next step', async () => {
     'Newer changes are still unsaved.',
   );
   expect(store.sendMessage).not.toHaveBeenCalled();
+});
+
+describe.each([
+  ['the files cannot be staged', () => Promise.reject(Error('Index busy'))],
+  ['a slide is left out', async () => ['course/slide.md']],
+])('when %s', (_what, stage) => {
+  it.each(['is marked', 'waits for its mark'])(
+    'says that text typed during the write is not saved while it %s',
+    async (state) => {
+      const forget = registerUnsavedText({
+        isUnsaved: () => state === 'waits for its mark',
+        texts: () => [],
+      });
+      try {
+        open({
+          stage,
+          course:
+            state === 'is marked' ? { saveCourseFile: async () => [] } : {},
+        });
+        expect(
+          await screen.findByRole('dialog', {
+            name: 'Some changes are not saved yet',
+          }),
+        ).toBeTruthy();
+        const { textContent } = screen.getByRole('alert');
+        expect(textContent).toContain('Your files are saved');
+        expect(textContent).toContain('Newer changes are still unsaved.');
+      } finally {
+        forget();
+      }
+    },
+  );
+
+  it('says that the course is saved without newer text', async () => {
+    open({ stage });
+    expect(
+      await screen.findByRole('dialog', {
+        name: 'The course is saved, but one step is left',
+      }),
+    ).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).not.toContain('Newer');
+  });
+});
+
+it('does not say that files changed when the first slide failed', async () => {
+  const progress = {
+    steps: [{ type: 'write' as const, path: 'slide.md' }],
+    changedFiles: ['slide.md'],
+  };
+  const { store } = open({
+    course: {
+      saveCourseFile: async () => {
+        store.dispatch(recordSaveProgress(progress));
+        throw new PartialSaveError('Disk full', progress);
+      },
+    },
+  });
+  const dialog = await screen.findByRole('dialog', {
+    name: "Couldn't save the course",
+  });
+  expect(dialog.textContent).toContain('The last save did not finish.');
+  expect(dialog.textContent).not.toContain('part way');
 });
 
 it('names a slide left out even when the write clears the warning', async () => {
