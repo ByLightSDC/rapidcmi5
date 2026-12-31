@@ -1,3 +1,11 @@
+import {
+  waitForCourseSave,
+  chooseMoreTool,
+  startNewCourse,
+  openCourseOptions,
+  openSample,
+  toRecentProjects,
+} from '../screens';
 import { expect, Page, test } from './support/test';
 import {
   courseDirectory,
@@ -9,13 +17,6 @@ import {
   saveFiles,
   submitCourse,
 } from './support/project';
-import {
-  chooseMoreTool,
-  startNewCourse,
-  openCourseOptions,
-  openSample,
-  toRecentProjects,
-} from '../screens';
 
 async function readSlide(page: Page) {
   const editor = page.getByRole('textbox', { name: 'editable markdown' });
@@ -45,9 +46,6 @@ async function saveRevision(
   await page
     .getByRole('button', { name: 'Back to editor', exact: true })
     .click();
-  await page.getByRole('button', { name: 'Save Files', exact: true }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox').uncheck();
   // The save writes the slide, moves it, then writes the manifest.
   await page.evaluate((stop) => {
     const prototype = FileSystemFileHandle.prototype;
@@ -64,12 +62,12 @@ async function saveRevision(
       return create.call(this, options);
     };
   }, interrupt);
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('button', { name: 'Save Files', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute(
     'data-writing',
     interrupt ?? 'RC5.yaml',
   );
-  if (!interrupt) await expect(dialog).toBeHidden();
+  if (!interrupt) await waitForCourseSave(page);
   const other = await page.context().newPage();
   await page.close();
   await openProject(other);
@@ -130,8 +128,7 @@ async function createAfterRename(
     await startNewCourse(page);
     const question = page
       .getByRole('dialog')
-      .filter({ hasText: 'Save Changes First?' });
-    await question.getByRole('checkbox').uncheck();
+      .filter({ hasText: 'Save your changes?' });
     await question.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(question).toBeHidden();
   }

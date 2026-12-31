@@ -1,8 +1,7 @@
-import { readFile as readDownload } from 'node:fs/promises';
-import { expandFileFolder, chooseInsert } from '../screens';
-import { expect, Page, test } from './support/test';
-import { load } from 'js-yaml';
 import {
+  saveCourse,
+  expandFileFolder,
+  chooseInsert,
   courseInFolder,
   startNewCourse,
   openCourseOptions,
@@ -14,6 +13,9 @@ import {
   toolButton,
   toRecentProjects,
 } from '../screens';
+import { readFile as readDownload } from 'node:fs/promises';
+import { expect, Page, test } from './support/test';
+import { load } from 'js-yaml';
 import {
   askOtherTab,
   createFirstCourse,
@@ -688,11 +690,8 @@ test('a slide save preserves the text saved in Project Files', async ({
   await editor.click();
   await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.type('InDesigner');
-  await button(page, 'Save Files').click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox').uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await saveCourse(page);
+  await expect(page.getByRole('dialog')).toBeHidden();
   expect(await readFile(page, slidePath)).toContain(draft + 'InDesigner');
 });
 
@@ -980,11 +979,8 @@ test('Add Slide gives a lesson without slides a new file to type in', async ({
   await visualEditor(page).click();
   await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.type(' Harbour');
-  await button(page, 'Save Files').click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox').uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await saveCourse(page);
+  await expect(page.getByRole('dialog')).toBeHidden();
   const course = load((await readFile(page, courseFile)) ?? '') as {
     blocks: { aus: { slides: { filepath: string }[] }[] }[];
   };

@@ -1,6 +1,8 @@
-import { expandFileFolder, chooseMoreTool, chooseInsert } from '../screens';
-import { expect, Page, test } from './support/test';
 import {
+  publishFromOutline,
+  expandFileFolder,
+  chooseMoreTool,
+  chooseInsert,
   chooseInProjectMenu,
   enableDeveloperTools,
   openProjectMenu,
@@ -11,6 +13,7 @@ import {
   toRecentProjects,
   tutorialButton,
 } from '../screens';
+import { expect, Page, test } from './support/test';
 import {
   askOtherTab,
   endNotice,
@@ -32,7 +35,7 @@ const text = 'First text';
 const typed = ' and more';
 
 const question = (page: Page) =>
-  page.getByRole('dialog').filter({ hasText: 'Save Changes First?' });
+  page.getByRole('dialog').filter({ hasText: 'Save your changes?' });
 const panelTitle = (page: Page, name: string) =>
   page.getByRole('heading', { name, exact: true });
 
@@ -80,13 +83,13 @@ const exits = {
 };
 
 for (const [exit, { leave, arrived }] of Object.entries(exits)) {
-  test(`${exit} asks about an unsaved slide and follows the answer`, async ({
+  const leaving = arrived === tutorialButton;
+  test(`${exit} ${leaving ? 'asks about an unsaved slide' : 'saves an unsaved slide'} and stays on failure`, async ({
     page,
   }) => {
     const answer = async (name: string) => {
       const dialog = question(page);
       await expect(dialog).toBeVisible();
-      if (name === 'Save') await dialog.getByRole('checkbox').uncheck();
       await dialog.getByRole('button', { name, exact: true }).click();
     };
     const stayed = async () => {
@@ -102,21 +105,28 @@ for (const [exit, { leave, arrived }] of Object.entries(exits)) {
     await typeAfter(page, text, typed);
     await expect(saveButton(page)).toBeEnabled();
 
-    await leave(page);
-    await answer('Cancel');
-    await expect(question(page)).toBeHidden();
-    await stayed();
-
+    if (leaving) {
+      await leave(page);
+      await expect(question(page)).toContainText(
+        "Your latest changes to First aren't saved yet.",
+      );
+      await answer('Cancel');
+      await expect(question(page)).toBeHidden();
+      await stayed();
+    }
     await refuseNextWrite(page);
     await leave(page);
-    await answer('Save');
-    await expect(question(page).getByText(/refused access/)).toBeVisible();
-    await answer('Cancel');
-    await expect(question(page)).toBeHidden();
+    if (leaving) await answer('Save');
+    const failure = page.getByRole('dialog');
+    await expect(failure.getByText(/refused access/)).toBeVisible();
+    await failure
+      .getByRole('button', { name: leaving ? 'Cancel' : 'Close', exact: true })
+      .click();
+    await expect(failure).toBeHidden();
     await stayed();
 
     await leave(page);
-    await answer('Save');
+    if (leaving) await answer('Save');
     await expect(arrived(page)).toBeVisible();
     await expect(question(page)).toBeHidden();
     expect(await readProjectFile(page, slidePath(1))).toContain(text + typed);
@@ -129,7 +139,7 @@ test('Discard leaves the file of the slide as it was', async ({ page }) => {
   await expect(saveButton(page)).toBeEnabled();
   await chooseInProjectMenu(page, 'Close project');
   await question(page)
-    .getByRole('button', { name: 'Discard', exact: true })
+    .getByRole('button', { name: "Don't save", exact: true })
     .click();
   await expect(tutorialButton(page)).toBeVisible();
   expect(await readProjectFile(page, slidePath(1))).toBe(text);
@@ -523,4 +533,25 @@ test('Settings groups the course controls and keeps all three theme cards togeth
   ).toBeVisible();
   await settings.getByRole('button', { name: 'Done' }).click();
   await expect(settings).toBeHidden();
+});
+
+test('Export stays in the course when saving fails', async ({ page }) => {
+  await openCourse(page, [text]);
+  await typeAfter(page, text, typed);
+  await page.keyboard.press('ArrowLeft');
+  await refuseNextWrite(page);
+  await publishFromOutline(page);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAccessibleName("Couldn't save the course");
+  await expect(dialog).toContainText(
+    /Slide 1.*first\/introduction\/slide-1\.md.*refused access/,
+  );
+  await expect(page.getByText('Export Course', { exact: true })).toBeHidden();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(richText(page)).toHaveText(text + typed);
+  await expect(saveButton(page)).toBeEnabled();
+  await richText(page).focus();
+  await page.keyboard.type('!');
+  await expect(richText(page)).toHaveText(text + ' and mor!e');
+  expect(await readProjectFile(page, slidePath(1))).toBe(text);
 });

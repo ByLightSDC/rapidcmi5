@@ -642,7 +642,13 @@ export function WorkspaceFrame({
                   },
                 }}
               >
-                <WorkspacePanelsContext.Provider value={layout}>
+                <WorkspacePanelsContext.Provider
+                  value={
+                    activeTool === 'outline'
+                      ? layout
+                      : { ...layout, headerActions: null, toolbar: null }
+                  }
+                >
                   {children}
                 </WorkspacePanelsContext.Provider>
               </Box>

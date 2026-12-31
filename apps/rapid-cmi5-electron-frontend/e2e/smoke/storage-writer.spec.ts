@@ -1,3 +1,12 @@
+import {
+  askToDiscardCourseEdits,
+  startNewCourse,
+  openSample,
+  chooseGettingStarted,
+  projectMessage,
+  toRecentProjects,
+  tutorialButton,
+} from '../screens';
 import { readFile } from 'node:fs/promises';
 import { BrowserContext, expect, Page, test } from './support/test';
 import {
@@ -15,14 +24,6 @@ import {
   submitCourse,
   waitingPanel,
 } from './support/project';
-import {
-  startNewCourse,
-  openSample,
-  chooseGettingStarted,
-  projectMessage,
-  toRecentProjects,
-  tutorialButton,
-} from '../screens';
 
 const lockName = 'rapidcmi5:browser-store';
 
@@ -252,10 +253,8 @@ for (const [loss, cause] of Object.entries(losses)) {
 
     const dialog = await saveFiles(page);
     await expect(dialog.getByText(/nothing was saved/)).toBeVisible();
-    await dialog
-      .getByRole('alert')
-      .getByRole('button', { name: 'Close' })
-      .click();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await askToDiscardCourseEdits(page);
     await dialog.getByRole('button', { name: 'Discard' }).click();
     await expect(dialog.getByText(/nothing was saved/)).toBeVisible();
     await dialog.getByRole('button', { name: 'Cancel' }).click();

@@ -1,5 +1,5 @@
+import { waitForCourseSave, chooseMoreTool, openTutorial } from '../screens';
 import { test, expect, Dialog, Page } from './support/test';
-import { chooseMoreTool, openTutorial } from '../screens';
 import {
   moveToEnd,
   pasteSecondLine,
@@ -49,12 +49,7 @@ async function typeOnSlide(page: Page) {
 async function saveWithoutCommit(page: Page) {
   await saveButton(page).click();
   const dialog = page.getByRole('dialog');
-  await expect(
-    dialog.getByRole('heading', { name: 'Save Course?' }),
-  ).toBeVisible();
-  await dialog.getByRole('checkbox').uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  // The dialog's closing animation runs on timers.
+  await waitForCourseSave(page);
   await page.clock.runFor(400);
   await expect(dialog).toBeHidden();
   await page.clock.runFor(1_500);

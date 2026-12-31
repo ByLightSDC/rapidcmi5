@@ -25,9 +25,6 @@ async function openSource(page: Page) {
 
 async function submitSave(page: Page) {
   await page.getByRole('button', { name: 'Save Files', exact: true }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox').uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
 }
 
 declare const reader: Pick<typeof import('@zenfs/core'), 'configure' | 'fs'> &
@@ -171,7 +168,9 @@ test('a tab that loses the lock after the last draft write keeps the edit withou
   );
   await release.evaluate((finish) => finish());
   await expect(
-    page.getByRole('dialog').getByRole('button', { name: 'Cancel' }),
+    page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Close', exact: true }),
   ).toBeEnabled();
   expect(await storedRecords(other)).toEqual(before);
   expect((await readStoredFiles(other))[0]).not.toContain(marker);
@@ -309,7 +308,7 @@ test('a second tab lists the projects while the first one writes them', async ({
   expect(await storedRecords(second)).toEqual(before);
   await (await openSource(page)).fill(`# Edited\n\n${marker}\n`);
   await submitSave(page);
-  await expect(page.getByText('Files Saved Locally')).toBeVisible();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 });
 
 test('a refused new course leaves the course that an older tab stored under its name', async ({

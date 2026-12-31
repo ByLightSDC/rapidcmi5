@@ -102,6 +102,18 @@ for (const [what, text] of [
 for (const [where, text] of [
   ['the slide', 'Intro!\n\nLine\n\nOutro'],
   ['a cell', table('Line')],
+  [
+    'a cell after a header rewrite',
+    '---\nanimations: []\n---\n\n' + table('Line'),
+  ],
+  [
+    'a callout after a header rewrite',
+    '---\nanimations: []\n---\n\nIntro!\n\n:::tip\nLine\n:::',
+  ],
+  [
+    'a tab after a header rewrite',
+    '---\nanimations: []\n---\n\nIntro!\n\n::::tabs\n:::tabContent{title="Bay"}\nLine\n:::\n::::',
+  ],
   ['a callout', 'Intro!\n\n:::tip\nLine\n:::'],
   ['a tab', 'Intro!\n\n::::tabs\n:::tabContent{title="Bay"}\nLine\n:::\n::::'],
 ]) {
@@ -207,9 +219,7 @@ for (const [what, text, isUndone] of [
   ['a callout on a slide without a footnote', tip, false],
   ['an animated block', withFootnote(animated), false],
 ] as const) {
-  test(`the save dialog keeps the focus after typing in ${what}`, async ({
-    page,
-  }) => {
+  test(`Save keeps the focus after typing in ${what}`, async ({ page }) => {
     await openCourse(page, ['Start', text]);
     await openSlide(page, 2, 2);
     if (isUndone) {
@@ -330,10 +340,8 @@ for (const view of ['Preview', 'Edit Markdown']) {
     if (view === 'Preview') await press(page, view);
     else await chooseMoreTool(page, view);
     await holdSave(page);
-    const dialog = page.getByRole('dialog');
-    await expect(dialog.getByRole('textbox')).toBeFocused();
-    await holdSave(page);
-    await expect(dialog).toHaveCount(1);
+    await expect(page.getByText('Saved', { exact: true })).toHaveCount(1);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(await confirmSaveFiles(page)).toBeHidden();
     expect(await readProjectFile(page, slidePath(2))).toContain(
       'Intro revised',
@@ -409,37 +417,20 @@ for (const [name, block] of [
   });
 }
 
-test('dismissing Save returns its backward selection through a second dialog', async ({
-  page,
-}) => {
+test('Save preserves a backward selection', async ({ page }) => {
   await openCourse(page, ['Start', 'Intro\n\nMiddle\n\nOutro']);
   await openSlide(page, 2, 2);
   await typeAfter(page, 'Middle', ' word');
   for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowLeft');
-  const dialog = page.getByRole('dialog');
-  for (const action of ['Escape', 'Close', 'Cancel', 'Drop changes']) {
-    await page.keyboard.press('ControlOrMeta+s');
-    await expect(dialog.getByRole('textbox')).toBeFocused();
-    if (action === 'Escape') await page.keyboard.press('Escape');
-    else {
-      if (action === 'Drop changes') {
-        await page.keyboard.type('edited');
-        await page.keyboard.press('Escape');
-        await expect(
-          page.getByRole('dialog', { name: 'Drop your changes?' }),
-        ).toBeVisible();
-      }
-      await dialog.getByRole('button', { name: action, exact: true }).click();
-    }
-    await expect(dialog).toBeHidden();
-    await expect(richText(page)).toBeFocused();
-    expect(
-      await page.evaluate(() => {
-        const range = window.getSelection();
-        return [range?.toString(), range?.anchorOffset, range?.focusOffset];
-      }),
-    ).toEqual(['word', 11, 7]);
-  }
+  await page.keyboard.press('ControlOrMeta+s');
+  await expect(await confirmSaveFiles(page)).toBeHidden();
+  await expect(richText(page)).toBeFocused();
+  expect(
+    await page.evaluate(() => {
+      const range = window.getSelection();
+      return [range?.toString(), range?.anchorOffset, range?.focusOffset];
+    }),
+  ).toEqual(['word', 11, 7]);
   await page.keyboard.type('Replaced');
   await expect(richText(page)).toContainText('Middle Replaced');
 

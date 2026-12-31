@@ -1,18 +1,18 @@
-import { readFile, readdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { test, expect } from './fixtures';
 import {
-  selectFirstTreeNodeInDesigner,
-  uncheckAutoCommit,
-  waitForModalToClose,
-  selectRecentRepo,
-} from '../e2e-utils.';
-import {
+  saveCourse,
   chooseMoreTool,
   createProject,
   pickFolder,
   toRecentProjects,
 } from '../screens';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test, expect } from './fixtures';
+import {
+  selectFirstTreeNodeInDesigner,
+  waitForModalToClose,
+  selectRecentRepo,
+} from '../e2e-utils.';
 
 async function markdownFiles(directory: string): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -139,13 +139,7 @@ test('create local project, save a slide, and reopen recent project after Chrome
     .click();
   const save = page.getByRole('button', { name: /^Save Files$/i });
   await expect(save).toBeEnabled();
-  await save.click();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await uncheckAutoCommit(page);
-  await page
-    .getByRole('dialog')
-    .getByRole('button', { name: 'Save', exact: true })
-    .click();
+  await saveCourse(page);
   await waitForModalToClose(page);
 
   let savedPath: string | undefined;

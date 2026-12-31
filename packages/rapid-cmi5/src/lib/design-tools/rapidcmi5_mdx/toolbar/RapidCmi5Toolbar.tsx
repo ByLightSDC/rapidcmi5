@@ -6,11 +6,14 @@ import React, {
   useEffect,
   useState,
 } from 'react';
+import { writeOutFrontmatter } from '../plugins/animation';
 import { createPortal, flushSync } from 'react-dom';
 import {
   readOnly$,
   activeEditor$,
   usePublisher,
+  markdown$,
+  setMarkdown$,
   markdownProcessingError$,
   viewMode$,
   useCellValue,
@@ -329,6 +332,11 @@ export const RapidCmi5Toolbar = ({
   const source = () => {
     flushFields();
     if (askAboutUnsavedField()) return;
+    // A save can remove an empty list from the header. Show the written
+    // text only when doing so leaves every edit since that save intact.
+    const shown = realm.getValue(markdown$);
+    if (content !== shown && writeOutFrontmatter(shown) === content)
+      realm.pub(setMarkdown$, content);
     changeViewMode('source');
   };
 

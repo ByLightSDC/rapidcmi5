@@ -390,7 +390,7 @@ const saved = {
   scenario: { read: savedBlocks, expected: ['quiz', 'download', 'consoles'] },
 };
 
-/** Saves the course files as the Save button of the save dialog does. */
+/** Saves the course files as the toolbar does. */
 async function saveFiles() {
   await run(() => lessons.saveCourseFile());
 }
@@ -595,18 +595,13 @@ async function leaveWithDownloadEdit(
   await wait(2000);
   jest.useRealTimers();
   await waitUntil(hasLeft);
-  if (store.getState().commonApp.modal.type !== saveDialog) {
-    await clickLabel('Save Files');
-  }
-  await waitUntil(() =>
-    expect(store.getState().commonApp.modal.type).toBe(saveDialog),
-  );
-  await saveFiles();
+  await waitUntil(() => expect(editor().savingCourse).toBeFalsy());
+  if (editor().dirtyDisplay) await clickLabel('Save Files');
+  await waitForSave();
   expect(await savedOptions()).toEqual(saved.quiz.expected);
   return savedFiles();
 }
 
-const saveDialog = 'saveCourseFileModalId';
 const openSlide = (lesson: number, slide: number) => () =>
   expect(editor()).toMatchObject({
     currentAuIndex: lesson,
@@ -633,7 +628,7 @@ describe.each<Leave>([
     'Save Files',
     () => clickLabel('Save Files'),
     () => {
-      expect(store.getState().commonApp.modal.type).toBe(saveDialog);
+      expect(store.getState().commonApp.modal.type).toBe('');
       openSlide(0, 1)();
     },
   ],
@@ -699,10 +694,11 @@ it.each(['Recent projects', 'another course'])(
     } else {
       await chooseAnotherCourse();
     }
-    expect(store.getState().commonApp.modal.meta?.title).toBe(
-      'Save Changes First?',
+    expect(getByRole(document.body, 'dialog').textContent).toContain(
+      'Save your changes?',
     );
-    await saveFiles();
+    jest.useRealTimers();
+    await chooseSave();
     expect(await savedFiles()).toEqual(saved.download.expected);
   },
   30_000,
@@ -820,7 +816,8 @@ describe.each([
     expect(writes()).toBe(1);
     await wait(2000);
     expect(writes()).toBe(1);
-    await saveFiles();
+    jest.useRealTimers();
+    await waitForSave();
     expect(await savedFiles()).toEqual(['Workbook']);
   }, 30_000);
 });
@@ -854,7 +851,8 @@ describe.each([
     await wait(3000);
     isMarked();
     await clickLabel('Save Files');
-    await saveFiles();
+    jest.useRealTimers();
+    await waitForSave();
     expect(await savedFiles()).toEqual(saved.download.expected);
   }, 30_000);
 
@@ -900,7 +898,8 @@ it('keeps text typed in a tab together with a row removed in the tab', async () 
   );
   await edits.download.remove();
   await clickLabel('Save Files');
-  await saveFiles();
+  jest.useRealTimers();
+  await waitForSave();
   expect(await savedFiles()).toEqual(['Workbook']);
   expect(
     await fsInstance.fs.promises.readFile(`${root}/${formsPath}`, 'utf8'),
@@ -952,42 +951,22 @@ it.each([
   30_000,
 );
 
-/** Another dialog is open while the app looks for a saved sign-in. */
-const saveDialogOpened = () =>
-  waitUntil(() =>
-    expect(
-      document.querySelector('[role="dialog"] input[type="checkbox"]'),
-    ).not.toBeNull(),
-  );
+async function waitForSave() {
+  await waitUntil(() => expect(editor().savingCourse).toBe(false));
+}
 
-/** Chooses Save in the open dialog without a commit or a push. */
 async function chooseSave() {
-  await saveDialogOpened();
   const dialog = document.querySelector('[role="dialog"]');
-  const choices = dialog?.querySelectorAll<HTMLInputElement>(
-    'input[type="checkbox"]',
-  );
-  const save = Array.from(dialog?.querySelectorAll('button') ?? []).find(
-    ({ textContent }) => textContent === 'Save',
-  );
-  if (!choices?.length || !save) {
-    throw new Error('The save dialog is not open.');
+  if (dialog?.textContent?.includes('Save your changes?')) {
+    await run(() =>
+      fireEvent.click(getByRole(dialog, 'button', { name: 'Save' })),
+    );
   }
-  // The dialog keeps the choices of the last save.
-  await run(() =>
-    choices.forEach((choice) => {
-      if (choice.checked) fireEvent.click(choice);
-    }),
-  );
-  await run(() => fireEvent.click(save));
-  await waitUntil(() => {
-    expect(document.body.textContent).toContain('Files Saved Locally');
-    expect(store.getState().commonApp.modal.type).toBe('');
-  });
+  await waitForSave();
 }
 
 const unsavedField = 'The field "Author Name" has a change that is not saved.';
-const leaveFieldModalId = 'leaveFieldModalId';
+const leaveFieldModalId = 'saveCourseFileModalId';
 
 describe.each([
   ['Project Files', 'CodeEditor'],
@@ -1010,9 +989,6 @@ describe.each([
     );
     expect(await savedFiles()).toEqual(['Workbook']);
 
-    // The course is saved now, so only the text of the field can be lost.
-    await clickLabel(label);
-    expect(editor().viewMode).toBe(app.ViewModeEnum.Designer);
     await answerFieldQuestion('Stay');
     expect(find('[aria-label="Author Name"]').textContent).toContain(
       'Second line',
@@ -1042,7 +1018,8 @@ describe('a field with text its block refuses', () => {
   const author = () => find('[aria-label="Author Name"]').textContent;
   const modal = () => store.getState().commonApp.modal;
   const isAsked = (title = 'Changes Not Saved') => {
-    expect(modal().meta?.title).toBe(title);
+    expect(getByRole(document.body, 'dialog').textContent).toContain(title);
+    if (title === 'Save your changes?') return;
     expect(getByRole(document.body, 'dialog').textContent).toContain(
       unsavedField,
     );
@@ -1062,11 +1039,15 @@ describe('a field with text its block refuses', () => {
         { discrete: true },
       ),
     );
+  let warning = '';
   const saveAtOnce = async () => {
     await clickLabel('Save Files');
     await chooseSave();
+    const dialog = document.querySelector('[role="dialog"]');
+    warning = dialog?.textContent ?? '';
+    if (dialog) await choose('Close');
   };
-  const message = () => document.body.textContent ?? '';
+  const message = () => warning;
   const slideFile = () =>
     fsInstance.fs.promises.readFile(`${root}/${formsPath}`, 'utf8');
 
@@ -1130,17 +1111,15 @@ describe('a field with text its block refuses', () => {
     ['Preview', () => clickLabel('Preview')],
     ['Edit Markdown', () => clickLabel('Edit Markdown')],
   ])('before %s', (name, leave) => {
-    // These ways close the course or its view, so the author can also leave
-    // without the text. The others keep the view open.
     const [title, stay] = [
-      'Project Files',
-      'Source Control',
       'Recent projects',
       'another course',
       'Create Course',
     ].includes(name)
-      ? ['Leave Without Saving?', 'Stay']
-      : ['Changes Not Saved', 'Ok'];
+      ? ['Save your changes?', 'Cancel']
+      : ['Project Files', 'Source Control'].includes(name)
+        ? ["Couldn't save the course", 'Close']
+        : ['Changes Not Saved', 'Ok'];
     const asks = async () => {
       await leave();
       isAsked(title);
@@ -1251,12 +1230,12 @@ describe('a field with text its block refuses', () => {
     expect(canClose()).toBe(false);
 
     await clickLabel('Project Files');
-    isAsked('Leave Without Saving?');
+    isAsked("Couldn't save the course");
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
-    await choose('Leave without saving');
+    await choose('Close');
     expect(modal().type).toBe('');
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(editor().viewMode).toBe(app.ViewModeEnum.CodeEditor);
+    expect(editor().viewMode).toBe(app.ViewModeEnum.Designer);
   }, 30_000);
 
   it('is named together with a refused passing score', async () => {
@@ -1438,11 +1417,28 @@ describe('a save after the author undid an edit', () => {
     await waitUntil(() => expect(slideText()).toBe(text));
   };
 
-  /** The error in the dialog, which can stand below a standing warning. */
-  const saveError = (dialog: HTMLElement) =>
-    dialog.querySelector('.MuiAlert-standardError')?.textContent;
+  async function completeSave(isCommitted = true) {
+    await waitForSave();
+    const error = document.querySelector(
+      '[role="dialog"] .MuiAlert-standardError',
+    )?.textContent;
+    if (error) return error;
+    if (isCommitted) {
+      try {
+        await run(() =>
+          git.handleCommit({
+            authorName: 'Author',
+            authorEmail: 'author@example.com',
+            commitMessage: 'Update slide',
+          }),
+        );
+      } catch (failure) {
+        return failure instanceof Error ? failure.message : String(failure);
+      }
+    }
+    return undefined;
+  }
 
-  /** Saves from the toolbar, and gives the error that the dialog shows. */
   async function save(isCommitted = true) {
     await waitUntil(() =>
       expect(find('[aria-label="Save Files"]')).toHaveProperty(
@@ -1451,25 +1447,7 @@ describe('a save after the author undid an edit', () => {
       ),
     );
     await clickLabel('Save Files');
-    await saveDialogOpened();
-    const dialog = getByRole(document.body, 'dialog');
-    const choose = async (name: string, isChosen: boolean) => {
-      const box = dialog.querySelector(`[name="${name}"]`);
-      if (!(box instanceof HTMLInputElement)) throw new Error(`No ${name}`);
-      if (box.checked !== isChosen) await run(() => fireEvent.click(box));
-    };
-    await choose('shouldAutoCommit', isCommitted);
-    // The dialog offers no push for a project without a remote.
-    expect(dialog.querySelector('[name="shouldAutoPush"]')).toBeNull();
-    await run(() =>
-      fireEvent.click(getByRole(dialog, 'button', { name: 'Save' })),
-    );
-    await waitUntil(() =>
-      expect(
-        saveError(dialog) ?? document.body.textContent?.includes('Files Saved'),
-      ).toBeTruthy(),
-    );
-    return saveError(dialog);
+    return completeSave(isCommitted);
   }
 
   beforeEach(async () => {
@@ -1531,10 +1509,10 @@ describe('a save after the author undid an edit', () => {
         if (String(args[0]).includes('/objects/')) throw Error('Write denied');
         return Reflect.apply(writeFile, promises, args);
       });
-    expect(await save()).toContain('not staged in Git');
+    expect(await save()).toContain('Your files are saved');
     refusal.mockRestore();
     await run(() =>
-      fireEvent.click(getByRole(document.body, 'button', { name: 'Cancel' })),
+      fireEvent.click(getByRole(document.body, 'button', { name: 'Close' })),
     );
 
     await type(' words');
@@ -1544,7 +1522,7 @@ describe('a save after the author undid an edit', () => {
     expect(await committed(formsPath)).toBe(`${original} and more`);
   }, 30_000);
 
-  it('makes no commit when Commit Changes is not ticked', async () => {
+  it('makes no commit on Save', async () => {
     await commitOlderText();
     const before = await head();
     await typeAndUndo(original);
@@ -1553,18 +1531,12 @@ describe('a save after the author undid an edit', () => {
     expect(await onDisk(formsPath)).toBe(original);
   }, 30_000);
 
-  it('commits it after a save that made no commit', async () => {
+  it('includes the previously saved edit in a later commit', async () => {
     await commitOlderText();
     await typeAndUndo(original);
     expect(await save(false)).toBeUndefined();
     await typeAndUndo(original);
     expect(await save()).toBeUndefined();
-    // The message of the first save can still be there.
-    await waitUntil(() =>
-      expect(document.body.textContent).toContain(
-        'Files Saved & Committed Locally',
-      ),
-    );
     expect(await committed(formsPath)).toBe(original);
   }, 30_000);
 
@@ -1632,25 +1604,17 @@ describe('a save after the author undid an edit', () => {
       throw new Error('Write denied');
     };
 
-    /** Chooses Save in the dialog that shows the error of the last attempt. */
     async function saveAgain() {
       const dialog = getByRole(document.body, 'dialog');
-      // The dialog clears the error of the last attempt when a save starts.
       await run(() =>
-        fireEvent.click(getByRole(dialog, 'button', { name: 'Save' })),
+        fireEvent.click(getByRole(dialog, 'button', { name: 'Try again' })),
       );
-      await waitUntil(() =>
-        expect(
-          saveError(dialog) ??
-            document.body.textContent?.includes('Files Saved'),
-        ).toBeTruthy(),
-      );
-      return saveError(dialog);
+      return completeSave();
     }
 
     // The new Git object of the slide, or the course file, cannot be written.
     describe.each([
-      ['staging', '/objects/', 'not staged in Git'],
+      ['staging', '/objects/', 'Your files are saved'],
       ['writing the course file', 'RC5.yaml', 'Write denied'],
     ])('after %s failed', (_name, part, failure) => {
       const failOnce = async () => {
@@ -1703,7 +1667,7 @@ describe('a save after the author undid an edit', () => {
       }, 30_000);
     });
 
-    it('refuses the commit of the save that checked the file', async () => {
+    it('stops before a commit if the slide changed after the save checked it', async () => {
       await commitOlderText();
       const before = await head();
       await typeAndUndo(original);
@@ -1717,12 +1681,12 @@ describe('a save after the author undid an edit', () => {
       await commitOlderText();
       await typeAndUndo(original);
       const refusal = onWrite('/objects/', deny);
-      expect(await save()).toContain('not staged in Git');
+      expect(await save()).toContain('Your files are saved');
       refusal.mockRestore();
       await write(formsPath, outside);
       expect(await saveAgain()).toContain(changed);
       await run(() =>
-        fireEvent.click(getByRole(document.body, 'button', { name: 'Cancel' })),
+        fireEvent.click(getByRole(document.body, 'button', { name: 'Close' })),
       );
       await type(' and more');
       expect(await save()).toBeUndefined();
@@ -1741,7 +1705,7 @@ describe('a save after the author undid an edit', () => {
       expect(await committed(formsPath)).toBe(`${original} and more`);
     }, 30_000);
 
-    it('commits the other slide of the refused save with the next one', async () => {
+    it('keeps the other saved slide for the next explicit commit', async () => {
       await commitOlderText();
       await typeAndUndo(original);
       await clickLabel('Next Slide');
@@ -1751,7 +1715,7 @@ describe('a save after the author undid an edit', () => {
       expect(await save()).toContain(changed);
       change.mockRestore();
       await run(() =>
-        fireEvent.click(getByRole(document.body, 'button', { name: 'Cancel' })),
+        fireEvent.click(getByRole(document.body, 'button', { name: 'Close' })),
       );
       // The files are saved, so the author can still discard or leave.
       expect(store.getState().courseBuilder.unstagedSavedFiles).toEqual([]);
@@ -1780,7 +1744,7 @@ describe('a save after the author undid an edit', () => {
       const closeDialog = () =>
         run(() =>
           fireEvent.click(
-            getByRole(document.body, 'button', { name: 'Cancel' }),
+            getByRole(document.body, 'button', { name: 'Close' }),
           ),
         );
       /** Ticks the other slide in Source Control and commits there. */
@@ -1852,7 +1816,7 @@ describe('a save after the author undid an edit', () => {
         const refusal = await save();
         if (isStaged) {
           expect(refusal).toContain(`The staged content of ${endPath} differs`);
-          await closeDialog();
+          expect(document.querySelector('[role="dialog"]')).toBeNull();
         } else expect(refusal).toBeUndefined();
         expect(listed()).toContain(endPath);
         expect((await readReviewed()).files.has(endPath)).toBe(true);
@@ -1875,7 +1839,7 @@ describe('a save after the author undid an edit', () => {
       expect(await save()).toContain(changed);
       change.mockRestore();
       await run(() =>
-        fireEvent.click(getByRole(document.body, 'button', { name: 'Cancel' })),
+        fireEvent.click(getByRole(document.body, 'button', { name: 'Close' })),
       );
       await run(() => git.handleLoadCourse('alpha'));
       // The opened course no longer knows which files the save left out.
@@ -1948,11 +1912,15 @@ describe('a save after the author undid an edit', () => {
 /** Answers the question about a field that the slide does not hold. */
 async function answerFieldQuestion(answer: 'Stay' | 'Leave without saving') {
   const dialog = document.querySelector('[role="dialog"]');
-  expect(dialog?.textContent).toContain(unsavedField);
-  const button = Array.from(dialog?.querySelectorAll('button') ?? []).find(
-    ({ textContent }) => textContent === answer,
-  );
-  if (!button) throw new Error(`The question does not offer ${answer}.`);
+  if (!dialog) throw new Error('The question did not open.');
+  const leaving = dialog.textContent?.includes('Save your changes?');
+  if (!leaving) expect(dialog.textContent).toContain(unsavedField);
+  const name = leaving
+    ? answer === 'Stay'
+      ? 'Cancel'
+      : "Don't save"
+    : 'Close';
+  const button = getByRole(dialog, 'button', { name });
   await run(() => fireEvent.click(button));
   expect(store.getState().commonApp.modal.type).not.toBe(leaveFieldModalId);
 }
@@ -2011,7 +1979,12 @@ describe.each([
 
     await leave();
     await answerFieldQuestion('Leave without saving');
-    await waitUntil(hasLeft);
+    if (['Project Files', 'Source Control'].includes(_name)) {
+      expect(editor().viewMode).toBe(app.ViewModeEnum.Designer);
+      expect(find('[aria-label="Author Name"]').textContent).toContain(
+        'Second line',
+      );
+    } else await waitUntil(hasLeft);
   }, 30_000);
 
   it('does not ask when no field was changed', async () => {

@@ -1,5 +1,6 @@
 import { expect, Page } from '@playwright/test';
 import {
+  waitForCourseSave,
   startNewCourse,
   openCourseOptions,
   createProject,
@@ -75,13 +76,8 @@ export async function saveFiles(page: Page) {
 }
 
 export async function confirmSaveFiles(page: Page) {
-  const dialog = page.getByRole('dialog');
-  const commit = dialog.getByRole('checkbox');
-  // The message field is absent after a save without a commit.
-  await expect(dialog.getByRole('textbox').or(commit).first()).toBeFocused();
-  await commit.uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  return dialog;
+  await waitForCourseSave(page);
+  return page.getByRole('dialog');
 }
 
 export function courseDirectory(page: Page) {

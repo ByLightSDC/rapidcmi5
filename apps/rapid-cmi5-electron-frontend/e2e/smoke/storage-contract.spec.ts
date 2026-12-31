@@ -70,6 +70,7 @@ import {
   slideNavigation,
   openSample,
   pickFolder,
+  submitVersion,
   showTool,
 } from '../screens';
 
@@ -883,7 +884,7 @@ function slideItem(page: Page, title: string) {
   return page.getByRole('treeitem', { name: new RegExp(`^${title} `) });
 }
 
-/** A scenario stored by the Save Files dialog, with or without its commit. */
+/** A save followed by a separate version only in the commit scenario. */
 function savedWith(
   change: (page: Page, scenario: Scenario) => Promise<void>,
   commit: boolean,
@@ -892,27 +893,26 @@ function savedWith(
     async prepare(page, scenario) {
       await expect(slideItem(page, 'Opening')).toBeVisible();
       await change(page, scenario);
-      await page
-        .getByRole('button', { name: 'Save Files', exact: true })
-        .click();
-      // The dialog hands its fields to the save 100 ms after a change. The
-      // page clock stops while the box is set and then moves past that pause
-      // and the render it queues, so Save sends the box as it is shown
-      // however slow the machine is. The clock starts a minute ahead, so that
-      // it is never in the past, and the time the page reads stays fixed.
-      await page.clock.pauseAt(Date.parse(saveTime) + 60_000);
-      await page.getByRole('dialog').getByRole('checkbox').setChecked(commit);
-      await page.clock.runFor(400);
-      await page.clock.resume();
     },
     async start(page) {
       await page
-        .getByRole('dialog')
-        .getByRole('button', { name: 'Save', exact: true })
+        .getByRole('button', { name: 'Save Files', exact: true })
         .click();
+      if (!commit) return;
+      // An interruption can freeze the editor before it can offer a version.
+      const saved = page.getByText('Saved', { exact: true });
+      await expect(
+        saved
+          .or(page.getByRole('dialog'))
+          .or(page.locator('html[data-kill-after]'))
+          .first(),
+      ).toBeVisible();
+      if (await saved.isVisible()) await submitVersion(page, 'Save the slide');
     },
     async receipt(page) {
-      const saved = page.getByText(/^Files Saved/);
+      const saved = page.getByText(commit ? 'Changes committed' : 'Saved', {
+        exact: true,
+      });
       const failed = page
         .getByRole('dialog')
         .getByRole('alert')

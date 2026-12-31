@@ -18,6 +18,9 @@ import { createFsFromVolume, Volume } from 'memfs';
 
 import courseBuilder, {
   addASlide,
+  deleteSlide,
+  reorderSlide,
+  updateCourseSlideData,
   changeViewMode,
   markSlideEdited,
   saveSlideContent,
@@ -182,40 +185,29 @@ function addSecondSlide() {
   });
 }
 
-async function openSaveDialog() {
-  const button = await screen.findByRole('button', { name: 'Save Files' });
+async function save(dialog?: HTMLElement) {
+  const button = dialog
+    ? within(dialog).getByRole('button', { name: 'Try again' })
+    : await screen.findByRole('button', { name: 'Save Files' });
   await waitFor(() => expect(button).toHaveProperty('disabled', false));
   await click(button);
-  // Another dialog is open while the app reads where the project goes.
-  await screen.findByRole('textbox', { name: 'Commit Message' });
-  return screen.findByRole('dialog');
+  await waitFor(
+    () => expect(store.getState().courseBuilder.savingCourse).toBe(false),
+    { timeout: 5000 },
+  );
 }
 
-const proposedMessage = (dialog: HTMLElement) =>
-  within(dialog).getByRole<HTMLTextAreaElement>('textbox', {
-    name: 'Commit Message',
-  }).value;
-
-const save = (dialog: HTMLElement) =>
-  click(within(dialog).getByRole('button', { name: 'Save' }));
-
 async function savedAndCommitted() {
-  // Committing real Git data can take over a second on a busy machine.
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), {
-    timeout: 5000,
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByText('Saved')).toBeTruthy();
+  await act(async () => {
+    await gitView.handleCommit({ ...author, commitMessage: 'Save edits' });
   });
-  expect(screen.getByText(/^Files Saved/).textContent).toBe(
-    'Files Saved & Committed Locally',
-  );
 }
 
 // The helper refuses every write below one path in the project storage until
 // the author sees the failure.
-async function saveWithRefusedWrite(
-  dialog: HTMLElement,
-  path: string,
-  failure: string | RegExp,
-) {
+async function saveWithRefusedWrite(path: string, failure: string | RegExp) {
   const { promises } = disk;
   const write = promises.writeFile.bind(promises);
   let refused = false;
@@ -229,19 +221,67 @@ async function saveWithRefusedWrite(
       return write(...args);
     });
   try {
-    await save(dialog);
-    await within(dialog).findByText(failure);
+    await save();
+    await screen.findByText(failure);
   } finally {
     refusal.mockRestore();
   }
   expect(refused).toBe(true);
-  expect(screen.getByRole('dialog')).toBe(dialog);
+  return screen.getByRole('dialog');
 }
 
 async function close(dialog: HTMLElement) {
-  await click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  await click(within(dialog).getByRole('button', { name: 'Close' }));
   expect(screen.queryByRole('dialog')).toBeNull();
 }
+
+it('clears the previous confirmation when the next save fails', async () => {
+  editFirstSlide();
+  await save();
+  expect(screen.getByText('Saved')).toBeTruthy();
+  addSecondSlide();
+  await saveWithRefusedWrite(`${dir}/${secondSlide}`, /Write denied/);
+  expect(screen.queryByText('Saved')).toBeNull();
+});
+
+it('retries a deleted slide after closing a staging failure', async () => {
+  addSecondSlide();
+  await save();
+  await savedAndCommitted();
+  act(() => {
+    store.dispatch(deleteSlide({ lessonIndex: 0, slideIndex: 1 }));
+  });
+  await close(
+    await saveWithRefusedWrite(`${gitdir}/index`, /Your files are saved/),
+  );
+  expect(store.getState().courseBuilder.filesLeftToStage).toContain(
+    secondSlide,
+  );
+  await save();
+  await savedAndCommitted();
+  expect(await git.listFiles({ fs: disk, gitdir, ref: 'HEAD' })).not.toContain(
+    secondSlide,
+  );
+});
+
+it.each([firstSlide, secondSlide])(
+  'retries the saved text of %s over an earlier staged edit',
+  async (filepath) => {
+    if (filepath === firstSlide) editFirstSlide();
+    else addSecondSlide();
+    await close(
+      await saveWithRefusedWrite(`${gitdir}/objects/`, /Your files are saved/),
+    );
+    const path = `${dir}/${filepath}`;
+    const text = written(filepath);
+    disk.writeFileSync(path, 'An earlier version');
+    await git.add({ fs: disk, dir, gitdir, filepath });
+    disk.writeFileSync(path, text);
+    await save();
+    await savedAndCommitted();
+    expect(await committed(filepath)).toBe(text);
+  },
+);
 
 describe('saving after a save that could not stage its files', () => {
   let before: string;
@@ -249,18 +289,16 @@ describe('saving after a save that could not stage its files', () => {
   beforeEach(async () => {
     before = await head();
     editFirstSlide();
-    dialog = await openSaveDialog();
     // A full store refuses the new Git object of the slide.
-    await saveWithRefusedWrite(
-      dialog,
+    dialog = await saveWithRefusedWrite(
       `${gitdir}/objects/`,
-      'Your files are saved, but not staged in Git. Could not stage all files. Choose Save to stage them again.',
+      /Your files are saved/,
     );
     expect(written(firstSlide)).toBe(draft);
     expect(await head()).toBe(before);
   });
 
-  it('commits the edit when Save is repeated in the open dialog', async () => {
+  it('includes the edit in the next commit after Try again', async () => {
     await save(dialog);
     await savedAndCommitted();
     expect(await committed(firstSlide)).toBe(draft);
@@ -271,7 +309,7 @@ describe('saving after a save that could not stage its files', () => {
     beforeEach(async () => {
       await close(dialog);
       addSecondSlide();
-      await save(await openSaveDialog());
+      await save();
       await savedAndCommitted();
       expect(await head()).not.toBe(before);
       expect(await committed(secondSlide)).toBe(added);
@@ -290,15 +328,13 @@ describe('saving after a save that could not stage its files', () => {
       store.dispatch(markSlideEdited(firstSlide));
       store.dispatch(updateDirtyDisplay({ reason: 'edit' }));
     });
-    const second = await openSaveDialog();
-    await saveWithRefusedWrite(
-      second,
+    const second = await saveWithRefusedWrite(
       `${gitdir}/objects/`,
-      /not staged in Git/,
+      /Your files are saved/,
     );
     await close(second);
     addSecondSlide();
-    await save(await openSaveDialog());
+    await save();
     await savedAndCommitted();
     expect(await committed(secondSlide)).toBe(added);
     expect(await committed(firstSlide)).toBe(draft);
@@ -308,12 +344,13 @@ describe('saving after a save that could not stage its files', () => {
     const onDisk = `${dir}/${firstSlide}`;
     const saveSecondSlide = async () => {
       addSecondSlide();
-      await save(await openSaveDialog());
-      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), {
-        timeout: 5000,
+      await save();
+      const message = (await screen.findByRole('alert')).textContent;
+      await act(async () => {
+        await gitView.handleCommit({ ...author, commitMessage: 'Add slide' });
       });
       expect(await committed(secondSlide)).toBe(added);
-      return screen.getByText(/^Files Saved/).textContent;
+      return message;
     };
 
     beforeEach(() => close(dialog));
@@ -354,7 +391,7 @@ describe('saving after a save that could not stage its files', () => {
     ])('leaves it out when the author unstaged %s', async (_what, unstage) => {
       await act(() => gitView.handleStageFile(firstSlide));
       await act(() => unstage());
-      expect(await saveSecondSlide()).toBe('Files Saved & Committed Locally');
+      expect(await saveSecondSlide()).toBe('Saved');
       expect(await committed(firstSlide)).toBe(original);
       expect(written(firstSlide)).toBe(draft);
     });
@@ -365,7 +402,7 @@ describe('saving after a save that could not stage its files', () => {
       await act(() =>
         gitView.handleCommit({ ...author, commitMessage: 'Notes' }),
       );
-      expect(await saveSecondSlide()).toBe('Files Saved & Committed Locally');
+      expect(await saveSecondSlide()).toBe('Saved');
       expect(await committed(firstSlide)).toBe(original);
     });
 
@@ -380,18 +417,16 @@ describe('saving after a save that could not stage its files', () => {
         parent: null,
       };
       act(() => lessonActions.changeLessonName('After', lesson));
-      const second = await openSaveDialog();
-      await saveWithRefusedWrite(
-        second,
+      const second = await saveWithRefusedWrite(
         `${gitdir}/objects/`,
-        /not staged in Git/,
+        /Your files are saved/,
       );
       await close(second);
       disk.writeFileSync(`${dir}/alpha/after/private.txt`, 'private');
       act(() => {
         store.dispatch(updateDirtyDisplay({ reason: 'edit' }));
       });
-      await save(await openSaveDialog());
+      await save();
       await savedAndCommitted();
       await expect(committed('alpha/after/private.txt')).rejects.toThrow();
     });
@@ -400,54 +435,209 @@ describe('saving after a save that could not stage its files', () => {
 
 it('commits an edit with a slide that is added after it was saved', async () => {
   editFirstSlide();
-  await save(await openSaveDialog());
+  await save();
   await savedAndCommitted();
   addSecondSlide();
-  await save(await openSaveDialog());
+  await save();
   await savedAndCommitted();
   expect(await committed(secondSlide)).toBe(added);
   expect(await committed(firstSlide)).toBe(draft);
 });
 
-describe('the message proposed for a save', () => {
-  beforeEach(() => {
-    editFirstSlide();
-    addSecondSlide();
-  });
+it('keeps both slides for an explicit commit after a partial save', async () => {
+  editFirstSlide();
+  addSecondSlide();
+  jest.spyOn(getFsInstance(), 'savesTogether').mockReturnValue(false);
+  const dialog = await saveWithRefusedWrite(
+    `${dir}/${secondSlide}`,
+    /Write denied/,
+  );
+  expect(dialog.textContent).toContain('The course was only partly saved');
+  expect(dialog.textContent).toContain(`“Slide 2” (${secondSlide})`);
+  expect(written(firstSlide)).toBe(draft);
+  await close(dialog);
+  await save();
+  await savedAndCommitted();
+  expect(await committed(firstSlide)).toBe(draft);
+  expect(await committed(secondSlide)).toBe(added);
+});
 
-  it('names every changed slide', async () => {
-    const message = proposedMessage(await openSaveDialog());
-    expect(message).toContain(firstSlide);
-    expect(message).toContain(secondSlide);
-  });
+it('writes and stages once without a dialog or a new version', async () => {
+  const before = await head();
+  editFirstSlide();
+  await click(await screen.findByRole('button', { name: 'Save Files' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await screen.findByText('Saved');
+  expect(written(firstSlide)).toBe(draft);
+  expect(await head()).toBe(before);
+  expect(
+    await git.status({ fs: disk, dir, gitdir, filepath: firstSlide }),
+  ).toBe('modified');
+});
 
-  describe('after a save that stopped after the first slide', () => {
-    let message: string;
-    beforeEach(async () => {
-      // Folders are still written file by file, so a save can stop halfway. A
-      // save in browser storage keeps either every file or none.
-      jest.spyOn(getFsInstance(), 'savesTogether').mockReturnValue(false);
-      const dialog = await openSaveDialog();
-      await saveWithRefusedWrite(
-        dialog,
-        `${dir}/${secondSlide}`,
-        /Write denied/,
+it('keeps external course edits when a clean editor receives a save request', async () => {
+  const file = `${dir}/alpha/RC5.yaml`;
+  const external = written('alpha/RC5.yaml').replace(
+    'courseTitle: alpha',
+    'courseTitle: External',
+  );
+  disk.writeFileSync(file, external);
+  await act(() => lessonActions.sendMessage({ type: 'saveCourse' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(written('alpha/RC5.yaml')).toBe(external);
+  expect(screen.queryByText('Saved')).toBeNull();
+});
+
+it('keeps edits made during writes and retries through a seeded series of saves', async () => {
+  let seed = 318;
+  const pick = (length: number) => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed % length;
+  };
+  const slides = () =>
+    store.getState().courseBuilder.courseData.blocks[0].aus[0].slides;
+  const contents = () =>
+    slides().map(({ slideTitle, content }) => ({ slideTitle, content }));
+  const expected = contents();
+  const type = (content: string) => {
+    const position = store.getState().courseBuilder.currentSlideIndex;
+    expected[position].content = content;
+    store.dispatch(saveSlideContent({ position, content }));
+    store.dispatch(updateDirtyDisplay({ reason: 'edit' }));
+  };
+  const actions = [
+    (round: number) => type('Typed during write ' + round),
+    (round: number) => {
+      const slide = { slideTitle: 'Page ' + round, content: 'Added ' + round };
+      expected.push({ ...slide });
+      store.dispatch(
+        addASlide({
+          blockIndex: 0,
+          auIndex: 0,
+          slide: { ...slide, filepath: `alpha/intro/page-${round}.md` },
+        }),
       );
-      expect(written(firstSlide)).toBe(draft);
-      await close(dialog);
-      const reopened = await openSaveDialog();
-      message = proposedMessage(reopened);
-      expect(message).toContain(secondSlide);
-      // The repeated save commits the first slide too.
-      await save(reopened);
-      await savedAndCommitted();
-      expect(await committed(firstSlide)).toBe(draft);
-      expect(await committed(secondSlide)).toBe(added);
-    });
+    },
+    (round: number) => {
+      const slideIndex = pick(expected.length);
+      const slideTitle = 'Part ' + round;
+      expected[slideIndex].slideTitle = slideTitle;
+      store.dispatch(
+        updateCourseSlideData({
+          blockIndex: 0,
+          lessonIndex: 0,
+          slideIndex,
+          slide: { ...slides()[slideIndex], slideTitle },
+        }),
+      );
+    },
+    () => {
+      const currentSlideIndex = pick(expected.length);
+      const newSlideIndex = (currentSlideIndex + 1) % expected.length;
+      expected.splice(
+        newSlideIndex,
+        0,
+        ...expected.splice(currentSlideIndex, 1),
+      );
+      store.dispatch(
+        reorderSlide({
+          currentBlockIndex: 0,
+          currentAuIndex: 0,
+          newAuIndex: 0,
+          currentSlideIndex,
+          newSlideIndex,
+        }),
+      );
+    },
+    () => {
+      const position = store.getState().courseBuilder.currentSlideIndex;
+      const before = expected[position].content;
+      type('An edit to undo');
+      type(String(before));
+    },
+    () => {
+      if (expected.length < 2) return;
+      const slideIndex = pick(expected.length);
+      expected.splice(slideIndex, 1);
+      store.dispatch(deleteSlide({ lessonIndex: 0, slideIndex }));
+    },
+  ];
+  const before = await head();
+  const session = store;
+  const loadCourse = gitView.handleLoadCourse;
+  for (let round = 0; round < 12; round++) {
+    act(() => type('Before write ' + round));
+    const write = disk.promises.writeFile.bind(disk.promises);
+    let edited = false;
+    const fail = round % 3 === 1;
+    const gate = jest
+      .spyOn(disk.promises, 'writeFile')
+      .mockImplementation(async (...args) => {
+        if (!edited && String(args[0]).endsWith('/RC5.yaml')) {
+          edited = true;
+          actions[round % actions.length](round);
+          const next = pick(actions.length);
+          if (next !== round % actions.length) actions[next](round);
+          session.dispatch(updateDirtyDisplay({ reason: 'during save' }));
+          if (fail) throw Error('Write denied');
+        }
+        return write(...args);
+      });
+    await save();
+    gate.mockRestore();
+    expect(edited).toBe(true);
+    expect(contents()).toEqual(expected);
+    expect(store.getState().courseBuilder.dirtyDisplay).toBeGreaterThan(0);
+    if (fail) {
+      const dialog = screen.getByRole('dialog');
+      expect(dialog.textContent).toContain('Write denied');
+      await save(dialog);
+    } else await save();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(store.getState().courseBuilder.dirtyDisplay).toBe(0);
+    expect(new Set(slides().map((slide) => slide.filepath)).size).toBe(
+      expected.length,
+    );
+    expect(
+      slides().map(({ filepath, slideTitle }) => ({
+        slideTitle,
+        content: written(filepath),
+      })),
+    ).toEqual(expected);
+    await act(() => loadCourse('alpha'));
+    expect(contents()).toEqual(expected);
+  }
+  expect(await head()).toBe(before);
+}, 60000);
 
-    // The message of the next commit leaves out a slide that it contains.
-    it.failing('still names the first slide', () => {
-      expect(message).toContain(firstSlide);
+it('stages every slide on retry after typing during a save that could not stage', async () => {
+  editFirstSlide();
+  const write = disk.promises.writeFile.bind(disk.promises);
+  const gate = jest
+    .spyOn(disk.promises, 'writeFile')
+    .mockImplementation(async (...args) => {
+      if (String(args[0]).endsWith('/RC5.yaml')) {
+        store.dispatch(
+          saveSlideContent({ position: 0, content: 'Newer text' }),
+        );
+        store.dispatch(updateDirtyDisplay({ reason: 'edit' }));
+      }
+      if (String(args[0]).startsWith(gitdir + '/objects/'))
+        throw Error('Write denied');
+      return write(...args);
     });
-  });
+  try {
+    await save();
+    await screen.findByText(/Your files are saved/);
+  } finally {
+    gate.mockRestore();
+  }
+  expect(written(firstSlide)).toBe(draft);
+  expect(store.getState().courseBuilder.savedSlides?.[firstSlide]).toBe(draft);
+  await close(screen.getByRole('dialog'));
+  addSecondSlide();
+  await save();
+  await savedAndCommitted();
+  expect(await committed(firstSlide)).toBe('Newer text');
+  expect(await committed(secondSlide)).toBe(added);
 });

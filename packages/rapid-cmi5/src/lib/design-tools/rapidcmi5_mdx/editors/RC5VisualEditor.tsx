@@ -894,27 +894,19 @@ function SlideEditor() {
         // or undo changes of the slide before.
         const isOtherSlide = loadedSlideMarkRef.current !== shownSlideMark;
         const shownText = ref.current.getMarkdown();
-        // A save can store other keys for the animations than the editor shows.
-        // A load of that text would move the caret, and it would end the Undo
-        // of a replaced text. After another Undo the blocks need the load. The
-        // source needs it when the save wrote more of the header anew, because
-        // a later note on the old header would not reach the file. After a
-        // replaced text only a header that lost a part in the save needs it.
-        const isHeaderWrittenOut = () =>
-          writeOutFrontmatter(shownText) !== shownText &&
-          writeOutFrontmatter(content) === content;
+        // Replacing a slide just to refresh the header loses the selection
+        // in the slide and in its fields. The source refreshes it on entry.
         const isOwnSave = () =>
-          (hasReplacedTextRef.current
-            ? !isHeaderWrittenOut()
-            : !hasUndoneRef.current &&
-              differsOnlyInTargetKeys(content, shownText)) &&
+          (hasReplacedTextRef.current ||
+            (!hasUndoneRef.current &&
+              (differsOnlyInTargetKeys(content, shownText) ||
+                writeOutFrontmatter(shownText) === content))) &&
           content === getEditedText(shownText);
         const isLoadNeeded =
           isOtherSlide || (content !== shownText && !isOwnSave());
         // An edit can still arrive after the save of an earlier one, so only a
         // new text waits for the next action of the author.
         if (isLoadNeeded) {
-          // After a save that loads nothing, the focus belongs to its dialog.
           needsFocusRef.current = true;
           shownTextRef.current = null;
           hasReplacedTextRef.current = false;

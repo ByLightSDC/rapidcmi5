@@ -98,15 +98,11 @@ async function removeRow(
 
 async function save(page: Page, press = () => saveButton(page).click()) {
   await press();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
   await page.clock.resume();
-  await dialog.getByRole('checkbox').uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog).toBeHidden();
   await expect(
-    page.getByRole('alert').filter({ hasText: 'Files Saved' }),
+    page.getByRole('alert').filter({ hasText: /^Saved$/ }),
   ).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeHidden();
   await page.clock.runFor(2_000);
   return readProjectFile(page, slidePath(1));
 }
@@ -235,7 +231,7 @@ async function typeSecondLine(page: Page) {
 /** Leaving the slide asks once about the field, and the slide stays open. */
 async function expectQuestion(
   page: Page,
-  title = 'Leave Without Saving?',
+  title = "Couldn't save the course",
   leave = () => showTool(page, 'files'),
 ) {
   await leave();
@@ -253,14 +249,10 @@ test('Save on the way to Project Files stays while a field has text its block re
   await typeSecondLine(page);
   await showTool(page, 'files');
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('Save Changes First?');
   await page.clock.resume();
-  await dialog.getByRole('checkbox').uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await expect(
-    page.getByRole('alert').filter({ hasText: 'Files Saved' }),
-  ).toContainText(unsavedField);
+  await expect(dialog).toContainText('Your files are saved.');
+  await expect(dialog).toContainText(unsavedField);
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(authorName(page)).toContainText('Second line');
   await expect(slideTools(page)).toBeVisible();
   const text = await readProjectFile(page, slidePath(1));
@@ -270,12 +262,10 @@ test('Save on the way to Project Files stays while a field has text its block re
   // The course is saved now, so the text of the field is all that can be lost.
   await expect(saveButton(page)).toBeDisabled();
   await expectQuestion(page);
-  await dialog.getByRole('button', { name: 'Stay' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(authorName(page)).toContainText('Second line');
-  await showTool(page, 'files');
-  await dialog.getByRole('button', { name: 'Leave without saving' }).click();
-  await expect(slideTools(page)).toBeHidden();
+  await expect(slideTools(page)).toBeVisible();
 });
 
 for (const end of ['corrected', 'discarded'] as const) {
@@ -285,15 +275,18 @@ for (const end of ['corrected', 'discarded'] as const) {
     await removeRow(page, 'download', quoteBefore);
     await page.locator('[name="files[0].name"]').fill('Workbook');
     await typeSecondLine(page);
-    const text = await save(page);
+    await saveButton(page).click();
+    await page.clock.resume();
+    const notice = page.getByRole('dialog');
+    await expect(notice).toContainText('Your files are saved.');
+    await expect(notice).toContainText(unsavedField);
+    await notice.getByRole('button', { name: 'Close', exact: true }).click();
+    const text = await readProjectFile(page, slidePath(1));
     expect(text).toContain('Workbook');
     expect(text).not.toContain('Answers');
     expect(text).not.toContain('Second line');
-    const notice = page.getByRole('alert').filter({ hasText: 'Files Saved' });
-    await expect(notice).toHaveText(new RegExp(unsavedField));
-
     let dialog = await expectQuestion(page);
-    await dialog.getByRole('button', { name: 'Stay' }).click();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(dialog).toBeHidden();
     await expect(authorName(page)).toContainText('Second line');
     if (end === 'corrected') {
@@ -309,7 +302,7 @@ for (const end of ['corrected', 'discarded'] as const) {
       await page.locator('[name="files[0].name"]').click();
       await page.clock.runFor(2_000);
       expect(await save(page)).toContain('author="Alex Jones"');
-      await expect(notice.last()).not.toContainText('Author Name');
+      await expect(notice).toBeHidden();
     } else {
       // A step that keeps the course open offers to drop only the text.
       dialog = await expectQuestion(page, 'Changes Not Saved', () =>
@@ -334,7 +327,7 @@ test('Project Files asks about text a field refuses when nothing else was change
   await typeSecondLine(page);
   await expect(saveButton(page)).toBeDisabled();
   const dialog = await expectQuestion(page);
-  await dialog.getByRole('button', { name: 'Stay' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(authorName(page)).toContainText('Second line');
   await expect(slideTools(page)).toBeVisible();
 });

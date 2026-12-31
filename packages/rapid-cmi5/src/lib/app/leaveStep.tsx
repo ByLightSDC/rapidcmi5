@@ -12,10 +12,7 @@ import { errorMessage } from '../services/git/gitErrors';
 import { unsavedFile } from '../services/storage/unsavedText';
 import { RC5Context } from '../state/course/RC5Context';
 import { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
-import {
-  leaveFieldModalId,
-  saveCourseFileModalId,
-} from '../state/dialogs/constants';
+import { saveCourseFileModalId } from '../state/dialogs/constants';
 import { useRC5Prompts } from '../state/dialogs/useRC5Prompts';
 import { GitContext } from '../state/session/GitContext';
 import { isHoldingFiles } from '../state/session/useGitRepoStatus';
@@ -23,6 +20,7 @@ import {
   changeViewMode,
   currentViewMode,
   isDisplayDirty,
+  isSavingCourse,
 } from '../state/store/courseBuilderReducer';
 import type { RootState } from '../state/store/store';
 import type { CloseProjectResult, EditorActions } from './hostOptions';
@@ -146,13 +144,19 @@ export function useLeaveStep() {
   const store = useStore<RootState>();
   const view = useSelector(currentViewMode);
   const { storageEnd, pullReview } = useContext(GitContext);
-  const { saveSlide } = useContext(RC5Context);
+  const { saveSlide, getUnsavedFieldMessage } = useContext(RC5Context);
   const { promptNavAway } = useRC5Prompts();
   const ask = useFileStep();
 
   return async (destination: ViewModeEnum): Promise<LeaveResult> => {
+    if (isSavingCourse(store.getState())) return 'stayed';
     if (view === destination) return 'moved';
-    if (view === ViewModeEnum.Designer) {
+    if (
+      view === ViewModeEnum.Designer ||
+      (view === ViewModeEnum.Changes &&
+        destination !== ViewModeEnum.Designer &&
+        getUnsavedFieldMessage())
+    ) {
       // A lost store takes no save, so the way to Projects does not offer one.
       // Neither does a project with an open review. Its slide keeps the text.
       const canSave =
@@ -195,8 +199,7 @@ export function useCloseProject(): EditorActions['closeProject'] {
   const leave = useLeaveStep();
   const isClosed = useSelector(currentViewMode) === ViewModeEnum.RepoSelector;
   const question = useSelector(modal).type;
-  const isAsking =
-    question === saveCourseFileModalId || question === leaveFieldModalId;
+  const isAsking = question === saveCourseFileModalId;
   const waiting = useRef<((result: CloseProjectResult) => void)[]>([]);
 
   // The dialog closes and the view changes in one step, so both are final here.

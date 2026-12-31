@@ -88,7 +88,7 @@ const runExclusively = async <T>(
 };
 
 /**
- * Runs work that writes the course. The save form and a course rename write the
+ * Runs work that writes the course. Saving and renaming a course write the
  * same files, so only one of them runs at a time.
  * Another one is refused, because it would work with paths that are changing.
  */

@@ -1,5 +1,4 @@
 import { ElectronApplication, expect, Locator, Page } from '@playwright/test';
-import { join } from 'path-browserify';
 import {
   cloneDialog,
   openCourseOptions,
@@ -116,29 +115,6 @@ export async function selectFirstTreeNodeInDesigner(
 // ============================================================================
 // Helper Functions - Modal Actions
 // ============================================================================
-
-export async function openSaveModal(window: Page): Promise<void> {
-  // The button has no test id, so it is found by its tooltip name.
-  const saveFilesButton = window.getByRole('button', {
-    name: 'Save Files',
-    exact: true,
-  });
-  await expect(saveFilesButton).toBeEnabled({ timeout: 5000 });
-  await saveFilesButton.click();
-
-  const modal = window.getByRole('dialog');
-  await expect(modal).toBeVisible();
-}
-
-export async function uncheckAutoCommit(window: Page): Promise<void> {
-  const autoCommit = window.getByRole('checkbox', {
-    name: 'Commit Changes',
-  });
-  await expect(autoCommit).toBeVisible();
-  await autoCommit.uncheck();
-  await window.waitForTimeout(100);
-  await expect(autoCommit).not.toBeChecked();
-}
 
 export async function clickModalButton(
   window: Page,

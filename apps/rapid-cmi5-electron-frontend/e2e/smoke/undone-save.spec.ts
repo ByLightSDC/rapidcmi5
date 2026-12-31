@@ -1,3 +1,4 @@
+import { saveCourse, commitSavedFiles } from '../screens';
 import { expect, Page, test } from './support/test';
 import * as git from 'isomorphic-git';
 import { createFsFromVolume, Volume } from 'memfs';
@@ -11,13 +12,7 @@ import {
   openAnimation,
   slide as animatedSlide,
 } from './support/clearAnimation';
-import {
-  richText,
-  saveButton,
-  slidePath,
-  typeAfter,
-  writeFiles,
-} from './support/slides';
+import { richText, slidePath, typeAfter, writeFiles } from './support/slides';
 
 const slide = slidePath(1);
 const text = 'Harbour\n';
@@ -57,23 +52,12 @@ async function committedSlide(page: Page) {
   return new TextDecoder().decode(blob);
 }
 
-async function openSaveDialog(page: Page) {
-  await expect(saveButton(page)).toBeEnabled();
-  await saveButton(page).click();
-  return page.getByRole('dialog');
-}
-
 async function commitSave(page: Page) {
-  const dialog = await openSaveDialog(page);
-  await dialog.getByRole('checkbox', { name: 'Commit Changes' }).check();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(
-    page.getByText('Files Saved & Committed Locally', { exact: true }),
-  ).toBeVisible();
-  await expect(dialog).toBeHidden();
+  await saveCourse(page);
+  await commitSavedFiles(page, 'Save the slide');
 }
 
-/** Types in the slide and undoes it, and saves with a commit. */
+/** Types in the slide and undoes it, then saves and commits. */
 async function undoAndSave(page: Page) {
   // The check of the text below does not see a space that is left at its end.
   await typeAfter(page, 'Harbour', 'lights');
@@ -106,9 +90,7 @@ test('an undone edit is committed when the last commit has another text', async 
 }) => {
   await createFirstCourse(page, 'work');
   await typeAfter(page, await richText(page).innerText(), ' first');
-  const dialog = await openSaveDialog(page);
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await commitSave(page);
   const first = await committedSlide(page);
   await writeFiles(page, { [slide]: text });
   await openProject(page);

@@ -1,5 +1,6 @@
-import { test, expect, Page } from './support/test';
 import {
+  saveCourse,
+  waitForCourseSave,
   chooseMoreTool,
   confirmSlideDeletion,
   startNewCourse,
@@ -11,6 +12,7 @@ import {
   openMoreTools,
   courseInFolder,
 } from '../screens';
+import { test, expect, Page } from './support/test';
 import { failedEditorError, failRichText } from './support/failedEditor';
 
 // Every test gets a fresh browser context, so each one starts from an empty
@@ -74,19 +76,9 @@ async function replaceSlideMarkdown(page: Page, markdown: string) {
 }
 
 /** Saves through the toolbar without committing, so the change stays in the working tree. */
-async function saveWithoutCommit(page: Page, expectedChange: RegExp) {
-  await expect(saveButton(page)).toBeEnabled();
-  await saveButton(page).click();
-  const dialog = page.getByRole('dialog');
-  await expect(
-    dialog.getByRole('heading', { name: 'Save Course?' }),
-  ).toBeVisible();
-  await expect(
-    dialog.getByRole('textbox', { name: 'Commit Message' }),
-  ).toHaveValue(expectedChange);
-  await dialog.getByRole('checkbox').uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog).toBeHidden();
+async function saveWithoutCommit(page: Page) {
+  await saveCourse(page);
+  await expect(page.getByRole('dialog')).toBeHidden();
 }
 
 test.beforeEach(async ({ page }) => {
@@ -109,10 +101,7 @@ test('author edits a slide, sees it in Git, renames the course and reloads', asy
     await expect(
       slideEditor(page).getByRole('heading', { name: 'Smoke slide' }),
     ).toBeVisible();
-    await saveWithoutCommit(
-      page,
-      new RegExp(`${courseDir}/introduction/slide-1\\.md, Operation: Edit`),
-    );
+    await saveWithoutCommit(page);
     await expect(saveButton(page)).toBeDisabled();
   });
 
@@ -184,7 +173,7 @@ test('author adds a slide, edits and saves it, and finds it after a reload', asy
   await replaceSlideMarkdown(page, `# Smoke slide\n\n${marker}\n`);
   await expect(slideEditor(page)).toContainText(marker);
 
-  await saveWithoutCommit(page, /sandbox\/intro\/slide-2\.md, Operation: Add/);
+  await saveWithoutCommit(page);
 
   await page.reload();
   await launchSandbox(page);
@@ -203,7 +192,7 @@ test('a slide whose frontmatter cannot be read is kept and can be repaired', asy
   );
   await replaceSlideMarkdown(page, `---\n# only a note\n---\n\n${marker}\n`);
   await expect(warning).toBeVisible();
-  await saveWithoutCommit(page, /slide-1\.md, Operation: Edit/);
+  await saveWithoutCommit(page);
 
   await page.reload();
   await launchSandbox(page);
@@ -236,7 +225,7 @@ test.describe(() => {
     page,
   }) => {
     await replaceSlideMarkdown(page, `${marker}\n`);
-    await saveWithoutCommit(page, /slide-1\.md, Operation: Edit/);
+    await saveWithoutCommit(page);
 
     // The edit has to count as unsaved first, so that leaving the slide offers to
     // save it.
@@ -256,8 +245,7 @@ test.describe(() => {
     await expect(dialog).toBeHidden();
 
     await showTool(page, 'files');
-    await dialog.getByRole('checkbox').uncheck();
-    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await waitForCourseSave(page);
     await expect(dialog).toBeHidden();
     await showTool(page, 'design');
     await expect(slideEditor(page)).toContainText(marker);
@@ -267,9 +255,9 @@ test.describe(() => {
     await page.locator('.cm-content').first().fill('A new text\n');
     await expect(saveButton(page)).toBeEnabled();
     await saveButton(page).click();
-    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await waitForCourseSave(page);
     await expect(dialog).toBeHidden();
-    await expect(page.locator('.MuiSnackbar-root')).toHaveCount(0);
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
     await failRichText(page);
     await showTool(page, 'files');
     await expect(page.getByText('Editor failed to load')).toBeHidden();
@@ -298,9 +286,7 @@ test('saving right after an edit leaves nothing unsaved', async ({ page }) => {
   await expect(saveButton(page)).toBeEnabled();
   await saveButton(page).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox').uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  // The dialog's closing animation runs on timers, well within the second.
+  await waitForCourseSave(page);
   await page.clock.runFor(400);
   await expect(dialog).toBeHidden();
 
@@ -322,7 +308,7 @@ test('changing the course right after an edit asks to save it', async ({
   await page.getByRole('option', { name: courseTitle, exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(
-    dialog.getByRole('heading', { name: 'Save Changes First?' }),
+    dialog.getByRole('heading', { name: 'Save your changes?' }),
   ).toBeVisible();
 });
 
@@ -343,11 +329,7 @@ test('launching the player saves the slide first and stops on invalid YAML', asy
     'This build has no button to launch the player.',
   );
   await launch.click();
-  await expect(
-    dialog.getByRole('heading', { name: 'Save Changes First?' }),
-  ).toBeVisible();
-  await dialog.getByRole('checkbox').uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await waitForCourseSave(page);
   // The test stops here, because the next step needs a running player.
   await expect(
     dialog.getByRole('heading', { name: 'Test In Player' }),
@@ -374,7 +356,7 @@ test('text typed in a deleted slide does not reach the next slide', async ({
   await replaceSlideMarkdown(page, `${marker}\n`);
   await chooseMoreTool(page, 'Add Slide');
   await replaceSlideMarkdown(page, `${marker}\n`);
-  await saveWithoutCommit(page, /slide-2\.md, Operation: Add/);
+  await saveWithoutCommit(page);
 
   // Both slides have the same text and the next one takes the same place, so
   // only the typed text tells them apart.
@@ -389,11 +371,7 @@ test('text typed in a deleted slide does not reach the next slide', async ({
 
   await expect(slideEditor(page)).toHaveText(marker);
 
-  // The dialog still has the commit turned off from the save above.
-  await saveButton(page).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await saveWithoutCommit(page);
   await page.reload();
   await launchSandbox(page);
   await courseDirectory(page).click();
@@ -422,7 +400,7 @@ test('deleting the open slide keeps Undo and the view as they were', async ({
     await chooseMoreTool(page, 'Add Slide');
     await replaceSlideMarkdown(page, `${text}\n`);
   }
-  await saveWithoutCommit(page, /slide-4\.md, Operation: Add/);
+  await saveWithoutCommit(page);
   await page.reload();
   await launchSandbox(page);
   await slideItem(page, 'Slide 4').click();

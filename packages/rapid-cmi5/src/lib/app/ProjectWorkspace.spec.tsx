@@ -17,7 +17,6 @@ import { RC5Context } from '../state/course/RC5Context';
 import { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
 import {
   deleteRepoModalId,
-  leaveFieldModalId,
   saveCourseFileModalId,
   setGitConfigModalId,
 } from '../state/dialogs/constants';
@@ -248,7 +247,7 @@ describe('the tools of the frame', () => {
     expect(screen.getByRole('region', { name: 'Editor' })).toHaveFocus();
   });
 
-  it('ask about an unsaved slide, and stay on it after Cancel', async () => {
+  it('request a save and stay on the unsaved slide if it closes without continuing', async () => {
     open();
     act(isDirty);
 
@@ -273,9 +272,19 @@ describe('the tools of the frame', () => {
 
     await press(control('Course outline'));
     refresh({ git: { pullReview }, slides: refusedField });
+    const slide = screen.getByText('Slide');
     await press(control('Open Changes'));
-    expect(dialog().type).toBe(leaveFieldModalId);
-    expect(view()).toBe(ViewModeEnum.Designer);
+    expect(dialog().type).toBe('');
+    expect(view()).toBe(ViewModeEnum.Changes);
+    expect(store.getState().courseBuilder.dirtyDisplay).toBeGreaterThan(0);
+    expect(screen.getByText(fieldMessage)).toBeInTheDocument();
+    expect(slide).not.toBeVisible();
+    await press(control('Recent projects'));
+    expect(dialog().type).toBe(saveCourseFileModalId);
+    await answerQuestion();
+    await press(control('Course outline'));
+    expect(screen.getByText('Slide')).toBe(slide);
+    expect(slide).toBeVisible();
   });
 
   it('do not move from a slide that cannot be captured', async () => {
@@ -305,6 +314,13 @@ describe('the tools of the frame', () => {
     expect(
       await screen.findByRole('heading', { name: 'Project Files' }),
     ).toBeInTheDocument();
+  });
+
+  it('requests a save from the keyboard when the course has no slide', async () => {
+    open({ git: { currentCourse: course }, slides: { lessonSlides: [] } });
+    act(isDirty);
+    await userEvent.keyboard('{Control>}s{/Control}');
+    await waitFor(() => expect(dialog().type).toBe(saveCourseFileModalId));
   });
 
   it('show no text editor for a course without a slide', async () => {
@@ -384,24 +400,18 @@ it.each<[string, () => Promise<void>]>([
   ['Recent projects', () => press(control('Recent projects'))],
   ['Recent projects in the menu', () => choose('Recent projects')],
   ['Close project in the menu', () => choose('Close project')],
-])(
-  '%s asks each time about a field with refused text, by its name',
-  async (_name, leave) => {
-    open({ slides: refusedField });
-    for (let asked = 0; asked < 2; asked += 1) {
-      await leave();
-      expect(dialog()).toMatchObject({
-        type: leaveFieldModalId,
-        meta: {
-          title: 'Leave Without Saving?',
-          message: expect.stringContaining(fieldMessage),
-        },
-      });
-      await answerQuestion();
-      expect(view()).toBe(ViewModeEnum.Designer);
-    }
-  },
-);
+])('%s stops each time for a field with refused text', async (_name, leave) => {
+  open({ slides: refusedField });
+  for (let asked = 0; asked < 2; asked += 1) {
+    await leave();
+    expect(dialog()).toMatchObject({
+      type: saveCourseFileModalId,
+      meta: { notify: 'navigate' },
+    });
+    await answerQuestion();
+    expect(view()).toBe(ViewModeEnum.Designer);
+  }
+});
 
 describe('text of a slide that waits behind Changes during a review', () => {
   let actions: EditorActions | null;
@@ -518,7 +528,7 @@ describe('closing the project for the host', () => {
         });
 
       await closeAndRecord();
-      expect(dialog().type).toBe(leaveFieldModalId);
+      expect(dialog().type).toBe(saveCourseFileModalId);
       expect(results).toEqual([]);
       await answerQuestion();
       expect(results).toEqual([expect.objectContaining({ closed: false })]);

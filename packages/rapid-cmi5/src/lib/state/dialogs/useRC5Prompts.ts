@@ -9,13 +9,11 @@ import {
   deleteRepoModalId,
   gitPullModalId,
   gitPushModalId,
-  leaveFieldModalId,
-  remindFileSystem,
+  discardCourseModalId,
   revertCommitModalId,
   saveCourseFileBeforeModalId,
   saveCourseFileModalId,
   setGitConfigModalId,
-  testInPlayerModalId,
 } from './constants';
 import { useDispatch, useStore } from 'react-redux';
 import type { Reviewed } from '../../services/git/commitRules';
@@ -30,6 +28,8 @@ import {
   blockPlace,
   type CourseSource,
   isDisplayDirty,
+  isSavingCourse,
+  hasPendingStage,
 } from '../store/courseBuilderReducer';
 import { RootState } from '../store/store';
 import { useContext } from 'react';
@@ -39,37 +39,55 @@ import { RC5Context } from '../course/RC5Context';
 export const useRC5Prompts = () => {
   const dispatch = useDispatch();
   const store = useStore<RootState>();
-  // The click that prompts also stores the open slide, which can mark the course
-  // as unsaved, so the rendered value would be too old here.
-  const hasFilesToSave = () => isDisplayDirty(store.getState());
-  const { getUnsavedFieldMessage, sendMessage } = useContext(RC5Context);
-
-  /**
-   * Goes on to an action that closes the open slide when there is nothing to
-   * save, or no save is possible. A save cannot keep the text that a field holds
-   * and its block refuses, so the author chooses between that text and leaving.
-   */
-  const leaveWithoutSave = (notify: MessageType, meta?: Message['meta']) => {
-    const fieldMessage = getUnsavedFieldMessage();
-    if (!fieldMessage) {
-      sendMessage({ type: notify, meta });
-      return;
-    }
+  const { getUnsavedFieldMessage, getUnsavedPartMessage, sendMessage } =
+    useContext(RC5Context);
+  const promptSaveCourseFile = (
+    meta?: Message['meta'] & { notify?: MessageType },
+    modalId = saveCourseFileModalId,
+  ) => {
+    if (isSavingCourse(store.getState())) return;
     dispatch(
       setModal({
-        type: leaveFieldModalId,
+        type: modalId,
         id: null,
         name: null,
-        meta: {
-          ...meta,
-          title: 'Leave Without Saving?',
-          message: `${fieldMessage} What you typed there is lost when you leave.`,
-          notify,
-          leftFields: fieldMessage,
-        },
+        meta: { ...meta, captured: true },
       }),
     );
   };
+
+  const before = (
+    notify: MessageType,
+    meta?: Message['meta'],
+    canSave = true,
+  ) => {
+    const state = store.getState();
+    if (isSavingCourse(state)) return;
+    // A pull review holds the files. Changes keeps the slide open behind it.
+    if (!canSave && meta?.meta?.destination === ViewModeEnum.Changes) {
+      sendMessage({ type: notify, meta });
+      return;
+    }
+    if (
+      (canSave &&
+        (isDisplayDirty(state) ||
+          hasPendingStage(state) ||
+          getUnsavedPartMessage())) ||
+      getUnsavedFieldMessage()
+    ) {
+      promptSaveCourseFile(
+        { ...meta, notify },
+        notify === MessageType.navigate
+          ? saveCourseFileModalId
+          : saveCourseFileBeforeModalId,
+      );
+    } else {
+      sendMessage({ type: notify, meta });
+    }
+  };
+
+  const promptDiscardCourse = () =>
+    promptSaveCourseFile(undefined, discardCourseModalId);
 
   const promptDeleteAllSlides = () => {
     dispatch(
@@ -85,48 +103,8 @@ export const useRC5Prompts = () => {
     );
   };
 
-  /**
-   * Save Course File
-   */
-  const promptSaveCourseFile = (
-    title?: string,
-    message?: string,
-    meta?: Message['meta'] & { notify?: MessageType },
-    modalId?: string,
-  ) => {
-    dispatch(
-      setModal({
-        type: modalId || saveCourseFileModalId,
-        id: null,
-        name: null,
-        meta: {
-          title: title || 'Save Course?',
-          message: '',
-          ...meta,
-        },
-      }),
-    );
-  };
-
-  /**
-   * Change Course
-   */
-  const promptChangeCourse = (coursePath: string, slide?: SlidePlace) => {
-    if (hasFilesToSave()) {
-      promptSaveCourseFile(
-        'Save Changes First?',
-        remindFileSystem,
-        {
-          notify: MessageType.changeCourse,
-          coursePath: coursePath,
-          slide,
-        },
-        saveCourseFileBeforeModalId,
-      );
-    } else {
-      leaveWithoutSave(MessageType.changeCourse, { coursePath, slide });
-    }
-  };
+  const promptChangeCourse = (coursePath: string, slide?: SlidePlace) =>
+    before(MessageType.changeCourse, { coursePath, slide });
 
   /** Asks for a commit of what the author has reviewed, or of what is staged. */
   const promptCommit = (reviewed?: Reviewed) => {
@@ -161,20 +139,7 @@ export const useRC5Prompts = () => {
     );
   };
 
-  const promptCreateCourse = () => {
-    if (hasFilesToSave()) {
-      promptSaveCourseFile(
-        'Save Changes First?',
-        remindFileSystem,
-        {
-          notify: MessageType.createCourse,
-        },
-        saveCourseFileBeforeModalId,
-      );
-    } else {
-      leaveWithoutSave(MessageType.createCourse);
-    }
-  };
+  const promptCreateCourse = () => before(MessageType.createCourse);
 
   const promptCreateLesson = (
     courseTitle: string,
@@ -273,43 +238,9 @@ export const useRC5Prompts = () => {
     );
   };
 
-  const promptDownloadCourseCMI5Zip = () => {
-    if (hasFilesToSave()) {
-      promptSaveCourseFile(
-        'Save Changes First?',
-        remindFileSystem,
-        {
-          notify: MessageType.downloadCourseZip,
-        },
-        saveCourseFileBeforeModalId,
-      );
-    } else {
-      sendMessage({
-        type: MessageType.downloadCourseZip,
-      });
-    }
-  };
-
-  const promptTestInPlayer = () => {
-    if (hasFilesToSave()) {
-      promptSaveCourseFile(
-        'Save Changes First?',
-        remindFileSystem,
-        {
-          notify: MessageType.testInPlayer,
-        },
-        saveCourseFileBeforeModalId,
-      );
-    } else {
-      dispatch(
-        setModal({
-          type: testInPlayerModalId,
-          id: null,
-          name: null,
-        }),
-      );
-    }
-  };
+  const promptDownloadCourseCMI5Zip = () =>
+    before(MessageType.downloadCourseZip);
+  const promptTestInPlayer = () => before(MessageType.testInPlayer);
 
   const promptGitConfig = () => {
     dispatch(
@@ -328,16 +259,8 @@ export const useRC5Prompts = () => {
    * Leaves the open slide for another view.
    * @param canSave Whether a save of the course can still reach its files.
    */
-  const promptNavAway = (destination: ViewModeEnum, canSave = true) => {
-    if (canSave && hasFilesToSave()) {
-      promptSaveCourseFile('Save Changes First?', remindFileSystem, {
-        notify: MessageType.navigate,
-        meta: { destination },
-      });
-    } else {
-      leaveWithoutSave(MessageType.navigate, { meta: { destination } });
-    }
-  };
+  const promptNavAway = (destination: ViewModeEnum, canSave = true) =>
+    before(MessageType.navigate, { meta: { destination } }, canSave);
 
   const promptPull = () => {
     dispatch(
@@ -383,5 +306,6 @@ export const useRC5Prompts = () => {
     promptTestInPlayer,
     promptNavAway,
     promptSaveCourseFile,
+    promptDiscardCourse,
   };
 };

@@ -1,12 +1,6 @@
-import { existsSync, readFileSync, promises as fs } from 'node:fs';
-import { join, resolve, relative } from 'node:path';
-import { randomUUID } from 'node:crypto';
-import { selectFirstTreeNodeInDesigner } from '../e2e-utils.';
-import { parse } from 'dotenv';
-import * as git from 'isomorphic-git';
-import { Page } from '@playwright/test';
-import { test, expect } from './fixtures';
 import {
+  saveCourse,
+  commitSavedFiles,
   chooseMoreTool,
   confirmSlideDeletion,
   cloneDialog,
@@ -16,6 +10,14 @@ import {
   showTool,
   startClone,
 } from '../screens';
+import { existsSync, readFileSync, promises as fs } from 'node:fs';
+import { join, resolve, relative } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { selectFirstTreeNodeInDesigner } from '../e2e-utils.';
+import { parse } from 'dotenv';
+import * as git from 'isomorphic-git';
+import { Page } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 // Read credentials only in the test worker. Never put them in browser bundles,
 // URLs, Playwright fill() step titles, attachments, or traced network requests.
@@ -78,16 +80,8 @@ async function filesBelow(directory: string): Promise<string[]> {
 }
 
 async function saveAndCommit(page: Page, message: string) {
-  await page.getByRole('button', { name: /^Save Files$/i }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox', { name: 'Commit Changes' }).check();
-  const push = dialog.getByRole('checkbox', { name: 'Push to Remote' });
-  if (await push.count()) await push.uncheck();
-  await dialog.getByTestId('field-commit.commitMessage').fill(message);
-  // MiniForm persists its save options through a 100ms autosave debounce.
-  await page.waitForTimeout(250);
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await saveCourse(page);
+  await commitSavedFiles(page, message);
 }
 
 async function remoteBranchOid(

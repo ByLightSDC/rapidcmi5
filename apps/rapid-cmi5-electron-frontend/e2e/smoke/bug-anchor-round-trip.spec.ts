@@ -1,6 +1,6 @@
+import { saveCourse, chooseMoreTool } from '../screens';
 import { openBlock } from './support/quiz';
 import { save } from './support/slides';
-import { chooseMoreTool } from '../screens';
 import {
   Browser,
   expect,
@@ -51,11 +51,8 @@ async function editAndSave(page: Page, word: string, intro: string) {
   await expect(editor(page).getByText(/^Intro/)).toHaveText(intro);
   // Save turns on only after the editor's dirty flag delay has passed.
   await page.clock.fastForward(1_500);
-  await button(page, 'Save Files').click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox').uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await saveCourse(page);
+  await expect(page.getByRole('dialog')).toBeHidden();
   await expect(button(page, 'Save Files')).toBeDisabled();
   const saved = await readProjectFile(page, slidePath);
   if (saved === null) throw new Error('The slide was not saved.');

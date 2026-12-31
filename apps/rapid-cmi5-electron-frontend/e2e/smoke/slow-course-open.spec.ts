@@ -1,13 +1,15 @@
-import { expect, Locator, Page, test } from './support/test';
-import { join } from 'node:path';
-import { createGitRemote } from '../git-remote';
 import {
+  saveCourse as saveFilesDirectly,
+  commitSavedFiles,
   expandFileFolder,
   courseInFolder,
   chooseMoreTool,
   cloneProject,
   showTool,
 } from '../screens';
+import { expect, Locator, Page, test } from './support/test';
+import { join } from 'node:path';
+import { createGitRemote } from '../git-remote';
 import {
   courseDirectory,
   createFirstCourse,
@@ -42,10 +44,8 @@ async function typeInSlide(page: Page, text: string) {
 
 /** Saves the course and commits it, so that a change can be reverted. */
 async function saveCourse(page: Page) {
-  await page.getByRole('button', { name: 'Save Files', exact: true }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await saveFilesDirectly(page);
+  await commitSavedFiles(page, 'Save course');
 }
 
 async function choose(page: Page, course: string) {
@@ -193,7 +193,7 @@ for (const [field, markdown] of [
     // Choosing the course again leaves the field and offers to save its text.
     await choose(page, 'second');
     const dialog = page.getByRole('dialog');
-    await expect(dialog).toContainText('Save Changes First?');
+    await expect(dialog).toContainText('Save your changes?');
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(courseDirectory(page)).toHaveAccessibleDescription('second');
     expect(await readProjectFile(page, slideOf('first'))).toContain(
@@ -219,11 +219,12 @@ test('text a field refuses is named when the author leaves, and goes with the co
   await choose(page, 'second');
   const dialog = page.getByRole('dialog');
   await expect(dialog).toHaveCount(1);
-  await expect(dialog).toContainText('Leave Without Saving?');
+  await expect(dialog).toContainText('Save your changes?');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dialog).toContainText(
     'The field "Author Name" has a change that is not saved.',
   );
-  await dialog.getByRole('button', { name: 'Leave without saving' }).click();
+  await dialog.getByRole('button', { name: "Don't save" }).click();
   await expect(courseDirectory(page)).toHaveAccessibleDescription('second');
   await expect(editor(page)).toContainText(welcome('second'));
 

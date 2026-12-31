@@ -32,6 +32,10 @@ import { GitContext } from '../state/session/GitContext';
 import { useKeepText } from '../state/session/useKeepText';
 import {
   courseHiddenMessage,
+  isDisplayDirty,
+  hasPendingStage,
+  isFirstSaveNeeded,
+  isSavingCourse,
   currentViewMode,
 } from '../state/store/courseBuilderReducer';
 import { currentRepoAccessObjectSel } from '../state/store/repoManagerReducer';
@@ -100,9 +104,11 @@ export function ProjectWorkspace({
   const host = useShellHost();
   const leave = useLeaveStep();
   const askFile = useFileStep();
-  const { promptDeleteRepo, promptGitConfig } = useRC5Prompts();
+  const { promptDeleteRepo, promptGitConfig, promptSaveCourseFile } =
+    useRC5Prompts();
   const { copyText, downloadText } = useKeepText();
-  const { editorRevision, lessonSlides } = useContext(RC5Context);
+  const { editorRevision, lessonSlides, getUnsavedFieldMessage } =
+    useContext(RC5Context);
   const {
     currentCourse,
     currentRepo,
@@ -137,6 +143,13 @@ export function ProjectWorkspace({
   }, []);
 
   const activeTool = toolOf[useSelector(currentViewMode)] ?? 'outline';
+  // A refused draft lives only in its mounted field. Keep it while the
+  // author visits Changes to finish a pull that prevents saving.
+  const waitingField = activeTool === 'changes' && getUnsavedFieldMessage();
+  const dirty = useSelector(isDisplayDirty);
+  const retry = useSelector(hasPendingStage);
+  const firstSave = useSelector(isFirstSaveNeeded);
+  const saving = useSelector(isSavingCourse);
   const notify = useToaster();
   // The slide toolbar handles its own shortcut, including drafts in nested fields.
   useSaveShortcut(
@@ -144,7 +157,10 @@ export function ProjectWorkspace({
       ? undefined
       : () => {
           if (activeTool === 'files' && unsavedFile()) void askFile('save');
-          else notify({ message: 'No changes to save', severity: 'info' });
+          else if (!saving) {
+            if (dirty || retry || firstSave) promptSaveCourseFile();
+            else notify({ message: 'No changes to save', severity: 'info' });
+          }
         },
   );
   // Switching tools unmounts the outline while the course stays open.
@@ -229,6 +245,7 @@ export function ProjectWorkspace({
             onDownload={downloadText}
           />
         )}
+        {waitingField && <Alert severity="warning">{waitingField}</Alert>}
         {pullReview.status !== 'none' && activeTool !== 'changes' && (
           <Alert
             severity="warning"
@@ -280,7 +297,12 @@ export function ProjectWorkspace({
           }}
           panel={panels[activeTool]}
         >
-          {editors[activeTool]}
+          {(activeTool === 'outline' || waitingField) && (
+            <Box sx={{ display: waitingField ? 'none' : 'contents' }}>
+              {editors.outline}
+            </Box>
+          )}
+          {activeTool !== 'outline' && editors[activeTool]}
         </WorkspaceFrame>
       </Box>
     </Box>

@@ -1,3 +1,4 @@
+import { saveCourse, expandFileFolder, openRecent, showTool } from '../screens';
 import { firstEditor } from '../../../rapid-cmi5-electron/e2e/first-editor';
 import {
   test,
@@ -10,18 +11,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import git from 'isomorphic-git';
 import {
-  clickModalButton,
   createRepo,
   electronTestArgs,
   electronTestEnv,
   navigateToCodeEditor,
   navigateToGitEditor,
-  openSaveModal,
-  uncheckAutoCommit,
   waitForModalToClose,
 } from '../e2e-utils.';
 import { createGitRemote, serveGitRemote, type GitRemote } from '../git-remote';
-import { expandFileFolder, openRecent, showTool } from '../screens';
 
 // The whole way of a conflict on desktop, from the pull to Merge Changes. The
 // calls cross the real bridge between the window and the main process, because
@@ -208,10 +205,7 @@ test('A save after a pull keeps what the remote changed in the open course', asy
   await editor.getByText('The text of the remote').click();
   await window.keyboard.press('End');
   await window.keyboard.type(' and of the author');
-  await openSaveModal(window);
-  await uncheckAutoCommit(window);
-  await window.getByRole('checkbox', { name: 'Push to Remote' }).uncheck();
-  await clickModalButton(window, 'Save');
+  await saveCourse(window);
   await waitForModalToClose(window);
 
   expect(readFile(slide)).toContain('The text of the remote and of the author');

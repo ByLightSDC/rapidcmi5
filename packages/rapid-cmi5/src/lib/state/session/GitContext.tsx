@@ -31,7 +31,6 @@ import {
 } from '../../services/git/gitErrors';
 import type {
   CommitOutcome,
-  LeftOut,
   CommitPlace,
   Reviewed,
 } from '../../services/git/commitRules';
@@ -243,6 +242,7 @@ interface IGitContext {
     changedFiles?: string[],
     /** Also stages the slides of earlier saves that were not staged. */
     withSavedSlides?: boolean,
+    onListed?: (paths: string[]) => void,
   ) => Promise<string[] | undefined>;
   handleGetDiff: (
     filepath: string,
@@ -271,8 +271,6 @@ interface IGitContext {
   handleDeleteCourse: (courseName: string) => Promise<void>;
   /** The course that is being deleted now, or null. */
   deletingCourse: string | null;
-  /** The staged files that a commit of a save would leave out now. */
-  readLeftOut: () => Promise<LeftOut>;
   /**
    * Commits what is staged, or what the author has reviewed. A caller with its
    * own notice passes a function for a status not read, and names the files that
@@ -436,7 +434,6 @@ const defaultGitContext: IGitContext = {
   handleChangeRepoName: () => {},
   handleGitSetConfig: () => {},
   cloneProject: async (): Promise<void> => {},
-  readLeftOut: async () => ({}),
   handleCommit: async () => undefined,
   handleResolveMerge: async () => {},
   handleLoadCourse: async (): Promise<void> => {},
@@ -703,7 +700,6 @@ export const GitContextProvider = (props: tProviderProps) => {
     pullRepo,
     currentGitConfig,
     gitCommitReset,
-    readLeftOut,
     stageFile,
     unStageFile,
     unstageFiles,
@@ -821,9 +817,8 @@ export const GitContextProvider = (props: tProviderProps) => {
 
   /**
    * Finds the slides of earlier saves that still have the text that was saved.
-   * One that another program staged with that text is staged by the app as well,
-   * so that the save commits it. Each is read on its own, so one that cannot be
-   * read is left out and does not stop the save.
+   * Each is read on its own, so one that cannot be read is left out and does
+   * not stop the save. The index can still hold an earlier edit.
    */
   const checkSavedSlides = async (
     r: RepoAccessObject,
@@ -836,9 +831,14 @@ export const GitContextProvider = (props: tProviderProps) => {
       try {
         const [slide] = await gitOperator.gitRepoStatus(r, [path], [path]);
         if (!slide) continue;
-        const canStage = ['untracked', 'modified', 'added', 'staged'].includes(
-          slide.status,
-        );
+        const canStage = [
+          'untracked',
+          'modified',
+          'added',
+          'staged',
+          'added_with_changes',
+          'staged_with_changes',
+        ].includes(slide.status);
         const file = canStage ? await gitFs.getFileContent(r, path) : null;
         if (file?.content === text) {
           chosen.push(slide);
@@ -857,10 +857,18 @@ export const GitContextProvider = (props: tProviderProps) => {
     useCache = false,
     changedFiles?: string[],
     withSavedSlides = false,
+    onListed?: (paths: string[]) => void,
   ) => {
     try {
       const r = getRepoAccess(repoAccessObject);
 
+      if (withSavedSlides && r.fileSystemType === fsType.localFileSystem) {
+        if (!(await usesGit(r))) {
+          dispatch(setMatchedSlides({}));
+          dispatch(forgetSavedSlides());
+          return;
+        }
+      }
       const { matchedSlides = {}, savedSlides = {} } =
         store.getState().courseBuilder;
       const saved = Object.fromEntries(
@@ -885,6 +893,8 @@ export const GitContextProvider = (props: tProviderProps) => {
               );
             });
 
+      // A retry must not include files added to a renamed lesson later.
+      onListed?.(changes.map((file) => file.name));
       // The author did not choose these files one by one, so a slide that the
       // save did not write must still have the text that the save found.
       const matched = Object.fromEntries(
@@ -2140,7 +2150,6 @@ export const GitContextProvider = (props: tProviderProps) => {
         handleDownloadCmi5Zip,
         clearExport,
         readSavedCourse,
-        readLeftOut,
         handleCommit: onOpenProject(handleCommit),
         handleResolveMerge: onOpenProject(handleResolveMerge),
         handleStageAll: onOpenProject(handleStageAll),

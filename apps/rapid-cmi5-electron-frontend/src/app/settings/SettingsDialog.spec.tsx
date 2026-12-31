@@ -797,7 +797,7 @@ describe('Editing & saving', () => {
       expect(pane).toHaveTextContent(project.chipText);
       expect(pane).toHaveTextContent(project.sentence);
       expect(pane).toHaveTextContent('Changes are saved when you press Save.');
-      expect(pane).not.toHaveTextContent('Saving never commits');
+      expect(pane).toHaveTextContent('Saving never commits your work to Git.');
       const lastCopy = 'Backup requested 3 days ago';
       const note = 'This browser may clear the project when space runs low.';
       if (kind === 'browser') {

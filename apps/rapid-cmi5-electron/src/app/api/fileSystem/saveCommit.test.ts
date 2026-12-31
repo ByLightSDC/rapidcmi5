@@ -507,8 +507,7 @@ describe('What an earlier action of the app staged', () => {
     expect(staging).toBeDefined();
     await staging;
 
-    expect(await handler.readLeftOut(project)).toEqual({});
-    await commit();
+    expect(await commit()).not.toHaveProperty('leftOut');
     expect(committed()).toEqual(['M\tcourse/two.md']);
   });
 
@@ -547,10 +546,10 @@ describe('The staged files that a commit would leave out', () => {
     await saveFiles({ [slide]: 'Saved', 'course/new.md': 'New' }, ['plain.md']);
     restart();
 
-    expect(await handler.readLeftOut(project)).toEqual({});
+    expect(await commit()).not.toHaveProperty('leftOut');
   });
 
-  test('are the same as those that the commit then leaves out', async () => {
+  test('are named in the commit result', async () => {
     write('whole.md', 'Theirs');
     write('part.md', 'Theirs');
     write('course/extra.md', 'Theirs');
@@ -562,16 +561,10 @@ describe('The staged files that a commit would leave out', () => {
     write('plain.md', 'Not staged');
     fs.unlinkSync(path.join(dir, 'gone.md'));
     await saveFiles({ [slide]: 'Saved' });
-    const staged = status();
-
-    const files = await handler.readLeftOut(project);
-
-    expect(files).toEqual({
+    expect(await commit()).toMatchObject({
       leftOut: ['course/extra.md', 'kept.md', 'module', 'part.md', 'whole.md'],
       gone: ['gone.md'],
     });
-    expect(status()).toEqual(staged);
-    expect(await commit()).toMatchObject(files);
   });
 
   const unknown: [string, () => void][] = [
@@ -584,7 +577,7 @@ describe('The staged files that a commit would leave out', () => {
       change();
       restart();
 
-      expect(await handler.readLeftOut(project)).toEqual({
+      expect(await commit()).toMatchObject({
         leftOut: [slide, 'course/two.md'],
       });
     });

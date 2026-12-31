@@ -62,8 +62,9 @@ test('slides with any file ending show their text and keep it in a save', async 
   await page.keyboard.type(' and more');
   await page.getByRole('button', { name: 'Save Files', exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox', { name: 'Commit Changes' }).uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'Saving', exact: true }),
+  ).toBeHidden();
   await expect(dialog).toBeHidden();
 
   const read = (name: string) =>

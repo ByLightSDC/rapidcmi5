@@ -1,4 +1,4 @@
-import type { CommitOutcome, LeftOut } from './commitRules';
+import type { CommitOutcome } from './commitRules';
 import type { ApplyOutcome } from './pullReview';
 import type { MergeOutcome, PullOutcome } from './pullRules';
 
@@ -253,70 +253,3 @@ export const commitWarning = (
         developerTools,
       )
     : null;
-
-/** Which staged files a save did not commit, or null when there are none. */
-export function leftOutMessage(
-  outcome: CommitOutcome | undefined,
-  course?: string,
-  developerTools = true,
-): string | null {
-  if (outcome?.status !== 'committed' && outcome?.status !== 'nothingToCommit')
-    return null;
-  return describeLeftOut(
-    outcome,
-    'These staged files are not in the commit, because they were not staged in the editor',
-    developerTools,
-    (files) => nameByCourse(files, course),
-  );
-}
-
-/**
- * Which staged files a save is about to leave out of its commit, or null when
- * there are none. The author decides by this list, so it names all of them.
- */
-export const stayOutMessage = (
-  leftOut: LeftOut,
-  course?: string,
-  developerTools = true,
-) =>
-  describeLeftOut(
-    leftOut,
-    'These staged files stay out of the commit unless this save changes them, because they were not staged in the editor',
-    developerTools,
-    (files) => nameByCourse(files, course, Infinity),
-  );
-
-function describeLeftOut(
-  { leftOut, gone }: LeftOut,
-  reason: string,
-  developerTools: boolean,
-  name: (files: string[]) => string,
-): string | null {
-  const parts = [
-    leftOut?.length && `${reason}: ${name(leftOut)}. ${commitThereAdvice}`,
-    // A commit in Source Control does not take these files either.
-    gone?.length &&
-      `These new files were deleted after staging and are in no commit: ${name(gone)}. Git still has the staged copies. Restore any files you want to keep, or tick their rows in Source Control to clear them from staging.`,
-  ].filter(Boolean);
-  return parts.length
-    ? withSourceControlHelp(parts.join(' '), developerTools)
-    : null;
-}
-
-const commitThereAdvice =
-  'To commit them, check that their rows are ticked in Source Control, then commit there.';
-
-/** Names the files of the open course first, as the author works on those. */
-function nameByCourse(files: string[], course?: string, limit?: number) {
-  const isInCourse = (file: string) =>
-    !!course && file.startsWith(`${course}/`);
-  const own = files.filter(isInCourse);
-  const rest = files.filter((file) => !isInCourse(file));
-  return [
-    own.length && `from this course: ${nameFiles(own, limit)}`,
-    rest.length &&
-      `${own.length ? 'from elsewhere: ' : ''}${nameFiles(rest, limit)}`,
-  ]
-    .filter(Boolean)
-    .join('; ');
-}

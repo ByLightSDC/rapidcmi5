@@ -1,3 +1,4 @@
+import { saveCourse, chooseMoreTool, toRecentProjects } from '../screens';
 // e2e/electron-app.spec.ts
 
 import { firstEditor } from '../../../rapid-cmi5-electron/e2e/first-editor';
@@ -11,12 +12,8 @@ import {
 import {
   navigateToGitEditor,
   typeInConfirmationField,
-  clickModalButton,
-  waitForModalToClose,
   waitForInitializationModal,
   selectFirstTreeNodeInDesigner,
-  openSaveModal,
-  uncheckAutoCommit,
   navigateToCodeEditor,
   createCourse,
   createLesson,
@@ -30,7 +27,6 @@ import {
   electronTestEnv,
   CLONE_TIMEOUT_MS,
 } from '../e2e-utils.';
-import { chooseMoreTool, toRecentProjects } from '../screens';
 
 // ============================================================================
 // Test Fixtures and Setup
@@ -200,7 +196,7 @@ test.describe('Electron App', () => {
       await closeElectronWindow();
     }
   });
-  test('Should add a slide and test cancel/save functionality', async () => {
+  test('Should add a slide and save it directly', async () => {
     const window = await getElectronWindow();
 
     try {
@@ -217,16 +213,8 @@ test.describe('Electron App', () => {
       await selectFirstTreeNodeInDesigner(window);
       await chooseMoreTool(window, 'Add Slide');
 
-      // Test cancel functionality
-      await openSaveModal(window);
-      await clickModalButton(window, 'Cancel');
-      await waitForModalToClose(window);
-
-      // Test save without auto-commit
-      await openSaveModal(window);
-      await uncheckAutoCommit(window);
-      await clickModalButton(window, 'Save');
-      await waitForModalToClose(window);
+      await saveCourse(window);
+      await expect(window.getByRole('dialog')).toBeHidden();
     } finally {
       await closeElectronWindow();
     }
@@ -246,19 +234,8 @@ test.describe('Electron App', () => {
       await selectFirstTreeNodeInDesigner(window);
       await chooseMoreTool(window, 'Add Slide');
 
-      // First attempt - cancel
       await navigateToCodeEditor(window);
-      await expect(window.getByRole('dialog')).toBeVisible();
-      await clickModalButton(window, 'Cancel');
-      await waitForModalToClose(window);
-
-      // Second attempt - save
-      await navigateToCodeEditor(window);
-      await expect(window.getByRole('dialog')).toBeVisible();
-      await uncheckAutoCommit(window);
-      await clickModalButton(window, 'Save');
-      await waitForModalToClose(window);
-
+      await expect(window.getByRole('dialog')).toBeHidden();
       // Verify navigation succeeded
       const fileDrawer = window.getByTestId('file-drawer');
       await expect(fileDrawer).toBeVisible();

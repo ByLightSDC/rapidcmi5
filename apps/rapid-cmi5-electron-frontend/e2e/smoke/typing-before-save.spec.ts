@@ -1,16 +1,24 @@
+import {
+  chooseInProjectMenu,
+  publishFromOutline,
+  saveCourse,
+  toRecentProjects,
+  tutorialButton,
+  openSettingsSection,
+} from '../screens';
 import { expect, Page, test } from './support/test';
-import { openSettingsSection } from '../screens';
 import { openProject, readProjectFile } from './support/project';
 import {
+  moveToEnd,
   openCourse,
+  openSlide,
+  pasteSecondLine,
+  table,
   richText,
   saveButton,
   slidePath,
   typeAfter,
 } from './support/slides';
-
-// With a saved Git account, the Save dialog first reads where the project is
-// pushed to. The spec holds that read, as a slow disk does.
 
 async function addGitAccount(page: Page) {
   await openSettingsSection(page, 'Integrations');
@@ -25,91 +33,167 @@ async function addGitAccount(page: Page) {
   await expect(page.getByRole('dialog')).toBeHidden();
 }
 
-/** Holds each read of the Git settings until the returned function is called. */
-async function holdGitSettings(page: Page) {
-  const release = await page.evaluateHandle(() => {
-    let resume: () => void;
-    const waiting = new Promise<void>((resolve) => {
+async function holdSlideWrite(page: Page, file = 'slide-1.md') {
+  return page.evaluateHandle((filename) => {
+    let resume!: (fail?: boolean) => void;
+    const held = new Promise<boolean | undefined>((resolve) => {
       resume = resolve;
     });
-    const prototype = FileSystemFileHandle.prototype;
-    const getFile = prototype.getFile;
-    prototype.getFile = async function () {
-      if (this.name === 'config') {
-        document.documentElement.dataset.waiting = 'config';
-        await waiting;
+    const files = FileSystemFileHandle.prototype;
+    const create = files.createWritable;
+    files.createWritable = async function (options) {
+      if (this.name === filename) {
+        files.createWritable = create;
+        document.documentElement.dataset.writing = this.name;
+        if (await held) throw new DOMException('Full', 'QuotaExceededError');
       }
-      return getFile.call(this);
+      return create.call(this, options);
     };
-    return () => {
-      prototype.getFile = getFile;
-      resume();
-    };
-  });
-  return () => release.evaluate((resume) => resume());
+    return resume;
+  }, file);
 }
 
-async function askToSave(page: Page) {
-  const release = await holdGitSettings(page);
-  await saveButton(page).click();
-  await expect(page.locator('html')).toHaveAttribute('data-waiting', 'config');
-  return release;
-}
-
-/** The slide, also while a dialog covers it and takes it from screen readers. */
-const slide = (page: Page) =>
-  page
-    .getByRole('textbox', { name: 'editable markdown', includeHidden: true })
-    .first();
-
-/** Clicks the slide where it is on the screen and types, whatever covers it. */
-async function tryToType(page: Page, text: string) {
-  const box = await slide(page).boundingBox();
-  if (!box) throw new Error('The slide is not on the screen.');
-  await page.mouse.click(box.x + 40, box.y + 12);
-  await page.keyboard.press('End');
-  await page.keyboard.type(text);
-}
-
-test('a save stores everything that the slide showed when it was asked for', async ({
+test('typing while saving stays in the editor for the next save', async ({
   page,
 }) => {
   await openCourse(page, ['Base']);
   await addGitAccount(page);
   await typeAfter(page, 'Base', 'Plus');
-
-  const release = await askToSave(page);
-  await tryToType(page, 'Late');
-  const shown = await slide(page).innerText();
-  await release();
-
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox').first().uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog).toBeHidden();
-  expect((await readProjectFile(page, slidePath(1)))?.trim()).toBe(
-    shown.trim(),
+  const release = await holdSlideWrite(page);
+  await saveButton(page).click();
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-writing',
+    'slide-1.md',
   );
+  await expect(
+    page.getByRole('button', { name: 'Saving', exact: true }),
+  ).toBeDisabled();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.keyboard.type('Late');
+  await page.keyboard.press('ControlOrMeta+s');
+  await release.evaluate((resume) => resume());
+  await expect(saveButton(page)).toBeEnabled();
+  await expect(richText(page)).toHaveText('BasePlusLate');
+  expect((await readProjectFile(page, slidePath(1)))?.trim()).toBe('BasePlus');
+  await saveCourse(page);
   await openProject(page);
-  await expect(richText(page)).toHaveText(shown.trim());
+  await expect(richText(page)).toHaveText('BasePlusLate');
 });
 
-test('a save that is cancelled before its dialog is filled in stays cancelled', async ({
+test('typing in a cell during a held write leaves only the newer text unsaved', async ({
   page,
 }) => {
-  await openCourse(page, ['Base']);
-  await addGitAccount(page);
-  await typeAfter(page, 'Base', 'Plus');
-
-  const release = await askToSave(page);
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('Looking for a saved sign-in');
-  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await release();
-
-  await typeAfter(page, 'BasePlus', 'Later');
-  await expect(dialog).toBeHidden();
+  await openCourse(page, ['Start', table('Line')]);
+  await openSlide(page, 2, 2);
+  await typeAfter(page, 'Line', 'A');
+  const release = await holdSlideWrite(page, 'slide-2.md');
+  await page.keyboard.press('Control+s');
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-writing',
+    'slide-2.md',
+  );
+  await page.keyboard.type('B');
+  await release.evaluate((resume) => resume());
+  await expect(
+    page.getByText('Newer changes are still unsaved.'),
+  ).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeHidden();
   await expect(saveButton(page)).toBeEnabled();
-  expect((await readProjectFile(page, slidePath(1)))?.trim()).toBe('Base');
+  const first = await readProjectFile(page, slidePath(2));
+  expect(first).toContain('LineA');
+  expect(first).not.toContain('LineAB');
+  await page.keyboard.type('C');
+  await page.keyboard.press('Control+s');
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  expect(await readProjectFile(page, slidePath(2))).toContain('LineABC');
+});
+
+for (const [block, markdown] of [
+  ['table cell', table('Line')],
+  ['callout', 'Intro\n\n:::tip\nLine\n:::'],
+  ['tab', 'Intro\n\n::::tabs\n:::tabContent{title="Bay"}\nLine\n:::\n::::'],
+]) {
+  test(`typing through Ctrl+S in a ${block} keeps every letter`, async ({
+    page,
+  }) => {
+    await openCourse(page, ['Start', markdown]);
+    await openSlide(page, 2, 2);
+    await page.getByText('Line', { exact: true }).first().click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' abc', { delay: 60 });
+    await page.keyboard.press('Control+s');
+    await page.keyboard.type('defghijklmnopqrstuvwxyz', { delay: 60 });
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(richText(page)).toContainText(
+      'Line abcdefghijklmnopqrstuvwxyz',
+    );
+    await expect(saveButton(page)).toBeEnabled();
+    await saveCourse(page);
+    expect(await readProjectFile(page, slidePath(2))).toContain(
+      'Line abcdefghijklmnopqrstuvwxyz',
+    );
+  });
+}
+
+test('a refused title stops blocking Export when its block is deleted', async ({
+  page,
+}) => {
+  await openCourse(page, [
+    'Start',
+    'First text\n\n:::tip{title="Note"}\nLake\n:::\n',
+  ]);
+  await openSlide(page, 2, 2);
+  const title = page.getByRole('textbox', { name: 'Admonition Title' });
+  await title.click();
+  await moveToEnd(title);
+  await pasteSecondLine(title, 'Second line');
+  await expect(title).toContainText('Second line');
+  await richText(page).getByText('First text').click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Delete');
+  await page.keyboard.type('Only text');
+  await expect(title).toHaveCount(0);
+  await publishFromOutline(page);
+  await expect(page.getByRole('textbox', { name: 'File name' })).toBeVisible();
+  expect((await readProjectFile(page, slidePath(2)))?.trim()).toBe('Only text');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await typeAfter(page, 'Only text', ' remains');
+  await toRecentProjects(page);
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Save', exact: true })
+    .click();
+  await expect(tutorialButton(page)).toBeVisible();
+  expect((await readProjectFile(page, slidePath(2)))?.trim()).toBe(
+    'Only text remains',
+  );
+});
+
+test('a save failure waits for project settings to close', async ({ page }) => {
+  await openCourse(page, ['Base']);
+  await typeAfter(page, 'Base', 'Plus');
+  const release = await holdSlideWrite(page);
+  await page.keyboard.press('Control+s');
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-writing',
+    'slide-1.md',
+  );
+  await chooseInProjectMenu(page, 'Project settings');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeVisible();
+  await release.evaluate((resume) => resume(true));
+  await expect(page.locator('[aria-label="Saving"]')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await dialog
+    .getByRole('button', { name: 'Close', exact: true })
+    .last()
+    .click();
+  await expect(saveButton(page)).toBeEnabled();
+  await expect(saveButton(page)).toHaveAccessibleDescription(
+    /last save failed/,
+  );
+  await expect(richText(page)).toHaveText('BasePlus');
+  await saveCourse(page);
+  expect((await readProjectFile(page, slidePath(1)))?.trim()).toBe('BasePlus');
 });

@@ -84,10 +84,7 @@ export function EditingSavingPane({
         </Stack>
       )}
       <Typography variant="body2">
-        {savingTexts[project.saving]}
-        {/* Without automatic saving, the Save dialog can also commit. */}
-        {project.saving === 'automatic' &&
-          ' Saving never commits your work to Git.'}
+        {savingTexts[project.saving]} Saving never commits your work to Git.
       </Typography>
       {backupAction?.available && (
         <>

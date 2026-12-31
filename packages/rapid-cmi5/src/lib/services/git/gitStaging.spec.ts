@@ -489,7 +489,7 @@ describe.each(['browser', 'desktop'])('Staging in the %s', (platform) => {
   );
 });
 
-describe('A commit of a save beside another program', () => {
+describe('A commit limited to files the editor staged alongside another program', () => {
   const start = async (fileSystemType: fsType) => {
     const project = { repoName: 'repo', fileSystemType };
     const dir = getRepoPath(project);
@@ -546,8 +546,6 @@ describe('A commit of a save beside another program', () => {
         operations.gitStageFile(project, file),
       unstageFile: (operations: GitOperations, file: string) =>
         operations.gitUnStageFile(project, file),
-      readLeftOut: (operations: GitOperations) =>
-        operations.readLeftOut(project),
       commit: (operations: GitOperations) =>
         operations.gitCommit(
           project,
@@ -588,9 +586,6 @@ describe('A commit of a save beside another program', () => {
     at.write('course/one.md', 'Saved');
     await at.save(app, ['course/one.md']);
 
-    expect(await at.readLeftOut(app)).toEqual({
-      leftOut: ['part.md', 'whole.md'],
-    });
     expect(await at.commit(app)).toMatchObject({
       status: 'committed',
       leftOut: ['part.md', 'whole.md'],
@@ -618,7 +613,6 @@ describe('A commit of a save beside another program', () => {
     await at.stageAsOther('whole.md');
 
     const app = at.open();
-    expect(await at.readLeftOut(app)).toEqual({ leftOut: ['whole.md'] });
     expect(await at.commit(app)).toMatchObject({ leftOut: ['whole.md'] });
 
     expect(await at.textOf('course/one.md')).toBe('Saved earlier');
@@ -638,7 +632,6 @@ describe('A commit of a save beside another program', () => {
     accept();
     at.write('course/one.md', 'Saved');
 
-    expect(await at.readLeftOut(app)).toEqual({});
     expect(await at.commit(app)).toMatchObject({ status: 'committed' });
     expect(await at.textOf('course/one.md')).toBe('Saved');
   });
@@ -667,7 +660,7 @@ describe('A commit of a save beside another program', () => {
   );
 
   describe.each(['before it', 'while the first try failed'])(
-    'when that program staged a deletion of a save %s',
+    'when that program staged the same deletion %s',
     (moment) => {
       it.each([
         ['a deletion', []],
@@ -688,7 +681,6 @@ describe('A commit of a save beside another program', () => {
         await at.removeAsOther('course/one.md');
         await at.save(app, saved);
 
-        expect(await at.readLeftOut(app)).toEqual({});
         expect(await at.commit(app)).not.toHaveProperty('leftOut');
 
         expect(await at.textOf('course/one.md')).toBeNull();
@@ -704,7 +696,6 @@ describe('A commit of a save beside another program', () => {
     await at.stageAsOther('gone.md');
     at.remove('gone.md');
 
-    expect(await at.readLeftOut(app)).toEqual({ gone: ['gone.md'] });
     expect(await at.commit(app)).toEqual({
       status: 'nothingToCommit',
       gone: ['gone.md'],
@@ -712,7 +703,7 @@ describe('A commit of a save beside another program', () => {
     expect(await at.stagedOf('gone.md')).toBe(3);
   });
 
-  it('counts a committed save no more when the branch goes back', async () => {
+  it('forgets the staged files after a commit even when the branch goes back', async () => {
     const at = await start(fsType.localFileSystem);
     const app = at.open();
     at.write('course/one.md', 'Saved');
@@ -733,7 +724,6 @@ describe('A commit of a save beside another program', () => {
     at.write('whole.md', 'Staged');
     await at.stageAsOther('whole.md');
 
-    expect(await at.readLeftOut(app)).toEqual({});
     expect(await at.commit(app)).not.toHaveProperty('leftOut');
     expect(await at.textOf('whole.md')).toBe('Staged');
   });

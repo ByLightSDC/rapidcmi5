@@ -1091,12 +1091,16 @@ export const computeCourseFromJsonFs = async (
       throw error;
     // Browser storage kept every old file, so the steps of this attempt never
     // happened. The next one only has to write the files that are missing.
-    throw new PartialSaveError(errorMessage(error, String(error)), {
-      steps: await missingSlides(course, repoPath, fsInstance),
-      changedFiles: earlierChangedFiles ?? [],
-      pendingMove,
-      isRefused: true,
-    });
+    throw new PartialSaveError(
+      errorMessage(error, String(error)),
+      {
+        steps: await missingSlides(course, repoPath, fsInstance),
+        changedFiles: earlierChangedFiles ?? [],
+        pendingMove,
+        isRefused: true,
+      },
+      error instanceof PartialSaveError ? error.failedSlide : undefined,
+    );
   }
 };
 
@@ -1264,6 +1268,7 @@ const writeCourseFiles = async (
     changedFiles: [...earlierChangedFiles],
     pendingMove,
   };
+  let failedSlide: PartialSaveError['failedSlide'];
   const { changedFiles, steps } = progress;
   const run: SaveRun = {
     editor: {
@@ -1380,6 +1385,7 @@ const writeCourseFiles = async (
               `Failed to handle ${operation} for ${filepath}, ${err}`,
             );
             steps.push({ type: 'write', path: filepath });
+            failedSlide = { title: slide.slideTitle, path: filepath };
             throw err;
           }
           break;
@@ -1419,10 +1425,14 @@ const writeCourseFiles = async (
     debugLogError(
       `Could not compute from course object to directory structure, ${err}`,
     );
-    throw new PartialSaveError(errorMessage(err), {
-      ...progress,
-      changedFiles: [...new Set(changedFiles)],
-    });
+    throw new PartialSaveError(
+      errorMessage(err),
+      {
+        ...progress,
+        changedFiles: [...new Set(changedFiles)],
+      },
+      failedSlide,
+    );
   }
 };
 

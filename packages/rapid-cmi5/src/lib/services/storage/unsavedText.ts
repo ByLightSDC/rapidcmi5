@@ -61,10 +61,6 @@ export const hasUnsavedEdits = () =>
 export const hasUnsavedFields = () =>
   [...sources].some(({ fields }) => fields?.areUnsaved());
 
-/** Whether a field has a change that no save has stored, also a closed field. */
-export const hasFieldChanges = () =>
-  [...sources].some(({ fields, isUnsaved }) => fields && isUnsaved());
-
 export const leaveOutClosedFields = () =>
   sources.forEach(({ fields }) => fields?.leaveOutClosed());
 

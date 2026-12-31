@@ -1,4 +1,5 @@
 import {
+  saveCourse,
   courseInFolder,
   slideNavigation,
   publishFromOutline,
@@ -445,12 +446,9 @@ async function saveUnchanged(page: Page, metadata: string) {
   await page.keyboard.type('x');
   await page.keyboard.press('Backspace');
   await expect(saveButton(page)).toBeEnabled();
-  await saveButton(page).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox').uncheck();
   const before = await readProjectFile(page, metadata);
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await saveCourse(page);
+  await expect(page.getByRole('dialog')).toBeHidden();
   return before ?? '';
 }
 

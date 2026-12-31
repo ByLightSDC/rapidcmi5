@@ -1,6 +1,6 @@
+import { saveCourse, cloneProject, showTool } from '../screens';
 import { expect, test } from './support/test';
 import { createGitRemote } from '../git-remote';
-import { cloneProject, showTool } from '../screens';
 import { readProjectFile } from './support/project';
 
 const remoteUrl = 'https://git.example.org/course.git';
@@ -71,10 +71,7 @@ test('a save after a pull keeps what the remote changed in the open course', asy
     await editor.getByText('The text of the remote').click();
     await page.keyboard.press('End');
     await page.keyboard.type(' and of the author');
-    await page.getByRole('button', { name: 'Save Files', exact: true }).click();
-    await dialog.getByRole('checkbox', { name: 'Commit' }).uncheck();
-    await dialog.getByRole('checkbox', { name: 'Push' }).uncheck();
-    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await saveCourse(page);
     await expect(dialog).toBeHidden();
 
     expect(await readProjectFile(page, slide)).toContain(

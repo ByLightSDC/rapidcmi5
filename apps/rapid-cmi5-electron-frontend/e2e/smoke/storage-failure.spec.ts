@@ -1,12 +1,13 @@
-import { test, expect, Page } from './support/test';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import {
+  waitForCourseSave,
   chooseMoreTool,
   startNewCourse,
   openCourseOptions,
   openTutorial,
 } from '../screens';
+import { test, expect, Page } from './support/test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 // These tests make the browser's own database fail, below the editor and its
 // file system library, and then check what the author sees and can still open.
@@ -88,16 +89,15 @@ test('a save that does not fit in the browser storage is reported', async ({
   const save = page.getByRole('button', { name: 'Save Files', exact: true });
   await save.click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox').uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await waitForCourseSave(page);
 
   await expect(page.getByText(/no space left|storage is full/i)).toBeVisible();
   await expect(
     page.getByText('Do not reload the page until a save succeeds'),
   ).toBeVisible();
-  await expect(page.getByText('Files Saved Locally')).toHaveCount(0);
+  await expect(page.getByText('Saved', { exact: true })).toHaveCount(0);
   await expect(page.locator('.cm-content').first()).toContainText(marker);
-  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(save).toBeEnabled();
 
   // The project can still be read while the storage is full. The refused text was

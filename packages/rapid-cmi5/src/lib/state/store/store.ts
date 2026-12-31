@@ -48,6 +48,8 @@ const courseBuilderPersistConfig = {
     'isChangingFiles',
     'openingSlide',
     'runningReads',
+    'savingCourse',
+    'lastSaveFailed',
   ],
 };
 

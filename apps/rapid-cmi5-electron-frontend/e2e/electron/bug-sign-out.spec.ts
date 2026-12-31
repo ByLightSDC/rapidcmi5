@@ -1,4 +1,13 @@
 import {
+  saveCourse,
+  newProjectButton,
+  newProjectField,
+  openSettingsItem,
+  openSettingsSection,
+  showAdvanced,
+  startNewProject,
+} from '../screens';
+import {
   firstEditor,
   rendererURL,
 } from '../../../rapid-cmi5-electron/e2e/first-editor';
@@ -16,19 +25,9 @@ import {
   closeTestApp,
   electronTestArgs,
   electronTestEnv,
-  openSaveModal,
   selectFirstTreeNodeInDesigner,
-  uncheckAutoCommit,
   waitForModalToClose,
 } from '../e2e-utils.';
-import {
-  newProjectButton,
-  newProjectField,
-  openSettingsItem,
-  openSettingsSection,
-  showAdvanced,
-  startNewProject,
-} from '../screens';
 
 // Settings shows Sign out only on the desktop, with single sign-on turned on and
 // an author signed in. The main process answers those requests here with a
@@ -221,9 +220,7 @@ function readProjectFile(path: string): Promise<string> {
 
 /** Saves the open course and reads the slide from the disk. */
 async function saveAndReadSlide(window: Page): Promise<string> {
-  await openSaveModal(window);
-  await uncheckAutoCommit(window);
-  await clickModalButton(window, 'Save');
+  await saveCourse(window);
   await waitForModalToClose(window);
   return readProjectFile('introduction/introduction/slide-1.md');
 }

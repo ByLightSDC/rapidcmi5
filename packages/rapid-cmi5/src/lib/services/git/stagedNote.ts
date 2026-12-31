@@ -2,7 +2,7 @@ import { lstatIfThere, type PullProject } from './pullRules';
 
 // Other programs can stage files in a project on the disk too, and Git does not
 // tell who staged a file. So the app notes in the Git data what it has staged
-// itself, and a save commits only that. A note that is missing, damaged or of
+// itself for commits limited to those files. A note that is missing, damaged or of
 // another branch names no file, so it can make a commit smaller but not larger.
 
 /** A file in a commit or in the index. */

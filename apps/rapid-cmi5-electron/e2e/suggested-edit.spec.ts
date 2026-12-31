@@ -182,8 +182,9 @@ async function writeFile(
 async function save(window: Page) {
   await buttonOf(window, 'Save Files').click();
   const dialog = window.getByRole('dialog');
-  await dialog.getByRole('checkbox').uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(
+    window.getByRole('button', { name: 'Saving', exact: true }),
+  ).toBeHidden();
   await expect(dialog).toBeHidden();
 }
 
@@ -844,8 +845,9 @@ test('an edit waits for a field, for typing and for a save that worked', async (
     const dialog = window.getByRole('dialog');
     try {
       await buttonOf(window, 'Save Files').click();
-      await dialog.getByRole('checkbox').uncheck();
-      await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(
+        window.getByRole('button', { name: 'Saving', exact: true }),
+      ).toBeHidden();
       await expect(dialog.getByRole('alert').first()).toBeVisible();
     } finally {
       fs.chmodSync(folder, 0o700);
@@ -855,9 +857,8 @@ test('an edit waits for a field, for typing and for a save that worked', async (
     await expect(window.getByText('Not saved yet.')).toBeVisible();
     expect(fs.readFileSync(slideFile, 'utf8')).toBe(saved);
 
-    // With its messages, the dialog reaches below the panel of the assistant.
     await dialog
-      .getByRole('button', { name: 'Save', exact: true })
+      .getByRole('button', { name: 'Try again', exact: true })
       .press('Enter');
     await expect(dialog).toBeHidden();
     await expect(card).not.toContainText('Not saved yet.');

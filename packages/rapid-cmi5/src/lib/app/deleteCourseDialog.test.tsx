@@ -39,10 +39,6 @@ jest.mock(
   '../design-tools/course-builder/modals/git/SelectGitDialogs',
   () => () => null,
 );
-jest.mock(
-  '../design-tools/course-builder/modals/courses/SaveCourseForm',
-  () => () => null,
-);
 
 const repo = { repoName: 'training', fileSystemType: fsType.inBrowser };
 

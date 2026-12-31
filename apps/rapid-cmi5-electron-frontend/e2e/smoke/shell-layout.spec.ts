@@ -1,5 +1,5 @@
-import { expect, Locator, Page, test } from './support/test';
 import {
+  waitForCourseSave,
   chooseMoreTool,
   newProjectButton,
   openProjectMenu,
@@ -7,6 +7,7 @@ import {
   showTool,
   tutorialButton,
 } from '../screens';
+import { expect, Locator, Page, test } from './support/test';
 
 async function launchSandbox(page: Page) {
   await page.goto('/');
@@ -213,8 +214,7 @@ for (const mode of ['light', 'dark'] as const) {
         .getByRole('button', { name: 'Save Files', exact: true })
         .click();
       const dialog = page.getByRole('dialog');
-      await dialog.getByRole('checkbox').uncheck();
-      await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+      await waitForCourseSave(page);
       await expect(dialog).toBeHidden();
       await showTool(page, 'git');
       const table = page.getByRole('table');

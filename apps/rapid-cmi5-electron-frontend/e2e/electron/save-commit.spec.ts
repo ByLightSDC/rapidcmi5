@@ -1,20 +1,23 @@
+import {
+  saveCourse,
+  chooseMoreTool,
+  confirmSlideDeletion,
+  showTool,
+} from '../screens';
 import { firstEditor } from '../../../rapid-cmi5-electron/e2e/first-editor';
 import { test, expect, _electron as electron } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  clickModalButton,
   createRepo,
   electronTestArgs,
   electronTestEnv,
-  openSaveModal,
   selectRecentRepo,
 } from '../e2e-utils.';
-import { chooseMoreTool, confirmSlideDeletion, showTool } from '../screens';
 
 // Another program stages files in the project while the app is open. Git itself
-// then tells what the commit of a save holds, and what is still staged.
+// then tells what a save stages, and what is still staged.
 
 const project = 'save-commit';
 
@@ -34,7 +37,7 @@ const course = [
   '',
 ].join('\n');
 
-test('a save commits what was saved, and names what another program staged', async () => {
+test('a save stages its slides and preserves what another program staged', async () => {
   test.setTimeout(120_000);
   const profile = test.info().outputPath('profile');
   const launch = () =>
@@ -83,37 +86,33 @@ test('a save commits what was saved, and names what another program staged', asy
     const theirs = [' M plain.md', 'A  field/extra.md', 'M  whole.md'];
     const after = [...theirs, 'MM part.md'].sort();
 
-    const names = String.raw`from this course: field/extra\.md; from elsewhere: part\.md, whole\.md\.`;
-    const saveWithCommit = async () => {
+    const saveAndReadIndex = async () => {
       const before = git('rev-parse', 'HEAD');
-      await openSaveModal(window);
-      await expect(
-        window.getByRole('checkbox', { name: 'Commit Changes' }),
-      ).toBeChecked();
-      // The window names them before the author commits.
-      await expect(
-        window.getByRole('dialog').getByRole('status'),
-      ).toContainText(new RegExp(`stay out of the commit .*${names}`));
-      await clickModalButton(window, 'Save');
-      const message = window.getByRole('alert').filter({
-        hasText: new RegExp(`are not in the commit.*${names}`),
-      });
-      await expect(message).toBeVisible({ timeout: 20_000 });
+      await saveCourse(window);
       await expect(window.getByRole('dialog')).toBeHidden();
-      // The next save has the same message, which is not shown twice at a time.
-      await expect(message).toBeHidden({ timeout: 20_000 });
-      expect(git('rev-parse', 'HEAD^')).toBe(before);
+      expect(git('rev-parse', 'HEAD')).toBe(before);
+      expect(
+        lines(git('status', '--porcelain')).filter((line) =>
+          /extra|part|plain|whole/.test(line),
+        ),
+      ).toEqual(after);
       return lines(
-        git('show', '--name-status', '--no-renames', '--format=', 'HEAD'),
+        git(
+          'diff',
+          '--cached',
+          '--name-status',
+          '--no-renames',
+          '--',
+          'field/map',
+          'field/RC5.yaml',
+        ),
       );
     };
     // An earlier save has staged a slide, and the app was closed since then.
     await editor.click();
     await window.keyboard.press('ControlOrMeta+End');
     await window.keyboard.type(' and new text');
-    await openSaveModal(window);
-    await window.getByRole('checkbox', { name: 'Commit Changes' }).uncheck();
-    await clickModalButton(window, 'Save');
+    await saveCourse(window);
     await expect(window.getByRole('dialog')).toBeHidden({ timeout: 20_000 });
     await expect
       .poll(() => git('diff', '--cached', '--name-only'))
@@ -136,17 +135,16 @@ test('a save commits what was saved, and names what another program staged', asy
     await expect(editor).toContainText('and new text');
     await chooseMoreTool(window, 'Add Slide');
     await expect(editor).not.toContainText('Old text');
-    const edited = await saveWithCommit();
+    const edited = await saveAndReadIndex();
 
     expect(edited).toContain('M\tfield/map/start.md');
     expect(
       edited.filter((line) => /extra|part|plain|whole/.test(line)),
     ).toEqual([]);
-    expect(git('show', 'HEAD:field/map/start.md')).toContain('and new text');
-    expect(lines(git('status', '--porcelain'))).toEqual(after);
+    expect(git('show', ':field/map/start.md')).toContain('and new text');
     expect(git('show', ':part.md')).toBe('Theirs');
 
-    // A new and a deleted slide are both in the commit, with the course file.
+    // A new and a deleted slide are both staged, with the course file.
     await chooseMoreTool(window, 'Add Slide');
     await window
       .getByRole('treeitem', { name: /^Start / })
@@ -161,14 +159,13 @@ test('a save commits what was saved, and names what another program staged', asy
     await expect(window.getByRole('treeitem', { name: /^Start / })).toHaveCount(
       0,
     );
-    const moved = await saveWithCommit();
+    const moved = await saveAndReadIndex();
 
     expect(moved).toContain('D\tfield/map/start.md');
     expect(moved).toContain('M\tfield/RC5.yaml');
     expect(moved.filter((line) => line.startsWith('A\t'))).toEqual([
       expect.stringMatching(/^A\tfield\/map\/.*\.md$/),
     ]);
-    expect(lines(git('status', '--porcelain'))).toEqual(after);
 
     // The files that were left out are still offered, in the state they had.
     await showTool(window, 'changes');

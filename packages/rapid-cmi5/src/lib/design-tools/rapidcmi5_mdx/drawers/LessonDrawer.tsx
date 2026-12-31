@@ -9,6 +9,7 @@ import {
   Pencil,
   Plus,
   Trash2,
+  Undo2,
   Upload,
 } from 'lucide-react';
 import {
@@ -36,6 +37,8 @@ import {
   currentBlock,
   currentSlideNum,
   isCourseLoading,
+  hasUnfinishedSave,
+  isSavingCourse,
   openSlide,
 } from '../../../state/store/courseBuilderReducer';
 import type { RootState } from '../../../state/store/store';
@@ -71,6 +74,7 @@ export const LessonDrawer = ({
     promptCreateCourse,
     promptCreateLesson,
     promptDeleteCourse,
+    promptDiscardCourse,
   } = useRC5Prompts();
 
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
@@ -78,6 +82,8 @@ export const LessonDrawer = ({
   const [courseAnchor, setCourseAnchor] = useState<HTMLElement | null>(null);
   const header = useContext(OutlineActionsContext);
   const addSlide = useAddSlide();
+  const unfinished = useSelector(hasUnfinishedSave);
+  const saving = useSelector(isSavingCourse);
   const loading = useSelector(isCourseLoading);
   const slide = useSelector(openSlide);
   const index = useSelector(currentSlideNum);
@@ -238,6 +244,17 @@ export const LessonDrawer = ({
                     disabledReason: canPublish
                       ? undefined
                       : 'Open a course first',
+                  },
+                  {
+                    id: 'discard',
+                    label: 'Discard unsaved changes',
+                    Icon: Undo2,
+                    disabledReason: saving
+                      ? 'Wait for the save to finish'
+                      : unfinished
+                        ? 'Finish saving before discarding changes'
+                        : undefined,
+                    onSelect: promptDiscardCourse,
                   },
                   {
                     id: 'delete',

@@ -1,6 +1,6 @@
 import Box from '@mui/material/Box';
 import { useNotifications } from '@toolpad/core';
-import { useCallback } from 'react';
+import { type MutableRefObject, useCallback } from 'react';
 
 export type ToasterProps = {
   message: string;
@@ -9,7 +9,10 @@ export type ToasterProps = {
   preventDuplicate?: boolean | undefined;
 };
 
-export const useToaster = () => {
+/** The optional ref lets a caller dismiss its last message when it goes out of date. */
+export const useToaster = (
+  dismiss?: MutableRefObject<(() => void) | undefined>,
+) => {
   const notifications = useNotifications();
 
   return useCallback(
@@ -25,12 +28,13 @@ export const useToaster = () => {
         </Box>
       );
 
-      notifications.show(formattedMessage, {
+      const key = notifications.show(formattedMessage, {
         key: preventDuplicate ? message : undefined,
         severity,
         autoHideDuration,
       });
+      if (dismiss) dismiss.current = () => notifications.close(key);
     },
-    [notifications],
+    [notifications, dismiss],
   );
 };
