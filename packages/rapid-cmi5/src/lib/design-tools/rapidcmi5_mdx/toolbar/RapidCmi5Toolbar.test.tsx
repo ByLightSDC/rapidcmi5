@@ -45,7 +45,10 @@ const mockUsePublisher = (cell: string) => {
   mockPublishers.set(cell, publish);
   return publish;
 };
-const mockRealm = { pub: mockPublish };
+const mockRealm = {
+  pub: mockPublish,
+  getValue: (cell: string) => mockCells.get(cell),
+};
 const mockCommands = new Map<unknown, (payload: boolean) => boolean>();
 const mockEditor = {
   getRootElement: () => null,
@@ -66,6 +69,7 @@ function mockButton(name: string) {
 
 jest.mock('@mdxeditor/editor', () => ({
   viewMode$: 'viewMode',
+  markdown$: 'markdown',
   readOnly$: 'readOnly',
   markdownProcessingError$: 'markdownProcessingError',
   activeEditor$: 'activeEditor',
@@ -203,6 +207,7 @@ describe('RapidCmi5Toolbar', () => {
   beforeEach(() => {
     mockCells.clear();
     mockCells.set('markdownProcessingError', null);
+    mockCells.set('markdown', '');
     mockCells.set('activeEditor', mockEditor);
     mockCells.set('rootEditor', mockEditor);
     global.ResizeObserver = class {

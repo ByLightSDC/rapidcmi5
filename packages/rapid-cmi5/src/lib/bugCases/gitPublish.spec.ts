@@ -164,7 +164,7 @@ describe('storage that keeps refusing the index', () => {
     expect(refusal).toBeInstanceOf(StagingNotConfirmedError);
     expect(refusal).toHaveProperty(
       'message',
-      'Could not confirm which files were staged in Git. Check the Git view before committing.',
+      'Could not confirm which files were staged in Git. Look at Changes before committing.',
     );
   });
 

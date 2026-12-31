@@ -61,6 +61,7 @@ import {
   passOnAsOneStep,
   passOnWithoutStep,
   takeOverSteps,
+  tellSteps,
   whileLeaving,
 } from '../history/steps';
 import {
@@ -585,6 +586,10 @@ export const RC5NestedLexicalEditor = function <
         leaving ? () => whileLeaving(parentEditor, write) : write,
         when,
       );
+      // A save writes a section while the cursor stays in it, and the toolbar
+      // then has to go on showing the steps of the section.
+      if (!ownsBlock && editor.getRootElement() === document.activeElement)
+        tellSteps(editor, realm.getValue(fieldHistory$));
     }
 
     // A fresh section has no edits of its own. The change that put it on the

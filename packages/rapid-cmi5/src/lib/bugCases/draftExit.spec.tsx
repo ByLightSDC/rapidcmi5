@@ -1120,7 +1120,7 @@ describe('a field with text its block refuses', () => {
     ].includes(name)
       ? ['Save your changes?', 'Cancel']
       : ['Project Files', 'Source Control'].includes(name)
-        ? ["Couldn't save the course", 'Close']
+        ? ['Some changes are not saved yet', 'Close']
         : ['Changes Not Saved', 'Ok'];
     const asks = async () => {
       await leave();
@@ -1232,7 +1232,7 @@ describe('a field with text its block refuses', () => {
     expect(canClose()).toBe(false);
 
     await clickLabel('Project Files');
-    isAsked("Couldn't save the course");
+    isAsked('Some changes are not saved yet');
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
     await choose('Close');
     expect(modal().type).toBe('');
@@ -1590,7 +1590,7 @@ describe('a save after the author undid an edit', () => {
   describe('when another program changes the file before it is staged', () => {
     const outside = 'Written by another program';
     const changed = `${formsPath} was changed outside the editor`;
-    const notStaged = `"${formsPath}" changed or could not be read after an earlier save that was not staged`;
+    const notStaged = `${formsPath} was changed outside the editor or could not be read, so it was not staged`;
 
     /** Makes the next writes of the matching files fail, or runs work first. */
     function onWrite(part: string, work: () => void | Promise<void>) {

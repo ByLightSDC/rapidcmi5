@@ -1054,7 +1054,7 @@ it('asks for a reload before checking Git when staging cannot be confirmed', asy
   await expect(operations.gitAddAllModified(repo, files)).rejects.toMatchObject(
     {
       message:
-        'Could not confirm which files were staged in Git. Reload the page, then check the Git view before committing.',
+        'Could not confirm which files were staged in Git. Reload the page, then look at Changes before committing.',
     },
   );
   interrupted.mockRestore();

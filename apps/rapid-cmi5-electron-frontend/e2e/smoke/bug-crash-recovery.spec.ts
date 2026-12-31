@@ -1,10 +1,10 @@
 import {
   saveCourse,
-  waitForCourseSave,
   chooseMoreTool,
   createProject as submitProject,
   openRecent,
   showTool,
+  toolButton,
 } from '../screens';
 import { expect, Page, test } from './support/test';
 import { failRichText } from './support/failedEditor';
@@ -166,7 +166,11 @@ test('saving after a failed mount preserves the last good slide on disk', async 
   await button(page, 'Ok').click();
   await expect(page.getByRole('dialog')).toBeHidden();
   await showTool(page, 'files');
-  await waitForCourseSave(page);
+  // The files open once the course is saved.
+  await expect(toolButton(page, 'files')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await expect(page.getByRole('dialog')).toBeHidden();
   await showTool(page, 'design');
   await expect(editor(page)).toContainText(saved);

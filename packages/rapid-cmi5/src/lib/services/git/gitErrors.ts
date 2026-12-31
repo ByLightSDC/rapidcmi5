@@ -33,7 +33,7 @@ export function stagingFailureMessage(
 ): string | null {
   if (isRefusedCall(error) || error instanceof GitRefusedError) {
     const message = refusalMessage(error);
-    return error.reason === 'slideChanged' || error.reason === 'noteKept'
+    return error.reason === 'noteKept'
       ? withSourceControlHelp(message, developerTools)
       : message;
   }
@@ -55,8 +55,8 @@ export class StagingNotConfirmedError extends AuthorError {
         'Could not confirm which files were staged in Git.',
         reason,
         reload
-          ? 'Reload the page, then check the Git view before committing.'
-          : 'Check the Git view before committing.',
+          ? 'Reload the page, then look at Changes before committing.'
+          : 'Look at Changes before committing.',
       ]
         .filter(Boolean)
         .join(' '),

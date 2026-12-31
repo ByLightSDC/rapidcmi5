@@ -814,19 +814,21 @@ describe('a slide that cannot be edited in rich text', () => {
   it('counts as left as it was until its text changes', async () => {
     isUnwritable = true;
     const message = expect.stringContaining('was left as it was');
-    expect(lessons.getUnsavedPartMessage()).toEqual(message);
+    expect(lessons.getKeptSlideMessage()).toEqual(message);
+    // Nothing of it is unsaved, so it stops no way out of the slide.
+    expect(lessons.getUnsavedPartMessage()).toBeUndefined();
 
     rename('Tides');
     await saveSlide();
     expect(slides()[0].slideTitle).toBe('Tides');
-    expect(lessons.getUnsavedPartMessage()).toEqual(message);
+    expect(lessons.getKeptSlideMessage()).toEqual(message);
 
     type('Text from source mode');
     await saveSlide();
     expect(slides()[0].content).toBe('Text from source mode');
-    expect(lessons.getUnsavedPartMessage()).toBeUndefined();
+    expect(lessons.getKeptSlideMessage()).toBeUndefined();
 
     rename('Tides again');
-    expect(lessons.getUnsavedPartMessage()).toBeUndefined();
+    expect(lessons.getKeptSlideMessage()).toBeUndefined();
   });
 });

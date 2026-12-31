@@ -363,7 +363,16 @@ describe('saving after a save that could not stage its files', () => {
       ],
     ])('leaves it out and says so when %s', async (_what, change) => {
       change();
-      expect(await saveSecondSlide()).toContain(`"${firstSlide}" changed`);
+      const message = await saveSecondSlide();
+      expect(
+        screen.getByRole('dialog', {
+          name: 'The course is saved, but one step is left',
+        }),
+      ).toBeTruthy();
+      expect(message).toContain(`${firstSlide} was changed outside the editor`);
+      // The author reads how to keep either text.
+      expect(message).toContain('change the slide and save it again');
+      expect(message).toContain('choose Commit in Changes');
       expect(await committed(firstSlide)).toBe(original);
     });
 
@@ -378,7 +387,7 @@ describe('saving after a save that could not stage its files', () => {
           return read(...args);
         });
       expect(await saveSecondSlide()).toContain(
-        `"${firstSlide}" changed or could not be read`,
+        `${firstSlide} was changed outside the editor or could not be read`,
       );
       expect(refusal).toHaveBeenCalledWith(onDisk, expect.anything());
       expect(await committed(firstSlide)).toBe(original);

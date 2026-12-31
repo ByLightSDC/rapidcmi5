@@ -6,7 +6,7 @@ import React, {
   useEffect,
   useState,
 } from 'react';
-import { writeOutFrontmatter } from '../plugins/animation';
+import { writeOutFrontmatter } from '../plugins/animation/visitors/LexicalAnimationExport';
 import { createPortal, flushSync } from 'react-dom';
 import {
   readOnly$,

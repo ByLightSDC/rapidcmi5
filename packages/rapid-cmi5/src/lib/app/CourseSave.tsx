@@ -45,6 +45,12 @@ const incomplete =
   'The last save stopped part way. Do not reload the page or discard changes until a save succeeds.';
 const refused =
   'Your changes may only be in this tab. Do not reload the page until a save succeeds.';
+const titles = {
+  failed: "Couldn't save the course",
+  partial: 'The course was only partly saved',
+  stepLeft: 'The course is saved, but one step is left',
+  changesLeft: 'Some changes are not saved yet',
+};
 
 export function CourseSave() {
   const request = useSelector(modal);
@@ -68,6 +74,7 @@ export function CourseSave() {
     saveCourseFile,
     getUnsavedFieldMessage,
     getUnsavedPartMessage,
+    getKeptSlideMessage,
     discardLessonChanges,
     sendMessage,
   } = useContext(RC5Context);
@@ -91,12 +98,12 @@ export function CourseSave() {
   const [issue, setIssue] = useState<{
     source: typeof source;
     message: string;
-    partial: boolean;
+    title: string;
   }>();
   const problem = issue?.source === source ? issue.message : '';
   const setProblem = useCallback(
-    (message: string, partial = false) => {
-      setIssue({ source, message, partial });
+    (message: string, title = titles.failed) => {
+      setIssue({ source, message, title });
     },
     [source],
   );
@@ -163,12 +170,14 @@ export function CourseSave() {
       isDisplayDirty(state) || (!meta?.notify && isFirstSaveNeeded(state));
     const stage = hasPendingStage(state) || lastSaveFailed(state);
     const part = getUnsavedPartMessage();
+    // The save clears the list of changed slides that this message needs.
+    const kept = getKeptSlideMessage();
     // Text typed during a write belongs to the next save. Only a field that
     // still refuses its text after the flush needs the author to intervene.
     const field = () => getUnsavedFieldMessage(true);
     if (!write && !stage) {
       const warning = [part, field()].filter(Boolean).join(' ');
-      if (warning) setProblem(warning);
+      if (warning) setProblem(warning, titles.changesLeft);
       else finish(false);
       return;
     }
@@ -195,15 +204,18 @@ export function CourseSave() {
       if (!current()) return;
       dispatch(setFilesLeftToStage({ files: [] }));
       dispatch(setLastSaveFailed(false));
+      const unsaved = [part, field()].filter(Boolean).join(' ');
       const warning = [
         skipped?.length && slidesLeftOutMessage(skipped),
-        part,
-        field(),
+        unsaved,
       ]
         .filter(Boolean)
         .join(' ');
       if (warning) {
-        setProblem(`Your files are saved. ${warning}`, true);
+        setProblem(
+          `Your files are saved. ${warning}`,
+          unsaved ? titles.changesLeft : titles.stepLeft,
+        );
         return;
       }
       // An edit may still be waiting for its delayed dirty mark.
@@ -211,7 +223,7 @@ export function CourseSave() {
         if (meta?.notify && meta.notify !== MessageType.remountLesson) {
           setProblem(
             'Newer changes are still unsaved. Save again to continue.',
-            true,
+            titles.changesLeft,
           );
           return;
         }
@@ -219,7 +231,12 @@ export function CourseSave() {
           message: 'Newer changes are still unsaved.',
           severity: 'info',
         });
-      } else notify({ message: 'Saved', severity: 'success' });
+      } else
+        notify(
+          kept
+            ? { message: `Saved. ${kept}`, severity: 'warning' }
+            : { message: 'Saved', severity: 'success' },
+        );
       finish(true);
     } catch (error) {
       if (!current()) return;
@@ -242,7 +259,7 @@ export function CourseSave() {
           slide && !reason.includes(slide.path) ? ` (${slide.path})` : '';
         setProblem(
           `Couldn't confirm the save${subject}${path}. ${reason}`,
-          partial,
+          partial ? titles.partial : titles.failed,
         );
         return;
       }
@@ -264,9 +281,10 @@ export function CourseSave() {
                 'Could not update the change list for a file',
               )
           : reason;
+      const unsaved = [part, field()].filter(Boolean).join(' ');
       setProblem(
-        [detail, advice, part, field()].filter(Boolean).join(' '),
-        true,
+        [detail, advice, unsaved].filter(Boolean).join(' '),
+        unsaved ? titles.changesLeft : titles.stepLeft,
       );
     } finally {
       dispatch(setSavingCourse(false));
@@ -276,6 +294,7 @@ export function CourseSave() {
     finish,
     getUnsavedFieldMessage,
     getUnsavedPartMessage,
+    getKeptSlideMessage,
     gitRepoCommits,
     handleStageAll,
     isRepoConnectedToRemote,
@@ -315,9 +334,7 @@ export function CourseSave() {
           ? 'Discard unsaved changes?'
           : leaving
             ? 'Save your changes?'
-            : issue?.partial
-              ? 'The course was only partly saved'
-              : "Couldn't save the course"
+            : issue?.title
       }
       dialogProps={{ open: true, fullWidth: true }}
       buttons={buttons}

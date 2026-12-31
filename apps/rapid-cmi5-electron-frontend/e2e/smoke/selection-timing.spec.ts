@@ -211,10 +211,8 @@ test('Ctrl+S keeps the selection made before selectionchange', async ({
   await body.getByText('Middle', { exact: true }).click();
   await page.keyboard.press('End');
   await page.keyboard.press('ControlOrMeta+s');
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('textbox')).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeHidden();
   await page.keyboard.type('ZZ');
   await expect(body).toContainText('MiddleZZ');
 });

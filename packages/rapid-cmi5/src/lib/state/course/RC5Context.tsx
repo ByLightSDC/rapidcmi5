@@ -171,8 +171,10 @@ interface IRC5Context {
   ) => Promise<ReplaceResult>;
   /** Tells what replaceSlideText would answer, and changes nothing. */
   checkSlideText: (text: string) => TextCheck;
-  /** Says which part of the open slide a save leaves out, if there is one. */
+  /** Says which changes to the open slide a save leaves out, if there are any. */
   getUnsavedPartMessage: () => string | undefined;
+  /** Says that a save keeps the file of the open slide, which has no changes. */
+  getKeptSlideMessage: () => string | undefined;
   /** Names the fields that would lose their text with the open slide. */
   getUnsavedFieldMessage: (flush?: boolean) => string | undefined;
   /**
@@ -250,6 +252,7 @@ export const RC5Context = createContext<IRC5Context>({
   replaceSlideText: async () => noSlideOpen,
   checkSlideText: () => noSlideOpen,
   getUnsavedPartMessage: () => undefined,
+  getKeptSlideMessage: () => undefined,
   getUnsavedFieldMessage: () => undefined,
   canLeaveFields: () => false,
   askAboutUnsavedField: () => false,
@@ -705,13 +708,17 @@ export const RC5ContextProvider = (props: tProviderProps) => {
   };
 
   const getUnsavedPartMessage = () => {
+    const slide = openSlide(store.getState());
+    return slide && editorRef.current?.getUnwritablePart?.() === 'edit'
+      ? `The last changes to the slide "${slide.slideTitle}" are not saved.`
+      : undefined;
+  };
+
+  const getKeptSlideMessage = () => {
     const { courseBuilder } = store.getState();
     const slide = openSlide({ courseBuilder });
-    const part = editorRef.current?.getUnwritablePart?.();
-    if (!slide || !part) return undefined;
-    if (part === 'edit') {
-      return `The last changes to the slide "${slide.slideTitle}" are not saved.`;
-    }
+    if (!slide || editorRef.current?.getUnwritablePart?.() !== 'slide')
+      return undefined;
     // Changes made in source mode are saved like those of any other slide.
     return courseBuilder.courseOperations[slide.filepath] &&
       !onlyRenamedSlidesRef.current.has(slide.filepath)
@@ -965,6 +972,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
         replaceSlideText,
         checkSlideText,
         getUnsavedPartMessage,
+        getKeptSlideMessage,
         getUnsavedFieldMessage,
         canLeaveFields,
         askAboutUnsavedField,

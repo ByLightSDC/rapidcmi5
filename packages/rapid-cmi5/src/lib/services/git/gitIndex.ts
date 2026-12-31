@@ -4,6 +4,10 @@ import type * as Git from 'isomorphic-git';
 // process of the desktop app both run this file, so it imports nothing that
 // runs: each host passes Git and its file system in.
 
+/** Which text of a slide goes on when another program changed its file. */
+export const keepTextAdvice =
+  'To keep the text of the editor, change the slide and save it again. To keep the text of the file, choose Commit in Changes. It tells you if the file needs another step first.';
+
 /** Why the app left the staged files as they were, with the words for the author. */
 export const gitRefusals = {
   gitHeld:
@@ -12,8 +16,7 @@ export const gitRefusals = {
     'Git could not update its list of changes. Another program may have it open. Close it there and try again.',
   indexDamaged:
     'Git cannot read its list of staged files, so the list was left as it was. Your files are as you saved them, and you can still open them in Project Files.',
-  slideChanged:
-    '{file} was changed outside the editor, so nothing was staged. Close this dialog first. To keep the text of the editor, change the slide and save it again. To keep the text of the file, stage it in Source Control.',
+  slideChanged: `{file} was changed outside the editor, so nothing was staged. ${keepTextAdvice}`,
   noteKept:
     'Git did not take the change of its staged files, and the app could not correct its own note of them. Check which files are staged in Source Control before you commit.',
 } as const;

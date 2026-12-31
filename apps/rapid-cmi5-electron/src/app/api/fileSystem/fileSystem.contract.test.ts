@@ -723,7 +723,7 @@ describe('the checks of the contract', () => {
 
     test('checks saved files but makes no index promise when staging is uncertain', () => {
       const { state } = dialogFailure(
-        'Your files are saved. Could not confirm which files were staged in Git. Reload the page, then check the Git view before committing.',
+        'Your files are saved. Could not confirm which files were staged in Git. Reload the page, then look at Changes before committing.',
       );
       expect(subjects('receipt', state, revisions.before)).toEqual([
         expect.stringContaining(`${slide} is at `),

@@ -123,7 +123,7 @@ async function saveNotes(page: Page) {
   await expect(await saveFiles(page)).toBeHidden();
   const notice = page
     .getByRole('alert', { includeHidden: true })
-    .filter({ hasText: 'Files Saved' });
+    .filter({ hasText: /^Saved$/ });
   await expect(notice).toBeVisible();
   return notice;
 }
@@ -200,7 +200,7 @@ test('the Changes footer stays clear of the message after a save', async ({
     .getByRole('textbox', { name: 'editable markdown' })
     .fill('Activity notes');
   await expect(await saveFiles(page)).toBeHidden();
-  const notice = page.getByRole('alert').filter({ hasText: 'Files Saved' });
+  const notice = page.getByRole('alert').filter({ hasText: /^Saved$/ });
   await expect(notice).toBeVisible();
   await showTool(page, 'changes');
   const footer = page.getByRole('group', { name: 'Change actions' });

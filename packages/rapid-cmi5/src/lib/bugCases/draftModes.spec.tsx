@@ -175,7 +175,6 @@ let fsInstance: ReturnType<typeof FsInstance.createNewFsInstance>;
 let store: ReturnType<typeof createStore>;
 let container: HTMLElement;
 let reactRoot: ReturnType<Bundle['createRoot']>;
-let lessons: React.ContextType<typeof Lessons.RC5Context>;
 let git: React.ContextType<typeof Git.GitContext>;
 
 const createStore = () =>
@@ -190,10 +189,9 @@ const createStore = () =>
       getDefault({ serializableCheck: false, immutableCheck: false }),
   });
 
-/** Gives the cases the Git and course contexts of the page. */
+/** Gives the cases the Git context of the page. */
 function Probe() {
   git = app.useContext(app.GitContext);
-  lessons = app.useContext(app.RC5Context);
   return null;
 }
 
@@ -640,7 +638,7 @@ it('keeps Markdown typed after a passing score outside the allowed range', async
   );
   await settle();
   await clickLabel('Save Files');
-  await run(() => lessons.saveCourseFile());
+  await waitUntil(() => expect(editor().savingCourse).toBe(false));
   const saved = await fsInstance.fs.promises.readFile(
     root + '/' + formsPath,
     'utf8',

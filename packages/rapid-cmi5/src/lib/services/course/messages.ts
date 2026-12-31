@@ -1,3 +1,5 @@
+import { keepTextAdvice } from '../git/gitIndex';
+
 export const sandBoxName = 'sandbox';
 /**
  * The folder in which older versions built the sandbox. One that was stopped
@@ -50,13 +52,13 @@ export const courseRemovedMessage = (name: string, other?: string) =>
   `The files of the course "${name}" are no longer in the project, so the course was closed.` +
   (other === undefined ? '' : ` The course "${other}" is open now.`);
 export const courseConflictsMessage = (name: string) =>
-  `The course "${name}" has merge conflicts, so it is closed for now. Fix its files in Project Files and stage them in Source Control. Then open the course menu at the top and choose the course again.`;
+  `The course "${name}" has merge conflicts, so it is closed for now. Fix its files in Project Files and stage them in Source Control. Then open the course again from the course menu at the top.`;
 export const courseUncheckedMessage = (name: string, reason: string) =>
-  `The app could not check the course "${name}" for merge conflicts, so it is closed for now. The check changed no file. Its reason: ${reason}. Look at the files of the course in Project Files and at the changes in Changes. Then open the course menu at the top and choose the course again.`;
+  `The app could not check the course "${name}" for merge conflicts, so it is closed for now. The check changed no file. Its reason: ${reason}. Look at the files of the course in Project Files and at the changes in Changes. Then open the course again from the course menu at the top.`;
 export const courseUnreadableMessage = (name: string) =>
   `The course "${name}" could not be read, so it is closed for now. Check its files in Project Files, then open the course menu at the top and choose Retry.`;
 export const slideUnreadableMessage = (name: string, file: string) =>
-  `The slide file "${file}" could not be read, so the course "${name}" is closed for now. Check the file in Project Files, then open the course menu at the top and choose the course again.`;
+  `The slide file "${file}" could not be read, so the course "${name}" is closed for now. Check the file in Project Files, then open the course again from the course menu at the top.`;
 export const courseKeptOpenMessage = (name: string) =>
   `The course "${name}" was not opened, because the course that is open has changes. Save or discard them, then choose "${name}" again.`;
 const copyThenDiscard =
@@ -88,9 +90,12 @@ export const slidePathsKeptMessage = (files: string[]) => {
 export const ignoredUploadMessage = (name: string) =>
   `${name} was added to the lesson, but this project's .gitignore leaves it out of Git, so collaborators will not get it.`;
 export const earlierVersionMessage =
-  'Git still has an earlier version of a file here, so the next commit leaves out this change until you stage it in the Git view.';
+  'Git still has an earlier version of a file here. Look at this change in Changes before you commit.';
+/** Names slides of an earlier save that another program changed before they were staged. */
 export const slidesLeftOutMessage = (files: string[]) =>
-  `${files.map((file) => `"${file}"`).join(' and ')} changed or could not be read after an earlier save that was not staged. To commit the change, stage it in the Git view.`;
+  files.length === 1
+    ? `${files[0]} was changed outside the editor or could not be read, so it was not staged. ${keepTextAdvice}`
+    : `${files.join(' and ')} were changed outside the editor or could not be read, so they were not staged. ${keepTextAdvice}`;
 export const outsideCourseMessage = (path: string) =>
   `This save was stopped because "${path}" is outside this course's folder. Copy your new text, then discard your changes.`;
 export const lessonOutsideCourseMessage = (path: string) =>

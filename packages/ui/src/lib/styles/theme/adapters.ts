@@ -375,7 +375,13 @@ export function muiColourOptions(t: ProductTokens, mode: ProductMode) {
       // The brand has no ripple. The focus ring and the hover colour are the feedback.
       MuiButtonBase: {
         defaultProps: { disableRipple: true },
-        styleOverrides: { root: { '&.Mui-focusVisible': focus } },
+        styleOverrides: {
+          root: {
+            // A native button without a font of its own would use the browser font.
+            fontFamily: t.font.ui,
+            '&.Mui-focusVisible': focus,
+          },
+        },
       },
       MuiTypography: {
         styleOverrides: {
