@@ -11,6 +11,7 @@ import {
 import { CAN_UNDO_COMMAND } from 'lexical';
 import { BlockLibraryDrawer } from './components/BlockLibraryDrawer';
 import { RapidCmi5Toolbar } from './RapidCmi5Toolbar';
+import { OpenPreview } from '../../../app/preview/OpenPreview';
 
 /**
  * The shared Jest setup replaces the editor library with an empty shell, so
@@ -96,7 +97,6 @@ jest.mock('@rapid-cmi5/ui', () => ({
   ),
   ...jest.requireActual('../../../../../../ui/src/lib/styles/theme/controls'),
   editorInPlayback$: 'editorInPlayback',
-  commentPreview$: 'commentPreview',
   toolDrawer: () => ({}),
   activity: {},
   menuLayout: { paper: {} },
@@ -254,7 +254,12 @@ describe('RapidCmi5Toolbar', () => {
   });
 
   it('offers no editing control in any view while the import has failed', () => {
-    render(<RapidCmi5Toolbar />);
+    const open = jest.fn();
+    render(
+      <OpenPreview.Provider value={open}>
+        <RapidCmi5Toolbar />
+      </OpenPreview.Provider>,
+    );
     setImportError(importError);
 
     const inRichText = [...alwaysAvailable].sort();
@@ -275,9 +280,10 @@ describe('RapidCmi5Toolbar', () => {
     expect(buttonNames()).toEqual(['Slides', 'Edit Markdown']);
     fireEvent.keyDown(button('Edit Markdown'), { key: 'Escape' });
     fireEvent.click(button('Preview'));
-    expect(button('Preview').disabled).toBe(true);
+    expect(open).toHaveBeenCalledWith(button('Preview'));
+    expect(mockCells.get('editorInPlayback')).toBe(false);
     expect(buttonNames().sort()).toEqual(
-      ['Save Files', 'Preview', 'Export', 'Back to editor'].sort(),
+      [...inRichText, 'Back to editor'].sort(),
     );
     fireEvent.click(button('Back to editor'));
     expect(buttonNames().sort()).toEqual(inRichText);

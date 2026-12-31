@@ -1,6 +1,7 @@
 import {
   type CourseAU,
   SlideActivityType,
+  getActivityStatusKey,
 } from '@rapid-cmi5/cmi5-build-common';
 
 import { refreshLoggingConfig } from '../debug';
@@ -9,7 +10,6 @@ import {
   createStoreClient,
 } from '../delivery/testSupport/fakeStore';
 import { cmi5Instance } from '../session/cmi5';
-import { getActivityStatusKey } from './ActivityStatusKey';
 import {
   beginCourseAUProgress,
   getCourseAUProgressFromLRS,

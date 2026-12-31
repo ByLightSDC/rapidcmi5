@@ -13,19 +13,11 @@ import {
   useMdastNodeUpdater,
 } from '@mdxeditor/editor';
 
-import {
-  Alert,
-  Box,
-  Stack,
-  ThemeProvider,
-  Typography,
-  useTheme,
-} from '@mui/material';
+import { Alert, ThemeProvider, useTheme } from '@mui/material';
 
 import { CodeRunnerForm } from '../../../../features/codeRunner/components/CodeRunnerForm';
 
 import { QuizForm } from '../../../../features/quiz/components/QuizForm';
-import { useAuContext } from '../../../../state/course/useAuContext';
 import { useDispatch } from 'react-redux';
 import {
   $getNodeByKey,
@@ -46,16 +38,11 @@ import {
   ContentWidthEnum,
 } from '@rapid-cmi5/cmi5-build-common';
 import {
-  LabPlayback,
   useTimeStampUUID,
-  editorInPlayback$,
   debugLog,
   debugLogError,
   jsonFormatSpaces,
   FormCrudType,
-  AuQuiz,
-  AuCTF,
-  CodeRunner,
   useLessonStyles,
   maxFormWidths,
   BlockAppearanceForm,
@@ -69,7 +56,6 @@ import {
 } from '@rapid-cmi5/ui';
 
 import { LabNotice } from './LabNotice';
-import ScenarioMock from './ScenarioMock';
 import {
   updateScenario,
   updateTeamScenario,
@@ -78,7 +64,6 @@ import { ScenarioActivityForm } from '../../../../features/scenarios/components/
 import {
   scenarioDirectiveName,
   teamDirectiveName,
-  getScenarioDeploymentType,
 } from '../../../../features/scenarios/components/forms/scenarioDeploymentType';
 
 /**
@@ -137,7 +122,6 @@ export const ActivityEditor: React.FC<
   const [fromJson, setFromJson] = useState<ActivityContent>();
   const updateMdastNode = useMdastNodeUpdater();
   const isEditable = parentEditor.isEditable();
-  const isPlayback = useCellValue(editorInPlayback$);
   const rootEditor = useCellValue(rootEditor$);
   // scenario activities can be renamed between :::scenario and :::consoles,
   // so memoized callbacks read the current name from here
@@ -146,33 +130,19 @@ export const ActivityEditor: React.FC<
   // The content this block wrote to the document last.
   const writtenText = useRef<string>();
 
-  // The last saved content. It keeps its identity while the text is unchanged,
-  // so that other updates of the node do not restart a preview.
   const savedText = getActivityText(mdastNode?.children);
   const savedJson = useMemo(() => parseActivityText(savedText), [savedText]);
   const unreadable = savedText !== undefined && savedJson === undefined;
 
-  // The form resets when its default data changes, so fromJson stays the same
-  // while the author edits and is replaced once when the preview closes.
-  const [wasPlayback, setWasPlayback] = useState(isPlayback);
-  if (wasPlayback !== isPlayback) {
-    setWasPlayback(isPlayback);
-    if (!isPlayback) {
-      setFromJson(savedJson);
-    }
-  }
-  const activityJson = isPlayback ? savedJson : fromJson;
   // The directive name says which kind of content the JSON holds.
-  const activity = activityJson
-    ? ({ name, content: activityJson } as DirectiveToActivityMapping)
+  const activity = fromJson
+    ? ({ name, content: fromJson } as DirectiveToActivityMapping)
     : undefined;
   const scenario =
     activity?.name === scenarioDirectiveName ||
     activity?.name === teamDirectiveName
       ? activity.content
       : undefined;
-
-  const auProps = useAuContext();
 
   const muiTheme = useTheme();
 
@@ -191,7 +161,7 @@ export const ActivityEditor: React.FC<
     maxFormWidths.downloadsEditor,
     undefined,
     muiTheme.activity.backgroundColor,
-    isPlayback,
+    false,
     false,
   );
 
@@ -430,24 +400,21 @@ export const ActivityEditor: React.FC<
 
   /** Shared context menu */
   const contextMenu = useMemo(() => {
-    if (!isPlayback) {
-      return (
-        <>
-          <BlockSettingsButton
-            blockKey={lexicalNode.getKey()}
-            onOpen={() => setBlockAppearanceOpen(true)}
-          />
+    return (
+      <>
+        <BlockSettingsButton
+          blockKey={lexicalNode.getKey()}
+          onOpen={() => setBlockAppearanceOpen(true)}
+        />
 
-          <BlockDeleteButton
-            after={{ parentEditor, lexicalNode }}
-            blockKey={lexicalNode.getKey()}
-            onDelete={onDelete}
-          />
-        </>
-      );
-    }
-    return undefined;
-  }, [isPlayback, lexicalNode, onDelete, parentEditor, setBlockAppearanceOpen]);
+        <BlockDeleteButton
+          after={{ parentEditor, lexicalNode }}
+          blockKey={lexicalNode.getKey()}
+          onDelete={onDelete}
+        />
+      </>
+    );
+  }, [lexicalNode, onDelete, parentEditor, setBlockAppearanceOpen]);
 
   /** Get Default Form Data from MDAST Node */
   React.useEffect(() => {
@@ -470,12 +437,10 @@ export const ActivityEditor: React.FC<
       <Alert
         severity="error"
         action={
-          !isPlayback && (
-            <BlockDeleteButton
-              blockKey={lexicalNode.getKey()}
-              onDelete={onDelete}
-            />
-          )
+          <BlockDeleteButton
+            blockKey={lexicalNode.getKey()}
+            onDelete={onDelete}
+          />
         }
       >
         This activity could not be read. Use Edit Markdown to repair it.
@@ -495,131 +460,60 @@ export const ActivityEditor: React.FC<
         <ThemeProvider theme={activityTheme ?? muiTheme}>
           {scenario && (
             <>
-              {isPlayback && (
-                <LabPlayback
-                  lab={name === scenarioDirectiveName ? scenario : undefined}
-                >
-                  <ScenarioMock
-                    deployment={getScenarioDeploymentType(name, scenario)}
-                    scenarioName={scenario.name}
-                    innerSx={innerActivitySx}
-                    outerSx={outerSx}
-                    outerStyle={outerStyle}
-                  />
-                </LabPlayback>
-              )}
-              {!isPlayback && <LabNotice isTeam={name === teamDirectiveName} />}
-              {!isPlayback && (
-                <ScenarioActivityForm
-                  contextMenu={contextMenu}
-                  crudType={isEditable ? FormCrudType.edit : FormCrudType.view}
-                  defaultFormData={scenario}
-                  directiveName={name}
-                  innerSx={innerActivitySx}
-                  outerSx={outerSx}
-                  outerStyle={outerStyle}
-                  onSave={onSave}
-                />
-              )}
+              <LabNotice isTeam={name === teamDirectiveName} />
+              <ScenarioActivityForm
+                contextMenu={contextMenu}
+                crudType={isEditable ? FormCrudType.edit : FormCrudType.view}
+                defaultFormData={scenario}
+                directiveName={name}
+                innerSx={innerActivitySx}
+                outerSx={outerSx}
+                outerStyle={outerStyle}
+                onSave={onSave}
+              />
             </>
           )}
           {activity?.name === 'quiz' && (
-            <>
-              {isPlayback && (
-                <AuQuiz
-                  auProps={auProps}
-                  content={activity.content}
-                  innerSx={innerActivitySx}
-                  outerSx={outerSx}
-                  outerStyle={outerStyle}
-                />
-              )}
-              {!isPlayback && (
-                <QuizForm
-                  activityType={RC5ActivityTypeEnum.quiz}
-                  contextMenu={contextMenu}
-                  crudType={isEditable ? FormCrudType.edit : FormCrudType.view}
-                  defaultFormData={activity.content}
-                  innerSx={innerActivitySx}
-                  outerSx={outerSx}
-                  outerStyle={outerStyle}
-                  onSave={onSave}
-                />
-              )}
-            </>
+            <QuizForm
+              activityType={RC5ActivityTypeEnum.quiz}
+              contextMenu={contextMenu}
+              crudType={isEditable ? FormCrudType.edit : FormCrudType.view}
+              defaultFormData={activity.content}
+              innerSx={innerActivitySx}
+              outerSx={outerSx}
+              outerStyle={outerStyle}
+              onSave={onSave}
+            />
           )}
           {activity?.name === 'ctf' && (
-            <>
-              {isPlayback &&
-                (!Array.isArray(activity.content.questions) ||
-                activity.content.questions.length === 0 ? (
-                  <Stack
-                    direction="column"
-                    sx={{ ...outerStyle }}
-                    {...outerStyle}
-                  >
-                    <Box sx={{ ...innerActivitySx }}>
-                      <Typography sx={{ fontWeight: 'bold' }}>CTF</Typography>
-                      <Typography>{'CTF has no questions.'}</Typography>
-                    </Box>
-                  </Stack>
-                ) : (
-                  <AuCTF
-                    auProps={auProps}
-                    content={activity.content}
-                    innerSx={innerActivitySx}
-                    outerSx={outerSx}
-                    outerStyle={outerStyle}
-                  />
-                ))}
-              {!isPlayback && (
-                <QuizForm
-                  activityType={RC5ActivityTypeEnum.ctf}
-                  contextMenu={contextMenu}
-                  crudType={isEditable ? FormCrudType.edit : FormCrudType.view}
-                  defaultFormData={activity.content}
-                  innerSx={innerActivitySx}
-                  outerSx={outerSx}
-                  outerStyle={outerStyle}
-                  onSave={onSave}
-                />
-              )}
-            </>
+            <QuizForm
+              activityType={RC5ActivityTypeEnum.ctf}
+              contextMenu={contextMenu}
+              crudType={isEditable ? FormCrudType.edit : FormCrudType.view}
+              defaultFormData={activity.content}
+              innerSx={innerActivitySx}
+              outerSx={outerSx}
+              outerStyle={outerStyle}
+              onSave={onSave}
+            />
           )}
           {activity?.name === 'codeRunner' && (
-            <>
-              {isPlayback && (
-                <CodeRunner
-                  auProps={auProps}
-                  content={activity.content}
-                  innerSx={innerActivitySx}
-                  outerSx={outerSx}
-                  outerStyle={outerStyle}
-                />
-              )}
-              {!isPlayback && (
-                <CodeRunnerForm
-                  blockKey={lexicalNode.getKey()}
-                  contextMenu={contextMenu}
-                  crudType={isEditable ? FormCrudType.edit : FormCrudType.view}
-                  defaultFormData={activity.content}
-                  innerSx={innerActivitySx}
-                  outerSx={outerSx}
-                  outerStyle={outerStyle}
-                  onSave={onSave}
-                />
-              )}
-            </>
+            <CodeRunnerForm
+              blockKey={lexicalNode.getKey()}
+              contextMenu={contextMenu}
+              crudType={isEditable ? FormCrudType.edit : FormCrudType.view}
+              defaultFormData={activity.content}
+              innerSx={innerActivitySx}
+              outerSx={outerSx}
+              outerStyle={outerStyle}
+              onSave={onSave}
+            />
           )}
         </ThemeProvider>
         {activity?.name === 'download' && (
           <DownloadFilesForm
             contextMenu={contextMenu}
-            crudType={
-              isEditable && !isPlayback
-                ? FormCrudType.edit
-                : FormCrudType.preview
-            }
+            crudType={isEditable ? FormCrudType.edit : FormCrudType.preview}
             defaultFormData={activity.content}
             testId={rc5id}
             onSave={onSave}

@@ -1,5 +1,5 @@
 import { openBlockActions } from './support/properties';
-import { chooseMoreTool, chooseInsert } from '../screens';
+import { lessonPreview, chooseMoreTool, chooseInsert } from '../screens';
 import { expect, Locator, Page } from '@playwright/test';
 import {
   append,
@@ -301,9 +301,9 @@ for (const outer of kinds) {
     await expectRows(view, kinds.map(kept));
 
     await button(page, 'Preview').click();
-    await expect(button(page, 'Preview')).toBeDisabled();
-    await unfold(page.locator('body'));
-    await expectRows(page.locator('body'), kinds.map(kept));
+    await expect(lessonPreview(page).getByRole('main')).toBeVisible();
+    await unfold(lessonPreview(page));
+    await expectRows(lessonPreview(page), kinds.map(kept));
     expect(errors).toEqual([]);
   });
 }

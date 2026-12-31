@@ -1,6 +1,9 @@
 import { httpStatus } from './httpStatus';
 import type { Dispatch } from '@reduxjs/toolkit';
-import type { CourseAU } from '@rapid-cmi5/cmi5-build-common';
+import {
+  type CourseAU,
+  type CourseAUProgress,
+} from '@rapid-cmi5/cmi5-build-common';
 import type { MutableRefObject } from 'react';
 
 import { logger } from '../debug';
@@ -9,7 +12,6 @@ import { setActiveTab } from '../redux/navigationReducer';
 import type { RootState } from '../redux/store';
 import { store } from '../redux/store';
 import { cmi5Instance } from '../session/cmi5';
-import type { CourseAUProgress } from '../types/CourseAUProgress';
 import type { State } from '../types/SlideState';
 import { getSlideState } from './Cmi5Helpers';
 import {

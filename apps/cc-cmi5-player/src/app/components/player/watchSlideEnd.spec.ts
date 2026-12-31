@@ -1,4 +1,4 @@
-import { watchSlideEnd } from './watchSlideEnd';
+import { watchSlideEnd } from '@rapid-cmi5/ui/reader';
 
 // jsdom has no layout, so a spec says what the browser would measure and see.
 class Watcher {

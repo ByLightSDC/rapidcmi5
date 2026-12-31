@@ -1,7 +1,7 @@
 import { Dialog } from '@mui/material';
 import { act, render, screen } from '@testing-library/react';
 import { useRef } from 'react';
-import { useSlideFocus } from './useSlideFocus';
+import { useSlideFocus } from '@rapid-cmi5/ui/reader';
 
 function Slide({ asks }: { asks: boolean }) {
   const main = useRef<HTMLElement>(null);

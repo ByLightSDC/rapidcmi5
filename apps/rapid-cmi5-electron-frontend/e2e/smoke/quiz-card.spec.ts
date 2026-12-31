@@ -433,7 +433,9 @@ test('looking at the quiz in every view leaves nothing to save', async ({
   await expect(page.getByTestId('activity-quiz')).toBeVisible();
   await expect(card(page)).toHaveCount(0);
   await view('Back to editor');
-  await expect(position(page)).toHaveText('Question 1 of 3');
+  await expect(position(page)).toHaveText('Question 3 of 3');
+  await button(page, 'Previous question').click();
+  await button(page, 'Previous question').click();
   await chooseMoreTool(page, 'Edit Markdown');
   await expect(page.locator('.cm-content').first()).toBeVisible();
   await view('Back to editor');

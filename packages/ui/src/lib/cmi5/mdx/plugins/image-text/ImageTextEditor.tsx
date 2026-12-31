@@ -23,6 +23,7 @@ import { ImageTextDirectiveNode } from './types';
 import { debugLog } from '../../../../utility/logger';
 import { editorInPlayback$ } from '../../state/vars';
 import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
+import { slideElement } from '../shared/slideElement';
 import { BROKEN_IMG_URI } from '../image/constants';
 
 /**
@@ -103,7 +104,7 @@ export const ImageTextEditor: React.FC<
   const handleMouseDown = useCallback(
     (e: React.MouseEvent<HTMLButtonElement, MouseEvent>) => {
       // store image rect dimensions for the purpose of keeping text inside image area
-      const imgEl = document.getElementById(imageId);
+      const imgEl = slideElement(parentEditor, imageId);
       imageBounds.current =
         imgEl && !isMissingImage(imgEl) ? imgEl.getBoundingClientRect() : null;
 
@@ -201,7 +202,7 @@ export const ImageTextEditor: React.FC<
   useEffect(() => {
     // get portal layer to draw text into
     const interval = setInterval(() => {
-      const el = document.getElementById(`image-labels-${imageId}`);
+      const el = slideElement(parentEditor, `image-labels-${imageId}`);
       if (el) {
         setPortalTarget(el);
         clearInterval(interval);

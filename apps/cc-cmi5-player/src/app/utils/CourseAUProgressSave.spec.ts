@@ -1,5 +1,7 @@
-import type { CourseAU } from '@rapid-cmi5/cmi5-build-common';
-import type { CourseAUProgress } from '../types/CourseAUProgress';
+import {
+  type CourseAU,
+  type CourseAUProgress,
+} from '@rapid-cmi5/cmi5-build-common';
 
 /**
  * Runs the real resume, statement and reducer code against a stubbed LRS
@@ -87,9 +89,8 @@ jest.mock('../redux/store', () => {
   const { configureStore } = jest.requireActual('@reduxjs/toolkit');
   const au = jest.requireActual('../redux/auReducer').default;
   const navigation = jest.requireActual('../redux/navigationReducer').default;
-  const progressNotification = jest.requireActual(
-    '../redux/progressNotificationReducer',
-  ).default;
+  const { progressNotificationReducer: progressNotification } =
+    jest.requireActual('@rapid-cmi5/ui/reader');
   return {
     store: configureStore({
       reducer: { au, navigation, progressNotification },

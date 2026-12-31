@@ -14,10 +14,8 @@ import { Box, Button, Divider, Drawer, Stack, Typography } from '@mui/material';
 import {
   BlockPropertiesContext,
   PropertiesFrame,
-  commentPreview$,
   controlSizes,
   dialogLayout,
-  editorInPlayback$,
   flushPendingFields,
   PanelTitle,
   propertiesLayout,
@@ -255,12 +253,10 @@ function PropertiesLayout({ children }: { children: ReactNode }) {
   const [editor] = useLexicalComposerContext();
   const panels = useWorkspacePanels();
   const { ref, width } = useElementWidth<HTMLDivElement>();
-  const [mode, readonly, error, preview, playing] = useCellValues(
+  const [mode, readonly, error] = useCellValues(
     viewMode$,
     readOnly$,
     markdownProcessingError$,
-    commentPreview$,
-    editorInPlayback$,
   );
   const slide = useSelector(openSlideMark);
   const [selected, setSelected] = useState<string | null>(null);
@@ -269,13 +265,7 @@ function PropertiesLayout({ children }: { children: ReactNode }) {
   const [target, setTarget] = useState<HTMLDivElement | null>(null);
   const [actions, setActions] = useState<HTMLDivElement | null>(null);
   const opener = useRef<HTMLElement | null>(null);
-  const available =
-    panels &&
-    mode === 'rich-text' &&
-    !readonly &&
-    !error &&
-    !preview &&
-    !playing;
+  const available = panels && mode === 'rich-text' && !readonly && !error;
   const open = available && panels.properties.open;
   const narrow =
     width !== undefined &&

@@ -17,8 +17,6 @@ import {
   TextNode,
 } from 'lexical';
 import { useEffect, useMemo, useState } from 'react';
-import { useCellValue } from '@mdxeditor/editor';
-import { commentPreview$ } from '../../state/vars';
 import { CommentNode } from '../html/CommentNode';
 import { $isTOCHeadingNode, TOCHeadingNode } from './TocHeading';
 
@@ -293,6 +291,5 @@ export function TableOfContentsPlugin({ children }: Props): JSX.Element {
     () => tableOfContents.filter(([, text]) => text.trim()),
     [tableOfContents],
   );
-  const preview = useCellValue(commentPreview$);
-  return children(preview ? [] : namedHeadings, editor);
+  return children(namedHeadings, editor);
 }

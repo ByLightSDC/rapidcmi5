@@ -1,3 +1,4 @@
+import { mediaType } from './mediaType';
 import './RC5VisualEditor.css';
 import { SlidePage, sourceFooterPlugin } from './SlidePage';
 import '../plugins/animation/styles/animationIndicators.css';
@@ -209,13 +210,6 @@ function SlideEditor() {
   const needsFocusRef = useRef(false);
 
   const editorContainerRef = React.useRef<HTMLDivElement>(null);
-  // MDXEditor republishes its prop on unrelated renders. Switching modes only
-  // needs to update the mounted editor and remember the prop for its next render.
-  const preview = useRef(false);
-  const setPreview = useCallback((playing: boolean) => {
-    preview.current = playing;
-  }, []);
-
   const currentCourseTheme = useMemo(() => {
     return courseData?.courseTheme;
   }, [courseData]);
@@ -628,7 +622,6 @@ function SlideEditor() {
           displayToaster({ message, severity: 'warning' }),
       }),
       diffSourcePlugin({
-        previewPlugins: [...initialList, headingsPlugin()],
         readOnlyDiff: true,
         viewMode: 'rich-text',
         codeMirrorExtensions: [autocompletion(), history(), directiveLinter],
@@ -640,7 +633,6 @@ function SlideEditor() {
         toolbarContents: () => (
           <RapidCmi5Toolbar
             slideFieldsRef={slideFieldsRef}
-            onPlaybackChange={setPreview}
             showSavedHeader={showSavedHeader}
           />
         ),
@@ -659,7 +651,6 @@ function SlideEditor() {
     slideTitle,
     scheduleDirtyFlag,
     noteAuthorAction,
-    setPreview,
     showSavedHeader,
     displayToaster,
   ]);
@@ -1095,7 +1086,6 @@ function SlideEditor() {
                     ref={ref}
                     markdown={''}
                     plugins={thePlugins}
-                    readOnly={preview.current}
                     onError={onErrorHelper}
                   />
                 </FieldEditContext.Provider>
@@ -1149,24 +1139,3 @@ function RC5VisualEditor() {
 }
 
 export default RC5VisualEditor;
-
-const mediaTypes = new Map([
-  ['svg', 'image/svg+xml'],
-  ['png', 'image/png'],
-  ['jpg', 'image/jpeg'],
-  ['jpeg', 'image/jpeg'],
-  ['gif', 'image/gif'],
-  ['webp', 'image/webp'],
-  ['vtt', 'text/vtt'],
-  ['mp3', 'audio/mpeg'],
-  ['wav', 'audio/wav'],
-  ['ogg', 'audio/ogg'],
-  ['m4a', 'audio/mp4'],
-  ['mp4', 'video/mp4'],
-  ['webm', 'video/webm'],
-]);
-
-function mediaType(source: string) {
-  const extension = source.slice(source.lastIndexOf('.') + 1).toLowerCase();
-  return mediaTypes.get(extension) ?? 'application/octet-stream';
-}

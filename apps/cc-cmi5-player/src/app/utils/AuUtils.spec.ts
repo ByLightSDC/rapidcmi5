@@ -1,10 +1,12 @@
-import type { CourseAU } from '@rapid-cmi5/cmi5-build-common';
+import {
+  type CourseAU,
+  type CourseAUProgress,
+} from '@rapid-cmi5/cmi5-build-common';
 import { logger } from '../debug';
 import { courseAUProgressSel, setCourseAUProgress } from '../redux/auReducer';
 import { setActiveTab } from '../redux/navigationReducer';
 import { store } from '../redux/store';
 import { cmi5Instance } from '../session/cmi5';
-import type { CourseAUProgress } from '../types/CourseAUProgress';
 import { getSlideState } from './Cmi5Helpers';
 import {
   getCourseAUProgressFromLRS,

@@ -1,4 +1,4 @@
-import { chooseMoreTool } from '../screens';
+import { lessonPreview, chooseMoreTool } from '../screens';
 import { expect, Page, test } from './support/test';
 import { readProjectFile } from './support/project';
 import {
@@ -248,13 +248,17 @@ test('the preview opens several sections and has no buttons', async ({
   await expect(openHeaders(page)).toHaveText(['Visit']);
   await expect(tool(page, 'Stay', 'Remove section')).toBeVisible();
   await button(page, 'Preview').click();
-  await expect(button(page, 'Preview')).toBeDisabled();
+  await expect(lessonPreview(page).getByRole('main')).toBeVisible();
   await expect(button(page, 'Visit')).toHaveAttribute('aria-expanded', 'false');
   await button(page, 'Visit').click();
   await button(page, 'Eat').click();
-  await expect(page.getByText('Bread', { exact: true }).first()).toBeVisible();
   await expect(
-    page.locator('button[aria-expanded="true"]:not([aria-haspopup])'),
+    lessonPreview(page).getByText('Bread', { exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    lessonPreview(page)
+      .getByRole('main')
+      .locator('button[aria-expanded="true"]:not([aria-haspopup])'),
   ).toHaveText(['Visit', 'Eat']);
   for (const name of ['Rename section', 'Rename step']) {
     await expect(button(page, name)).toHaveCount(0);

@@ -1,4 +1,4 @@
-import { chooseMoreTool, slideNavigation } from '../screens';
+import { lessonPreview, chooseMoreTool, slideNavigation } from '../screens';
 import { moveToEnd, openCourse, openSlide } from './support/slides';
 import { slideText } from './support/replaceText';
 import {
@@ -575,6 +575,7 @@ test('shows the words of a comment only in rich text', async ({ page }) => {
     'Intro',
     '<!-- <b id="times">Check the times.</b> -->',
     '##',
+    '### Afternoon',
     'Outro',
   ].join('\n\n');
   await openCourse(page, ['First', text, 'Last']);
@@ -592,15 +593,15 @@ test('shows the words of a comment only in rich text', async ({ page }) => {
   await expect(marker).toHaveCount(2);
   await expect(page.locator('#times')).toHaveCount(0);
   await button(page, 'Preview').click();
-  await expect(button(page, 'Preview')).toBeDisabled();
-  await expect(marker).toHaveCount(0);
-  await expect(paragraph(page, 'Outro')).toBeVisible();
-  await expect(editor(page).locator('h2')).toHaveCount(1);
-  await page.getByLabel('Open Table of Contents', { exact: true }).click();
-  const toc = page.getByRole('navigation', { name: 'Table of Contents' });
-  await expect(toc.getByRole('link')).toHaveText(['Morning']);
-  await expect(page.getByText(/Check the (times|heading)/)).toHaveCount(0);
-  await expect(page.locator('#times')).toHaveCount(0);
+  const reading = lessonPreview(page);
+  await expect(reading.getByText('Outro')).toBeVisible();
+  await expect(reading.getByRole('note')).toHaveCount(0);
+  await expect(reading.getByRole('main').locator('h2')).toHaveCount(1);
+  await button(page, 'On this page').click();
+  const toc = reading.getByRole('navigation', { name: 'Table of Contents' });
+  await expect(toc.getByRole('link')).toHaveText(['Morning', 'Afternoon']);
+  await expect(reading.getByText(/Check the (times|heading)/)).toHaveCount(0);
+  await expect(reading.locator('#times')).toHaveCount(0);
   await button(page, 'Back to editor').click();
   await expect(marker).toHaveCount(2);
   expect(await slideText(page)).toBe(text);
@@ -622,13 +623,19 @@ test('keeps comments before tabs, columns and quizzes in Markdown and previews t
   await expect(warning).toBeVisible();
   await expect.poll(() => slideText(page)).toBe(text);
   await button(page, 'Preview').click();
-  await expect(page.getByText('First tab', { exact: true })).toBeVisible();
-  await expect(page.getByText('North', { exact: true })).toBeVisible();
-  await expect(page.getByText('South', { exact: true })).toBeVisible();
   await expect(
-    page.getByText('Which lake is in Italy?', { exact: false }),
+    lessonPreview(page).getByText('First tab', { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText(/Check the times/)).toHaveCount(0);
+  await expect(
+    lessonPreview(page).getByText('North', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    lessonPreview(page).getByText('South', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    lessonPreview(page).getByText('Which lake is in Italy?', { exact: false }),
+  ).toBeVisible();
+  await expect(lessonPreview(page).getByText(/Check the times/)).toHaveCount(0);
   await button(page, 'Back to editor').click();
   await expect(warning).toBeVisible();
   await expect.poll(() => slideText(page)).toBe(text);

@@ -107,6 +107,17 @@ const submit = () =>
 const notRun = 'Your code could not be run';
 
 describe('CodeRunner', () => {
+  it('sends no code and awards no credit without a service in preview', async () => {
+    const { progress, scores } = open({
+      isTestMode: true,
+      codeRunnerUrl: '',
+    });
+    await submit();
+    expect(sentCode).toEqual([]);
+    expect(progress).toEqual([]);
+    expect(scores).toEqual([]);
+  });
+
   it('explains that preview cannot run code without a configured service', () => {
     open({ isTestMode: true, codeRunnerUrl: '' });
     expect(

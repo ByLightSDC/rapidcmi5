@@ -8,6 +8,7 @@ import {
   markdownProcessingError$,
   readOnly$,
   realmPlugin,
+  useCellValue,
   useCellValues,
   viewMode$,
 } from '@mdxeditor/editor';
@@ -19,8 +20,6 @@ import {
   type LexicalEditor,
 } from 'lexical';
 import {
-  commentPreview$,
-  editorInPlayback$,
   controlSizes,
   ContentsButton,
   courseReading,
@@ -157,11 +156,7 @@ export function SlidePage({
   const { ref, width } = useElementWidth<HTMLDivElement>();
   const panels = useWorkspacePanels();
   const hidden = usePageHidden();
-  const [readOnly, playback, comments] = useCellValues(
-    readOnly$,
-    editorInPlayback$,
-    commentPreview$,
-  );
+  const readOnly = useCellValue(readOnly$);
   const narrow =
     width !== undefined &&
     width < editingAreaMinWidth + readingLayout.contentsWidth;
@@ -180,7 +175,7 @@ export function SlidePage({
     <div className="slide-page" ref={ref}>
       <Box
         className="slide-body"
-        data-editing={!playback && !readOnly ? true : undefined}
+        data-editing={!readOnly ? true : undefined}
         data-course-width={wideCourse || undefined}
         sx={{
           ...reading,
@@ -207,7 +202,7 @@ export function SlidePage({
           )}
         </div>
         {children}
-        {!hidden && !readOnly && !playback && !comments && (
+        {!hidden && !readOnly && (
           <div className="slide-end">
             <button
               type="button"

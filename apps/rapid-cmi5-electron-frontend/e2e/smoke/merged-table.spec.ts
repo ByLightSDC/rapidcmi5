@@ -8,7 +8,7 @@ import {
   slidePath,
 } from './support/clearAnimation';
 import { openProject, readProjectFile } from './support/project';
-import { chooseMoreTool } from '../screens';
+import { lessonPreview, chooseMoreTool } from '../screens';
 test('merged table paste', async ({ page }) => {
   await openSlide(page, 'Intro\n\nOutro');
   await startEmptyParagraph(page, 0);
@@ -43,7 +43,7 @@ test('merged table paste', async ({ page }) => {
   await expect(page.locator('.cm-content').first()).toBeVisible();
   await page.getByRole('button', { name: 'Back to editor' }).click();
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
-  await expect(page.locator('td table')).toContainText('Cold');
+  await expect(lessonPreview(page).locator('td table')).toContainText('Cold');
 });
 
 test('Add row puts typing in the new row above a total', async ({ page }) => {

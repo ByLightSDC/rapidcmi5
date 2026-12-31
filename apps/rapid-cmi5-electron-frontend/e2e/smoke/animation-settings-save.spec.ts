@@ -321,7 +321,8 @@ const cases: Case[] = [
         trip(
           [boat, lake, fort, boat.replaceAll('boat', 'copy')],
           [...blocks, animated('copy', 'Copy')],
-        ).replaceAll('targetNodeKey: ""', 'targetNodeKey: "5"'),
+          // No block of this slide has the key that the author typed.
+        ).replaceAll('targetNodeKey: ""', 'targetNodeKey: "999"'),
       ),
     list: ([first, ...rest]) => [
       first,

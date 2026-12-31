@@ -10,11 +10,16 @@ import { QuoteContentEditor } from '../plugins/quotes/QuoteContentEditor';
 import { RC5NestedLexicalEditor } from '../plugins/shared/RC5NestedLexicalEditor';
 
 jest.mock('@mdxeditor/editor', () => ({
+  Cell: (value: unknown) => value,
   syntaxExtensions$: 'mockSyntax',
-  useCellValues: (...cells: string[]) =>
-    cells.map((cell) => (cell === 'mockSyntax' ? mockSyntax : false)),
+  useCellValues: (...cells: unknown[]) =>
+    cells.map((cell) => {
+      if (cell === 'mockSyntax') return mockSyntax;
+      return cell instanceof Map ? cell : false;
+    }),
   useLexicalNodeRemove: jest.fn(),
   useMdastNodeUpdater: jest.fn(),
+  useRealm: () => undefined,
 }));
 jest.mock('../plugins/shared/RC5NestedLexicalEditor', () => ({
   RC5NestedLexicalEditor: jest.fn(),
@@ -139,7 +144,10 @@ describe.each([
     const mdastNode = openBlock(markdown);
     const props = {
       mdastNode,
-      parentEditor: { update: (apply: () => void) => apply() },
+      parentEditor: {
+        update: (apply: () => void) => apply(),
+        getRootElement: () => document.querySelector('.mdxeditor'),
+      },
       lexicalNode: {
         getKey: () => 'label',
         getParent: (): ElementNode | null => null,
@@ -149,10 +157,10 @@ describe.each([
       DirectiveEditorProps<ContainerDirective>
     >;
     const view = render(
-      <>
+      <div className="mdxeditor">
         <div id="image-labels-diagram" />
         <TitleEditor {...props} />
-      </>,
+      </div>,
     );
     if (name === 'imageLabel') {
       await view.findByTestId('directive-image-label');

@@ -1,3 +1,4 @@
+import { lessonPreview } from '../screens';
 import { clickGrip } from './support/properties';
 import { expect } from '@playwright/test';
 import {
@@ -130,11 +131,11 @@ for (const withTitle of [true, false]) {
       await page.keyboard.insertText('New introduction');
       await expect(intro).toHaveCSS('border-bottom-style', 'solid');
       await page.getByRole('button', { name: 'Preview', exact: true }).click();
-      await expect(
-        page.getByRole('button', { name: 'Preview', exact: true }),
-      ).toBeDisabled();
-      await expect(intro).toHaveCSS('border-bottom-style', 'none');
-      await expect(intro).toHaveCSS('padding-bottom', '0px');
+      const reading = lessonPreview(page)
+        .getByText('New introduction')
+        .locator('xpath=ancestor-or-self::p[1]');
+      await expect(reading).toHaveCSS('border-bottom-style', 'none');
+      await expect(reading).toHaveCSS('padding-bottom', '0px');
     }
   });
 }
@@ -148,7 +149,9 @@ test('new column cards stack on a phone in Edit and Preview', async ({
   );
   const size = page.viewportSize();
   const grid = editor(page).getByRole('grid');
-  const columns = grid.getByRole('gridcell');
+  const columns = grid
+    .getByRole('gridcell')
+    .or(lessonPreview(page).getByTestId('directive-grid-cell'));
   const top = async (index: number) =>
     columns.nth(index).evaluate((node) => node.getBoundingClientRect().top);
   await expect(columns).toHaveCount(2);
@@ -157,7 +160,7 @@ test('new column cards stack on a phone in Edit and Preview', async ({
   await expect.poll(() => top(1)).toBeGreaterThan(await top(0));
   const preview = page.getByRole('button', { name: 'Preview', exact: true });
   await preview.click();
-  await expect(preview).toBeDisabled();
+  await expect(lessonPreview(page).getByRole('main')).toBeVisible();
   await expect.poll(() => top(1)).toBeGreaterThan(await top(0));
   if (size) await page.setViewportSize(size);
 });
@@ -169,9 +172,9 @@ test('a short layout 3 quote stays centred and a single column fills the slide',
     page,
     'Intro\n\n::::quotes{preset="3"}\n:::quoteContent{author="Sam"}\nHello\n:::\n::::\n\n| Lake |\n| --- |\n| Como |\n\nOutro',
   );
-  const quote = editor(page).locator('.quote-text');
-  const cell = editor(page).getByText('Lake', { exact: true }).first();
-  const measure = async () => {
+  const measure = async (root = editor(page)) => {
+    const quote = root.locator('.quote-text');
+    const cell = root.getByText('Lake', { exact: true }).first();
     await expect(quote).toHaveText('Hello');
     await expect(cell).toBeVisible();
     const inset = await quote.evaluate((element) => {
@@ -190,10 +193,14 @@ test('a short layout 3 quote stays centred and a single column fills the slide',
   const editing = await measure();
   const preview = page.getByRole('button', { name: 'Preview', exact: true });
   await preview.click();
-  await expect(preview).toBeDisabled();
-  const reading = await measure();
+  await expect(lessonPreview(page).getByRole('main')).toBeVisible();
+  const reading = await measure(lessonPreview(page));
   expect(reading).toBeGreaterThan(500);
-  expect(Math.abs(editing - reading)).toBeLessThan(5);
+  expect(editing).toBeGreaterThan(500);
+  const width = await lessonPreview(page)
+    .getByRole('main')
+    .evaluate((node) => node.clientWidth);
+  expect(Math.abs(width - reading)).toBeLessThan(5);
 });
 
 test('a wide table in a photo quote keeps its reading width and column proportions', async ({
@@ -203,8 +210,8 @@ test('a wide table in a photo quote keeps its reading width and column proportio
     page,
     'Intro\n\n::::quotes{preset="3"}\n:::quoteContent{author="Ann"}\n| Lake | Depth | Area |\n| --- | --- | --- |\n| Como | 1 | 2 |\n:::\n::::\n\nOutro',
   );
-  const measure = async () => {
-    const lake = editor(page).getByText('Lake', { exact: true }).first();
+  const measure = async (root = editor(page)) => {
+    const lake = root.getByText('Lake', { exact: true }).first();
     await expect(lake).toBeVisible();
     return lake.evaluate((node) => {
       const table = node.closest('table');
@@ -217,10 +224,7 @@ test('a wide table in a photo quote keeps its reading width and column proportio
   const editing = await measure();
   expect(editing.width).toBeGreaterThan(400);
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
-  await expect(
-    page.getByRole('button', { name: 'Preview', exact: true }),
-  ).toBeDisabled();
-  const preview = await measure();
+  const preview = await measure(lessonPreview(page));
   expect(preview.width).toBeGreaterThan(400);
   expect(editing.share).toBeCloseTo(preview.share, 2);
 });

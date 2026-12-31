@@ -6,6 +6,7 @@ import type { Directives } from 'mdast-util-directive';
 import {
   getValidDirectiveMap,
   RC5ActivityTypeEnum,
+  type CourseAUProgress,
 } from '@rapid-cmi5/cmi5-build-common';
 import {
   CoursePresentationProvider,
@@ -25,7 +26,6 @@ import { activeTabSel, setActiveTab } from '../redux/navigationReducer';
 import { store } from '../redux/store';
 import { cmi5Instance } from '../session/cmi5';
 import { AuManagerContext } from '../session/AuManager';
-import type { CourseAUProgress } from '../types/CourseAUProgress';
 import {
   calculateProgressPercentage,
   getSlideChangedStatus,

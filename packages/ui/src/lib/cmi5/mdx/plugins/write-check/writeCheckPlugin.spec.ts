@@ -28,9 +28,6 @@ type Bundle = typeof Editor &
   Pick<typeof AutoSaveModule, 'useFieldAttachment'> &
   Pick<typeof WriteCheckModule, 'writeCheckPlugin'> & {
     sourcePlugin: typeof import('../diff-source').diffSourcePlugin;
-    commentPreview$: typeof import('../../state/vars').commentPreview$;
-    editorInPlayback$: typeof import('../../state/vars').editorInPlayback$;
-    Realm: typeof import('@mdxeditor/gurx').Realm;
     rc5TablePlugin: typeof Editor.linkPlugin;
   };
 
@@ -51,8 +48,6 @@ function loadEditor(): Bundle {
         export { createElement, createRef, useEffect } from 'react';
         export { createRoot } from 'react-dom/client';
         export { Provider } from 'react-redux';
-        export { Realm } from '@mdxeditor/gurx';
-        export { commentPreview$, editorInPlayback$ } from '../../state/vars';
         export { diffSourcePlugin as sourcePlugin } from '../diff-source';
         export { rc5TablePlugin } from '../table';
         export { useFieldAttachment } from '../../../../forms/autoSave';
@@ -844,16 +839,4 @@ describe('a new text for the slide', () => {
     expect(slide.getMarkdown()).toBe('Bay');
     expect(slide.notice()).toBe('');
   });
-});
-
-it('uses the new lesson plugins when a comment needs its own preview', () => {
-  const realm = new editor.Realm();
-  const first = [{ init: jest.fn() }];
-  const second = [{ init: jest.fn() }];
-  editor.sourcePlugin({ previewPlugins: first }).init?.(realm);
-  realm.pub(editor.markdown$, '<!-- a -->\n\n![A](picture.png)');
-  realm.pub(editor.editorInPlayback$, true);
-  expect(realm.getValue(editor.commentPreview$)).toBe(first);
-  editor.sourcePlugin({ previewPlugins: second }).update?.(realm);
-  expect(realm.getValue(editor.commentPreview$)).toBe(second);
 });

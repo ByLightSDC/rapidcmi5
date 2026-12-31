@@ -93,11 +93,11 @@ div#button-container-center {
 }
 
 /* Vertical Padding 2 ps in a row will render 12px vert space */
-p {
+p:where(:not([data-reader] *)) {
   margin: 12px 0 0 0;
 }
 
-p:first-child {
+p:first-child:where(:not([data-reader] *)) {
   margin: 0;
 }
 
@@ -144,7 +144,7 @@ div#horizontalgap {
 }
 
 /* Activity Styles */
-.paper-activity[data-block-override] {
+.paper-activity[data-block-override]:where(:not([data-reader] *)) {
   padding: 4;
   margin-top: '4px';
   margin-bottom: '4px';
@@ -326,15 +326,16 @@ align-items: center; */
 @tailwind components;
 @tailwind utilities;
 
-.rc5-table {
+/* The reader has its own rules for course tables. */
+.rc5-table:where(:not([data-reader] *)) {
   table-layout: fixed !important; /* Force columns to share width */
   width: 100% !important; /* Force table to fill the slide */
   border-collapse: separate;
   margin: 1rem 0;
 }
 
-.rc5-table th,
-.rc5-table td {
+.rc5-table th:where(:not([data-reader] *)),
+.rc5-table td:where(:not([data-reader] *)) {
   padding: 8px 12px;
   word-wrap: break-word; /* Prevents text from pushing columns wide */
   overflow-wrap: break-word;
@@ -342,24 +343,32 @@ align-items: center; */
 }
 
 /* Ensure alignment classes from your TableEditor.tsx also work here */
-.rc5-table .leftAlignedCell {
+.rc5-table .leftAlignedCell:where(:not([data-reader] *)) {
   text-align: left;
 }
-.rc5-table .rightAlignedCell {
+.rc5-table .rightAlignedCell:where(:not([data-reader] *)) {
   text-align: right;
 }
-.rc5-table .centeredCell {
+.rc5-table .centeredCell:where(:not([data-reader] *)) {
   text-align: center;
 }
 
 /* Alternating row colors — activated by data-striped="true" on the table */
-.rc5-table[data-striped='true'] tbody tr:nth-child(odd) td {
+.rc5-table[data-striped='true']
+  tbody
+  tr:nth-child(odd)
+  td:where(:not([data-reader] *)) {
   background-color: var(--stripe-odd, var(--rc-tint));
 }
-.rc5-table[data-striped='true'] tbody tr:nth-child(even) td {
+.rc5-table[data-striped='true']
+  tbody
+  tr:nth-child(even)
+  td:where(:not([data-reader] *)) {
   background-color: var(--stripe-even, var(--rc-canvas));
 }
 /* Explicit cell background-color (set via inline style) takes precedence */
-.rc5-table[data-striped='true'] tbody td[style*='background-color'] {
+.rc5-table[data-striped='true']
+  tbody
+  td[style*='background-color']:where(:not([data-reader] *)) {
   background-color: revert;
 }

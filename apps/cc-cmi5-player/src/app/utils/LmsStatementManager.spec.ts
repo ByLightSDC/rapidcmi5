@@ -12,19 +12,19 @@ import {
   trackProgressLoad,
   updateSlideStatus,
 } from './CourseAUProgressHelpers';
-import { getActivityStatusKey } from './ActivityStatusKey';
+import {
+  getActivityStatusKey,
+  QuestionGrading,
+  QuestionResponse,
+  RC5ActivityTypeEnum,
+  getActivityTypeFromDisplayName,
+} from '@rapid-cmi5/cmi5-build-common';
 import {
   calculateQuizScore,
   nextQuizAttempt,
   sendDetailedInteractionStatements,
 } from './Cmi5Helpers';
 import { gradeActivity } from './gradeActivity';
-import {
-  QuestionGrading,
-  QuestionResponse,
-  RC5ActivityTypeEnum,
-  getActivityTypeFromDisplayName,
-} from '@rapid-cmi5/cmi5-build-common';
 import {
   CMI5_VERBS,
   RANGEOS_VERBS,

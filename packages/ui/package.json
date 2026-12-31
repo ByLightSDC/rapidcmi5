@@ -25,6 +25,10 @@
       "types": "./src/index.d.ts",
       "default": "./src/index.js"
     },
+    "./reader": {
+      "types": "./src/reader.d.ts",
+      "default": "./src/reader.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

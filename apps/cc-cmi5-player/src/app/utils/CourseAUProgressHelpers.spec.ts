@@ -10,7 +10,12 @@ import {
   saveCourseAUProgressToLRS,
   updateSlideStatus,
 } from './CourseAUProgressHelpers';
-import { getActivityStatusKey } from './ActivityStatusKey';
+import {
+  lessonProgressPercentage,
+  isAUPassedByMoveOn,
+  slideOutcome,
+  getActivityStatusKey,
+} from '@rapid-cmi5/cmi5-build-common';
 import { logger } from '../debug';
 import { cmi5Instance } from '../session/cmi5';
 import {
@@ -614,4 +619,88 @@ describe('CourseAUProgressHelpers', () => {
       });
     });
   });
+});
+
+describe('reading and lesson completion', () => {
+  it.each([
+    { moveOn: 'Completed', completion: 'read', passing: 'never' },
+    { moveOn: 'CompletedAndPassed', completion: 'read', passing: 'read' },
+    { moveOn: 'CompletedOrPassed', completion: 'read', passing: 'read' },
+    { moveOn: 'Passed', completion: 'read', passing: 'read' },
+    { moveOn: 'NotApplicable', completion: 'always', passing: 'always' },
+  ] as const)(
+    'keeps the player results for $moveOn',
+    ({ moveOn, completion, passing }) => {
+      const flags = [false, true];
+      const engagement = flags.flatMap((viewed) =>
+        flags.flatMap((scrolledToBottom) =>
+          flags.flatMap((dwellCompleted) =>
+            flags.map((earned) => ({
+              viewed,
+              scrolledToBottom,
+              dwellCompleted,
+              earned,
+            })),
+          ),
+        ),
+      );
+      for (const {
+        viewed,
+        scrolledToBottom,
+        dwellCompleted,
+        earned,
+      } of engagement) {
+        const unit = initializeCourseAUProgress({
+          auJson: {
+            auName: 'Reading',
+            dirPath: 'reading',
+            moveOn,
+            slides: [
+              {
+                filepath: 'first.md',
+                slideTitle: 'Water',
+                content: '# Water',
+              },
+            ],
+          },
+        });
+        Object.assign(unit.progress.slideStatus['first.md'], {
+          viewed,
+          scrolledToBottom,
+          dwellCompleted,
+          completed: earned,
+          passed: earned,
+        });
+        const read = earned || (viewed && (scrolledToBottom || dwellCompleted));
+        const before = { ...unit.progress.slideStatus['first.md'] };
+        expect(slideOutcome(unit, 'first.md')).toEqual({
+          completed: read,
+          passed: read,
+          failed: false,
+        });
+        expect(unit.progress.slideStatus['first.md']).toEqual(before);
+        expect(getSlideChangedStatus(unit, 'first.md')).toEqual({
+          wasCompleted: earned,
+          wasPassed: earned,
+          isNowCompleted: read,
+          isNowPassed: read,
+        });
+        expect(isAUCompletedByMoveOn(unit)).toBe(
+          completion === 'always' || read,
+        );
+        expect(isAUPassed(unit)).toBe(
+          passing === 'always' || (passing === 'read' && read),
+        );
+        expect(isAUPassedByMoveOn(unit)).toBe(isAUPassed(unit));
+        for (const floor of [0, 36, 99, 100]) {
+          expect(lessonProgressPercentage(unit, floor)).toBe(
+            calculateProgressPercentage(unit, floor),
+          );
+          expect(calculateProgressPercentage(unit, floor)).toBe(
+            read ? 100 : floor,
+          );
+        }
+      }
+    },
+  );
 });

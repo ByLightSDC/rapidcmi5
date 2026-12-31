@@ -26,8 +26,13 @@ import type * as CourseOps from '../services/course/useCourseOperationsUtils';
 import type * as Lessons from '../state/course/RC5Context';
 import type * as Drawer from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer';
 import type * as Assets from '../state/course/LessonAssetsContext';
+import type * as Preview from '../app/preview/OpenPreview';
+import type LessonPreview from '../app/preview/LessonPreview';
 
-type Bundle = Pick<typeof React, 'act' | 'createElement' | 'useContext'> &
+type Bundle = Pick<
+  typeof React,
+  'act' | 'createElement' | 'useContext' | 'useState'
+> &
   Pick<typeof ReactDom, 'createRoot'> &
   Pick<typeof ReactRedux, 'Provider'> &
   Pick<typeof Toolkit, 'configureStore'> &
@@ -48,6 +53,8 @@ type Bundle = Pick<typeof React, 'act' | 'createElement' | 'useContext'> &
   Pick<typeof CodeMirror, 'EditorView'> &
   Pick<typeof Drawer, 'LessonDrawer'> &
   Pick<typeof Assets, 'CurrentLessonAssetsContextProvider'> & {
+    OpenPreview: typeof Preview.OpenPreview;
+    LessonPreview: typeof LessonPreview;
     courseBuilder: typeof CourseBuilder.default;
     repoManager: typeof RepoManager.default;
     RC5VisualEditor: () => React.JSX.Element;
@@ -55,7 +62,7 @@ type Bundle = Pick<typeof React, 'act' | 'createElement' | 'useContext'> &
   };
 
 const entry = `
-  export { act, createElement, useContext } from 'react';
+  export { act, createElement, useContext, useState } from 'react';
   export { createRoot } from 'react-dom/client';
   export { Provider } from 'react-redux';
   export { configureStore } from '@reduxjs/toolkit';
@@ -74,6 +81,8 @@ const entry = `
   export { default as RC5VisualEditor } from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor';
   export { LessonDrawer } from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer';
   export { default as RC5Modals } from '../app/RC5Modals';
+  export { OpenPreview } from '../app/preview/OpenPreview';
+  export { default as LessonPreview } from '../app/preview/LessonPreview';
   export { CurrentLessonAssetsContextProvider } from '../state/course/LessonAssetsContext';
 `;
 
@@ -208,6 +217,21 @@ function GitLoaded({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** Opens Preview over the editor, as the workspace does. */
+function WithPreview({ children }: { children: React.ReactNode }) {
+  const [trigger, setTrigger] = app.useState<HTMLButtonElement>();
+  return app.createElement(
+    app.OpenPreview.Provider,
+    { value: setTrigger },
+    children,
+    trigger &&
+      app.createElement(app.LessonPreview, {
+        trigger,
+        close: () => setTrigger(undefined),
+      }),
+  );
+}
+
 /** Shows a new editor when the page asks for one, as the Visual Designer does. */
 function SlideEditor() {
   const { editorRevision } = app.useContext(app.RC5Context);
@@ -320,7 +344,11 @@ async function openFormsSlide() {
       h(
         GitLoaded,
         null,
-        h(app.CurrentLessonAssetsContextProvider, null, h(SlideEditor)),
+        h(
+          WithPreview,
+          null,
+          h(app.CurrentLessonAssetsContextProvider, null, h(SlideEditor)),
+        ),
       ),
     ),
   );
@@ -379,19 +407,20 @@ const shownOptions = () =>
     )
     .filter(Boolean);
 
-const slideText = () =>
-  find('.mdxeditor-root-contenteditable').textContent ?? '';
+const preview = () =>
+  getByRole(document.body, 'dialog', { name: 'Lesson preview' });
+
+const backToEditor = () =>
+  run(() =>
+    fireEvent.click(getByRole(preview(), 'button', { name: 'Back to editor' })),
+  );
 
 /** The choices of the question in the preview, with the value each one picks. */
 const previewChoices = () =>
-  Array.from(
-    find('.mdxeditor-root-contenteditable').querySelectorAll('label'),
-    (label) => ({
-      text: label.textContent?.trim(),
-      value: label.querySelector<HTMLInputElement>('input[type="radio"]')
-        ?.value,
-    }),
-  );
+  Array.from(preview().querySelectorAll('main label'), (label) => ({
+    text: label.textContent?.trim(),
+    value: label.querySelector<HTMLInputElement>('input[type="radio"]')?.value,
+  }));
 const savedChoices = [
   { text: 'Red', value: 'Red' },
   { text: 'Green', value: 'Green' },
@@ -456,9 +485,9 @@ async function previewAfter(...steps: (() => Promise<void>)[]) {
   await switchRightAfterEdit(...steps, () => clickLabel('Preview'));
   await settle();
   await waitUntil(() => {
-    expect(container.querySelector('[name="title"]')).toBeNull();
-    expect(slideText()).toContain(savedTitle);
-    expect(slideText()).toContain('Pick the colours');
+    const text = getByRole(preview(), 'main').textContent;
+    expect(text).toContain(savedTitle);
+    expect(text).toContain('Pick the colours');
     expect(previewChoices()).toEqual(expect.arrayContaining(savedChoices));
   });
   return previewChoices();
@@ -489,10 +518,7 @@ describe('an option removed and saved before Preview', () => {
 describe('an option removed right before Preview and Back to editor', () => {
   let shown: ReturnType<typeof shownOptions>;
   beforeEach(async () => {
-    await switchRightAfterEdit(
-      () => clickLabel('Preview'),
-      () => clickLabel('Back to editor'),
-    );
+    await switchRightAfterEdit(() => clickLabel('Preview'), backToEditor);
     await settle();
     await waitUntil(() => {
       expect(

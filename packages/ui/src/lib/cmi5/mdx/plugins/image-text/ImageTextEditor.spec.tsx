@@ -22,29 +22,36 @@ const makeNode = (text: string) => ({
 });
 
 const editorFor = (mdastNode: ReturnType<typeof makeNode>) => {
-  const props = { mdastNode, lexicalNode: {}, parentEditor: {} } as any;
+  const parentEditor = {
+    getRootElement: () => document.querySelector('[data-testid="slide"]'),
+  };
+  const props = { mdastNode, lexicalNode: {}, parentEditor } as any;
   return <ImageTextEditor {...props} />;
 };
 
 const renderOverlay = (mdastNode: ReturnType<typeof makeNode>) => {
-  const view = render(
+  const slide = (node: ReturnType<typeof makeNode>) => (
     <>
-      <div id="image-labels-img" />
-      {editorFor(mdastNode)}
-    </>,
+      {/* The same slide can be open in the editor behind Preview. */}
+      <div className="mdxeditor">
+        <div id="image-labels-img" data-testid="behind" />
+      </div>
+      <div className="mdxeditor">
+        <div data-testid="slide">
+          <div id="image-labels-img" data-testid="layer" />
+          {editorFor(node)}
+        </div>
+      </div>
+    </>
   );
+  const view = render(slide(mdastNode));
   // The overlay renders into the image layer once its polling timer finds it.
   act(() => {
     jest.advanceTimersByTime(50);
   });
   fireEvent.mouseEnter(screen.getByTestId('directive-image-text'));
   const update = (node: ReturnType<typeof makeNode>) =>
-    view.rerender(
-      <>
-        <div id="image-labels-img" />
-        {editorFor(node)}
-      </>,
-    );
+    view.rerender(slide(node));
   const handle = screen.getByTestId('DragIndicatorIcon').closest('button')!;
   return { handle, update };
 };
@@ -55,6 +62,12 @@ describe('ImageTextEditor', () => {
     mockUpdateMdastNode.mockClear();
   });
   afterEach(() => jest.useRealTimers());
+
+  it('draws the text in its own slide', () => {
+    renderOverlay(makeNode('A'));
+    expect(screen.getByTestId('layer').childElementCount).toBe(1);
+    expect(screen.getByTestId('behind').childElementCount).toBe(0);
+  });
 
   it('keeps text typed before the drag and writes only the new position', () => {
     const { handle, update } = renderOverlay(makeNode('A'));
@@ -97,7 +110,7 @@ describe('ImageTextEditor', () => {
         ({ left: 0, top: 0, right: size, bottom: size }) as DOMRect;
       Object.defineProperty(image, 'complete', { value: true });
       Object.defineProperty(image, 'naturalWidth', { value: naturalWidth });
-      document.body.append(image);
+      screen.getByTestId('slide').append(image);
 
       fireEvent.mouseDown(handle, { clientX: 15, clientY: 25 });
       fireEvent.mouseMove(window, { clientX: 95, clientY: 25 });
