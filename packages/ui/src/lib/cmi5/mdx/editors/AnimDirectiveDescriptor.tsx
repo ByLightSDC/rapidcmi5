@@ -15,6 +15,7 @@ import {
 import { useRealm } from '@mdxeditor/gurx';
 import { RC5NestedLexicalEditor } from '../plugins/shared/RC5NestedLexicalEditor';
 import { holdsMdast } from '../plugins/shared/useNestedFieldCapture';
+import { useBlockRemover } from '../components/DeleteIconButton';
 import { useUnwrapBlock } from '../plugins/shared/useUnwrapBlock';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
@@ -176,19 +177,24 @@ function useClearAnimation(
   const displayToaster = useToaster();
   const unwrapBlock = useUnwrapBlock(options);
 
-  return useCallback(() => {
-    const slide = realm.getValue(rootEditor$)?.getEditorState();
-    if (slide && !slide.read($canReadAllSettings)) {
-      displayToaster({
-        message: unreadableSettingsMessage,
-        severity: 'warning',
-      });
-      return;
-    }
-    unwrapBlock(() =>
-      $removeAnimationSettings(animId, realm.getValue(syntaxExtensions$)),
-    );
-  }, [animId, displayToaster, realm, unwrapBlock]);
+  return useCallback(
+    (action: 'unwrap' | 'delete' = 'unwrap') => {
+      const slide = realm.getValue(rootEditor$)?.getEditorState();
+      if (slide && !slide.read($canReadAllSettings)) {
+        displayToaster({
+          message: unreadableSettingsMessage,
+          severity: 'warning',
+        });
+        return;
+      }
+      unwrapBlock(
+        () =>
+          $removeAnimationSettings(animId, realm.getValue(syntaxExtensions$)),
+        action,
+      );
+    },
+    [animId, displayToaster, realm, unwrapBlock],
+  );
 }
 
 /**
@@ -293,6 +299,9 @@ export const AnimDirectiveDescriptor: DirectiveDescriptor<ContainerDirective> =
         parentEditor,
         block: true,
       });
+      useBlockRemover(lexicalNode.getKey(), () =>
+        handleRemoveAnimation('delete'),
+      );
 
       const handleIndicatorClick = useCallback(() => {
         if (clickHandler) {

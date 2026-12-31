@@ -33,7 +33,6 @@ import type { SaveView } from './SaveState';
 import {
   editingAreaMinWidth,
   sidePanelDefaultShare,
-  OutlineActionsContext,
   sidePanelMinWidth,
   ShowEditorContext,
   srOnly,
@@ -79,6 +78,7 @@ export interface WorkspaceFrameProps {
   closeProject: EditorActions['closeProject'];
   closeRisk: EditorActions['closeRisk'];
   actions: ProjectActions;
+  exportAction?: ReactNode;
   git: GitIndicator;
   /** The tool whose view is on screen. It changes only after the move succeeded. */
   activeTool: PanelTool;
@@ -117,6 +117,7 @@ export function WorkspaceFrame({
   closeProject,
   closeRisk,
   actions,
+  exportAction,
   git,
   activeTool,
   panelOpen,
@@ -151,16 +152,13 @@ export function WorkspaceFrame({
   const raised = hasPanel && panelOpen && !fits && raisedTool === activeTool;
   const panelVisible = inline || raised;
 
-  const [outlineActions, setOutlineActions] = useState<HTMLDivElement | null>(
-    null,
-  );
   const headingRef = useRef<HTMLHeadingElement>(null);
   const controls = useRef(new Map<ControlId, HTMLElement>());
   const registerControl = useCallback<RegisterControl>((id, element) => {
     if (element) controls.current.set(id, element);
     else controls.current.delete(id);
   }, []);
-  // Without the rail, the project menu holds every tool and stands in for its buttons.
+  // Without the rail, the course menu holds every tool and stands in for its buttons.
   const controlOf = useCallback(
     (id: ControlId) =>
       controls.current.get(id) ?? controls.current.get('project-menu') ?? null,
@@ -381,13 +379,14 @@ export function WorkspaceFrame({
 
   const bar = {
     actionRef: layout.setHeaderActions,
+    exportAction,
     project,
     save,
     registerControl,
     menu: {
       ...actions,
       projectId,
-      tools: availableTools(menuOrder, host),
+      tools: railHidden ? availableTools(menuOrder, host) : [],
       isPressed,
       onTool: pressTool,
       onSettings: () => host.settings.open(),
@@ -568,11 +567,6 @@ export function WorkspaceFrame({
                   id="workspace-side-panel-title"
                   ref={headingRef}
                   title={toolLabel(activeTool)}
-                  actions={
-                    activeTool === 'outline' ? (
-                      <div ref={setOutlineActions} />
-                    ) : undefined
-                  }
                   hideButton={
                     <ToolButton
                       compact={activeTool === 'outline'}
@@ -590,9 +584,7 @@ export function WorkspaceFrame({
                   }}
                 >
                   <ShowEditorContext.Provider value={showEditor}>
-                    <OutlineActionsContext.Provider value={outlineActions}>
-                      {panel}
-                    </OutlineActionsContext.Provider>
+                    {panel}
                   </ShowEditorContext.Provider>
                 </Box>
               </Box>

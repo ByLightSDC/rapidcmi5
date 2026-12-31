@@ -1,4 +1,4 @@
-import { useState, type ComponentType } from 'react';
+import { useState, type ComponentType, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
 import { Folder, Globe, Laptop, Moon, Sun } from 'lucide-react';
@@ -140,11 +140,12 @@ function LocationChip({
 
 export interface ProjectBarProps {
   project: OpenProject;
-  /** Everything the project menu needs, without the ref that the bar sets. */
+  /** Everything the course menu needs, without the ref that the bar sets. */
   menu: Omit<ProjectMenuProps, 'triggerRef' | 'projectName'>;
   /** Absent until the session reports a save state. */
   save?: SaveView;
   registerControl?: RegisterControl;
+  exportAction?: ReactNode;
   actionRef?: (element: HTMLDivElement | null) => void;
 }
 
@@ -163,6 +164,7 @@ export function WorkspaceHeader({
   appearance,
   registerControl,
   actionRef,
+  exportAction,
 }: ProjectBarProps & { appearance: HostAppearance }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   return (
@@ -225,11 +227,10 @@ export function WorkspaceHeader({
         )}
         <ThemeToggle appearance={appearance} />
         <Box
-          ref={actionRef}
           sx={{
             display: 'contents',
             [phoneHeader]: {
-              '&:not(:empty)': {
+              '&:has(> :not(:empty))': {
                 display: 'flex',
                 justifyContent: 'flex-end',
                 gap: 1,
@@ -237,7 +238,10 @@ export function WorkspaceHeader({
               },
             },
           }}
-        />
+        >
+          <Box ref={actionRef} sx={{ display: 'contents' }} />
+          {exportAction}
+        </Box>
       </Box>
       <SavePopover
         anchor={anchor}

@@ -57,7 +57,6 @@ import { LessonDrawer } from '../LessonDrawer';
 jest.mock('../../../../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
 }));
-jest.mock('../../../course-builder/selectors/CourseSelector', () => () => null);
 jest.mock(
   '../../../course-builder/GitViewer/Components/SelectedRepo/DirectoryTree',
   () => () => null,
@@ -319,6 +318,16 @@ describe('a course with one block', () => {
     expect(outline()).toEqual(oneBlock);
   });
 
+  it('inserts after the chosen slide in another lesson', async () => {
+    await chooseInMenu('Hill', 'slide options', 'Add slide after');
+    await waitFor(() =>
+      expect(outline()[0][1][1]).toEqual([
+        'Trail',
+        ['Hill', 'Slide 2', 'Peak'],
+      ]),
+    );
+  });
+
   it('adds a slide below another expanded lesson', async () => {
     await click(screen.getByRole('button', { name: 'Add slide to Trail' }));
     await waitFor(() =>
@@ -366,14 +375,8 @@ it('shows a course that has the id of a lesson in the tree', async () => {
   expect(row('Map').getByLabelText('lesson options')).toBeTruthy();
 });
 
-it('explains why the last course and the only lesson cannot be deleted', async () => {
+it('explains why the only lesson cannot be deleted', async () => {
   await openCourse([['North', [['Map', ['Lake']]]]]);
-  await click(screen.getByLabelText('course options'));
-  const course = screen.getByRole('menuitem', { name: 'Delete Course' });
-  expect(course.getAttribute('aria-disabled')).toBe('true');
-  expect(screen.getByText('A project needs one course')).toBeTruthy();
-  fireEvent.keyDown(course, { key: 'Escape' });
-  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
   await click(row('Map').getByLabelText('lesson options'));
   const lesson = screen.getByRole('menuitem', { name: 'Delete Lesson' });
   expect(lesson.getAttribute('aria-disabled')).toBe('true');

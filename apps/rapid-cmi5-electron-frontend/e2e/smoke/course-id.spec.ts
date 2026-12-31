@@ -1,12 +1,13 @@
-import { expect, Page, test } from './support/test';
-import JSZip from 'jszip';
-import { readFile } from 'node:fs/promises';
 import {
+  openCourseList,
   courseInFolder,
-  publishFromOutline,
+  exportCourseFromHeader,
   openTutorial,
   showTool,
 } from '../screens';
+import { expect, Page, test } from './support/test';
+import JSZip from 'jszip';
+import { readFile } from 'node:fs/promises';
 import {
   courseDirectory,
   createFirstCourse,
@@ -56,7 +57,7 @@ async function writeFiles(page: Page, files: Record<string, string>) {
 
 /** Exports the open course and returns every id in its two id files. */
 async function exportIds(page: Page) {
-  await publishFromOutline(page);
+  await exportCourseFromHeader(page);
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox', { name: 'File name' }).fill('course.zip');
   const [download] = await Promise.all([
@@ -162,7 +163,7 @@ test('a course without an id is exported after its first save', async ({
   await expect(editor(page)).toContainText('Start');
   const before = await readProjectFile(page, 'field/RC5.yaml');
 
-  await publishFromOutline(page);
+  await exportCourseFromHeader(page);
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox', { name: 'File name' }).fill('course.zip');
   await dialog.getByRole('button', { name: 'Export', exact: true }).click();
@@ -200,7 +201,7 @@ async function pasteFolder(page: Page, name: string, folder: string) {
 
 async function openCourse(page: Page, folder: string) {
   await showTool(page, 'design');
-  await courseDirectory(page).click();
+  await openCourseList(page);
   await courseInFolder(page, folder).click();
   await expect(courseDirectory(page)).toHaveAccessibleDescription(folder);
 }

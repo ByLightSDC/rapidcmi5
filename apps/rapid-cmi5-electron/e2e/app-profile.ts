@@ -100,6 +100,9 @@ export function save(app: ElectronApplication, text: string, window = 0) {
 }
 
 /** The list of the start screen, with the buttons above it. */
+export const courseButton = (window: Page) =>
+  window.getByRole('button', { name: /^Course menu, / });
+
 export const recentProjects = (window: Page) =>
   window.getByRole('region', { name: 'Recent projects', exact: true });
 

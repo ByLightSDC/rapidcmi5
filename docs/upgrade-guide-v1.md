@@ -33,6 +33,9 @@ A lesson that you rename now keeps its id, so its learners keep their credit. Th
 
 ### What looks different in the editor
 
+- **The course name opens one menu** for course and project commands. Choose **Switch course** when the project has several courses. In an empty project, open the project name and choose **New course**.
+- Use **Add lesson** below the outline or **Add slide** below a lesson. To insert a slide, open a slide’s menu and choose **Add slide after**. **Export** is in the top bar.
+
 - Blocks have new frames and colors, taken from the theme. What a block writes to the slide stays the same.
 - The course canvas now starts from the same colors as the player. Text colors, shadows, corners and headings look a
   little different.

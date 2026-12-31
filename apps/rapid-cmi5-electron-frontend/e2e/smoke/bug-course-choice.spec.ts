@@ -1,8 +1,10 @@
 import {
+  courseButton,
+  openCourseList,
   saveCourse,
   chooseMoreTool,
   startNewCourse,
-  openCourseOptions,
+  openAdvancedCourseFields,
   createProject as submitProject,
   openRecent,
 } from '../screens';
@@ -24,7 +26,7 @@ async function createProject(page: Page, course: string) {
 }
 
 function directory(page: Page) {
-  return page.getByRole('combobox', { name: 'Course Directory' });
+  return courseButton(page);
 }
 
 function editor(page: Page) {
@@ -34,7 +36,7 @@ function editor(page: Page) {
 async function addCourse(page: Page, name: string) {
   await startNewCourse(page);
   await page.getByTestId('field-courseName').fill(name);
-  await openCourseOptions(page);
+  await openAdvancedCourseFields(page);
   await page.getByTestId('field-courseId').fill('https://example.com/' + name);
   await page
     .getByRole('dialog')
@@ -66,14 +68,14 @@ test('reopening a project names the course being edited', async ({ page }) => {
   await page.reload();
   await openRecent(page, 'workshop');
   await expect(editor(page)).toContainText('Map reading');
-  await expect(directory(page)).toHaveValue('maps');
+  await expect(directory(page)).toHaveText('maps');
 });
 
 test('creating the first course names the course being edited', async ({
   page,
 }) => {
   await createFirstCourse(page);
-  await expect(directory(page)).toHaveValue('maps');
+  await expect(directory(page)).toHaveText('maps');
 });
 
 test('deleting a course names the course that opens in its place', async ({
@@ -82,20 +84,22 @@ test('deleting a course names the course that opens in its place', async ({
   await saveFirstCourse(page);
   await addCourse(page, 'routes');
   await expect(editor(page)).toContainText('Slide');
-  await directory(page).click();
-  await page.getByRole('option', { name: 'routes', exact: true }).click();
-  await expect(directory(page)).toHaveValue('routes');
-  await page.getByRole('button', { name: 'course options' }).click();
+  await openCourseList(page);
+  await page
+    .getByRole('menuitemradio', { name: 'routes', exact: true })
+    .click();
+  await expect(directory(page)).toHaveText('routes');
+  await courseButton(page).click();
   await page
     .getByRole('menu')
-    .getByRole('menuitem', { name: 'Delete Course' })
+    .getByRole('menuitem', { name: 'Delete course…' })
     .click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('routes');
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(editor(page)).toContainText('Map reading');
-  await expect(directory(page)).toHaveValue('maps');
+  await expect(directory(page)).toHaveText('maps');
 });
 
 test('the course field shows the title and describes the folder', async ({
@@ -104,17 +108,18 @@ test('the course field shows the title and describes the folder', async ({
   await page.setViewportSize({ width: 1440, height: 900 });
   await createProject(page, 'Network foundations');
   const field = directory(page);
-  await expect(field).toHaveValue('Network foundations');
+  await expect(field).toHaveText('Network foundations');
   await expect(field).toHaveAccessibleDescription('network-foundations');
   await page.evaluate(() => document.fonts.ready);
   expect(await field.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
     true,
   );
-  await field.hover();
-  await expect(page.getByRole('tooltip')).toHaveText(
-    /Network foundations\s*network-foundations/,
-  );
+  await expect(field).toHaveAttribute('title', 'Network foundations');
   await field.press('Enter');
-  const option = page.getByRole('option', { name: 'Network foundations' });
-  await expect(option).toHaveAccessibleDescription('network-foundations');
+  await expect(
+    page.getByRole('menuitem', { name: 'Switch course' }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('menuitem', { name: 'Delete course…' }),
+  ).toBeDisabled();
 });

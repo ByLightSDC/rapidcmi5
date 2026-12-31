@@ -1,3 +1,4 @@
+import { ExportButton } from '../design-tools/rapidcmi5_mdx/toolbar/components/ExportButton';
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
 import Alert from '@mui/material/Alert';
@@ -48,6 +49,7 @@ import type {
 import { useFileStep, useLeaveStep } from './leaveStep';
 import { describeProject } from './projectLocationText';
 import { gitIndicator } from './Rail';
+import { useCourseMenu } from './useCourseMenu';
 import { WorkspaceFrame } from './WorkspaceFrame';
 import { hasDeveloperTools, type PanelTool } from './workspaceTools';
 
@@ -103,6 +105,7 @@ export function ProjectWorkspace({
 }: Pick<EditorActions, 'closeProject'>) {
   const host = useShellHost();
   const leave = useLeaveStep();
+  const course = useCourseMenu();
   const askFile = useFileStep();
   const { promptDeleteRepo, promptGitConfig, promptSaveCourseFile } =
     useRC5Prompts();
@@ -274,6 +277,7 @@ export function ProjectWorkspace({
           closeProject={closeProject}
           closeRisk={closeRisk}
           actions={{
+            course,
             onRecentProjects: () => leave(ViewModeEnum.RepoSelector),
             onCloseProject: closeProject,
             onProjectSettings: promptGitConfig,
@@ -288,6 +292,13 @@ export function ProjectWorkspace({
             noPushConfirmed,
             unpushedCommits,
           })}
+          exportAction={
+            activeTool === 'outline' &&
+            currentCourse?.basePath &&
+            !hiddenMessage ? (
+              <ExportButton />
+            ) : null
+          }
           activeTool={activeTool}
           panelOpen={panelOpen}
           onShowTool={showTool}

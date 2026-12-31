@@ -68,7 +68,7 @@ import {
   RC5ContextProvider,
 } from '../../../state/course/RC5Context';
 import { useCourseData } from '../../../state/course/useCourseData';
-import { LessonDrawer } from '../drawers/LessonDrawer';
+import { CourseControls } from '../../../app/test/CourseControls';
 import RC5VisualEditor from './RC5VisualEditor';
 
 /** What the editor uses to tell of an edit that it cannot write. */
@@ -676,15 +676,11 @@ it('opens a repaired course when the author chooses it in the course list', asyn
   cleanup();
   newStore();
   store.dispatch(selectCourse({ basePath: 'first' }));
-  renderEditor(<LessonDrawer />);
+  renderEditor(<CourseControls />);
   await waitForResult(() => expectClosed(courseUnreadableMessage('first')));
-  const list = screen.getByRole<HTMLInputElement>('combobox', {
-    name: 'Course Directory',
-  });
   const chooseFirst = () => {
-    fireEvent.click(list);
-    fireEvent.click(screen.getByRole('option', { name: 'first' }));
-    fireEvent.blur(list);
+    fireEvent.click(screen.getByLabelText(/^Course menu,/));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Retry' }));
   };
 
   // The list also takes the choice again after one that came too early.
@@ -700,7 +696,7 @@ it('opens a repaired course when the author chooses it in the course list', asyn
 
   expect(store.getState().courseBuilder.closedMessage).toBeUndefined();
   expect(shownText()).toBe(savedText());
-  expect(list.value).toBe('first');
+  expect(screen.getByTestId('course-folder').textContent).toBe('first');
 });
 
 describe('setting up a project of which a course is selected', () => {
@@ -1092,22 +1088,18 @@ describe('while the open course is read', () => {
     await createFirstCourse();
     cleanup();
     newStore();
-    renderEditor(<LessonDrawer />);
+    renderEditor(<CourseControls />);
     await settle();
     await run(load);
     await settle();
     act(() => slide().focus());
   });
 
-  it('keeps slide insertion locked in the New menu during a read', async () => {
+  it('keeps slide insertion in the locked tree during a read', async () => {
     holdRead(1, 'first');
     const end = await start(load);
     try {
-      fireEvent.click(screen.getByRole('button', { name: 'New' }));
-      const insert = screen.getByRole('menuitem', {
-        name: 'Slide after current',
-      });
-      expect(insert.getAttribute('aria-disabled')).toBe('true');
+      expect(screen.getByText('lesson tree').closest('[inert]')).not.toBeNull();
     } finally {
       act(() => release());
       await end();
@@ -1547,14 +1539,10 @@ describe('while the open course is read', () => {
 describe('text typed while another course opens', () => {
   const slideOf = (course: string) =>
     `${folder}/${course}/introduction/slide-1.md`;
-  const list = () =>
-    screen.getByRole<HTMLInputElement>('combobox', {
-      name: 'Course Directory',
-    });
   const choose = async (course: string) => {
-    fireEvent.click(list());
-    fireEvent.click(screen.getByRole('option', { name: course }));
-    fireEvent.blur(list());
+    fireEvent.click(screen.getByLabelText(/^Course menu,/));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Switch course' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: course }));
     await waitForFiles();
   };
   const notices = () =>
@@ -1595,7 +1583,7 @@ describe('text typed while another course opens', () => {
     return read;
   };
   const expectFirstWith = (text: string) => {
-    expect(list().value).toBe('first');
+    expect(screen.getByTestId('course-folder').textContent).toBe('first');
     expect(typedText()).toBe(text);
   };
   const saveSlideAndCourse = async () => {
@@ -1632,7 +1620,7 @@ describe('text typed while another course opens', () => {
     cleanup();
     newStore();
     store.dispatch(selectCourse({ basePath: 'first' }));
-    renderEditor(<LessonDrawer />);
+    renderEditor(<CourseControls />);
     await waitFor(() => expectFirstWith('Welcome to first'));
     await waitForFiles();
   });
@@ -1651,7 +1639,7 @@ describe('text typed while another course opens', () => {
     await saveSlideAndCourse();
     expect(savedText()).toBe('typed text');
     await choose('second');
-    expect(list().value).toBe('second');
+    expect(screen.getByTestId('course-folder').textContent).toBe('second');
     expect(typedText()).toBe('Welcome to second');
   });
 
@@ -1745,7 +1733,7 @@ describe('text typed while another course opens', () => {
     type('typed text');
     await again.release();
 
-    expect(list().value).toBe('second');
+    expect(screen.getByTestId('course-folder').textContent).toBe('second');
     expect(typedText()).toBe('typed text');
     await saveSlideAndCourse();
     expect(volume.readFileSync(slideOf('second'), 'utf8')).toBe('typed text');

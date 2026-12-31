@@ -1,0 +1,101 @@
+import {
+  courseButton,
+  courseInFolder,
+  openCourseList,
+  expandFileFolder,
+  showTool,
+} from '../screens';
+import { expect, Page, test } from './support/test';
+import {
+  createFirstCourse,
+  submitCourse,
+  openProject,
+  readProjectFile,
+} from './support/project';
+import { richText, writeFiles } from './support/slides';
+async function two(page: Page) {
+  await page.setViewportSize({ width: 1366, height: 850 });
+  await createFirstCourse(page);
+  await submitCourse(page, 'Second', 'second');
+  await expect(courseButton(page)).toHaveAccessibleDescription('second');
+  await expect(richText(page)).toBeVisible();
+}
+for (const action of ['Rename course', 'Delete course…'])
+  test(`${action} asks about an unsaved project file first`, async ({
+    page,
+  }) => {
+    await two(page);
+    await showTool(page, 'files');
+    const tree = page.getByRole('tree');
+    await expandFileFolder(tree.getByText('second', { exact: true }));
+    await expandFileFolder(
+      tree.getByText('introduction', { exact: true }).first(),
+    );
+    await tree.getByText('slide-1.md', { exact: true }).first().click();
+    const line = page.locator('.monaco-editor .view-lines .view-line').first();
+    await expect(line).toContainText('Slide');
+    await line.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('RAWDRAFT');
+    await courseButton(page).click();
+    await page.getByRole('menuitem', { name: action }).click();
+    await expect(
+      page.getByRole('dialog', { name: 'Save Changes First?' }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(line).toContainText('RAWDRAFT');
+    await expect(courseButton(page)).toHaveAccessibleDescription('second');
+  });
+test('conflicts in another course', async ({ page }) => {
+  await two(page);
+  await writeFiles(page, {
+    'first/introduction/slide-1.md':
+      '<<<<<<< HEAD\nmine\n=======\ntheirs\n>>>>>>> origin/main\n',
+    '.rapid-git/MERGE_HEAD': '0123456789012345678901234567890123456789\n',
+  });
+  await openCourseList(page);
+  await courseInFolder(page, 'first').click();
+  await expect(page.getByRole('dialog')).toContainText(
+    'choose the course again',
+  );
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Ok', exact: true })
+    .click();
+  await expect(courseButton(page)).toHaveAccessibleDescription('second');
+  await openCourseList(page);
+  await expect(courseInFolder(page, 'first')).toBeVisible();
+});
+
+test('the course search takes spaces and Escape returns to the menu', async ({
+  page,
+}) => {
+  await createFirstCourse(page);
+  const yaml = await readProjectFile(page, 'first/RC5.yaml');
+  if (!yaml) throw new Error('Missing course file');
+  const files: Record<string, string> = {};
+  for (let i = 0; i < 8; i++) {
+    const path = 'extra' + i;
+    files[path + '/RC5.yaml'] = yaml
+      .replaceAll('first', path)
+      .replaceAll('First', 'Extra title ' + i);
+    files[path + '/introduction/slide-1.md'] = '# New';
+  }
+  await writeFiles(page, files);
+  await openProject(page);
+  await courseButton(page).press('Enter');
+  const change = page.getByRole('menuitem', { name: 'Switch course' });
+  await expect(change).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(
+    page.getByRole('textbox', { name: 'Search courses' }),
+  ).toBeFocused();
+  await page.keyboard.type('extra title 5');
+  await expect(page.getByRole('menuitemradio')).toHaveCount(1);
+  await expect(courseInFolder(page, 'extra5')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(change).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(courseButton(page)).toBeFocused();
+});

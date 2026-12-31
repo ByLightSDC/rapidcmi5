@@ -24,6 +24,8 @@ import { GitContext } from '../state/session/GitContext';
 import courseBuilder, {
   changeViewMode,
   closeCourse,
+  openCourse,
+  setIsChangingFiles,
   updateDirtyDisplay,
 } from '../state/store/courseBuilderReducer';
 import repoManager, {
@@ -180,7 +182,7 @@ async function press(element: HTMLElement) {
 }
 
 async function choose(item: string) {
-  await press(control('Project menu, network'));
+  await press(control('Course menu, network'));
   await press(await screen.findByRole('menuitem', { name: item }));
 }
 
@@ -330,6 +332,7 @@ describe('the tools of the frame', () => {
       'There is no slide to edit.',
     );
     expect(screen.queryByText('Slide')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Export' })).toBeEnabled();
     expect(screen.getByText('Lessons')).toBeInTheDocument();
     await press(control('Project Files'));
     expect(screen.queryByRole('alert')).toBeNull();
@@ -347,7 +350,7 @@ describe('the tools of the frame', () => {
   });
 });
 
-describe('the project menu', () => {
+describe('the course menu', () => {
   it('opens the settings of the project', async () => {
     open();
     await choose('Project settings');
@@ -581,13 +584,8 @@ describe('where the project is', () => {
   });
 
   it.each([
-    ['folder', false, /Folder · network/, /in a folder you chose/],
-    [
-      'computer',
-      true,
-      /On this computer · network/,
-      /in your RapidCMI5 folder/,
-    ],
+    ['folder', false, /^Folder$/, /in a folder you chose.*network/],
+    ['computer', true, /^On this computer$/, /in your RapidCMI5 folder/],
   ])(
     'describes the %s without saying that the text is saved',
     async (_place, desktop, chip, sentence) => {
@@ -608,7 +606,7 @@ describe('where the project is', () => {
 
   it('is the chosen folder', () => {
     open({ host }, folderRepo);
-    expect(control(/Folder · network/)).toBeInTheDocument();
+    expect(control(/^Folder$/)).toBeInTheDocument();
     expect(project?.destination).toEqual({
       kind: 'folder',
       folderName: 'network',
@@ -626,7 +624,7 @@ describe('where the project is', () => {
     );
     Reflect.set(window, 'fsApi', { projectLocation });
     open({ host }, folderRepo);
-    expect(control(/On this computer · network/)).toBeInTheDocument();
+    expect(control(/^On this computer$/)).toBeInTheDocument();
     expect(projectLocation).toHaveBeenCalledWith('network');
 
     await act(async () =>
@@ -646,7 +644,7 @@ describe('where the project is', () => {
     });
     open({ host }, folderRepo);
     await act(async () => undefined);
-    expect(control(/On this computer · network/)).toBeInTheDocument();
+    expect(control(/^On this computer$/)).toBeInTheDocument();
     expect(project?.destination).toMatchObject({ fullPath: '' });
   });
 });
@@ -709,6 +707,23 @@ it('works in the compact bar for a host that says nothing about itself', async (
   act(() => {
     store.dispatch(changeViewMode(ViewModeEnum.Designer));
   });
-  expect(control('Project menu, network')).toBeInTheDocument();
+  expect(control('Course menu, network')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /^Use .* theme$/ })).toBeNull();
+});
+
+it('keeps the course title while project files change', () => {
+  open({ git: { currentCourse: course } });
+  act(() => {
+    store.dispatch(
+      openCourse({
+        courseData: {
+          ...store.getState().courseBuilder.courseData,
+          courseTitle: 'Maps',
+        },
+        source: { repoPath: 'network', basePath: 'maps' },
+      }),
+    );
+    store.dispatch(setIsChangingFiles(true));
+  });
+  expect(control('Course menu, Maps')).toHaveAccessibleDescription('maps');
 });

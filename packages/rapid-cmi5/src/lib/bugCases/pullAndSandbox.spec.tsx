@@ -2328,7 +2328,7 @@ describe.each([
     );
     expect(message).toContain('in Project Files');
     expect(message).toContain('in Changes');
-    expect(message).toContain('in Course outline');
+    expect(message).toContain('course menu at the top');
     expect(message).not.toMatch(/delet|remov|reset|\.rapid-git|\/index/i);
 
     volume.writeFileSync(`${gitdir}/index`, good);

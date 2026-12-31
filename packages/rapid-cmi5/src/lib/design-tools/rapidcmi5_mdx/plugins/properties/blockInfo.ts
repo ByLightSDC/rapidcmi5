@@ -2,6 +2,7 @@ import { $isDirectiveNode, $isCodeBlockNode } from '@mdxeditor/editor';
 import { AdmonitionTypes } from '@rapid-cmi5/cmi5-build-common';
 import { $isParagraphNode, type LexicalNode } from 'lexical';
 import {
+  Clapperboard,
   CodeXml,
   Columns2,
   Flag,
@@ -34,6 +35,7 @@ export interface Block {
 const blockTypes: Record<string, [string, LucideIcon]> = {
   'toc-heading': ['Heading', Type],
   heading: ['Heading', Type],
+  anim: ['Animation', Clapperboard],
   tabs: ['Tabs', PanelsTopLeft],
   accordion: ['Accordion', Rows3],
   steps: ['Guided steps', ListOrdered],

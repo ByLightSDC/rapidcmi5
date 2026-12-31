@@ -163,16 +163,28 @@ export function useUnwrapBlock({
   lexicalNode: LexicalNode;
   parentEditor: LexicalEditor;
   block: boolean;
-}): ($changeSlide?: () => void) => boolean {
+}): ($changeSlide?: () => void, action?: 'unwrap' | 'delete') => boolean {
   const realm = useRealm();
   const displayToaster = useToaster();
 
   return useCallback(
-    ($changeSlide) => {
+    ($changeSlide, action = 'unwrap') => {
       const rootEditor = realm.getValue(rootEditor$);
       if (!rootEditor) return false;
 
       const key = lexicalNode.getKey();
+      if (action === 'delete') {
+        leaveFields(rootEditor);
+        replaceNode(
+          realm,
+          rootEditor,
+          parentEditor,
+          key,
+          () => [],
+          $changeSlide,
+        );
+        return true;
+      }
       // The node may hold newer text than the one this component last rendered.
       const getContent = () =>
         parentEditor.getEditorState().read(() => {

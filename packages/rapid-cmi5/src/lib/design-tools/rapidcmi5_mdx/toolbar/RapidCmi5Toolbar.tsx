@@ -44,6 +44,7 @@ import { useWorkspacePanels } from '../../../app/WorkspacePanels';
 import { useToolbarLayout } from './useToolbarLayout';
 import { useMarkdownPaste } from './useMarkdownPaste';
 import { useRC5Prompts } from '../../../state/dialogs/useRC5Prompts';
+import { ExportButton } from './components/ExportButton';
 import { HeaderActions } from './components/HeaderActions';
 import { LessonStyleButton } from './components/LessonStyleButton';
 import { BlockTypeSelect } from './components/BlockTypeSelect';
@@ -575,9 +576,14 @@ export const RapidCmi5Toolbar = ({
     <>
       <div ref={marker} />
       {editing && <SelectionTools />}
-      {panels
-        ? panels.headerActions && createPortal(header, panels.headerActions)
-        : header}
+      {panels ? (
+        panels.headerActions && createPortal(header, panels.headerActions)
+      ) : (
+        <>
+          {header}
+          <ExportButton />
+        </>
+      )}
       {panels ? panels.toolbar && createPortal(bar, panels.toolbar) : bar}
     </>
   );

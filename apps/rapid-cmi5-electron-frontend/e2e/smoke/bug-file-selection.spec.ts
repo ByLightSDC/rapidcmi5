@@ -1,10 +1,13 @@
 import {
+  courseButton,
+  openCourseList,
   saveCourse,
+  commitSavedFiles,
   expandFileFolder,
   chooseInsert,
   courseInFolder,
   startNewCourse,
-  openCourseOptions,
+  openAdvancedCourseFields,
   chooseInProjectMenu,
   createProject as submitProject,
   newProjectButton,
@@ -45,7 +48,7 @@ const draft = 'Unfinished';
 async function createCourse(page: Page, name: string) {
   await startNewCourse(page);
   await page.getByTestId('field-courseName').fill(name);
-  await openCourseOptions(page);
+  await openAdvancedCourseFields(page);
   await page
     .getByTestId('field-courseId')
     .fill(`https://example.com/${name.toLowerCase()}`);
@@ -56,9 +59,7 @@ async function createCourse(page: Page, name: string) {
   await expect(
     page.getByRole('textbox', { name: 'editable markdown' }),
   ).toBeVisible();
-  await expect(
-    page.getByRole('combobox', { name: 'Course Directory' }),
-  ).toHaveValue(name);
+  await expect(courseButton(page)).toHaveText(name);
 }
 
 async function openFile(page: Page, withSecondCourse = false) {
@@ -68,10 +69,8 @@ async function openFile(page: Page, withSecondCourse = false) {
     await page.getByRole('textbox', { name: 'editable markdown' }).click();
     await page.keyboard.press('ControlOrMeta+End');
     await page.keyboard.type(' Atlas');
-    await button(page, 'Save Files').click();
-    const dialog = page.getByRole('dialog');
-    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(dialog).toBeHidden();
+    await saveCourse(page);
+    await commitSavedFiles(page, 'Save the maps course');
   }
   await showTool(page, 'files');
   const tree = page.getByRole('tree');
@@ -785,9 +784,9 @@ test('the course picker opens another course when the current one cannot be read
   await showTool(page, 'design');
   await expect(closedNotice(page).first()).toBeVisible();
   await expect(visualEditor(page)).toBeHidden();
-  const picker = page.getByRole('combobox', { name: 'Course Directory' });
+  const picker = courseButton(page);
   await expect(picker).toBeVisible();
-  await picker.click();
+  await openCourseList(page);
   await courseInFolder(page, 'coast').click();
   await expect(picker).toHaveAccessibleDescription('coast');
   await expect(
@@ -958,11 +957,10 @@ for (const level of ['slides', 'blocks'] as const) {
       const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(error.message));
       await emptyBy(page, level);
+      await expect(button(page, 'Export')).toBeEnabled();
       await expect(noSlide(page)).toBeVisible();
       await expect(visualEditor(page)).toBeHidden();
-      await expect(
-        page.getByRole('combobox', { name: 'Course Directory' }),
-      ).toHaveAccessibleDescription('maps');
+      await expect(courseButton(page)).toHaveAccessibleDescription('maps');
       expect(await slideOnDisk(page)).toBe('# Slide');
       expect(errors).toEqual([]);
     });
@@ -1009,14 +1007,14 @@ test('the lesson and course pickers leave a lesson without slides', async ({
   course.blocks[0].aus[0].slides = [];
   await writeCourseFile(page, JSON.stringify(course));
   await reopenProject(page);
-  const picker = page.getByRole('combobox', { name: 'Course Directory' });
+  const picker = courseButton(page);
   const pick = async (name: string) => {
-    await picker.click();
+    await openCourseList(page);
     await courseInFolder(page, name).click();
     await expect(picker).toHaveAccessibleDescription(name);
   };
   await expect(picker).toBeVisible();
-  if ((await picker.inputValue()) !== 'Maps') await pick('maps');
+  if ((await picker.innerText()) !== 'Maps') await pick('maps');
   await expect(noSlide(page)).toBeVisible();
   await pick('coast');
   await expect(noSlide(page)).toBeHidden();
@@ -1163,4 +1161,20 @@ test('Ctrl+S saves the open project file and reports a clean file', async ({
   expect(await slideOnDisk(page)).toBe(draft);
   await holdSave(page);
   await expect(page.getByText('No changes to save')).toBeVisible();
+});
+
+test('a closed course can be deleted by its folder while another remains', async ({
+  page,
+}) => {
+  await saveInvalidCourse(page, true);
+  await showTool(page, 'design');
+  await expect(closedNotice(page).first()).toBeVisible();
+  await courseButton(page).click();
+  await expect(page.getByRole('menuitem', { name: 'Retry' })).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Delete course…' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('maps');
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(courseButton(page)).toHaveAccessibleDescription('coast');
+  expect(await readFile(page, courseFile)).toBeNull();
 });

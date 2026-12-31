@@ -94,7 +94,20 @@ export const test = base.extend<object, { coursePage: Page }>({
     },
     { scope: 'worker' },
   ],
-  page: ({ coursePage }, provide) => provide(coursePage),
+  page: async ({ coursePage }, provide) => {
+    // Tests at phone width share this page with later desktop tests.
+    const size = coursePage.viewportSize();
+    try {
+      await provide(coursePage);
+    } finally {
+      const current = coursePage.viewportSize();
+      if (
+        size &&
+        (current?.width !== size.width || current.height !== size.height)
+      )
+        await coursePage.setViewportSize(size);
+    }
+  },
 });
 
 // The slides are written to the project folder as another tool would, then opened.

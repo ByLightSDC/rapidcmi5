@@ -1,7 +1,9 @@
-import { ElectronApplication, expect, Locator, Page } from '@playwright/test';
 import {
+  courseButton,
+  openCourseList,
+  startNewCourse,
   cloneDialog,
-  openCourseOptions,
+  openAdvancedCourseFields,
   createProject,
   fillClone,
   openRecent,
@@ -9,6 +11,7 @@ import {
   showTool,
   startClone,
 } from './screens';
+import { ElectronApplication, expect, Page } from '@playwright/test';
 export const PUBLIC_TEST_REPO =
   'https://github.com/aaiirr123/rapid-cmi5-test-course.git';
 
@@ -177,7 +180,7 @@ export const createRepo = async (
   // The dialog closes once the project is written and open, which can take
   // more than five seconds on a busy machine.
   await expect(window.getByRole('dialog')).toBeHidden({ timeout: 30_000 });
-  await expect(courseDirectorySelector(window)).toHaveValue('introduction');
+  await expect(courseButton(window)).toHaveText('introduction');
 };
 
 export const selectRecentRepo = openRecent;
@@ -188,19 +191,14 @@ export const createCourse = async (
   courseId: string,
   courseDescription: string,
 ) => {
-  const createCourseButton = window.getByTestId('create-course-button');
-
-  await expect(createCourseButton).toBeVisible();
-  await expect(createCourseButton).toBeEnabled();
-  await createCourseButton.click();
-  await window.getByRole('menuitem', { name: 'Course', exact: true }).click();
+  await startNewCourse(window);
 
   // Fill out course form
   const modal = window.getByRole('dialog');
   await expect(modal).toBeVisible();
 
   await window.getByTestId('field-courseName').fill(courseName);
-  await openCourseOptions(window);
+  await openAdvancedCourseFields(window);
   await window.getByTestId('field-courseId').fill(courseId);
   await window.getByTestId('field-courseDescription').fill(courseDescription);
 
@@ -212,20 +210,19 @@ export const createCourse = async (
   // can take more than five seconds on a busy machine.
   await expect(modal).toBeHidden({ timeout: 30_000 });
 
-  // The new course is the selected one, and the Course Directory lists it.
-  const courseDirectory = courseDirectorySelector(window);
-  await expect(courseDirectory).toHaveValue(courseName);
-  await courseDirectory.click();
+  await expect(courseButton(window)).toHaveText(courseName);
+  await openCourseList(window);
   await expect(
-    window.getByRole('option', { name: courseName, exact: true }),
+    window.getByRole('menuitemradio', {
+      name: courseName,
+      exact: true,
+      checked: true,
+    }),
   ).toBeVisible();
   await window.keyboard.press('Escape');
-  await expect(window.getByRole('listbox')).toBeHidden();
+  await window.keyboard.press('Escape');
+  await expect(window.getByRole('menu')).toBeHidden();
 };
-
-function courseDirectorySelector(window: Page): Locator {
-  return window.getByRole('combobox', { name: 'Course Directory' });
-}
 
 export const createLesson = async (window: Page, lessonName: string) => {
   await window

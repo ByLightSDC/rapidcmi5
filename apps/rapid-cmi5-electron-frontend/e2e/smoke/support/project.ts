@@ -1,11 +1,12 @@
-import { expect, Page } from '@playwright/test';
 import {
+  courseButton,
   waitForCourseSave,
+  openAdvancedCourseFields,
   startNewCourse,
-  openCourseOptions,
   createProject,
   openRecent,
 } from '../../screens';
+import { expect, Page } from '@playwright/test';
 
 const project = 'local-project';
 
@@ -81,13 +82,13 @@ export async function confirmSaveFiles(page: Page) {
 }
 
 export function courseDirectory(page: Page) {
-  return page.getByRole('combobox', { name: 'Course Directory' });
+  return courseButton(page);
 }
 
 export async function submitCourse(page: Page, name: string, id: string) {
   await startNewCourse(page);
   await page.getByTestId('field-courseName').fill(name);
-  await openCourseOptions(page);
+  await openAdvancedCourseFields(page);
   await page.getByTestId('field-courseId').fill('https://example.com/' + id);
   await page
     .getByRole('dialog')
@@ -96,10 +97,10 @@ export async function submitCourse(page: Page, name: string, id: string) {
 }
 
 export async function renameCourse(page: Page, name: string) {
-  await page.getByRole('button', { name: 'course options' }).click();
+  await courseButton(page).click();
   await page
     .getByRole('menu')
-    .getByRole('menuitem', { name: 'Rename Course' })
+    .getByRole('menuitem', { name: 'Rename course' })
     .click();
   const field = page.getByRole('textbox', { name: 'Name', exact: true });
   await field.fill(name);

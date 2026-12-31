@@ -74,7 +74,7 @@ export function hasDeveloperTools({
 }
 
 /**
- * The one availability rule that the rail, the project menu and the start
+ * The one availability rule that the rail, the course menu and the start
  * header share, so that a tool never shows in one of them and not in another.
  */
 export function isToolAvailable(id: WorkspaceToolId, host: ToolHost) {

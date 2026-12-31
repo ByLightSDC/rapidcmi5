@@ -4,6 +4,7 @@ import { expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  courseButton,
   makeListedProject,
   openFolderButton,
   projectId,
@@ -100,7 +101,7 @@ async function deleteListedProject(window: Page) {
 
 /** Deletes the open project from its menu. */
 async function deleteOpenProject(window: Page) {
-  await window.getByRole('button', { name: /^Project menu, / }).click();
+  await courseButton(window).click();
   await window
     .getByRole('menuitem', { name: 'Delete project…', exact: true })
     .click();

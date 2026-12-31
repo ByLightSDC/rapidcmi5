@@ -170,7 +170,7 @@ export const useRC5Prompts = () => {
         name: courseName,
         meta: {
           title: 'Delete Course',
-          message: 'Are you sure you want to delete the course named ',
+          message: 'Delete the course in the folder named ',
           coursePath: coursePath,
         },
       }),
@@ -230,9 +230,9 @@ export const useRC5Prompts = () => {
         meta: {
           title: 'Delete Project',
           confirmNameOnDelete: true,
-          message: 'Are you sure you want to delete the project named ',
+          message: 'Delete the project folder named ',
           permanentWarning:
-            'This will only effect your local files. The remote repository will remain intact. Be sure to commit & push any pending changes before you delete!',
+            'This permanently deletes all courses and other local files in this folder. The remote repository stays intact. To keep your changes, commit and push them before deleting the project.',
         },
       }),
     );

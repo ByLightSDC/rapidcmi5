@@ -1,10 +1,12 @@
 import {
+  courseButton,
+  openCourseList,
   saveCourse,
   waitForCourseSave,
   chooseMoreTool,
   confirmSlideDeletion,
   startNewCourse,
-  openCourseOptions,
+  openAdvancedCourseFields,
   openSample,
   openTutorial,
   showTool,
@@ -29,7 +31,7 @@ function saveButton(page: Page) {
 }
 
 function courseDirectory(page: Page) {
-  return page.getByRole('combobox', { name: 'Course Directory' });
+  return courseButton(page);
 }
 
 function slideItem(page: Page, name: string) {
@@ -58,13 +60,13 @@ async function createCourse(page: Page) {
     dialog.getByRole('heading', { name: 'New course' }),
   ).toBeVisible();
   await dialog.getByRole('textbox', { name: 'Course Name' }).fill(courseTitle);
-  await openCourseOptions(page);
+  await openAdvancedCourseFields(page);
   await dialog
     .getByRole('textbox', { name: 'Course ID' })
     .fill('https://example.com/smoke');
   await dialog.getByRole('button', { name: 'Create', exact: true }).click();
   await expect(dialog).toBeHidden({ timeout: 30_000 });
-  await expect(courseDirectory(page)).toHaveValue(courseTitle);
+  await expect(courseDirectory(page)).toHaveText(courseTitle);
 }
 
 async function replaceSlideMarkdown(page: Page, markdown: string) {
@@ -132,20 +134,20 @@ test('author edits a slide, sees it in Git, renames the course and reloads', asy
       }),
     ).toBeVisible();
     await showTool(page, 'design');
-    await expect(courseDirectory(page)).toHaveValue(courseTitle);
+    await expect(courseDirectory(page)).toHaveText(courseTitle);
   });
 
   await test.step('rename the course', async () => {
-    await page.getByRole('button', { name: 'course options' }).click();
+    await courseButton(page).click();
     await page
       .getByRole('menu')
-      .getByRole('menuitem', { name: 'Rename Course' })
+      .getByRole('menuitem', { name: 'Rename course' })
       .click();
     const nameField = page.getByRole('textbox', { name: 'Name', exact: true });
     await expect(nameField).toHaveValue(courseTitle);
     await nameField.fill(renamedTitle);
     await nameField.press('Enter');
-    await expect(courseDirectory(page)).toHaveValue(renamedTitle);
+    await expect(courseDirectory(page)).toHaveText(renamedTitle);
     await expect(saveButton(page)).toBeDisabled();
   });
 
@@ -153,15 +155,17 @@ test('author edits a slide, sees it in Git, renames the course and reloads', asy
     await page.reload();
     await launchSandbox(page, openSample);
     // Network foundations now comes first when the project opens.
-    await courseDirectory(page).click();
+    await openCourseList(page);
     await courseInFolder(page, renamedDir).click();
     await expect(courseDirectory(page)).toHaveAccessibleDescription(renamedDir);
-    await expect(courseDirectory(page)).toHaveValue(renamedTitle);
+    await expect(courseDirectory(page)).toHaveText(renamedTitle);
     await expect(saveButton(page)).toBeDisabled();
     await expect(slideEditor(page)).toContainText(marker);
 
-    await page.getByRole('button', { name: 'course options' }).click();
-    await expect(page.getByRole('menu')).toContainText(renamedTitle);
+    await courseButton(page).click();
+    await expect(page.getByRole('menu')).toHaveAccessibleName(
+      'Course menu, ' + renamedTitle,
+    );
   });
 });
 
@@ -235,6 +239,9 @@ test.describe(() => {
     // Nothing opens a notice while the editor fails.
     await expect(page.locator('.MuiSnackbar-root')).toHaveCount(0);
     await failRichText(page);
+    await expect(
+      page.getByRole('button', { name: 'Export', exact: true }),
+    ).toBeEnabled();
 
     await showTool(page, 'files');
     const dialog = page.getByRole('dialog');
@@ -245,7 +252,9 @@ test.describe(() => {
     await expect(dialog).toBeHidden();
 
     await showTool(page, 'files');
-    await waitForCourseSave(page);
+    await expect(
+      page.getByRole('heading', { name: 'Project Files', exact: true }),
+    ).toBeVisible();
     await expect(dialog).toBeHidden();
     await showTool(page, 'design');
     await expect(slideEditor(page)).toContainText(marker);
@@ -254,11 +263,13 @@ test.describe(() => {
     await chooseMoreTool(page, 'Edit Markdown');
     await page.locator('.cm-content').first().fill('A new text\n');
     await expect(saveButton(page)).toBeEnabled();
-    await saveButton(page).click();
-    await waitForCourseSave(page);
+    await saveCourse(page);
     await expect(dialog).toBeHidden();
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
     await failRichText(page);
+    await expect(
+      page.getByRole('button', { name: 'Export', exact: true }),
+    ).toBeEnabled();
     await showTool(page, 'files');
     await expect(page.getByText('Editor failed to load')).toBeHidden();
     await expect(dialog).toBeHidden();
@@ -304,8 +315,10 @@ test('changing the course right after an edit asks to save it', async ({
   await replaceSlideMarkdown(page, `# Smoke slide\n\n${marker}\n`);
   await expect(saveButton(page)).toBeEnabled();
 
-  await courseDirectory(page).click();
-  await page.getByRole('option', { name: courseTitle, exact: true }).click();
+  await openCourseList(page);
+  await page
+    .getByRole('menuitemradio', { name: courseTitle, exact: true })
+    .click();
   const dialog = page.getByRole('dialog');
   await expect(
     dialog.getByRole('heading', { name: 'Save your changes?' }),
@@ -374,9 +387,11 @@ test('text typed in a deleted slide does not reach the next slide', async ({
   await saveWithoutCommit(page);
   await page.reload();
   await launchSandbox(page);
-  await courseDirectory(page).click();
-  await page.getByRole('option', { name: courseTitle, exact: true }).click();
-  await expect(courseDirectory(page)).toHaveValue(courseTitle);
+  await openCourseList(page);
+  await page
+    .getByRole('menuitemradio', { name: courseTitle, exact: true })
+    .click();
+  await expect(courseDirectory(page)).toHaveText(courseTitle);
   await expect(slideEditor(page)).toHaveText(marker);
 });
 
@@ -446,7 +461,7 @@ test('Escape cancels the named course form without creating a course', async ({
 }) => {
   await page.goto('/');
   await openTutorial(page);
-  const original = await courseDirectory(page).inputValue();
+  const original = await courseDirectory(page).innerText();
   await startNewCourse(page);
   const dialog = page.getByRole('dialog', { name: 'New course' });
   const name = dialog.getByRole('textbox', { name: 'Course Name' });
@@ -454,5 +469,5 @@ test('Escape cancels the named course form without creating a course', async ({
   await name.fill('An unfinished course');
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
-  await expect(courseDirectory(page)).toHaveValue(original);
+  await expect(courseDirectory(page)).toHaveText(original);
 });

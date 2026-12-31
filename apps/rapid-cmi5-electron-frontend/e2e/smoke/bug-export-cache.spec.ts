@@ -9,7 +9,7 @@ import {
 import { waitingPanel } from './support/project';
 import JSZip from 'jszip';
 import { readFile } from 'node:fs/promises';
-import { publishFromOutline, openSample, openTutorial } from '../screens';
+import { exportCourseFromHeader, openSample, openTutorial } from '../screens';
 
 declare global {
   interface FileSystemDirectoryHandle {
@@ -111,7 +111,7 @@ async function startHeldExport(page: Page) {
     };
     return () => resume?.();
   });
-  await publishFromOutline(page);
+  await exportCourseFromHeader(page);
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox', { name: 'File name' }).fill('course.zip');
   await dialog.getByRole('button', { name: 'Export', exact: true }).click();
@@ -162,7 +162,7 @@ async function archiveFiles(download: Download) {
 
 /** Fills in the export dialog and starts the download. */
 async function submitExport(page: Page, zipName: string) {
-  await publishFromOutline(page);
+  await exportCourseFromHeader(page);
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox', { name: 'File name' }).fill(zipName);
   await dialog.getByRole('button', { name: 'Export', exact: true }).click();

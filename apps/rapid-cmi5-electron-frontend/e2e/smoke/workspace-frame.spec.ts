@@ -1,8 +1,11 @@
 import {
-  publishFromOutline,
+  courseButton,
   expandFileFolder,
   chooseMoreTool,
   chooseInsert,
+  openCourseList,
+  courseInFolder,
+  exportCourseFromHeader,
   chooseInProjectMenu,
   enableDeveloperTools,
   openProjectMenu,
@@ -15,6 +18,10 @@ import {
 } from '../screens';
 import { expect, Page, test } from './support/test';
 import {
+  createFirstCourse,
+  submitCourse,
+  launchEmptyProject,
+  openProject,
   askOtherTab,
   endNotice,
   readProjectFile,
@@ -26,6 +33,7 @@ import {
   saveButton,
   slidePath,
   typeAfter,
+  writeFiles,
 } from './support/slides';
 
 // The frame around an open project: what its controls do with unsaved text,
@@ -64,14 +72,16 @@ const exits = {
     leave: (page: Page) => showTool(page, 'files'),
     arrived: (page: Page) => panelTitle(page, 'Project Files'),
   },
-  'Source Control in the project menu': {
+  'Source Control in the course menu': {
     leave: async (page: Page) => {
       if (!(await toolButton(page, 'git').isVisible()))
         await enableDeveloperTools(page);
+      await page.setViewportSize({ width: 800, height: 850 });
       await openProjectMenu(page);
       await page
         .getByRole('menuitemcheckbox', { name: 'Source Control' })
         .click();
+      await page.setViewportSize({ width: 1366, height: 850 });
     },
     arrived: (page: Page) => page.getByTestId('git-editor'),
   },
@@ -191,9 +201,7 @@ test('the open project names the page, and its settings open from the menu', asy
 }) => {
   await launchSandbox(page);
   await expect(page).toHaveTitle('RapidCMI5 tutorial · RapidCMI5');
-  await expect(
-    page.getByRole('button', { name: 'Project menu, RapidCMI5 tutorial' }),
-  ).toBeVisible();
+  await expect(courseButton(page)).toBeVisible();
   await chooseInProjectMenu(page, 'Project settings');
   await expect(
     page.getByRole('dialog').getByTestId('field-authorName'),
@@ -256,7 +264,7 @@ test('an address without navigation keeps the tools of an open project', async (
   await expect(tutorialButton(page)).toBeVisible();
 });
 
-test('an open project menu keeps the project in its tab', async ({
+test('an open course menu keeps the project in its tab', async ({
   page,
   context,
 }) => {
@@ -309,9 +317,7 @@ test('a notice leaves room for the frame in a low window', async ({
     await button.scrollIntoViewIfNeeded();
     await expect(button).toBeInViewport({ ratio: 1 });
   }
-  await expect(
-    page.getByRole('button', { name: /^Project menu, / }),
-  ).toBeInViewport({ ratio: 1 });
+  await expect(courseButton(page)).toBeInViewport({ ratio: 1 });
   // Half of the window is left for the header and the editor.
   const editor = page.getByRole('region', { name: 'Editor' });
   const { y, height } = (await editor.boundingBox()) ?? { y: 0, height: 0 };
@@ -321,7 +327,7 @@ test('a notice leaves room for the frame in a low window', async ({
   await expect(tutorialButton(page)).toBeVisible();
 });
 
-test('the project menu opens above the Block Library', async ({ page }) => {
+test('the course menu opens above the Block Library', async ({ page }) => {
   await launchSandbox(page);
   await chooseInsert(page, 'Block Library');
   await expect(
@@ -329,7 +335,7 @@ test('the project menu opens above the Block Library', async ({ page }) => {
   ).toBeInViewport();
   // The library now covers the middle of the menu.
   await page.setViewportSize({ width: 480, height: 640 });
-  await page.getByRole('button', { name: /^Project menu, / }).click();
+  await courseButton(page).click();
   const settings = page.getByRole('menuitem', { name: 'Project settings' });
   await settings.click({ timeout: 5_000 });
   await expect(
@@ -337,7 +343,7 @@ test('the project menu opens above the Block Library', async ({ page }) => {
   ).toBeVisible();
 });
 
-test('a phone reaches every tool from the project menu by keyboard', async ({
+test('a phone reaches every tool from the course menu by keyboard', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 640 });
@@ -345,7 +351,7 @@ test('a phone reaches every tool from the project menu by keyboard', async ({
   await expect(
     page.getByRole('toolbar', { name: 'Workspace tools' }),
   ).toBeHidden();
-  const menuButton = page.getByRole('button', { name: /^Project menu, / });
+  const menuButton = courseButton(page);
   await menuButton.press('Enter');
   const files = page.getByRole('menuitemcheckbox', { name: 'Project Files' });
   await files.press('Enter');
@@ -540,7 +546,7 @@ test('Export stays in the course when saving fails', async ({ page }) => {
   await typeAfter(page, text, typed);
   await page.keyboard.press('ArrowLeft');
   await refuseNextWrite(page);
-  await publishFromOutline(page);
+  await exportCourseFromHeader(page);
   const dialog = page.getByRole('dialog');
   await expect(dialog).toHaveAccessibleName("Couldn't save the course");
   await expect(dialog).toContainText(
@@ -554,4 +560,89 @@ test('Export stays in the course when saving fails', async ({ page }) => {
   await page.keyboard.type('!');
   await expect(richText(page)).toHaveText(text + ' and mor!e');
   expect(await readProjectFile(page, slidePath(1))).toBe(text);
+});
+
+test('a cancelled switch and a failed save keep the course and its text', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1366, height: 850 });
+  await createFirstCourse(page);
+  await submitCourse(page, 'Second', 'second');
+  await expect(courseButton(page)).toHaveAccessibleDescription('second');
+  await richText(page).click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(typed);
+  await expect(saveButton(page)).toBeEnabled();
+  for (const fail of [false, true]) {
+    await openCourseList(page);
+    await courseInFolder(page, 'first').click();
+    const dialog = question(page);
+    if (fail) {
+      await refuseNextWrite(page);
+      await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(dialog.getByText(/refused access/)).toBeVisible();
+    }
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(courseButton(page)).toHaveAccessibleDescription('second');
+    await expect(richText(page)).toContainText(typed);
+    await expect(saveButton(page)).toBeEnabled();
+  }
+});
+
+test('a phone can start the first course and delete the whole project', async ({
+  page,
+}) => {
+  await launchEmptyProject(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openProject(page);
+  await expect(courseButton(page)).toHaveText('local-project');
+  await openProjectMenu(page);
+  await page.getByRole('menuitemcheckbox', { name: 'Course outline' }).click();
+  await expect(
+    page.getByRole('button', { name: 'New course', exact: true }),
+  ).toBeVisible();
+  await submitCourse(page, 'Second', 'second');
+  await expect(courseButton(page)).toHaveAccessibleDescription('second');
+  await openProjectMenu(page);
+  await page.getByRole('menuitemcheckbox', { name: 'Course outline' }).click();
+  await expect(page.getByTestId('create-lesson')).toBeInViewport({ ratio: 1 });
+  await page.getByRole('button', { name: 'Hide side panel' }).click();
+  await chooseInProjectMenu(page, 'Delete project…');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('local-project');
+  await expect(dialog).toContainText('all courses');
+  await expect(dialog).toContainText('commit and push');
+  await dialog.getByRole('textbox').fill('local-project');
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(tutorialButton(page)).toBeVisible();
+  expect(await readProjectFile(page, 'second/RC5.yaml')).toBeNull();
+});
+
+test('a single broken course can be retried from the title after repair', async ({
+  page,
+}) => {
+  await createFirstCourse(page);
+  const path = 'first/RC5.yaml';
+  const manifest = await readProjectFile(page, path);
+  if (!manifest) throw new Error('Missing course file');
+  await writeFiles(page, { [path]: 'blocks: [' });
+  await openProject(page);
+  await expect(page.getByText(/could not be read/).first()).toContainText(
+    'choose Retry',
+  );
+  await expect(courseButton(page)).toHaveText('first');
+  await openProjectMenu(page);
+  await expect(
+    page.getByRole('menuitem', { name: 'Rename course' }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('menuitem', { name: 'Delete course…' }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('menuitem', { name: 'Switch course' }),
+  ).toHaveCount(0);
+  await writeFiles(page, { [path]: manifest });
+  await page.getByRole('menuitem', { name: 'Retry' }).click();
+  await expect(courseButton(page)).toHaveAccessibleDescription('first');
+  await expect(richText(page)).toContainText('Slide');
 });

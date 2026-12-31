@@ -388,6 +388,59 @@ for (const [kind, content] of [
   );
 }
 
+test('resting in the left column switches the grip to that paragraph', async ({
+  page,
+}) => {
+  await openSlide(
+    page,
+    '::::gridContainer\n:::grid\nLeft one\n\nLeft two\n:::\n:::grid\nRight one\n\nRight two\n:::\n::::\n\nOutro',
+  );
+  const root = editor(page).first();
+  const right = root.getByText('Right one', { exact: true });
+  await right.hover();
+  const left = root.getByText('Left one', { exact: true });
+  const box = await left.boundingBox();
+  if (!box) throw new Error('Missing left column');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, {
+    steps: 20,
+  });
+  // A pause over a second block ends the journey to the first grip.
+  await page.waitForTimeout(500);
+  await clickGrip(page, grip(page));
+  await command(page, 'Delete block').click();
+  await expect(left).toHaveCount(0, { timeout: 2000 });
+  await expect(right).toBeVisible();
+});
+
+test('a nested drag shows a drop line only where the block can move', async ({
+  page,
+}) => {
+  await openSlide(page, 'Above\n\n' + tip + '\n\nOutro');
+  const root = editor(page).first();
+  const first = root.getByText('First', { exact: true });
+  await first.hover();
+  await reachGrip(page, grip(page));
+  await page.mouse.down();
+  const line = page.locator('.rc5-drag-drop-line');
+  for (const [name, after, allowed] of [
+    ['Second', true, true],
+    ['Second', false, false],
+    ['Outro', true, false],
+  ] as const) {
+    const box = await root.getByText(name, { exact: true }).boundingBox();
+    if (!box) throw new Error('Missing drop target');
+    await page.mouse.move(box.x + 2, box.y + (after ? box.height - 1 : 1), {
+      steps: 20,
+    });
+    if (allowed) await expect(line).toBeVisible({ timeout: 1500 });
+    else await expect(line).toBeHidden({ timeout: 1500 });
+  }
+  await page.mouse.up();
+  await expect(
+    first.locator('xpath=ancestor::*[@contenteditable="true"][1]'),
+  ).toHaveText('FirstSecond');
+});
+
 test('the grip marks its own block through the menu', async ({ page }) => {
   await openSlide(page, 'Above\n\nMiddle\n\nOutro');
   const middle = page

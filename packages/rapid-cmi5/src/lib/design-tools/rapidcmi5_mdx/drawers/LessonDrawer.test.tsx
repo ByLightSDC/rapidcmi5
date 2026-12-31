@@ -19,7 +19,7 @@ import {
   RC5Context,
   RC5ContextProvider,
 } from '../../../state/course/RC5Context';
-import { LessonDrawer } from './LessonDrawer';
+import { CourseControls } from '../../../app/test/CourseControls';
 
 const mockToast = jest.fn();
 jest.mock('@rapid-cmi5/ui', () => ({
@@ -32,7 +32,6 @@ jest.mock('../../../state/session/usePublishActions', () => ({
 jest.mock('../../../state/dialogs/useRC5Prompts', () => ({
   useRC5Prompts: () => ({}),
 }));
-jest.mock('../../course-builder/selectors/CourseSelector', () => () => null);
 jest.mock('./components/LessonTree', () => () => null);
 jest.mock('./components/LessonTreeNode', () => ({}));
 jest.mock('./components/Renamer', () => ({
@@ -83,12 +82,12 @@ it.each(['old', 'new'])(
         return Reflect.apply(original, fs.fs.promises, args);
       });
     const theme = { ...createTheme(), nav: { fill: 'white', icon: 'black' } };
-    const { getByText, getByLabelText } = render(
+    const { getByText, getByLabelText, findByText } = render(
       <Provider store={store}>
         <ThemeProvider theme={theme}>
           <GitContextProvider>
             <RC5ContextProvider>
-              <LessonDrawer />
+              <CourseControls />
               <DiscardProbe />
             </RC5ContextProvider>
           </GitContextProvider>
@@ -104,9 +103,9 @@ it.each(['old', 'new'])(
     // Selecting the course loads it a second time.
     await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
     store.dispatch(saveSlideContent({ position: 0, content: 'own text' }));
-    fireEvent.click(getByLabelText('course options'));
-    fireEvent.click(getByText('Rename Course'));
-    fireEvent.click(getByText('Apply'));
+    fireEvent.click(getByLabelText(/^Course menu,/));
+    fireEvent.click(getByText('Rename course'));
+    fireEvent.click(await findByText('Apply'));
     await waitFor(() =>
       expect(mockToast).toHaveBeenCalledWith(
         expect.objectContaining({ severity: 'error' }),

@@ -25,7 +25,7 @@ export const hungAfter = 180_000;
  * any mark.
  */
 export async function settleOpening(page: Page, expect: Pick<Expect, 'poll'>) {
-  const designer = page.getByTestId('create-course-button');
+  const designer = page.getByTestId('course-outline');
   const selected = page.getByTestId('create-lesson');
   const noCourse = page.getByText('Please create a course to get started.');
   // A dialog about the project hides the page behind it from assistive tools.

@@ -1,4 +1,4 @@
-import { publishFromOutline } from '../screens';
+import { exportCourseFromHeader } from '../screens';
 import { block } from './support/quiz';
 import { openCourse, slidePath, writeFiles } from './support/slides';
 import { expect, Page, test } from './support/test';
@@ -24,7 +24,7 @@ test('Export names missing and unreadable slides and checks and counts CTF quest
     [slidePath(3)]: ctf,
   });
   await removeSlide(page, 4);
-  await publishFromOutline(page);
+  await exportCourseFromHeader(page);
   const dialog = page.getByRole('dialog');
   await dialog
     .getByRole('button', { name: /3 course problems/ })
@@ -57,7 +57,7 @@ test('Export names the missing file when the course only has one slide', async (
 }) => {
   await openCourse(page, ['First']);
   await removeSlide(page, 1);
-  await publishFromOutline(page);
+  await exportCourseFromHeader(page);
   const dialog = page.getByRole('dialog');
   await dialog
     .getByRole('button', { name: /1 course problem/ })

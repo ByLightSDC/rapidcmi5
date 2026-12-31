@@ -1,7 +1,12 @@
+import {
+  openCourseList,
+  openSample,
+  projectMessage,
+  tutorialButton,
+} from '../screens';
 import { expect, Page, test } from './support/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { openSample, projectMessage, tutorialButton } from '../screens';
 
 // The editor converts a project that an older version stored when it first
 // opens the sandbox. These tests interrupt that conversion in the browser's own
@@ -75,8 +80,8 @@ test('an interrupted conversion can be retried and opens the older project', asy
   await expect(
     page.getByRole('button', { name: 'Save Files', exact: true }),
   ).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('combobox', { name: 'Course Directory' }).click();
-  await page.getByRole('option', { name: 'Older Course' }).click();
+  await openCourseList(page);
+  await page.getByRole('menuitemradio', { name: 'Older Course' }).click();
   const slide = page.getByRole('textbox', { name: 'editable markdown' });
   await expect(slide.getByRole('heading', { name: 'Élan' })).toBeVisible();
   await expect(slide).toContainText('Written by the older version ünï');

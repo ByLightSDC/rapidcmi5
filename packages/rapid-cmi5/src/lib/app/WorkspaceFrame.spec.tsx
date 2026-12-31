@@ -67,8 +67,7 @@ const railNames = () =>
   within(rail())
     .getAllByRole('button')
     .map((button) => button.getAttribute('aria-label'));
-const menuButton = () =>
-  screen.getByRole('button', { name: /^Project menu, / });
+const menuButton = () => screen.getByRole('button', { name: /^Course menu, / });
 
 /**
  * Uses a control from the keyboard. Without a layout every click lies on the
@@ -95,7 +94,7 @@ beforeEach(() => {
   mockMedia(wideWindow);
 });
 
-describe('which tools the rail and the project menu show', () => {
+describe('which tools the rail and the course menu show', () => {
   it.each([
     [
       'desktop with Developer tools',
@@ -143,6 +142,7 @@ describe('which tools the rail and the project menu show', () => {
       ['Course outline', 'Project Files', 'Changes', 'Source Control'],
     ],
   ])('%s', async (_name, options, expected) => {
+    const setMedia = mockMedia(wideWindow);
     render(
       <Subject options={options} git={{ kind: 'connected', unpushed: 0 }} />,
     );
@@ -151,13 +151,18 @@ describe('which tools the rail and the project menu show', () => {
       'Keyboard shortcuts',
       'Settings',
     ]);
+    expect(
+      within(await openMenu()).queryAllByRole('menuitemcheckbox'),
+    ).toHaveLength(0);
+    await userEvent.keyboard('{Escape}');
+    act(() => setMedia(narrowWindow));
     expect(toolNames(await openMenu()).sort()).toEqual([...expected].sort());
   });
 });
 
 describe('the rail', () => {
   it.each(['a narrow window', 'focus mode'])(
-    'opens shortcuts from the project menu in %s',
+    'opens shortcuts from the course menu in %s',
     async (mode) => {
       if (mode === 'a narrow window') mockMedia(narrowWindow);
       render(
@@ -322,7 +327,7 @@ describe('the rail', () => {
 });
 
 describe('a window without room for the rail', () => {
-  it('returns focus to the project menu after a tool is chosen there', async () => {
+  it('returns focus to the course menu after a tool is chosen there', async () => {
     mockMedia(narrowWindow);
     render(<Subject />);
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
@@ -504,7 +509,7 @@ describe('switching Developer tools off', () => {
   });
 });
 
-describe('the project menu', () => {
+describe('the course menu', () => {
   it('runs each action, and offers a backup of this project only', async () => {
     const user = userEvent.setup();
     const run = jest.fn();
@@ -566,11 +571,7 @@ describe('the project menu', () => {
       await press(remove);
       expect(actions.onDeleteProject).not.toHaveBeenCalled();
 
-      await userEvent.keyboard('{End}{ArrowUp}');
-      expect(
-        screen.getByRole('menuitem', { name: 'Keyboard shortcuts' }),
-      ).toHaveFocus();
-      await userEvent.keyboard('{ArrowUp}');
+      await userEvent.keyboard('{End}');
       expect(
         screen.getByRole('menuitem', { name: 'Close project' }),
       ).toHaveFocus();
@@ -581,6 +582,7 @@ describe('the project menu', () => {
   );
 
   it('leaves only the way out and Settings while the project opens', async () => {
+    mockMedia(narrowWindow);
     render(<Subject openingStep="Reading…" />);
     const menu = await openMenu();
     const usable = Array.from(
@@ -924,7 +926,7 @@ describe('the header', () => {
         ),
     ).toEqual([
       'Recent projects',
-      'Project menu, Network foundations',
+      'Course menu, Network foundations',
       "Couldn't save. Save options",
     ]);
     await userEvent.click(

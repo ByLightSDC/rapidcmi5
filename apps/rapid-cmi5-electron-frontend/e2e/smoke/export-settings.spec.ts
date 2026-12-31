@@ -4,7 +4,7 @@ import JSZip from 'jszip';
 import {
   chooseMoreTool,
   openSettingsSection,
-  publishFromOutline,
+  exportCourseFromHeader,
 } from '../screens';
 import { richText, slidePath, writeFiles } from './support/slides';
 import {
@@ -40,7 +40,7 @@ test('Export and Settings keep the Markdown editor open with its text', async ({
   await chooseMoreTool(page, 'Edit Markdown');
   const source = page.locator('.cm-content').first();
   await expect(source).toBeVisible();
-  await publishFromOutline(page);
+  await exportCourseFromHeader(page);
   await fileName(page).fill('Tides');
   await openAppearance(page);
   await settings(page).getByRole('button', { name: 'Course details' }).click();
@@ -92,7 +92,7 @@ test('Export saves appearance before building and retries a failed write with th
   await createFirstCourse(page);
   await richText(page).press('Control+End');
   await page.keyboard.type('Clouds above the shore');
-  await publishFromOutline(page);
+  await exportCourseFromHeader(page);
   await fileName(page).fill('Tides');
   expect(await readProjectFile(page, slidePath(1))).toContain(
     'Clouds above the shore',
@@ -149,7 +149,7 @@ test('Cancel leaves appearance for Save while the slide stays in Preview', async
 }) => {
   await createFirstCourse(page);
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
-  await publishFromOutline(page);
+  await exportCourseFromHeader(page);
   const before = await readProjectFile(page, 'first/RC5.yaml');
   await fileName(page).fill('Tides');
   await openAppearance(page);
@@ -196,7 +196,7 @@ test('Export closes when Settings opens a lab on its slide', async ({
   page,
 }) => {
   await openBlock(page, block('scenario', { name: 'Lake', uuid: 'lake' }));
-  await publishFromOutline(page);
+  await exportCourseFromHeader(page);
   await page.getByRole('button', { name: /Lab connections/ }).click();
   await settings(page).getByRole('button', { name: 'Edit on slide' }).click();
   await expect(page.getByText('Export course', { exact: true })).toBeHidden({
@@ -209,7 +209,7 @@ test('the author can keep an edited export name or drop it to enter the editor',
   page,
 }) => {
   await openBlock(page, block('scenario', { name: 'Lake', uuid: 'lake' }));
-  await publishFromOutline(page);
+  await exportCourseFromHeader(page);
   await fileName(page).fill('Tides');
   await page.getByRole('button', { name: /Lab connections/ }).click();
   await settings(page).getByRole('button', { name: 'Edit on slide' }).click();
@@ -228,7 +228,7 @@ test('renaming in Settings updates the Export title and suggested name', async (
   page,
 }) => {
   await createFirstCourse(page);
-  await publishFromOutline(page);
+  await exportCourseFromHeader(page);
   await openAppearance(page);
   await choice(page, 'Content Width', 'S').click();
   await settings(page).getByText('Course details', { exact: true }).click();
@@ -257,7 +257,7 @@ test('Export distinguishes section titles from check details', async ({
   page,
 }) => {
   await createFirstCourse(page);
-  await publishFromOutline(page);
+  await exportCourseFromHeader(page);
   const dialog = page.getByRole('dialog');
   const size = (text: string) =>
     dialog
@@ -274,7 +274,7 @@ test('Export keeps its dialog width on wide screens and fits a phone', async ({
 }) => {
   await page.setViewportSize({ width: 1821, height: 1311 });
   await createFirstCourse(page);
-  await publishFromOutline(page);
+  await exportCourseFromHeader(page);
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await expect.poll(async () => (await dialog.boundingBox())?.width).toBe(850);

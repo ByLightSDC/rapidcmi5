@@ -24,18 +24,22 @@ export async function expandFileFolder(folder: Locator) {
     await folder.click();
 }
 
-/** A course title can repeat, so choose by the folder on its second line. */
-export const courseInFolder = (page: Page, path: string) =>
-  page
-    .getByRole('option')
-    .filter({ has: page.getByText(path, { exact: true }) });
+export const courseButton = (page: Page) =>
+  page.getByRole('button', { name: /^Course menu, / });
 
-export async function startNewCourse(page: Page) {
-  await page.getByRole('button', { name: 'New', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Course', exact: true }).click();
+export async function openCourseList(page: Page) {
+  await chooseInProjectMenu(page, 'Switch course');
 }
 
-export async function openCourseOptions(page: Page) {
+/** The visible title can repeat, so the folder identifies the row. */
+export const courseInFolder = (page: Page, path: string) =>
+  page.getByRole('menuitemradio').and(page.getByTestId('course-' + path));
+
+export async function startNewCourse(page: Page) {
+  await chooseInProjectMenu(page, 'New course');
+}
+
+export async function openAdvancedCourseFields(page: Page) {
   await page
     .getByRole('dialog')
     .getByRole('button', { name: 'Advanced', exact: true })
@@ -49,11 +53,8 @@ export async function confirmSlideDeletion(page: Page) {
     .click();
 }
 
-export async function publishFromOutline(page: Page) {
-  await page
-    .getByRole('button', { name: 'course options', exact: true })
-    .click();
-  await page.getByRole('menuitem', { name: 'Export', exact: true }).click();
+export async function exportCourseFromHeader(page: Page) {
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
 }
 
 /** Enables the device preference through the same controls on both hosts. */
@@ -86,7 +87,7 @@ export async function toRecentProjects(page: Page) {
 }
 
 export async function openProjectMenu(page: Page) {
-  await page.getByRole('button', { name: /^Project menu, / }).click();
+  await courseButton(page).click();
 }
 
 export async function chooseInProjectMenu(page: Page, item: string) {
@@ -134,9 +135,9 @@ export async function openSample(page: Page) {
 }
 
 export async function chooseGettingStarted(page: Page) {
-  const courses = page.getByRole('combobox', { name: 'Course Directory' });
+  await page.getByTestId('course-tree').waitFor();
   if ((await page.getByTestId('course-folder').textContent()) !== 'sandbox') {
-    await courses.click();
+    await openCourseList(page);
     await courseInFolder(page, 'sandbox').click();
   }
   await page
@@ -355,10 +356,7 @@ export async function saveCourse(page: Page) {
 }
 
 export async function askToDiscardCourseEdits(page: Page) {
-  await page
-    .getByRole('button', { name: 'course options', exact: true })
-    .click();
-  await page.getByRole('menuitem', { name: 'Discard unsaved changes' }).click();
+  await chooseInProjectMenu(page, 'Discard unsaved changes');
 }
 
 /** Creates a version only after the test has saved the files. */
