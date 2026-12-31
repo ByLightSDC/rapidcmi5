@@ -402,7 +402,10 @@ export const RC5NestedLexicalEditor = function <
       editor.read(() => undefined);
       const waiting = draft();
       if (waiting && contentOf(waiting) !== held.current) return;
-      const known = states.current.get(wanted);
+      const kept = states.current.get(wanted);
+      // A field without a block has no place for the cursor, and Lexical takes
+      // no such state. The content loads with an empty paragraph instead.
+      const known = kept?.read(() => $getRoot().isEmpty()) ? undefined : kept;
       const change =
         !known && ownsBlock && name === undefined
           ? sectionChange(editor.getEditorState(), next)
