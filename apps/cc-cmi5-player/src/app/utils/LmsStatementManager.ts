@@ -19,7 +19,7 @@ import {
   getActivityTitle,
   queueProgressToast,
   setUnitResult,
-} from '@rapid-cmi5/ui/reader';
+} from '@rapid-cmi5/ui/results';
 import { ResultScore, Statement } from '@xapi/xapi';
 import sha256 from 'crypto-js/sha256';
 import { v4 as uuidv4 } from 'uuid';

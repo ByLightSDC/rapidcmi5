@@ -29,7 +29,7 @@ import {
   getActivityTitle,
   queueProgressToast,
   setUnitResult,
-} from '@rapid-cmi5/ui/reader';
+} from '@rapid-cmi5/ui/results';
 import type { Dispatch } from '@reduxjs/toolkit';
 
 export type Place = { block: number; lesson: number; slide: number };

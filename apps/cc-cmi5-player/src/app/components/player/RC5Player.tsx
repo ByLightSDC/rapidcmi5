@@ -14,7 +14,7 @@ import {
   setCourseAUProgress,
   slideWidth,
 } from '../../redux/auReducer';
-import { dismissResult } from '@rapid-cmi5/ui/reader';
+import { dismissResult } from '@rapid-cmi5/ui/results';
 import { setActiveTab } from '../../redux/navigationReducer';
 import { store } from '../../redux/store';
 import { AuManagerContext } from '../../session/AuManager';

@@ -18,7 +18,7 @@ import auReducer from './auReducer';
 import navigationReducer from './navigationReducer';
 import { keycloakUiReducer } from '@rapid-cmi5/keycloak';
 import { commonAppReducer, ctfReducer } from '@rapid-cmi5/ui';
-import { progressNotificationReducer } from '@rapid-cmi5/ui/reader';
+import { progressNotificationReducer } from '@rapid-cmi5/ui/results';
 
 //Config for persisting redux
 //Referenced guide here

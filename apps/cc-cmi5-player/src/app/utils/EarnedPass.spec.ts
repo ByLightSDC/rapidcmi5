@@ -19,7 +19,7 @@ import {
   createStoreClient,
 } from '../delivery/testSupport/fakeStore';
 import { setCourseAUProgress } from '../redux/auReducer';
-import { dismissResult } from '@rapid-cmi5/ui/reader';
+import { dismissResult } from '@rapid-cmi5/ui/results';
 import { setActiveTab, startNavigation } from '../redux/navigationReducer';
 import { store } from '../redux/store';
 import { cmi5Instance } from '../session/cmi5';

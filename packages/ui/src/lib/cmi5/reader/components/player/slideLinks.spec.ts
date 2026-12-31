@@ -112,7 +112,6 @@ describe('A link that stays in the lesson', () => {
     ['a phone number', '<a href="tel:123">x</a>'],
     ['a download of the same site', '<a href="./a.pdf" download>x</a>'],
     ['a download in the link', '<a href="data:text/plain,a" download>x</a>'],
-    ['an address that cannot be read', '<a href="https://[">x</a>'],
     ['no link address', '<a id="place">x</a>'],
     ['a made file', '<a href="blob:https://example.com/1" download>x</a>'],
   ])('is left to the browser for %s', (_, html) => {
@@ -156,6 +155,9 @@ describe('A link whose address opens no page', () => {
     ['a made page', 'blob:https://example.com/1'],
     ['a socket', 'ws://example.com'],
     ['a secure socket', 'wss://example.com'],
+    ['an unfinished address', 'https://'],
+    ['an address that cannot be read', 'https://['],
+    ['an unknown port', 'https://example.com:99999/'],
   ])('does nothing for %s', (_, address) => {
     slide.innerHTML = '<a>x</a><svg><a><g /></a></svg>';
     const [link, shape] = Array.from(slide.querySelectorAll('a'));

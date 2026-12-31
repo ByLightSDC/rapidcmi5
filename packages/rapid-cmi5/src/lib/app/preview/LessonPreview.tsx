@@ -40,16 +40,18 @@ import {
   validateYamlFrontmatter,
 } from '@rapid-cmi5/ui';
 import {
-  dismissResult,
   LessonFrame,
   LessonResultDialog,
   LessonSummary,
   lessonEntries,
-  progressNotificationReducer,
   ResultMessages,
   useReadingSettings,
   useSlideFocus,
 } from '@rapid-cmi5/ui/reader';
+import {
+  dismissResult,
+  progressNotificationReducer,
+} from '@rapid-cmi5/ui/results';
 import { RC5Context } from '../../state/course/RC5Context';
 import { useCourseData } from '../../state/course/useCourseData';
 import { GitContext } from '../../state/session/GitContext';

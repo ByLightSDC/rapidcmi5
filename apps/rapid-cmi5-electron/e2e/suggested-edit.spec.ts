@@ -401,7 +401,15 @@ test('Take back in Edit Markdown gives the bytes of the file, also when another 
     await test.step(`${view} before the save changes no byte`, async () => {
       await takeBackInSource();
       await buttonOf(window, view).click();
-      await expect(slide).toHaveText('Portonetwo');
+      if (view === 'Preview') {
+        const lesson = window.getByRole('dialog', { name: 'Lesson preview' });
+        await expect(lesson.getByText('Port', { exact: true })).toBeAttached();
+        await lesson
+          .getByRole('button', { name: 'Back to editor', includeHidden: true })
+          .press('Enter');
+        // Preview returns to the source, where it was opened.
+        await expect(sourceOf(window)).toContainText('__Port__');
+      } else await expect(slide).toHaveText('Portonetwo');
       await save(window);
       expect(fs.readFileSync(slideFile, 'utf8')).toBe(stored);
       if (view === 'Preview') await buttonOf(window, 'Back to editor').click();

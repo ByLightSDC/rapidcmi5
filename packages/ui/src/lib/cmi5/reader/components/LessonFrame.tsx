@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { useDispatch } from 'react-redux';
 import { useTheme } from '@mui/material';
 import {
   type CourseAU,
@@ -5,6 +7,7 @@ import {
   type Rc5Theme,
   hasSlideActivities,
 } from '@rapid-cmi5/cmi5-build-common';
+import { setDividerColor, setIconColor } from '../../../redux/commonAppReducer';
 import { productTokens, surfaceMode } from '../../../styles/theme';
 import CourseLogo from './Menu/CourseLogo';
 import {
@@ -69,6 +72,15 @@ export function LessonFrame({
   ...props
 }: FrameProps) {
   const currentTheme = useTheme();
+  const dispatch = useDispatch();
+  useEffect(() => {
+    dispatch(setIconColor(currentTheme.button.iconColor));
+    dispatch(
+      setDividerColor(
+        currentTheme.input.outlineColor || currentTheme.palette.divider,
+      ),
+    );
+  }, [currentTheme, dispatch]);
   const overrides:
     | {
         palette?: { background?: { default?: string; paper?: string } };
