@@ -35,6 +35,20 @@ export async function startNewCourse(page: Page) {
   await page.getByRole('menuitem', { name: 'Course', exact: true }).click();
 }
 
+export async function openCourseOptions(page: Page) {
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Advanced', exact: true })
+    .click();
+}
+
+export async function confirmSlideDeletion(page: Page) {
+  await page
+    .getByRole('dialog', { name: 'Delete Slide' })
+    .getByRole('button', { name: 'Delete', exact: true })
+    .click();
+}
+
 export async function publishFromOutline(page: Page) {
   await page
     .getByRole('button', { name: 'course options', exact: true })

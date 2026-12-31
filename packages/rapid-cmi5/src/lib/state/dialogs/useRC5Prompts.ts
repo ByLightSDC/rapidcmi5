@@ -5,6 +5,7 @@ import {
   deleteAllSlidesModalId,
   deleteCourseModalId,
   deleteLessonModalId,
+  deleteSlideModalId,
   deleteRepoModalId,
   gitPullModalId,
   gitPushModalId,
@@ -32,6 +33,7 @@ import {
 } from '../store/courseBuilderReducer';
 import { RootState } from '../store/store';
 import { useContext } from 'react';
+import { slideLabel } from '../course/lessonNode';
 import { RC5Context } from '../course/RC5Context';
 
 export const useRC5Prompts = () => {
@@ -150,11 +152,10 @@ export const useRC5Prompts = () => {
         name: repoName,
         meta: {
           commitHash,
-          title: `Reverting to commit ${commitHash} on repository ${repoName}`,
-          confirmNameOnRevert: 'confirm',
-          message: `Are you sure you want to revert to the commit ${commitHash}`,
+          title: 'Reset project',
+          message: `Reset "${repoName}" to commit ${commitHash}?`,
           permanentWarning:
-            'This will only effect your local files. It will erase any work and all commits which occured after the commit you are resetting to. The remote repository will remain intact.',
+            'This removes local changes and commits made after that commit. The remote repository stays as it is.',
         },
       }),
     );
@@ -206,6 +207,30 @@ export const useRC5Prompts = () => {
           title: 'Delete Course',
           message: 'Are you sure you want to delete the course named ',
           coursePath: coursePath,
+        },
+      }),
+    );
+  };
+
+  const promptDeleteSlide = (lessonIndex: number, slideIndex: number) => {
+    const { courseData, currentBlockIndex, openSlideMark } =
+      store.getState().courseBuilder;
+    const slides =
+      courseData.blocks[currentBlockIndex]?.aus[lessonIndex]?.slides;
+    const slide = slides?.[slideIndex];
+    if (!slide || slides.length <= 1) return;
+    dispatch(
+      setModal({
+        type: deleteSlideModalId,
+        id: null,
+        name: slideLabel(slide.slideTitle, slideIndex),
+        meta: {
+          title: 'Delete Slide',
+          message: 'Are you sure you want to delete the slide named ',
+          lessonIndex,
+          slideIndex,
+          slide,
+          openSlideMark,
         },
       }),
     );
@@ -352,6 +377,7 @@ export const useRC5Prompts = () => {
     promptCreateLesson,
     promptDeleteCourse,
     promptDeleteLesson,
+    promptDeleteSlide,
     promptDeleteRepo,
     promptDownloadCourseCMI5Zip,
     promptTestInPlayer,

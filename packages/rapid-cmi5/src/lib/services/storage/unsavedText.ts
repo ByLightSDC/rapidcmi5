@@ -1,6 +1,7 @@
 import saveAs from 'file-saver';
 import JSZip from 'jszip';
-import { basename } from 'path-browserify';
+import { basename, extname } from 'path-browserify';
+import { foldName } from './reserveRoot';
 
 export interface UnsavedText {
   /** The path of the file the text belongs to. */
@@ -92,6 +93,21 @@ export async function downloadTexts(): Promise<void> {
     return;
   }
   const zip = new JSZip();
-  texts.forEach(({ name, text }) => zip.file(name, text));
+  const reserved = new Set(texts.map(({ name }) => foldName(name)));
+  const used = new Set<string>();
+  for (const { name, text } of texts) {
+    let entry = name;
+    if (used.has(foldName(name))) {
+      const extension = extname(name);
+      const stem = name.slice(0, name.length - extension.length);
+      let number = 1;
+      do {
+        entry = `${stem}-${number++}${extension}`;
+      } while (reserved.has(foldName(entry)));
+      reserved.add(foldName(entry));
+    }
+    used.add(foldName(entry));
+    zip.file(entry, text);
+  }
   saveAs(await zip.generateAsync({ type: 'blob' }), 'unsaved-text.zip');
 }

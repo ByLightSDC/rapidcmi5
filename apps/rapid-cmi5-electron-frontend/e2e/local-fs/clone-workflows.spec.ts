@@ -8,6 +8,7 @@ import { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import {
   chooseMoreTool,
+  confirmSlideDeletion,
   cloneDialog,
   cloneField,
   fillClone,
@@ -314,6 +315,7 @@ test(`authenticated clone: commit a slide, delete it in the main editor, commit 
     marker,
   );
   await chooseMoreTool(page, 'Delete Slide');
+  await confirmSlideDeletion(page);
   await expect(page.locator('[role="treeitem"][aria-level="2"]')).toHaveCount(
     originalSlideCount,
   );

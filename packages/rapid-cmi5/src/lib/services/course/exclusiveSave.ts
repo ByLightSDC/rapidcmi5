@@ -13,6 +13,22 @@ let runningMessage: string | null = null;
 const runningUploads = new Set<Promise<unknown>>();
 let isReviewOpen = false;
 
+// The editor can add a slide after a save frees its name on disk and before
+// the editor receives the moves and deletions from that save.
+interface SavePaths {
+  repo: string;
+  paths: Set<string>;
+  additions: Set<string>;
+}
+let saving: SavePaths | undefined;
+
+export const reserveSavePaths = (repo: string, paths: Set<string>) => {
+  saving = { repo, paths, additions: new Set() };
+};
+
+export const pathsBeingSaved = (repo: string) =>
+  saving?.repo === repo ? saving : undefined;
+
 /** Tells whether a pull of the open project waits for decisions. */
 export const setReviewOpen = (isOpen: boolean) => {
   isReviewOpen = isOpen;
@@ -66,6 +82,7 @@ const runExclusively = async <T>(
   try {
     return await runStorageWork(work);
   } finally {
+    saving = undefined;
     runningMessage = null;
   }
 };

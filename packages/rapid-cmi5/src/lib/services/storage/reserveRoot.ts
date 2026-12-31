@@ -6,12 +6,13 @@ import { repoNameInUseMessage } from '../course/messages';
  * Upper case also makes some other letters equal, such as "ß" and "ss", so a
  * name can be refused that the disk would keep apart.
  */
-const folded = (name: string) => name.normalize().toUpperCase().normalize();
+export const foldName = (name: string) =>
+  name.normalize().toUpperCase().normalize();
 
 /** The entry that has the name already, perhaps in another spelling. */
 export function nameInUse(names: unknown[], name: string) {
-  const wanted = folded(name);
-  return names.map(String).find((entry) => folded(entry) === wanted);
+  const wanted = foldName(name);
+  return names.map(String).find((entry) => foldName(entry) === wanted);
 }
 
 /** Checks the actual names on disk, including files and empty folders. */

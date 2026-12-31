@@ -25,6 +25,11 @@ const mockGitOperator = {
   getStashStatus: jest.fn().mockResolvedValue(undefined),
 };
 const repo = { repoName: 'course', fileSystemType: fsType.localFileSystem };
+const projectWithHead = {
+  fs: {
+    promises: { stat: jest.fn().mockResolvedValue({ isFile: () => true }) },
+  },
+} as unknown as GitFS;
 const person = {
   name: 'Author',
   email: 'author@example.com',
@@ -103,7 +108,7 @@ describe('staging status updates', () => {
       status: 'staged',
     });
     const { result } = renderHook(() =>
-      useGitRepoStatus(repo, true, {} as GitFS),
+      useGitRepoStatus(repo, true, projectWithHead),
     );
     await act(async () => result.current.setGitRepoCommits([firstCommit]));
     mockGitOperator.gitListStash.mockClear();
@@ -151,7 +156,7 @@ describe('staging status updates', () => {
   it('disables stash actions when the stash lookup fails', async () => {
     mockGitOperator.gitListStash.mockResolvedValueOnce(['saved']);
     const { result } = renderHook(() =>
-      useGitRepoStatus(repo, true, {} as GitFS),
+      useGitRepoStatus(repo, true, projectWithHead),
     );
     await act(async () => result.current.setGitRepoCommits([firstCommit]));
     await waitFor(() => expect(result.current.canPop).toBe(true));

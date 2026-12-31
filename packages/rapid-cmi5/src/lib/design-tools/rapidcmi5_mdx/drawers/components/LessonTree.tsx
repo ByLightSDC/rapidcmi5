@@ -4,7 +4,14 @@ import TreeView, {
   NodeId,
 } from 'react-accessible-treeview';
 
-import { useContext, useMemo, useReducer, useRef, useState } from 'react';
+import {
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   currentBlock,
@@ -21,6 +28,7 @@ import { useCourseData } from '../../../../state/course/useCourseData';
 import {
   ILessonNode,
   LessonTreeNodeType,
+  outlineLabel,
 } from '../../../../state/course/lessonNode';
 import { ILessonNodeSelectProps, LessonTreeNode } from './LessonTreeNode';
 import { CourseData, MoveOnCriteriaEnum } from '@rapid-cmi5/cmi5-build-common';
@@ -37,12 +45,14 @@ import {
   ActionMenu,
   OutlineAddButton,
   controlSizes,
+  dialogLayout,
   type MenuAction,
   useToaster,
   LiveStatusRegion,
   useLiveAnnouncer,
 } from '@rapid-cmi5/ui';
 import { Box } from '@mui/system';
+import { Paper, Popper } from '@mui/material';
 
 /** One slot in the outline shows the first activity on the slide. */
 function firstActivity(content: unknown): ILessonNode['activity'] {
@@ -92,22 +102,31 @@ function LessonTree({
     handleReorderLesson,
   } = useCourseData();
 
-  const {
-    changeLessonMoveOn,
-    changeLessonName,
-    changeSlideName,
-    deleteSlide,
-    saveSlide,
-  } = useContext(RC5Context);
+  const { changeLessonMoveOn, changeLessonName, changeSlideName, saveSlide } =
+    useContext(RC5Context);
 
   const dispatch = useDispatch<AppDispatch>();
   const displayToaster = useToaster();
   const addSlide = useAddSlide();
   const { ref: announceRef, announce } = useLiveAnnouncer();
   const [move, setMove] = useState({ revision: 0, id: '' });
-  const { promptDeleteLesson } = useRC5Prompts();
+  const { promptDeleteLesson, promptDeleteSlide } = useRC5Prompts();
   const currentBlockIndex = useSelector(currentBlock);
   const localExpansion = useRef<NodeId[]>();
+  const navigation = useRef<HTMLElement>(null);
+  const [focusedName, setFocusedName] = useState<HTMLElement | null>(null);
+
+  // Only a change of selection should interrupt browsing the outline.
+  useLayoutEffect(() => {
+    const nav = navigation.current;
+    const row = nav?.querySelector('[aria-current="page"] > .outline-row');
+    if (!nav || !row) return;
+    const visible = nav.getBoundingClientRect();
+    const selected = row.getBoundingClientRect();
+    if (selected.top < visible.top) nav.scrollTop += selected.top - visible.top;
+    else if (selected.bottom > visible.bottom)
+      nav.scrollTop += selected.bottom - visible.bottom;
+  }, [currentBlockIndex, currentAuIndex, currentSlideIndex]);
   const expandedLessons = expansion ?? localExpansion;
 
   const [menuNode, setMenuNode] = useState<ILessonNode | null>(null);
@@ -168,7 +187,6 @@ function LessonTree({
     await addSlide({
       blockIndex: element.block,
       auIndex: element.lesson,
-      slideTitle: `Slide ${element.children.length + 1}`,
     });
   };
 
@@ -321,7 +339,7 @@ function LessonTree({
       handleReorderLesson(from, to);
       finishMove(
         getLessonId(currentBlockIndex, to),
-        drag.name,
+        outlineLabel(drag),
         to,
         lessons.length,
       );
@@ -348,7 +366,7 @@ function LessonTree({
       ) {
         finishMove(
           getSlideId(currentBlockIndex, drag.lesson, hover.slide),
-          drag.name,
+          outlineLabel(drag),
           hover.slide,
           lessons[drag.lesson].slides.length,
         );
@@ -416,15 +434,20 @@ function LessonTree({
         label: lesson ? 'Delete Lesson' : 'Delete Slide',
         Icon: Trash2,
         danger: true,
-        disabledReason: node.isOnlySlide
-          ? 'A lesson needs one slide'
-          : undefined,
+        disabledReason:
+          lesson && count <= 1
+            ? courseData && courseData.blocks.length > 1
+              ? 'This is the only lesson in this section'
+              : 'A course needs at least one lesson'
+            : node.isOnlySlide
+              ? 'A lesson needs one slide'
+              : undefined,
         onSelect: () => {
           if (node.lesson === undefined || node.block !== currentBlockIndex)
             return;
           if (lesson) promptDeleteLesson(node.name, node.lesson, node.block);
           else if (!node.isOnlySlide && node.slide !== undefined)
-            deleteSlide(node.lesson, node.slide);
+            promptDeleteSlide(node.lesson, node.slide);
         },
       },
     );
@@ -434,9 +457,32 @@ function LessonTree({
   return (
     <Box
       component="nav"
+      ref={navigation}
       aria-label="Lesson Navigation"
       className="lesson-navigation"
+      onFocusCapture={({ target }) => {
+        const name = target
+          .closest('[role="treeitem"]')
+          ?.querySelector<HTMLElement>('.outline-name');
+        if (name && name.scrollHeight > name.clientHeight) setFocusedName(name);
+      }}
+      onBlurCapture={() => setFocusedName(null)}
+      onKeyDownCapture={(event) => {
+        if (event.key === 'Escape') setFocusedName(null);
+      }}
     >
+      <Popper
+        open={!!focusedName}
+        anchorEl={focusedName}
+        placement="right"
+        sx={{ pointerEvents: 'none', zIndex: 'tooltip' }}
+      >
+        <Paper
+          sx={{ p: 1, maxWidth: dialogLayout.tray, overflowWrap: 'anywhere' }}
+        >
+          {focusedName?.title}
+        </Paper>
+      </Popper>
       <LiveStatusRegion announceRef={announceRef} />
       <DndProvider backend={HTML5Backend}>
         <>
@@ -527,7 +573,7 @@ function LessonTree({
               />
               {options && (
                 <ActionMenu
-                  label={options.node.name}
+                  label={outlineLabel(options.node)}
                   anchorEl={options.anchor}
                   groups={[
                     {

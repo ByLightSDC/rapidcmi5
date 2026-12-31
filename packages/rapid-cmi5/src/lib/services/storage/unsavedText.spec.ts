@@ -84,6 +84,23 @@ it('downloads a single document under its own name', async () => {
   expect(Buffer.from(await readBlob(blob)).toString()).toBe('# Typed');
 });
 
+it('keeps each text in the archive when older slides share a name', async () => {
+  register([
+    open,
+    { name: open.name, text: 'Second' },
+    { name: 'course/intro/slide-1.md', text: 'Third' },
+  ]);
+  await downloadTexts();
+  const zip = await JSZip.loadAsync(await readBlob(download().blob));
+  expect(await zip.file(open.name)?.async('string')).toBe(open.text);
+  expect(await zip.file('course/intro/slide-1.md')?.async('string')).toBe(
+    'Third',
+  );
+  expect(await zip.file('course/intro/slide-2.md')?.async('string')).toBe(
+    'Second',
+  );
+});
+
 it('downloads several documents in one archive', async () => {
   register([open]);
   register([{ name: 'course/intro/next.md', text: 'Next' }]);

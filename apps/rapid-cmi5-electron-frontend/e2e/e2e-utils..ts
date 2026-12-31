@@ -2,6 +2,7 @@ import { ElectronApplication, expect, Locator, Page } from '@playwright/test';
 import { join } from 'path-browserify';
 import {
   cloneDialog,
+  openCourseOptions,
   createProject,
   fillClone,
   openRecent,
@@ -223,6 +224,7 @@ export const createCourse = async (
   await expect(modal).toBeVisible();
 
   await window.getByTestId('field-courseName').fill(courseName);
+  await openCourseOptions(window);
   await window.getByTestId('field-courseId').fill(courseId);
   await window.getByTestId('field-courseDescription').fill(courseDescription);
 

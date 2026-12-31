@@ -4,6 +4,7 @@ import {
   FieldLabel,
   FormControlTextField,
   FormControlUIProvider,
+  FormCrudType,
   FormStateType,
   MiniForm,
   ModalDialog,
@@ -15,7 +16,7 @@ import { Info } from 'lucide-react';
 import { createCourseModalId } from '../../../../state/dialogs/constants';
 import { CommonAppModalState } from '@rapid-cmi5/ui';
 
-import { Alert, Box, IconButton, Tooltip } from '@mui/material';
+import { Alert, Box, Button, IconButton, Tooltip } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 
 import { UseFormReturn } from 'react-hook-form';
@@ -26,7 +27,8 @@ import {
   STARTS_WITH_HTTPS_GROUP,
 } from '@rapid-cmi5/ui';
 import { CreateCourseType } from '../../../../state/dialogs/CourseBuilderApiTypes';
-import { useContext, useMemo } from 'react';
+import { useContext, useMemo, useState } from 'react';
+import { newCourseId, withUuid } from '../../../../shared/courseId';
 import { GitContext } from '../../../../state/session/GitContext';
 import { RC5Context } from '../../../../state/course/RC5Context';
 
@@ -49,9 +51,13 @@ export function CreateCourseForm({
   const { handleCreateCourse } = useContext(GitContext);
   const { canLeaveFields } = useContext(RC5Context);
 
+  const [advanced, setAdvanced] = useState(false);
+  const [initial] = useState(() => ({
+    ...defaultData,
+    courseId: newCourseId(),
+  }));
   const createCourseWithUUID = async (req: CreateCourseType) => {
-    const uuid = crypto.randomUUID();
-    req.courseId = `${req.courseId}/${uuid}`;
+    req.courseId = withUuid(req.courseId.trim());
     await handleCreateCourse(req, () =>
       canLeaveFields(modalObj.meta?.leftFields),
     );
@@ -105,17 +111,22 @@ export function CreateCourseForm({
     const { control, watch, setValue } = formMethods;
     const { errors } = formState;
     const isUploading = watch('zipFile');
+    const showOptions =
+      advanced ||
+      Boolean(errors?.courseId || errors?.courseDescription || errors?.zipFile);
 
     const defaultLessonField = !isUploading && (
       <Grid size={12}>
         <FormControlTextField
           control={control}
           error={Boolean(errors?.firstAuName)}
-          helperText={errors?.firstAuName?.message}
+          helperText={
+            errors?.firstAuName?.message ??
+            'To add another lesson later, choose New and then Lesson.'
+          }
           name="firstAuName"
           required
           label="Name of First Lesson"
-          infoText="The course starts with this lesson. To add another, choose New and then Lesson."
         />
       </Grid>
     );
@@ -153,7 +164,7 @@ export function CreateCourseForm({
 
     return (
       <>
-        <Grid size={6}>
+        <Grid size={12}>
           <FormControlTextField
             control={control}
             error={Boolean(errors?.courseName)}
@@ -163,28 +174,45 @@ export function CreateCourseForm({
             label="Course Name"
           />
         </Grid>
-        <Grid size={6}>
-          <FormControlTextField
-            control={control}
-            error={Boolean(errors?.courseId)}
-            helperText={errors?.courseId?.message}
-            name="courseId"
-            required
-            label="Course ID"
-            infoText="Use a unique course ID to track learner statements and deploy scenarios for this course."
-          />
-        </Grid>
-        <Grid size={12}>
-          <FormControlTextField
-            control={control}
-            error={Boolean(errors?.courseDescription)}
-            helperText={errors?.courseDescription?.message}
-            name="courseDescription"
-            label="Description"
-          />
-        </Grid>
         {defaultLessonField}
-        {zipUploadField}
+        <Grid size={12}>
+          <Button
+            aria-expanded={showOptions}
+            onClick={() => setAdvanced(!advanced)}
+          >
+            Advanced
+          </Button>
+        </Grid>
+        <Grid
+          container
+          size={12}
+          spacing={2}
+          sx={{ display: showOptions ? 'flex' : 'none' }}
+        >
+          <Grid size={12}>
+            <FormControlTextField
+              control={control}
+              error={Boolean(errors?.courseId)}
+              helperText={
+                errors?.courseId?.message ??
+                'A unique ID is ready for you. Change it only if you need a different ID.'
+              }
+              name="courseId"
+              required
+              label="Course ID"
+            />
+          </Grid>
+          <Grid size={12}>
+            <FormControlTextField
+              control={control}
+              error={Boolean(errors?.courseDescription)}
+              helperText={errors?.courseDescription?.message}
+              name="courseDescription"
+              label="Description"
+            />
+          </Grid>
+          {zipUploadField}
+        </Grid>
       </>
     );
   };
@@ -192,17 +220,18 @@ export function CreateCourseForm({
   return (
     <ModalDialog
       inset
-      title="Create Course"
+      title="New course"
       testId={createCourseModalId}
       buttons={[]}
       dialogProps={{
         open: modalObj.type === createCourseModalId,
       }}
-      maxWidth="sm"
+      maxWidth="xs"
     >
       <FormControlUIProvider>
         <MiniForm
-          dataCache={defaultData}
+          dataCache={initial}
+          crudType={FormCrudType.create}
           doAction={createCourseWithUUID}
           getFormFields={getFormFields}
           instructions=""

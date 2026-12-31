@@ -1,4 +1,8 @@
-import { getFailedMergePath } from '../../services/git/gitMetadata';
+import { join } from 'path-browserify';
+import {
+  getFailedMergePath,
+  getGitDirectory,
+} from '../../services/git/gitMetadata';
 import { ReadCommitResult } from 'isomorphic-git';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ModifiedFile } from '../../services/git/types';
@@ -9,6 +13,7 @@ import { debugLogError } from '@rapid-cmi5/ui';
 import { useProjectFacts } from './useProjectFacts';
 import {
   FolderStructWithMtime,
+  statIfExists,
   getRepoPath,
   GitFS,
 } from '../../services/storage/fileSystem';
@@ -144,6 +149,14 @@ export function useGitRepoStatus(
 
   const resolveStashStatus = useCallback(
     async (r: RepoAccessObject, status: ModifiedFile[]) => {
+      // Listing stashes can create Git directories in a plain folder.
+      const folder = getGitDirectory(getRepoPath(r), fsInstance.isElectron);
+      if (!(await statIfExists(fsInstance.fs, join(folder, 'HEAD')))) {
+        setStashFiles([]);
+        setCanStash(false);
+        setCanPop(false);
+        return;
+      }
       const stashList = await gitOperator.gitListStash(r);
 
       const stashStatus = await gitOperator.getStashStatus(r);
@@ -163,7 +176,7 @@ export function useGitRepoStatus(
       setCanStash(hasModified && !hasStashes);
       setCanPop(hasStashes);
     },
-    [gitOperator],
+    [gitOperator, fsInstance],
   );
 
   const readStatus = useCallback(

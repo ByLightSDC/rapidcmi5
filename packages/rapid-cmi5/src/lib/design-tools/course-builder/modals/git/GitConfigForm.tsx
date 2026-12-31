@@ -91,7 +91,7 @@ export function GitConfigForm({
             helperText={errors?.authorName?.message}
             name="authorName"
             label="Author Name"
-            placeholder="FirstName LastName"
+            placeholder="Alex Morgan"
             readOnly={false}
           />
         </Grid>
@@ -102,7 +102,7 @@ export function GitConfigForm({
             helperText={errors?.authorEmail?.message}
             name="authorEmail"
             label="Email"
-            placeholder="FirstName LastName"
+            placeholder="name@example.com"
             readOnly={false}
           />
         </Grid>
@@ -140,7 +140,7 @@ export function GitConfigForm({
             helperText={errors?.remoteRepoUrl?.message}
             name="remoteRepoUrl"
             label="Remote Repository URL"
-            placeholder="https://mycourserepo.git"
+            placeholder="https://example.com/course.git"
             readOnly={false}
             multiline
           />

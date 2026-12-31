@@ -1,4 +1,8 @@
-import { startNewCourse, publishFromOutline } from '../screens';
+import {
+  startNewCourse,
+  openCourseOptions,
+  publishFromOutline,
+} from '../screens';
 import { expect, Page, test } from './support/test';
 import JSZip from 'jszip';
 import { readFile } from 'node:fs/promises';
@@ -104,6 +108,7 @@ test('a renamed lesson keeps its id, and a new lesson with the old name gets ano
   await startNewCourse(page);
   const dialog = page.getByRole('dialog');
   await page.getByTestId('field-courseName').fill('copy');
+  await openCourseOptions(page);
   await page.getByTestId('field-courseId').fill('https://example.com/copy');
   await dialog.locator('input[type=file]').setInputFiles({
     name: 'course.zip',

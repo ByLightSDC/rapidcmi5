@@ -12,6 +12,7 @@ import {
 import {
   chooseMoreTool,
   startNewCourse,
+  openCourseOptions,
   openSample,
   toRecentProjects,
 } from '../screens';
@@ -138,6 +139,7 @@ async function createAfterRename(
   if (stall && !savesFirst) {
     // The form opens by itself after that save.
     await page.getByTestId('field-courseName').fill('Second');
+    await openCourseOptions(page);
     await page.getByTestId('field-courseId').fill('https://example.com/second');
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
   } else {

@@ -439,6 +439,9 @@ describe('Course Operations', () => {
       async (operation) => {
         const { filepath, save } = await setupSave();
         const { promises } = memfs;
+        // An addition reserves a different name if the file already exists.
+        if (operation === Operation.Add)
+          await promises.unlink(`/inBrowser/repo/${filepath}`);
         const writeFile = promises.writeFile.bind(promises);
         jest
           .spyOn(promises, 'writeFile')

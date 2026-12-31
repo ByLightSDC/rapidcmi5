@@ -161,7 +161,7 @@ export function MiniForm({
     defaultValues: useMemo(() => {
       return initialData;
     }, [initialData]),
-    mode: 'all',
+    mode: crudType === FormCrudType.create ? 'onTouched' : 'all',
     resolver: yupResolver(validationSchema),
   });
 
@@ -679,6 +679,7 @@ export function MiniForm({
         )}
         {isLoaded && !activity && (
           <Form
+            noValidate={crudType === FormCrudType.create}
             contextMenu={contextMenu}
             instructions={instructions}
             title={formTitle}
@@ -732,7 +733,9 @@ export function MiniForm({
                       data-testid="submit-button"
                       type="submit"
                       disabled={
-                        !isValid ||
+                        (!isValid &&
+                          (crudType !== FormCrudType.create ||
+                            Object.keys(formState.errors).length > 0)) ||
                         submitting ||
                         (shouldCheckIsDirty && !isDirty)
                       }

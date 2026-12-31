@@ -11,7 +11,7 @@ import {
   openSaveModal,
   selectRecentRepo,
 } from '../e2e-utils.';
-import { chooseMoreTool, showTool } from '../screens';
+import { chooseMoreTool, confirmSlideDeletion, showTool } from '../screens';
 
 // Another program stages files in the project while the app is open. Git itself
 // then tells what the commit of a save holds, and what is still staged.
@@ -157,6 +157,7 @@ test('a save commits what was saved, and names what another program staged', asy
       .getByRole('menu')
       .getByRole('menuitem', { name: 'Delete Slide', exact: true })
       .click();
+    await confirmSlideDeletion(window);
     await expect(window.getByRole('treeitem', { name: /^Start / })).toHaveCount(
       0,
     );

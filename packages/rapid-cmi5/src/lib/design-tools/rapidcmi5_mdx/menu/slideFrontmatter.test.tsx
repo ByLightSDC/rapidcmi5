@@ -216,8 +216,13 @@ const typeJustNow = (text: string) =>
     scheduleMark();
   });
 
-const click = (label: string) =>
-  run(() => fireEvent.click(screen.getByLabelText(label)));
+const confirmSlideDeletion = () =>
+  run(() => fireEvent.click(screen.getByRole('button', { name: 'Delete' })));
+
+const click = async (label: string) => {
+  await run(() => fireEvent.click(screen.getByLabelText(label)));
+  if (label === 'Delete Slide') await confirmSlideDeletion();
+};
 
 const choose = async (menu: string, action: string, index = 0) => {
   await run(() =>
@@ -230,6 +235,7 @@ const choose = async (menu: string, action: string, index = 0) => {
   await run(() =>
     fireEvent.click(screen.getByRole('menuitem', { name: action })),
   );
+  if (action === 'Delete Slide') await confirmSlideDeletion();
 };
 
 const clickTree = (text: string) =>

@@ -182,7 +182,10 @@ describe('a course without a usual id', () => {
   });
 
   /** Sends the course with this id to the player and returns the error text. */
-  const launchWith = async (courseId: string | null | undefined) => {
+  const launchWith = async (
+    courseId: string | null | undefined,
+    source = 'address',
+  ) => {
     mockFs.fs = createFsFromVolume(
       Volume.fromJSON({
         '/inBrowser/atlas/c/RC5.yaml': YAML.stringify({ ...course, courseId }),
@@ -195,11 +198,15 @@ describe('a course without a usual id', () => {
         blockName: 'Block',
         hasIpc: false,
         playerUrl: 'http://localhost/',
-        rebuildPlayerZip: false,
-        repoAccessObject: {
-          repoName: 'atlas',
-          fileSystemType: fsType.inBrowser,
-        },
+        rebuildPlayerZip: source === 'bundle',
+        downloadCmi5Player: () => fetch('https://example.com/player.zip'),
+        repoAccessObject:
+          source === 'config'
+            ? null
+            : {
+                repoName: 'atlas',
+                fileSystemType: fsType.inBrowser,
+              },
         currentCourse: { basePath: 'c' },
         useRealLaunchLink: false,
         lmsApiBase: '',
@@ -215,6 +222,38 @@ describe('a course without a usual id', () => {
     );
     return result.current.error;
   };
+
+  it.each(['address', 'bundle', 'upload', 'config'])(
+    'gives the next step when the test player cannot be reached during %s',
+    async (step) => {
+      if (step === 'upload') {
+        for (let i = 0; i < 3; i++)
+          fetchPlayer.mockResolvedValueOnce({
+            ok: true,
+            arrayBuffer: async () => new ArrayBuffer(0),
+          });
+      }
+      fetchPlayer.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      expect(await launchWith('course', step)).toBe(
+        'The test player did not answer. Check its address under Advanced, or use Preview.',
+      );
+      expect(open).not.toHaveBeenCalled();
+      expect(onSuccess).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps the storage reason after the test player answered', async () => {
+    fetchPlayer.mockImplementationOnce(async () => {
+      jest
+        .spyOn(mockFs.fs.promises, 'writeFile')
+        .mockRejectedValueOnce(new DOMException('Full', 'QuotaExceededError'));
+      return { ok: true, arrayBuffer: async () => new ArrayBuffer(0) };
+    });
+    expect(await launchWith('course')).toContain(
+      'Free some space, then try again.',
+    );
+    expect(open).not.toHaveBeenCalled();
+  });
 
   it.each([undefined, null])(
     'asks for a save and sends nothing when the id is %j',

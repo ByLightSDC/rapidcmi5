@@ -9,10 +9,11 @@ import {
 } from '@rapid-cmi5/ui';
 /* eslint-disable react/jsx-no-useless-fragment */
 
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector, useStore } from 'react-redux';
 import {
   deleteCourseModalId,
   deleteLessonModalId,
+  deleteSlideModalId,
   deleteRepoModalId,
   leaveFieldModalId,
   saveCourseFileBeforeModalId,
@@ -43,9 +44,12 @@ import { SignInLookupDialog } from './SignInLookupDialog';
 
 export default function RC5Modals() {
   const modalObj = useSelector(modal);
+  const store = useStore<RootState>();
+  const deletingSlide = modalObj.type === deleteSlideModalId;
   const dispatch = useDispatch();
   const {
     deleteLesson,
+    deleteSlide,
     discardLessonChanges,
     discardUnsavedFields,
     sendMessage,
@@ -140,6 +144,7 @@ export default function RC5Modals() {
                         pb: 0.25,
                         pr: 0.5,
                         height: 'auto',
+                        overflowWrap: 'anywhere',
                       }}
                     >
                       <strong>{itemName}</strong>
@@ -155,7 +160,10 @@ export default function RC5Modals() {
               </div>
             ) : (
               <>
-                <strong>{itemName}</strong>?
+                <Box component="strong" sx={{ overflowWrap: 'anywhere' }}>
+                  {itemName}
+                </Box>
+                ?
               </>
             )}
           </>
@@ -226,6 +234,9 @@ export default function RC5Modals() {
     whichButton: number,
     meta?: {
       lessonIndex?: number;
+      slideIndex?: number;
+      slide?: object;
+      openSlideMark?: number;
       openedFor?: BlockPlace;
       coursePath?: string;
     },
@@ -238,6 +249,22 @@ export default function RC5Modals() {
 
     if (whichButton === 1) {
       switch (type) {
+        case deleteSlideModalId: {
+          if (meta?.lessonIndex === undefined || meta.slideIndex === undefined)
+            return;
+          const { courseData, currentBlockIndex, openSlideMark } =
+            store.getState().courseBuilder;
+          const slides =
+            courseData.blocks[currentBlockIndex]?.aus[meta.lessonIndex]?.slides;
+          // A course read or a move can put another slide at this position.
+          if (
+            slides?.length > 1 &&
+            slides[meta.slideIndex] === meta.slide &&
+            openSlideMark === meta.openSlideMark
+          )
+            deleteSlide(meta.lessonIndex, meta.slideIndex);
+          break;
+        }
         case deleteLessonModalId:
           if (meta?.lessonIndex !== undefined)
             deleteLesson(meta.lessonIndex, meta.openedFor);
@@ -333,8 +360,11 @@ export default function RC5Modals() {
           message={
             deletingCourse ? (
               <>
-                The course <strong>{deletingCourse}</strong> is being deleted.
-                You can go on when this has finished.
+                The course{' '}
+                <Box component="strong" sx={{ overflowWrap: 'anywhere' }}>
+                  {deletingCourse}
+                </Box>{' '}
+                is being deleted. You can go on when this has finished.
               </>
             ) : (
               confirmMessage(modalObj?.name || '', modalObj.meta?.message || '')
@@ -405,12 +435,11 @@ export default function RC5Modals() {
             }
             maxWidth="xs"
           />
-          {/* delete lesson */}
           <ModalDialog
-            testId={deleteLessonModalId}
+            testId={deletingSlide ? deleteSlideModalId : deleteLessonModalId}
             buttons={['Cancel', 'Delete']}
             dialogProps={{
-              open: modalObj.type === deleteLessonModalId,
+              open: deletingSlide || modalObj.type === deleteLessonModalId,
             }}
             message={confirmMessage(
               modalObj?.name || '',
@@ -419,11 +448,7 @@ export default function RC5Modals() {
             specialCancelLayout="2%"
             title={modalObj.meta?.title || 'Warning'}
             handleAction={(whichButton) =>
-              handleDeleteActions(
-                deleteLessonModalId,
-                whichButton,
-                modalObj.meta,
-              )
+              handleDeleteActions(modalObj.type, whichButton, modalObj.meta)
             }
             maxWidth="xs"
           />

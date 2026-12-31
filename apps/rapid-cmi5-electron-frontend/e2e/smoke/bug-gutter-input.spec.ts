@@ -37,6 +37,12 @@ async function narrowCourseWithWideBlock(page: Page) {
   await expect(tabBody(page).locator('p')).toHaveText(['Gutter', sentence]);
 
   await chooseMoreTool(page, 'Course Appearance');
+  await expect(
+    page.getByRole('heading', { name: 'Course appearance', exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: /^(Unpin|Pin) course appearance$/ }),
+  ).toBeVisible();
   await page
     .getByText('Content Width', { exact: true })
     .locator('xpath=following-sibling::*[1]')

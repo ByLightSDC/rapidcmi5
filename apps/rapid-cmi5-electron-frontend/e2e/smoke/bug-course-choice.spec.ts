@@ -2,6 +2,7 @@ import { expect, Page, test } from './support/test';
 import {
   chooseMoreTool,
   startNewCourse,
+  openCourseOptions,
   createProject as submitProject,
   openRecent,
 } from '../screens';
@@ -32,6 +33,7 @@ function editor(page: Page) {
 async function addCourse(page: Page, name: string) {
   await startNewCourse(page);
   await page.getByTestId('field-courseName').fill(name);
+  await openCourseOptions(page);
   await page.getByTestId('field-courseId').fill('https://example.com/' + name);
   await page
     .getByRole('dialog')

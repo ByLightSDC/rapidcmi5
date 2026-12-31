@@ -488,7 +488,7 @@ export function describeChanges(
       continue;
     const old = outline(before, oldPath);
     const left = old && inFolder(old, folders[1], folders[0]);
-    const right = outline(current, path, left);
+    const right = outline(current, path, left, 'changes');
     if (!left || !right) {
       result.problems.push(
         left

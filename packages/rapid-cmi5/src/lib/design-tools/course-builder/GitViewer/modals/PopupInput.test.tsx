@@ -4,6 +4,7 @@ import PopupInput from './PopupInput';
 const mockToaster = jest.fn();
 jest.mock('@rapid-cmi5/ui', () => ({
   projectFiles: {},
+  ButtonInfoField: () => null,
   useToaster: () => mockToaster,
   ButtonModalMainUi: 'button',
   ButtonModalCancelUi: 'button',
@@ -26,6 +27,30 @@ jest.mock('@rapid-cmi5/ui', () => ({
     </button>
   ),
 }));
+
+it.each(['file', 'dir'] as const)(
+  'closes the %s popup on Escape without saving',
+  (type) => {
+    const close = jest.fn();
+    const create = jest.fn();
+    render(
+      <PopupInput
+        type={type}
+        anchorEl={document.body}
+        onClose={close}
+        onCreateFile={create}
+        onCreateFolder={create}
+      />,
+    );
+    const input = screen.getByRole('textbox');
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(create).not.toHaveBeenCalled();
+    expect(input.getAttribute('placeholder')).toBe(
+      type === 'dir' ? 'Folder name' : 'File name',
+    );
+  },
+);
 
 function importFolder(createFolder: () => Promise<string>) {
   const createFile = jest.fn().mockResolvedValue(undefined);

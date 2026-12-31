@@ -107,6 +107,7 @@ import {
   findAllCourses,
   findPathOutsideCourse,
   flattenSlides,
+  pathsInUse,
   getCourseDataInFs,
   readRC5Meta,
   renameCourseInFs,
@@ -119,6 +120,7 @@ import {
 } from '../../services/course/authorError';
 import {
   assertNoExclusiveWork,
+  reserveSavePaths,
   runCourseDeletion,
   runExclusiveSave,
   waitForUploads,
@@ -1272,6 +1274,9 @@ export const useCourseOperations = (
       );
 
     const { editedSlides } = editor;
+    const paths = pathsInUse(editor.courseData);
+    for (const path of Object.keys(editor.courseOperations)) paths.add(path);
+    reserveSavePaths(getRepoPath(r), paths);
     dispatch(clearEditedSlides());
     // If there are no course operations, then we are not updating any files, only things such as ordering
     try {

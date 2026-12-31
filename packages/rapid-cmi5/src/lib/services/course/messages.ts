@@ -50,13 +50,13 @@ export const courseRemovedMessage = (name: string, other?: string) =>
   `The files of the course "${name}" are no longer in the project, so the course was closed.` +
   (other === undefined ? '' : ` The course "${other}" is open now.`);
 export const courseConflictsMessage = (name: string) =>
-  `The course "${name}" has merge conflicts, so it is closed for now. Fix its files in Project Files and stage them in Version Control. Then choose the course again in the Visual Designer.`;
+  `The course "${name}" has merge conflicts, so it is closed for now. Fix its files in Project Files and stage them in Source Control. Then choose the course again in Course outline.`;
 export const courseUncheckedMessage = (name: string, reason: string) =>
-  `The app could not check the course "${name}" for merge conflicts, so it is closed for now. The check changed no file. Its reason: ${reason}. Look at the files of the course in Project Files and at the changes in Version Control. Then choose the course again in the Visual Designer.`;
+  `The app could not check the course "${name}" for merge conflicts, so it is closed for now. The check changed no file. Its reason: ${reason}. Look at the files of the course in Project Files and at the changes in Changes. Then choose the course again in Course outline.`;
 export const courseUnreadableMessage = (name: string) =>
-  `The course "${name}" could not be read, so it is closed for now. Check its files in Project Files, then choose the course again in the Visual Designer.`;
+  `The course "${name}" could not be read, so it is closed for now. Check its files in Project Files, then choose the course again in Course outline.`;
 export const slideUnreadableMessage = (name: string, file: string) =>
-  `The slide file "${file}" could not be read, so the course "${name}" is closed for now. Check the file in Project Files, then choose the course again in the Visual Designer.`;
+  `The slide file "${file}" could not be read, so the course "${name}" is closed for now. Check the file in Project Files, then choose the course again in Course outline.`;
 export const courseKeptOpenMessage = (name: string) =>
   `The course "${name}" was not opened, because the course that is open has changes. Save or discard them, then choose "${name}" again.`;
 const copyThenDiscard =

@@ -1,7 +1,12 @@
 import { test, expect, Page } from './support/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { chooseMoreTool, startNewCourse, openTutorial } from '../screens';
+import {
+  chooseMoreTool,
+  startNewCourse,
+  openCourseOptions,
+  openTutorial,
+} from '../screens';
 
 // These tests make the browser's own database fail, below the editor and its
 // file system library, and then check what the author sees and can still open.
@@ -27,6 +32,7 @@ test('a failed write while creating a course leaves the sandbox readable', async
   await startNewCourse(page);
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox', { name: 'Course Name' }).fill('Lost');
+  await openCourseOptions(page);
   await dialog
     .getByRole('textbox', { name: 'Course ID' })
     .fill('https://example.com/lost');

@@ -65,6 +65,7 @@ import {
 } from './storage-contract.marks';
 import {
   chooseMoreTool,
+  confirmSlideDeletion,
   expandFileFolder,
   slideNavigation,
   openSample,
@@ -954,6 +955,7 @@ const drivers: Record<ScenarioId, Driver> = {
     await slideItem(page, 'Closing').click();
     await expect(slideNavigation(page, 2, 2)).toBeVisible();
     await chooseMoreTool(page, 'Delete Slide');
+    await confirmSlideDeletion(page);
     await expect(slideItem(page, 'Closing')).toBeHidden();
   }, false),
   commit: savedWith(editFirstSlide, true),

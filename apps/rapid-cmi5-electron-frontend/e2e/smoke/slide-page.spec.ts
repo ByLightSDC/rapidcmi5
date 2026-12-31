@@ -507,3 +507,69 @@ test('the plus keeps the keyboard when its block scrolls out of view', async ({
   await plus.press('Enter');
   await expect(page.getByRole('dialog')).toBeVisible();
 });
+
+test('long outline names take two lines and stay readable in delete questions', async ({
+  page,
+}) => {
+  await createFirstCourse(page);
+  const name = 'InternationalNetworkFoundations'.repeat(3);
+  const button = (name: string) =>
+    page.getByRole('button', { name, exact: true }).first();
+  for (const [options, kind] of [
+    ['lesson options', 'Lesson'],
+    ['slide options for Slide 1', 'Slide'],
+  ]) {
+    await button(options).click();
+    await page.getByText('Rename ' + kind, { exact: true }).click();
+    const field = page.getByRole('textbox', { name: 'Name', exact: true });
+    await field.fill(name + kind);
+    await field.press('Enter');
+    const label = page
+      .locator('.outline-name')
+      .filter({ hasText: name + kind });
+    await expect(label).toHaveAttribute('title', name + kind);
+    await expect(label).toHaveCSS('-webkit-line-clamp', '2');
+    const row = label.locator('xpath=ancestor::*[@role="treeitem"][1]');
+    await row.focus();
+    await expect(
+      page.getByRole('tooltip').filter({ hasText: name + kind }),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(
+      page.getByRole('tooltip').filter({ hasText: name + kind }),
+    ).toBeHidden();
+  }
+  await button('add slide').click();
+  await button('slide options for ' + name + 'Slide').click();
+  await page.getByText('Delete Slide', { exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText(name + 'Slide');
+  expect(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(
+    true,
+  );
+});
+
+test('the outline follows the selection while allowing manual scrolling', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await createFirstCourse(page);
+  const button = (name: string) =>
+    page.getByRole('button', { name, exact: true }).first();
+  const outline = page.getByRole('navigation', { name: 'Lesson Navigation' });
+  const selected = outline.locator('[aria-current="page"] > .outline-row');
+  for (let i = 2; i <= 18; i++) {
+    await button('add slide').click();
+    await expect(selected.locator('.outline-name')).toHaveText('Slide ' + i);
+  }
+  await expect(selected).toBeInViewport({ ratio: 0.99 });
+  await outline.evaluate((e) => (e.scrollTop = 0));
+  await expect(selected).not.toBeInViewport();
+  await button('Previous Slide').click();
+  await expect(selected.locator('.outline-name')).toHaveText('Slide 17');
+  await expect(selected).toBeInViewport({ ratio: 0.99 });
+  await outline.evaluate((e) => (e.scrollTop = 0));
+  await button('Next Slide').click();
+  await expect(selected.locator('.outline-name')).toHaveText('Slide 18');
+  await expect(selected).toBeInViewport({ ratio: 0.99 });
+});

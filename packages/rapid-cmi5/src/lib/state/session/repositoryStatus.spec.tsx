@@ -948,6 +948,58 @@ describe('renaming to another case only', () => {
   });
 });
 
+it('confirms course creation without staging advice in a plain folder', async () => {
+  volume.rmSync(disk, { recursive: true });
+  volume.mkdirSync(disk);
+  await run(() => git.openLocalRepo());
+  await run(() =>
+    git.handleCreateCourse({
+      courseName: 'First',
+      courseDescription: 'First',
+      courseId: 'https://example.com/first',
+      firstAuName: 'Intro',
+    }),
+  );
+  expect(volume.existsSync(disk + 'first/RC5.yaml')).toBe(true);
+  expect(volume.existsSync(disk + '.rapid-git')).toBe(false);
+  expect(mockToast).toHaveBeenCalledWith(
+    expect.objectContaining({
+      message:
+        'The course was saved in this folder. This folder does not use Git.',
+    }),
+  );
+});
+
+it('does not advise staging when renaming a course in a plain folder', async () => {
+  volume.rmSync(disk + '.rapid-git', { recursive: true });
+  await run(() => git.openLocalRepo());
+  await run(() => git.handleLoadCourse('course'));
+  await run(() => git.handleRenameCourse('Renamed'));
+  expect(volume.existsSync(disk + 'renamed/RC5.yaml')).toBe(true);
+});
+
+it('reports incomplete Git metadata when creating a course without a HEAD', async () => {
+  await run(() => git.openLocalRepo());
+  await waitFor(() =>
+    expect(store.getState().courseBuilder.runningReads).toBe(0),
+  );
+  volume.unlinkSync(disk + '.rapid-git/HEAD');
+  await run(() =>
+    git.handleCreateCourse({
+      courseName: 'Second',
+      courseDescription: 'Second',
+      courseId: 'https://example.com/second',
+      firstAuName: 'Intro',
+    }),
+  );
+  expect(mockToast).toHaveBeenCalledWith(
+    expect.objectContaining({
+      severity: 'warning',
+      message: expect.stringContaining('The course was created'),
+    }),
+  );
+});
+
 describe('a project of which the git status cannot be read', () => {
   const index = `${disk}.rapid-git/index`;
   const breakIndex = () => volume.writeFileSync(index, 'this is not an index');

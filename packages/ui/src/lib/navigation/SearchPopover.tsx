@@ -54,15 +54,17 @@ const Field = styled('label')({
   color: 'var(--rc-muted)',
   borderBottom: 'solid var(--rc-divider)',
   borderBottomWidth: layout.border,
+  '&:focus-within': {
+    outline: 'var(--rc-focus-width) solid var(--rc-focus)',
+    outlineOffset: 'calc(-1 * var(--rc-focus-width))',
+    borderRadius: layout.searchRadius,
+    borderBottomColor: 'transparent',
+  },
   '& input': {
     flex: 1,
     minWidth: 0,
     border: 0,
-    borderRadius: layout.searchRadius,
-    '&:focus': {
-      outline: 'var(--rc-focus-width) solid var(--rc-focus)',
-      outlineOffset: 'var(--rc-focus-width)',
-    },
+    '&:focus': { outline: 'none' },
     background: 'transparent',
     fontFamily: 'var(--rc-ui)',
     fontSize: layout.text,

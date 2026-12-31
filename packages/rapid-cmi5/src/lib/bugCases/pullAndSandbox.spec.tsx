@@ -2327,7 +2327,8 @@ describe.each([
       'The check changed no file. Its reason: Invalid dircache magic file number',
     );
     expect(message).toContain('in Project Files');
-    expect(message).toContain('in Version Control');
+    expect(message).toContain('in Changes');
+    expect(message).toContain('in Course outline');
     expect(message).not.toMatch(/delet|remov|reset|\.rapid-git|\/index/i);
 
     volume.writeFileSync(`${gitdir}/index`, good);

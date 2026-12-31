@@ -157,6 +157,8 @@ const chooseInMenu = async (
     ),
   );
   await click(screen.getByText(action));
+  if (action === 'Delete Slide')
+    await click(screen.getByRole('button', { name: 'Delete' }));
 };
 
 const enterName = async (name: string) => {
@@ -364,11 +366,82 @@ it('shows a course that has the id of a lesson in the tree', async () => {
   expect(row('Map').getByLabelText('lesson options')).toBeTruthy();
 });
 
+it('explains why the last course and the only lesson cannot be deleted', async () => {
+  await openCourse([['North', [['Map', ['Lake']]]]]);
+  await click(screen.getByLabelText('course options'));
+  const course = screen.getByRole('menuitem', { name: 'Delete Course' });
+  expect(course.getAttribute('aria-disabled')).toBe('true');
+  expect(screen.getByText('A project needs one course')).toBeTruthy();
+  fireEvent.keyDown(course, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  await click(row('Map').getByLabelText('lesson options'));
+  const lesson = screen.getByRole('menuitem', { name: 'Delete Lesson' });
+  expect(lesson.getAttribute('aria-disabled')).toBe('true');
+  expect(screen.getByText('A course needs at least one lesson')).toBeTruthy();
+});
+
+it('explains why a section must keep its only lesson', async () => {
+  await openCourse([
+    ['North', [['Map', ['Lake']]]],
+    ['South', [['Path', ['Hill']]]],
+  ]);
+  await click(row('Map').getByLabelText('lesson options'));
+  expect(
+    screen.getByText('This is the only lesson in this section'),
+  ).toBeTruthy();
+});
+
+it('announces an untitled slide by the label used to move it', async () => {
+  await openCourse([['North', [['Map', ['', 'River']]]]]);
+  await chooseInMenu('Slide 1', 'slide options', 'Move down');
+  expect(
+    await screen.findByText('Slide 1 moved to position 2 of 2.'),
+  ).toBeTruthy();
+  expect(
+    row('Slide 2').getByLabelText('slide options for Slide 2'),
+  ).toBeTruthy();
+  expect(openSlide()).toBe('');
+});
+
+it('opens an older untitled slide with a label the author can rename', async () => {
+  await openCourse([['North', [['Map', ['']]]]]);
+  await chooseInMenu('Slide 1', 'slide options', 'Rename Slide');
+  await enterName('Lake');
+  expect(openSlide()).toBe('Lake');
+});
+
 describe('Delete Slide in the menu of a slide', () => {
   const deleteItem = async (slide: string) => {
     await click(row(slide).getByLabelText('slide options for ' + slide));
     return screen.getByRole('menuitem', { name: 'Delete Slide' });
   };
+
+  it('keeps an untitled slide when its deletion from the toolbar is cancelled', async () => {
+    await openCourse([['North', [['Map', ['', 'River']]]]]);
+    await click(screen.getByLabelText('Delete Slide'));
+    expect(screen.getByRole('dialog').textContent).toContain('Slide 1');
+    await click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(outline()[0][1][0][1]).toEqual(['', 'River']);
+  });
+
+  it('does not delete the replacement when the slide moves during confirmation', async () => {
+    await openCourse([['North', [['Map', ['Lake', 'River']]]]]);
+    await click(await deleteItem('River'));
+    act(() => {
+      course.handleReorderSlide(0, 0, 1, 0);
+    });
+    await click(screen.getByRole('button', { name: 'Delete' }));
+    expect(outline()[0][1][0][1]).toEqual(['River', 'Lake']);
+  });
+
+  it('skips a default name left after a deletion without changing author titles', async () => {
+    await openCourse([['North', [['Map', ['Slide 2']]]]]);
+    await click(screen.getByLabelText('add slide'));
+    await waitFor(() => expect(openSlide()).toBe('Slide 3'));
+    await click(screen.getByLabelText('Add Slide'));
+    await waitFor(() => expect(openSlide()).toBe('Slide 4'));
+    expect(outline()[0][1][0][1]).toEqual(['Slide 2', 'Slide 3', 'Slide 4']);
+  });
 
   it('is disabled on the only slide of a lesson', async () => {
     await openCourse([['North', [['Map', ['Lake']]]]]);
@@ -387,6 +460,10 @@ describe('Delete Slide in the menu of a slide', () => {
     expect(item.getAttribute('aria-disabled')).toBeNull();
 
     await click(item);
+    const question = screen.getByRole('dialog');
+    expect(question.textContent).toContain('River');
+    expect(outline()[0][1][0][1]).toEqual(['Lake', 'River']);
+    await click(screen.getByRole('button', { name: 'Delete' }));
 
     expect(outline()).toEqual([['North', [['Map', ['Lake']]]]]);
   });
@@ -832,6 +909,7 @@ describe('two blocks with one name', () => {
 
   it('checks a new name against the lessons of the open block', async () => {
     await typeNewLesson('Trail');
+    fireEvent.blur(screen.getByRole('textbox', { name: /Lesson Name/ }));
 
     expect(
       await screen.findByText('A lesson with this name already exists'),

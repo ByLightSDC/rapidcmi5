@@ -16,6 +16,7 @@ import {
   writeConfigViaHttp,
   loadLessonViaZip,
 } from './writeConfig';
+import { AuthorError } from '../../../../../services/course/authorError';
 import { getFsInstance } from '../../../../../services/storage/gitFsInstance';
 import type {
   Course,
@@ -24,6 +25,14 @@ import type {
 
 export const DEFAULT_ACTOR_HOMEPAGE = 'https://moodle.com';
 export const DEFAULT_RETURN_URL = 'https://lms.example.com/return';
+
+function playerDidNotAnswer(error: unknown): never {
+  if (error instanceof AuthorError) throw error;
+  debugLogError(error instanceof Error ? error.message : String(error));
+  throw new AuthorError(
+    'The test player did not answer. Check its address under Advanced, or use Preview.',
+  );
+}
 
 export interface LaunchInPlayerOptions {
   currentLesson: CourseAU | undefined;
@@ -114,17 +123,15 @@ export function useLaunchInPlayer() {
         const zipBlob = await fsInstance.withBuildFolder(
           async (buildFolder) => {
             if (rebuildPlayerZip && downloadCmi5Player) {
-              setStatusMsg('Downloading player zip…');
-              await fsInstance.downloadCmi5PlayerIfNeeded(
-                downloadCmi5Player,
-                buildFolder,
-              );
+              setStatusMsg('Loading the player…');
+              await fsInstance
+                .downloadCmi5PlayerIfNeeded(downloadCmi5Player, buildFolder)
+                .catch(playerDidNotAnswer);
             } else {
-              setStatusMsg('Seeding player cache from dev server…');
-              await fsInstance.seedPlayerCacheFromDevServer(
-                playerUrl,
-                buildFolder,
-              );
+              setStatusMsg('Connecting to the test player…');
+              await fsInstance
+                .seedPlayerCacheFromDevServer(playerUrl, buildFolder)
+                .catch(playerDidNotAnswer);
             }
 
             setStatusMsg('Building course zip…');
@@ -144,10 +151,10 @@ export function useLaunchInPlayer() {
           zipBlob,
           lessonDirPath,
           courseDirPath,
-        );
+        ).catch(playerDidNotAnswer);
       } else {
         const auJson = JSON.stringify(currentLesson, null, 2);
-        await writeConfigViaHttp(playerUrl, auJson);
+        await writeConfigViaHttp(playerUrl, auJson).catch(playerDidNotAnswer);
       }
 
       if (useRealLaunchLink) {

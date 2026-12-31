@@ -6,6 +6,7 @@ import {
   navigateSlide,
 } from '../../../state/store/courseBuilderReducer';
 import { RC5Context } from '../../../state/course/RC5Context';
+import { useRC5Prompts } from '../../../state/dialogs/useRC5Prompts';
 import { useAddSlide } from '../../../state/course/useAddSlide';
 import { useContext } from 'react';
 import { GitContext } from '../../../state/session/GitContext';
@@ -75,19 +76,18 @@ export const SlideMenu = () => {
   const currentAuIndex = useSelector(currentAu);
 
   const { currentRepo } = useContext(GitContext);
-  const { deleteSlide, saveSlide, lessonSlides } = useContext(RC5Context);
+  const { promptDeleteSlide } = useRC5Prompts();
+  const { saveSlide, lessonSlides } = useContext(RC5Context);
   const addSlide = useAddSlide();
 
   const onAddSlide = async () => {
     if (!currentRepo) return;
     if (!saveSlide()) return;
     const insertionPoint = currentSlideIndex + 1;
-    const slideTitle = `Slide ${insertionPoint + 1}`;
 
     await addSlide({
       blockIndex: currentBlockIndex,
       auIndex: currentAuIndex,
-      slideTitle,
       insertionPoint,
     });
   };
@@ -104,7 +104,7 @@ export const SlideMenu = () => {
         Icon={Trash2}
         label="Delete Slide"
         disabled={lessonSlides.length <= 1}
-        onClick={() => deleteSlide(currentAuIndex, currentSlideIndex)}
+        onClick={() => promptDeleteSlide(currentAuIndex, currentSlideIndex)}
       />
     </>
   );

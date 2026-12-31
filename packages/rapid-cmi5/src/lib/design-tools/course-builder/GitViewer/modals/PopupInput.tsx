@@ -98,8 +98,6 @@ const PopupInput: React.FC<PopupInputProps> = ({
       PaperProps={{
         onClick: (e: React.MouseEvent<HTMLDivElement, MouseEvent>) =>
           e.stopPropagation(),
-        onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) =>
-          e.stopPropagation(),
       }}
     >
       <Box
@@ -111,7 +109,9 @@ const PopupInput: React.FC<PopupInputProps> = ({
           ...projectFiles.popup,
         }}
         onClick={(e) => e.stopPropagation()} // Prevent click events from affecting the parent
-        onKeyDown={(e) => e.stopPropagation()} // Prevent keydown events from affecting the parent
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape') event.stopPropagation();
+        }}
       >
         <Stack direction="row" sx={{ alignItems: 'center' }}>
           <Typography variant="h4">
@@ -158,7 +158,7 @@ const PopupInput: React.FC<PopupInputProps> = ({
           autoFocus
           size="small"
           variant="outlined"
-          placeholder={`Enter ${type} name`}
+          placeholder={type === 'file' ? 'File name' : 'Folder name'}
           value={name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => {

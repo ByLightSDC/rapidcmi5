@@ -11,6 +11,7 @@ export const createCourseModalId = 'createCourseModalId';
 export const createNewLessonModalId = 'createNewLessonModalId';
 export const deleteAllSlidesModalId = 'deleteAllSlidesModalId';
 export const deleteCourseModalId = 'deleteCourseModalId';
+export const deleteSlideModalId = 'deleteSlideModalId';
 export const deleteLessonModalId = 'deleteLessonModalId';
 export const deleteRepoModalId = 'deleteRepoModalId';
 export const revertCommitModalId = 'revertCommitModalId';

@@ -112,7 +112,7 @@ test('Test in Player loads the lesson with its course and opens the player once'
   await chooseMoreTool(page, 'Test in Player');
   const dialog = page.getByRole('dialog');
   await dialog.getByText('Advanced').click();
-  await dialog.getByLabel('cmi5 Player URL').fill(playerPage);
+  await dialog.getByLabel('Player address').fill(playerPage);
   await dialog.getByRole('button', { name: 'Launch', exact: true }).click();
   await expect(dialog).toBeHidden();
 
