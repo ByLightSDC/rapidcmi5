@@ -1,4 +1,10 @@
-import { saveCourse, courseInFolder, showTool } from '../screens';
+import {
+  saveCourse,
+  courseButton,
+  openCourseList,
+  courseInFolder,
+  showTool,
+} from '../screens';
 import { firstEditor } from '../../../rapid-cmi5-electron/e2e/first-editor';
 import {
   test as base,
@@ -223,8 +229,8 @@ test('the copy of a course is listed at once and saved in its own folder', async
   await choose(window, 'field', 'Copy');
   await choose(window, 'target', 'Paste');
   await showTool(window, 'design');
-  const directory = window.getByRole('combobox', { name: 'Course Directory' });
-  await directory.click();
+  const directory = courseButton(window);
+  await openCourseList(window);
   await courseInFolder(window, 'target/field').click();
   await expect(directory).toHaveAccessibleDescription('target/field');
   const read = (path: string) => readFileSync(join(folder, path), 'utf8');
@@ -265,8 +271,6 @@ test('the course list stays when a folder cannot be read after a paste', async (
     writeFileSync(join(folder, 'target', 'kept.txt'), 'kept');
   });
   const closed = join(folder, 'closed');
-  const directory = window.getByRole('combobox', { name: 'Course Directory' });
-
   chmodSync(closed, 0o000);
   try {
     await choose(window, 'field', 'Copy');
@@ -278,7 +282,7 @@ test('the course list stays when a folder cannot be read after a paste', async (
     ).toBeVisible();
     expect(existsSync(join(folder, 'target', 'field', 'RC5.yaml'))).toBe(true);
     await showTool(window, 'design');
-    await directory.click();
+    await openCourseList(window);
     await expect(courseInFolder(window, 'closed')).toBeVisible();
     await expect(courseInFolder(window, 'field')).toBeVisible();
   } finally {

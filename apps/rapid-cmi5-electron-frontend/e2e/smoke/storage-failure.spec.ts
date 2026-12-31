@@ -1,8 +1,10 @@
 import {
-  waitForCourseSave,
+  courseButton,
+  openCourseList,
   chooseMoreTool,
   startNewCourse,
-  openCourseOptions,
+  saveCourse,
+  openAdvancedCourseFields,
   openTutorial,
 } from '../screens';
 import { test, expect, Page } from './support/test';
@@ -33,7 +35,7 @@ test('a failed write while creating a course leaves the sandbox readable', async
   await startNewCourse(page);
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox', { name: 'Course Name' }).fill('Lost');
-  await openCourseOptions(page);
+  await openAdvancedCourseFields(page);
   await dialog
     .getByRole('textbox', { name: 'Course ID' })
     .fill('https://example.com/lost');
@@ -63,9 +65,7 @@ test('a failed write while creating a course leaves the sandbox readable', async
 
   await page.reload();
   await launchSandbox(page);
-  await expect(
-    page.getByRole('combobox', { name: 'Course Directory' }),
-  ).toHaveAccessibleDescription('sandbox');
+  await expect(courseButton(page)).toHaveAccessibleDescription('sandbox');
 });
 
 test('a save that does not fit in the browser storage is reported', async ({
@@ -87,9 +87,8 @@ test('a save that does not fit in the browser storage is reported', async ({
   await page.evaluate(fillStorage);
 
   const save = page.getByRole('button', { name: 'Save Files', exact: true });
-  await save.click();
+  await saveCourse(page);
   const dialog = page.getByRole('dialog');
-  await waitForCourseSave(page);
 
   await expect(page.getByText(/no space left|storage is full/i)).toBeVisible();
   await expect(
@@ -129,20 +128,19 @@ test('a project stored by the older file system library still opens', async ({
 }) => {
   await restoreOlderProject(page);
 
-  const courses = page.getByRole('combobox', { name: 'Course Directory' });
   const slide = page.getByRole('textbox', { name: 'editable markdown' });
   // The second launch reads the listings that the first one converted.
   for (const launch of ['converted', 'reopened']) {
     await test.step(`the project is ${launch}`, async () => {
       await page.reload();
       await launchSandbox(page);
-      await courses.click();
-      const options = page.getByRole('option');
+      await openCourseList(page);
+      const options = page.getByRole('menuitemradio');
       await expect(options).toHaveCount(2);
       await expect(options.first()).toHaveAccessibleName('Older Course');
       await expect(options.first()).toHaveAccessibleDescription('older-course');
       await expect(options.last()).toHaveAccessibleDescription('sandbox');
-      await page.getByRole('option', { name: 'Older Course' }).click();
+      await page.getByRole('menuitemradio', { name: 'Older Course' }).click();
       await expect(slide.getByRole('heading', { name: 'Élan' })).toBeVisible();
       await expect(slide).toContainText('Written by the older version ünï');
     });
@@ -185,8 +183,8 @@ test('a project stored by the older library opens in a full storage', async ({
     await test.step(`the ${launch} launch shows the project`, async () => {
       await page.reload();
       await launchSandbox(page);
-      await page.getByRole('combobox', { name: 'Course Directory' }).click();
-      await page.getByRole('option', { name: 'Older Course' }).click();
+      await openCourseList(page);
+      await page.getByRole('menuitemradio', { name: 'Older Course' }).click();
       await expect(
         page.getByRole('textbox', { name: 'editable markdown' }),
       ).toContainText('Written by the older version ünï');

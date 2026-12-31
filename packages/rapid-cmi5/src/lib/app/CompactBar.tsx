@@ -19,7 +19,7 @@ import {
 
 /**
  * Stands in for the header when the host hides it, so that an embedded editor
- * keeps a way out, the project menu and the save state.
+ * keeps a way out, the course menu and the save state.
  */
 export function CompactBar({
   project,
@@ -27,6 +27,7 @@ export function CompactBar({
   save,
   registerControl,
   actionRef,
+  exportAction,
 }: ProjectBarProps & { registerControl?: RegisterControl }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const leaving = menu.pending === 'recent-projects';
@@ -63,6 +64,7 @@ export function CompactBar({
           />
         )}
         <Box ref={actionRef} sx={{ display: 'contents' }} />
+        {exportAction}
       </Box>
       <SavePopover
         anchor={anchor}

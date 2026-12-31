@@ -1,5 +1,6 @@
 import {
-  waitForCourseSave,
+  courseButton,
+  saveCourse,
   chooseMoreTool,
   newProjectButton,
   openProjectMenu,
@@ -77,15 +78,13 @@ for (const touch of [false, true]) {
         await page.evaluate(() => matchMedia('(pointer: coarse)').matches),
       ).toBe(touch);
       const actions = [
-        'New',
         'Hide side panel',
         'create new lesson',
-        'course options',
         'add slide',
         'lesson options',
       ].map((name) => page.getByRole('button', { name, exact: true }));
       const drawer = page.getByRole('region', { name: 'Course outline' });
-      const course = drawer.getByRole('combobox', { name: 'Course Directory' });
+      const course = courseButton(page);
       // The resizable panels round their shares to three significant digits.
       // At 1420 the mouse rail leaves 1362 pixels and the outline takes 18.9%.
       for (const [width, room] of [
@@ -105,28 +104,21 @@ for (const touch of [false, true]) {
           expect(button.x + button.width).toBeLessThanOrEqual(
             row.x + row.width + 0.5,
           );
-          // Only Hide side panel uses the compact button beside New.
-          const size = touch ? 44 : action === actions[1] ? 28 : 40;
+          // Only Hide side panel uses the compact button in the header.
+          const size = touch ? 44 : action === actions[0] ? 28 : 40;
           expect(button.width).toBeGreaterThanOrEqual(size);
           expect(button.height).toBeGreaterThanOrEqual(size);
         }
-        const [create, hide, options, selector] = await Promise.all(
-          [actions[0], actions[1], actions[3], course].map(bounds),
-        );
-        expect(hide.y).toBeLessThan(create.y + create.height);
-        expect(
-          options.x - (selector.x + selector.width),
-        ).toBeGreaterThanOrEqual(6);
-        expect(hide.x - (create.x + create.width)).toBeGreaterThanOrEqual(6);
+        const heading = drawer.getByRole('heading');
+        expect(await overlaps([actions[0], heading])).toEqual([]);
       }
-      await actions[0].click();
+      await course.click();
       await expect(
-        page.getByRole('menuitem', { name: 'Course', exact: true }),
+        page.getByRole('menuitem', { name: 'New course' }),
       ).toBeEnabled();
       await page.keyboard.press('Escape');
-      await actions[3].click();
       await expect(
-        page.getByRole('menuitem', { name: 'Export' }),
+        page.getByRole('button', { name: 'Export', exact: true }),
       ).toBeEnabled();
     });
 
@@ -210,11 +202,8 @@ for (const mode of ['light', 'dark'] as const) {
       await page
         .getByRole('button', { name: 'Back to editor', exact: true })
         .click();
-      await page
-        .getByRole('button', { name: 'Save Files', exact: true })
-        .click();
+      await saveCourse(page);
       const dialog = page.getByRole('dialog');
-      await waitForCourseSave(page);
       await expect(dialog).toBeHidden();
       await showTool(page, 'git');
       const table = page.getByRole('table');

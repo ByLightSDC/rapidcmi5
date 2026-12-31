@@ -33,7 +33,7 @@ import { GitContext, GitContextProvider } from '../state/session/GitContext';
 import { createNewFsInstance } from '../services/storage/gitFsInstance';
 import { GitOperations } from '../services/git/gitOperations';
 import { RC5Context, RC5ContextProvider } from '../state/course/RC5Context';
-import { LessonDrawer } from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer';
+import { CourseControls } from '../app/test/CourseControls';
 import RC5VisualEditor from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor';
 
 // The real text editor does not run in Jest. A text field takes its place with
@@ -164,7 +164,7 @@ beforeEach(async () => {
         <NotificationsProvider>
           <GitContextProvider>
             <RC5ContextProvider>
-              <LessonDrawer />
+              <CourseControls />
               <RC5VisualEditor />
               <Probe />
             </RC5ContextProvider>
@@ -198,8 +198,8 @@ async function openSlide(title: string) {
 
 /** Renames the open course to Renamed from its menu, as the author does. */
 async function rename() {
-  fireEvent.click(screen.getByLabelText('course options'));
-  fireEvent.click(await screen.findByText('Rename Course'));
+  fireEvent.click(screen.getByLabelText(/^Course menu,/));
+  fireEvent.click(await screen.findByText('Rename course'));
   const menu = within(await screen.findByTestId('renamer'));
   const input = menu.getByDisplayValue('alpha');
   fireEvent.change(input, { target: { value: 'Renamed' } });

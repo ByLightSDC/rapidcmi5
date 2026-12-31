@@ -54,7 +54,6 @@ jest.mock('@rapid-cmi5/ui', () => ({
 jest.mock('../../../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
 }));
-jest.mock('../../course-builder/selectors/CourseSelector', () => () => null);
 jest.mock(
   '../../course-builder/GitViewer/Components/SelectedRepo/DirectoryTree',
   () => () => null,
@@ -289,16 +288,14 @@ it('does not create a lesson while the course is being saved', async () => {
   await waitFor(() => expect(blocks()[1].aus).toHaveLength(2));
 });
 
-it('requires a selected course before adding a slide from New', async () => {
+it('offers course creation before adding slides without a course', async () => {
   act(() => {
     store.dispatch(unselectCourse());
     store.dispatch(updateBlockIndex(0));
     store.dispatch(openCourse({ courseData: defaultCourseData, source: null }));
   });
-  fireEvent.click(screen.getByTestId('create-course-button'));
-  const item = screen.getByRole('menuitem', { name: 'Slide after current' });
-  expect(item.getAttribute('aria-disabled')).toBe('true');
-  expect(screen.getByText('Open a slide first')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'New course' })).toBeTruthy();
+  expect(screen.queryByTestId('course-tree')).toBeNull();
 });
 
 it.each([courseConflictsMessage('course'), courseUnreadableMessage('course')])(
@@ -316,7 +313,7 @@ it.each([courseConflictsMessage('course'), courseUnreadableMessage('course')])(
     fireEvent.click(add);
     expect(screen.queryByRole('textbox', { name: /Lesson Name/ })).toBeNull();
     expect(screen.queryByText(reason)).toBeNull();
-    expect(reason).toContain('Course outline');
+    expect(reason).toContain('course menu');
     await act(async () => {
       fireEvent.click(
         screen.getByRole('button', { name: 'Open Project Files' }),
@@ -380,4 +377,25 @@ it('checks a name against the lessons that arrive before it is typed', async () 
   expect(
     await screen.findByText('A lesson with this name already exists'),
   ).toBeTruthy();
+});
+
+it('offers the first lesson in an empty course', async () => {
+  act(() => {
+    const { courseData } = store.getState().courseBuilder;
+    store.dispatch(updateBlockIndex(0));
+    store.dispatch(
+      updateCourseData({
+        ...courseData,
+        blocks: [{ blockName: 'Module 1', aus: [] }],
+      }),
+    );
+  });
+  expect(screen.getByText('No lessons yet')).toBeTruthy();
+  await openForm('Topic');
+  await submit();
+  await waitFor(() =>
+    expect(lessonsByBlock()).toEqual([
+      ['Module 1', [['Topic', 'course/topic']]],
+    ]),
+  );
 });

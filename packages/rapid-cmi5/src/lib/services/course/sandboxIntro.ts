@@ -299,7 +299,7 @@ ${courseCheck}
             title: 'Slide 1',
             content: `# Getting started with RapidCMI5
 
-Try editing this slide. To explore a complete course, choose **network-foundations** in the course list.
+Try editing this slide. To explore a complete course, open the course name at the top, choose **Switch course**, then **Network foundations**.
 
 ## Add a block
 

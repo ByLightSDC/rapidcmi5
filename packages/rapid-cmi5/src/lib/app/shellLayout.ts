@@ -10,7 +10,7 @@ export const smallIconSize = controlSizes.smallIcon;
 export const markSize = editorBar.headerMark;
 export const wordmarkHeight = editorBar.wordmark;
 
-/** Below this window width the rail hides and its tools stay in the project menu. */
+/** Below this window width the rail hides and its tools stay in the course menu. */
 const railMinWindowWidth = 920;
 
 /** Below this width of its own the header shows icons where it can. */
@@ -90,6 +90,3 @@ export type RegisterControl = (
   id: ControlId,
   element: HTMLElement | null,
 ) => void;
-
-/** The outline can place its actions beside the panel heading. */
-export const OutlineActionsContext = createContext<HTMLDivElement | null>(null);

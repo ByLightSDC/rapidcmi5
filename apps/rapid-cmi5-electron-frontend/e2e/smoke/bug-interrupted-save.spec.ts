@@ -1,8 +1,9 @@
 import {
-  waitForCourseSave,
+  courseButton,
   chooseMoreTool,
   startNewCourse,
-  openCourseOptions,
+  waitForCourseSave,
+  openAdvancedCourseFields,
   openSample,
   toRecentProjects,
 } from '../screens';
@@ -136,7 +137,7 @@ async function createAfterRename(
   if (stall && !savesFirst) {
     // The form opens by itself after that save.
     await page.getByTestId('field-courseName').fill('Second');
-    await openCourseOptions(page);
+    await openAdvancedCourseFields(page);
     await page.getByTestId('field-courseId').fill('https://example.com/second');
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
   } else {
@@ -181,7 +182,7 @@ async function switchProject(page: Page, late: boolean) {
   }
   await toRecentProjects(page);
   await openSample(page);
-  await expect(courseDirectory(page)).toHaveValue('Network foundations');
+  await expect(courseDirectory(page)).toHaveText('Network foundations');
   await expect(
     page.getByRole('textbox', { name: 'editable markdown' }).first(),
   ).toContainText('The journey of a packet');
@@ -193,10 +194,12 @@ async function switchProject(page: Page, late: boolean) {
   await expect
     .poll(() => readProjectFile(page, '.rapid-git/index', { duringSave: true }))
     .toContain('renamed/RC5.yaml');
-  await page.getByRole('button', { name: 'course options' }).click();
+  await courseButton(page).click();
   const menu = page.getByRole('menu');
   await expect(menu).toBeVisible();
-  return menu;
+  await expect(menu).toHaveAccessibleName('Course menu, Network foundations');
+  await page.keyboard.press('Escape');
+  return courseButton(page);
 }
 
 test('opening another project after a rename selects its course', async ({

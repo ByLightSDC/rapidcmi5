@@ -1,4 +1,4 @@
-import { chooseMoreTool } from '../screens';
+import { chooseMoreTool, courseButton } from '../screens';
 import { openCourse, richText } from './support/slides';
 import { expect, type Locator, type Page, test } from './support/test';
 
@@ -104,8 +104,21 @@ test('outline names stay over the title and only a confirmed course name moves t
   await openCourse(page, ['Opening']);
   for (const [width, height] of windows) {
     await page.setViewportSize({ width, height });
+    const titleButton = courseButton(page);
+    const checkName = await position(titleButton, page.locator('body'));
+    for (const key of width === 390 ? ['Escape', 'blur'] : ['Escape']) {
+      await titleButton.click();
+      await page.getByRole('menuitem', { name: 'Rename course' }).click();
+      const name = page.getByRole('textbox', { name: 'Name', exact: true });
+      await checkName(name);
+      await name.fill('New Course');
+      if (key === 'Escape') await name.press(key);
+      else await page.mouse.click(5, 5);
+      await expect(name).toBeHidden();
+      await expect(titleButton).toHaveText('First');
+    }
     if (width === 390) {
-      await page.getByRole('button', { name: /^Project menu, / }).click();
+      await courseButton(page).click();
       await page
         .getByRole('menuitemcheckbox', { name: 'Course outline' })
         .click();
@@ -113,14 +126,12 @@ test('outline names stay over the title and only a confirmed course name moves t
     for (const [noun, name, action] of [
       ['Slide', 'Slide 1', 'slide options for Slide 1'],
       ['Lesson', 'Introduction', 'lesson options'],
-      ['Course', 'First', 'course options'],
     ]) {
-      const course = noun === 'Course';
-      const title = course
-        ? page.getByRole('combobox', { name: 'Course Directory' })
-        : page.getByTestId('course-tree').getByText(name, { exact: true });
+      const title = page
+        .getByTestId('course-tree')
+        .getByText(name, { exact: true });
       const row = page
-        .locator(course ? '.outline-course' : '.outline-row')
+        .locator('.outline-row')
         .filter({ has: button(page, action) });
       const check = await position(title, row);
       const field = page.getByRole('textbox', { name: 'Name', exact: true });
@@ -132,15 +143,13 @@ test('outline names stay over the title and only a confirmed course name moves t
         if (key === 'Escape') await field.press(key);
         else await page.mouse.click(5, 5);
         await expect(field).toBeHidden();
-        if (course) await expect(title).toHaveValue(name);
-        else
-          await expect(
-            page
-              .getByTestId('course-tree')
-              .getByText(key === 'Escape' ? name : 'New ' + noun, {
-                exact: true,
-              }),
-          ).toBeVisible();
+        await expect(
+          page
+            .getByTestId('course-tree')
+            .getByText(key === 'Escape' ? name : 'New ' + noun, {
+              exact: true,
+            }),
+        ).toBeVisible();
       }
     }
   }

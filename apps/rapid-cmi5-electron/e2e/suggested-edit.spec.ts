@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import {
+  courseButton,
   openFileFolders,
   makeProject,
   recentProject,
@@ -75,8 +76,10 @@ async function start({ folder, projects, launch }: Profile, text?: string) {
   });
 
   await makeProject(window, 'first');
-  await buttonOf(window, 'New').click();
-  await window.getByRole('menuitem', { name: 'Course', exact: true }).click();
+  await courseButton(window).click();
+  await window
+    .getByRole('menuitem', { name: 'New course', exact: true })
+    .click();
   await window.getByTestId('field-courseName').fill('Coast');
   await window.getByTestId('field-courseId').fill('https://example.com/coast');
   await window

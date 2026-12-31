@@ -6,12 +6,9 @@
   background: var(--rc-outline);
 }
 
-.outline-course {
-  display: flex;
-  align-items: center;
-  margin: 0 var(--rc-outline-inset) var(--rc-row) var(--rc-row);
-  min-height: var(--rc-course-height);
-  color: var(--rc-link);
+.outline-empty {
+  margin-bottom: auto;
+  padding: var(--rc-row);
 }
 
 .outline-footer {
@@ -44,8 +41,6 @@
   bottom: 0;
 }
 
-/* The tree scrolls below the course controls. In a low window it keeps room
-   for a few rows and the whole panel scrolls. */
 .lesson-navigation svg.lucide {
   stroke-width: var(--rc-outline-stroke);
 }

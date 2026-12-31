@@ -3,6 +3,7 @@ import { expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  courseButton,
   enableDeveloperTools,
   makeProject,
   test,
@@ -93,9 +94,7 @@ test('a slow task goes on while its panel is hidden, in another view and behind 
   await expect(window.locator('.xterm:visible')).toHaveCount(0);
   await makeProject(window, 'first');
   // A new project gets its first course, which takes a while on a busy computer.
-  await expect(
-    window.getByRole('button', { name: 'New', exact: true }),
-  ).toBeVisible({ timeout: 20_000 });
+  await expect(courseButton(window)).toBeVisible({ timeout: 20_000 });
 
   await enableDeveloperTools(window);
   await press(window, 'Terminal');

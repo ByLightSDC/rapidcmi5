@@ -1,4 +1,4 @@
-import { reachGrip } from './support/properties';
+import { clickGrip, reachGrip } from './support/properties';
 import { chooseMoreTool } from '../screens';
 import { load } from 'js-yaml';
 import { expect, Page } from './support/test';
@@ -115,22 +115,78 @@ async function writeSource(page: Page, text: string) {
 
 /** Drags a block with the handle that the editor shows beside it. */
 async function drag(page: Page, from: string, to: string) {
-  // Drag the animation by its badge. Its paragraph has a separate grip.
-  await editor(page)
-    .first()
-    .locator(':scope > *')
-    .filter({ has: page.getByText(from, { exact: true }) })
-    .getByTitle(/^Animation:/)
-    .hover();
-  const handle = button(page, 'Anim block actions');
+  await paragraph(page, from).hover();
+  const handle = button(page, 'Animation block actions');
   await expect(handle).toBeVisible();
   await reachGrip(page, handle);
   await page.mouse.down();
   const box = await paragraph(page, to).boundingBox();
   if (!box) throw new Error(`${to} is not on the page.`);
-  await page.mouse.move(box.x + 5, box.y + box.height - 1, { steps: 8 });
+  await page.mouse.move(box.x + 5, box.y + box.height - 1, { steps: 20 });
   await page.mouse.up();
 }
+
+const group = animated('boat', 'Boat trip\n\nStop here');
+const grouped = trip([boat], ['Intro', group, 'Outro']);
+
+async function groupAction(page: Page, action: string) {
+  await paragraph(page, 'Stop here').hover();
+  await clickGrip(page, button(page, 'Animation block actions'));
+  await page
+    .getByRole('menuitem', { name: action, exact: true })
+    .click({ timeout: 3000 });
+}
+
+for (const [action, expected] of [
+  ['Move up', [group, 'Intro', 'Outro']],
+  ['Move down', ['Intro', 'Outro', group]],
+  ['Insert paragraph after', ['Intro', group, 'Between', 'Outro']],
+] as const) {
+  test(
+    action + ' from animation text keeps the whole group together',
+    async ({ page }) => {
+      await openSlide(page, grouped);
+      await groupAction(page, action);
+      if (action === 'Insert paragraph after') {
+        await expect(editor(page)).toBeFocused();
+        await page.keyboard.type('Between');
+      }
+      await save(page);
+      const text = await readProjectFile(page, slidePath);
+      expect(text).toContain(expected.join('\n\n'));
+      expect(withoutKeys(listOf(text))).toEqual(withoutKeys(listOf(grouped)));
+    },
+  );
+}
+
+test('Delete from animation text and Undo include its timeline entry', async ({
+  page,
+}) => {
+  await openSlide(page, grouped);
+  await groupAction(page, 'Delete block');
+  await expect(animations(page)).toHaveCount(0, { timeout: 2500 });
+  await save(page);
+  const removed = await readProjectFile(page, slidePath);
+  expect(removed).not.toContain(':::anim');
+  expect(removed).toContain('Intro\n\nOutro');
+  expect(listOf(removed)).toEqual([]);
+  await button(page, 'Undo').click();
+  await expect(animations(page)).toHaveCount(1);
+  await save(page);
+  const restored = await readProjectFile(page, slidePath);
+  expect(restored).toContain(group);
+  expect(withoutKeys(listOf(restored))).toEqual(withoutKeys(listOf(grouped)));
+});
+
+test('the animation badge names the block Animation', async ({ page }) => {
+  await openSlide(page, trip([boat], ['Intro', blocks[1], 'Outro']));
+  await editor(page)
+    .getByTitle(/^Animation:/)
+    .hover();
+  await expect(button(page, 'Animation block actions')).toBeVisible({
+    timeout: 2000,
+  });
+});
 
 const addAnimation = async (page: Page) => {
   await paragraph(page, 'Outro').click({ clickCount: 3 });

@@ -1,4 +1,4 @@
-import { publishFromOutline } from '../screens';
+import { exportCourseFromHeader } from '../screens';
 import { firstEditor } from '../../../rapid-cmi5-electron/e2e/first-editor';
 import {
   test as base,
@@ -91,7 +91,7 @@ async function exportCourse(
     shell.showItemInFolder = () => undefined;
   }, zipPath);
 
-  await publishFromOutline(window);
+  await exportCourseFromHeader(window);
   const form = window.getByRole('dialog');
   await form.getByRole('textbox', { name: 'File name' }).fill('course');
   await form.getByRole('button', { name: 'Export', exact: true }).click();

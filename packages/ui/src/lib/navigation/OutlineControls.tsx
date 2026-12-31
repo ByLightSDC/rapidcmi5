@@ -1,41 +1,5 @@
 import { styled } from '@mui/material/styles';
 
-export const PickerField = styled('label')`
-  display: flex;
-  align-items: center;
-  flex: 1;
-  min-width: 0;
-  padding-inline: var(--rc-row) calc(var(--rc-gap) / 2);
-  min-height: var(--rc-course-height);
-  background: var(--rc-field);
-  border: calc(var(--rc-focus-width) / 2) solid var(--rc-divider);
-  border-radius: var(--rc-control-radius);
-  cursor: pointer;
-
-  &:focus-within {
-    outline: var(--rc-focus-width) solid var(--rc-focus);
-  }
-
-  & > svg {
-    flex: none;
-  }
-
-  & input {
-    border: none;
-    background: transparent;
-    outline: none;
-    padding: 0;
-    margin-inline: var(--rc-gap) calc(var(--rc-gap) / 2);
-    letter-spacing: var(--rc-outline-tracking);
-    flex: 1;
-    min-width: 0;
-    font: var(--rc-heading-weight) var(--rc-course-text) var(--rc-ui);
-    color: var(--rc-heading);
-    cursor: inherit;
-    text-overflow: ellipsis;
-  }
-`;
-
 const NavigationButton = styled('button')`
   min-height: var(--row-height);
   background: transparent;

@@ -50,7 +50,7 @@ import {
 import { GitOperations } from '../services/git/gitOperations';
 import { createNewCourseInFs } from '../services/course/useCourseOperationsUtils';
 import { RC5Context, RC5ContextProvider } from '../state/course/RC5Context';
-import { LessonDrawer } from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer';
+import { CourseControls } from '../app/test/CourseControls';
 import RC5VisualEditor from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor';
 import RC5Modals from '../app/RC5Modals';
 
@@ -196,7 +196,7 @@ beforeEach(async () => {
           <RapidCmi5OptsProvider opts={{ downloadCmi5Player: downloadPlayer }}>
             <GitContextProvider>
               <RC5ContextProvider>
-                <LessonDrawer />
+                <CourseControls />
                 <RC5VisualEditor />
                 <RC5Modals />
                 <Probe />
@@ -336,14 +336,13 @@ describe.each([
 );
 
 function publish() {
-  fireEvent.click(screen.getByLabelText('course options'));
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Export' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Export' }));
 }
 
 /** Renames the open course to Renamed from its menu, as the author does. */
 async function rename() {
-  fireEvent.click(screen.getByLabelText('course options'));
-  fireEvent.click(await screen.findByText('Rename Course'));
+  fireEvent.click(screen.getByLabelText(/^Course menu,/));
+  fireEvent.click(await screen.findByText('Rename course'));
   const menu = within(await screen.findByTestId('renamer'));
   const input = menu.getByDisplayValue('alpha');
   fireEvent.change(input, { target: { value: 'Renamed' } });
@@ -397,8 +396,9 @@ describe('while a rename writes the course', () => {
 
 /** Chooses beta in the course list while the change is still running. */
 async function chooseBeta() {
-  fireEvent.click(screen.getByLabelText('Course Directory'));
-  const option = await screen.findByRole('option', { name: 'beta' });
+  fireEvent.click(screen.getByLabelText(/^Course menu,/));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Switch course' }));
+  const option = await screen.findByRole('menuitemradio', { name: 'beta' });
   await act(async () => {
     fireEvent.click(option);
   });

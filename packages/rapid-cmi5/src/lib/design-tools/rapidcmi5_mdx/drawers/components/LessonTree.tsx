@@ -16,6 +16,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import {
   currentBlock,
   getReindexedPosition,
+  isCourseLoading,
   navigateSlide,
 } from '../../../../state/store/courseBuilderReducer';
 
@@ -107,6 +108,7 @@ function LessonTree({
 
   const dispatch = useDispatch<AppDispatch>();
   const displayToaster = useToaster();
+  const loading = useSelector(isCourseLoading);
   const addSlide = useAddSlide();
   const { ref: announceRef, announce } = useLiveAnnouncer();
   const [move, setMove] = useState({ revision: 0, id: '' });
@@ -182,11 +184,20 @@ function LessonTree({
     }
   };
 
-  const appendSlide = async (element: ILessonNode) => {
-    if (element.block == null || element.lesson == null || !saveSlide()) return;
+  const insertSlide = async (element: ILessonNode) => {
+    if (
+      loading ||
+      element.block == null ||
+      element.lesson == null ||
+      !saveSlide()
+    )
+      return;
+    const insertionPoint =
+      element.slide === undefined ? undefined : element.slide + 1;
     await addSlide({
       blockIndex: element.block,
       auIndex: element.lesson,
+      insertionPoint,
     });
   };
 
@@ -391,13 +402,13 @@ function LessonTree({
       );
     };
     const items: MenuAction[] = [];
-    if (lesson)
-      items.push({
-        id: 'add',
-        label: 'Add Slide',
-        Icon: Plus,
-        onSelect: () => appendSlide(node),
-      });
+    items.push({
+      id: 'add',
+      label: lesson ? 'Add Slide' : 'Add slide after',
+      disabledReason: loading ? 'The course is loading' : undefined,
+      Icon: Plus,
+      onSelect: () => insertSlide(node),
+    });
     items.push({
       id: 'rename',
       label: lesson ? 'Rename Lesson' : 'Rename Slide',
@@ -553,7 +564,7 @@ function LessonTree({
                           onMenu={(anchor, node, count) =>
                             setOptions({ anchor, node, count })
                           }
-                          onAppend={appendSlide}
+                          onAppend={insertSlide}
                           moveNode={moveNode}
                         />
                       </div>
@@ -564,7 +575,7 @@ function LessonTree({
                           onKeyDown={(event) => event.stopPropagation()}
                           onClick={async (event) => {
                             event.stopPropagation();
-                            await appendSlide(appendTo);
+                            await insertSlide(appendTo);
                           }}
                         >
                           <Plus size={controlSizes.smallIcon} aria-hidden />

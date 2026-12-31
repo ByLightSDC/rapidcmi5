@@ -74,7 +74,7 @@ export function DraggableBlockHandle() {
   const hoveredKeyRef = useRef<string | null>(null);
   const draggedKeyRef = useRef<string | null>(null);
   const isDraggingRef = useRef(false);
-  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollContainerRef = useRef<HTMLElement | Window | null>(null);
   const scrollRafRef = useRef<number | null>(null);
   /** Cancels any in-progress auto-scroll RAF loop. */
@@ -194,10 +194,10 @@ export function DraggableBlockHandle() {
   );
   useEffect(() => {
     /** Clears any pending hide timer so the handle stays visible. */
-    const cancelHide = () => {
-      if (hideTimerRef.current !== null) {
-        clearTimeout(hideTimerRef.current);
-        hideTimerRef.current = null;
+    const cancelHoverTimer = () => {
+      if (hoverTimerRef.current !== null) {
+        clearTimeout(hoverTimerRef.current);
+        hoverTimerRef.current = null;
       }
     };
 
@@ -207,8 +207,8 @@ export function DraggableBlockHandle() {
      */
     const hideHandle = () => {
       if (isDraggingRef.current) return;
-      cancelHide();
-      hideTimerRef.current = setTimeout(() => {
+      cancelHoverTimer();
+      hoverTimerRef.current = setTimeout(() => {
         // A button that the keyboard is on stays, or the page would lose the focus.
         if (handleRef.current?.querySelector(':focus-visible')) return;
         hoveredBlockRef.current = null;
@@ -222,14 +222,16 @@ export function DraggableBlockHandle() {
       const root = editor.getRootElement();
       if (!root || !element || !root.contains(element)) return false;
       // Only fields that accept blocks can own a drag or a move.
-      const body = element.closest('[data-rc-block-field]');
+      // All the content of an animation moves with its timeline entry.
+      const target = element.closest('.anim-directive-wrapper') ?? element;
+      const body = target.closest('[data-rc-block-field]');
       const field = body ? getNearestEditorFromDOMNode(body) : editor;
       if (!field?.isEditable()) return false;
       const fieldRoot = field.getRootElement();
       const block = fieldRoot && getTopLevelBlock(fieldRoot, element);
       if (!block) return false;
       if (block === hoveredBlockRef.current && owner.current === field) {
-        cancelHide();
+        cancelHoverTimer();
         positionHandle(block);
         return true;
       }
@@ -240,7 +242,7 @@ export function DraggableBlockHandle() {
         return node && describeBlock(node).name;
       });
       if (!name || !grip.current) return false;
-      cancelHide();
+      cancelHoverTimer();
       if (marked.current) mark(block);
       owner.current = field;
       hoveredBlockRef.current = block;
@@ -257,7 +259,7 @@ export function DraggableBlockHandle() {
 
       const handle = handleRef.current;
       if (handle && handle.matches(':hover')) {
-        cancelHide();
+        cancelHoverTimer();
         return;
       }
 
@@ -282,7 +284,13 @@ export function DraggableBlockHandle() {
           e.clientY >= Math.min(block.top, buttons.top) &&
           e.clientY <= Math.max(block.bottom, buttons.bottom)
         ) {
-          cancelHide();
+          cancelHoverTimer();
+          // Resting on another block gives it the grip, even within the same row.
+          const target = e.target;
+          if (target instanceof Element && editorRoot.contains(target))
+            hoverTimerRef.current = setTimeout(() => {
+              if (!down.current && target.matches(':hover')) show(target);
+            }, 250);
           return;
         }
       }
@@ -375,7 +383,7 @@ export function DraggableBlockHandle() {
     document.addEventListener('mousemove', onMouseMove);
     window.addEventListener('scroll', onScroll, true);
     return () => {
-      cancelHide();
+      cancelHoverTimer();
       document.removeEventListener('pointerover', enterFrame, true);
       document.removeEventListener('keydown', keys, true);
       document.removeEventListener('pointerdown', touch, true);
@@ -438,40 +446,43 @@ export function DraggableBlockHandle() {
     if (handleRef.current) handleRef.current.style.opacity = '0';
   };
 
-  /**
-   * Positions the blue drop-indicator line above or below the block currently under the cursor.
-   *
-   * Temporarily hides the ghost before calling `elementFromPoint` so the ghost itself
-   * doesn't intercept the hit-test. The line is hidden when the cursor is over the
-   * block being dragged (no-op reorder).
-   *
-   * @param clientX - Current cursor X in viewport coordinates.
-   * @param clientY - Current cursor Y in viewport coordinates.
-   */
-  const updateDropLine = (clientX: number, clientY: number) => {
-    const editorRoot = owner.current.getRootElement();
-    if (!editorRoot) return;
-
+  // The line and the drop must agree on a change within the source field.
+  const dropTarget = (clientX: number, clientY: number) => {
+    const field = owner.current;
+    const root = field.getRootElement();
+    const draggedKey = draggedKeyRef.current;
+    if (!root || !draggedKey) return;
+    const source = field.getElementByKey(draggedKey);
+    if (source?.parentElement !== root) return;
     const ghost = ghostRef.current;
     if (ghost) ghost.style.display = 'none';
-    const elUnder = document.elementFromPoint(clientX, clientY);
+    const block = getTopLevelBlock(
+      root,
+      document.elementFromPoint(clientX, clientY),
+    );
     if (ghost) ghost.style.display = '';
-
-    const blockEl = getTopLevelBlock(editorRoot, elUnder);
-    const dropLine = dropLineRef.current;
-    if (!blockEl || !dropLine) {
-      if (dropLine) dropLine.style.display = 'none';
+    if (!block || block === source) return;
+    const rect = block.getBoundingClientRect();
+    const isAbove = clientY < rect.top + rect.height / 2;
+    if (
+      (isAbove ? block.previousElementSibling : block.nextElementSibling) ===
+      source
+    )
       return;
-    }
+    const targetKey = findKeyForDOMElement(field, block);
+    if (!targetKey) return;
+    return { field, draggedKey, targetKey, rect, isAbove };
+  };
 
-    const targetKey = findKeyForDOMElement(owner.current, blockEl);
-    if (targetKey && targetKey === draggedKeyRef.current) {
+  const updateDropLine = (clientX: number, clientY: number) => {
+    const dropLine = dropLineRef.current;
+    if (!dropLine) return;
+    const target = dropTarget(clientX, clientY);
+    if (!target) {
       dropLine.style.display = 'none';
       return;
     }
-
-    const rect = blockEl.getBoundingClientRect();
-    const isAbove = clientY < rect.top + rect.height / 2;
+    const { rect, isAbove } = target;
     dropLine.style.display = 'block';
     dropLine.style.top = `${isAbove ? rect.top - 2 : rect.bottom - 1}px`;
     dropLine.style.left = `${rect.left}px`;
@@ -513,49 +524,20 @@ export function DraggableBlockHandle() {
     }
   };
 
-  /**
-   * Commits the reorder on drop.
-   *
-   * Detects the block under the cursor (hiding the ghost first to avoid hit-test
-   * interference), then calls `owner.current.update()` to move the dragged Lexical node
-   * before or after the target node depending on which half of the target was hit.
-   * Always calls `cleanupDrag` regardless of whether a valid target was found.
-   */
   const onPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
     down.current = null;
     if (!isDraggingRef.current) return;
-
-    const editorRoot = owner.current.getRootElement();
-    const draggedKey = draggedKeyRef.current;
-
-    if (editorRoot && draggedKey) {
-      const ghost = ghostRef.current;
-      if (ghost) ghost.style.display = 'none';
-      const elUnder = document.elementFromPoint(e.clientX, e.clientY);
-      if (ghost) ghost.style.display = '';
-
-      const blockEl = getTopLevelBlock(editorRoot, elUnder);
-      if (blockEl) {
-        const targetKey = findKeyForDOMElement(owner.current, blockEl);
-        if (targetKey && targetKey !== draggedKey) {
-          const rect = blockEl.getBoundingClientRect();
-          const isAbove = e.clientY < rect.top + rect.height / 2;
-
-          const field = owner.current;
-          field.update(() => {
-            const draggedNode = $getNodeByKey(draggedKey);
-            const targetNode = $getNodeByKey(targetKey);
-            if (!draggedNode || !targetNode) return;
-            if (isAbove) {
-              targetNode.insertBefore(draggedNode);
-            } else {
-              targetNode.insertAfter(draggedNode);
-            }
-          }, blockUpdate(field));
-        }
-      }
+    const target = dropTarget(e.clientX, e.clientY);
+    if (target) {
+      const { field, draggedKey, targetKey, isAbove } = target;
+      field.update(() => {
+        const draggedNode = $getNodeByKey(draggedKey);
+        const targetNode = $getNodeByKey(targetKey);
+        if (!draggedNode || !targetNode) return;
+        if (isAbove) targetNode.insertBefore(draggedNode);
+        else targetNode.insertAfter(draggedNode);
+      }, blockUpdate(field));
     }
-
     cleanupDrag();
   };
 

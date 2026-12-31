@@ -1,4 +1,10 @@
-import { openSample, showTool, courseInFolder } from '../screens';
+import {
+  courseButton,
+  openCourseList,
+  openSample,
+  showTool,
+  courseInFolder,
+} from '../screens';
 import { expect, type Page, test } from './support/test';
 import { openCourse, richText } from './support/slides';
 
@@ -121,10 +127,8 @@ test('the tree keeps room for several rows and the short panel scrolls', async (
   const add = page.getByTestId('create-lesson');
   await add.focus();
   await expect(add).toBeInViewport();
-  await page.getByRole('combobox', { name: 'Course Directory' }).focus();
-  await expect(
-    page.getByRole('combobox', { name: 'Course Directory' }),
-  ).toBeInViewport();
+  await courseButton(page).focus();
+  await expect(courseButton(page)).toBeInViewport();
 });
 
 test('the current treeitem and each slide menu have distinct accessible names', async ({
@@ -167,11 +171,10 @@ test('lessons start open and remember a fold only while the course stays open', 
   await showTool(page, 'files');
   await showTool(page, 'design');
   await expect(lesson).toHaveAttribute('aria-expanded', 'false');
-  const field = page.getByRole('combobox', { name: 'Course Directory' });
-  await field.click();
+  await openCourseList(page);
   await courseInFolder(page, 'sandbox').click();
   await expect(row(page, 'intro')).toHaveAttribute('aria-expanded', 'true');
-  await field.click();
+  await openCourseList(page);
   await courseInFolder(page, 'network-foundations').click();
   await expect(lessons).toHaveCount(3);
 });
@@ -233,10 +236,10 @@ test('the course field leaves room beside its book and title', async ({
 }) => {
   await page.goto('/');
   await openSample(page);
-  const field = page.getByTestId('courses-selector');
-  await expect(field).toHaveCSS('padding-left', '12px');
-  const input = field.locator('input');
-  await expect(input).toHaveValue('Network foundations');
+  const field = courseButton(page);
+  await expect(field).toHaveText('Network foundations');
+  const input = field.locator('span').first();
+  await expect(input).toHaveText('Network foundations');
   expect(await input.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
     true,
   );

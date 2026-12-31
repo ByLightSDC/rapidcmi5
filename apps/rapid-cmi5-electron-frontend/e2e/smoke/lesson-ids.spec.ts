@@ -1,7 +1,7 @@
 import {
   startNewCourse,
-  openCourseOptions,
-  publishFromOutline,
+  openAdvancedCourseFields,
+  exportCourseFromHeader,
 } from '../screens';
 import { expect, Page, test } from './support/test';
 import JSZip from 'jszip';
@@ -47,7 +47,7 @@ async function addLesson(page: Page, name: string) {
 
 /** Exports the open course, and gives the file with the lessons in it. */
 async function exportCourse(page: Page) {
-  await publishFromOutline(page);
+  await exportCourseFromHeader(page);
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox', { name: 'File name' }).fill('course.zip');
   const [download] = await Promise.all([
@@ -108,7 +108,7 @@ test('a renamed lesson keeps its id, and a new lesson with the old name gets ano
   await startNewCourse(page);
   const dialog = page.getByRole('dialog');
   await page.getByTestId('field-courseName').fill('copy');
-  await openCourseOptions(page);
+  await openAdvancedCourseFields(page);
   await page.getByTestId('field-courseId').fill('https://example.com/copy');
   await dialog.locator('input[type=file]').setInputFiles({
     name: 'course.zip',

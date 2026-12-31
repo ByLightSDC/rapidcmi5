@@ -55,7 +55,6 @@ export const readingLayout = {
   contentsHeight: 38,
   numberSize: 19,
   courseText: 13.5,
-  courseHeight: 43,
 };
 
 export const readingVariables = {
@@ -88,6 +87,4 @@ export const readingVariables = {
   '--rc-outline-tracking': readingLayout.rowTracking,
   '--rc-outline-text': `${readingLayout.rowText}px`,
   '--rc-outline-number': `${readingLayout.numberSize}px`,
-  '--rc-course-text': `${readingLayout.courseText}px`,
-  '--rc-course-height': `${readingLayout.courseHeight}px`,
 };

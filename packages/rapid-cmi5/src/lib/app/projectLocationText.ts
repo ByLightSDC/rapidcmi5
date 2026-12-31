@@ -38,12 +38,11 @@ const places: Record<
     sentence: 'Kept only in this browser. Clearing site data deletes it.',
   }),
   folder: (folderName) => ({
-    chipText: `Folder · ${folderName}`,
-    sentence:
-      'This project is in a folder you chose. The browser asks for permission again in a new session.',
+    chipText: 'Folder',
+    sentence: `This project is in a folder you chose, ${folderName}. The browser asks for permission again in a new session.`,
   }),
   desktop: (folderName) => ({
-    chipText: `On this computer · ${folderName}`,
+    chipText: 'On this computer',
     sentence: `This project is in your RapidCMI5 folder as ${folderName}.`,
   }),
 };

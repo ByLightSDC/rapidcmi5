@@ -469,7 +469,7 @@ function SettingsWindow({
                 </Typography>
                 <Typography variant="body2" sx={{ mt: 1 }}>
                   {isDesktop
-                    ? 'Turn on Developer tools to show Terminal at the top of Recent projects and in the project menu. Terminal opens a shell on your computer. Turning Developer tools off hides Terminal and keeps its session running.'
+                    ? 'Turn on Developer tools to show Terminal at the top of Recent projects and on the side rail or in the course menu. Terminal opens a shell on your computer. Turning Developer tools off hides Terminal and keeps its session running.'
                     : 'Terminal requires the desktop app because a browser cannot open a shell on your computer.'}
                 </Typography>
               </>

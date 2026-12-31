@@ -116,7 +116,7 @@ test('a browser that cannot choose a folder still opens the tutorial', async ({
     '2 courses · 4 lessons · 7 slides',
   );
   await openSample(page);
-  await expect(courseDirectory(page)).toHaveValue('Network foundations');
+  await expect(courseDirectory(page)).toHaveText('Network foundations');
 });
 
 test('the tutorial says in plain sight what deletes it', async ({ page }) => {
@@ -290,7 +290,7 @@ test('a failed diagram download leaves the tutorial open and explains how to rec
     route.abort('internetdisconnected'),
   );
   await openSample(page);
-  await expect(courseDirectory(page)).toHaveValue('Network foundations');
+  await expect(courseDirectory(page)).toHaveText('Network foundations');
   await expect(page.getByRole('dialog', { name: /Opening/ })).toHaveCount(0);
   const recovery =
     'This diagram could not be loaded. Save your changes, then reload the page.';

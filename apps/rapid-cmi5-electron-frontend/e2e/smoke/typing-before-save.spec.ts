@@ -1,6 +1,6 @@
 import {
   chooseInProjectMenu,
-  publishFromOutline,
+  exportCourseFromHeader,
   saveCourse,
   toRecentProjects,
   tutorialButton,
@@ -153,7 +153,7 @@ test('a refused title stops blocking Export when its block is deleted', async ({
   await page.keyboard.press('Delete');
   await page.keyboard.type('Only text');
   await expect(title).toHaveCount(0);
-  await publishFromOutline(page);
+  await exportCourseFromHeader(page);
   await expect(page.getByRole('textbox', { name: 'File name' })).toBeVisible();
   expect((await readProjectFile(page, slidePath(2)))?.trim()).toBe('Only text');
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();

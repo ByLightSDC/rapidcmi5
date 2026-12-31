@@ -1,4 +1,6 @@
 import {
+  openCourseList,
+  startNewCourse,
   saveCourse as saveFilesDirectly,
   commitSavedFiles,
   expandFileFolder,
@@ -49,7 +51,7 @@ async function saveCourse(page: Page) {
 }
 
 async function choose(page: Page, course: string) {
-  await courseDirectory(page).click();
+  await openCourseList(page);
   await courseInFolder(page, course).click();
 }
 
@@ -267,7 +269,7 @@ test('a slide takes text again after another course failed to open', async ({
   await expect(dialog).toBeHidden();
   await expectOpened(page, 'first');
   await typeInSlide(page, typed);
-  await saveCourse(page);
+  await saveFilesDirectly(page);
   expect(await readProjectFile(page, slideOf('first'))).toContain(
     welcome('first') + typed,
   );
@@ -275,17 +277,23 @@ test('a slide takes text again after another course failed to open', async ({
 
 test('no course is created while another one opens', async ({ page }) => {
   await createCourses(page, 'Second');
-  const second = await chooseSlow(page, 'second');
-  await submitCourse(page, 'Third', 'third');
+  await startNewCourse(page);
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('Try again when this has finished.');
+  await expect(dialog.getByTestId('field-courseName')).toBeVisible();
+  await expect(courseDirectory(page)).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(dialog).toBeHidden();
+  const second = await chooseSlow(page, 'second');
+  await courseDirectory(page).click();
+  const create = page.getByRole('menuitem', { name: 'New course' });
+  await expect(create).toBeDisabled();
+  await expect(create).toHaveAccessibleDescription('The course is loading');
+  await page.keyboard.press('Escape');
   await second.release();
 
   await expectOpened(page, 'second');
-  await courseDirectory(page).click();
-  const courses = page.getByRole('option');
+  await openCourseList(page);
+  const courses = page.getByRole('menuitemradio');
   await expect(courses).toHaveCount(2);
   await expect(courses.first()).toHaveAccessibleDescription('first');
   await expect(courses.last()).toHaveAccessibleDescription('second');

@@ -1,3 +1,15 @@
+import {
+  courseButton,
+  createProject,
+  enableDeveloperTools,
+  openSettingsSection,
+  newProjectButton,
+  openSettingsItem,
+  recentProject,
+  showTool,
+  toolButton,
+  toRecentProjects,
+} from '../screens';
 import { firstEditor } from '../../../rapid-cmi5-electron/e2e/first-editor';
 import {
   ElectronApplication,
@@ -11,17 +23,6 @@ import {
   electronTestEnv,
   observeUnload,
 } from '../e2e-utils.';
-import {
-  createProject,
-  enableDeveloperTools,
-  openSettingsSection,
-  newProjectButton,
-  openSettingsItem,
-  recentProject,
-  showTool,
-  toolButton,
-  toRecentProjects,
-} from '../screens';
 
 // What only the desktop app has around an open project: the terminal, the path
 // of the project, and the settings of the computer. The main process answers
@@ -212,7 +213,7 @@ test('the outline fits long names with and without AI Tools', async ({
   });
   const tree = page.getByTestId('course-tree');
   await expect(tree.getByText(lesson, { exact: true })).toBeVisible();
-  const add = page.getByTestId('create-course-button');
+  const add = courseButton(page);
   for (const tools of [false, true]) {
     if (tools) {
       await page.getByRole('button', { name: 'AI Tools', exact: true }).click();

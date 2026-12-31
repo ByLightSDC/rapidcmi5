@@ -1,8 +1,9 @@
 import {
+  openCourseList,
   saveCourse,
   courseInFolder,
   slideNavigation,
-  publishFromOutline,
+  exportCourseFromHeader,
 } from '../screens';
 import { expect, Locator, Page, test } from '@playwright/test';
 import JSZip from 'jszip';
@@ -279,7 +280,7 @@ async function openCourse(page: Page, course: string) {
   await expect(saveButton(page)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('treeitem', { level: 1 }).first()).toBeVisible();
   if ((await page.getByTestId('course-folder').textContent()) !== course) {
-    await courseDirectory(page).click();
+    await openCourseList(page);
     await courseInFolder(page, course).click();
   }
   await expect(courseDirectory(page)).toHaveAccessibleDescription(course);
@@ -294,7 +295,7 @@ async function exportCourse(page: Page, course: string) {
   // offers the name of the course that is loaded, so it tells when that is done.
   const dialog = page.getByRole('dialog');
   await expect(async () => {
-    await publishFromOutline(page);
+    await exportCourseFromHeader(page);
     const name = await dialog
       .getByRole('textbox', { name: 'File name' })
       .inputValue();

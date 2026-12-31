@@ -50,7 +50,7 @@ import {
   RC5ContextProvider,
 } from '../../../state/course/RC5Context';
 import { useCourseData } from '../../../state/course/useCourseData';
-import { LessonDrawer } from '../drawers/LessonDrawer';
+import { CourseControls } from '../../../app/test/CourseControls';
 import { useDebouncedDirtyFlag } from '../editors/useDebouncedDirtyFlag';
 import { useLeaveStep } from '../../../app/leaveStep';
 import RC5Modals from '../../../app/RC5Modals';
@@ -70,13 +70,7 @@ jest.mock('../../../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
 }));
 jest.mock('../../course-builder/modals/git/SelectGitDialogs', () => () => null);
-jest.mock(
-  '../../course-builder/selectors/CourseSelector',
-  () =>
-    ({ onSelect }: { onSelect: (coursePath: string) => void }) => (
-      <button onClick={() => onSelect('beta')}>Open beta</button>
-    ),
-);
+
 jest.mock('../drawers/components/Renamer', () => ({
   Renamer: ({ onSave }: { onSave: (name: string) => void }) => (
     <button onClick={() => onSave('Renamed')}>Apply name</button>
@@ -220,7 +214,7 @@ const click = async (label: string) => {
   if (label === 'Delete Slide') await confirmSlideDeletion();
 };
 
-const choose = async (menu: string, action: string, index = 0) => {
+const choose = async (menu: string | RegExp, action: string, index = 0) => {
   await run(() =>
     fireEvent.click(
       screen.getAllByLabelText(
@@ -234,6 +228,12 @@ const choose = async (menu: string, action: string, index = 0) => {
   if (action === 'Delete Slide') await confirmSlideDeletion();
 };
 
+const chooseBeta = async () => {
+  await choose(/^Course menu,/, 'Switch course');
+  await run(() =>
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'beta' })),
+  );
+};
 const clickTree = (text: string) =>
   run(() => fireEvent.click(screen.getAllByText(text)[0]));
 
@@ -284,7 +284,7 @@ beforeEach(async () => {
             <GitLoaded>
               <SaveSlideButton />
             </GitLoaded>
-            <LessonDrawer />
+            <CourseControls />
             <RC5Modals />
           </RC5ContextProvider>
         </GitContextProvider>
@@ -336,15 +336,10 @@ describe('a slide with invalid frontmatter', () => {
     ['Add Slide', 0, () => click('Add Slide')],
     ['Save Files', 0, () => click('Save Files')],
     ['another slide in the lesson tree', 0, () => clickTree('Slide 2')],
-    ['Create Course', 0, () => choose('New', 'Course')],
-    [
-      'Create Course in the menu',
-      0,
-      () => choose('course options', 'Create Course'),
-    ],
+    ['Create Course', 0, () => choose(/^Course menu,/, 'New course')],
     ['Create Lesson', 0, () => click('create new lesson')],
-    ['Publish', 0, () => choose('course options', 'Export')],
-    ['another course', 0, () => clickText('Open beta')],
+    ['Publish', 0, () => click('Export')],
+    ['another course', 0, () => chooseBeta()],
     ['All Projects', 0, () => clickText('Go to Repo Selector')],
     ['Project Files', 0, () => clickText('Go to Code Editor')],
     ['Git', 0, () => clickText('Go to Git Editor')],
@@ -381,7 +376,7 @@ describe('a slide with invalid frontmatter', () => {
 
   it('keeps the edit and the course folder when the course is renamed', async () => {
     type(invalid);
-    await choose('course options', 'Rename Course');
+    await choose(/^Course menu,/, 'Rename course');
     await clickText('Apply name');
 
     expect(markdown).toBe(invalid);
@@ -647,9 +642,9 @@ describe('a slide whose editor has crashed', () => {
 
 describe('a slide that is left within a second of typing', () => {
   it.each([
-    ['another course', () => clickText('Open beta')],
-    ['Create Course', () => choose('New', 'Course')],
-    ['Publish', () => choose('course options', 'Export')],
+    ['another course', () => chooseBeta()],
+    ['Create Course', () => choose(/^Course menu,/, 'New course')],
+    ['Publish', () => click('Export')],
     ['Git', () => clickText('Go to Git Editor')],
   ])('asks to save first on %s', async (_name, leave) => {
     typeJustNow('typed text');
@@ -720,12 +715,9 @@ describe('a slide that is left within a second of typing', () => {
 });
 
 describe('a slide with valid text that is not stored yet', () => {
-  it.each([
-    ['the button', () => choose('New', 'Course')],
-    ['the menu', () => choose('course options', 'Create Course')],
-  ])('stores the text on Create Course from %s', async (_name, create) => {
+  it('stores the text on Create Course', async () => {
     type('typed text');
-    await create();
+    await choose(/^Course menu,/, 'New course');
 
     expect(slides()[0].content).toBe('typed text');
     expect(modal()).toMatchObject({

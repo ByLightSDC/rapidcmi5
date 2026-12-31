@@ -69,7 +69,7 @@ test.describe('with a touch screen', () => {
 test.describe('focus that enters the editor from the raised panel', () => {
   test.beforeEach(async ({ page }) => {
     await openStory(page, 'web-folder-project');
-    await page.getByRole('button', { name: /^Project menu/ }).click();
+    await page.getByRole('button', { name: /^Course menu, / }).click();
     await page.getByRole('menuitemcheckbox', { name: 'Project Files' }).click();
     await expect(
       page.getByRole('heading', { name: 'Project Files' }),

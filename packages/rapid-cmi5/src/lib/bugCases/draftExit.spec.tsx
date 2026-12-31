@@ -32,7 +32,7 @@ import type * as CourseOps from '../services/course/useCourseOperationsUtils';
 import type * as Lessons from '../state/course/RC5Context';
 import type * as CourseHooks from '../state/course/useCourseData';
 import type * as LeaveStep from '../app/leaveStep';
-import type * as Drawer from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer';
+import type * as Drawer from '../app/test/CourseControls';
 import type * as Assets from '../state/course/LessonAssetsContext';
 import type * as Unsaved from '../services/storage/unsavedText';
 import type * as Lexical from 'lexical';
@@ -64,7 +64,7 @@ type Bundle = Pick<typeof React, 'act' | 'createElement' | 'useContext'> &
   Pick<typeof Lessons, 'RC5Context' | 'RC5ContextProvider'> &
   Pick<typeof CourseHooks, 'useCourseData'> &
   Pick<typeof LeaveStep, 'useLeaveStep'> &
-  Pick<typeof Drawer, 'LessonDrawer'> &
+  Pick<typeof Drawer, 'CourseControls'> &
   Pick<typeof Unsaved, 'hasUnsavedText'> &
   Pick<
     typeof Lexical,
@@ -100,7 +100,7 @@ const entry = `
   export { useCourseData } from '../state/course/useCourseData';
   export { default as RC5VisualEditor } from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor';
   export { useLeaveStep } from '../app/leaveStep';
-  export { LessonDrawer } from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer';
+  export { CourseControls } from '../app/test/CourseControls';
   export { default as RC5Modals } from '../app/RC5Modals';
   export { CurrentLessonAssetsContextProvider } from '../state/course/LessonAssetsContext';
   export { hasUnsavedText } from '../services/storage/unsavedText';
@@ -299,9 +299,11 @@ const clickLabel = async (label: string) => {
   return click(`[aria-label="${label}"]`);
 };
 const newCourse = async () => {
-  await clickLabel('New');
+  await run(() => fireEvent.click(find('[aria-label^="Course menu,"]')));
   await run(() =>
-    fireEvent.click(getByRole(document.body, 'menuitem', { name: 'Course' })),
+    fireEvent.click(
+      getByRole(document.body, 'menuitem', { name: 'New course' }),
+    ),
   );
 };
 
@@ -442,7 +444,7 @@ async function openSlideWith(content: string, anotherCourse = false) {
       h(Probe),
       h(app.RC5Modals),
       h(LeaveButtons),
-      h(app.LessonDrawer),
+      h(app.CourseControls),
       h(
         GitLoaded,
         null,
@@ -1064,8 +1066,8 @@ describe('a field with text its block refuses', () => {
   }
 
   const renameCourse = async () => {
-    await clickLabel('course options');
-    await run(() => fireEvent.click(getByText(document.body, 'Rename Course')));
+    await click('[aria-label^="Course menu,"]');
+    await run(() => fireEvent.click(getByText(document.body, 'Rename course')));
     const input = getByTestId(document.body, 'renamer').querySelector('input');
     if (!input) throw new Error('The course name cannot be typed.');
     await run(() => fireEvent.change(input, { target: { value: 'gamma' } }));
@@ -1588,6 +1590,7 @@ describe('a save after the author undid an edit', () => {
   describe('when another program changes the file before it is staged', () => {
     const outside = 'Written by another program';
     const changed = `${formsPath} was changed outside the editor`;
+    const notStaged = `"${formsPath}" changed or could not be read after an earlier save that was not staged`;
 
     /** Makes the next writes of the matching files fail, or runs work first. */
     function onWrite(part: string, work: () => void | Promise<void>) {
@@ -1614,9 +1617,9 @@ describe('a save after the author undid an edit', () => {
 
     // The new Git object of the slide, or the course file, cannot be written.
     describe.each([
-      ['staging', '/objects/', 'Your files are saved'],
-      ['writing the course file', 'RC5.yaml', 'Write denied'],
-    ])('after %s failed', (_name, part, failure) => {
+      ['staging', '/objects/', 'Your files are saved', notStaged],
+      ['writing the course file', 'RC5.yaml', 'Write denied', changed],
+    ])('after %s failed', (_name, part, failure, retryMessage) => {
       const failOnce = async () => {
         const refusal = onWrite(part, deny);
         expect(await save()).toContain(failure);
@@ -1629,7 +1632,7 @@ describe('a save after the author undid an edit', () => {
         await typeAndUndo(original);
         await failOnce();
         await write(formsPath, outside);
-        expect(await saveAgain()).toContain(changed);
+        expect(await saveAgain()).toContain(retryMessage);
         expect(await head()).toBeNull();
         expect(await gitStatus(formsPath)).toEqual(before);
         expect(await onDisk(formsPath)).toBe(outside);
@@ -1642,7 +1645,7 @@ describe('a save after the author undid an edit', () => {
         await typeAndUndo(original);
         await failOnce();
         await write(formsPath, outside);
-        expect(await saveAgain()).toContain(changed);
+        expect(await saveAgain()).toContain(retryMessage);
         expect(await head()).toBe(before);
         expect(await stagedText(formsPath)).toBe(staged);
       }, 30_000);
@@ -1653,7 +1656,7 @@ describe('a save after the author undid an edit', () => {
         await typeAndUndo(original);
         await failOnce();
         await fsInstance.fs.promises.unlink(`${root}/${formsPath}`);
-        expect(await saveAgain()).toContain(changed);
+        expect(await saveAgain()).toContain(retryMessage);
         expect(await head()).toBe(before);
         expect(await stagedText(formsPath)).toBe(staged);
       }, 30_000);
@@ -1684,7 +1687,7 @@ describe('a save after the author undid an edit', () => {
       expect(await save()).toContain('Your files are saved');
       refusal.mockRestore();
       await write(formsPath, outside);
-      expect(await saveAgain()).toContain(changed);
+      expect(await saveAgain()).toContain(notStaged);
       await run(() =>
         fireEvent.click(getByRole(document.body, 'button', { name: 'Close' })),
       );
@@ -1927,8 +1930,13 @@ async function answerFieldQuestion(answer: 'Stay' | 'Leave without saving') {
 
 /** Chooses the other course in the list of courses. */
 async function chooseAnotherCourse() {
-  await run(() => fireEvent.click(find('#courses')));
-  const option = getByRole(document.body, 'option', {
+  await click('[aria-label^="Course menu,"]');
+  await run(() =>
+    fireEvent.click(
+      getByRole(document.body, 'menuitem', { name: 'Switch course' }),
+    ),
+  );
+  const option = getByRole(document.body, 'menuitemradio', {
     name: 'beta',
     description: 'beta',
   });

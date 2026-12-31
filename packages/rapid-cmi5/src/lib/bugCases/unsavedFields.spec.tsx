@@ -29,7 +29,7 @@ import type * as GitOps from '../services/git/gitOperations';
 import type * as CourseOps from '../services/course/useCourseOperationsUtils';
 import type * as Lessons from '../state/course/RC5Context';
 import type * as LeaveStep from '../app/leaveStep';
-import type * as Drawer from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer';
+import type * as Drawer from '../app/test/CourseControls';
 import type * as Assets from '../state/course/LessonAssetsContext';
 
 type Bundle = Pick<typeof React, 'act' | 'createElement' | 'useContext'> &
@@ -60,7 +60,7 @@ type Bundle = Pick<typeof React, 'act' | 'createElement' | 'useContext'> &
   Pick<typeof CourseOps, 'createNewCourseInFs'> &
   Pick<typeof Lessons, 'RC5Context' | 'RC5ContextProvider'> &
   Pick<typeof LeaveStep, 'useLeaveStep'> &
-  Pick<typeof Drawer, 'LessonDrawer'> &
+  Pick<typeof Drawer, 'CourseControls'> &
   Pick<typeof Assets, 'CurrentLessonAssetsContextProvider'> & {
     courseBuilder: typeof CourseBuilder.default;
     repoManager: typeof RepoManager.default;
@@ -89,7 +89,7 @@ const entry = `
   export { RC5Context, RC5ContextProvider } from '../state/course/RC5Context';
   export { default as RC5VisualEditor } from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor';
   export { useLeaveStep } from '../app/leaveStep';
-  export { LessonDrawer } from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer';
+  export { CourseControls } from '../app/test/CourseControls';
   export { default as RC5Modals } from '../app/RC5Modals';
   export { CurrentLessonAssetsContextProvider } from '../state/course/LessonAssetsContext';
 `;
@@ -171,7 +171,7 @@ function SlideView() {
   return app.createElement(
     app.CurrentLessonAssetsContextProvider,
     null,
-    app.createElement(app.LessonDrawer),
+    app.createElement(app.CourseControls),
     app.createElement(app.RC5VisualEditor, { key: editorRevision }),
   );
 }
@@ -222,8 +222,10 @@ const clickLabel = async (label: string) => {
   return run(() => fireEvent.click(find(`[aria-label="${label}"]`)));
 };
 const newCourse = async () => {
-  await clickLabel('New');
-  await clickLabel('Course');
+  await run(() => fireEvent.click(find('[aria-label^="Course menu,"]')));
+  await run(() =>
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New course' })),
+  );
 };
 
 const clickButton = (name: string) =>
@@ -331,9 +333,12 @@ async function addParagraph(label: string, text = '') {
 
 /** Chooses the other course in the list, as the author does. */
 async function chooseOtherCourse() {
-  await run(() => fireEvent.click(find('#courses')));
+  await run(() => fireEvent.click(find('[aria-label^="Course menu,"]')));
   await run(() =>
-    fireEvent.click(screen.getByRole('option', { name: 'beta' })),
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Switch course' })),
+  );
+  await run(() =>
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'beta' })),
   );
   await wait(100);
 }
@@ -437,9 +442,12 @@ describe.each([
     expect(await readFile('beta/intro/start.md')).toBe('Start text');
 
     // Nothing of it stops the next course.
-    await run(() => fireEvent.click(find('#courses')));
+    await run(() => fireEvent.click(find('[aria-label^="Course menu,"]')));
     await run(() =>
-      fireEvent.click(screen.getByRole('option', { name: 'alpha' })),
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Switch course' })),
+    );
+    await run(() =>
+      fireEvent.click(screen.getByRole('menuitemradio', { name: 'alpha' })),
     );
     await waitUntil(() => expect(openCourse()).toBe('alpha'));
     expect(screen.queryByRole('dialog')).toBeNull();

@@ -42,7 +42,7 @@ test('the same words elsewhere are no failed opening', async ({ page }) => {
     <section aria-label="Recent projects">
       <div role="status">Couldn't open Networks: it was not found</div>
     </section>
-    <button data-testid="create-course-button">Course</button>
+    <button data-testid="course-outline">Course</button>
     <button data-testid="create-lesson">Lesson</button>
     <button>Save Files</button>
     <nav aria-label="Lesson Navigation">
