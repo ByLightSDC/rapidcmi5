@@ -156,7 +156,7 @@ export function SelectorMainUi(props: BrandedSelectorProps) {
         return [firstValue];
       }
     }
-    return value;
+    return optionsAlt?.find((option) => option.value === value)?.label ?? value;
   };
 
   const theList = options || optionsAlt;
@@ -291,6 +291,7 @@ export function SelectorMainUi(props: BrandedSelectorProps) {
  *                      {label: 'anotherOption'}, group: 'Two'}]
  */
 type autocompleteProps = {
+  autoHighlight?: boolean;
   multiple?: boolean;
   freeSolo?: boolean;
   clearIcon?: JSX.Element;
@@ -318,6 +319,9 @@ type autocompleteProps = {
  */
 interface BrandedComboSelectorProps extends StandardTextFieldProps {
   autocompleteProps?: autocompleteProps;
+  listMaxHeight?: number;
+  onDropdownChange?: (open: boolean) => void;
+  matchesOption?: (label: string, query: string) => boolean;
   defaultValue?: string;
   disabledOptions?: string[];
   disabledOptionMethod?: (option: SelectorMenuOption) => boolean;
@@ -343,6 +347,10 @@ interface BrandedComboSelectorProps extends StandardTextFieldProps {
 export function ComboBoxSelectorUi(props: BrandedComboSelectorProps) {
   const {
     autocompleteProps = {},
+    inputProps,
+    listMaxHeight,
+    onDropdownChange,
+    matchesOption,
     defaultValue = '',
     disabledOptions,
     disabledOptionMethod,
@@ -365,7 +373,11 @@ export function ComboBoxSelectorUi(props: BrandedComboSelectorProps) {
 
   const [comboValue, setComboValue] = useState(defaultValue);
   const [inputValue, setInputValue] = useState(defaultValue);
-  const [isDropdownOpen, setDropdownOpen] = useState(false);
+  const [isDropdownOpen, setOpen] = useState(false);
+  const setDropdownOpen = (open: boolean) => {
+    setOpen(open);
+    onDropdownChange?.(open);
+  };
 
   /**
    * Update the selected value when the default value changes.
@@ -383,6 +395,14 @@ export function ComboBoxSelectorUi(props: BrandedComboSelectorProps) {
    * filter options as you type if freeSolo-ing
    */
   let filterOptionProps = {};
+  if (matchesOption) {
+    filterOptionProps = {
+      filterOptions: (
+        items: string[],
+        { inputValue }: { inputValue: string },
+      ) => items.filter((item) => matchesOption(item, inputValue)),
+    };
+  }
   if (autocompleteProps.freeSolo && showAllOptions === true) {
     filterOptionProps = { filterOptions: (options: any) => options };
   }
@@ -463,6 +483,8 @@ export function ComboBoxSelectorUi(props: BrandedComboSelectorProps) {
           onOpen={() => setDropdownOpen(true)}
           onClose={(event, reason) => {
             setDropdownOpen(false);
+            if (reason === 'escape' && !autocompleteProps.freeSolo)
+              setInputValue(comboValue);
             // handle typed in entry
             if (onSelect && reason === 'blur') {
               onSelect(comboValue);
@@ -472,6 +494,7 @@ export function ComboBoxSelectorUi(props: BrandedComboSelectorProps) {
             <TextField
               autoComplete="off"
               {...params}
+              inputProps={{ ...params.inputProps, ...inputProps }}
               sx={{
                 fontSize: formLayout.labelSize,
                 borderRadius: formLayout.fieldRadius,
@@ -490,6 +513,9 @@ export function ComboBoxSelectorUi(props: BrandedComboSelectorProps) {
             />
           )}
           slotProps={{
+            listbox: listMaxHeight
+              ? { sx: { maxHeight: `min(${listMaxHeight}px, 40dvh)` } }
+              : undefined,
             popper: {
               sx: {
                 '& .MuiAutocomplete-groupLabel': {

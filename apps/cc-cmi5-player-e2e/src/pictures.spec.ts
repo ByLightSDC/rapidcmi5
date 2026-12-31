@@ -196,3 +196,37 @@ test('a viewBox alone fills the column of a tab that opens later', async ({
   expect(rect?.width).toBeCloseTo(column ?? NaN, 0);
   expect(rect?.height).toBeCloseTo((column ?? NaN) / 2, 0);
 });
+
+test('a styled picture keeps its marker above the image and can still be enlarged', async ({
+  page,
+  context,
+  openLesson,
+}) => {
+  await context.route('**/lake.svg', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="teal"/></svg>',
+    }),
+  );
+  await openLesson({
+    labs: [],
+    isSetUp: false,
+    text: [
+      '<img alt="Lake" id="photo" src="./lake.svg" width="400" height="300" style="opacity: 0.6; transform: scaleX(-1)" />',
+      ':::imageLabel{title="Lake" imageId="photo" x="120" y="100"}\nWater\n:::',
+      ':::imageText{imageId="photo" x="210" y="180"}\nCaption\n:::',
+    ].join('\n\n'),
+  });
+  await page.getByText('Caption', { exact: true }).click({ timeout: 5000 });
+  await page
+    .getByRole('button', { name: 'Show label content' })
+    .click({ timeout: 5000 });
+  await expect(page.getByText('Water', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Hide label content' }).click();
+  await page
+    .locator('#image-labels-photo')
+    .click({ position: { x: 20, y: 20 } });
+  await expect(
+    page.getByRole('dialog', { name: /Full screen image/ }),
+  ).toBeVisible();
+});

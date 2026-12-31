@@ -22,6 +22,26 @@ import {
 import { usePublisher, useCellValue, useRealm } from '@mdxeditor/gurx';
 import { selectedAnimation$, updateAnimation$ } from '../state/animationCells';
 
+const labels: Record<EntranceEffect | ExitEffect | AnimationTrigger, string> = {
+  none: 'None',
+  fadeIn: 'Fade in',
+  appear: 'Appear',
+  flyIn: 'Fly in',
+  fadeOut: 'Fade out',
+  disappear: 'Disappear',
+  flyOut: 'Fly out',
+  onSlideOpen: 'When the slide opens',
+  afterDelay: 'After a delay',
+  onPreviousComplete: 'After the previous animation',
+};
+
+const choices = (values: (EntranceEffect | ExitEffect | AnimationTrigger)[]) =>
+  values.map((value) => ({ value, label: labels[value] }));
+
+const entrances = choices(Object.values(EntranceEffect));
+const exits = choices(Object.values(ExitEffect));
+const triggers = choices(Object.values(AnimationTrigger));
+
 interface Props {
   animation: AnimationConfig;
 }
@@ -191,7 +211,7 @@ export function AnimationItem({ animation }: Props) {
       ? animation.entranceEffect
       : animation.exitEffect && animation.exitEffect !== ExitEffect.NONE
         ? animation.exitEffect
-        : 'None';
+        : EntranceEffect.NONE;
 
   // UX: always show a simple label; targetLabel still kept in data/markdown.
   const displayLabel = 'Animation';
@@ -243,7 +263,8 @@ export function AnimationItem({ animation }: Props) {
               {animation.order}. {displayLabel}
             </Typography>
             <Typography variant="caption" color="text.secondary">
-              {primaryEffect} • {animation.trigger}
+              {labels[primaryEffect] ?? primaryEffect} •{' '}
+              {labels[animation.trigger] ?? animation.trigger}
             </Typography>
           </Box>
         </Box>
@@ -259,13 +280,10 @@ export function AnimationItem({ animation }: Props) {
               <Typography variant="caption">Entrance</Typography>
               <SelectorMainUi
                 value={animation.entranceEffect || EntranceEffect.NONE}
-                options={Object.values(EntranceEffect)}
+                optionsAlt={entrances}
                 onSelect={handleEntranceChange}
                 onKeyDown={handleFieldKeyDown}
                 SelectProps={selectMenuProps}
-                listItemProps={{
-                  textTransform: 'capitalize',
-                }}
                 readOnly={false}
                 isTransient={true}
               />
@@ -274,13 +292,10 @@ export function AnimationItem({ animation }: Props) {
               <Typography variant="caption">Exit</Typography>
               <SelectorMainUi
                 value={animation.exitEffect || ExitEffect.NONE}
-                options={Object.values(ExitEffect)}
+                optionsAlt={exits}
                 onSelect={handleExitChange}
                 onKeyDown={handleFieldKeyDown}
                 SelectProps={selectMenuProps}
-                listItemProps={{
-                  textTransform: 'capitalize',
-                }}
                 readOnly={false}
                 isTransient={true}
               />
@@ -289,13 +304,10 @@ export function AnimationItem({ animation }: Props) {
               <Typography variant="caption">Trigger</Typography>
               <SelectorMainUi
                 value={animation.trigger}
-                options={Object.values(AnimationTrigger)}
+                optionsAlt={triggers}
                 onSelect={handleTriggerChange}
                 onKeyDown={handleFieldKeyDown}
                 SelectProps={selectMenuProps}
-                listItemProps={{
-                  textTransform: 'none',
-                }}
                 readOnly={false}
                 isTransient={true}
               />

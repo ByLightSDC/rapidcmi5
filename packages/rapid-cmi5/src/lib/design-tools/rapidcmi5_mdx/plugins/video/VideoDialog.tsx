@@ -1,3 +1,4 @@
+import { useMediaSource } from '../useMediaSource';
 import React, { ChangeEvent, useEffect, useState } from 'react';
 
 import {
@@ -41,10 +42,11 @@ const VIDEO_DIR = './Assets/Videos/';
  */
 export const VideoDialog: React.FC = () => {
   // local state
-  const [src, setSrc] = useState<string>('');
   const [title, setTitle] = useState<string>('');
   const [videoStyle, setVideoStyle] = useState<string>('');
   const [selectedFiles, setSelectedFiles] = useState<FileList | null>(null);
+  const { src, resetSource, selectSource, hasSource, sourceError } =
+    useMediaSource(VIDEO_DIR, selectedFiles);
   const [fileOptions, setFileOptions] = useState<string[]>([]);
   const [width, setWidth] = useState<string>('');
   const [height, setHeight] = useState<string>('');
@@ -70,7 +72,7 @@ export const VideoDialog: React.FC = () => {
   // editing an existing video
   useEffect(() => {
     if (state.type === 'editing') {
-      setSrc(state.initialValues.src ? state.initialValues.src : '');
+      resetSource(state.initialValues.src ?? '');
       setTitle(state.initialValues.title ? state.initialValues.title : '');
 
       setVideoStyle(getTextAttribute(state.initialValues.rest, 'style'));
@@ -80,7 +82,7 @@ export const VideoDialog: React.FC = () => {
       setCaptionSrc(state.initialValues.captionSrc ?? '');
       setDialogOpenCount((c) => c + 1);
     } else {
-      setSrc('');
+      resetSource('');
       setTitle('');
       setVideoStyle('');
       setWidth('');
@@ -93,7 +95,7 @@ export const VideoDialog: React.FC = () => {
     // clear the files regardless of the editing state
     setSelectedFiles(null);
     setSelectedCaptionFiles(null);
-  }, [state]);
+  }, [state, resetSource]);
 
   // set up publishers, etc.
   const saveVideo = usePublisher(saveVideo$);
@@ -137,6 +139,7 @@ export const VideoDialog: React.FC = () => {
 
   // the user is submitting the video, so insert it
   const handleSubmit = () => {
+    if (!hasSource()) return;
     const videoParams: SaveVideoParameters = {
       file: selectedFiles ?? undefined,
       src: src,
@@ -279,15 +282,9 @@ export const VideoDialog: React.FC = () => {
               autocompleteProps={{
                 freeSolo: true,
               }}
-              onSelect={(selectionValue: string) => {
-                if (selectionValue.startsWith('http')) {
-                  // if this is not a file system video
-                  setSrc(selectionValue);
-                } else {
-                  setSrc(`${VIDEO_DIR}${selectionValue}`);
-                  setTitle(selectionValue.replace(/\.[^/.]+$/, '')); // removes file extension
-                }
-              }}
+              error={!!sourceError}
+              helperText={sourceError}
+              onSelect={(value: string) => selectSource(value, setTitle)}
               infoText={`Specify URL or choose from uploaded files. Videos that appear here can be found in Project Files. Expand the lesson folder and look for 'Assets/Videos'.`}
             />
           </Stack>

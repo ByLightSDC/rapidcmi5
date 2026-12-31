@@ -21,6 +21,7 @@ export * from './editors/AnimDirectiveDescriptor';
 export { InlineAnimDirectiveDescriptor } from './editors/AnimDirectiveDescriptor';
 export * from './editors/FxDirectiveDescriptor';
 export * from './editors/YouTubeDirectiveDescriptor';
+export * from './editors/youtubeVideoId';
 
 export * from './icons/Icons';
 
@@ -34,6 +35,7 @@ export * from './plugins/code/CodeMirrorEditor';
 export * from './plugins/code/MathCodeBlockDescriptor';
 export * from './plugins/code/MermaidCodeBlockDescriptor';
 export * from './plugins/code/MermaidDiagram';
+export { mermaidErrorLocation } from './plugins/code/mermaidSource';
 export * from './plugins/code/vars';
 export * from './plugins/diff-source';
 export * from './plugins/diff-source/changedLines';

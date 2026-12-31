@@ -12,7 +12,7 @@ export function AnimationTimeline({ animations }: Props) {
     return (
       <Box sx={{ padding: 2, textAlign: 'center' }}>
         <Typography variant="body2" color="text.secondary">
-          No animations yet. Click "Add Animation" to get started.
+          No animations yet.
         </Typography>
       </Box>
     );

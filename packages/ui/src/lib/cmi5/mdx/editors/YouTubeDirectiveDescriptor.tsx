@@ -1,7 +1,9 @@
+import { youtubeAddressError, youtubeVideoId } from './youtubeVideoId';
 import { blockLayout } from '../../../styles/theme/blocks';
 import {
   DirectiveDescriptor,
-  insertMarkdown$,
+  useLexicalNodeRemove,
+  useMdastNodeUpdater,
   readOnly$,
   useCellValue,
 } from '@mdxeditor/editor';
@@ -10,8 +12,6 @@ import { useState } from 'react';
 import { Box, IconButton, Stack, TextField, Tooltip } from '@mui/material';
 import { Check, Pencil, Trash2, X } from 'lucide-react';
 import { controlSizes } from '../../../styles/theme/controls';
-
-import { usePublisher } from '@mdxeditor/gurx';
 
 /**
  * Example
@@ -24,61 +24,27 @@ interface YoutubeDirectiveNode extends LeafDirective {
   attributes: { id: string };
 }
 
-function extractVideoId(input: string): string {
-  const trimmed = input.trim();
-  const urlPatterns = [
-    /youtu\.be\/([A-Za-z0-9_-]{11})/,
-    /[?&]v=([A-Za-z0-9_-]{11})/,
-    /\/embed\/([A-Za-z0-9_-]{11})/,
-  ];
-  for (const pattern of urlPatterns) {
-    const match = trimmed.match(pattern);
-    if (match) return match[1];
-  }
-  if (/^[A-Za-z0-9_-]{11}$/.test(trimmed)) return trimmed;
-  return trimmed;
-}
-
-const YoutubeEditor = ({
-  mdastNode,
-  lexicalNode,
-  parentEditor,
-}: {
-  mdastNode: YoutubeDirectiveNode;
-  lexicalNode: any;
-  parentEditor: any;
-}) => {
-  const [editing, setEditing] = useState(false);
-  // In the player the editor is mounted read-only; authoring affordances
-  // (edit video ID / delete) must not be reachable by learners.
+const YoutubeEditor = ({ mdastNode }: { mdastNode: YoutubeDirectiveNode }) => {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState(false);
+  const editing = draft !== null;
   const isReadOnly = useCellValue(readOnly$);
   const id = mdastNode.attributes.id ?? '';
-  const [inputValue, setInputValue] = useState(
-    id ? `https://www.youtube.com/watch?v=${id}` : '',
-  );
-  const insertMarkdown = usePublisher(insertMarkdown$);
-
-  const handleDelete = () => {
-    parentEditor.update(() => {
-      lexicalNode.selectNext();
-      lexicalNode.remove();
-    });
-  };
+  const updateNode = useMdastNodeUpdater<YoutubeDirectiveNode>();
+  const handleDelete = useLexicalNodeRemove();
 
   const handleSave = () => {
-    const newId = extractVideoId(inputValue);
-    if (!newId) return;
-    insertMarkdown(`::youtube{#${newId}}\n`);
-    parentEditor.update(() => {
-      lexicalNode.selectNext();
-      lexicalNode.remove();
-    });
-    setEditing(false);
+    const newId = youtubeVideoId(draft ?? '');
+    if (!newId) return setInvalid(true);
+    if (newId !== id) {
+      updateNode({ attributes: { ...mdastNode.attributes, id: newId } });
+    }
+    setDraft(null);
   };
 
   const handleCancel = () => {
-    setInputValue(mdastNode.attributes.id ?? '');
-    setEditing(false);
+    setInvalid(false);
+    setDraft(null);
   };
 
   return (
@@ -116,7 +82,12 @@ const YoutubeEditor = ({
           ) : (
             <>
               <Tooltip title="Edit video ID">
-                <IconButton size="small" onClick={() => setEditing(true)}>
+                <IconButton
+                  size="small"
+                  onClick={() =>
+                    setDraft(id ? `https://www.youtube.com/watch?v=${id}` : '')
+                  }
+                >
                   <Pencil aria-hidden size={controlSizes.icon} />
                 </IconButton>
               </Tooltip>
@@ -140,8 +111,13 @@ const YoutubeEditor = ({
           <TextField
             size="small"
             label="YouTube URL or Video ID"
-            value={inputValue}
-            onChange={(e) => setInputValue(e.target.value)}
+            value={draft}
+            error={invalid}
+            helperText={invalid && youtubeAddressError}
+            onChange={(e) => {
+              setInvalid(false);
+              setDraft(e.target.value);
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') handleSave();
               if (e.key === 'Escape') handleCancel();
@@ -175,11 +151,5 @@ export const YoutubeDirectiveDescriptor: DirectiveDescriptor<YoutubeDirectiveNod
     },
     attributes: ['id'],
     hasChildren: false,
-    Editor: ({ mdastNode, lexicalNode, parentEditor }) => (
-      <YoutubeEditor
-        mdastNode={mdastNode}
-        lexicalNode={lexicalNode}
-        parentEditor={parentEditor}
-      />
-    ),
+    Editor: YoutubeEditor,
   };

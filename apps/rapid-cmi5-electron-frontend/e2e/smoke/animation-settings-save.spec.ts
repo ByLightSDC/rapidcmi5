@@ -316,3 +316,17 @@ test('Save keeps a list of animations that the editor cannot read', async ({
     );
   }
 });
+
+test('the library offers one prompt and describes the effect and trigger', async ({
+  page,
+}) => {
+  await openSlide(page, 'Intro\n\nOutro');
+  await paragraph(page, 'Outro').click({ clickCount: 3 });
+  await chooseMoreTool(page, 'Animation Library');
+  const panel = page.locator('#animation-library');
+  await expect(panel.getByText(/Add Animation/i)).toHaveCount(1);
+  await button(page, 'Add Animation').click();
+  await expect(panel).toContainText('Fade in');
+  await expect(panel).toContainText('When the slide opens');
+  await expect(panel).not.toContainText(/Cannot move|fadeIn|onSlideOpen/);
+});

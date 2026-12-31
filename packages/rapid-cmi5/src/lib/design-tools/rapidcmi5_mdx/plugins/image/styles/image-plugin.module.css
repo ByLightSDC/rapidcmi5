@@ -11,6 +11,16 @@
   position: relative;
 }
 
+.imageAnnotations {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.imageAnnotations > * {
+  pointer-events: auto;
+}
+
 .focusedImage {
   outline: highlight solid var(--rc-focus-width);
 }

@@ -88,7 +88,7 @@ test('the diagram header edits, aligns and converts the diagram', async ({
   await settings.click();
   await page.getByRole('menuitem', { name: 'Align Right' }).click();
   await settings.click();
-  await page.getByRole('menuitem', { name: 'Convert to code block' }).click();
+  await page.getByRole('menuitem', { name: 'Show as code' }).click();
   await expect(editor(page).locator('.cm-content')).toContainText('A --> B');
 });
 

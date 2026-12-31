@@ -10,7 +10,6 @@ import {
   SelectorMainUi,
 } from '@rapid-cmi5/ui';
 import React, { ChangeEvent, useEffect, useState } from 'react';
-import ImagePreviewPNG from './icons/image-preview.png';
 
 import { Box, Stack, FormControlLabel, Checkbox } from '@mui/material';
 
@@ -28,6 +27,7 @@ function imageNumber(text: string, min: number, max: number) {
 }
 
 interface StyleProps {
+  imageSource: string;
   isOpen: boolean;
   style: string;
   onSave: (style: string, contentWidth: ContentWidthEnum | undefined) => void;
@@ -57,6 +57,7 @@ export const BorderStyles: string[] = [
  * @constructor
  */
 export const StyleDialog: React.FC<StyleProps> = ({
+  imageSource,
   isOpen,
   style,
   onSave,
@@ -212,8 +213,9 @@ export const StyleDialog: React.FC<StyleProps> = ({
               alt="Preview of the selected styles"
               width={`${77 + borderWidth * 2}px`}
               height={`${77 + borderWidth * 2}px`}
-              src={ImagePreviewPNG}
+              src={imageSource}
               style={{
+                objectFit: 'contain',
                 // opacity
                 opacity: opacity,
 

@@ -1,10 +1,16 @@
+import { REDO_COMMAND, UNDO_COMMAND } from 'lexical';
 import { historyState$ as fieldHistory$ } from '../history/vars';
 import { isSection } from '../shared/useNestedFieldCapture';
-import { codeHistory, codeTools, restoreCode } from './codeHistory';
+import { looksLikeMermaid } from './mermaidSource';
+import {
+  useCodeBlock,
+  codeHistory,
+  codeTools,
+  restoreCode,
+} from './codeHistory';
 import { useCellValues } from '@mdxeditor/gurx';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Compartment, EditorState, type Extension } from '@codemirror/state';
-import { languages } from '@codemirror/language-data';
 import { closeCompletion } from '@codemirror/autocomplete';
 import { EditorView, lineNumbers } from '@codemirror/view';
 import { githubLight, githubDark } from '@uiw/codemirror-theme-github';
@@ -12,19 +18,27 @@ import { minimalSetup } from 'codemirror';
 import {
   CodeBlockEditorProps,
   historyState$,
-  useCodeBlockEditorContext,
   codeMirrorAutoLoadLanguageSupport$,
   readOnly$,
 } from '@mdxeditor/editor';
 import { useCodeMirrorRef } from './useCodeMirrorRef';
-import { SelectorMainUi } from '../../../../inputs/selectors/selectors';
-import { languageOptions } from './vars';
+import { ComboBoxSelectorUi } from '../../../../inputs/selectors/selectors';
+import {
+  codeLanguage,
+  languageLabel,
+  languageOptions,
+  languageNames,
+  matchesLanguage,
+} from './vars';
 import DeleteIconButton from '../../components/DeleteIconButton';
-import { ListOrdered, WrapText } from 'lucide-react';
-import { ToolButton } from '../../../../inputs/buttons/ToolButton';
+import { ListOrdered, Workflow, WrapText } from 'lucide-react';
+import {
+  ToolButton,
+  ToolbarButton,
+} from '../../../../inputs/buttons/ToolButton';
 import { useToaster } from '../../../../utility/useToaster';
 import { editorInPlayback$ } from '../../state/vars';
-import { Box, Stack, useTheme } from '@mui/material';
+import { Box, Tooltip, useTheme } from '@mui/material';
 import { CodeBlockFrame } from './CodeBlockFrame';
 import { blockLayout } from '../../../../styles/theme/blocks';
 import { codeMirrorExtensions$ } from '.';
@@ -49,15 +63,13 @@ function codeAccess(locked: boolean, tools: Extension) {
     : tools;
 }
 
-const EMPTY_VALUE = '__EMPTY_VALUE__';
-
 export const CodeMirrorEditor = ({
   language,
   nodeKey,
   code,
   focusEmitter,
 }: CodeBlockEditorProps) => {
-  const { parentEditor, lexicalNode } = useCodeBlockEditorContext();
+  const { parentEditor, lexicalNode, changeLanguage } = useCodeBlock();
 
   const [readOnly, codeMirrorExtensions, autoLoadLanguageSupport, isPlayback] =
     useCellValues(
@@ -92,6 +104,7 @@ export const CodeMirrorEditor = ({
 
   const muiTheme = useTheme();
   const displayToaster = useToaster();
+  const [languageOpen, setLanguageOpen] = useState(false);
   const [numbered, setNumbered] = useState(true);
   const [wrapped, setWrapped] = useState(true);
   const wrap = React.useRef(true);
@@ -147,13 +160,7 @@ export const CodeMirrorEditor = ({
         lineNumbers(),
       ];
       if (language !== '' && autoLoadLanguageSupport) {
-        const languageData = languages.find((l) => {
-          return (
-            l.name === language ||
-            l.alias.includes(language) ||
-            l.extensions.includes(language)
-          );
-        });
+        const languageData = codeLanguage(language);
         if (languageData) {
           try {
             const languageSupport = await languageData.load();
@@ -214,37 +221,58 @@ export const CodeMirrorEditor = ({
       tools={
         !isPlayback &&
         !readOnly && (
-          <Stack
-            direction="row"
-            alignItems="center"
-            flexWrap="wrap"
-            gap={1}
-            sx={{ ...blockLayout.codeTools, flex: '1 1 auto', minWidth: 0 }}
-          >
-            <Box sx={{ minWidth: 0, flex: '1 1 auto' }}>
-              <SelectorMainUi
-                key="select-language"
-                name="select-language"
-                data-testid="select-language"
-                defaultValue={language}
-                optionsAlt={languageOptions}
-                isFormStyle={false}
-                isFullWidth={false}
-                sxProps={blockLayout.language}
-                onSelect={(language) => {
-                  parentEditor.update(() => {
-                    lexicalNode.setLanguage(
-                      language === EMPTY_VALUE ? '' : language,
-                    );
-                    setTimeout(() => {
-                      parentEditor.update(() => {
-                        lexicalNode.getLatest().select();
-                      });
-                    });
-                  });
+          <Box sx={{ ...blockLayout.codeTools, display: 'contents' }}>
+            <Tooltip title={languageOpen ? '' : 'Code language'} describeChild>
+              <Box
+                onKeyDown={(event) => {
+                  event.stopPropagation();
+                  if (
+                    languageOpen ||
+                    event.altKey ||
+                    !(event.ctrlKey || event.metaKey)
+                  )
+                    return;
+                  const key = event.key.toLowerCase();
+                  if (key !== 'z' && key !== 'y') return;
+                  event.preventDefault();
+                  parentEditor.dispatchCommand(
+                    key === 'y' || event.shiftKey ? REDO_COMMAND : UNDO_COMMAND,
+                    undefined,
+                  );
                 }}
+                sx={{ minWidth: 0, mr: 'auto', maxWidth: '100%' }}
+              >
+                <ComboBoxSelectorUi
+                  defaultValue={languageLabel(language)}
+                  inputProps={{ 'aria-label': 'Code language' }}
+                  options={languageNames}
+                  autocompleteProps={{
+                    autoHighlight: true,
+                    disableClearable: true,
+                  }}
+                  onDropdownChange={setLanguageOpen}
+                  matchesOption={matchesLanguage}
+                  listMaxHeight={blockLayout.languageListHeight}
+                  sxProps={blockLayout.language}
+                  onSelect={(name: string) => {
+                    if (name === languageLabel(language)) return;
+                    const choice = languageOptions.find(
+                      (item) => item.label === name,
+                    );
+                    if (choice) changeLanguage(choice.value);
+                  }}
+                />
+              </Box>
+            </Tooltip>
+            {looksLikeMermaid(code, language) && (
+              <ToolbarButton
+                size="small"
+                Icon={Workflow}
+                label="Show as diagram"
+                onKeyDown={(event) => event.stopPropagation()}
+                onClick={() => changeLanguage('mermaid')}
               />
-            </Box>
+            )}
             <ToolButton
               compact
               Icon={ListOrdered}
@@ -260,7 +288,7 @@ export const CodeMirrorEditor = ({
               onClick={toggleWrap}
             />
             <DeleteIconButton blockKey={nodeKey} onDelete={onDelete} />
-          </Stack>
+          </Box>
         )
       }
     >
@@ -278,6 +306,7 @@ export const CodeMirrorEditor = ({
             lineHeight: 'var(--rc-learner-code-line)',
             letterSpacing: 'normal',
           },
+          '& .cm-gutters': { color: 'var(--rc-muted)' },
           '& .cm-lineNumbers':
             numbered || isPlayback ? {} : { width: 0, visibility: 'hidden' },
         }}

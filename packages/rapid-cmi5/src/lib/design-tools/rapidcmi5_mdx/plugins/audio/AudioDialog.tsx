@@ -1,3 +1,4 @@
+import { useMediaSource } from '../useMediaSource';
 import React, { ChangeEvent, useEffect, useState } from 'react';
 
 import { getTextAttribute, withAttribute } from '../mediaContent';
@@ -34,10 +35,11 @@ const AUDIO_DIR = './Assets/Audio/';
  */
 export const AudioDialog: React.FC = () => {
   // local state
-  const [src, setSrc] = useState<string>('');
   const [title, setTitle] = useState<string>('');
   const [audioStyle, setAudioStyle] = useState<string>('');
   const [selectedFiles, setSelectedFiles] = useState<FileList | null>(null);
+  const { src, resetSource, selectSource, hasSource, sourceError } =
+    useMediaSource(AUDIO_DIR, selectedFiles);
   const [fileOptions, setFileOptions] = useState<string[]>([]);
   const [autoplay, setAutoplay] = useState<boolean>(false);
 
@@ -59,14 +61,14 @@ export const AudioDialog: React.FC = () => {
   // editing an existing audio
   useEffect(() => {
     if (state.type === 'editing') {
-      setSrc(state.initialValues.src ? state.initialValues.src : '');
+      resetSource(state.initialValues.src ?? '');
       setTitle(state.initialValues.title ? state.initialValues.title : '');
 
       setAudioStyle(getTextAttribute(state.initialValues.rest, 'style'));
       setAutoplay(state.initialValues.autoplay ?? false);
       setCaptionSrc(state.initialValues.captionSrc ?? '');
     } else {
-      setSrc('');
+      resetSource('');
       setTitle('');
       setAudioStyle('');
       setAutoplay(false);
@@ -76,7 +78,7 @@ export const AudioDialog: React.FC = () => {
     // clear files regardless of editing state
     setSelectedFiles(null);
     setSelectedCaptionFiles(null);
-  }, [state]);
+  }, [state, resetSource]);
 
   // set up publishers, etc.
   const saveAudio = usePublisher(saveAudio$);
@@ -89,6 +91,7 @@ export const AudioDialog: React.FC = () => {
 
   // the user is submitting the audio, so insert it
   const handleSubmit = () => {
+    if (!hasSource()) return;
     const rest =
       state.type === 'editing' ? state.initialValues.rest : undefined;
 
@@ -241,15 +244,9 @@ export const AudioDialog: React.FC = () => {
           autocompleteProps={{
             freeSolo: true,
           }}
-          onSelect={(selectionValue: string) => {
-            if (selectionValue.startsWith('http')) {
-              // if this is not a file system audio
-              setSrc(selectionValue);
-            } else {
-              setSrc(`${AUDIO_DIR}${selectionValue}`);
-              setTitle(selectionValue.replace(/\.[^/.]+$/, '')); // removes file extension
-            }
-          }}
+          error={!!sourceError}
+          helperText={sourceError}
+          onSelect={(value: string) => selectSource(value, setTitle)}
           infoText={`Specify URL or choose from uploaded files. Audio files that appear here can be found in Project Files. Expand the lesson folder and look for 'Assets/Audio'.`}
         />
 

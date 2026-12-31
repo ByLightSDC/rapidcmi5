@@ -1,7 +1,9 @@
+import GithubSlugger from 'github-slugger';
 import { HeadingNode, HeadingTagType } from '@lexical/rich-text';
 import {
   $applyNodeReplacement,
   $createParagraphNode,
+  type DOMConversionMap,
   EditorConfig,
   LexicalNode,
   ParagraphNode,
@@ -10,12 +12,48 @@ import {
 } from 'lexical';
 import { addClassNamesToElement } from '@lexical/utils';
 
+export const githubSlugger$ = new GithubSlugger();
+
 export class TOCHeadingNode extends HeadingNode {
   __id: string;
 
   constructor(tag: HeadingTagType, id: string, key?: NodeKey) {
     super(tag, key);
     this.__id = id;
+  }
+
+  // The inherited converters create a different heading class. Lexical
+  // falls back to plain text for the whole paste if that class is missing.
+  static override importDOM(): DOMConversionMap {
+    const title = super.importDOM()?.['span'];
+    const convert = (tag: HeadingTagType) => (element: HTMLElement) => ({
+      node: element.closest('a,td,th')
+        ? null
+        : $createTocHeadingNode(
+            tag,
+            githubSlugger$.slug(element.textContent ?? ''),
+          ),
+    });
+    return {
+      h1: () => ({ conversion: convert('h1') }),
+      h2: () => ({ conversion: convert('h2') }),
+      h3: () => ({ conversion: convert('h3') }),
+      h4: () => ({ conversion: convert('h4') }),
+      h5: () => ({ conversion: convert('h5') }),
+      h6: () => ({ conversion: convert('h6') }),
+      p: (paragraph) => {
+        const child = paragraph.firstElementChild;
+        if (
+          !(child instanceof HTMLSpanElement) ||
+          paragraph.closest('a,li,blockquote,td,th') ||
+          paragraph.childElementCount !== 1 ||
+          paragraph.textContent?.trim() !== child.textContent?.trim() ||
+          !title?.(child)
+        )
+          return null;
+        return { priority: 3, conversion: convert('h1') };
+      },
+    };
   }
 
   // Add serialization support

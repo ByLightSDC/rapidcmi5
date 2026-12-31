@@ -1,10 +1,9 @@
 import { ButtonTooltip, useToaster, EditorIcon } from '@rapid-cmi5/ui';
 import { Copy, ExternalLink, Pencil, Unlink } from 'lucide-react';
 import { isSlideAddress } from '@rapid-cmi5/cmi5-build-common';
-import { IconButton, Stack } from '@mui/material';
+import { Box, IconButton, Stack } from '@mui/material';
 
 import Popper from '@mui/material/Popper';
-import { useTheme } from '@mui/system';
 
 export default function RC5LinkEditor({
   isOpen,
@@ -25,7 +24,6 @@ export default function RC5LinkEditor({
   urlIsExternal: boolean;
   virtualElement: React.ComponentProps<typeof Popper>['anchorEl'];
 }) {
-  const theme = useTheme();
   const displayToaster = useToaster();
   // A mail link that opened in this window would ask the author to leave it.
   const canOpen = isSlideAddress(url);
@@ -33,58 +31,56 @@ export default function RC5LinkEditor({
 
   return (
     <Popper
+      sx={{ maxWidth: '100%' }}
       open={isOpen}
       anchorEl={virtualElement}
       autoFocus={true}
       placement={'bottom-start'}
     >
-      <div
+      <Stack
+        direction="row"
         key={linkNodeKey}
         ref={ref}
         className="paper-form"
-        style={{
-          backgroundColor: theme.palette['background']['paper'],
-          borderStyle: 'solid',
-          //TODO
-          // @ts-expect-error The base theme type does not declare the input section.
-          borderColor: theme.input.outlineColor,
-          borderWidth: 1,
-          padding: theme.spacing(1),
-          display: 'flex',
-          justifyContent: 'flex-start',
-          alignContent: 'flex-start',
+        sx={{
+          bgcolor: 'background.paper',
+          border: 1,
+          borderColor: 'divider',
+          p: 1,
+          mt: 2.5,
           alignItems: 'flex-start',
-          flexDirection: 'row',
-          marginTop: theme.spacing(2.5),
         }}
       >
-        <a
+        <Box
+          component="a"
+          sx={{
+            minWidth: 0,
+            overflowWrap: 'anywhere',
+            maxHeight: '50vh',
+            overflowY: 'auto',
+          }}
           href={canOpen ? url : undefined}
           {...(opensOutside ? { target: '_blank', rel: 'noreferrer' } : {})}
           title=""
         >
           <span>{url}</span>
           {canOpen && urlIsExternal && (
-            <IconButton>
+            <IconButton aria-label="Open Link">
               <ButtonTooltip title="Open Link">
                 <EditorIcon as={ExternalLink} />
               </ButtonTooltip>
             </IconButton>
           )}
-        </a>
+        </Box>
         {onEditLink && (
-          <Stack direction="row" sx={{ ml: 6 }}>
-            <IconButton
-              aria-label="Edit Link"
-              onMouseUp={(e) => {
-                onEditLink();
-              }}
-            >
+          <Stack direction="row" sx={{ ml: 1, flexShrink: 0 }}>
+            <IconButton aria-label="Edit Link" onClick={onEditLink}>
               <ButtonTooltip title="Edit Link">
                 <EditorIcon as={Pencil} />
               </ButtonTooltip>
             </IconButton>
             <IconButton
+              aria-label="Copy Link"
               onClick={async () => {
                 try {
                   await window.navigator.clipboard.writeText(url);
@@ -102,6 +98,7 @@ export default function RC5LinkEditor({
             </IconButton>
             {onRemoveLink && (
               <IconButton
+                aria-label="Remove Link"
                 onClick={() => {
                   onRemoveLink();
                 }}
@@ -113,7 +110,7 @@ export default function RC5LinkEditor({
             )}
           </Stack>
         )}
-      </div>
+      </Stack>
     </Popper>
   );
 }

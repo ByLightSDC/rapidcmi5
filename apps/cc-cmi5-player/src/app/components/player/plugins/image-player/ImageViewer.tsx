@@ -147,6 +147,8 @@ function LazyImage({
   );
 }
 
+const annotationLayer: React.CSSProperties = { position: 'absolute', inset: 0 };
+
 export function ImageViewer({
   src,
   title,
@@ -277,37 +279,6 @@ export function ImageViewer({
             ...(fillColumn && { width: '100%' }),
           }}
         >
-          {isLinked ? (
-            <div
-              id={`image-labels-${id}`}
-              ref={labelsRef}
-              style={{
-                position: 'absolute',
-                left: 0,
-                width: '100%',
-                height: '100%',
-              }}
-            />
-          ) : (
-            <Tooltip title={fullscreenTooltipText} open={showFullscreenHint}>
-              <div
-                id={`image-labels-${id}`}
-                ref={labelsRef}
-                role="presentation"
-                // Overrides Tooltip's auto-injected aria-label (MUI always clones
-                // title onto it), which duplicated the image's name as an unlabeled grouping.
-                aria-label={undefined}
-                onMouseEnter={() => setShowFullscreenHint(true)}
-                onMouseLeave={() => setShowFullscreenHint(false)}
-                style={{
-                  position: 'absolute',
-                  left: 0,
-                  width: '100%',
-                  height: '100%',
-                }}
-              />
-            </Tooltip>
-          )}
           <LazyImage
             id={id}
             width={width}
@@ -327,6 +298,27 @@ export function ImageViewer({
               ...style,
             }}
           />
+          {isLinked ? (
+            <div
+              id={`image-labels-${id}`}
+              ref={labelsRef}
+              style={annotationLayer}
+            />
+          ) : (
+            <Tooltip title={fullscreenTooltipText} open={showFullscreenHint}>
+              <div
+                id={`image-labels-${id}`}
+                ref={labelsRef}
+                role="presentation"
+                // Overrides Tooltip's auto-injected aria-label (MUI always clones
+                // title onto it), which duplicated the image's name as an unlabeled grouping.
+                aria-label={undefined}
+                onMouseEnter={() => setShowFullscreenHint(true)}
+                onMouseLeave={() => setShowFullscreenHint(false)}
+                style={annotationLayer}
+              />
+            </Tooltip>
+          )}
         </div>
         {!isLinked && scaledDown && (
           <Box sx={{ display: 'flex', justifyContent: 'flex-start' }}>

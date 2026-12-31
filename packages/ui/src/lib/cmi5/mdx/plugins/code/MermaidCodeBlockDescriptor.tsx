@@ -3,11 +3,11 @@ import {
   CodeBlockEditorDescriptor,
   CodeBlockEditorProps,
   readOnly$,
-  useCodeBlockEditorContext,
 } from '@mdxeditor/editor';
 import { useCellValues } from '@mdxeditor/gurx';
 import { Box } from '@mui/material';
 import { Pencil, Code } from 'lucide-react';
+import { useCodeBlock } from './codeHistory';
 import { BlockHeader } from '../../components/BlockHeader';
 import { ToolbarButton } from '../../../../inputs/buttons/ToolButton';
 import { alignmentOptions } from '../../components/AlignmentToolbarControls';
@@ -37,8 +37,8 @@ function MermaidBlockEditor({
 }: CodeBlockEditorProps & {
   EditDialog?: ComponentType<MermaidEditDialogProps>;
 }) {
-  const { parentEditor, lexicalNode, setCode, setMeta } =
-    useCodeBlockEditorContext();
+  const { parentEditor, lexicalNode, setCode, setMeta, changeLanguage } =
+    useCodeBlock();
   const [readOnly, isPlayback] = useCellValues(readOnly$, editorInPlayback$);
   const [isEditing, setIsEditing] = useState(false);
   const actions = useButtonKeys<HTMLDivElement>();
@@ -46,23 +46,8 @@ function MermaidBlockEditor({
   const showControls = !isPlayback && !readOnly;
   const align = getMermaidAlign(meta);
 
-  /**
-   * Turn the diagram back into a plain code block, keeping its source.
-   * Picking "mermaid" in the code block's language list reverses this.
-   * Meta (alignment) is cleared too: the CodeMirror descriptor only matches
-   * code blocks without meta, so a leftover `align=` would block it.
-   */
-  const onConvertToCode = () => {
-    parentEditor.update(() => {
-      lexicalNode.setMeta('');
-      lexicalNode.setLanguage('');
-      setTimeout(() => {
-        parentEditor.update(() => {
-          lexicalNode.getLatest().select();
-        });
-      });
-    });
-  };
+  // Markdown requires a language before metadata such as alignment.
+  const showCode = () => changeLanguage(meta ? 'text' : '');
 
   return (
     <Box sx={{ position: 'relative' }}>
@@ -93,8 +78,8 @@ function MermaidBlockEditor({
               {
                 id: 'convert',
                 Icon: Code,
-                label: 'Convert to code block',
-                onSelect: onConvertToCode,
+                label: 'Show as code',
+                onSelect: showCode,
               },
             ]}
           />

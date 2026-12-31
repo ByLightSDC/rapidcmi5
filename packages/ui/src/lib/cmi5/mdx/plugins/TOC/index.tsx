@@ -25,7 +25,6 @@ import {
   COMMAND_PRIORITY_LOW,
   KEY_DOWN_COMMAND,
 } from 'lexical';
-import GithubSlugger from 'github-slugger';
 import { $createTocHeadingNode, TOCHeadingNode } from './TocHeading';
 import type { ComponentType, ReactNode } from 'react';
 import type { LexicalEditor } from 'lexical';
@@ -33,9 +32,7 @@ import { TableOfContentsPlugin, type TableOfContentsEntry } from './TocPlugin';
 import { TOCComponent } from './CollapsibleToc';
 export type { TableOfContentsEntry } from './TocPlugin';
 
-const slugger = new GithubSlugger();
-
-export const githubSlugger$ = slugger;
+export { githubSlugger$ } from './TocHeading';
 
 const FORMATTING_KEYS = [48, 49, 50, 51, 52, 53, 54];
 
