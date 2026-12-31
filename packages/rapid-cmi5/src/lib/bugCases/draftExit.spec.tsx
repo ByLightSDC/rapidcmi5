@@ -958,7 +958,7 @@ async function waitForSave() {
 }
 
 async function chooseSave() {
-  const dialog = document.querySelector('[role="dialog"]');
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
   if (dialog?.textContent?.includes('Save your changes?')) {
     await run(() =>
       fireEvent.click(getByRole(dialog, 'button', { name: 'Save' })),
@@ -1045,7 +1045,7 @@ describe('a field with text its block refuses', () => {
   const saveAtOnce = async () => {
     await clickLabel('Save Files');
     await chooseSave();
-    const dialog = document.querySelector('[role="dialog"]');
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
     warning = dialog?.textContent ?? '';
     if (dialog) await choose('Close');
   };
@@ -1226,7 +1226,7 @@ describe('a field with text its block refuses', () => {
     await open();
     await saveAtOnce();
     expect(message().split(unsavedField)).toHaveLength(2);
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.querySelector<HTMLElement>('[role="dialog"]')).toBeNull();
     // The files are saved, but the window would still take the text with it.
     expect(app.hasUnsavedText()).toBe(true);
     expect(canClose()).toBe(false);
@@ -1236,7 +1236,7 @@ describe('a field with text its block refuses', () => {
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
     await choose('Close');
     expect(modal().type).toBe('');
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.querySelector<HTMLElement>('[role="dialog"]')).toBeNull();
     expect(editor().viewMode).toBe(app.ViewModeEnum.Designer);
   }, 30_000);
 
@@ -1819,7 +1819,9 @@ describe('a save after the author undid an edit', () => {
         const refusal = await save();
         if (isStaged) {
           expect(refusal).toContain(`The staged content of ${endPath} differs`);
-          expect(document.querySelector('[role="dialog"]')).toBeNull();
+          expect(
+            document.querySelector<HTMLElement>('[role="dialog"]'),
+          ).toBeNull();
         } else expect(refusal).toBeUndefined();
         expect(listed()).toContain(endPath);
         expect((await readReviewed()).files.has(endPath)).toBe(true);
@@ -1914,7 +1916,7 @@ describe('a save after the author undid an edit', () => {
 
 /** Answers the question about a field that the slide does not hold. */
 async function answerFieldQuestion(answer: 'Stay' | 'Leave without saving') {
-  const dialog = document.querySelector('[role="dialog"]');
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
   if (!dialog) throw new Error('The question did not open.');
   const leaving = dialog.textContent?.includes('Save your changes?');
   if (!leaving) expect(dialog.textContent).toContain(unsavedField);

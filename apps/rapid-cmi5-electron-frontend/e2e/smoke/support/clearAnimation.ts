@@ -94,19 +94,10 @@ export const test = base.extend<object, { coursePage: Page }>({
     },
     { scope: 'worker' },
   ],
-  page: async ({ coursePage }, provide) => {
-    // Tests at phone width share this page with later desktop tests.
-    const size = coursePage.viewportSize();
-    try {
-      await provide(coursePage);
-    } finally {
-      const current = coursePage.viewportSize();
-      if (
-        size &&
-        (current?.width !== size.width || current.height !== size.height)
-      )
-        await coursePage.setViewportSize(size);
-    }
+  // The size that one case gives the window would otherwise stay for the next.
+  page: async ({ coursePage, viewport }, provide) => {
+    if (viewport) await coursePage.setViewportSize(viewport);
+    await provide(coursePage);
   },
 });
 

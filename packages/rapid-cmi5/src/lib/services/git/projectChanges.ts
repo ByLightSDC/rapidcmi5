@@ -42,6 +42,13 @@ export interface ChangeRow {
   from?: string;
   /** The changed settings, in the words of the editor. */
   settings?: string[];
+  /** Values for displaying changed settings without reading the course again. */
+  settingChanges?: {
+    name: string;
+    label: string;
+    before: unknown;
+    after: unknown;
+  }[];
   path: string;
   before: SlideText | null;
   after: SlideText | null;
@@ -418,7 +425,16 @@ function describeCourse(
         )
           continue;
         if (isWrittenByApp(a, b, name, current)) hasAppData = true;
-        else settings.add(settingName(name));
+        else {
+          const label = settingName(name);
+          settings.add(label);
+          (row.settingChanges ??= []).push({
+            name,
+            label,
+            before: a.fields[name],
+            after: b.fields[name],
+          });
+        }
       }
       if (kind === 'course' && a.where.path !== b.where.path && !isRenamed)
         settings.add('Folder');

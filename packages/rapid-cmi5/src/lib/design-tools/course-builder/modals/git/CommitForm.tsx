@@ -19,7 +19,6 @@ import { useContext, useState } from 'react';
 import { commitChangesModalId } from '../../../../state/dialogs/constants';
 import { CreateCommitType } from '../../../../state/dialogs/CourseBuilderApiTypes';
 import { CommitNotConfirmedError } from '../../../../services/course/authorError';
-import type { Reviewed } from '../../../../services/git/commitRules';
 import { GitContext } from '../../../../state/session/GitContext';
 
 export function CommitForm({
@@ -39,12 +38,6 @@ export function CommitForm({
 }) {
   const { handleCommit } = useContext(GitContext);
   const [isUnconfirmed, setIsUnconfirmed] = useState(false);
-  const listed = modalObj.meta?.reviewed;
-  const reviewed: Reviewed | undefined = listed && {
-    ...listed,
-    files: new Map(listed.files),
-  };
-
   const validationSchema = yup.object().shape({
     commitMessage: DESCRIPTION_GROUP,
     authorName: NAME_GROUP_OPT,
@@ -53,7 +46,7 @@ export function CommitForm({
 
   const commit = async (req: CreateCommitType) => {
     try {
-      await handleCommit(req, reviewed);
+      await handleCommit(req);
     } catch (error) {
       if (error instanceof CommitNotConfirmedError) setIsUnconfirmed(true);
       throw error;
@@ -137,7 +130,7 @@ export function CommitForm({
   return (
     <ModalDialog
       inset
-      title={reviewed ? 'Commit All Changes' : 'Commit Staged Changes'}
+      title="Commit Staged Changes"
       testId={commitChangesModalId}
       buttons={[]}
       dialogProps={{
@@ -159,11 +152,6 @@ export function CommitForm({
           }
           doAction={commit}
           getFormFields={getFormFields}
-          instructions={
-            reviewed
-              ? 'This commit includes every file listed in Changes, even files left unstaged in Source Control.'
-              : ''
-          }
           submitButtonText="Commit"
           successToasterMessage="Changes committed"
           onClose={onClose}

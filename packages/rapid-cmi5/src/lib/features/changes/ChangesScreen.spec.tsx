@@ -62,7 +62,8 @@ import repoManager, {
   fsType,
   setCurrentBranch,
 } from '../../state/store/repoManagerReducer';
-import { ChangesScreen } from './ChangesScreen';
+import { ChangesInPanel } from './test/ChangesInPanel';
+import { changedAfterReview } from './ChangeList';
 import type { SlideComparisonProps } from './SlideComparison';
 
 jest.mock('../../state/session/usePublishActions', () => ({
@@ -71,7 +72,10 @@ jest.mock('../../state/session/usePublishActions', () => ({
 // The comparison has a spec of its own, and its parser does not load here.
 const mockComparison = jest.fn<null, [SlideComparisonProps]>(() => null);
 jest.mock('./SlideComparison', () => ({
-  SlideComparison: (props: SlideComparisonProps) => mockComparison(props),
+  SlideComparison: (props: SlideComparisonProps) => {
+    mockComparison(props);
+    return props.header?.(1) ?? null;
+  },
 }));
 
 const repo = { repoName: 'birds', fileSystemType: fsType.localFileSystem };
@@ -131,34 +135,27 @@ const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const isOff = (name: string) =>
   button(name).getAttribute('aria-disabled') === 'true';
 const status = (text: string | RegExp) =>
-  screen.findByText(text, undefined, { timeout: 5000 });
+  screen.findByText(
+    text,
+    /^\d+ changes?$/.test(String(text)) || typeof text !== 'string'
+      ? { selector: '[role=status]' }
+      : undefined,
+    { timeout: 5000 },
+  );
 
-/** Opens the commit dialog, and confirms it when it gets a message. */
-async function commit(message?: string, whileOpen?: () => unknown, clicks = 1) {
-  fireEvent.click(button('Commit'));
-  const dialog = await screen.findByRole('dialog');
+const form = () => screen.getByRole('form', { name: 'Commit changes' });
+const messageField = () =>
+  within(form()).getByRole('textbox', { name: 'Commit message' });
+async function commit(message: string, whileOpen?: () => unknown, clicks = 1) {
+  fireEvent.change(messageField(), { target: { value: message } });
   await whileOpen?.();
-  if (message) {
-    fireEvent.change(
-      within(dialog).getByRole('textbox', { name: /^Commit Message/ }),
-      { target: { value: message } },
-    );
-    const confirm = within(dialog).getByRole('button', { name: 'Commit' });
-    await waitFor(() => expect(confirm).toBeEnabled());
-    await act(async () => {
-      for (let click = 0; click < clicks; click++) fireEvent.click(confirm);
-    });
-  }
-  return dialog;
+  const confirm = button('Commit');
+  await waitFor(() => expect(confirm).toBeEnabled());
+  await act(async () => {
+    for (let click = 0; click < clicks; click++) fireEvent.click(confirm);
+  });
+  return form();
 }
-const cancel = async (dialog: HTMLElement, discardMessage = false) => {
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-  if (discardMessage)
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Drop changes' }),
-    );
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-};
 
 /** Opens the project with these files changed since its only commit. */
 async function openProject(files: Record<string, string> = {}) {
@@ -185,17 +182,20 @@ async function openProject(files: Record<string, string> = {}) {
   // The editor holds the course as it was before the files change.
   await waitFor(() => expect(openSlide(store.getState())?.content).toBe('one'));
   for (const [path, text] of Object.entries(files)) write(path, text);
-  await act(async () => {
-    store.dispatch(changeViewMode(ViewModeEnum.Changes));
-    rerender(
-      tree(
-        <>
-          <ChangesScreen />
-          <SelectGitDialogs />
-        </>,
-      ),
-    );
-  });
+  const showScreen = (isOpen: boolean) =>
+    act(async () => {
+      rerender(
+        tree(
+          <>
+            <ChangesInPanel isOpen={isOpen} />
+            <SelectGitDialogs />
+          </>,
+        ),
+      );
+    });
+  store.dispatch(changeViewMode(ViewModeEnum.Changes));
+  await showScreen(true);
+  return showScreen;
 }
 
 beforeEach(async () => {
@@ -224,16 +224,32 @@ beforeEach(async () => {
 });
 afterEach(() => jest.restoreAllMocks());
 
-it('names the lesson group after its course and keeps the group name in details', async () => {
+it('labels the lesson group and keeps the group name in details', async () => {
   await openProject({
     'course/RC5.yaml': courseText().replace('Part', 'birds-on-the-move'),
   });
   const group = await screen.findByRole('button', {
-    name: /Birds Lesson group/,
+    name: /^Lesson group/,
   });
   expect(group.textContent).not.toContain('birds-on-the-move');
   fireEvent.click(group);
-  expect(await screen.findByText(/birds-on-the-move/)).toBeInTheDocument();
+  expect(
+    await screen.findByText(/Lesson group “birds-on-the-move”/),
+  ).toBeInTheDocument();
+});
+
+it('names a new lesson and calls it new', async () => {
+  const course = YAML.parse(courseText());
+  const lesson = { auName: 'Falcons', dirPath: 'falcons', slides: [] };
+  course.blocks[0].aus.push(lesson);
+  await openProject({ 'course/RC5.yaml': YAML.stringify(course) });
+  fireEvent.click(
+    await screen.findByRole('button', { name: /^Lesson details.*New/ }),
+  );
+  const editor = within(screen.getByRole('main'));
+  expect(editor.getByText('Lesson “Falcons”.')).toBeInTheDocument();
+  expect(editor.getByText('New')).toBeInTheDocument();
+  expect(editor.queryByText('1 change')).toBeNull();
 });
 
 it('shows both group names when one group is renamed and another is added', async () => {
@@ -242,11 +258,9 @@ it('shows both group names when one group is renamed and another is added', asyn
   course.blocks.push({ blockName: 'Migration', aus: [] });
   await openProject({ 'course/RC5.yaml': YAML.stringify(course) });
   expect(
-    await screen.findByRole('button', { name: /Residents Lesson group/ }),
+    await screen.findByRole('button', { name: /Residents.*Renamed/ }),
   ).toBeVisible();
-  expect(
-    screen.getByRole('button', { name: /Migration Lesson group/ }),
-  ).toBeVisible();
+  expect(screen.getByRole('button', { name: /Migration.*New/ })).toBeVisible();
 });
 
 it('names a changed lesson group even when the other group has no edits', async () => {
@@ -254,11 +268,9 @@ it('names a changed lesson group even when the other group has no edits', async 
   course.blocks.push({ blockName: 'Migration', aus: [] });
   await openProject({ 'course/RC5.yaml': YAML.stringify(course) });
   expect(
-    await screen.findByRole('button', { name: /Migration Lesson group/ }),
+    await screen.findByRole('button', { name: /Migration.*New/ }),
   ).toBeVisible();
-  expect(
-    screen.queryByRole('button', { name: /Birds Lesson group/ }),
-  ).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Lesson group/ })).toBeNull();
 });
 
 it('shows the changes under their course and lesson and opens one to compare', async () => {
@@ -268,39 +280,29 @@ it('shows the changes under their course and lesson and opens one to compare', a
     'notes.txt': 'more notes',
   });
   await status('3 changes');
-  expect(screen.getByText('Local changes')).toBeInTheDocument();
   expect(screen.getByText('3')).toHaveAttribute('aria-hidden', 'true');
   expect(screen.getAllByText('Hawks')).toHaveLength(1);
-  const actions = screen.getByRole('group', { name: 'Change actions' });
+  expect(button('Commit')).toBeEnabled();
+  expect(screen.queryByRole('button', { name: /^(Pull|Push)$/ })).toBeNull();
   expect(
-    within(actions)
-      .getAllByRole('button')
-      .map((button) => button.textContent),
-  ).toEqual(['Commit', 'Pull', 'Push']);
-  expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual([
-    'Changes',
-    'Birds',
-    'Hawks',
-    'Other files',
-  ]);
-  // The course has no row of its own, so it has no empty list either.
+    screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent),
+  ).toEqual(['Hawks', 'Whole course']);
   expect(screen.getAllByRole('list')).toHaveLength(2);
   const slide = button(/^One/);
-  expect(slide).toHaveAttribute('aria-expanded', 'false');
-  expect(mockComparison).not.toHaveBeenCalled();
   fireEvent.click(slide);
-  expect(slide).toHaveAttribute('aria-expanded', 'true');
+  expect(slide).toHaveAttribute('aria-current', 'true');
   const [shown] = mockComparison.mock.lastCall ?? [];
   expect(shown?.left).toMatchObject({
-    label: 'Before',
+    label: 'Last commit',
     slide: { version: await head(), text: 'one' },
   });
   expect(shown?.right).toMatchObject({
-    label: 'Current',
+    label: 'Now',
     slide: { version: 'current', text: 'one edited' },
   });
   fireEvent.click(button(/^Lesson details/));
   expect(screen.getByText('Its earlier name is “Owls”.')).toBeInTheDocument();
+  fireEvent.click(slide);
   // Another function would make the comparison read its pictures again.
   mockComparison.mockClear();
   await act(async () => {
@@ -308,15 +310,16 @@ it('shows the changes under their course and lesson and opens one to compare', a
   });
   expect(mockComparison).toHaveBeenCalled();
   expect(mockComparison.mock.lastCall?.[0].readFile).toBe(shown?.readFile);
-  // A file has nothing to open.
-  expect(screen.queryByRole('button', { name: /notes/ })).toBeNull();
+  fireEvent.click(button(/notes/));
+  expect(screen.queryByRole('button', { name: 'Open slide' })).toBeNull();
 });
 
 it('says that nothing changed and keeps the focus while it reads again', async () => {
   await openProject();
-  await status('No new course changes');
-  expect(screen.getByText('No remote.')).toBeInTheDocument();
-  for (const name of ['Commit', 'Pull', 'Push']) expect(isOff(name)).toBe(true);
+  await status('No changes since your last commit.');
+  expect(button('Add Git remote')).toBeInTheDocument();
+  expect(isOff('Commit')).toBe(true);
+  expect(screen.queryByRole('button', { name: /^(Push|Pull)$/ })).toBeNull();
   write('notes.txt', 'by another program');
   button('Check again').focus();
   fireEvent.click(button('Check again'));
@@ -344,7 +347,7 @@ it('shows the reason of a failed read, and never an empty list', async () => {
       "Couldn't read the changes. ",
     ),
   );
-  expect(screen.queryByText('No new course changes')).toBeNull();
+  expect(screen.queryByText('No changes since your last commit.')).toBeNull();
   isBroken = false;
   fireEvent.click(button('Try again'));
   await status('1 change');
@@ -846,7 +849,7 @@ it('writes no file and nothing to Git', async () => {
     store.dispatch(changeViewMode(ViewModeEnum.Changes));
   });
   await status('3 changes');
-  await cancel(await commit());
+  expect(messageField()).toHaveDisplayValue(/^Edited One, /);
   expect(writers.flatMap(({ mock }) => mock.calls)).toEqual([]);
   expect(volume.toJSON()).toEqual(before);
   // The watch is only worth something when it sees a real write.
@@ -884,42 +887,160 @@ describe('committing from the screen', () => {
   };
   const ioError = () => Object.assign(new Error('I/O error'), { code: 'EIO' });
 
-  it('says that everything goes in, and changes nothing when cancelled', async () => {
+  it('describes the scope and keeps a draft through Escape and a refresh without writing', async () => {
     await openProject(changed);
     await status('2 changes');
     const before = [await head(), index()];
-    const dialog = await commit();
-    expect(dialog).toHaveTextContent('Commit All Changes');
-    expect(dialog).toHaveTextContent('left unstaged in Source Control');
-    expect(within(dialog).getByLabelText(/^Branch/)).toHaveValue(
+    expect(button('Commit')).toHaveAccessibleDescription(
+      /every file listed in Changes/,
+    );
+    expect(form()).toHaveTextContent(
       String(await isomorphicGit.currentBranch(project())),
     );
-    await cancel(dialog);
-    expect(screen.getByText('2 changes')).toBeInTheDocument();
+    const field = messageField();
+    fireEvent.change(field, { target: { value: 'Keep this draft' } });
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(field).toHaveValue('Keep this draft');
+    fireEvent.click(button('Check again'));
+    await status('2 changes');
+    expect(messageField()).toHaveValue('Keep this draft');
     expect([await head(), index()]).toEqual(before);
   });
 
-  it('keeps a commit message until the author agrees to drop it', async () => {
+  it('drops the message of a commit that ends after the author left', async () => {
+    const showScreen = await openProject(changed);
+    await status('2 changes');
+    const branch = await isomorphicGit.currentBranch(project());
+    let finish: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (finish = resolve));
+    whenWritten(`/refs/heads/${String(branch)}`, async (writeBranch) => {
+      await held;
+      return writeBranch();
+    });
+    await commit('Both files');
+    await showScreen(false);
+    await showScreen(true);
+    expect(messageField()).toHaveValue('Both files');
+    await act(async () => finish());
+    await waitFor(async () =>
+      expect(await messages()).toEqual(['Both files', 'First']),
+    );
+    await status('No changes since your last commit.');
+    expect(messageField()).toHaveValue('');
+    write('notes.txt', 'a later change');
+    fireEvent.click(button('Check again'));
+    await status('1 change');
+    expect(messageField()).toHaveValue('Edited notes.txt');
+  });
+
+  it('keeps a message only while its own change waits for a commit', async () => {
+    const showScreen = await openProject(changed);
+    await status('2 changes');
+    fireEvent.change(messageField(), { target: { value: 'Both files' } });
+    await showScreen(false);
+    const commitAll = async (files: string[]) => {
+      for (const file of files) await git.handleStageFile(file);
+      await new GitOperations(fs).gitCommit(
+        repo,
+        'Elsewhere',
+        'author@example.com',
+        'Author',
+      );
+    };
+    write('notes.txt', 'more and more notes');
+    await showScreen(true);
+    await status('2 changes');
+    await showScreen(false);
+    write('own.txt', 'another file');
+    await act(() => commitAll(['own.txt']));
+    await showScreen(true);
+    await status('2 changes');
+    expect(messageField()).toHaveValue('Both files');
+
+    await act(() => commitAll(Object.keys(changed)));
+    write('notes.txt', 'a later change');
+    fireEvent.click(button('Check again'));
+    await status('1 change');
+    expect(messageField()).toHaveValue('Edited notes.txt');
+  });
+
+  it('keeps a message for two slides while one of them waits', async () => {
+    const showScreen = await openProject({
+      'course/RC5.yaml': courseText('Owls', ['One', 'Two']),
+      'course/owls/one.md': 'edited',
+      'course/owls/two.md': 'new',
+    });
+    await status('2 changes');
+    fireEvent.change(messageField(), { target: { value: 'Both slides' } });
+    await showScreen(false);
+    await act(async () => {
+      await git.handleStageFile('course/owls/one.md');
+      await new GitOperations(fs).gitCommit(
+        repo,
+        'Elsewhere',
+        'author@example.com',
+        'Author',
+      );
+    });
+    await showScreen(true);
+    await status('1 change');
+    expect(messageField()).toHaveValue('Both slides');
+  });
+
+  it('drops a message when only a change that came later still waits', async () => {
+    const showScreen = await openProject({ 'notes.txt': 'more notes' });
+    await status('1 change');
+    fireEvent.change(messageField(), { target: { value: 'Only the notes' } });
+    write('later.txt', 'a later file');
+    fireEvent.click(button('Check again'));
+    await status('2 changes');
+    expect(messageField()).toHaveValue('Only the notes');
+    await showScreen(false);
+    await act(async () => {
+      await git.handleStageFile('notes.txt');
+      await new GitOperations(fs).gitCommit(
+        repo,
+        'Elsewhere',
+        'author@example.com',
+        'Author',
+      );
+    });
+    await showScreen(true);
+    await status('1 change');
+    expect(messageField()).toHaveValue('Added later.txt');
+  });
+
+  it('keeps text that is typed right after a commit, before the next comparison', async () => {
     await openProject(changed);
     await status('2 changes');
-    const before = await head();
-    const dialog = await commit();
-    const field = within(dialog).getByRole('textbox', {
-      name: /^Commit Message/,
-    });
-    fireEvent.change(field, { target: { value: 'Keep this draft' } });
-    fireEvent.keyDown(field, { key: 'Escape' });
-    const question = () =>
-      screen.findByRole('dialog', { name: 'Drop your changes?' });
-    fireEvent.keyDown(await question(), { key: 'Escape' });
-    await waitFor(() => expect(field).toBeVisible());
-    expect(field).toHaveValue('Keep this draft');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    fireEvent.click(
-      within(await question()).getByRole('button', { name: 'Drop changes' }),
-    );
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(await head()).toBe(before);
+    await commit('Both files', () => write('late.txt', 'late'));
+    await waitFor(() => expect(messageField()).not.toHaveValue('Both files'));
+    for (const value of ['Add', 'Add the late file']) {
+      fireEvent.change(messageField(), { target: { value } });
+      expect(messageField()).toHaveValue(value);
+    }
+    await status('1 change');
+    expect(messageField()).toHaveValue('Add the late file');
+  });
+
+  it('keeps text from before the first comparison and suggests again after it was cleared', async () => {
+    const showScreen = await openProject(changed);
+    await status('2 changes');
+    const suggestion = 'Edited One, edited notes.txt';
+    expect(messageField()).toHaveValue(suggestion);
+    await showScreen(false);
+    await showScreen(true);
+    fireEvent.change(messageField(), { target: { value: 'Early' } });
+    await status('2 changes');
+    expect(messageField()).toHaveValue('Early');
+    fireEvent.change(messageField(), { target: { value: '' } });
+    fireEvent.click(button('Check again'));
+    await status('2 changes');
+    expect(messageField()).toHaveValue('');
+    await showScreen(false);
+    await showScreen(true);
+    await status('2 changes');
+    expect(messageField()).toHaveValue(suggestion);
   });
 
   it('makes one commit of a double click, with staged and unstaged files', async () => {
@@ -927,7 +1048,7 @@ describe('committing from the screen', () => {
     await status('2 changes');
     await act(() => git.handleStageFile('notes.txt'));
     await commit('Both files', undefined, 2);
-    await status('No new course changes');
+    await status('No changes since your last commit.');
     expect(isOff('Commit')).toBe(true);
     expect(await messages()).toEqual(['Both files', 'First']);
     expect(await committed('notes.txt')).toBe('more notes');
@@ -942,7 +1063,7 @@ describe('committing from the screen', () => {
     volume.utimesSync(path, atime, mtime);
     await status('1 change');
     await commit('Notes');
-    await status('No new course changes');
+    await status('No changes since your last commit.');
     expect(await committed('notes.txt')).toBe('other');
   });
 
@@ -955,12 +1076,12 @@ describe('committing from the screen', () => {
     write('notes.txt', 'more notes');
     fireEvent.click(button('Check again'));
     await status('1 change');
-    const unsaved = screen.getByText('The editor has unsaved changes');
-    expect(unsaved.compareDocumentPosition(screen.getByText('notes.txt'))).toBe(
+    const unsaved = screen.getByText(/The editor has unsaved changes/);
+    expect(unsaved.compareDocumentPosition(button(/notes.txt/))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
     await commit('Notes');
-    await status('No new course changes');
+    await status('No changes since your last commit.');
     expect(await committed('course/owls/one.md')).toBe('one');
     expect(openSlide(store.getState())?.content).toBe('my edit');
     expect(store.getState().courseBuilder.dirtyDisplay).toBeGreaterThan(0);
@@ -970,7 +1091,7 @@ describe('committing from the screen', () => {
     [
       'another text of a listed file',
       () => write('notes.txt', 'less notes'),
-      /Changed since you were shown the list: notes\.txt\. Nothing was committed/,
+      /notes\.txt changed after this list was shown\. Nothing was committed/,
     ],
     [
       'another commit',
@@ -1004,7 +1125,7 @@ describe('committing from the screen', () => {
       });
       await waitFor(() => expect(dialog).toHaveTextContent(reason));
       expect([await head(), index()]).toEqual(before);
-      await cancel(dialog, true);
+      expect(messageField()).toHaveValue('Both files');
       // The file that came late was not in the way, and is listed now.
       await status('3 changes');
       expect(screen.getByText('late.txt')).toBeInTheDocument();
@@ -1023,8 +1144,11 @@ describe('committing from the screen', () => {
     await waitFor(() => expect(dialog).toHaveTextContent('Disk full'));
     expect([await head(), index()]).toEqual(before);
     jest.mocked(fs.fs.promises.writeFile).mockRestore();
-    await cancel(dialog, true);
     await status('2 changes');
+    expect(messageField()).toHaveValue('Both files');
+    fireEvent.click(button('Commit'));
+    await status('No changes since your last commit.');
+    expect(await messages()).toEqual(['Both files', 'First']);
   });
 
   it('commits nothing when the name and email cannot be saved', async () => {
@@ -1049,7 +1173,9 @@ describe('committing from the screen', () => {
       store.dispatch(setCurrentBranch('other'));
     });
     const dialog = await commit('Both files', () =>
-      expect(screen.getByLabelText(/^Branch/)).toHaveValue(branch),
+      expect(button('Commit')).toHaveAccessibleDescription(
+        expect.stringContaining(branch),
+      ),
     );
     await waitFor(() => expect(dialog).toHaveTextContent('another branch'));
     for (const ref of [branch, 'other'])
@@ -1082,14 +1208,13 @@ describe('committing from the screen', () => {
     );
     expect(dialog).not.toHaveTextContent(/nothing was committed/i);
     isBroken = false;
-    // The commit is there, so the same dialog must not try it once more.
-    expect(within(dialog).queryByRole('button', { name: 'Commit' })).toBeNull();
-    expect(within(dialog).getByTestId('close-button')).toBeEnabled();
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: 'Close dialog' }),
-    );
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await status('No new course changes');
+    expect(isOff('Commit')).toBe(true);
+    await waitFor(() => expect(isOff('Check again')).toBe(false));
+    write('late.txt', 'a later change');
+    fireEvent.click(button('Check again'));
+    await status('1 change');
+    await waitFor(() => expect(isOff('Commit')).toBe(false));
+    expect(form()).not.toHaveTextContent('Could not confirm the commit.');
     expect(await messages()).toEqual(['Both files', 'First']);
   });
 
@@ -1101,7 +1226,7 @@ describe('committing from the screen', () => {
     });
     await commit('All files');
     await screen.findByText(/^The commit is made, but Git could not update/);
-    await status('No new course changes');
+    await status('No changes since your last commit.');
     expect(await messages()).toEqual(['All files', 'First']);
     jest.mocked(fs.fs.promises.writeFile).mockRestore();
 
@@ -1111,11 +1236,12 @@ describe('committing from the screen', () => {
     );
     expect(ticked.map(({ name }) => name)).toEqual(['new.txt']);
     expect(git.modifiedFiles).toHaveLength(3);
+    const { handleUnStageFile, handleStageFile } = git;
     for (const file of git.modifiedFiles)
       await act(() =>
         ticked.includes(file)
-          ? git.handleUnStageFile(file.name)
-          : git.handleStageFile(file.name),
+          ? handleUnStageFile(file.name)
+          : handleStageFile(file.name),
       );
     await act(() => git.handleReadStatus());
     expect(git.modifiedFiles).toEqual([]);
@@ -1268,7 +1394,7 @@ describe('with a remote', () => {
 
   /** Opens a dialog of Source Control and confirms or cancels it. */
   const answer = async (name: 'Pull' | 'Push', choice: string = name) => {
-    fireEvent.click(button(name));
+    fireEvent.click(button(name === 'Pull' ? 'Pull' : /^Push/));
     // Another dialog is open until the app has looked for a saved sign-in.
     await screen.findByLabelText(/^User Name/, { selector: 'input' });
     const dialog = await screen.findByRole('dialog');
@@ -1306,7 +1432,7 @@ describe('with a remote', () => {
     ],
   ])('refuses a pull while %s has unsaved text', async (_name, type) => {
     await openProject();
-    await status('No new course changes');
+    await status('No changes since your last commit.');
     commitRemote('notes.txt', 'from the remote');
     let forget: () => void = () => undefined;
     act(() => {
@@ -1342,12 +1468,14 @@ describe('with a remote', () => {
       );
     });
     fireEvent.click(button('Check again'));
-    await status('No new course changes');
-    expect(screen.getByText('1 commit not pushed')).toBeInTheDocument();
+    await status('No changes since your last commit.');
+    expect(
+      screen.getByText(/^1 commit not pushed · origin\//),
+    ).toBeInTheDocument();
     await answer('Push');
     await isClosed();
-    await screen.findByText('No commits ahead of the last known remote branch');
-    expect(screen.queryByText('1 commit not pushed')).toBeNull();
+    await screen.findByText(/^Has every commit, as of/);
+    expect(screen.queryByText(/^1 commit not pushed/)).toBeNull();
   });
 
   it('does not compare the files again after a cancelled dialog', async () => {
@@ -1356,7 +1484,9 @@ describe('with a remote', () => {
     const load = jest.spyOn(fs.fs.promises, 'readFile');
     await answer('Pull', 'Cancel');
     await isClosed();
-    expect(screen.getByText('1 change')).toBeInTheDocument();
+    expect(
+      screen.getByText('1 change', { selector: '[role=status]' }),
+    ).toBeInTheDocument();
     expect(load.mock.calls.map(([path]) => path)).not.toContain(
       `${dir}/own.txt`,
     );
@@ -1376,7 +1506,9 @@ it('leads an open merge to Source Control', async () => {
   await openProject({ 'notes.txt': 'more notes' });
   await status('1 change');
   expect(screen.getByText(openMergeMessage)).toBeInTheDocument();
-  expect(isOff('Commit') && isOff('Pull')).toBe(true);
+  expect(
+    isOff('Commit') && !screen.queryByRole('button', { name: 'Pull' }),
+  ).toBe(true);
   fireEvent.click(button('Open Source Control'));
   expect(store.getState().courseBuilder.viewMode).toBe(ViewModeEnum.GitEditor);
 });
@@ -1388,8 +1520,8 @@ it('says that no push is confirmed yet instead of a failed check', async () => {
     url: remoteUrl,
   });
   await openProject();
-  await status('No new course changes');
-  expect(screen.getAllByText('No push confirmed yet')).toHaveLength(2);
+  await status('No changes since your last commit.');
+  expect(screen.getByText('No push confirmed yet')).toBeVisible();
   expect(isOff('Push')).toBe(false);
 });
 
@@ -1414,7 +1546,7 @@ function openSession(answers: Partial<typeof git>) {
   const tree = (currentRepo: string) => (
     <Provider store={store}>
       <GitContext.Provider value={{ ...session, currentRepo }}>
-        <ChangesScreen />
+        <ChangesInPanel />
       </GitContext.Provider>
     </Provider>
   );
@@ -1429,7 +1561,7 @@ const changesOf = (title: string): ProjectChanges => ({
     files: new Map([['notes.txt', '0'.repeat(40)]]),
   },
   courses: [{ title, path: title, rows: [], lessons: [] }],
-  files: [fileRow('notes.txt', true, true)],
+  files: [fileRow(title, true, true)],
   problems: [],
   hasAppData: false,
 });
@@ -1447,7 +1579,7 @@ it('drops the answer for a project that is no longer open', async () => {
   await waitFor(() => expect(answers).toHaveLength(2));
   await act(async () => answers[1]('Second'));
   await act(async () => answers[0]('First'));
-  expect(screen.getByText('Second')).toBeInTheDocument();
+  expect(button(/^Second/)).toBeInTheDocument();
   expect(screen.queryByText('First')).toBeNull();
 });
 
@@ -1469,7 +1601,9 @@ it('leads a merge of an older version to Source Control', async () => {
   });
   await status('1 change');
   expect(screen.getByText(olderMergeMessage)).toBeInTheDocument();
-  expect(isOff('Commit') && isOff('Pull')).toBe(true);
+  expect(
+    isOff('Commit') && !screen.queryByRole('button', { name: 'Pull' }),
+  ).toBe(true);
 });
 
 it('does not call the remote up to date without a contact', async () => {
@@ -1487,9 +1621,7 @@ it('does not call the remote up to date without a contact', async () => {
     readProjectFacts: () => answers,
   });
   await status('1 change');
-  expect(
-    screen.getByText('No commits ahead of the last known remote branch'),
-  ).toBeInTheDocument();
+  expect(screen.getByText(/No contact yet/)).toBeInTheDocument();
   expect(screen.queryByText(/pushed|Has every commit/i)).toBeNull();
 });
 
@@ -1498,6 +1630,8 @@ it('does not call a project that was not checked yet a failed check', async () =
   openSession({ readChanges: async () => changesOf('Birds') });
   await status('1 change');
   expect(screen.getAllByText('Not checked yet')).toHaveLength(3);
+  expect(screen.queryByText('No commits yet.')).toBeNull();
+  expect(screen.queryByText('No changes since your last commit.')).toBeNull();
   expect(screen.queryByText(/Couldn't check/)).toBeNull();
 });
 
@@ -1516,16 +1650,12 @@ it('gives the reason of each fact that is not known, and no number', async () =>
   });
   await status('1 change');
   for (const text of [
-    'The editor has unsaved changes',
-    /^birds, on this computer, /,
+    /The editor has unsaved changes/,
+    /^Last course save · birds, /,
     "Couldn't check. The history is not complete.",
     "Couldn't check. No contact yet.",
   ])
     expect(screen.getByText(text)).toBeInTheDocument();
-  // The fact is about one course, and other courses can be older.
-  expect(screen.getByText('Last course save').nextSibling).toHaveTextContent(
-    /^birds, on this computer, /,
-  );
   expect(screen.queryByText(/not pushed/)).toBeNull();
 });
 
@@ -1564,4 +1694,133 @@ it('opens a slide in another block than the one that is open', () => {
     handleCacheChange({ currentRepo: 'birds', currentCourse: 'course' }),
   );
   expect(openSlide(store.getState())?.filepath).toBe('second/two.md');
+});
+
+it('selects the first change and keeps the selection after checking again', async () => {
+  await openProject({
+    'course/owls/one.md': 'one edited',
+    'notes.txt': 'notes updated',
+  });
+  await status('2 changes');
+  expect(button(/^One/)).toHaveAttribute('aria-current', 'true');
+  expect(
+    within(screen.getByRole('main')).getByRole('button', {
+      name: 'Open slide',
+    }),
+  ).toBeVisible();
+  expect(screen.queryByRole('button', { name: /^(Push|Pull)$/ })).toBeNull();
+  fireEvent.click(button(/notes.txt/));
+  fireEvent.click(button('Check again'));
+  await waitFor(() =>
+    expect(button(/notes.txt/)).toHaveAttribute('aria-current', 'true'),
+  );
+});
+
+it('describes player appearance and withholds unknown setting values', async () => {
+  await openProject({
+    'course/RC5.yaml':
+      courseText() +
+      'courseTheme:\n  contentWidth: small\ncustomField: private note\n',
+  });
+  await status('1 change');
+  expect(button(/Player appearance/)).toBeInTheDocument();
+  expect(screen.getAllByText('Content width')[0]).toBeInTheDocument();
+  expect(screen.getByText('None')).toBeInTheDocument();
+  expect(screen.getByText('Small')).toBeInTheDocument();
+  expect(screen.getByText(/customField.*changed/)).toBeInTheDocument();
+  expect(screen.queryByText(/private note/)).toBeNull();
+});
+
+it('asks for the commit message inline before writing', async () => {
+  await openProject({ 'notes.txt': 'new text' });
+  await status('1 change');
+  const before = await head();
+  const field = screen.getByRole('textbox', { name: 'Commit message' });
+  expect(
+    screen.queryByRole('textbox', { name: /Email|Author name/i }),
+  ).toBeNull();
+  fireEvent.change(field, { target: { value: '   ' } });
+  fireEvent.click(button('Commit'));
+  await waitFor(() => expect(field).toHaveAttribute('aria-invalid', 'true'));
+  expect(await head()).toBe(before);
+});
+
+it('counts settings and files when suggesting a commit message', async () => {
+  await openProject({
+    'course/owls/one.md': 'New words',
+    'course/RC5.yaml': courseText('New title'),
+    'a.txt': 'A',
+    'b.txt': 'B',
+    'c.txt': 'C',
+  });
+  await status('5 changes');
+  expect(messageField()).toHaveDisplayValue(/and 2 more$/);
+});
+
+it('names the reviewed slide when a later edit prevents the commit', async () => {
+  const path = 'course/owls/one.md';
+  await openProject({ [path]: 'New words' });
+  await status('1 change');
+  const form = await commit('My edit', () => write(path, 'Changed again'));
+  await waitFor(() =>
+    expect(form).toHaveTextContent(
+      'One changed after this list was shown. Nothing was committed. Check it, then commit again.',
+    ),
+  );
+  expect(form).not.toHaveTextContent(path);
+});
+
+it('names the first two changed items and counts any others', () => {
+  const paths = [
+    'course/RC5.yaml',
+    'course/owls/one.md',
+    'notes.txt',
+    'other.txt',
+  ];
+  const message = changedAfterReview(paths, [
+    {
+      row: {
+        ...fileRow(paths[0], true, true),
+        kind: 'course',
+        settings: ['Theme'],
+      },
+    },
+    { row: { ...fileRow(paths[1], true, true), kind: 'slide', title: 'One' } },
+  ]);
+  expect(message).toBe(
+    'Player appearance, One and 2 more changed after this list was shown. Nothing was committed. Check them, then commit again.',
+  );
+});
+
+it('tells a first commit apart from an unread history', async () => {
+  openSession({
+    readChanges: async () => changesOf('Birds'),
+    readProjectFacts: () => ({
+      unsaved: known(false),
+      saved: unknown('No save yet.'),
+      committed: known(null),
+      remote: known(false),
+      unpushed: known(0),
+      pushed: unknown('No remote.'),
+    }),
+  });
+  await status('1 change');
+  expect(screen.getByText('No commits yet.')).toBeVisible();
+  expect(screen.queryByText('No changes since your last commit.')).toBeNull();
+});
+
+it('refreshes an untouched suggestion after refusal and clears the error on Check again', async () => {
+  const path = 'course/owls/one.md';
+  await openProject({ [path]: 'edited' });
+  await status('1 change');
+  expect(messageField()).toHaveValue('Edited One');
+  write(path, 'changed again');
+  write('notes.txt', 'another change');
+  fireEvent.click(button('Commit'));
+  await within(form()).findByText(/Nothing was committed/);
+  await status('2 changes');
+  expect(messageField()).toHaveDisplayValue(/notes\.txt/);
+  fireEvent.click(button('Check again'));
+  await status('2 changes');
+  expect(within(form()).queryByRole('alert')).toBeNull();
 });

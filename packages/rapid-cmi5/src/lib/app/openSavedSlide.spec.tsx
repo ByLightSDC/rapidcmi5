@@ -15,7 +15,8 @@ import { createFsFromVolume, Volume } from 'memfs';
 import { type ContextType, useContext } from 'react';
 import { Provider } from 'react-redux';
 import * as YAML from 'yaml';
-import { ChangesScreen } from '../features/changes/ChangesScreen';
+import { ChangesInPanel } from '../features/changes/test/ChangesInPanel';
+import type { SlideComparisonProps } from '../features/changes/SlideComparison';
 import { GitOperations } from '../services/git/gitOperations';
 import { createNewFsInstance } from '../services/storage/gitFsInstance';
 import { RC5ContextProvider } from '../state/course/RC5Context';
@@ -35,9 +36,9 @@ import RC5Modals from './RC5Modals';
 jest.mock('../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
 }));
-// The parser of the comparison does not load here.
+// Keep the real slide actions when skipping the Markdown parser.
 jest.mock('../features/changes/SlideComparison', () => ({
-  SlideComparison: () => null,
+  SlideComparison: ({ header }: SlideComparisonProps) => header?.(1) ?? null,
 }));
 
 const repo = { repoName: 'birds', fileSystemType: fsType.localFileSystem };
@@ -130,7 +131,7 @@ async function showUnsavedSlide() {
     rerender(
       page(
         <>
-          <ChangesScreen />
+          <ChangesInPanel />
           <RC5Modals />
         </>,
       ),

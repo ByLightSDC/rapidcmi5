@@ -207,6 +207,7 @@ interface IGitContext {
   canPush: boolean;
   isFsLoaded: boolean;
   isGitLoaded: boolean;
+  pushBranch?: string;
   unpushedCommits: number | null;
   isRepoConnectedToRemote: boolean | null;
   noPushConfirmed: boolean;
@@ -652,6 +653,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     recordSave,
     resolvePushStatus,
     canPush,
+    pushBranch,
     unpushedCommits,
     isRepoConnectedToRemote,
     noPushConfirmed,
@@ -2089,6 +2091,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         canStash,
         canPop,
         canPush,
+        pushBranch,
         unpushedCommits,
         readProjectFacts,
         readChanges,

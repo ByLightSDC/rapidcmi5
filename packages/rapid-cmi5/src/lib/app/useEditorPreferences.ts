@@ -2,6 +2,7 @@ import { useMemo, useSyncExternalStore } from 'react';
 
 export interface EditorPreferences {
   developerTools: boolean;
+  inlineChanges?: boolean;
   formattingOnSelection: boolean;
 }
 
@@ -29,6 +30,8 @@ function decode(raw: string | null): EditorPreferences {
     const saved: unknown = JSON.parse(raw);
     if (!saved || typeof saved !== 'object') return defaults;
     return {
+      ...('inlineChanges' in saved &&
+        saved.inlineChanges === true && { inlineChanges: true }),
       developerTools:
         'developerTools' in saved && saved.developerTools === true,
       formattingOnSelection:

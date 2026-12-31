@@ -49,37 +49,44 @@ test('Changes commits what it has shown, and nothing that came later', async () 
   const button = (name: string) =>
     window.getByRole('button', { name, exact: true });
   const commit = async (message: string, whileOpen: () => void) => {
-    await button('Commit').click();
-    const dialog = window.getByRole('dialog');
-    await dialog.getByRole('textbox', { name: 'Commit Message' }).fill(message);
+    await expect(button('Commit')).toBeEnabled();
+    await window.getByRole('textbox', { name: 'Commit message' }).fill(message);
     whileOpen();
-    await dialog.getByRole('button', { name: 'Commit' }).click();
-    return dialog;
+    await button('Commit').click();
+    return window
+      .getByRole('form', { name: 'Commit changes' })
+      .getByRole('alert');
   };
 
   // More files than one report of the comparison covers.
   for (let i = 0; i < 60; i++) write(`note-${i}.md`, `Note ${i}`);
   await showTool(window, 'changes');
   await expect(await commit('All', () => undefined)).toBeHidden();
-  await expect(window.getByText('No new course changes')).toBeVisible();
+  await expect(
+    window.getByText('No changes since your last commit.'),
+  ).toBeVisible();
   expect(git('status', '--porcelain')).toBe('');
   const first = git('rev-parse', 'HEAD');
 
   write('note-1.md', 'Edited');
   await button('Check again').click();
-  await expect(window.getByText('1 change', { exact: true })).toBeVisible();
+  await expect(
+    window.getByRole('status').filter({ hasText: /^1 change$/ }),
+  ).toBeVisible();
   const refused = await commit('Edit', () => write('note-1.md', 'Later'));
   await expect(refused).toContainText(/note-1\.md.*Nothing was committed/);
   expect(git('rev-parse', 'HEAD')).toBe(first);
-  await refused.getByRole('button', { name: 'Cancel' }).click();
-  await button('Drop changes').click();
-  await expect(refused).toBeHidden();
-  await expect(window.getByText('1 change', { exact: true })).toBeVisible();
+  await expect(
+    window.getByRole('textbox', { name: 'Commit message' }),
+  ).toHaveValue('Edit');
+  await expect(
+    window.getByRole('status').filter({ hasText: /^1 change$/ }),
+  ).toBeVisible();
 
   await expect(
     await commit('Edit', () => write('late.md', 'Late')),
   ).toBeHidden();
-  await expect(window.getByText('late.md')).toBeVisible();
+  await expect(window.getByRole('button', { name: /late.md/ })).toBeVisible();
   expect(git('rev-parse', 'HEAD^')).toBe(first);
   expect(git('show', 'HEAD:note-1.md')).toBe('Later');
   expect(git('status', '--porcelain')).toBe('?? late.md');

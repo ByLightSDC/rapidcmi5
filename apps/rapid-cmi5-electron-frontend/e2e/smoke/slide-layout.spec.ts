@@ -268,5 +268,7 @@ test('opening a slide with nested fields leaves Undo empty', async ({
   await expect(undo).toBeDisabled();
   const lesson = page.locator('.outline-lesson .outline-name').last();
   await expect(lesson).toHaveAttribute('title', await lesson.innerText());
-  await expect(lesson).toHaveCSS('text-overflow', 'ellipsis');
+  // A long name ends with an ellipsis on its second line.
+  await expect(lesson).toHaveCSS('-webkit-line-clamp', '2');
+  await expect(lesson).toHaveCSS('overflow', 'hidden');
 });

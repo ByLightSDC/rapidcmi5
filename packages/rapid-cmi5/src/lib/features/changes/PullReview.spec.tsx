@@ -27,6 +27,7 @@ jest.mock('./SlideComparison', () => ({
       <>
         {props.left.action}
         {props.right.action}
+        {props.afterCards}
       </>
     );
   },
@@ -193,24 +194,28 @@ it('asks one question at a time and chooses nothing itself', async () => {
   );
   await click('Review 3 decisions');
 
-  const heading = screen.getByRole('heading', { name: /^Decision 1 of 3/ });
+  const heading = screen.getByRole('heading', { name: 'Owls' });
   expect(heading).toHaveFocus();
-  expect(
-    screen.getByRole('progressbar', { name: 'Decisions made' }),
-  ).toHaveAttribute('aria-valuenow', '0');
+  expect(screen.queryByRole('progressbar')).toBeNull();
+  expect(screen.getByText('Yours comes first.')).toBeInTheDocument();
   expect(screen.getByText('Birds · Night')).toBeInTheDocument();
   const group = screen.getByRole('radiogroup', {
-    name: 'Which version do you want?',
+    name: 'Owls',
   });
   for (const radio of within(group).getAllByRole('radio'))
     expect(radio).not.toBeChecked();
   expect(button('Next')).toBeDisabled();
   expect(mockComparison.mock.lastCall?.[0]).toMatchObject({
+    alternatives: true,
     left: { label: 'Your version', slide: { version: 'mine', text: 'mine' } },
     right: { label: "Teammate's version", slide: { version: 'theirs' } },
   });
   await click('View original');
-  expect(mockComparison.mock.lastCall?.[0].left).toMatchObject({
+  expect(
+    mockComparison.mock.calls.find(
+      ([props]) => props.left.label === 'Original',
+    )?.[0].left,
+  ).toMatchObject({
     label: 'Original',
     slide: { version: 'base' },
   });
@@ -218,9 +223,7 @@ it('asks one question at a time and chooses nothing itself', async () => {
   await choose(/^Keep mine/);
   expect(screen.getByRole('status')).toHaveTextContent('1 of 3 decided');
   await click('Next');
-  expect(
-    screen.getByRole('heading', { name: /^Decision 2 of 3/ }),
-  ).toHaveFocus();
+  expect(screen.getByRole('heading', { name: 'Near, Far' })).toHaveFocus();
   await click('Back');
   expect(screen.getByRole('radio', { name: /^Keep mine/ })).toBeChecked();
 });
@@ -334,13 +337,14 @@ it('keeps the decisions for later, and drops them with the pull', async () => {
   await choose(/^Keep mine/);
   await click('Finish later');
   expect(screen.getByRole('alert')).toHaveTextContent('1 of 3 decided');
+  expect(button('Review 3 decisions')).toHaveFocus();
   unmount();
 
   await show();
   expect(screen.getByRole('alert')).toHaveTextContent('1 of 3 decided');
   await click('Review 3 decisions');
   expect(
-    screen.getByRole('heading', { name: /^Decision 2 of 3/ }),
+    screen.getByRole('heading', { name: 'Near, Far' }),
   ).toBeInTheDocument();
   await click('Finish later');
   await click('End the pull');
@@ -356,6 +360,8 @@ it('keeps the decisions for later, and drops them with the pull', async () => {
 it('applies once, and only what the final review shows', async () => {
   await show();
   await decideAll();
+  expect(button('Apply decisions')).toHaveClass('MuiButton-contained');
+  expect(button('Back')).toHaveClass('MuiButton-outlined');
   const decisions = screen.getByRole('list', { name: 'Your decisions' });
   expect(
     within(decisions)
@@ -381,7 +387,7 @@ it('applies once, and only what the final review shows', async () => {
   await click('Next');
 
   await act(async () => {
-    const apply = button('Apply');
+    const apply = button('Apply decisions');
     fireEvent.click(apply);
     fireEvent.click(apply);
   });
@@ -409,15 +415,15 @@ it('waits with Apply until the versions were read with every answer', async () =
   await click('Review 1 decision');
   await choose(/^Keep mine/);
   await click('Next');
-  expect(button('Apply')).toBeDisabled();
+  expect(button('Apply decisions')).toBeDisabled();
   await act(async () => answer({ ...open, items: [slide], isReady: true }));
-  expect(button('Apply')).toBeEnabled();
+  expect(button('Apply decisions')).toBeEnabled();
 });
 
 it('keeps Apply on and focused while the same pull is read again', async () => {
   const view = await show();
   await decideAll();
-  act(() => button('Apply').focus());
+  act(() => button('Apply decisions').focus());
 
   let finish: (state: ReviewState) => void = () => undefined;
   let fail: (reason: Error) => void = () => undefined;
@@ -437,16 +443,16 @@ it('keeps Apply on and focused while the same pull is read again', async () => {
     );
   };
   readAgain();
-  expect(button('Apply')).toBeEnabled();
-  expect(button('Apply')).toHaveFocus();
+  expect(button('Apply decisions')).toBeEnabled();
+  expect(button('Apply decisions')).toHaveFocus();
   await act(async () => finish({ ...open, isReady: true }));
-  expect(button('Apply')).toHaveFocus();
+  expect(button('Apply decisions')).toHaveFocus();
 
   // A pull that can no longer be read is not applied.
   readAgain();
   await act(async () => fail(new Error('The project cannot be read.')));
   expect(screen.getByText('The project cannot be read.')).toBeVisible();
-  expect(button('Apply')).toBeDisabled();
+  expect(button('Apply decisions')).toBeDisabled();
 });
 
 it('counts only the questions that exist after another answer', async () => {
@@ -463,7 +469,7 @@ it('offers no Apply for a result that the check refuses', async () => {
   await show({ ...open, items: [], refusals: [message] });
   await click('Review the result');
   expect(screen.getByRole('alert')).toHaveTextContent(message);
-  expect(button('Apply')).toBeDisabled();
+  expect(button('Apply decisions')).toBeDisabled();
   expect(button('End the pull')).toBeEnabled();
 });
 
@@ -475,12 +481,12 @@ it('asks for a name when the project has none', async () => {
   };
   await show({ ...open, items: [] });
   await click('Review the result');
-  expect(button('Apply')).toBeDisabled();
+  expect(button('Apply decisions')).toBeDisabled();
   const name = screen.getByRole('textbox', { name: 'Author Name' });
   fireEvent.change(name, { target: { value: 'New' } });
   const email = screen.getByRole('textbox', { name: 'Email' });
   fireEvent.change(email, { target: { value: 'new@example.com' } });
-  await click('Apply');
+  await click('Apply decisions');
   expect(git.handleApplyReview).toHaveBeenCalledWith(
     expect.objectContaining({
       author: { name: 'New', email: 'new@example.com' },
@@ -495,10 +501,10 @@ it('keeps the decisions and says why when they were not applied', async () => {
     .mockRejectedValue(new AuthorError('Nothing was applied.'));
   localStorage.setItem('rapid-review mine theirs', '[]');
   await click('Review the result');
-  await click('Apply');
+  await click('Apply decisions');
   expect(screen.getByRole('alert')).toHaveTextContent('Nothing was applied.');
   expect(localStorage).toHaveLength(1);
-  expect(button('Apply')).toBeEnabled();
+  expect(button('Apply decisions')).toBeEnabled();
 });
 
 it.each<[string, ReviewState, string, string[]]>([
@@ -584,7 +590,7 @@ it('takes a name that the project got during the review', async () => {
   git.currentGitConfig = { authorName: '', authorEmail: '', remoteRepoUrl: '' };
   const { rerender } = await show({ ...open, items: [] });
   await click('Review the result');
-  expect(button('Apply')).toBeDisabled();
+  expect(button('Apply decisions')).toBeDisabled();
   git.currentGitConfig = author;
   await act(async () => {
     rerender(
@@ -593,7 +599,7 @@ it('takes a name that the project got during the review', async () => {
       </Provide>,
     );
   });
-  expect(button('Apply')).toBeEnabled();
+  expect(button('Apply decisions')).toBeEnabled();
 });
 
 it('drops the stored decisions of a review that is over', async () => {

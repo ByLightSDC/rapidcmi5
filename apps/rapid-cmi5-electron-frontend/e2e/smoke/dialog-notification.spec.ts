@@ -192,7 +192,7 @@ test('the slide tools popover leaves the save message at bottom right', async ({
   await expectBottomRight(notice);
 });
 
-test('the Changes footer stays clear of the message after a save', async ({
+test('a message leaves the commit form free, also when the list fills the window', async ({
   page,
 }) => {
   await createFirstCourse(page);
@@ -201,20 +201,23 @@ test('the Changes footer stays clear of the message after a save', async ({
     .fill('Activity notes');
   await expect(await saveFiles(page)).toBeHidden();
   const notice = page.getByRole('alert').filter({ hasText: /^Saved$/ });
-  await expect(notice).toBeVisible();
+  // The message stays while the pointer rests on it.
+  await notice.hover();
   await showTool(page, 'changes');
-  const footer = page.getByRole('group', { name: 'Change actions' });
-  const gap = async () => {
-    const top = await footer.evaluate(
-      (node) => node.getBoundingClientRect().top,
-    );
-    const bottom = await notice.evaluate(
-      (node) => node.getBoundingClientRect().bottom,
-    );
-    return top - bottom;
-  };
-  await expect(footer).toBeVisible();
-  await expect.poll(gap).toBeGreaterThanOrEqual(24);
+  await expectBottomRight(notice);
+
   await page.setViewportSize({ width: 320, height: 720 });
-  await expect.poll(gap).toBeGreaterThanOrEqual(24);
+  await page.getByRole('button', { name: 'Back to Changes' }).click();
+  const form = page.getByRole('form', { name: 'Commit changes' });
+  await expect(form).toBeVisible();
+  await expect(notice).toBeVisible();
+  await expect
+    .poll(async () => {
+      const [above, below] = [
+        await notice.boundingBox(),
+        await form.boundingBox(),
+      ];
+      return above && below && below.y - above.y - above.height;
+    })
+    .toBeGreaterThanOrEqual(8);
 });

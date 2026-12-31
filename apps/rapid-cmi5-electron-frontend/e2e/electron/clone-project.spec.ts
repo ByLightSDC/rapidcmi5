@@ -148,10 +148,14 @@ test('Changes reads a packed clone before and after a local edit', async () => {
       fs.readdirSync(projectFile('packed', '.git', 'objects', 'pack')),
     ).toEqual(expect.arrayContaining([expect.stringMatching(/\.pack$/)]));
     await showTool(window, 'changes');
-    await expect(window.getByText('No new course changes')).toBeVisible();
+    await expect(
+      window.getByText('No changes since your last commit.'),
+    ).toBeVisible();
     fs.writeFileSync(projectFile('packed', 'notes.md'), 'Edited\n');
     await window.getByRole('button', { name: 'Check again' }).click();
-    await expect(window.getByText('1 change', { exact: true })).toBeVisible();
+    await expect(
+      window.getByRole('button', { name: /notes\.md/ }),
+    ).toBeVisible();
     await expect(
       window.getByRole('button', { name: 'Commit', exact: true }),
     ).toBeEnabled();

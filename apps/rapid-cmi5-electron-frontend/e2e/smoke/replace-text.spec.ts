@@ -876,13 +876,15 @@ const dialogs: Record<
       await page.keyboard.insertText('\nB-->AUTHOR');
     },
   },
-  'the appearance of a callout': {
-    block:
-      ':::::gridContainer\n::::grid\n:::tip{title="Tides"}\nLow water\n:::\n::::\n:::::',
-    open: 'Callout settings',
+  'the columns of a layout': {
+    block: '::::gridContainer\n:::grid\nLow water\n:::\n::::',
+    open: 'Columns settings',
     enter: async (page) => {
-      await page.getByRole('menuitem', { name: 'Block properties' }).click();
-      await page.getByRole('button', { name: 'M', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Edit columns' }).click();
+      await page
+        .getByRole('dialog')
+        .getByRole('button', { name: 'Two Columns' })
+        .click();
     },
   },
 };
@@ -929,6 +931,26 @@ for (const [name, { block, open: openName, enter }] of Object.entries(
     await expect.poll(() => slideText(page)).toBe(changed);
   });
 }
+
+test('a choice in the open properties of a nested callout is read and comes back after Undo', async ({
+  page,
+}) => {
+  const text =
+    'Intro\n\n:::::gridContainer\n::::grid\n:::tip{title="Tides"}\nLow water\n:::\n::::\n:::::\n\nOutro';
+  await open(page, text);
+  await richText(page)
+    .getByRole('button', { name: 'Callout settings', exact: true })
+    .click();
+  await page.getByRole('menuitem', { name: 'Block properties' }).click();
+  const properties = page.getByRole('complementary', { name: 'Properties' });
+  await properties.getByRole('button', { name: 'M', exact: true }).click();
+  expect(await settleFields(page)).toEqual({ status: 'settled' });
+  const changed = await slideText(page);
+  expect(changed).toMatch(/:::tip\{[^}]*contentWidth=/);
+  await replace(page, 'New text');
+  await pressUndo.keys(page);
+  await expect.poll(() => slideText(page)).toBe(changed);
+});
 
 test('the open name of a tab is closed before the text is read or replaced', async ({
   page,

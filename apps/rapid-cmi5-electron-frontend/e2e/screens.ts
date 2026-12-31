@@ -362,20 +362,19 @@ export async function askToDiscardCourseEdits(page: Page) {
 /** Creates a version only after the test has saved the files. */
 export async function submitVersion(page: Page, message: string) {
   await showTool(page, 'changes');
-  await page.getByRole('button', { name: 'Commit', exact: true }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('textbox', { name: 'Commit Message' }).fill(message);
-  const email = dialog.getByRole('textbox', { name: 'Email' });
+  const form = page.getByRole('form', { name: 'Commit changes' });
+  await form.getByRole('textbox', { name: 'Commit message' }).fill(message);
+  const email = form.getByRole('textbox', { name: 'Email' });
   if ((await email.isVisible()) && !(await email.inputValue())) {
     await email.fill('author@example.com');
-    await dialog.getByRole('textbox', { name: 'Author Name' }).fill('Author');
+    await form.getByRole('textbox', { name: 'Author name' }).fill('Author');
   }
-  await dialog.getByRole('button', { name: 'Commit', exact: true }).click();
-  return dialog;
+  await form.getByRole('button', { name: 'Commit', exact: true }).click();
+  return form;
 }
 
 export async function commitSavedFiles(page: Page, message: string) {
-  const dialog = await submitVersion(page, message);
-  await dialog.waitFor({ state: 'hidden' });
+  const form = await submitVersion(page, message);
+  await form.getByText('Changes committed.', { exact: true }).waitFor();
   await showTool(page, 'design');
 }

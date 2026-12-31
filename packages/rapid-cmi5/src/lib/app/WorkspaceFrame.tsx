@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type FocusEvent,
@@ -18,6 +19,11 @@ import {
   PanelResizeHandle,
   type ImperativePanelHandle,
 } from 'react-resizable-panels';
+import { ChangesPanelContext } from '../features/changes/ChangesPanelContext';
+import {
+  useEditorPreferences,
+  saveEditorPreferences,
+} from './useEditorPreferences';
 import { CompactBar } from './CompactBar';
 import { FailureNotice, type ActionFailure } from './FailureNotice';
 import type {
@@ -45,8 +51,9 @@ import {
   ToolButton,
   controlSizes,
   readingLayout,
+  reviewLayout,
 } from '@rapid-cmi5/ui';
-import { useElementWidth } from './useElementWidth';
+import { useElementWidth } from '../hooks/useElementWidth';
 import { useWorkspaceLayout, WorkspacePanelsContext } from './WorkspacePanels';
 import { WorkspaceHeader } from './WorkspaceHeader';
 import {
@@ -147,6 +154,18 @@ export function WorkspaceFrame({
   // Only a choice made without room raises the panel, so a later narrowing
   // of the window does not cover the editing area.
   if (fits && raisedTool) setRaisedTool(null);
+  const changes = activeTool === 'changes';
+  const { inlineChanges } = useEditorPreferences();
+  // Keep a typed message with this open project while tools switch.
+  const commitDraft = useMemo(() => ({ projectId }), [projectId]);
+  const [reviewPosition, setReviewPosition] = useState('');
+  const [editor, setEditor] = useState<HTMLDivElement | null>(null);
+  const [panelActions, setPanelActions] = useState<HTMLDivElement | null>(null);
+  const [previousTool, setPreviousTool] = useState(activeTool);
+  if (activeTool !== previousTool) {
+    setPreviousTool(activeTool);
+    if (changes && !fits) setRaisedTool('changes');
+  }
   const hasPanel = panel !== null && !layout.focus.open;
   const inline = hasPanel && panelOpen && fits;
   const raised = hasPanel && panelOpen && !fits && raisedTool === activeTool;
@@ -222,7 +241,9 @@ export function WorkspaceFrame({
       else document.getElementById(editorId)?.focus();
     } else if (request.to === 'editor') {
       if (panelVisible) return;
-      document.getElementById(editorId)?.focus();
+      // What opened in the editing area can have put focus on its own control.
+      const area = document.getElementById(editorId);
+      if (!area?.contains(document.activeElement)) area?.focus();
     } else {
       if (panelVisible) return;
       controlOf(request.tool)?.focus();
@@ -370,7 +391,7 @@ export function WorkspaceFrame({
     if (
       !resizedPanel.current &&
       inline &&
-      (activeTool === 'outline' || activeTool === 'files') &&
+      activeTool !== 'source-control' &&
       width
     ) {
       sidePanelRef.current?.resize((readingLayout.outlineWidth / width) * 100);
@@ -551,11 +572,14 @@ export function WorkspaceFrame({
                   minHeight: 0,
                   backgroundColor: 'var(--rc-outline)',
                   visibility: panelVisible ? 'visible' : 'hidden',
+                  ...(changes && reviewLayout.panel),
                   ...(raised && {
                     position: 'absolute',
                     insetBlock: 0,
                     insetInlineStart: 0,
-                    width: `min(100%, ${editingAreaMinWidth / 2}px)`,
+                    width: changes
+                      ? '100%'
+                      : `min(100%, ${editingAreaMinWidth / 2}px)`,
                     zIndex: 'drawer',
                     borderInlineEnd: '1px solid var(--rc-divider)',
                     boxShadow: 'var(--rc-shadow)',
@@ -566,10 +590,25 @@ export function WorkspaceFrame({
                   variant={activeTool === 'files' ? 'files' : undefined}
                   id="workspace-side-panel-title"
                   ref={headingRef}
-                  title={toolLabel(activeTool)}
+                  title={
+                    changes && reviewPosition
+                      ? 'Pull review'
+                      : toolLabel(activeTool)
+                  }
+                  actions={
+                    changes && reviewPosition ? (
+                      <Box>
+                        <Box component="span" sx={reviewLayout.count}>
+                          {reviewPosition}
+                        </Box>
+                      </Box>
+                    ) : changes ? (
+                      <div ref={setPanelActions} />
+                    ) : undefined
+                  }
                   hideButton={
                     <ToolButton
-                      compact={activeTool === 'outline'}
+                      compact={activeTool === 'outline' || changes}
                       label="Hide side panel"
                       Icon={PanelLeftClose}
                       onClick={hidePanel}
@@ -584,7 +623,27 @@ export function WorkspaceFrame({
                   }}
                 >
                   <ShowEditorContext.Provider value={showEditor}>
-                    {panel}
+                    {changes ? (
+                      <ChangesPanelContext.Provider
+                        value={{
+                          editor,
+                          header: panelActions,
+                          showEditor,
+                          inlineChanges,
+                          commitDraft,
+                          saveInline: (choice) =>
+                            saveEditorPreferences({ inlineChanges: choice }),
+                          setReviewPosition,
+                          narrow: !fits,
+                          covers: raised,
+                          showList: () => showTool('changes', true),
+                        }}
+                      >
+                        {panel}
+                      </ChangesPanelContext.Provider>
+                    ) : (
+                      panel
+                    )}
                   </ShowEditorContext.Provider>
                 </Box>
               </Box>
@@ -616,6 +675,8 @@ export function WorkspaceFrame({
             <Panel id="workspace-editing-area" order={2}>
               <Box
                 id={editorId}
+                ref={changes ? setEditor : undefined}
+                aria-hidden={(changes && raised) || undefined}
                 data-skip-target
                 role="region"
                 aria-label="Editor"
@@ -628,6 +689,7 @@ export function WorkspaceFrame({
                   // The drawers of the editor have a high layer of their own, which
                   // must stay below the menus, dialogs and side panel.
                   isolation: 'isolate',
+                  visibility: changes && raised ? 'hidden' : 'visible',
                   outlineOffset: 'calc(-1 * var(--rc-focus-width))',
                   '&:focus-visible': {
                     outline: 'var(--rc-focus-width) solid var(--rc-focus)',

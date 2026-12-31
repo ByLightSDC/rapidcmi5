@@ -216,6 +216,7 @@ export function useProjectFacts(
       unpushed.kind === 'known'
         ? unpushed.value > 0
         : committed.kind === 'known' && !!committed.value && !isTipOnRemote,
+    pushBranch: facts.trackingRef?.replace(/^refs\/remotes\//, ''),
     unpushedCommits: unpushed.kind === 'known' ? unpushed.value : null,
     checkError:
       remote.kind === 'unknown'

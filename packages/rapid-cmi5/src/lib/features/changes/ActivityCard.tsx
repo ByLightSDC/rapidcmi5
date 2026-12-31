@@ -27,7 +27,7 @@ const quiz = z.object({
   questions: z.array(question),
 });
 
-function Feedback({ value }: { value: unknown }) {
+function feedbackOf(value: unknown) {
   if (value == null || value === '') return null;
   return (
     <div>
@@ -36,17 +36,17 @@ function Feedback({ value }: { value: unknown }) {
   );
 }
 
-function Question({ item }: { item: z.infer<typeof question> }) {
+function questionOf(item: z.infer<typeof question>, index: number) {
   const { options, matching, grading, correctAnswer } = item.typeAttributes;
   return (
-    <Box component="li" sx={{ my: 1.5 }}>
+    <Box key={index} component="li" sx={{ my: 1.5 }}>
       {item.title && <strong>{item.title}</strong>}
       <div>{item.question}</div>
       {grading === 'none' && <em>Ungraded</em>}
       {options?.map((option, index) => (
         <div key={index}>
           {option.text} {option.correct && <strong>· Correct</strong>}
-          <Feedback value={option.feedback} />
+          {feedbackOf(option.feedback)}
         </div>
       ))}
       {matching?.map(({ option, response }, index) => (
@@ -59,8 +59,8 @@ function Question({ item }: { item: z.infer<typeof question> }) {
           Answer · <strong>{String(correctAnswer)}</strong>
         </div>
       )}
-      <Feedback value={item.feedback} />
-      <Feedback value={item.typeAttributes.feedback} />
+      {feedbackOf(item.feedback)}
+      {feedbackOf(item.typeAttributes.feedback)}
     </Box>
   );
 }
@@ -87,11 +87,7 @@ export function activityCard(name: string, source: string) {
             Answer key
           </Typography>
           {questions.length ? (
-            <ol>
-              {questions.map((item, index) => (
-                <Question key={index} item={item} />
-              ))}
-            </ol>
+            <ol>{questions.map(questionOf)}</ol>
           ) : (
             'No questions'
           )}

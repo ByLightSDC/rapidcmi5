@@ -24,7 +24,7 @@ jest.mock('react-resizable-panels', () =>
 
 // jsdom measures nothing, so a spec sets the width of the body itself.
 let mockBodyWidth: number | undefined;
-jest.mock('./useElementWidth', () => ({
+jest.mock('../hooks/useElementWidth', () => ({
   useElementWidth: () => ({ ref: { current: null }, width: mockBodyWidth }),
 }));
 

@@ -33,7 +33,7 @@ import {
   type TableOfContentsEntry,
 } from '@rapid-cmi5/ui';
 import { useWorkspacePanels } from '../../../app/WorkspacePanels';
-import { useElementWidth } from '../../../app/useElementWidth';
+import { useElementWidth } from '../../../hooks/useElementWidth';
 import { editingAreaMinWidth } from '../../../app/shellLayout';
 import {
   courseDataCache,

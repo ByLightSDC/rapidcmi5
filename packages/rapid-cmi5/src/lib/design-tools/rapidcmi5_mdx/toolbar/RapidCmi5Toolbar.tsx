@@ -6,14 +6,11 @@ import React, {
   useEffect,
   useState,
 } from 'react';
-import { writeOutFrontmatter } from '../plugins/animation/visitors/LexicalAnimationExport';
 import { createPortal, flushSync } from 'react-dom';
 import {
   readOnly$,
   activeEditor$,
   usePublisher,
-  markdown$,
-  setMarkdown$,
   markdownProcessingError$,
   viewMode$,
   useCellValue,
@@ -190,9 +187,12 @@ function rememberCursor(root: HTMLElement | null) {
 export const RapidCmi5Toolbar = ({
   slideFieldsRef,
   onPlaybackChange,
+  showSavedHeader,
 }: {
   onPlaybackChange?: (playing: boolean) => void;
   slideFieldsRef?: React.Ref<SlideFields>;
+  /** Shows the header as the save wrote it, unless the text has a later edit. */
+  showSavedHeader?: (savedText: string) => void;
 }) => {
   const changeViewMode = usePublisher(viewMode$);
   const { askAboutUnsavedField, getMarkdownData, saveSlide } =
@@ -269,6 +269,11 @@ export const RapidCmi5Toolbar = ({
     }
   }, [content, editor, getMarkdownData]);
 
+  // This covers a save that runs while the source is open as well.
+  useEffect(() => {
+    if (viewMode === 'source') showSavedHeader?.(content);
+  }, [content, showSavedHeader, viewMode]);
+
   useTextFxRefresh();
   const panels = useWorkspacePanels();
   const { marker, row, width, compact } = useToolbarLayout(
@@ -333,11 +338,6 @@ export const RapidCmi5Toolbar = ({
   const source = () => {
     flushFields();
     if (askAboutUnsavedField()) return;
-    // A save can remove an empty list from the header. Show the written
-    // text only when doing so leaves every edit since that save intact.
-    const shown = realm.getValue(markdown$);
-    if (content !== shown && writeOutFrontmatter(shown) === content)
-      realm.pub(setMarkdown$, content);
     changeViewMode('source');
   };
 

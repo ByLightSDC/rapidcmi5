@@ -70,15 +70,17 @@ test('slides with any file ending show their text and keep it in a save', async 
   const read = (name: string) =>
     fs.readFileSync(path.join(dir, 'maps/intro', name), 'utf8').trim();
   await expect.poll(() => read('last.md')).toBe('Text of last and more');
-  // The save gives every slide the ending of a new one.
+  // The save gives every slide the ending of a new one. A name that has this
+  // ending already keeps its spelling.
   expect(fs.readdirSync(path.join(dir, 'maps/intro')).sort()).toEqual([
     'fifth.md',
-    'first.md',
+    'first.MD',
     'fourth.md',
     'last.md',
     'second.md',
     'third.md',
   ]);
-  for (const name of ['first', 'second', 'third', 'fourth', 'fifth'])
+  expect(read('first.MD')).toBe('Text of first');
+  for (const name of ['second', 'third', 'fourth', 'fifth'])
     expect(read(`${name}.md`)).toBe(`Text of ${name}`);
 });

@@ -81,7 +81,6 @@ async function start({ folder, projects, launch }: Profile, text?: string) {
     .getByRole('menuitem', { name: 'New course', exact: true })
     .click();
   await window.getByTestId('field-courseName').fill('Coast');
-  await window.getByTestId('field-courseId').fill('https://example.com/coast');
   await window
     .getByRole('dialog')
     .getByRole('button', { name: 'Create', exact: true })
@@ -529,6 +528,10 @@ test('Apply is for the edit, the slide and the file that the author saw', async 
     await suggest('For the second slide', revision);
     await expect(apply).toBeEnabled();
     await chooseMoreTool(window, 'Delete Slide');
+    await window
+      .getByRole('dialog', { name: 'Delete Slide' })
+      .getByRole('button', { name: 'Delete', exact: true })
+      .click();
     await chooseMoreTool(window, 'Add Slide');
     await expect.poll(async () => (await read()).markdown).toBe(markdown);
     await expect(card).toContainText('This slide changed after');
