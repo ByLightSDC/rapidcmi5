@@ -190,7 +190,7 @@ export function ImageEditor({
     viewMode$,
   );
   const imageRef = React.useRef<null | HTMLImageElement>(null);
-  const labelsRef = React.useRef<null | HTMLImageElement>(null);
+  const labelsRef = React.useRef<HTMLDivElement>(null);
   const urlRef = React.useRef<string | null>(null);
   const buttonRef = React.useRef<HTMLButtonElement | null>(null);
   const [isSelected, setSelected, clearSelection] =
@@ -475,9 +475,8 @@ export function ImageEditor({
       name: 'imageLabel' | 'imageText',
       event: MouseEvent,
     ) => {
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      const rect = target.getBoundingClientRect();
+      const rect = labelsRef.current?.getBoundingClientRect();
+      if (!rect) return;
       const x = String(event.clientX - rect.left - MARKER_HALF_WIDTH);
       const y = String(event.clientY - rect.top - MARKER_HALF_HEIGHT);
       const isLabel = name === 'imageLabel';
@@ -582,19 +581,14 @@ export function ImageEditor({
         onMouseLeave={() => setIsHovered(false)}
       >
         <div className={styles['imageWrapper']} {...layout.frame}>
-          <div
-            id={src ? `image-labels-${id}` : undefined}
-            ref={labelsRef}
-            style={{
-              position: 'absolute',
-              left: 0,
-              width: '100%',
-              height: '100%',
-            }}
-          />
           <div draggable={draggable} ref={anchorRef} onClick={onClickImage}>
             {imageElement}
           </div>
+          <div
+            id={src ? `image-labels-${id}` : undefined}
+            ref={labelsRef}
+            className={styles['imageAnnotations']}
+          />
           {!isPlayback && draggable && isFocused && !disableImageResize && (
             <ImageResizer
               editor={editor}

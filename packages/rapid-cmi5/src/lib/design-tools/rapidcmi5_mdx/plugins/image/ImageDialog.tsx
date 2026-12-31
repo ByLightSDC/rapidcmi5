@@ -1,3 +1,4 @@
+import { useMediaSource } from '../useMediaSource';
 import { isSlideAddress } from '@rapid-cmi5/cmi5-build-common';
 import React, { ChangeEvent, useEffect, useRef, useState } from 'react';
 
@@ -47,12 +48,13 @@ const IMAGE_DIR = './Assets/Images/';
  */
 export const ImageDialog: React.FC = () => {
   // local state
-  const [src, setSrc] = useState<string>('');
   const [altText, setAltText] = useState<string>('');
   const [title, setTitle] = useState<string>('');
   const [linkUrl, setLinkUrl] = useState<string>('');
   const [imageStyle, setImageStyle] = useState<string>('');
   const [selectedFiles, setSelectedFiles] = useState<FileList | null>(null);
+  const { src, resetSource, selectSource, hasSource, sourceError } =
+    useMediaSource(IMAGE_DIR, selectedFiles);
   const [fileOptions, setFileOptions] = useState<string[]>([]);
   const [width, setWidth] = useState<string>('');
   const [height, setHeight] = useState<string>('');
@@ -89,7 +91,7 @@ export const ImageDialog: React.FC = () => {
   // editing an existing image
   useEffect(() => {
     if (state.type === 'editing') {
-      setSrc(state.initialValues.src ? state.initialValues.src : '');
+      resetSource(state.initialValues.src ?? '');
       setAltText(
         state.initialValues.altText ? state.initialValues.altText : '',
       );
@@ -100,7 +102,7 @@ export const ImageDialog: React.FC = () => {
       setWidth(getPixels(state.initialValues.width));
       setHeight(getPixels(state.initialValues.height));
     } else {
-      setSrc('');
+      resetSource('');
       setAltText('');
       setTitle('');
       setLinkUrl('');
@@ -115,7 +117,7 @@ export const ImageDialog: React.FC = () => {
     sizeEdited.current = false;
     wasReplaced.current = false;
     setAspectLocked(true);
-  }, [state]);
+  }, [state, resetSource]);
 
   // Load the natural size of the original image, or of the image that replaces it.
   // Only the original image can open the dialog unlocked.
@@ -205,6 +207,9 @@ export const ImageDialog: React.FC = () => {
 
   // the user is submitting the image, so insert it
   const handleSubmit = () => {
+    // Older slides can have a picture without a source.
+    if (!(state.type === 'editing' && !state.initialValues.src) && !hasSource())
+      return;
     // The natural size is only shown until the author enters a size.
     const isSizeShownOnly =
       state.type === 'editing' && !hasOwnSize && !sizeEdited.current;
@@ -311,15 +316,9 @@ export const ImageDialog: React.FC = () => {
           autocompleteProps={{
             freeSolo: true,
           }}
-          onSelect={(selectionValue: string) => {
-            if (selectionValue.startsWith('http')) {
-              // if this is not a file system image
-              setSrc(selectionValue);
-            } else {
-              setSrc(`${IMAGE_DIR}${selectionValue}`);
-              setAltText(selectionValue.replace(/\.[^/.]+$/, '')); // removes file extension
-            }
-          }}
+          error={!!sourceError}
+          helperText={sourceError}
+          onSelect={(value: string) => selectSource(value, setAltText)}
           infoText={`Specify URL or choose from uploaded files. Images that appear here can be found in Project Files. Expand the lesson folder and look for 'Assets/Images'.`}
         />
 

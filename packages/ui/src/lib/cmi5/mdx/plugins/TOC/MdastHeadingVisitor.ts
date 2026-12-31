@@ -1,8 +1,7 @@
 import { MdastImportVisitor } from '@mdxeditor/editor';
 import * as Mdast from 'mdast';
 
-import { githubSlugger$ } from '.';
-import { $createTocHeadingNode } from './TocHeading';
+import { githubSlugger$, $createTocHeadingNode } from './TocHeading';
 import { visit } from 'unist-util-visit';
 
 export function headingVisitor(

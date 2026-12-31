@@ -23,8 +23,9 @@ export const blockLayout = {
     lineHeight: 'var(--rc-prose-leading)',
     letterSpacing: '-0.112px',
   },
+  languageListHeight: 320,
   language: {
-    width: 'fit-content',
+    width: '11rem',
     maxWidth: '100%',
     m: 0,
     bgcolor: 'transparent',
@@ -34,10 +35,10 @@ export const blockLayout = {
       color: 'var(--rc-text)',
       '&:not(.Mui-focused) fieldset': { border: 0 },
     },
-    '&& .MuiSelect-select': {
-      paddingInlineStart: 0,
-      fontSize: learnerLayout.detailText,
+    '&& .MuiFormControl-root': { m: 0 },
+    '&& .MuiAutocomplete-input': {
       fontWeight: 500,
+      textOverflow: 'ellipsis',
     },
   },
   codeTools: {

@@ -208,7 +208,7 @@ export function AnimationDrawer() {
                 sx={{ mb: 1 }}
               >
                 <Typography variant="body2">
-                  Click [+ Add Animation] to animate these elements
+                  Selection ready to animate.
                 </Typography>
               </Alert>
             ) : selectedInfo && !isAnimatable ? (
@@ -260,17 +260,6 @@ export function AnimationDrawer() {
               Move Down
             </ButtonMinorUi>
           </Stack>
-          <Typography
-            variant="caption"
-            color="text.secondary"
-            sx={{ display: 'block', marginTop: 1 }}
-          >
-            {!selectedAnimationId
-              ? 'Select an animation in the timeline to reorder'
-              : canMoveUp || canMoveDown
-                ? 'Move the selected animation up or down'
-                : 'Cannot move - animation is at the edge'}
-          </Typography>
         </Box>
 
         {/* Timeline List */}

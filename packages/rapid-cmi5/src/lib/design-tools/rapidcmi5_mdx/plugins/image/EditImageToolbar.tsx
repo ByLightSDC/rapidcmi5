@@ -273,6 +273,7 @@ export function EditImageToolbar({
         </div>
       )}
       <StyleDialog
+        imageSource={imageSource}
         isOpen={isStyleDialogOpen}
         style={getTextAttribute(rest, 'style')}
         setIsStyleDialogOpen={setIsStyleDialogOpen}

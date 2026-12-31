@@ -28,7 +28,12 @@ import {
   rectangularSelection,
 } from '@codemirror/view';
 import type { HistoryState } from '@lexical/history';
-import { $isCodeBlockNode, type CodeBlockNode } from '@mdxeditor/editor';
+import {
+  $isCodeBlockNode,
+  NESTED_EDITOR_UPDATED_COMMAND,
+  type CodeBlockNode,
+  useCodeBlockEditorContext,
+} from '@mdxeditor/editor';
 import {
   $getNodeByKey,
   HISTORY_MERGE_TAG,
@@ -38,6 +43,7 @@ import {
   SKIP_DOM_SELECTION_TAG,
   UNDO_COMMAND,
 } from 'lexical';
+import { useEffect } from 'react';
 import { passToSlide } from '../shared/passToSlide';
 
 // CodeMirror's basic setup installs a separate history and its own keyboard
@@ -83,6 +89,47 @@ export function restoreCode(view: EditorView, node: CodeBlockNode) {
     scrollIntoView: true,
     annotations: Transaction.remote.of(true),
   });
+}
+
+// Lexical keeps the same host element when the two views replace each other.
+// Keep the previous fence in this editor only, outside the saved diagram.
+const previousLanguages = new WeakMap<HTMLElement, string>();
+const pendingFocus = new WeakSet<CodeBlockNode>();
+
+export function useCodeBlock() {
+  const block = useCodeBlockEditorContext();
+  const { parentEditor, lexicalNode } = block;
+  useEffect(() => {
+    if (!pendingFocus.delete(lexicalNode)) return;
+    const host = parentEditor.getElementByKey(lexicalNode.getKey());
+    host?.querySelector<HTMLElement>('input, button')?.focus();
+  }, [parentEditor, lexicalNode]);
+
+  const changeLanguage = (language: string) => {
+    const current = lexicalNode.getLanguage();
+    const host = parentEditor.getElementByKey(lexicalNode.getKey());
+    if (host && language === 'mermaid') previousLanguages.set(host, current);
+    if (host && current === 'mermaid')
+      language = previousLanguages.get(host) || language;
+
+    parentEditor.update(
+      () => {
+        lexicalNode.setLanguage(language);
+        if (language === 'mermaid' || current === 'mermaid')
+          pendingFocus.add(lexicalNode.getLatest());
+      },
+      {
+        tag: HISTORY_PUSH_TAG,
+        // A tab needs the change as a step of its own, even before it gets the cursor.
+        onUpdate: () =>
+          parentEditor.dispatchCommand(
+            NESTED_EDITOR_UPDATED_COMMAND,
+            undefined,
+          ),
+      },
+    );
+  };
+  return { ...block, changeLanguage };
 }
 
 export function codeHistory(

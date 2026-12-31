@@ -5,6 +5,7 @@ import {
   MermaidDiagram,
   MermaidEditDialogProps,
   parseMermaid,
+  mermaidErrorLocation,
   ModalDialog,
   FieldLabel,
 } from '@rapid-cmi5/ui';
@@ -25,7 +26,43 @@ type CheckState =
   | { status: 'checking' }
   | { status: 'valid' }
   | { status: 'unavailable' }
-  | { status: 'invalid'; message: string };
+  | { status: 'invalid'; message: string; source: string };
+
+function DiagramError({
+  message,
+  source,
+}: {
+  message: string;
+  source: string;
+}) {
+  const { number, text } = mermaidErrorLocation(source, message);
+  return (
+    <Alert severity="error" role="alert" sx={{ overflowWrap: 'anywhere' }}>
+      {number
+        ? `Check for missing brackets or arrows at or before line ${number}.`
+        : 'Check the diagram type and the spelling on the first line.'}
+      {text && (
+        <Typography
+          component="pre"
+          variant="body2"
+          sx={{ whiteSpace: 'pre-wrap' }}
+        >
+          {text}
+        </Typography>
+      )}
+      <details>
+        <summary>Show details</summary>
+        <Typography
+          component="pre"
+          variant="body2"
+          sx={{ m: 0, whiteSpace: 'pre-wrap' }}
+        >
+          {message}
+        </Typography>
+      </details>
+    </Alert>
+  );
+}
 
 /**
  * Edit a mermaid diagram's source with a live preview.
@@ -55,7 +92,7 @@ export function MermaidEditDialog({
             setCheck({ status: 'valid' });
             setLastValid(draft);
           } else {
-            setCheck({ status: 'invalid', message });
+            setCheck({ status: 'invalid', message, source: draft });
           }
         })
         .catch(() => {
@@ -122,19 +159,7 @@ export function MermaidEditDialog({
           {check.status === 'unavailable' ? (
             <DiagramLoadNotice inEditor />
           ) : isInvalid ? (
-            <Alert severity="error" role="alert">
-              <Typography
-                component="pre"
-                variant="body2"
-                sx={{
-                  m: 0,
-                  whiteSpace: 'pre-wrap',
-                  fontFamily: 'monospace',
-                }}
-              >
-                {check.message}
-              </Typography>
-            </Alert>
+            <DiagramError source={check.source} message={check.message} />
           ) : (
             <Typography
               variant="body2"
