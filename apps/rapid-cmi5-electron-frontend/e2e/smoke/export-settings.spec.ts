@@ -1,5 +1,18 @@
-import { publishFromOutline } from '../screens';
-import { createFirstCourse } from './support/project';
+import { readFile } from 'node:fs/promises';
+import { load } from 'js-yaml';
+import JSZip from 'jszip';
+import {
+  chooseMoreTool,
+  openSettingsSection,
+  publishFromOutline,
+} from '../screens';
+import { richText, slidePath, writeFiles } from './support/slides';
+import {
+  createFirstCourse,
+  openProject,
+  readProjectFile,
+  saveFiles,
+} from './support/project';
 import { block, openBlock } from './support/quiz';
 import { expect, Page, test } from './support/test';
 
@@ -9,23 +22,172 @@ const settings = (page: Page) => page.getByRole('dialog', { name: 'Settings' });
 
 async function openAppearance(page: Page) {
   await page.getByRole('button', { name: /Player appearance/ }).click();
-  await settings(page)
-    .getByRole('button', { name: 'Course Appearance' })
-    .click();
+  await expect(
+    settings(page).getByRole('group', { name: 'Content Width' }),
+  ).toBeVisible();
 }
 
-test('Export closes when Settings opens Course Appearance', async ({
+function choice(page: Page, group: string, name: string) {
+  return settings(page)
+    .getByRole('group', { name: group })
+    .getByRole('button', { name, exact: true });
+}
+
+test('Export and Settings keep the Markdown editor open with its text', async ({
   page,
 }) => {
   await createFirstCourse(page);
+  await chooseMoreTool(page, 'Edit Markdown');
+  const source = page.locator('.cm-content').first();
+  await expect(source).toBeVisible();
   await publishFromOutline(page);
+  await fileName(page).fill('Tides');
   await openAppearance(page);
-  await expect(page.getByText('Export course', { exact: true })).toBeHidden({
-    timeout: 3000,
-  });
+  await settings(page).getByRole('button', { name: 'Course details' }).click();
   await expect(
-    page.getByRole('button', { name: 'Close Course Appearance' }),
+    settings(page).getByRole('button', { name: 'Rename course' }),
+  ).toHaveCount(0);
+  await settings(page).getByRole('button', { name: 'Back to export' }).click();
+  await expect(fileName(page)).toHaveValue('Tides');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  const markdown = 'A **quiet** shore';
+  await source.fill(markdown);
+  const dialog = await openSettingsSection(page, 'Player appearance');
+  await choice(page, 'Content Width', 'S').click();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(source).toHaveText(markdown);
+  await expect(await saveFiles(page)).toBeHidden();
+  expect(await readProjectFile(page, slidePath(1))).toContain(markdown);
+  expect(await readProjectFile(page, 'first/RC5.yaml')).toContain(
+    'contentWidth: small',
+  );
+});
+
+test('a course without slides still has player appearance', async ({
+  page,
+}) => {
+  await createFirstCourse(page);
+  await writeFiles(page, {
+    'first/RC5.yaml':
+      'courseTitle: First\ncourseId: https://example.com/first\nblocks: []\n',
+  });
+  await openProject(page);
+  await expect(page.getByText(/There is no slide to edit/)).toBeVisible();
+  await openSettingsSection(page, 'Player appearance');
+  await expect(choice(page, 'Content Width', 'S')).toBeEnabled();
+});
+
+test('Export saves appearance before building and retries a failed write with the same name', async ({
+  page,
+  context,
+}) => {
+  const player = new JSZip();
+  player.file('index.html', '<html></html>');
+  player.file('cfg.json', '{}');
+  player.file('favicon.ico', 'icon');
+  const body = await player.generateAsync({ type: 'nodebuffer' });
+  await context.route('**/assets/cc-cmi5-player.zip', (route) =>
+    route.fulfill({ body, contentType: 'application/zip' }),
+  );
+  await createFirstCourse(page);
+  await richText(page).press('Control+End');
+  await page.keyboard.type('Clouds above the shore');
+  await expect(await saveFiles(page)).toBeHidden();
+  await publishFromOutline(page);
+  await fileName(page).fill('Tides');
+  await openAppearance(page);
+  await choice(page, 'Content Width', 'S').click();
+  await choice(page, 'Block Padding', 'M').click();
+  await choice(page, 'Text Alignment', 'Right').click();
+  await choice(page, 'Activity Alignment', 'Left').click();
+  await settings(page).getByRole('button', { name: 'Back to export' }).click();
+  await expect(fileName(page)).toHaveValue('Tides');
+  const before = await readProjectFile(page, 'first/RC5.yaml');
+  await page.evaluate(() => {
+    const create = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = async function (options) {
+      if (this.name !== 'RC5.yaml') return create.call(this, options);
+      FileSystemFileHandle.prototype.createWritable = create;
+      throw new Error('The disk is full.');
+    };
+  });
+  const submit = page.getByRole('button', { name: 'Save and export' });
+  await submit.click();
+  await expect(
+    page.getByRole('dialog').getByText(/disk is full/),
   ).toBeVisible();
+  await expect(fileName(page)).toHaveValue('Tides');
+  expect(await readProjectFile(page, 'first/RC5.yaml')).toEqual(before);
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    submit.click(),
+  ]);
+  expect(download.suggestedFilename()).toBe('Tides.zip');
+  const archive = await JSZip.loadAsync(await readFile(await download.path()));
+  const saved = await readProjectFile(page, 'first/RC5.yaml');
+  const exported = await archive
+    .file('compiled_course/blocks/first/RC5.yaml')
+    ?.async('text');
+  expect(exported).toBe(saved);
+  expect(load(exported ?? '')).toMatchObject({
+    courseTheme: {
+      contentWidth: 'small',
+      blockPadding: 'medium',
+      defaultAlignment: 'right',
+      defaultActivityAlignment: 'left',
+    },
+  });
+  expect(
+    await archive.file('compiled_course/blocks/' + slidePath(1))?.async('text'),
+  ).toContain('Clouds above the shore');
+});
+
+test('Cancel leaves appearance for Save Files while the slide stays in Preview', async ({
+  page,
+}) => {
+  await createFirstCourse(page);
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  await publishFromOutline(page);
+  const before = await readProjectFile(page, 'first/RC5.yaml');
+  await fileName(page).fill('Tides');
+  await openAppearance(page);
+  await choice(page, 'Text Alignment', 'Right').click();
+  await page.keyboard.press('Escape');
+  await expect(fileName(page)).toHaveValue('Tides');
+  await page.getByRole('button', { name: /Lab connections/ }).click();
+  await settings(page).getByRole('button', { name: 'Close settings' }).click();
+  await expect(fileName(page)).toHaveValue('Tides');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Back to editor' }),
+  ).toBeVisible();
+  expect(await readProjectFile(page, 'first/RC5.yaml')).toEqual(before);
+  await expect(await saveFiles(page)).toBeHidden();
+  expect(await readProjectFile(page, 'first/RC5.yaml')).toContain(
+    'defaultAlignment: right',
+  );
+});
+
+test('pending device settings leave the course and typed slide alone', async ({
+  page,
+}) => {
+  await createFirstCourse(page);
+  await richText(page).press('Control+End');
+  await page.keyboard.type('Quiet waves');
+  const dialog = await openSettingsSection(page, 'Developer tools');
+  await dialog.getByRole('switch', { name: 'Developer tools' }).click();
+  await dialog.getByRole('button', { name: 'Player appearance' }).click();
+  await expect(choice(page, 'Content Width', 'S')).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await openSettingsSection(page, 'Player appearance');
+  await choice(page, 'Content Width', 'S').click();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(richText(page)).toContainText('Quiet waves');
+  await expect(await saveFiles(page)).toBeHidden();
+  expect(await readProjectFile(page, slidePath(1))).toContain('Quiet waves');
+  expect(await readProjectFile(page, 'first/RC5.yaml')).toContain(
+    'contentWidth: small',
+  );
 });
 
 test('Export closes when Settings opens a lab on its slide', async ({
@@ -44,28 +206,29 @@ test('Export closes when Settings opens a lab on its slide', async ({
 test('the author can keep an edited export name or drop it to enter the editor', async ({
   page,
 }) => {
-  await createFirstCourse(page);
+  await openBlock(page, block('scenario', { name: 'Lake', uuid: 'lake' }));
   await publishFromOutline(page);
   await fileName(page).fill('Tides');
-  await openAppearance(page);
+  await page.getByRole('button', { name: /Lab connections/ }).click();
+  await settings(page).getByRole('button', { name: 'Edit on slide' }).click();
   await page
     .getByRole('button', { name: 'Keep editing' })
     .click({ timeout: 5000 });
   await expect(fileName(page)).toHaveValue('Tides');
-  await openAppearance(page);
+  await page.getByRole('button', { name: /Lab connections/ }).click();
+  await settings(page).getByRole('button', { name: 'Edit on slide' }).click();
   await page.getByRole('button', { name: 'Drop changes' }).click();
   await expect(page.getByText('Export course', { exact: true })).toBeHidden();
-  await expect(
-    page.getByRole('button', { name: 'Close Course Appearance' }),
-  ).toBeVisible();
+  await expect(settings(page)).toBeHidden();
 });
 
-test('renaming in Settings updates the Export title, preview and suggested name', async ({
+test('renaming in Settings updates the Export title and suggested name', async ({
   page,
 }) => {
   await createFirstCourse(page);
   await publishFromOutline(page);
-  await page.getByRole('button', { name: /Player appearance/ }).click();
+  await openAppearance(page);
+  await choice(page, 'Content Width', 'S').click();
   await settings(page).getByText('Course details', { exact: true }).click();
   await settings(page).getByRole('button', { name: 'Rename course' }).click();
   await page.getByTestId('renamer').getByRole('textbox').fill('Tides');
@@ -73,11 +236,19 @@ test('renaming in Settings updates the Export title, preview and suggested name'
   await expect(
     settings(page).getByText('Tides', { exact: true }),
   ).toBeVisible();
-  await settings(page).getByRole('button', { name: 'Done' }).click();
+  await settings(page).getByRole('button', { name: 'Back to export' }).click();
   await expect(fileName(page)).toHaveValue('tides');
+  expect(await readProjectFile(page, 'tides/RC5.yaml')).toContain(
+    'contentWidth: small',
+  );
+  await expect(
+    page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Export', exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole('dialog').getByText('Tides', { exact: true }),
-  ).toHaveCount(2, { timeout: 3000 });
+  ).toHaveCount(1, { timeout: 3000 });
 });
 
 test('Export distinguishes section titles from check details', async ({
