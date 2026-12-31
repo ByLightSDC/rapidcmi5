@@ -65,6 +65,7 @@ export const convertMdastToMarkdown = (
 export const convertMarkdownToMdast = (
   theMarkDown: Value,
   syntaxExtensions: Extension[],
+  extraExtensions: NonNullable<Options['mdastExtensions']> = [],
 ) => {
   const theChildMDast = fromMarkdown(theMarkDown, {
     // Ensure ~~strikethrough~~ tokens are parsed as GFM delete nodes.
@@ -78,6 +79,7 @@ export const convertMarkdownToMdast = (
       gfmTableFromMarkdown(),
       highlightMarkFromMarkdown,
       mathFromMarkdown(),
+      ...extraExtensions,
     ],
   });
   return theChildMDast;

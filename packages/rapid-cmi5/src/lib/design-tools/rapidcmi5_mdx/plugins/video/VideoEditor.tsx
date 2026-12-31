@@ -1,3 +1,4 @@
+import { previewSources, useMediaPreview } from '../useMediaPreview';
 import React from 'react';
 import {
   $getNodeByKey,
@@ -16,7 +17,6 @@ import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext
 import { useLexicalNodeSelection } from '@lexical/react/useLexicalNodeSelection';
 import { mergeRegister } from '@lexical/utils';
 import {
-  videoFilePath$,
   videoPlaceholder$,
   disableVideoResize$,
   videoPreviewHandler$,
@@ -30,63 +30,9 @@ import { useCellValues } from '@mdxeditor/gurx';
 import VideoResizer from './VideoResizer';
 import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
 
-const imageCache = new Set();
-
-function useSuspenseImage(src: string) {
-  if (!imageCache.has(src)) {
-    throw new Promise((resolve) => {
-      const img = new Image();
-      img.src = src;
-      img.onload = () => {
-        imageCache.add(src);
-        resolve(null);
-      };
-      img.onerror = () => {
-        imageCache.add(src);
-        resolve(null);
-      };
-    });
-  }
-}
-
-interface LazyVideoProps {
-  src: string;
-  title?: string;
-  nodeKey: NodeKey;
-  width: number | string;
-  height: number | string;
-  resizable: boolean;
-  videoId: string;
-  captionSrc?: string;
-}
-
-function LazyVideo({
-  src,
-  title,
-  nodeKey,
-  width,
-  height,
-  resizable,
-  videoId,
-  captionSrc,
-}: LazyVideoProps): JSX.Element {
-  useSuspenseImage(src);
-  return (
-    <VideoComponent
-      src={src}
-      title={title}
-      nodeKey={nodeKey}
-      width={width}
-      height={height}
-      resizable={resizable}
-      videoId={videoId}
-      captionSrc={captionSrc}
-    />
-  );
-}
-
 interface VideoComponentProps {
-  src: string;
+  src?: string;
+  poster?: string;
   title?: string;
   nodeKey: NodeKey;
   width: number | string;
@@ -98,6 +44,7 @@ interface VideoComponentProps {
 
 function VideoComponent({
   src,
+  poster,
   title,
   nodeKey,
   width,
@@ -244,6 +191,7 @@ function VideoComponent({
               : styles.videoNode
           }
           src={src}
+          poster={poster}
           title={title}
           ref={videoRef}
           style={{
@@ -297,30 +245,6 @@ export interface VideoEditorProps {
   captionSrc?: string;
 }
 
-function useVideoPreview(source?: string) {
-  const [videoPreviewHandler] = useCellValues(videoPreviewHandler$);
-  const [preview, setPreview] = React.useState(source);
-
-  React.useEffect(() => {
-    setPreview(source);
-    if (!videoPreviewHandler || !source?.startsWith('./')) return;
-
-    let cancelled = false;
-    videoPreviewHandler(source)
-      .then((url) => {
-        if (!cancelled) setPreview(url);
-      })
-      .catch(() => {
-        if (!cancelled) setPreview(undefined);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [source, videoPreviewHandler]);
-
-  return preview;
-}
-
 export function VideoEditor({
   src: source,
   title,
@@ -332,21 +256,28 @@ export function VideoEditor({
   autoplay,
   captionSrc: caption,
 }: VideoEditorProps): JSX.Element {
-  const src = isSlideAddress(source, 'media') ? source : '';
-  const captionSrc =
-    caption && isSlideAddress(caption, 'media') ? caption : undefined;
-  const [videoFilePath] = useCellValues(videoFilePath$);
+  const sources = previewSources(source, caption);
   const [Placeholder] = useCellValues(videoPlaceholder$);
   const [disableResize] = useCellValues(disableVideoResize$);
   const [EditVideoToolbar] = useCellValues(editVideoToolbarComponent$);
   const [disableSettingsButton] = useCellValues(disableVideoSettingsButton$);
-  const previewSrc = useVideoPreview(src);
-  const previewCaptionSrc = useVideoPreview(captionSrc);
+  const [handler] = useCellValues(videoPreviewHandler$);
+  const previewSrc = useMediaPreview(sources?.src, handler);
+  const previewCaptionSrc = useMediaPreview(sources?.captionSrc, handler);
+  const poster = rest.find(
+    (attribute): attribute is MdxJsxAttribute =>
+      attribute.type === 'mdxJsxAttribute' && attribute.name === 'poster',
+  )?.value;
+  const previewPoster = useMediaPreview(
+    sources && typeof poster === 'string' && isSlideAddress(poster, 'media')
+      ? poster
+      : undefined,
+    handler,
+  );
   const [isSelected] = useLexicalNodeSelection(nodeKey);
 
-  const isLocal = src.startsWith('./');
-  const initialVideoPath = isLocal ? src : null;
-  const videoSource = isLocal ? `${videoFilePath}${src.slice(1)}` : src;
+  if (!sources) return <span>Use Edit Markdown to repair this video.</span>;
+  const initialVideoPath = sources.src.startsWith('./') ? sources.src : null;
 
   return (
     <React.Suspense fallback={Placeholder ? <Placeholder /> : null}>
@@ -357,16 +288,26 @@ export function VideoEditor({
           width: isPercentage(width) ? width : undefined,
         }}
       >
-        <LazyVideo
-          src={previewSrc || videoSource}
+        <VideoComponent
+          src={previewSrc ?? undefined}
+          poster={previewPoster ?? undefined}
           title={title}
           nodeKey={nodeKey}
           width={width}
           height={height}
           resizable={!disableResize}
           videoId={videoId}
-          captionSrc={previewCaptionSrc}
+          captionSrc={previewCaptionSrc ?? undefined}
         />
+        {previewSrc === null && (
+          <span role="status">Video not found. Check the file.</span>
+        )}
+        {previewCaptionSrc === null && (
+          <span role="status">Captions not found. Check the file.</span>
+        )}
+        {previewPoster === null && (
+          <span role="status">Poster not found. Check the file.</span>
+        )}
         {isSelected && !disableSettingsButton && EditVideoToolbar && (
           <EditVideoToolbar
             nodeKey={nodeKey}

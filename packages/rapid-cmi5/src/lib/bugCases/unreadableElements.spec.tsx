@@ -515,7 +515,7 @@ const commentCases: [string, string, (string | RegExp)?][] = [
   [
     'a colored span',
     `**a ${comment} <span style="color: red">b</span>**`,
-    `**a** ${comment} <span style="color: red">b</span>`,
+    `**a** ${comment} <span style="color: red">**b**</span>`,
   ],
   ['a tip label', `:::tip[Look ${comment} here]\none\n:::`],
   ['a hard break in a tip', `:::tip\none\\\ntwo\n\n${comment}\n:::`],
@@ -719,4 +719,102 @@ it('keeps an empty line in a comment pasted into a quote', async () => {
   const again = await openSlide(saved ?? '');
   expect(again.part()).toBeNull();
   expect(again.saved()).toBe(saved);
+});
+
+it('pastes merged headings and measurements with a table in one cell', async () => {
+  const slide = await openSlide('Harbor');
+  await slide.paste(
+    '<p><b>Forecast</b></p><table><thead><tr><th colspan="2">Station</th><th>Time</th></tr></thead><tbody><tr><th scope="row" rowspan="2">A</th><td><strong>Dry</strong></td><td>5 s</td></tr><tr><td>Rain<table><tr><td>Cold</td></tr></table></td><td>4 s</td></tr></tbody></table>',
+  );
+  const saved = slide.saved();
+  expect(saved).toContain('<th colspan="2">Station</th><th>Time</th>');
+  expect(saved).toMatch(
+    /<th (?=[^>]*scope="row")(?=[^>]*rowspan="2")[^>]+>A<\/th><td><strong>Dry<\/strong><\/td><td>5 s<\/td>/,
+  );
+  expect(saved).toMatch(
+    /<td>Rain<table[^>]*><thead><tr><th>Cold<\/th><\/tr><\/thead><\/table><\/td><td>4 s<\/td>/,
+  );
+  expect(saved?.match(/Cold/g)).toHaveLength(1);
+  expect(slide.part()).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+it.each([
+  [
+    'Word',
+    '<table class="MsoTableGrid"><tr style="mso-yfti-irow:0"><td colspan="2"><p class="MsoNormal"><b>Station</b></p></td><td>Time</td></tr>',
+  ],
+  [
+    'Excel',
+    '<table x:str=""><colgroup><col span="3"></colgroup><tr><td colspan="2" class="xl65">Station</td><td>Time</td></tr>',
+  ],
+  [
+    'Docs',
+    '<table style="border-collapse:collapse"><tbody><tr><td colspan="2"><p dir="ltr"><span>Station</span></p></td><td>Time</td></tr>',
+  ],
+  [
+    'LibreOffice',
+    '<table cellspacing="0"><tbody><tr><td colspan="2"><font>Station</font></td><td>Time</td></tr>',
+  ],
+])('keeps the columns of a table pasted from %s', async (_, start) => {
+  const slide = await openSlide('Harbor');
+  await slide.paste(
+    start +
+      '<tr><td rowspan="2">A</td><td>Dry</td><td>5 s</td></tr><tr><td>Rain</td><td>4 s</td></tr></tbody></table>',
+  );
+  expect(slide.saved()).toContain('<td colspan="2">');
+  expect(slide.saved()).toContain(
+    '<td rowspan="2">A</td><td>Dry</td><td>5 s</td></tr><tr><td>Rain</td><td>4 s</td>',
+  );
+  expect(errors).toEqual([]);
+});
+
+it('keeps measurements in place when overlapping spans need plain cells', async () => {
+  const slide = await openSlide('Harbor');
+  await slide.paste(
+    '<table><tr><td>A</td><td rowspan="2">B</td><td>Time</td></tr><tr><td colspan="2">Dry</td><td>5 s</td></tr></table>',
+  );
+  expect(slide.saved()).toContain('<td>Dry</td><td></td><td>5 s</td>');
+  expect(slide.saved()).not.toContain('rowspan');
+  expect(slide.notice()).toContain('Check the cells');
+});
+
+it('keeps lines and linked words when pasting a list in a cell', async () => {
+  const slide = await openSlide('Harbor');
+  await slide.paste(
+    '<table><tr><td><ul><li>Dry</li><li><a href="https://example.com">Rain</a></li></ul></td><td>5 s</td></tr></table>',
+  );
+  expect(slide.saved()).toContain(
+    '<th>Dry<br /><a href="https://example.com">Rain</a></th><th>5 s</th>',
+  );
+  expect(slide.notice()).toContain('Check the cells');
+});
+
+it.each([
+  ['<img alt="Dry" /> land', 'Dry land'],
+  ['See <img alt="Lake" /> now', 'See Lake now'],
+  ['<span> Do </span> <span> not </span>', 'Do not'],
+  ['<b>5</b><span> </span>km', '<strong>5</strong> km'],
+  ['<span>Do</span><span> </span><span>not</span>', 'Do not'],
+  ['  <b>Dry</b>\n  <i>land</i>  ', '<strong>Dry</strong> <em>land</em>'],
+  ['<pre>A\nB\n\nC</pre>', 'A<br />B<br /><br />C'],
+])(
+  'keeps the word and line boundaries of pasted cells containing %s',
+  async (content, expected) => {
+    const slide = await openSlide('Harbor');
+    await slide.paste(
+      `<table><tr><th>Notes</th></tr><tr><td>${content}</td></tr></table>`,
+    );
+    expect(slide.saved()).toContain(`<td>${expected}</td>`);
+    expect(errors).toEqual([]);
+  },
+);
+
+it('ignores the empty Office paragraph wrapper without a warning', async () => {
+  const slide = await openSlide('Harbor');
+  await slide.paste(
+    '<table><tr><th>Notes</th></tr><tr><td><p>Dry<o:p></o:p></p></td></tr></table>',
+  );
+  expect(slide.saved()).toContain('<td>Dry</td>');
+  expect(slide.notice()).toBe('');
 });

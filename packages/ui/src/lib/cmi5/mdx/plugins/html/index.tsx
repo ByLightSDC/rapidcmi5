@@ -12,9 +12,29 @@ import {
   addImportVisitor$,
   addToMarkdownExtension$,
 } from '@mdxeditor/editor';
+import { convertMarkdownToMdast } from '../../util/conversion';
+import type { Extension } from 'micromark-util-types';
+import { gfmFootnoteFromMarkdown } from 'mdast-util-gfm-footnote';
 import { mdxJsxToMarkdown } from 'mdast-util-mdx-jsx';
-import type { Html, Nodes, Paragraph, PhrasingContent, Parents } from 'mdast';
-import { defaultHandlers } from 'mdast-util-to-markdown';
+import type {
+  Emphasis,
+  Strong,
+  Delete,
+  Highlight,
+  Heading,
+  Html,
+  Nodes,
+  Paragraph,
+  PhrasingContent,
+  Parents,
+} from 'mdast';
+import { gfmStrikethroughToMarkdown } from 'mdast-util-gfm-strikethrough';
+import { highlightMarkToMarkdown } from 'mdast-util-highlight-mark';
+import {
+  defaultHandlers,
+  type Handle,
+  type State,
+} from 'mdast-util-to-markdown';
 
 import {
   CommentNode,
@@ -29,6 +49,7 @@ import { LexicalIFrameVisitor } from './LexicalIFrameVisitor';
 import { MdastIFrameVisitor } from './MdastIFrameVisitor';
 import { LexicalGenericHtmlVisitor } from './LexicalGenericHtmlVisitor';
 import { MdastGenericHtmlVisitor } from './MdastGenericHtmlVisitor';
+import { inheritFormats, joinStrike } from './inlineFormats';
 import { createRawHtmlVisitor } from './MdastRawHtmlVisitor';
 import { escapeLineBreaks, escapeWhitespace } from './attributeWhitespace';
 
@@ -71,13 +92,144 @@ function commentBreaks(paragraph: Paragraph): Paragraph {
   return { ...paragraph, children: result };
 }
 
-function writeElements() {
+function writeElements(syntax: () => Extension[]) {
   const extension = mdxJsxToMarkdown();
   const handlers = extension.handlers;
   if (!handlers) return extension;
 
-  handlers.paragraph = (node: Paragraph, parent, state, info) =>
-    defaultHandlers.paragraph(commentBreaks(node), parent, state, info);
+  const formats = {
+    strong: ['strong', defaultHandlers.strong],
+    emphasis: ['em', defaultHandlers.emphasis],
+    delete: ['del', gfmStrikethroughToMarkdown().handlers?.delete],
+    highlight: ['mark', highlightMarkToMarkdown.handlers?.highlight],
+  } as const;
+
+  const tags = new Map<string, string>(
+    Object.entries(formats).map(([type, [tag]]) => [tag, type]),
+  );
+
+  // Equivalent nesting orders can give the same text the same marks.
+  function formattedText(root: Nodes, definitions?: Set<string>) {
+    const runs: string[][] = [];
+    function visit(node: Nodes, marks: string[]) {
+      // Only this block is parsed, so its references need local definitions.
+      if (node.type === 'footnoteReference')
+        definitions?.add(`[^${node.identifier}]: x`);
+      if (node.type === 'linkReference' || node.type === 'imageReference')
+        definitions?.add(`[${node.identifier}]: x`);
+      if (node.type === 'text' || node.type === 'inlineCode') {
+        if (node.value) runs.push([node.value, node.type, ...marks]);
+      } else if ('children' in node) {
+        // The editor exports underline as two raw tags around sibling nodes.
+        const format =
+          node.type === 'link'
+            ? node.url
+            : node.type === 'mdxJsxTextElement'
+              ? tags.get(node.name ?? '')
+              : node.type;
+        const next =
+          node === root || !format ? marks : [...marks, format].sort();
+        for (const child of node.children) visit(child, next);
+      }
+    }
+    visit(root, []);
+    return JSON.stringify([root.type, runs]);
+  }
+
+  const useTags = new WeakSet<State>();
+  for (const type of ['strong', 'emphasis', 'delete', 'highlight'] as const) {
+    const [name, write] = formats[type];
+    if (!write) continue;
+    const original: Handle = write;
+    const handle: Handle = (
+      node: Strong | Emphasis | Delete | Highlight,
+      parent,
+      state,
+      info,
+    ) => {
+      const { children } = node;
+      if (
+        children.every((child) => child.type === 'text' && child.value === '')
+      )
+        return '';
+      const first = children[0];
+      const last = children.at(-1);
+      if (
+        useTags.has(state) ||
+        (first?.type === 'text' && /^\s/.test(first.value)) ||
+        (last?.type === 'text' && /\s$/.test(last.value))
+      ) {
+        return state.handle(
+          { type: 'mdxJsxTextElement', name, attributes: [], children },
+          parent,
+          state,
+          info,
+        );
+      }
+      return original(node, parent, state, info);
+    };
+    handlers[type] = Object.assign(handle, original);
+  }
+
+  // The writer rebuilds the tree on each keystroke. Keep one parse per
+  // starting line so typing over the same text replaces the previous result.
+  const checked = new Map<
+    number,
+    { source: string; syntax: Extension[]; actual: string }
+  >();
+
+  // A single delimiter can change the meaning of the adjoining runs.
+  // Check the complete block with the same syntax used on reopening.
+  const writeBlock: Handle = (
+    node: Paragraph | Heading,
+    parent,
+    state,
+    info,
+  ) => {
+    const block = node.type === 'paragraph' ? commentBreaks(node) : node;
+    const write = () =>
+      block.type === 'paragraph'
+        ? defaultHandlers.paragraph(block, parent, state, info)
+        : defaultHandlers.heading(block, parent, state, info);
+    const markdown = write();
+    const hasMarks = (child: Nodes): boolean =>
+      child.type in formats ||
+      ('children' in child && child.children.some(hasMarks));
+    if (!hasMarks(block)) return markdown;
+    try {
+      const definitions = new Set<string>();
+      const expected = formattedText(block, definitions);
+      const source = [markdown, ...definitions].join('\n\n');
+      const extensions = syntax();
+      const line = info.now.line;
+      let previous = checked.get(line);
+      if (previous?.source !== source || previous.syntax !== extensions) {
+        const { children } = convertMarkdownToMdast(
+          source,
+          extensions,
+          definitions.size ? [gfmFootnoteFromMarkdown()] : [],
+        );
+        const actual =
+          children.length === 1 + definitions.size
+            ? formattedText(children[0])
+            : '';
+        previous = { source, syntax: extensions, actual };
+        checked.set(line, previous);
+      }
+      if (previous.actual === expected) return markdown;
+    } catch {
+      // Unmatched delimiters around an inline element can also make the source unreadable.
+    }
+    useTags.add(state);
+    try {
+      return write();
+    } finally {
+      useTags.delete(state);
+    }
+  };
+
+  handlers.paragraph = writeBlock;
+  handlers.heading = writeBlock;
 
   // Pictures, tables and media without children arrive as complete HTML tags.
   handlers.html = Object.assign((node: Html, parent: Parents | undefined) => {
@@ -135,6 +287,7 @@ export const htmlPlugin = realmPlugin<{ editor?: boolean }>({
       // In the editor our visitors run before the built-in HTML fallback
       // so that generic elements keep their original block or inline type.
       [addImportVisitor$]: [
+        inheritFormats,
         importComment,
         MdastIFrameVisitor,
         params?.editor
@@ -143,6 +296,7 @@ export const htmlPlugin = realmPlugin<{ editor?: boolean }>({
         createRawHtmlVisitor(realm),
       ],
       [addExportVisitor$]: [
+        joinStrike,
         exportComment,
         exportCommentSpace,
         LexicalIFrameVisitor,
@@ -154,7 +308,9 @@ export const htmlPlugin = realmPlugin<{ editor?: boolean }>({
       // their attributes. RC5 does not register MDXEditor's jsxPlugin, so this
       // to-markdown extension is otherwise absent and the export drops all JSX
       // element attributes (e.g. `lang`), emitting only the inner text.
-      [addToMarkdownExtension$]: writeElements(),
+      [addToMarkdownExtension$]: writeElements(() =>
+        realm.getValue(syntaxExtensions$),
+      ),
     });
   },
 });

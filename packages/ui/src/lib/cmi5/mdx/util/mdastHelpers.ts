@@ -14,7 +14,7 @@ import {
  * Scripts and styles are discarded with their contents.
  */
 export function normalizeTableCellChildren(
-  nodes: (Mdast.BlockContent | Mdast.DefinitionContent)[] = [],
+  nodes: Mdast.RootContent[] = [],
 ): Mdast.PhrasingContent[] {
   console.log('normalizeTableCellChildren', nodes);
 

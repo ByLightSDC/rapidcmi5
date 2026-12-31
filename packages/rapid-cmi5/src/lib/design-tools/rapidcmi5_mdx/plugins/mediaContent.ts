@@ -290,7 +290,9 @@ export function $writeMedia(
   content: MediaContent | undefined,
 ): Mdast.Html | MediaElement {
   if (!content) {
-    const element = document.createElement(name);
+    // A detached element in the live document still fetches its source and poster.
+    const inert = document.createElement('template').content.ownerDocument;
+    const element = inert.createElement(name);
     attributes.forEach((value, key) => element.setAttribute(key, value));
     return { type: 'html', value: element.outerHTML };
   }

@@ -15,6 +15,9 @@ type Bundle = typeof Editor &
   Pick<typeof ReactDom, 'createRoot'> &
   Pick<typeof ReactRedux, 'Provider'> &
   Pick<typeof ToHast, 'toHast'> & {
+    Realm: typeof import('@mdxeditor/gurx').Realm;
+    fromMarkdown: typeof import('mdast-util-from-markdown').fromMarkdown;
+    toMarkdown: typeof import('mdast-util-to-markdown').toMarkdown;
     cellToHastOptions: typeof import('./table/cellContents').cellToHastOptions;
     frontmatterCheckPlugin: typeof import('./frontmatter').frontmatterCheckPlugin;
     CommentNode: typeof import('./html/CommentNode').CommentNode;
@@ -34,6 +37,9 @@ function loadEditor(): Bundle {
       contents: `
         export * from '@mdxeditor/editor';
         export { $createTextNode, $getRoot } from 'lexical';
+        export { Realm } from '@mdxeditor/gurx';
+        export { fromMarkdown } from 'mdast-util-from-markdown';
+        export { toMarkdown } from 'mdast-util-to-markdown';
         export { toHast } from 'mdast-util-to-hast';
         export { Component, createElement, createRef } from 'react';
         export { createRoot } from 'react-dom/client';
@@ -205,14 +211,7 @@ async function saveTwice(content: string, saveNested = true) {
   };
 }
 
-/*
- * The expected Markdown was recorded with the editor as it was in 7cb2b545,
- * before table cells kept their formatting. Text that has a color and is also
- * bold, italic, underlined or struck loses one of the two. That is a known
- * limit, and the output is asserted here because a slide must not change when
- * the author edits something else in it.
- */
-describe('styled text outside table cells is saved as before', () => {
+describe('styled text keeps its formats across edits', () => {
   const expectSaved = async (content: string, saved: string) => {
     const result = await saveTwice(content);
     expect(result.first).toBe(expand(saved));
@@ -221,37 +220,49 @@ describe('styled text outside table cells is saved as before', () => {
   };
 
   describe('with a change of format inside the colored text', () => {
+    it('keeps both bold and italic across a space', async () => {
+      const { first, second, textBefore, textAfter } = await saveTwice(
+        '**<red>*Read* *this*!</red>**',
+      );
+      expect(first).toBe(expand('<red>***Read*** ***this*!**</red>'));
+      expect(second).toBe(
+        expand(
+          '<red><em><strong>Read</strong></em> <em><strong>this</strong></em><strong>!</strong></red>',
+        ),
+      );
+      expect(textAfter).toBe(textBefore);
+    });
+
     it.each([
-      ['**<red>*Warning*: check</red>**', '*Warning*<red>: check</red>'],
-      ['**<red>*Read* *this*!</red>**', '*Read*<red> </red>*this*<red>!</red>'],
-      ['**<red>*Ctrl*+*C*</red>**', '*Ctrl*<red>+</red>*C*'],
-      ['~~<red>H<sub>2</sub>O</red>~~', '<red>H</red><sub>2</sub><red>O</red>'],
-      ['~~<red>re**use**d</red>~~', '<red>re</red>**use**<red>d</red>'],
-      ['~~<red>a*b*c</red>~~', '<red>a</red>*b*<red>c</red>'],
-      ['~~<red>a<u>b</u>c</red>~~', '<red>a</red><u>b</u><red>c</red>'],
-      ['~~<red>a==b==c</red>~~', '<red>a</red>==b==<red>c</red>'],
       [
-        '~~<red>10<sup>3</sup>ms</red>~~',
-        '<red>10</red><sup>3</sup><red>ms</red>',
+        '**<red>*Warning*: check</red>**',
+        '<red><em><strong>Warning</strong></em><strong>: check</strong></red>',
       ],
       [
-        '~~<red>192.168.**1**.1</red>~~',
-        '<red>192.168.</red>**1**<red>.1</red>',
+        '**<red>*Ctrl*+*C*</red>**',
+        '<red><em><strong>Ctrl</strong></em><strong>+<em>C</em></strong></red>',
       ],
+      ['~~<red>H<sub>2</sub>O</red>~~', '<red>~~H<sub>2</sub>O~~</red>'],
+      ['~~<red>re**use**d</red>~~', '<red>~~re**use**d~~</red>'],
+      ['~~<red>a*b*c</red>~~', '<red>~~a*b*c~~</red>'],
+      ['~~<red>a<u>b</u>c</red>~~', '<red>~~a<u>b</u>c~~</red>'],
+      ['~~<red>a==b==c</red>~~', '<red>~~a==b==c~~</red>'],
+      ['~~<red>10<sup>3</sup>ms</red>~~', '<red>~~10<sup>3</sup>ms~~</red>'],
+      ['~~<red>192.168.**1**.1</red>~~', '<red>~~192.168.**1**.1~~</red>'],
     ])('%s', expectSaved);
   });
 
   describe('with struck or highlighted text', () => {
     it.each([
-      ['~~<red>word</red>~~', '<red>word</red>'],
-      ['~~<red>A **B** C</red>~~', '<red>A </red>**B**<red> C</red>'],
+      ['~~<red>word</red>~~', '<red>~~word~~</red>'],
+      ['~~<red>A **B** C</red>~~', '<red>~~A **B** C~~</red>'],
       [
         '~~<red>Press <kbd>Ctrl</kbd> <kbd>C</kbd></red>~~',
-        '<red>Press </red><kbd>Ctrl</kbd><red> </red><kbd>C</kbd>',
+        '<red><del>Press </del></red><kbd style="color: red">~~Ctrl~~</kbd><red><del> </del></red><kbd style="color: red">~~C~~</kbd>',
       ],
       [
         '==<red>Press <kbd>Ctrl</kbd> <kbd>C</kbd></red>==',
-        '<red>Press </red><kbd>Ctrl</kbd><red> </red><kbd>C</kbd>',
+        '<red><mark>Press </mark></red><kbd style="color: red">==Ctrl==</kbd><red><mark> </mark></red><kbd style="color: red">==C==</kbd>',
       ],
     ])('%s', expectSaved);
   });
@@ -260,42 +271,63 @@ describe('styled text outside table cells is saved as before', () => {
     it.each([
       [
         '**<red>Press <kbd>Ctrl</kbd> <kbd>C</kbd></red>**',
-        '<red>Press </red><kbd>Ctrl</kbd><red> </red><kbd>C</kbd>',
+        '<red>**Press** </red><kbd style="color: red">**Ctrl**</kbd><red> </red><kbd style="color: red">**C**</kbd>',
       ],
       [
         '*<red>Press <kbd>Ctrl</kbd> <kbd>C</kbd></red>*',
-        '<red>Press </red><kbd>Ctrl</kbd><red> </red><kbd>C</kbd>',
+        '<red>*Press* </red><kbd style="color: red">*Ctrl*</kbd><red> </red><kbd style="color: red">*C*</kbd>',
       ],
-      ['**<red>[one](/a) [two](/b)</red>**', '[one](/a)<red> </red>[two](/b)'],
-      ['*<red>[one](/a) [two](/b)</red>*', '[one](/a)<red> </red>[two](/b)'],
+      [
+        '**<red>[one](/a) [two](/b)</red>**',
+        '[<red>**one**</red>](/a)<red> </red>[<red>**two**</red>](/b)',
+      ],
+      [
+        '*<red>[one](/a) [two](/b)</red>*',
+        '[<red>*one*</red>](/a)<red> </red>[<red>*two*</red>](/b)',
+      ],
       [
         '**<red>one [two](/link) three</red>**',
-        '<red>one </red>[two](/link)<red> three</red>',
+        '<red>**one** </red>[<red>**two**</red>](/link)<red> **three**</red>',
       ],
-      ['**<red>a<br />b</red>**', '<red>a</red><br /><red>b</red>'],
-      ['**<red>a </red><blue> b</blue>**', '<red>a </red><blue> b</blue>'],
-      ['**a<red>b</red>c**', '**a**<red>b</red>**c**'],
-      ['**<red>a *b* c</red>**', '<red>a </red>*b*<red> c</red>'],
-      ['<red>**B** *I* **B**</red>', '**B**<red> </red>*I*<red> </red>**B**'],
-      ['<red>**x** **y**</red>', '**x**<red> </red>**y**'],
-      ['<red>**x**<kbd>y</kbd>**z**</red>', '**x**<kbd>y</kbd>**z**'],
-      ['<red>**foo**[**bar**](/y)</red>', '**foo**[**bar**](/y)'],
-      ['***<u><red>x</red></u>***', '<red>x</red>'],
-      ['<red><u>***x***</u></red>', '<u>***x***</u>'],
-      ['**<red>x</red>**', '<red>x</red>'],
-      ['<red>**x**</red>', '**x**'],
-      ['*<red>x</red>*', '<red>x</red>'],
-      ['<red>*x*</red>', '*x*'],
-      ['<u><red>x</red></u>', '<red>x</red>'],
-      ['<red><u>x</u></red>', '<u>x</u>'],
-      ['<red>[x](/a)</red>', '[x](/a)'],
-      ['<red>`x`</red>', '`x`'],
-      ['<red><kbd>x</kbd></red>', '<kbd>x</kbd>'],
-      ['<red><span lang="fr">x</span></red>', '<span lang="fr">x</span>'],
-      ['<red>a <blue>**b**</blue> c</red>', '<red>a </red>**b**<red> c</red>'],
+      ['**<red>a<br />b</red>**', '<red>**a**</red><br /><red>**b**</red>'],
+      [
+        '**<red>a </red><blue> b</blue>**',
+        '<span style="color: red">**a** </span><span style="color: blue"> **b**</span>',
+      ],
+      ['**a<red>b</red>c**', '**a**<red>**b**</red>**c**'],
+      ['**<red>a *b* c</red>**', '<red>**a *b* c**</red>'],
+      ['<red>**B** *I* **B**</red>', '<red>**B** *I* **B**</red>'],
+      ['<red>**x** **y**</red>', '<red>**x** **y**</red>'],
+      [
+        '<red>**x**<kbd>y</kbd>**z**</red>',
+        '<red>**x**</red><kbd style="color: red">y</kbd><red>**z**</red>',
+      ],
+      [
+        '<red>**foo**[**bar**](/y)</red>',
+        '<red>**foo**</red>[<red>**bar**</red>](/y)',
+      ],
+      ['***<u><red>x</red></u>***', '<red><u>***x***</u></red>'],
+      ['<red><u>***x***</u></red>', '<red><u>***x***</u></red>'],
+      ['**<red>x</red>**', '<red>**x**</red>'],
+      ['<red>**x**</red>', '<red>**x**</red>'],
+      ['*<red>x</red>*', '<red>*x*</red>'],
+      ['<red>*x*</red>', '<red>*x*</red>'],
+      ['<u><red>x</red></u>', '<red><u>x</u></red>'],
+      ['<red><u>x</u></red>', '<red><u>x</u></red>'],
+      ['<red>[x](/a)</red>', '[<red>x</red>](/a)'],
+      ['<red>`x`</red>', '<red>`x`</red>'],
+      ['<red><kbd>x</kbd></red>', '<kbd style="color: red">x</kbd>'],
+      [
+        '<red><span lang="fr">x</span></red>',
+        '<span lang="fr" style="color: red">x</span>',
+      ],
+      [
+        '<red>a <blue>**b**</blue> c</red>',
+        '<span style="color: red">a </span><span style="color: red; color: blue">**b**</span><span style="color: red"> c</span>',
+      ],
       [
         '<red>a <span style="font-size: 18px">b</span> c</red>',
-        '<red>a </red><span style="font-size: 18px">b</span><red> c</red>',
+        '<span style="color: red">a </span><span style="color: red; font-size: 18px">b</span><span style="color: red"> c</span>',
       ],
     ])('%s', expectSaved);
   });
@@ -306,12 +338,12 @@ describe('styled text outside table cells is saved as before', () => {
       ['*a<red> </red>b*', '*a*<red> </red>*b*'],
       ['a<red> </red>b', 'a<red> </red>b'],
       ['**high <red> </red>five**', '**high** <red> </red>**five**'],
-      ['**a<red>\u00a0</red>b**', '**a**<red>\u00a0</red>**b**'],
-      ['**a<red>.</red>b**', '**a**<red>.</red>**b**'],
-      ['**a<red>!</red>b**', '**a**<red>!</red>**b**'],
-      ['**a<red> : </red>b**', '**a**<red> : </red>**b**'],
+      ['**a<red>\u00a0</red>b**', '**a**<red> </red>**b**'],
+      ['**a<red>.</red>b**', '**a**<red>**.**</red>**b**'],
+      ['**a<red>!</red>b**', '**a**<red>**!**</red>**b**'],
+      ['**a<red> : </red>b**', '**a**<red> **:** </red>**b**'],
       ['a<red>.</red>b', 'a<red>.</red>b'],
-      ['**<red> hello </red>**', '<red> hello </red>'],
+      ['**<red> hello </red>**', '<red> **hello** </red>'],
     ])('%s', expectSaved);
   });
 
@@ -335,12 +367,12 @@ describe('styled text outside table cells is saved as before', () => {
       ],
       [
         '<span lang="fr">**oui**</span> **<span lang="fr">non</span>**',
-        '<span lang="fr">**oui**</span> <span lang="fr">non</span>',
+        '<span lang="fr">**oui**</span> <span lang="fr">**non**</span>',
       ],
       ['<red>a\nb</red>', '<red>a\nb</red>'],
       [
         '<red>a <kbd style="color: blue">k</kbd> <span class="k" style="color: blue">s</span></red>',
-        '<red>a </red><kbd style="color: blue">k</kbd><red> </red><span class="k" style="color: blue">s</span>',
+        '<span style="color: red">a </span><kbd style="color: blue">k</kbd><span style="color: red"> </span><span class="k" style="color: blue">s</span>',
       ],
       [
         '<red>a <kbd style="color: blue">**k**</kbd></red>',
@@ -359,74 +391,57 @@ describe('styled text outside table cells is saved as before', () => {
 
   describe('in a heading, a list item or a directive', () => {
     it.each([
-      ['# **<red>*Warning*: check</red>**', '# *Warning*<red>: check</red>'],
-      ['* **<red>*Warning*: check</red>**', '* *Warning*<red>: check</red>'],
       [
-        '# ~~<red>H<sub>2</sub>O</red>~~',
-        '# <red>H</red><sub>2</sub><red>O</red>',
+        '# **<red>*Warning*: check</red>**',
+        '# <red><em><strong>Warning</strong></em><strong>: check</strong></red>',
       ],
       [
-        '* ~~<red>H<sub>2</sub>O</red>~~',
-        '* <red>H</red><sub>2</sub><red>O</red>',
+        '* **<red>*Warning*: check</red>**',
+        '* <red><em><strong>Warning</strong></em><strong>: check</strong></red>',
       ],
+      ['# ~~<red>H<sub>2</sub>O</red>~~', '# <red>~~H<sub>2</sub>O~~</red>'],
+      ['* ~~<red>H<sub>2</sub>O</red>~~', '* <red>~~H<sub>2</sub>O~~</red>'],
       [
         '# **<red>Press <kbd>Ctrl</kbd> <kbd>C</kbd></red>**',
-        '# <red>Press </red><kbd>Ctrl</kbd><red> </red><kbd>C</kbd>',
+        '# <red>**Press** </red><kbd style="color: red">**Ctrl**</kbd><red> </red><kbd style="color: red">**C**</kbd>',
       ],
       ['* **a<red> </red>b**', '* **a**<red> </red>**b**'],
       [
         ':::note\n**<red>*Warning*: check</red>**\n:::',
-        ':::note\n*Warning*<red>: check</red>\n:::',
+        ':::note\n<red><em><strong>Warning</strong></em><strong>: check</strong></red>\n:::',
       ],
       [
         ':::note\n~~<red>H<sub>2</sub>O</red>~~\n:::',
-        ':::note\n<red>H</red><sub>2</sub><red>O</red>\n:::',
+        ':::note\n<red>~~H<sub>2</sub>O~~</red>\n:::',
       ],
       [
         ':::note\n**<red>Press <kbd>Ctrl</kbd> <kbd>C</kbd></red>**\n:::',
-        ':::note\n<red>Press </red><kbd>Ctrl</kbd><red> </red><kbd>C</kbd>\n:::',
+        ':::note\n<red>**Press** </red><kbd style="color: red">**Ctrl**</kbd><red> </red><kbd style="color: red">**C**</kbd>\n:::',
       ],
       [
         ':::note\n<red>**x**</red> and <red>y</red>\n:::',
-        ':::note\n**x** and <red>y</red>\n:::',
+        ':::note\n<red>**x**</red> and <red>y</red>\n:::',
       ],
     ])('%s', expectSaved);
   });
 
-  // This output is wrong, because the learner sees the stars or the tildes. It
-  // is asserted only to show that it is the same as before.
-  describe('with marks that the learner sees, which is a known fault', () => {
+  describe('with adjacent marks', () => {
     it.each([
       [
         '**<red>a</red> <blue>b</blue>**',
-        '<red>a</red>**** <blue>b</blue>',
-        '<red>a</red>\\*\\*\\*\\* <blue>b</blue>',
+        '<span style="color: red">**a**</span> <span style="color: blue">**b**</span>',
       ],
       [
         '**<kbd>Ctrl</kbd> <kbd>C</kbd>**',
-        '<kbd>Ctrl</kbd>**** <kbd>C</kbd>',
-        '<kbd>Ctrl</kbd>\\*\\*\\*\\* <kbd>C</kbd>',
+        '<kbd>**Ctrl**</kbd> <kbd>**C**</kbd>',
       ],
-      [
-        '~~a <kbd>b</kbd>~~',
-        '~~a ~~<kbd>b</kbd>',
-        '\\~\\~a \\~\\~<kbd>b</kbd>',
-      ],
+      ['~~a <kbd>b</kbd>~~', '<del>a </del><kbd>~~b~~</kbd>'],
       [
         '<red>***Warning*: check**</red>',
-        '***Warning*****: check**',
-        '***Warning***\\*\\*: check\\*\\*',
+        '<red><em><strong>Warning</strong></em><strong>: check</strong></red>',
       ],
-      [
-        '<red>~~H<sub>2</sub>O~~</red>',
-        '~~H~~~~<sub>2</sub>~~~~O~~',
-        '~~H\\~\\~\\~\\~~~~~<sub>2</sub>~~~~\\~\\~\\~\\~O~~',
-      ],
-    ])('%s', async (content, firstSaved, secondSaved) => {
-      const { first, second } = await saveTwice(content);
-      expect(first).toBe(expand(firstSaved));
-      expect(second).toBe(expand(secondSaved));
-    });
+      ['<red>~~H<sub>2</sub>O~~</red>', '<red>~~H<sub>2</sub>O~~</red>'],
+    ])('%s', expectSaved);
   });
 });
 
@@ -513,10 +528,7 @@ describe('styled text in a table cell', () => {
     ['**<red>x</red>**', '<red><strong>x</strong></red>'],
     ['*<red>x</red>*', '<red><em>x</em></red>'],
     ['<u><red>x</red></u>', '<red><u>x</u></red>'],
-    [
-      '~~<red>H<sub>2</sub>O</red>~~',
-      '<red><del>H</del><del><sub>2</sub></del><del>O</del></red>',
-    ],
+    ['~~<red>H<sub>2</sub>O</red>~~', '<red><del>H<sub>2</sub>O</del></red>'],
     [
       '**<red>*Warning*: check</red>**',
       '<red><em><strong>Warning</strong></em><strong>: check</strong></red>',
@@ -524,7 +536,7 @@ describe('styled text in a table cell', () => {
     ['**a<red> </red>b**', '<strong>a</strong><red> </red><strong>b</strong>'],
     [
       '**<red>Press <kbd>Ctrl</kbd> <kbd>C</kbd></red>**',
-      '<red><strong>Press</strong> </red><kbd style="color: red">Ctrl</kbd><red> </red><kbd style="color: red">C</kbd>',
+      '<red><strong>Press</strong> </red><kbd style="color: red"><strong>Ctrl</strong></kbd><red> </red><kbd style="color: red"><strong>C</strong></kbd>',
     ],
     [
       '<red>a <kbd style="color: blue">**k**</kbd></red>',
@@ -671,4 +683,57 @@ it.each([
       inline: false,
     }),
   ).toThrow('Expected a single Markdown comment.');
+});
+
+function markdownWriter() {
+  const realm = new editor.Realm();
+  const extensions: import('mdast-util-to-markdown').Options[] = [];
+  realm.sub(editor.addToMarkdownExtension$, (value) => {
+    extensions.push(...(Array.isArray(value) ? value : [value]));
+  });
+  editor.htmlPlugin().init?.(realm);
+  expect(extensions).toHaveLength(1);
+  return {
+    realm,
+    write: (source: string) =>
+      editor.toMarkdown(editor.fromMarkdown(source), { extensions }),
+  };
+}
+
+it.each([
+  '**b** [a][ref]',
+  '# **b** [a][ref]',
+  '**b** ![a][ref]',
+  '# **b** ![a][ref]',
+])('keeps the Markdown beside a reference in %s', (block) => {
+  const { write } = markdownWriter();
+  const source = block + '\n\n[ref]: https://example.com/a.png\n';
+  expect(write(source)).toBe(source);
+});
+
+it('checks the formatting again only when the block changes', () => {
+  const { realm, write } = markdownWriter();
+  let checks = 0;
+  realm.pub(editor.syntaxExtensions$, [
+    {
+      text: {
+        ['@'.charCodeAt(0)]: {
+          tokenize(_effects, _ok, nok) {
+            checks++;
+            return nok;
+          },
+        },
+      },
+    },
+  ]);
+  const first = '**@one**\n\nOther\n';
+  expect(write(first)).toBe(first);
+  expect(checks).toBeGreaterThan(0);
+  const initial = checks;
+  const edit = first.replace('Other', 'Other!');
+  expect(write(edit)).toBe(edit);
+  expect(checks).toBe(initial);
+  const changed = edit.replace('one', 'two');
+  expect(write(changed)).toBe(changed);
+  expect(checks).toBeGreaterThan(initial);
 });

@@ -17,6 +17,17 @@ import {
 declare module 'mdast' {
   interface TableData {
     caption?: TableCaption;
+    flattened?: boolean;
+  }
+  interface TableRowData {
+    section?: 'thead' | 'tbody' | 'tfoot';
+    startsSection?: boolean;
+  }
+  interface TableCellData {
+    tag?: 'th' | 'td';
+    rowSpan?: number;
+    colSpan?: number;
+    scope?: string;
   }
 }
 
@@ -94,24 +105,37 @@ export function extractRows(
   const rows: TableRow[] = [];
 
   for (const child of tableNode.children) {
-    // direct TR child
-    if (isMdxTag(child, 'tr')) {
-      rows.push({
-        type: 'tableRow',
-        children: extractRowContent(child as MdxJsxFlowElement) as TableCell[],
+    if (child.type === 'paragraph') {
+      rows.push(
+        ...extractRows({
+          ...tableNode,
+          type: 'mdxJsxTextElement',
+          children: child.children,
+        }),
+      );
+      continue;
+    }
+    if (!isJsxElement(child)) continue;
+    const section = child.name;
+    if (section === 'tr') {
+      rows.push({ type: 'tableRow', children: extractRowContent(child) });
+    } else if (
+      section === 'thead' ||
+      section === 'tbody' ||
+      section === 'tfoot'
+    ) {
+      extractRows(child).forEach((row, index) => {
+        rows.push({
+          ...row,
+          data: {
+            section,
+            startsSection:
+              index === 0 && rows.at(-1)?.data?.section === section,
+          },
+        });
       });
     }
-    // sections (thead, tbody, tfoot): Unwrap them to find their TRs
-    else if (
-      isMdxTag(child, 'thead') ||
-      isMdxTag(child, 'tbody') ||
-      isMdxTag(child, 'tfoot')
-    ) {
-      const nestedRows = extractRows(child as MdxJsxFlowElement);
-      rows.push(...nestedRows);
-    }
   }
-
   return rows;
 }
 
@@ -228,7 +252,7 @@ function splitTextAlign(style: string) {
 
 /** Return mdast table content from table row */
 function extractRowContent(
-  trNode: MdxJsxFlowElement | Mdast.Paragraph,
+  trNode: MdxJsxFlowElement | MdxJsxTextElement | Mdast.Paragraph,
 ): TableCell[] {
   const results: TableCell[] = [];
 
@@ -236,27 +260,34 @@ function extractRowContent(
     // 1. <td> or <th>
     if (isMdxTag(child, 'td') || isMdxTag(child, 'th')) {
       const elt = child as MdxJsxFlowElement | MdxJsxTextElement;
-      let data = undefined;
-
-      if (elt.attributes) {
-        const styleAttr = elt.attributes.find(
-          (a) => a.type === 'mdxJsxAttribute' && a.name === 'style',
-        );
-
-        if (styleAttr && typeof styleAttr.value === 'string') {
-          // The alignment is held apart from the style, in data-text-align.
-          const { textAlign, style } = splitTextAlign(styleAttr.value);
-          const hProperties: Record<string, string> = {};
-          if (style) hProperties['style'] = style;
-          if (textAlign) hProperties['data-text-align'] = textAlign;
-          data = { hProperties };
+      const data: Mdast.TableCellData = {
+        tag: elt.name === 'th' ? 'th' : 'td',
+      };
+      for (const attr of elt.attributes) {
+        if (attr.type !== 'mdxJsxAttribute' || typeof attr.value !== 'string')
+          continue;
+        const name = attr.name.toLowerCase();
+        const value = attr.value.trim();
+        if (name === 'style') {
+          const { textAlign, style } = splitTextAlign(value);
+          data.hProperties = {};
+          if (style) data.hProperties['style'] = style;
+          if (textAlign) data.hProperties['data-text-align'] = textAlign;
+        } else if (
+          name === 'scope' &&
+          /^(row|col|rowgroup|colgroup)$/.test(value)
+        ) {
+          data.scope = value;
+        } else if (/^\d+$/.test(value)) {
+          if (name === 'rowspan') data.rowSpan = Math.min(65534, Number(value));
+          if (name === 'colspan' && Number(value) > 0)
+            data.colSpan = Math.min(1000, Number(value));
         }
       }
 
       results.push({
         type: 'tableCell',
-        // cast to any to bypass strict type check
-        children: normalizeTableCellChildren(elt.children as any),
+        children: normalizeTableCellChildren(elt.children),
         data: data,
       });
       continue;

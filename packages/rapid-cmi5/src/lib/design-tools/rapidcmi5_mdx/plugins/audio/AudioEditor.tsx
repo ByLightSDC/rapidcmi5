@@ -1,5 +1,5 @@
+import { previewSources, useMediaPreview } from '../useMediaPreview';
 import { blockEditor } from '@rapid-cmi5/ui';
-import { isSlideAddress } from '@rapid-cmi5/cmi5-build-common';
 import React from 'react';
 import {
   $getNodeByKey,
@@ -19,7 +19,6 @@ import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext
 import { useLexicalNodeSelection } from '@lexical/react/useLexicalNodeSelection';
 import { mergeRegister } from '@lexical/utils';
 import {
-  audioFilePath$,
   audioPlaceholder$,
   audioPreviewHandler$,
   editAudioToolbarComponent$,
@@ -32,7 +31,7 @@ import { useCellValues } from '@mdxeditor/gurx';
 import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
 
 interface AudioComponentProps {
-  src: string;
+  src?: string;
   title?: string;
   nodeKey: NodeKey;
   id: string;
@@ -250,77 +249,38 @@ export function AudioEditor({
   captionSrc: caption,
   captionText,
 }: AudioEditorProps): JSX.Element {
-  const src = isSlideAddress(source, 'media') ? source : '';
-  const captionSrc =
-    caption && isSlideAddress(caption, 'media') ? caption : undefined;
-  const [audioFilePath] = useCellValues(audioFilePath$);
+  const sources = previewSources(source, caption);
   const [Placeholder] = useCellValues(audioPlaceholder$);
   const [EditAudioToolbar] = useCellValues(editAudioToolbarComponent$);
   const [disableSettingsButton] = useCellValues(disableAudioSettingsButton$);
-  const [audioPreviewHandler] = useCellValues(audioPreviewHandler$);
-  const [previewSrc, setPreviewSrc] = React.useState(src);
-  const [previewCaptionSrc, setPreviewCaptionSrc] = React.useState<
-    string | undefined
-  >(captionSrc);
+  const [handler] = useCellValues(audioPreviewHandler$);
+  const previewSrc = useMediaPreview(sources?.src, handler);
+  const previewCaptionSrc = useMediaPreview(sources?.captionSrc, handler);
   const [isSelected] = useLexicalNodeSelection(nodeKey);
-
-  React.useEffect(() => {
-    if (audioPreviewHandler && src.startsWith('./')) {
-      audioPreviewHandler(src)
-        .then((blobUrl) => {
-          setPreviewSrc(blobUrl);
-        })
-        .catch((err) => {
-          console.error('[AudioEditor] Preview handler error:', err);
-          setPreviewSrc(src);
-        });
-    } else {
-      setPreviewSrc(src);
-    }
-  }, [src, audioPreviewHandler, audioFilePath]);
-
-  // Resolve the caption source the same way as the audio source — in the
-  // builder it must be turned into a blob URL, while in the player the
-  // relative path is directly fetchable.
-  React.useEffect(() => {
-    if (!captionSrc) {
-      setPreviewCaptionSrc(undefined);
-      return;
-    }
-    if (audioPreviewHandler && captionSrc.startsWith('./')) {
-      audioPreviewHandler(captionSrc)
-        .then((blobUrl) => {
-          setPreviewCaptionSrc(blobUrl);
-        })
-        .catch((err) => {
-          console.error('[AudioEditor] Caption preview handler error:', err);
-          setPreviewCaptionSrc(captionSrc);
-        });
-    } else {
-      setPreviewCaptionSrc(captionSrc);
-    }
-  }, [captionSrc, audioPreviewHandler, audioFilePath]);
-
-  const isLocal = src.startsWith('./');
-  const initialAudioPath = isLocal ? src : null;
-  // Extract just the filename from the relative path
-  const fileName = src.split('/').pop() || src;
-  const audioSource = isLocal ? `${audioFilePath}/${fileName}` : src;
   const shouldShowToolbar =
     isSelected && !disableSettingsButton && EditAudioToolbar;
+
+  if (!sources) return <span>Use Edit Markdown to repair this audio.</span>;
+  const initialAudioPath = sources.src.startsWith('./') ? sources.src : null;
 
   return (
     <React.Suspense fallback={Placeholder ? <Placeholder /> : null}>
       <div style={{ position: 'relative', display: 'block', width: '100%' }}>
         <AudioComponent
-          src={previewSrc || audioSource}
+          src={previewSrc ?? undefined}
           title={title}
           nodeKey={nodeKey}
           id={id}
-          captionSrc={captionSrc}
-          resolvedCaptionSrc={previewCaptionSrc}
+          captionSrc={sources.captionSrc}
+          resolvedCaptionSrc={previewCaptionSrc ?? undefined}
           captionText={captionText}
         />
+        {previewSrc === null && (
+          <span role="status">Audio not found. Check the file.</span>
+        )}
+        {previewCaptionSrc === null && (
+          <span role="status">Captions not found. Check the file.</span>
+        )}
         {shouldShowToolbar && (
           <EditAudioToolbar
             nodeKey={nodeKey}

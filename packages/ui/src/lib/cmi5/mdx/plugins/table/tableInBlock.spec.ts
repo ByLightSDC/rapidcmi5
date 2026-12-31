@@ -46,8 +46,6 @@ describe.each(places)('a table %s that is only shown', (_, place) => {
     [
       'such an address in a table inside a cell',
       `<tr><td>${table('', `<tr><td>${link}</td></tr>`)}</td></tr>`,
-      // A cell holds one line of text, so the table inside it becomes text.
-      `<tr><td>Lake${link}</td></tr>`,
     ],
   ])('keeps %s', async (_, row, savedRow = row) => {
     const saved = place(table('', savedRow));
