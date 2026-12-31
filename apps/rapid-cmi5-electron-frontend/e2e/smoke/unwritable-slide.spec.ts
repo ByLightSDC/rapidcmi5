@@ -1,6 +1,11 @@
-import { chooseMoreTool, slideNavigation } from '../screens';
+import {
+  chooseMoreTool,
+  showTool,
+  slideNavigation,
+  toolButton,
+} from '../screens';
 import { expect, Page, test } from './support/test';
-import { openProject, readProjectFile } from './support/project';
+import { openProject, readProjectFile, saveFiles } from './support/project';
 import {
   breakTableWriter,
   openCourse as openCourseWith,
@@ -163,6 +168,21 @@ test('a save on a slide that cannot be written names it, and source mode edits i
   expect(await readProjectFile(page, renamedPath)).toBe('Only text');
 });
 
+test('a slide that cannot be edited in rich text lets the author open its file', async ({
+  page,
+}) => {
+  await openCourse(page, table('Depth'));
+  await breakTableWriter(page);
+  await openSlide(page, 2);
+  await expect(notice(page)).toBeVisible();
+  await showTool(page, 'files');
+  await expect(toolButton(page, 'files')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.getByRole('dialog')).toBeHidden();
+});
+
 test('an edit that cannot be written is named, and the slide keeps its last good text', async ({
   page,
 }) => {
@@ -173,9 +193,11 @@ test('an edit that cannot be written is named, and the slide keeps its last good
   await breakTableWriter(page, '!');
   await makeRefusedEdit(page, 'End good');
   await leaveRefusedEdit(page);
-  await expect(await save(page)).toContainText(
+  const dialog = await saveFiles(page);
+  await expect(dialog).toContainText(
     'The last changes to the slide "Slide 2" are not saved.',
   );
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   expect((await readSlides(page))[1]).toMatch(/Depth[^]*\n\nEnd good$/);
 
   await openSlide(page, 3);

@@ -525,7 +525,7 @@ for (const size of [
     const saveDialog = await saveFiles(page);
     const notice = page
       .getByRole('alert', { includeHidden: true })
-      .filter({ hasText: 'Files Saved' });
+      .filter({ hasText: /^Saved$/ });
     await expect(notice).toBeVisible();
     // Keep the save message on screen while the dialog and list open.
     await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);

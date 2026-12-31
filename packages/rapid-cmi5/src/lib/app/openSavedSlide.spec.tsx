@@ -162,25 +162,36 @@ it.each([
     name: 'opens the slide that the author just saved',
     answer: 'Save',
     onDisk: 'my edit',
+    shown: 'my edit',
     view: ViewModeEnum.Designer,
     message: undefined,
   },
   {
     name: 'opens nothing after a discard when the file changed since',
-    answer: 'Discard',
+    answer: "Don't save",
     onDisk: 'from elsewhere',
+    shown: 'from elsewhere',
     view: ViewModeEnum.Changes,
     message: slideFileChangedMessage,
   },
-])('$name', async ({ answer, onDisk, view, message }) => {
+  {
+    name: 'stays in Changes with the unsaved edit after a cancel',
+    answer: 'Cancel',
+    onDisk: 'one edited',
+    shown: 'my edit',
+    view: ViewModeEnum.Changes,
+    message: undefined,
+  },
+])('$name', async ({ answer, onDisk, shown, view, message }) => {
   const { store, volume } = await showUnsavedSlide();
   fireEvent.click(screen.getByRole('button', { name: 'Open slide' }));
-  // Another dialog is open until the app has looked for a saved sign-in.
-  await screen.findByRole('checkbox');
-  const dialog = await screen.findByRole('dialog');
-  // The save leaves the file uncommitted.
-  fireEvent.click(within(dialog).getByRole('checkbox'));
-  if (answer === 'Discard') volume.writeFileSync(slideFile, onDisk);
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Save your changes?',
+  });
+  expect(dialog).toHaveTextContent(
+    "Your latest changes to Birds aren't saved yet.",
+  );
+  if (answer === "Don't save") volume.writeFileSync(slideFile, onDisk);
   const button = within(dialog).getByRole('button', { name: answer });
   await waitFor(() => expect(button).toBeEnabled());
   await act(async () => {
@@ -197,6 +208,12 @@ it.each([
     // The slide is saved and read again first.
     { timeout: 10_000 },
   );
-  expect(openSlide(store.getState())?.content).toBe(onDisk);
+  expect(openSlide(store.getState())?.content).toBe(shown);
+  expect(store.getState().courseBuilder.dirtyDisplay > 0).toBe(
+    answer === 'Cancel',
+  );
+  expect(
+    screen.queryByRole('dialog', { name: 'Save your changes?' }),
+  ).not.toBeInTheDocument();
   expect(String(volume.readFileSync(slideFile))).toBe(onDisk);
 });

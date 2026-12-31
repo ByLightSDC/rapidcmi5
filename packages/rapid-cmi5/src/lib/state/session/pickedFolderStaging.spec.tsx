@@ -115,7 +115,7 @@ describe.each(['before', 'after'])('reading status %s staging', (when) => {
         await expect(staging).rejects.toBeInstanceOf(StagingNotConfirmedError);
         expect(indexWritten).toBe(when === 'after');
         await expect(staging).rejects.toMatchObject({
-          message: `Could not confirm which files were staged in Git. ${reason} Check the Git view before committing.`,
+          message: `Could not confirm which files were staged in Git. ${reason} Look at Changes before committing.`,
         });
       });
     },

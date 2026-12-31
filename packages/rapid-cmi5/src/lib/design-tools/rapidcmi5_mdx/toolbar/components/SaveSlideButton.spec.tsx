@@ -1,5 +1,5 @@
 import { configureStore } from '@reduxjs/toolkit';
-import { act, render, renderHook, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import { NotificationsProvider } from '@toolpad/core';
 import { ScenarioActivityForm } from '../../../../features/scenarios/components/forms/ScenarioActivityForm';
@@ -9,7 +9,7 @@ import { Provider } from 'react-redux';
 import courseBuilder, {
   openCourse,
 } from '../../../../state/store/courseBuilderReducer';
-import { SaveSlideButton, useSaveSlide } from './SaveSlideButton';
+import { SaveSlideButton } from './SaveSlideButton';
 
 jest.mock('../../../../state/session/GitContext', () => ({
   GitContext: jest.requireActual('react').createContext({ isGitLoaded: true }),
@@ -17,8 +17,9 @@ jest.mock('../../../../state/session/GitContext', () => ({
 jest.mock('../../../../state/course/RC5Context', () => ({
   RC5Context: jest.requireActual('react').createContext({}),
 }));
+const mockPromptSave = jest.fn();
 jest.mock('../../../../state/dialogs/useRC5Prompts', () => ({
-  useRC5Prompts: () => ({ promptSaveCourseFile: jest.fn() }),
+  useRC5Prompts: () => ({ promptSaveCourseFile: mockPromptSave }),
 }));
 
 const source = { repoPath: '/inBrowser/repo', basePath: 'field' };
@@ -57,13 +58,13 @@ it('checks an unchanged activity on Ctrl+S without starting a save', async () =>
       source,
     }),
   );
-  const { result } = renderHook(() => useSaveSlide(), {
-    wrapper: ({ children }) => <Provider store={store}>{children}</Provider>,
-  });
   await act(async () => {
     render(
       <ThemeProvider theme={lightTheme}>
         <NotificationsProvider>
+          <Provider store={store}>
+            <SaveSlideButton />
+          </Provider>
           <ScenarioActivityForm
             crudType={FormCrudType.edit}
             defaultFormData={{
@@ -79,12 +80,12 @@ it('checks an unchanged activity on Ctrl+S without starting a save', async () =>
       </ThemeProvider>,
     );
   });
-  expect(result.current.canSave).toBe(false);
+  const button = screen.getByRole('button', { name: 'Save Files' });
+  expect(button).toHaveProperty('disabled', true);
   expect(screen.queryByText('Enter a class ID')).toBeNull();
   await act(async () => {
-    result.current.saveOnKey(
-      new KeyboardEvent('keydown', { key: 's', ctrlKey: true }),
-    );
+    fireEvent.keyDown(document.body, { key: 's', ctrlKey: true });
   });
   expect(await screen.findByText('Enter a class ID')).toBeTruthy();
+  expect(mockPromptSave).not.toHaveBeenCalled();
 });

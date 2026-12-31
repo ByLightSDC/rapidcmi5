@@ -1551,7 +1551,9 @@ describe('uploading media into a lesson', () => {
       expect(mockToast).toHaveBeenCalledWith(
         expect.objectContaining({
           severity: 'warning',
-          message: expect.stringContaining('until you stage it'),
+          message: expect.stringContaining(
+            'Git still has an earlier version of a file here. Look at this change in Changes',
+          ),
         }),
       );
     },

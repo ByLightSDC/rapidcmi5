@@ -20,33 +20,84 @@ async function two(page: Page) {
   await expect(courseButton(page)).toHaveAccessibleDescription('second');
   await expect(richText(page)).toBeVisible();
 }
+
+/** Opens the first slide of the second course as a file and types over it without saving. */
+async function typeInProjectFile(page: Page) {
+  await showTool(page, 'files');
+  const tree = page.getByRole('tree');
+  await expandFileFolder(tree.getByText('second', { exact: true }));
+  await expandFileFolder(
+    tree.getByText('introduction', { exact: true }).first(),
+  );
+  await tree.getByText('slide-1.md', { exact: true }).first().click();
+  const line = page.locator('.monaco-editor .view-lines .view-line').first();
+  await expect(line).toContainText('Slide');
+  await line.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('RAWDRAFT');
+  return line;
+}
+
 for (const action of ['Rename course', 'Delete course…'])
   test(`${action} asks about an unsaved project file first`, async ({
     page,
   }) => {
     await two(page);
-    await showTool(page, 'files');
-    const tree = page.getByRole('tree');
-    await expandFileFolder(tree.getByText('second', { exact: true }));
-    await expandFileFolder(
-      tree.getByText('introduction', { exact: true }).first(),
-    );
-    await tree.getByText('slide-1.md', { exact: true }).first().click();
-    const line = page.locator('.monaco-editor .view-lines .view-line').first();
-    await expect(line).toContainText('Slide');
-    await line.click();
-    await page.keyboard.press('ControlOrMeta+a');
-    await page.keyboard.type('RAWDRAFT');
+    const line = await typeInProjectFile(page);
     await courseButton(page).click();
     await page.getByRole('menuitem', { name: action }).click();
-    await expect(
-      page.getByRole('dialog', { name: 'Save Changes First?' }),
-    ).toBeVisible();
-    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    const ask = page.getByRole('dialog', { name: 'Save Changes First?' });
+    await expect(ask).toBeVisible();
+    await ask.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(page.getByRole('dialog')).toBeHidden();
     await expect(line).toContainText('RAWDRAFT');
     await expect(courseButton(page)).toHaveAccessibleDescription('second');
   });
+
+for (const answer of ['Save', 'Discard']) {
+  test(`a rename goes on after ${answer} for an unsaved project file`, async ({
+    page,
+  }) => {
+    await two(page);
+    await typeInProjectFile(page);
+    await courseButton(page).click();
+    await page.getByRole('menuitem', { name: 'Rename course' }).click();
+    await page
+      .getByRole('dialog', { name: 'Save Changes First?' })
+      .getByRole('button', { name: answer, exact: true })
+      .click();
+    const name = page.getByRole('textbox', { name: 'Name', exact: true });
+    await name.fill('Renamed');
+    await name.press('Enter');
+    await expect(courseButton(page)).toHaveAccessibleDescription('renamed');
+    const slide = await readProjectFile(
+      page,
+      'renamed/introduction/slide-1.md',
+    );
+    expect(slide.includes('RAWDRAFT')).toBe(answer === 'Save');
+  });
+
+  test(`a delete goes on after ${answer} for an unsaved project file`, async ({
+    page,
+  }) => {
+    await two(page);
+    await typeInProjectFile(page);
+    await courseButton(page).click();
+    await page.getByRole('menuitem', { name: 'Delete course…' }).click();
+    await page
+      .getByRole('dialog', { name: 'Save Changes First?' })
+      .getByRole('button', { name: answer, exact: true })
+      .click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Delete', exact: true })
+      .click();
+    await expect(courseButton(page)).toHaveAccessibleDescription('first');
+    await showTool(page, 'design');
+    await expect(richText(page)).toBeVisible();
+  });
+}
+
 test('conflicts in another course', async ({ page }) => {
   await two(page);
   await writeFiles(page, {
@@ -56,9 +107,7 @@ test('conflicts in another course', async ({ page }) => {
   });
   await openCourseList(page);
   await courseInFolder(page, 'first').click();
-  await expect(page.getByRole('dialog')).toContainText(
-    'choose the course again',
-  );
+  await expect(page.getByRole('dialog')).toContainText('open the course again');
   await page
     .getByRole('dialog')
     .getByRole('button', { name: 'Ok', exact: true })

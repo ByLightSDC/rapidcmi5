@@ -178,9 +178,12 @@ it.each([true, false])(
   },
 );
 
-it.each(['project', 'other'])(
+it.each([
+  ['project', field, 'Some changes are not saved yet'],
+  ['other', '', 'The course is saved, but one step is left'],
+])(
   'leaves the saved files for retry while browser Git work runs in %s',
-  async (name) => {
+  async (name, unsaved, title) => {
     const fs = createNewFsInstance(false);
     let release!: () => void;
     const pending = new Promise<void>((resolve) => {
@@ -189,16 +192,12 @@ it.each(['project', 'other'])(
     jest.spyOn(fs, 'savesTogether').mockReturnValue(true);
     const work = fs.runGitWork('/inBrowser/' + name, () => pending);
     try {
-      open({ course: { getUnsavedFieldMessage: () => field } });
+      open({ course: { getUnsavedFieldMessage: () => unsaved } });
       const message = await screen.findByRole('alert');
       expect(message.textContent).toContain('Your files are saved.');
-      expect(
-        screen.getByRole('dialog', {
-          name: 'The course was only partly saved',
-        }),
-      ).toBeTruthy();
+      expect(screen.getByRole('dialog', { name: title })).toBeTruthy();
       expect(message.textContent).toContain('Other project work');
-      expect(message.textContent).toContain(field);
+      expect(message.textContent).toContain(unsaved);
       await click('Close');
     } finally {
       release();
@@ -208,8 +207,27 @@ it.each(['project', 'other'])(
   },
 );
 
+it('says that newer changes are not saved before the next step', async () => {
+  const store = open({
+    type: saveCourseFileBeforeModalId,
+    notify: MessageType.downloadCourseZip,
+    // The author types while the course is written.
+    course: { saveCourseFile: async () => [] },
+  });
+  expect(
+    await screen.findByRole('dialog', {
+      name: 'Some changes are not saved yet',
+    }),
+  ).toBeTruthy();
+  expect(screen.getByRole('alert').textContent).toContain(
+    'Newer changes are still unsaved.',
+  );
+  expect(store.sendMessage).not.toHaveBeenCalled();
+});
+
 it('names a slide left out even when the write clears the warning', async () => {
-  let part: string | undefined = 'The slide "Tides" was left as it was.';
+  let part: string | undefined =
+    'The last changes to the slide "Tides" are not saved.';
   open({
     course: {
       getUnsavedPartMessage: () => part,
@@ -221,6 +239,25 @@ it('names a slide left out even when the write clears the warning', async () => 
   });
   expect((await screen.findByRole('alert')).textContent).toContain('Tides');
   expect(mockToast).not.toHaveBeenCalled();
+});
+
+it('goes on past a slide that was kept as it was, and says so', async () => {
+  const { sendMessage } = open({
+    type: saveCourseFileBeforeModalId,
+    notify: MessageType.downloadCourseZip,
+    course: {
+      // The write clears the list of changed slides that the message needs.
+      getKeptSlideMessage: jest
+        .fn()
+        .mockReturnValueOnce('The slide "Tides" was left as it was.'),
+    },
+  });
+  await waitFor(() => expect(sendMessage).toHaveBeenCalled());
+  expect(mockToast).toHaveBeenCalledWith({
+    message: 'Saved. The slide "Tides" was left as it was.',
+    severity: 'warning',
+  });
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 it.each([

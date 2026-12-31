@@ -178,6 +178,31 @@ test('Delete from animation text and Undo include its timeline entry', async ({
   expect(withoutKeys(listOf(restored))).toEqual(withoutKeys(listOf(grouped)));
 });
 
+for (const by of ['mouse', 'keyboard'])
+  test(`typing goes on in the slide after Delete block by ${by}`, async ({
+    page,
+  }) => {
+    await openSlide(page, grouped);
+    if (by === 'mouse') await groupAction(page, 'Delete block');
+    else {
+      await paragraph(page, 'Stop here').hover();
+      await clickGrip(page, button(page, 'Animation block actions'));
+      await page
+        .getByRole('menuitem', { name: 'Delete block', exact: true })
+        .press('Enter');
+    }
+    await expect(animations(page)).toHaveCount(0);
+    await expect(editor(page)).toBeFocused();
+    await page.keyboard.type('Next');
+    await save(page);
+    const typed = await readProjectFile(page, slidePath);
+    expect(typed).toContain('IntroNext\n\nOutro');
+    await undoUntil(
+      () => expect(animations(page)).toHaveCount(1, { timeout: 500 }),
+      page,
+    );
+  });
+
 test('the animation badge names the block Animation', async ({ page }) => {
   await openSlide(page, trip([boat], ['Intro', blocks[1], 'Outro']));
   await editor(page)

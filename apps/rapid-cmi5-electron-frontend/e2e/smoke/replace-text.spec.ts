@@ -1380,7 +1380,7 @@ test('a new text stays unsaved after a failed save', async ({ page }) => {
   });
   const dialog = await saveFiles(page);
   await expect(dialog.getByText('the disk is full')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(richText(page)).toContainText('High water');
   await expect(saveButton(page)).toBeEnabled();
   expect(await readProjectFile(page, slidePath(2))).toBe(blocks);

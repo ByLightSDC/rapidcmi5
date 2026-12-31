@@ -146,7 +146,9 @@ test('summary links reopen a slide and keep the exit action separate', async ({
     summary.getByRole('button', { name: 'Exit lesson' }),
   ).toHaveClass(/MuiButton-outlined/);
   await expect(summary.getByRole('heading')).toHaveCSS('font-size', '40px');
-  await summary.getByRole('button', { name: /Slide 2/ }).press('Enter');
+  const row = summary.getByRole('button', { name: /Slide 2/ });
+  await expect(row).toHaveCSS('font-family', /^"?Inter/);
+  await row.press('Enter');
   await expect(
     summary.getByRole('heading', { name: 'Second slide' }),
   ).toBeVisible();

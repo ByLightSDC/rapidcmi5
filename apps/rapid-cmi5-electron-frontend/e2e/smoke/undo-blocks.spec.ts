@@ -624,7 +624,7 @@ test('Redo of a tab is back when the tab has the cursor after a save', async ({
   await expect.poll(() => slideText(page)).toContain('Westy');
 });
 
-/** A dialog that took the focus from the slide gives it back to the slide or to the field in it. */
+/** The focus is still in the slide or in a field of it. */
 const expectTextFocused = (page: Page) =>
   expect
     .poll(() =>
@@ -634,18 +634,28 @@ const expectTextFocused = (page: Page) =>
     )
     .toBe(true);
 
-/** Ways to leave the text for a dialog and close it again. */
-const leaveText: Record<string, (page: Page) => Promise<void>> = {
-  'a save': async (page) => {
-    await saveFiles(page);
+/** Ways to do something else than edit, and where each leaves the focus. */
+const interruptions = [
+  {
+    name: 'a save',
+    leave: async (page: Page) => {
+      await saveFiles(page);
+    },
+    expectFocus: expectTextFocused,
   },
-  'a cancelled exit': async (page) => {
-    await toRecentProjects(page);
-    await inDialog(page, 'Cancel').click();
-    await expect(page.getByRole('dialog')).toBeHidden();
+  {
+    name: 'a cancelled exit',
+    leave: async (page: Page) => {
+      await toRecentProjects(page);
+      await inDialog(page, 'Cancel').click();
+      await expect(page.getByRole('dialog')).toBeHidden();
+    },
+    // The question gives the focus back to the button that asked it.
+    expectFocus: (page: Page) =>
+      expect(button(page, 'Recent projects')).toBeFocused(),
   },
-};
-for (const [name, leave] of Object.entries(leaveText))
+];
+for (const { name, leave, expectFocus } of interruptions)
   test(`the keys for Undo and Redo work on the slide after ${name}`, async ({
     page,
   }) => {
@@ -657,7 +667,7 @@ for (const [name, leave] of Object.entries(leaveText))
     const typed = slide(tip('Deepx'), tip('Widex', 'Hill'));
     await expect.poll(() => slideText(page)).toBe(typed);
     await leave(page);
-    await expectTextFocused(page);
+    await expectFocus(page);
     for (const wanted of [slide(tip('Deepx'), tip('Wide', 'Hill')), text]) {
       await page.keyboard.press('Control+z');
       await expect.poll(() => slideText(page)).toBe(wanted);

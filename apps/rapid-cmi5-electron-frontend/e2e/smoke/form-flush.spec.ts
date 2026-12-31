@@ -231,7 +231,7 @@ async function typeSecondLine(page: Page) {
 /** Leaving the slide asks once about the field, and the slide stays open. */
 async function expectQuestion(
   page: Page,
-  title = "Couldn't save the course",
+  title = 'Some changes are not saved yet',
   leave = () => showTool(page, 'files'),
 ) {
   await leave();

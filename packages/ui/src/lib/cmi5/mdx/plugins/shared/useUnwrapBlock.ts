@@ -86,7 +86,10 @@ function replaceNode(
     if (!node) return;
     const content = $readContent();
     content.forEach((child) => node.insertBefore(child));
-    (content.at(-1) ?? node).selectEnd();
+    // Without content the cursor goes to the block before, as for other blocks.
+    const last = content.at(-1) ?? node.getPreviousSibling();
+    if (last) last.selectEnd();
+    else node.selectNext();
     node.remove();
   };
 
@@ -183,6 +186,11 @@ export function useUnwrapBlock({
           () => [],
           $changeSlide,
         );
+        // The menu that had the focus went away with the block. A block inside
+        // another one has no cursor in the slide to return to.
+        if (parentEditor === rootEditor) {
+          rootEditor.focus();
+        }
         return true;
       }
       // The node may hold newer text than the one this component last rendered.

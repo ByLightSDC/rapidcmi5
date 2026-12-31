@@ -154,7 +154,7 @@ export async function breakTableWriter(page: Page, text = '') {
 
 /** Saves and gives the message of the save. */
 export async function save(page: Page) {
-  const message = page.getByRole('alert').filter({ hasText: /^Saved$/ });
+  const message = page.getByRole('alert').filter({ hasText: /^Saved(\.|$)/ });
   // Only the confirmation of this save counts.
   await expect(message).toBeHidden();
   const dialog = await saveFiles(page);
