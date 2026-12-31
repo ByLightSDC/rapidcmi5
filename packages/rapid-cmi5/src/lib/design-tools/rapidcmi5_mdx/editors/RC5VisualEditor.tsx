@@ -150,7 +150,6 @@ import { linkDialogPlugin } from '../plugins/link-dialog';
 import { propertiesPlugin } from '../plugins/properties/Properties';
 import { gutterClickPlugin } from '../plugins/gutter-click/GutterClickPlugin';
 import { slideFocusPlugin } from '../plugins/slide-focus/slideFocusPlugin';
-import { slideUndoPlugin } from '../plugins/slide-undo/slideUndoPlugin';
 import { blockTabPlugin } from '../plugins/slide-focus/blockTabPlugin';
 import { isSlideAddress, ScenarioContent } from '@rapid-cmi5/cmi5-build-common';
 
@@ -238,9 +237,8 @@ function SlideEditor() {
   const hasReplacedTextRef = useRef(false);
   // Whether the text of the open slide had a scenario before the last change.
   const hadScenarioRef = useRef(false);
-  // A block can still show the text from before an Undo on the slide.
-  const hasUndoneRef = useRef(false);
-  // The last save that wrote another header than the one it was given.
+  // The last save that wrote another header than the one it was given, until
+  // the source has shown that header.
   const rewritingSaveRef = useRef<{ before: string; saved: string } | null>(
     null,
   );
@@ -364,6 +362,8 @@ function SlideEditor() {
     const text = ref.current?.getMarkdown();
     const save = rewritingSaveRef.current;
     if (!save || text === undefined || !check?.isSourceOpen()) return;
+    // An old header that Undo brings back later is one that the author wants.
+    rewritingSaveRef.current = null;
     const shownText = withSavedHeader(text, save.before, save.saved);
     if (shownText === text) return;
     // The header of a save is no edit, so it also counts as shown before.
@@ -376,6 +376,23 @@ function SlideEditor() {
     }
     check.showHeader(shownText);
   }, []);
+
+  /** Takes the text that a save wrote for the shown one over from it. */
+  const noteOwnSave = useCallback(
+    (shownText: string, savedText: string) => {
+      if (shownTextRef.current !== null) shownTextRef.current = shownText;
+      // Another key of an animation alone is nothing to show.
+      if (
+        savedText === shownText ||
+        writeOutFrontmatter(shownText) === shownText
+      ) {
+        return;
+      }
+      rewritingSaveRef.current = { before: shownText, saved: savedText };
+      showSavedHeader();
+    },
+    [showSavedHeader],
+  );
 
   const onAnimationsChangeCb = useCallback(
     (animations: AnimationConfig[]) => {
@@ -598,11 +615,6 @@ function SlideEditor() {
       thematicBreakPlugin(),
       gutterClickPlugin(),
       slideFocusPlugin(),
-      slideUndoPlugin({
-        onUndo: () => {
-          hasUndoneRef.current = true;
-        },
-      }),
       blockTabPlugin(),
     ];
 
@@ -753,6 +765,9 @@ function SlideEditor() {
         markPendingEdit,
         cancelPendingEdit,
         hasEdit: () => editedTextRef.current !== null,
+        noteStored: (text) => {
+          if (ref.current) noteOwnSave(ref.current.getMarkdown(), text);
+        },
         takeLostEdit: () => {
           const editedText = editedTextRef.current;
           editedTextRef.current = null;
@@ -841,6 +856,7 @@ function SlideEditor() {
     findStoredText,
     getEditedText,
     markPendingEdit,
+    noteOwnSave,
     removeEditor,
     store,
   ]);
@@ -919,9 +935,7 @@ function SlideEditor() {
         const isOwnSave = () =>
           (writeCheckRef.current?.isSourceOpen() ||
             hasReplacedTextRef.current ||
-            (!hasUndoneRef.current &&
-              (differsOnlyInTargetKeys(content, shownText) ||
-                writeOutFrontmatter(shownText) === content))) &&
+            differsOnlyInTargetKeys(content, writeOutFrontmatter(shownText))) &&
           content === getEditedText(shownText);
         const isLoadNeeded =
           isOtherSlide || (content !== shownText && !isOwnSave());
@@ -931,18 +945,9 @@ function SlideEditor() {
           needsFocusRef.current = true;
           shownTextRef.current = null;
           hasReplacedTextRef.current = false;
-          hasUndoneRef.current = false;
           rewritingSaveRef.current = null;
         } else {
-          if (shownTextRef.current !== null) shownTextRef.current = shownText;
-          // Another key of an animation alone is nothing to show.
-          if (
-            content !== shownText &&
-            writeOutFrontmatter(shownText) !== shownText
-          ) {
-            rewritingSaveRef.current = { before: shownText, saved: content };
-            showSavedHeader();
-          }
+          noteOwnSave(shownText, content);
         }
         if (isLoadNeeded) {
           debugLog(
@@ -1027,7 +1032,7 @@ function SlideEditor() {
     dispatch,
     followTeamScenario,
     getEditedText,
-    showSavedHeader,
+    noteOwnSave,
     shownSlideMark,
     store,
   ]);

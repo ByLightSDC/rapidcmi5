@@ -902,7 +902,7 @@ describe('Saving again after a failed save', () => {
 
     fail();
     await expect(saving).rejects.toThrow('Storage failed');
-    await expect(replace()).rejects.toThrow('stopped part way');
+    await expect(replace()).rejects.toThrow('did not finish');
     expect(open).not.toHaveBeenCalled();
 
     await save();
@@ -920,7 +920,7 @@ describe('Saving again after a failed save', () => {
     await expect(save()).rejects.toThrow('Storage failed');
     await expect(
       renderCourseOperations().replaceCourse(async () => undefined),
-    ).rejects.toThrow('stopped part way');
+    ).rejects.toThrow('did not finish');
 
     await save();
     expectDiskMatchesEditor();

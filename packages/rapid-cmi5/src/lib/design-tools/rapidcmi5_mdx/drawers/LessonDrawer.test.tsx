@@ -127,7 +127,7 @@ it.each(['old', 'new'])(
         .content;
     expect(text()).toBe('own text');
 
-    await expect(discard()).rejects.toThrow('stopped part way');
+    await expect(discard()).rejects.toThrow('did not finish');
     expect(text()).toBe('own text');
   },
 );

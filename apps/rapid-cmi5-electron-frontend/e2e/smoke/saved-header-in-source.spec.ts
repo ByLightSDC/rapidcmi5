@@ -25,6 +25,8 @@ const animation = `animations:
 `;
 const block = ':::anim{#anim_a}\nMove\n:::\n\nText';
 const named = `---\ntitle: &t Trip\nname: *t\n${animation}---\n\n${block}`;
+const animated = `---\ntitle: Trip\n${animation}---\n\n${block}`;
+const plain = '---\ntitle: Trip\n---\n\nText';
 const emptyList = '---\ntitle: Trip\nanimations: []\n---\n\nText';
 /** Each header, and what a save writes in its place up to the animations. */
 const headers: Record<string, [string, string]> = {
@@ -321,7 +323,7 @@ test('a look at the saved header is no edit', async ({ page }) => {
 test('the letters stay when the slide was undone before the source opened', async ({
   page,
 }) => {
-  await open(page, `---\ntitle: Trip\n${animation}---\n\n${block}`);
+  await open(page, animated);
   await typeAfter(page, 'Text', ' gone');
   await undoUntil(page, async () => (await slideText(page)).endsWith('Text'));
   await openSource(page);
@@ -353,4 +355,123 @@ test('the source does not scroll when a save shortens its header', async ({
   expect(Math.abs((await top()) - before)).toBeLessThan(10);
   await type(page, ' two');
   await expect(line(page, 'Row 110 end one two')).toBeInViewport();
+});
+
+for (const [what, text, typed] of [
+  ['a repeated name', animated, '\nday: &d Monday\nend: *d'],
+  ['an empty list', plain, '\nanimations: []'],
+]) {
+  test(`a note is saved after Undo of a save that wrote out ${what}`, async ({
+    page,
+  }) => {
+    await open(page, text);
+    await openSource(page);
+    await line(page, /^title:/).click();
+    await page.keyboard.press('End');
+    await page.keyboard.insertText(typed);
+    await save(page);
+    await page.keyboard.press('Control+z');
+    await expect(saveButton(page)).toBeEnabled();
+    await save(page);
+    await expect(source(page)).not.toContainText(/&d|\[\]/);
+    expect((await sourceText(page)).trim()).toBe(
+      (await readFile(page))?.trim(),
+    );
+    await line(page, /^title:/).click();
+    await page.keyboard.press('End');
+    await type(page, ' # Explain this');
+    await save(page);
+    expect(await readFile(page)).toContain('title: Trip # Explain this\n');
+    await expect(line(page, 'title: Trip # Explain this')).toBeVisible();
+  });
+}
+
+test('an empty list that a save leaves out does not stay on the screen', async ({
+  page,
+}) => {
+  await open(page, plain);
+  await openSource(page);
+  await line(page, /^title:/).click();
+  await page.keyboard.press('End');
+  await type(page, '\nanimations: []');
+  await save(page);
+  await expect(source(page)).not.toContainText('[]');
+  await expect(source(page)).toBeFocused();
+  expect(await readFile(page)).toBe(plain);
+  await page.waitForTimeout(1200);
+  await expect(saveButton(page)).toBeDisabled();
+});
+
+for (const [when, wait] of [
+  ['right after', 0],
+  ['long after', 1500],
+] as const) {
+  test(`letters ${when} a save stay in their line of a slide with a repeated name`, async ({
+    page,
+  }) => {
+    await open(page, named);
+    await typeAfter(page, 'Text', ' one');
+    await page.keyboard.press('Control+s');
+    await page.waitForTimeout(wait);
+    await type(page, ' two');
+    await expect(
+      richText(page).getByText('Text one two', { exact: true }),
+    ).toBeVisible();
+    await endSave(page);
+    await save(page);
+    const file = (await readFile(page)) ?? '';
+    expect(file).toContain('Text one two');
+    expect(file.split('title: Trip')).toHaveLength(2);
+    expect(file.startsWith('---\ntitle: Trip\nname: Trip\n')).toBe(true);
+  });
+}
+
+test('letters after Undo and a save stay in their line of a slide with an animation', async ({
+  page,
+}) => {
+  const tip = ':::tip{title="Tides"}\nMorning\n:::\n\nText';
+  await open(page, animated.replace(/Text$/, tip));
+  const inTip = richText(page)
+    .getByRole('textbox')
+    .filter({ hasText: /^Morning/ });
+  await inTip.click();
+  await page.keyboard.press('End');
+  await type(page, ' gone');
+  await page.waitForTimeout(1200);
+  await undoUntil(page, async () => (await inTip.textContent()) === 'Morning');
+  await typeAfter(page, 'Text', ' one');
+  await page.keyboard.press('Control+s');
+  await type(page, ' two');
+  await expect(
+    richText(page).getByText('Text one two', { exact: true }),
+  ).toBeVisible();
+  await endSave(page);
+  await expect(inTip).toHaveText('Morning');
+  await inTip.click();
+  await page.keyboard.press('End');
+  await type(page, ' visit');
+  await save(page);
+  const file = (await readFile(page)) ?? '';
+  expect(file.split('title: Trip')).toHaveLength(2);
+  expect(
+    file.endsWith(tip.replace('Morning', 'Morning visit') + ' one two'),
+  ).toBe(true);
+});
+
+test('a note that Undo brought back stays after a look at the slide', async ({
+  page,
+}) => {
+  await open(page, animated);
+  await openSource(page);
+  await line(page, /^title:/).click();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText(' # Explain this\nday: &d Monday\nend: *d');
+  await save(page);
+  await page.keyboard.press('Control+z');
+  await expect(line(page, 'title: Trip # Explain this')).toBeVisible();
+  await page.getByRole('button', { name: 'Back to editor' }).click();
+  await expect(richText(page)).toContainText('Move');
+  await openSource(page);
+  await expect(line(page, 'title: Trip # Explain this')).toBeVisible();
+  await expect(line(page, 'day: &d Monday')).toBeVisible();
 });

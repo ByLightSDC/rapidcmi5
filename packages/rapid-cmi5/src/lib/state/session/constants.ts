@@ -17,7 +17,7 @@ export const otherCourseOpenMessage =
 export const noCourseToSaveMessage =
   'No course is open, so nothing was saved. Create or open a course first.';
 export const unfinishedSaveMessage =
-  'The last save stopped part way, so the files on disk do not match the course yet. Save the course first.';
+  'The last save did not finish, so the files on disk may not match the course yet. Save the course first.';
 export const slideNotFoundMessage =
   'This slide is no longer in the course, so nothing was opened. Close this message to see the changes as they are now.';
 export const slideFileChangedMessage =

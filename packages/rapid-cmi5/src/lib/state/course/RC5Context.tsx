@@ -111,6 +111,12 @@ export interface SlideEditorRef extends RefObject<MDXEditorMethods> {
   cancelPendingEdit?: () => void;
   /** Whether the author changed the slide since it was opened or stored. */
   hasEdit?: () => boolean;
+  /**
+   * Tells the editor that its slide would be stored with the text that it is
+   * already stored with. The store does not change then, but the author can
+   * have written the header in another way.
+   */
+  noteStored?: (text: string) => void;
   /** Tells once that the editor crashed with changes that were not stored. */
   takeLostEdit?: () => boolean;
   /** Tells whether the text in the editor is the text of the open slide. */
@@ -681,7 +687,10 @@ export const RC5ContextProvider = (props: tProviderProps) => {
 
     // A slide without a change stays out of the save. This also lets the author
     // leave a slide that was already invalid in its file without repairing it.
-    if (slideContent === lessonSlides[currentSlideIndex]?.content) return true;
+    if (slideContent === lessonSlides[currentSlideIndex]?.content) {
+      editorRef.current?.noteStored?.(slideContent);
+      return true;
+    }
 
     const validationResult = validateYamlFrontmatter(slideContent);
     // The text of a lost project is never written, only downloaded, so there it
